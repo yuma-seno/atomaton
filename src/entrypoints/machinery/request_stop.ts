@@ -326,6 +326,10 @@ function main(): void {
   // meanwhile, `applyTurnLabels` takes both off instead (#352). Best effort, like
   // every label write.
   if (park !== undefined) {
+    // No `--repo`, and not through `commentOn`: the repository here comes from the
+    // environment `gh` resolves it from, which is the argv this call has always run with.
+    // See `adapters/github/comments.ts` for why that is left alone rather than given an
+    // optional repo.
     gh("issue", "comment", String(number), "--body", parkEndedNotice(park));
     applyTurnLabels("with-person", repo, String(number));
     console.error(`#${number} was parked; the stop ended the park and returned the turn.`);

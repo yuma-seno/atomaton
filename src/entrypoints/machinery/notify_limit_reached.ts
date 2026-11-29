@@ -31,7 +31,7 @@
  */
 import { parseArgs } from "node:util";
 import { gh } from "../../adapters/github/gh.ts";
-import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
+import { withLLMContext } from "../../adapters/github/tags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 export interface NotifyLimitReachedArgs {
@@ -94,7 +94,10 @@ function main(): void {
   // "whose turn is this node". A second ending here would say the same thing twice, and
   // a second `ENDED_TAG` is a lie about how many turns ended. This is a notice ABOUT the
   // ending, and the one thing on it is the sentence a person acts on.
-  gh("issue", "comment", values.number, "--body", `${LLM_CONTEXT_TAG.write("exclude")}\n${notice}`);
+  // No `--repo`: this script is given a number and nothing else, so the repository comes
+  // from the environment `gh` already resolves it from. Naming one here would mean reading
+  // a repo value this script does not have -- see `adapters/github/comments.ts`.
+  gh("issue", "comment", values.number, "--body", withLLMContext("exclude", notice));
 }
 
 if (import.meta.main) main();

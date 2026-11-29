@@ -65,8 +65,8 @@
  * Env: PR_BODY, PR_NUMBER, ISSUE_NUMBER, OWNER, REPO, CLOSER
  */
 
-import { gh } from "../../adapters/github/gh.ts";
-import { LLM_CONTEXT_TAG, ORIGIN_AGENT_TAG } from "../../adapters/github/tags.ts";
+import { commentOnDetailed } from "../../adapters/github/comments.ts";
+import { ORIGIN_AGENT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { readTargetState } from "../../adapters/github/target-state.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { mentionPrefix } from "../../domain/work/mention.ts";
@@ -110,15 +110,16 @@ function main(): void {
       // for. An event without a usable login falls back to the same resolution
       // every other notice takes.
       const notify = closer !== "" ? closer : resolveNotify(repo, handoff.parentIssue);
-      const notice =
-        `${LLM_CONTEXT_TAG.write("include")}\n` +
+      const notice = withLLMContext(
+        "include",
         `${mentionPrefix(notify)}Atomaton: pull request #${prNumber} for this issue was closed without merging, ` +
         "and nobody has decided whether that settles what this issue asked for. The machine closes nothing " +
         "and starts nothing here. " +
         `The branch the pull request came from still exists and \`${handoff.agent}\` can resume from it: ` +
-        `comment /${handoff.agent} on this issue to carry on, or close this issue if the close settled it.`;
-      const posted = gh("issue", "comment", String(handoff.parentIssue), "--repo", repo, "--body", notice);
-      if (posted.code !== 0) {
+        `comment /${handoff.agent} on this issue to carry on, or close this issue if the close settled it.`,
+      );
+      const posted = commentOnDetailed(repo, handoff.parentIssue, notice);
+      if (!posted.ok) {
         say(`Could not post the close notice on #${handoff.parentIssue}: ${posted.stderr}`);
         process.exit(1);
       }

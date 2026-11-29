@@ -34,7 +34,7 @@ import { logDispatch } from "../../adapters/runner/ops-log.ts";
 import { nodeNumber } from "../runner/run-node.ts";
 import { readTargetState } from "../../adapters/github/target-state.ts";
 import { checkDispatchMarker, isAskSuperseded, type MarkerCheck } from "../../adapters/github/thread.ts";
-import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
+import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { dispatchFailedNotice, dispatchRefusedNotice, dispatchUnconfirmedNotice, mayStartWorkOn, type TargetState } from "../../domain/work/closed-target.ts";
 
 /** The reusable workflow every agent run enters through. */
@@ -385,9 +385,11 @@ function refuseClosedTarget(d: RunnerDispatch, state: TargetState): "refused-clo
  */
 function postDispatchMarker(d: RunnerDispatch): string | undefined {
   const log = d.log ?? ((message: string) => console.error(message));
-  const body =
-    `${LLM_CONTEXT_TAG.write("exclude")}\n${DISPATCH_TAG.write(d.agent)}\n` +
-    `Atomaton: \`${d.agent}\` starting on this ${d.type === "pr" ? "pull request" : "issue"}.`;
+  const body = withLLMContext(
+    "exclude",
+    `${DISPATCH_TAG.write(d.agent)}\n` +
+      `Atomaton: \`${d.agent}\` starting on this ${d.type === "pr" ? "pull request" : "issue"}.`,
+  );
   const { code, stdout, stderr } = gh(
     "api",
     `repos/${d.repo ?? "{owner}/{repo}"}/issues/${d.number}/comments`,

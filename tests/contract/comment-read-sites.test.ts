@@ -48,7 +48,7 @@ const THE_READER = "src/adapters/github/thread.ts";
  */
 const NOT_A_READ: Record<string, string> = {
   "src/adapters/actions/dispatch.ts": "postDispatchMarker writes the dispatch marker",
-  "src/adapters/github/work-tree.ts": "commentOnWithId writes a comment and returns its id",
+  "src/adapters/github/comments.ts": "commentOnWithId writes a comment and returns its id",
   "src/entrypoints/machinery/claim_turn.ts": "posts the turn claim",
   "src/entrypoints/machinery/post_result_comment.ts": "posts the run's result comment",
   "src/entrypoints/tools/mcp/github.ts": "posts the push comment before dispatching validation",

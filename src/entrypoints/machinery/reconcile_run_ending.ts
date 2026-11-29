@@ -109,7 +109,7 @@
  * Requires GITHUB_REPOSITORY (owner/repo) in the environment.
  */
 import { parseArgs } from "node:util";
-import { gh } from "../../adapters/github/gh.ts";
+import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
 import { endingWalkReaders, readRunWatchThread, readers, type RunWatchThread } from "../../adapters/github/thread.ts";
 import { turnHeader } from "../../adapters/github/turn-comment.ts";
@@ -268,8 +268,8 @@ function main(): void {
   // Posted before the label work, because the comment — not the label — is what
   // the guard reads.
   const body = missingEndingNotice(agent, values["run-url"] ?? "", { ask: claimedAsk, watchRunId });
-  const posted = gh("issue", "comment", String(number), "--repo", repo, "--body", body);
-  if (posted.code !== 0) {
+  const posted = commentOnDetailed(repo, number, body);
+  if (!posted.ok) {
     console.error(`::error::reconcile_run_ending: could not post the notice on #${number}: ${posted.stderr || posted.stdout}`);
     process.exitCode = 1;
     return;

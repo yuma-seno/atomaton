@@ -38,10 +38,11 @@
  * leaves work running with nobody told.
  */
 import { gh, ghRead } from "./gh.ts";
+import { commentOn } from "./comments.ts";
 import { issueLinks } from "./issue-links.ts";
 import { commentBodies, runInFlight } from "./thread.ts";
 import { issueOutcome, pullRequestOutcome, saysOpen } from "./outcome.ts";
-import { ENDED_TAG, LLM_CONTEXT_TAG, PARENT_ISSUE_TAG, STOP_TAG, isQuotation } from "./tags.ts";
+import { ENDED_TAG, PARENT_ISSUE_TAG, STOP_TAG, isQuotation, withLLMContext } from "./tags.ts";
 import {
   closeReachedNotice,
   descendants,
@@ -332,69 +333,6 @@ export function lastEnding(repo: string, number: number): string | undefined {
   return undefined;
 }
 
-/** Post one comment, and say whether it landed. Used by every subtree-wide action. */
-export function commentOn(repo: string, number: number, body: string): boolean {
-  return gh("issue", "comment", String(number), "--repo", repo, "--body", body).code === 0;
-}
-
-/**
- * Post one comment and keep what GitHub said when it did not land.
- *
- * `commentOn` answers "did it land", which is enough for an action the thread can
- * see either way. A caller whose comment IS the action -- the stop request, which a
- * run polls for and nothing else delivers -- needs the failure's text, or its error
- * message names a failure it cannot describe. Same call, and both channels kept:
- * stderr is where the real CLI writes its errors, and the fake under the tests
- * writes its fixture text to stdout.
- */
-export function commentOnDetailed(
-  repo: string,
-  number: number,
-  body: string,
-): { ok: boolean; stderr: string; stdout: string } {
-  const result = gh("issue", "comment", String(number), "--repo", repo, "--body", body);
-  return { ok: result.code === 0, stderr: result.stderr, stdout: result.stdout };
-}
-
-/**
- * Post one comment and return the new comment's id, or null when it did not land.
- *
- * Through `gh api --method POST /issues/{n}/comments`, and NOT `gh issue comment`,
- * because the id is the whole point: a caller that writes a comment it may have to take
- * back needs to know which one to delete, and `gh issue comment` prints the comment's URL
- * and nothing else.
- *
- * It used to be `gh issue comment ... --jq .id`, which cannot work. `--jq` belongs to
- * `gh api` and the list commands; `gh issue comment` has no such flag and exits before
- * posting:
- *
- *     unknown flag: --jq
- *     Usage: gh issue comment {<number> | <url>} [flags]
- *
- * Measured on the sub-issue close that filed this (#143): the comment was never written,
- * so the aggregation marker gating every later caller was missing from a parent whose
- * work was already done.
- *
- * The call is spelled the same way as `adapters/actions/dispatch.ts`'s
- * `postDispatchMarker`, which has returned an id this way since it was written — the two
- * write the same kind of marker for the same reason, and the aggregation one was the only
- * place that tried to get an id out of `gh issue comment`.
- */
-export function commentOnWithId(repo: string, number: number, body: string): string | null {
-  const { code, stdout } = gh(
-    "api",
-    `repos/${repo}/issues/${number}/comments`,
-    "--method",
-    "POST",
-    "-f",
-    `body=${body}`,
-    "--jq",
-    ".id",
-  );
-  if (code !== 0) return null;
-  return stdout.trim() || null;
-}
-
 /** What a subtree-wide stop did, in the words its caller reports with. */
 export interface SubtreeStop {
   /** The nodes a stop request was posted on, the root included when it was running. */
@@ -437,7 +375,7 @@ export function requestStopAcross(
   else if (all.find((node) => node.number === root)?.running) stopped.push(root);
 
   for (const node of nodesToStop(descendants(all, root))) {
-    const body = [LLM_CONTEXT_TAG.write("exclude"), STOP_TAG.write("requested"), stopReachedNotice(root)].join("\n");
+    const body = withLLMContext("exclude", [STOP_TAG.write("requested"), stopReachedNotice(root)].join("\n"));
     if (commentOn(repo, node.number, body)) stopped.push(node.number);
     else problems.push(`could not post the stop request on #${node.number}`);
   }
@@ -470,7 +408,7 @@ export function closeSubtreeUnder(repo: string, root: number, rootBody: string):
 
   const under = descendants(all, root);
   for (const node of nodesToStop(under)) {
-    const body = [LLM_CONTEXT_TAG.write("exclude"), STOP_TAG.write("requested"), closeReachedNotice(root)].join("\n");
+    const body = withLLMContext("exclude", [STOP_TAG.write("requested"), closeReachedNotice(root)].join("\n"));
     if (commentOn(repo, node.number, body)) stopped.push(node.number);
     else problems.push(`could not post the stop request on #${node.number}`);
   }

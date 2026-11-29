@@ -1,4 +1,5 @@
 import { gh, mustSucceed } from "../../../adapters/github/gh.ts";
+import { commentOnDetailed } from "../../../adapters/github/comments.ts";
 import { resolveNotify } from "../../../adapters/github/notify.ts";
 import {
   describeGateResult,
@@ -95,7 +96,7 @@ export async function concludeIssue(issue: number, summary: string): Promise<Con
     // session, so a comment that did not land leaves nobody to notice the person was
     // never asked to close anything — and a close that did not happen is what
     // `dispatchOrchestratorIfSubIssueReady` then counts the siblings against.
-    const posted = gh("issue", "comment", String(issue), "--repo", repo, "--body", turnCommentBody({ ended: "done", audience: "person", body: request, ...endingIdentity() }));
+    const posted = commentOnDetailed(repo, issue, turnCommentBody({ ended: "done", audience: "person", body: request, ...endingIdentity() }));
     mustSucceed(posted, `comment on issue #${issue}`);
     // stderr, where the tool's own decisions belong. Putting it in the result is
     // what put it in the agent's report.
@@ -112,7 +113,7 @@ export async function concludeIssue(issue: number, summary: string): Promise<Con
   // session ends on this call. It closes the issue just below, so the thread has an
   // answer either way — but a close is not an event to `domain/work/thread.ts`, and the
   // turn's ending has to be written down rather than inferred from one.
-  const posted = gh("issue", "comment", String(issue), "--repo", repo, "--body", turnCommentBody({ ended: "done", audience: "model", body, ...endingIdentity() }));
+  const posted = commentOnDetailed(repo, issue, turnCommentBody({ ended: "done", audience: "model", body, ...endingIdentity() }));
   mustSucceed(posted, `comment on issue #${issue}`);
   mustSucceed(gh("issue", "close", String(issue), "--repo", repo), `close issue #${issue}`);
   console.error(`closed: issue=#${issue} (bot-authored)`);

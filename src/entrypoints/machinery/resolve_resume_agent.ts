@@ -19,8 +19,8 @@
  *   resolve_resume_agent.ts --number N
  */
 import { parseArgs } from "node:util";
-import { gh } from "../../adapters/github/gh.ts";
-import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
+import { commentOn } from "../../adapters/github/comments.ts";
+import { withLLMContext } from "../../adapters/github/tags.ts";
 import { mostRecentAgent, mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
 import { commentBodies } from "../../adapters/github/thread.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -62,13 +62,10 @@ function main(): void {
     // Said on the issue, not only in the log. `/resume` produces no run when it
     // resolves to nothing, and a command that silently does nothing is
     // indistinguishable from a broken workflow.
-    gh(
-      "issue", "comment", String(values.number), "--repo", repo,
-      "--body",
-      [
-        LLM_CONTEXT_TAG.write("exclude"),
-        "Atomaton: `/resume` found no previous run on this issue to continue. Use `/<agent>` to start one.",
-      ].join("\n"),
+    commentOn(
+      repo,
+      values.number,
+      withLLMContext("exclude", "Atomaton: `/resume` found no previous run on this issue to continue. Use `/<agent>` to start one."),
     );
   }
 
