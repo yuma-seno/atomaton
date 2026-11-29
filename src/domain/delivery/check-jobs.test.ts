@@ -1,11 +1,11 @@
 /**
  * The one list, and the two keys it replaced.
  *
- * The read-through is not a courtesy to an old file: `.github/atomaton/config.yaml` is
- * applied by an update whose pull request stops at a conflict for a person, so between
- * the release that carries this reader and that merge, the config on the default
- * branch still spells the two arms. Every check in every pull request runs against
- * that file, so reading it has to mean exactly what writing the new spelling means.
+ * The read-through is not a courtesy to an old file: an adopter caught mid-move
+ * holds one for real. An update that ends at a conflict for a person leaves
+ * `.github/atomaton/config.yaml` spelling the two arms on the default branch until
+ * that merge lands, and every check in every pull request runs against that file, so
+ * reading it has to mean exactly what writing the new spelling means.
  */
 import { describe, expect, test } from "bun:test";
 import {
@@ -34,9 +34,9 @@ describe("resolveChecks", () => {
   });
 
   /**
-   * An old spelling that is present and EMPTY is still an old spelling: it is what
-   * this repository's own config holds today (`from_default_branch: []`), and the
-   * notice is what tells somebody to move the key rather than delete the list.
+   * An old spelling that is present and EMPTY is still an old spelling: the entries
+   * a key held can move to the new list and leave the key behind, and the notice is
+   * what tells somebody to move the key rather than delete the list.
    */
   test("an empty legacy list is still a key that needs moving", () => {
     const { jobs, problems, deprecated } = resolveChecks({ from_pull_request: [], from_default_branch: [] });

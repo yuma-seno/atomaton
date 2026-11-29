@@ -16,10 +16,10 @@
  * list that runs. That is what makes an entry naming `secrets` safe anywhere in it.
  *
  * `from_pull_request` and `from_default_branch` were the two arms this replaced. They
- * are still read, into this list, because the release that carries this reader reaches
- * a repository through an update that stops at a conflict for a person: until that
- * merge lands, `.github/atomaton/config.yaml` holds the old spelling and every pull
- * request's check has to stay green against it.
+ * are still read, into this list, for an adopter caught mid-move: an update that
+ * ends at a conflict for a person leaves `.github/atomaton/config.yaml` holding the
+ * old spelling until that merge lands, and every pull request's check has to stay
+ * green against it the whole time.
  */
 import type { DeclaredJob, DeclaredJobsResolution, DeclaredJobsRules } from "./declared-jobs.ts";
 import { resolveDeclaredJobs } from "./declared-jobs.ts";
