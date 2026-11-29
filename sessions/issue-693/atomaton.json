@@ -1536,7 +1536,7 @@
     },
     {
       "role": "user",
-      "content": "Atomaton: All sub-tasks completed (last: #695). Re-invoking the parent's agent for aggregation.",
+      "content": "Atomaton: All sub-tasks completed (last: #695). Re-invoking the parent's agent for aggregation.\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-11-29T02:42:06Z",
@@ -1603,13 +1603,80 @@
       "role": "tool",
       "content": "{\"dispatched\":[\"#696→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
       "tool_call_id": "call_20b852a02c9c4e7688dbb7cb"
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #696**\n\n#696 のクローズ条件4つは、統合ブランチ `atomaton/issue-693` の head `dc7d7b4` で満たされています。マージされた木は私が検証した head `3819940` の木と同一なので、3コマンドの緑はそのまま当てはまります。\n\n条件ごとの判定です。\n\n1. throw 形は1定義になりました。`src/adapters/github/gh.ts:292` の `mustSucceed` だけが `could not <what>: <stderr、無ければ stdout>` を組み立てます。`src/**`(テスト除く) で stderr と stdout の両方を運ぶ throw は12行あり、内訳は定義1つと、自前の文面を持つ11行です。呼び出しは34か所 (`base-edit.ts` 8、`attachments.ts` 8、`claim_turn.ts` 7、`branch-placement.ts` 6、`conclude_issue.ts` 3、`thread.ts` 2)。\n2. `conclude_issue.ts` のローカル `mustSucceed` は消えています。`gh.ts` から import し、`:120`、`:137`、`:138` の3か所から共通定義を呼びます。\n3. 共通化しなかった箇所は PR #701 の本文と #702 のスレッドに理由つきで並んでいます。特に見間違えやすい3か所 (`attachments.ts:1361` のブランチ名、`attachments.ts:1459` の race した push、`base-edit.ts:130` の sha) には、その場に1行の理由コメントを置きました。\n4. `bun run typecheck` は exit 0、`bun run test` は 2710 pass / 0 fail (204 files)、`bun run src/entrypoints/machinery/scan_secrets.ts` は exit 0。\n\n<details><summary>根拠（tree sha、定義の行、check run）</summary>\n\n- マージ commit `dc7d7b4` の tree sha は `faaaa308b8b33866dd53e1a64e00588414ace4e2` で、私の head `3819940` の tree sha と同一です (GitHub の compare API)。検証した木がそのまま統合された、という意味になります。\n- 定義は `src/adapters/github/gh.ts:292` の1つだけ。本体は `:293` の `if (result.code !== 0) throw new Error(\\`could not ${what}: ${result.stderr || result.stdout}\\`)`。\n- PR head `3819940` の check run は `atomaton-check`、`checks (verify)`、`atomaton-tools`、`plan-checks` が success、`credentialled-checks` は skipped。\n- 3コマンドは、push した commit と同じ作業ツリー (変更が `branch-placement.ts` だけの状態) で実行しました。\n</details>\n\n確かめられなかったこと。\n\n- `scan_secrets` は exit 0 ですが、gitleaks のリリースを解決できず `::warning::could not resolve the latest gitleaks release, so this branch was not scanned for credentials` を出しており、スキャン自体は走っていません。この環境のネットワーク由来で、以前の run でも同じでした。\n- PR #702 の本文は「残る7行」という古い数え方のままです。run から PR 本文を書き換えるツールがないためで、正しい12行の一覧は #702 のスレッドにあります。\n- 統合ブランチの head `dc7d7b4` 自体には check run がありません (マージは check を起動しないため)。緑の根拠は PR head の check run と、ローカルで実行した3コマンドです。\n\n次は何もありません。#696 はこれで完了で、親 #693 の集約に進みます。\n\nLinked pull requests:\n- #701 終了コードの検査を gh.ts の mustSucceed 1定義に寄せる (動きは不変) (done)\n- #702 終了コードの検査の取りこぼし4か所を mustSucceed に寄せる (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-29T03:31:00Z",
+        "event_type": "issue_comment",
+        "id": 7250094274,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #696). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-29T03:31:03Z",
+        "event_type": "issue_comment",
+        "id": 7250094750,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_e8f7a32886e745898d18feb9",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\":697}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":null,\"createdAt\":\"2026-11-29T02:24:03Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zfP2Q\",\"name\":\"atomaton/sub-issue\",\"description\":\"Child delivery task managed by Atomaton\",\"color\":\"8250df\"}],\"number\":697,\"state\":\"OPEN\",\"title\":\"コメント投稿(22か所)と LLM_CONTEXT_TAG 付与(25か所)を adapters に寄せる\",\"body\":\"親 Issue #693 が測った重複2本の取りまとめ (手書き箇所が同じ関数内に重なっているため1本のタスクにします)。動きを変えずに、(a) コメント投稿の `gh(\\\"issue\\\", \\\"comment\\\", ...)` 手書き22か所分、(b) LLM_CONTEXT_TAG の手書き付与25か所前後を1か所に寄せてください。依存: #696 が先に統合ブランチ atomaton/issue-693 に載っていること。着手したら `merge_base_into_branch` で共有変更を取り込んでから。\\n\\n## スコープ A — コメント投稿 (13ファイル22か所)\\n\\n`adapters/github/work-tree.ts` に `commentOn`(:336)、`commentOnDetailed`(:350)、`commentOnWithId`(:383) がありますが、他の 13 ファイルの箇所手書き。行一覧は私が確認した範囲 (その下まだgrep $(\\\"issue\\\", \\\"comment\\\" (非テスト) で全数取り直しください):\\n\\n<details><summary>私が確認した箇所手書き一覧 (21か所)</summary>\\n\\n- tools/lib/conclude_issue.ts:118, 135 (両方 `posted.stdout` で commentId を取り postfix の近接)\\n- tools/mcp/github.ts:971-974 (`code/stdout/stderr` を分解して `mcpFail`)\\n- machinery/validate_pull_request.ts:330, 369, 456\\n- machinery/notify_pr_rejected.ts:120\\n- machinery/guard_comment_during_run.ts:309\\n- machinery/request_stop.ts:329 (`--repo` 省略型)\\n- machinery/reconcile_run_ending.ts:271\\n- machinery/dispatch_pr_validation.ts:137\\n- machinery/notify_limit_reached.ts:97\\n- machinery/update_atomaton.ts:393, 435, 614, 618, 643, 647, 663\\n- machinery/guard_command_on_closed.ts:78\\n- machinery/report_cancelled_run.ts:94 (`--repo` 省略型)\\n- machinery/resolve_resume_agent.ts:66\\n</details>\\n\\n既知の形の Climate:\\n\\n- dispatch_post_merge、post_result_comment などは直投稿ではなく `gh api .../comments` 系 (現有コメント更新など) を使っています — 既存のどれとこの形が異なるかを先に確認してから触ること。\\n- 結果値を使う形: `conclude_issue.ts` (commentId post.strug)、update_atomaton (失敗時に stderr で WARN)、notify_pr_rejected (失敗時に exit(1)) — 各用途に合う関数 (`commentOn`/`commentOnDetailed`) を選ぶこと。\\n- 結果値を使わない形 (発火 tonight): notify_limit_reached、report_cancelled_run → `commentOn` (bool) 使いでよさい。\\n\\n配置:\\n\\n- `commentOn{,Detailed,WithId}` 群は `work-tree.ts` から分離して、新しい小モジュール (例: `adapters/github/comments.ts`) に1定義にすると (adapters/github/gh.ts の集約を倣す)、machinery のスクリプトは work-tree の依存群を読み込まなくて済む (bundle 押さえ方)。`work-tree.ts` 内部と tools/mcp/github.ts:67 の import は更新先を追いかける。\\n- `request_stop.ts:329` と `report_cancelled_run.ts:94` は今日は `--repo` を渡していません (env の省略時解析) - この2か所は残して理由を1行コメントにします (argv を変わらないると\\\"test fake gh matchの saving)\\\"。\\n\\n## スコープ B — LLM_CONTEXT_TAG 付与 (25か所前後)\\n\\n`LLM_CONTEXT_TAG.write(\\\"exclude\\\")` を本文の最初の行として組み込む手書きが25か所前後あります。`src/adapters/github/tags.ts` (タグの本拠地) に1つヘルパーを置いて置き換えてください (例: `excludeLLMContext(body)` / body の先頭行にタグを付ける設計)。\\n\\n- 対象は「タグが先頭行として置かれている」形 Scaling:  \\\\`${LLM_CONTEXT_TAG.write(\\\"exclude\\\")}\\\\n${body}\\\\` 型 (notify_limit_reached.ts:97、notify_pr_rejected.ts:114、mcp/github.ts:1541, 1734、update_atomaton.ts:394, 436) と `[LLM_CONTEXT_TAG.write(\\\"exclude\\\"), ...].join(\\\"\\\\n\\\")` 型 (validate_pull_request.ts:322, 361, 453、stop_on_pr_close.ts:81、guard_comment_during_run.ts:141、stop_on_close.ts:75、request_stop.ts:174, 201、claim_turn.ts:188, 225、dispatch_pr_validation.ts:138、update_atomaton.ts:227, 248, 262、guard_command_on_closed.ts:79、mcp/github.ts:1350、atomaton.ts:219)。`grep LLM_CONTEXT_TAG` (非テスト) で全数取り直す。\\n- タグが先頭で **ない** 箇所 (update_atomaton.ts:659 は NOTICE_MARKER が先) はそのまま残すのが延微が減る。\\n- タグが先頭行であることを保つこと: guard の制約 (機械が exclude を読む) はタグの位置に依存しています。タグが最初の行であることを破らないこと。\\n\\n## 制約\\n\\n- 動きを変えません: 投稿される本文 (タグ+本文)、argv (特記2か所を除く)、失敗時の振る舞い、文面をそのまま。\\n- 検査で fake gh の `match` でうまくいて、`match: [\\\"issue\\\", \\\"comment\\\"]` が entrypoints 側でも handler側も格式は IHcounty のまま。\\n- `.github/**`、`dist/`、`package.json` (version) には何も触れません。\\n- 描画ガ感のため「失敗が必要」コメントを避ける — 一行ではなく1定義。\\n\\n## 検証\\n\\n- `bun run typecheck`\\n- `bun run test`\\n- `bun run src/entrypoints/machinery/scan_secrets.ts`\\n\\nテストは既存の\\t\\t\\t\\t    fake gh `match: [\\\"issue\\\",\\\"comment\\\"]` 系を含めて dispatcher との互換が保たれます; タブ予期: `match: [\\\"issue\\\",\\\"comment\\\"]` は投稿側の `argv` 動いていなければ (`--repo` なし2か所は残し) をどこかで断して緑にします。\\n\\n## クローズ条件 (統合先ブランチ atomaton/issue-693 で確認するもの)\\n\\n1. 投稿ヘルパー (commentOn 群) が1定義モジュールになり、machinery/tools から `\\\"issue\\\", \\\"comment\\\"` 投稿の手書きが無い (descendency 2か所は理由付きで残す)。\\n2. LLM_CONTEXT_TAG 付与のヘルパーが tags.ts に1定義あり、手書きの先頭行付与が hedralpersircuitResponses 経由 (先頭でない箇所は理由付きで残す)。\\n3. 上記3コマンドが全部緑。\",\"total_comments\":0,\"parent\":{\"number\":693,\"title\":\"entrypoints の共通処理を共有ライブラリに寄せる\",\"state\":\"open\"},\"children\":[],\"pull_requests\":[]}",
+      "tool_call_id": "call_e8f7a32886e745898d18feb9"
+    },
+    {
+      "role": "assistant",
+      "content": "#697 の依存 (#696) は統合ブランチに載っています。次の子を起動します。",
+      "tool_calls": [
+        {
+          "id": "call_f5b06d27710747d1ac6187fc",
+          "type": "function",
+          "function": {
+            "name": "launch_sub_agent",
+            "arguments": "{\"tasks\":[{\"agent\":\"engineer\",\"issue\":697}]}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"dispatched\":[\"#697→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
+      "tool_call_id": "call_f5b06d27710747d1ac6187fc"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 5,
-      "snapshot_hash": "98da1086f37be47fa018c2472748d91029d12b7c52bb776a7047d3bf7f5cd92d",
+      "event_count": 7,
+      "snapshot_hash": "3f2066a372a8c4c9dd74431a3312aaf45a1f9c31f58087adc255ec815c543a32",
       "version": 1
     }
   },
@@ -1660,6 +1727,24 @@
         }
       },
       "started": "2026-11-29T02:43:00Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-11-29T03:32:16Z",
+      "ended_because": "completed",
+      "iterations": 2,
+      "loop_recoveries": 0,
+      "messages": 160,
+      "seconds": 14,
+      "server_calls": {
+        "atomaton": {
+          "launch_sub_agent": 1
+        },
+        "github": {
+          "get_issue": 1
+        }
+      },
+      "started": "2026-11-29T03:32:02Z"
     }
   ]
 }
