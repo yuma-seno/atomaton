@@ -33,7 +33,7 @@
  * script's `ref`, and the machinery scripts are bundled one per file — so the shared
  * reader belongs beside the other modules that read a thread, not in either caller.
  */
-import { gh, ghRead, splitConcatenatedJson } from "./gh.ts";
+import { gh, ghRead, mustSucceed, splitConcatenatedJson } from "./gh.ts";
 import { AGENT_TAG, DISPATCH_TAG, ENDED_TAG, isQuotation, proseOnly, QUOTES_TAG, STOP_TAG, TOOK_TAG } from "./tags.ts";
 import { readRunStatus } from "./run-status.ts";
 import { openUnderOf } from "./issue-links.ts";
@@ -252,7 +252,7 @@ export function keptCommentIds(comments: readonly Comment[]): Set<number> {
  */
 export function listComments(repo: string, number: string | number): Comment[] {
   const listed = ghRead("api", `repos/${repo}/issues/${number}/comments`, "--paginate");
-  if (listed.code !== 0) throw new Error(`could not read comments on #${number}: ${listed.stderr || listed.stdout}`);
+  mustSucceed(listed, `read comments on #${number}`);
   // `--paginate` writes one JSON array per page back to back, so from the second page
   // on the stream is not one JSON document and `JSON.parse` throws on it — a node with
   // more than one page of comments read as an unreadable thread, and every reader here
@@ -311,7 +311,7 @@ function readComments(repo: string, number: string | number, excludeCommentId?: 
  */
 function readThread(repo: string, number: string | number, excludeCommentId?: string | number): { body: string; shaped: ShapedThread<DatedEntry> } {
   const issue = ghRead("api", `repos/${repo}/issues/${number}`, "--jq", ".body");
-  if (issue.code !== 0) throw new Error(`could not read #${number}: ${issue.stderr || issue.stdout}`);
+  mustSucceed(issue, `read #${number}`);
 
   return { body: issue.stdout ?? "", shaped: readComments(repo, number, excludeCommentId) };
 }

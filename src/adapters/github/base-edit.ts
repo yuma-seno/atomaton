@@ -28,7 +28,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gitRun, gitRunWith } from "./gh.ts";
+import { gitRun, gitRunWith, mustSucceed } from "./gh.ts";
 import { baseBranch, readOriginBranch } from "./branch-reads.ts";
 
 /**
@@ -77,9 +77,7 @@ type BaseFileRead =
  */
 export function readBaseFile(baseSha: string, path: string): BaseFileRead {
   const listing = gitRun("ls-tree", baseSha, "--", path);
-  if (listing.code !== 0) {
-    throw new Error(`could not read the tree of ${baseSha.slice(0, 12)}: ${listing.stderr || listing.stdout}`);
-  }
+  mustSucceed(listing, `read the tree of ${baseSha.slice(0, 12)}`);
   const line = listing.stdout.split("\n").find((entry) => entry.trim() !== "");
   if (line === undefined) return { present: false };
   const [mode, type] = line.trim().split(/\s+/);
@@ -88,7 +86,7 @@ export function readBaseFile(baseSha: string, path: string): BaseFileRead {
   }
 
   const blob = gitRaw("cat-file", "blob", `${baseSha}:${path}`);
-  if (blob.code !== 0) throw new Error(`could not read \`${path}\` from this branch: ${blob.stderr || blob.stdout}`);
+  mustSucceed(blob, `read \`${path}\` from this branch`);
   return { present: true, text: blob.stdout, mode };
 }
 
@@ -124,8 +122,10 @@ export function fetchBaseTip(): { base: string; sha: string } {
   // moved. The fetch writes no `FETCH_HEAD` -- see above.
   const remoteRef = `refs/remotes/origin/${base}`;
   const fetched = gitRun("fetch", "--no-tags", "--no-write-fetch-head", "origin", `+refs/heads/${base}:${remoteRef}`);
-  if (fetched.code !== 0) throw new Error(`could not fetch \`${base}\` from origin: ${fetched.stderr || fetched.stdout}`);
+  mustSucceed(fetched, `fetch \`${base}\` from origin`);
   const commit = gitRun("rev-parse", `${remoteRef}^{commit}`);
+  // Not `mustSucceed`: the fetch worked, so the failure is the sha rather than a step,
+  // and "could not resolve" is the half of the sentence a reader needs.
   if (commit.code !== 0) {
     throw new Error(`\`${base}\` was fetched but its commit could not be resolved: ${commit.stderr || commit.stdout}`);
   }
@@ -160,24 +160,20 @@ export function buildCommitOnBase(baseSha: string, files: readonly StagedFile[],
   const env = { env: { GIT_INDEX_FILE: join(dir, "index") } };
   try {
     const seeded = gitRunWith(env, "read-tree", baseSha);
-    if (seeded.code !== 0) {
-      throw new Error(`could not start from the base branch's tree: ${seeded.stderr || seeded.stdout}`);
-    }
+    mustSucceed(seeded, "start from the base branch's tree");
 
     const staged: { blob: string; mode: string; target: string }[] = [];
     for (const file of files) {
       const hashed = gitRunWith({ ...env, stdin: file.text }, "hash-object", "-w", "--stdin", "--no-filters");
-      if (hashed.code !== 0) {
-        throw new Error(`could not write \`${file.path}\` into the object store: ${hashed.stderr || hashed.stdout}`);
-      }
+      mustSucceed(hashed, `write \`${file.path}\` into the object store`);
       staged.push({ blob: hashed.stdout, mode: file.mode, target: file.path });
     }
 
     const indexed = gitRunWith({ ...env, stdin: indexInfoFor(staged) }, "update-index", "-z", "--index-info");
-    if (indexed.code !== 0) throw new Error(`could not stage the change: ${indexed.stderr || indexed.stdout}`);
+    mustSucceed(indexed, "stage the change");
 
     const tree = gitRunWith(env, "write-tree");
-    if (tree.code !== 0) throw new Error(`could not write the tree: ${tree.stderr || tree.stdout}`);
+    mustSucceed(tree, "write the tree");
 
     const missing = files.filter((file) => gitRun("cat-file", "-e", `${tree.stdout}:${file.path}`).code !== 0);
     if (missing.length > 0) {
@@ -188,7 +184,7 @@ export function buildCommitOnBase(baseSha: string, files: readonly StagedFile[],
     }
 
     const commit = gitRun(...commitIdentity(), "commit-tree", tree.stdout, "-p", baseSha, "-m", message);
-    if (commit.code !== 0) throw new Error(`could not create the commit: ${commit.stderr || commit.stdout}`);
+    mustSucceed(commit, "create the commit");
     return commit.stdout.trim();
   } finally {
     rmSync(dir, { recursive: true, force: true });

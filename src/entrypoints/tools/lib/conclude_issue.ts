@@ -1,4 +1,4 @@
-import { gh } from "../../../adapters/github/gh.ts";
+import { gh, mustSucceed } from "../../../adapters/github/gh.ts";
 import { resolveNotify } from "../../../adapters/github/notify.ts";
 import {
   describeGateResult,
@@ -47,30 +47,6 @@ export interface ConcludeIssueResult {
 }
 
 /**
- * Throw unless a mutation actually happened.
- *
- * The author lookup below already checks its exit code, with a comment
- * explaining that picking an answer on a failed read "asserts something this did
- * not determine". Both mutations then ignored theirs entirely, which asserts
- * something rather worse: `request_close_issue` is the atomaton's designated
- * terminal action, so it returns `outcome: "closed"`, tells the agent the issue
- * "has been closed automatically", and ends the session — after which nothing is
- * left running to notice that it is still open. `dispatchOrchestratorIfSubIssueReady`
- * then counts siblings against an issue that never closed.
- *
- * The close-requested half is the same shape, and worse now that it reports
- * success: a failed comment means the person named in it is never asked to close
- * anything, while the agent is told the issue is concluded and its session ends.
- *
- * Throwing reaches the agent as a tool error, which is the one moment it can
- * still act.
- */
-function mustSucceed(result: { code: number; stdout: string; stderr: string }, what: string): void {
-  if (result.code === 0) return;
-  throw new Error(`Could not ${what}: ${result.stderr.trim() || result.stdout.trim() || `gh exited ${result.code}`}`);
-}
-
-/**
  * Concludes the issue: closes an agent-opened one, asks the author to close a
  * person-opened one.
  *
@@ -115,6 +91,10 @@ export async function concludeIssue(issue: number, summary: string): Promise<Con
     // half is #90's; this is the same defect here, in code written to fix #90. See
     // `turn-comment.ts`.
     const request = closeRequestComment({ notify: resolveNotify(repo, issue), body });
+    // A refused mutation throws rather than reporting success: this call ends the
+    // session, so a comment that did not land leaves nobody to notice the person was
+    // never asked to close anything — and a close that did not happen is what
+    // `dispatchOrchestratorIfSubIssueReady` then counts the siblings against.
     const posted = gh("issue", "comment", String(issue), "--repo", repo, "--body", turnCommentBody({ ended: "done", audience: "person", body: request, ...endingIdentity() }));
     mustSucceed(posted, `comment on issue #${issue}`);
     // stderr, where the tool's own decisions belong. Putting it in the result is

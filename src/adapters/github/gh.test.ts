@@ -2,6 +2,10 @@
  * gh.test.ts — a dispatch is one `gh workflow run`, as the ambient identity, and a
  * refusal is a `false` rather than a throw.
  *
+ * `mustSucceed` is also here, directly, because it is the one exit-code check the
+ * rest of the repository routes through: what it throws with is the whole of what a
+ * failed command says to whoever reads it.
+ *
  * There is no token argument: every workflow that dispatches declares `actions:
  * write`, so the `GH_TOKEN` the workflow already holds is the one that starts the
  * run. That makes "which identity" a claim about the environment the child got, and
@@ -13,6 +17,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { mustSucceed } from "./gh.ts";
 
 const GH = join(import.meta.dir, "gh.ts");
 
@@ -75,5 +80,25 @@ describe("dispatchWorkflow", () => {
     const r = dispatch(1);
     expect(r.ok).toBe(false);
     expect(r.log).toContain("WARN failed to dispatch atomaton-runner.yml");
+  });
+});
+
+describe("mustSucceed", () => {
+  /** stderr is the failure; stdout is where a command that worked puts its answer. */
+  test("a failure throws with its stderr rather than its stdout", () => {
+    expect(() => mustSucceed({ code: 1, stdout: "the answer", stderr: "fatal: bad object" }, "read the tree")).toThrow(
+      "could not read the tree: fatal: bad object",
+    );
+  });
+
+  /** A command that said nothing on stderr still names the failure, from stdout. */
+  test("a failure with an empty stderr falls back to stdout", () => {
+    expect(() => mustSucceed({ code: 128, stdout: "rejected", stderr: "" }, "push 'docs'")).toThrow(
+      "could not push 'docs': rejected",
+    );
+  });
+
+  test("a command that exited 0 throws nothing", () => {
+    expect(() => mustSucceed({ code: 0, stdout: "the answer", stderr: "a warning" }, "read the tree")).not.toThrow();
   });
 });
