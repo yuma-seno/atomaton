@@ -180,11 +180,7 @@ export function stackedBaseFor(repo: string, issue: number): string {
  */
 function createStackedBranch(name: string, from: string): void {
   const worktree = gitRun("status", "--porcelain");
-  if (worktree.code) {
-    throw new Error(
-      `Could not read the worktree before creating branch '${name}': ${worktree.stderr || worktree.stdout}`,
-    );
-  }
+  mustSucceed(worktree, `read the worktree before creating branch '${name}'`);
 
   if (!worktree.stdout.trim()) {
     // Nothing of this run's to carry: the switch is the whole job.
@@ -194,17 +190,9 @@ function createStackedBranch(name: string, from: string): void {
   }
 
   const staged = gitRun("add", "-A");
-  if (staged.code) {
-    throw new Error(
-      `Could not stage this run's work before creating branch '${name}': ${staged.stderr || staged.stdout}`,
-    );
-  }
+  mustSucceed(staged, `stage this run's work before creating branch '${name}'`);
   const stashed = gitRun("stash", "push", "--message", `atomaton: this run's work, carried onto ${from}`);
-  if (stashed.code) {
-    throw new Error(
-      `Could not set this run's work aside to create branch '${name}' from '${from}': ${stashed.stderr || stashed.stdout}`,
-    );
-  }
+  mustSucceed(stashed, `set this run's work aside to create branch '${name}' from '${from}'`);
 
   const created = gitRun("checkout", "-b", name, `origin/${from}`);
   if (created.code) {
