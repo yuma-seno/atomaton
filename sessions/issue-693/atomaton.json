@@ -1618,7 +1618,7 @@
     },
     {
       "role": "user",
-      "content": "Atomaton: All sub-tasks completed (last: #696). Re-invoking the parent's agent for aggregation.",
+      "content": "Atomaton: All sub-tasks completed (last: #696). Re-invoking the parent's agent for aggregation.\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-11-29T03:31:03Z",
@@ -1670,13 +1670,79 @@
       "role": "tool",
       "content": "{\"dispatched\":[\"#697→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
       "tool_call_id": "call_f5b06d27710747d1ac6187fc"
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #697**\n\nPR #703 が統合ブランチ `atomaton/issue-693` にマージされ、クローズ条件3つはすべて満たされています。コメント投稿は `src/adapters/github/comments.ts` の3関数に、llm-context タグの先頭行付与は `src/adapters/github/tags.ts` の `withLLMContext` 1つに寄りました。\n\n<details><summary>根拠 (マージ後の head a976d8b のツリーで確認)</summary>\n\n- `src/adapters/github/comments.ts:33,58,87` が `commentOn` / `commentOnDetailed` / `commentOnWithId` の唯一の定義です。import 元は14ファイル。\n- entrypoints 側に残る `gh(\"issue\", \"comment\", …)` の手書きは3か所だけで、いずれもその場に理由があります — `src/entrypoints/machinery/request_stop.ts:333`、`notify_limit_reached.ts:100`、`report_cancelled_run.ts:98`。3か所とも `--repo` を渡さず、スクリプトが repo の値を持たない (または従来の argv をそのまま使う) ためです。\n- `src/adapters/github/tags.ts:423` が `withLLMContext` の唯一の定義で、呼び出しは15ファイル25か所。\n- 残る `LLM_CONTEXT_TAG.write` は、行配列として他のコードと合成する箇所 (`turn-comment.ts:106`、`dispatch.ts:281`、`sub-issue-report.ts:125`、`atomaton.ts:219`、`guard_comment_during_run.ts:142`、`stop_on_close.ts:75`、`request_stop.ts:174,201`)、タグが先頭でない2か所 (`update_atomaton.ts:666`、`notify_new_release.ts:543` の `NOTICE_MARKER` が先)、生成 YAML への補間3か所 (`src/workflows/*.wac.ts`) だけです。線引きは `tags.ts:414-421` の docstring に書きました。\n- `bun run typecheck` は exit 0、`bun run test` は 2712 pass / 0 fail (204 ファイル)、`bun run src/entrypoints/machinery/scan_secrets.ts` は exit 0 です。\n\n</details>\n\n**確かめられなかったこと**\n\n- `scan_secrets` は `::warning::could not resolve the latest gitleaks release, so this branch was not scanned for credentials` を出して exit 0 でした。この環境からネットワークに出られないため、資格情報のスキャン自体は行われていません。緑は「スキャンして問題な��」ではなく「スキャンできなかった」です。\n- 手書きで残した投稿は3か所で、issue が書いていた2か所より1つ多いです。`notify_limit_reached.ts` は issue の一覧に挙がっていましたが、`--repo` を渡しておらず repo の値も持たないため、`commentOn` に通すと argv が変わります。issue の意図 (手書きを1か所に寄せる) は満たしますが、クローズ条件1の「2か所」という数字は満たしていません。\n- issue の「タグの位置は読み手の制約」という前提は成り立ちません。`readProse` は `proseOnly` した本文のどこでもタグを見つける (`tags.ts:95`) ので、位置が動いても読み手は追随します。`withLLMContext` は位置を規約として固定するために置いたもので、位置依存の読み手を守るためのものではありません。\n- `.github/**`、`dist/`、`package.json` には触れていません。`dist/` は `bun run synth` が書き換えますが gitignore され、コミットにも含まれていません。\n- 着手時と今回の `merge_base_into_branch` は、ローカルの merge だけを作って main への push が保護で拒否されました (`GH013 … Changes must be made through a pull request`)。main には何も書かれていません。\n\n**次に何が起きるか**\n\nこの issue の作業はここで完了です。統合ブランチ `atomaton/issue-693` から base への delivery は親 #693 の仕事で、この run は関与しません。\n\nLinked pull requests:\n- #703 コメント投稿と llm-context タグをそれぞれ1定義に寄せる (動きは不変) (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-29T03:55:55Z",
+        "event_type": "issue_comment",
+        "id": 7250346220,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #697). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-29T03:55:57Z",
+        "event_type": "issue_comment",
+        "id": 7250346638,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_d859370f98c24a92a13bec26",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\":698}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":null,\"createdAt\":\"2026-11-29T02:24:36Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zfP2Q\",\"name\":\"atomaton/sub-issue\",\"description\":\"Child delivery task managed by Atomaton\",\"color\":\"8250df\"}],\"number\":698,\"state\":\"OPEN\",\"title\":\"リポジトリスラグの解決を1つの共通モジュールに寄せる\",\"body\":\"親 Issue #693 が測った重複の一つ。動きを変えずに、リポジトリスラグ (`owner/name`) の解決を1か所に寄せてください。依存: #697 が先に統合ブランチ atomaton/issue-693 に載っていること。着手したら `merge_base_into_branch` で共有変更を取り込んでから。\\n\\n## スコープ\\n\\n複数の取得元を組み合わせる解決ブロック (env → fallback) が重複しているのは tools 側の2か所です。パースの綴りが2種類ある点が本質です:\\n\\n- `tools/mcp/github.ts:85-103` — モジュール上部。GITHUB_REPOSITORY が空なら `git remote get-url origin` を読み、接頭辞2種 (`https://github.com/` と `git@github.com:`) だけで引き当てて `.git` を剥がす。モジュール読み込み時に一回、静かに (失敗は放置)。\\n- `tools/mcp/attachments.ts:469-481` — `resolveRepo()`。env (trim) → リモート、URL は正規表現 `/github\\\\\\\\.com[/:](.+\\\\\\\\/.+?)(?:\\\\\\\\.git)?$/` で引き当てる。解決できなければ throw。\\n\\n正規表現のほうは `http://example.github.com/x/y` のような非 GitHub ホストまで引き当てる広い版です。**親 (#693) の決め: 厳格な接頭辞2種の形 (github.ts) を正として1つのパーサーに統一してください。** attachments の広い版を正とした場合、github.ts 側の解決幅が変わる (今 throw していた場所で動き始める) ので、これは選びません。github.ts の形を正とした場合、attachments 側で `ssh://git@github.com/...` のような非正規リモートが「解決できなかった」の代わりに throw します。標準的な checkout の origin は接頭辞2種のどれかなので、通常運用ではこの差は現れません。この差は PR 本文に書いてください (振る舞いのリスクが明示されるため)。\\n\\n## 期待する形\\n\\n- 新しい小モジュール (`src/adapters/github/repo-slug.ts` または gh.ts への追加、命名はこちらの判断) に:\\n  1. URL → slug の解決が1定義\\n  2. env (trim) → リモート → という1つの優先順位関数 (attachments 側は throw、github.ts 側は静かに) がある\\n- メジェト side: mcp/github.ts と attachments.ts が共通モジュールを経由する。attachments のエラー文面は継続で変わらないように (resolveRepo の throw 文面は一箇所で書かれるまま)。\\n\\n## しないこと (スコープ外)\\n\\n- `tools/mcp/search.ts:80`、`tools/lib/conclude_issue.ts:83`、`tools/mcp/atomaton.ts:137` は env 一点の読みで複数の取得元が無いため、解決ブロックでなく一行読みです。fallback を付け足すことは動きの変更になるのでそのまま残し、PR に列挙してください。\\n- machinery 側の `values.repo ?? GITHUB_REPOSITORY` の一行 (dispatch_ci.ts:48, dispatch_cd.ts:41, update_atomaton.ts:355, prune_atomaton_data.ts:114) も一行の優先順位です。fallback を付けないでそのまま。\\n\\n## 制約\\n\\n- 動きを変えません (上のパーサー統一の「差」と archive_pr のもの以外)。env 加味先行、trim、失敗時の放置/throw の区別、文面をそのまま。\\n- `GITHUB_REPOSITORY` を読み終える時点の x までは (module top の静かな Resolution) constructing 前と同封 env 状態のタイミングを曜日。変えない。\\n- `.github/**`、`dist/`、`package.json` (version) には何も触れません。\\n\\n## 検証\\n\\n- `bun run typecheck`\\n- `bun run test`\\n- `bun run src/entrypoints/machinery/scan_secrets.ts`\\n\\nテストはこれらの解決が setup: (1) hermeticEnv をそのまま通している GITHUB_REPOSITORY 指定のもの; (2) リモート取得系は `git remote get-url` が環境上見える値に依存する。前者を変更に含めないで一定の搬する。\\n\\n## クローズ条件 (統合先ブランチ atomaton/issue-693 で確認するもの)\\n\\n1. URL→slug 解析が1定義の共通モジュールになり、github.ts と attachments.ts の解決ブロックが共通関数を経由する。\\n2. 統一の「差」 (attachments の非正規 ssh:// リモートの扱い) が PR 本文に明記されている。\\n3. 残した一行読みが PR に列挙されている。\\n4. 上記3コマンドが全部緑。\",\"total_comments\":0,\"parent\":{\"number\":693,\"title\":\"entrypoints の共通処理を共有ライブラリに寄せる\",\"state\":\"open\"},\"children\":[],\"pull_requests\":[]}",
+      "tool_call_id": "call_d859370f98c24a92a13bec26"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_e85d7aafbf8f44c18f429e07",
+          "type": "function",
+          "function": {
+            "name": "launch_sub_agent",
+            "arguments": "{\"tasks\":[{\"agent\":\"engineer\",\"issue\":698}]}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"dispatched\":[\"#698→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
+      "tool_call_id": "call_e85d7aafbf8f44c18f429e07"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 7,
-      "snapshot_hash": "3f2066a372a8c4c9dd74431a3312aaf45a1f9c31f58087adc255ec815c543a32",
+      "event_count": 9,
+      "snapshot_hash": "9b93a2fbc657f86ad5ae7d31920318e2cb6a8beb41f9ce8eb2c226ef6fc1c436",
       "version": 1
     }
   },
@@ -1745,6 +1811,24 @@
         }
       },
       "started": "2026-11-29T03:32:02Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-11-29T03:56:56Z",
+      "ended_because": "completed",
+      "iterations": 2,
+      "loop_recoveries": 0,
+      "messages": 167,
+      "seconds": 12,
+      "server_calls": {
+        "atomaton": {
+          "launch_sub_agent": 1
+        },
+        "github": {
+          "get_issue": 1
+        }
+      },
+      "started": "2026-11-29T03:56:44Z"
     }
   ]
 }
