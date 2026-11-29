@@ -16,11 +16,10 @@
  * verdict — never written, or written by a binary older than v0.6.0 — has nothing to
  * be told, so this says so and appends nothing rather than inventing a note.
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { loopAbortFromSession, loopContinuationMessage } from "../../domain/work/loop-continuation.ts";
-import type { Session } from "../../domain/work/session.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { appendSessionMessage } from "./lib/session-append.ts";
 
 export interface InjectLoopContinuationArgs {
   session: string;
@@ -38,22 +37,17 @@ function main(): void {
     console.error("usage: inject_loop_continuation.ts --session PATH");
     process.exit(2);
   }
-  if (!existsSync(path)) {
-    console.error(`inject_loop_continuation: ${path} does not exist; nothing to do`);
-    return;
-  }
-
-  const session = JSON.parse(readFileSync(path, "utf8")) as Session;
-  const abort = loopAbortFromSession(session);
-  if (abort === undefined) {
-    console.error(`inject_loop_continuation: ${path} records no loop verdict; nothing to say`);
-    return;
-  }
-  const messages = session.messages ?? [];
-  messages.push({ role: "user", content: loopContinuationMessage(abort) });
-  session.messages = messages;
-  writeFileSync(path, JSON.stringify(session, null, 2));
-  console.error(`inject_loop_continuation: appended the continuation for the ${abort.rule} verdict to ${path}`);
+  appendSessionMessage("inject_loop_continuation", path, (session) => {
+    const abort = loopAbortFromSession(session);
+    if (abort === undefined) {
+      console.error(`inject_loop_continuation: ${path} records no loop verdict; nothing to say`);
+      return undefined;
+    }
+    return {
+      content: loopContinuationMessage(abort),
+      done: `appended the continuation for the ${abort.rule} verdict to ${path}`,
+    };
+  });
 }
 
 if (import.meta.main) main();
