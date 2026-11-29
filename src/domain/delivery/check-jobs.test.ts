@@ -34,9 +34,9 @@ describe("resolveChecks", () => {
   });
 
   /**
-   * An old spelling that is present and EMPTY is still an old spelling: it is what
-   * this repository's own config holds today (`from_default_branch: []`), and the
-   * notice is what tells somebody to move the key rather than delete the list.
+   * An old spelling that is present and EMPTY is still an old spelling: the entries
+   * a key held can move to the new list and leave the key behind, and the notice is
+   * what tells somebody to move the key rather than delete the list.
    */
   test("an empty legacy list is still a key that needs moving", () => {
     const { jobs, problems, deprecated } = resolveChecks({ from_pull_request: [], from_default_branch: [] });
