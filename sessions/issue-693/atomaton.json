@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #693: entrypoints の共通処理を共有ライブラリに寄せる\n\n深い見直しの監査で測った重複の切り出しです。いずれも動きは変えず、共通処理を1か所に寄せるだけにしてください。$GITHUB_OUTPUT への書き出しが23ファイル27か所に手書きされていて共通ヘルパーがありません。セッション追記の inject_* スクリプト6本は約18行の骨格がほぼ同一です。コメント投稿は adapters/github/work-tree.ts に commentOn があるのに、entrypoints 側は13ファイル22か所で gh issue comment を手書きしていて、終了コードの手書きチェックが40か所、LLM_CONTEXT_TAG の手書き付与が25か所あります。リポジトリスラグの解決ブロックは5ファイルに重複しています。必須フラグのチェックループは3ファイルで同一なのに lib/flags.ts には isTrue しかありません。既にうまくいっている共有の形（adapters/github/gh.ts の集約、lib/publish-matrix.ts など）に倣って寄せてください。テストは、重複した書き方そのものを固定しているものがあれば、振る舞いを守る形に直してください。",
+      "content": "Issue #693: entrypoints の共通処理を共有ライブラリに寄せる\n**Labels:** atomaton/in-progress\n\n深い見直しの監査で測った重複の切り出しです。いずれも動きは変えず、共通処理を1か所に寄せるだけにしてください。$GITHUB_OUTPUT への書き出しが23ファイル27か所に手書きされていて共通ヘルパーがありません。セッション追記の inject_* スクリプト6本は約18行の骨格がほぼ同一です。コメント投稿は adapters/github/work-tree.ts に commentOn があるのに、entrypoints 側は13ファイル22か所で gh issue comment を手書きしていて、終了コードの手書きチェックが40か所、LLM_CONTEXT_TAG の手書き付与が25か所あります。リポジトリスラグの解決ブロックは5ファイルに重複しています。必須フラグのチェックループは3ファイルで同一なのに lib/flags.ts には isTrue しかありません。既にうまくいっている共有の形（adapters/github/gh.ts の集約、lib/publish-matrix.ts など）に倣って寄せてください。テストは、重複した書き方そのものを固定しているものがあれば、振る舞いを守る形に直してください。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-11-29T02:03:12Z",
@@ -1509,13 +1509,107 @@
       "role": "tool",
       "content": "{\"dispatched\":[\"#694→engineer\",\"#695→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
       "tool_call_id": "call_a9c64f6fe504478d869da9fd"
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #694**\n\nThe three close conditions are met at the integration branch `atomaton/issue-693` (head `72b57ea`, PR #699 merged into it): one shared skeleton, the six scripts' hand-written copies gone, the four existing `inject_*` tests untouched and green, and this branch's three commands green before merge. Nothing in my scope is left, so the parent's aggregation can carry #694 as done.\n\n**Close condition 1 — one helper, no duplicate left.** `src/entrypoints/machinery/lib/session-append.ts` holds the single `appendSessionMessage(script, path, decide)`: exists-check → `JSON.parse(readFileSync(path, \"utf8\")) as Session` → push one `role: \"user\"` message → `writeFileSync(path, JSON.stringify(session, null, 2))`. All six scripts call it and no longer import `readFileSync`/`writeFileSync` for it; `inject_ending_rejection.ts` keeps them only for the problem file. Read directly at the merged head on `atomaton/issue-693`: `lib/session-append.ts` (whole file), `inject_loop_continuation.ts`, `inject_stalled_continuation.ts`, `inject_uncommitted_notice.ts`; the merged PR diff shows the identical call shape in `inject_callees_notice.ts:74`, `inject_dispatcher_notice.ts:60`, `inject_ending_rejection.ts:56`.\n\n**Close condition 2 — behaviour held, tests unchanged.** `atomaton/issue-693`'s `inject_loop_continuation.test.ts` is byte-identical to the pre-change file (same three assertions: appended verdict turn, `toContain(\"no loop verdict\")`, `toContain(\"nothing to do\")`), and the merged PR touches no test file. Each script's own stderr wording survives verbatim — `${script}: ${path} does not exist; nothing to do` in the helper, and per script `named N callable people in …`, `appended notice to … (dispatched by …)`, `appended the rejection to …`, `appended the continuation for the ${abort.rule} verdict to …`, `appended the continuation to …`, `appended notice to …`, plus the unchanged `no dispatcher` / `no problem to report` / `no loop verdict` lines and all six usage lines exiting 2.\n\n**Close condition 3 — the three commands.** On the merged change's own tree, before merge: `bun run typecheck` exit 0; `bun run test` `2706 pass, 0 fail` across 204 files in 150.48s; `bun run src/entrypoints/machinery/scan_secrets.ts` exit 0. `bun run synth` also left `git status` with only the seven source files, and the bundled `dist/.github/atomaton-runtime/scripts/inject_uncommitted_notice.ts` carries `appendSessionMessage`.\n\n<details><summary>What I could not establish, and the two known gaps</summary>\n\n- I could not re-run the three commands on `atomaton/issue-693` itself. This run's checkout is the default branch (`main`, `2a19b9a`), the local clone has no ref for `atomaton/issue-693` (only `origin/main` and `origin/atomaton-data`), `git fetch` is refused by the shell guard, and `get_check_runs(\"atomaton/issue-693\")` returned `[]`. So condition 3 rests on the pre-merge run over the same content that merged, plus a green PR CI on that head — not a fresh measurement of the integration tree. If a sibling landed after this merge and reddened the aggregate, that is the parent's aggregation step's to see, and not a change this issue would make.\n- `scan_secrets` exited 0 but printed `::warning::could not resolve the latest gitleaks release, so this branch was not scanned for credentials`: the command is green while no credential scan happened. The change adds no credential, route or dependency.\n- The only behavioural difference measured against `HEAD`'s copies of the six scripts (run side by side over five session states, five script variants each) was the source frame of Bun's own `SyntaxError` on a malformed session: both versions exit 1 with the same error, but the quoted line is now the helper's. That excerpt is Bun's, not a script's, so no script's wording moved.\n- `inject_dispatcher_notice.ts` and `inject_ending_rejection.ts` have no test, before or after. Their evidence is the differential run above and the line-by-line diff, not a test.\n\n</details>\n\nNext: `atomaton` aggregates #694 into #693 as delivered. Running the three commands once on the assembled `atomaton/issue-693` tree — or relying on the aggregate pull request's CI — is what would confirm condition 3 there.\n\nLinked pull requests:\n- #699 machinery: one session-append skeleton for the six inject_* scripts (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-29T02:36:51Z",
+        "event_type": "issue_comment",
+        "id": 7249538005,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #695**\n\nクローズ条件の4つはすべて満たされています。PR #700 は統合先の `atomaton/issue-693` にマージされ(マージ後の head は `8034c4b`)、#695 として残っている作業はありません。\n\n1. `process.env.GITHUB_OUTPUT` を読むのは `src/entrypoints/machinery/lib/step-output.ts:48` の1か所だけになりました。書き出しは非テストの machinery 24ファイル・36か所すべてが `writeStepOutput` を通ります(issue の監査は23ファイル27か所で、実測のほうが多い)。\n2. `launch_atoma.ts`、`decide_reask.ts`、`ask_again.ts` の必須フラグループは消え、`src/entrypoints/machinery/lib/flags.ts:44` の `requireFlags` を呼ぶ形になりました。`claim_turn.ts` のインライン `require(\"node:fs\")` もなくなり、fs を使う行がヘルパー側にだけ残っています。\n3. 書き出す文字列・順序・env なし時の挙動は変えていません。既存テストは1つも書き換えずに緑で、追加したのは `plan_deploy.test.ts` の1ケース(stdout フォールバック経路)だけです。\n4. 3コマンドはどれも通りました。`bun run typecheck` は exit 0、`bun run test` は 2707 pass / 0 fail、`bun run src/entrypoints/machinery/scan_secrets.ts` は exit 0 です。\n\n<details><summary>根拠(マージ後のブランチで読んだもの、走らせたコマンド)</summary>\n\n- マージ後の `atomaton/issue-693` から `src/entrypoints/machinery/lib/step-output.ts` を取得し、コミットした内容と一致することを確認しました(全文が同じ)。\n- 条件1と2の grep は、マージされたコミットそのものの作業ツリーで取りました。結果、`process.env.GITHUB_OUTPUT` の残りは `lib/step-output.ts:48` の1行で、ほかに `appendFileSync` を step output に使う箇所はありません。`grep -rn \"process.env.GITHUB_OUTPUT\" src --include=*.ts` の出力がその1行だけです。\n- 条件3は `bun run test` の結果(2707 pass / 0 fail / 204ファイル)と、既存テストの diff が0件であることで確認しました。`summarize_run.test.ts` の `result<<[0-9a-f]{30}`、`resolve_entry_agent.test.ts`、`guard_command_on_closed.test.ts`、`read_run_ending.test.ts` はいずれも無変更で通っています。\n- issue の分類には実物と合わない箇所がありました。「事前エラー型」とされていた4か所のうち env 無しで `exit` するのは `summarize_run` だけで、`post_result_comment`、`reconcile_github_session`、`resolve_entry_agent` は静かにスキップする型でした。分類に合わせず、コードの実物に合わせています。\n- `launch_atoma` だけは `!values[required]`(空文字も不足)で、ほか2本は `=== undefined` でした。ここは3か所同一ではなかったため、`{ emptyCountsAsMissing: true }` で差を明示し、判定を変えないままヘルパーに寄せています。\n\n</details>\n\n確かめられなかったことが3つあります。マージ後のブランチ head で suite を走らせ直してはいません — 手元のチェックアウトは `main` のままで、ref を取ってくる手段がこの run にはないため、テストはマージされたコミットに対して走らせた結果です(そのコミットの `step-output.ts` がマージ後のものと一致することは確認済み)。`scan_secrets` は exit 0 ですが `::warning::could not resolve the latest gitleaks release, so this branch was not scanned for credentials` を出しており、この環境ではクレデンシャルのスキャン自体が走っていません。マージ後 head の CI ログは読んでいません — `atomaton/issue-693` に対する check run は0件を返し、`atomaton/issue-695` はブランチごと消えていて 422 でした。緑の `checks (verify)` はレビューの報告として受け取っています。\n\n#695 を閉じると親 #693 のフェーズが進み、残る兄弟(#694、#696、#697、#698)の集約に移ります。この変更が実際の runner で効くのは次のリリースを適用してからで、それまでの `.github/atomaton-runtime/scripts/` は旧コードのままです。\n\nLinked pull requests:\n- #700 machinery: 1つの step-output ヘルパーと requireFlags に寄せる (動きは不変) (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-29T02:42:03Z",
+        "event_type": "issue_comment",
+        "id": 7249591952,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #695). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-29T02:42:06Z",
+        "event_type": "issue_comment",
+        "id": 7249592513,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_2f22fccfd6374368ac0d3fc8",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\":696}"
+          }
+        },
+        {
+          "id": "call_5b9107e867a84cb0b2d6dc52",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\":694}"
+          }
+        }
+      ],
+      "reasoning_content": "Let me re-establish state. #694 and #695 are closed, their PRs (#699, #700) merged into `atomaton/issue-693`. #696, #697, #698 are still open/pending — they depend on the earlier ones landing. According to the dispatch workflow, I should now launch the next children whose dependencies are satisfied (#696 depends on #695, #697 depends on #696, #698 depends on #697).\n\nSo next: launch #696 (end-of-code checks helper). Then when it closes, #697, then #698.\n\nLet me verify the state of the children via GitHub tools first.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":null,\"createdAt\":\"2026-11-29T02:23:17Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zfP2Q\",\"name\":\"atomaton/sub-issue\",\"description\":\"Child delivery task managed by Atomaton\",\"color\":\"8250df\"}],\"number\":696,\"state\":\"OPEN\",\"title\":\"終了コードのチェック (~40か所) を adapters/github/gh.ts の共通ヘルパーに寄せる\",\"body\":\"親 Issue #693 が測った重複の一つ。動きを変えずに、終了コード (`.code !== 0` 検査) の手書き40か所前後を共通ヘルパーに寄せてください。依存: #695 (machinery lib 側の寄せ) が先に統合ブランチ atomaton/issue-693 に載っていること。着手を開始したら `merge_base_into_branch` で先の変更快を取り込んでから手を入れてください。\\n\\n## スコープ\\n\\n`src/entrypoints/` 内で検査の書き方として繰り返されているのが3つの形です (監査の数は40か所; もし数えるとやや上振れします):\\n\\n- **throw 形** — 値を持たずに判秦で直に済ませる型。`throw new Error(\\\\`could not X: ${r.stderr || r.stdout}\\\\`)`。tools 側の mcp サーバーと machinery の一部に同居:\\n  - attachments.ts (git 実行結果の検査が8か所前後; 1359-1460 行)\\n  - mcp/github.ts の `ghJsonOrThrow` (109-113) も数点ある\\n  - conclude_issue.ts:66-71 はローカル helper `mustSucceed(result, what)` を定義して 119/136/137 で使う — **これを adapters から共通化して定義を消す**\\n  - claim_turn.ts:241, 458 (throw 形)\\n- **スクリプトの失敗形** — `console.error(...)` して `process.exit(1)` する型 (machinery スクリプトのそれぞれのエラーメッセージ・`::error::` 接頭は毎度同じ include)。この形は個別の文面がみーため、**継共可能な箇所は「文面の形が完全に同一の場所だけ」** に限定してください。各スクリプト特有の exit コードや文言はそのままで。\\n- **handler としてのがさげな検査** — `if (x.code !== 0) continue / return null / WARN して進む` は try/handler でない (個別の動き) なので触りません。\\n\\n置き場は `src/adapters/github/gh.ts` (RunResult の持ち主; ghJson(:157-163) がすでに「0以外なら throw、文面は stderr を優先 stdout で継ぐ」で、これが1すでにあるので文面をその形状に合わせる) か、gh.ts の直下に新しい小モジュール (命名はこちらの判断) です。簡単な命名で構いません。\\n\\n## 制約\\n\\n- 動きを変えません。throw の文面、文言系の setup、exit コード、first-fail のタイミング、`::error::` 接頭をそのまま。\\n- ヘーパ活げ人は「全括式を丸デ1つに置く」だけ。放置がある (特殊性がある) 場所は理由コメントを1行残し、PRに列挙する。\\n- `.github/**`、`dist/`、`package.json` (version) には何も触れません。\\n- ヘルパー関数は各1定義。\\n\\n## 検証\\n\\n- `bun run typecheck`\\n- `bun run test`\\n- `bun run src/entrypoints/machinery/scan_secrets.ts`\\n\\ndependencies:結果、fake gh の `match` で argv を固定する既存テスト (validate_pull_request.test.ts など) は検査部の呼び出しが整っていれば変更なしで通るはずです。もし dummy-test が重複の型に依存していれば、振る舞いを守る形に直してください。\\n\\n## クローズ条件 (統合先ブランチ atomaton/issue-693 で確認するもの)\\n\\n1. throw 形の重複が1定義のヘルパーに置き換わり、`grep` で「同一文面の throw モード」が重複なしになり、定義以外が出てこない。\\n2. conclude_issue.ts のローカル `mustSucceed` が消えて共通定義を使う。\\n3. 文面を共通化しないこととした箇所とその理由が1行コメント+PRにリスト化されている。\\n4. 上記3コマンドが全部緑。\",\"total_comments\":0,\"parent\":{\"number\":693,\"title\":\"entrypoints の共通処理を共有ライブラリに寄せる\",\"state\":\"open\"},\"children\":[],\"pull_requests\":[]}",
+      "tool_call_id": "call_2f22fccfd6374368ac0d3fc8"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":\"2026-11-29T02:36:49Z\",\"createdAt\":\"2026-11-29T02:20:46Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zfP2Q\",\"name\":\"atomaton/sub-issue\",\"description\":\"Child delivery task managed by Atomaton\",\"color\":\"8250df\"},{\"id\":\"LA_kwDOUudl8s8AAAAC4zfeDA\",\"name\":\"atomaton/launched\",\"description\":\"Atomaton has dispatched an agent for this sub-task\",\"color\":\"1f883d\"}],\"number\":694,\"state\":\"CLOSED\",\"title\":\"inject_* 6本のセッション追記の骨格を machinery lib に寄せる\",\"body\":\"親 Issue #693 が測った重複の一つ。動きを変えずに、セッション追記スクリプト6本の共通の骨格を1か所に寄せてください。\\n\\n## スコープ\\n\\n`src/entrypoints/machinery/` の inject_* スクリプト6本が、session.json を読み、末尾に `role: \\\"user\\\"` の1メッセージを追加し、`JSON.stringify(session, null, 2)` で書き戻す骨格をそれぞれ手書きしています。骨格は1本あたり約18行でほぼ同一です。\\n\\n- inject_callees_notice.ts:63-88\\n- inject_dispatcher_notice.ts:43-81\\n- inject_ending_rejection.ts:36-69\\n- inject_loop_continuation.ts:31-57\\n- inject_stalled_continuation.ts:31-52\\n- inject_uncommitted_notice.ts:33-55\\n\\n骨格の中で本ごとに違うのは次の2点だけです。\\n\\n1. `--session` のほかに取る引数 — callees_notice は `--people-file`、ending_rejection は `--problem-file`、dispatcher_notice は `--dispatched-by`。残り3本は `--session` だけです。\\n2. 「何も言うことがない」場合の分岐と、そこでの文言と、書き込み後の `console.error` の文面 — calizees_notice は必ず追加、dispatcher_notice は人ではなく機械が起点のとき追加をやめる、ending_rejection は報告すべき問題が空のときやめる、loop_continuation は verdict が無いsessionのときやめる。\\n\\n## 期待する形\\n\\n`src/entrypoints/machinery/lib/` に1つのヘルパー (例: session-append.ts) を置き、「session path → 存在確認 → JSON 読み込み → 1メッセージ追加 →書き戻し」を1関数にします。6本のスクリプトがそれを呼ぶ形にします。命名は engineeer の判断でよいです。\\n\\n留守にするのは次の順序です。\\n\\n- 引数の不足 (usage エラー、`process.exit(2)`) と、その文面は本ごとに異なるので各スクリプトに残す。\\n- 「何も言うことがない」分岐の判定は本ごとに異なるので判定側は残し、追加するか / 辞めるかをヘルパーに渡す。\\n- 書き込み後の `console.error` の文面が本ごとに異なるので文面は呼び出し側が渡す (例: `inject_callees_notice: named ${n} callable people in ${path}` と `inject_loop_continuation: appended the continuation for the ${abort.rule} verdict to ${path}`)。\\n- 存在しない場合の文面 `inject_*: ${path} does not exist; nothing to do` は6本とも同一形 (`<script>: <path> does not exist; nothing to do`) なので1定義に寄せられるヘルパーを用意してください。\\n\\n## 制約\\n\\n- 動きを変えません。追加されるメッセージの内容、書き戻す JSON、`session.messages` の構造、stderr の文面、`process.exit(2)` のタイミングはすべて現状のままです。既存テストが stderr の文言を `contains` で固定しているため、指定の範囲で守って変わらないこと。\\n- スクリプトのファイル名・パス・`defineScript` の `ref` エクスポート・argv は変えません。`src/workflows/*.wac.ts` はこれらを生成済み workflow から読みます。`bun run synth` の後に `git status` が出ないこと (dist/ は gitignore なので比較できません; workflow のパス名を README のままで維持)。\\n- 2つ目のコピーを作りません。ヘルパー関数は1つ。\\n- `src/entrypoints/machinery/lib/` の外に `.github/**` や `package.json` (version 含め) を触らない。\\n\\n## 検証\\n\\n- `bun run typecheck`\\n- `bun run test` (pretest が synth を実行してから全部回る; 約150秒)\\n- `bun run src/entrypoints/machinery/scan_secrets.ts`\\n\\n既存テストは4本ある (inject_callees_notice.test.ts、inject_loop_continuation.test.ts、inject_stalled_continuation.test.ts、inject_uncommitted_notice.test.ts; dispatcher_notice と ending_rejection にはテストがない)。これらは spawn でスクリプトを動かして結果を固定する振る舞いテストなので、リファクタ後も無変更で通るのが正しいです。もし重複したコード形状そのものを固定しているテストを見つけたら、振る舞いを守る形に直してください。\\n\\n## クローズ条件 (統合先ブランチ atomaton/issue-693 で確認するもの)\\n\\n1. machinery/lib 下にヘルパーが1定義あり、6本のスクリプトから `JSON.parse(readFileSync(path, \\\"utf8\\\")) as Session` → `session.messages.push` → `writeFileSync(path, JSON.stringify(session, null, 2))` の手書き重複が消えている。\\n2. 6本の振る舞いが既存テストで固定されている通りに保たれる (テスト無変更で緑)。\\n3. 上記3コマンドが全部緑。\",\"total_comments\":4,\"parent\":{\"number\":693,\"title\":\"entrypoints の共通処理を共有ライブラリに寄せる\",\"state\":\"open\"},\"children\":[],\"pull_requests\":[{\"number\":699,\"title\":\"machinery: one session-append skeleton for the six inject_* scripts\",\"state\":\"done\"}]}",
+      "tool_call_id": "call_5b9107e867a84cb0b2d6dc52"
+    },
+    {
+      "role": "assistant",
+      "content": "の子の依赖は満たされました (`.github/atomaton/in-progress`終了、#695 統合済み)。次の~48行を起動します。",
+      "tool_calls": [
+        {
+          "id": "call_20b852a02c9c4e7688dbb7cb",
+          "type": "function",
+          "function": {
+            "name": "launch_sub_agent",
+            "arguments": "{\"tasks\":[{\"agent\":\"engineer\",\"issue\":696}]}"
+          }
+        }
+      ],
+      "reasoning_content": "#694 closed, #695 closed. #696 open, never launched. Its dependency (#695) has landed into `atomaton/issue-693`. Launch #696 now.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"dispatched\":[\"#696→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
+      "tool_call_id": "call_20b852a02c9c4e7688dbb7cb"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 2,
-      "snapshot_hash": "91f4bda84433fcc30d715dd664648126578ba59d60a0ce1aa4c1eeb682b9ee1c",
+      "event_count": 5,
+      "snapshot_hash": "98da1086f37be47fa018c2472748d91029d12b7c52bb776a7047d3bf7f5cd92d",
       "version": 1
     }
   },
@@ -1548,6 +1642,24 @@
         }
       },
       "started": "2026-11-29T02:04:17Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-11-29T02:43:17Z",
+      "ended_because": "completed",
+      "iterations": 2,
+      "loop_recoveries": 0,
+      "messages": 153,
+      "seconds": 17,
+      "server_calls": {
+        "atomaton": {
+          "launch_sub_agent": 1
+        },
+        "github": {
+          "get_issue": 2
+        }
+      },
+      "started": "2026-11-29T02:43:00Z"
     }
   ]
 }
