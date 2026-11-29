@@ -91,6 +91,10 @@ function main(): void {
 
   // The header carries `llm-context=exclude` already: this is addressed to the person
   // who stopped the run, and the next run can do nothing with it but carry it.
+  //
+  // No `--repo`, and not through `commentOn`: this script is given a number and nothing
+  // else, so the repository comes from the environment `gh` resolves it from. See
+  // `adapters/github/comments.ts`.
   const posted = gh("issue", "comment", values.number, "--body", body);
   if (posted.code !== 0) {
     // A comment that did not land leaves the claim standing — the exact state this

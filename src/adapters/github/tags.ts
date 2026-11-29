@@ -405,6 +405,25 @@ export function isResultComment(body: string): boolean {
   return ENDED_TAG.readProse(body)?.verb !== "waiting";
 }
 
+/**
+ * `body` with the tag saying how the model's next context should treat it, on its own line
+ * above the body.
+ *
+ * Its own line above the body is the shape every writer of this tag uses, and composing it
+ * here is what keeps the tag's spelling and its position from being re-decided at each of
+ * them. The position is convention rather than contract: `readProse` finds the tag anywhere
+ * in a body, so a reader would follow one that drifted — which is exactly why nothing should
+ * be able to drift.
+ *
+ * For a body built as ONE string. A site that builds a LINES array some other code composes
+ * with — `turn-comment.ts`'s `turnHeader`, and the notices that splice a conditional
+ * `quotes` line under the first one — keeps `LLM_CONTEXT_TAG.write` as its first element:
+ * the caller owns that list's length and order, and a whole-body helper cannot express it.
+ */
+export function withLLMContext(value: "include" | "exclude", body: string): string {
+  return `${LLM_CONTEXT_TAG.write(value)}\n${body}`;
+}
+
 // `readAnyParentTag` was here: `PARENT_TAG.read(text) ?? PARENT_ISSUE_TAG.read(text)`,
 // for a walk that did not know whether it held an issue or a pull request. With one
 // tag left there is nothing to choose between, and the one caller that walks upward

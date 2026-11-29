@@ -38,11 +38,11 @@
  *     [--ended-because runtime] [--loop-limit-reached true]
  *     [--chain-continues true] [--directive AGENT_NAME] [--reported true]
  */
-import { appendFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { endingOf, nextToDispatch, refusedByChainLimit, shouldReleaseGuard } from "../../domain/work/turn.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
 
 export interface DecideTurnEndingArgs {
   outcome: string;
@@ -103,10 +103,7 @@ function main(): void {
     chain_over_to: refusedByChainLimit(ending)?.agent ?? "",
   };
 
-  const githubOutput = process.env.GITHUB_OUTPUT;
-  if (githubOutput) {
-    for (const [key, value] of Object.entries(published)) appendFileSync(githubOutput, `${key}=${value}\n`);
-  }
+  writeStepOutput(published);
   console.error(
     `decide_turn_ending: outcome=${values.outcome ?? "(missing)"} -> ` +
       Object.entries(published).map(([key, value]) => `${key}=${value || "(none)"}`).join(" "),

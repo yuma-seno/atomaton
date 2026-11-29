@@ -40,8 +40,8 @@
  */
 import { parseArgs } from "node:util";
 import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
-import { gh } from "../../adapters/github/gh.ts";
-import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
+import { commentOnDetailed } from "../../adapters/github/comments.ts";
+import { withLLMContext } from "../../adapters/github/tags.ts";
 import { describePrHeadRefusal, validationNotDispatchedNotice } from "../../domain/work/pr-head-branch.ts";
 import { isTrue } from "./lib/flags.ts";
 import { resolvePrHeadBranch } from "./lib/pr-head-branch.ts";
@@ -133,11 +133,8 @@ function resolvedBranch(repo: string, number: string, commenter: string): string
   if (!refusal) return branch;
 
   const notice = validationNotDispatchedNotice(commenter, Number(number), refusal);
-  const posted = gh(
-    "issue", "comment", number, "--repo", repo,
-    "--body", [LLM_CONTEXT_TAG.write("exclude"), notice].join("\n"),
-  );
-  if (posted.code !== 0) {
+  const posted = commentOnDetailed(repo, number, withLLMContext("exclude", notice));
+  if (!posted.ok) {
     console.error(`Warning: could not post the refusal on #${number}: ${posted.stderr || posted.stdout}`);
   }
   console.error(

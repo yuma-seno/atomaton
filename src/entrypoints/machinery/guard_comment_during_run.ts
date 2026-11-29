@@ -64,9 +64,9 @@
  *   guard_comment_during_run.ts --number N --comment-id ID --commenter LOGIN
  * Writes `blocked=true|false` to $GITHUB_OUTPUT.
  */
-import { appendFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { gh, ghRead } from "../../adapters/github/gh.ts";
+import { commentOn } from "../../adapters/github/comments.ts";
 import { LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly } from "../../adapters/github/tags.ts";
 import { commentWouldBeRemoved, type ThreadLock } from "../../adapters/github/thread.ts";
 import { lockAbandoned } from "../../adapters/github/node-lock.ts";
@@ -74,6 +74,7 @@ import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
 import { mentionPrefix } from "../../domain/work/mention.ts";
 import { preservedCommentBlock } from "./lib/removed-comment.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
 
 export interface GuardCommentDuringRunArgs {
   number: string | number;
@@ -180,7 +181,6 @@ function main(): void {
   }
 
   const repo = process.env.GITHUB_REPOSITORY ?? "";
-  const githubOutput = process.env.GITHUB_OUTPUT;
 
   // The body decides both rules, and decides the commands rule before the thread rule
   // is even asked. Read once, up front: the comment still exists here, and after the
@@ -284,7 +284,7 @@ function main(): void {
   const parked = hold.parked;
 
   if (!removed && !several) {
-    if (githubOutput) appendFileSync(githubOutput, "blocked=false\n");
+    writeStepOutput({ blocked: false });
     return;
   }
 
@@ -305,9 +305,9 @@ function main(): void {
   // person. This one is posted DURING a run, on the issue that run is working on,
   // so an untagged copy is read by that very agent as something it was told --
   // when what it actually says is that somebody else was asked to wait.
-  gh(
-    "issue", "comment", String(values.number), "--repo", repo,
-    "--body",
+  commentOn(
+    repo,
+    values.number,
     noticeBody({
       mention,
       several,
@@ -321,7 +321,7 @@ function main(): void {
     }),
   );
 
-  if (githubOutput) appendFileSync(githubOutput, "blocked=true\n");
+  writeStepOutput({ blocked: true });
   console.error(
     `Deleted comment #${values["comment-id"]} on #${values.number} ` +
       `(${several ? "more than one command" : "in-progress guard"}) and notified ${values.commenter || "(unknown)"}.`,

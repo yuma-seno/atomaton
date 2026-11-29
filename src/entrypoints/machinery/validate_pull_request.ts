@@ -93,13 +93,14 @@
  *     --workflow ci.yml --def-dir DIR --deliverable-report FILE --head-tree DIR
  *     [--timeout-seconds 1800]
  */
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { contextsPassed, decideValidationOutcome } from "../../domain/work/pr-validation.ts";
 import { dispatchWorkflow, gh, ghRead } from "../../adapters/github/gh.ts";
 import { readBranchRules } from "../../adapters/github/branch-rules.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
-import { LLM_CONTEXT_TAG, ORIGIN_AGENT_TAG } from "../../adapters/github/tags.ts";
+import { ORIGIN_AGENT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import type { ThreadHold } from "../../domain/work/thread.ts";
 import type { ThreadRequest } from "../../adapters/github/thread.ts";
 import { latestRequestOn } from "../../adapters/github/thread.ts";
@@ -107,6 +108,7 @@ import { findConflictMarkers } from "./lib/conflict-markers.ts";
 import { hasAgentDefinition } from "./extract_directive.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
 
 export interface ValidatePullRequestArgs {
   repo: string;
@@ -318,17 +320,19 @@ function reportFailure(
   // `summary` is also a step output, which is one line by construction, so the list
   // of problems travels here rather than being folded into it. Whoever acts next
   // needs all of them at once: one per round trip costs a model run each.
-  const body = [
-    LLM_CONTEXT_TAG.write("include"),
-    `Atomaton: ${summary}`,
-    ...(details.length > 0 ? ["", ...details.map((detail) => `- ${detail}`)] : []),
-    "",
-    runUrl ? `Failing run: ${runUrl}` : "",
-  ]
-    .filter(Boolean)
-    .join("\n");
-  const posted = gh("issue", "comment", number, "--repo", repo, "--body", body);
-  if (posted.code) log(`WARN could not post the failure comment: ${posted.stderr}`);
+  const body = withLLMContext(
+    "include",
+    [
+      `Atomaton: ${summary}`,
+      ...(details.length > 0 ? ["", ...details.map((detail) => `- ${detail}`)] : []),
+      "",
+      runUrl ? `Failing run: ${runUrl}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  );
+  const posted = commentOnDetailed(repo, number, body);
+  if (!posted.ok) log(`WARN could not post the failure comment: ${posted.stderr}`);
 }
 
 /** How many marker paths the comment names before it summarises the rest. */
@@ -357,17 +361,19 @@ function reportConflictMarkers(
 ): void {
   const shown = markers.slice(0, LISTED_MARKERS);
   const rest = markers.length - shown.length;
-  const body = [
-    LLM_CONTEXT_TAG.write("include"),
-    "Atomaton: this pull request is waiting for its conflict markers to be resolved, so the checks on this tree are not a verdict on the work. Resolve them and push — the checks run their real judgement on the resolved tree.",
-    "",
-    "Files still carrying markers:",
-    ...shown.map((marker) => `- \`${marker}\``),
-    ...(rest > 0 ? [`- ...and ${rest} more`] : []),
-    ...(failingRunUrl ? ["", `Failing run: ${failingRunUrl}`] : []),
-  ].join("\n");
-  const posted = gh("issue", "comment", number, "--repo", repo, "--body", body);
-  if (posted.code) log(`WARN could not post the conflict-marker comment: ${posted.stderr}`);
+  const body = withLLMContext(
+    "include",
+    [
+      "Atomaton: this pull request is waiting for its conflict markers to be resolved, so the checks on this tree are not a verdict on the work. Resolve them and push — the checks run their real judgement on the resolved tree.",
+      "",
+      "Files still carrying markers:",
+      ...shown.map((marker) => `- \`${marker}\``),
+      ...(rest > 0 ? [`- ...and ${rest} more`] : []),
+      ...(failingRunUrl ? ["", `Failing run: ${failingRunUrl}`] : []),
+    ].join("\n"),
+  );
+  const posted = commentOnDetailed(repo, number, body);
+  if (!posted.ok) log(`WARN could not post the conflict-marker comment: ${posted.stderr}`);
 }
 
 /**
@@ -449,12 +455,12 @@ function writeCheckRun(repo: string, headSha: string, name: string, conclusion: 
  */
 function notifyCiWaiting(repo: string, number: string, askedByPerson: boolean, runUrl: string): void {
   if (!askedByPerson) return;
-  const body = [
-    LLM_CONTEXT_TAG.write("exclude"),
+  const body = withLLMContext(
+    "exclude",
     `Atomaton: CI is running on this pull request (${runUrl}). Its result decides who works next.`,
-  ].join("\n");
-  const posted = gh("issue", "comment", number, "--repo", repo, "--body", body);
-  if (posted.code) log(`WARN could not post the CI-waiting comment: ${posted.stderr}`);
+  );
+  const posted = commentOnDetailed(repo, number, body);
+  if (!posted.ok) log(`WARN could not post the CI-waiting comment: ${posted.stderr}`);
 }
 
 /**
@@ -649,11 +655,6 @@ function main(): void {
     );
   }
 
-  const githubOutput = process.env.GITHUB_OUTPUT;
-  const write = (line: string): void => {
-    if (githubOutput) appendFileSync(githubOutput, `${line}\n`);
-  };
-
   // Two fields, and the fields are the question: the commit CI runs against and the
   // branch whose rules say what passing means. A failed read is NOT "no head SHA" —
   // this script mirrors one check run per required context and decides with `every()`,
@@ -785,17 +786,19 @@ function main(): void {
     reportFailure(repo, values.number ?? "", runUrl, outcome.summary, deliverableProblems);
   }
 
-  write(`next_agent=${outcome.next?.agent ?? ""}`);
-  write(`conclusion=${conclusion}`);
-  // Whether the verdict this run judged the work `passed`, passed to the dispatch as
-  // `--verdict-passed`. The answers-request check reads it when the thread's last
-  // event is the dispatched agent's own `returned` verdict: green confirms it (#282 —
-  // the same reviewer, the same head, again), red refutes it (the "done" the opener
-  // left on its own push was wrong about the work). The thread cannot carry
-  // this — a verdict comment does not name the commit it judged — so the caller that
-  // judged it supplies it.
-  write(`verdict_passed=${contextsPassed(outcome.verdict)}`);
-  write(`summary=${outcome.summary}`);
+  writeStepOutput({
+    next_agent: outcome.next?.agent ?? "",
+    conclusion,
+    // Whether the verdict this run judged the work `passed`, passed to the dispatch as
+    // `--verdict-passed`. The answers-request check reads it when the thread's last
+    // event is the dispatched agent's own `returned` verdict: green confirms it (#282 —
+    // the same reviewer, the same head, again), red refutes it (the "done" the opener
+    // left on its own push was wrong about the work). The thread cannot carry
+    // this — a verdict comment does not name the commit it judged — so the caller that
+    // judged it supplies it.
+    verdict_passed: contextsPassed(outcome.verdict),
+    summary: outcome.summary,
+  });
 }
 
 if (import.meta.main) main();

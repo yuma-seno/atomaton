@@ -31,9 +31,10 @@
  * which throws on YAML, and nothing here catches it.
  */
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
 import type { GithubEvent } from "./fetch_events.ts";
 import type { Session, SessionMessage, SessionMessageMetadata } from "../../domain/work/session.ts";
 import { isHumanActor } from "../../domain/work/actor.ts";
@@ -324,19 +325,17 @@ function main(): void {
 
   writeFileSync(values.out, JSON.stringify(mergedSession, null, 2) + "\n");
 
-  const githubOutput = process.env.GITHUB_OUTPUT;
-  if (githubOutput) {
-    appendFileSync(
-      githubOutput,
-      `new_event_count=${changedCount}\ncontext_snapshot_hash=${snapshotHash}\ncontext_event_count=${eventCount}\n` +
-        // Where this run's own messages will begin. Everything below this index was
-        // written by an earlier run or is the GitHub context put in front of this one,
-        // and `post_result_comment.ts` needs the boundary: without it, a run that
-        // stopped before writing anything salvages the LAST run's conclusion and
-        // presents it as a fragment of this one. Measured in production.
-        `messages_before=${mergedSession.messages?.length ?? 0}\n`,
-    );
-  }
+  writeStepOutput({
+    new_event_count: changedCount,
+    context_snapshot_hash: snapshotHash,
+    context_event_count: eventCount,
+    // Where this run's own messages will begin. Everything below this index was
+    // written by an earlier run or is the GitHub context put in front of this one,
+    // and `post_result_comment.ts` needs the boundary: without it, a run that
+    // stopped before writing anything salvages the LAST run's conclusion and
+    // presents it as a fragment of this one. Measured in production.
+    messages_before: mergedSession.messages?.length ?? 0,
+  });
 
   console.error(
     `Context build complete: ${events.length} events fetched, ${eventCount} shared messages, changed=${changedCount}`,

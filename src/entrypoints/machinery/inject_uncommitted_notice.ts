@@ -19,10 +19,9 @@
  * committed by the same `git add -A` this notice exists to ask for. Searching for a
  * file by name in someone else's tree is not a fallback, it is a guess.
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { defineScript } from "./lib/script-ref.ts";
-import type { Session } from "../../domain/work/session.ts";
+import { appendSessionMessage } from "./lib/session-append.ts";
 
 export interface InjectUncommittedNoticeArgs {
   session: string;
@@ -37,21 +36,10 @@ function main(): void {
     console.error("usage: inject_uncommitted_notice.ts --session <path>");
     process.exit(2);
   }
-  if (!existsSync(path)) {
-    // Not an error. The step that calls this runs after a failed or short run
-    // too, and a session that was never written is a normal outcome there.
-    console.error(`inject_uncommitted_notice: ${path} does not exist; nothing to do`);
-    return;
-  }
-  const session = JSON.parse(readFileSync(path, "utf8")) as Session;
-  const messages = session.messages ?? [];
-  messages.push({
-    role: "user",
+  appendSessionMessage("inject_uncommitted_notice", path, () => ({
     content: "Uncommitted changes exist. Use commit_and_push.",
-  });
-  session.messages = messages;
-  writeFileSync(path, JSON.stringify(session, null, 2));
-  console.error(`inject_uncommitted_notice: appended notice to ${path}`);
+    done: `appended notice to ${path}`,
+  }));
 }
 
 if (import.meta.main) main();

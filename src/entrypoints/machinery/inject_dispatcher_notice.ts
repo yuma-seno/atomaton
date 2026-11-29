@@ -28,10 +28,9 @@
  * Empty when a person or the machinery started the run: there is no agent to
  * report to, and the notice says so rather than inventing one.
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { defineScript } from "./lib/script-ref.ts";
-import type { Session } from "../../domain/work/session.ts";
+import { appendSessionMessage } from "./lib/session-append.ts";
 
 export interface InjectDispatcherNoticeArgs {
   session: string;
@@ -58,26 +57,15 @@ function main(): void {
     console.error("inject_dispatcher_notice: no dispatcher; nothing to do");
     return;
   }
-  if (!existsSync(path)) {
-    // Not an error. The step that calls this runs after a failed or short run
-    // too, and a session that was never written is a normal outcome there.
-    console.error(`inject_dispatcher_notice: ${path} does not exist; nothing to do`);
-    return;
-  }
-  const session = JSON.parse(readFileSync(path, "utf8")) as Session;
-  const messages = session.messages ?? [];
-  messages.push({
-    role: "user",
+  appendSessionMessage("inject_dispatcher_notice", path, () => ({
     content:
       `This run was started by the \`${dispatchedBy}\` agent, which is waiting on your result. ` +
       `When you finish, report back to it: end your response with a line holding nothing but ` +
       `\`/${dispatchedBy}\`, followed by what you concluded and what it should do next. ` +
       `Do not end with a plain comment and no such line -- the agent that started you would ` +
       `never be told the work is done.`,
-  });
-  session.messages = messages;
-  writeFileSync(path, JSON.stringify(session, null, 2));
-  console.error(`inject_dispatcher_notice: appended notice to ${path} (dispatched by ${dispatchedBy})`);
+    done: `appended notice to ${path} (dispatched by ${dispatchedBy})`,
+  }));
 }
 
 if (import.meta.main) main();

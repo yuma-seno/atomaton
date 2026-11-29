@@ -32,7 +32,7 @@ const OUTSIDE = "diverged";
  */
 function plan(
   args: string[],
-  opts: { rules?: string | { code: number }; contained?: string | { code: number }; added?: string } = {},
+  opts: { rules?: string | { code: number }; contained?: string | { code: number }; added?: string; noStepOutput?: boolean } = {},
 ) {
   const dir = makeConfigDir(DEPLOY);
   const outDir = mkdtempSync(join(tmpdir(), "atomaton-plan-"));
@@ -54,7 +54,9 @@ function plan(
         { match: ["api", "compare", ".commits[].sha"], stdout: opts.added ?? "" },
       ],
       cwd: dir,
-      env: { GITHUB_OUTPUT: outputPath },
+      // An empty `$GITHUB_OUTPUT` is the run-by-hand case: the script writes the line
+      // to stdout because there is no step to hand it to.
+      env: { GITHUB_OUTPUT: opts.noStepOutput ? "" : outputPath },
     });
     return { ...r, outputs: parseGithubOutput(readFileSync(outputPath, "utf8")) };
   } finally {
@@ -250,6 +252,13 @@ describe("plan_deploy.ts", () => {
     test("a deployment on a project declaring `on_tag` takes one", () => {
       const r = plan(PUSH_MAIN);
       expect(JSON.parse(r.outputs.tags_before ?? "null")).toEqual(["v1.0.0", "nightly-1"]);
+    });
+
+    /** Run by hand, with no step to hand it to, the snapshot is still the answer. */
+    test("with no `$GITHUB_OUTPUT`, the same line goes to stdout", () => {
+      const r = plan(PUSH_MAIN, { noStepOutput: true });
+      expect(r.status).toBe(0);
+      expect(JSON.parse(parseGithubOutput(r.stdout).tags_before ?? "null")).toEqual(["v1.0.0", "nightly-1"]);
     });
 
     /** Nothing to watch for, so nothing is published and the dispatch job is skipped. */

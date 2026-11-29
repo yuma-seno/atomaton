@@ -327,8 +327,12 @@ describe("generated workflows", () => {
     // is the thing the next run is supposed to read.
     const exempt = new Set(["post_result_comment.ts"]);
 
-    /** The tag written out, or the wrapper that writes it from an audience. */
-    const DECIDES_INCLUSION = /LLM_CONTEXT_TAG\.write\("(include|exclude)"\)|(turnCommentBody|turnHeader)\(\{/;
+    /**
+     * The tag written out, the helper that puts one on a body, or the wrapper that writes
+     * it from an audience: three spellings of the decision this asks about.
+     */
+    const DECIDES_INCLUSION =
+      /LLM_CONTEXT_TAG\.write\("(include|exclude)"\)|withLLMContext\(\s*"(include|exclude)"|(turnCommentBody|turnHeader)\(\{/;
 
     const posters: string[] = [];
     for (const file of scripts) {

@@ -44,9 +44,9 @@
  * Env: CLOSED_NUM, OWNER, REPO
  * Writes to $GITHUB_OUTPUT: is_sub_issue, parent_number
  */
-import { appendFileSync } from "node:fs";
 import { parentIssueOf } from "../../adapters/github/parent-issue.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
 
 export const ref = defineScript(import.meta.url);
 
@@ -54,7 +54,6 @@ function main(): void {
   const closedNum = process.env.CLOSED_NUM ?? "";
   const owner = process.env.OWNER ?? "";
   const repo = process.env.REPO ?? "";
-  const githubOutput = process.env.GITHUB_OUTPUT;
 
   const found = parentIssueOf(`${owner}/${repo}`, Number(closedNum));
   if (!found.known) {
@@ -67,15 +66,13 @@ function main(): void {
   const parent = found.parent || undefined;
 
   if (parent === undefined) {
-    if (githubOutput) appendFileSync(githubOutput, "is_sub_issue=false\n");
+    writeStepOutput({ is_sub_issue: false });
     return;
   }
 
   console.error(`Sub-issue #${closedNum} closed — parent #${parent}`);
 
-  if (githubOutput) {
-    appendFileSync(githubOutput, ["is_sub_issue=true", `parent_number=${parent}`].join("\n") + "\n");
-  }
+  writeStepOutput({ is_sub_issue: true, parent_number: parent });
 }
 
 if (import.meta.main) main();

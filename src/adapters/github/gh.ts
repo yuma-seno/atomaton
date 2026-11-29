@@ -277,6 +277,23 @@ export function gitRunWith(options: GitRunOptions, ...args: string[]): RunResult
 }
 
 /**
+ * Throw unless a command exited 0, naming what it was trying to do.
+ *
+ * `what` completes the sentence — "could not <what>" — and the command's own last
+ * words follow it, stderr first: stdout is where a command that worked puts its
+ * answer, so when both speak the failure is the half worth reading.
+ *
+ * One definition because every `gh` and `git` caller in this repository makes this
+ * check, and a copy per call site is what lets two of them disagree about which
+ * stream is the reason. A caller whose failure is a sentence other than "could not
+ * <what>" keeps its own `if` and its own words: the check is not worth a message
+ * bent out of shape.
+ */
+export function mustSucceed(result: RunResult, what: string): void {
+  if (result.code !== 0) throw new Error(`could not ${what}: ${result.stderr || result.stdout}`);
+}
+
+/**
  * Splits a string of one or more back-to-back, complete top-level JSON
  * values (objects or arrays, no separator between them) into an array of
  * parsed values -- what `gh api ... --paginate` (without `--jq`) actually

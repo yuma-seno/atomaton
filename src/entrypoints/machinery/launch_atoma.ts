@@ -19,6 +19,7 @@ import { AGENT_DEFINITIONS_DIR } from "../../domain/machinery/machinery-layout.t
 import { machineryRoot } from "../../adapters/runner/machinery.ts";
 import { agentBudget, buildAgentEnv } from "./lib/agent-env.ts";
 import { launchAtoma } from "./lib/atoma-launch.ts";
+import { requireFlags } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 export interface LaunchAtomaArgs {
@@ -50,12 +51,14 @@ function main(): void {
       logs: { type: "string" },
     },
   });
-  for (const required of ["run-dir", "tool-cache", "tools-file", "credentials-file", "stop-file", "deadline-at", "min-budget-secs", "out", "logs"] as const) {
-    if (!values[required]) {
-      console.error(`launch_atoma: --${required} is required`);
-      process.exit(2);
-    }
-  }
+  requireFlags(
+    "launch_atoma",
+    ["run-dir", "tool-cache", "tools-file", "credentials-file", "stop-file", "deadline-at", "min-budget-secs", "out", "logs"],
+    values,
+    // Every one of them is a path or a number the runner fills in, so an empty one is
+    // as absent as a switch nobody passed.
+    { emptyCountsAsMissing: true },
+  );
 
   const agent = process.env.AGENT ?? "";
   if (!agent) {

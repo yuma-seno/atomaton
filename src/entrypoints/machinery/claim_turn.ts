@@ -112,12 +112,13 @@
  * Writes `claimed=true|false` and `ask=<id>` to $GITHUB_OUTPUT.
  */
 import { parseArgs } from "node:util";
-import { gh } from "../../adapters/github/gh.ts";
+import { gh, mustSucceed } from "../../adapters/github/gh.ts";
 import { isHumanActor } from "../../domain/work/actor.ts";
-import { DISPATCH_TAG, LLM_CONTEXT_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
+import { DISPATCH_TAG, TOOK_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { listComments } from "../../adapters/github/thread.ts";
 import { readRunStatus } from "../../adapters/github/run-status.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
 
 export interface ClaimTurnArgs {
   number: string | number;
@@ -185,7 +186,7 @@ function readComments(repo: string, number: number): { id: number; body: string;
 const CLAIM_NOTICE = "Atomaton: claimed this turn.";
 
 export function claimCommentBody(args: { ask: number; run: number }): string {
-  return [LLM_CONTEXT_TAG.write("exclude"), TOOK_TAG.write(args), CLAIM_NOTICE].join("\n");
+  return withLLMContext("exclude", [TOOK_TAG.write(args), CLAIM_NOTICE].join("\n"));
 }
 
 /**
@@ -222,8 +223,7 @@ function patchCommentBody(repo: string, commentId: number, body: string): { code
  */
 export function markerBody(agent: string, type: string): string {
   const noun = type === "pr" ? "pull request" : "issue";
-  return `${LLM_CONTEXT_TAG.write("exclude")}\n${DISPATCH_TAG.write(agent)}\n` +
-    `Atomaton: \`${agent}\` starting on this ${noun}.`;
+  return withLLMContext("exclude", `${DISPATCH_TAG.write(agent)}\nAtomaton: \`${agent}\` starting on this ${noun}.`);
 }
 
 async function mintMarker(repo: string, number: number, agent: string, type: string): Promise<number> {
@@ -238,7 +238,7 @@ async function mintMarker(repo: string, number: number, agent: string, type: str
     "api", `repos/${repo}/issues/${number}/comments`, "--method", "POST",
     "-f", `body=${markerBody(agent, type)}`, "--jq", ".id",
   );
-  if (posted.code !== 0) throw new Error(`could not mint the dispatch marker on #${number}: ${posted.stderr || posted.stdout}`);
+  mustSucceed(posted, `mint the dispatch marker on #${number}`);
   const markerId = Number(posted.stdout.trim());
   if (!Number.isInteger(markerId) || markerId <= 0) throw new Error(`the minted marker's id came back unreadable: ${posted.stdout.trim()}`);
   return markerId;
@@ -294,16 +294,11 @@ async function main(): Promise<void> {
   let ask = Number(values.ask ?? 0) || 0;
 
   const record = (claimed: boolean, askId: number): void => {
-    const out = process.env.GITHUB_OUTPUT;
-    if (out) {
-      const { appendFileSync } = require("node:fs") as typeof import("node:fs");
-      appendFileSync(out, `claimed=${claimed ? "true" : "false"}\n`);
-      // The ask the run holds, minted when it had none. The runner passes it on to
-      // every ending writer (`ATOMATON_ASK_ID` and the two machinery reports), so
-      // the ending answers the ask the claim opened even when the ask was minted
-      // here rather than arriving in `--ask`.
-      appendFileSync(out, `ask=${askId}\n`);
-    }
+    // The ask the run holds travels beside the claim, minted when it had none. The
+    // runner passes it on to every ending writer (`ATOMATON_ASK_ID` and the two
+    // machinery reports), so the ending answers the ask the claim opened even when the
+    // ask was minted here rather than arriving in `--ask`.
+    writeStepOutput({ claimed, ask: askId });
     console.error(`claim_turn: claimed=${claimed ? "true" : "false"} (ask=${askId}, run=${runId})`);
   };
 
@@ -377,9 +372,7 @@ async function main(): Promise<void> {
         .filter((line) => !TOOK_TAG.hasProse(line))
         .join("\n");
       const takenOver = patchCommentBody(repo, ask, claimOnMarkerBody(stripped, { ask, run: runId }));
-      if (takenOver.code !== 0) {
-        throw new Error(`could not claim the dispatch marker on #${number}: ${takenOver.stderr || takenOver.stdout}`);
-      }
+      mustSucceed(takenOver, `claim the dispatch marker on #${number}`);
       const readBack = readComments(repo, number).find((comment) => comment.id === ask);
       const nowOurs = readBack === undefined ? undefined : TOOK_TAG.readProse(readBack.body);
       if (nowOurs === undefined || nowOurs.run !== runId) {
@@ -393,17 +386,13 @@ async function main(): Promise<void> {
         return;
       }
       const restored = patchCommentBody(repo, ask, original);
-      if (restored.code !== 0) {
-        throw new Error(`could not take back the claim on #${number}: ${restored.stderr || restored.stdout}`);
-      }
+      mustSucceed(restored, `take back the claim on #${number}`);
       record(false, ask);
       return;
     }
 
     const edited = patchCommentBody(repo, ask, claimOnMarkerBody(original, { ask, run: runId }));
-    if (edited.code !== 0) {
-      throw new Error(`could not claim the dispatch marker on #${number}: ${edited.stderr || edited.stdout}`);
-    }
+    mustSucceed(edited, `claim the dispatch marker on #${number}`);
 
     // GitHub does not guarantee read-after-write, and that now applies to the
     // EDIT: until the listing shows this run's took line, the read may predate
@@ -442,20 +431,18 @@ async function main(): Promise<void> {
       return;
     }
     const restored = patchCommentBody(repo, ask, original);
-    if (restored.code !== 0) {
-      // Leaving the line would name a run that never worked the ask — the
-      // open-claim state the watch reads as an unanswered request. A failed
-      // restore is the one back-off that cannot stay quiet: red, so it is
-      // re-run, and the re-run's own claim either holds or is taken back by the
-      // comparison above.
-      throw new Error(`could not take back the claim on #${number}: ${restored.stderr || restored.stdout}`);
-    }
+    // Leaving the line would name a run that never worked the ask — the
+    // open-claim state the watch reads as an unanswered request. A failed
+    // restore is the one back-off that cannot stay quiet: red, so it is
+    // re-run, and the re-run's own claim either holds or is taken back by the
+    // comparison above.
+    mustSucceed(restored, `take back the claim on #${number}`);
     record(false, ask);
     return;
   }
 
   const posted = gh("api", `repos/${repo}/issues/${number}/comments`, "--method", "POST", "-f", `body=${claimCommentBody({ ask, run: runId })}`, "--jq", ".id");
-  if (posted.code !== 0) throw new Error(`could not post the claim on #${number}: ${posted.stderr || posted.stdout}`);
+  mustSucceed(posted, `post the claim on #${number}`);
   const claimId = Number(posted.stdout.trim());
   if (!Number.isInteger(claimId) || claimId <= 0) throw new Error(`the claim's id came back unreadable: ${posted.stdout.trim()}`);
 
@@ -485,13 +472,11 @@ async function main(): Promise<void> {
 
   // Another run's claim is older: it holds the turn. Take this one back.
   const removed = gh("api", `repos/${repo}/issues/comments/${claimId}`, "--method", "DELETE");
-  if (removed.code !== 0) {
-    // The claim staying up would name a run that never worked the ask — the
-    // open-claim state the watch reads as an unanswered request. A failed delete
-    // is the one back-off that cannot stay quiet: red, so it is re-run, and the
-    // re-run's own claim either holds or deletes this one by the same comparison.
-    throw new Error(`could not take back the claim on #${number}: ${removed.stderr || removed.stdout}`);
-  }
+  // The claim staying up would name a run that never worked the ask — the
+  // open-claim state the watch reads as an unanswered request. A failed delete
+  // is the one back-off that cannot stay quiet: red, so it is re-run, and the
+  // re-run's own claim either holds or deletes this one by the same comparison.
+  mustSucceed(removed, `take back the claim on #${number}`);
   record(false, ask);
 }
 

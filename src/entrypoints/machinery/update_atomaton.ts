@@ -49,8 +49,9 @@
  */
 import { parseArgs } from "node:util";
 import { gh, ghRead, ghAs } from "../../adapters/github/gh.ts";
+import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
-import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
+import { LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { machineryPath } from "../../adapters/runner/machinery.ts";
 import { leftoversOf, planUpdate, verdictSentence, type UpdatePlan } from "../../domain/machinery/update-plan.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -220,17 +221,19 @@ export function stopComment(
           "the resolved tree; the merge itself is a person's."
         : `\`${resolution.agent}\` was to be started on that pull request and could not be — the run's log says ` +
           "why. Comment there and ask an agent, or resolve them yourself; nothing merges until someone does.";
-  return [
-    // Tagged `exclude`: this is addressed to the person (or the agent they will
-    // ask) ON the pull request — the thread that asked learns where the work
-    // stands, and the next run reading this thread gains nothing from it.
-    LLM_CONTEXT_TAG.write("exclude"),
-    `Taking ${report.plan.target} stopped at a pull request: ${report.conflicts.length} file(s) changed on both sides.`,
-    "",
-    ...report.conflicts.map((path) => `- \`${path}\``),
-    "",
-    `The plan is applied on #${prNumber}, where the conflicts carry markers naming both sides. ${next}`,
-  ].join("\n");
+  // Tagged `exclude`: this is addressed to the person (or the agent they will
+  // ask) ON the pull request — the thread that asked learns where the work
+  // stands, and the next run reading this thread gains nothing from it.
+  return withLLMContext(
+    "exclude",
+    [
+      `Taking ${report.plan.target} stopped at a pull request: ${report.conflicts.length} file(s) changed on both sides.`,
+      "",
+      ...report.conflicts.map((path) => `- \`${path}\``),
+      "",
+      `The plan is applied on #${prNumber}, where the conflicts carry markers naming both sides. ${next}`,
+    ].join("\n"),
+  );
 }
 
 /**
@@ -244,27 +247,31 @@ export function stopComment(
  * then make it.
  */
 export function keptComment(report: UpdateReport, prNumber: number): string {
-  return [
-    LLM_CONTEXT_TAG.write("exclude"),
-    `Taking ${report.plan.target} stopped for a look: ${report.plan.kept.length} path(s) the plan will not touch without a person.`,
-    "",
-    ...report.plan.kept.map((entry) => `- \`${entry.path}\` (${entry.upstream})`),
-    "",
-    `The plan is applied on #${prNumber}, which does not merge itself. Read the kept paths there — ` +
-      "each is this repository's words or files against a release that moved elsewhere — and merge by hand when they read right, " +
-      "or comment on that pull request and ask an agent to help.",
-  ].join("\n");
+  return withLLMContext(
+    "exclude",
+    [
+      `Taking ${report.plan.target} stopped for a look: ${report.plan.kept.length} path(s) the plan will not touch without a person.`,
+      "",
+      ...report.plan.kept.map((entry) => `- \`${entry.path}\` (${entry.upstream})`),
+      "",
+      `The plan is applied on #${prNumber}, which does not merge itself. Read the kept paths there — ` +
+        "each is this repository's words or files against a release that moved elsewhere — and merge by hand when they read right, " +
+        "or comment on that pull request and ask an agent to help.",
+    ].join("\n"),
+  );
 }
 
 /** The comment a settled update leaves, when it was asked for from a thread. */
 export function doneComment(plan: UpdatePlan, prNumber: number, merging: boolean): string {
-  return [
-    LLM_CONTEXT_TAG.write("exclude"),
-    `Taking ${plan.target} onto ${plan.base} is applied on #${prNumber}.`,
-    merging
-      ? "The repository's checks passed there, and the merge is made; the merge's push starts the deploy."
-      : "The repository's checks run on it; once they pass, it can merge.",
-  ].join("\n");
+  return withLLMContext(
+    "exclude",
+    [
+      `Taking ${plan.target} onto ${plan.base} is applied on #${prNumber}.`,
+      merging
+        ? "The repository's checks passed there, and the merge is made; the merge's push starts the deploy."
+        : "The repository's checks run on it; once they pass, it can merge.",
+    ].join("\n"),
+  );
 }
 
 function log(message: string): void {
@@ -390,9 +397,9 @@ function main(): void {
   if (targetTag === local.manifest.version) {
     log(`${local.manifest.version} is the release this tree is on; nothing to take`);
     if (source > 0) {
-      const said = gh("issue", "comment", String(source), "--repo", repo, "--body",
-        `${LLM_CONTEXT_TAG.write("exclude")}\nThis tree is already on ${targetTag}, which is the release asked for. Nothing to do.`);
-      if (said.code !== 0) log(`WARN could not answer in #${source}: ${said.stderr.trim()}`);
+      const said = commentOnDetailed(repo, source,
+        withLLMContext("exclude", `This tree is already on ${targetTag}, which is the release asked for. Nothing to do.`));
+      if (!said.ok) log(`WARN could not answer in #${source}: ${said.stderr.trim()}`);
     }
     return;
   }
@@ -432,9 +439,9 @@ function main(): void {
   if (plan.take.length + plan.add.length + plan.delete.length + plan.merge.length === 0) {
     log(`${targetTag} changes nothing here; nothing to apply`);
     if (source > 0) {
-      const said = gh("issue", "comment", String(source), "--repo", repo, "--body",
-        `${LLM_CONTEXT_TAG.write("exclude")}\n${targetTag} differs from ${local.manifest.version} by name only: applying it would change nothing on this tree.`);
-      if (said.code !== 0) log(`WARN could not answer in #${source}: ${said.stderr.trim()}`);
+      const said = commentOnDetailed(repo, source,
+        withLLMContext("exclude", `${targetTag} differs from ${local.manifest.version} by name only: applying it would change nothing on this tree.`));
+      if (!said.ok) log(`WARN could not answer in #${source}: ${said.stderr.trim()}`);
     }
     return;
   }
@@ -611,12 +618,12 @@ function main(): void {
   if (!selfMerging && plan.kept.length > 0) {
     const said = keptComment(report, prNumber);
     if (notice !== null && notice !== 0) {
-      const told = gh("issue", "comment", String(notice), "--repo", repo, "--body", said);
-      if (told.code !== 0) log(`WARN could not report to the notice #${notice}: ${told.stderr.trim()}`);
+      const told = commentOnDetailed(repo, notice, said);
+      if (!told.ok) log(`WARN could not report to the notice #${notice}: ${told.stderr.trim()}`);
     }
     if (source > 0 && source !== notice) {
-      const told = gh("issue", "comment", String(source), "--repo", repo, "--body", said);
-      if (told.code !== 0) log(`WARN could not answer in #${source}: ${told.stderr.trim()}`);
+      const told = commentOnDetailed(repo, source, said);
+      if (!told.ok) log(`WARN could not answer in #${source}: ${told.stderr.trim()}`);
     }
     log(`update to ${targetTag} is applied on #${prNumber}, held for a person: ${plan.kept.length} kept path(s)`);
     return;
@@ -640,12 +647,12 @@ function main(): void {
     }
     const said = stopComment(report, prNumber, resolution);
     if (notice !== null && notice !== 0) {
-      const told = gh("issue", "comment", String(notice), "--repo", repo, "--body", said);
-      if (told.code !== 0) log(`WARN could not report to the notice #${notice}: ${told.stderr.trim()}`);
+      const told = commentOnDetailed(repo, notice, said);
+      if (!told.ok) log(`WARN could not report to the notice #${notice}: ${told.stderr.trim()}`);
     }
     if (source > 0 && source !== notice) {
-      const told = gh("issue", "comment", String(source), "--repo", repo, "--body", said);
-      if (told.code !== 0) log(`WARN could not answer in #${source}: ${told.stderr.trim()}`);
+      const told = commentOnDetailed(repo, source, said);
+      if (!told.ok) log(`WARN could not answer in #${source}: ${told.stderr.trim()}`);
     }
     log(`stopped at pull request #${prNumber}: ${conflicts.length} conflicted file(s)`);
     return;
@@ -660,8 +667,8 @@ function main(): void {
     if (closed.code !== 0) log(`WARN could not close the notice #${notice}: ${closed.stderr.trim()}`);
   }
   if (source > 0 && source !== notice) {
-    const said = gh("issue", "comment", String(source), "--repo", repo, "--body", doneComment(plan, prNumber, merging));
-    if (said.code !== 0) log(`WARN could not answer in #${source}: ${said.stderr.trim()}`);
+    const said = commentOnDetailed(repo, source, doneComment(plan, prNumber, merging));
+    if (!said.ok) log(`WARN could not answer in #${source}: ${said.stderr.trim()}`);
   }
   log(`update to ${targetTag} is on #${prNumber}${merging ? ", merged after the repository's checks passed" : ""}`);
 }

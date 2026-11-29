@@ -15,10 +15,11 @@
  * mistaking prose for a dispatch is that the WHOLE line must be the command:
  * an agent mentioned inside a sentence never matches.
  */
-import { readFileSync, appendFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { isAgentName, AGENT_NAME_PATTERN } from "../../domain/work/agent-name.ts";
 import { proseOnly } from "../../adapters/github/tags.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
 
 export const ref = defineScript(import.meta.url);
 
@@ -69,7 +70,6 @@ function main(): void {
   const eventPath = process.env.GITHUB_EVENT_PATH;
   const number = process.env.NUMBER ?? "";
   const sender = process.env.SENDER ?? "";
-  const githubOutput = process.env.GITHUB_OUTPUT;
 
   if (!eventPath) {
     console.error("resolve_entry_agent: GITHUB_EVENT_PATH is not set");
@@ -82,12 +82,7 @@ function main(): void {
 
   /** The one place agent + number + type + notify are written from. */
   const emit = (agent: string): void => {
-    if (githubOutput) {
-      appendFileSync(
-        githubOutput,
-        [`agent=${agent}`, `number=${number}`, "type=issue", `notify=${sender}`].join("\n") + "\n",
-      );
-    }
+    writeStepOutput({ agent, number, type: "issue", notify: sender });
   };
 
   // The opening line keeps the strict reading it always had: a slash there that

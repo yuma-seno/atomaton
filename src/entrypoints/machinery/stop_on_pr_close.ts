@@ -53,9 +53,9 @@
  *   stop_on_pr_close.ts --number N --merged true|false
  */
 import { parseArgs } from "node:util";
-import { LLM_CONTEXT_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
+import { STOP_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { openClaimStopState } from "../../adapters/github/thread.ts";
-import { commentOnDetailed } from "../../adapters/github/work-tree.ts";
+import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { looksTransient } from "../../adapters/github/gh.ts";
 import { stopOnPullRequestCloseNotice } from "../../domain/work/closed-target.ts";
 import { isTrue } from "./lib/flags.ts";
@@ -77,11 +77,10 @@ export const ref = defineScript<StopOnPrCloseArgs>(import.meta.url);
  * person, and an agent reading it would take it as something it was told.
  */
 export function stopOnPrCloseBody(args: { number: number; merged: boolean }): string {
-  return [
-    LLM_CONTEXT_TAG.write("exclude"),
-    STOP_TAG.write("requested"),
-    stopOnPullRequestCloseNotice(args.number, args.merged),
-  ].join("\n");
+  return withLLMContext(
+    "exclude",
+    [STOP_TAG.write("requested"), stopOnPullRequestCloseNotice(args.number, args.merged)].join("\n"),
+  );
 }
 
 function main(): void {

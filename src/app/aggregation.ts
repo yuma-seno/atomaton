@@ -33,11 +33,11 @@ import { gh } from "../adapters/github/gh.ts";
 import { countOpenSiblings } from "../adapters/github/sibling-check.ts";
 import { dispatchRunner } from "../adapters/actions/dispatch.ts";
 import { resolveNotify } from "../adapters/github/notify.ts";
-import { AGGREGATED_TAG, DISPATCH_TAG, LLM_CONTEXT_TAG, SUB_RESULT_TAG } from "../adapters/github/tags.ts";
+import { AGGREGATED_TAG, DISPATCH_TAG, SUB_RESULT_TAG, withLLMContext } from "../adapters/github/tags.ts";
 import { parentIssueOf } from "../adapters/github/parent-issue.ts";
 import { mostRecentAgentOn } from "../adapters/github/agent-on-issue.ts";
 import { commentBodies } from "../adapters/github/thread.ts";
-import { commentOnWithId } from "../adapters/github/work-tree.ts";
+import { commentOnWithId } from "../adapters/github/comments.ts";
 import { mergeProgressIntoReport, subIssueProgressLine } from "../adapters/github/sub-issue-report.ts";
 
 function sleep(ms: number): Promise<void> {
@@ -267,7 +267,7 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
       if (!mergeProgressIntoReport(opts.repo, opts.parent, opts.closedNum, line)) {
         gh(
           "issue", "comment", String(opts.parent), "--repo", opts.repo,
-          "--body", `${LLM_CONTEXT_TAG.write("exclude")}\n${SUB_RESULT_TAG.write(opts.closedNum)}\n${line}`,
+          "--body", withLLMContext("exclude", `${SUB_RESULT_TAG.write(opts.closedNum)}\n${line}`),
         );
       }
     }
@@ -499,13 +499,14 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
  */
 function withNotice(opts: DispatchGateOptions, result: DispatchGateResult): DispatchGateResult {
   if (result.kind !== "undetermined") return result;
-  const body =
-    `${LLM_CONTEXT_TAG.write("exclude")}\n` +
+  const body = withLLMContext(
+    "exclude",
     `Atomaton: this sub-issue's completion could not be aggregated into this issue — ` +
-    `${result.why}.\n\n` +
-    `Nothing will retry on its own, and the work under this issue is done. ` +
-    `Fix the cause and comment \`/atomaton\` here to continue, or close one of the ` +
-    `sub-issues again to retry the aggregation.`;
+      `${result.why}.\n\n` +
+      `Nothing will retry on its own, and the work under this issue is done. ` +
+      `Fix the cause and comment \`/atomaton\` here to continue, or close one of the ` +
+      `sub-issues again to retry the aggregation.`,
+  );
   try {
     gh("issue", "comment", String(opts.parent), "--repo", opts.repo, "--body", body);
   } catch {

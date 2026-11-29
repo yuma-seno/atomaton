@@ -20,11 +20,11 @@
  * The message itself is `domain/work/ending-calls.ts`'s: one definition, so what the
  * agent is told and what the rule is cannot drift.
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { rejectionMessage } from "../../domain/work/ending-calls.ts";
-import type { Session } from "../../domain/work/session.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { appendSessionMessage } from "./lib/session-append.ts";
 
 export interface InjectEndingRejectionArgs {
   session: string;
@@ -53,19 +53,10 @@ function main(): void {
     console.error("inject_ending_rejection: no problem to report; nothing to do");
     return;
   }
-  if (!existsSync(path)) {
-    // A session that was never written is a normal outcome for a run that failed
-    // before its first turn, and there is nobody to ask again.
-    console.error(`inject_ending_rejection: ${path} does not exist; nothing to do`);
-    return;
-  }
-
-  const session = JSON.parse(readFileSync(path, "utf8")) as Session;
-  const messages = session.messages ?? [];
-  messages.push({ role: "user", content: rejectionMessage(problem) });
-  session.messages = messages;
-  writeFileSync(path, JSON.stringify(session, null, 2));
-  console.error(`inject_ending_rejection: appended the rejection to ${path}`);
+  appendSessionMessage("inject_ending_rejection", path, () => ({
+    content: rejectionMessage(problem),
+    done: `appended the rejection to ${path}`,
+  }));
 }
 
 if (import.meta.main) main();

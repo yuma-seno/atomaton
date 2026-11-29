@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { AGGREGATED_TAG, AGENT_TAG, CHANGED_TAG, DISPATCH_TAG, ENDED_TAG, isResultComment, LLM_CONTEXT_TAG, NOTIFY_TAG, PARENT_ISSUE_TAG, proseOnly, QUOTES_TAG, withoutTags } from "./tags.ts";
+import { AGGREGATED_TAG, AGENT_TAG, CHANGED_TAG, DISPATCH_TAG, ENDED_TAG, isResultComment, LLM_CONTEXT_TAG, NOTIFY_TAG, PARENT_ISSUE_TAG, proseOnly, QUOTES_TAG, withLLMContext, withoutTags } from "./tags.ts";
 
 /**
  * These markers carry state between workflow runs through GitHub, so they live in the
@@ -281,6 +281,28 @@ describe("isResultComment", () => {
   });
 });
 
+
+/**
+ * The write side of the llm-context tag, which every notice addressed to a person used to
+ * spell out by hand.
+ */
+describe("withLLMContext", () => {
+  test("the tag is the body's first line, and the body is under it untouched", () => {
+    const body = "Atomaton: this is a notice for the person reading it.";
+    for (const value of ["exclude", "include"] as const) {
+      const written = withLLMContext(value, body);
+      expect(written.split("\n")[0]).toBe(LLM_CONTEXT_TAG.write(value));
+      expect(written.split("\n").slice(1).join("\n")).toBe(body);
+      // Read back off a body GitHub handed over, not off the string `write` returned.
+      expect(LLM_CONTEXT_TAG.readProse(written)).toBe(value);
+    }
+  });
+
+  test("a multi-line body keeps every line it had", () => {
+    const written = withLLMContext("exclude", ["one", "", "- two", ""].join("\n"));
+    expect(written).toBe(`${LLM_CONTEXT_TAG.write("exclude")}\none\n\n- two\n`);
+  });
+});
 
 /**
  * The form GitHub search can actually match.

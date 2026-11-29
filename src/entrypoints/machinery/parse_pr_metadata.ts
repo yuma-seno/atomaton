@@ -9,16 +9,15 @@
  * Env: PR_BODY, PR_NUMBER
  * Writes `parent_number=<N-or-empty>` to $GITHUB_OUTPUT.
  */
-import { appendFileSync } from "node:fs";
 import { PARENT_ISSUE_TAG } from "../../adapters/github/tags.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
 
 export const ref = defineScript(import.meta.url);
 
 function main(): void {
   const body = process.env.PR_BODY ?? "";
   const prNumber = process.env.PR_NUMBER ?? "";
-  const githubOutput = process.env.GITHUB_OUTPUT;
 
   // Kept as a string: it is written straight to $GITHUB_OUTPUT, and an absent
   // tag has to render as empty so the caller's `if: ... != ''` stays false.
@@ -40,7 +39,7 @@ function main(): void {
   // Both halves of the old pair are gone with it: the `Closes` line no longer
   // exists to be read (#171), and a second spelling of one number is the shape
   // this repository keeps removing. See `issue-links.ts`'s `partOfLine`.
-  if (githubOutput) appendFileSync(githubOutput, `parent_number=${parent}\n`);
+  writeStepOutput({ parent_number: parent });
 }
 
 if (import.meta.main) main();
