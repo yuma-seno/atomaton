@@ -1311,9 +1311,9 @@ function remoteTip(branch: string): string | undefined {
 
 /** The commit that a leaf tree names, so its contents can be carried onto the new one. */
 function commitAt(treeish: string): string {
-  const { code, stdout, stderr } = gitRun("rev-parse", `${treeish}^{commit}`);
-  if (code !== 0) throw new Error(`could not resolve '${treeish}': ${stderr || stdout}`);
-  return stdout.trim();
+  const resolved = gitRun("rev-parse", `${treeish}^{commit}`);
+  mustSucceed(resolved, `resolve '${treeish}'`);
+  return resolved.stdout.trim();
 }
 
 /**

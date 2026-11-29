@@ -10,7 +10,7 @@
  * `repo` is passed rather than read from the environment, so the decision is
  * never quietly about a different repository than the caller meant.
  */
-import { gh, gitRun } from "./gh.ts";
+import { gh, gitRun, mustSucceed } from "./gh.ts";
 import { parentIssueOf, type ParentIssue } from "./parent-issue.ts";
 import { isIssueRun, nodeNumber } from "../runner/run-node.ts";
 import { nextOrdinal } from "../../domain/work/issue-branch.ts";
@@ -189,7 +189,7 @@ function createStackedBranch(name: string, from: string): void {
   if (!worktree.stdout.trim()) {
     // Nothing of this run's to carry: the switch is the whole job.
     const created = gitRun("checkout", "-b", name, `origin/${from}`);
-    if (created.code) throw new Error(`Could not create branch '${name}': ${created.stderr || created.stdout}`);
+    mustSucceed(created, `create branch '${name}'`);
     return;
   }
 
@@ -211,8 +211,8 @@ function createStackedBranch(name: string, from: string): void {
     // The work goes back where it was before the failure is reported: a branch that
     // was not created must not also cost the run its worktree.
     gitRun("stash", "pop");
-    throw new Error(`Could not create branch '${name}': ${created.stderr || created.stdout}`);
   }
+  mustSucceed(created, `create branch '${name}'`);
 
   const applied = gitRun("stash", "pop");
   if (!applied.code) {
@@ -282,7 +282,7 @@ export function branchForCommit(repo: string): string {
     createStackedBranch(name, from);
   } else {
     const created = gitRun("checkout", "-b", name);
-    if (created.code) throw new Error(`Could not create branch '${name}': ${created.stderr || created.stdout}`);
+    mustSucceed(created, `create branch '${name}'`);
   }
   log(`commitAndPush: created branch ${name}${from ? ` from ${from}` : ""}`);
   return name;
