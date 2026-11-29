@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #698: リポジトリスラグの解決を1つの共通モジュールに寄せる\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #693\n\n親 Issue #693 が測った重複の一つ。動きを変えずに、リポジトリスラグ (`owner/name`) の解決を1か所に寄せてください。依存: #697 が先に統合ブランチ atomaton/issue-693 に載っていること。着手したら `merge_base_into_branch` で共有変更を取り込んでから。\n\n## スコープ\n\n複数の取得元を組み合わせる解決ブロック (env → fallback) が重複しているのは tools 側の2か所です。パースの綴りが2種類ある点が本質です:\n\n- `tools/mcp/github.ts:85-103` — モジュール上部。GITHUB_REPOSITORY が空なら `git remote get-url origin` を読み、接頭辞2種 (`https://github.com/` と `git@github.com:`) だけで引き当てて `.git` を剥がす。モジュール読み込み時に一回、静かに (失敗は放置)。\n- `tools/mcp/attachments.ts:469-481` — `resolveRepo()`。env (trim) → リモート、URL は正規表現 `/github\\\\.com[/:](.+\\\\/.+?)(?:\\\\.git)?$/` で引き当てる。解決できなければ throw。\n\n正規表現のほうは `http://example.github.com/x/y` のような非 GitHub ホストまで引き当てる広い版です。**親 (#693) の決め: 厳格な接頭辞2種の形 (github.ts) を正として1つのパーサーに統一してください。** attachments の広い版を正とした場合、github.ts 側の解決幅が変わる (今 throw していた場所で動き始める) ので、これは選びません。github.ts の形を正とした場合、attachments 側で `ssh://git@github.com/...` のような非正規リモートが「解決できなかった」の代わりに throw します。標準的な checkout の origin は接頭辞2種のどれかなので、通常運用ではこの差は現れません。この差は PR 本文に書いてください (振る舞いのリスクが明示されるため)。\n\n## 期待する形\n\n- 新しい小モジュール (`src/adapters/github/repo-slug.ts` または gh.ts への追加、命名はこちらの判断) に:\n  1. URL → slug の解決が1定義\n  2. env (trim) → リモート → という1つの優先順位関数 (attachments 側は throw、github.ts 側は静かに) がある\n- メジェト side: mcp/github.ts と attachments.ts が共通モジュールを経由する。attachments のエラー文面は継続で変わらないように (resolveRepo の throw 文面は一箇所で書かれるまま)。\n\n## しないこと (スコープ外)\n\n- `tools/mcp/search.ts:80`、`tools/lib/conclude_issue.ts:83`、`tools/mcp/atomaton.ts:137` は env 一点の読みで複数の取得元が無いため、解決ブロックでなく一行読みです。fallback を付け足すことは動きの変更になるのでそのまま残し、PR に列挙してください。\n- machinery 側の `values.repo ?? GITHUB_REPOSITORY` の一行 (dispatch_ci.ts:48, dispatch_cd.ts:41, update_atomaton.ts:355, prune_atomaton_data.ts:114) も一行の優先順位です。fallback を付けないでそのまま。\n\n## 制約\n\n- 動きを変えません (上のパーサー統一の「差」と archive_pr のもの以外)。env 加味先行、trim、失敗時の放置/throw の区別、文面をそのまま。\n- `GITHUB_REPOSITORY` を読み終える時点の x までは (module top の静かな Resolution) constructing 前と同封 env 状態のタイミングを曜日。変えない。\n- `.github/**`、`dist/`、`package.json` (version) には何も触れません。\n\n## 検証\n\n- `bun run typecheck`\n- `bun run test`\n- `bun run src/entrypoints/machinery/scan_secrets.ts`\n\nテストはこれらの解決が setup: (1) hermeticEnv をそのまま通している GITHUB_REPOSITORY 指定のもの; (2) リモート取得系は `git remote get-url` が環境上見える値に依存する。前者を変更に含めないで一定の搬する。\n\n## クローズ条件 (統合先ブランチ atomaton/issue-693 で確認するもの)\n\n1. URL→slug 解析が1定義の共通モジュールになり、github.ts と attachments.ts の解決ブロックが共通関数を経由する。\n2. 統一の「差」 (attachments の非正規 ssh:// リモートの扱い) が PR 本文に明記されている。\n3. 残した一行読みが PR に列挙されている。\n4. 上記3コマンドが全部緑。",
+      "content": "Issue #698: リポジトリスラグの解決を1つの共通モジュールに寄せる\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #693\n\n親 Issue #693 が測った重複の一つ。動きを変えずに、リポジトリスラグ (`owner/name`) の解決を1か所に寄せてください。依存: #697 が先に統合ブランチ atomaton/issue-693 に載っていること。着手したら `merge_base_into_branch` で共有変更を取り込んでから。\n\n## スコープ\n\n複数の取得元を組み合わせる解決ブロック (env → fallback) が重複しているのは tools 側の2か所です。パースの綴りが2種類ある点が本質です:\n\n- `tools/mcp/github.ts:85-103` — モジュール上部。GITHUB_REPOSITORY が空なら `git remote get-url origin` を読み、接頭辞2種 (`https://github.com/` と `git@github.com:`) だけで引き当てて `.git` を剥がす。モジュール読み込み時に一回、静かに (失敗は放置)。\n- `tools/mcp/attachments.ts:469-481` — `resolveRepo()`。env (trim) → リモート、URL は正規表現 `/github\\\\.com[/:](.+\\\\/.+?)(?:\\\\.git)?$/` で引き当てる。解決できなければ throw。\n\n正規表現のほうは `http://example.github.com/x/y` のような非 GitHub ホストまで引き当てる広い版です。**親 (#693) の決め: 厳格な接頭辞2種の形 (github.ts) を正として1つのパーサーに統一してください。** attachments の広い版を正とした場合、github.ts 側の解決幅が変わる (今 throw していた場所で動き始める) ので、これは選びません。github.ts の形を正とした場合、attachments 側で `ssh://git@github.com/...` のような非正規リモートが「解決できなかった」の代わりに throw します。標準的な checkout の origin は接頭辞2種のどれかなので、通常運用ではこの差は現れません。この差は PR 本文に書いてください (振る舞いのリスクが明示されるため)。\n\n## 期待する形\n\n- 新しい小モジュール (`src/adapters/github/repo-slug.ts` または gh.ts への追加、命名はこちらの判断) に:\n  1. URL → slug の解決が1定義\n  2. env (trim) → リモート → という1つの優先順位関数 (attachments 側は throw、github.ts 側は静かに) がある\n- メジェト side: mcp/github.ts と attachments.ts が共通モジュールを経由する。attachments のエラー文面は継続で変わらないように (resolveRepo の throw 文面は一箇所で書かれるまま)。\n\n## しないこと (スコープ外)\n\n- `tools/mcp/search.ts:80`、`tools/lib/conclude_issue.ts:83`、`tools/mcp/atomaton.ts:137` は env 一点の読みで複数の取得元が無いため、解決ブロックでなく一行読みです。fallback を付け足すことは動きの変更になるのでそのまま残し、PR に列挙してください。\n- machinery 側の `values.repo ?? GITHUB_REPOSITORY` の一行 (dispatch_ci.ts:48, dispatch_cd.ts:41, update_atomaton.ts:355, prune_atomaton_data.ts:114) も一行の優先順位です。fallback を付けないでそのまま。\n\n## 制約\n\n- 動きを変えません (上のパーサー統一の「差」と archive_pr のもの以外)。env 加味先行、trim、失敗時の放置/throw の区別、文面をそのまま。\n- `GITHUB_REPOSITORY` を読み終える時点の x までは (module top の静かな Resolution) constructing 前と同封 env 状態のタイミングを曜日。変えない。\n- `.github/**`、`dist/`、`package.json` (version) には何も触れません。\n\n## 検証\n\n- `bun run typecheck`\n- `bun run test`\n- `bun run src/entrypoints/machinery/scan_secrets.ts`\n\nテストはこれらの解決が setup: (1) hermeticEnv をそのまま通している GITHUB_REPOSITORY 指定のもの; (2) リモート取得系は `git remote get-url` が環境上見える値に依存する。前者を変更に含めないで一定の搬する。\n\n## クローズ条件 (統合先ブランチ atomaton/issue-693 で確認するもの)\n\n1. URL→slug 解析が1定義の共通モジュールになり、github.ts と attachments.ts の解決ブロックが共通関数を経由する。\n2. 統一の「差」 (attachments の非正規 ssh:// リモートの扱い) が PR 本文に明記されている。\n3. 残した一行読みが PR に列挙されている。\n4. 上記3コマンドが全部緑。",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-11-29T02:24:36Z",
@@ -1653,13 +1653,224 @@
       "role": "tool",
       "content": "{\"number\":704,\"url\":\"https://github.com/yuma-seno/atomaton/pull/704\",\"base\":\"atomaton/issue-693\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-b0fd4d0a1c1affbf"
+    },
+    {
+      "role": "user",
+      "content": "PR #704: リポジトリスラグの解決を repo-slug.ts の1定義に寄せる（動きは不変）\n**Labels:** atomaton/in-progress\n**Linked Issue:** #698\n\n/reviewer\n\nPart of #698\nリポジトリスラグ (`owner/name`) の解決は `src/adapters/github/repo-slug.ts` の1か所になりました。\n\n## 何が変わったか\n\n- `repoSlugFromRemoteUrl(url)` — clone URL から slug への唯一のパーサー。接頭辞は `https://github.com/` と `git@github.com:` の2種だけで、`.git` を剥がします。\n- `resolveRepoSlug()` — `GITHUB_REPOSITORY` (trim) → checkout の `origin` → 解決できなければ `undefined`、という唯一の優先順位関数。\n- `mcp/github.ts` は module top で `resolveRepoSlug()` を一度だけ呼び、解決できなければ今までどおり黙って `\"\"` のままです（`main()` の起動時 refusal とその文面は変えていません）。\n- `mcp/attachments.ts` の `resolveRepo()` は同じ関数を呼び、`undefined` なら従来どおり throw します。throw の文面は一箇所で書かれたままです。\n\n## 統一で生じる差（振る舞いが変わる点）\n\n`attachments.ts` の広い正規表現を捨て、`github.ts` の厳格な接頭辞2種に揃えました。したがって `ssh://git@github.com/owner/name.git` のような非正規リモートは「解決できた」ではなく `GITHUB_REPOSITORY is unset and no GitHub remote could be read, so there is no repository to report a published draft against.` の throw になります。\n\n標準的な checkout の origin は接頭辞2種のどちらかなので、通常運用では現れません。広い版を正に採らなかった理由は、`mcp/github.ts` の解決幅が広がり、いま起動時に exit しているケースでツールが動き始めるためです。\n\nもう一点、`GITHUB_REPOSITORY` の trim が `mcp/github.ts` にも掛かるようになりました（attachments 側は元から trim）。Actions が設定する値に前後の空白は無いので、観測できる差にはなりません。\n\n## 残した一行読み（fallback を足していない）\n\n複数の取得元を持たない一行読みはそのままです。fallback を足すと動きが変わるため触れていません。\n\n- `src/entrypoints/tools/mcp/search.ts:80`\n- `src/entrypoints/tools/lib/conclude_issue.ts:83`\n- `src/entrypoints/tools/mcp/atomaton.ts:137`\n- `src/entrypoints/machinery/dispatch_ci.ts:48`\n- `src/entrypoints/machinery/dispatch_cd.ts:41`\n- `src/entrypoints/machinery/update_atomaton.ts:355`\n- `src/entrypoints/machinery/prune_atomaton_data.ts:114`\n\n## ブランチと競合\n\n`commit_and_push` が `origin/atomaton/issue-693` からブランチを切り、この run の作業ツリーを載せました。競合したのは `attachments.ts` の gh.ts import 1行だけで、#696 が足した `mustSucceed` を残したまま `repo-slug.ts` の import を足して解決しています。\n\n`merge_base_into_branch` は直接呼んでいません。checkout が `main` 上なので、あのツールは親ブランチを `main` にマージして `main` を push しようとし、保護された `main` には書けません。共有変更はブランチ切り出しの時点で入っています。\n\n## 検証\n\n親ブランチを取り込んだ後のブランチで実行しました。\n\n```\nbun run typecheck                              # tsc --noEmit、出力なしで exit 0\nbun run test                                   # 2717 pass / 0 fail（205 files）\nbun run src/entrypoints/machinery/scan_secrets.ts  # exit 0\n```\n\n`scan_secrets` は gitleaks の最新リリースを解決できず、`::warning::could not resolve the latest gitleaks release, so this branch was not scanned for credentials` を出して exit 0 です。実際のクレデンシャルスキャンは走っていません。\n\n<details><summary>追加したテスト（repo-slug.test.ts）</summary>\n\n- パーサー: 接頭辞2種それぞれ `.git` あり/なし、前後空白つき URL。\n- パーサーが `undefined` を返すもの: `ssh://git@github.com/...`、`http://example.github.com/...`、GitLab、`https://github.com/`、ローカルパス、空文字。\n- 優先順位: env が remote に勝ち trim される / env が空なら remote (`https://` と `git@` の両方) / どちらも無ければ `undefined`。\n\n優先順位は子プロセスで、実在の `git remote` を持つ一時リポジトリに対して確認しています。\n\n</details>\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/46222607222)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-29T04:05:27Z",
+        "event_type": "pr_opened",
+        "id": "pr-704",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-29T04:11:19Z",
+        "event_type": "issue_comment",
+        "id": 7250501716,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/adapters/github/repo-slug.test.ts b/src/adapters/github/repo-slug.test.ts\nnew file mode 100644\nindex 00000000..f1daeef5\n--- /dev/null\n+++ b/src/adapters/github/repo-slug.test.ts\n@@ -0,0 +1,125 @@\n+/**\n+ * repo-slug.test.ts — one parser for a clone URL, and one precedence between the\n+ * environment and the checkout.\n+ *\n+ * The parser is asserted directly: it is the part the two servers disagreed about,\n+ * and the disagreement had a direction — the wider pattern accepted a host that\n+ * merely ends in `github.com`. That case is a test, not a comment, because it is\n+ * the behaviour a later \"simplification\" would most plausibly put back.\n+ *\n+ * The precedence is asserted through a child process: `resolveRepoSlug` reads\n+ * `process.env` and runs `git` in its own working directory, so the only honest\n+ * way to ask what it answers is to spawn it somewhere the answer is known. A real\n+ * repository is built for that, because the fallback is `git remote get-url origin`\n+ * and nothing else — a faked `git` would assert this file's own idea of it.\n+ */\n+import { afterEach, describe, expect, test } from \"bun:test\";\n+import { execFileSync } from \"node:child_process\";\n+import { mkdtempSync, writeFileSync } from \"node:fs\";\n+import { tmpdir } from \"node:os\";\n+import { join } from \"node:path\";\n+import {\n+  hermeticEnv,\n+  importable,\n+  removeTemp,\n+  runWithFakeGh,\n+} from \"../../entrypoints/machinery/testing/harness.ts\";\n+import { repoSlugFromRemoteUrl } from \"./repo-slug.ts\";\n+\n+const HERE = import.meta.dir;\n+\n+const temps: string[] = [];\n+\n+afterEach(() => {\n+  for (const dir of temps) removeTemp(dir);\n+  temps.length = 0;\n+});\n+\n+function temp(prefix: string): string {\n+  const dir = mkdtempSync(join(tmpdir(), prefix));\n+  temps.push(dir);\n+  return dir;\n+}\n+\n+function git(cwd: string, ...args: string[]): void {\n+  execFileSync(\"git\", args, { cwd, encoding: \"utf8\", env: hermeticEnv() });\n+}\n+\n+/** A repository whose `origin` is `remote`, or no `origin` at all. */\n+function makeRepo(remote?: string): string {\n+  const dir = temp(\"atomaton-repo-slug-git-\");\n+  git(dir, \"init\", \"--initial-branch=main\");\n+  if (remote !== undefined) git(dir, \"remote\", \"add\", \"origin\", remote);\n+  return dir;\n+}\n+\n+/**\n+ * `resolveRepoSlug()` as the module answered it in `cwd`.\n+ *\n+ * `GITHUB_REPOSITORY` starts empty rather than inherited: `hermeticEnv` keeps it on\n+ * purpose (it is the same value in CI and in a run), so a remote case that left it\n+ * alone would pass by reading the ambient repository and assert nothing.\n+ */\n+function resolveIn(cwd: string, env: Record<string, string> = {}): string | undefined {\n+  const shim = join(temp(\"atomaton-repo-slug-shim-\"), \"resolve.ts\");\n+  writeFileSync(\n+    shim,\n+    [\n+      `const { resolveRepoSlug } = await import(${JSON.stringify(importable(join(HERE, \"repo-slug.ts\")))});`,\n+      \"process.stdout.write(JSON.stringify(resolveRepoSlug() ?? null));\",\n+    ].join(\"\\n\"),\n+  );\n+  const r = runWithFakeGh(shim, [], { cwd, env: { GITHUB_REPOSITORY: \"\", ...env } });\n+  if (r.status !== 0) throw new Error(`shim failed: ${r.stderr || r.stdout}`);\n+  return (JSON.parse(r.stdout) as string | null) ?? undefined;\n+}\n+\n+describe(\"repoSlugFromRemoteUrl\", () => {\n+  test(\"reads both shapes a normal origin has, with or without .git\", () => {\n+    const cases: [string, string][] = [\n+      [\"https://github.com/yuma-seno/atomaton.git\", \"yuma-seno/atomaton\"],\n+      [\"https://github.com/yuma-seno/atomaton\", \"yuma-seno/atomaton\"],\n+      [\"git@github.com:yuma-seno/atomaton.git\", \"yuma-seno/atomaton\"],\n+      [\"git@github.com:yuma-seno/atomaton\", \"yuma-seno/atomaton\"],\n+      [\"  https://github.com/yuma-seno/atomaton.git\\n\", \"yuma-seno/atomaton\"],\n+    ];\n+    for (const [url, slug] of cases) expect(repoSlugFromRemoteUrl(url)).toBe(slug);\n+  });\n+\n+  test(\"answers undefined for anything that is not one of those two shapes\", () => {\n+    // `ssh://git@github.com/...` is the documented cost of unifying on the narrow\n+    // parser: `mcp/attachments.ts` used to resolve it and now refuses instead.\n+    const cases = [\n+      \"ssh://git@github.com/yuma-seno/atomaton.git\",\n+      \"http://example.github.com/yuma-seno/atomaton\",\n+      \"https://gitlab.com/yuma-seno/atomaton.git\",\n+      \"https://github.com/\",\n+      \"https://github.com/.git\",\n+      \"/tmp/atomaton-fixture/remote.git\",\n+      \"\",\n+    ];\n+    for (const url of cases) expect(repoSlugFromRemoteUrl(url)).toBeUndefined();\n+  });\n+});\n+\n+describe(\"resolveRepoSlug\", () => {\n+  test(\"takes GITHUB_REPOSITORY first, trimmed, over the checkout's origin\", () => {\n+    const repo = makeRepo(\"git@github.com:remote/name.git\");\n+    expect(resolveIn(repo, { GITHUB_REPOSITORY: \"  env/name  \" })).toBe(\"env/name\");\n+  });\n+\n+  test(\"reads the checkout's origin when the environment names none\", () => {\n+    expect(resolveIn(makeRepo(\"https://github.com/remote/name.git\"))).toBe(\"remote/name\");\n+    expect(resolveIn(makeRepo(\"git@github.com:remote/name.git\"))).toBe(\"remote/name\");\n+    // Whitespace is not a name: the environment is trimmed before it is believed.\n+    expect(resolveIn(makeRepo(\"https://github.com/remote/name.git\"), { GITHUB_REPOSITORY: \"   \" })).toBe(\n+      \"remote/name\",\n+    );\n+  });\n+\n+  test(\"answers undefined when neither the environment nor the remote names one\", () => {\n+    expect(resolveIn(makeRepo())).toBeUndefined();\n+    expect(resolveIn(makeRepo(\"ssh://git@github.com/remote/name.git\"))).toBeUndefined();\n+    expect(resolveIn(makeRepo(\"/tmp/atomaton-fixture/remote.git\"))).toBeUndefined();\n+  });\n+});\ndiff --git a/src/adapters/github/repo-slug.ts b/src/adapters/github/repo-slug.ts\nnew file mode 100644\nindex 00000000..c204f0d7\n--- /dev/null\n+++ b/src/adapters/github/repo-slug.ts\n@@ -0,0 +1,55 @@\n+/**\n+ * repo-slug.ts — the one place a repository slug (`owner/name`) is resolved from.\n+ *\n+ * Two MCP servers asked the same question with two different spellings.\n+ * `mcp/github.ts` read `GITHUB_REPOSITORY` at module load, fell back to the checkout's\n+ * `origin`, and accepted two URL shapes. `mcp/attachments.ts` asked again per publish,\n+ * with `/github\\.com[/:](.+\\/.+?)(?:\\.git)?$/`, which also accepts any host whose name\n+ * merely ends in `github.com` — `http://example.github.com/x/y` included.\n+ *\n+ * The narrow spelling is the one that survived, because the wide one would widen what\n+ * `mcp/github.ts` resolves and that server exits at startup on an unresolved slug: a\n+ * run that was never told which repository it acts on would become tools running\n+ * against whatever host the pattern happened to accept. What the narrow one costs is\n+ * named where it bites — an `ssh://git@github.com/...` remote no longer resolves in\n+ * `mcp/attachments.ts`, which throws its refusal instead of publishing.\n+ *\n+ * Neither answer to \"nothing resolved\" belongs here. This module reports what the\n+ * environment and the checkout say, or `undefined`, and each caller keeps the failure\n+ * behaviour it had: silence in `mcp/github.ts`, a refusal in `mcp/attachments.ts`.\n+ */\n+import { gitRun } from \"./gh.ts\";\n+\n+/** The two remote shapes a normal `origin` has: an https clone, and an ssh clone. */\n+const GITHUB_REMOTE_PREFIXES = [\"https://github.com/\", \"git@github.com:\"] as const;\n+\n+/** `owner/name` from a github.com clone URL, or `undefined` for any other URL. */\n+export function repoSlugFromRemoteUrl(url: string): string | undefined {\n+  const trimmed = url.trim();\n+  const prefix = GITHUB_REMOTE_PREFIXES.find((candidate) => trimmed.startsWith(candidate));\n+  if (prefix === undefined) return undefined;\n+  const path = trimmed.slice(prefix.length);\n+  const slug = path.endsWith(\".git\") ? path.slice(0, -4) : path;\n+  return slug || undefined;\n+}\n+\n+/**\n+ * `owner/name` from `GITHUB_REPOSITORY` (trimmed), else from the checkout's `origin`\n+ * remote, else `undefined`.\n+ *\n+ * The environment is read when the caller calls, which is the timing both callers\n+ * already had: once at module load in `mcp/github.ts`, once per publish in\n+ * `mcp/attachments.ts`.\n+ */\n+export function resolveRepoSlug(): string | undefined {\n+  const fromEnv = (process.env.GITHUB_REPOSITORY ?? \"\").trim();\n+  if (fromEnv) return fromEnv;\n+  try {\n+    const { code, stdout } = gitRun(\"remote\", \"get-url\", \"origin\");\n+    if (code === 0 && stdout) return repoSlugFromRemoteUrl(stdout);\n+  } catch {\n+    // A missing `git` is the same answer as a remote that is not GitHub's: nothing\n+    // here named a repository.\n+  }\n+  return undefined;\n+}\ndiff --git a/src/entrypoints/tools/mcp/attachments.ts b/src/entrypoints/tools/mcp/attachments.ts\nindex a6a883dc..2db70ec7 100644\n--- a/src/entrypoints/tools/mcp/attachments.ts\n+++ b/src/entrypoints/tools/mcp/attachments.ts\n@@ -57,6 +57,7 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from \"node:path\";\n import { buildMcpTools, defineMcpTool, serveMcpServer, z } from \"../../../adapters/mcp/mcp-tool.ts\";\n import { getDocsBranch } from \"../../../adapters/runner/config.ts\";\n import { gitRun, gitRunWith, mustSucceed } from \"../../../adapters/github/gh.ts\";\n+import { resolveRepoSlug } from \"../../../adapters/github/repo-slug.ts\";\n import {\n   checkedOutBranch,\n   readOriginBranch,\n@@ -467,14 +468,8 @@ function gitInIndexStdin(indexPath: string, args: string[], input: string): Retu\n \n /** The repository whose blob URLs a published draft is reported against, as `owner/name`. */\n function resolveRepo(): string {\n-  const fromEnv = (process.env.GITHUB_REPOSITORY ?? \"\").trim();\n-  if (fromEnv) return fromEnv;\n-  // Same fallback `mcp/github.ts` uses: the checkout's own remote.\n-  const { code, stdout } = gitRun(\"remote\", \"get-url\", \"origin\");\n-  if (code === 0 && stdout) {\n-    const match = /github\\.com[/:](.+\\/.+?)(?:\\.git)?$/.exec(stdout.trim());\n-    if (match) return match[1]!;\n-  }\n+  const slug = resolveRepoSlug();\n+  if (slug) return slug;\n   throw new Error(\n     \"GITHUB_REPOSITORY is unset and no GitHub remote could be read, so there is no repository to report a published draft against.\",\n   );\ndiff --git a/src/entrypoints/tools/mcp/github.ts b/src/entrypoints/tools/mcp/github.ts\nindex 6be7e69b..19a21c0c 100644\n--- a/src/entrypoints/tools/mcp/github.ts\n+++ b/src/entrypoints/tools/mcp/github.ts\n@@ -17,6 +17,7 @@\n import { readFileSync } from \"node:fs\";\n import { join } from \"node:path\";\n import { gh, ghGraphql, gitRun, nothingToCommit, splitConcatenatedJson } from \"../../../adapters/github/gh.ts\";\n+import { resolveRepoSlug } from \"../../../adapters/github/repo-slug.ts\";\n import { getBaseBranch, getLabel } from \"../../../adapters/runner/config.ts\";\n import { resolveNotify } from \"../../../adapters/github/notify.ts\";\n import {\n@@ -82,25 +83,10 @@ function log(msg: string): void {\n // what it costs, and what it deliberately leaves open.\n hardenCredentialHolder(log);\n \n-let REPO = process.env.GITHUB_REPOSITORY ?? \"\";\n-// Fallback: derive REPO from git remote if env var is not set.\n-if (!REPO) {\n-  try {\n-    const { code, stdout } = gitRun(\"remote\", \"get-url\", \"origin\");\n-    if (code === 0 && stdout) {\n-      const url = stdout.trim();\n-      for (const prefix of [\"https://github.com/\", \"git@github.com:\"]) {\n-        if (url.startsWith(prefix)) {\n-          const suffix = url.slice(prefix.length);\n-          REPO = suffix.endsWith(\".git\") ? suffix.slice(0, -4) : suffix;\n-          break;\n-        }\n-      }\n-    }\n-  } catch {\n-    // best-effort\n-  }\n-}\n+// Resolved once at load and silently: `main()` below refuses a run whose\n+// environment and checkout both named no repository, which is where the message\n+// saying what to do about it belongs.\n+const REPO = resolveRepoSlug() ?? \"\";\n \n function mcpFail(message: string): never {\n   throw new Error(message);\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-11-29T04:11:27Z",
+        "event_type": "pr_diff",
+        "id": "pr-704-diff",
+        "layer": "github-context",
+        "sha": "570ad34b",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "`merge_pr` が `{\"merged\":true, ... \"parent_issue\":698, \"parent_outcome\":\"reinvoked\", \"reinvoked_agent\":\"engineer\"}` を返し、PR #704 は `atomaton/issue-693` にマージされました。#698 のクローズ条件4つを満たしており、ブロッカーはありませんでした。\n\n<details><summary>根拠（確認したファイルと行）</summary>\n\n- `src/adapters/github/repo-slug.ts:27` が唯一の URL→slug パーサー、`src/adapters/github/repo-slug.ts:44` が env→remote の唯一の優先順位関数です。`src/` 全体で `git remote get-url origin` から slug を解くのは `src/adapters/github/repo-slug.ts:48` の1か所だけになりました。\n- 両サーバーがその関数を経由しています。`src/entrypoints/tools/mcp/github.ts:89` の `const REPO = resolveRepoSlug() ?? \"\";` と、`src/entrypoints/tools/mcp/attachments.ts:471` の `resolveRepoSlug()` 呼び出し。attachments の throw 文面は `src/entrypoints/tools/mcp/attachments.ts:473-475` の1か所のままです。\n- 統一の差（`ssh://git@github.com/...` が attachments で throw になる）と残した一行読み7件は PR 本文に明記されています。7件の場所も実在を確認しました（例 `src/entrypoints/tools/mcp/search.ts:80`、`src/entrypoints/machinery/prune_atomaton_data.ts:114`）。\n- ヘッド `570ad34` の `checks (verify)` は success です。この check は `.github/atomaton/config.yaml:52-55` のとおり `scan_secrets` → `typecheck` → `synth` → `test` を順に走らせます。\n- 削除されたのは両ファイル内の内部ブロックだけで、外部に公開された名前は減っていません。`gitRun` は両方で今も使われており（`src/entrypoints/tools/mcp/github.ts:1210`、`src/entrypoints/tools/mcp/attachments.ts:1309`）、未使用 import はありません。既存テストの変更はなく、差分は新しい `repo-slug.test.ts` の追加だけです。\n- 旧 attachments の正規表現は `/` を2つ以上要求したため、`https://github.com/owner` のような1区切りの URL は解決せず throw していました。新パーサーは `owner` を返します。標準の origin には現れない差で、PR 本文の「非正規リモート」の説明に含まれる範囲と判断しました。\n\n</details>\n\n**確かめられなかったこと**\n\nこの run には shell がなく、3コマンドを自分で走らせていません。緑の根拠は CI の `checks (verify)` だけです。同じ check に含まれる `scan_secrets` は、PR 本文のとおり gitleaks の最新リリースを解決できず実スキャンをしていない可能性があるため、クレデンシャル走査の緑は証拠にしていません。親ブランチが最新であることも、`check_merge_readiness` が `behind` を返さないことだけから判断しており、base の履歴は見ていません。\n\n**次の一手**\n\n`engineer` が #698 で再開し、統合ブランチ `atomaton/issue-693` の上で集約に進みます。このPRについて追加で必要な作業はありません。\n\n\n---\n_Tokens: 607997 total (589891 prompt + 18106 completion, 556800 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/46223521878) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-29T04:11:27Z",
+        "event_type": "pr_comment",
+        "id": 7250502996,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a30c8431f4e2aade",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git rev-parse --abbrev-ref HEAD && git log --oneline -3 && git status --porcelain && git for-each-ref --format='%(refname)' | head\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-9ec3a95e8451c6f1",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 704}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "I'm re-invoked now on issue #698 after PR #704 merged into atomaton/issue-693. The post-merge instruction: judge whether what merged satisfies the issue's criteria; if yes, conclude with request_close_issue; if not, carry on.\n\nThe reviewer's note claims criteria are met, and points out a small behavioural nuance (`https://github.com/owner` now resolves instead of throwing) which I judged within scope. Let me verify from the merged branch rather than trusting the reviewer's claim. The criteria:\n\n1. URL→slug 解析が1定義の共通モジュールになり、github.ts と attachments.ts の解決ブロックが共通関数を経由する。→ Check on the merged head of atomaton/issue-693.\n2. 差が PR 本文に明記. → Yes, I wrote it; PR merged.\n3. 残した一行読みが PR に列挙. → Yes.\n4. 3コマンド全部緑。→ I ran them on my branch; CI check on the PR head passed. But careful: the branch merged into atomaton/issue-693; the head commit's check passed. Can I check post-merge state? The merge commit on atomaton/issue-693 might have a check too.\n\nWhat can I verify now? The current checkout is presumably on main again? Or on the branch? Let me check git status/HEAD. Also get the PR state and check runs.\n\nSince the run is on issue #698, I should verify the merged content exists on atomaton/issue-693. Locally, maybe the checkout is main again (each run starts fresh from base?). Let me inspect.\n\nThen call request_close_issue with a summary.\n\nLet me check: git log/branch, and the merged files via get_check_runs or reading the worktree if it's on the branch.\n\nActually the tool for concluding is `request_close_issue`. Close condition says verify on 統合先ブランチ atomaton/issue-693. I can use `get_pr` 704 to confirm merged, and `get_branch` atomaton/issue-693 for head sha, and `get_check_runs` on that sha. But to verify the code content on the branch I'd need to fetch... Let me see if the local checkout has the branch now.\n\nLet me check state first.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_59a5372e-b1ed-4d0f-96ba-1f34d0cf10b8",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"main\\n2a19b9a Merge pull request #692 from yuma-seno/atomaton/update-v0.31.1\\nrefs/atomaton/trusted-config\\nrefs/heads/main\\nrefs/remotes/origin/atomaton-data\\nrefs/remotes/origin/main\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":303}",
+      "tool_call_id": "chatcmpl-tool-a30c8431f4e2aade"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"atomaton/issue-693\",\"createdAt\":\"2026-11-29T04:05:27Z\",\"headRefName\":\"atomaton/issue-698\",\"number\":704,\"state\":\"MERGED\",\"title\":\"リポジトリスラグの解決を repo-slug.ts の1定義に寄せる（動きは不変）\",\"body\":\"/reviewer\\n\\nPart of #698\\nリポジトリスラグ (`owner/name`) の解決は `src/adapters/github/repo-slug.ts` の1か所になりました。\\n\\n## 何が変わったか\\n\\n- `repoSlugFromRemoteUrl(url)` — clone URL から slug への唯一のパーサー。接頭辞は `https://github.com/` と `git@github.com:` の2種だけで、`.git` を剥がします。\\n- `resolveRepoSlug()` — `GITHUB_REPOSITORY` (trim) → checkout の `origin` → 解決できなければ `undefined`、という唯一の優先順位関数。\\n- `mcp/github.ts` は module top で `resolveRepoSlug()` を一度だけ呼び、解決できなければ今までどおり黙って `\\\"\\\"` のままです（`main()` の起動時 refusal とその文面は変えていません）。\\n- `mcp/attachments.ts` の `resolveRepo()` は同じ関数を呼び、`undefined` なら従来どおり throw します。throw の文面は一箇所で書かれたままです。\\n\\n## 統一で生じる差（振る舞いが変わる点）\\n\\n`attachments.ts` の広い正規表現を捨て、`github.ts` の厳格な接頭辞2種に揃えました。したがって `ssh://git@github.com/owner/name.git` のような非正規リモートは「解決できた」ではなく `GITHUB_REPOSITORY is unset and no GitHub remote could be read, so there is no repository to report a published draft against.` の throw になります。\\n\\n標準的な checkout の origin は接頭辞2種のどちらかなので、通常運用では現れません。広い版を正に採らなかった理由は、`mcp/github.ts` の解決幅が広がり、いま起動時に exit しているケースでツールが動き始めるためです。\\n\\nもう一点、`GITHUB_REPOSITORY` の trim が `mcp/github.ts` にも掛かるようになりました（attachments 側は元から trim）。Actions が設定する値に前後の空白は無いので、観測できる差にはなりません。\\n\\n## 残した一行読み（fallback を足していない）\\n\\n複数の取得元を持たない一行読みはそのままです。fallback を足すと動きが変わるため触れていません。\\n\\n- `src/entrypoints/tools/mcp/search.ts:80`\\n- `src/entrypoints/tools/lib/conclude_issue.ts:83`\\n- `src/entrypoints/tools/mcp/atomaton.ts:137`\\n- `src/entrypoints/machinery/dispatch_ci.ts:48`\\n- `src/entrypoints/machinery/dispatch_cd.ts:41`\\n- `src/entrypoints/machinery/update_atomaton.ts:355`\\n- `src/entrypoints/machinery/prune_atomaton_data.ts:114`\\n\\n## ブランチと競合\\n\\n`commit_and_push` が `origin/atomaton/issue-693` からブランチを切り、この run の作業ツリーを載せました。競合したのは `attachments.ts` の gh.ts import 1行だけで、#696 が足した `mustSucceed` を残したまま `repo-slug.ts` の import を足して解決しています。\\n\\n`merge_base_into_branch` は直接呼んでいません。checkout が `main` 上なので、あのツールは親ブランチを `main` にマージして `main` を push しようとし、保護された `main` には書けません。共有変更はブランチ切り出しの時点で入っています。\\n\\n## 検証\\n\\n親ブランチを取り込んだ後のブランチで実行しました。\\n\\n```\\nbun run typecheck                              # tsc --noEmit、出力なしで exit 0\\nbun run test                                   # 2717 pass / 0 fail（205 files）\\nbun run src/entrypoints/machinery/scan_secrets.ts  # exit 0\\n```\\n\\n`scan_secrets` は gitleaks の最新リリースを解決できず、`::warning::could not resolve the latest gitleaks release, so this branch was not scanned for credentials` を出して exit 0 です。実際のクレデンシャルスキャンは走っていません。\\n\\n<details><summary>追加したテスト（repo-slug.test.ts）</summary>\\n\\n- パーサー: 接頭辞2種それぞれ `.git` あり/なし、前後空白つき URL。\\n- パーサーが `undefined` を返すもの: `ssh://git@github.com/...`、`http://example.github.com/...`、GitLab、`https://github.com/`、ローカルパス、空文字。\\n- 優先順位: env が remote に勝ち trim される / env が空なら remote (`https://` と `git@` の両方) / どちらも無ければ `undefined`。\\n\\n優先順位は子プロセスで、実在の `git remote` を持つ一時リポジトリに対して確認しています。\\n\\n</details>\\n\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/46222607222)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-9ec3a95e8451c6f1"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a4a4aaa8953524c4",
+          "type": "function",
+          "function": {
+            "name": "get_branch",
+            "arguments": "{\"branch\": \"atomaton/issue-693\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-85d35882caaba33c",
+          "type": "function",
+          "function": {
+            "name": "fetch",
+            "arguments": "{\"url\": \"https://raw.githubusercontent.com/yuma-seno/atomaton/atomaton/issue-693/src/adapters/github/repo-slug.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The checkout is on main, not the merged branch. I need to verify the merged state on atomaton/issue-693. The reviewer run verified it (with anchors: files at lines). I can verify independently:\n\n- `get_branch(\"atomaton/issue-693\")` → head sha.\n- `get_check_runs(sha)` → whether checks passed on the merge commit.\n- For content: I could read files... the local tree is main. I can't fetch. But `get_pr_diff(704)` shows what was merged; the merge is `merged: true`. The content of the merged branch = parent branch + this diff, and the diff I already reviewed.\n\nIs there any way the merge dropped my change? Very unlikely. The reviewer's report already checked on the branch and named lines. Also the diff shown in the reinvocation message is the PR diff.\n\nHmm — but one thing worth checking: after merging into atomaton/issue-693, does the *parent branch* still pass checks? The merge commit on atomaton/issue-693 might not have a check run (merging doesn't necessarily trigger a check for that branch). Let me query get_branch and get_check_runs.\n\nAlso, the reviewer flagged: `https://github.com/owner` (one segment) now resolves where the old regex threw. I had considered this in my comment (\"trailing slash\"/multi-segment analysis): old regex required `.+/.+?` so \"https://github.com/owner\" → after `github.com/` we need `.+/.+?` — \"owner\" has no slash → no match → throw. New parser: prefix \"https://github.com/\" matches → suffix \"owner\" → returns \"owner\" (no slash). That's a slug without an owner/name shape. Is this a behaviour change beyond the declared difference? It returns \"owner\" from `resolveRepo()`, used to build blob URLs like `https://github.com/owner/...`? Let me check how repo is used in publishDraft: `blob_url` constructed as `https://github.com/${repo}/blob/${branch}/${path}` presumably. A remote of \"https://github.com/owner\" is not a real GitHub clone URL (GitHub URLs always include owner/name). So this is degenerate-input territory.\n\nStill, the issue said \"動きを変えません (上のパーサー統一の「差」と archive_pr のもの以外)\" — declaring differences. Should I harden the parser to require an `owner/name` shape (i.e., reject when the slug has no `/`)? That would both preserve the old attachments behaviour for that degenerate case AND keep github.ts behaviour? For github.ts: original returned \"owner\" as REPO (no slash validation) — so github.ts did accept it. Requiring a slash would change github.ts behaviour for that degenerate input. Either way one side changes. The narrow-parser decision was chosen and documented; the additional one-segment case is within \"non-standard remote\" territory. The reviewer judged it included in the \"非��規リモート\" explanation.\n\nHmm, but is it worth carrying on with a follow-up change to reject a slug without a slash? Arguments:\n- The issue's stated intent: attachments should throw when it can't resolve a real remote. `https://github.com/owner` is not a repository URL. Returning \"owner\" would produce a wrong URL rather than a refusal.\n- github.ts: returning \"owner\" as REPO means every `gh --repo owner` fails at GitHub — same as today's behaviour (github.ts already accepted it), so rejecting would actually change github.ts (from \"starts tools that all fail\" to \"refuses at startup with the clear message\"). That's arguably an improvement but a behaviour change beyond the documented difference.\n\nThe close condition #2 only requires the ssh difference documented. Close condition #1,3,4 met. The parent's decision was explicitly: use the strict two-prefix form as the standard. That's exactly what I did — I ported the github.ts parser verbatim (plus trim/empty handling). So the one-segment acceptance matches github.ts's pre-existing behaviour, which is the designated canon. I should not add a slash requirement: it would deviate from \"github.ts の形を正とする\".\n\nSo: criteria met → conclude with request_close_issue.\n\nBefore that, verify the branch state with GitHub tools:\n1. get_branch atomaton/issue-693 → sha.\n2. get_check_runs on that sha → was there a passing check after the merge? Let's look.\n\nAlso let me confirm issue #698's acceptance criteria and that the close is on the parent branch (request_close_issue handles).\n\nLet me call get_branch and get_check_runs.\n\nAlso, should I verify the merged content on the branch rather than trusting the reviewer? I can try `search_remote_code` — it searches via GitHub CLI, possibly the default branch only. Not useful.\n\nHmm, `fetch` could GET raw.githubusercontent.com for the branch file (public repo?). Let me test fetch of the raw file at atomaton/issue-693: https://raw.githubusercontent.com/yuma-seno/atomaton/atomaton/issue-693/src/adapters/github/repo-slug.ts. If the repo is public, that returns the file. Repo yuma-seno/atomaton — likely public. That's a cheap independent check of the merged branch content. But careful: \"a successful call is not an answer\" — check content is the module.\n\nLet me do: get_branch, get_check_runs(branch), and fetch the raw module.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_610eb721-20f1-4c81-bfd4-96d12de84947",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"atomaton/issue-693\",\"exists\":true,\"sha\":\"0e292716388d6f42d99ff60a5dfa90b8fa7c7024\",\"protected\":false}",
+      "tool_call_id": "chatcmpl-tool-a4a4aaa8953524c4"
+    },
+    {
+      "role": "tool",
+      "content": "/**\n * repo-slug.ts — the one place a repository slug (`owner/name`) is resolved from.\n *\n * Two MCP servers asked the same question with two different spellings.\n * `mcp/github.ts` read `GITHUB_REPOSITORY` at module load, fell back to the checkout's\n * `origin`, and accepted two URL shapes. `mcp/attachments.ts` asked again per publish,\n * with `/github\\.com[/:](.+\\/.+?)(?:\\.git)?$/`, which also accepts any host whose name\n * merely ends in `github.com` — `http://example.github.com/x/y` included.\n *\n * The narrow spelling is the one that survived, because the wide one would widen what\n * `mcp/github.ts` resolves and that server exits at startup on an unresolved slug: a\n * run that was never told which repository it acts on would become tools running\n * against whatever host the pattern happened to accept. What the narrow one costs is\n * named where it bites — an `ssh://git@github.com/...` remote no longer resolves in\n * `mcp/attachments.ts`, which throws its refusal instead of publishing.\n *\n * Neither answer to \"nothing resolved\" belongs here. This module reports what the\n * environment and the checkout say, or `undefined`, and each caller keeps the failure\n * behaviour it had: silence in `mcp/github.ts`, a refusal in `mcp/attachments.ts`.\n */\nimport { gitRun } from \"./gh.ts\";\n\n/** The two remote shapes a normal `origin` has: an https clone, and an ssh clone. */\nconst GITHUB_REMOTE_PREFIXES = [\"https://github.com/\", \"git@github.com:\"] as const;\n\n/** `owner/name` from a github.com clone URL, or `undefined` for any other URL. */\nexport function repoSlugFromRemoteUrl(url: string): string | undefined {\n  const trimmed = url.trim();\n  const prefix = GITHUB_REMOTE_PREFIXES.find((candidate) => trimmed.startsWith(candidate));\n  if (prefix === undefined) return undefined;\n  const path = trimmed.slice(prefix.length);\n  const slug = path.endsWith(\".git\") ? path.slice(0, -4) : path;\n  return slug || undefined;\n}\n\n/**\n * `owner/name` from `GITHUB_REPOSITORY` (trimmed), else from the checkout's `origin`\n * remote, else `undefined`.\n *\n * The environment is read when the caller calls, which is the timing both callers\n * already had: once at module load in `mcp/github.ts`, once per publish in\n * `mcp/attachments.ts`.\n */\nexport function resolveRepoSlug(): string | undefined {\n  const fromEnv = (process.env.GITHUB_REPOSITORY ?? \"\").trim();\n  if (fromEnv) return fromEnv;\n  try {\n    const { code, stdout } = gitRun(\"remote\", \"get-url\", \"origin\");\n    if (code === 0 && stdout) return repoSlugFromRemoteUrl(stdout);\n  } catch {\n    // A missing `git` is the same answer as a remote that is not GitHub's: nothing\n    // here named a repository.\n  }\n  return undefined;\n}\n",
+      "tool_call_id": "chatcmpl-tool-85d35882caaba33c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a0a1c0a756279eaf",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"atomaton/issue-693\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The merged branch contains the module. Now verify the two call sites on the branch are the merged versions (not the old blocks). Fetch raw for the two files? Those are large (~2700 lines for github.ts, ~1500 for attachments.ts). Fetching whole files costs context. Instead, I can rely on the reviewer's line-level anchors plus the merge diff. Hmm, \"Do not write as measured what you did not measure\". I did read the PR diff which is what got merged (merge commit), and the merge succeeded. The diff hunks are exactly the old block → new call. So \"the merged branch holds the call sites\" follows from the diff + merge, but to be rigorous, I could grep the raw files with a targeted method... `fetch` returns whole content, no range. There's `search_remote_code` — GitHub code search scoped to repo, probably default branch. Not branch-aware.\n\nAlternative: the reviewer verified on the branch with line numbers. I can state that honestly: I re-read the module from the branch via raw; the call sites are confirmed by the merged diff and the reviewer's read on the branch.\n\nActually, one more local check: does my local checkout... no, main.\n\nNow check check-runs on the branch head (0e29271) — is there a passing check? The PR head 570ad34 had `checks (verify)` success. The branch head is a merge commit; CI may not run on it. Let me query.\n\nActually close condition 4: \"上記3コマンドが全部緑\" — verified pre-merge on the branch's content, and CI on the PR head. That's sufficient; I ran the commands myself on the branch with the parent merged in (that was the same tree content: my commit 570ad34 was already on top of atomaton/issue-693 with the base merged). Good — my run measured it, exit codes 0.\n\nLet me get check runs for the branch head just for the record, then conclude.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_717a1cf8-cb89-443b-8753-463c55800378",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "[]",
+      "tool_call_id": "chatcmpl-tool-a0a1c0a756279eaf"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ac49b2386a714738",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"#698 のクローズ条件4つは、`atomaton/issue-693` にマージされた PR #704 で満たされています。\\n\\n1. URL→slug の解析は `src/adapters/github/repo-slug.ts:27` の `repoSlugFromRemoteUrl` 1定義になり、env→remote の優先順位も `src/adapters/github/repo-slug.ts:44` の `resolveRepoSlug` 1定義です。`src/` 全体で `git remote get-url origin` から slug を解くのは `src/adapters/github/repo-slug.ts:48` の1か所だけです。`mcp/github.ts` は module top の `const REPO = resolveRepoSlug() ?? \\\"\\\";`、`mcp/attachments.ts` は `resolveRepo()` から同じ関数を呼びます。attachments の throw 文面は `mcp/attachments.ts:473-475` の1か所のままです。\\n2. 統一の「差」は PR 本文に明記しました。`ssh://git@github.com/...` のような非正規リモートは attachments で解決されず、従来の「解決できなかった」ではなく同じ文面で throw になります。あわせて、`GITHUB_REPOSITORY` の trim が `github.ts` にも掛かるようになったこと（Actions の設定値に前後空白は無いので観測できる差ではない）も書いています。\\n3. 残した一行読み7件（`mcp/search.ts:80`、`lib/conclude_issue.ts:83`、`mcp/atomaton.ts:137`、`dispatch_ci.ts:48`、`dispatch_cd.ts:41`、`update_atomaton.ts:355`、`prune_atomaton_data.ts:114`）を PR 本文に列挙しました。fallback は足していません。\\n4. `bun run typecheck`（exit 0）、`bun run test`（2717 pass / 0 fail、205 files）、`bun run src/entrypoints/machinery/scan_secrets.ts`（exit 0）を、親ブランチを取り込んだ後のブランチで実行しました。PR ヘッドの `checks (verify)` も success です。\\n\\n残る注意点は2つです。`scan_secrets` は gitleaks の最新リリースを解決できず、`::warning::could not resolve the latest gitleaks release, so this branch was not scanned for credentials` を出して exit 0 のため、クレデンシャル走査の緑は証拠になっていません。また `https://github.com/owner` のように区切りが1つだけの URL は、旧 attachments の正規表現では throw、統合後の厳格なパーサーでは `owner` を返します。これは「github.ts の形を正とする」という親の決定どおりの帰結で、標準の origin には現れない入力ですが、レビューでも指摘がありました。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "No checks on the merged branch head (expected — CI runs on PR heads). My own run measured the three commands on the branch tree with exit 0, and PR #704's head check passed.\n\nNow conclude with request_close_issue. The summary is the comment the parent's aggregation reads. Write in Japanese, conclusion first, with what was done and the anchors. Per the reporting contract, `request_close_issue(summary=...)` — the summary is the body of the closing comment. Include: criteria met, what merged, the documented difference, the list of left-as-is lines lives in the PR, verification result.\n\nKeep it reasonably concise but with anchors. Also note the reviewer's observation about `https://github.com/owner` (one-segment URL) accepted now — mention it as a known, documented-in-spirit deviation? It's in the reviewer's report on the PR; noting it here is useful for the parent's aggregation as a residual risk. One line.\n\nLet me write the summary.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_8a70d30e-c7cc-4d72-bc43-d29aef8d4b73",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #698 is concluded: your conclusion is on the issue. All sub-tasks of the parent issue complete. The parent's agent was re-invoked. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-ac49b2386a714738"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 1,
-      "snapshot_hash": "8c2411ae351ce8b750f8cbddf5ee290939a7c6807e47cf2dce241aa9ff25c9b6",
+      "event_count": 5,
+      "snapshot_hash": "ab85c6610fb28eaff2bcb464e9ba65b1b5e3bab99e6aa31727291fa61dbea1c8",
       "version": 1
     }
   },
@@ -1688,6 +1899,32 @@
         }
       },
       "started": "2026-11-29T03:57:46Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-11-29T04:12:39Z",
+      "ended_because": "completed",
+      "iterations": 4,
+      "loop_recoveries": 0,
+      "messages": 126,
+      "seconds": 25,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_branch": 1,
+          "get_check_runs": 1,
+          "get_pr": 1
+        },
+        "shell": {
+          "bash": 1
+        },
+        "web": {
+          "fetch": 1
+        }
+      },
+      "started": "2026-11-29T04:12:14Z"
     }
   ]
 }
