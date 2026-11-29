@@ -57,6 +57,7 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { buildMcpTools, defineMcpTool, serveMcpServer, z } from "../../../adapters/mcp/mcp-tool.ts";
 import { getDocsBranch } from "../../../adapters/runner/config.ts";
 import { gitRun, gitRunWith, mustSucceed } from "../../../adapters/github/gh.ts";
+import { resolveRepoSlug } from "../../../adapters/github/repo-slug.ts";
 import {
   checkedOutBranch,
   readOriginBranch,
@@ -467,14 +468,8 @@ function gitInIndexStdin(indexPath: string, args: string[], input: string): Retu
 
 /** The repository whose blob URLs a published draft is reported against, as `owner/name`. */
 function resolveRepo(): string {
-  const fromEnv = (process.env.GITHUB_REPOSITORY ?? "").trim();
-  if (fromEnv) return fromEnv;
-  // Same fallback `mcp/github.ts` uses: the checkout's own remote.
-  const { code, stdout } = gitRun("remote", "get-url", "origin");
-  if (code === 0 && stdout) {
-    const match = /github\.com[/:](.+\/.+?)(?:\.git)?$/.exec(stdout.trim());
-    if (match) return match[1]!;
-  }
+  const slug = resolveRepoSlug();
+  if (slug) return slug;
   throw new Error(
     "GITHUB_REPOSITORY is unset and no GitHub remote could be read, so there is no repository to report a published draft against.",
   );
