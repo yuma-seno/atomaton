@@ -30,7 +30,7 @@
     },
     {
       "role": "user",
-      "content": "PR #709: Reword the two check-jobs comments left behind by the checks.jobs migration\n**Linked Issue:** #708\n\n/reviewer\n\nPart of #708\n#708 の対応です。#707 でこのリポジトリの `checks` は `checks.jobs` 記法に移りました。その移行に関与しない次の 2 箇所のコメントは、まだ移行前のこのリポジトリの config を述べていて、main の現実と合いません。この PR はその 2 箇所の文言の書き換えだけです。挙動は変わりません。\n\n1. `src/domain/delivery/check-jobs.ts:18-22` — 旧キーを読む理由を、このリポジトリの移行が未着地だという前提から、「衝突で止まった採用者は旧記法の config を持ち続ける。その間、そのリポジトリのすべての PR の必須チェックはそれに対して緑でなければならない」という、読み替えを残しておくべき一般的な理由の形に書き換えました。\n2. `src/domain/delivery/check-jobs.test.ts:36-39` — fixture の語りから、「このリポジトリの config が今日持っている値（`from_default_branch: []`）」という現在の config との結びつきを外し、「entries は新リストに移っても key だけ残りうる」という一般的な説明に変えました。\n\n## 変更範囲\n\n- 差分は 2 ファイルのコメントのみです。旧キーを読む挙動、通知の文言、テストの fixture と断言、テストの記述は元のままです。\n- `.github/atomaton/config.yaml` と `package.json`（`version` を含む）には触れていません。\n\n## 検証\n\n`bun run typecheck` と `bun run test` を通しました。typecheck は exit 0、テストは 2717 pass / 0 fail（205 ファイル）です。変更はコメントだけなので、この差分では挙動は変わりません。\n\n## マージ後に確かめること（#708 の締め条件）\n\nマージ後の main head で、必須チェック `atomaton-check` が green であり、両ファイルのコメントが「このリポジトリの config は今も旧記法」と主張していないこと。レビューでは、2 箇所が文言のみの範囲に収まっていることと、1 の言い換えが旧キー読み替えの存続理由として正しいことを見てください。\n---\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/46229439650)_\n",
+      "content": "PR #709: Reword the two check-jobs comments left behind by the checks.jobs migration\n**Labels:** atomaton/in-progress\n**Linked Issue:** #708\n\n/reviewer\n\nPart of #708\n#708 の対応です。#707 でこのリポジトリの `checks` は `checks.jobs` 記法に移りました。その移行に関与しない次の 2 箇所のコメントは、まだ移行前のこのリポジトリの config を述べていて、main の現実と合いません。この PR はその 2 箇所の文言の書き換えだけです。挙動は変わりません。\n\n1. `src/domain/delivery/check-jobs.ts:18-22` — 旧キーを読む理由を、このリポジトリの移行が未着地だという前提から、「衝突で止まった採用者は旧記法の config を持ち続ける。その間、そのリポジトリのすべての PR の必須チェックはそれに対して緑でなければならない」という、読み替えを残しておくべき一般的な理由の形に書き換えました。\n2. `src/domain/delivery/check-jobs.test.ts:36-39` — fixture の語りから、「このリポジトリの config が今日持っている値（`from_default_branch: []`）」という現在の config との結びつきを外し、「entries は新リストに移っても key だけ残りうる」という一般的な説明に変えました。\n\n## 変更範囲\n\n- 差分は 2 ファイルのコメントのみです。旧キーを読む挙動、通知の文言、テストの fixture と断言、テストの記述は元のままです。\n- `.github/atomaton/config.yaml` と `package.json`（`version` を含む）には触れていません。\n\n## 検証\n\n`bun run typecheck` と `bun run test` を通しました。typecheck は exit 0、テストは 2717 pass / 0 fail（205 ファイル）です。変更はコメントだけなので、この差分では挙動は変わりません。\n\n## マージ後に確かめること（#708 の締め条件）\n\nマージ後の main head で、必須チェック `atomaton-check` が green であり、両ファイルのコメントが「このリポジトリの config は今も旧記法」と主張していないこと。レビューでは、2 箇所が文言のみの範囲に収まっていることと、1 の言い換えが旧キー読み替えの存続理由として正しいことを見てください。\n---\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/46229439650)_\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-11-29T05:37:13Z",
@@ -42,14 +42,14 @@
     },
     {
       "role": "user",
-      "content": "```diff\ndiff --git a/src/domain/delivery/check-jobs.test.ts b/src/domain/delivery/check-jobs.test.ts\nindex 0ac502c1..5126d0ef 100644\n--- a/src/domain/delivery/check-jobs.test.ts\n+++ b/src/domain/delivery/check-jobs.test.ts\n@@ -34,9 +34,9 @@ describe(\"resolveChecks\", () => {\n   });\n \n   /**\n-   * An old spelling that is present and EMPTY is still an old spelling: it is what\n-   * this repository's own config holds today (`from_default_branch: []`), and the\n-   * notice is what tells somebody to move the key rather than delete the list.\n+   * An old spelling that is present and EMPTY is still an old spelling: the entries\n+   * a key held can move to the new list and leave the key behind, and the notice is\n+   * what tells somebody to move the key rather than delete the list.\n    */\n   test(\"an empty legacy list is still a key that needs moving\", () => {\n     const { jobs, problems, deprecated } = resolveChecks({ from_pull_request: [], from_default_branch: [] });\ndiff --git a/src/domain/delivery/check-jobs.ts b/src/domain/delivery/check-jobs.ts\nindex bbb4c131..e2460d32 100644\n--- a/src/domain/delivery/check-jobs.ts\n+++ b/src/domain/delivery/check-jobs.ts\n@@ -16,10 +16,10 @@\n  * list that runs. That is what makes an entry naming `secrets` safe anywhere in it.\n  *\n  * `from_pull_request` and `from_default_branch` were the two arms this replaced. They\n- * are still read, into this list, because the release that carries this reader reaches\n- * a repository through an update that stops at a conflict for a person: until that\n- * merge lands, `.github/atomaton/config.yaml` holds the old spelling and every pull\n- * request's check has to stay green against it.\n+ * are still read, into this list, for an adopter caught mid-move: an update that\n+ * ends at a conflict for a person leaves `.github/atomaton/config.yaml` holding the\n+ * old spelling until that merge lands, and every pull request's check has to stay\n+ * green against it the whole time.\n  */\n import type { DeclaredJob, DeclaredJobsResolution, DeclaredJobsRules } from \"./declared-jobs.ts\";\n import { resolveDeclaredJobs } from \"./declared-jobs.ts\";\n```",
+      "content": "```diff\ndiff --git a/src/domain/delivery/check-jobs.test.ts b/src/domain/delivery/check-jobs.test.ts\nindex 0ac502c1..89f3b7be 100644\n--- a/src/domain/delivery/check-jobs.test.ts\n+++ b/src/domain/delivery/check-jobs.test.ts\n@@ -1,11 +1,11 @@\n /**\n  * The one list, and the two keys it replaced.\n  *\n- * The read-through is not a courtesy to an old file: `.github/atomaton/config.yaml` is\n- * applied by an update whose pull request stops at a conflict for a person, so between\n- * the release that carries this reader and that merge, the config on the default\n- * branch still spells the two arms. Every check in every pull request runs against\n- * that file, so reading it has to mean exactly what writing the new spelling means.\n+ * The read-through is not a courtesy to an old file: an adopter caught mid-move\n+ * holds one for real. An update that ends at a conflict for a person leaves\n+ * `.github/atomaton/config.yaml` spelling the two arms on the default branch until\n+ * that merge lands, and every check in every pull request runs against that file, so\n+ * reading it has to mean exactly what writing the new spelling means.\n  */\n import { describe, expect, test } from \"bun:test\";\n import {\n@@ -34,9 +34,9 @@ describe(\"resolveChecks\", () => {\n   });\n \n   /**\n-   * An old spelling that is present and EMPTY is still an old spelling: it is what\n-   * this repository's own config holds today (`from_default_branch: []`), and the\n-   * notice is what tells somebody to move the key rather than delete the list.\n+   * An old spelling that is present and EMPTY is still an old spelling: the entries\n+   * a key held can move to the new list and leave the key behind, and the notice is\n+   * what tells somebody to move the key rather than delete the list.\n    */\n   test(\"an empty legacy list is still a key that needs moving\", () => {\n     const { jobs, problems, deprecated } = resolveChecks({ from_pull_request: [], from_default_branch: [] });\ndiff --git a/src/domain/delivery/check-jobs.ts b/src/domain/delivery/check-jobs.ts\nindex bbb4c131..e2460d32 100644\n--- a/src/domain/delivery/check-jobs.ts\n+++ b/src/domain/delivery/check-jobs.ts\n@@ -16,10 +16,10 @@\n  * list that runs. That is what makes an entry naming `secrets` safe anywhere in it.\n  *\n  * `from_pull_request` and `from_default_branch` were the two arms this replaced. They\n- * are still read, into this list, because the release that carries this reader reaches\n- * a repository through an update that stops at a conflict for a person: until that\n- * merge lands, `.github/atomaton/config.yaml` holds the old spelling and every pull\n- * request's check has to stay green against it.\n+ * are still read, into this list, for an adopter caught mid-move: an update that\n+ * ends at a conflict for a person leaves `.github/atomaton/config.yaml` holding the\n+ * old spelling until that merge lands, and every pull request's check has to stay\n+ * green against it the whole time.\n  */\n import type { DeclaredJob, DeclaredJobsResolution, DeclaredJobsRules } from \"./declared-jobs.ts\";\n import { resolveDeclaredJobs } from \"./declared-jobs.ts\";\n```",
       "atoma_metadata": {
         "author": "github",
-        "created_at": "2026-11-29T05:37:13Z",
+        "created_at": "2026-11-29T05:48:33Z",
         "event_type": "pr_diff",
         "id": "pr-709-diff",
         "layer": "github-context",
-        "sha": "097534d6",
+        "sha": "53df7b0d",
         "source": "github"
       }
     },
@@ -309,6 +309,10 @@
     {
       "role": "assistant",
       "content": "/atomaton\n\n`src/domain/delivery/check-jobs.test.ts:4-8` の冒頭コメントが、#708 が消そうとしている「default branch の config は今も旧 checks 記法」という記述をそのまま残しています。この 1 点を直せば、PR は #708 の受け入れ基準と締め条件を満たします。\n\n## 直してほしいこと\n\n`src/domain/delivery/check-jobs.test.ts:4-8` の現在の文面\n\n> The read-through is not a courtesy to an old file: `.github/atomaton/config.yaml` is applied by an update whose pull request stops at a conflict for a person, so between the release that carries this reader and that merge, the config on the default branch still spells the two arms.\n\nを、この PR が `check-jobs.ts:18-22` に施したのと同じ一般形に書き換えてください。旧キーを読む理由を「採用者が移行の途中にある間」として述べ、このリポジトリの default branch の config が今も両方の arm を綴っているとは言わない形です。ファイル冒頭の 1 段落だけで、挙動・fixture・assertion には触れません。#708 の「コメント修正の文脈に合わせたテスト記述内の言葉合わせは許容」の範囲に収まります。\n\n直さないままマージすると、マージ後の main の同ファイルは、36-39 行で一般化した説明の 30 行上で「default branch の config は今も旧記法」と述べたままになり、#708 の締め条件「両ファイルのコメントが受け入れ基準を満たす」を満たしません。\n\n<details><summary>根拠（確認した箇所と、確認して問題がなかった範囲）</summary>\n\n- `src/domain/delivery/check-jobs.test.ts:4-8` が上の文面のまま。この PR の差分は 36-39 行の 1 段落だけを書き換えている。\n- `.github/atomaton/config.yaml:34` が `checks:`、`:38` が `  jobs:`。同ファイルに `from_default_branch` は 1 件もない（`grep` で 0 件）。\n- `get_pr_diff(707)` は `-  from_default_branch: []` と「Spelled with the two old arms on purpose, for this one merge.」の説明を削除しており、このリポジトリの移行は着地済みです。\n- #708 は `check-jobs.ts` の同型の文（「until that merge lands, `.github/atomaton/config.yaml` holds the old spelling」）を、このリポジトリの実態と合わないとして挙げています。同じ構文が同じファイルに残れば、同じ扱いになります。\n- head `atomaton/issue-708` の必須チェック `atomaton-check` は success。確認した範囲ではレビュー提出 0 件・行コメント 0 件で、これが 1 回目のレビューです。\n- 差分は 2 hunk のコメントのみで、削除された名前・生成物・workflow・agent 定義・credential・新しい操作はありません。`package.json` の `version` と `.github/atomaton/config.yaml` は差分に含まれていません。\n\n</details>\n\n## 確かめられなかったこと\n\n冒頭コメントがいつ、どの意図で書かれたかは、git 履歴を読む手段がこの run になく（shell なし）確かめていません。文面がこのリポジトリの default branch の config を指すと読める、という現在の内容だけを根拠にしています。仮に採用者向けの一般的な説明として書かれたものだとしても、`check-jobs.ts` 側で同じ構文が「このリポジトリの実態と合わない」と判定された以上、書き換えた方が一貫します。\n\n## 次の一手\n\natomaton が上の 1 段落を書き換え、CI の green を待ってこのレビューが再度走ります。修正は 1 ファイル 1 段落で、挙動は変わりません。",
+      "atoma_metadata": {
+        "agent": "reviewer",
+        "github_comment_id": 7251411558
+      },
       "provider_items": [
         {
           "content": [
@@ -323,9 +327,192 @@
           "type": "reasoning"
         }
       ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "/reviewer\n\nおっしゃる通りで、冒頭段落は #708 の作り込めた実態不合と同じ構文の残りでした。着手した 1 段落を書き換えました。再レビューをお願いします。\n\n<details><summary>書き換え内容と検証</summary>\n\n書き換えた 1 段落:\n\n> The read-through is not a courtesy to an old file: an adopter caught mid-move holds one for real. An update that ends at a conflict for a person leaves `.github/atomaton/config.yaml` spelling the two arms on the default branch until that merge lands, and every check in every pull request runs against that file, so reading it has to mean exactly what writing the new spelling means.\n\n- 旧文言の「between the release that carries this reader and that merge, the config on the default branch still spells the two arms」を外しています。binroot を残す、`.github/atomaton/config.yaml` のファイル参照と「読むこと = 新記法を書くことと同じ意味になる」という帰結はそのまま。\n- 差分はこの 1 段落のみ。挙動・fixture・assertion・前回 PR も変えていません。\n- 検証:対象 head で `bun run typecheck` は exit 0、`bun run test` は 2717 pass / 0 fail（205 ファイル）。\n- 確かめられなかったこと:`git blame` は shell guard に弾かれ、`git log` は shallow clone なので冒頭段落の由緒までは辿れませんでした。再生部分の特定は確認できていませんが、修正は現在の文面のみを根拠にしています。\n</details>\n\n修正付近の必須チェックが再度 green であれば再レビューの上、masse 判断をお願いします。\n\n\n---\n_Tokens: 257316 total (245961 prompt + 11355 completion, 193536 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/46230334144) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-29T05:48:04Z",
+        "event_type": "pr_comment",
+        "id": 7251467508,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9b292eab1cc303c1",
+          "type": "function",
+          "function": {
+            "name": "get_pr_diff",
+            "arguments": "{\"pull_number\": 709}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-9e3850fa322b3b45",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"atomaton/issue-708\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-b5cc84ab09985e05",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/domain/delivery/check-jobs.test.ts:1-50\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The engineer says it fixed the header paragraph. This is round 2. I need to re-review the diff, verify the new header text, check that nothing else changed, verify CI green, then check merge readiness and merge if ready.\n\nLet me fetch the current PR diff and check runs.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_7868e280-7441-4495-9e14-82eb71b2f0ef",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "diff --git a/src/domain/delivery/check-jobs.test.ts b/src/domain/delivery/check-jobs.test.ts\nindex 0ac502c1..89f3b7be 100644\n--- a/src/domain/delivery/check-jobs.test.ts\n+++ b/src/domain/delivery/check-jobs.test.ts\n@@ -1,11 +1,11 @@\n /**\n  * The one list, and the two keys it replaced.\n  *\n- * The read-through is not a courtesy to an old file: `.github/atomaton/config.yaml` is\n- * applied by an update whose pull request stops at a conflict for a person, so between\n- * the release that carries this reader and that merge, the config on the default\n- * branch still spells the two arms. Every check in every pull request runs against\n- * that file, so reading it has to mean exactly what writing the new spelling means.\n+ * The read-through is not a courtesy to an old file: an adopter caught mid-move\n+ * holds one for real. An update that ends at a conflict for a person leaves\n+ * `.github/atomaton/config.yaml` spelling the two arms on the default branch until\n+ * that merge lands, and every check in every pull request runs against that file, so\n+ * reading it has to mean exactly what writing the new spelling means.\n  */\n import { describe, expect, test } from \"bun:test\";\n import {\n@@ -34,9 +34,9 @@ describe(\"resolveChecks\", () => {\n   });\n \n   /**\n-   * An old spelling that is present and EMPTY is still an old spelling: it is what\n-   * this repository's own config holds today (`from_default_branch: []`), and the\n-   * notice is what tells somebody to move the key rather than delete the list.\n+   * An old spelling that is present and EMPTY is still an old spelling: the entries\n+   * a key held can move to the new list and leave the key behind, and the notice is\n+   * what tells somebody to move the key rather than delete the list.\n    */\n   test(\"an empty legacy list is still a key that needs moving\", () => {\n     const { jobs, problems, deprecated } = resolveChecks({ from_pull_request: [], from_default_branch: [] });\ndiff --git a/src/domain/delivery/check-jobs.ts b/src/domain/delivery/check-jobs.ts\nindex bbb4c131..e2460d32 100644\n--- a/src/domain/delivery/check-jobs.ts\n+++ b/src/domain/delivery/check-jobs.ts\n@@ -16,10 +16,10 @@\n  * list that runs. That is what makes an entry naming `secrets` safe anywhere in it.\n  *\n  * `from_pull_request` and `from_default_branch` were the two arms this replaced. They\n- * are still read, into this list, because the release that carries this reader reaches\n- * a repository through an update that stops at a conflict for a person: until that\n- * merge lands, `.github/atomaton/config.yaml` holds the old spelling and every pull\n- * request's check has to stay green against it.\n+ * are still read, into this list, for an adopter caught mid-move: an update that\n+ * ends at a conflict for a person leaves `.github/atomaton/config.yaml` holding the\n+ * old spelling until that merge lands, and every pull request's check has to stay\n+ * green against it the whole time.\n  */\n import type { DeclaredJob, DeclaredJobsResolution, DeclaredJobsRules } from \"./declared-jobs.ts\";\n import { resolveDeclaredJobs } from \"./declared-jobs.ts\";",
+      "tool_call_id": "chatcmpl-tool-9b292eab1cc303c1"
+    },
+    {
+      "role": "tool",
+      "content": "[{\"name\":\"credentialled-checks (${{ matrix.name }})\",\"status\":\"completed\",\"conclusion\":\"skipped\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46230699724/job/141245646081\"},{\"name\":\"checks (verify)\",\"status\":\"in_progress\",\"conclusion\":null,\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46230699724/job/141245644976\"},{\"name\":\"plan-checks\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46230699724/job/141245614475\"},{\"name\":\"atomaton-tools\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46230699724/job/141245614294\"}]",
+      "tool_call_id": "chatcmpl-tool-9e3850fa322b3b45"
+    },
+    {
+      "role": "tool",
+      "content": "src/domain/delivery/check-jobs.test.ts lines 1-50 of 167\n\n1\t/**\n2\t * The one list, and the two keys it replaced.\n3\t *\n4\t * The read-through is not a courtesy to an old file: an adopter caught mid-move\n5\t * holds one for real. An update that ends at a conflict for a person leaves\n6\t * `.github/atomaton/config.yaml` spelling the two arms on the default branch until\n7\t * that merge lands, and every check in every pull request runs against that file, so\n8\t * reading it has to mean exactly what writing the new spelling means.\n9\t */\n10\timport { describe, expect, test } from \"bun:test\";\n11\timport {\n12\t  announceDeprecatedChecks,\n13\t  CHECKS,\n14\t  deprecatedCheckNotice,\n15\t  LEGACY_CHECK_KEYS,\n16\t  NO_CHECKS,\n17\t  resolveChecks,\n18\t} from \"./check-jobs.ts\";\n19\t\n20\tconst ONE = { name: \"verify\", commands: [\"bun test\"] };\n21\t\n22\tdescribe(\"resolveChecks\", () => {\n23\t  test(\"reads the one list\", () => {\n24\t    const { jobs, problems, deprecated } = resolveChecks({ jobs: [ONE] });\n25\t    expect(problems).toEqual([]);\n26\t    expect(jobs.map((job) => job.name)).toEqual([\"verify\"]);\n27\t    expect(deprecated).toEqual([]);\n28\t  });\n29\t\n30\t  test(\"declaring none is not a fault, in either spelling\", () => {\n31\t    for (const section of [undefined, null, {}, { jobs: [] }]) {\n32\t      expect(resolveChecks(section)).toEqual({ jobs: [], problems: [], deprecated: [] });\n33\t    }\n34\t  });\n35\t\n36\t  /**\n37\t   * An old spelling that is present and EMPTY is still an old spelling: the entries\n38\t   * a key held can move to the new list and leave the key behind, and the notice is\n39\t   * what tells somebody to move the key rather than delete the list.\n40\t   */\n41\t  test(\"an empty legacy list is still a key that needs moving\", () => {\n42\t    const { jobs, problems, deprecated } = resolveChecks({ from_pull_request: [], from_default_branch: [] });\n43\t    expect(jobs).toEqual([]);\n44\t    expect(problems).toEqual([]);\n45\t    expect(deprecated).toEqual([\"checks.from_pull_request\", \"checks.from_default_branch\"]);\n46\t  });\n47\t\n48\t  /**\n49\t   * Both old keys, read in the order the config was written in. The order is the\n50\t   * order the jobs appear in the matrix, so it is the order a failure is listed in.\n\n[117 more lines. Continue with read(path: \"src/domain/delivery/check-jobs.test.ts:51\"), or add offset: 51 to this call.]",
+      "tool_call_id": "chatcmpl-tool-b5cc84ab09985e05"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a68070627884d193",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{\"pull_number\": 709}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The header is now generic: \"an adopter caught mid-move holds one for real. An update that ends at a conflict for a person leaves `.github/atomaton/config.yaml` spelling the two arms on the default branch until that merge lands...\" — it no longer asserts this repository's config is old. ✓\n\nDiff is comments only, 3 hunks now. No behavior change, no config/package.json changes. ✓\n\nBut CI: `checks (verify)` is in_progress, and `atomaton-check` (the required check) hasn't registered yet on this new head run (run 46230699724). The check runs list shows: credentialled-checks skipped, checks (verify) in_progress, plan-checks success, atomaton-tools success. The required check `atomaton-check` — hmm, in the previous head's run, `atomaton-check` appeared as a name with success (twice, oddly: one with an actions/runs URL and one with a job URL). So `atomaton-check` is likely created by the `checks (verify)` job completing (the matrix job runs the verify commands; the check name might be the aggregate). Actually in the earlier list, entries were: atomaton-check (success), atomaton-check (success), credentialled-checks (${{ matrix.name }}) skipped, checks (verify) success, atomaton-tools success, plan-checks success. Hmm — \"checks (verify)\" and \"atomaton-check\" both. The required check is `atomaton-check`.\n\nRight now `atomaton-check` isn't present on the new head because checks (verify) is still running. So this is `checks-pending`, not missing — the workflow run is in flight and will create it.\n\nThe outcome table: \"checks-pending: a required check has not run or has not finished → report which one and end — you cannot wait for it.\"\n\nBut check_merge_readiness says: \"When the only thing missing is a CI run on the head commit, this dispatches CI and says so — re-check afterwards rather than merging blind. A required check that has not registered yet while a workflow run for the head commit is still going is `checks-pending`, not `checks-missing`: the run in flight will create it, and nothing is dispatched.\"\n\nHmm — so if I call check_merge_readiness and it reports checks-pending, I should report and end. But wait — maybe by the time I call it, the check may have completed. Let me check merge readiness now; it's one call and it answers precisely.\n\nActually, better: call check_merge_readiness. If it says pending, report which check and end (with no directive line — nobody to dispatch; reporting is the outcome). Hmm, but should I dispatch to someone? Table says \"report which one and end — you cannot wait for it\". No directive line.\n\nLet me call check_merge_readiness.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_58780ebe-91f3-4cc0-9e92-8debb8fab6f4",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":709,\"ready\":false,\"blockers\":[{\"kind\":\"checks-pending\",\"detail\":\"required check \\\"atomaton-check\\\" has not registered yet; workflow run \\\"Atomaton Check\\\" (in_progress) unfinished on this commit, and dispatching CI would duplicate it\"}],\"stacked_merge\":false,\"merge_state_status\":\"BLOCKED\",\"required_checks\":[\"atomaton-check\"],\"checks\":[{\"name\":\"credentialled-checks (${{ matrix.name }})\",\"status\":\"completed\",\"conclusion\":\"skipped\"},{\"name\":\"checks (verify)\",\"status\":\"in_progress\",\"conclusion\":null},{\"name\":\"plan-checks\",\"status\":\"completed\",\"conclusion\":\"success\"},{\"name\":\"atomaton-tools\",\"status\":\"completed\",\"conclusion\":\"success\"}],\"ci_dispatched\":false,\"summary\":\"Not mergeable:\\n1. [checks-pending] required check \\\"atomaton-check\\\" has not registered yet; workflow run \\\"Atomaton Check\\\" (in_progress) unfinished on this commit, and dispatching CI would duplicate it\"}",
+      "tool_call_id": "chatcmpl-tool-a68070627884d193"
+    },
+    {
+      "role": "assistant",
+      "content": "前回指摘した `check-jobs.test.ts` の冒頭段落は一般形に書き換えられ、#708 の実態不合は 2 ファイルとも解消しています。レビュー上の欠陥は残っておらず、マージを止めているのは新 head に必須チェック `atomaton-check` がまだ登録されていないことだけです。\n\n## 根拠\n\n- 差分はコメントのみ 3 箇所です。`src/domain/delivery/check-jobs.test.ts:4-8`（冒頭段落）、`:36-39`（空の旧キーの説明）、`src/domain/delivery/check-jobs.ts:18-22`。fixture・assertion・挙動に変更はありません。\n- 冒頭段落の現文は「an adopter caught mid-move holds one for real. An update that ends at a conflict for a person leaves `.github/atomaton/config.yaml` spelling the two arms on the default branch until that merge lands」で、このリポジトリの config が今も旧記法だとは述べていません。\n- `.github/atomaton/config.yaml:34` は `checks:`、`:38` は `  jobs:` で、旧キーは同ファイルにありません。3 箇所とも「採用者が移行の途中にある間」の説明に揃っています。\n- `check_merge_readiness(709)` の blockers は `checks-pending` の 1 件のみ（required check `\"atomaton-check\"` が未登録、workflow run \"Atomaton Check\" が in_progress、`checks (verify)` も in_progress）。前 head では `atomaton-check` は success でした。\n- `.github/atomaton/config.yaml` と `package.json` は差分に含まれていません。\n\n## 確かめられなかったこと\n\nこの head での `bun run typecheck` / `bun run test` の結果は、`checks (verify)` が実行中のためこの run では見ていません。PR 本文の「2717 pass / 0 fail」は報告であって、私が確認した結果ではありません。レビュー判断は差分とコメントの内容だけで下しています。\n\n## 次の一手\n\n`atomaton-check` が登録されて成功した時点で、この PR はマージできます。この run はチェックの完了を待てないので、ここで終わります。",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The required check `atomaton-check` hasn't registered; the \"Atomaton Check\" workflow run is in progress. Per the outcome table, `checks-pending` → report which one and end; I cannot wait.\n\nCan I do anything else useful? No — one more poll isn't possible (no sleep, and repeated calls would just be the same). Actually I could call check_merge_readiness again — it might complete in a few seconds. But I cannot sleep, and each call takes time. Hmm, \"Do not retry around blockers\" — but checks-pending isn't a defect to retry around; the tool says nothing was dispatched. The rule: \"report which one and end — you cannot wait for it\". \n\nHmm, is one more readiness call defensible? The review verdict is: no defects (the header is now fixed). The only blocker is the pending check. The instruction is explicit: report which check and end. Retrying would be \"waiting\" via repeated calls.\n\nBut maybe the machinery will re-invoke me when the check completes? Not stated. The outcome table says end.\n\nSo my report: review verdict = no defects found; the only thing remaining is the pending required check `atomaton-check` on the new head; cannot merge until it registers and passes. Next step: whoever — a person or the machinery — merge once green. Since atomaton is the author and it's just waiting on CI, do I call anyone? The table says report and end, no directive. A directive to atomaton would make it re-run and do nothing useful (it can't merge — actually, the atomaton agent could call merge_pr? Its role id the \"agent a person reaches first\" — it aggregates. Hmm, if I dispatch atomaton with \"wait for CI and merge\", it would be a run that polls. But my role table says for checks-pending: \"report which one and end\". No dispatch.\n\nI'll end with no call: report that review is clean and the merge is blocked only by the pending required check. The machinery tells @yuma-seno nothing is running.\n\nRound count: this is round 2 (one previous review round from me, plus this). Fine.\n\nReport in Japanese.\n\nConclusion: 前回指摘した冒頭段落は一般形に書き換えられ、#708 の実態不合は 2 ファイルとも解消しています。残るマージ阻害は必須チェック `atomaton-check` が新 head にまだ登録されていないこと（ワークフロー実行中）だけで、レビュー上の欠陥はありません。\n\nHow I know:\n- 差分は 3 hunk のコメントのみ（`check-jobs.test.ts:4-8`, `:36-39`, `check-jobs.ts:18-22`）。挙動・fixture・assertion に変更なし。\n- 冒頭段落の現文（引用）。\n- `.github/atomaton/config.yaml:34/38` は `checks:`/`jobs:` で旧キーなし — 残るコメントはどれも「採用者が移行途中」の一般形。\n- check_merge_readiness: blockers = checks-pending のみ、required_checks [\"atomaton-check\"], checks (verify) in_progress。前 head では atomaton-check success。\n- `.github/atomaton/config.yaml` と `package.json` は差分に含まれない。\n\nCould not establish: CI results on this exact head (checks (verify) still in progress), so \"bun run typecheck / test\" green on this head is unverified here — the PR reports 2717 pass but I have not seen the run finish. Also nothing else.\n\nNext step: チェックが green になった時点でマージできます。誰が? Since no call, say: 必須チェックが登録・成功した時点で `merge_pr` できる状態です。待つ手段がこの run にないので、ここで終わります。\n\nKeep it short, three parts.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_bfc1ae57-5209-45da-8b79-ba4ff0e1ccd2",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "Your last message ended the run, and this run changed nothing: no commit was pushed, and no pull request was opened or merged.\n\nA message that calls no tool ends the run, so a step your message announced never happened. If work remains, make that tool call now.\n\nIf the run is complete without a change -- you investigated and nothing needs editing -- say so and give the grounds: that is a finished report. Do not end on a sentence that introduces a next step."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a04ada07ac1bd2b3",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{\"pull_number\": 709}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The machinery says my last message ended the run without a call. But per the outcome table, checks-pending → report and end. Yet the machinery prompts me again saying if work remains, make the tool call now.\n\nThe required check may have completed by now. Let me re-check readiness and, if ready, merge. That's the correct action if the check is now green.\n\nRound count: this is round 2 of review; the review is clean. If readiness reports ready → merge_pr.\n\nLet me call check_merge_readiness.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_3e9502b1-c4bc-4f2c-aba2-43656c9c1a9c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":709,\"ready\":false,\"blockers\":[{\"kind\":\"checks-pending\",\"detail\":\"required check \\\"atomaton-check\\\" has not registered yet; workflow run \\\"Atomaton Check\\\" (in_progress) unfinished on this commit, and dispatching CI would duplicate it\"}],\"stacked_merge\":false,\"merge_state_status\":\"BLOCKED\",\"required_checks\":[\"atomaton-check\"],\"checks\":[{\"name\":\"credentialled-checks (${{ matrix.name }})\",\"status\":\"completed\",\"conclusion\":\"skipped\"},{\"name\":\"checks (verify)\",\"status\":\"in_progress\",\"conclusion\":null},{\"name\":\"plan-checks\",\"status\":\"completed\",\"conclusion\":\"success\"},{\"name\":\"atomaton-tools\",\"status\":\"completed\",\"conclusion\":\"success\"}],\"ci_dispatched\":false,\"summary\":\"Not mergeable:\\n1. [checks-pending] required check \\\"atomaton-check\\\" has not registered yet; workflow run \\\"Atomaton Check\\\" (in_progress) unfinished on this commit, and dispatching CI would duplicate it\"}",
+      "tool_call_id": "chatcmpl-tool-a04ada07ac1bd2b3"
+    },
+    {
+      "role": "assistant",
+      "content": "レビューは合格です。前回の指摘は解消し、`check_merge_readiness(709)` が返す阻害は必須チェック `atomaton-check` が新 head にまだ登録されていない（\"Atomaton Check\" の workflow run が in_progress）1 件だけです。レビューが求める修正はもう残っていません。\n\n## 根拠\n\n- 差分はコメントのみ 3 箇所です。`src/domain/delivery/check-jobs.test.ts:4-8`、`:36-39`、`src/domain/delivery/check-jobs.ts:18-22`。fixture・assertion・挙動に変更はありません。\n- 冒頭段落の現文は「an adopter caught mid-move holds one for real. An update that ends at a conflict for a person leaves `.github/atomaton/config.yaml` spelling the two arms on the default branch until that merge lands」で、このリポジトリの config が今も旧記法だとは述べていません。\n- `.github/atomaton/config.yaml:34` は `checks:`、`:38` は `  jobs:` で、旧キーは同ファイルにありません。3 箇所とも「採用者が移行の途中にある間」の説明に揃っています。\n- `.github/atomaton/config.yaml` と `package.json`（`version` を含む）は差分に含まれていません。\n- `check_merge_readiness` の `blockers` は `checks-pending` の 1 件のみで、`checks (verify)` が in_progress、required check `atomaton-check` は未登録でした。前 head では `atomaton-check` は success でした。\n\n## 確かめられなかったこと\n\nこの head での `bun run typecheck` / `bun run test` の結果は、`checks (verify)` が実行中のため私自身は見ていません。PR 本文にある「2717 pass / 0 fail」は報告であって、確認した結果ではありません。レビュー判断は差分とコメントの内容だけで下しています。冒頭段落がいつ書かれたかも、shell がなく git 履歴を読めないため確かめていません。\n\n## 次の一手\n\nレビューとしての作業は完了しており、追加の修正要求はありません。必須チェックが登録されて成功した時点で `merge_pr` できる状態ですが、この run はチェックの完了を待てないため、マージは実行していません。",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Still pending. The check is in flight; I cannot wait (no sleep tool). Per the table: report which check and end, no directive line.\n\nThe machinery asked: \"If the run is complete without a change -- you investigated and nothing needs editing -- say so and give the grounds: that is a finished report. Do not end on a sentence that introduces a next step.\"\n\nSo my final message should state: review verdict clean, merge blocked solely by the pending required check, and that this run cannot wait. Avoid a sentence introducing a next step... but the \"what happens next\" part of the report is required by the contract. The machinery's note is about not ending with an announcement of work I won't do. I'll state the state: PR is ready to merge once the check registers; nothing else is needed from anyone. Keep it a finished report.\n\nShould I dispatch atomaton? No — the table says report and end. Nothing for an agent to do; the check will finish and the merge can happen then. Hmm, but who merges? If nobody runs, the PR waits. The PR author (atomaton) could merge after CI green, but my role says for checks-pending report and end. Hmm — but then the PR sits. Actually the machinery may re-invoke the reviewer when CI finishes? Not guaranteed.\n\nConsider: is dispatching atomaton appropriate as \"the person this work belongs to\"? Actually, the guidance: \"checks-pending → report which one and end — you cannot wait for it\". No dispatch named. I'll follow that.\n\nNow write a finished report with the four parts, no next-step announcement beyond stating the state.\n\nNote: I made a tool call this turn (check_merge_readiness) — that's fine; then the final message is the report. But careful: this message with no tool call ends the run — which is intended, it IS the report.\n\nReport in Japanese:\n\n結論: レビューは合格。マージ阻害は `atomaton-check` が新 head に未登録（workflow run in progress）の 1 件だけ。レビューが求める修正は残っていません。\n\n根拠: 前に書いた通り + check_merge_readiness 再確認 (still in_progress).\n\n確かめられなかったこと: この head の typecheck/test 実行結果は見ていない (checks (verify) in_progress)。git 履歴は読めない。\n\n次の一手: 誰も待っていない — 必須チェックが green になればマージできる状態で、レビュー側でやることは残っていない。Hmm, \"what happens next\" part required, three sentences max. I'll say: レビューとしての作業は完了しており、追加の修正要求はありません。必須チェックが登録・成功した時点で `merge_pr` できる状態です。この run はチェックの完了を待てません。\n\nAvoid banning \"next step\" sentence? The machinery says \"Do not end on a sentence that introduces a next step.\" I'll end on the state.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_23111da5-9589-4bd1-9106-11411e785a59",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
       "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7251411558,
+        "github_comment_id": 7251484472,
         "agent": "reviewer"
       }
     }
@@ -333,11 +520,11 @@
   "metadata": {
     "github_context": {
       "agent": "reviewer",
-      "event_count": 4,
-      "snapshot_hash": "d8520884ec5f1f47d56ffb93e26d8c44f84133ea18e1a4a7c46db0c8c9e0a793",
-      "version": 1,
+      "event_count": 5,
+      "session_number": "708",
+      "snapshot_hash": "61b3ed97ebd096320f6537ff088ff2357aabab48d2d6f414b9ff16fb55ff0d17",
       "type": "issue",
-      "session_number": "708"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -363,6 +550,41 @@
         }
       },
       "started": "2026-11-29T05:41:24Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-11-29T05:49:38Z",
+      "ended_because": "completed",
+      "iterations": 3,
+      "loop_recoveries": 0,
+      "messages": 33,
+      "seconds": 12,
+      "server_calls": {
+        "files_readonly": {
+          "read": 1
+        },
+        "github": {
+          "check_merge_readiness": 1,
+          "get_check_runs": 1,
+          "get_pr_diff": 1
+        }
+      },
+      "started": "2026-11-29T05:49:26Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-11-29T05:49:49Z",
+      "ended_because": "completed",
+      "iterations": 2,
+      "loop_recoveries": 0,
+      "messages": 37,
+      "seconds": 11,
+      "server_calls": {
+        "github": {
+          "check_merge_readiness": 1
+        }
+      },
+      "started": "2026-11-29T05:49:38Z"
     }
   ]
 }
