@@ -618,7 +618,7 @@ function main(): void {
       // declares no `pull-requests`, and a scope a workflow does not list is `none` -- so a
       // private repository refuses this read to the notice, and a refused read is the answer
       // "no update pull request is open". That answer dispatches, so the refusal would cost
-      // one update run and one re-push per day for as long as the release waits on its pull
+      // one update run and one re-push per hour for as long as the release waits on its pull
       // request.
       //
       // The dispatch below is not part of that: it runs as this workflow's own token, the
@@ -653,7 +653,7 @@ function main(): void {
   // Searched only on the path that writes a notice -- the one where the release is
   // waiting for somebody. A search that fails stops the run rather than reading as
   // "there is none", because opening a notice on every run the search blips is how a
-  // repository gets one issue per day.
+  // repository gets one issue per hour.
   const existing = findOpenNotice(repo);
   if (existing === null) {
     console.error(`::error::could not search ${repo} for an existing notice, so this run wrote nothing.`);

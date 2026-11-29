@@ -213,7 +213,7 @@ agents:
 This is what the template ships — the mode and, because the mode asks for one, the
 name. Omit both and an absent key means `issue`.
 
-What the machinery does when its daily comparison finds a newer release of the
+What the machinery does when its hourly comparison finds a newer release of the
 template. Three values, and the file itself carries the one-line difference between
 them.
 
@@ -247,7 +247,7 @@ never something an agent is started for.
 needs to push and merge at all. Without it nothing is started, and the machinery
 writes the notice after all, headed by a warning that says why. A dispatch GitHub
 refuses ends the same way, with the reason left in the run log rather than in the
-notice. Neither makes the daily run fail.
+notice. Neither makes the scheduled run fail.
 
 An unrecognised value is not a mode: it is reported by the check that reads your
 config, and until it is fixed the machinery behaves as though the key were unset.
@@ -265,7 +265,7 @@ Which newer releases are noticed at all. Two values, and an absent key means `al
 means, and what every project noticed before this key existed, so a repository that
 writes nothing keeps the behaviour it had.
 
-`marked` is only the releases whose own notes carry `atomaton:adopt`. The daily
+`marked` is only the releases whose own notes carry `atomaton:adopt`. The hourly
 comparison still runs, finds a newer release, and then finds no mark behind its notes:
 no notice is written, no update is dispatched, and the run stays green. Silence is the
 answer here and not a failure — a release nobody flagged is the ordinary case.

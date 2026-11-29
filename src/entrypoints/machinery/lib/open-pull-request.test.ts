@@ -1,8 +1,8 @@
 /**
  * open-pull-request.test.ts — the read the notice makes before it dispatches.
  *
- * Two things decide whether a daily cron starts an update once per release or once
- * per day: the answer, and the identity the question is asked as. The answer is
+ * Two things decide whether an hourly cron starts an update once per release or once
+ * per hour: the answer, and the identity the question is asked as. The answer is
  * pinned through the update's own fixtures (`update_atomaton.test.ts`); this pins the
  * identity, because a `gh pr list` that is refused comes back as "no pull request is
  * open" -- the answer that dispatches -- and argv look identical either way.

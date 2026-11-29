@@ -25,7 +25,7 @@ export const NOTICE_MARKER = "<!-- atomaton:new-release -->";
  * The query is the title's own words, and the marker is then checked in the body in
  * TypeScript. Title words are certainly indexed; a hidden HTML comment is not
  * something this can be sure of from here, and a query the index does not match
- * would leave a run opening a fresh notice every day — the one failure that
+ * would leave a run opening a fresh notice every hour — the one failure that
  * compounds. Checking the body makes the other direction safe too: an issue whose
  * title happens to match, and which no run of this wrote, is not edited.
  *
@@ -35,7 +35,7 @@ export const NOTICE_MARKER = "<!-- atomaton:new-release -->";
  * applies a state filter when `--search` is alongside it is not something this
  * repository can measure — the fake `gh` matches argv and has no search API — and
  * getting it wrong is expensive in one direction: a CLOSED notice read as open would
- * be edited every day instead of a new one being opened after the owner closed it.
+ * be edited every hour instead of a new one being opened after the owner closed it.
  * So the request asks for `state` and the answer is filtered on it, which is correct
  * whichever way the flag behaves.
  */
