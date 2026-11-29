@@ -405,7 +405,7 @@ jobs:
           {
             echo "Declares version \`${NEW}\` in \`package.json\` (was \`${CURRENT}\`)."
             echo
-            echo "Prepared by \`.github/workflows/release.yml\`, dispatched by @${ACTOR}. No agent was involved."
+            echo "Prepared by \`.github/workflows/release.yml\`, dispatched by ${ACTOR}. No agent was involved."
             echo
             echo "Merging this **is** the release: \`deploy.on_merge\` runs \`tag-release.sh\`, which derives \`v${NEW}\` from this declaration, and the tag's own deployment publishes it."
             echo
