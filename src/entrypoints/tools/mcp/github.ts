@@ -17,6 +17,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gh, ghGraphql, gitRun, nothingToCommit, splitConcatenatedJson } from "../../../adapters/github/gh.ts";
+import { resolveRepoSlug } from "../../../adapters/github/repo-slug.ts";
 import { getBaseBranch, getLabel } from "../../../adapters/runner/config.ts";
 import { resolveNotify } from "../../../adapters/github/notify.ts";
 import {
@@ -82,25 +83,10 @@ function log(msg: string): void {
 // what it costs, and what it deliberately leaves open.
 hardenCredentialHolder(log);
 
-let REPO = process.env.GITHUB_REPOSITORY ?? "";
-// Fallback: derive REPO from git remote if env var is not set.
-if (!REPO) {
-  try {
-    const { code, stdout } = gitRun("remote", "get-url", "origin");
-    if (code === 0 && stdout) {
-      const url = stdout.trim();
-      for (const prefix of ["https://github.com/", "git@github.com:"]) {
-        if (url.startsWith(prefix)) {
-          const suffix = url.slice(prefix.length);
-          REPO = suffix.endsWith(".git") ? suffix.slice(0, -4) : suffix;
-          break;
-        }
-      }
-    }
-  } catch {
-    // best-effort
-  }
-}
+// Resolved once at load and silently: `main()` below refuses a run whose
+// environment and checkout both named no repository, which is where the message
+// saying what to do about it belongs.
+const REPO = resolveRepoSlug() ?? "";
 
 function mcpFail(message: string): never {
   throw new Error(message);
