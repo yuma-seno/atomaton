@@ -21,7 +21,7 @@ import { removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testin
  *
  * Three behaviours are the whole of it and all are silent when wrong: a tree that
  * is up to date must write NOTHING (a scheduled run that writes every time is a
- * repository with one issue per day); a tree that is behind must leave exactly ONE
+ * repository with one issue per hour); a tree that is behind must leave exactly ONE
  * notice behind however many times it runs; and the notice must answer what taking
  * the release would do to THIS tree, not announce a version number.
  *
@@ -566,7 +566,7 @@ describe("which releases are in the window", () => {
  *
  * The exception is the case a person has to act on: no `ATOMATON_UPDATE_TOKEN`, or a
  * dispatch GitHub refused. Then the notice IS written, opening with a warning, and
- * the daily run stays green. `issue` mode is untouched, down to the `gh` calls it
+ * the scheduled run stays green. `issue` mode is untouched, down to the `gh` calls it
  * makes.
  */
 describe("when the repository asked for the update to be taken", () => {
@@ -697,8 +697,8 @@ describe("when the repository asked for the update to be taken", () => {
 
   /**
    * One pull request per release, which is what the update itself enforces by editing
-   * the pull request it already made -- but a daily cron would dispatch a run every
-   * day to find that out. Nothing is dispatched and no notice is written either: the
+   * the pull request it already made -- but an hourly cron would dispatch a run every
+   * hour to find that out. Nothing is dispatched and no notice is written either: the
    * pull request already standing is the thread.
    */
   test("an update pull request already open is neither dispatched nor announced", () => {
@@ -724,7 +724,7 @@ describe("when the repository asked for the update to be taken", () => {
  * `marked` narrows the comparison to the releases whose own notes carry
  * `atomaton:adopt`. This is a gate and not a filter on what the notice prints: a
  * window with no marked release produces no notice at all, in every mode, and the run
- * stays green -- a daily cron that failed because nothing was flagged would be red in
+ * stays green -- an hourly cron that failed because nothing was flagged would be red in
  * the ordinary case, which is every release nobody flagged.
  */
 describe("when update.detection_scope is marked", () => {

@@ -6,7 +6,7 @@ you (or an agent acting for you) can make. This page covers both, and the by-han
 procedure is in the appendix at the end.
 
 **You do not have to watch for it.** `atomaton-new-release.yml`, which ships with
-the release, runs once a day and compares `.github/atomaton-release.json` against
+the release, runs once an hour and compares `.github/atomaton-release.json` against
 the latest release. When they differ it does what `update.on_new_release` says —
 and that setting decides whether you are reading an issue at all.
 
@@ -18,7 +18,7 @@ Once a notice's version is the one you are on, it closes itself, so an open one
 always means an upgrade is still waiting. It needs no secret of its own:
 `contents: read` to read the releases and `issues: write` to write the notice. Run
 it by hand from the Actions tab if you would rather ask now than wait for the next
-day.
+run.
 
 **It can also take the release for you.** `update.on_new_release` decides what
 happens when the comparison finds a newer release, and what an unset key means
@@ -46,7 +46,7 @@ also what an absent key means.
 key means every one — what repositories noticed before the key existed — and the
 shipped template states `marked` outright. At `marked`, only the releases whose notes
 carry `atomaton:adopt` are noticed: a newer release with no mark in its notes writes no
-notice and starts nothing, and the daily run stays green. The template marks a release
+notice and starts nothing, and the hourly run stays green. The template marks a release
 when a stale tree should stop waiting for it, which is a judgement about the release
 rather than about how far its version number moved.
 

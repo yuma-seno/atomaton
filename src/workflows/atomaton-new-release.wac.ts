@@ -49,20 +49,22 @@ import { ref as notifyNewReleaseRef } from "../entrypoints/machinery/notify_new_
 /**
  * How often an adopter is told.
  *
- * Daily rather than hourly: a release is not an incident, and an hourly run would
- * spend a hundred and sixty-eight more Actions minutes a week to shorten the wait
- * for an announcement by at most a day. Not weekly either — a person who opens
- * their repository on a Monday should not have to wait until Friday to learn there
- * are two releases to take.
+ * Hourly rather than daily: this schedule is the only thing that announces a
+ * release, and at a pass a day the notice for a release that had just landed was a
+ * full day late -- a full day before an adopter learns it can take it. The tighter
+ * cadence costs nothing here: the repositories this runs in are public, Actions is
+ * free on them, and one comparison takes about fifteen seconds. Not finer either --
+ * a release does not arrive twice within the hour, so runs more often than hourly
+ * write nothing new and merely spend runner minutes.
  */
-const CHECK_CRON = "0 6 * * *";
+const CHECK_CRON = "0 * * * *";
 
 export const atomaNewRelease = new Workflow("atomaton-new-release", {
   name: "Atomaton New Release",
   on: {
     schedule: [{ cron: CHECK_CRON }],
-    // So a person who is about to upgrade can ask now, and so the first run after
-    // an adoption does not wait for 06:00 UTC.
+    // So a person who is about to upgrade can ask now, rather than wait for the
+    // next scheduled pass.
     workflow_dispatch: {},
   },
   // The narrowest permission set any generated workflow here declares, and the

@@ -4,7 +4,7 @@
  *
  * The update run asks before it opens one, so a second run edits the pull request
  * it already made instead of failing on a duplicate. The notice asks before it
- * dispatches an update at all, so a daily cron does not start a run per day for a
+ * dispatches an update at all, so an hourly cron does not start a run per hour for a
  * release that is still waiting on one pull request.
  *
  * The answer is a number, `0` for none, and never an exception: a read that fails is
@@ -17,7 +17,7 @@
  * `atomaton-new-release.yml` declares no `pull-requests`: on a private repository its
  * own token cannot list pull requests at all. The refusal would come back as this
  * function's `0` -- "no pull request is open" -- and the cron would dispatch the same
- * update every day for as long as the release is waiting. Reading as the identity that
+ * update every hour for as long as the release is waiting. Reading as the identity that
  * may is cheaper than the alternative, which is adding `pull-requests: read` to the
  * permissions of the workflow that writes the notice.
  */
