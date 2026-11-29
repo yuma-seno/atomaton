@@ -17,11 +17,12 @@
  * a second resolution could disagree with the first if a parent tag changed
  * mid-run, and then the run would read from one workspace and write to another.
  */
-import { appendFileSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { restoreWorkspace, workspaceTargetPrefix } from "./lib/atomaton-data.ts";
 import { resolveWorkspaceScope } from "../../adapters/github/workspace-scope.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
 
 export interface RestoreWorkspaceArgs {
   type: string;
@@ -58,10 +59,7 @@ function main(): void {
   mkdirSync(values.dest, { recursive: true });
   const restored = restoreWorkspace(prefix, values.dest);
 
-  const githubOutput = process.env.GITHUB_OUTPUT;
-  if (githubOutput) {
-    appendFileSync(githubOutput, `root_issue=${scope.rootIssue}\nrestored=${restored}\n`);
-  }
+  writeStepOutput({ root_issue: scope.rootIssue, restored });
   console.error(
     restored
       ? `[atomaton-workspace] restored ${prefix} into ${values.dest}`

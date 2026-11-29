@@ -18,13 +18,13 @@
  * Usage:
  *   resolve_resume_agent.ts --number N
  */
-import { appendFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { gh } from "../../adapters/github/gh.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import { mostRecentAgent, mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
 import { commentBodies } from "../../adapters/github/thread.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
 
 export interface ResolveResumeAgentArgs {
   number: string | number;
@@ -72,8 +72,7 @@ function main(): void {
     );
   }
 
-  const githubOutput = process.env.GITHUB_OUTPUT;
-  if (githubOutput) appendFileSync(githubOutput, `agent=${agent}\n`);
+  writeStepOutput({ agent });
   console.error(agent ? `Resuming ${agent}` : "Nothing to resume");
 }
 

@@ -33,6 +33,7 @@ import { AGENT_DEFINITIONS_DIR } from "../../domain/machinery/machinery-layout.t
 import { machineryRoot } from "../../adapters/runner/machinery.ts";
 import { buildAgentEnv } from "./lib/agent-env.ts";
 import { launchAtoma } from "./lib/atoma-launch.ts";
+import { requireFlags } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 export interface AskAgainArgs {
@@ -70,12 +71,11 @@ function main(): void {
       "exit-code": { type: "string" },
     },
   });
-  for (const required of ["run-dir", "tool-cache", "tools-file", "credentials-file", "stop-file", "reask", "budget-secs", "exit-code"] as const) {
-    if (values[required] === undefined) {
-      console.error(`ask_again: --${required} is required`);
-      process.exit(2);
-    }
-  }
+  requireFlags(
+    "ask_again",
+    ["run-dir", "tool-cache", "tools-file", "credentials-file", "stop-file", "reask", "budget-secs", "exit-code"],
+    values,
+  );
 
   const runDir = values["run-dir"]!;
   const session = join(runDir, "session.json");

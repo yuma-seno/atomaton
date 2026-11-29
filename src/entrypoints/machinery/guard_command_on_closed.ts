@@ -25,13 +25,13 @@
  *   guard_command_on_closed.ts --number N --commenter LOGIN --command /engineer
  * Writes `blocked=true|false` to $GITHUB_OUTPUT.
  */
-import { appendFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { gh } from "../../adapters/github/gh.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import { readTargetState } from "../../adapters/github/target-state.ts";
 import { commandOnClosedNotice, mayStartWorkOn } from "../../domain/work/closed-target.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
 
 export interface GuardCommandOnClosedArgs {
   number: string | number;
@@ -59,14 +59,10 @@ function main(): void {
   const repo = process.env.GITHUB_REPOSITORY ?? "";
   const number = Number(values.number);
   const command = (values.command ?? "").trim() || "the command";
-  const githubOutput = process.env.GITHUB_OUTPUT;
-  const say = (blocked: boolean) => {
-    if (githubOutput) appendFileSync(githubOutput, `blocked=${blocked}\n`);
-  };
 
   const state = readTargetState(number, repo);
   if (mayStartWorkOn(state)) {
-    say(false);
+    writeStepOutput({ blocked: false });
     return;
   }
 
@@ -82,7 +78,7 @@ function main(): void {
     console.error(`Warning: could not post the refusal on #${number}: ${posted.stderr || posted.stdout}`);
   }
 
-  say(true);
+  writeStepOutput({ blocked: true });
   console.error(
     `Refused '${command}' on #${number}: ${!state.known ? `state unreadable (${state.why})` : "not open"}.`,
   );

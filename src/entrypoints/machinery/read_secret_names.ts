@@ -64,10 +64,11 @@
  * Usage:
  *   read_secret_names.ts [--config <path>]
  */
-import { appendFileSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { resolveDeclaredSecrets, TOOL_SECRETS } from "../../domain/delivery/declared-secrets.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
 
 export interface ReadSecretNamesArgs {
   /** The trusted config.yaml to read the declaration from — NOT the working tree's. */
@@ -110,10 +111,7 @@ function main(): void {
     process.exit(1);
   }
 
-  const githubOutput = process.env.GITHUB_OUTPUT;
-  if (githubOutput) {
-    appendFileSync(githubOutput, `names=${JSON.stringify(names)}\n`);
-  }
+  writeStepOutput({ names: JSON.stringify(names) });
 
   // Names only. The values are secrets; that these particular ones travel is
   // already public in config.yaml, and saying so makes a missing repository

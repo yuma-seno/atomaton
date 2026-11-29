@@ -44,6 +44,7 @@ import { AGENT_DEFINITIONS_DIR } from "../../domain/machinery/machinery-layout.t
 import { machineryRoot } from "../../adapters/runner/machinery.ts";
 import { loopAbortFromSession } from "../../domain/work/loop-continuation.ts";
 import { agentBudget, changedSoFar } from "./lib/agent-env.ts";
+import { requireFlags } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { parseSession } from "./read_run_ending.ts";
 
@@ -76,12 +77,7 @@ function main(): void {
       "exit-code": { type: "string" },
     },
   });
-  for (const required of ["run-dir", "stop-file", "deadline-at", "min-budget-secs", "exit-code"] as const) {
-    if (values[required] === undefined) {
-      console.error(`decide_reask: --${required} is required`);
-      process.exit(2);
-    }
-  }
+  requireFlags("decide_reask", ["run-dir", "stop-file", "deadline-at", "min-budget-secs", "exit-code"], values);
 
   const runDir = values["run-dir"]!;
   const session = join(runDir, "session.json");

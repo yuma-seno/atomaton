@@ -17,13 +17,14 @@
  * is started, and the result comment says so.
  */
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { AGENT_DEFINITIONS_DIR } from "../../domain/machinery/machinery-layout.ts";
 import { machineryPath } from "../../adapters/runner/machinery.ts";
 import { changedSoFar } from "./lib/agent-env.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { stepOutputPath, writeStepOutput } from "./lib/step-output.ts";
 
 export interface SummarizeRunArgs {
   "run-dir": string;
@@ -45,28 +46,21 @@ function main(): void {
     console.error("summarize_run: --run-dir is required");
     process.exit(2);
   }
-  const githubOutput = process.env.GITHUB_OUTPUT;
-  if (!githubOutput) {
+  if (!stepOutputPath()) {
     console.error("summarize_run: GITHUB_OUTPUT is not set; there is nowhere to write the run's outputs");
     process.exit(2);
   }
 
   const endingInvalid = values["ending-invalid"] === "true";
 
-  // Store multiline result as a step output, under a delimiter the agent's own
-  // output cannot contain: the token is drawn fresh each run.
-  const resultDelimiter = Array.from(crypto.getRandomValues(new Uint8Array(15)))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
   const outputFile = join(runDir, "atomaton_output.txt");
   const result = existsSync(outputFile) ? readFileSync(outputFile, "utf8") : "";
-  appendFileSync(
-    githubOutput,
-    `result<<${resultDelimiter}\n${result}${result.endsWith("\n") || result === "" ? "" : "\n"}${resultDelimiter}\n`,
-  );
+  // Store multiline result as a step output under a delimiter the agent's own output
+  // cannot close; `writeStepOutput` draws it fresh each run.
+  writeStepOutput({ result: { multiline: result } });
 
   if (endingInvalid) {
-    appendFileSync(githubOutput, "directive=\n");
+    writeStepOutput({ directive: "" });
   } else {
     const directive = spawnSync("bun", [
       "run",
@@ -79,7 +73,7 @@ function main(): void {
       process.exit(1);
     }
   }
-  appendFileSync(githubOutput, `ending_invalid=${endingInvalid}\n`);
+  writeStepOutput({ ending_invalid: endingInvalid });
 
   const opsLog = join(runDir, "atomaton_ops.log");
   const opsContent = existsSync(opsLog) ? readFileSync(opsLog, "utf8") : "";
@@ -89,7 +83,7 @@ function main(): void {
   // further happening. The trailing quote is the instrument: `"op":"dispatch"`
   // cannot match `"op":"dispatch-elsewhere"`.
   const chainContinues = opsContent.includes('"op":"dispatch"');
-  appendFileSync(githubOutput, `chain_continues=${chainContinues}\n`);
+  writeStepOutput({ chain_continues: chainContinues });
 
   // Whether this run PARKED its turn on work under this node (#208): a
   // child-starting tool dispatches onto ANOTHER node, and the ops log says so
@@ -97,13 +91,13 @@ function main(): void {
   // label -- the aggregation re-invocation is the collection of its turn, not a
   // new one.
   const parked = opsContent.includes('"op":"dispatch-elsewhere"');
-  appendFileSync(githubOutput, `parked=${parked}\n`);
+  writeStepOutput({ parked });
 
   // Whether this run changed anything: the most direct signal of a chain that is
   // not getting anywhere. The earlier read, before any second turn, was for the
   // stalled check; this is the final answer, and the second turn appended to the
   // same log.
-  appendFileSync(githubOutput, `changed=${changedSoFar(opsLog)}\n`);
+  writeStepOutput({ changed: changedSoFar(opsLog) });
 }
 
 if (import.meta.main) main();

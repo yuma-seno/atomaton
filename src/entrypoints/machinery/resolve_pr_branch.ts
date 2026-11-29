@@ -38,11 +38,11 @@
  *
  * Writes `branch=<name-or-empty>` to $GITHUB_OUTPUT.
  */
-import { appendFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { describePrHeadRefusal } from "../../domain/work/pr-head-branch.ts";
 import { resolvePrHeadBranch } from "./lib/pr-head-branch.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
 
 export interface ResolvePrBranchArgs {
   repo: string;
@@ -63,7 +63,6 @@ function main(): void {
 
   const repo = (values.repo ?? "").trim();
   const number = Number((values.number ?? "").trim());
-  const githubOutput = process.env.GITHUB_OUTPUT;
 
   // Never exits non-zero. Every path below either resolves a name or resolves
   // nothing, and says on stderr which of the two happened and why.
@@ -81,7 +80,7 @@ function main(): void {
       ? `the pull request's head branch is ${branch}`
       : "no head branch to check out; staying on the detached checkout",
   );
-  if (githubOutput) appendFileSync(githubOutput, `branch=${branch}\n`);
+  writeStepOutput({ branch });
 }
 
 if (import.meta.main) main();

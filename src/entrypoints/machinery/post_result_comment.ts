@@ -51,7 +51,7 @@
  * the machinery's, wherever it struck — so a future rename that loses the output turns
  * every failure red again, which is the conservative direction.
  */
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { gh } from "../../adapters/github/gh.ts";
 import { AGENT_TAG, CHANGED_TAG, ENDED_TAG } from "../../adapters/github/tags.ts";
@@ -75,6 +75,7 @@ import { readEndingComment } from "../../adapters/github/ending-comment.ts";
 import type { Session } from "../../domain/work/session.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
 
 export interface PostResultCommentArgs {
   number: string | number;
@@ -1337,14 +1338,13 @@ function main(): void {
   }
 
   const commentId = stdout.trim();
-  const githubOutput = process.env.GITHUB_OUTPUT;
-  if (githubOutput) {
-    appendFileSync(githubOutput, `comment_id=${commentId}\n`);
+  writeStepOutput({
+    comment_id: commentId,
     // Whether the comment named the person. The runner posts the separate limit
     // notice only when it did not: that notice says the same thing and mentions the
     // same login, and one event does not need two of them.
-    appendFileSync(githubOutput, `notified=${makesCompletionMention(mentionSignals) ? "true" : "false"}\n`);
-  }
+    notified: makesCompletionMention(mentionSignals),
+  });
   console.error(`Posted comment ID: ${commentId}`);
 
   // The comment landed, so the thread is healed. What is left is the run's colour —
