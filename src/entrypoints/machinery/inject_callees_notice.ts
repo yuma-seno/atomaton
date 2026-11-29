@@ -25,11 +25,10 @@
  * delivery system's way of putting a fact in front of the model, and it is where the
  * run reads the rest of the context it was given.
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import type { Session } from "../../domain/work/session.ts";
 import { readCalleesFile, type Callees } from "./lib/callees.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { appendSessionMessage } from "./lib/session-append.ts";
 
 export interface InjectCalleesNoticeArgs {
   session: string;
@@ -71,20 +70,11 @@ function main(): void {
     console.error("usage: inject_callees_notice.ts --session PATH --people-file FILE");
     process.exit(2);
   }
-  if (!existsSync(path)) {
-    // A session that was never written is a normal outcome for a run that failed
-    // before its first turn; there is no model to tell.
-    console.error(`inject_callees_notice: ${path} does not exist; nothing to do`);
-    return;
-  }
-
   const callees = readCalleesFile(peopleFile);
-  const session = JSON.parse(readFileSync(path, "utf8")) as Session;
-  const messages = session.messages ?? [];
-  messages.push({ role: "user", content: calleesNotice(callees) });
-  session.messages = messages;
-  writeFileSync(path, JSON.stringify(session, null, 2));
-  console.error(`inject_callees_notice: named ${callees.humans.length} callable people in ${path}`);
+  appendSessionMessage("inject_callees_notice", path, () => ({
+    content: calleesNotice(callees),
+    done: `named ${callees.humans.length} callable people in ${path}`,
+  }));
 }
 
 if (import.meta.main) main();

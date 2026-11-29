@@ -16,11 +16,10 @@
  * its first turn. There is nobody to ask and nothing to append, so this says so and
  * leaves the caller to its ending.
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { stalledContinuationMessage } from "../../domain/work/stalled-continuation.ts";
-import type { Session } from "../../domain/work/session.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { appendSessionMessage } from "./lib/session-append.ts";
 
 export interface InjectStalledContinuationArgs {
   session: string;
@@ -38,17 +37,10 @@ function main(): void {
     console.error("usage: inject_stalled_continuation.ts --session PATH");
     process.exit(2);
   }
-  if (!existsSync(path)) {
-    console.error(`inject_stalled_continuation: ${path} does not exist; nothing to do`);
-    return;
-  }
-
-  const session = JSON.parse(readFileSync(path, "utf8")) as Session;
-  const messages = session.messages ?? [];
-  messages.push({ role: "user", content: stalledContinuationMessage() });
-  session.messages = messages;
-  writeFileSync(path, JSON.stringify(session, null, 2));
-  console.error(`inject_stalled_continuation: appended the continuation to ${path}`);
+  appendSessionMessage("inject_stalled_continuation", path, () => ({
+    content: stalledContinuationMessage(),
+    done: `appended the continuation to ${path}`,
+  }));
 }
 
 if (import.meta.main) main();
