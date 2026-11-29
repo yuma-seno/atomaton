@@ -27,17 +27,15 @@ environment:
 # How a change is verified. Either let Atomaton run your checks, or name
 # `your_workflow` instead. Both is a configuration error.
 #
-# Spelled with the two old arms on purpose, for this one merge. The machinery
-# that validates a pull request here is the one deployed on main, and before
-# v0.31.0 it read only these two keys -- so an update applying v0.31.0 cannot
-# spell this block in the new shape yet. v0.31.0 keeps reading both spellings
-# until its release lands, so the block moves to the unified `checks.jobs` in a
-# follow-up config pull request, once v0.31.0 is the machinery that runs here.
+# Every job's commands are read from the default branch, so a pull request cannot
+# add a check, rename one, or widen what one reaches: the list it could edit is not
+# the list that runs. Naming no `secrets` runs a job in the pull request's tree,
+# with no secret slots in the job at all.
 checks:
-  # The commands this pull request declares, run in this pull request's own tree.
-  # No repository secret reaches them: a pull request may rewrite any command here,
-  # so a credential would be one the change being judged can read.
-  from_pull_request:
+  # Nothing here needs a credential: an entry that named one would run in the
+  # default branch's tree instead, where its relative paths are the released
+  # files and the pull request sits as data at $ATOMATON_PR_TREE, not to execute.
+  jobs:
     # One job, because these run in order and each needs what the one before it
     # built: `synth` writes what `test` reads. Splitting them would mean building
     # the tree again in every job to save nothing.
@@ -53,10 +51,6 @@ checks:
         - "bun run typecheck"
         - "bun run synth"
         - "bun run test"
-
-  # Nothing here needs a credential yet. A check that did would go here, with the
-  # commands read from the default branch and the pull request handed over as a path.
-  from_default_branch: []
 
   # your_workflow: ci.yml
 
