@@ -112,7 +112,7 @@
  * Writes `claimed=true|false` and `ask=<id>` to $GITHUB_OUTPUT.
  */
 import { parseArgs } from "node:util";
-import { gh } from "../../adapters/github/gh.ts";
+import { gh, mustSucceed } from "../../adapters/github/gh.ts";
 import { isHumanActor } from "../../domain/work/actor.ts";
 import { DISPATCH_TAG, LLM_CONTEXT_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
 import { listComments } from "../../adapters/github/thread.ts";
@@ -239,7 +239,7 @@ async function mintMarker(repo: string, number: number, agent: string, type: str
     "api", `repos/${repo}/issues/${number}/comments`, "--method", "POST",
     "-f", `body=${markerBody(agent, type)}`, "--jq", ".id",
   );
-  if (posted.code !== 0) throw new Error(`could not mint the dispatch marker on #${number}: ${posted.stderr || posted.stdout}`);
+  mustSucceed(posted, `mint the dispatch marker on #${number}`);
   const markerId = Number(posted.stdout.trim());
   if (!Number.isInteger(markerId) || markerId <= 0) throw new Error(`the minted marker's id came back unreadable: ${posted.stdout.trim()}`);
   return markerId;
@@ -373,9 +373,7 @@ async function main(): Promise<void> {
         .filter((line) => !TOOK_TAG.hasProse(line))
         .join("\n");
       const takenOver = patchCommentBody(repo, ask, claimOnMarkerBody(stripped, { ask, run: runId }));
-      if (takenOver.code !== 0) {
-        throw new Error(`could not claim the dispatch marker on #${number}: ${takenOver.stderr || takenOver.stdout}`);
-      }
+      mustSucceed(takenOver, `claim the dispatch marker on #${number}`);
       const readBack = readComments(repo, number).find((comment) => comment.id === ask);
       const nowOurs = readBack === undefined ? undefined : TOOK_TAG.readProse(readBack.body);
       if (nowOurs === undefined || nowOurs.run !== runId) {
@@ -389,17 +387,13 @@ async function main(): Promise<void> {
         return;
       }
       const restored = patchCommentBody(repo, ask, original);
-      if (restored.code !== 0) {
-        throw new Error(`could not take back the claim on #${number}: ${restored.stderr || restored.stdout}`);
-      }
+      mustSucceed(restored, `take back the claim on #${number}`);
       record(false, ask);
       return;
     }
 
     const edited = patchCommentBody(repo, ask, claimOnMarkerBody(original, { ask, run: runId }));
-    if (edited.code !== 0) {
-      throw new Error(`could not claim the dispatch marker on #${number}: ${edited.stderr || edited.stdout}`);
-    }
+    mustSucceed(edited, `claim the dispatch marker on #${number}`);
 
     // GitHub does not guarantee read-after-write, and that now applies to the
     // EDIT: until the listing shows this run's took line, the read may predate
@@ -438,20 +432,18 @@ async function main(): Promise<void> {
       return;
     }
     const restored = patchCommentBody(repo, ask, original);
-    if (restored.code !== 0) {
-      // Leaving the line would name a run that never worked the ask — the
-      // open-claim state the watch reads as an unanswered request. A failed
-      // restore is the one back-off that cannot stay quiet: red, so it is
-      // re-run, and the re-run's own claim either holds or is taken back by the
-      // comparison above.
-      throw new Error(`could not take back the claim on #${number}: ${restored.stderr || restored.stdout}`);
-    }
+    // Leaving the line would name a run that never worked the ask — the
+    // open-claim state the watch reads as an unanswered request. A failed
+    // restore is the one back-off that cannot stay quiet: red, so it is
+    // re-run, and the re-run's own claim either holds or is taken back by the
+    // comparison above.
+    mustSucceed(restored, `take back the claim on #${number}`);
     record(false, ask);
     return;
   }
 
   const posted = gh("api", `repos/${repo}/issues/${number}/comments`, "--method", "POST", "-f", `body=${claimCommentBody({ ask, run: runId })}`, "--jq", ".id");
-  if (posted.code !== 0) throw new Error(`could not post the claim on #${number}: ${posted.stderr || posted.stdout}`);
+  mustSucceed(posted, `post the claim on #${number}`);
   const claimId = Number(posted.stdout.trim());
   if (!Number.isInteger(claimId) || claimId <= 0) throw new Error(`the claim's id came back unreadable: ${posted.stdout.trim()}`);
 
@@ -481,13 +473,11 @@ async function main(): Promise<void> {
 
   // Another run's claim is older: it holds the turn. Take this one back.
   const removed = gh("api", `repos/${repo}/issues/comments/${claimId}`, "--method", "DELETE");
-  if (removed.code !== 0) {
-    // The claim staying up would name a run that never worked the ask — the
-    // open-claim state the watch reads as an unanswered request. A failed delete
-    // is the one back-off that cannot stay quiet: red, so it is re-run, and the
-    // re-run's own claim either holds or deletes this one by the same comparison.
-    throw new Error(`could not take back the claim on #${number}: ${removed.stderr || removed.stdout}`);
-  }
+  // The claim staying up would name a run that never worked the ask — the
+  // open-claim state the watch reads as an unanswered request. A failed delete
+  // is the one back-off that cannot stay quiet: red, so it is re-run, and the
+  // re-run's own claim either holds or deletes this one by the same comparison.
+  mustSucceed(removed, `take back the claim on #${number}`);
   record(false, ask);
 }
 

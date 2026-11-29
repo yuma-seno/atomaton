@@ -56,7 +56,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { buildMcpTools, defineMcpTool, serveMcpServer, z } from "../../../adapters/mcp/mcp-tool.ts";
 import { getDocsBranch } from "../../../adapters/runner/config.ts";
-import { gitRun, gitRunWith } from "../../../adapters/github/gh.ts";
+import { gitRun, gitRunWith, mustSucceed } from "../../../adapters/github/gh.ts";
 import {
   checkedOutBranch,
   readOriginBranch,
@@ -1356,6 +1356,7 @@ async function publishDraft(a: z.infer<typeof PUBLISH_DRAFT_SCHEMA>): Promise<st
   // git's own rule, asked rather than restated: it refuses `HEAD`, a name with a space,
   // a trailing `.lock` and the rest, and its message says which.
   const format = gitRun("check-ref-format", "--branch", branch);
+  // Not `mustSucceed`: git's answer is about the name, not about a step that failed.
   if (format.code !== 0) {
     throw new Error(`'${branch}' is not a branch name git accepts: ${format.stderr || format.stdout}`);
   }
@@ -1399,9 +1400,7 @@ async function publishDraft(a: z.infer<typeof PUBLISH_DRAFT_SCHEMA>): Promise<st
     const blobs: { blob: string; target: string }[] = [];
     for (const draft of drafts) {
       const hashed = gitRun("hash-object", "-w", "--no-filters", "--", draft.source);
-      if (hashed.code !== 0) {
-        throw new Error(`could not write ${draft.source} into the object store: ${hashed.stderr || hashed.stdout}`);
-      }
+      mustSucceed(hashed, `write ${draft.source} into the object store`);
       blobs.push({ blob: hashed.stdout.trim(), target: draft.target });
     }
 
@@ -1409,23 +1408,19 @@ async function publishDraft(a: z.infer<typeof PUBLISH_DRAFT_SCHEMA>): Promise<st
     let base: string | undefined;
     if (parent) {
       const fetched = gitRun("fetch", "--no-tags", "--no-write-fetch-head", "origin", `refs/heads/${branch}`);
-      if (fetched.code !== 0) {
-        throw new Error(`could not fetch '${branch}' from origin: ${fetched.stderr || fetched.stdout}`);
-      }
+      mustSucceed(fetched, `fetch '${branch}' from origin`);
       base = commitAt(parent);
       const read = gitInIndex(index, ["read-tree", base]);
-      if (read.code !== 0) throw new Error(`could not read the tip of '${branch}': ${read.stderr || read.stdout}`);
+      mustSucceed(read, `read the tip of '${branch}'`);
     } else {
       const read = gitInIndex(index, ["read-tree", "--empty"]);
-      if (read.code !== 0) throw new Error(`could not start an empty tree: ${read.stderr || read.stdout}`);
+      mustSucceed(read, "start an empty tree");
     }
 
     const staged = gitInIndexStdin(index, ["update-index", "-z", "--index-info"], indexInfoFor(blobs));
-    if (staged.code !== 0) {
-      throw new Error(`could not stage the drafts: ${staged.stderr || staged.stdout}`);
-    }
+    mustSucceed(staged, "stage the drafts");
     const tree = gitInIndex(index, ["write-tree"]);
-    if (tree.code !== 0) throw new Error(`could not write the tree: ${tree.stderr || tree.stdout}`);
+    mustSucceed(tree, "write the tree");
 
     // Every target is read back out of the tree that is about to be pushed, because
     // `git update-index` reports some unwritable paths with a warning on stderr and
@@ -1453,10 +1448,12 @@ async function publishDraft(a: z.infer<typeof PUBLISH_DRAFT_SCHEMA>): Promise<st
       a.message,
     ];
     const commit = gitRun(...commitArgs);
-    if (commit.code !== 0) throw new Error(`could not create the commit: ${commit.stderr || commit.stdout}`);
+    mustSucceed(commit, "create the commit");
     const commitSha = commit.stdout.trim();
 
     const pushed = gitRun("push", "origin", `${commitSha}:refs/heads/${branch}`);
+    // Not `mustSucceed`: only the fallback is "could not", and the race has its own
+    // sentence — a caller told "could not push" would retry into the same refusal.
     if (pushed.code !== 0) {
       const raced = /non-fast-forward|fetch first|rejected/i.test(`${pushed.stderr} ${pushed.stdout}`);
       throw new Error(
