@@ -55,7 +55,10 @@ The two mistakes cost differently. Sending a picture to a text-only model is an
 API error that loses the run; withholding one from a model that could have read
 it costs a single tool result, and says why.
 
-Every shipped agent reads images now. The engineer did not until its model
+Three of the five shipped agents hold the default: `atomaton`, `architect` and
+`auditor` run with `vision: false`; `engineer` and `reviewer` set `vision: true`
+— the reviewer is the one meant to look at screens, and a visual defect is
+caught there. The engineer did not until its model
 could: the flag was off while it ran a text-only model, and a picture that
 arrives when nothing sends one costs nothing to allow. Checking whether a model
 can, before you set it, is in

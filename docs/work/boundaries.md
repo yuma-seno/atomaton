@@ -27,7 +27,7 @@ What an agent's *tools* can and cannot reach is a different boundary —
 ## What bounds a run
 
 Not configurable, on purpose. The runner gives an agent whatever is left of the
-four-hour job it runs inside, minus five minutes for what follows it 窶・saving the
+four-hour job it runs inside, minus five minutes for what follows it — saving the
 session, posting the result, dispatching whatever comes next. A run that stops on
 that budget saves its session and can be continued with `/<agent>`; a run killed by
 the job's timeout reaches none of those steps and its work is gone. There is no

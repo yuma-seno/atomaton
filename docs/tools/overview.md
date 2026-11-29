@@ -60,7 +60,8 @@ tools file, and what differs is what the SUB-RUN may reach rather than what the
 caller may call. The pair exists because a sub-run's servers must be a subset of
 its caller's: the reviewer holds `files_readonly`, and a delegate that could write
 would put a writing server one tool call away from an agent whose whole tool set
-says it cannot change anything. Their definitions live under the runtime root
-rather than in `agent-definitions/`, because that directory is the namespace a
-person dispatches from and a delegate is started by a tool. See
+says it cannot change anything. Their definitions and tools files live under
+`.github/atomaton/delegates/`, not under the runtime root and not in
+`agent-definitions/`, because `agent-definitions/` is the namespace a person
+dispatches from and a delegate is started by a tool. See
 [delegating a piece of work](how-it-works/delegating-a-piece-of-work.md).
