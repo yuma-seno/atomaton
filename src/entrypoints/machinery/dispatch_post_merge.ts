@@ -33,12 +33,12 @@
  * Env: PR_BODY, PR_NUMBER, OWNER, REPO
  */
 
-import { appendFileSync } from "node:fs";
 import { dispatchPostMergeAgent } from "../../adapters/actions/dispatch-targets.ts";
 import { ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG } from "../../adapters/github/tags.ts";
 import { readTargetState } from "../../adapters/github/target-state.ts";
 import { decidePostMergeHandoff } from "../../domain/work/handoff.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
 
 export const ref = defineScript(import.meta.url);
 
@@ -46,12 +46,8 @@ function main(): void {
   const body = process.env.PR_BODY ?? "";
   const prNumber = (process.env.PR_NUMBER ?? "").trim();
   const repo = `${process.env.OWNER ?? ""}/${process.env.REPO ?? ""}`;
-  const githubOutput = process.env.GITHUB_OUTPUT;
 
   const say = (message: string): void => console.error(message);
-  const write = (reinvoked: boolean): void => {
-    if (githubOutput) appendFileSync(githubOutput, `reinvoked=${reinvoked}\n`);
-  };
 
   // Both read out of the prose: a pull request body quoting either tag in a fenced
   // sample is not carrying it (#304).
@@ -71,28 +67,28 @@ function main(): void {
   switch (handoff.kind) {
     case "no-parent":
       say(`PR #${prNumber} has no parent issue; nothing to re-invoke.`);
-      write(false);
+      writeStepOutput({ reinvoked: false });
       return;
     case "already-closed":
       say(`Parent issue #${handoff.parentIssue} is already closed; nothing to re-invoke.`);
-      write(false);
+      writeStepOutput({ reinvoked: false });
       return;
     case "close-directly":
       // No origin agent tagged. This is the fallback the aggregate job already is, so
       // it is left to run rather than duplicated here.
       say(`PR #${prNumber} has no origin agent tagged; the parent will be aggregated.`);
-      write(false);
+      writeStepOutput({ reinvoked: false });
       return;
     case "reinvoke-origin-agent": {
       const dispatched = dispatchPostMergeAgent(repo, handoff.parentIssue, handoff.agent);
       if (dispatched) {
         say(`Re-invoked ${handoff.agent} on #${handoff.parentIssue} to judge the merge.`);
-        write(true);
+        writeStepOutput({ reinvoked: true });
       } else {
         // The intended hand-off failed. Aggregate as the fallback, the same choice
         // `mergePr` makes when its dispatch returns false -- better than a silent wait.
         say(`Could not re-invoke ${handoff.agent} on #${handoff.parentIssue}; the parent will be aggregated.`);
-        write(false);
+        writeStepOutput({ reinvoked: false });
       }
       return;
     }

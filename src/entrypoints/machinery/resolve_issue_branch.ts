@@ -19,11 +19,11 @@
  * base branch; `commit_and_push` names a new branch if the run turns out to need
  * one.
  */
-import { appendFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { collectIssueBranches, resumableBranch } from "../../adapters/github/issue-branches.ts";
 
 import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
 
 export interface ResolveIssueBranchArgs {
   repo: string;
@@ -44,7 +44,6 @@ function main(): void {
 
   const repo = (values.repo ?? "").trim();
   const issue = Number(values.issue);
-  const githubOutput = process.env.GITHUB_OUTPUT;
 
   // Never fails the run. A run that cannot resolve its branch should start on the
   // base and let `commit_and_push` sort it out, not stop before the agent has
@@ -63,7 +62,7 @@ function main(): void {
   }
 
   log(branch ? `resuming ${branch}` : "no branch to resume; starting from the base branch");
-  if (githubOutput) appendFileSync(githubOutput, `branch=${branch}\n`);
+  writeStepOutput({ branch });
 }
 
 if (import.meta.main) main();

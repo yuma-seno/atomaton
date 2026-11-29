@@ -118,6 +118,7 @@ import { DISPATCH_TAG, LLM_CONTEXT_TAG, TOOK_TAG } from "../../adapters/github/t
 import { listComments } from "../../adapters/github/thread.ts";
 import { readRunStatus } from "../../adapters/github/run-status.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
 
 export interface ClaimTurnArgs {
   number: string | number;
@@ -294,16 +295,11 @@ async function main(): Promise<void> {
   let ask = Number(values.ask ?? 0) || 0;
 
   const record = (claimed: boolean, askId: number): void => {
-    const out = process.env.GITHUB_OUTPUT;
-    if (out) {
-      const { appendFileSync } = require("node:fs") as typeof import("node:fs");
-      appendFileSync(out, `claimed=${claimed ? "true" : "false"}\n`);
-      // The ask the run holds, minted when it had none. The runner passes it on to
-      // every ending writer (`ATOMATON_ASK_ID` and the two machinery reports), so
-      // the ending answers the ask the claim opened even when the ask was minted
-      // here rather than arriving in `--ask`.
-      appendFileSync(out, `ask=${askId}\n`);
-    }
+    // The ask the run holds travels beside the claim, minted when it had none. The
+    // runner passes it on to every ending writer (`ATOMATON_ASK_ID` and the two
+    // machinery reports), so the ending answers the ask the claim opened even when the
+    // ask was minted here rather than arriving in `--ask`.
+    writeStepOutput({ claimed, ask: askId });
     console.error(`claim_turn: claimed=${claimed ? "true" : "false"} (ask=${askId}, run=${runId})`);
   };
 

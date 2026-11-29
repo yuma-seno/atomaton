@@ -31,7 +31,7 @@
  * the issue-side counterpart of the PR body's `**Linked Issue:** #N` — so a
  * child run can see where it sits in the tree without a lookup of its own.
  */
-import { appendFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { parentIssueOf } from "../../adapters/github/parent-issue.ts";
 import { ghJson, ghPaginated, ghRead } from "../../adapters/github/gh.ts";
@@ -40,6 +40,7 @@ import { AGENT_TAG, LLM_CONTEXT_TAG, PARENT_ISSUE_TAG, withoutTags } from "../..
 import { keptCommentIds, listComments, type Comment } from "../../adapters/github/thread.ts";
 import { isNodeType } from "../../domain/work/node-type.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
 
 export interface FetchEventsArgs {
   type: string;
@@ -501,8 +502,7 @@ function main(): void {
   });
   writeFileSync(values.out, JSON.stringify(withoutBookkeeping, null, 2));
 
-  const githubOutput = process.env.GITHUB_OUTPUT;
-  if (githubOutput) appendFileSync(githubOutput, `session_type=${sessionType}\nsession_number=${sessionNumber}\n`);
+  writeStepOutput({ session_type: sessionType, session_number: sessionNumber });
 
   console.error(`Fetched ${events.length} events → ${values.out}`);
 }

@@ -52,11 +52,12 @@
  *   read_run_ending.ts --session FILE --exit-code N [--stop-file FILE]
  * Writes `ended_because=<word>` and `reported=<true|false>` to $GITHUB_OUTPUT.
  */
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { leftClosingReport } from "../../domain/record/closing-report.ts";
 import type { Session } from "../../domain/work/session.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
 
 export interface ReadRunEndingArgs {
   session: string;
@@ -122,8 +123,7 @@ function main(): void {
     console.error(`read_run_ending: no record in the session; taking "${ending}" from exit ${exitCode || "(none)"}`);
   }
 
-  const githubOutput = process.env.GITHUB_OUTPUT;
-  if (githubOutput) appendFileSync(githubOutput, `ended_because=${ending}\nreported=${reported}\n`);
+  writeStepOutput({ ended_because: ending, reported });
   console.error(`read_run_ending: ended_because=${ending} reported=${reported}`);
 }
 

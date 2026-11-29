@@ -53,7 +53,6 @@
  *   plan_deploy.ts --ref refs/tags/v1.0.0 --default-branch main --event push
  *                  [--trigger merge] [--target production]
  */
-import { appendFileSync } from "node:fs";
 import {
   mayDispatchNewTags,
   needsReachableTags,
@@ -69,6 +68,7 @@ import { commitsAdded, isContained, readTags, type RepositoryTag } from "../../a
 import { parseAcrossReleases } from "./lib/cli.ts";
 import { publishMatrix } from "./lib/publish-matrix.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
 
 export interface PlanDeployArgs {
   /** The ref this run is for; `refs/tags/<name>` selects the tag list. */
@@ -177,10 +177,7 @@ function publishTagsBefore(
   if (!watching) return;
 
   const names = tagsNow().map((tag) => tag.name);
-  const output = process.env.GITHUB_OUTPUT;
-  const line = `tags_before=${JSON.stringify(names)}\n`;
-  if (output) appendFileSync(output, line);
-  else process.stdout.write(line);
+  writeStepOutput({ tags_before: JSON.stringify(names) }, { stdout: true });
   console.error(`Watching for tags these deployments add; ${names.length} exist now.`);
 }
 

@@ -7,9 +7,9 @@
  * back out of `matrix.*`. Two copies of that would agree until one of them gained a
  * field.
  */
-import { appendFileSync } from "node:fs";
 import type { DeclaredJob } from "../../../domain/delivery/declared-jobs.ts";
 import { runsOnOutput } from "../../../domain/delivery/runner-label.ts";
+import { writeStepOutput } from "./step-output.ts";
 
 /**
  * A declared job, and optionally the tree it operates on.
@@ -54,10 +54,9 @@ export function publishMatrix(jobs: readonly PublishableJob[], options: PublishM
     ref,
   }));
 
-  const output = process.env.GITHUB_OUTPUT;
-  const line = `jobs=${JSON.stringify(include)}\n`;
-  if (output) appendFileSync(output, line);
-  else process.stdout.write(line);
+  // A planning script a person may run by hand, so the value also goes to stdout when
+  // there is no step to hand it to.
+  writeStepOutput({ jobs: JSON.stringify(include) }, { stdout: true });
 
   if (include.length === 0) {
     console.error(

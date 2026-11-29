@@ -26,7 +26,6 @@
  * sessions still carry `metadata.github_context.auto_dispatch_count`; it is dead
  * and nothing reads it.
  */
-import { appendFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { handoffsSincePerson, resolveHandoffLimit, type ChainComment } from "../../domain/work/dispatch-chain.ts";
 import { resolveNoProgressLimit, runsWithoutChange, stopReason } from "../../domain/work/progress.ts";
@@ -34,6 +33,7 @@ import { getHandoffLimit, getNoProgressLimit } from "../../adapters/runner/confi
 import { listComments } from "../../adapters/github/thread.ts";
 import { CHANGED_TAG, isResultComment } from "../../adapters/github/tags.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
 
 export interface ManageDispatchLoopArgs {
   number: string | number;
@@ -110,21 +110,17 @@ function main(): void {
     noProgressLimit,
   });
 
-  const githubOutput = process.env.GITHUB_OUTPUT;
-  if (githubOutput) {
-    // The limits travel with the counts, and now so does the sentence. The
-    // escalation comment used to build its own from the handoff count whatever the
-    // reason -- with a second limit beside it, that comment would have told a person
-    // their chain was too long when it was not.
-    appendFileSync(
-      githubOutput,
-      `auto_dispatch_count=${handoffs}\n` +
-        `loop_limit_reached=${decision.stop}\n` +
-        `handoff_limit=${limit}\n` +
-        `runs_without_change=${stalled}\n` +
-        `stop_reason=${decision.reason ?? ""}\n`,
-    );
-  }
+  // The limits travel with the counts, and now so does the sentence. The
+  // escalation comment used to build its own from the handoff count whatever the
+  // reason -- with a second limit beside it, that comment would have told a person
+  // their chain was too long when it was not.
+  writeStepOutput({
+    auto_dispatch_count: handoffs,
+    loop_limit_reached: decision.stop,
+    handoff_limit: limit,
+    runs_without_change: stalled,
+    stop_reason: decision.reason ?? "",
+  });
   console.error(
     `Agent handoffs since a person last commented: ${handoffs}/${limit}; ` +
       `consecutive runs that changed nothing: ${stalled}/${noProgressLimit} (stop=${decision.stop})`,

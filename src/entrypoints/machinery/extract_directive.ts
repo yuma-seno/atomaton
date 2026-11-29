@@ -22,12 +22,13 @@
  * Usage: extract_directive.ts --output-file atomaton_output.txt --def-dir DIR
  * Writes `directive=<name-or-empty>` to $GITHUB_OUTPUT.
  */
-import { existsSync, readFileSync, appendFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { AGENT_NAME_PATTERN } from "../../domain/work/agent-name.ts";
 import { lineForms } from "../../domain/work/comment-command.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
 
 export interface ExtractDirectiveArgs {
   "output-file": string;
@@ -80,8 +81,7 @@ function main(): void {
   const output = existsSync(values["output-file"]) ? readFileSync(values["output-file"], "utf8") : "";
   const directive = extractDirective(output, values["def-dir"]);
 
-  const githubOutput = process.env.GITHUB_OUTPUT;
-  if (githubOutput) appendFileSync(githubOutput, `directive=${directive}\n`);
+  writeStepOutput({ directive });
 }
 
 if (import.meta.main) main();

@@ -93,7 +93,7 @@
  *     --workflow ci.yml --def-dir DIR --deliverable-report FILE --head-tree DIR
  *     [--timeout-seconds 1800]
  */
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { contextsPassed, decideValidationOutcome } from "../../domain/work/pr-validation.ts";
 import { dispatchWorkflow, gh, ghRead } from "../../adapters/github/gh.ts";
@@ -107,6 +107,7 @@ import { findConflictMarkers } from "./lib/conflict-markers.ts";
 import { hasAgentDefinition } from "./extract_directive.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
 
 export interface ValidatePullRequestArgs {
   repo: string;
@@ -649,11 +650,6 @@ function main(): void {
     );
   }
 
-  const githubOutput = process.env.GITHUB_OUTPUT;
-  const write = (line: string): void => {
-    if (githubOutput) appendFileSync(githubOutput, `${line}\n`);
-  };
-
   // Two fields, and the fields are the question: the commit CI runs against and the
   // branch whose rules say what passing means. A failed read is NOT "no head SHA" —
   // this script mirrors one check run per required context and decides with `every()`,
@@ -785,17 +781,19 @@ function main(): void {
     reportFailure(repo, values.number ?? "", runUrl, outcome.summary, deliverableProblems);
   }
 
-  write(`next_agent=${outcome.next?.agent ?? ""}`);
-  write(`conclusion=${conclusion}`);
-  // Whether the verdict this run judged the work `passed`, passed to the dispatch as
-  // `--verdict-passed`. The answers-request check reads it when the thread's last
-  // event is the dispatched agent's own `returned` verdict: green confirms it (#282 —
-  // the same reviewer, the same head, again), red refutes it (the "done" the opener
-  // left on its own push was wrong about the work). The thread cannot carry
-  // this — a verdict comment does not name the commit it judged — so the caller that
-  // judged it supplies it.
-  write(`verdict_passed=${contextsPassed(outcome.verdict)}`);
-  write(`summary=${outcome.summary}`);
+  writeStepOutput({
+    next_agent: outcome.next?.agent ?? "",
+    conclusion,
+    // Whether the verdict this run judged the work `passed`, passed to the dispatch as
+    // `--verdict-passed`. The answers-request check reads it when the thread's last
+    // event is the dispatched agent's own `returned` verdict: green confirms it (#282 —
+    // the same reviewer, the same head, again), red refutes it (the "done" the opener
+    // left on its own push was wrong about the work). The thread cannot carry
+    // this — a verdict comment does not name the commit it judged — so the caller that
+    // judged it supplies it.
+    verdict_passed: contextsPassed(outcome.verdict),
+    summary: outcome.summary,
+  });
 }
 
 if (import.meta.main) main();
