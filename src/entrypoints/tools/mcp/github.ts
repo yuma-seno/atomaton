@@ -30,7 +30,7 @@ import { report } from "../../../adapters/mcp/mcp-report.ts";
 import { knownParticipants } from "../../../adapters/github/participants.ts";
 import { escapedMentionNotice, escapeUnknownMentions } from "../../../domain/work/mention.ts";
 import { isHumanAuthor } from "../../../domain/work/actor.ts";
-import { LLM_CONTEXT_TAG, NOTIFY_TAG, ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG } from "../../../adapters/github/tags.ts";
+import { NOTIFY_TAG, ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG, withLLMContext } from "../../../adapters/github/tags.ts";
 import { closingKeywordRefusal, closingReferences, partOfLine } from "../../../domain/work/issue-links.ts";
 import { commandInBodyRefusal, commandLinesIn } from "../../../domain/work/comment-command.ts";
 import { closeRequestComment } from "../../../domain/work/close-request.ts";
@@ -64,7 +64,7 @@ import {
   readBaseFile,
   type StagedFile,
 } from "../../../adapters/github/base-edit.ts";
-import { commentOnWithId } from "../../../adapters/github/work-tree.ts";
+import { commentOnDetailed, commentOnWithId } from "../../../adapters/github/comments.ts";
 import { findOpenIssueWithTitle } from "../../../adapters/github/duplicate-issue.ts";
 import { getAgentIssueLauncher } from "../../../adapters/runner/config.ts";
 import { dispatchAgentOnFiledIssue, filedIssueStartNote } from "../../../adapters/actions/dispatch-targets.ts";
@@ -968,14 +968,14 @@ function closeIssue(a: z.infer<typeof ISSUE_NUMBER_ARG_SCHEMA>): boolean {
     // was written by hand and the ending was not written at all — and the missing ending
     // is what let the guard delete the person's agreement to close the issue. See
     // `conclude_issue.ts`, which has the same bug, and `turn-comment.ts`.
-    const { code, stdout, stderr } = gh(
-      "issue", "comment", String(num), "--repo", REPO,
-      "--body", turnCommentBody({ ended: "done", audience: "person", body: request, ...endingIdentity() }),
+    const posted = commentOnDetailed(
+      REPO, num,
+      turnCommentBody({ ended: "done", audience: "person", body: request, ...endingIdentity() }),
     );
     // The one failure still worth an error. Saying nothing here would leave an
     // issue that nobody has been asked to close and an agent that believes
     // somebody has -- which is the defect above with the comment removed.
-    if (code) mcpFail(`Could not ask for issue #${num} to be closed: ${stderr || stdout}`);
+    if (!posted.ok) mcpFail(`Could not ask for issue #${num} to be closed: ${posted.stderr || posted.stdout}`);
     logOp("close_issue", { number: num, closed: false });
     return false;
   }
@@ -1347,7 +1347,7 @@ function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
       postTurnComment({
         number: String(node),
         repo: REPO,
-        body: `${LLM_CONTEXT_TAG.write("exclude")}\n${text}`,
+        body: withLLMContext("exclude", text),
         sessionEnds: false,
       });
     }
@@ -1538,7 +1538,7 @@ async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>): Prom
   const ask = commentOnWithId(
     REPO,
     number,
-    `${LLM_CONTEXT_TAG.write("exclude")}\nAtomaton: opened this pull request from \`${branch}\`. Running CI; the result routes what happens next.`,
+    withLLMContext("exclude", `Atomaton: opened this pull request from \`${branch}\`. Running CI; the result routes what happens next.`),
   );
   let validationDispatched = false;
   if (ask === null) {
@@ -1731,7 +1731,7 @@ function pushBranch(branch: string): boolean {
         const head = sha.code === 0 ? sha.stdout.trim() : "";
         const posted = gh(
           "api", `repos/${REPO}/issues/${pr.number}/comments`, "--method", "POST",
-          "-f", `body=${LLM_CONTEXT_TAG.write("exclude")}\nAtomaton: pushed ${head} to this pull request. Running CI; the result routes what happens next.`,
+          "-f", `body=${withLLMContext("exclude", `Atomaton: pushed ${head} to this pull request. Running CI; the result routes what happens next.`)}`,
           "--jq", ".id",
         );
         if (posted.code === 0) pushAsk = posted.stdout.trim() || undefined;

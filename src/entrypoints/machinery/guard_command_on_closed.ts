@@ -26,8 +26,8 @@
  * Writes `blocked=true|false` to $GITHUB_OUTPUT.
  */
 import { parseArgs } from "node:util";
-import { gh } from "../../adapters/github/gh.ts";
-import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
+import { commentOnDetailed } from "../../adapters/github/comments.ts";
+import { withLLMContext } from "../../adapters/github/tags.ts";
 import { readTargetState } from "../../adapters/github/target-state.ts";
 import { commandOnClosedNotice, mayStartWorkOn } from "../../domain/work/closed-target.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -70,11 +70,12 @@ function main(): void {
   // A run may still be going on a closed issue — an agent can close its own — and an
   // untagged copy would be read by that agent as an instruction, when what it says is
   // that somebody else's command was refused.
-  const posted = gh(
-    "issue", "comment", String(number), "--repo", repo,
-    "--body", [LLM_CONTEXT_TAG.write("exclude"), commandOnClosedNotice(values.commenter ?? "", command, state, number)].join("\n"),
+  const posted = commentOnDetailed(
+    repo,
+    number,
+    withLLMContext("exclude", commandOnClosedNotice(values.commenter ?? "", command, state, number)),
   );
-  if (posted.code !== 0) {
+  if (!posted.ok) {
     console.error(`Warning: could not post the refusal on #${number}: ${posted.stderr || posted.stdout}`);
   }
 

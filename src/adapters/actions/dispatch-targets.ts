@@ -47,8 +47,8 @@
  */
 import { dispatchWorkflow } from "../../adapters/github/gh.ts";
 import { runWaitOptions, waitForDispatchRun, type WorkflowRun } from "../../adapters/github/workflow-runs.ts";
-import { DISPATCH_TAG, LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
-import { commentOnWithId } from "../../adapters/github/work-tree.ts";
+import { DISPATCH_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { commentOnWithId } from "../../adapters/github/comments.ts";
 import { getDeploySection, getWorkflowName } from "../../adapters/runner/config.ts";
 import { dispatchRunner, type DispatchOutcome } from "./dispatch.ts";
 import { reportedFromLine, type ReportingRun } from "../../domain/work/filed-issue.ts";
@@ -482,7 +482,7 @@ function dispatchDirective(
     continuesChain?: boolean;
   },
 ): DispatchOutcome {
-  const body = `${LLM_CONTEXT_TAG.write("include")}\n${DISPATCH_TAG.write(agent)}\n\n${request.directive}`;
+  const body = withLLMContext("include", `${DISPATCH_TAG.write(agent)}\n\n${request.directive}`);
   const markerCommentId = commentOnWithId(repo, number, body);
   if (markerCommentId === null) {
     log(`${request.context}: could not post the directive on #${number}, so ${agent} was not started`);

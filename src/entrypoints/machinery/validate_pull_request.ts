@@ -95,11 +95,12 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { contextsPassed, decideValidationOutcome } from "../../domain/work/pr-validation.ts";
 import { dispatchWorkflow, gh, ghRead } from "../../adapters/github/gh.ts";
 import { readBranchRules } from "../../adapters/github/branch-rules.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
-import { LLM_CONTEXT_TAG, ORIGIN_AGENT_TAG } from "../../adapters/github/tags.ts";
+import { ORIGIN_AGENT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import type { ThreadHold } from "../../domain/work/thread.ts";
 import type { ThreadRequest } from "../../adapters/github/thread.ts";
 import { latestRequestOn } from "../../adapters/github/thread.ts";
@@ -319,17 +320,19 @@ function reportFailure(
   // `summary` is also a step output, which is one line by construction, so the list
   // of problems travels here rather than being folded into it. Whoever acts next
   // needs all of them at once: one per round trip costs a model run each.
-  const body = [
-    LLM_CONTEXT_TAG.write("include"),
-    `Atomaton: ${summary}`,
-    ...(details.length > 0 ? ["", ...details.map((detail) => `- ${detail}`)] : []),
-    "",
-    runUrl ? `Failing run: ${runUrl}` : "",
-  ]
-    .filter(Boolean)
-    .join("\n");
-  const posted = gh("issue", "comment", number, "--repo", repo, "--body", body);
-  if (posted.code) log(`WARN could not post the failure comment: ${posted.stderr}`);
+  const body = withLLMContext(
+    "include",
+    [
+      `Atomaton: ${summary}`,
+      ...(details.length > 0 ? ["", ...details.map((detail) => `- ${detail}`)] : []),
+      "",
+      runUrl ? `Failing run: ${runUrl}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  );
+  const posted = commentOnDetailed(repo, number, body);
+  if (!posted.ok) log(`WARN could not post the failure comment: ${posted.stderr}`);
 }
 
 /** How many marker paths the comment names before it summarises the rest. */
@@ -358,17 +361,19 @@ function reportConflictMarkers(
 ): void {
   const shown = markers.slice(0, LISTED_MARKERS);
   const rest = markers.length - shown.length;
-  const body = [
-    LLM_CONTEXT_TAG.write("include"),
-    "Atomaton: this pull request is waiting for its conflict markers to be resolved, so the checks on this tree are not a verdict on the work. Resolve them and push — the checks run their real judgement on the resolved tree.",
-    "",
-    "Files still carrying markers:",
-    ...shown.map((marker) => `- \`${marker}\``),
-    ...(rest > 0 ? [`- ...and ${rest} more`] : []),
-    ...(failingRunUrl ? ["", `Failing run: ${failingRunUrl}`] : []),
-  ].join("\n");
-  const posted = gh("issue", "comment", number, "--repo", repo, "--body", body);
-  if (posted.code) log(`WARN could not post the conflict-marker comment: ${posted.stderr}`);
+  const body = withLLMContext(
+    "include",
+    [
+      "Atomaton: this pull request is waiting for its conflict markers to be resolved, so the checks on this tree are not a verdict on the work. Resolve them and push — the checks run their real judgement on the resolved tree.",
+      "",
+      "Files still carrying markers:",
+      ...shown.map((marker) => `- \`${marker}\``),
+      ...(rest > 0 ? [`- ...and ${rest} more`] : []),
+      ...(failingRunUrl ? ["", `Failing run: ${failingRunUrl}`] : []),
+    ].join("\n"),
+  );
+  const posted = commentOnDetailed(repo, number, body);
+  if (!posted.ok) log(`WARN could not post the conflict-marker comment: ${posted.stderr}`);
 }
 
 /**
@@ -450,12 +455,12 @@ function writeCheckRun(repo: string, headSha: string, name: string, conclusion: 
  */
 function notifyCiWaiting(repo: string, number: string, askedByPerson: boolean, runUrl: string): void {
   if (!askedByPerson) return;
-  const body = [
-    LLM_CONTEXT_TAG.write("exclude"),
+  const body = withLLMContext(
+    "exclude",
     `Atomaton: CI is running on this pull request (${runUrl}). Its result decides who works next.`,
-  ].join("\n");
-  const posted = gh("issue", "comment", number, "--repo", repo, "--body", body);
-  if (posted.code) log(`WARN could not post the CI-waiting comment: ${posted.stderr}`);
+  );
+  const posted = commentOnDetailed(repo, number, body);
+  if (!posted.ok) log(`WARN could not post the CI-waiting comment: ${posted.stderr}`);
 }
 
 /**

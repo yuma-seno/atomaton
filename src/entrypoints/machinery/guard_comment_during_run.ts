@@ -66,6 +66,7 @@
  */
 import { parseArgs } from "node:util";
 import { gh, ghRead } from "../../adapters/github/gh.ts";
+import { commentOn } from "../../adapters/github/comments.ts";
 import { LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly } from "../../adapters/github/tags.ts";
 import { commentWouldBeRemoved, type ThreadLock } from "../../adapters/github/thread.ts";
 import { lockAbandoned } from "../../adapters/github/node-lock.ts";
@@ -304,9 +305,9 @@ function main(): void {
   // person. This one is posted DURING a run, on the issue that run is working on,
   // so an untagged copy is read by that very agent as something it was told --
   // when what it actually says is that somebody else was asked to wait.
-  gh(
-    "issue", "comment", String(values.number), "--repo", repo,
-    "--body",
+  commentOn(
+    repo,
+    values.number,
     noticeBody({
       mention,
       several,

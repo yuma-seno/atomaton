@@ -114,7 +114,7 @@
 import { parseArgs } from "node:util";
 import { gh, mustSucceed } from "../../adapters/github/gh.ts";
 import { isHumanActor } from "../../domain/work/actor.ts";
-import { DISPATCH_TAG, LLM_CONTEXT_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
+import { DISPATCH_TAG, TOOK_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { listComments } from "../../adapters/github/thread.ts";
 import { readRunStatus } from "../../adapters/github/run-status.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -186,7 +186,7 @@ function readComments(repo: string, number: number): { id: number; body: string;
 const CLAIM_NOTICE = "Atomaton: claimed this turn.";
 
 export function claimCommentBody(args: { ask: number; run: number }): string {
-  return [LLM_CONTEXT_TAG.write("exclude"), TOOK_TAG.write(args), CLAIM_NOTICE].join("\n");
+  return withLLMContext("exclude", [TOOK_TAG.write(args), CLAIM_NOTICE].join("\n"));
 }
 
 /**
@@ -223,8 +223,7 @@ function patchCommentBody(repo: string, commentId: number, body: string): { code
  */
 export function markerBody(agent: string, type: string): string {
   const noun = type === "pr" ? "pull request" : "issue";
-  return `${LLM_CONTEXT_TAG.write("exclude")}\n${DISPATCH_TAG.write(agent)}\n` +
-    `Atomaton: \`${agent}\` starting on this ${noun}.`;
+  return withLLMContext("exclude", `${DISPATCH_TAG.write(agent)}\nAtomaton: \`${agent}\` starting on this ${noun}.`);
 }
 
 async function mintMarker(repo: string, number: number, agent: string, type: string): Promise<number> {

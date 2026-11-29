@@ -1,0 +1,100 @@
+/**
+ * comments.ts — the one place a comment is posted onto an issue or a pull request.
+ *
+ * Every script and MCP server in this repository posts through here. The argv is a fact
+ * about how this repository talks to GitHub, and a dozen hand-written spellings of it is
+ * how one of them came to carry `--jq` — see `commentOnWithId`, which is the one that has
+ * to go through `gh api` rather than `gh issue comment` and says why.
+ *
+ * ## Three answers, one call
+ *
+ * `commentOn` answers "did it land", which is enough for an action the thread can see
+ * either way. `commentOnDetailed` is the same call keeping what GitHub said, for a caller
+ * whose comment IS the action and has to describe a failure. `commentOnWithId` is for a
+ * comment the caller may have to take back. A caller picks the answer it needs; none of
+ * them picks the argv.
+ *
+ * ## What it does not cover
+ *
+ * A caller that posts with no `--repo`, resolving the repository from the environment
+ * instead, stays hand-written in its own file: `notify_limit_reached.ts` and
+ * `report_cancelled_run.ts` hold no repository value to pass at all, and one site in
+ * `request_stop.ts` deliberately posts without naming one. Each says so where it stands.
+ * An optional `repo` here would put an argument every other caller must supply behind one
+ * every caller would have to check.
+ *
+ * It lives outside `work-tree.ts`, where the three were first written, because the tree
+ * walk brings `thread.ts`, `issue-links.ts` and the domain with it — and the scripts that
+ * only want to post a comment were pulling that whole graph into their bundle.
+ */
+import { gh, type RunResult } from "./gh.ts";
+
+/** Post one comment, and say whether it landed. Used by every subtree-wide action. */
+export function commentOn(repo: string, number: number | string, body: string): boolean {
+  return gh("issue", "comment", String(number), "--repo", repo, "--body", body).code === 0;
+}
+
+/**
+ * What GitHub answered, and the one thing its exit code means at every call site.
+ *
+ * Both channels kept as well as the verdict: stderr is where the real CLI writes its
+ * errors, and the fake under the tests writes its fixture text to stdout — a caller that
+ * reported only one of them would lose GitHub's own words on whichever half it dropped.
+ * `code` rides along for the callers that hand the result to `mustSucceed`.
+ */
+export interface CommentPost extends RunResult {
+  /** Whether the comment landed — `code === 0`, named for the callers that only ask that. */
+  ok: boolean;
+}
+
+/**
+ * Post one comment and keep what GitHub said when it did not land.
+ *
+ * `commentOn` answers "did it land", which is enough for an action the thread can see
+ * either way. A caller whose comment IS the action — the stop request, which a run polls
+ * for and nothing else delivers — needs the failure's text, or its error message names a
+ * failure it cannot describe.
+ */
+export function commentOnDetailed(repo: string, number: number | string, body: string): CommentPost {
+  const result = gh("issue", "comment", String(number), "--repo", repo, "--body", body);
+  return { ...result, ok: result.code === 0 };
+}
+
+/**
+ * Post one comment and return the new comment's id, or null when it did not land.
+ *
+ * Through `gh api --method POST /issues/{n}/comments`, and NOT `gh issue comment`,
+ * because the id is the whole point: a caller that writes a comment it may have to take
+ * back needs to know which one to delete, and `gh issue comment` prints the comment's URL
+ * and nothing else.
+ *
+ * It used to be `gh issue comment ... --jq .id`, which cannot work. `--jq` belongs to
+ * `gh api` and the list commands; `gh issue comment` has no such flag and exits before
+ * posting:
+ *
+ *     unknown flag: --jq
+ *     Usage: gh issue comment {<number> | <url>} [flags]
+ *
+ * Measured on the sub-issue close that filed this (#143): the comment was never written,
+ * so the aggregation marker gating every later caller was missing from a parent whose
+ * work was already done.
+ *
+ * The call is spelled the same way as `adapters/actions/dispatch.ts`'s
+ * `postDispatchMarker`, which has returned an id this way since it was written — the two
+ * write the same kind of marker for the same reason, and the aggregation one was the only
+ * place that tried to get an id out of `gh issue comment`.
+ */
+export function commentOnWithId(repo: string, number: number | string, body: string): string | null {
+  const { code, stdout } = gh(
+    "api",
+    `repos/${repo}/issues/${number}/comments`,
+    "--method",
+    "POST",
+    "-f",
+    `body=${body}`,
+    "--jq",
+    ".id",
+  );
+  if (code !== 0) return null;
+  return stdout.trim() || null;
+}
