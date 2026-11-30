@@ -287,12 +287,16 @@ export function reportFrom(envelope: RunEnvelope, stderr = "", exitCode?: number
  *   - the program behind a server renames or drops a tool, which the files read as
  *     unchanged configuration and the sub-run reads as a tool that is not there
  *
- * The first two are held by `tests/contract/delegate-tool-sets.test.ts` against the
- * YAML, the third by `tests/contract/delegate-live-tools.test.ts` against the running
- * server, both from the table below. The expectations are typed out here and never
- * derived from the files they check: an expectation computed from `tool_allowlist`
- * would move with every edit to it, which is precisely the defect the table exists
- * to catch.
+ * What holds each bullet, after #737 dropped the item-for-item comparison of a tools
+ * file against the table below -- that comparison said today's set twice, so a
+ * delegate gaining a tool was a test edit. The second bullet -- `unprefixed` lost --
+ * still fails `tests/contract/delegate-tool-sets.test.ts`: its entry properties catch
+ * one that ceased to withhold or to apply. The third -- a tool the program renamed --
+ * is caught there too, as a pattern naming what the program does not provide, and
+ * `tests/contract/delegate-live-tools.test.ts` checks what a running server answers.
+ * The first -- a read entry deleted, which narrows a sub-run -- has no static hold
+ * left: the delegate tools files are not among the servers `check_live_tools.ts` asks,
+ * and the cost shows up as a sub-run that cannot reach what its caller described.
  *
  * ## Whose promise this is
  *
@@ -319,18 +323,6 @@ export interface DelegateToolSet {
   readonly servers: readonly DelegateServerTools[];
   /** What is lost if this stops being true. Printed with a failure. */
   readonly promise: string;
-}
-
-/**
- * The name a sub-run's model calls a tool by.
- *
- * `unprefixed: true` publishes a tool under its own name; without it the core keeps
- * the `server__tool` spelling. A `tool_allowlist` pattern is matched against THIS
- * name, which is why the read-only delegates' bare patterns narrow a server that
- * declares itself unprefixed and refuse everything on one that does not.
- */
-export function delegateToolName(unprefixed: boolean, server: string, tool: string): string {
-  return unprefixed ? tool : `${server}__${tool}`;
 }
 
 /**
