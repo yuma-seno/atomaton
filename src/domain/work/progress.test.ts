@@ -11,10 +11,10 @@ import {
 /** Stands in for the tag reader the script passes; here, a marker in the body. */
 const noChange = (body: string) => body.includes("[no-change]");
 
-const changed: ChainComment = { authorType: "Bot", body: "engineer: pushed a fix" };
-const unchanged: ChainComment = { authorType: "Bot", body: "engineer: [no-change] nothing to do" };
-const person: ChainComment = { authorType: "User", body: "please try again" };
-const machinery: ChainComment = { authorType: "Bot", body: "PR #12 created" };
+const changed: ChainComment = { actor: "machinery", body: "engineer: pushed a fix" };
+const unchanged: ChainComment = { actor: "machinery", body: "engineer: [no-change] nothing to do" };
+const person: ChainComment = { actor: "person", body: "please try again" };
+const machinery: ChainComment = { actor: "machinery", body: "PR #12 created" };
 
 describe("counting runs that changed nothing", () => {
   test("none, when the last run changed something", () => {

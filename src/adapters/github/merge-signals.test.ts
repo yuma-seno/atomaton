@@ -50,10 +50,13 @@ interface Answer {
   ok: boolean;
   error?: string;
   refs?: { headRefName: string; baseRefName: string };
-  mergeStateStatus?: string;
+  verdict?: string;
+  evidence?: { mergeStateStatus: string; state: string };
+  isOpen?: boolean;
+  checks?: { name: string; outcome: string; evidence: { status: string; conclusion: string | null } }[];
   governanceUnknown?: string;
   stackedMerge?: boolean;
-  activeRuns?: { name: string; status: string }[];
+  activeRuns?: { name: string; evidence: { status: string } }[];
   gateProblems?: string[];
 }
 
@@ -159,9 +162,11 @@ describe("how gatherMergeSignals reads one pull request", () => {
         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
       );
       expect(answer.ok).toBe(true);
-      // The one read whose absence is representable: `UNKNOWN` blocks the merge and
-      // says mergeability could not be determined.
-      expect(answer.mergeStateStatus).toBe("UNKNOWN");
+      // The one read whose absence is representable: `unknown` blocks the merge and
+      // says mergeability could not be determined. The word is still carried, for the
+      // blocker to quote.
+      expect(answer.verdict).toBe("unknown");
+      expect(answer.evidence).toEqual({ mergeStateStatus: "UNKNOWN", state: "OPEN" });
     } finally {
       cleanUp();
     }
@@ -271,7 +276,9 @@ describe("how gatherMergeSignals reads one pull request", () => {
         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
       );
       expect(answer.ok).toBe(true);
-      expect(answer.activeRuns).toEqual([{ name: "pull-request-checks", status: "in_progress" }]);
+      expect(answer.activeRuns).toEqual([
+        { name: "pull-request-checks", evidence: { status: "in_progress" } },
+      ]);
       // The head commit's runs, not the branch's: a run on an older commit has
       // finished registering whatever it was going to register.
       expect(ghCalls(log).some((argv) => argv.join(" ").includes("actions/runs?head_sha=abc123"))).toBe(true);
@@ -355,6 +362,92 @@ describe("how gatherMergeSignals reads one pull request", () => {
       const problems = (answer.gateProblems ?? []).join(" ");
       expect(problems).toContain("`merge.governed_paths`");
       expect(problems).toContain("matches nothing");
+    } finally {
+      cleanUp();
+    }
+  }, 30_000);
+});
+
+/**
+ * GitHub's vocabulary, pinned where it is translated.
+ *
+ * `merge-readiness.ts` decides on the verdict and the outcome and never sees a word
+ * from here, so this is the only place a word GitHub adds, renames or changes the
+ * meaning of has to be answered. Every case is raw JSON in, translated out.
+ */
+describe("translating GitHub's words into what the decision reads", () => {
+  /** One gather, with `mergeStateStatus` answered as given. */
+  function verdictOf(mergeStateStatus: string): string | undefined {
+    const { configDir, log, cleanUp } = fixture();
+    try {
+      return gather(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+          { match: ["pr", "view", "7", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus }) },
+          ...REST_OF_THE_READS.filter((rule) => !rule.match.includes("mergeStateStatus")),
+        ],
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      ).verdict;
+    } finally {
+      cleanUp();
+    }
+  }
+
+  test("each computed merge state is the verdict it means", () => {
+    expect(verdictOf("CLEAN")).toBe("clear");
+    expect(verdictOf("UNSTABLE")).toBe("unrequired-failure");
+    expect(verdictOf("DRAFT")).toBe("draft");
+    expect(verdictOf("DIRTY")).toBe("conflicting");
+    expect(verdictOf("BEHIND")).toBe("behind");
+    expect(verdictOf("BLOCKED")).toBe("blocked");
+    expect(verdictOf("UNKNOWN")).toBe("unknown");
+    // Read upper-cased, as the decision always read it: the field is documented in
+    // capitals and a caller that lowercased on the way in must not get another answer.
+    expect(verdictOf("dirty")).toBe("conflicting");
+  }, 30_000);
+
+  // Fail closed, and the direction the old default clause had: a word nobody
+  // translated must not arrive at the same thing as a clean merge.
+  test("a merge state nobody translated is unknown, not clear", () => {
+    expect(verdictOf("HAS_HOOKS")).toBe("unknown");
+    expect(verdictOf("SOMETHING_GITHUB_ADDED")).toBe("unknown");
+  }, 30_000);
+
+  test("check runs are reduced to what they came to, keeping the words for quotation", () => {
+    const { configDir, log, cleanUp } = fixture();
+    try {
+      const answer = gather(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+          ...REST_OF_THE_READS.filter((rule) => !rule.match.includes("commits/abc123/check-runs")),
+          {
+            match: ["commits/abc123/check-runs"],
+            stdout: JSON.stringify({
+              check_runs: [
+                { name: "green", status: "completed", conclusion: "success" },
+                // `skipped` and `neutral` are not failures, whatever the case they
+                // arrive in: the comparison has always been case-insensitive.
+                { name: "n-a", status: "completed", conclusion: "SKIPPED" },
+                { name: "red", status: "completed", conclusion: "cancelled" },
+                // Finished with no conclusion at all is a failure, not a pass.
+                { name: "empty", status: "completed", conclusion: null },
+                // Anything that has not finished is pending, whatever else it carries.
+                { name: "slow", status: "in_progress", conclusion: null },
+                { name: "queued", status: "queued", conclusion: "success" },
+              ],
+            }),
+          },
+        ],
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.checks).toEqual([
+        { name: "green", outcome: "passing", evidence: { status: "completed", conclusion: "success" } },
+        { name: "n-a", outcome: "passing", evidence: { status: "completed", conclusion: "SKIPPED" } },
+        { name: "red", outcome: "failing", evidence: { status: "completed", conclusion: "cancelled" } },
+        { name: "empty", outcome: "failing", evidence: { status: "completed", conclusion: null } },
+        { name: "slow", outcome: "pending", evidence: { status: "in_progress", conclusion: null } },
+        { name: "queued", outcome: "pending", evidence: { status: "queued", conclusion: "success" } },
+      ]);
     } finally {
       cleanUp();
     }

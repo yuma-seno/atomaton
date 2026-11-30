@@ -13,12 +13,12 @@
  * server's tool registry.
  */
 import { ghRead } from "./gh.ts";
+import { actorOfIsBot } from "./actor.ts";
 import { readPullRequest } from "./pull-request.ts";
 import { readBranchRules } from "./branch-rules.ts";
 import { isIssueBranch } from "./branch-names.ts";
 import { getGovernedPaths, getMergeGates, getMergePolicy } from "../../adapters/runner/config.ts";
-import { governedPathsIn, type ActiveRun, type MergeSignals } from "../../domain/delivery/merge-readiness.ts";
-import { isHumanAuthor } from "../../domain/work/actor.ts";
+import { governedPathsIn, type ActiveRun, type CheckOutcome, type MergeSignals, type MergeVerdict } from "../../domain/delivery/merge-readiness.ts";
 import { pathPatternListProblem, pathPatternProblem } from "../../domain/delivery/path-patterns.ts";
 import {
   matchMergeGates,
@@ -103,6 +103,56 @@ const STATUS_MAP: Record<string, FileStatus> = {
  * base. Mapping it to `modified` would fire a gate over a file nobody touched.
  */
 const NOT_A_CHANGE = new Set(["unchanged"]);
+
+/**
+ * GitHub's conclusions that satisfy a check.
+ *
+ * `skipped` and `neutral` are not failures — GitHub's own reading, and the reason
+ * this is a list rather than a comparison with `success`. A finished check whose
+ * conclusion is not here FAILED: one that ends `cancelled` did not pass, and reading
+ * an unlisted conclusion as anything else would let it through.
+ */
+const PASSING_CONCLUSIONS = new Set(["success", "neutral", "skipped"]);
+
+/** The one check-run status that has a conclusion to read. */
+const COMPLETED = "completed";
+
+/**
+ * What a check came to, from the two words GitHub reports it with.
+ *
+ * The single place either word is compared, so the decision reads `outcome` and
+ * nothing else. A check that has not finished has no conclusion, whatever the field
+ * holds.
+ */
+function checkOutcome(status: string, conclusion: string | null): CheckOutcome {
+  if (status !== COMPLETED) return "pending";
+  return PASSING_CONCLUSIONS.has((conclusion ?? "").toLowerCase()) ? "passing" : "failing";
+}
+
+/**
+ * GitHub's `mergeStateStatus`, translated to the verdict it means.
+ *
+ * `HAS_HOOKS` and every word this table does not know read as `unknown`: GitHub's
+ * vocabulary grows, and an untranslated value must not arrive at the same thing as a
+ * clean merge. `unknown` is the verdict the domain already has a blocker for, and the
+ * evidence it quotes back is the word exactly as it came.
+ *
+ * Compared upper-cased, because the field is documented in capitals and this read has
+ * always answered case-insensitively.
+ */
+const MERGE_VERDICTS: Record<string, MergeVerdict> = {
+  CLEAN: "clear",
+  UNSTABLE: "unrequired-failure",
+  DRAFT: "draft",
+  DIRTY: "conflicting",
+  BEHIND: "behind",
+  BLOCKED: "blocked",
+  UNKNOWN: "unknown",
+};
+
+function mergeVerdict(reported: string): MergeVerdict {
+  return MERGE_VERDICTS[reported.toUpperCase()] ?? "unknown";
+}
 
 interface ChangedFilesRead {
   readonly files: readonly ChangedFile[];
@@ -227,7 +277,11 @@ function readActiveRuns(repo: string, sha: string): ActiveRun[] {
   // reading as "there is nothing running here".
   return (answer?.workflow_runs ?? [])
     .filter((run) => (run.status ?? "completed") !== "completed")
-    .map((run) => ({ name: run.name ?? "(unnamed workflow)", status: run.status ?? "unknown" }));
+    .map((run) => ({
+      name: run.name ?? "(unnamed workflow)",
+      // Quoted by the blocker, never compared: being in this list IS the verdict.
+      evidence: { status: run.status ?? "unknown" },
+    }));
 }
 
 /**
@@ -315,6 +369,7 @@ export function gatherMergeSignals(
   const activeRuns = sha ? readActiveRuns(repo, sha) : [];
 
   const baseRefName = view.baseRefName ?? "";
+  const state = view.state ?? "UNKNOWN";
 
   // One read, two gates. A failure to read it is a problem rather than an empty
   // list, so both gates block instead of quietly finding nothing.
@@ -338,21 +393,25 @@ export function gatherMergeSignals(
 
   return {
     signals: {
-      mergeStateStatus,
+      verdict: mergeVerdict(mergeStateStatus),
+      // The words behind the two answers above, for a blocker to quote. Nothing in
+      // `merge-readiness.ts` reads them.
+      evidence: { mergeStateStatus, state },
+      isOpen: state.toUpperCase() === "OPEN",
       isDraft: view.isDraft ?? false,
       // Defaults to treating the author as a person. If the field is missing the
       // safe reading is "do not merge this for someone", not "merge it". The rule
       // is `domain/work/actor.ts`'s, shared with every other reader of the fact.
-      authoredByAgent: !isHumanAuthor(view.author?.is_bot),
-      state: view.state ?? "UNKNOWN",
+      authoredByAgent: actorOfIsBot(view.author?.is_bot) === "machinery",
       // Unknown reads as enforceable, which is the cautious direction: it keeps Atomaton
       // from standing in for GitHub on a repository where GitHub is in fact blocking,
       // and so from reporting one refusal twice.
       requiredChecksEnforceable: required.known ? required.enforceable : true,
       checks: (runs?.check_runs ?? []).map((run) => ({
         name: run.name,
-        status: run.status,
-        conclusion: run.conclusion,
+        outcome: checkOutcome(run.status, run.conclusion),
+        // Quoted by a blocker; which word means which outcome was decided above.
+        evidence: { status: run.status, conclusion: run.conclusion },
         ...(run.details_url ? { detailsUrl: run.details_url } : {}),
       })),
       activeRuns,

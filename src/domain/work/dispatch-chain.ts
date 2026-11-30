@@ -43,13 +43,19 @@
  * than a gap: opening a pull request IS progress. The point is to catch repetition
  * that goes nowhere, not to cap how long a legitimate piece of work may take.
  */
-import { isHumanActor } from "./actor.ts";
+import { type ActorKind } from "./actor.ts";
 import { resolveLimit } from "./limits.ts";
 
 /** The subset of a GitHub comment this decision reads. */
 export interface ChainComment {
-  /** `user.type` from the comments API: `"User"`, `"Bot"`, `"Organization"`, ... */
-  authorType?: string;
+  /**
+   * Who wrote it, as the answer rather than the word it came from.
+   *
+   * Which `user.type` means the machinery is `adapters/github/actor.ts`'s question,
+   * and the caller that projects the comment answers it once for every reader — see
+   * `domain/work/actor.ts`.
+   */
+  actor: ActorKind;
   /** The comment body, which carries the agent tag if an agent wrote it. */
   body?: string;
 }
@@ -70,22 +76,6 @@ export interface ChainComment {
 export const DEFAULT_HANDOFF_LIMIT = 5;
 
 /**
- * Whether a person wrote this comment.
- *
- * The rule is `domain/work/actor.ts`'s, and it is one rule for the whole repository:
- * a person is anything that is not a bot. It used to be written here as
- * `authorType === "User"`, which read `Organization` as not-a-person while the guard
- * (`thread.ts`) read it as one — two readers, one thread, two answers.
- *
- * The direction is still the cautious one for the cases that matter: a missing or
- * unrecognised type reads as a person, so the tally resets and the limit fires later
- * rather than a person's comment being mistaken for a bot's.
- */
-function isPerson(comment: ChainComment): boolean {
-  return isHumanActor(comment.authorType);
-}
-
-/**
  * Agent result comments since the last one a person wrote.
  *
  * `comments` in the order the API returns them -- oldest first. `isAgentComment`
@@ -100,8 +90,11 @@ export function handoffsSincePerson(
   for (let i = comments.length - 1; i >= 0; i--) {
     const comment = comments[i]!;
     // A person's comment ends the walk rather than being counted. Everything
-    // before it belongs to a chain that has already been interrupted.
-    if (isPerson(comment)) break;
+    // before it belongs to a chain that has already been interrupted. The rule that
+    // makes someone a person — anything that has not declared itself the machinery,
+    // unreadable values included — is `domain/work/actor.ts`'s, and this reads its
+    // answer rather than the wire word it came from.
+    if (comment.actor === "person") break;
     if (isAgentComment(comment.body ?? "")) handoffs++;
   }
   return handoffs;
