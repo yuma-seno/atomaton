@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #736: 流儀の混在をそろえる（命名・綴り・設定型の手書きミラー）\n\n深い見直しの続きです。同じ部品に2つの流儀が混在しているので、実態に即した美しい側にそろえてください。ワークフロー生成器の export 名が atoma*（atomaCheck 等）で ID の atomaton-* と混線していること、machinery 直下は snake_case で lib/ は kebab-case というファイル名の混在、NodeType = \"issue\" | \"pr\" と NodeKind = \"issue\" | \"pull-request\" という同じ区別の2綴り、deliverable-integrity.ts の CONFIG_SCHEMA が設定型の手書きミラーで2か所管理になっていること、declared-config.ts のヘッダーが旧名 types.ts のままで設定型の名前も AtomaConfig と製品名からずれていること。振る舞いは変えません。手書きミラーは型から導出できる形に寄せてください。",
+      "content": "Issue #736: 流儀の混在をそろえる（命名・綴り・設定型の手書きミラー）\n**Labels:** atomaton/in-progress\n\n深い見直しの続きです。同じ部品に2つの流儀が混在しているので、実態に即した美しい側にそろえてください。ワークフロー生成器の export 名が atoma*（atomaCheck 等）で ID の atomaton-* と混線していること、machinery 直下は snake_case で lib/ は kebab-case というファイル名の混在、NodeType = \"issue\" | \"pr\" と NodeKind = \"issue\" | \"pull-request\" という同じ区別の2綴り、deliverable-integrity.ts の CONFIG_SCHEMA が設定型の手書きミラーで2か所管理になっていること、declared-config.ts のヘッダーが旧名 types.ts のままで設定型の名前も AtomaConfig と製品名からずれていること。振る舞いは変えません。手書きミラーは型から導出できる形に寄せてください。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-11-30T14:34:16Z",
@@ -948,13 +948,302 @@
       "role": "tool",
       "content": "{\"dispatched\":[\"#747→engineer\",\"#749→engineer\",\"#751→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
       "tool_call_id": "call_c094b3305294443598ebfab5"
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #747**\n\n## 結論\n\nPR #755 は親ブランチ `atomaton/issue-736` にマージされ、#747 の受け入れ基準1〜3 はすべて満たされています。生成器の export 名13個が `atomaton*` にそろい、`atoma` は CLI バイナリを指す名前だけに残りました。\n\n## 根拠\n\n- **基準1（命名）**: 親ブランチ head `056f702` の `src/workflows/` は、私の commit `420573d` の内容そのものです。根拠は2つ。親ブランチで `src/workflows` を最後に触った commit が `420573d` であること（GitHub API `commits?sha=056f702&path=src/workflows&per_page=1` の先頭が `420573d11720206a08845f3147011b0a4c43523f`、parent は分岐点 `50fc85a`）、および head の blob SHA が PR diff の `+` 側と一致すること（`atomaton-check.wac.ts` = `07938dd2…`、`atomaton-deploy.wac.ts` = `10ba40bb…`、`atomaton-entry.wac.ts` = `b6ea32a2…`、`atomaton-manual-comment.wac.ts` = `74fa67df…`、`atomaton-new-release.wac.ts` = `de7024d1…`、`atomaton-pr-closed.wac.ts` = `a5b18c81…`、contents API `?ref=056f702`）。その commit の diff は18行、すべて識別子1個の改名で、`Workflow` の ID・ワークフロー内容・`defineScript` の ref/argv は触っていません。\n- **基準2（型検査とテスト）**: head commit `420573d` の `checks (verify)` が success — [job 141939338065](https://github.com/yuma-seno/atomaton/actions/runs/46444781340/job/141939338065)。この job は `scan_secrets` → `typecheck` → `synth` → `test` を順に実行します（`.github/atomaton/config.yaml:50-53`）。手元でも `bun run typecheck` は exit 0、`bun run test` は `2712 pass / 0 fail`（205ファイル）。\n- **基準3（合成物の不変）**: `bun run synth` の前後で `dist` の yml 11ファイルの sha256 が一致（`/tmp/atomaton-workspace/before.sha` が11行、生成ファイル一覧 `before-files.txt` と `after-files.txt` の diff が空）。この計測はマージ前の私の run のものですが、マージされた木は上の blob 一致によりその計測した木と同一です。\n\n## 確かめられなかったこと\n\n- 親ブランチ head `056f702` 自体には check run が1つも登録されていません（`get_check_runs` が `[]`）。CI は PR に対して走る設定なので、緑の根拠は head commit `420573d` の check run です。\n- ローカルの作業木は `main`（`6732d70`）で、この変更はまだ main に届いていません。そのためこの木で `grep -rn \"\\batoma[A-Z]\" src/workflows/` を打つと旧名が18件出ます。これは main の状態で、親ブランチの状態ではありません。\n- `git fetch` は shell guard に拒否されたため、親ブランチを手元に持ってきて grep・typecheck・test をやり直すことはしていません。blob 一致と path 単位の commit 履歴で代替しました。\n- `dispatchToAtomaRunner`（`src/workflows/atomaton-runner.wac.ts:2523`）は `Atoma` 接頭辞のまま据え置きです。issue が名指しした13個の export にも、基準1の grep `\\batoma[A-Z]` にも当たらないためです。\n\n## 次に何が起きるか\n\n1. この close で親 #736 のフェーズゲートが進み、兄妹2件（NodeType/NodeKind の綴り、設定型の `AtomaConfig` 改名）の完了と合わせて集約 PR が `atomaton/issue-736` → 既定ブランチを届けます。\n2. その後に「snake_case → kebab」のファイル名改名タスクが着手可能になります（issue「隣接タスクとの関係」の順序どおり）。\n\nLinked pull requests:\n- #755 Rename workflow generator exports from atoma* to atomaton* (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-30T15:06:10Z",
+        "event_type": "issue_comment",
+        "id": 7282432721,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #751**\n\n**結論**\n#751 の受け入れ基準は満たされています。ノード種別の綴りは `\"issue\" | \"pr\"` の 1 つになり、`NodeKind` と長い綴りは `src`・`tests`・`docs`・`src/content` から消えました。PR #756 は `atomaton/issue-736` にマージされています。\n\n**根拠**\n\n<details><summary>根拠: マージ済みの diff、grep、テスト、check runs</summary>\n\n1. PR #756 の diff は 13 ファイルです。`src/domain/work/node-type.ts:25` が `NodeType` の唯一の宣言になり、`src/adapters/runner/run-node.ts` はそれを import するだけになりました。\n2. `grep -rn '\"pull-request\"' src tests docs src/content` は 0 件、`grep -rn \"NodeKind\" src tests` も 0 件でした。`export type NodeType =` は `src/domain/work/node-type.ts:25` の 1 箇所だけです。\n3. `src/entrypoints/machinery/resume_subtree.ts:90` は `type: node.kind` になり、三項演算子の変換式は消えました。\n4. `bun run test` は 2712 pass / 0 fail、`bun run lint` は exit 0 でした。マージ済み head の check runs は `checks (verify)`・`atomaton-check`・`plan-checks`・`atomaton-tools` がすべて success です（`check_merge_readiness(756)` の応答）。\n5. 基準 4 の「`dist/` に差分がない」は字義どおりには成り立ちません。`Bun.build` が domain のコードを各バンドルに inline するので、綴りがそのまま出ます。差分は 9 行だけで、`dist/.github/workflows/**` と `dist/.github/atomaton/**` は変わっていません。回線の綴りが動いていないことは、そこから確かめられます。\n\n</details>\n\n**確かめられなかったこと**\nこの run のチェックアウトは `main` で、`atomaton/issue-736` を取得できませんでした。`git fetch` は shell guard に \"Raw 'git fetch' is disabled\" で拒否されています。そのため、マージ後のブランチの内容を直接 grep していません。上の grep は PR head の木で測った値です。\n\nその木とマージ結果が同じだと言える根拠は 2 つです。`atomaton/issue-736` に他にマージされたのは #755 だけで、その diff は `src/workflows/*.wac.ts` に限られ、本件の対象ファイルに触れていません。reviewer も、マージ済みの内容に対して repository 全体を grep し、`NodeKind` が 0 件だったと報告しています。\n\n`.github/atomaton-runtime/` の配備済みツリーには長い綴りが残っています。reviewer の観測では `resume_subtree.ts:1286` です。生成物なので release を適用するまで追従せず、issue もこの領域を触らない対象としています。\n\n**次の一手**\n親 #736 の集約 PR が既定ブランチへ届けます。配備済みランタイムは次の release 適用で追従します。\n\nついでですが、`src/adapters/actions/dispatch.ts:53`・`src/adapters/actions/dispatch-targets.ts:481`・`src/entrypoints/machinery/fetch_events.ts:129` は `\"issue\" | \"pr\"` を型注釈として直書きしています。値は同じで基準違反ではありません。`NodeType` に寄せる掃除は任意です。\n\nLinked pull requests:\n- #756 Fold the two node-kind spellings into the wire `pr` (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-30T15:07:02Z",
+        "event_type": "issue_comment",
+        "id": 7282457056,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #749**\n\nマージされた `atomaton/issue-736` に、受け入れ基準 1〜4 が見ている変更がそのまま入っています。この子に残る作業はありません。\n\n根拠は次のとおりです。\n\n1. マージ済み head の `src/domain/delivery/declared-config.ts:1` は新しいヘッダーで始まり、`NEW_RELEASE_MODES`／`NEW_RELEASE_SCOPES` と並ぶ `CHAIN_LABELS`、`interface AtomatonConfig`、`chain.labels` の Mapped 型を持ちます。`types.ts` の記述と `AutoTrigger` の段落はありません（`https://raw.githubusercontent.com/yuma-seno/atomaton/atomaton/issue-736/src/domain/delivery/declared-config.ts` を読んで確認）。\n2. 同じ head の `deliverable-integrity.ts` に `SectionFor<T>`・`ConfigSchema`・`const CONFIG_SCHEMA: ConfigSchema` と `CHAIN_LABELS` の import があります。基準 1 の機構はマージ後の枝に存在します（同 head の同ファイルを読んで確認）。\n3. 同じ head の `tests/contract/config-contract.test.ts` は `import ts from \"typescript\"` を持たず、`AtomatonConfig` を import し、パーサー抽出（`keysFromTheInterface`／`descend`／`recordValueType`）が消えて `settableKeys` から始まっています。\n4. 基準 1 はマージ前の同一コミットで実測しました。`deploy.on_demand` を `on_dispatch` に変えて `CONFIG_SCHEMA` を触らないと typecheck が exit=2 で落ち、revert 後は exit=0 です（出力は折りたたみ内）。\n5. 基準 2〜4 も同じコミットで実測しています。`grep -rn \"AtomaConfig\" src tests docs src/content` は 0 件、`bun run lint` は exit=0、`bun run test` は 2711 pass / 0 fail、`bun run synth` の前後で `dist/` 全体の sha256 は `5a9fe4ff…f495b919` のまま変わっていません。\n\n<details><summary>基準1の tsc 出力（一時改名し、revert 済み）</summary>\n\n`deploy.on_demand` → `on_dispatch`、`CONFIG_SCHEMA` は未変更:\n\n```\nsrc/domain/delivery/deliverable-integrity.ts(172,9): error TS2353: Object literal may only specify known properties, and 'on_demand' does not exist in type '{ readonly on_merge: null; readonly on_tag: null; readonly on_dispatch: null; readonly your_workflow: null; }'.\nexit=2\n```\n\nトップレベルの `environment` → `env`:\n\n```\nsrc/adapters/runner/config.ts(386,23): error TS2339: Property 'environment' does not exist on type 'AtomatonConfig'.\nsrc/domain/delivery/deliverable-integrity.ts(154,5): error TS2353: Object literal may only specify known properties, and 'environment' does not exist in type '{ readonly base_branch: null; readonly env: { readonly children: { readonly setup_commands: null; readonly max_reloads: null; }; }; ... }'.\nsrc/entrypoints/machinery/run_environment_setup.ts(17,33): error TS2339: Property 'environment' does not exist on type 'AtomatonConfig'.\nexit=2\n```\n\nrevert 後の `tsc --noEmit` は exit=0、`git status --short` は空でした。\n\n</details>\n\n確かめられなかったことが 2 つあります。マージ後の head で lint と test を再実行できていません。この環境の git はマージ済み head のオブジェクトを持たず（`git cat-file bb683fb` が bad object）、`git fetch` は shell ガードが拒否するためです。マージコミット `bb683fb` の check run も `[]` で、CI が緑だった記録は読めませんでした。もう 1 つは、マージ後 head に対するリポジトリ全体の `grep AtomaConfig` です。読めた 3 ファイルには残っていませんが、全体は走査していません。後から別の枝が同じ名前を持ち込めば、その枝の `bun run typecheck` が落ちるので、気づかれずに残ることはないと考えています。\n\n次は #736 側です。この子の成果物は親の枝に入っており、残るのは並行タスク（atoma*→atomaton*、NodeType/NodeKind の統一）と、この子の完了後に始まる snake_case → kebab-case です。\n\nLinked pull requests:\n- #762 設定型: declared-config のヘッダー修復・AtomatonConfig 改名・CONFIG_SCHEMA を型から導出 (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-30T15:14:25Z",
+        "event_type": "issue_comment",
+        "id": 7282667449,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #749). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-30T15:14:27Z",
+        "event_type": "issue_comment",
+        "id": 7282668564,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_2afab5d865b5409580d2543f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git log --oneline -12 && git status --short | head && echo '--- current branch:' && git branch --show-current && echo '--- worktree dir:' && pwd\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"bb683fb Merge pull request #762 from yuma-seno/atomaton/issue-749\\n056f702 Merge pull request #756 from yuma-seno/atomaton/issue-751\\n594eac7 config: derive CONFIG_SCHEMA from AtomatonConfig\\nfed8e1e Merge pull request #755 from yuma-seno/atomaton/issue-747\\nff47105 Fold the two node-kind spellings into the wire `pr`\\n420573d Rename workflow generator exports to the atomaton prefix\\n50fc85a Merge pull request #731 from yuma-seno/atomaton/issue-725\\n351ae33 Merge pull request #730 from yuma-seno/atomaton/issue-728\\nd915329 Filter .git on the path each hit resolves to (#730 review)\\n31fed08 Merge pull request #733 from yuma-seno/atomaton/issue-729\\n46c784e Fix the last dead lib pointer the sweep missed\\ne0ac32f grep keeps the file name on a single-file search (#729)\\n--- current branch:\\natomaton/issue-736\\n--- worktree dir:\\n/home/runner/work/atomaton/atomaton\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":359}",
+      "tool_call_id": "call_2afab5d865b5409580d2543f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_1766ba7618db44fd9465c007",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"path\":\"src/workflows\",\"pattern\":\"\\\\batoma[A-Z]\"}"
+          }
+        },
+        {
+          "id": "call_0659a5c18574493c83b372e7",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"path\":\"src\",\"pattern\":\"NodeKind|\\\"pull-request\\\"|AtomaConfig\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "No match for \\batoma[A-Z] under src/workflows.",
+      "tool_call_id": "call_1766ba7618db44fd9465c007"
+    },
+    {
+      "role": "tool",
+      "content": "No match for NodeKind|\"pull-request\"|AtomaConfig under src.",
+      "tool_call_id": "call_0659a5c18574493c83b372e7"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_3516be2b76594f3f926429d2",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"path\":\"tests\",\"pattern\":\"NodeKind|\\\"pull-request\\\"|AtomaConfig|\\\\batoma[A-Z]\"}"
+          }
+        },
+        {
+          "id": "call_c678424031414fb287a7090f",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"path\":\"docs\",\"pattern\":\"NodeKind|\\\"pull-request\\\"|AtomaConfig\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "9 matching line(s) under tests:\n\ntests/e2e/launch-sub-agent.e2e.test.ts:20:import { atomaAvailable, posixPath, REPO_ROOT, runAtoma } from \"./run-atoma.ts\";\ntests/e2e/launch-sub-agent.e2e.test.ts:24:describe.skipIf(!atomaAvailable)(\"E2E: real atoma binary + real mcp/atomaton.ts\", () => {\ntests/e2e/request-close-issue.e2e.test.ts:24:import { atomaAvailable, posixPath, REPO_ROOT, runAtoma } from \"./run-atoma.ts\";\ntests/e2e/request-close-issue.e2e.test.ts:28:describe.skipIf(!atomaAvailable)(\"E2E: real atoma binary + real mcp/atomaton.ts\", () => {\ntests/e2e/request-close-issue-aggregation.e2e.test.ts:41:import { atomaAvailable, posixPath, REPO_ROOT, runAtoma } from \"./run-atoma.ts\";\ntests/e2e/request-close-issue-aggregation.e2e.test.ts:49:describe.skipIf(!atomaAvailable)(\"E2E: the aggregation branch of request_close_issue\", () => {\ntests/e2e/run-atoma.ts:17:export const atomaAvailable = existsSync(ATOMA_BIN);\ntests/e2e/run-agent.e2e.test.ts:30:import { atomaAvailable, posixPath, REPO_ROOT, runAtoma } from \"./run-atoma.ts\";\ntests/e2e/run-agent.e2e.test.ts:37:describe.skipIf(!atomaAvailable)(\"E2E: real atoma binary + real mcp/github.ts\", () => {",
+      "tool_call_id": "call_3516be2b76594f3f926429d2"
+    },
+    {
+      "role": "tool",
+      "content": "No match for NodeKind|\"pull-request\"|AtomaConfig under docs.",
+      "tool_call_id": "call_c678424031414fb287a7090f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_2ba35dc5936049848769ca6e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cd /home/runner/work/atomaton/atomaton\\nls src/content/agent-definitions/ 2>/dev/null\\necho '--- snake stems in src/content (files that name machinery scripts):'\\ngrep -rn '[a-z]_[a-z]*\\\\.ts' src/content/ 2>/dev/null | head -20\\necho '--- does the deliverable ship snake-named scripts?'\\nls src/content/ 2>/dev/null\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"architect.md\\natomaton.md\\nauditor.md\\nengineer.md\\nreviewer.md\\n--- snake stems in src/content (files that name machinery scripts):\\nsrc/content/config.yaml:43:        - bun run \\\"${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/scripts/scan_secrets.ts\\\"\\nsrc/content/delegates/delegate_large/agent.md:21:# that a run in this project exceeds before the model says anything: `fetch_events.ts`\\n--- does the deliverable ship snake-named scripts?\\nREADME.md\\nagent-definitions\\nconfig.yaml\\ndelegates\\nprompt-template.md\\nrulesets\\nskills\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":197}",
+      "tool_call_id": "call_2ba35dc5936049848769ca6e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_74f1ca3839ae4aa6acaec2f7",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cd /home/runner/work/atomaton/atomaton\\necho '--- after 3 children: full acceptance greps on this branch (parent)'\\necho '1) snake files remaining in src:'\\nfind src -name '*_*.ts' | wc -l\\necho '2) wac refs to snake script names:'\\ngrep -rn 'scripts/[a-z]*_[a-z]*\\\\.ts\\\\|entrypoints/machinery/[a-z]*_[a-z]*\\\\.ts' src/workflows/ | head -5\\necho '3) content config.yaml snake:'\\ngrep -c '_' src/content/config.yaml >/dev/null; grep -rn 'scan_secrets' src/content/ | head -3\\necho '4) leftover snake stems in tests/docs:'\\ngrep -rlE '[a-z]+_[a-z]+\\\\.ts' tests docs src/content CONTRIBUTING.md 2>/dev/null | head -10\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"--- after 3 children: full acceptance greps on this branch (parent)\\n1) snake files remaining in src:\\n139\\n2) wac refs to snake script names:\\nsrc/workflows/atomaton-deploy.wac.ts:10:import { ref as planDeployRef } from \\\"../entrypoints/machinery/plan_deploy.ts\\\";\\nsrc/workflows/atomaton-validate-pr.wac.ts:11:import { ref as validateDeliverableRef } from \\\"../entrypoints/machinery/validate_deliverable.ts\\\";\\nsrc/workflows/atomaton-validate-pr.wac.ts:13:import { ref as dispatchAgentRef } from \\\"../entrypoints/machinery/dispatch_agent.ts\\\";\\nsrc/workflows/atomaton-validate-pr.wac.ts:36:// next run rather than on this pull request. See `scripts/validate_deliverable.ts`.\\nsrc/workflows/atomaton-validate-pr.wac.ts:208:      // Through `scripts/dispatch_agent.ts`, and so through `adapters/actions/dispatch.ts`, rather\\n3) content config.yaml snake:\\nsrc/content/config.yaml:43:        - bun run \\\"${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/scripts/scan_secrets.ts\\\"\\n4) leftover snake stems in tests/docs:\\ntests/e2e/launch-sub-agent.e2e.test.ts\\ntests/e2e/request-close-issue-aggregation.e2e.test.ts\\ntests/contract/agent-prompts.test.ts\\ntests/contract/script-refs.test.ts\\ntests/contract/config-contract.test.ts\\ntests/contract/test-builds-first.test.ts\\ntests/contract/test-hermetic-env.test.ts\\ntests/contract/pr-read-sites.test.ts\\ntests/contract/agent-definitions.test.ts\\ntests/contract/config-paths.test.ts\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":211}",
+      "tool_call_id": "call_74f1ca3839ae4aa6acaec2f7"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_af25d2d7fcef4e35beb52ad7",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cd /home/runner/work/atomaton/atomaton\\ngit log --oneline origin/atomaton/issue-736 -3 2>/dev/null || echo 'no origin ref visible'\\ngit rev-parse HEAD\\necho '--- CI on this head:'\\ngh run list --branch atomaton/issue-736 --limit 5 2>/dev/null || echo 'gh unavailable here'\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool blocked by hook '/home/runner/work/_temp/atomaton-machinery/.github/atomaton-runtime/tools/hooks/shell_guard.ts': Command blocked by shell guard: gh CLI is disabled. Use the github tools -- create_pr, create_sub_issue, merge_pr and the rest -- for GitHub operations. (attempted: cd /home/runner/work/atomaton/atomaton\ngit log --oneline origin/atomaton/issue-736 -3 2>/dev/null || echo 'no origin ref)",
+      "tool_call_id": "call_af25d2d7fcef4e35beb52ad7"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_bd3632352e774ffc818b9311",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{\"pull_number\":756}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":756,\"ready\":false,\"blockers\":[{\"kind\":\"not-open\",\"detail\":\"pull request state is MERGED, not OPEN\"},{\"kind\":\"mergeability-unknown\",\"detail\":\"GitHub reports mergeStateStatus=UNKNOWN; retry shortly\"}],\"stacked_merge\":true,\"stacked_merge_note\":\"this pull request merges into atomaton/issue-736, a work branch rather than the branch the work is delivered to. `merge.policy`, `merge.governed_paths` and `merge.gates` describe the delivery merge and were not applied: the pull request that carries atomaton/issue-736 to the base branch is judged on that aggregate instead.\",\"merge_state_status\":\"UNKNOWN\",\"required_checks\":[],\"checks\":[{\"name\":\"atomaton-check\",\"status\":\"completed\",\"conclusion\":\"success\"},{\"name\":\"credentialled-checks (${{ matrix.name }})\",\"status\":\"completed\",\"conclusion\":\"skipped\"},{\"name\":\"checks (verify)\",\"status\":\"completed\",\"conclusion\":\"success\"},{\"name\":\"plan-checks\",\"status\":\"completed\",\"conclusion\":\"success\"},{\"name\":\"atomaton-tools\",\"status\":\"completed\",\"conclusion\":\"success\"}],\"ci_dispatched\":false,\"summary\":\"Not mergeable:\\n1. [not-open] pull request state is MERGED, not OPEN\\n2. [mergeability-unknown] GitHub reports mergeStateStatus=UNKNOWN; retry shortly\"}",
+      "tool_call_id": "call_bd3632352e774ffc818b9311"
+    },
+    {
+      "role": "assistant",
+      "content": "3件とも着地済みです（#755、#756、#762）。親ブランチで全体の受入をしてから、集約 PR を開けます:",
+      "tool_calls": [
+        {
+          "id": "call_a38c42d792754992b17c989b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cd /home/runner/work/atomaton/atomaton\\necho '### Full acceptance on atomaton/issue-736 head', \\\"$(git rev-parse --short HEAD)\\\"\\necho '=== 1. workflow generator naming (atoma* -> atomaton*) ==='\\ngrep -rn '\\\\batoma[A-Z]' src/workflows/ | wc -l\\necho '=== 2. node-kind spellings ==='\\ngrep -rn 'NodeKind\\\\|\\\"pull-request\\\"' src tests docs src/content | wc -l\\ngrep -rn 'export type NodeType' src tests | wc -l\\necho '=== 3. config types ==='\\ngrep -rn 'AtomaConfig' src tests docs src/content | wc -l\\ngrep -n 'AutoTrigger\\\\|types.ts' src/domain/delivery/declared-config.ts | wc -l\\ngrep -n 'types.ts' src/domain/delivery/declared-config.ts | head -3\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"### Full acceptance on atomaton/issue-736 head, bb683fb\\n=== 1. workflow generator naming (atoma* -> atomaton*) ===\\n0\\n=== 2. node-kind spellings ===\\n0\\n1\\n=== 3. config types ===\\n0\\n0\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":239}",
+      "tool_call_id": "call_a38c42d792754992b17c989b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_06bdc46f3a1d47dbb3bd5ac8",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cd /home/runner/work/atomaton/atomaton\\necho '=== run the full verification ==='\\nbun run typecheck 2>&1 | tail -3; echo \\\"typecheck exit: $?\\\"\\necho '--- synth determinism (against siblings already-merged state):'\\nbun run synth >/tmp/atomaton-workspace/synth-parent.log 2>&1; echo \\\"synth exit: $?\\\"\\necho '--- test suite:'\\nbun test ./src/domain ./src/shared ./src/adapters ./src/entrypoints/machinery ./tests/contract ./src/entrypoints/tools/mcp ./src/entrypoints/tools/hooks 2>&1 | tail -5\",\"timeout_seconds\":600,\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"=== run the full verification ===\\n$ tsc --noEmit\\ntypecheck exit: 0\\n--- synth determinism (against siblings already-merged state):\\nsynth exit: 0\\n--- test suite:\\n\\n 2711 pass\\n 0 fail\\n 8331 expect() calls\\nRan 2711 tests across 205 files. [148.01s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":153981}",
+      "tool_call_id": "call_06bdc46f3a1d47dbb3bd5ac8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_caef4ee5923b44db9dd7e2a5",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cd /home/runner/work/atomaton/atomaton\\ngit status --short | head -5\\necho '--- how many children left before the rename sweep can start?'\\ngit log --oneline 50fc85a..HEAD | wc -l\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"--- how many children left before the rename sweep can start?\\n6\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":198}",
+      "tool_call_id": "call_caef4ee5923b44db9dd7e2a5"
+    },
+    {
+      "role": "assistant",
+      "content": "3人の子の成果物がすべて親ブランチに確認でき、一式検証が通りました。残る子（#752　リネーム）は依存する親成分が着地済みで開始可能となりました。",
+      "tool_calls": [
+        {
+          "id": "call_778ee609195c4d6f9015c9ea",
+          "type": "function",
+          "function": {
+            "name": "launch_sub_agent",
+            "arguments": "{\"tasks\":[{\"agent\":\"engineer\",\"issue\":752}]}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"dispatched\":[\"#752→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
+      "tool_call_id": "call_778ee609195c4d6f9015c9ea"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 2,
-      "snapshot_hash": "fea845944d415003625eb2c960042656283ae0f47e1434a75c01a7abbced134c",
+      "event_count": 6,
+      "snapshot_hash": "bbfe0a212ad4f0d3335f1e38a9a039b58cdf49fbe4c51c0b1979ee5ccde81a86",
       "version": 1
     }
   },
@@ -990,6 +1279,30 @@
         }
       },
       "started": "2026-11-30T14:35:58Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-11-30T15:18:52Z",
+      "ended_because": "completed",
+      "iterations": 11,
+      "loop_recoveries": 0,
+      "messages": 119,
+      "seconds": 210,
+      "server_calls": {
+        "atomaton": {
+          "launch_sub_agent": 1
+        },
+        "files": {
+          "grep": 4
+        },
+        "github": {
+          "check_merge_readiness": 1
+        },
+        "shell": {
+          "bash": 7
+        }
+      },
+      "started": "2026-11-30T15:15:22Z"
     }
   ]
 }
