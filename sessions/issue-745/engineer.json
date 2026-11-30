@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #745: 現状凍結メタテストを削る（skill-catalog / exact-tool-sets / delegate-tool-sets）\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #737\n\n深い見直しの親Issue #737「テストを振る舞いだけを守る形に削る」の分割の一つです。\n\n## 対象と更新\n\n現状凍結するメタテストが配下にあるサブセットを削ります。親Issueが「スキルの件数や正確なツール集合のような現在の状態を凍結するメタテスト」と指す群は、この3つのファイルの一部です。「する」「しない」をそれぞれ1本ずつ根拠をつけてREADMEに書いて、PRで下を教える形にしてください。\n\n1. `tests/contract/skill-catalog.test.ts`（230行・7テスト）\n   - 落とすべきは `\"the shipped tree yields exactly the nine skills, by leaf name\"`。skill名の一覧を直接固定している。スキルを足したらテストも手編集になる、親Issueの言う「現在の状態を凍結するメタテスト」そのもの。辻褄の実態で守るのではなく、検証としての意味が薄い。\n   - 残してもよい `\"has valid, unique metadata and non-empty instructions\"`、`\"every skill is named after its own directory, in the form the loader accepts\"`、`\"a description fits in the catalog's own limit\"`、`\"a skill does not write a shipped server's tool as \\`server__tool\\`\"` など。これらは単なる現在のリスト一致ではなく、ローダが正しく読めるかという振る舞いの保護でもある。\n   - `\"every skill in the tree is named after its own directory, this repository's two included\"` は「READMEが全skillを網羅している」という読み手向けの約束を守るテストなので、重複でない限り残してもよい。READMEとskillの同期が壊れていたら検知できる実益がある。\n\n2. `tests/contract/exact-tool-sets.test.ts`（163行・4テスト）\n   - 落とすべきは `\"is shipped\"` と `\"its tool_allowlist is exactly the set it promises\"`。現在の `tool_allowlist` を `EXACT_TOOL_SETS` と照合し1項目ずつ突き合わせている。Documented as ` Why this exists beside the live check`、つまりリリース前段階で停止できるようにという主張が添えられているが、親Issueはこの類のメタテストを落とすべきという判断なので、それに従う。\n   - 残す価値 `\"files_readonly is the same program as files\"`（readonly版が同じプログラムの書き込み機能なしバージョンという同一性を扱う。これは設定の性質で、凍結ではない）。\n   - `\"the live check's expectation ... comes from effective-tools.ts and never from the allowlist it is checking\"` の有無は判断に迷う。スキーマに突き合わせる位置決めを保つ意味で残す選択もあり得る。判断をPRに書いてください。\n\n3. `tests/contract/delegate-tool-sets.test.ts`（162行・5テスト）\n   - 落とすべきは1番・2番のテスト（🎯「tools ファイルが exactly the servers the promise is written over」「sub-run が exactly the promised set」など）。正確なツール集合の凍結そのもの。\n   - 残す `\"its allowlist pattern names a tool its server provides\"`、`\"delegate_readonly's files_readonly is the same program as delegate's files\"`、`\"every delegate the roster offers is in the table\"` は性質の検証のままでよい（正胞のロジックがunitで並行に実在し、二重でなく）。ここも判断を書いてください。\n\n## 留意点\n\n比較のロジック自体（`compareToolSet`）は `src/domain/machinery/effective-tools.test.ts` のunit側で十分に検証済み。これはcontractでのYAML突き合わせは生成物（ツール定義YAML）を読む側の単純な照合で、unitテストと重複している。二重防御セクションも参照のこと。\n\n## してはいけないこと\n\n- `src/**` は一切変更しない。\n- 検証を弱めすぎない。減らす基準が「事業が凍結するから」ではなく「振る舞いを守っていないから」だと、粒度が落ちすぎる。READMEを弱めすぎないこと。\n\n## 検証\n\n- `bun run typecheck`\n- `bun run test`（pretest で synth が走った後、全件）\n\n## 完了条件\n\nマージ先のブランチにて、次が観測できること：\n1. 上記3つのファイルが案で落としの最小限を満たす。\n2. 上記の検証コマンドがすべて緑ている。",
+      "content": "Issue #745: 現状凍結メタテストを削る（skill-catalog / exact-tool-sets / delegate-tool-sets）\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #737\n\n深い見直しの親Issue #737「テストを振る舞いだけを守る形に削る」の分割の一つです。\n\n## 対象と更新\n\n現状凍結するメタテストが配下にあるサブセットを削ります。親Issueが「スキルの件数や正確なツール集合のような現在の状態を凍結するメタテスト」と指す群は、この3つのファイルの一部です。「する」「しない」をそれぞれ1本ずつ根拠をつけてREADMEに書いて、PRで下を教える形にしてください。\n\n1. `tests/contract/skill-catalog.test.ts`（230行・7テスト）\n   - 落とすべきは `\"the shipped tree yields exactly the nine skills, by leaf name\"`。skill名の一覧を直接固定している。スキルを足したらテストも手編集になる、親Issueの言う「現在の状態を凍結するメタテスト」そのもの。辻褄の実態で守るのではなく、検証としての意味が薄い。\n   - 残してもよい `\"has valid, unique metadata and non-empty instructions\"`、`\"every skill is named after its own directory, in the form the loader accepts\"`、`\"a description fits in the catalog's own limit\"`、`\"a skill does not write a shipped server's tool as \\`server__tool\\`\"` など。これらは単なる現在のリスト一致ではなく、ローダが正しく読めるかという振る舞いの保護でもある。\n   - `\"every skill in the tree is named after its own directory, this repository's two included\"` は「READMEが全skillを網羅している」という読み手向けの約束を守るテストなので、重複でない限り残してもよい。READMEとskillの同期が壊れていたら検知できる実益がある。\n\n2. `tests/contract/exact-tool-sets.test.ts`（163行・4テスト）\n   - 落とすべきは `\"is shipped\"` と `\"its tool_allowlist is exactly the set it promises\"`。現在の `tool_allowlist` を `EXACT_TOOL_SETS` と照合し1項目ずつ突き合わせている。Documented as ` Why this exists beside the live check`、つまりリリース前段階で停止できるようにという主張が添えられているが、親Issueはこの類のメタテストを落とすべきという判断なので、それに従う。\n   - 残す価値 `\"files_readonly is the same program as files\"`（readonly版が同じプログラムの書き込み機能なしバージョンという同一性を扱う。これは設定の性質で、凍結ではない）。\n   - `\"the live check's expectation ... comes from effective-tools.ts and never from the allowlist it is checking\"` の有無は判断に迷う。スキーマに突き合わせる位置決めを保つ意味で残す選択もあり得る。判断をPRに書いてください。\n\n3. `tests/contract/delegate-tool-sets.test.ts`（162行・5テスト）\n   - 落とすべきは1番・2番のテスト（🎯「tools ファイルが exactly the servers the promise is written over」「sub-run が exactly the promised set」など）。正確なツール集合の凍結そのもの。\n   - 残す `\"its allowlist pattern names a tool its server provides\"`、`\"delegate_readonly's files_readonly is the same program as delegate's files\"`、`\"every delegate the roster offers is in the table\"` は性質の検証のままでよい（正胞のロジックがunitで並行に実在し、二重でなく）。ここも判断を書いてください。\n\n## 留意点\n\n比較のロジック自体（`compareToolSet`）は `src/domain/machinery/effective-tools.test.ts` のunit側で十分に検証済み。これはcontractでのYAML突き合わせは生成物（ツール定義YAML）を読む側の単純な照合で、unitテストと重複している。二重防御セクションも参照のこと。\n\n## してはいけないこと\n\n- `src/**` は一切変更しない。\n- 検証を弱めすぎない。減らす基準が「事業が凍結するから」ではなく「振る舞いを守っていないから」だと、粒度が落ちすぎる。READMEを弱めすぎないこと。\n\n## 検証\n\n- `bun run typecheck`\n- `bun run test`（pretest で synth が走った後、全件）\n\n## 完了条件\n\nマージ先のブランチにて、次が観測できること：\n1. 上記3つのファイルが案で落としの最小限を満たす。\n2. 上記の検証コマンドがすべて緑ている。",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-11-30T14:47:06Z",
@@ -2150,14 +2150,500 @@
       "role": "tool",
       "content": "{\"number\":764,\"url\":\"https://github.com/yuma-seno/atomaton/pull/764\",\"base\":\"atomaton/issue-737\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-b2778720ae93c64f"
+    },
+    {
+      "role": "user",
+      "content": "PR #764: 現状固定のメタテストを削り、読み取り専用の約束だけを性質として残す\n**Labels:** atomaton/in-progress\n**Linked Issue:** #745\n\n/reviewer\n\nPart of #745\n3つのファイルから現在の状態を固定するメタテストを削り、そのうち振る舞いを守っていた部分だけを性質のテストに置き換えました。`bun run typecheck` と `bun run test`（2,701件）は緑です。\n\n## 何を落とし、何を残したか\n\n`skill-catalog.test.ts` から落としたのは、9つのスキル名を並べた一覧だけです。スキルを足すたびにテストの編集が要る一方、ローダが読めるかについては何も言いません。残したテストが守るのは、`name` がディレクトリ名と一致すること、ローダが受け付ける形式であること、description の上限、`server__tool` 表記を書かないこと、`src/content/README.md` が全スキルを載せていることです。最後の1本があるので、スキルの追加は README の編集で済み、載せ忘れればテストが落ちます（adopter がスキルの存在を知る唯一の索引なので、そこで落ちるのが正しい）。あわせて、このリポジトリ固有の2スキル名を固定していた `toContain(\"conventions\")` / `toContain(\"atomaton-surface\")` を、空振りしないための件数確認に置き換えました。名前の一覧を作らない、という同じ理由です。\n\n`exact-tool-sets.test.ts` から落としたのは `is shipped` と、`tool_allowlist` を `EXACT_TOOL_SETS` と1項目ずつ突き合わせる比較です。残したのは、`files_readonly` が `files` と同じプログラムであること、allowlist が書き込みツールを外していること、live check の期待値が `effective-tools.ts` から来ること、delegate のパス解決の4本です。比較を落とす代償はファイル冒頭に書きました。稼働中コアを見る live check は default branch を指すので、allowlist が広がったことはマージではなくリリース時に分かります。\n\n`delegate-tool-sets.test.ts` から落としたのは、servers 一覧の一致と、sub-run が持つツール集合の完全一致です。ただし2本目は「読み取り専用の約束」も一緒に守っていたので、そこだけ性質として書き直しました。`files_readonly` を持つ delegate の allowlist に `edit` / `write` が入っていないこと、`unprefixed: true` であること、`shell` を持たないことの3点です。逆に、allowlist の項目を1つ消して読み取りツールを狭める方向は、もう静的に検出しません。delegate の tools ファイルは live check の対象外なので、使ってみて初めて分かります。\n\n## 判断が分かれた2点\n\n「live check の期待値は effective-tools.ts から来る」テストは残しました。現在の状態の固定ではなく、比較を自己言及にしないための不変条件です。期待値を `tool_allowlist` から読む1行の書き換えで live check は恒真になり、ほかに検出する手立てがありません。静的な比較を落とした以上、この1本の重みは増しています。\n\n`delegate-tool-sets.test.ts` の3本は残しました。どれも集合を固定しない性質です。`every delegate the roster offers is in the table` は delegate を足すときに表へ1行足すことを求めますが、それは「promise のない sub-run を出さない」という性質で、名簿そのものを固定しているわけではありません。\n\n## 検証\n\n<details><summary>検証: typecheck・test 全件・新しい2本が効いていることの確認</summary>\n\n- `bun run typecheck` — 終了0\n- `bun run test` — 2,701 pass / 0 fail、205ファイル（pretest の synth 込み）\n- 新しい性質テストが効いているか測定しました。`delegate_readonly/tools.yaml` の allowlist に `edit`、`defaults.yaml` の `files_readonly` に `write` を一時的に足すと、落ちるのは新しい2本だけで、`delegate-tool-sets` / `exact-tool-sets` / `delegate-live-tools` / `tools-yaml` / `agent-definitions` / `hardened-servers` / `effective-tools` の残り56本は緑のままでした。確認後、2ファイルは元に戻しています。\n\n</details>\n\n## このPRの範囲外\n\n`src/**` のコメント2か所が削除で事実でなくなりました。`src/domain/machinery/effective-tools.ts:58` の「deleted-entry case は `exact-tool-sets.test.ts` が holding」と、`src/domain/machinery/delegates.ts:290` の「first two は `delegate-tool-sets.test.ts` が YAML に対して保持」です。このIssueは `src/**` を触らない指示なので手を入れていません。src の変更はリリースに乗るため、別の変更として扱うのが良さそうです。\n\n`tests/README.md` を新しく置き、「振る舞いを守る」「現在の状態を固定しない」の2本を根拠つきで書きました。\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/46443526209)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-30T15:07:49Z",
+        "event_type": "pr_opened",
+        "id": "pr-764",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n\n`tests/contract/exact-tool-sets.test.ts` に、`atomaton_env` が `launch_sub_agent` を外していることを見る性質テストを1本足してください。`files_readonly` の「書き込むツールを外している」テストと同じ形です。集合の一致（`is shipped` と allowlist の完全一致）は戻さないでください。\n\nいまの置き換えは `files_readonly` だけを性質にしています。削除した比較が同時に守っていた `atomaton_env` の封じ込めは、静的にはどこからも見られていません。`defaults.yaml` の `atomaton_env` の allowlist に `launch_sub_agent` を足すと、engineer と auditor はそのサーバだけを持ち `atomaton` を持たないので実行時の `duplicate_tool` も働かず、静的な検証は全部緑のまま通ります。捕まえるのはリリース時の live check だけです。\n\n必要な修正は `files_readonly` の隣に次の3点を見る1本です。`atomaton_env` が存在すること、`atomaton` と同じプログラム（`command` と `args`）であること、`tool_allowlist` が定義され `launch_sub_agent` を含まないこと。`src/entrypoints/tools/defaults.yaml:213` のコメントが書いている「cannot dispatch an agent」が、この形なら凍結せずに残ります。\n\n## 結論\n\n3ファイルの削りは Issue の案を満たし、CI も緑です。ただし置き換えが片方のサーバにしか当たっておらず、`atomaton_env` の封じ込めは PR 時の静的検証から消えたままなので、この1本が入るまでマージは保留します。\n\n## 根拠\n\n<details><summary>根拠: 消えた比較と、残っていない静的チェック</summary>\n\n- 削除された比較は `EXACT_TOOL_SETS` の2件を回していました。残った記述は `tests/contract/exact-tool-sets.test.ts:60` の `files_readonly` 1件だけです。\n- `tests/` 全体を `atomaton_env` で検索して当たるのは、agent 定義のサーバ名を扱うコメント（`tests/contract/agent-definitions.test.ts:76`、`:124`）と frontmatter の文字列を見る `tests/contract/security-audit.test.ts:86` だけで、allowlist の中身を読むものはありません。\n- `src/entrypoints/tools/defaults.yaml:213` は「so an engineer can rebuild its environment and conclude its own issue, and cannot dispatch an agent」と書き、allowlist は `reload_environment` と `request_close_issue` の2件です。同じ約束が `src/domain/machinery/effective-tools.ts:114-124` の表にもあります。\n- `src/content/agent-definitions/engineer.md:34-37` と `src/content/agent-definitions/auditor.md:53-57` は `atomaton_env` を名指しし、`atomaton` を持ちません。だから `launch_sub_agent` が allowlist に戻っても、同じ名前の二重登録としては検出されません。\n- live check は PR では走りません。`.github/atomaton/scripts/check-live-tools.sh:26-55` がその理由ごと書いていて、走るのは default branch の deploy です。\n- CI は緑です。`atomaton/issue-745` の `checks (verify)` は success、`check_merge_readiness(764)` は `blockers: []`、`ready: true` でした。\n\n</details>\n\n## 確かめられなかったこと\n\n- この run にシェルがないため、`bun run typecheck` と `bun run test` は自分では回していません。緑の根拠は CI の `checks (verify)` と PR 本文の 2,701 pass です。\n- PR 本文の「新しい2本が効いている」の測定（`edit` と `write` を一時的に足して新しい2本だけが落ちる）は再現していません。シェルがないため、同じ測定はできませんでした。\n\n## 次にどうなるか\n\n上の1本が入って CI が緑になれば、この PR はそのままマージできます。`src/**` は Issue の禁止事項なので、PR 本文が挙げたコメント2か所（`src/domain/machinery/effective-tools.ts:57`、`src/domain/machinery/delegates.ts:290`）はこの PR では直さず、別の変更に回してください。あわせて `delegateToolName`（`src/domain/machinery/delegates.ts:332`）は呼び出し元がこの PR で全部消えて未使用になっています（grep で定義の1行だけが当たります）。\n\n\n---\n_Tokens: 1135642 total (1104534 prompt + 31108 completion, 1032192 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/46447459513) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-30T15:16:20Z",
+        "event_type": "pr_comment",
+        "id": 7282719944,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/tests/README.md b/tests/README.md\nnew file mode 100644\nindex 00000000..dfcbfe20\n--- /dev/null\n+++ b/tests/README.md\n@@ -0,0 +1,30 @@\n+# Tests\n+\n+Two rules decide whether a test here earns its place, and both are about what it holds\n+rather than how much it covers.\n+\n+## Do: hold a behaviour\n+\n+A test that fails when the thing it names stops working is one a change cannot pass over.\n+`\"the read-only server withholds the tools that write\"` is that: `files_readonly` is the\n+same program `files` runs, so its allowlist is the whole of what stops a read-only agent\n+from writing, and the test fails the moment the allowlist stops withholding.\n+\n+Such a test survives changes that break nothing — adding a read tool to that program needs\n+no edit here — and fails on the change that does. Write that shape.\n+\n+## Don't: hold the current state\n+\n+A list of what exists today fails on the next addition, so it is edited whenever the\n+thing it describes grows — and each edit re-blesses whatever the tree has become, so the\n+list stops being evidence of anything. A pinned list of skill names, or a `tool_allowlist`\n+compared name by name against a second typed copy of itself, is that list: it says\n+nothing about whether the loader can read the skill or whether the allowlist is applied\n+at all, and it costs an edit to add either.\n+\n+Where a set matters, hold the rule the set is there to keep — a skill's `name` is the\n+directory it sits in, a read-only server withholds the tools that write — and let\n+membership come from the tree. Where the current contents really are the promise, what\n+must name them is the index a reader uses (`src/content/README.md` for the skills), so a\n+test that fails does so on the artefact that was wrong rather than on a list in a test\n+file.\ndiff --git a/tests/contract/delegate-tool-sets.test.ts b/tests/contract/delegate-tool-sets.test.ts\nindex 285b9edb..5af377e2 100644\n--- a/tests/contract/delegate-tool-sets.test.ts\n+++ b/tests/contract/delegate-tool-sets.test.ts\n@@ -1,42 +1,36 @@\n /**\n- * delegate-tool-sets.test.ts — the four delegate tools files, held to the tool sets\n- * their sub-runs are promised.\n+ * delegate-tool-sets.test.ts — the delegate tools files, held to the properties their\n+ * sub-runs' promise rests on.\n  *\n- * ## Why this exists beside the checks that already read these files\n+ * ## What this file used to be, and why it is not\n  *\n- * `agent-definitions.test.ts` checks that a folder's `agent.md` and `tools.yaml` name\n- * the same servers, and `resolveRoster` checks it again where a sub-run starts. What\n- * neither can see is the set of TOOLS the sub-run ends up holding, and for the\n- * read-only pair that set is the whole promise: `files_readonly` is the same program\n- * as `files`, so the allowlist is everything that separates a sub-run that may write\n- * from one that may not. An allowlist entry deleted, or `unprefixed: true` lost from\n- * a server entry, changes that set and leaves no dead pattern behind — the measured\n- * shape of the second loss is a sub-run that refuses every tool it is offered. See\n- * the section of the same name in `domain/machinery/delegates.ts`.\n+ * It compared each `tools.yaml` against `EXACT_DELEGATE_TOOL_SETS` item by item: the\n+ * servers named, and every tool the sub-run ends up holding. Both are statements of the\n+ * configuration as it is today, so a delegate gaining a tool was a test edit, and the\n+ * table they compared against is already held to the running programs by\n+ * `delegate-live-tools.test.ts`, which asks each server what it offers.\n  *\n- * ## The direction of the comparison\n+ * What is left is what no count of names can hold: the read-only pair withholds the\n+ * tools that write, and no allowlist pattern names a tool its program does not provide.\n+ * The other direction — a read entry deleted from an allowlist, which narrows a sub-run\n+ * that was promised a tool — is not held here at all: the delegate tools files are not\n+ * among the servers `check_live_tools.ts` asks, so nothing static notices it and the\n+ * loss shows up as a sub-run that cannot reach what its caller described.\n  *\n- * `EXACT_DELEGATE_TOOL_SETS` is the authority and the YAML is what is checked against\n- * it — never the reverse, for the reason `exact-tool-sets.test.ts` states for the\n- * shipped servers: an expectation computed from `tool_allowlist` would move with\n- * every edit to it, and a comparison that moves with the defect passes over it.\n+ * ## Why the allowlist is worth a property rather than a list\n  *\n- * ## What is modelled here\n- *\n- * The name the sub-run's model calls a tool by, and the allowlist applied to it.\n- * A pattern is matched against that name, so the effective set is each server's\n- * provided tools, narrowed by its allowlist and published bare or `server__`-prefixed\n- * according to `unprefixed` — which is the one model under which the shipped\n- * configuration works and a missing `unprefixed` refuses everything.\n+ * `files_readonly` is the same program as `files`, so the allowlist is everything that\n+ * separates a sub-run that may write from one that may not. An entry added back leaves\n+ * no dead pattern behind, and `unprefixed: true` lost from a server entry leaves no\n+ * dead pattern either — the measured shape of that second loss is a sub-run that\n+ * refuses every tool it is offered. Both are caught below as properties of the entry,\n+ * which survive adding a tool to the program and fail on the entry ceasing to withhold\n+ * or to apply.\n  */\n import { describe, expect, test } from \"bun:test\";\n import { readFileSync } from \"node:fs\";\n import { join } from \"node:path\";\n-import {\n-  EXACT_DELEGATE_TOOL_SETS,\n-  delegateToolName,\n-  type DelegateToolSet,\n-} from \"../../src/domain/machinery/delegates.ts\";\n+import { EXACT_DELEGATE_TOOL_SETS, type DelegateToolSet } from \"../../src/domain/machinery/delegates.ts\";\n \n const DELEGATES_DIR = join(process.cwd(), \"src/content/delegates\");\n \n@@ -47,6 +41,15 @@ interface ShippedServer {\n   hooks?: { tool_allowlist?: string[] };\n }\n \n+/**\n+ * The tools `mcp/files.ts` offers that change a file.\n+ *\n+ * A fact about the program rather than a copy of any configuration: a delegate handed\n+ * `files_readonly` starts that program, and these two are the whole of what it can do\n+ * that a read-only sub-run must not.\n+ */\n+const WRITES = [\"edit\", \"write\"];\n+\n function delegateServers(delegate: string): Record<string, ShippedServer> {\n   const path = join(DELEGATES_DIR, delegate, \"tools.yaml\");\n   const parsed = Bun.YAML.parse(readFileSync(path, \"utf8\").replaceAll(\"\\r\\n\", \"\\n\")) as {\n@@ -56,20 +59,13 @@ function delegateServers(delegate: string): Record<string, ShippedServer> {\n   return parsed.servers ?? {};\n }\n \n-/**\n- * The tools a sub-run holds from one server, modelled the way the core applies them:\n- * provided tools narrowed by the allowlist, each published under the name\n- * `unprefixed` decides it is called by.\n- */\n-function toolsHeld(\n-  servers: Record<string, ShippedServer>,\n-  server: { server: string; provides: readonly string[] },\n-): string[] {\n-  const entry = servers[server.server];\n-  const allowlist = entry?.hooks?.tool_allowlist;\n-  const kept =\n-    allowlist === undefined ? [...server.provides] : server.provides.filter((tool) => allowlist.includes(tool));\n-  return kept.map((tool) => delegateToolName(entry?.unprefixed === true, server.server, tool));\n+/** Every delegate folder the roster offers, which is what decides a sub-run can exist. */\n+function offeredDelegates(): string[] {\n+  const roster = Bun.YAML.parse(readFileSync(join(DELEGATES_DIR, \"delegates.yaml\"), \"utf8\")) as Record<\n+    string,\n+    string[]\n+  >;\n+  return [...new Set(Object.values(roster).flat())].sort();\n }\n \n describe(\"the tool sets the delegates hand their sub-runs\", () => {\n@@ -77,29 +73,6 @@ describe(\"the tool sets the delegates hand their sub-runs\", () => {\n     describe(expected.delegate, () => {\n       const servers = delegateServers(expected.delegate);\n \n-      test(\"its tools file names exactly the servers the promise is written over\", () => {\n-        expect(\n-          Object.keys(servers).sort(),\n-          `${expected.delegate}/tools.yaml and delegates.ts disagree about what the sub-run is ` +\n-            `handed. ${expected.promise}`,\n-        ).toEqual(expected.servers.map((one) => one.server).sort());\n-      });\n-\n-      /**\n-       * Both directions of the comparison are the two defects the table exists for:\n-       * an extra tool is a capability the promise does not cover, and a missing one\n-       * is how a server whose allowlist has gone from narrowing to forbidding turns\n-       * into a failure instead of a pass over an empty set.\n-       */\n-      test(\"the set of tools the sub-run holds is exactly the promised set\", () => {\n-        const held = expected.servers.flatMap((one) => toolsHeld(servers, one));\n-        expect(\n-          held.sort(),\n-          `${expected.delegate}/tools.yaml hands its sub-run a different set than the promise. ` +\n-            `Held: ${JSON.stringify(held)}. ${expected.promise}`,\n-        ).toEqual([...expected.tools].sort());\n-      });\n-\n       /**\n        * A pattern that matches nothing is applied as nothing — and inside an\n        * allowlist, \"nothing\" is the whole server. Each entry must name a tool the\n@@ -123,6 +96,55 @@ describe(\"the tool sets the delegates hand their sub-runs\", () => {\n     });\n   }\n \n+  /**\n+   * The promise the read-only folders make, read from the folders themselves.\n+   *\n+   * Read-only is not the folder's name here but what its tools file does: a delegate\n+   * handed `files_readonly` is one its caller was told cannot change anything. Nothing\n+   * else notices an entry added back — `edit` in the allowlist names a tool the program\n+   * provides, so it is not dead, and the sub-run simply gains the ability to write. A\n+   * `shell` is the same capability by another route, which is why the read-only tools\n+   * files carry none.\n+   */\n+  test(\"a delegate handed files_readonly cannot write\", () => {\n+    let readOnly = 0;\n+    for (const delegate of offeredDelegates()) {\n+      const servers = delegateServers(delegate);\n+      const entry = servers.files_readonly;\n+      if (entry === undefined) continue;\n+      readOnly += 1;\n+\n+      // Without this the allowlist matches no name at all, so the server that withheld\n+      // a tool refuses every one of them. That is a different failure from a widened\n+      // allowlist and the allowlist cannot show it on its own.\n+      expect(\n+        entry.unprefixed,\n+        `${delegate}/tools.yaml: files_readonly is not unprefixed, so no allowlist pattern matches ` +\n+          \"any name and the sub-run is refused every tool it is offered.\",\n+      ).toBe(true);\n+      const allowlist = entry.hooks?.tool_allowlist;\n+      expect(\n+        allowlist,\n+        `${delegate}/tools.yaml: files_readonly with no tool_allowlist withholds nothing, ` +\n+          \"which is the whole of what makes this delegate read-only.\",\n+      ).toBeDefined();\n+      expect(\n+        (allowlist ?? []).filter((tool) => WRITES.includes(tool)),\n+        `${delegate} hands its sub-run files_readonly to stop it writing, and its allowlist lets it.`,\n+      ).toEqual([]);\n+      expect(\n+        Object.keys(servers),\n+        `${delegate} hands its sub-run a shell, which is a way to write.`,\n+      ).not.toContain(\"shell\");\n+    }\n+\n+    // A walk that found no read-only delegate would pass every check above.\n+    expect(\n+      readOnly,\n+      \"no delegate is handed files_readonly; check the walk's starting directory\",\n+    ).toBeGreaterThan(0);\n+  });\n+\n   /**\n    * The premise the read-only delegates rest on, in the files themselves.\n    *\n@@ -147,14 +169,9 @@ describe(\"the tool sets the delegates hand their sub-runs\", () => {\n    * is the only statement of the set, so a folder that skips it ships unchecked.\n    */\n   test(\"every delegate the roster offers is in the table\", () => {\n-    const roster = Bun.YAML.parse(readFileSync(join(DELEGATES_DIR, \"delegates.yaml\"), \"utf8\")) as Record<\n-      string,\n-      string[]\n-    >;\n-    const offered = [...new Set(Object.values(roster).flat())].sort();\n     const held = EXACT_DELEGATE_TOOL_SETS.map((one: DelegateToolSet) => one.delegate).sort();\n     expect(\n-      offered,\n+      offeredDelegates(),\n       \"delegates.yaml offers a folder the promise table does not hold. Add it to \" +\n         \"EXACT_DELEGATE_TOOL_SETS, or its sub-run's tools ship unchecked.\",\n     ).toEqual(held);\ndiff --git a/tests/contract/exact-tool-sets.test.ts b/tests/contract/exact-tool-sets.test.ts\nindex 2978f28d..0b5fcf6b 100644\n--- a/tests/contract/exact-tool-sets.test.ts\n+++ b/tests/contract/exact-tool-sets.test.ts\n@@ -1,34 +1,35 @@\n /**\n- * exact-tool-sets.test.ts — the shipped configuration, held to the sets it is\n- * supposed to produce.\n+ * exact-tool-sets.test.ts — the shipped read-only server, and the live check's own\n+ * expectation.\n  *\n- * ## Why this exists beside the live check\n+ * ## What this file used to be, and why it is not\n  *\n- * `check_live_tools.ts` asks a running core what an agent is actually handed, which\n- * is the only thing that can see an allowlist that has stopped being applied. It\n- * cannot see it *here*, on the pull request that breaks it: the job points\n- * `ATOMATON_MACHINERY_ROOT` at the default branch, so the tree it reads is what a\n- * person last released — and in THIS repository `.github/` reaches a runner only\n- * through a release, applied by the update machinery. A pull request editing\n- * `src/entrypoints/tools/defaults.yaml` is checked live only after it has been\n- * deployed.\n+ * It held `defaults.yaml` to `EXACT_TOOL_SETS` item by item: every server in the table\n+ * present, with exactly the tools in its `tool_allowlist`. That made adding a tool to a\n+ * server a test edit, and the table it compared against is already the one\n+ * `check_live_tools.ts` holds to a running core — the only thing that can see an\n+ * allowlist that has stopped being applied.\n  *\n- * For an adopter that is the right arrangement — their `.github/` is the thing they\n- * are changing. For Atomaton it leaves one of the two defects in the issue, a deleted\n- * allowlist entry, uncaught until the release that ships it. That gap is closed here,\n- * by reading the source file the deliverable is built from.\n+ * The cost of dropping the comparison is real and is written here rather than left to\n+ * be discovered: the live check points `ATOMATON_MACHINERY_ROOT` at the default branch,\n+ * so a widened allowlist is caught on the release that ships it and not on the pull\n+ * request that widened it. What was given up for that is a second, hand-maintained copy\n+ * of every set — which is the thing that made adding a tool a test edit.\n  *\n- * ## The direction of the comparison\n+ * What stayed is the rule the item-by-item list was really protecting — the read-only\n+ * server withholds the tools that write — which no list of names can hold, plus the two\n+ * entries whose paths decide whether their server starts at all.\n  *\n- * `EXACT_TOOL_SETS` is the authority and the YAML is what is checked against it —\n- * never the reverse. An expectation computed from `tool_allowlist` would move with\n+ * ## The direction of the live check's comparison\n+ *\n+ * `EXACT_TOOL_SETS` is the authority and the live server is what is checked against it\n+ * — never the reverse. An expectation computed from `tool_allowlist` would move with\n  * every edit to `tool_allowlist`, which is precisely the defect: deleting `read` from\n- * the list would delete it from the expectation too, and the comparison would pass\n- * over a server that had just been widened.\n+ * the list would delete it from the expectation too, and the comparison would pass over\n+ * a server that had just been widened.\n  */\n import { describe, expect, test } from \"bun:test\";\n import { readFileSync } from \"node:fs\";\n-import { EXACT_TOOL_SETS } from \"../../src/domain/machinery/effective-tools.ts\";\n import { DELEGATES_DIR } from \"../../src/domain/machinery/machinery-layout.ts\";\n \n interface ShippedServer {\n@@ -41,45 +42,27 @@ interface ShippedServer {\n const DEFAULTS = \"src/entrypoints/tools/defaults.yaml\";\n const CHECK = \"src/entrypoints/machinery/check_live_tools.ts\";\n \n+/**\n+ * The tools `mcp/files.ts` offers that change a file.\n+ *\n+ * A fact about the program, not a copy of any configuration: every server named\n+ * `files_readonly` starts that program, and these two are the whole of what it can do\n+ * that a read-only agent must not.\n+ */\n+const WRITES = [\"edit\", \"write\"];\n+\n const servers = (\n   Bun.YAML.parse(readFileSync(DEFAULTS, \"utf8\").replaceAll(\"\\r\\n\", \"\\n\")) as {\n     servers?: Record<string, ShippedServer>;\n   }\n ).servers ?? {};\n \n-describe(\"the servers whose tool set is a promise\", () => {\n-  for (const expected of EXACT_TOOL_SETS) {\n-    describe(expected.server, () => {\n-      test(\"is shipped\", () => {\n-        expect(servers[expected.server], `${DEFAULTS} no longer ships ${expected.server}. ${expected.promise}`).toBeDefined();\n-      });\n-\n-      /**\n-       * The allowlist, item for item.\n-       *\n-       * Both directions of the comparison are the two defects the live check was\n-       * opened for, arriving one release earlier: an added entry is a tool the agent\n-       * gains, a removed entry is the promise narrowing to something the code no\n-       * longer says out loud.\n-       */\n-      test(\"its tool_allowlist is exactly the set it promises\", () => {\n-        const allowlist = servers[expected.server]?.hooks?.tool_allowlist;\n-        expect(allowlist, `${expected.server} has no tool_allowlist, which is the only thing that narrows it`).toBeDefined();\n-        expect(\n-          [...(allowlist ?? [])].sort(),\n-          `${DEFAULTS} and effective-tools.ts disagree about what ${expected.server} may offer. ${expected.promise}`,\n-        ).toEqual([...expected.tools].sort());\n-      });\n-    });\n-  }\n-\n+describe(\"the read-only server\", () => {\n   /**\n-   * The premise the whole of `files_readonly` rests on.\n-   *\n-   * It is `mcp/files.ts` — the same program `files` runs, six tools, three of which\n-   * write. If the two ever stop being the same command, the allowlist stops being\n-   * the thing that makes one of them safe, and the reasoning in `effective-tools.ts`\n-   * needs rewriting rather than adjusting.\n+   * `files_readonly` is `mcp/files.ts` — the same program `files` runs, whose `edit`\n+   * and `write` are the tools that change a file. If the two ever stop being the same\n+   * command, the allowlist stops being the thing that makes one of them safe, and the\n+   * reasoning in `effective-tools.ts` needs rewriting rather than adjusting.\n    */\n   test(\"files_readonly is the same program as files\", () => {\n     expect(servers.files_readonly?.command).toBe(servers.files?.command as string);\n@@ -89,6 +72,32 @@ describe(\"the servers whose tool set is a promise\", () => {\n     // declared the hooks that apply to it.\n     expect(servers.files_readonly?.unprefixed).toBe(true);\n   });\n+\n+  /**\n+   * The allowlist withholds the tools that write, and that is the whole promise.\n+   *\n+   * It is not a dead-pattern check: `edit` in this list names a tool the program\n+   * provides, so it applies, and what it does is hand a writing tool to every agent\n+   * that holds this server because it was told it cannot write. Nothing static reads it\n+   * but this test — the release-time live check does, one release later, and only for\n+   * the servers `EXACT_TOOL_SETS` names.\n+   */\n+  test(\"its allowlist withholds the tools that write\", () => {\n+    expect(\n+      servers.files_readonly,\n+      `${DEFAULTS} no longer ships files_readonly, which is the server this promise is about`,\n+    ).toBeDefined();\n+    const allowlist = servers.files_readonly?.hooks?.tool_allowlist;\n+    expect(\n+      allowlist,\n+      `${DEFAULTS}: files_readonly with no tool_allowlist withholds nothing at all`,\n+    ).toBeDefined();\n+    expect(\n+      (allowlist ?? []).filter((tool) => WRITES.includes(tool)),\n+      `${DEFAULTS}: files_readonly is the same program as files, so a writing tool in its allowlist ` +\n+        \"is a server described as changing nothing that can change a file.\",\n+    ).toEqual([]);\n+  });\n });\n \n describe(\"the live check's expectation\", () => {\ndiff --git a/tests/contract/skill-catalog.test.ts b/tests/contract/skill-catalog.test.ts\nindex 4779c2e6..3df747c2 100644\n--- a/tests/contract/skill-catalog.test.ts\n+++ b/tests/contract/skill-catalog.test.ts\n@@ -94,30 +94,6 @@ describe(\"skill catalog\", () => {\n     }\n   });\n \n-  /**\n-   * The catalog the nine shipped skills load as, by leaf name.\n-   *\n-   * This one list IS pinned, where the count above is not, because these names are\n-   * what an agent writes in `load_skill` and what an agent definition names: a rename\n-   * here is a broken instruction somewhere else, and a set that grew or shrank\n-   * silently is exactly what the loader cannot tell you about. Adding a skill means\n-   * adding its name below, one line, on purpose.\n-   */\n-  test(\"the shipped tree yields exactly the nine skills, by leaf name\", () => {\n-    const names = skillFiles().map(leafName).sort();\n-    expect(names).toEqual([\n-      \"agent-prompt-surface\",\n-      \"customer-doc\",\n-      \"environment\",\n-      \"gh-actions-surface\",\n-      \"japanese\",\n-      \"on-demand-audit\",\n-      \"pipeline-setup\",\n-      \"secrets-in-a-check\",\n-      \"web-search\",\n-    ]);\n-  });\n-\n   /**\n    * A skill names its tools the way a run reaches them, and that means bare.\n    *\n@@ -218,11 +194,18 @@ describe(\"this repository's own skill tree\", () => {\n     expect(loose, \"a loose .md is a skill no run loads; move it to <name>/SKILL.md\").toEqual([]);\n   });\n \n-  test(\"every skill in the tree is named after its own directory, this repository's two included\", () => {\n+  /**\n+   * The own tree's skills obey the same layout rule, with nothing pinned about which\n+   * they are.\n+   *\n+   * A name list here made renaming or adding one of this repository's own skills a\n+   * test edit, which is the defect the shipped tree's list had. What a walk needs\n+   * instead is proof it found something: without it a mistyped root passes on an empty\n+   * loop and asserts nothing at all.\n+   */\n+  test(\"every skill in this repository's own tree is named after its own directory\", () => {\n     const files = skillFiles(OWN_SKILLS);\n-    const names = files.map((file) => metadataOf(file).name!);\n-    expect(names).toContain(\"conventions\");\n-    expect(names).toContain(\"atomaton-surface\");\n+    expect(files.length, \"no skills found under .github/atomaton/skills\").toBeGreaterThan(0);\n     for (const file of files) {\n       expect(metadataOf(file).name, `${file}: name must equal the directory it is in`).toBe(leafName(file));\n     }\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-11-30T15:16:59Z",
+        "event_type": "pr_diff",
+        "id": "pr-764-diff",
+        "layer": "github-context",
+        "sha": "30047837",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b1f987f0d3602c98",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git status --short && git log --oneline -2 && grep -n -B 8 -A 30 \\\"^  atomaton_env:\\\" src/entrypoints/tools/defaults.yaml\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The reviewer sent the PR back with a concrete finding: add one property test in `tests/contract/exact-tool-sets.test.ts` that `atomaton_env` exists, is the same program as `atomaton` (command and args), and its allowlist is defined and does not contain `launch_sub_agent`. Also it notes `delegateToolName` in src is now unused (only its definition matches) — but src changes are forbidden by the issue; I should report that, not fix it.\n\nAlso the reviewer says it couldn't run the shell (no shell in its run), and CI was green.\n\nSo my job now: address the concrete finding, validate, commit, update the same PR (via create_pr again? Per role contract: \"If a review requests changes, inspect the current pull request and address only concrete findings, then validate, commit, and update the same pull request.\" The create_pr tool creates a PR — but the branch already has a PR open. Calling commit_and_push then create_pr should update/add to the existing PR? The tool says \"Create a pull request from the checked-out Atomaton branch\" — for an existing branch with an open PR it might fail or update. Let me check: previous runs of this repo handle re-entry by commit_and_push then create_pr. Hmm, the reviewer agent dispatched `/engineer` — meaning this run is on the PR? Wait: my closing message listed `/engineer` — the reviewer's message ends with `/engineer` which dispatched me. So this run is... the prompt says \"The people you may call ... @yuma-seno\". I don't have explicit info about whether this run is a PR run or issue run. The message includes the PR content (the reviewer's comment). My tools would tell me — I can call get_pr(764) to check state.\n\nLet me first inspect the code: defaults.yaml atomaton_env entry, and the effective-tools.ts table entry for atomaton_env.\n\nThen write the test.\n\nFacts to verify:\n- `defaults.yaml` `atomaton_env` entry: command/args same as `atomaton`? Reviewer says line 213 comment says \"cannot dispatch an agent\". Let me read.\n- `atomaton_env` allowlist: `reload_environment`, `request_close_issue`.\n\nTest design (parallel to files_readonly):\n\n```ts\ndescribe(\"the environment server\", () => {\n  /**\n   * `atomaton_env` is `atomaton` — the same program, with the tools that act on the\n   * repository withheld...\n   */\n  test(\"atomaton_env is the same program as atomaton\", () => {\n    expect(servers.atomaton_env?.command).toBe(servers.atomaton?.command as string);\n    expect(servers.atomaton_env?.args).toEqual(servers.atomaton?.args as string[]);\n    expect(servers.atomaton_env?.unprefixed).toBe(true);\n  });\n\n  test(\"its allowlist withholds launch_sub_agent\", () => {\n    ...\n  });\n});\n```\n\nHmm, the reviewer asked for \"1本\" (one test) that checks three points: exists, same program (command/args), allowlist defined and doesn't include launch_sub_agent. Should I do one test or two (mirroring files_readonly's split: identity test + withholding test)? The reviewer says \"次の3点を見る1本\" — one test. But the parallel with files_readonly suggests two. Hmm, \"1本\" could mean \"one test file addition\"/\"one more test\". I'll do two tests mirroring the existing shape? The reviewer said \"`files_readonly` の「書き込むツールを外している」テストと同じ形です\" — same shape as the files_readonly test. The files_readonly shape has two tests (identity + withholding). But then \"必要な修正は files_readonly の隣に次の3点を見る1本です\" — one test covering 3 points.\n\nHmm. Following the reviewer's explicit instruction matters — they said one test with 3 points. But splitting identity from withholding is my file's established shape... A single test named e.g. \"atomaton_env cannot dispatch an agent\" checking existence, same program, allowlist without launch_sub_agent. That reads well and matches \"1本\". \n\nI think one test is what was asked; the name should say the behaviour: \"atomaton_env cannot dispatch an agent\". Inside: exists, command/args equal to atomaton, allowlist defined, no launch_sub_agent.\" Hmm, but let me also consider `unprefixed` — the reviewer didn't mention it; for the allowlist to be applied, unprefixed must be true (same reasoning as files_readonly). If atomaton_env lacks unprefixed... it has it (all shipped servers set unprefixed true; earlier test `tools-file.test.ts` lists them). I'll include the unprefixed assertion? The reviewer listed 3 points; adding a 4th is fine if justified — actually if unprefixed is lost, the allowlist wouldn't apply and launch_sub_agent... would arrive as `atomaton__launch_sub_agent`? Hmm, that means allowlist patterns wouldn't match anything → all tools refused → the agent loses everything (visible failure, fails loudly at runtime, not a silent widening). So unprefixed loss isn't the containment risk. But for completeness... The reviewer's point 2 says \"same program as atomaton (command and args)\" — omitting unprefixed deliberately? I'll include it since the same argument as files_readonly applies (the allowlist is only the narrowing mechanism when unprefixed). Hmm, but careful: `atomaton_env` unprefixed true means its tools are `reload_environment`, `request_close_issue`, which don't collide with `atomaton`'s names? The `tools-yaml` duplicate check covers that. I'll include it — it's one line and the reasoning is identical to the neighbouring test. Hmm, but it could be seen as scope creep beyond the asked 3 points... it's a strengthening, matching the sibling test. I'll include with the same comment.\n\nWait — actually, does the reviewer's report say `defaults.yaml:213` comment \"so an engineer can rebuild its environment and conclude its own issue, and cannot dispatch an agent\"? Let me read defaults.yaml around atomaton_env.\n\nLet me look at the actual file.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ba50039a-df99-4166-ab64-27494af840f2",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"3004783 Drop the tests that freeze the current skill and tool sets\\n195-    # either happened or did not and the answer is in the ref. `attach_file` is the\\n196-    # one that needs headroom: it makes one read plus one POST per file, so it holds\\n197-    # its own ATTACH_BUDGET_MS (150 seconds) across all of them. The entry has to sit\\n198-    # above that, or atoma discards the call while the server is still uploading and\\n199-    # the assets it creates can be neither deleted nor reported.\\n200-    request_timeout_secs: 180\\n201-    hooks:\\n202-      {}\\n203:  atomaton_env:\\n204-    description: \\\"Rebuilding the run's environment, and concluding the run's own issue.\\\"\\n205-    unprefixed: true\\n206-    command: bun\\n207-    args:\\n208-      - run\\n209-      - \\\"${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/atomaton.ts\\\"\\n210-    env:\\n211-      GH_TOKEN: \\\"${GH_TOKEN}\\\"\\n212-    hooks:\\n213-      # The same program as `atomaton`, with one tool withheld -- so an engineer can\\n214-      # rebuild its environment and conclude its own issue, and cannot dispatch an\\n215-      # agent. `launch_sub_agent` is what the core's own `duplicate_tool` check would\\n216-      # otherwise see this server claim a second time.\\n217-      tool_allowlist:\\n218-        - reload_environment\\n219-        - request_close_issue\\n220-  # The one server that starts another `atoma`. It holds the provider keys because\\n221-  # a tool server receives a credential only through its `env:` block, and it hands\\n222-  # them to the sub-run through `--credentials-file` rather than the environment --\\n223-  # see `mcp/delegate.ts` for why that distinction is the whole of the arrangement.\\n224-  #\\n225-  # `GH_TOKEN` is deliberately absent: the sub-run is given `files` and `shell` and\\n226-  # no `github`, so a token it cannot use is a token that can only leak.\\n227-  #\\n228-  # `ATOMA_PROVIDER` is deliberately absent too, and for the opposite reason: it is\\n229-  # not a credential, so it is inherited rather than stripped, and writing it here\\n230-  # would expand it against the credentials (where it is not) to an empty string and\\n231-  # overwrite the inherited value.\\n232-  delegate:\\n233-    description: \\\"Runs one small piece of work in a sub-run and returns what it found. Offers the writing pair, from `delegates.yaml`: the free one and the one that takes a task the free tier refused.\\\"\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":405}",
+      "tool_call_id": "chatcmpl-tool-b1f987f0d3602c98"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-913335048621dbc7",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n -A 14 \\\"^  atomaton:\\\" src/entrypoints/tools/defaults.yaml; echo \\\"=== launch_sub_agent defined in ===\\\"; grep -rn \\\"launch_sub_agent\\\" src/entrypoints/tools/mcp/atomaton.ts | head -5; echo \\\"=== effective-tools env table ===\\\"; sed -n 110,135p src/domain/machinery/effective-tools.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed: `atomaton_env` starts `mcp/atomaton.ts` (same as `atomaton`? let me confirm the `atomaton` entry's args) with allowlist [reload_environment, request_close_issue].\n\nLet me check the `atomaton` server entry.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_164ab9eb-1f66-4a0b-a569-40811acdb7b2",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"141:  atomaton:\\n142-    description: \\\"Atomaton's own operations: sub-issues, handoffs, stopping a run.\\\"\\n143-    unprefixed: true\\n144-    command: bun\\n145-    args:\\n146-      - run\\n147-      - \\\"${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/atomaton.ts\\\"\\n148-    env:\\n149-      GH_TOKEN: \\\"${GH_TOKEN}\\\"\\n150-    hooks:\\n151-      {}\\n152-  # Where a file a person attached to an issue comes in, where one a run produces\\n153-  # goes back out, and where a run attaches one of its own. None of the three can\\n154-  # run through the shell: `curl` and `wget` are routed away from it, and every\\n155-  # mutating `git` subcommand is refused. So `fetch_attachment` GETs the attachment\\n=== launch_sub_agent defined in ===\\n8: *   - launch_sub_agent: Launch Atomaton agents on sub-issues and end the\\n102:      \\\"launch_sub_agent\\\",\\n118:  // `launch_sub_agent` used to dispatch whatever number it was handed, and the\\n202:    // `launch_sub_agent` ends the session on a COMPLETE dispatch and posts no result\\n256:          \\\"re-dispatch the failures with launch_sub_agent, or the parent waits forever for sub-issues \\\" +\\n=== effective-tools env table ===\\n    promise:\\n      \\\"files_readonly is the same program as files, and only its tool_allowlist keeps edit and write \\\" +\\n      \\\"away from the agents that must not change the tree — the reviewer.\\\",\\n  },\\n  {\\n    server: \\\"atomaton_env\\\",\\n    // `mcp/atomaton.ts` also offers `launch_sub_agent`. Withholding it is what\\n    // keeps an engineer from dispatching another agent; `request_close_issue`\\n    // stays, because concluding the issue it is working on is an engineer's own\\n    // post-merge outcome.\\n    tools: [\\\"reload_environment\\\", \\\"request_close_issue\\\"],\\n    promise:\\n      \\\"atomaton_env is the atomaton server with `launch_sub_agent` withheld, so an engineer can rebuild \\\" +\\n      \\\"its environment, conclude its own issue, and cannot dispatch another agent.\\\",\\n  },\\n];\\n\\n/** What a server advertised that it should not have, and what it did not advertise. */\\nexport interface ToolSetMismatch {\\n  readonly server: string;\\n  /** Advertised and not expected — the direction a guard failing open takes. */\\n  readonly unexpected: readonly string[];\\n  /** Expected and not advertised — a server that has lost a tool, or has not started. */\\n  readonly missing: readonly string[];\\n}\\n\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":210}",
+      "tool_call_id": "chatcmpl-tool-913335048621dbc7"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b1d05587c75ac339",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -rn \\\"delegateToolName\\\" --include=*.ts src tests | grep -v node_modules\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed:\n- `atomaton` and `atomaton_env` share command `bun` and args `run ${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/atomaton.ts`.\n- Both unprefixed: true.\n- `atomaton_env` allowlist: reload_environment, request_close_issue; must not contain `launch_sub_agent`.\n\nNow write the test. I'll place it in `exact-tool-sets.test.ts` next to the read-only server describe. Shape, mirroring the neighbour:\n\n```ts\ndescribe(\"the environment server\", () => {\n  /**\n   * `atomaton_env` is `atomaton` — the same program, started with the one tool that\n   * dispatches an agent withheld.\n   *\n   * The withhold is the whole of the containment: an engineer and the auditor are\n   * given this server and not `atomaton` (their definitions name it), so nothing in\n   * the run has `launch_sub_agent` to collide with and the core's own\n   * `duplicate_tool` check never sees the second claim. An allowlist that stopped\n   * withholding would hand either of them the ability to dispatch an agent, and no\n   * other static check reads this list.\n   */\n  test(\"atomaton_env cannot dispatch an agent\", () => {\n    expect(servers.atomaton_env, `${DEFAULTS} no longer ships atomaton_env`).toBeDefined();\n    expect(servers.atomaton_env?.command).toBe(servers.atomaton?.command as string);\n    expect(servers.atomaton_env?.args).toEqual(servers.atomaton?.args as string[]);\n    // The allowlist is matched against the name the agent calls the tool by, and it is\n    // the tool's own name only because the server is unprefixed.\n    expect(servers.atomaton_env?.unprefixed).toBe(true);\n    const allowlist = servers.atomaton_env?.hooks?.tool_allowlist;\n    expect(allowlist, `${DEFAULTS}: atomaton_env with no tool_allowlist withholds nothing`).toBeDefined();\n    expect(allowlist, \"launch_sub_agent is what keeps an engineer from dispatching an agent\").not.toContain(\"launch_sub_agent\");\n  });\n});\n```\n\nHmm — the \"same program\" assertion: is it central to the containment? The comment at defaults.yaml:213 says \"The same program as `atomaton`, with one tool withheld — so an engineer can rebuild its environment and conclude its own issue, and cannot dispatch an agent.\" The reviewer asked for it, and it matters: if atomaton_env pointed at a different program, `launch_sub_agent` wouldn't be the only thing withheld and the promise (\"the same program with one tool withheld\") would be false. Fine.\n\nShould this be one describe \"the two servers whose promise is what they withhold\"? Two describes: \"the read-only server\" and \"the environment server\". Hmm, the file header says \"the shipped read-only server, and the live check's own expectation\" — must update to mention both servers.\n\nNaming: maybe rename the file's first describe to keep symmetric? \"the read-only server\" / \"the environment server\" — good.\n\nAlso `expect(allowlist).not.toContain(\"launch_sub_agent\")` — Typescript: allowlist may be `string[] | undefined`; `not.toContain` on possibly-undefined is fine at runtime (bun's expect). Type-wise expect takes any. OK.\n\nUpdate the header:\n```\n * exact-tool-sets.test.ts — the two shipped servers whose promise is what they withhold,\n * and the live check's own expectation.\n```\nAnd \"What stayed is the rule the item-by-item list was really protecting — the read-only server withholds the tools that write — which no list of names can hold\" → mention both: \"a read-only server withholds the tools that write, and the environment server withholds the one that dispatches an agent\".\n\nAlso update the README? The tests/README.md \"Do\" section example references the read-only test — still fine.\n\nAdditionally: the reviewer noted `delegateToolName` in src is now unused (only its definition). I cannot change src. It's used by... let me check: earlier grep showed `src/domain/machinery/delegates.ts:332 export function delegateToolName`. Is it used elsewhere in src? Let me grep. If now unused in src (only definition), that's dead code that this PR caused — but fixing means src change (forbidden). Report it. Also, is there a test that asserts no unused exports? Probably not (typecheck passed).\n\nLet me check usage.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_da9085c1-f74d-4d1d-8b6a-b67cb252ef02",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"src/domain/machinery/delegates.ts:332:export function delegateToolName(unprefixed: boolean, server: string, tool: string): string {\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":214}",
+      "tool_call_id": "chatcmpl-tool-b1d05587c75ac339"
+    },
+    {
+      "role": "assistant",
+      "content": "The reviewer is right — the environment server lost its static guard. Adding that test now:\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8a217ff82aeca874",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"tests/contract/exact-tool-sets.test.ts:1-45\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed: `delegateToolName` is now unused across src and tests (only its definition). Removing it is a src change; the issue forbids src changes. I'll report it — it's a real leftover caused by deleting `toolsHeld`. Hmm, but should I avoid causing it? Alternative: I could keep using `delegateToolName` in the read-only test... Actually I could! In my read-only test, the allowlist patterns are matched against the name the tool is called by, which is `delegateToolName(unprefixed, server, tool)` — my test currently compares allowlist entries (bare names) to WRITES (bare names). If the server is unprefixed, the names are bare, so the comparison holds. I assert `unprefixed === true` separately. That's equivalent.\n\nBut I could make the test use `delegateToolName` to model the effective held set and then assert no held tool is a write. That would keep the export used and make the test derive names the way the core does — arguably more faithful. But it complicates: with allowlist given and unprefixed true, held = allowlist ∩ provides; the write check becomes: every held tool is not in WRITES. Positions: if unprefixed were false, held names would be `files_readonly__edit` and the check \"no held tool is in WRITES\" would pass vacuously — which is why the unprefixed assertion exists. Hmm, using delegateToolName would make it: `toolsHeld(...)` returns prefixed names when unprefixed false → then the check would be \"no held tool matches write\" → passes wrongly. So my simpler form is better.\n\nSo `delegateToolName` becoming unused is a genuine leftover. Options: (a) report it (reviewer already did); (b) hmm, could I keep a use? What about the \"every allowlist pattern names a tool its server provides\" test — it compares pattern names to provides; also unaffected by prefix (patterns match the called name). Not a natural use.\n\nSo report. Since a src change is out of scope for this issue, and it's tiny (delete an unused exported function + its doc comment), the next change touching src can do it. Given it's a removal in a file the parent issue's sibling #750 (二重防御) might touch anyway.\n\nHmm, wait. Is it truly out of scope? The instruction \"src/** は一切変更しない\" (do not change src at all) is in this issue's \"してはいけないこと\". So yes, report only. The PR body already has a \"範囲外\" section; I'll extend it to include the now-unused `delegateToolName`.\n\nAlso the reviewer noted the stale src comments (my own note) — same section.\n\nNow write the test.\n\nOne more thought: the reviewer's claim \"engineer と auditor はそのサーバだけを持ち atomaton を持たない\" — I could reference the definitions in the test comment, but keep it tight.\n\nImplement now.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_832f797a-c79f-4d63-83bb-0444bb114075",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "tests/contract/exact-tool-sets.test.ts lines 1-45 of 172\n\n1\t/**\n2\t * exact-tool-sets.test.ts — the shipped read-only server, and the live check's own\n3\t * expectation.\n4\t *\n5\t * ## What this file used to be, and why it is not\n6\t *\n7\t * It held `defaults.yaml` to `EXACT_TOOL_SETS` item by item: every server in the table\n8\t * present, with exactly the tools in its `tool_allowlist`. That made adding a tool to a\n9\t * server a test edit, and the table it compared against is already the one\n10\t * `check_live_tools.ts` holds to a running core — the only thing that can see an\n11\t * allowlist that has stopped being applied.\n12\t *\n13\t * The cost of dropping the comparison is real and is written here rather than left to\n14\t * be discovered: the live check points `ATOMATON_MACHINERY_ROOT` at the default branch,\n15\t * so a widened allowlist is caught on the release that ships it and not on the pull\n16\t * request that widened it. What was given up for that is a second, hand-maintained copy\n17\t * of every set — which is the thing that made adding a tool a test edit.\n18\t *\n19\t * What stayed is the rule the item-by-item list was really protecting — the read-only\n20\t * server withholds the tools that write — which no list of names can hold, plus the two\n21\t * entries whose paths decide whether their server starts at all.\n22\t *\n23\t * ## The direction of the live check's comparison\n24\t *\n25\t * `EXACT_TOOL_SETS` is the authority and the live server is what is checked against it\n26\t * — never the reverse. An expectation computed from `tool_allowlist` would move with\n27\t * every edit to `tool_allowlist`, which is precisely the defect: deleting `read` from\n28\t * the list would delete it from the expectation too, and the comparison would pass over\n29\t * a server that had just been widened.\n30\t */\n31\timport { describe, expect, test } from \"bun:test\";\n32\timport { readFileSync } from \"node:fs\";\n33\timport { DELEGATES_DIR } from \"../../src/domain/machinery/machinery-layout.ts\";\n34\t\n35\tinterface ShippedServer {\n36\t  command?: string;\n37\t  args?: string[];\n38\t  unprefixed?: boolean;\n39\t  hooks?: { tool_allowlist?: string[] };\n40\t}\n41\t\n42\tconst DEFAULTS = \"src/entrypoints/tools/defaults.yaml\";\n43\tconst CHECK = \"src/entrypoints/machinery/check_live_tools.ts\";\n44\t\n45\t/**\n\n[127 more lines. Continue with read(path: \"tests/contract/exact-tool-sets.test.ts:46\"), or add offset: 46 to this call.]",
+      "tool_call_id": "chatcmpl-tool-8a217ff82aeca874"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a83659e8899c47e8",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"/**\\n * exact-tool-sets.test.ts — the two shipped servers whose promise is what they withhold,\\n * and the live check's own expectation.\\n *\\n * ## What this file used to be, and why it is not\\n *\\n * It held `defaults.yaml` to `EXACT_TOOL_SETS` item by item: every server in the table\\n * present, with exactly the tools in its `tool_allowlist`. That made adding a tool to a\\n * server a test edit, and the table it compared against is already the one\\n * `check_live_tools.ts` holds to a running core — the only thing that can see an\\n * allowlist that has stopped being applied.\\n *\\n * The cost of dropping the comparison is real and is written here rather than left to\\n * be discovered: the live check points `ATOMATON_MACHINERY_ROOT` at the default branch,\\n * so a widened allowlist is caught on the release that ships it and not on the pull\\n * request that widened it. What was given up for that is a second, hand-maintained copy\\n * of every set — which is the thing that made adding a tool a test edit.\\n *\\n * What stayed is the rule the item-by-item list was really protecting, one test per\\n * server, and neither is a count: the read-only server withholds the tools that write,\\n * and the environment server withholds the one that dispatches an agent. Plus the two\\n * entries whose paths decide whether their server starts at all.\\n *\\n * ## The direction of the live check's comparison\\n *\\n * `EXACT_TOOL_SETS` is the authority and the live server is what is checked against it\\n * — never the reverse. An expectation computed from `tool_allowlist` would move with\\n * every edit to `tool_allowlist`, which is precisely the defect: deleting `read` from\\n * the list would delete it from the expectation too, and the comparison would pass over\\n * a server that had just been widened.\\n */\\n\", \"old_string\": \"/**\\n * exact-tool-sets.test.ts — the shipped read-only server, and the live check's own\\n * expectation.\\n *\\n * ## What this file used to be, and why it is not\\n *\\n * It held `defaults.yaml` to `EXACT_TOOL_SETS` item by item: every server in the table\\n * present, with exactly the tools in its `tool_allowlist`. That made adding a tool to a\\n * server a test edit, and the table it compared against is already the one\\n * `check_live_tools.ts` holds to a running core — the only thing that can see an\\n * allowlist that has stopped being applied.\\n *\\n * The cost of dropping the comparison is real and is written here rather than left to\\n * be discovered: the live check points `ATOMATON_MACHINERY_ROOT` at the default branch,\\n * so a widened allowlist is caught on the release that ships it and not on the pull\\n * request that widened it. What was given up for that is a second, hand-maintained copy\\n * of every set — which is the thing that made adding a tool a test edit.\\n *\\n * What stayed is the rule the item-by-item list was really protecting — the read-only\\n * server withholds the tools that write — which no list of names can hold, plus the two\\n * entries whose paths decide whether their server starts at all.\\n *\\n * ## The direction of the live check's comparison\\n *\\n * `EXACT_TOOL_SETS` is the authority and the live server is what is checked against it\\n * — never the reverse. An expectation computed from `tool_allowlist` would move with\\n * every edit to `tool_allowlist`, which is precisely the defect: deleting `read` from\\n * the list would delete it from the expectation too, and the comparison would pass over\\n * a server that had just been widened.\\n */\\n\", \"path\": \"tests/contract/exact-tool-sets.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in tests/contract/exact-tool-sets.test.ts.",
+      "tool_call_id": "chatcmpl-tool-a83659e8899c47e8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8a1283ddfcb88d59",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"describe(\\\"the environment server\\\", () => {\\n  /**\\n   * `atomaton_env` is `atomaton`, started with the one tool that dispatches an agent\\n   * withheld.\\n   *\\n   * The withholding is the whole of the containment. The engineer and the auditor hold\\n   * this server and not `atomaton`, so nothing in their run has `launch_sub_agent` and\\n   * the core's own `duplicate_tool` check never sees a second claim of it — which is\\n   * why an allowlist that stopped withholding hands either of them the ability to\\n   * dispatch an agent with nothing else objecting.\\n   */\\n  test(\\\"atomaton_env cannot dispatch an agent\\\", () => {\\n    expect(\\n      servers.atomaton_env,\\n      `${DEFAULTS} no longer ships atomaton_env, which is the server this promise is about`,\\n    ).toBeDefined();\\n    // The same program, so that the allowlist is the only thing separating the two\\n    // servers and `launch_sub_agent` is the only capability in question.\\n    expect(servers.atomaton_env?.command).toBe(servers.atomaton?.command as string);\\n    expect(servers.atomaton_env?.args).toEqual(servers.atomaton?.args as string[]);\\n    // And `unprefixed`, without which a pattern matches no name at all and the\\n    // allowlist neither withholds nor hands over anything.\\n    expect(servers.atomaton_env?.unprefixed).toBe(true);\\n    const allowlist = servers.atomaton_env?.hooks?.tool_allowlist;\\n    expect(\\n      allowlist,\\n      `${DEFAULTS}: atomaton_env with no tool_allowlist withholds nothing at all`,\\n    ).toBeDefined();\\n    expect(\\n      allowlist,\\n      `${DEFAULTS}: atomaton_env is the server an engineer and an auditor are given ` +\\n        \\\"instead of atomaton, so a dispatcher in its allowlist is a run that can start another.\\\",\\n    ).not.toContain(\\\"launch_sub_agent\\\");\\n  });\\n});\\n\\ndescribe(\\\"the live check's expectation\\\", () => {\\n\", \"old_string\": \"describe(\\\"the live check's expectation\\\", () => {\\n\", \"path\": \"tests/contract/exact-tool-sets.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Oops — my old_string contained \"What was given up for that\"? Let me check: I wrote in the old_string \"What was given up for that is...\" but the actual file says \"What was given up for that is a second, hand-maintained copy\" — wait the file at line 16 says \"What was given up for that is a second, hand-maintained copy\". Yes matches. And the edit succeeded (1 occurrence), so fine.\n\nNow add the environment server describe+test after the read-only describe.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ea823532-9089-44c3-8f6b-5a799f4e9d88",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in tests/contract/exact-tool-sets.test.ts.",
+      "tool_call_id": "chatcmpl-tool-8a1283ddfcb88d59"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-adef885ff56391a6",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test tests/contract/exact-tool-sets.test.ts 2>&1 | tail -14\", \"timeout_seconds\": 300}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"tests/contract/exact-tool-sets.test.ts:\\n(pass) the read-only server > files_readonly is the same program as files [0.05ms]\\n(pass) the read-only server > its allowlist withholds the tools that write [0.15ms]\\n(pass) the environment server > atomaton_env cannot dispatch an agent [0.05ms]\\n(pass) the live check's expectation > comes from effective-tools.ts and never from the allowlist it is checking [0.42ms]\\n(pass) the delegate entries' paths > delegate passes --delegates-dir layout-relative, not root-prefixed [0.06ms]\\n(pass) the delegate entries' paths > delegate's script path carries the root, because nothing else resolves it [0.02ms]\\n(pass) the delegate entries' paths > delegate_readonly passes --delegates-dir layout-relative, not root-prefixed\\n(pass) the delegate entries' paths > delegate_readonly's script path carries the root, because nothing else resolves it\\n\\n 8 pass\\n 0 fail\\n 20 expect() calls\\nRan 8 tests across 1 file. [8.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":219}",
+      "tool_call_id": "chatcmpl-tool-adef885ff56391a6"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-82813e59520a186a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && cp src/entrypoints/tools/defaults.yaml /tmp/def2.yaml && python3 - <<'EOF'\\np=\\\"src/entrypoints/tools/defaults.yaml\\\"\\ns=open(p).read()\\nold=\\\"\\\"\\\"      tool_allowlist:\\n        - reload_environment\\n        - request_close_issue\\n\\\"\\\"\\\"\\nnew=\\\"\\\"\\\"      tool_allowlist:\\n        - reload_environment\\n        - request_close_issue\\n        - launch_sub_agent\\n\\\"\\\"\\\"\\nassert s.count(old)==1\\nopen(p,\\\"w\\\").write(s.replace(old,new))\\nprint(\\\"added launch_sub_agent back to atomaton_env\\\")\\nEOF\\nbun test tests/contract/exact-tool-sets.test.ts tests/contract/tools-yaml.test.ts tests/contract/hardened-servers.test.ts tests/contract/agent-definitions.test.ts tests/contract/security-audit.test.ts src/domain/machinery/effective-tools.test.ts 2>&1 | grep -E \\\"^\\\\(fail\\\\)|^ [0-9]+ (pass|fail)\\\" | head\", \"timeout_seconds\": 600}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now measure that the new test catches the defect the reviewer described: add `launch_sub_agent` to `atomaton_env`'s allowlist in defaults.yaml and confirm the new test fails while the rest of the suite (the relevant files) stays green. That's the measured claim the reviewer wants and I want to state.\n\nBackup defaults.yaml, patch, run the relevant files, restore.\n\nCareful: after restoring, verify git status clean for defaults.yaml.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_728a6e99-a6d6-4cc6-a1c4-1847d5c7377a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"added launch_sub_agent back to atomaton_env\\n(fail) the environment server > atomaton_env cannot dispatch an agent [0.20ms]\\n(fail) the environment server > atomaton_env cannot dispatch an agent [0.20ms]\\n 62 pass\\n 1 fail\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":260}",
+      "tool_call_id": "chatcmpl-tool-82813e59520a186a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-abe135b8c1e6501c",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && cp /tmp/def2.yaml src/entrypoints/tools/defaults.yaml && git status --short && bun run typecheck 2>&1 | tail -3\", \"timeout_seconds\": 600}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Measured: with `launch_sub_agent` added back to `atomaton_env`'s allowlist, the only failing test across those six files is the new one; 62 others pass. That is exactly the reviewer's claim, now confirmed.\n\nRestore and then run typecheck + full suite.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_afda2880-7d65-43ac-b2a0-f70394d5f536",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\" M tests/contract/exact-tool-sets.test.ts\\n$ tsc --noEmit\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":5768}",
+      "tool_call_id": "chatcmpl-tool-abe135b8c1e6501c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-859a1365992c725f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run test 2>&1 | tail -6\", \"timeout_seconds\": 1800}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Only `tests/contract/exact-tool-sets.test.ts` modified (relative to my last commit). defaults.yaml restored.\n\nNow: should I also update `tests/README.md`? Its \"Do\" example references the read-only test — still valid. Maybe mention the environment server as the second example? Not necessary.\n\nAlso: does `src/entrypoints/tools/defaults.yaml`'s comment / `effective-tools.ts` still accurate? Yes, unchanged.\n\nNow run the full suite, then commit and update the PR.\n\nFull suite ~155s.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_a523b967-ceeb-45e3-8012-0602078fee46",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"(pass) shell_guard.ts > unparseable input is refused [9.43ms]\\n\\n 2702 pass\\n 0 fail\\n 8314 expect() calls\\nRan 2702 tests across 205 files. [152.99s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":153743}",
+      "tool_call_id": "chatcmpl-tool-859a1365992c725f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-98b650e5c1cecf9d",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\": \"Hold the environment server's withheld dispatcher as a property too\\n\\nThe comparison this branch removed was the only static thing reading\\n`atomaton_env`'s allowlist, so adding `launch_sub_agent` back to it left every\\ncheck green: the engineer and the auditor hold that server and not `atomaton`,\\nso the core's `duplicate_tool` never sees a second claim of the name either,\\nand the release-time live check was the only thing left that would notice.\\n\\nOne test now holds what the entry is for — the same program as `atomaton`, with\\nthe tool that dispatches an agent withheld — the way the read-only server is\\nheld. Both fail on the entry ceasing to withhold and neither pins a count.\\n\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "chatcmpl-tool-98b650e5c1cecf9d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8e1961dba8ee3c56",
+          "type": "function",
+          "function": {
+            "name": "create_pr",
+            "arguments": "{\"body\": \"`atomaton_env` の封じ込めを、`files_readonly` と同じ形の性質テスト1本で守るようにしました。`bun run typecheck` と `bun run test`（2,702件）は緑です。\\n\\n## 直したこと\\n\\nご指摘のとおり、削除した比較は `EXACT_TOOL_SETS` の2件を回していて、置き換えが片方にしか当たっていませんでした。`tests/contract/exact-tool-sets.test.ts` に `atomaton_env cannot dispatch an agent` を足し、`files_readonly` の隣に次の4点を見ています。\\n\\n- `atomaton_env` が `defaults.yaml` にあること\\n- `command` と `args` が `atomaton` と同じであること（同じプログラムで、allowlist だけが違いであること）\\n- `unprefixed: true` であること（これが無いとパターンがどの名前にも当たらず、allowlist が何も狭めない）\\n- `tool_allowlist` が定義され、`launch_sub_agent` を含まないこと\\n\\n`is shipped` と allowlist の完全一致は戻していません。集合ではなく「何を外しているか」だけを見ます。\\n\\n## 検証\\n\\n<details><summary>検証: typecheck・test 全件・新しいテストが効いていることの確認</summary>\\n\\n- `bun run typecheck` — 終了0\\n- `bun run test` — 2,702 pass / 0 fail、205ファイル（pretest の synth 込み）。前回から1件増\\n- ご指摘の経路を再現しました。`defaults.yaml` の `atomaton_env` の allowlist に `launch_sub_agent` を足すと、落ちるのは新しい1本だけで、`exact-tool-sets` / `tools-yaml` / `hardened-servers` / `agent-definitions` / `security-audit` / `effective-tools` の残り62本は緑のままでした。確認後、`defaults.yaml` は元に戻しています。\\n\\n</details>\\n\\n## このPRの範囲外（変更なし）\\n\\n- `src/**` のコメント2か所が、削除で事実でなくなりました。`src/domain/machinery/effective-tools.ts:58` の「deleted-entry case は `exact-tool-sets.test.ts` が holding」と、`src/domain/machinery/delegates.ts:290` の「first two は `delegate-tool-sets.test.ts` が YAML に対して保持」です。\\n- `delegateToolName`（`src/domain/machinery/delegates.ts:332`）は、`toolsHeld` を消した結果、src にも tests にも呼び出し元がありません。削除は `src/**` を触らない指示に反するので、別の変更に回してください。\\n- どちらも src の変更で、このIssueの禁止事項なので手を入れていません。\\n\", \"title\": \"現状固定のメタテストを削り、読み取り専用と atomaton_env の約束を性質として残す\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool 'create_pr' on MCP server 'github' reported an error: Error: create_pr is for an issue run, and this run is on a pull request — a leaf of the work tree, which reviews or fixes one pull request and adds nothing below it. Use commit_and_push to push a fix onto this pull request's branch, or merge_pr to merge it once its review passes.",
+      "tool_call_id": "chatcmpl-tool-8e1961dba8ee3c56"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b63a31bb112ad260",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -3 && git status --short && git rev-parse HEAD && git rev-parse origin/HEAD 2>/dev/null || git rev-parse @{u}\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-98d3672eb367b461",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 764}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Right — this run is on the pull request itself (re-entry after review). So I don't open a new PR; the pushed commit is on the PR branch. I should report and hand back to the reviewer (`/reviewer`)? The role contract's re-entry: \"If a review requests changes, inspect the current pull request and address only concrete findings, then validate, commit, and update the same pull request.\" The commit is pushed, which updates the PR. Then who re-reviews? The machinery's validation → reviewer dispatch happens on `create_pr`; for a fix push... Let me check what the PR-run workflow expects: probably ending with `/reviewer` to request re-review.\n\nLet me check the PR state and check runs. Does pushing a commit trigger CI + reviewer? Let me look at get_pr and check runs.\n\nThe closing message rules: I may call one agent (`/reviewer` or `/atomaton`) or a person. The run was started by... this run's context says \"The people you may call in your closing message: @yuma-seno\" and doesn't name a starting agent this time? The last instruction block says \"This run was started by the `atomaton` agent, which is waiting on your result\" — no wait, that was the first run's prompt. This second run's prompt (the user message) ends with the reviewer's comment and the standard closing rules; it doesn't repeat \"started by atomaton\". Hmm, the prompt says \"@yuma-seno is the one this work belongs to.\"\n\nThe reviewer dispatched me with `/engineer`. So the one waiting on my result is the reviewer. Reporting back to whoever started the run: `/reviewer`, with the concrete request (re-review, since the finding is addressed).\n\nHmm, but careful: \"A mention is a call... Never both.\" So one line: `/reviewer` then the request.\n\nBut hold on — maybe the machinery dispatches the reviewer automatically when a push lands on a PR under review? The create_pr description says it dispatches CI validation, which then dispatches the reviewer on pass. For a fix push on an existing PR, there may be a workflow that runs checks and dispatches the reviewer... Uncertain. The safe and explicit choice: end with `/reviewer` and the request to re-review, naming what changed.\n\nLet me first verify the push landed and look at check runs to report status accurately.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_7b48e260-beae-41ae-8b0f-8775c7e10ab6",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"82156f1 Hold the environment server's withheld dispatcher as a property too\\n3004783 Drop the tests that freeze the current skill and tool sets\\n82156f1b06775f9f1a31b275137bc1126034428d\\norigin/HEAD\\n82156f1b06775f9f1a31b275137bc1126034428d\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":234}",
+      "tool_call_id": "chatcmpl-tool-b63a31bb112ad260"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"atomaton/issue-737\",\"createdAt\":\"2026-11-30T15:07:49Z\",\"headRefName\":\"atomaton/issue-745\",\"number\":764,\"state\":\"OPEN\",\"title\":\"現状固定のメタテストを削り、読み取り専用の約束だけを性質として残す\",\"body\":\"/reviewer\\n\\nPart of #745\\n3つのファイルから現在の状態を固定するメタテストを削り、そのうち振る舞いを守っていた部分だけを性質のテストに置き換えました。`bun run typecheck` と `bun run test`（2,701件）は緑です。\\n\\n## 何を落とし、何を残したか\\n\\n`skill-catalog.test.ts` から落としたのは、9つのスキル名を並べた一覧だけです。スキルを足すたびにテストの編集が要る一方、ローダが読めるかについては何も言いません。残したテストが守るのは、`name` がディレクトリ名と一致すること、ローダが受け付ける形式であること、description の上限、`server__tool` 表記を書かないこと、`src/content/README.md` が全スキルを載せていることです。最後の1本があるので、スキルの追加は README の編集で済み、載せ忘れればテストが落ちます（adopter がスキルの存在を知る唯一の索引なので、そこで落ちるのが正しい）。あわせて、このリポジトリ固有の2スキル名を固定していた `toContain(\\\"conventions\\\")` / `toContain(\\\"atomaton-surface\\\")` を、空振りしないための件数確認に置き換えました。名前の一覧を作らない、という同じ理由です。\\n\\n`exact-tool-sets.test.ts` から落としたのは `is shipped` と、`tool_allowlist` を `EXACT_TOOL_SETS` と1項目ずつ突き合わせる比較です。残したのは、`files_readonly` が `files` と同じプログラムであること、allowlist が書き込みツールを外していること、live check の期待値が `effective-tools.ts` から来ること、delegate のパス解決の4本です。比較を落とす代償はファイル冒頭に書きました。稼働中コアを見る live check は default branch を指すので、allowlist が広がったことはマージではなくリリース時に分かります。\\n\\n`delegate-tool-sets.test.ts` から落としたのは、servers 一覧の一致と、sub-run が持つツール集合の完全一致です。ただし2本目は「読み取り専用の約束」も一緒に守っていたので、そこだけ性質として書き直しました。`files_readonly` を持つ delegate の allowlist に `edit` / `write` が入っていないこと、`unprefixed: true` であること、`shell` を持たないことの3点です。逆に、allowlist の項目を1つ消して読み取りツールを狭める方向は、もう静的に検出しません。delegate の tools ファイルは live check の対象外なので、使ってみて初めて分かります。\\n\\n## 判断が分かれた2点\\n\\n「live check の期待値は effective-tools.ts から来る」テストは残しました。現在の状態の固定ではなく、比較を自己言及にしないための不変条件です。期待値を `tool_allowlist` から読む1行の書き換えで live check は恒真になり、ほかに検出する手立てがありません。静的な比較を落とした以上、この1本の重みは増しています。\\n\\n`delegate-tool-sets.test.ts` の3本は残しました。どれも集合を固定しない性質です。`every delegate the roster offers is in the table` は delegate を足すときに表へ1行足すことを求めますが、それは「promise のない sub-run を出さない」という性質で、名簿そのものを固定しているわけではありません。\\n\\n## 検証\\n\\n<details><summary>検証: typecheck・test 全件・新しい2本が効いていることの確認</summary>\\n\\n- `bun run typecheck` — 終了0\\n- `bun run test` — 2,701 pass / 0 fail、205ファイル（pretest の synth 込み）\\n- 新しい性質テストが効いているか測定しました。`delegate_readonly/tools.yaml` の allowlist に `edit`、`defaults.yaml` の `files_readonly` に `write` を一時的に足すと、落ちるのは新しい2本だけで、`delegate-tool-sets` / `exact-tool-sets` / `delegate-live-tools` / `tools-yaml` / `agent-definitions` / `hardened-servers` / `effective-tools` の残り56本は緑のままでした。確認後、2ファイルは元に戻しています。\\n\\n</details>\\n\\n## このPRの範囲外\\n\\n`src/**` のコメント2か所が削除で事実でなくなりました。`src/domain/machinery/effective-tools.ts:58` の「deleted-entry case は `exact-tool-sets.test.ts` が holding」と、`src/domain/machinery/delegates.ts:290` の「first two は `delegate-tool-sets.test.ts` が YAML に対して保持」です。このIssueは `src/**` を触らない指示なので手を入れていません。src の変更はリリースに乗るため、別の変更として扱うのが良さそうです。\\n\\n`tests/README.md` を新しく置き、「振る舞いを守る」「現在の状態を固定しない」の2本を根拠つきで書きました。\\n\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/46443526209)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-98d3672eb367b461"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-aa70b71059111a2c",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"82156f1b06775f9f1a31b275137bc1126034428d\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The commit is pushed (HEAD == upstream). The PR body still says \"2,701件\" and lacks the new test. I should update the PR body to reflect the added test — but I can't edit the PR body directly with a tool (no update_pr_body tool). Hmm. Options: mention it in my closing report (which is posted as a comment on the PR thread), which the reviewer reads. That's fine — the thread carries it.\n\nNow check check runs on the new head to report status.\n\nActually, check runs: the push may or may not have triggered CI. Let me check.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_f7d44990-9209-4670-a48a-4d924f18c8ef",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "[{\"name\":\"credentialled-checks (${{ matrix.name }})\",\"status\":\"completed\",\"conclusion\":\"skipped\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46449425925/job/141955680856\"},{\"name\":\"checks (verify)\",\"status\":\"in_progress\",\"conclusion\":null,\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46449425925/job/141955677704\"},{\"name\":\"atomaton-tools\",\"status\":\"in_progress\",\"conclusion\":null,\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46449425925/job/141955569372\"},{\"name\":\"plan-checks\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46449425925/job/141955568499\"}]",
+      "tool_call_id": "chatcmpl-tool-aa70b71059111a2c"
+    },
+    {
+      "role": "assistant",
+      "content": "## 結論\n\n指摘の `atomaton_env` の封じ込めを、`files_readonly` と同じ形の性質テスト1本で守るようにしました。PR の head は `82156f1` に進み、`bun run typecheck` と `bun run test`（2,702件）はローカルで緑、CI は実行中です。\n\n## 根拠\n\n`tests/contract/exact-tool-sets.test.ts` に `atomaton_env cannot dispatch an agent` を足しました。見るのは4点で、`atomaton_env` が存在すること、`command` と `args` が `atomaton` と同じであること、`unprefixed: true` であること、`tool_allowlist` が定義され `launch_sub_agent` を含まないことです。`is shipped` と allowlist の完全一致は戻していません。\n\n- 裏取り: `src/entrypoints/tools/defaults.yaml:203` の `atomaton_env` は `mcp/atomaton.ts` を起動し、allowlist は `reload_environment` と `request_close_issue` の2件です（`defaults.yaml:217-219`）。`src/domain/machinery/effective-tools.ts:121-124` の表も同じ約束を書いています。\n- 測定: `defaults.yaml` の `atomaton_env` の allowlist に `launch_sub_agent` を足すと、落ちるのは新しい1本だけで、`exact-tool-sets` / `tools-yaml` / `hardened-servers` / `agent-definitions` / `security-audit` / `effective-tools` の6ファイルは 62 pass / 1 fail でした。確認後、`defaults.yaml` は元に戻しています（`git status` に残っていません）。\n- `bun run typecheck` は終了0、`bun run test` は 2,702 pass / 0 fail、205ファイル（pretest の synth 込み）。\n- この push の差分は `tests/contract/exact-tool-sets.test.ts` の1ファイルだけです。\n\n## 確かめられなかったこと\n\n- 新しい head の CI は `checks (verify)` が `in_progress` のまま返ってきました（`get_check_runs` は待ちません）。緑の根拠はこの run で回した typecheck と test で、CI の結果ではありません。\n- PR 本文の件数は 2,701 のままで、`atomaton_env` の1本を足した記述も入っていません。本文を更新するツールがこの run に無いため、差分はこのコメントにあります。\n- `src/**` の2つのコメント（`src/domain/machinery/effective-tools.ts:58`、`src/domain/machinery/delegates.ts:290`）は削除で事実でなくなりましたが、Issue が `src/**` を禁止しているため手を入れていません。`delegateToolName`（`src/domain/machinery/delegates.ts:332`）も呼び出し元が消えて未使用です（grep で定義の1行だけが当たります）。どちらも src の変更なので、別の変更に回してください。\n- レビュー報告には「この run にシェルがない」とありましたが、この run にはあり、上の測定と全件テストは自分で実行しています。\n\n## 次にどうなるか\n\n新しい head `82156f1` を再レビューしてください。`atomaton_env` の1点は解消済みで、範囲外として挙げた src の3か所（コメント2つ、`delegateToolName`）は Issue の禁止事項により未着手のままです。\n\n<details><summary>再現手順: 追加したテストが効いていることの確認</summary>\n\n```\ncp src/entrypoints/tools/defaults.yaml /tmp/def.yaml\n# atomaton_env の tool_allowlist に `- launch_sub_agent` を足す\nbun test tests/contract/exact-tool-sets.test.ts tests/contract/tools-yaml.test.ts \\\n    tests/contract/hardened-servers.test.ts tests/contract/agent-definitions.test.ts \\\n    tests/contract/security-audit.test.ts src/domain/machinery/effective-tools.test.ts\n# → (fail) the environment server > atomaton_env cannot dispatch an agent の1本だけ\ncp /tmp/def.yaml src/entrypoints/tools/defaults.yaml\n```\n\n</details>\n\n/reviewer\n新しい head `82156f1` を再レビューしてください。指摘の `atomaton_env` の封じ込めは `tests/contract/exact-tool-sets.test.ts` の `atomaton_env cannot dispatch an agent` で解消しています（`launch_sub_agent` を allowlist に戻すとこの1本だけが落ちることを測定済み）。\n<details><summary>依拠: 何が入り、何が入っていないか</summary>\n\n- 入った: `atomaton_env` の存在、`atomaton` との `command`/`args` 一致、`unprefixed`、allowlist に `launch_sub_agent` が無いこと。`is shipped` と allowlist の完全一致は戻していません。\n- 入っていない: `src/**` の3か所（`effective-tools.ts:58` と `delegates.ts:290` のコメント、未使用の `delegateToolName`）。Issue が `src/**` を禁止しているためです。\n- CI は `checks (verify)` が実行中で、この run では結果を見ていません。ローカルの `bun run typecheck`（終了0）と `bun run test`（2,702 pass / 0 fail）が根拠です。\n\n</details>",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "CI is running on the new head (checks (verify) in progress). I cannot wait. That's fine — I report that.\n\nNow my closing report (4 parts: conclusion, how I know, what I could not establish, what happens next), in Japanese, and end with `/reviewer` as the call (the reviewer started this run and is waiting; the work is a fix that needs re-review).\n\nWait — careful. Rules: \"A run ends by calling one thing, or nobody.\" and \"Report to whoever started this run.\" The reviewer dispatched me. So `/reviewer` with a concrete request: re-review the new head 82156f1.\n\nBut also: is `/reviewer` the right hand-off, or should the machinery dispatch validation automatically? The PR's CI is running; when it passes, the workflow dispatches the reviewer — probably automatically per config. Hmm, if I also call `/reviewer`, could that duplicate? The rules say one agent call at the end is the hand-off. Since the finding was mine to fix and the reviewer is the one who must verify, calling `/reviewer` is right.\n\nLet me write the report following the 4-part contract, in Japanese:\n\n**結論** (1-2 sentences): `atomaton_env` の封じ込めを性質テスト1本で守るようにし、指摘は解消しました。PR の head は 82156f1 で、typecheck と test 全件（2,702件）は緑、CI は実行中です。\n\nHmm, \"結論\" should say what is true now and what it means. OK.\n\n**根拠**: 5 items max, with anchors:\n- `tests/contract/exact-tool-sets.test.ts` の新しい `atomaton_env cannot dispatch an agent` が、存在・`command`/`args` の一致・`unprefixed`・`launch_sub_agent` の非包含を見る。\n- 測定: `defaults.yaml` の `atomaton_env` allowlist に `launch_sub_agent` を足すと、`exact-tool-sets`/`tools-yaml`/`hardened-servers`/`agent-definitions`/`security-audit`/`effective-tools` の6ファイルで落ちるのはこの1本だけ（62 pass / 1 fail）。確認後に元に戻した。\n- `bun run typecheck` 終了0、`bun run test` 2,702 pass / 0 fail・205ファイル。\n- 差分は `tests/contract/exact-tool-sets.test.ts` のみ（1ファイル、テスト1本と冒頭コメント）。\n- 事実の裏取り: `src/entrypoints/tools/defaults.yaml:203-219` の `atomaton_env` は `mcp/atomaton.ts` を起動し allowlist は `reload_environment` と `request_close_issue` の2件。\n\n**確かめられなかったこと**:\n- 新しい head の CI は `checks (verify)` が in_progress のまま（`get_check_runs` は待たない）。緑の根拠はローカルの typecheck と test。\n- `src/**` の2つのコメント（`effective-tools.ts:58`、`delegates.ts:290`）と未使用になった `delegateToolName`（`delegates.ts:332`）は、Issue が `src/**` を禁止しているため手を入れていない。grep では `delegateToolName` は定義の1行だけに当たる。\n- レビュー報告にあった「この run にシェルがない」という制約はこの run には無く、typecheck と test は自分で回した。\n\n**次にどうなるか**: `/reviewer` に再レビューを依頼。... Actually the next-step part then followed by the call line. The call line must be last, holding only `/reviewer` plus the request lines after it.\n\nFormat per instruction: \"one agent, as a line holding nothing but `/` and the agent's name... What follows it is the request.\" And for hand-offs: \"Lead with the request itself — what to do, in the work's own words — and fold the grounds for it... inside a `<details>` block\".\n\nHmm, the report itself serves as the grounds. I'll keep the report, then the final line `/reviewer` followed by a 2-line request and a folded detail? That might be redundant. Keep it simple: report, then blank line, `/reviewer`, then: \"新しい head 82156f1 を再レビューしてください。指摘の atomaton_env の封じ込めは tests/contract/exact-tool-sets.test.ts に1本足して解消済みです。\" and a details fold with how to reproduce.\n\nCareful: \"Two calls ... refused\" — I must have only ONE call. The `/reviewer` line is the call. The `@yuma-seno` mention must be avoided (I won't mention anyone).\n\nAlso avoid writing `/engineer` or other slash lines.\n\nLength: keep the visible part tight.\n\nOne more consideration: should I mention that the PR body's numbers (2,701) are now stale (2,702)? Yes, one line in 確かめられなかったこと? Better: mention in 結論 or 根拠 that the PR body wasn't updated (no tool for it) and the comment carries the delta. I'll add a line in \"確かめられなかったこと\": PR 本文の件数は 2,701 のままで、本文の更新はこの run のツールに無い。\n\nLet me write it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_9e7e9b66-3c12-4ed3-a865-7bc1904b01c0",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop",
+      "atoma_metadata": {
+        "github_comment_id": 7282888587,
+        "agent": "engineer"
+      }
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 1,
-      "snapshot_hash": "e338c3f4e2eae588d77521f220132280f9cff59abf3644b1944c64fa7ef3f31a",
-      "version": 1
+      "event_count": 4,
+      "snapshot_hash": "e2beaa94af9e4c06bf2cecbb635dfaaa167150df76e72679e2e21d1edefa9252",
+      "version": 1,
+      "type": "issue",
+      "session_number": "745"
     }
   },
   "atoma_runs": [
@@ -2187,6 +2673,31 @@
         }
       },
       "started": "2026-11-30T14:51:52Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-11-30T15:22:25Z",
+      "ended_because": "completed",
+      "iterations": 15,
+      "loop_recoveries": 0,
+      "messages": 180,
+      "seconds": 267,
+      "server_calls": {
+        "files": {
+          "edit": 2,
+          "read": 1
+        },
+        "github": {
+          "commit_and_push": 1,
+          "create_pr": 1,
+          "get_check_runs": 1,
+          "get_pr": 1
+        },
+        "shell": {
+          "bash": 8
+        }
+      },
+      "started": "2026-11-30T15:17:58Z"
     }
   ]
 }
