@@ -23,8 +23,9 @@ Arrows point inward. Nothing in an inner layer may import from an outer one.
 | `src/domain/**` | `shared/` | The rules. Pure: no I/O, no `process`, no clock, no randomness, and no outside-world shape in its types. |
 | `src/shared/**` | nothing | Leaf algorithms that know nothing about this product. |
 | `src/adapters/**` | `domain/`, `shared/` | Everything that touches the outside — and, as the subsystem layer, the use-case mediation that runs across those contacts. |
-| `src/entrypoints/**` | everything | Thin CLIs and servers: arguments and exit codes. |
-| `src/content/**` | — | Not code. What ships to an adopter. |
+| `src/entrypoints/**` | `entrypoints/`, `adapters/`, `domain/`, `shared/` — the runtime, never the generator | Thin CLIs and servers: arguments and exit codes. |
+| `src/workflows/**` | `entrypoints/`, `adapters/`, `domain/`, `shared/`, and itself — never `content/`, which is data it walks, not a module it imports | The generator: `.wac.ts` sources compiled by `bun run synth` into the released workflows. Runs only while building; the runtime never imports it. |
+| `src/content/**` | — | Data, not this repository's code: what ships to an adopter, its executable scripts included. |
 
 **There is no `app/` layer, and the declaration used to say there was.** For as
 long as architecture.md declared one — *use cases: one scenario, orchestrating
@@ -60,7 +61,52 @@ layer, which is why it is not under `src/`.
 `tests/contract/layering.test.ts` reads every import, fails on an arrow that
 points the wrong way, and fails on a cycle. It is a ratchet, not a design: it sees
 imports, not meaning, and none of the defects this refactor was opened for are
-visible to it.
+visible to it. What the test does hold is the declaration itself: every top-level
+directory under `src/` is declared there or pinned as data, so a new one arrives
+as a failing test rather than as a set of files nobody's definition covers.
+
+**`workflows/` is a code layer whose product is not code.** Each generator in it
+is written against the `github-actions-workflow-ts` DSL and compiled at build
+time: `bun run synth` runs `src/synth-workflows.ts`, which reads nothing but this
+tree's `.wac.ts` sources — `WORKFLOW_SOURCE_DIR` there is the whole bound on what
+that build accepts — and writes the workflow YAMLs through the output path
+`wac.config.ts` names, `dist/.github/workflows/`. The same `synth` script's other
+half, `src/build-dist.ts`, builds the deployed trees the section below maps. Both
+of those drivers sit at `src/`'s root, beside the layers they run rather than
+inside any of them. An adopter receives the YAML through a release and never
+these sources, and nothing in the runtime executes them.
+
+**Every import in it is one an outer layer can justify.** The workflow sources
+are the type-checked callers of the machinery scripts: each imports a script's
+`ref` and `Args` (`entrypoints/machinery/lib/script-ref.ts`) rather than
+hand-typing the deployed `.ts` path, so a rename or a changed argument is a
+`tsc --noEmit` failure here instead of a broken `run:` step on an adopter's
+tree. The generated files are written against the rules rather than beside
+them — the secret slots and the deployed layout arrive from `domain/`, the
+labels a comment may carry from `adapters/github/` — and `actions/` beside the
+sources holds the step builders they share. One arrow is forbidden, and it is
+the one "everything" used to allow: nothing in the runtime may import the
+generator. That is the whole content of the `entrypoints` row in the layering
+test — its imports were uncheckable only while "may import anything" was a true
+sentence, and it stopped being one when a layer joined the tree outside it.
+
+**`content/` is data, and its scripts are the one code the arrow rule does not
+reach.** Nothing inside this repository imports it and no binding here
+type-checks it: `build-dist.ts` copies it into the deliverable verbatim, file
+by name at `src/content/`'s root and directory wholesale below. The one
+executable code in it ships like any other file — `skills/docs/customer-doc/scripts/*.mjs`,
+run by `bun` from the deployed
+`.github/atomaton/skills/docs/customer-doc/scripts/` path, so the code a run
+executes is the code the adopter received, importing its own `deps.mjs` beside
+it and nothing from this tree. What binds it is not the dependency rule but the
+delivery contract: it reaches `dist/` through the copy and only through the
+copy — `tests/contract/deployment-contract.test.ts` keeps the root-level list
+in step with `src/content/` — and it must hold for any project using Atomaton,
+so a script there may not speak about this repository's build any more than a
+document one may. The layering test pins the shape instead of checking imports:
+`src/content/` holds no TypeScript, so a `.ts` dropped there fails as an
+undeclared entry rather than silently joining a graph nobody gave it a place
+in.
 
 ## What the domain may say about GitHub
 
@@ -164,6 +210,12 @@ is ours, sorted by layer. They agree on nothing: `content/` deploys to
 `.github/atomaton-runtime/tools/`. `BUILT_FROM` in `machinery-layout.ts` is the
 whole correspondence, and `build-dist.ts` reads it rather than deriving one name
 from the other.
+
+`workflows/` is the one source tree absent from `BUILT_FROM`, and for the same
+reason those names disagree: what it builds is not a deployed directory. It
+compiles to `dist/.github/workflows/` in the `synth` step — `WORKFLOW_SOURCE_DIR`
+in `synth-workflows.ts` is what the build reads, `wac.config.ts`'s
+`outputPaths` is where it writes — and no source of it is published.
 
 `.github/atomaton/scripts/` is where a project puts the commands its
 `config.yaml` names. It is not shipped — an adopter creates it — and this
