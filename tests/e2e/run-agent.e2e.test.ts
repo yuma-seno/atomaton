@@ -258,7 +258,6 @@ You are a test agent.
       // rather than over anything it is about.
       const initialPrompt = String(mock.requests[0]!.messages[0]?.content).replace(/\s+/g, " ");
       expect(initialPrompt).toContain("`environment`");
-      expect(initialPrompt).toContain("`environment`");
 
       const toolMessage = mock.requests[1]!.messages.find((message) => message.role === "tool");
       expect(String(toolMessage?.content)).toContain("# Skill: environment");
