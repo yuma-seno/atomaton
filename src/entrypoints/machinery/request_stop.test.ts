@@ -54,7 +54,7 @@ describe("request_stop.ts", () => {
     expect(notice).toContain("also reached");
     expect(notice).not.toContain("does not reach");
     // One command brings all of it back, which is the half that makes the reach fair.
-    expect(notice).toContain("/resume");
+    expect(notice).toContain("`!resume`");
   });
 
   test("says nothing about other work when the stop reached none", () => {

@@ -40,7 +40,6 @@
  * which the core has never heard of.
  */
 import { resolveChecks } from "./check-jobs.ts";
-import { isControlCommand } from "../../domain/work/control-commands.ts";
 import { AGENT_ISSUE_OFF } from "../../domain/work/filed-issue.ts";
 import { resolveDeclaredSecrets, TOOL_SECRETS } from "./declared-secrets.ts";
 import { DEPLOY_ARMS, resolveDeployJobs } from "./deploy-jobs.ts";
@@ -305,20 +304,6 @@ export function configProblems(facts: DeliverableFacts): string[] {
 
   const tools = isRecord(config.tools) ? config.tools : {};
   problems.push(...resolveDeclaredSecrets(tools.secrets, TOOL_SECRETS).problems);
-
-
-  // ── a name that resolves to two things ────────────────────────────────────
-  //
-  // The inverse of every other rule here, and worth checking for the same reason:
-  // `/stop` is read as a control command before the agent namespace is consulted, so
-  // an agent definition called `stop.md` can never be invoked. Silently, and only
-  // for that one agent.
-  for (const name of agentNames.filter(isControlCommand).sort()) {
-    problems.push(
-      `agent-definitions/${name}.md is named after the '/${name}' control command, ` +
-        `so '/${name}' will never dispatch it. Rename the agent.`,
-    );
-  }
 
   // ── names that have to resolve to a file ──────────────────────────────────
   //

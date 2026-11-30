@@ -185,7 +185,7 @@ export function parkEndedNotice(park: { ask: number; run: number }): string {
  * seconds later, and the two used to say the same thing twice and mention the same
  * person twice. So this says only what is true when it is posted: the command was
  * received, what became of the comment, and that the stop is not instant. Whether
- * the run stopped, whether the session survived, and that `/resume` works are the
+ * the run stopped, whether the session survived, and that `!resume` works are the
  * run's to say — it is the one that does them.
  *
  * No mention either. A mention means "your turn", and the person who just typed
@@ -239,7 +239,7 @@ export function stopRequestedNotice(commenter: string, deleted: boolean, alsoRea
     lines.push(
       "",
       `It also reached the work running on ${alsoReached.map((n) => `#${n}`).join(", ")}, ` +
-        "which is under this issue. `/resume` here brings all of it back.",
+        "which is under this issue. `!resume` here brings all of it back.",
     );
   }
   return lines.join("\n");

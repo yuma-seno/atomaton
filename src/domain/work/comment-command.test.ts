@@ -43,32 +43,28 @@ describe("parseCommentCommand", () => {
     });
   });
 
-  // `/stop` reaching the agent branch would dispatch a run looking for stop.md,
-  // which is a failed run rather than a stopped one. The slash spelling survives
-  // from before the bang, for what older notices left in live threads.
-  test("a control command is taken out of the agent namespace, in both spellings", () => {
-    for (const stop of ["!stop", "/stop"]) {
-      expect(parseCommentCommand(stop)).toEqual({
-        agent: "",
-        control: "stop",
-        sessionMode: "continue",
-        error: "",
-      });
-    }
-    for (const resume of ["!resume", "/resume"]) {
-      expect(parseCommentCommand(resume)).toEqual({
-        agent: "",
-        control: "resume",
-        sessionMode: "continue",
-        error: "",
-      });
-    }
+  // A control command is the bang form and nothing else. The slash belongs to the
+  // agent namespace, so `/stop` dispatches a run looking for stop.md — a failed run
+  // rather than a stopped one.
+  test("a control command is taken out of the agent namespace", () => {
+    expect(parseCommentCommand("!stop")).toEqual({
+      agent: "",
+      control: "stop",
+      sessionMode: "continue",
+      error: "",
+    });
+    expect(parseCommentCommand("!resume")).toEqual({
+      agent: "",
+      control: "resume",
+      sessionMode: "continue",
+      error: "",
+    });
   });
 
   /**
    * `!upgrade` acts on the deployment rather than on a run, and it is the third
-   * control command. The slash spelling is read too, for uniformity with the
-   * other two -- an agent named `upgrade` cannot exist while it is.
+   * control command. It is read exactly the way the other two are, because there is
+   * one control form and no third spelling of it.
    */
   test("the upgrade command parses in the bang form", () => {
     expect(parseCommentCommand("!upgrade")).toEqual({
@@ -187,10 +183,10 @@ describe("commandLinesIn", () => {
     expect(commandLinesIn("<!-- atomaton:dispatch=engineer -->")).toEqual(["<!-- atomaton:dispatch=engineer -->"]);
   });
 
-  // `/stop` and `/resume` act on a run, and an agent writing one into a body is the
+  // `!stop` and `!resume` act on a run, and an agent writing one into a body is the
   // same mistake as writing an agent name.
   test("finds a control command too", () => {
-    expect(commandLinesIn("/stop")).toEqual(["/stop"]);
+    expect(commandLinesIn("!stop")).toEqual(["!stop"]);
   });
 
   test("finds the forms a model's markdown gives it", () => {
@@ -226,7 +222,7 @@ describe("commandsIn", () => {
   });
 
   test("counts control commands, which are commands too", () => {
-    expect(commandsIn("/engineer\n/stop").map((c) => c.command.control || c.command.agent)).toEqual([
+    expect(commandsIn("/engineer\n!stop").map((c) => c.command.control || c.command.agent)).toEqual([
       "engineer",
       "stop",
     ]);
