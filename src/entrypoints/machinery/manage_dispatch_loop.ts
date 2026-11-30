@@ -31,6 +31,7 @@ import { handoffsSincePerson, resolveHandoffLimit, type ChainComment } from "../
 import { resolveNoProgressLimit, runsWithoutChange, stopReason } from "../../domain/work/progress.ts";
 import { getHandoffLimit, getNoProgressLimit } from "../../adapters/runner/config.ts";
 import { listComments } from "../../adapters/github/thread.ts";
+import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { CHANGED_TAG, isResultComment } from "../../adapters/github/tags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
@@ -59,7 +60,10 @@ export const ref = defineScript<ManageDispatchLoopArgs>(import.meta.url);
 function readComments(repo: string, number: string): { comments: ChainComment[]; read: boolean } {
   try {
     return {
-      comments: listComments(repo, number).map((comment) => ({ authorType: comment.user?.type, body: comment.body ?? "" })),
+      comments: listComments(repo, number).map((comment) => ({
+        actor: actorOfUserType(comment.user?.type),
+        body: comment.body ?? "",
+      })),
       read: true,
     };
   } catch {

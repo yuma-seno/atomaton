@@ -113,7 +113,7 @@
  */
 import { parseArgs } from "node:util";
 import { gh, mustSucceed } from "../../adapters/github/gh.ts";
-import { isHumanActor } from "../../domain/work/actor.ts";
+import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { DISPATCH_TAG, TOOK_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { listComments } from "../../adapters/github/thread.ts";
 import { readRunStatus } from "../../adapters/github/run-status.ts";
@@ -169,7 +169,7 @@ function readComments(repo: string, number: number): { id: number; body: string;
   return listComments(repo, number).map((comment) => ({
     id: comment.id,
     body: comment.body ?? "",
-    human: isHumanActor(comment.user?.type),
+    human: actorOfUserType(comment.user?.type) === "person",
   }));
 }
 

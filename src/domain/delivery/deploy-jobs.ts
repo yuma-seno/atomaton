@@ -250,8 +250,17 @@ export interface DeployRequest {
    * branches means. The run reads it from `github.event.repository.default_branch`.
    */
   readonly defaultBranch: string;
-  /** `push` or `workflow_dispatch`. */
-  readonly event: string;
+  /**
+   * Whether a commit arriving is what started this run, rather than somebody asking
+   * for a deployment.
+   *
+   * The project's question, and the only thing about the run's origin the selector
+   * reads: a commit that arrived can deploy the entries shipping the branch it landed
+   * on, and can make a tag reachable; a run somebody asked for deploys the one entry
+   * it names, and adds no commits. Which events count as a commit arriving is the
+   * caller's to translate — it is the one that reads the event's name.
+   */
+  readonly pushed: boolean;
   /** A dispatch's `trigger` input: `merge` when `dispatchCd` sent it. */
   readonly trigger: string;
   /** A dispatch's `target` input: one entry by name, from any list. */
@@ -369,7 +378,7 @@ export interface DeploySelection {
  * nothing has to be remembered between runs.
  */
 export function needsReachableTags(jobs: readonly DeployJob[], request: DeployRequest): boolean {
-  if (request.target || request.event !== "push") return false;
+  if (request.target || !request.pushed) return false;
   const branch = branchOf(request.ref);
   if (!branch) return false;
   return jobs.some((job) => job.trigger === "tag" && coversBranch(job, branch, request.defaultBranch));
@@ -435,7 +444,7 @@ export function selectDeployJobs(jobs: readonly DeployJob[], request: DeployRequ
       : { ready: planned([named], request.ref), tagCandidates: [] };
   }
 
-  const pushedTag = request.event === "push" ? tagOf(request.ref) : "";
+  const pushedTag = request.pushed ? tagOf(request.ref) : "";
   const dispatchedTag = request.trigger === "tag" ? tagOf(request.ref) : "";
   const tag = pushedTag || dispatchedTag;
   if (tag) {
@@ -447,7 +456,7 @@ export function selectDeployJobs(jobs: readonly DeployJob[], request: DeployRequ
   const branch = branchOf(request.ref);
   // A branch push, or `dispatchCd` standing in for one: an agent's merge uses
   // GITHUB_TOKEN and so fires no `push` for anything to catch.
-  if (request.event === "push" || request.trigger === "merge") {
+  if (request.pushed || request.trigger === "merge") {
     if (!branch) return nothing;
     return {
       ready: planned(mergeJobsFor(jobs, branch, request.defaultBranch), request.ref),
