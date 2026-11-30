@@ -29,6 +29,8 @@ function ago(minutes: number): string {
 }
 
 const UNREAD: RunStatusRead = { read: false, why: "HTTP 502" };
+const LIVE: RunStatusRead = { read: true, finished: false };
+const OVER: RunStatusRead = { read: true, finished: true };
 
 function claim(run: number, at = ago(1)): ClaimLock {
   return { ask: 55, run, at };
@@ -38,24 +40,19 @@ describe("claimFreshness", () => {
   test("a run still going is fresh, whatever the clock says", () => {
     // Three days old, and still the answer: the run is what decides, not the age. A claim
     // whose run is queued behind a busy runner is not stale merely because it has waited.
-    for (const status of ["queued", "in_progress", "requested", "waiting", "pending"]) {
-      expect(claimFreshness(claim(7, ago(3 * 24 * 60)), { read: true, status }, NOW), status).toBe("fresh");
-    }
+    //
+    // No status word reaches this. `finished` is the answer, so a word GitHub adds — or
+    // one somebody spells `COMPLETED` — cannot arrive here as "over"; which word means
+    // over is `adapters/github/run-status.ts`'s to translate, and `run-status.test.ts`
+    // pins it.
+    expect(claimFreshness(claim(7, ago(3 * 24 * 60)), LIVE, NOW)).toBe("fresh");
   });
 
-  test("a completed run with its claim still standing is stale", () => {
-    expect(claimFreshness(claim(7), { read: true, status: "completed" }, NOW)).toBe("stale");
+  test("a finished run with its claim still standing is stale", () => {
+    expect(claimFreshness(claim(7), OVER, NOW)).toBe("stale");
     // Ten seconds ago is as dead as ten days ago: no grace, because the run's own
     // completion is the evidence, not the passage of time.
-    expect(claimFreshness(claim(7, ago(0.1)), { read: true, status: "completed" }, NOW)).toBe("stale");
-  });
-
-  test("a status this file has not seen reads as live rather than as over", () => {
-    // The same argument `merge-signals.ts` makes about its own list: the one value that
-    // means "over" is named, and a value nobody has seen must not resolve to "nothing is
-    // running here" — that is how a running agent's node gets handed to a person.
-    expect(claimFreshness(claim(7), { read: true, status: "hibernating" }, NOW)).toBe("fresh");
-    expect(claimFreshness(claim(7), { read: true, status: "COMPLETED" }, NOW)).toBe("fresh");
+    expect(claimFreshness(claim(7, ago(0.1)), OVER, NOW)).toBe("stale");
   });
 
   test("a run that could not be read is unknown, not fresh and not stale", () => {
@@ -69,7 +66,7 @@ describe("claimFreshness", () => {
     expect(claimFreshness(runless(ago(CLAIM_WITHOUT_RUN_MINUTES - 1)), UNREAD, NOW)).toBe("fresh");
     expect(claimFreshness(runless(ago(CLAIM_WITHOUT_RUN_MINUTES)), UNREAD, NOW)).toBe("stale");
     // And the run read is not consulted at all: it was never made.
-    expect(claimFreshness(runless(ago(CLAIM_WITHOUT_RUN_MINUTES + 600)), { read: true, status: "in_progress" }, NOW)).toBe("stale");
+    expect(claimFreshness(runless(ago(CLAIM_WITHOUT_RUN_MINUTES + 600)), LIVE, NOW)).toBe("stale");
   });
 
   test("a claim whose time cannot be read is unknown, never stale", () => {
@@ -94,11 +91,11 @@ describe("lockVerdict, an unparked node", () => {
     lockVerdict({ claim: c, parked: false, parkedSince: "", openUnder: 0, run, nowMs: NOW });
 
   test("a finished run with its claim standing is released", () => {
-    expect(verdictOf(claim(7), { read: true, status: "completed" })).toBe("release");
+    expect(verdictOf(claim(7), OVER)).toBe("release");
   });
 
   test("a live run holds, and so does a claim nobody could ask about", () => {
-    expect(verdictOf(claim(7), { read: true, status: "in_progress" })).toBe("hold");
+    expect(verdictOf(claim(7), LIVE)).toBe("hold");
     expect(verdictOf(claim(7), UNREAD)).toBe("undetermined");
   });
 
@@ -106,7 +103,7 @@ describe("lockVerdict, an unparked node", () => {
     // Both readings are the same edge: with nothing claiming the turn, `shapedThread`
     // already says the ball is with a person, so there is no lock to break.
     expect(verdictOf(undefined, UNREAD)).toBe("hold");
-    expect(verdictOf(undefined, { read: true, status: "completed" })).toBe("hold");
+    expect(verdictOf(undefined, OVER)).toBe("hold");
   });
 });
 
@@ -122,7 +119,7 @@ describe("lockVerdict, a parked node", () => {
       parked: true,
       parkedSince: args.parkedSince ?? ago(PARK_COLLECTION_MINUTES + 1),
       openUnder: args.openUnder,
-      run: args.run ?? { read: true, status: "completed" },
+      run: args.run ?? OVER,
       nowMs: NOW,
     });
 
@@ -164,9 +161,9 @@ describe("lockVerdict, a parked node", () => {
     // The resume that collects a park claims the parked ask with its OWN run id. A claim
     // made after the park is therefore a live collection, and releasing it would post
     // "nothing was decided" over a parent that is deciding something.
-    expect(verdictOf({ claim: claim(9, ago(0.5)), openUnder: 0, run: { read: true, status: "in_progress" } })).toBe("hold");
+    expect(verdictOf({ claim: claim(9, ago(0.5)), openUnder: 0, run: LIVE })).toBe("hold");
     // And once that run is over too, the park is stale again — by the same rule.
-    expect(verdictOf({ claim: claim(9, ago(0.5)), openUnder: 0, run: { read: true, status: "completed" } })).toBe("release");
+    expect(verdictOf({ claim: claim(9, ago(0.5)), openUnder: 0, run: OVER })).toBe("release");
     // An unanswerable run on an overdue park is undetermined, like everywhere else.
     expect(verdictOf({ claim: claim(9), openUnder: 0, run: UNREAD })).toBe("undetermined");
   });
@@ -187,17 +184,17 @@ describe("the verdict the guard reads, `lockVerdict === 'release'`", () => {
       parked: true,
       parkedSince: ago(PARK_COLLECTION_MINUTES + 1),
       openUnder: args.openUnder,
-      run: args.run ?? { read: true, status: "completed" },
+      run: args.run ?? OVER,
       nowMs: NOW,
     });
 
   test("a finished run's standing claim is released, so the guard keeps the comment", () => {
-    expect(unparked(claim(7), { read: true, status: "completed" })).toBe("release");
+    expect(unparked(claim(7), OVER)).toBe("release");
   });
 
   test("a live run's claim is held, and so is one nobody could ask about", () => {
     // The guard's whole safety margin: the two answers it must never delete on.
-    expect(unparked(claim(7), { read: true, status: "in_progress" })).toBe("hold");
+    expect(unparked(claim(7), LIVE)).toBe("hold");
     expect(unparked(claim(7), UNREAD)).toBe("undetermined");
   });
 
