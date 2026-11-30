@@ -1,0 +1,11 @@
+014e1701c93d49c2aa49b77ae6c82c7f0e18ecee6c9508b4b3eb9f2920eb5e4b  dist/.github/workflows/atomaton-run-watch.yml
+1ea20ff54c62150f727e9b70059dc3a9e3ebf188d9f7d75391062926564184eb  dist/.github/workflows/atomaton-update.yml
+209290d3e47d3ffc6a2e90bbb2dd509166e41d8364ce744d9adbd0f5233ec2c9  dist/.github/workflows/atomaton-new-release.yml
+20c68d9f9bf6534278fd453044fcf28f7638bc8cfa4be1a1b6a2cad703b2cf6d  dist/.github/workflows/atomaton-check.yml
+4205cb075bbd739a2303fa10f05e7084f116768ae94f61ad7d5fc17bac1272c7  dist/.github/workflows/atomaton-sub-issue-closed.yml
+5078d9f905163fc5917e57165693c9cb5bf90d12f93054d7d985fc5a12d1a8aa  dist/.github/workflows/atomaton-validate-pr.yml
+5832631019a58f616af5898541db0c2d0cabd0fbca55af5943a0ad11f40234b9  dist/.github/workflows/atomaton-deploy.yml
+75a8c618d430b2a476f1a52a4398fc8ddff9becca61c3e6e65e0d22bb58d75c3  dist/.github/workflows/atomaton-entry.yml
+900e724e2d18b703272c270fb229ca40773a5c3d0130b6d67f47c781067cf2f7  dist/.github/workflows/atomaton-pr-closed.yml
+c54e204c619cc8330cd7ca35af9f66ede837d15b7c40070a2d74279c51ac4064  dist/.github/workflows/atomaton-manual-comment.yml
+deb154dd6aaf0f97ee97824437d6c874c81021d3fcc4e1dabbf00e7c92e10088  dist/.github/workflows/atomaton-runner.yml
