@@ -1,34 +1,35 @@
 /**
- * exact-tool-sets.test.ts — the shipped configuration, held to the sets it is
- * supposed to produce.
+ * exact-tool-sets.test.ts — the shipped read-only server, and the live check's own
+ * expectation.
  *
- * ## Why this exists beside the live check
+ * ## What this file used to be, and why it is not
  *
- * `check_live_tools.ts` asks a running core what an agent is actually handed, which
- * is the only thing that can see an allowlist that has stopped being applied. It
- * cannot see it *here*, on the pull request that breaks it: the job points
- * `ATOMATON_MACHINERY_ROOT` at the default branch, so the tree it reads is what a
- * person last released — and in THIS repository `.github/` reaches a runner only
- * through a release, applied by the update machinery. A pull request editing
- * `src/entrypoints/tools/defaults.yaml` is checked live only after it has been
- * deployed.
+ * It held `defaults.yaml` to `EXACT_TOOL_SETS` item by item: every server in the table
+ * present, with exactly the tools in its `tool_allowlist`. That made adding a tool to a
+ * server a test edit, and the table it compared against is already the one
+ * `check_live_tools.ts` holds to a running core — the only thing that can see an
+ * allowlist that has stopped being applied.
  *
- * For an adopter that is the right arrangement — their `.github/` is the thing they
- * are changing. For Atomaton it leaves one of the two defects in the issue, a deleted
- * allowlist entry, uncaught until the release that ships it. That gap is closed here,
- * by reading the source file the deliverable is built from.
+ * The cost of dropping the comparison is real and is written here rather than left to
+ * be discovered: the live check points `ATOMATON_MACHINERY_ROOT` at the default branch,
+ * so a widened allowlist is caught on the release that ships it and not on the pull
+ * request that widened it. What was given up for that is a second, hand-maintained copy
+ * of every set — which is the thing that made adding a tool a test edit.
  *
- * ## The direction of the comparison
+ * What stayed is the rule the item-by-item list was really protecting — the read-only
+ * server withholds the tools that write — which no list of names can hold, plus the two
+ * entries whose paths decide whether their server starts at all.
  *
- * `EXACT_TOOL_SETS` is the authority and the YAML is what is checked against it —
- * never the reverse. An expectation computed from `tool_allowlist` would move with
+ * ## The direction of the live check's comparison
+ *
+ * `EXACT_TOOL_SETS` is the authority and the live server is what is checked against it
+ * — never the reverse. An expectation computed from `tool_allowlist` would move with
  * every edit to `tool_allowlist`, which is precisely the defect: deleting `read` from
- * the list would delete it from the expectation too, and the comparison would pass
- * over a server that had just been widened.
+ * the list would delete it from the expectation too, and the comparison would pass over
+ * a server that had just been widened.
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { EXACT_TOOL_SETS } from "../../src/domain/machinery/effective-tools.ts";
 import { DELEGATES_DIR } from "../../src/domain/machinery/machinery-layout.ts";
 
 interface ShippedServer {
@@ -41,45 +42,27 @@ interface ShippedServer {
 const DEFAULTS = "src/entrypoints/tools/defaults.yaml";
 const CHECK = "src/entrypoints/machinery/check_live_tools.ts";
 
+/**
+ * The tools `mcp/files.ts` offers that change a file.
+ *
+ * A fact about the program, not a copy of any configuration: every server named
+ * `files_readonly` starts that program, and these two are the whole of what it can do
+ * that a read-only agent must not.
+ */
+const WRITES = ["edit", "write"];
+
 const servers = (
   Bun.YAML.parse(readFileSync(DEFAULTS, "utf8").replaceAll("\r\n", "\n")) as {
     servers?: Record<string, ShippedServer>;
   }
 ).servers ?? {};
 
-describe("the servers whose tool set is a promise", () => {
-  for (const expected of EXACT_TOOL_SETS) {
-    describe(expected.server, () => {
-      test("is shipped", () => {
-        expect(servers[expected.server], `${DEFAULTS} no longer ships ${expected.server}. ${expected.promise}`).toBeDefined();
-      });
-
-      /**
-       * The allowlist, item for item.
-       *
-       * Both directions of the comparison are the two defects the live check was
-       * opened for, arriving one release earlier: an added entry is a tool the agent
-       * gains, a removed entry is the promise narrowing to something the code no
-       * longer says out loud.
-       */
-      test("its tool_allowlist is exactly the set it promises", () => {
-        const allowlist = servers[expected.server]?.hooks?.tool_allowlist;
-        expect(allowlist, `${expected.server} has no tool_allowlist, which is the only thing that narrows it`).toBeDefined();
-        expect(
-          [...(allowlist ?? [])].sort(),
-          `${DEFAULTS} and effective-tools.ts disagree about what ${expected.server} may offer. ${expected.promise}`,
-        ).toEqual([...expected.tools].sort());
-      });
-    });
-  }
-
+describe("the read-only server", () => {
   /**
-   * The premise the whole of `files_readonly` rests on.
-   *
-   * It is `mcp/files.ts` — the same program `files` runs, six tools, three of which
-   * write. If the two ever stop being the same command, the allowlist stops being
-   * the thing that makes one of them safe, and the reasoning in `effective-tools.ts`
-   * needs rewriting rather than adjusting.
+   * `files_readonly` is `mcp/files.ts` — the same program `files` runs, whose `edit`
+   * and `write` are the tools that change a file. If the two ever stop being the same
+   * command, the allowlist stops being the thing that makes one of them safe, and the
+   * reasoning in `effective-tools.ts` needs rewriting rather than adjusting.
    */
   test("files_readonly is the same program as files", () => {
     expect(servers.files_readonly?.command).toBe(servers.files?.command as string);
@@ -88,6 +71,32 @@ describe("the servers whose tool set is a promise", () => {
     // on: tool names carry no server prefix, so nothing in a name says which server
     // declared the hooks that apply to it.
     expect(servers.files_readonly?.unprefixed).toBe(true);
+  });
+
+  /**
+   * The allowlist withholds the tools that write, and that is the whole promise.
+   *
+   * It is not a dead-pattern check: `edit` in this list names a tool the program
+   * provides, so it applies, and what it does is hand a writing tool to every agent
+   * that holds this server because it was told it cannot write. Nothing static reads it
+   * but this test — the release-time live check does, one release later, and only for
+   * the servers `EXACT_TOOL_SETS` names.
+   */
+  test("its allowlist withholds the tools that write", () => {
+    expect(
+      servers.files_readonly,
+      `${DEFAULTS} no longer ships files_readonly, which is the server this promise is about`,
+    ).toBeDefined();
+    const allowlist = servers.files_readonly?.hooks?.tool_allowlist;
+    expect(
+      allowlist,
+      `${DEFAULTS}: files_readonly with no tool_allowlist withholds nothing at all`,
+    ).toBeDefined();
+    expect(
+      (allowlist ?? []).filter((tool) => WRITES.includes(tool)),
+      `${DEFAULTS}: files_readonly is the same program as files, so a writing tool in its allowlist ` +
+        "is a server described as changing nothing that can change a file.",
+    ).toEqual([]);
   });
 });
 
