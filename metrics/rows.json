@@ -34060,6 +34060,56 @@
     ]
   },
   {
+    "path": "sessions/issue-729/reviewer.json",
+    "agent": "reviewer",
+    "messages": 38,
+    "calls": 21,
+    "failed": 0,
+    "refused": 0,
+    "skills": [
+      "conventions"
+    ],
+    "reported": true,
+    "tools": {
+      "get_pr": 1,
+      "get_pr_reviews": 1,
+      "list_pr_review_comments": 1,
+      "read": 7,
+      "grep": 7,
+      "get_check_runs": 1,
+      "load_skill": 1,
+      "check_merge_readiness": 1,
+      "merge_pr": 1
+    },
+    "acts": {},
+    "runs": [
+      {
+        "compactions": 0,
+        "ended": "2026-11-30T13:50:13Z",
+        "ended_because": "completed",
+        "iterations": 11,
+        "loop_recoveries": 0,
+        "messages": 38,
+        "seconds": 136,
+        "server_calls": {
+          "files_readonly": {
+            "grep": 7,
+            "read": 7
+          },
+          "github": {
+            "check_merge_readiness": 1,
+            "get_check_runs": 1,
+            "get_pr": 1,
+            "get_pr_reviews": 1,
+            "list_pr_review_comments": 1,
+            "merge_pr": 1
+          }
+        },
+        "started": "2026-11-30T13:47:57Z"
+      }
+    ]
+  },
+  {
     "path": "sessions/issue-732/atomaton.json",
     "agent": "atomaton",
     "messages": 28,
