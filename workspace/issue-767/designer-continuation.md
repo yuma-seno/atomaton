@@ -56,3 +56,44 @@
 - 画像生成リクエストは `response_format: "b64_json"` を明示。
   background(透過)はオプションパラメータでパススルー(未指定なら送らない)。
 
+
+# 第775号 designer フィールドトライアル(2026-11-30)— 結果と次のrunへの申し送り
+
+## 結果:generate は gateway に拒否され、画像 0 枚。原因は未特定(atoma が捨てる)
+
+確認できたこと(すべて実測):
+1. `generate` 経路の失敗は **原因を含まない 1 文**だけ: `Failed to call tool 'generate' on MCP server 'image'`。
+   2回(別モデルでも)同じ。→ issue #776。
+2. 同じサーバを手で叩くと normal に動く(gateway 到達、401 本文まで返る)。
+   `ORCAROUTER_API_KEY=dummy-invalid-key bun run .github/atomaton/scripts/mcp/image.ts` で再現。
+3. credentials file の値は **atoma run では wrapped サーバの env まで届く**(probe サーバで実証:
+   `{"ORCAROUTER_API_KEY":"VALUE(ORCA-SENTINEL)","PROBE_KEY":"VALUE(PROBE-SENTINEL)","uid":1002}`)。
+   `atoma validate` では届かない(validate は credentials を expansion に使わない)ので、
+   **validate だけでは今回の切り分けはできない**。
+4. `ATOMATON_UNTRUSTED_USER` は workflow に一切無く、run 中は空文字 → untrusted 分離は inert
+   (シェルの子プロセスは uid=1002 atomaton-tools)。
+5. この runner の sudo は `-E` を無視する(警告して捨てる)。分離を有効にすると wrapped サーバの
+   `env:` が丸ごと落ちる。→ 4 と 5 で issue #777。
+
+## 次に誰かが再挑戦するときの手順(1コマンド)
+
+本物の鍵で、atoma を通さずに同じサーバを叩く。これで gateway の本文がそのまま読める:
+
+```
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"generate","arguments":{"prompt":"diag","quality":"low","n":1,"name":"diag-1"}}}' \
+  | ORCAROUTER_API_KEY=<実鍵> bun run .github/atomaton/scripts/mcp/image.ts
+```
+
+これで 400(パラメータ)/401・402(鍵・残高)/404(モデル未提供)のどれかが判る。
+
+## 未検証として残っていること
+
+- gateway が返した実際の status と本文(上記コマンドで人が読むしかない)
+- `attach_file` で画像がスレッドに描画されるか(画像が 1 枚も無いので未検証)
+- 48px でのシルエット(生成物が無いので当然未検証)
+
+## probe(使い捨て、リポジトリではない)
+
+`/tmp/atomaton-workspace/probe/` に、env を書き出す最小 MCP サーバ + tools.yaml + agent.md がある。
+`atoma run --agent-def probe/agent.md --tools-file probe/tools.yaml --credentials-file <creds> ...`
+で再現できる。credentials file は読まれると消えるので、都度作ること。
