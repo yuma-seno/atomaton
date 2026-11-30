@@ -2560,7 +2560,7 @@
     },
     {
       "role": "user",
-      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-11-30T15:29:57Z",
@@ -3276,13 +3276,246 @@
       "role": "tool",
       "content": "{\"number\":768,\"url\":\"https://github.com/yuma-seno/atomaton/pull/768\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-8779c8bf3da1d1af"
+    },
+    {
+      "role": "user",
+      "content": "Issue #734: domain の概念を domain の語彙で定義する（GitHub の形状は adapter で翻訳）\n**Labels:** atomaton/in-progress\n\n深い見直しの続きです。domain の型が GitHub の wire 形状で定義されています。domain/delivery/merge-readiness.ts の CheckRun（GitHub の status/conclusion の文字列）と mergeStateStatus、domain/work/actor.ts の BOT_TYPE = \"Bot\"、deploy-jobs.ts の workflow_dispatch がその例で、architecture.md 自身が「概念が mechanism で定義されること」を破られた規則として名指ししている形そのものです。\n\nadapters/github/merge-signals.ts の形（I/O と shape mapping は adapter、判定は domain）を一般化してください。domain の概念は domain の語彙で定義し、GitHub の形状は adapter の境界で翻訳する。振る舞いは変えません。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-11-30T14:34:14Z",
+        "event_type": "issue_opened",
+        "id": "issue-734",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-11-30T14:34:27Z",
+        "event_type": "issue_comment",
+        "id": 7281588915,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n\nissue の通りのリファクタリングを1本の PR で入れてください:src/domain/ 内に GitHub の wire 語彙で定義されている型を、判定は domain の語彙で・GitHub の形状の翻訳は adapter 境界で行う形に組み替えてください。**振る舞いは 1 字も変えません** — 判定の帰結、blocker の文面、tool result の JSON は現状と全く同じ出力であることが条件で、domain 型には「判定で読む語」と「引用のために運ぶ語」を区別するだけにします(理由は後述)。main の commit 50fc85a(`check` ジョブ緑)から切ってください。\n\n<details><summary>調査済みの現在地・翻訳対象の全箇所・制約・検収基準</summary>\n\n**翻訳対象(`src/domain/**` で wire 語彙が定義・判定に使われている場所 — 全部列举済み)**\n\n1. `src/domain/delivery/merge-readiness.ts`\n   - `CheckRun`(26-33):`status`/`conclusion` が GitHub の語。判定箇所は `PASSING`(262)・`status !== \"completed\"`(361, 404)・`conclusion` 句読み(366)。domain には check の帰結を domain 語(pending/passing/failing 系 — 語はあなたが決める)で持たせ、wire 語は引用用 evidence フィールドに。\n   - `ActiveRun`(46-51):型の定義が GitHub の workflow run `status` 語。判定は既に adapter 側(merge-signals.ts:229)で済んでいて domain は表示だけなので、概念+引用語の形に。\n   - `MergeSignals.mergeStateStatus`(59):switch(392-461)が GitHub enum 語で判定。翻訳された verdict 型+引用語(459 の行)。`state`(60)も同様(判定 380、引用 381)。大文字小文字の現行の扱い(toUpperCase)を mapping 側で忠実に移植。\n   - portable 語彙 already: `isDraft`, `authoredByAgent`, `stackedMerge`, `mergePolicy`, `governance*`, `gate*` は触らない。\n2. `src/adapters/github/merge-signals.ts` : mapping table の置き場所。dom内の先例は `STATUS_MAP`+`FileStatus`(merge-gates):未知の語は fail-closed。翻訳語への移植で必ず等価のこと:CLEAN/UNSTABLE/DRAFT/DIRTY/BEHIND/BLOCKED→対応語、**HAS_HOOKS と未知の語→現在の default 節(`mergeability-unknown`)と同じ帰結**、読めなかった読み→UNKNOWN、degraded read(変更なしだと区別した read)の現在の帰結。`readActiveRuns` の「completed 以外は全て未完」の fail-closed も忠実に。\n3. `src/entrypoints/tools/mcp/github.ts:2346-2348` : `check_merge_readiness` の result JSON(`merge_state_status` / `checks[].status` / `checks[].conclusion`)は byte-identical。evidence フィールドから引用する形に。docs はこの項目名を固定していない(grep 確認済み)。\n4. `src/domain/work/actor.ts` : `BOT_TYPE = \"Bot\"`(33)と両エンコーディングの文書が domain にある。domain には概念+規則の仕様を残し(「wire が機械と申告しないものは全部人;読めない値も人」)、wire 語の mapping は adapter 側に。呼び出し経路全部:`adapters/github/notify.ts:146`、`thread.ts:154`、`sub-issue-report.ts:175`、`domain/work/dispatch-chain.ts:85` とその `ChainComment.authorType`(51、生成元 `entrypoints/machinery/manage_dispatch_loop.ts:62`)、`entrypoints/tools/mcp/github.ts:944`、`entrypoints/tools/lib/conclude_issue.ts:76`、`entrypoints/machinery/reconcile_github_session.ts:184,201`、`stop_on_close.ts:100`、`claim_turn.ts:172`。mapping は 1 箇所に置き(九個に分散したdriftの再現を避ける)、エンコーディング両方(user.type 文字列+author.is_bot)を同じ domain 型へ。trim/lowercase と「未認識→人」を忠実に移植。\n5. `src/domain/delivery/deploy-jobs.ts` : `DeployRequest.event`(`push`|`workflow_dispatch`, 253)。domain の問いは「commit が落ちてきたか、訊かれたか」だけで(372, 438, 450)。翻訳は `entrypoints/machinery/plan_deploy.ts` が `--event` から組み立てる側で行い、CLI 引数名・生成 workflow の wiring(atomaton-deploy.wac.ts)は無変更、`bun run synth` が diff なしであること。\n\n**触らない(境界と理由)**\n- `refs/heads/` 等 git ref と `DeployRequest.trigger`:git/機械自身の語彙で、architecture.md の借用語彙(「tree」)。先例 machinery-layout.ts:81。\n- `domain/record/` の atoma セッション語彙(`ended_because: \"completed\"` 等):同種違反だが GitHub の話ではない。PR で隣接フォローアップとして一言書くだけでこの issue では変えない。\n- entrypoints 内の wire 語は許可済み構造(全 import 可)。adaptature.md の Open questions にある validate_pull_request の `\"success\"|\"failure\"` も据え置き。\n\n**判定語彙の付け方**:domain 語で GitHub 語の綴り直し(小文字化だけ)でなくこのモジュール自身の語彙に。すでに<BlockerKind>に conflicting/behind/blocked/draft があるので重なるところは使い、無い語はそのモジュールが決める。語彙の解釈コメントは必ず「規則」として書く(architecture.md「定義は mechanism でなく」)。\n\n**検収**:`bun run src/entrypoints/machinery/scan_secrets.ts`、`bun run typecheck`、`bun run synth`(diff なし)、`bun run test` 全緑。`src/domain/**` の diff に「なし enum 語彙が判定入力として残る」こと(blocker 詳細などの引用語は可、その field の doc は「引用用&判定で読まない」と明記してあること)。既存テストの意味は手を入れずに保ちます:merge-readiness.test.ts は signals 生成元を翻訳語に書き換え、assertion 自体は現状維持。mapping の語彙は merge-signals.test.ts が raw JSON in→translated out で固定。\n\n**その他**:PR には `merge.gates` が掛かります(`src/domain/delivery/merge-readiness.ts` `merge-signals.ts` は config.yaml:133,136 の指定対象)— 人数で読む事が設計された gate なので、agent マージを試みず PR で残して報告終了。レイヤリングテストは import 方向しか見ないので、問題は doc comment 読みに頼らず、判定に wire 語が介在しない構造で終わります。\n\n**close 条件**:この issue の PR が main へ merge され、merge 済み head で検収の 4 コマンド+grep 条件が満たされていることを確認したら、次判断で issue を閉じます。</details>\n\n\n---\n_Tokens: 1532816 total (1497809 prompt + 35007 completion, 1133568 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/46440470222) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 1 refused or errored tool call._",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-30T14:47:39Z",
+        "event_type": "issue_comment",
+        "id": 7281939183,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "PR #768: run が終わったかを domain の語で判定する（#734 の残り 1 箇所）\n**Labels:** atomaton/in-progress\n**Linked Issue:** #734\n\n/reviewer\n\nPart of #734\n## これは #734 の残り 1 箇所です\n\nPR #760 が main（65d669a）へマージされた後、merge 済み head で検収を回した結果、**4 コマンドは緑、grep 条件だけが 1 箇所残っていました**:\n\n```\nsrc/domain/work/stale-lock.ts:118:    return run.status === \"completed\" ? \"stale\" : \"fresh\";\n```\n\n`RunStatusRead` が GitHub の workflow run status 語のまま domain の型になっており、`claimFreshness` がその語で判定しています。issue の列挙（「全部列挙済み」）に対する漏れで、reviewer も PR #760 で「close 条件の grep がこの行に当たる」と指摘していた箇所です。\n\n## 変更\n\n前の PR と同じ形です。\n\n| 概念 | domain 側の語 | 翻訳する場所 |\n| --- | --- | --- |\n| `RunStatusRead.status`（`\"completed\"` / `\"queued\"` / `\"in_progress\"` …） | `RunStatusRead.finished: boolean`（読めなかった場合は従来どおり `{read:false, why}`） | `adapters/github/run-status.ts` の `FINISHED_STATUS` |\n\n- `claimFreshness` は `run.finished ? \"stale\" : \"fresh\"`。**「over」を意味する語を 1 つだけ名指しし、それ以外はすべて live」という向きは変えていません**（live の run を finished と読むと、生きている run の claim を解放してしまうため）。未見の語・`\"COMPLETED\"`（大文字）は従来どおり live 側に落ちます。\n- `entrypoints/machinery/claim_turn.ts` の `runFinishedOn` も同じ語を比較していたので `read.finished` に。\n- `node-lock.ts` / `thread.ts` は `{read:false, why}` しか組み立てておらず変更なし。\n\n### テスト\n\n- `src/adapters/github/run-status.test.ts`（新規）: 偽 `gh` に raw の `--jq .status` 出力を返させ、`completed` → `finished: true`、`queued`/`in_progress`/`requested`/`waiting`/`pending`/未見語/`COMPLETED` → `false`、空出力と 403 → `{read:false, why}` を固定。\n- `src/domain/work/stale-lock.test.ts`: ケースと向きはそのまま、fixture を名前付きの `LIVE` / `OVER` に。語彙を回していた 2 つのケースは、語の固定を上の adapter テストへ移しました。\n\n## 検収（このブランチ head で実行）\n\n- `bun run typecheck` — 緑\n- `bun run synth` — tracked file の diff なし\n- `bun run src/entrypoints/machinery/scan_secrets.ts` — exit 0（gitleaks のリリース解決に失敗し「スキャンしていない」警告は出ます。環境側の制約で、main でも同じです）\n- `bun run test` — **2729 pass / 0 fail（207 files）**\n- 上の grep から `stale-lock.ts` の行が消えました。残るのは (a) `domain/record/` の atoma セッション語彙（issue の指示で据え置き）、(b) `work/pr-validation.ts` の `\"success\"|\"skipped\"|\"neutral\"`（issue の「触らない」リスト。architecture.md の Open questions が entrypoint 側の語でよいと判断済み）、(c) doc コメント内の引用だけです。\n\n## マージ\n\n`merge.gates`（config.yaml:130-136）は `src/domain/delivery/merge-readiness.ts`・`merge-gates.ts`・`path-patterns.ts`・`src/adapters/github/merge-signals.ts` を対象にしており、この PR はどれも触らないので gate は付きません。\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/46451005589)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-30T15:38:54Z",
+        "event_type": "pr_opened",
+        "id": "pr-768",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-30T15:44:23Z",
+        "event_type": "issue_comment",
+        "id": 7283499652,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "### 結論\n\nPR #768 を main へマージしました。`RunStatusRead` は `finished: boolean` になり、GitHub の status 語を比較する場所は `src/adapters/github/run-status.ts:36` の 1 箇所だけです。判定の帰結は変わらず、`check_merge_readiness` も blocker なしの ready を返していました。\n\n### 根拠\n\n<details><summary>#734 の検収項目ごとの確認</summary>\n\n- 判定は domain の語だけを読みます（`src/domain/work/stale-lock.ts:129` の `run.finished`、`src/entrypoints/machinery/claim_turn.ts:157` の `read.finished`）。\n- 翻訳は adapter の境界で、`status === \"completed\"` を `finished` に落とすだけです（`src/adapters/github/run-status.ts:36,50`）。未見語と `COMPLETED` が live 側に落ちる向き、空出力と失敗が `{read:false, why}` になる扱いは旧実装と同じです。\n- 削除した `RunStatusRead.status` の利用者は src に残っていません。`{read: true, ...}` を組み立てるのは `src/adapters/github/run-status.ts:50` だけで、`node-lock.ts:33` と `thread.ts:852` は `{read:false, why}` のみ、残る参照はテストです。\n- adapter テストは偽 `gh`（`src/adapters/github/gh.ts:49` の seam）に raw 出力を返させ、`run-status.test.ts:52-73` で 9 語・空出力・403 を固定しています。\n- 検収のうち CI で見えるものは緑です。required の `atomaton-check` が success、`checks (verify)` と `atomaton-tools` も success でした。\n- #734 の grep 条件は満たされています。`src/domain` に残る `\"completed\"` などは、issue が据え置きと決めた `domain/record/` のセッション語彙、`work/pr-validation.ts` の結論語、テストと doc の引用だけです。\n\n</details>\n\n### 確かめられなかったこと\n\nシェルがないため、検収の 4 コマンド（`typecheck` / `synth` / `test` / `scan_secrets`）と網羅的な等価性の再測定は、この run では実行していません。判断は、緑の check run と、旧実装・新実装の読み比べに拠っています。\n\n`src/entrypoints/machinery/validate_pull_request.ts:249,274` と `src/entrypoints/machinery/lib/handoff-validation.ts:133` は今も `\"completed\"` を比較しています。いずれも entrypoint 側で、issue の「触らない」リストにある語彙なので、この PR の対象外と判断しました。\n\n### 次に何が起きるか\n\nマージは完了しており、`parent_issue: 734` に対して engineer が再起動されています（`parent_outcome: reinvoked`）。#734 の close 条件である「merge 済み head で 4 コマンドと grep 条件」の確認は、その run が行います。\n\n\n---\n_Tokens: 1184652 total (1177782 prompt + 6870 completion, 1047424 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/46453388437) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-30T15:44:35Z",
+        "event_type": "pr_comment",
+        "id": 7283505598,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/adapters/github/run-status.test.ts b/src/adapters/github/run-status.test.ts\nnew file mode 100644\nindex 00000000..8ea2b555\n--- /dev/null\n+++ b/src/adapters/github/run-status.test.ts\n@@ -0,0 +1,77 @@\n+/**\n+ * run-status.test.ts — the one status that means a run is over, and every other answer.\n+ *\n+ * `domain/work/stale-lock.ts` decides on `finished`, so this is the only place a status\n+ * word is compared. What is pinned is the direction of each answer: only `completed` is\n+ * over, and a word GitHub adds, a word spelled in another case, a projection that\n+ * printed nothing and a read that refused are all NOT over. The asymmetry is the point\n+ * — a live run read as finished releases a live run's claim, while a finished one read\n+ * as live only leaves a lock standing.\n+ *\n+ * Through the real module against a fake `gh`, the same seam `gh.test.ts` uses: what a\n+ * status word turns into is the whole of what this file is.\n+ */\n+import { describe, expect, test } from \"bun:test\";\n+import { mkdtempSync, rmSync, writeFileSync } from \"node:fs\";\n+import { tmpdir } from \"node:os\";\n+import { join } from \"node:path\";\n+import type { RunStatusRead } from \"../../domain/work/stale-lock.ts\";\n+\n+const MODULE = join(import.meta.dir, \"run-status.ts\");\n+\n+/** `readRunStatus` in a child process, with a fake `gh` that answers as given. */\n+function read(answer: { stdout?: string; code?: number; stderr?: string }): RunStatusRead {\n+  const dir = mkdtempSync(join(tmpdir(), \"run-status-\"));\n+  const impl = join(dir, \"fake-gh.ts\");\n+  writeFileSync(\n+    impl,\n+    `process.stdout.write(${JSON.stringify(answer.stdout ?? \"\")});\\n` +\n+      `process.stderr.write(${JSON.stringify(answer.stderr ?? \"\")});\\n` +\n+      `process.exit(${answer.code ?? 0});\\n`,\n+  );\n+  try {\n+    const script = `\n+      const { readRunStatus } = await import(${JSON.stringify(MODULE)});\n+      process.stdout.write(JSON.stringify(readRunStatus(\"o/r\", 7)));\n+    `;\n+    const proc = Bun.spawnSync({\n+      cmd: [process.execPath, \"-e\", script],\n+      stdout: \"pipe\",\n+      stderr: \"pipe\",\n+      env: { ...process.env, ATOMATON_FAKE_GH: impl, GH_TOKEN: \"the-workflows-own-token\" },\n+    });\n+    if (proc.exitCode !== 0) throw new Error(proc.stderr.toString() || proc.stdout.toString());\n+    return JSON.parse(proc.stdout.toString()) as RunStatusRead;\n+  } finally {\n+    rmSync(dir, { recursive: true, force: true });\n+  }\n+}\n+\n+describe(\"readRunStatus\", () => {\n+  test(\"`completed` is a finished run, and the field is trimmed like every read\", () => {\n+    expect(read({ stdout: \"completed\" })).toEqual({ read: true, finished: true });\n+    expect(read({ stdout: \" completed \\n\" })).toEqual({ read: true, finished: true });\n+  });\n+\n+  // Every word GitHub reports for a run that has not finished, plus the words it may\n+  // add and the one spelled in another case: none of them is over.\n+  test(\"every other status reads as a run that is not finished\", () => {\n+    for (const status of [\"queued\", \"in_progress\", \"requested\", \"waiting\", \"pending\", \"hibernating\", \"COMPLETED\"]) {\n+      expect(read({ stdout: status }), status).toEqual({ read: true, finished: false });\n+    }\n+  });\n+\n+  // A projection that matched nothing is not an answer: reading it as finished would\n+  // release a live run's lock, and reading it as live would hold a dead one forever.\n+  test(\"a read that printed no status is not an answer\", () => {\n+    expect(read({ stdout: \"\" })).toEqual({ read: false, why: \"the run read returned no status\" });\n+    expect(read({ stdout: \"  \\n\" })).toEqual({ read: false, why: \"the run read returned no status\" });\n+  });\n+\n+  test(\"a refused read is not an answer, and names what refused it\", () => {\n+    expect(read({ code: 1, stderr: \"HTTP 403: Resource not accessible by integration\\nsecond line\" })).toEqual({\n+      read: false,\n+      why: \"HTTP 403: Resource not accessible by integration\",\n+    });\n+  });\n+});\ndiff --git a/src/adapters/github/run-status.ts b/src/adapters/github/run-status.ts\nindex b8fdcd84..43cd3971 100644\n--- a/src/adapters/github/run-status.ts\n+++ b/src/adapters/github/run-status.ts\n@@ -21,7 +21,21 @@\n import { ghRead } from \"./gh.ts\";\n import type { RunStatusRead } from \"../../domain/work/stale-lock.ts\";\n \n-/** GitHub's own answer for one run, as `--jq .status` prints it. */\n+/**\n+ * The one status GitHub reports for a run that is over.\n+ *\n+ * Named, and everything else reads as live: GitHub reports `queued`, `in_progress`,\n+ * `requested`, `waiting` and `pending` for a run that has not finished, so the ONE\n+ * value that means \"over\" is named here and a value this file has not seen must not\n+ * resolve to \"nothing is running here\" — that releases a live run's claim, which is\n+ * the harm `domain/work/stale-lock.ts` guards against.\n+ *\n+ * Compared exactly rather than case-folded: this is GitHub's own lower-case\n+ * vocabulary, and a value that is not it is a value this file has not seen.\n+ */\n+const FINISHED_STATUS = \"completed\";\n+\n+/** GitHub's own answer for one run — `--jq .status` — as whether the run is over. */\n export function readRunStatus(repo: string, runId: number): RunStatusRead {\n   const read = ghRead(\"api\", `repos/${repo}/actions/runs/${runId}`, \"--jq\", \".status\");\n   if (read.code !== 0) {\n@@ -33,5 +47,5 @@ export function readRunStatus(repo: string, runId: number): RunStatusRead {\n   // Reading it as a live run would hold a dead lock forever, and reading it as finished\n   // would release a live one, so it is neither.\n   if (status === \"\") return { read: false, why: \"the run read returned no status\" };\n-  return { read: true, status };\n+  return { read: true, finished: status === FINISHED_STATUS };\n }\ndiff --git a/src/domain/work/stale-lock.test.ts b/src/domain/work/stale-lock.test.ts\nindex 9cd586e9..03a32f62 100644\n--- a/src/domain/work/stale-lock.test.ts\n+++ b/src/domain/work/stale-lock.test.ts\n@@ -29,6 +29,8 @@ function ago(minutes: number): string {\n }\n \n const UNREAD: RunStatusRead = { read: false, why: \"HTTP 502\" };\n+const LIVE: RunStatusRead = { read: true, finished: false };\n+const OVER: RunStatusRead = { read: true, finished: true };\n \n function claim(run: number, at = ago(1)): ClaimLock {\n   return { ask: 55, run, at };\n@@ -38,24 +40,19 @@ describe(\"claimFreshness\", () => {\n   test(\"a run still going is fresh, whatever the clock says\", () => {\n     // Three days old, and still the answer: the run is what decides, not the age. A claim\n     // whose run is queued behind a busy runner is not stale merely because it has waited.\n-    for (const status of [\"queued\", \"in_progress\", \"requested\", \"waiting\", \"pending\"]) {\n-      expect(claimFreshness(claim(7, ago(3 * 24 * 60)), { read: true, status }, NOW), status).toBe(\"fresh\");\n-    }\n+    //\n+    // No status word reaches this. `finished` is the answer, so a word GitHub adds — or\n+    // one somebody spells `COMPLETED` — cannot arrive here as \"over\"; which word means\n+    // over is `adapters/github/run-status.ts`'s to translate, and `run-status.test.ts`\n+    // pins it.\n+    expect(claimFreshness(claim(7, ago(3 * 24 * 60)), LIVE, NOW)).toBe(\"fresh\");\n   });\n \n-  test(\"a completed run with its claim still standing is stale\", () => {\n-    expect(claimFreshness(claim(7), { read: true, status: \"completed\" }, NOW)).toBe(\"stale\");\n+  test(\"a finished run with its claim still standing is stale\", () => {\n+    expect(claimFreshness(claim(7), OVER, NOW)).toBe(\"stale\");\n     // Ten seconds ago is as dead as ten days ago: no grace, because the run's own\n     // completion is the evidence, not the passage of time.\n-    expect(claimFreshness(claim(7, ago(0.1)), { read: true, status: \"completed\" }, NOW)).toBe(\"stale\");\n-  });\n-\n-  test(\"a status this file has not seen reads as live rather than as over\", () => {\n-    // The same argument `merge-signals.ts` makes about its own list: the one value that\n-    // means \"over\" is named, and a value nobody has seen must not resolve to \"nothing is\n-    // running here\" — that is how a running agent's node gets handed to a person.\n-    expect(claimFreshness(claim(7), { read: true, status: \"hibernating\" }, NOW)).toBe(\"fresh\");\n-    expect(claimFreshness(claim(7), { read: true, status: \"COMPLETED\" }, NOW)).toBe(\"fresh\");\n+    expect(claimFreshness(claim(7, ago(0.1)), OVER, NOW)).toBe(\"stale\");\n   });\n \n   test(\"a run that could not be read is unknown, not fresh and not stale\", () => {\n@@ -69,7 +66,7 @@ describe(\"claimFreshness\", () => {\n     expect(claimFreshness(runless(ago(CLAIM_WITHOUT_RUN_MINUTES - 1)), UNREAD, NOW)).toBe(\"fresh\");\n     expect(claimFreshness(runless(ago(CLAIM_WITHOUT_RUN_MINUTES)), UNREAD, NOW)).toBe(\"stale\");\n     // And the run read is not consulted at all: it was never made.\n-    expect(claimFreshness(runless(ago(CLAIM_WITHOUT_RUN_MINUTES + 600)), { read: true, status: \"in_progress\" }, NOW)).toBe(\"stale\");\n+    expect(claimFreshness(runless(ago(CLAIM_WITHOUT_RUN_MINUTES + 600)), LIVE, NOW)).toBe(\"stale\");\n   });\n \n   test(\"a claim whose time cannot be read is unknown, never stale\", () => {\n@@ -94,11 +91,11 @@ describe(\"lockVerdict, an unparked node\", () => {\n     lockVerdict({ claim: c, parked: false, parkedSince: \"\", openUnder: 0, run, nowMs: NOW });\n \n   test(\"a finished run with its claim standing is released\", () => {\n-    expect(verdictOf(claim(7), { read: true, status: \"completed\" })).toBe(\"release\");\n+    expect(verdictOf(claim(7), OVER)).toBe(\"release\");\n   });\n \n   test(\"a live run holds, and so does a claim nobody could ask about\", () => {\n-    expect(verdictOf(claim(7), { read: true, status: \"in_progress\" })).toBe(\"hold\");\n+    expect(verdictOf(claim(7), LIVE)).toBe(\"hold\");\n     expect(verdictOf(claim(7), UNREAD)).toBe(\"undetermined\");\n   });\n \n@@ -106,7 +103,7 @@ describe(\"lockVerdict, an unparked node\", () => {\n     // Both readings are the same edge: with nothing claiming the turn, `shapedThread`\n     // already says the ball is with a person, so there is no lock to break.\n     expect(verdictOf(undefined, UNREAD)).toBe(\"hold\");\n-    expect(verdictOf(undefined, { read: true, status: \"completed\" })).toBe(\"hold\");\n+    expect(verdictOf(undefined, OVER)).toBe(\"hold\");\n   });\n });\n \n@@ -122,7 +119,7 @@ describe(\"lockVerdict, a parked node\", () => {\n       parked: true,\n       parkedSince: args.parkedSince ?? ago(PARK_COLLECTION_MINUTES + 1),\n       openUnder: args.openUnder,\n-      run: args.run ?? { read: true, status: \"completed\" },\n+      run: args.run ?? OVER,\n       nowMs: NOW,\n     });\n \n@@ -164,9 +161,9 @@ describe(\"lockVerdict, a parked node\", () => {\n     // The resume that collects a park claims the parked ask with its OWN run id. A claim\n     // made after the park is therefore a live collection, and releasing it would post\n     // \"nothing was decided\" over a parent that is deciding something.\n-    expect(verdictOf({ claim: claim(9, ago(0.5)), openUnder: 0, run: { read: true, status: \"in_progress\" } })).toBe(\"hold\");\n+    expect(verdictOf({ claim: claim(9, ago(0.5)), openUnder: 0, run: LIVE })).toBe(\"hold\");\n     // And once that run is over too, the park is stale again — by the same rule.\n-    expect(verdictOf({ claim: claim(9, ago(0.5)), openUnder: 0, run: { read: true, status: \"completed\" } })).toBe(\"release\");\n+    expect(verdictOf({ claim: claim(9, ago(0.5)), openUnder: 0, run: OVER })).toBe(\"release\");\n     // An unanswerable run on an overdue park is undetermined, like everywhere else.\n     expect(verdictOf({ claim: claim(9), openUnder: 0, run: UNREAD })).toBe(\"undetermined\");\n   });\n@@ -187,17 +184,17 @@ describe(\"the verdict the guard reads, `lockVerdict === 'release'`\", () => {\n       parked: true,\n       parkedSince: ago(PARK_COLLECTION_MINUTES + 1),\n       openUnder: args.openUnder,\n-      run: args.run ?? { read: true, status: \"completed\" },\n+      run: args.run ?? OVER,\n       nowMs: NOW,\n     });\n \n   test(\"a finished run's standing claim is released, so the guard keeps the comment\", () => {\n-    expect(unparked(claim(7), { read: true, status: \"completed\" })).toBe(\"release\");\n+    expect(unparked(claim(7), OVER)).toBe(\"release\");\n   });\n \n   test(\"a live run's claim is held, and so is one nobody could ask about\", () => {\n     // The guard's whole safety margin: the two answers it must never delete on.\n-    expect(unparked(claim(7), { read: true, status: \"in_progress\" })).toBe(\"hold\");\n+    expect(unparked(claim(7), LIVE)).toBe(\"hold\");\n     expect(unparked(claim(7), UNREAD)).toBe(\"undetermined\");\n   });\n \ndiff --git a/src/domain/work/stale-lock.ts b/src/domain/work/stale-lock.ts\nindex 167f0d35..11f7a2e0 100644\n--- a/src/domain/work/stale-lock.ts\n+++ b/src/domain/work/stale-lock.ts\n@@ -60,8 +60,19 @@\n  */\n export type LockFreshness = \"fresh\" | \"stale\" | \"unknown\";\n \n-/** What GitHub says about a run, or why it could not be read. */\n-export type RunStatusRead = { readonly read: true; readonly status: string } | { readonly read: false; readonly why: string };\n+/**\n+ * What is known about a run, or why it could not be read.\n+ *\n+ * `finished` rather than a status word. Which word a forge reports for a run that is\n+ * over belongs to that forge, and it is translated where the run is read\n+ * (`adapters/github/run-status.ts`); what a lock decision needs is the answer alone.\n+ *\n+ * The unreadable case is a third answer rather than either of the two: a run nobody\n+ * could ask about is not a run that has stopped.\n+ */\n+export type RunStatusRead =\n+  | { readonly read: true; readonly finished: boolean }\n+  | { readonly read: false; readonly why: string };\n \n /**\n  * How long a claim that names no run id is trusted before it is called stale.\n@@ -103,11 +114,11 @@ function ageMinutes(at: string, nowMs: number): number | undefined {\n /**\n  * Whether the run behind a claim may still be holding it.\n  *\n- * The run's own status answers it whenever the claim names a run. GitHub reports\n- * `queued`, `in_progress`, `requested`, `waiting` and `pending` for a run that has not\n- * finished, so the ONE value that means \"over\" is named and everything else reads as\n- * live — a status this file has not seen must not read as \"nothing is running here\", the\n- * same argument `merge-signals.ts` makes about its own list.\n+ * The run's own answer decides it whenever the claim names a run: a finished run is\n+ * over, and one that has not finished is not. That answer is `finished`, not a status\n+ * word, so no word a forge adds can read as \"nothing is running here\" — every status\n+ * but the one meaning \"over\" is unfinished by construction, and the one that means\n+ * \"over\" is named where the run is read.\n  *\n  * `run` is the read the caller made, and the caller decides whether to make it: a claim\n  * whose `run` is 0 passes `{read:false}`, and lands on the timer.\n@@ -115,7 +126,7 @@ function ageMinutes(at: string, nowMs: number): number | undefined {\n export function claimFreshness(claim: ClaimLock, run: RunStatusRead, nowMs: number): LockFreshness {\n   if (claim.run > 0) {\n     if (!run.read) return \"unknown\";\n-    return run.status === \"completed\" ? \"stale\" : \"fresh\";\n+    return run.finished ? \"stale\" : \"fresh\";\n   }\n   const age = ageMinutes(claim.at, nowMs);\n   if (age === undefined) return \"unknown\";\ndiff --git a/src/entrypoints/machinery/claim_turn.ts b/src/entrypoints/machinery/claim_turn.ts\nindex 9741401d..c161bab6 100644\n--- a/src/entrypoints/machinery/claim_turn.ts\n+++ b/src/entrypoints/machinery/claim_turn.ts\n@@ -153,8 +153,8 @@ const READ_DELAYS_MS = [1_000, 2_000, 4_000];\n  * so an unreadable read lands on \"the claim may be live\" and blocks.\n  */\n function runFinishedOn(repo: string, run: number): boolean {\n-  const status = readRunStatus(repo, run);\n-  return status.read && status.status === \"completed\";\n+  const read = readRunStatus(repo, run);\n+  return read.read && read.finished;\n }\n \n /**\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-11-30T15:44:36Z",
+        "event_type": "pr_diff",
+        "id": "pr-768-diff",
+        "layer": "github-context",
+        "sha": "e7dde827",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-aa4f7f9d49db505d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git branch --show-current && git log --oneline -3 && git status --short | head\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-b9531a20f5f0c651",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -rn '\\\"completed\\\"\\\\|\\\"success\\\"\\\\|\\\"Bot\\\"\\\\|\\\"push\\\"\\\\|workflow_dispatch\\\\|CLEAN\\\\|UNSTABLE\\\\|\\\"OPEN\\\"\\\\|is_bot\\\\|\\\"User\\\"' --include=*.ts src/domain | grep -v test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "PR #768 merged. Now the final judgement: run the 4 checks + grep on the merged head (main), then close #734.\n\nThe reviewer said it couldn't run the commands (no shell) and that the engineer run (me now) does it.\n\nLet me verify: worktree state, then typecheck, synth, scan_secrets, full test, grep.\n\nNote the branch may be `atomaton/issue-734` still checked out at the merged head? Let me check HEAD.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_2f9db1f4-20e9-4cd4-9de7-7ff85f606ed0",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"main\\n4a5c871 Merge pull request #768 from yuma-seno/atomaton/issue-734\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":388}",
+      "tool_call_id": "chatcmpl-tool-aa4f7f9d49db505d"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"src/domain/record/metrics.ts:427:    if (last.ended_because !== \\\"completed\\\") continue;\\nsrc/domain/record/metrics-windows.ts:140:  return runs.filter((r) => r.ended_because !== \\\"completed\\\").length / runs.length;\\nsrc/domain/delivery/merge-readiness.ts:178:   * It matters because `UNSTABLE` -- a failing check that no rule requires -- is\\nsrc/domain/work/actor.ts:14: * pull request, and `author.is_bot` on `gh issue view --json author` — and both mean\\nsrc/domain/work/actor.ts:20: * `thread.ts` read `user.type !== \\\"Bot\\\"` (so `Organization` was a person) while\\nsrc/domain/work/actor.ts:21: * `dispatch-chain.ts` read `user.type === \\\"User\\\"` (so it was not). Two readers of one\\nsrc/domain/work/stalled-continuation.ts:55:    facts.endedBecause === \\\"completed\\\" &&\\nsrc/domain/work/pr-validation.ts:34:const PASSING = new Set([\\\"success\\\", \\\"skipped\\\", \\\"neutral\\\"]);\\nsrc/domain/work/pr-validation.ts:53:   * worked it out wrongly. It ran `checks.every((c) => c.conclusion === \\\"success\\\")`,\\nsrc/domain/work/pr-validation.ts:149: * It read the wrong one. `checks.every((c) => c.conclusion === \\\"success\\\")` is\\nsrc/domain/work/turn.ts:55: * as \\\"completed\\\" by everything downstream. It is not the same sentence: \\\"it is done\\\"\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":203}",
+      "tool_call_id": "chatcmpl-tool-b9531a20f5f0c651"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8fce864c89b40cdf",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run typecheck 2>&1 | tail -3; echo \\\"typecheck exit=${PIPESTATUS[0]}\\\"; bun run synth >/tmp/synth3.log 2>&1; echo \\\"synth exit=$?\\\"; git status --short; echo \\\"(nothing above = no generated diff)\\\"\", \"timeout_seconds\": 600}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-8e3614a956d498c2",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run src/entrypoints/machinery/scan_secrets.ts 2>&1 | tail -4; echo \\\"scan exit=$?\\\"\", \"timeout_seconds\": 300}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Merged head 4a5c871 on main. Working tree clean.\n\nRemaining grep hits analysis:\n- `record/metrics.ts:427`, `record/metrics-windows.ts:140`, `work/stalled-continuation.ts:55`, `work/turn.ts:55` → atoma session vocabulary (`ended_because`), the issue's explicit \"触らない\" list (`domain/record/`), plus two in `work/` that are the same session vocabulary, not GitHub. Hmm — `work/stalled-continuation.ts` and `work/turn.ts` are in `domain/work/`, not `domain/record/`. Are those covered by the issue's exclusion? The exclusion says \"`domain/record/` の atoma セッション語彙(`ended_because: \"completed\"` 等):同種違反だが GitHub の話ではない\". The wording \"atoma セッション語彙(`ended_because: \"completed\"` 等)\" identifies the vocabulary, and the path is where it mostly lives. `stalled-continuation.ts:55` reads `facts.endedBecause === \"completed\"` — that's the same `ended_because` fact, just read in another module. `turn.ts:55` is a doc comment only.\n\nSo: the remaining non-comment decision inputs are (a) the atoma session vocabulary (`ended_because`) in record/ and stalled-continuation.ts, and (b) `pr-validation.ts`'s PASSING set of conclusion words — which the issue explicitly excluded (\"validate_pull_request の `\"success\"|\"failure\"` も据え置き\"). Everything else is doc comments quoting.\n\nGood. Now run the 4 commands.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_814efae8-9639-4e6b-a577-0cb3d4176a67",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"$ tsc --noEmit\\ntypecheck exit=0\\nsynth exit=0\\n(nothing above = no generated diff)\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":6630}",
+      "tool_call_id": "chatcmpl-tool-8fce864c89b40cdf"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"Scanning 4a5c8714146a4df1235a9c99590ed49fa0902a27..HEAD\\n::warning::could not resolve the latest gitleaks release, so this branch was not scanned for credentials\\nscan exit=0\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":8956}",
+      "tool_call_id": "chatcmpl-tool-8e3614a956d498c2"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9ae275fe36d0af40",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run test 2>&1 | tail -5\", \"timeout_seconds\": 1200}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"\\n 2729 pass\\n 0 fail\\n 8364 expect() calls\\nRan 2729 tests across 207 files. [152.88s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":153591}",
+      "tool_call_id": "chatcmpl-tool-9ae275fe36d0af40"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b229e3ccf3b67617",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"### 結論\\n\\n#734 の作業は完了しています。`src/domain/**` は GitHub の wire 語を判定入力にしておらず、翻訳は adapter の境界に集約されました。merge 済み head `4a5c871` で検収 4 コマンドはすべて緑、grep 条件も満たしています。\\n\\n変更は 2 本の PR で入りました。PR #760 が issue の列挙した 5 箇所（`CheckRun`・`ActiveRun`・`mergeStateStatus`/`state`・`BOT_TYPE`・`DeployRequest.event`）、PR #768 が #760 の事後検収で見つかった漏れ 1 箇所（`RunStatusRead.status`）です。\\n\\n### 根拠\\n\\n<details><summary>検収（merge 済み head `4a5c871` で実行）</summary>\\n\\n- `bun run typecheck` — exit 0\\n- `bun run synth` — exit 0、tracked file の diff なし\\n- `bun run src/entrypoints/machinery/scan_secrets.ts` — exit 0（下記の但し書きあり）\\n- `bun run test` — **2729 pass / 0 fail（207 files）**\\n- grep 条件: `src/domain` に判定入力として残る wire 語はありません。残るヒットは (a) issue が据え置きと決めた atoma セッション語彙 `ended_because`（`src/domain/record/metrics.ts:427`、`src/domain/record/metrics-windows.ts:140`、`src/domain/work/stalled-continuation.ts:55`）、(b) 同じく据え置きの `src/domain/work/pr-validation.ts:34` の `\\\"success\\\"|\\\"skipped\\\"|\\\"neutral\\\"`、(c) doc コメント内の引用だけです。\\n\\n</details>\\n\\n<details><summary>何がどう変わったか</summary>\\n\\n判定は domain の語彙で行い、GitHub の語は「引用のために運ぶだけで、ここの規則は読まない」と doc に明記した evidence フィールドに置いています。\\n\\n- `CheckOutcome`（pending / passing / failing）と `MergeVerdict`（clear / unrequired-failure / draft / conflicting / behind / blocked / unknown）— 翻訳は `src/adapters/github/merge-signals.ts:115-155`、未知語と `HAS_HOOKS` は従来どおり `unknown`（＝ `mergeability-unknown`）に fail-closed。\\n- `MergeSignals.isOpen: boolean`、`ActiveRun.evidence.status`（引用のみ）。\\n- `ActorKind`（person / machinery）— 9 箇所に散っていた読みを `src/adapters/github/actor.ts` の 2 関数に集約。`user.type` と `author.is_bot` の両エンコーディング、trim/lowercase、未認識→人はそのまま。\\n- `DeployRequest.pushed: boolean` — `--event` を読むのは `src/entrypoints/machinery/plan_deploy.ts:262` の 1 箇所だけ。CLI 引数名も workflow wiring も無変更。\\n- `RunStatusRead.finished: boolean` — 「over を意味する語は 1 つだけ名指しし、それ以外はすべて live」という向きは変えず、語の比較は `src/adapters/github/run-status.ts:36` に移しました。\\n\\n振る舞いの等価性は、旧 `decideMergeReadiness`（main 50fc85a）と新実装に wire 入力の全直積 **38,021 通り**を通し、`{ready, blockers の kind と detail 全文, needsCiDispatch}` が完全一致することで測っています（スクリプトは `/tmp` で実行し、コミットには含めていません）。語彙の固定は、raw JSON in → translated out の adapter テスト（`merge-signals.test.ts`・`run-status.test.ts`・`actor.test.ts`）に移しました。\\n\\n</details>\\n\\n### 確かめられなかったこと\\n\\n`scan_secrets.ts` は exit 0 ですが、`::warning::could not resolve the latest gitleaks release, so this branch was not scanned for credentials` が出ており、gitleaks による実際のクレデンシャルスキャンは走っていません。gitleaks のリリース解決に失敗する環境側の制約で、main でも同じ挙動です。この run からは直せません。\\n\\n`deploy` 系（`DeployRequest.pushed`）は、判定関数の等価性を網羅測定した `merge-readiness` とは違い、既存テスト（`deploy-jobs.test.ts`）と `synth` の diff なしで確認しています。実イベントでの動作確認は deployments を伴うため、この run では行っていません。\\n\\n### 次に何が起きるか\\n\\nこの issue の作業は完了しており、追加で必要な作業はありません。`merge.gates` は PR #760 に掛かり、PR #768 には掛からない対象でした — どちらも merge 済みです。\\n\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All four green on the merged head:\n- typecheck: exit 0\n- synth: exit 0, no tracked diff\n- scan_secrets: exit 0 (with the gitleaks-resolution warning — the run says it did not scan; that's an environment limitation. Note it.)\n- test: 2729 pass / 0 fail, 207 files\n\nGrep condition: no GitHub wire vocabulary remains as decision input in `src/domain/**`; remaining hits are the excluded atoma session vocabulary (`ended_because`, `domain/record/` + `work/stalled-continuation.ts`), the excluded `pr-validation.ts` conclusion set, and doc-comment quotations.\n\nNow: does the issue's work satisfy everything? The enumerated five sites done, the 10th (stale-lock) also done, behavior preserved (38,021-case differential + full suite), 4 commands green on merged head, grep condition met (modulo the explicit exclusions).\n\nSo → `request_close_issue` with the summary.\n\nThe summary must state what was concluded and why the work is complete — it's read by the parent's aggregation. Parent? #734 is a root issue probably (no parent). Write it for the thread's reader.\n\nLanguage: Japanese (thread is Japanese).\n\nInclude: what changed, how verified (with the merged head sha and command results), what remains excluded by the issue's own instruction.\n\nLet me write the request_close_issue summary. It's the comment this call posts, and ends the session.\n\nContent plan:\n- 結論: #734 の作業は完了。merge head 4a5c871 で 4 コマンド全緑、grep 条件も満たす。\n- 何が変わったか: domain は domain の語彙で判定し、GitHub の形状は adapter で翻訳 — 6 概念の表 (短く)。\n- 検証: 数字 (2729 pass/0 fail/207 files, typecheck exit 0, synth diff なし, scan exit 0 with warning), 38,021 通りの等価性, merge-signals/run-status/actor の adapter テスト。\n- 除外したまま残したもの: `domain/record/` の atoma セッション語彙と `work/stalled-continuation.ts`、`pr-validation.ts` の結論語（issue の「触らない」リスト）。doc コメントの引用。\n- 注意点: scan_secrets は gitleaks のリリース解決に失敗し、実際のスキャンは走っていない（環境由来、main でも同じ）。これは正直に書く。\n\nAlso per role contract, the report format: this is a close call, and its summary is the whole message. Keep it structured but reasonably concise, with folds for evidence.\n\nSince `request_close_issue` ends the session, all content goes in that call's `summary`.\n\nLet me write it with the four parts (結論/根拠/確かめられなかったこと/次) — the machinery posts it as the comment. Good.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_f559f4b1-726a-45c7-aaa3-189de38e8db5",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #734 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-b229e3ccf3b67617"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 7,
-      "snapshot_hash": "328de97e8404a631ae37dfe6f1c19274acfba960e567cb47c2152c2d38a2a44c",
+      "event_count": 11,
+      "snapshot_hash": "473ecffccb4a5cd1763e7ef29e009160f2ae89a9083bf2bccd046a2145662aee",
       "version": 1
     }
   },
@@ -3334,6 +3567,24 @@
         }
       },
       "started": "2026-11-30T15:30:55Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-11-30T15:48:40Z",
+      "ended_because": "completed",
+      "iterations": 4,
+      "loop_recoveries": 0,
+      "messages": 268,
+      "seconds": 203,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "shell": {
+          "bash": 5
+        }
+      },
+      "started": "2026-11-30T15:45:17Z"
     }
   ]
 }
