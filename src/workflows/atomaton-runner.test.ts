@@ -118,8 +118,15 @@ describe("the runner's two users and the one privilege between them", () => {
     const run = runOf("Run agent");
     expect(run, "the first drop").toContain(`sudo -n -u "${TOOL_USER}" true`);
     expect(run, "and the downward one the wrapper uses").toContain(
-      `sudo -n -E -u "${UNTRUSTED_USER}" true`,
+      `sudo -n -u "${TOOL_USER}" sudo -n -u "${UNTRUSTED_USER}" true`,
     );
+    // The carry preflight asserts a VALUE crossed, not an exit code: sudo's -E
+    // there warns and exits 0, so status alone read a stripped environment as
+    // healthy and every wrapped server started without its env block (#777).
+    expect(run, "and what the grant does with a value").toContain(
+      'printf %s "$ATOMATON_PREFLIGHT_CARRY"',
+    );
+    expect(run, "and nothing of the drop leans on -E").not.toMatch(/^[^#]*sudo [^#\n]*-E\b/);
   });
 });
 

@@ -767,6 +767,48 @@ describe("generated workflows", () => {
   });
 
   /**
+   * The drop to the second uid carries the server's environment across by spelling
+   * it: `sudo -E` is ignored on the runner (measured, #777), and the `-E` the wrapper
+   * used to lean on was both the whole transport and invisible to the preflight,
+   * which checked the same command's exit status.
+   *
+   * Two pieces to hold together: the runner has to hand atoma an empty
+   * `ATOMATON_UNTRUSTED_USER` never again -- the name reaches `buildAgentEnv` from the
+   * step's own `env:`, spelled from the constant rather than looked up -- and the
+   * carry preflight has to see what the grant does with a VALUE, which is the one
+   * thing an exit status cannot report (`sudo -E` there warns and exits 0).
+   */
+  test("the untrusted drop carries the environment by name and the preflight checks the carry", () => {
+    const steps = stepsIn("atomaton-runner.yml", "run");
+    const agent = executed(step(steps, "Run agent"));
+    // The carry check asks for the value, not an exit code: a pass that arrives
+    // empty means the grant dropped the entry, which is the failure that strips
+    // every wrapped server of the names its own env: block declares.
+    expect(agent, "the preflight asserts the value arrives").toContain("ATOMATON_PREFLIGHT_CARRY");
+    expect(agent, "and names the drop of what arrived as the failure").toContain(
+      "did not carry an explicit value across",
+    );
+    // No `-E` anywhere in the drop: it is ignored with a warning and would pass it.
+    expect(agent, "the runner's own preflight does not lean on sudo -E").not.toMatch(
+      /sudo -n -E/,
+    );
+    // The wrapper's transport is entries spelled on argv; nothing reaches the
+    // wrapper's exec through `-E` either.
+    const wrapper = readFileSync("dist/.github/atomaton-runtime/tools/run_as_untrusted.sh", "utf8");
+    expect(wrapper, "the wrapper execs sudo with the entries on the command").toMatch(
+      /exec sudo -n -u "\$ATOMATON_UNTRUSTED_USER" -- env /,
+    );
+    expect(wrapper, "and never leans on -E, which sudo here ignores").not.toMatch(/^[^#]*sudo [^#\n]*-E\b/);
+    expect(wrapper, "and it reads the user from the shipped name").toContain("ATOMATON_UNTRUSTED_USER");
+    // The runner spells the name into the environment atoma receives, so the
+    // wrapper's guard has a value to read and the drop happens by construction.
+    const buildAgentStep = step(steps, "Run agent").env ?? {};
+    expect(buildAgentStep.ATOMATON_UNTRUSTED_USER, "the wrapper's user is in the agent step's env").toBe(
+      "atomaton-untrusted",
+    );
+  });
+
+  /**
    * Closing the world-writable PATH directories has to come after everything that
    * installs into one and before any tool server starts.
    *
