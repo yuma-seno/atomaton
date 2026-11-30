@@ -1,0 +1,858 @@
+=== tests/contract/adopter-terms.test.ts (191 lines)
+   * adopter-terms.test.ts — nothing an adopter reads describes THIS repository in
+   * place of theirs.
+   *
+   * ## The failure this exists for
+   *
+   * `src/content/**` is copied verbatim into an adopter's `.github/atomaton/`, and
+   * `docs/**` is what they read about it. Neither audience has a build output tree,
+  · "there are pages to check, and the exempt one is among them"
+=== tests/contract/adoption-preflight.test.ts (205 lines)
+   * adoption-preflight.test.ts — the setup guide, held to the configuration it is a
+   * guide for.
+   *
+   * This is the one document where being wrong costs the most. It is what someone
+   * reads before their first run, and it had drifted into naming a credential the
+   * shipped configuration does not use: `OPENAI_API_KEY`, while all three agent
+   * definitions read `provider: openrouter-responses` -- the router at the time;
+  · "the provider table was found and is not empty"
+  · "every shipped agent's provider appears in the configuration reference"
+  · "the setup guide names the credential the shipped configuration needs"
+  · "the setup guide requires no credential the shipped configuration does not use"
+  · "the checklist copies nothing from the tree"
+=== tests/contract/agent-definitions.test.ts (274 lines)
+   * agent-definitions.test.ts — consistency between the agent definitions and
+   * the tool servers they declare.
+   *
+   * Atoma resolves every name in an agent's `mcp_servers` against `tools.yaml`
+   * and aborts the whole run if one is missing, before a single MCP server
+   * starts. That failure is invisible to typecheck, to `synth`, and to any test
+   * that exercises one agent at a time.
+  · "the fixture set is non-empty"
+  · "`attachments` is named by a definition, or its tools are uncallable"
+  · "no delegate folder is under agent-definitions/"
+  · "the roster names folders that exist, each holding agent.md and tools.yaml"
+  · "each delegate's mcp_servers are the servers its tools file declares"
+  · "a writing folder and its read-only sibling declare the same servers"
+  · "names no fixed agent in its routing instructions"
+  · "routes on the `Opened by` line the pull request body carries"
+=== tests/contract/agent-environment.test.ts (101 lines)
+   * agent-environment.test.ts — what the agent's servers receive, and what a
+   * project may therefore not declare, are one list.
+   *
+   * ## The failure this exists for
+   *
+   * `TOOL_SECRETS.reserved` is what `tools.secrets` may not name, and the reason a
+   * name is on it is that the agent's process already means something by it. That
+  · "is exactly the list the reserved names are built from"
+  · "every one of them is refused to a project's own declaration"
+  · "the provider settings are promoted only when set, under their own names"
+  · "the names that were missing stay reserved"
+=== tests/contract/agent-prompts.test.ts (1045 lines)
+  describe("agent prompt contracts", () => {
+    test("uses decompose-first delegation with an explicit engineer leaf gate", () => {
+      const atomaton = readFileSync("src/content/agent-definitions/atomaton.md", "utf8");
+      expect(atomaton).toContain("assign them to `atomaton` by default");
+      expect(atomaton).toContain("only when it satisfies every leaf condition");
+      expect(atomaton).toContain("File count and apparent effort do not determine leaf status");
+    });
+  · "uses decompose-first delegation with an explicit engineer leaf gate"
+  · "an opinion asked of the orchestrator is answered rather than acted on"
+  · "the orchestrator hands implementation to the engineer and keeps the mechanical edits"
+  · "the role summary matches the contract it summarises"
+  · "an agent asked a question has somewhere to arrive"
+  · "prevents engineers from implementing unresolved non-leaf work"
+  · "loads procedures as skills without requesting visible chain of thought"
+  · "the template describes the directive line without supplying a placeholder to copy"
+  · "the report contract names its parts and refuses an empty one"
+  · "the report contract puts a ceiling on three of its parts and says where the work goes"
+  · "the report has a named place in every call that ends the session"
+  · "tells every agent that an outcome is a tool call and that it cannot wait"
+  · "the template says a message with no call ends the run"
+  · "the reviewer decides from what it read, then asks who may merge"
+  · "the reviewer's mandatory checks are in its own definition"
+  · "says a problem a tool reported about itself is not the agent's failure"
+  · "the post-merge trigger and the prompt ask for the same thing"
+  · "the close-condition contract names the branch the work lands on, not the default one"
+  · "a reported problem turns into a filed issue that outlives the work"
+  · "the scratch workspace is named identically wherever an agent reads about it"
+  · "the workspace is never named through a variable"
+  · "the shared prompt says which reads stay inline"
+  · "the shared prompt says work is a tree and where a branch merges back to"
+  · "the shared prompt says how much to change, as fixed text with no slot to swap it"
+  · "the shared prompt splits what to ask from what to derive, and forbids agreement"
+  · "architect exists, reads through the delegate, and is handed work by atomaton"
+  · "the engineer is told what belongs in code, tests, commits and comments"
+  · "the report writes an anchor in the form the page turns into a link"
+  · "the report folds what verifies and keeps the conclusion and next step open"
+  · "the handoff leads with the request and folds the grounds"
+  · "the prompt says a check needing a real secret happens after the merge"
+  · "the prompt sends a run to a writing skill before it writes for a person"
+=== tests/contract/attachments-attach.test.ts (525 lines)
+    ATTACH_BUDGET_MS,
+    ATTACH_SCHEMA,
+    IMAGE_LIMIT_BYTES,
+    MAX_ATTACH_FILES,
+    REQUEST_ABORT_MS,
+    UPLOAD_LIMIT_BYTES,
+    VIDEO_LIMIT_BYTES,
+  · "every documented image and media type is accepted, with the type the endpoint expects"
+  · "a non-media document is accepted and renders as a link"
+  · "an unsupported extension is refused, and the refusal says what would work"
+  · "the size ceilings are GitHub's, and video is the one the server decides"
+  · "a refused file names itself, and the whole call is refused"
+  · "an empty file, a directory and a path that is not a file are all refused"
+  · "a path outside the work tree and /tmp is refused"
+  · "a size over the ceiling for its kind is refused, and the message names the kind"
+  · "the name GitHub receives is the caller's, and cannot be a path"
+  · "alt text is kept on an image and refused where it cannot render"
+  · "an image is an image, a video is the bare URL, anything else is a link"
+  · "alt text cannot close the image early"
+  · "a link's own text is escaped the same way"
+  · "the repository's numeric id is read from the API, with the token"
+  · "the upload is one POST with name, content_type and repository_id, and the bytes as the body"
+  · "an asset URL on another host is refused rather than returned"
+  · "an answer that carries no asset URL at all is refused"
+  · "404 names both readings: no write access, and a token kind the endpoint may refuse"
+  · "422 passes the endpoint's own message through"
+  · "429 carries Retry-After and says nothing was retried"
+  · "a redirect is reported rather than followed"
+  · "anything else reports its status"
+  · "one call's budget sits below the entry's timeout, so the server answers first"
+  · "a call may not name more files than the budget can carry"
+  · "a budget that is already spent refuses before a request is made, and says so"
+  · "a failure part-way into the loop still reports the URLs already made"
+  · "the schema takes files, each with an optional name and alt"
+  · "attach_file is offered, and its description says what comes back"
+  · "without GH_TOKEN the call is refused, and the refusal says where the token comes from"
+=== tests/contract/attachments-fetch.test.ts (225 lines)
+    ATTACHMENT_DIR,
+    FETCH_ATTACHMENT_SCHEMA,
+    REQUEST_ABORT_MS,
+    attachmentPathFor,
+    attachmentUrlAllowed,
+    attachmentUrlFrom,
+    downloadAttachment,
+  · "the two addresses that carry an attachment are the whole allowlist"
+  · "a refused URL says what it would have read, rather than that it failed"
+  · "the saved name is the caller's, and the URL's last segment when none is given"
+  · "a directory outside /tmp, or a name that is a path, is refused"
+  · "the advertised schema takes a url and an optional name"
+  · "the redirect is followed inside the call, and the target's bytes are what is saved"
+  · "no Authorization header reaches the host, whatever the URL"
+  · "a body past the 25MB ceiling stops the read and writes nothing"
+  · "a refusal is reported as one, and nothing is written"
+  · "a 200 that carries a page is refused, and nothing is written"
+  · "the shipped entry allows longer than the server's own abort"
+=== tests/contract/attachments-publish.test.ts (744 lines)
+    INLINE_IMAGE_EXTENSIONS,
+    blobUrlFor,
+    extensionOf,
+    indexInfoFor,
+    inlineImageFor,
+    isSingleImage,
+    rawUrlFor,
+  · "tools/list offers publish_draft, fetch_attachment and attach_file, and nothing else"
+  · "publish_draft advertises files and message — and no branch argument"
+  · "a draft that is not on disk is refused by name"
+  · "a target git will not accept is refused before anything is pushed"
+  · "two drafts for one target are refused, because one would win silently"
+  · "a path outside the checkout and /tmp is refused"
+  · "the index listing is NUL-separated, tab-before-path, mode first"
+  · "the raw URL is the same path on the host a comment renders from"
+  · "a target with a space or a # is encoded here too, and its separators are not"
+  · "a parenthesis in a name is encoded, so CommonMark does not end the image there"
+  · "an image gets raw_url and markdown, and the markdown is one whole image"
+  · "every documented image extension is offered a raw URL, and nothing else is"
+  · "an alt text that would close the image early is escaped instead"
+  · "the extension is read from the last segment, and a dotfile has none"
+  · "the URL a person pastes is the blob view, which renders the document"
+  · "a target with a space or a # is encoded, and its separators are not"
+  · "the remote's default branch is read out of ls-remote --symref"
+  · "the first publish creates an orphan branch and leaves the checkout alone"
+  · "a second publish appends to the same branch, so the history is there to diff"
+  · "re-publishing a target replaces its content and keeps the branch's other files"
+  · "a document's bytes reach the branch unchanged"
+  · "an image is published with the raw URL and markdown a comment renders"
+  · "publishing onto the remote's default branch is refused, and nothing is pushed"
+  · "the configured branch is the one used, and its name is checked by git"
+  · "publishing onto the branch this run is checked out on is refused too"
+  · "a branch configured with its full ref is published to the branch, not refs/heads/refs/heads"
+  · "a target with a space, and one with a trailing space, both land where they say"
+  · "a relative path is resolved against the work tree the server was started in"
+  · "a remote that cannot be read is reported rather than pushed to blind"
+  · "defines publish_draft with the pinned argument names"
+=== tests/contract/base-edit.test.ts (483 lines)
+   * base-edit.test.ts — `open_base_edit_pr`, held to what it puts on a branch and what it
+   * leaves alone.
+   *
+   * ## Why a real remote
+   *
+   * Two of the promises cannot be checked any other way. The first is that the commit is
+   * built on the BASE BRANCH's tree: the only evidence is the remote's branch and the
+  · "builds one commit on the base branch, opens a pull request against it, and leaves this run's checkout alone"
+  · "the reply's staged list is the paths the commit holds, and nothing else"
+  · "an executable file stays executable"
+  · "`old` that the base branch no longer holds is refused, and nothing is pushed"
+  · "`config.yaml` is refused before anything is read or pushed"
+  · "no reviewer named writes no line, and a notice saying nobody is coming"
+  · "a command the caller wrote in `body` is refused; the reviewer line is not"
+  · "a file the base branch does not have is created from `content`, and one without it is refused"
+  · "only `.github/atomaton/` may be amended, and never the config"
+  · "a replacement lands at one place, or nowhere"
+  · "the branch name is outside the issue namespace and sorts by when it was made"
+  · "the body names the reviewer, the observing thread, and no parent-issue tag"
+=== tests/contract/cancelled-run.test.ts (89 lines)
+   * Pins the cancelled run's inside report.
+   *
+   * A cancelled run claims the turn at start and reaches no step that could close it:
+   * "Post result comment" is gated on the agent step succeeding or failing, and a
+   * cancellation is neither. The claim then stands with nothing coming to answer it —
+   * the exact state that used to need the outside sweep, and the one a person hits
+   * first (a cancel is the commonest way a run dies mid-work).
+  · "the runner carries the step, gated on a cancellation that claimed the turn"
+  · "and no other step reports an ending for the same cancelled run"
+  · "the report carries the turn's identity, so it closes the claim it answers"
+  · "the notice is a `stopped` ending addressed to a person, with the recovery lines"
+=== tests/contract/comment-read-sites.test.ts (105 lines)
+   * comment-read-sites.test.ts — nothing may list a node's comments behind
+   * `adapters/github/thread.ts`'s `listComments`.
+   *
+   * ## The failure this exists for
+   *
+   * "Every comment on this node" was answered nine times, with four page strategies:
+   *
+  · "only thread.ts lists them"
+  · "thread.ts spells the endpoint once"
+  · "every exemption still spells the endpoint"
+=== tests/contract/config-contract.test.ts (435 lines)
+  /**
+   * The shipped template's config.
+   *
+   * Read with `Bun.YAML.parse`, which is what `adapters/runner/config.ts` reads it with: a file
+   * this test accepts has to be a file the readers accept, and a second parser here
+   * could disagree with the one that runs. Typed as the interface plus an index
+   * signature so a test can also ask about a key the interface does NOT have.
+  · "is valid and matches expected shape"
+  · "the shipped template declares no merge gates"
+  · "every condition the code accepts appears in the configuration reference"
+  · "the code accepts every condition the guide documents"
+  · "the reviewer knows what to do with the blockers a gate produces"
+  · "the runtime schema and the interface name the same keys"
+  · "some reference page documents every settable key"
+  · "the index names every settable key"
+  · "every config path any page names is one the schema recognises"
+  · "the walk found something"
+  · "the shipped config.yaml declares only recognised keys"
+  · "there is at least one, so an adoption does not start verifying nothing"
+  · "each one runs a script the deliverable actually ships"
+  · "no default assumes what the project is written in"
+=== tests/contract/config-paths.test.ts (82 lines)
+   * config-paths.test.ts — the dotted paths the machinery says out loud, held to the
+   * schema that judges them.
+   *
+   * ## The failure
+   *
+   * `resolve_runner.ts` warned an operator that `checks.runs_on` was empty. There has
+   * never been a `checks.runs_on`: the key moved under an Atomaton arm in the config
+  · "each one is a key the validator accepts"
+  · "the list is not empty"
+  · "the empty-checks warning names only keys the validator accepts"
+=== tests/contract/delegate-live-tools.test.ts (142 lines)
+   * delegate-live-tools.test.ts — the programs the delegate tools files name, asked
+   * what they actually offer.
+   *
+   * ## Why a live server, when two static tests already read the files
+   *
+   * `atoma validate --with-live-tools` resolves every agent definition against the
+   * tools file written for that run, out of `tools/defaults.yaml` and the project's
+=== tests/contract/delegate-tool-sets.test.ts (162 lines)
+   * delegate-tool-sets.test.ts — the four delegate tools files, held to the tool sets
+   * their sub-runs are promised.
+   *
+   * ## Why this exists beside the checks that already read these files
+   *
+   * `agent-definitions.test.ts` checks that a folder's `agent.md` and `tools.yaml` name
+   * the same servers, and `resolveRoster` checks it again where a sub-run starts. What
+  · "its tools file names exactly the servers the promise is written over"
+  · "the set of tools the sub-run holds is exactly the promised set"
+  · "every allowlist pattern names a tool its server provides"
+  · "delegate_readonly's files_readonly is the same program as delegate's files"
+  · "every delegate the roster offers is in the table"
+=== tests/contract/delegate-yaml.test.ts (185 lines)
+   * delegate-yaml.test.ts — the delegate `tools.yaml` files, read as YAML and held to
+   * the shape `mcp/delegate.ts` hands the core.
+   *
+   * ## Why this exists beside the checks that already read these files
+   *
+   * `agent-definitions.test.ts` and `resolveRoster` compare server NAMES between a
+   * folder's two files, and `readToolsFile` parses a tools file only where a sub-run
+  · "parses, and carries only the two keys a tools file has"
+  · "declares no hooks of its own"
+  · "every server says only what atoma reads"
+  · "every server starts a bundled program that exists"
+  · "every server publishes its tools under bare names"
+  · "the roster offers at least one delegate, so this file checks something"
+=== tests/contract/deployed-config.test.ts (150 lines)
+   * deployed-config.test.ts — this repository's OWN config.yaml, validated.
+   *
+   * ## The failure this exists for
+   *
+   * `validate_deliverable.ts` checks the `.github/atomaton/` a pull request would
+   * merge, and it ran on every pull request. What nothing checked is whether
+   * `src/content/config.yaml` — the template — and `.github/atomaton/config.yaml` —
+  · "is internally consistent, so CI runs on the pull requests that follow"
+  · "both set every agent a workflow starts with no thread to read"
+  · "a key the deployed validator knows is set here"
+  · "the inputs this reads are really there"
+=== tests/contract/deployment-contract.test.ts (260 lines)
+   * deployment-contract.test.ts — every static Atomaton file reaches the deployed
+   * `.github/`.
+   *
+   * A repository adopts the deliverable by copying it over its own `.github/`:
+   *
+   *     cp -r dist/.github/. .github/
+   *
+  · "the deliverable's content directories hold no test files"
+  · "src/content/ and the shipped dist tree hold the same static files"
+  · "build-dist.ts copies every static file in src/content/"
+  · "build-dist.ts does not claim to copy files that are missing"
+  · "the shipped package list covers every server started by a bare command"
+  · "no source outside the layout module builds a machinery path from a literal"
+  · "the validator keeps its own paths"
+  · "the README ships"
+  · "run_as_untrusted.sh exists and ships beside the servers"
+=== tests/contract/dispatch-sites.test.ts (123 lines)
+   * dispatch-sites.test.ts — nothing may start a workflow run behind
+   * `adapters/actions/dispatch-targets.ts`'s back.
+   *
+   * ## The failure this exists for
+   *
+   * One fact — **GitHub starts no workflow run for an event its own token triggered**
+   * — is bridged by dispatching explicitly. `adapters/actions/dispatch-targets.ts` was written to
+  · "only the shared gh wrapper builds a `gh workflow run` command"
+  · "no generated workflow starts a run from its own bash"
+  · "every bridge is named in the header that explains them"
+=== tests/contract/doc-links.test.ts (175 lines)
+   * doc-links.test.ts — every relative link and anchor between documents resolves.
+   *
+   * ## The failure this exists for
+   *
+   * `docs/` is about to be split from six flat files into a tree, and the first
+   * measurement of that split was that ninety-five links run between these documents.
+   * Roughly half name a file and half name a heading inside one. A move breaks them
+  · "there are documents to check"
+  · "nothing under docs/ is orphaned"
+  · "the map itself is reached from the repository's README"
+=== tests/contract/doc-template-rows.test.ts (55 lines)
+   * doc-template-rows.test.ts — the default Word template keeps every row whole,
+   * and repeats the header row of a table that runs onto the next page.
+   *
+   * Both are one attribute each away from being lost, and neither loss shows in the
+   * template: the XML stays valid and the short tables in the default report fit on
+   * one page either way, so the defect appears only in a document long enough to
+   * split. What arrives then is a docx with no `w:cantSplit` and no `w:tblHeader`.
+  · "every row names a row style that keeps the row whole"
+  · "a table with a header row repeats it on the next page"
+=== tests/contract/environment-setup.test.ts (136 lines)
+   * Every job that runs a project's own commands sets that project's environment up
+   * first.
+   *
+   * The failure this prevents is not a broken build. It is a build that passes for
+   * the agent and fails in CI, on a machine the agent cannot see, which comes back
+   * to an engineer who cannot reproduce it -- and to a person held there to judge,
+   * run by run, whether the pull request can work at all.
+  · "setup runs before any secret enters the environment"
+  · "no step before the setup carries a secret's value"
+=== tests/contract/exact-tool-sets.test.ts (163 lines)
+   * exact-tool-sets.test.ts — the shipped configuration, held to the sets it is
+   * supposed to produce.
+   *
+   * ## Why this exists beside the live check
+   *
+   * `check_live_tools.ts` asks a running core what an agent is actually handed, which
+   * is the only thing that can see an allowlist that has stopped being applied. It
+  · "is shipped"
+  · "its tool_allowlist is exactly the set it promises"
+  · "files_readonly is the same program as files"
+  · "comes from effective-tools.ts and never from the allowlist it is checking"
+=== tests/contract/examples.test.ts (74 lines)
+  const EXAMPLES_DIR = "examples/workflows";
+  /**
+   * `examples/` is for the adopter to copy, and must never become deliverable.
+   *
+   * The whole point of the recurring-work example is that Atomaton does not install
+   * it: `on:` takes no expression, so a schedule cannot come from configuration,
+   * and an agent cannot write `.github/workflows/**` at all. If one of these files
+  · "there is something to check"
+  · "none of them is generated into the deliverable"
+  · "none of them is a workflow source file"
+  · "the scheduled example dispatches the runner explicitly"
+  · "the examples carry no heredoc, which CRLF would break"
+=== tests/contract/external-claims.test.ts (97 lines)
+   * external-claims.test.ts — what this tree says about systems outside it, held to
+   * the one property that makes a claim about somebody else's service checkable: the
+   * text names the signal that would show the claim has stopped being true.
+   *
+   * ## Why the sentence is not what is asserted
+   *
+   * A claim about GitHub, an upload endpoint or a search engine is a measurement, and
+=== tests/contract/generated-workflows.test.ts (2447 lines)
+  const NEWLINE = String.fromCharCode(10);
+    SECRET_NAMES_VAR,
+    SECRET_SLOT_PREFIX,
+    SECRET_SLOTS,
+  } from "../../src/domain/delivery/declared-secrets.ts";
+  describe("generated workflows", () => {
+    /**
+  · "the reranker cache is one directory, reachable by both users"
+  · "the untrusted user exists, can be reached only downward, and is read-only on the run's own files"
+  · "routes recover mode and reports invalid command syntax"
+  · "the run watch's triggers and the callers' node titles survive generation"
+  · "the run watch is completion-triggered only, and groups per watched node"
+  · "the manual-comment workflow does not promise what validation will decide"
+  · "every script that posts a comment says whether the agent should read it"
+  · "one step posts a run's ending, and it runs whatever the agent's step did"
+  · "who a run may call comes from its own step, and the agent step stays credential-free"
+  · "the step that asks again launches atoma with the first turn's environment"
+  · "a stalled run is asked once to continue, through the same single re-ask"
+  · "an agent failure the run reported does not have to turn the run red"
+  · "the agent's own failure is distinguished from the machinery's"
+  · "the stop watcher runs before the agent and writes where atoma is looking"
+  · "checks out the branch a run starts from without creating one"
+  · "a pr run is put on the pull request's head branch"
+  · "makes tool hooks executable before the agent runs"
+  · "every validation run checks the deliverable the pull request would merge"
+  · "validation reads the agent a pull request asks for from its thread"
+  · "no step tells a person that validation finished without starting an agent"
+  · "every environment variable a tool server reads is passed to the agent"
+  · "world-writable PATH directories are closed after every install, before the agent"
+  · "the run's own files are written outside the work tree"
+  · "the run directory is created before anything writes to it, and shared before the agent runs"
+  · "no script opens the run's own files by a bare name"
+  · "the machinery ends up outside the work tree, before anything reads it"
+  · "every op the runner treats as progress is one something actually writes"
+  · "operational notices are excluded from the next run's context"
+  · "checkout the repository before running repository scripts"
+  · "reaches declared credentials by a computed key, never by dumping the secrets context"
+  · "resolves the credential declaration from the default branch, not the checkout"
+  · "the jobs that plan a matrix read the default branch"
+  · "the tool job ships nothing that belongs only to this repository"
+  · "the shipped workflows cover the paths a project's pipeline needs"
+  · "the agent step carries no credentials"
+  · "the runner reads its machinery from the default branch, not the checkout"
+  · "the tool servers are read from the machinery, and the workspace only where intended"
+  · "the shipped ruleset requires exactly the check the shipped workflow produces"
+  · "every job that runs a project's commands takes its runner from configuration"
+  · "only the job that runs nothing a project wrote may dispatch a workflow"
+  · "the job that waits for a tag deployment outlasts that deployment"
+  · "the deploy matrix keeps the order and the stop the loop used to give"
+  · "authenticate the result-comment GitHub CLI call"
+  · "no env: value expects a shell to expand it"
+  · "every script a workflow runs is under the deployed scripts directory"
+  · "a person closing an issue stops the run on it, and an agent closing one does not"
+  · "a command on a closed issue is refused, except the one that stops a run"
+  · "the stop step carries the comment's own text"
+  · "a matrix check names itself by its entry, not by everything in it"
+  · "no job-level if: references steps., which a job cannot see"
+  · "the merge the shipped tool asks for is the merge the shipped ruleset allows"
+  · "every job that works in the pull request sets the machinery root"
+  · "the job that plans the matrix checks out the default branch only"
+  · "a credentialed check's commands resolve against the default branch, not the pull request"
+  · "the check that named no secret has nowhere to put one"
+  · "a check that named secrets reads them by the matrix entry that named them"
+  · "the verdict reads the planning job, so a list that could not be read is not a pass"
+  · "the two matrices are split from one list, by whether an entry named a secret"
+=== tests/contract/hand-written-workflows.test.ts (90 lines)
+  /**
+   * hand-written-workflows.test.ts — the workflows a person writes directly under
+   * `.github/workflows/`, and the two that must never come back.
+   *
+   * ## What this replaced
+   *
+   * `self-overlay.test.ts`, which held a mirror in `self/` byte-identical to its
+  · "every workflow file in .github/workflows is valid YAML with a trigger"
+  · "the self-hosting workflows are the ones the machinery replaced"
+  · "nothing in the deliverable's sources names this repository's own secret"
+=== tests/contract/hardened-servers.test.ts (148 lines)
+   * hardened-servers.test.ts — the list in `docs/tools/boundaries.md` of the servers
+   * that harden themselves, held to the servers that actually do.
+   *
+   * ## Why this exists
+   *
+   * The page is prose and the call is code, and nothing connected the two. At the
+   * commit this was written on the list named five servers, `atoma` among them — a
+  · "there is something on each side of the comparison"
+  · "nothing is listed that does not harden"
+  · "every program that hardens is named"
+=== tests/contract/job-timeouts.test.ts (87 lines)
+   * job-timeouts.test.ts — no generated job is bounded only by GitHub's default.
+   *
+   * A job that declares no `timeout-minutes` runs under a **six-hour** default. A
+   * step that then hangs — a network call with no timeout, a script waiting on
+   * something that never answers — holds that job, and everything queued behind it,
+   * for six hours. For the jobs that decide what happens next (the post-merge
+   * re-invocation, the aggregation that starts the parent, the trigger after a
+  · "each one is bounded, by itself or by the workflow it calls"
+  · "a job that calls a reusable workflow finds the bound there"
+=== tests/contract/layering.test.ts (196 lines)
+   * layering.test.ts — the arrows point inward, and nothing says so but this.
+   *
+   * `docs/template/architecture.md` sorts `src/` into layers and states the rule. Nothing
+   * enforced it: `package.json`'s lint is `tsc` and `synth`, and none of the other
+   * contract tests reads an import. A layout with no ratchet is a layout that holds
+   * until the first change made in a hurry.
+   *
+  · "there are sources to check, so a broken walk cannot pass as a clean tree"
+  · "the file-reading exception is one module, and it is the one named"
+  · "there is no import cycle anywhere under src/"
+=== tests/contract/live-tools-check.test.ts (265 lines)
+   * live-tools-check.test.ts — where the live tool check is wired, and the one place
+   * it must never be.
+   *
+   * ## The two halves, and why they are pinned together
+   *
+   * `atoma validate --with-live-tools` starts the servers a definition names. That
+   * makes it the one check in this system that EXECUTES configuration, and it
+  · "exists, and is a shell script this repository owns"
+  · "it asks atoma the question that needs live servers"
+  · "the version is read from the pin, not written a second time"
+  · "it checks the artifact about to be published"
+  · "it validates every definition the artifact ships"
+  · "publish-release.sh runs it after building the artifact and before publishing it"
+  · "what ships does not promise the reader a check only Atomaton's release runs"
+  · "the page about this repository's source says whose release starts the servers"
+  · "no page an adopter reads promises a check only Atomaton's release runs"
+  · "the shipped config wires no deployment"
+  · "the deliverable check never starts a server"
+=== tests/contract/machinery-root.test.ts (82 lines)
+   * machinery-root.test.ts — one place resolves which tree the machinery is in.
+   *
+   * ## The failure this exists for
+   *
+   * Every path in `domain/machinery/machinery-layout.ts` is relative, and what they resolve
+   * against was worked out in three places by hand:
+   *
+  · "only one module names the variable in code"
+  · "only one module reads it from the environment"
+=== tests/contract/merge-gate-targets.test.ts (129 lines)
+   * merge-gate-targets.test.ts — the files this repository's merge gates name, held
+   * to the files that exist.
+   *
+   * ## The failure this exists for
+   *
+   * A gate says "a change to `src/domain/merge-readiness.ts` is a person's to merge".
+   * Move that file and the gate keeps parsing, keeps validating, and matches nothing
+  · "names at least one file, or the gate section is empty on purpose"
+  · "the prompt template and the skills are not governed; the rest of .github is"
+=== tests/contract/new-release-notice.test.ts (154 lines)
+   * new-release-notice.test.ts — the workflow that says a newer release exists
+   * stays the one thing it was built to be: a notice.
+   *
+   * ## Why this is pinned
+   *
+   * It is a generated workflow that runs unattended, on a cron, in every adopter's
+   * repository, and it writes to their issue tracker. Three things about it are one
+  · "it runs on a schedule, and a person can press it"
+  · "nothing else triggers it"
+  · "it holds `contents: read`, `issues: write` and `actions: write` and nothing else"
+  · "one job, bounded"
+  · "it writes nothing but an issue"
+  · "its shell opens no pull request and starts no run"
+  · "the repository it writes to comes from the workflow context"
+  · "the one secret it reads is the update's own token, and only the notice step sees it"
+  · "it compares against the template, through the one module that names it"
+=== tests/contract/ops-log-dispatch.test.ts (82 lines)
+   * ops-log-dispatch.test.ts — the two op names `logDispatch` writes, and the grep the
+   * runner uses to tell them apart.
+   *
+   * Lives under `tests/contract/` rather than beside `ops-log.ts` because it spawns a
+   * child (`bun`) and imports the test harness, and `src/adapters/` may not reach the
+   * harness — see `layering.test.ts`. The harness is also what makes the spawn hermetic:
+   * the runner sets `ATOMATON_OPS_LOG` in an agent's environment, and a child started
+  · "a hand-off on this node is the entry the runner greps for"
+  · "a dispatch onto another node is invisible to that grep, so the node releases"
+  · "the target and agent ride along with either name"
+=== tests/contract/own-pipeline.test.ts (100 lines)
+   * own-pipeline.test.ts — this repository's own `deploy` entries, held to what a
+   * runner actually needs of them.
+   *
+   * ## The failure this exists for
+   *
+   * Splitting the release into `tag-release.sh` and `publish-release.sh` created two
+   * new files, `chmod +x` was run on them, and the mode never reached git: this
+  · "every script a command executes directly is executable in git"
+  · "there are scripts to check"
+=== tests/contract/parked-turn.test.ts (36 lines)
+   * Pins the parked turn's wiring in the generated runner (#208).
+   *
+   * The label a parked run keeps is decided by `decide_turn_ending` from a `parked`
+   * signal the runner reads out of its own ops log — the `dispatch-elsewhere` entry a
+   * child-starting tool writes. If either half of that wiring disappears from the
+   * generated workflow, a parked run's label is removed at job end and the node looks
+   * free while its subtree is still working — the exact state 判断1-A exists to make
+  · "the agent step publishes the parked signal from its own ops log"
+  · "the ending decision consumes it"
+=== tests/contract/post-merge-reinvoke.test.ts (143 lines)
+   * post-merge-reinvoke.test.ts — `reinvoke-origin-agent` waits on nothing it does not
+   * read, and keeps the merge gate it must not lose with the wait.
+   *
+   * `reinvoke-origin-agent` reads the pull request body itself (`atomaton:parent-issue`,
+   * `atomaton:origin-agent`) and uses nothing `resolve-parent` answers. Gating it on that
+   * resolution meant a root issue -- which has no parent, so the answer is "" -- was never
+   * re-invoked after its pull request merged: `Atomaton PR Closed`'s earlier self, run
+  · "does not wait on the resolved parent, but still only runs for a merge"
+  · "the jobs that use the parent still wait for it"
+  · "the merge-side jobs still test the merge themselves"
+  · "the close that merged nothing goes to notify-rejected, and only that close"
+  · "notify-rejected fires only for a pull request whose head branch is this repository's"
+  · "a closed pull request asks its run to stop, whichever way it closed"
+=== tests/contract/pr-checkout.test.ts (35 lines)
+   * Pins the pull-request checkout to the tip it fetches itself (#301).
+   *
+   * The step fetches the head branch and then re-labels a commit with its name. When
+   * the re-label target was the job-start snapshot (`HEAD`, the detached
+   * `refs/pull/N/head` that `actions/checkout` took), a push landing between job start
+   * and this step left the worktree on the stale head while `fetch_events` built the
+   * diff from the API's current head — the reviewer's two halves of one evidence base,
+  · "the re-label target is the fetched tip, not the job-start snapshot"
+=== tests/contract/pr-read-sites.test.ts (101 lines)
+   * pr-read-sites.test.ts — nothing may read a pull request by number behind
+   * `adapters/github/pull-request.ts`.
+   *
+   * ## The failure this exists for
+   *
+   * "This pull request" was answered thirteen times, in six files, with three spellings:
+   * eight `gh pr view` calls each naming its own `--json` list, three reads of the REST
+  · "only pull-request.ts reads one"
+  · "pull-request.ts spells `pr view` once"
+  · "every exemption still spells the endpoint"
+=== tests/contract/provider-credential-check.test.ts (377 lines)
+   * provider-credential-check.test.ts — the step that refuses a run whose provider
+   * has no credential, before the environment is built.
+   *
+   * ## What it is for
+   *
+   * Switching provider is ordinary, and forgetting the secret that goes with it is
+   * the ordinary way to get it wrong. Nothing noticed until the first inference:
+  · "runs before the environment is built, and after the CLI it asks"
+  · "asks about presence, never about value"
+  · "carries no `if:`, because the gate it would use is not computed yet"
+  · "names the credentials that exist, and asks about nothing else"
+  · "passes ATOMA_PROVIDER through, promoted only when it is set"
+  · "says nothing when the provider's credential is there"
+  · "stops, names the missing secret, and says nothing was built"
+  · "stops on an undecidable auto-detection without inventing a missing secret"
+  · "warns and continues when the binary does not know the flag"
+  · "warns and continues when there is no binary to ask"
+  · "does not report a broken definition as a missing secret"
+=== tests/contract/refused-ending.test.ts (45 lines)
+   * Pins the loop-limit notice as a turn event (#194).
+   *
+   * A chain that stops on its own limit refused the hand-off its result comment
+   * already wrote: the comment says "handed off", the notice says why nobody is
+   * coming. The notice therefore carries `ended=refused` — the tag that ends the
+   * turn — built with the marker from `ENDED_TAG` because the ids are runtime
+   * values. If the tag line disappears from the generated workflow, the thread's
+  · "the notice step exists and carries the refused ending"
+  · "the validation dispatch carries the chain identity too"
+=== tests/contract/release.test.ts (207 lines)
+  /**
+   * release.test.ts — a release is one button, and what it applies to this
+   * repository it applies through the machinery.
+   *
+   * `release.yml` used to be two files: `release.yml` prepared the pull request and
+   * stopped, and `release-pipeline.yml` called it (`workflow_call`), merged, waited
+   * for the publish, and applied the release with a rebuild of `.github/`. The
+  · "it is dispatched by a person, and only by a person"
+  · "the stages are chained, and the application reads only what it needs"
+  · "the merge waits for the required check to exist, then watches, and never bypasses the ruleset"
+  · "a job reads outputs only from a job it needs"
+  · "the secret it reads is the machinery's own, and the bridges cover the rest"
+  · "the application runs the update script from this checkout, and waits like the update job does"
+=== tests/contract/reload-runner.test.ts (67 lines)
+  /**
+   * The reload's continued turn (#555).
+   *
+   * A run started by `reload_environment` reads zero new events — the handoff
+   * comment is `llm-context=exclude`, so the context snapshot is unchanged — and
+   * used to no-op silently: no claim, no agent, no ending, the in-progress label
+   * left standing, and nothing saying why. Every gate that opens a turn must
+  · "every step that opens a turn also opens for a run arrived by reload"
+  · "no step opens on the event count alone any more"
+  · "the gates are bare expressions — no ${{ }} mixed with literal text"
+=== tests/contract/reserved-names.test.ts (157 lines)
+    CHECK_JOB_RESERVED,
+    DEPLOY_JOB_RESERVED,
+    RUN_CREDENTIALS,
+    SECRET_NAMES_VAR,
+    SECRET_SLOT_PREFIX,
+    TOOL_SECRETS,
+  } from "../../src/domain/delivery/declared-secrets.ts";
+  · "the agent's step"
+  · "the step that asks again"
+  · "the step for a check with no credentials carries none at all"
+  · "the credentialed check step"
+  · "the deploy step"
+  · "every credential the run supplies is reserved against tools.secrets"
+  · "every credential the run declares is supplied to the step"
+  · "the step supplies nothing that is not a declared credential or a secret slot"
+=== tests/contract/runner-layout.test.ts (74 lines)
+   * runner-layout.test.ts — the runner installs the machinery where the servers can
+   * still resolve their imports.
+   *
+   * ## The failure this exists for
+   *
+   * Four defects of one shape landed in a single day, all green in CI, all found only
+   * after deploying. The worst was a path: moving the machinery out of the work tree
+=== tests/contract/script-refs.test.ts (63 lines)
+   * script-refs.test.ts — a script may not import another script's `ref`.
+   *
+   * ## The failure this exists for
+   *
+   * `machinery/lib/script-ref.ts` derives a script's deployed path from
+   * `import.meta.url`, so a rename moves the path with the file and no call site types
+   * one out. That works for `src/workflows/*.wac.ts`, which is what it was built for:
+  · "no script imports a sibling script's ref"
+  · "workflow generators do import them"
+=== tests/contract/security-audit.test.ts (225 lines)
+   * security-audit.test.ts — the audit an agent runs on request is wired together.
+   *
+   * ## What this holds
+   *
+   * The pieces exist and point at each other, which is the failure this file is for.
+   * Three of them are silent when they break:
+   *
+  · "withholds `files` and `delegate`, and holds the read-only versions"
+  · "can close the area it reported on"
+  · "is told not to file findings itself"
+  · "every area is a sub-issue, including the only one"
+  · "the pages that route to the audit also say `/atomaton`"
+  · "the agent that reports can close, which is what wakes the dispatcher"
+  · "is a skill an agent can load, with the two surface playbooks beside it"
+  · "requires a refutation pass before anything is reported"
+  · "carries the fields a finding is decided from"
+  · "says where a claim about the outside world comes from"
+  · "names the title prefix a later round compares against"
+  · "keeps a reproduction off a public thread, and names where it goes"
+  · "has the security checklist, and leaves the audit to the audit"
+=== tests/contract/server-reports.test.ts (140 lines)
+   * server-reports.test.ts — the servers this repository ships report over the
+   * protocol, and their log lines do not pretend to.
+   *
+   * atoma has two channels for a server's trouble. `notifications/message`
+   * carries a level the server chose; a spawned server's stderr is the fallback, and
+   * severity there is read out of the words — `warn`, `warning`, `error`, `fatal`,
+   * `panic`. That guess fails in both directions, and this is about not relying on it
+  · "no log line carries a severity word the fallback would read"
+  · "the servers do report, through the one channel"
+  · "the server declares the capability that makes a report possible"
+=== tests/contract/skill-catalog.test.ts (230 lines)
+  const SKILLS = "src/content/skills";
+  /** The file whose presence makes a directory a skill. Nothing else under here is one. */
+  const SKILL_FILE = "SKILL.md";
+  /**
+   * Every skill's `SKILL.md`, found the way the loader finds them.
+   *
+   * A directory holding `SKILL.md` is the skill and the walk stops there, so the files
+  · "has valid, unique metadata and non-empty instructions"
+  · "every skill is named after its own directory, in the form the loader accepts"
+  · "a description fits in the catalog's own limit"
+  · "the shipped tree yields exactly the nine skills, by leaf name"
+  · "a skill does not write a shipped server's tool as `server__tool`"
+  · "the shipped README names every skill in the catalog"
+  · "no skill sits in a loose file the loader ignores"
+  · "every skill in the tree is named after its own directory, this repository's two included"
+=== tests/contract/test-builds-first.test.ts (299 lines)
+   * test-builds-first.test.ts — a script that runs tests reading `dist/` builds it first.
+   *
+   * ## The failure this exists for
+   *
+   * `dist/` is this repository's build output and is gitignored, so a checkout does not
+   * have it. Seventeen files under the `test` and `test:e2e` paths name a `dist/` path in
+   * their code besides this one — thirteen under `test`, four under `test:e2e` — and the
+  · "builds it first, whatever the caller set up"
+  · "the scan is looking at files that name a dist/ path in code"
+  · "bun runs `pre<name>` before `run <name>`, which is what the keys above rely on"
+=== tests/contract/test-hermetic-env.test.ts (232 lines)
+   * test-hermetic-env.test.ts — a test that spawns a script spawns it without the
+   * variables that exist only inside an Atomaton run.
+   *
+   * ## The failure this exists for
+   *
+   * The runner sets `ATOMATON_MACHINERY_ROOT`, `TYPE`, `NUMBER`, `NOTIFY`,
+   * `ATOMATON_OPS_LOG` in the environment the agent works in, and a
+  · "does not hand it the run's own environment"
+  · "does not hand a spawned git the run's own GIT_DIR or GIT_WORK_TREE"
+  · "the suite that was red stays green with a decoy machinery root"
+  · "does not hand it the run's own AGENT or GITHUB_RUN_ID"
+  · "the tests that post comment bodies stay green with the run's AGENT faked"
+=== tests/contract/test-script.test.ts (67 lines)
+  /**
+   * test-script.test.ts — every directory `bun run test` names is a directory.
+   *
+   * ## What this is here for
+   *
+   * `bun test <path that does not exist>` does not fail. It runs the paths it
+   * finds, reports them, and exits 0. So a `test` script naming a directory that
+  · "the suites that only CI can run are among them"
+=== tests/contract/tools-yaml.test.ts (412 lines)
+  /** Where the shipped agent definitions are, as `agent-definitions.test.ts` reads them. */
+  const AGENT_DEFINITIONS_DIR = join(process.cwd(), "src/content/agent-definitions");
+  /**
+   * `tools.yaml` decides how every tool server is started, and nothing was reading
+   * it as YAML.
+   *
+   * Three tests already touch the file and all three use regular expressions: one
+  · "the shell server declares no credentials"
+  · "a tool that advertises a long timeout has a server entry that allows it"
+  · "the search server allows for loading its model"
+  · "only the servers that need a longer timeout have one"
+  · "no agent is given two servers that advertise a tool of the same name"
+  · "every key it emits is one atoma reads"
+  · "settings is not in it"
+  · "every server Atomaton ships declares one"
+  · "the value is the one shared/tool-output.ts owns"
+  · "and it sits above the budget those servers spend, not at it"
+=== tests/contract/turn-labels.test.ts (35 lines)
+   * Pins the turn labels' wiring in the generated runner (#223).
+   *
+   * The two labels are complements and move together — `running` when a run claims
+   * the turn, `with-person` when it hands back. If either step loses its phase, a
+   * node ends up wearing both labels or neither, and neither state is readable.
+   */
+  type Step = { name?: string; run?: string; if?: string };
+  · "a claimed run moves the labels to `running`"
+  · "a hand-back moves the labels to `with-person`"
+=== tests/contract/update-workflow.test.ts (35 lines)
+   * update-workflow.test.ts — the update workflow's permission set, pinned.
+   *
+   * `update.on_new_release: pr-agent` makes this run start the agent that resolves the
+   * pull request a collision stopped it at, and `workflow_dispatch` is the exception a
+   * `GITHUB_TOKEN` can still make — so `actions: write` is what makes that dispatch
+   * work. Nothing fails loudly when it goes missing: the run logs a WARN and leaves the
+   * pull request standing for a person, which is exactly the outcome a repository that
+  · "it holds exactly the permissions its one dispatch needs"
+=== tests/contract/version-procedure.test.ts (30 lines)
+  /**
+   * #306: the project skill and CONTRIBUTING gave opposite answers about `version` in
+   * `package.json`, and a reviewer had to resolve them by reading further than either
+   * document. They are edited by different hands at different times, and only one of
+   * them is loaded into every agent run, so the agreement is pinned here.
+   *
+   * The agreed procedure (#306): a work pull request never carries the version edit,
+  · "the skill forbids the edit outright, and names who declares the release"
+  · "CONTRIBUTING names the release as a separate declaration, not a bump"
+=== tests/contract/workflow-sources.test.ts (117 lines)
+   * workflow-sources.test.ts — the workflow build reads this repository's own
+   * `src/workflows/`, and nothing else on the disk.
+   *
+   * This happened. The generator used to find its input by globbing the working
+   * directory for `*.wac.ts`, dotfiles included. Every agent gets a git worktree
+   * under `.claude/worktrees/`, each one a full copy of `src/workflows/` on
+   * ANOTHER BRANCH, and all of the copies wrote into the same
+  · "a .wac.ts outside the workflow tree is not input, wherever it sits"
+  · "the bound is the tree, not its top level"
+  · "every workflow source of this repository is one of them"
+  · "`synth` generates through the bounded discovery and not the CLI's glob"
+  · "every generated workflow names the source in this repository it came from"
