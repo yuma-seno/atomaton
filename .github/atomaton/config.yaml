@@ -231,7 +231,44 @@ tools:
   # listed in .github/atomaton/README.md and in docs/tools/reference.md; it is not here
   # because deleting one breaks a run, and an agent only starts the servers its own
   # `mcp_servers` names.
-  servers: {}
+  #
+  # ## image
+  #
+  # This repository's own server: it draws pictures, which the shipped set cannot do.
+  # It backs `designer`'s one capability — a prompt in, PNG/JPEG/WebP bytes out, inline
+  # for the run to look at and on disk under /tmp/atomaton-workspace/design/ for
+  # `attach_file` to ship. The program lives beside the other machinery scripts in
+  # `.github/atomaton/scripts/mcp/image.ts`; it holds no credential of its own and is
+  # never shipped, so nothing here names it outside `config.yaml` except the one
+  # agent definition that uses it.
+  #
+  # Every key the entry sets is one the core declares. `description` deliberately is
+  # not on it: the shipped defaults get theirs stripped before the tools file is
+  # written, but a project's entry is spread whole, and a key the core has not
+  # declared is the "no server starts" failure rather than an error naming the key —
+  # so what this server is for lives in these comments, not on the entry.
+  #
+  # A server a project adds runs as the untrusted OS user, and the credential still
+  # reaches it through its own `env` block: `run_as_untrusted.sh` re-runs the command
+  # with `sudo -E`, which is what a third-party server is handed its key by. The run
+  # holds `ORCAROUTER_API_KEY` before anything else does, so the block expands the run
+  # credential and names nothing new; no `tools.secrets` slot is spent.
+  servers:
+    image:
+      unprefixed: true
+      command: bun
+      args:
+        - run
+        - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/scripts/mcp/image.ts"
+      env:
+        ORCAROUTER_API_KEY: "${ORCAROUTER_API_KEY}"
+      # Above the server's own 540-second abort, so a slow `n` at `high` quality is
+      # still answered BY the server rather than discarded mid-draw, where the assets
+      # it created could be neither reported nor attached. The same shape as
+      # `attachments` over its own budget.
+      request_timeout_secs: 900
+      hooks:
+        {}
 
   # Your own hooks, run after Atomaton's on every call to every server.
   # Added to what Atomaton watches, never replacing it.
