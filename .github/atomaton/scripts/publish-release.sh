@@ -64,13 +64,14 @@ bun install --frozen-lockfile
 # start are all invisible to a file check and all fatal to a run.
 #
 # This is the same script a pull request's own check runs, from the same file. It
-# starts processes, and the distinction that once kept it off a pull request was
-# between a check that starts what a pull request DECLARED -- `tools.servers` lets a
-# pull request name any `command`, and `checks.from_pull_request` is where such a
-# thing would run -- and one that starts the pull request's own tree and asks it for
-# its tools. Only the first is executing the change under review in the job that
-# decides whether it may merge, and no repository secret reaches that job either
-# way.
+# starts processes, and the distinction that keeps it safe there is between a
+# check that starts what the default branch DECLARED -- `tools.servers` lets a
+# repository name any `command`, and a check's commands come from its own
+# `checks.jobs` list, which only the default branch can change -- and one that
+# starts the pull request's own tree and asks it for its tools. Only the first is
+# executing the change under review with commands a person released, in the job
+# that decides whether it may merge, and an entry that named no secret reaches
+# none: its job has nowhere to put one.
 #
 # Below the early exit above, so it runs when a release is being CUT rather than on
 # every tag. A tag that is already released rebuilds nothing and checks nothing,

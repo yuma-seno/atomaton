@@ -35,11 +35,11 @@
 # `unprefixed` servers offering one tool name -- was found after the merge that
 # caused it rather than as a red check on its pull request, and the release that
 # would have shipped it could not be published. The distinction the original
-# argument missed: `checks.from_pull_request` starts nothing the pull request
-# DECLARED, because the commands are the repository's own and no repository secret
-# reaches that job. Starting the pull request's own tree is what every job in that
-# workflow already does -- `tests/e2e` has been spawning `dist/`'s servers there
-# since it was written.
+# argument missed: a check's commands start nothing the pull request DECLARED,
+# because they are read from the default branch's `checks.jobs`, and an entry
+# that named no secret reaches none -- its job has nowhere to put one. Starting
+# the pull request's own tree is what every job in that workflow already does --
+# `tests/e2e` has been spawning `dist/`'s servers there since it was written.
 #
 # So it runs in both places, from this one file. The pull-request job calls it with
 # `dist/` built from the pull request's tree; the deploy job calls it with `dist/`
