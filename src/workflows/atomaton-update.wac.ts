@@ -36,7 +36,7 @@ import { ref as updateAtomatonRef } from "../entrypoints/machinery/update_atomat
 // race the pull request. The group is one and never cancels: a run that waited is
 // not a run that was wrong, and cancelling mid-apply would leave a tree holding
 // half a plan.
-export const atomaUpdate = new Workflow("atomaton-update", {
+export const atomatonUpdate = new Workflow("atomaton-update", {
   name: "Atomaton Update",
   on: {
     workflow_dispatch: {

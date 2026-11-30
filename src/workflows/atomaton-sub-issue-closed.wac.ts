@@ -119,7 +119,7 @@ const stripTurnLabelsStep = new TypedOutputsStep(
   [] as const,
 );
 
-export const atomaSubIssueClosed = new Workflow("atomaton-sub-issue-closed", {
+export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", {
   name: "Atomaton Sub-Issue Closed",
   on: {
     issues: { types: ["closed"] },

@@ -73,7 +73,7 @@ import { ENDED_TAG, LLM_CONTEXT_TAG } from "../adapters/github/tags.ts";
 
 // The shared reusable workflow every entry-point workflow (atomaton-entry,
 // atoma-auto-trigger, atomaton-manual-comment, atoma-pr-review) hands off to via
-// `atomaRunnerWorkflow.call(...)` (see actions/reusable-workflow.ts) once
+// `atomatonRunnerWorkflow.call(...)` (see actions/reusable-workflow.ts) once
 // they've resolved an `agent`/`number`/`type`. Single job ("run"), step
 // sequence below mirrors execution order top to bottom:
 //
@@ -812,7 +812,7 @@ echo "watching #\${NUMBER} for /stop since \${SINCE}"
  * `AGENT` is not here: it is exported inside each step's own run instead, so that
  * a step's `env:` stays the list of names a secret's use is audited against.
  */
-const atomaRunEnv = {
+const atomatonRunEnv = {
   GITHUB_RUN_ID: "${{ github.run_id }}",
   // The node this run sits on. `NUMBER` is its number — the issue's on an issue
   // run, the pull request's on a PR run — and `TYPE` is its kind. This is
@@ -888,7 +888,7 @@ const runAgentStep = new TypedOutputsStep(
     //
     // `GITHUB_PERSONAL_ACCESS_TOKEN` is gone rather than moved: nothing in either
     // repository reads it. It was a token in an environment for no consumer.
-    env: { ...atomaRunEnv },
+    env: { ...atomatonRunEnv },
     shell: "bash",
     run: `AGENT="\${{ inputs.agent }}"
 # Exported (not just a local shell var) so MCP tool-server subprocesses
@@ -1054,7 +1054,7 @@ const reaskStep = new TypedOutputsStep(
       // The environment the first turn ran in, so the second turn is the same run:
       // an empty `AGENT` sends `--agent-def` at a file named `.md`, and an empty
       // `NUMBER` leaves every tool server unable to name the node it is on.
-      ...atomaRunEnv,
+      ...atomatonRunEnv,
       // The same set the first file was written from, and for the same reason.
       ...runCredentialEnv(),
       GH_TOKEN: "${{ github.token }}",
@@ -2392,7 +2392,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
   loopLimitCommentStep,
 ]);
 
-export const atomaRunner = new Workflow("atomaton-runner", {
+export const atomatonRunner = new Workflow("atomaton-runner", {
   name: "Atomaton Runner",
   // The run's own name, carrying the node it works on. A `workflow_run` event
   // carries no inputs, so the display title is the only place an OUTSIDE reader —
@@ -2477,7 +2477,7 @@ export interface AtomaRunnerInputs {
 }
 
 /** Type-safe `workflow_call` invocation of this workflow from other `*.wac.ts` files. */
-export const atomaRunnerWorkflow = defineCallableWorkflow<AtomaRunnerInputs>(atomaRunner);
+export const atomatonRunnerWorkflow = defineCallableWorkflow<AtomaRunnerInputs>(atomatonRunner);
 
 /**
  * Every caller of this workflow (`atomaton-entry`, `atoma-auto-trigger`,
@@ -2524,9 +2524,9 @@ export function dispatchToAtomaRunner<TOutputs extends Record<"agent" | "number"
    * caller that has not been given an ask to name.
    */
   ask?: string,
-): ReturnType<typeof atomaRunnerWorkflow.call> {
+): ReturnType<typeof atomatonRunnerWorkflow.call> {
   const condition = JobCondition.isNot(routeJob.rawOutputs.agent, "");
-  return atomaRunnerWorkflow.call("run", {
+  return atomatonRunnerWorkflow.call("run", {
     needs: [routeJob],
     if: extraIf ? condition.and(extraIf) : condition,
     with: {

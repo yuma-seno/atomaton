@@ -99,7 +99,7 @@ const CONCURRENCY_GROUP =
  * watched run inherits the separation for free.
  */
 
-export const atomaRunWatch = new Workflow("atomaton-run-watch", {
+export const atomatonRunWatch = new Workflow("atomaton-run-watch", {
   name: "Atomaton Run Watch",
   on: {
     // Only the completion half. The scheduled half this workflow used to carry — a

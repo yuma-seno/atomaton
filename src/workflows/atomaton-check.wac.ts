@@ -438,7 +438,7 @@ export const checkResultJob = new DefinedJob(
   ],
 );
 
-export const atomaCheck = new Workflow("atomaton-check", {
+export const atomatonCheck = new Workflow("atomaton-check", {
   name: "Atomaton Check",
   on: {
     workflow_dispatch: {},
