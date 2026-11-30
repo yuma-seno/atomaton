@@ -21,9 +21,9 @@
 # It does not ask whether a pattern in the tools file still names one of those
 # tools, which is the half that needs the names as the server spells them.
 #
-# ## Why it runs here, and not on the pull request
+# ## Why it runs on the default branch, and not on the pull request
 #
-# It does both now, and the history is the reason. `validate_deliverable.ts` reads a
+# It runs nowhere on a pull request, and the history is the reason. `validate_deliverable.ts` reads a
 # pull request's `.github/atomaton/` as DATA and runs nothing under `--root`, and that
 # is not a preference to be traded away: `tools.servers` lets a project -- or an
 # agent -- name any `command`, so a check that started a pull request's declared
@@ -35,15 +35,24 @@
 # `unprefixed` servers offering one tool name -- was found after the merge that
 # caused it rather than as a red check on its pull request, and the release that
 # would have shipped it could not be published. The distinction the original
-# argument missed: `checks.from_pull_request` starts nothing the pull request
-# DECLARED, because the commands are the repository's own and no repository secret
-# reaches that job. Starting the pull request's own tree is what every job in that
-# workflow already does -- `tests/e2e` has been spawning `dist/`'s servers there
-# since it was written.
+# argument missed: what can make a check execute a pull request is not where the
+# processes run -- the `checks` job and `atomaton-tools` work in the pull request's
+# own tree, and `tests/e2e` has been spawning `dist/`'s servers there since it was
+# written -- but whose command text runs: the pull request's own config, where
+# `tools.servers` lets it name any `command`, or the repository's own files. A
+# check's commands do not come from the pull request; they are read from the
+# default branch's `checks.jobs`, which only the default branch can change, and an
+# entry that named no secret reaches none -- its job has nowhere to put one.
 #
-# So it runs in both places, from this one file. The pull-request job calls it with
-# `dist/` built from the pull request's tree; the deploy job calls it with `dist/`
-# built from the default branch. Neither names a server of its own.
+# This script runs in the deploy job alone: on the default branch, against the
+# `dist/` built there -- that is the tree about to be published, and the last place
+# a disagreement can withhold something. On a pull request the question is asked
+# the other way: the `atomaton-tools` job in the shipped `atomaton-check.yml` runs
+# `check_live_tools.ts`, whose paths resolve against the checkout's `.github/` --
+# the last release, not the pull request -- so the tree a pull request would ship
+# is covered after the merge, or not at all. The script that would answer for that
+# tree lives under `.github/atomaton/scripts/`, a directory no release ships,
+# which is why the shipped workflow cannot run it.
 #
 # ## Which tree, and who builds it
 #
@@ -77,7 +86,7 @@
 # `delegate_free`, both `unprefixed`, both offering `delegate`, named TOGETHER by
 # `atomaton.md` and `engineer.md` -- and `atoma validate` reports it as a fatal
 # `duplicate_tool` finding. What hid it was not the check's reach but its INPUT: see
-# "Why it runs here" above, where the pull-request job was reading `.github/`.
+# "Why it runs on the default branch" above, where the pull-request job reads `.github/`.
 #
 # What a definition naming both does NOT cover is a pair no agent is given together:
 # `files` and `files_readonly` are the same program and both offer `read`, and no

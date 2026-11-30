@@ -63,14 +63,17 @@ bun install --frozen-lockfile
 # tools, two `unprefixed` servers claiming one name, and a server that will not
 # start are all invisible to a file check and all fatal to a run.
 #
-# This is the same script a pull request's own check runs, from the same file. It
-# starts processes, and the distinction that once kept it off a pull request was
-# between a check that starts what a pull request DECLARED -- `tools.servers` lets a
-# pull request name any `command`, and `checks.from_pull_request` is where such a
-# thing would run -- and one that starts the pull request's own tree and asks it for
-# its tools. Only the first is executing the change under review in the job that
-# decides whether it may merge, and no repository secret reaches that job either
-# way.
+# Only the deploy job runs this script: on the default branch, against the `dist/`
+# built there. It starts processes, and the line that decides whether a check may
+# start processes is the source of the command text, not where the processes run.
+# Where they run is nothing special: the `checks` job and `atomaton-tools` work in
+# the pull request's own tree, and `tests/e2e` has been spawning `dist/`'s servers
+# there since it was written. A check's commands do not come from the pull
+# request: its config may name any `command` (`tools.servers` lets it), and
+# running one of those would execute the change under review. So they are read
+# from the default branch's `checks.jobs` list, which only the default branch can
+# change, and an entry that names no secret reaches none -- its job has nowhere
+# to put one.
 #
 # Below the early exit above, so it runs when a release is being CUT rather than on
 # every tag. A tag that is already released rebuilds nothing and checks nothing,
