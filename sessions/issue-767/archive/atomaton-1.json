@@ -1,0 +1,40 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #767: designer エージェントを追加する\n\nエージェントに designer を追加してください。いまの陣容（atomaton、engineer、reviewer、architect、auditor）には視覚デザインを担う者がおらず、アプリのマスコットキャラクターやロゴ、アイコン、配色といった仕事を受ける先がありません。\n\nagent-definitions の既存の形に沿って designer の定義を足し、人が /designer で呼べること、atomaton がデザインの仕事を designer に渡せることを成立させてください。designer が実際に画像を生んで成果物として添付できることが要です。いまのツール集合に画像生成の経路が無ければ、そこも最小の形で足してください。視覚を扱うので vision は有効が自然です。必要なスキルがあれば skills の既存の分類に沿って足してください。\n\n最初の実地の題材は、献立アプリのマスコットとロゴです。定義だけで終わらせず、その題材で一度動くところまで確認してください。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-767",
+        "author": "yuma-seno",
+        "created_at": "2026-11-30T15:37:32Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7283303884,
+        "author": "yuma-seno",
+        "created_at": "2026-11-30T15:37:36Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "d04b818925e9b1e414ebd0f3851a58761b693c12b623ed16e89a8ae8e13d64ec",
+      "event_count": 2,
+      "agent": "atomaton"
+    }
+  }
+}
