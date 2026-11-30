@@ -19,11 +19,10 @@
 /**
  * Read the flags a script knows, ignoring loudly any it does not.
  *
- * For the two scripts a workflow runs from a DIFFERENT release than its own: the
- * jobs that deliberately check the default branch out — `plan_checks.ts --arm
- * default-branch` and `plan_deploy.ts`. Their workflow file comes from the branch
- * that was pushed and their script from the default branch, so for one cycle, during
- * an upgrade, the two are different releases.
+ * For a script a workflow runs from a DIFFERENT release than its own: the job that
+ * deliberately checks the default branch out — `plan_deploy.ts`. Its workflow file comes
+ * from the branch that was pushed and its script from the default branch, so for one
+ * cycle, during an upgrade, the two are different releases.
  *
  * `parseArgs` is strict by default and throws `ERR_PARSE_ARGS_UNKNOWN_OPTION` on a
  * flag it has not heard of. Measured, on the self-deploy pull request for v0.1.156:
