@@ -18,14 +18,14 @@
     },
     {
       "role": "user",
-      "content": "```diff\ndiff --git a/.github/atomaton/scripts/check-live-tools.sh b/.github/atomaton/scripts/check-live-tools.sh\nindex 03ac6e28..86996eb0 100755\n--- a/.github/atomaton/scripts/check-live-tools.sh\n+++ b/.github/atomaton/scripts/check-live-tools.sh\n@@ -21,9 +21,9 @@\n # It does not ask whether a pattern in the tools file still names one of those\n # tools, which is the half that needs the names as the server spells them.\n #\n-# ## Why it runs here, and not on the pull request\n+# ## Why it runs on the default branch, and not on the pull request\n #\n-# It does both now, and the history is the reason. `validate_deliverable.ts` reads a\n+# It runs nowhere on a pull request, and the history is the reason. `validate_deliverable.ts` reads a\n # pull request's `.github/atomaton/` as DATA and runs nothing under `--root`, and that\n # is not a preference to be traded away: `tools.servers` lets a project -- or an\n # agent -- name any `command`, so a check that started a pull request's declared\n@@ -35,15 +35,24 @@\n # `unprefixed` servers offering one tool name -- was found after the merge that\n # caused it rather than as a red check on its pull request, and the release that\n # would have shipped it could not be published. The distinction the original\n-# argument missed: `checks.from_pull_request` starts nothing the pull request\n-# DECLARED, because the commands are the repository's own and no repository secret\n-# reaches that job. Starting the pull request's own tree is what every job in that\n-# workflow already does -- `tests/e2e` has been spawning `dist/`'s servers there\n-# since it was written.\n+# argument missed: what can make a check execute a pull request is not where the\n+# processes run -- every job in that workflow already starts the pull request's own\n+# tree, and `tests/e2e` has been spawning `dist/`'s servers there since it was\n+# written -- but whose command text runs: the pull request's own config, where\n+# `tools.servers` lets it name any `command`, or the repository's own files. A\n+# check's commands do not come from the pull request; they are read from the\n+# default branch's `checks.jobs`, which only the default branch can change, and an\n+# entry that named no secret reaches none -- its job has nowhere to put one.\n #\n-# So it runs in both places, from this one file. The pull-request job calls it with\n-# `dist/` built from the pull request's tree; the deploy job calls it with `dist/`\n-# built from the default branch. Neither names a server of its own.\n+# This script runs in the deploy job alone: on the default branch, against the\n+# `dist/` built there -- that is the tree about to be published, and the last place\n+# a disagreement can withhold something. On a pull request the question is asked\n+# the other way: the `atomaton-tools` job in the shipped `atomaton-check.yml` runs\n+# `check_live_tools.ts`, whose paths resolve against the checkout's `.github/` --\n+# the last release, not the pull request -- so the tree a pull request would ship\n+# is covered after the merge, or not at all. The script that would answer for that\n+# tree lives under `.github/atomaton/scripts/`, a directory no release ships,\n+# which is why the shipped workflow cannot run it.\n #\n # ## Which tree, and who builds it\n #\n@@ -77,7 +86,7 @@\n # `delegate_free`, both `unprefixed`, both offering `delegate`, named TOGETHER by\n # `atomaton.md` and `engineer.md` -- and `atoma validate` reports it as a fatal\n # `duplicate_tool` finding. What hid it was not the check's reach but its INPUT: see\n-# \"Why it runs here\" above, where the pull-request job was reading `.github/`.\n+# \"Why it runs on the default branch\" above, where the pull-request job reads `.github/`.\n #\n # What a definition naming both does NOT cover is a pair no agent is given together:\n # `files` and `files_readonly` are the same program and both offer `read`, and no\ndiff --git a/.github/atomaton/scripts/publish-release.sh b/.github/atomaton/scripts/publish-release.sh\nindex 9a3be5b3..28d402c5 100755\n--- a/.github/atomaton/scripts/publish-release.sh\n+++ b/.github/atomaton/scripts/publish-release.sh\n@@ -63,14 +63,17 @@ bun install --frozen-lockfile\n # tools, two `unprefixed` servers claiming one name, and a server that will not\n # start are all invisible to a file check and all fatal to a run.\n #\n-# This is the same script a pull request's own check runs, from the same file. It\n-# starts processes, and the distinction that once kept it off a pull request was\n-# between a check that starts what a pull request DECLARED -- `tools.servers` lets a\n-# pull request name any `command`, and `checks.from_pull_request` is where such a\n-# thing would run -- and one that starts the pull request's own tree and asks it for\n-# its tools. Only the first is executing the change under review in the job that\n-# decides whether it may merge, and no repository secret reaches that job either\n-# way.\n+# Only the deploy job runs this script: on the default branch, against the `dist/`\n+# built there. It starts processes, and the line that decides whether a check may\n+# start processes is the source of the command text, not where the processes run.\n+# Where they run is nothing special: every job in the check workflow starts the\n+# pull request's own tree, and `tests/e2e` has been spawning `dist/`'s servers\n+# there since it was written. A check's commands do not come from the pull\n+# request: its config may name any `command` (`tools.servers` lets it), and\n+# running one of those would execute the change under review. So they are read\n+# from the default branch's `checks.jobs` list, which only the default branch can\n+# change, and an entry that names no secret reaches none -- its job has nowhere\n+# to put one.\n #\n # Below the early exit above, so it runs when a release is being CUT rather than on\n # every tag. A tag that is already released rebuilds nothing and checks nothing,\n```",
+      "content": "```diff\ndiff --git a/.github/atomaton/scripts/check-live-tools.sh b/.github/atomaton/scripts/check-live-tools.sh\nindex 03ac6e28..86c2f9b1 100755\n--- a/.github/atomaton/scripts/check-live-tools.sh\n+++ b/.github/atomaton/scripts/check-live-tools.sh\n@@ -21,9 +21,9 @@\n # It does not ask whether a pattern in the tools file still names one of those\n # tools, which is the half that needs the names as the server spells them.\n #\n-# ## Why it runs here, and not on the pull request\n+# ## Why it runs on the default branch, and not on the pull request\n #\n-# It does both now, and the history is the reason. `validate_deliverable.ts` reads a\n+# It runs nowhere on a pull request, and the history is the reason. `validate_deliverable.ts` reads a\n # pull request's `.github/atomaton/` as DATA and runs nothing under `--root`, and that\n # is not a preference to be traded away: `tools.servers` lets a project -- or an\n # agent -- name any `command`, so a check that started a pull request's declared\n@@ -35,15 +35,24 @@\n # `unprefixed` servers offering one tool name -- was found after the merge that\n # caused it rather than as a red check on its pull request, and the release that\n # would have shipped it could not be published. The distinction the original\n-# argument missed: `checks.from_pull_request` starts nothing the pull request\n-# DECLARED, because the commands are the repository's own and no repository secret\n-# reaches that job. Starting the pull request's own tree is what every job in that\n-# workflow already does -- `tests/e2e` has been spawning `dist/`'s servers there\n-# since it was written.\n+# argument missed: what can make a check execute a pull request is not where the\n+# processes run -- the `checks` job and `atomaton-tools` work in the pull request's\n+# own tree, and `tests/e2e` has been spawning `dist/`'s servers there since it was\n+# written -- but whose command text runs: the pull request's own config, where\n+# `tools.servers` lets it name any `command`, or the repository's own files. A\n+# check's commands do not come from the pull request; they are read from the\n+# default branch's `checks.jobs`, which only the default branch can change, and an\n+# entry that named no secret reaches none -- its job has nowhere to put one.\n #\n-# So it runs in both places, from this one file. The pull-request job calls it with\n-# `dist/` built from the pull request's tree; the deploy job calls it with `dist/`\n-# built from the default branch. Neither names a server of its own.\n+# This script runs in the deploy job alone: on the default branch, against the\n+# `dist/` built there -- that is the tree about to be published, and the last place\n+# a disagreement can withhold something. On a pull request the question is asked\n+# the other way: the `atomaton-tools` job in the shipped `atomaton-check.yml` runs\n+# `check_live_tools.ts`, whose paths resolve against the checkout's `.github/` --\n+# the last release, not the pull request -- so the tree a pull request would ship\n+# is covered after the merge, or not at all. The script that would answer for that\n+# tree lives under `.github/atomaton/scripts/`, a directory no release ships,\n+# which is why the shipped workflow cannot run it.\n #\n # ## Which tree, and who builds it\n #\n@@ -77,7 +86,7 @@\n # `delegate_free`, both `unprefixed`, both offering `delegate`, named TOGETHER by\n # `atomaton.md` and `engineer.md` -- and `atoma validate` reports it as a fatal\n # `duplicate_tool` finding. What hid it was not the check's reach but its INPUT: see\n-# \"Why it runs here\" above, where the pull-request job was reading `.github/`.\n+# \"Why it runs on the default branch\" above, where the pull-request job reads `.github/`.\n #\n # What a definition naming both does NOT cover is a pair no agent is given together:\n # `files` and `files_readonly` are the same program and both offer `read`, and no\ndiff --git a/.github/atomaton/scripts/publish-release.sh b/.github/atomaton/scripts/publish-release.sh\nindex 9a3be5b3..3da4baba 100755\n--- a/.github/atomaton/scripts/publish-release.sh\n+++ b/.github/atomaton/scripts/publish-release.sh\n@@ -63,14 +63,17 @@ bun install --frozen-lockfile\n # tools, two `unprefixed` servers claiming one name, and a server that will not\n # start are all invisible to a file check and all fatal to a run.\n #\n-# This is the same script a pull request's own check runs, from the same file. It\n-# starts processes, and the distinction that once kept it off a pull request was\n-# between a check that starts what a pull request DECLARED -- `tools.servers` lets a\n-# pull request name any `command`, and `checks.from_pull_request` is where such a\n-# thing would run -- and one that starts the pull request's own tree and asks it for\n-# its tools. Only the first is executing the change under review in the job that\n-# decides whether it may merge, and no repository secret reaches that job either\n-# way.\n+# Only the deploy job runs this script: on the default branch, against the `dist/`\n+# built there. It starts processes, and the line that decides whether a check may\n+# start processes is the source of the command text, not where the processes run.\n+# Where they run is nothing special: the `checks` job and `atomaton-tools` work in\n+# the pull request's own tree, and `tests/e2e` has been spawning `dist/`'s servers\n+# there since it was written. A check's commands do not come from the pull\n+# request: its config may name any `command` (`tools.servers` lets it), and\n+# running one of those would execute the change under review. So they are read\n+# from the default branch's `checks.jobs` list, which only the default branch can\n+# change, and an entry that names no secret reaches none -- its job has nowhere\n+# to put one.\n #\n # Below the early exit above, so it runs when a release is being CUT rather than on\n # every tag. A tag that is already released rebuilds nothing and checks nothing,\n```",
       "atoma_metadata": {
         "author": "github",
-        "created_at": "2026-11-30T02:57:25Z",
+        "created_at": "2026-11-30T03:02:09Z",
         "event_type": "pr_diff",
         "id": "pr-719-diff",
         "layer": "github-context",
-        "sha": "e5944758",
+        "sha": "2642972c",
         "source": "github"
       }
     },
@@ -875,6 +875,10 @@
     {
       "role": "assistant",
       "content": "/atomaton\n\n前回の2点は直っていて、`publish-release.sh` と `check-live-tools.sh` の結論は現在の事実と合っています。ただし、書き換えた対比の中に残した「チェック workflow のすべてのジョブが pull request のツリーで走る」という一文が事実と違い、その一文は secret を持つジョブについての説明なので、このままではマージできません。\n\n## 直す必要がある1箇所（2ファイルに同じ文）\n\n`check-live-tools.sh:39-40` の \"every job in that workflow already starts the pull request's own tree\" と、`publish-release.sh:69-70` の \"every job in the check workflow starts the pull request's own tree\" が該当します。\n\n`atomaton-check.yml` のジョブを並べると、pull request のツリーで走るのは `checks`（`:80-81`）と `atomaton-tools`（`:198-199`）だけです。`plan-checks` は default branch を checkout し（`:33-36`）、`credentialled-checks` は default branch を作業ツリーにして pull request を `.atomaton-pull-request` のデータとして読むだけです（`:130-137`）。設計もそう書いています。`src/workflows/atomaton-check.wac.ts:41-46` に \"An entry that named `secrets` becomes a job in `credentialled-checks`, and there the working tree is the DEFAULT BRANCH and the pull request is a path to read at `$ATOMATON_PR_TREE`\" とあります。\n\nつまり、secret を名指した entry は「プロセスが走る場所」も default branch 側です。段落の結論（コマンドの出どころが問題で、走る場所ではない）は正しいのですが、その根拠として挙げた「すべてのジョブが pull request のツリーで走る」が誤っているため、対比が成り立っていません。\n\n直し方は、\"every job\" を実際に走るジョブの名前に置き換えることです。たとえば \"what can make a check execute a pull request is not where the processes run -- the `checks` job and `atomaton-tools` work in the pull request's own tree, and `tests/e2e` has been spawning `dist/`'s servers there since it was written -- but whose command text runs: ...\" とし、`publish-release.sh` 側も同じ形にしてください。\n\n<details><summary>根拠（読んだ行と、確認済みの前回指摘の解消）</summary>\n\n- `check-live-tools.sh:47-55` は `docs/template/architecture.md:190-198` と同じ内容になっており、\"This script runs in the deploy job alone\" \"the `atomaton-tools` job ... runs `check_live_tools.ts`, whose paths resolve against the checkout's `.github/`\" は事実と一致します。前回の指摘1は解消しています。\n- `check-live-tools.sh:24` の見出しと `:26` の \"It runs nowhere on a pull request\"、`:89` の参照更新も読んで確認しました。\"does both\"、\"runs in both places\"、\"pull request's own check\"、\"pull-request job calls\"、\"from_pull_request\"、\"Why it runs here\" を2スクリプトに絞って検索した結果は、今回指摘した \"every job\" の2行と、事実と合っている `:89` と `:152` だけでした。\n- `.github/workflows/atomaton-check.yml:192-199` の `atomaton-tools` は \"Checkout the pull request, as the tree under test\" で pull request を checkout します。`checks` ジョブも同じです（`:80-81`）。\n- `credentialled-checks` はこの PR では skipped です（config に secret を名指す entry がないため）。この一文を CI が捕まえることはなく、レビューでしか止められません。\n- デプロイ済み workflow の `credentialled-checks` の checkout は `:130-137`、`plan-checks` は `:33-36` を読みました。\n\n</details>\n\n## 確かめられなかったこと\n\nスクリプトは実行していません。前回と同じ理由（atoma のバイナリ取得とサーバー起動を伴う）で、コメントのみの変更なので動作確認の必要もありません。ジョブの実際の checkout は、生成済みの `atomaton-check.yml` と `src/workflows/atomaton-check.wac.ts` の記述を読んで判断しました。\n\nCI はまだ実行中です。`checks (verify)` が `in_progress` で、`atomaton-check` の集約ジョブはまだ結果を出していません。この指摘はコメントの文面についてなので、CI の結果とは独立です。\n\n## 次に起きること\n\n上の1箇所（2ファイルの同じ文）を直して push してください。チェックが green になったあと、`.github/**` は governed なのでマージは人になります。",
+      "atoma_metadata": {
+        "agent": "reviewer",
+        "github_comment_id": 7267483993
+      },
       "provider_items": [
         {
           "content": [
@@ -889,9 +893,156 @@
           "type": "reasoning"
         }
       ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "レビューの第2指摘（\"every job\" の文）を両スクリプトで直し、PR #719 のブランチに push しました。変更はコメント2行×2ファイルのみです。\n\n**直した場所**\n\n- `check-live-tools.sh:39-40`: \"every job in that workflow already starts the pull request's own tree\" → \"the `checks` job and `atomaton-tools` work in the pull request's own tree\"。レビューが示した形のままです。\n- `publish-release.sh:69-70`: \"every job in the check workflow starts the pull request's own tree\" → 同じ形でジョブ名を明示しました。2ファイルで同じ対比になりました。\n- 段落の結論（問題はプロセスの走る場所ではなくコマンドの出どころ）は不変で、根拠の誤りだけを差し替えています。\n\n<details><summary>根拠（照合した workflow の行）</summary>\n\n- `.github/workflows/atomaton-check.yml:80-81` と `:198-199`: `checks` と `atomaton-tools` は pull request を checkout します（後者は \"Checkout the pull request, as the tree under test\"）。\n- `.github/workflows/atomaton-check.yml:33-36`: `plan-checks` は default branch を checkout。\n- `.github/workflows/atomaton-check.yml:130-137`: `credentialled-checks` は default branch を作業ツリーとし、pull request を `.atomaton-pull-request` のデータとして読みます。`src/workflows/atomaton-check.wac.ts:41-46` の \"the working tree is the DEFAULT BRANCH and the pull request is a path to read at `$ATOMATON_PR_TREE`\" も一致しました。\n- 号入り後の grep で、両スクリプトに \"every job\" は残っていません。\n\n</details>\n\n**確かめられなかったこと**\n\n- スクリプトは実行していません。コメントのみの変更で、動作確認の必要はない判断です（レビュー第1・第2ラウンドと同じ前提）。\n- CI は前回報告時点で `checks (verify)` が in_progress とのことでした。push 後の新しい run に置き換わります。この指摘は文面のみで CI が捕まえない箇所なので、CI の結果とは独立です。\n\n**次に起きること**\n\nチェックが green になったあと、`.github/**` は governed なのでマージは人です。\n\n/reviewer\n\n第3ラウンドになりますが、上の訂正を踏まえて PR #719 を再レビューしてください。\n\n\n---\n_Tokens: 242235 total (239052 prompt + 3183 completion, 193536 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/46344221728) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-30T03:01:36Z",
+        "event_type": "pr_comment",
+        "id": 7267521228,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-82963da676a663c6",
+          "type": "function",
+          "function": {
+            "name": "get_pr_diff",
+            "arguments": "{\"pull_number\": 719}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-94c72cb08a321654",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"atomaton/amend-mx2nrt6e\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Round 3. Verify the fix, check for any remaining falsehoods, check CI, and if clean, check merge readiness (governance-change) → report ready for a person.\n\nLet me fetch the diff/head files and check runs.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d6cee835-aeda-4b7b-9a55-7f51b4421d2c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "diff --git a/.github/atomaton/scripts/check-live-tools.sh b/.github/atomaton/scripts/check-live-tools.sh\nindex 03ac6e28..86c2f9b1 100755\n--- a/.github/atomaton/scripts/check-live-tools.sh\n+++ b/.github/atomaton/scripts/check-live-tools.sh\n@@ -21,9 +21,9 @@\n # It does not ask whether a pattern in the tools file still names one of those\n # tools, which is the half that needs the names as the server spells them.\n #\n-# ## Why it runs here, and not on the pull request\n+# ## Why it runs on the default branch, and not on the pull request\n #\n-# It does both now, and the history is the reason. `validate_deliverable.ts` reads a\n+# It runs nowhere on a pull request, and the history is the reason. `validate_deliverable.ts` reads a\n # pull request's `.github/atomaton/` as DATA and runs nothing under `--root`, and that\n # is not a preference to be traded away: `tools.servers` lets a project -- or an\n # agent -- name any `command`, so a check that started a pull request's declared\n@@ -35,15 +35,24 @@\n # `unprefixed` servers offering one tool name -- was found after the merge that\n # caused it rather than as a red check on its pull request, and the release that\n # would have shipped it could not be published. The distinction the original\n-# argument missed: `checks.from_pull_request` starts nothing the pull request\n-# DECLARED, because the commands are the repository's own and no repository secret\n-# reaches that job. Starting the pull request's own tree is what every job in that\n-# workflow already does -- `tests/e2e` has been spawning `dist/`'s servers there\n-# since it was written.\n+# argument missed: what can make a check execute a pull request is not where the\n+# processes run -- the `checks` job and `atomaton-tools` work in the pull request's\n+# own tree, and `tests/e2e` has been spawning `dist/`'s servers there since it was\n+# written -- but whose command text runs: the pull request's own config, where\n+# `tools.servers` lets it name any `command`, or the repository's own files. A\n+# check's commands do not come from the pull request; they are read from the\n+# default branch's `checks.jobs`, which only the default branch can change, and an\n+# entry that named no secret reaches none -- its job has nowhere to put one.\n #\n-# So it runs in both places, from this one file. The pull-request job calls it with\n-# `dist/` built from the pull request's tree; the deploy job calls it with `dist/`\n-# built from the default branch. Neither names a server of its own.\n+# This script runs in the deploy job alone: on the default branch, against the\n+# `dist/` built there -- that is the tree about to be published, and the last place\n+# a disagreement can withhold something. On a pull request the question is asked\n+# the other way: the `atomaton-tools` job in the shipped `atomaton-check.yml` runs\n+# `check_live_tools.ts`, whose paths resolve against the checkout's `.github/` --\n+# the last release, not the pull request -- so the tree a pull request would ship\n+# is covered after the merge, or not at all. The script that would answer for that\n+# tree lives under `.github/atomaton/scripts/`, a directory no release ships,\n+# which is why the shipped workflow cannot run it.\n #\n # ## Which tree, and who builds it\n #\n@@ -77,7 +86,7 @@\n # `delegate_free`, both `unprefixed`, both offering `delegate`, named TOGETHER by\n # `atomaton.md` and `engineer.md` -- and `atoma validate` reports it as a fatal\n # `duplicate_tool` finding. What hid it was not the check's reach but its INPUT: see\n-# \"Why it runs here\" above, where the pull-request job was reading `.github/`.\n+# \"Why it runs on the default branch\" above, where the pull-request job reads `.github/`.\n #\n # What a definition naming both does NOT cover is a pair no agent is given together:\n # `files` and `files_readonly` are the same program and both offer `read`, and no\ndiff --git a/.github/atomaton/scripts/publish-release.sh b/.github/atomaton/scripts/publish-release.sh\nindex 9a3be5b3..3da4baba 100755\n--- a/.github/atomaton/scripts/publish-release.sh\n+++ b/.github/atomaton/scripts/publish-release.sh\n@@ -63,14 +63,17 @@ bun install --frozen-lockfile\n # tools, two `unprefixed` servers claiming one name, and a server that will not\n # start are all invisible to a file check and all fatal to a run.\n #\n-# This is the same script a pull request's own check runs, from the same file. It\n-# starts processes, and the distinction that once kept it off a pull request was\n-# between a check that starts what a pull request DECLARED -- `tools.servers` lets a\n-# pull request name any `command`, and `checks.from_pull_request` is where such a\n-# thing would run -- and one that starts the pull request's own tree and asks it for\n-# its tools. Only the first is executing the change under review in the job that\n-# decides whether it may merge, and no repository secret reaches that job either\n-# way.\n+# Only the deploy job runs this script: on the default branch, against the `dist/`\n+# built there. It starts processes, and the line that decides whether a check may\n+# start processes is the source of the command text, not where the processes run.\n+# Where they run is nothing special: the `checks` job and `atomaton-tools` work in\n+# the pull request's own tree, and `tests/e2e` has been spawning `dist/`'s servers\n+# there since it was written. A check's commands do not come from the pull\n+# request: its config may name any `command` (`tools.servers` lets it), and\n+# running one of those would execute the change under review. So they are read\n+# from the default branch's `checks.jobs` list, which only the default branch can\n+# change, and an entry that names no secret reaches none -- its job has nowhere\n+# to put one.\n #\n # Below the early exit above, so it runs when a release is being CUT rather than on\n # every tag. A tag that is already released rebuilds nothing and checks nothing,",
+      "tool_call_id": "chatcmpl-tool-82963da676a663c6"
+    },
+    {
+      "role": "tool",
+      "content": "[{\"name\":\"credentialled-checks (${{ matrix.name }})\",\"status\":\"completed\",\"conclusion\":\"skipped\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46344442857/job/141603398491\"},{\"name\":\"checks (verify)\",\"status\":\"in_progress\",\"conclusion\":null,\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46344442857/job/141603396669\"},{\"name\":\"atomaton-tools\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46344442857/job/141603356747\"},{\"name\":\"plan-checks\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46344442857/job/141603356355\"}]",
+      "tool_call_id": "chatcmpl-tool-94c72cb08a321654"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9060db35b76fc6a4",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{\"pull_number\": 719}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The fix is in. \"the `checks` job and `atomaton-tools` work in the pull request's own tree, and `tests/e2e` has been spawning `dist/`'s servers there since it was written.\"\n\nVerify accuracy:\n- `checks` job: checks out PR ✔ (:80-81).\n- `atomaton-tools`: checks out PR ✔ (:198-199).\n- e2e step in atomaton-tools spawns dist servers ✔.\n\npublish-release: \"Where they run is nothing special: the `checks` job and `atomaton-tools` work in the pull request's own tree, and `tests/e2e` has been spawning `dist/`'s servers there since it was written.\" ✔\n\nNow, are there any remaining issues? Let me re-read the final texts (I have them from the diff; the working tree should match — but the diff shows the new \"+\" lines, good).\n\nPotential residual nits:\n1. check-live-tools.sh:26 \"It runs nowhere on a pull request, and the history is the reason.\" — awkward English (\"nowhere\") but not false.\n2. \"an entry that named no secret reaches none -- its job has nowhere to put one.\" — in check-live-tools.sh still \"named\"; publish-release has \"names\". Minor tense inconsistency; not false. Hmm, \"an entry that named no secret reaches none\" — tense clash (past + present). Purely stylistic; not a blocker.\n3. check-live-tools.sh:89 reference \"where the pull-request job reads `.github/`\" — accurate for atomaton-tools in this repo.\n4. publish-release.sh: \"A check's commands do not come from the pull request: its config may name any `command` (`tools.servers` lets it), and running one of those would execute the change under review.\" — accurate.\n5. \"which only the default branch can change\" — shorthand; acceptable.\n\nIs there anything about the \"Opened by\" and PR body? The body still has \"theφυση\" typo, and the body describes the change accurately enough. Not blocking.\n\nNow, per the outcome table: no defects → call `check_merge_readiness` → it will report `governance-change` → \"say it is ready for them to merge; do not retry\". So: report ready for a person, and end with no directive line? The role table says for `governance-change`: \"say it is ready for them to merge; do not retry\". Who merges? A person — @yuma-seno. Should I call @yuma-seno to merge? The table says \"say it is ready for them to merge\". The closing rules: \"or nobody, and your report stands on its own. The machinery tells the person this work belongs to that nothing is running.\" Since @yuma-seno is the person this work belongs to and the merge is theirs, I should probably hand it to them explicitly: \"@yuma-seno マージをお願いします\". That is a call — one mention. That's appropriate: the work needs a human action (merge). The role table says \"say it is ready for them to merge\", and the mention dispatches them. I'll do one @yuma-seno mention.\n\nHmm, but careful: \"A mention is a call: write one only when you are handing the work to them.\" Merging is exactly theirs. Yes.\n\nCI: `checks (verify)` in_progress, `atomaton-check` aggregate not yet. So merge readiness would report `checks-pending` too. Hmm! Then the outcome would be \"checks-pending → report which one and end — you cannot wait\". Since the required check `atomaton-check` hasn't completed (its dependency verify is running), `check_merge_readiness` will likely report `checks-pending`.\n\nSo the correct outcome this round: no review defects; the only blockers are CI pending + governance. Per the table: report which check is pending and end; and governance-change → say it's ready for a person to merge.\n\nLet me call check_merge_readiness to state it accurately.\n\nAlso note: `atomaton-check` may complete within seconds; but I cannot wait. Report: review passes; `checks (verify)` still running in run 46344442857, so `atomaton-check` has not reported; once green, a person merges (governed).\n\nHmm, but should I hand it to @yuma-seno now while CI is pending? The person would see a pending check and wait. Better: report ready-for-person and mention them — with the note that the check is mid-flight. Or end with nobody and let the machinery notify them? The machinery tells them \"nothing is running\" — which is fine but weaker. Given the merge is genuinely theirs and is the next action, I'll mention @yuma-seno once, stating the review passes and the merge is theirs once `checks (verify)`/`atomaton-check` goes green.\n\nLet me call check_merge_readiness to confirm blockers.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_4f930ab7-75ea-464a-ad1d-c505a3baf785",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":719,\"ready\":false,\"blockers\":[{\"kind\":\"checks-pending\",\"detail\":\"required check \\\"atomaton-check\\\" has not registered yet; workflow run \\\"Atomaton Check\\\" (in_progress) unfinished on this commit, and dispatching CI would duplicate it\"},{\"kind\":\"governance-change\",\"detail\":\"this pull request changes how agents themselves run (.github/atomaton/scripts/check-live-tools.sh, .github/atomaton/scripts/publish-release.sh); review it and report, but leave the merge to a person\"}],\"stacked_merge\":false,\"merge_state_status\":\"BLOCKED\",\"required_checks\":[\"atomaton-check\"],\"checks\":[{\"name\":\"credentialled-checks (${{ matrix.name }})\",\"status\":\"completed\",\"conclusion\":\"skipped\"},{\"name\":\"checks (verify)\",\"status\":\"in_progress\",\"conclusion\":null},{\"name\":\"atomaton-tools\",\"status\":\"completed\",\"conclusion\":\"success\"},{\"name\":\"plan-checks\",\"status\":\"completed\",\"conclusion\":\"success\"}],\"ci_dispatched\":false,\"summary\":\"Not mergeable:\\n1. [checks-pending] required check \\\"atomaton-check\\\" has not registered yet; workflow run \\\"Atomaton Check\\\" (in_progress) unfinished on this commit, and dispatching CI would duplicate it\\n2. [governance-change] this pull request changes how agents themselves run (.github/atomaton/scripts/check-live-tools.sh, .github/atomaton/scripts/publish-release.sh); review it and report, but leave the merge to a person\"}",
+      "tool_call_id": "chatcmpl-tool-9060db35b76fc6a4"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ba941fe3a9b1dfe5",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"path\": [\".github/atomaton/scripts/check-live-tools.sh\", \".github/atomaton/scripts/publish-release.sh\"], \"pattern\": \"every job|does both|runs in both|pull-request job calls|own check runs\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "As expected: checks-pending (the `atomaton-check` aggregate hasn't reported; verify is in progress) + governance-change.\n\nReview verdict: no merge-blocking defects. This is round 3, findings all addressed, and I verified the final text against the repository.\n\nReport (Japanese):\n- Conclusion: 2 sentences — the comments now match the mechanism; review passes.\n- Evidence fold: the exact lines verified.\n- Could not establish: scripts not run; CI mid-flight (`checks (verify)` in progress, so `atomaton-check` hasn't registered); the PR body typo remains.\n- Next: a person merges once the check lands.\n\nEnd: one mention @yuma-seno (the merge is theirs).\n\nCareful: the mention must be the only call, and elsewhere I shouldn't write @yuma-seno twice. Also don't write slashes lines.\n\nLet me write it tightly.\n\nEvidence items (≤5):\n1. `.github/atomaton/scripts/check-live-tools.sh:39-40` — \"the `checks` job and `atomaton-tools` work in the pull request's own tree\".\n2. `.github/workflows/atomaton-check.yml:80-81` / `:198-199` — both jobs checkout the pull request; `:33-36` plan-checks default branch; `:130-137` credentialled-checks default branch + PR as data.\n3. `.github/atomaton/scripts/check-live-tools.sh:47-55` — deploy job alone; `check_live_tools.ts` against `.github/`.\n4. `CONTRIBUTING.md:205-213` and `docs/template/architecture.md:190-198` — same statement, matching the new comment.\n5. `.github/atomaton/scripts/publish-release.sh:66-76` — \"Only the deploy job runs this script\"; the checks.jobs / no-secret sentence.\n\nAlso grep result: \"every job\" 0 hits in the two scripts (I should verify myself rather than trusting the author). Let me do a quick grep on the two scripts for \"every job\" and the old phrases — cheap and it's the \"unverified claim\" rule.\n\nAlso: no executable line changed? The diff shows only comment hunks; the final file's `bash` line untouched. I can confirm the diff hunks: all `#` lines, and the last hunk ends at `set -euo pipefail` region untouched. ✔\n\nLet me run the grep, then write.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_0a8ac50d-4096-4727-b2f4-24176cddb3be",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "No match for every job|does both|runs in both|pull-request job calls|own check runs under .github/atomaton/scripts/check-live-tools.sh, .github/atomaton/scripts/publish-release.sh.",
+      "tool_call_id": "chatcmpl-tool-ba941fe3a9b1dfe5"
+    },
+    {
+      "role": "assistant",
+      "content": "結論として、前回の指摘2点は解消され、2つのコメントは現在の仕組みと一致しています。レビューとして止める箇所はないので、残るのは CI の完了と人のマージだけです。\n\n<details><summary>根拠（最終 head で読んだ行）</summary>\n\n- `check-live-tools.sh:39-40` は \"the `checks` job and `atomaton-tools` work in the pull request's own tree\" に直っています。`.github/workflows/atomaton-check.yml:80-81`（`checks`）と `:198-199`（`atomaton-tools`、\\\"Checkout the pull request, as the tree under test\\\"）がどちらも pull request を checkout することで裏づけられます。`plan-checks`（`:33-36`）と `credentialled-checks`（`:130-137`）は default branch 側で、前回指摘した「すべてのジョブ」という書き方は残っていません。\n- `check-live-tools.sh:47-55` は \"This script runs in the deploy job alone\" と書き、pull request 側は `atomaton-tools` の `check_live_tools.ts` が `.github/`（最後のリリース）に対して答えると述べています。`CONTRIBUTING.md:205-213` と `docs/template/architecture.md:190-198` の記述と一致します。\n- `publish-release.sh:66-76` は \"Only the deploy job runs this script\" で始まり、判断の基準をコマンドの出どころに置いています。`checks.jobs` と secret を名指さない entry の話は「チェックが何を起動しうるか」の説明として残り、`.github/atomaton/config.yaml:30-33` の記述と合っています。\n- 2スクリプトに `every job|does both|runs in both|pull-request job calls|own check runs` を検索して一致0でした。diff の変更行はすべて `#` で始まり、`bash .github/atomaton/scripts/check-live-tools.sh`（`publish-release.sh:83`）と `set -euo pipefail` は動いていません。\n- 変更は `.github/atomaton/scripts/` の2ファイルだけです。どちらも release が配らないこのリポジトリ自身のファイルなので、生成物を直接編集したことにはなりません。\n\n</details>\n\n## 確かめられなかったこと\n\nスクリプトは実行していません。atoma のバイナリ取得とサーバー起動を伴い、コメントのみの変更なので動作確認の必要もないと判断しました。\n\nCI は実行中で、`checks (verify)` が `in_progress`、必須チェック `atomaton-check` はまだ登録されていません（`check_merge_readiness` は `checks-pending` を返しています）。この run は待てないため、結果は次の run か人が確認することになります。\n\nPR 本文には著者が編集する手段がないため、v1 時点の説明と「φυση」の文字化けが残っています。コードには影響しません。\n\n## 次に起きること\n\n`checks (verify)` が終わり `atomaton-check` が green になったあと、マージをお願いします。`.github/**` は governed なので、`check_merge_readiness` のもう1つの blocker は `governance-change` です。\n\n@yuma-seno マージをお願いします。",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Clean. Now write the report in Japanese.\n\nStructure:\n- 結論 (2 sentences)\n- 根拠 fold\n- 確かめられなかったこと\n- 次に起きること (3 sentences)\n- One mention: @yuma-seno — where? The closing mention. Put it at the end of 次に起きること as the handoff. \"マージは @yuma-seno にお願いします\" — that's the single call.\n\nCareful not to have any other call-like lines.\n\nText:\n\n結論: 前回の指摘2点は解消され、2つのコメントは現在の仕組みと一致しています。レビューとして止める箇所はないので、残るのは CI の完了と人のマージだけです。\n\n根拠 fold:\n- `check-live-tools.sh:39-40`: \"the `checks` job and `atomaton-tools` work in the pull request's own tree\"。`atomaton-check.yml:80-81`（`checks`）と `:198-199`（`atomaton-tools`）がどちらも pull request を checkout することで裏づけられます。`plan-checks`（`:33-36`）と `credentialled-checks`（`:130-137`）は default branch 側で、前回指摘した「すべてのジョブ」は残っていません。\n- `check-live-tools.sh:47-55` は \"This script runs in the deploy job alone\" と書き、pull request 側は `atomaton-tools` の `check_live_tools.ts` が `.github/`（最後のリリース）に答えると述べています。`CONTRIBUTING.md:205-213` と `docs/template/architecture.md:190-198` の記述と一致します。\n- `publish-release.sh:66-76` は \"Only the deploy job runs this script\" で始まり、判断の基準をコマンドの出どころに置いています。`checks.jobs` と secret の話は「チェックが何を起動しうるか」の説明として残り、事実と合っています（`.github/atomaton/config.yaml:30-33`）。\n- 2スクリプトに `every job|does both|runs in both|pull-request job calls|own check runs` を検索して一致0。diff の変更行はすべて `#` で始まり、`bash .github/atomaton/scripts/check-live-tools.sh`（`:83`）と `set -euo pipefail` は動いていません。\n- 変更が `.github/atomaton/scripts/` の2ファイルだけであることは diff で確認しました（どちらも release が配らないこのリポジトリ自身のファイルで、生成物ではありません）。\n\n確かめられなかったこと:\n- スクリプトは実行していません（atoma の取得とサーバー起動を伴うため）。コメントのみの変更なので動作への影響はありません。\n- CI は実行中です。`checks (verify)` が `in_progress` で、必須チェック `atomaton-check` はまだ登録されていません（`check_merge_readiness` の blocker `checks-pending`）。この run は待てないので、結果は次の run か人が見ます。\n- PR 本文の「φυση」の文字化けは残ったままです（著者に本文の編集手段がないため）。コードには影響しません。\n\n次に起きること:\n- `checks (verify)` が終わり `atomaton-check` が green になったあと、マージは人です（`.github/**` は governed、`check_merge_readiness` の blocker は `governance-change`）。\n- @yuma-seno マージをお願いします。\n\nThat's fine: one mention.\n\nHmm — \"次の一手\" three sentences max, and I have 2 bullets. Fine.\n\nOne concern: saying \"マージは人です\" and then mentioning the person — good.\n\nLet me make sure the mention is written as \"@yuma-seno\" exactly once. Yes.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_11aabd16-c03e-4e7d-870f-2f14bfff4fcd",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
       "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7267483993,
+        "github_comment_id": 7267546381,
         "agent": "reviewer"
       }
     }
@@ -899,9 +1050,9 @@
   "metadata": {
     "github_context": {
       "agent": "reviewer",
-      "event_count": 3,
+      "event_count": 4,
       "session_number": "719",
-      "snapshot_hash": "0d0a353fc563171987f7b5c636ecf2efd6dade10e7d43fa067dd0b585b8234c5",
+      "snapshot_hash": "67ecde077cd447052dd1bbc29cdf42b8ea21d062f3c91c0402631787bc70211e",
       "type": "pr",
       "version": 1
     }
@@ -954,6 +1105,26 @@
         }
       },
       "started": "2026-11-30T02:58:20Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-11-30T03:03:21Z",
+      "ended_because": "completed",
+      "iterations": 4,
+      "loop_recoveries": 0,
+      "messages": 72,
+      "seconds": 21,
+      "server_calls": {
+        "files_readonly": {
+          "grep": 1
+        },
+        "github": {
+          "check_merge_readiness": 1,
+          "get_check_runs": 1,
+          "get_pr_diff": 1
+        }
+      },
+      "started": "2026-11-30T03:03:00Z"
     }
   ]
 }
