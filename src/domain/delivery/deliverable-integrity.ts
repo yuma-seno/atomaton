@@ -39,7 +39,7 @@
  * So this module owns exactly one format: config.yaml, which is delivery's own and
  * which the core has never heard of.
  */
-import { LEGACY_CHECK_KEYS, resolveChecks } from "./check-jobs.ts";
+import { resolveChecks } from "./check-jobs.ts";
 import { isControlCommand } from "../../domain/work/control-commands.ts";
 import { AGENT_ISSUE_OFF } from "../../domain/work/filed-issue.ts";
 import { resolveDeclaredSecrets, TOOL_SECRETS } from "./declared-secrets.ts";
@@ -106,11 +106,10 @@ const CONFIG_SCHEMA: Section = {
     environment: { children: { setup_commands: null, max_reloads: null } },
     checks: {
       children: {
-        // Lists, and `null` here says only that this file does not describe their
-        // interior. `resolveChecks` does, below, including the two keys `jobs`
-        // replaced: those are read into it, so an old config is not a typo.
+        // `null` here says only that this file does not describe the list's interior.
+        // `resolveChecks` does, below: what a malformed entry means, and what a
+        // duplicate name does.
         jobs: null,
-        ...Object.fromEntries(LEGACY_CHECK_KEYS.map((key) => [key, null])),
         your_workflow: null,
       },
     },
@@ -260,12 +259,11 @@ export function configProblems(facts: DeliverableFacts): string[] {
   // from a precedence puzzle -- which one wins, and does the reader remember? --
   // into a sentence naming the one to delete.
   //
-  // A section's Atomaton side is one list for `checks` -- the two keys it replaced are
-  // still lists an author may have written -- and three for `deploy`, since a
-  // deployment is selected by the event that starts it. Any of them beside
+  // A section's Atomaton side is one list for `checks` and three for `deploy`,
+  // since a deployment is selected by the event that starts it. Any of them beside
   // `your_workflow` is the same mistake.
   for (const [section, atomatonLists] of [
-    ["checks", ["jobs", ...LEGACY_CHECK_KEYS]],
+    ["checks", ["jobs"]],
     ["deploy", Object.values(DEPLOY_ARMS).map((arm) => arm.key)],
   ] as const) {
     const value = config[section];
@@ -298,11 +296,11 @@ export function configProblems(facts: DeliverableFacts): string[] {
   // servers are always Atomaton's.
   problems.push(...resolveDeployJobs(config.deploy).problems);
 
-  // Every check, from either spelling, read here so a malformed one fails the pull
-  // request that wrote it rather than the planning job that later cannot use it. The
-  // import for this existed and nothing called it, so a `secrets:` typo or an empty
-  // `commands:` reached the default branch and failed there, where the message belongs
-  // to a job nobody was reading.
+  // Every check, read here so a malformed one fails the pull request that wrote it
+  // rather than the planning job that later cannot use it. The import for this
+  // existed and nothing called it, so a `secrets:` typo or an empty `commands:`
+  // reached the default branch and failed there, where the message belongs to a job
+  // nobody was reading.
   problems.push(...resolveChecks(config.checks).problems);
 
   const tools = isRecord(config.tools) ? config.tools : {};

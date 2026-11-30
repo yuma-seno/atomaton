@@ -67,7 +67,7 @@ function linksIn(source: string): string[] {
  *
  * `_` is kept, and that is not a detail. GitHub's slugger keeps it, and most
  * configuration keys carry one -- `setup_commands`, `max_reloads`,
- * `from_pull_request`, `governed_paths`. Dropping it here would have made every
+ * `governed_paths`, `your_workflow`. Dropping it here would have made every
  * anchor in the key index either fail this test or 404 on GitHub, with no spelling
  * that satisfies both.
  */
