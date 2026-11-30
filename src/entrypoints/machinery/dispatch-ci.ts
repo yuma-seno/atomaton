@@ -16,7 +16,7 @@
  * run is reported on the commit but does not count toward a required status check;
  * only one written through the Checks API does (see `validate-pull-request.ts`).
  * So a pull request whose required context has to appear goes through
- * `dispatch_pr_validation.ts`, which starts CI and writes that check run. Reaching
+ * `dispatch-pr-validation.ts`, which starts CI and writes that check run. Reaching
  * for this one left the release pull request waiting for a context nothing would
  * register.
  *

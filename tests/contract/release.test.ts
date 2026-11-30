@@ -27,8 +27,8 @@ import { readFileSync } from "node:fs";
  *   when the visible checks are green races that write and loses (measured: the
  *   base branch policy refused the merge);
  * - the workflow runs on `GITHUB_TOKEN` alone, and the events that token
- *   suppresses are each dispatched through a bridge (`dispatch_pr_validation.ts`,
- *   `dispatch_cd.ts`, `dispatch-update.ts`). A secret here would be one a person
+ *   suppresses are each dispatched through a bridge (`dispatch-pr-validation.ts`,
+ *   `dispatch-cd.ts`, `dispatch-update.ts`). A secret here would be one a person
  *   has to set, and the machinery's own push already travels under its own;
  * - the release pull request's required check is started through the VALIDATOR,
  *   not the CI workflow. GitHub starts no workflow run for an event its own token
@@ -157,7 +157,7 @@ describe("Release", () => {
     // The CI bridge starts the same jobs and registers nothing the ruleset counts,
     // which is what the merge job then waits fifteen minutes for.
     expect(prepared, "the required check is started by the validator, which writes it").toContain(
-      "dispatch_pr_validation.ts",
+      "dispatch-pr-validation.ts",
     );
     expect(prepared, "dispatching CI directly registers no required context").not.toContain(
       "dispatch-ci.ts",
@@ -167,7 +167,7 @@ describe("Release", () => {
     // before anything is dispatched.
     expect(prepared, "the person flag carries its value").toContain("--asked-by-person true");
     // The merge fires no push: the deploy is dispatched through the bridge.
-    expect(merged, "the deploy a merge would have started is dispatched").toContain("dispatch_cd.ts");
+    expect(merged, "the deploy a merge would have started is dispatched").toContain("dispatch-cd.ts");
     // And each dispatching job holds the permission the dispatch needs, or it
     // fails after doing the work that came before it: `gh workflow run` under
     // the hood is an `actions: write` call, and a job granted only reads gets
@@ -197,7 +197,7 @@ describe("Release", () => {
     // application; a machinery cannot bootstrap itself through its predecessor.
     // So the application runs the code this release carries.
     expect(applied, "the update script runs from this checkout, not dispatched").toContain(
-      "update_atomaton.ts --repo",
+      "update-atomaton.ts --repo",
     );
     expect(applied, "pinned to the tag this run published, never `latest`").toContain("--tag");
     // And the job's budget holds the update's wait for the repository's checks,

@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * dispatch_pr_validation.ts — hand a pull request to validation, from a workflow step.
+ * dispatch-pr-validation.ts — hand a pull request to validation, from a workflow step.
  *
  * ## Why a person's command goes through validation rather than straight to the agent
  *
@@ -35,7 +35,7 @@
  * not on who asked. See `notifyCiWaiting` and `ValidationInput.hold`.
  *
  * Usage:
- *   dispatch_pr_validation.ts --repo OWNER/REPO --number N [--branch B]
+ *   dispatch-pr-validation.ts --repo OWNER/REPO --number N [--branch B]
  *     [--asked-by-person] [--ask ID] [--commenter LOGIN]
  */
 import { parseArgs } from "node:util";
@@ -90,7 +90,7 @@ function main(): void {
   const repo = values.repo ?? "";
   const number = values.number ?? "";
   if (!repo || !number) {
-    console.error("usage: dispatch_pr_validation.ts --repo OWNER/REPO --number N [--branch B]");
+    console.error("usage: dispatch-pr-validation.ts --repo OWNER/REPO --number N [--branch B]");
     process.exit(2);
   }
 

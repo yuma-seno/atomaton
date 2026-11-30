@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * update_atomaton.ts — take a newer template release onto this tree.
+ * update-atomaton.ts — take a newer template release onto this tree.
  *
  * This is the other face of the machinery the notice serves. The notice (see
  * `notify-new-release.ts`) computes a plan and renders it read-only; this script
@@ -45,7 +45,7 @@
  * a red change stays unmerged.
  *
  * Usage:
- *   update_atomaton.ts --repo OWNER/REPO [--source N] [--tag vX.Y.Z]
+ *   update-atomaton.ts --repo OWNER/REPO [--source N] [--tag vX.Y.Z]
  */
 import { parseArgs } from "node:util";
 import { gh, ghRead, ghAs } from "../../adapters/github/gh.ts";
@@ -361,7 +361,7 @@ function main(): void {
 
   const repo = (values.repo ?? process.env.GITHUB_REPOSITORY ?? "").trim();
   if (!repo) {
-    console.error("usage: update_atomaton.ts --repo OWNER/REPO [--source N] [--tag vX.Y.Z]");
+    console.error("usage: update-atomaton.ts --repo OWNER/REPO [--source N] [--tag vX.Y.Z]");
     process.exit(2);
   }
   const source = values.source !== undefined && values.source !== "" ? Number(values.source) : 0;

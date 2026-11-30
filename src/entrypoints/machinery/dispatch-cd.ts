@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * dispatch_cd.ts — start the deploy workflow for a merge that fired no push.
+ * dispatch-cd.ts — start the deploy workflow for a merge that fired no push.
  *
  * A merge performed with `GITHUB_TOKEN` fires no `push`, so `deploy.on_merge`
  * never runs on its own. The bridge for that is `dispatchCd` in
@@ -14,7 +14,7 @@
  * the run's head SHA back from GitHub.
  *
  * Usage:
- *   dispatch_cd.ts --repo OWNER/REPO --ref BRANCH
+ *   dispatch-cd.ts --repo OWNER/REPO --ref BRANCH
  */
 import { parseArgs } from "node:util";
 import { dispatchCd } from "../../adapters/actions/dispatch-targets.ts";
@@ -41,7 +41,7 @@ function main(): void {
   const repo = (values.repo ?? process.env.GITHUB_REPOSITORY ?? "").trim();
   const ref = (values.ref ?? "").trim();
   if (!repo || !ref) {
-    console.error("usage: dispatch_cd.ts --repo OWNER/REPO --ref BRANCH  (or set GITHUB_REPOSITORY)");
+    console.error("usage: dispatch-cd.ts --repo OWNER/REPO --ref BRANCH  (or set GITHUB_REPOSITORY)");
     process.exit(2);
   }
 
@@ -53,7 +53,7 @@ function main(): void {
     );
     process.exit(1);
   }
-  console.error(`[dispatch_cd] the deploy workflow was started for ${ref}`);
+  console.error(`[dispatch-cd] the deploy workflow was started for ${ref}`);
 }
 
 if (import.meta.main) main();
