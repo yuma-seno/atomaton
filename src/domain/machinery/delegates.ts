@@ -287,12 +287,18 @@ export function reportFrom(envelope: RunEnvelope, stderr = "", exitCode?: number
  *   - the program behind a server renames or drops a tool, which the files read as
  *     unchanged configuration and the sub-run reads as a tool that is not there
  *
- * The first two are held by `tests/contract/delegate-tool-sets.test.ts` against the
- * YAML, the third by `tests/contract/delegate-live-tools.test.ts` against the running
- * server, both from the table below. The expectations are typed out here and never
- * derived from the files they check: an expectation computed from `tool_allowlist`
- * would move with every edit to it, which is precisely the defect the table exists
- * to catch.
+ * The holders differ, and two of the three narrowed with the tests. The first is held
+ * by nothing static: an entry deleted from an allowlist finds no checker, the tools
+ * files are not among the servers `check_live_tools.ts` asks, and the loss shows up as
+ * a sub-run that cannot reach what its caller described. The second is held by
+ * `delegate-tool-sets.test.ts` as a property over the pair handed `files_readonly` —
+ * the entry still carries `unprefixed: true` and an allowlist, nothing in the
+ * allowlist writes, and no `shell` sits beside it — which also holds the guard that
+ * every allowlist pattern names a tool the table includes in `provides`. The third is
+ * held by `delegate-live-tools.test.ts`, which asks the running server what it offers
+ * and holds the table below's `provides` to that. The table stays typed out rather
+ * than derived because a statement of what the programs offer has to be independent
+ * of the files it is checked against.
  *
  * ## Whose promise this is
  *
@@ -344,7 +350,11 @@ const FILES_PROGRAM_TOOLS: readonly string[] = ["read", "grep", "glob", "edit", 
 /** What `mcp/shell.ts` offers. */
 const SHELL_PROGRAM_TOOLS: readonly string[] = ["bash"];
 
-/** The four delegates this repository ships, held to the sets their sub-runs hold. */
+/**
+ * The four delegates this repository ships. The sets are the promise, not an equality
+ * a test compares as sets: `provides` is held to the running programs live, and what
+ * the read-only pair must lack is held as a property against the files.
+ */
 export const EXACT_DELEGATE_TOOL_SETS: readonly DelegateToolSet[] = [
   {
     delegate: "delegate",

@@ -54,10 +54,15 @@
  * thing `exact-tool-sets.test.ts` exists to forbid, and would silence the deleted-entry
  * case entirely.
  *
- * The separation that works is by WHERE: the deleted-entry case is static and already
- * held on every Atomaton pull request by `exact-tool-sets.test.ts`; the live phase
- * belongs in Atomaton's own release script, which checks what Atomaton is about to
- * ship. That move is tracked separately and is not in this commit.
+ * The separation is by WHEN, and the static half is smaller than it was. Since the
+ * item-by-item comparison against this table was dropped, what `exact-tool-sets.test.ts`
+ * holds statically is the withholding -- the read-only server not holding a tool that
+ * writes, the environment server not holding the one that dispatches an agent -- and
+ * the rule that the live check's expectation comes from this table and never from the
+ * allowlist. A deleted entry is not among those: no static test reads the full lists,
+ * and the live check points `ATOMATON_MACHINERY_ROOT` at the default branch, so the
+ * widening is caught at the release that ships it, not on the pull request that deletes
+ * it. The cost of that trade is written out in that test file's own header.
  */
 
 /**
