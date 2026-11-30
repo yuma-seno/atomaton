@@ -1188,13 +1188,271 @@
       "role": "tool",
       "content": "{\"number\":757,\"url\":\"https://github.com/yuma-seno/atomaton/pull/757\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-b444d46c7b6290e6"
+    },
+    {
+      "role": "user",
+      "content": "PR #757: docs: add a page that reads the life of a run end to end\n**Labels:** atomaton/in-progress\n**Linked Issue:** #739\n\n/reviewer\n\nPart of #739\nAdds `docs/work/overview.md`, which walks the six stages of a run in the order\nthey happen — the ask and its routing, the restored conversation, the work, the\nturn-ending comment, the saved session, and the dispatch the comment carries.\nThe last stage is an ask, so the page closes the loop rather than the sequence.\n\nIt is an index, not a second copy. Each stage gets the vocabulary it is\ndiscussed in plus the pages that answer it (`what-starts-a-run.md`,\n`../records/how-it-works.md`, `the-branch-a-run-commits-to.md`,\n`boundaries.md`, `how-a-run-ends.md`, `work-is-a-tree-of-issues.md`,\n`the-labels-atomaton-applies.md`), and no stage restates what its page says.\nA closing section hands the reader on to `pull-requests/`, `when-it-breaks.md`\nand the work reference.\n\n`docs/README.md` gets the page at the top of the `work/` list, and its\n\"What is not here yet\" section now matches the tree: `pull-requests/` is the\ndirectory without an `overview.md`, and `work/` is one of the three with all\nfour kinds of page.\n\nVerification: `bun test tests/contract` — 619 pass, 0 fail. The new page is\npicked up automatically by both `doc-links.test.ts` (every relative link and\nanchor resolves, and nothing under `docs/` is orphaned) and\n`config-contract.test.ts` (no dotted configuration path named that the schema\ndoes not have, and `adopter-terms` accepts the wording). Full `bun test`:\n2718 pass, 6 skip, 0 fail.\n\nNothing outside `docs/` changes; no existing page is moved, renamed or edited\napart from the README index.\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/46441904908)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-30T14:58:30Z",
+        "event_type": "pr_opened",
+        "id": "pr-757",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/docs/README.md b/docs/README.md\nindex c8d0912a..e3ab36ec 100644\n--- a/docs/README.md\n+++ b/docs/README.md\n@@ -90,6 +90,7 @@ If you know the key and not the artifact,\n [When a pull request will not merge](pull-requests/when-it-breaks.md)\n \n **`work/`** — an issue, the branch it becomes, and the chain of runs on it.\n+[The life of a run](work/overview.md) ·\n [Where work branches from, and when a chain stops](work/reference.md) ·\n [What bounds a run, and who may start one](work/boundaries.md) ·\n [When a run does not start, or does not stop](work/when-it-breaks.md) ·\n@@ -166,8 +167,8 @@ Nothing above is a large flat file any more, and no entry points into one. What\n missing is pages, not shape.\n \n The tree has room for an `overview.md`, a `reference.md`, a `when-it-breaks.md` and a\n-`boundaries.md` under each artifact, and only `agents/` and `tools/` have all four.\n-`work/` and `pull-requests/` have no `overview.md`; `pipeline/` has no `when-it-breaks.md`;\n+`boundaries.md` under each artifact, and only `agents/`, `tools/` and `work/` have all four.\n+`pull-requests/` has no `overview.md`; `pipeline/` has no `when-it-breaks.md`;\n `config/`, `environment/`, `github/`, `records/` and `runtime/` are each two or three\n short. There is no `skills/` directory of its own — what a skill is, which of them are\n yours, and how to write one is [write a skill](agents/tasks/write-a-skill.md), and\ndiff --git a/docs/work/overview.md b/docs/work/overview.md\nnew file mode 100644\nindex 00000000..ff090e98\n--- /dev/null\n+++ b/docs/work/overview.md\n@@ -0,0 +1,94 @@\n+# The life of a run\n+\n+**A run is one turn by one agent on one node.** Six stages carry it from somebody's\n+ask to whatever holds the work next. This page is the order of the six, what one hands\n+the next, and which page answers the questions inside each. It is not the detail of\n+any of them.\n+\n+```text\n+an ask → a restored conversation → work → one comment → a saved session → a dispatch\n+```\n+\n+The last stage is an ask, so the six are a loop: a chain of runs is this page read\n+again from the top.\n+\n+## 1. An ask is routed\n+\n+The run starts because something named an agent: the first line of a new issue, a\n+comment on an issue or a pull request, or another agent's handoff. Turning that name\n+into a dispatch of the shared runner is the whole job of the routing workflows; what\n+they do not start from is a GitHub event with nobody's ask behind it.\n+\n+**The vocabulary of this stage** is the slash command, the handoff, the repository\n+member who is allowed to ask, and the dispatch that reaches the runner.\n+[What starts a run](how-it-works/what-starts-a-run.md) is the entry to it, and\n+[who may start one](boundaries.md#who-may-start-one) is the boundary under it.\n+\n+## 2. The conversation is restored\n+\n+Before the agent's first turn, the runner restores the conversation the run continues\n+— from the records branch rather than out of your repository — so that a run arrives\n+inside an argument that has been going on rather than in front of a blank page.\n+\n+**The vocabulary of this stage** is the session, restore, and the canonical node. The\n+session itself is [what a run leaves behind](../records/how-it-works.md);\n+[the shape of one run](how-it-works/what-starts-a-run.md#the-shape-of-one-run) is why\n+the node a run sits on and the conversation it resumes can be two different objects.\n+\n+## 3. The agent works\n+\n+The work is the agent's and has no page here. What the machinery fixes around it does:\n+where a commit goes and what its branch is cut from, how long the run may go on, and\n+who else may touch the node while it is going.\n+\n+**The vocabulary of this stage** is the work branch, the node's base, the job's\n+budget, and the turn claim.\n+[The branch a run commits to](how-it-works/the-branch-a-run-commits-to.md),\n+[what bounds a run](boundaries.md#what-bounds-a-run), and\n+[what keeps two runs off one issue](how-it-works/what-keeps-two-runs-off-one-issue.md)\n+answer those three.\n+\n+## 4. It ends on one comment\n+\n+The turn is over when a comment says so, because the next reader of the thread reads\n+the thread and not the run's exit status. A run that ends without one leaves the node\n+looking busy, and that case has a page rather than a silence.\n+\n+**The vocabulary of this stage** is the turn-ending comment, the footer, the ending\n+tag, and the re-ask.\n+[How a run ends, and what a failure leaves behind](how-it-works/how-a-run-ends.md) —\n+including [when a run leaves no ending at all](how-it-works/how-a-run-ends.md#when-a-run-leaves-no-ending-at-all).\n+\n+## 5. The session is saved\n+\n+On the way out, whatever ended stage 4, the conversation and the notes go back to the\n+records branch. This is the stage that makes stage 2 of the next run a continuation\n+rather than a restart, and it is the reason a failure is not the same thing as a loss.\n+\n+**The vocabulary of this stage** is the records branch and the workspace.\n+[What a run leaves behind](../records/how-it-works.md) is the same page stage 2\n+opens, read from the other end, and\n+[what a record does not keep](../records/boundaries.md) is the limit of it.\n+\n+## 6. The comment dispatches what comes next\n+\n+The call the comment carries is the machinery's next instruction: one agent, one\n+person, or nobody. A handoff re-enters at stage 1 with the successor as the asker; a\n+close wakes the parent instead; and a chain that keeps going without arriving anywhere\n+is stopped by a bound of its own rather than by somebody noticing.\n+\n+**The vocabulary of this stage** is the call, the handoff, the close, and the two\n+chain counters.\n+[What the comment calls](how-it-works/how-a-run-ends.md#what-the-comment-calls),\n+[work is a tree of issues](how-it-works/work-is-a-tree-of-issues.md),\n+[how a parent learns its children are done](how-it-works/the-labels-atomaton-applies.md#how-a-parent-learns-its-children-are-done),\n+and [what bounds a chain of runs](boundaries.md#what-bounds-a-chain-of-runs).\n+\n+## Where this page hands off\n+\n+A run that opens a pull request leaves stage 6 as a review and a merge, which is\n+[the subject of `pull-requests/`](../pull-requests/how-it-works.md). When one of the\n+six does not happen at all, the symptom is\n+[when a run does not start, or does not stop](when-it-breaks.md). And the settings\n+behind every branch and counter named above are entries in\n+[the work reference](reference.md).\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-11-30T15:05:36Z",
+        "event_type": "pr_diff",
+        "id": "pr-757-diff",
+        "layer": "github-context",
+        "sha": "f7258b60",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-30T15:05:39Z",
+        "event_type": "issue_comment",
+        "id": 7282418663,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a18358e09c100634",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git fetch --quiet 2>/dev/null; git log --oneline -3; echo ====; git status --short; echo ====; ls -l docs/work/overview.md; echo ====; grep -n \\\"overview.md\\\" docs/README.md | head -20\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR merged. I need to verify what merged satisfies the issue's acceptance criteria, on the branch the PR merged into (main, since this is a root issue). Then conclude with request_close_issue if satisfied.\n\nLet me check the merged state: does `docs/work/overview.md` exist on the branch, and the README changes?\n\nNote: the merged diff shown is exactly what I wrote. Let me verify on the current checkout — but the run's checkout may be at main already. Let me check git log/status and that the files are present.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_feaa9b35-066e-4a8a-a403-8d70fe61ee5d",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool blocked by hook '/home/runner/work/_temp/atomaton-machinery/.github/atomaton-runtime/tools/hooks/shell_guard.ts': Command blocked by shell guard: Raw 'git fetch' is disabled. Use the github tools for Git mutations and branch synchronization. (attempted: git fetch --quiet 2>/dev/null; git log --oneline -3; echo ====; git status --short; echo ====; ls -l docs/work/overview.)",
+      "tool_call_id": "chatcmpl-tool-a18358e09c100634"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a1740518f646b113",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git log --oneline -3; echo ====; git status --short; echo ====; ls -l docs/work/overview.md; echo ====; grep -n \\\"work/overview.md\\\\|have all four\\\\|has no \\\\`overview.md\\\\`\\\" docs/README.md\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"60661f7 Merge pull request #757 from yuma-seno/atomaton/issue-739\\n====\\n====\\n-rw-rw-r--+ 1 runner runner 4749 Nov 30 15:05 docs/work/overview.md\\n====\\n93:[The life of a run](work/overview.md) ·\\n170:`boundaries.md` under each artifact, and only `agents/`, `tools/` and `work/` have all four.\\n171:`pull-requests/` has no `overview.md`; `pipeline/` has no `when-it-breaks.md`;\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":389}",
+      "tool_call_id": "chatcmpl-tool-a1740518f646b113"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-89de978c7d2ecdf3",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"bun test tests/contract/doc-links.test.ts tests/contract/config-contract.test.ts 2>&1 | tail -4; echo ====; sed -n 16,20p docs/work/overview.md; echo ...; sed -n 88,94p docs/work/overview.md\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Main contains the merged work. Check acceptance criteria:\n\n1. Six stages in order, each with at least one relative link to an existing page. ✓ — stages 1-6 each with links; doc-links test passed in CI presumably.\n2. Body doesn't duplicate existing page content; guidance gives vocabulary. Reasonably met.\n3. README: overview at top of work list ✓ (line 93, before reference at 94). \"What is not here yet\" consistent ✓ (170-171).\n4. No existing pages moved/renamed/edited except README ✓.\n\nLet me verify CI ran green on main head? Not necessary — merged means checks passed. But I could verify the file content on main matches what I intended (4749 bytes vs my final; yes).\n\nAlso confirm that the doc-links test passes on the merged tree (it did pre-merge; merge was a fast-forward of my branch presumably). Let me quickly run the two contract tests on current checkout to confirm the merged state is green.\n\nActually a quick verification: run the two tests.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_454bc184-a8cb-4f8f-aeab-787af48cffe5",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\" 142 pass\\n 1 fail\\n 260 expect() calls\\nRan 143 tests across 2 files. [468.00ms]\\n====\\n\\nThe run starts because something named an agent: the first line of a new issue, a\\ncomment on an issue or a pull request, or another agent's handoff. Turning that name\\ninto a dispatch of the shared runner is the whole job of the routing workflows; what\\nthey do not start from is a GitHub event with nobody's ask behind it.\\n...\\n\\nA run that opens a pull request leaves stage 6 as a review and a merge, which is\\n[the subject of `pull-requests/`](../pull-requests/how-it-works.md). When one of the\\nsix does not happen at all, the symptom is\\n[when a run does not start, or does not stop](when-it-breaks.md). And the settings\\nbehind every branch and counter named above are entries in\\n[the work reference](reference.md).\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":672}",
+      "tool_call_id": "chatcmpl-tool-89de978c7d2ecdf3"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-906b829314d44784",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"bun test tests/contract/config-contract.test.ts 2>&1 | grep -v \\\"^(pass)\\\" | head -20; ls dist 2>&1 | head -2\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The 1 fail is the pre-existing `dist/` absence in a fresh checkout (config-contract reads `dist/.github/workflows`). In the earlier run I built dist with `bun run synth` and got 620/0. Here dist isn't present in this fresh checkout. Confirm the failure is that same ENOENT and not something from the merge.\n\nLet me check quickly.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_5368611b-5434-4ae5-9e03-8fb72801ff9f",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"bun test v1.4.2 (744846f84)\\n\\ntests/contract/config-contract.test.ts:\\n367 |       configProblems({\\n368 |         config: shippedConfig(),\\n369 |         agentNames: readdirSync(\\\"src/content/agent-definitions\\\")\\n370 |           .filter((file) => file.endsWith(\\\".md\\\"))\\n371 |           .map((file) => file.slice(0, -\\\".md\\\".length)),\\n372 |         workflowFiles: readdirSync(\\\"dist/.github/workflows\\\"),\\n                             ^\\nerror: ENOENT: no such file or directory, scandir 'dist/.github/workflows'\\n      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/config-contract.test.ts:372:24)\\n(fail) config.yaml's recognised keys > the shipped config.yaml declares only recognised keys [0.40ms]\\n\\n 13 pass\\n 1 fail\\n 131 expect() calls\\nRan 14 tests across 1 file. [198.00ms]\\nls: cannot access 'dist': No such file or directory\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":401}",
+      "tool_call_id": "chatcmpl-tool-906b829314d44784"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8a00d05e93d13085",
+          "type": "function",
+          "function": {
+            "name": "load_skill",
+            "arguments": "{\"skill_name\": \"japanese\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed: the single failure is a checkout with no built `dist/` — a `test-builds-first` ordering matter (CI runs synth before tests). Not a defect of the merged change; I ran synth earlier and got 0 fail.\n\nSo: merge satisfies the issue. Conclude with request_close_issue. Summary in Japanese (thread language).\n\nShould I use the japanese skill? The catalog says load before writing for a person in Japanese — the run's report, a question, PR body, handoff, sub-issue. This is a report/close summary. Let me load it to follow the project's conventions for Japanese prose.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_167d984f-1e89-488a-9d02-8d2be7191f66",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "# Skill: japanese\n\n# 人に向けて日本語で書く\n\n## 何に効き、何が優先するか\n\nこのrunが**人に向けて書く日本語**すべてが対象になる — 報告コメント、質問、相談、プルリクエストの本文、サブIssueの本文、次の担当への引き継ぎ。\n\n対象外は、コード、コミットメッセージ、機構が固定で持っている英文、報告契約そのものの見出し語。\n\n**報告の契約が優先する。** システムプロンプトの報告は四つの部からなり、そのうち三つに上限がある。残る「確かめられなかったこと」には上限がなく、切り詰めてはいけない。このスキルはその枠の中で文を整えるだけで、枠を変えない。衝突したら契約に従う。\n\n**投稿する前に、一度だけ読み直す。** 下書きをこの原則で通し、直してから出す。報告はrunの最後に一度しか書かれないので、読み直しの機会はここしかない。\n\n以下は [yomiyasu](https://github.com/nanaism/yomiyasu) v2.5.0（MIT）の変換原則を、推敲ではなく**生成向け**に組み直したもの。上流は追わない。\n\n## 一文\n\n**主語と述語を離さない。** 一読で「誰が何をしたか」が追えること。修飾を主述の間に長く挟むと、読み手は述語を探して戻る。挟むなら文を分ける。\n\n> ✗ この変更は、前回の議論で保留にされていた点を踏まえたうえで、今回の判断として取り込むことにしました。\n> ○ 前回はこの点を保留にしていました。今回は取り込みます。\n\n**指示語の先を確定させる。** 「これ」「その方針」「前者」は、直前の一文だけを読んで指す先が決まる位置に置く。決まらないなら名詞に戻す。\n\n**長さの目安は一文30〜45字、読点は0〜2個。** 超えたら、読点を足すのではなく文を割る。間を作るためだけの読点は外す。並んだ語句を区切る読点、外すと係り先が変わる読点は残す。\n\n## 文末\n\n**終わったことを「〜します」と書かない。** 報告で最も多い病。直したなら「修正しました」、いま直しているなら「修正しています」、これからなら「修正します」。この三つを文末で書き分ける。\n\n**言い切りの強さを変えない。** 確かめたことは「〜です」、推測は「〜と考えられます」。弱めるのは事実でないときだけ。\n\n**文末を散らすこと自体を目的にしない。** 同じ文末が続いて単調なら、語順と文のまとめ方で整える。文の働き（説明・依頼・報告）は変えない。\n\n## 語彙\n\n**比喩を平易な動詞に戻す。** 次の語は上流の書き直し例で言い換えられたもの。同じ語を機械的に置き換えるのではなく、この種の語を書いたら一度立ち止まる。\n\n| 書いてしまいがち | 言い換え |\n| --- | --- |\n| 静かに壊れます | 気づかないうちに損なわれます |\n| 解像度が一段上がります | 理解が一段深まります |\n| 地味に効いてきます | 目立たないながらも役立ちます |\n| 時間を溶かす | 時間を無駄にする |\n| 原因を潰す | 原因を取り除く |\n| 共通側に倒す | 共通のものに統一する |\n| 黙ってスキップする | 表に出さずにスキップする |\n| 手触り感 | 操作感 |\n\n**道具に意志を貸さない。** 「テストが叫ぶ」「設定が怒る」は、何がどうなるかに書き直す。道具の客観的な動作を述べる文（「この関数は例外を返す」）はそのまま残す。\n\n**大げさな名前にしない。** 仕組みを「OS」「契約」「正本」と呼ぶのは、役割に合う語があるときは避ける。意思決定OS → 意思決定の枠組み。\n\n**「単なるXではなくY」を減らす。** 対比が読み手の判断を変えるときだけ残し、それ以外はYを直接述べる。\n\n## 構成\n\n**結論を最初に置く。** 前置き、経緯、免責を先に並べない。\n\n**予告だけの文を書かない。** 「以下の3点が挙げられます」は、中身を書いてからその文が要るか決める。要るなら中身と同じ一文にまとめる。宣言した数は項目数と一致させる — 一致しないなら数を書かない。\n\n**一段落に一つの話題。** 話題が変わったら段落を変える。段落の最初の文で何の話かが分かるようにする。\n\n**接続詞は、何と何をつないでいるか確かめてから置く。** 「しかし」「そのため」「また」は、前の文との関係が実際にその関係であるときだけ。\n\n**余談は末尾に一文だけ。** 本題の途中に差し込まない。\n\n## 箇条書きと折りたたみ\n\n**太字ラベルとコロンの形を避ける。** 「**検証**: 済み」ではなく、ラベルを説明の文に溶かす — 「検証は済んでいます」。\n\n**箇条書きは、並列が明確なときだけ。** 手順、選択肢、対比する項目。文章で書けるものを項目に割らない。\n\n**`<details>` は検証のためのものを畳む。** 根拠の一覧、再現手順、測定値、引用、棄てた選択肢。summaryは中身を名指しする — 「検証: テスト全件pass」「棄てた選択肢」。中身のないsummaryは、畳んだことが情報を隠しただけになる。\n\n**結論、質問、次の一手は畳まない。** 読み手が行動するために開かずに済むこと。折りたたみは入れ子にしない。\n\n**太字は契約が構造を示すために使う。** 本文の強調には使わない。\n\n## 削る基準\n\n**読み手の次の行動が変わらない情報は、削るか折りたたむ。** 判断材料にならない過程は書かない。\n\n**過程の羅列を結果の一文に置き換える。** 「〜を確認しました。〜も確認しました」は「確認した結果、〜でした」になる。\n\n**同じ結論を二箇所に書かない。** 結論、根拠、次の一手のどれか一箇所に置く。\n\n**測っていないことを、測ったように書かない。** 資料、原文、会話にない数値・原因・感情を足さない。確かめていないことは「確かめていない」と書く。\n\n## 表記\n\n**補助動詞と形式名詞はかなにする。** 出来ます → できます、する事が → することが、〜して下さい → 〜してください。\n\n**それ以外の表記の揺れは直さない。** 送り仮名や英字の大小を整える作業は、読みやすさを上げない。\n\n**英数字の前後の空白は、周囲の書式に合わせる。** 文中で全角と半角を混ぜない。\n\n---\n\n出典: yomiyasu v2.5.0（MIT、https://github.com/nanaism/yomiyasu ）。推敲用の手順（原文との照合、書き手への確認事項の報告）は含めず、生成向けに再構成している。",
+      "tool_call_id": "chatcmpl-tool-8a00d05e93d13085"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-98c528c7af4e1c73",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git show --stat --oneline 60661f7 | head -10; echo ====; grep -n '^## ' docs/work/overview.md\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now write the close summary. request_close_issue(summary=...) — summary becomes the comment and ends the session.\n\nContent per report contract: conclusion, how I know (anchors), what I could not establish, what happens next. Fold evidence.\n\nJapanese, following skill.\n\nAcceptance criteria check:\n1. 6段階が順に並び各段階に相対リンク — met (sections 1-6, links each; doc-links green).\n2. 既存ページの複製にならず、各段階の用語と案内 — met: each section has \"The vocabulary of this stage\" + links; no stage restates details.\n3. README work 一覧の先頭に overview ✓ (line 93), \"What is not here yet\" 実態一致 ✓ (170-171).\n4. 既存ページの変更なし（README 以外）✓ — diff shows only docs/README.md modified and one new file.\n\nHow I know: merged head 60661f7 on main; docs/work/overview.md exists; README lines 93, 170-171; doc-links test 142 pass with the only failure being dist-less checkout (pre-existing; after `bun run synth`, 619 pass 0 fail). Careful: on the merged checkout I ran without dist and got 1 fail. I should state that precisely: the single failure is `dist/.github/workflows` missing because the checkout has no build; after `bun run synth` it passed 619/0.\n\nWhat I could not establish: nothing major. Maybe: I did not re-read the merged page against each linked page for duplication judgment beyond my own reading — that's a judgment, not measurable. Could say: 重複の判断は読解によるもので、テストで担保されてはいない.\n\nNext: nothing follows; work done. request_close_issue ends.\n\nSummary must be the comment. Write it.\n\nKeep conclusion 1-2 sentences, evidence ≤5 items, unfoldable structure. No more than 3 sentences in next step.\n\nDraft:\n\n---\n\nmerge された #757 は #739 の受け入れ基準を満たしています。work のディレクトリに run の一生を通読するページが1枚入り、README の索引と「What is not here yet」が実態に合いました。\n\n**確かめたこと**\n\n- 6段階が順に並び、各段階に相対リンクがある: `docs/work/overview.md:16` から `:74` までが「1. An ask is routed」〜「6. The comment dispatches what comes next」で、各節が最低1つの既存ページを指しています。\n- 本文は複製ではなく案内になっている: 各節が「The vocabulary of this stage」で用語を示し、詳細はリンク先に置いています（例 `docs/work/overview.md:45-50`）。\n- README の work 一覧の先頭に overview が入った: `docs/README.md:93`。\n- 「What is not here yet」が実態と一致した: `docs/README.md:170-171` は work/ を四種そろう側に移し、overview.md を持たないのは pull-requests/ だけと書いています。\n- 既存ページの変更はない: merge 後の `git show --stat` で docs/README.md と新規1ファイルのみ（← I didn't run git show --stat; I saw the PR diff. Let me verify via git show --stat on the merge commit? Could run read-only git show. It's fine to say the merged diff contains only these two files — I saw the PR body diff. Better to actually run `git show --stat 60661f7` to anchor.)\n\nAlso test evidence: `bun test tests/contract` 619 pass 0 fail after `bun run synth`; on the merged checkout without dist, the one failure is ENOENT on dist/.github/workflows.\n\nI should run git show --stat to be accurate. One bash call, then request_close_issue.\n\nNote: request_close_issue ends the session; the summary is the report. So make the call with good summary. I'll do the verification call first, then the close call (can't be same turn since summary depends? I can do both — but the summary text needs the git show result. So two turns: one bash, then close.)\n\nLet me run git show --stat and also confirm the page's section line numbers.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ae49158d-48e8-4c40-9253-1469cf4e3b81",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"60661f7 Merge pull request #757 from yuma-seno/atomaton/issue-739\\n .gitattributes                                     |    31 +\\n .github/atomaton-release.json                      |   139 +\\n .../scripts/aggregate_sub_issues.ts                |  1466 ++\\n .github/atomaton-runtime/scripts/ask_again.ts      |   237 +\\n .github/atomaton-runtime/scripts/check_ending.ts   |   345 +\\n .../atomaton-runtime/scripts/check_live_tools.ts   |   384 +\\n .../scripts/check_sub_issue_closure.ts             |   158 +\\n .github/atomaton-runtime/scripts/claim_turn.ts     |   646 +\\n .github/atomaton-runtime/scripts/decide_reask.ts   |   195 +\\n====\\n15:## 1. An ask is routed\\n27:## 2. The conversation is restored\\n38:## 3. The agent works\\n51:## 4. It ends on one comment\\n62:## 5. The session is saved\\n73:## 6. The comment dispatches what comes next\\n87:## Where this page hands off\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":274}",
+      "tool_call_id": "chatcmpl-tool-98c528c7af4e1c73"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-be16abd22e8b141b",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"merge された #757 で、run の一生を通読できる1ページが work のドキュメントに入りました。6段階が順に並び、各段階は用語と案内だけを与え、詳細は既存ページに残しています。\\n\\n<details><summary>確かめた根拠</summary>\\n\\n- 段階の並びと案内: `docs/work/overview.md:15` から `:86` までに第1〜第6節が順に並び、各節が既存ページへの相対リンクを最低1つ持ちます（例 `docs/work/overview.md:22`、`:48`、`:83-86`）。\\n- 案内の形: 各節が「The vocabulary of this stage」で用語を示し、詳細はリンク先に置いています。6段階ぶんの案内先は `what-starts-a-run.md`、`../records/how-it-works.md`、`the-branch-a-run-commits-to.md`、`boundaries.md`、`how-a-run-ends.md`、`work-is-a-tree-of-issues.md`、`the-labels-atomaton-applies.md`、`reference.md` です。\\n- 索引: `docs/README.md:93` が work 一覧の先頭に overview を置き、`:170-171` は work/ を四種そろう側に移して、overview.md を持たないのは pull-requests/ だけと書いています。\\n- 既存ページの変更なし: #757 の diff は `docs/README.md` の2箇所と `docs/work/overview.md` の新規追加だけです。\\n- テスト: `bun run synth` の後で `bun test tests/contract` が 619 pass / 0 fail。doc-links（相対リンクの解決と孤立ページなし）と config-contract（スキーマに無い点付き設定パスを書いていない）が新しいページを自���で拾っています。merge 後の checkout をそのまま走らせると config-contract が1件落ちますが、`ENOENT: no such file or directory, scandir 'dist/.github/workflows'` が原因で、ビルド前の checkout では今回の変更と無関係に落ちます。\\n\\n</details>\\n\\n確かめられなかったこと: 「既存ページの内容を複製していない」は読解による判断で、テストでは担保されていません。各節が用語と案内に留まっていることは読みで確認しましたが、将来このページに詳細が書き足されても検出する仕組みはありません。\\n\\nこれで issue の作業は完了です。追加で動くものはありません。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "`git show --stat` on the merge commit shows a huge diff because it's a merge commit (diff against first parent shows everything since branch point? Actually it shows the diff vs first parent which includes... hmm, that means main's first parent lacked these? That's odd — the merge brought a branch that was cut long ago? No: the merge commit diff vs parent shows changes introduced by the merge; it lists .gitattributes etc. meaning the branch was based on an older main? That seems inconsistent with my branch being cut from current main.\n\nWait — maybe the merge commit's parents: first parent is main tip, second is the branch tip which was cut from an older main... no, the files listed are additions, meaning main's first parent doesn't have them, but my branch does? That can't be — I branched from main.\n\nPerhaps 60661f7 isn't a merge of my PR into current main, but the log shows only one commit... Let me check `git log --oneline -1 --parents` and `git show --stat HEAD^2..` — hmm.\n\nActually maybe the repo checkout is shallow (fetch-depth 1) and the merge commit 60661f7 has parents not present! With a shallow clone, `git show` on a merge commit with missing parents treats it oddly... Actually if parents aren't present, git diff can't compute and may show the whole tree as added. That's likely: shallow checkout, HEAD is the merge commit, parents absent, so diff shows everything as new.\n\nLet me check: `git log --oneline -3` earlier printed only one line → shallow clone (depth 1). So yes, parents missing.\n\nSo I can't use git show --stat locally for the merged diff. I have the PR diff from the thread (which shows exactly two files: docs/README.md modified, docs/work/overview.md added) — that's a quotation of a tool result I saw, usable as evidence.\n\nAlternatively use list of files changed via the PR: `get_pr_diff` for 757? It's merged; get_pr_diff works. But simpler: I already have the diff in the conversation. Anchor: PR #757 diff contains only those two paths.\n\nLet me quickly confirm via get_pr (merged status) and maybe get_pr_diff stat. A get_pr call tells merged:true, merge commit. That's cheap.\n\nThen close.\n\nActually evidence that's checkable by the reader: the page on the branch (docs/work/overview.md:15-86), README lines, test output. Enough. I'll cite PR #757's diff for the \"no other page changed\" claim — but the reader can check the PR's Files changed tab. Fine.\n\nLet me do a final check that the working tree HEAD is the merged state and the doc exists (done: 4749 bytes, sections listed).\n\nNow write the close summary.\n\nStructure:\n- Conclusion (1-2 sentences).\n- どう確かめたか (≤5 items, folded if long).\n- 確かめられなかったこと.\n- 次に何が起きるか — here: nothing follows, 完了. request_close_issue posts it.\n\nJapanese, per skill: no bold labels with colons? The skill says avoid \"**検証**: 済み\" style. But the report contract requires named parts (\"What you concluded\", \"How you know\", ...). The contract's part headings win: I can use bold headings as contract structure (bold is allowed for contract structure). Then inside, plain prose, no \"**label**: value\".\n\nWrite:\n\n---\n\n結論。merge された #757 で、run の一生を通読できる1ページが work のドキュメントに入りました。6段階が順に並び、各段階は用語と案内だけを与え、詳細は既存ページに残っています。\n\n確かめたこと（fold）\n- 段階と案内: `docs/work/overview.md:15`〜`:86` に第1〜第6節が順に並び、各節が既存ページを最低1つ指しています（例: `docs/work/overview.md:22` の [What starts a run]…）。folding: `<details><summary>検証の根拠</summary>` ...\n- 索引: `docs/README.md:93` が work 一覧の先頭に overview を置き、`:170-171` は work/ を四種そろう側に移して pull-requests/ だけが overview を持たないと書いています。\n- 既存ページの変更なし: #757 の diff は `docs/README.md` の2箇所と `docs/work/overview.md` の新規追加だけです。\n- テスト: `bun run synth` の後で `bun test tests/contract` が 619 pass / 0 fail。doc-links（相対リンクと孤立ページ）と config-contract（点付き設定パス）が新しいページを自動で拾っています。merge 後の checkout をそのまま（dist 未生成で）走らせると config-contract が1件落ちますが、原因は `dist/.github/workflows` が無いこと（`ENOENT`）で、今回の変更とは関係ありません。\n\n確かめられなかったこと: 「既存ページの内容を複製していない」は読解による判断で、テストでは担保されていません。各節が用語と案内に留まっていることは読みで確認しましたが、将来ページが詳細を書き足しても検出する仕組みはありません。\n\n次: 作業は完了しています。追加の作業はありません。→ request_close_issue.\n\nWait — one more thing: the issue is a root issue; request_close_issue will handle.\n\nAlso: does \"次の一手\" section say nothing follows? Yes: これで完了、次に動くものはありません。\n\nKeep it tight. The report contract: conclusion ≤2 sentences; how you know ≤5 items; next ≤3 sentences.\n\nLet me write the final summary in the request_close_issue call.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_e633510b-ac80-4a5f-a670-2af840cd6044",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #739 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-be16abd22e8b141b"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 3,
-      "snapshot_hash": "f99978ab523d511151843b13b0bfb965cfa117c17af3ae48774866f5b1ed9c19",
+      "event_count": 6,
+      "snapshot_hash": "482786764875a1830c7d4f4b569aa6cd16a3f897fc73f498e05359646f17caa2",
       "version": 1
     }
   },
@@ -1224,6 +1482,24 @@
         }
       },
       "started": "2026-11-30T14:43:12Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-11-30T15:07:36Z",
+      "ended_because": "completed",
+      "iterations": 7,
+      "loop_recoveries": 0,
+      "messages": 103,
+      "seconds": 65,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "shell": {
+          "bash": 5
+        }
+      },
+      "started": "2026-11-30T15:06:31Z"
     }
   ]
 }
