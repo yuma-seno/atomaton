@@ -4684,10 +4684,11 @@ describe("mcp/files.ts", () => {
    * #728: `dot: false` made every wildcard stop at hidden trees, and the miss was the
    * quiet kind -- a double-star glob for SKILL.md answered 9 where the tree held 20,
    * and only the count betrayed it. Hidden directories are matched now, and the one
-   * that stays out is `.git`: the fixture's `.git` entries never appear, and a
-   * pattern spelled at `.git` answers the contract instead of walking its history.
+   * that stays out is `.git`: the scan does pass over it, and the results are
+   * filtered -- a pattern spelled at `.git` answers the contract instead of walking
+   * its history, and naming `.git` as the place finds nothing either (#730 review).
    */
-  test("a wildcard reaches hidden directories, and the walk never enters .git", async () => {
+  test("a wildcard reaches hidden directories, and .git is filtered out of every answer", async () => {
     const named = ".github/atomaton/skills/security/atomaton-surface/SKILL.md";
     const root = fixture({
       [named]: "# atomaton-surface\n",
@@ -4695,6 +4696,10 @@ describe("mcp/files.ts", () => {
       "src/content/skills/writing/japanese/SKILL.md": "# japanese\n",
       // Hidden but not .git -- a hidden file a wildcard matches is an answer, not a miss.
       "src/.hidden.txt": "found\n",
+      // A directory merely named like .git is content, not history: the test is on
+      // whole segments. Its neighbour under a directory actually named .git is not.
+      "vendor/.git-somewhere/config": "found\n",
+      "vendor/.git/config": "[core]\n",
       ".git/config": "[core]\n",
       ".git/HEAD": "ref: refs/heads/main\n",
       ".git/hooks/pre-commit.sample": "sample\n",
@@ -4710,9 +4715,19 @@ describe("mcp/files.ts", () => {
 
     const everything = (await call(root, "glob", { pattern: "**/*" })).result.content[0].text;
     expect(everything).toContain("src/.hidden.txt");
+    // Close in name, different verdicts: `.git-somewhere` is a whole segment of its
+    // own and stays; the entries under a directory named `.git`, at any depth, go.
+    expect(everything).toContain("vendor/.git-somewhere/config");
+    expect(everything).not.toContain("vendor/.git/config");
     expect(everything).not.toContain(".git/");
     expect((await call(root, "glob", { pattern: ".git/config" })).result.content[0].text).toBe(
       `No file matches .git/config under ${root}.`,
+    );
+    // Naming .git as the place reaches nothing either (#730 review): the scan spells
+    // hits relative to the root there, so the drop has to test the path each hit
+    // resolves to, not the hit -- `config` carries no segment, `.git/config` does.
+    expect((await call(root, "glob", { pattern: "**/*", path: ".git" })).result.content[0].text).toBe(
+      "No file matches **/* under .git.",
     );
   });
 

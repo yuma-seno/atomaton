@@ -469,14 +469,21 @@ function globFiles(a: z.infer<typeof GLOB_SCHEMA>): McpToolResult {
   // as the complete set). The walk is not filtered by the flag either way, so the one
   // entry a name answer never wants is dropped here: .git is machine-written history,
   // and a `**/*`-shaped answer would spend its output budget on it before anything
-  // from the tree, on every call, in every repository. Even a pattern naming .git
-  // spells it and finds nothing -- the schema says so, rather than the omission
-  // sitting quiet again.
+  // from the tree, on every call, in every repository.
   for (const hit of new Bun.Glob(a.pattern).scanSync({ cwd: root, onlyFiles: true, dot: true })) {
-    if (hit.split("/").includes(".git")) continue;
+    // Filtered on the path the hit resolves to, because the scan spells hits relative
+    // to the root: naming .git as `path` emits bare names that carry no segment to
+    // skip (#730 review), and the skip holds unconditionally -- as the schema says,
+    // "never searched, whatever the pattern names" -- so the call answers nothing
+    // rather than walking history. shown() spells every segment with "/", the
+    // spelling the answer itself uses, wherever the file sits; a name merely
+    // containing ".git" -- `foo.git`, `some.gitignore` -- stays, because the test is
+    // on whole segments.
     const full = resolve(root, hit);
+    const spelled = shown(full);
+    if (spelled.split("/").includes(".git")) continue;
     try {
-      found.push({ path: shown(full), at: statSync(full).mtimeMs });
+      found.push({ path: spelled, at: statSync(full).mtimeMs });
     } catch {
       // Gone between the scan and the stat. Not an error: it is simply not there.
     }
