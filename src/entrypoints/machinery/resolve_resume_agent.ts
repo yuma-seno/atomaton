@@ -59,13 +59,13 @@ function main(): void {
   }
 
   if (!agent) {
-    // Said on the issue, not only in the log. `/resume` produces no run when it
+    // Said on the issue, not only in the log. `!resume` produces no run when it
     // resolves to nothing, and a command that silently does nothing is
     // indistinguishable from a broken workflow.
     commentOn(
       repo,
       values.number,
-      withLLMContext("exclude", "Atomaton: `/resume` found no previous run on this issue to continue. Use `/<agent>` to start one."),
+      withLLMContext("exclude", "Atomaton: `!resume` found no previous run on this issue to continue. Use `/<agent>` to start one."),
     );
   }
 
