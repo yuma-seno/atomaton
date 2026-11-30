@@ -51,7 +51,10 @@ const NOT_A_READ: Record<string, string> = {
   "src/adapters/github/comments.ts": "commentOnWithId writes a comment and returns its id",
   "src/entrypoints/machinery/claim_turn.ts": "posts the turn claim",
   "src/entrypoints/machinery/post_result_comment.ts": "posts the run's result comment",
-  "src/entrypoints/tools/mcp/github.ts": "posts the push comment before dispatching validation",
+  "src/entrypoints/tools/mcp/github.ts":
+    "posts the push comment before dispatching validation — the entry kept it; the same POST also lives in lib/github/git.ts for splitBranches' own push, which has its own entry beside it",
+  "src/entrypoints/tools/mcp/lib/github/git.ts":
+    "posts the push comment before dispatching validation — the family module beside the entry above, for the same one POST",
   "src/entrypoints/machinery/watch_for_stop.ts":
     "polls `?since=`: its question is `any NEW comment since this run started`, one page of a delta, asked every 30s -- re-reading the whole thread on every poll is a cost with no answer in it",
 };

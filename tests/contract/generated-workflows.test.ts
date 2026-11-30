@@ -1255,9 +1255,20 @@ describe("generated workflows", () => {
   test("no script opens the run's own files by a bare name", () => {
     const names = ["session.json", "events.json", "atomaton_ops.log", "atomaton_output.txt", "atomaton_logs.txt"];
     const CALLS = ["existsSync", "readFileSync", "writeFileSync", "appendFileSync", "unlinkSync", "statSync"];
-    const scripts = readdirSync("src/entrypoints/machinery", { withFileTypes: true })
-      .filter((entry) => entry.isFile() && entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts"))
-      .map((entry) => join("src/entrypoints/machinery", entry.name));
+    const scripts: string[] = [];
+    // The whole tree, not its entries alone: a file the run's code lives in is under
+    // inspection whatever directory it sits in. The entries were split into `lib/`
+    // modules (`lib/post-result/` and the rest), and a flat `readdirSync` here lost
+    // the code that moved -- the same slip `ops-log` was corrected for below.
+    const walkScripts = (dir: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (entry.isDirectory()) walkScripts(join(dir, entry.name));
+        else if (entry.isFile() && entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts")) {
+          scripts.push(join(dir, entry.name));
+        }
+      }
+    };
+    walkScripts("src/entrypoints/machinery");
     expect(scripts.length, "there should be scripts to check").toBeGreaterThan(5);
 
     for (const file of scripts) {
@@ -1365,7 +1376,12 @@ describe("generated workflows", () => {
     const ops = /"op":"\(([a-z_|]+)\)"/.exec(grep ?? "")?.[1]?.split("|") ?? [];
     expect(ops.length, "and must name at least one op").toBeGreaterThan(0);
 
-    const github = readFileSync("src/entrypoints/tools/mcp/github.ts", "utf8");
+    // The whole tool server, not its entry alone: the ops-log writes live in the family
+    // modules `lib/github/` the entry was split into.
+    const github = readdirSync("src/entrypoints/tools/mcp/lib/github")
+      .map((name) => readFileSync(join("src/entrypoints/tools/mcp/lib/github", name), "utf8"))
+      .concat(readFileSync("src/entrypoints/tools/mcp/github.ts", "utf8"))
+      .join("\n");
     for (const op of ops) {
       expect(github, `nothing writes an ops-log entry for "${op}"`).toContain(`logOp("${op}"`);
     }
