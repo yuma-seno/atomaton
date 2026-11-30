@@ -97,6 +97,13 @@ export const atomaRunEnv = {
   // The agent that started this run, or empty when a person or the machinery
   // did. Read by the prompt layer so the run knows who to report back to.
   ATOMATON_DISPATCHED_BY: "${{ inputs.dispatched_by }}",
+  // The uid `run_as_untrusted.sh` drops the shell and third-party servers to,
+  // by name. Empty here would make the wrapper exec the server as the tool user
+  // -- the exact non-failure #777 reports -- so the name is spelled rather than
+  // read from the environment: the users are created in the prepared step from
+  // the constants that hold it, so only the wrapper launch can drift, and the
+  // carry preflight in the step below is what answers for that.
+  ATOMATON_UNTRUSTED_USER: UNTRUSTED_USER,
   // Structured JSON-lines log every MCP tool mutation/dispatch decision
   // is written to (see adapters/runner/ops-log.ts) -- read back below to determine
   // chain_continues, and generally useful as a per-run audit trail.
@@ -158,7 +165,7 @@ export AGENT
 # Exported because the invocation below passes each one explicitly to \`env\`, and a
 # step's \`env:\` block is present in the shell's environment already -- this makes
 # the dependency visible rather than implicit.
-export GITHUB_RUN_ID NUMBER NOTIFY TYPE ATOMATON_OPS_LOG ATOMATON_DISPATCHED_BY ATOMATON_ASK_ID
+export GITHUB_RUN_ID NUMBER NOTIFY TYPE ATOMATON_OPS_LOG ATOMATON_DISPATCHED_BY ATOMATON_ASK_ID ATOMATON_UNTRUSTED_USER
 
 # The tools file is written now, from the config, rather than shipped. See
 # \`scripts/write_tools_file.ts\` for what shipping a generated file cost.
@@ -207,10 +214,31 @@ if ! sudo -n -u "${TOOL_USER}" true 2>/dev/null; then
 fi
 
 # And the downward grant the wrapper uses. The shell and every third-party server
-# reach their uid through this, so a missing rule is the same class of failure as
-# above -- and the real invocation cannot say which sudo failed.
-if ! sudo -n -u "${TOOL_USER}" sudo -n -E -u "${UNTRUSTED_USER}" true 2>/dev/null; then
+# reach their uid through this, and the real invocation cannot say which sudo
+# failed -- so it is asked here, twice, while the failure is still nameable and
+# the boundary flag is still unwritten.
+#
+# The first asks for the grant itself: no rule, no drop, atoma never starts.
+#
+# The second asks what the grant DOES with a value. Measured on the runner:
+# \`sudo -E\` there answers "preserving the entire environment is not supported,
+# '-E' is ignored" and exits 0, so a check on status alone reports a broken
+# environment as healthy -- and the breakage it hides is every wrapped server
+# starting without the names its own \`env:\` block declares, which is how a
+# project's image credential vanishes. The wrapper sends the environment entry
+# by entry for exactly this reason (run_as_untrusted.sh); the value must survive
+# that path, and empty means it does not.
+if ! sudo -n -u "${TOOL_USER}" sudo -n -u "${UNTRUSTED_USER}" true 2>/dev/null; then
   echo "::error::cannot run the shell and third-party servers as ${UNTRUSTED_USER}: the sudo rule is missing; atoma never started"
+  exit 1
+fi
+
+CARRY_RESULT="$(sudo -n -u "${TOOL_USER}" sudo -n -u "${UNTRUSTED_USER}" env ATOMATON_PREFLIGHT_CARRY=pass bash -c 'printf %s "$ATOMATON_PREFLIGHT_CARRY"' 2>/dev/null)" || {
+  echo "::error::the sudo grant to ${UNTRUSTED_USER} refused an explicit environment entry (SETENV or the rule missing); atoma never started"
+  exit 1
+}
+if [ "$CARRY_RESULT" != "pass" ]; then
+  echo "::error::the sudo grant to ${UNTRUSTED_USER} did not carry an explicit value across (SETENV missing); every wrapped server would start without the environment its own env: block names; atoma never started"
   exit 1
 fi
 
