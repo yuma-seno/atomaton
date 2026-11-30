@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #744: プロンプト散文の文言固定テストを削る（tests/contract/agent-prompts.test.ts）\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #737\n\n深い見直しの親Issue #737「テストを振る舞いだけを守る形に削る」の分割の一つです。\n\n## 対象\n\n`tests/contract/agent-prompts.test.ts`（1,045行・31テスト）を丸ごと削ります。\n\nこのファイルはすべて、`src/content/agent-definitions/*.md` と `src/content/prompt-template.md` の散文に対する文言固定です。`expect(atomaton).toContain(\"assign them to \\`atomaton\\` by default\")` のように、プロンプトの現在の言い回しを toContain で凍結しています（ファイル内31テストがすべてこの形）。守っているのは文章の一部ではなく、文章そのものです。規約の変更なら定義とプロンプトの側(md)を編集すれば済み、テストは読み手の人間だけに認知コストをかけます。親Issueが指す「プロンプトの散文の言い回しを固定する文面テスト」の代表なので、この1本はファイルごと落とすのが正解の見込みです。\n\nもしどこかに文言でない性質の検証が混ざっていたら（例：複数の箇所で同じパス表記が一致するかのような一貫性検証）それは残して構いませんが、そのときはテスト名と理由をPRに書いてください。\n\n## してはいけないこと\n\n- 対象はこの1ファイルだけ。他のtestファイルに手を広げない（他のファイルは姉妹Issueの担当です）。\n- `src/**` は一切変更しない。\n- 定義ファイル・プロンプト本体（`src/content/**`）は編集しない。テストを落とすだけで、語彙そのものは変えません。\n\n## 検証\n\n- `bun run typecheck`\n- `bun run test`（pretest で synth が走り、その後全件）\n- 削除後のtreeにこのファイルのimport元が残っていないのを確認する（名前を全treeでgrep）\n\n## 完了条件\n\nマージ先のブランチにて次の状態が観測できること：\n1. `tests/contract/agent-prompts.test.ts` が消えている、または文言固定を含まない性質検証のみになっている。\n2. 上記検証コマンドがすべて緑であること。",
+      "content": "Issue #744: プロンプト散文の文言固定テストを削る（tests/contract/agent-prompts.test.ts）\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #737\n\n深い見直しの親Issue #737「テストを振る舞いだけを守る形に削る」の分割の一つです。\n\n## 対象\n\n`tests/contract/agent-prompts.test.ts`（1,045行・31テスト）を丸ごと削ります。\n\nこのファイルはすべて、`src/content/agent-definitions/*.md` と `src/content/prompt-template.md` の散文に対する文言固定です。`expect(atomaton).toContain(\"assign them to \\`atomaton\\` by default\")` のように、プロンプトの現在の言い回しを toContain で凍結しています（ファイル内31テストがすべてこの形）。守っているのは文章の一部ではなく、文章そのものです。規約の変更なら定義とプロンプトの側(md)を編集すれば済み、テストは読み手の人間だけに認知コストをかけます。親Issueが指す「プロンプトの散文の言い回しを固定する文面テスト」の代表なので、この1本はファイルごと落とすのが正解の見込みです。\n\nもしどこかに文言でない性質の検証が混ざっていたら（例：複数の箇所で同じパス表記が一致するかのような一貫性検証）それは残して構いませんが、そのときはテスト名と理由をPRに書いてください。\n\n## してはいけないこと\n\n- 対象はこの1ファイルだけ。他のtestファイルに手を広げない（他のファイルは姉妹Issueの担当です）。\n- `src/**` は一切変更しない。\n- 定義ファイル・プロンプト本体（`src/content/**`）は編集しない。テストを落とすだけで、語彙そのものは変えません。\n\n## 検証\n\n- `bun run typecheck`\n- `bun run test`（pretest で synth が走り、その後全件）\n- 削除後のtreeにこのファイルのimport元が残っていないのを確認する（名前を全treeでgrep）\n\n## 完了条件\n\nマージ先のブランチにて次の状態が観測できること：\n1. `tests/contract/agent-prompts.test.ts` が消えている、または文言固定を含まない性質検証のみになっている。\n2. 上記検証コマンドがすべて緑であること。",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-11-30T14:47:00Z",
@@ -805,13 +805,395 @@
       "role": "tool",
       "content": "{\"number\":758,\"url\":\"https://github.com/yuma-seno/atomaton/pull/758\",\"base\":\"atomaton/issue-737\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-8e32ef02ccda17f5"
+    },
+    {
+      "role": "user",
+      "content": "PR #758: プロンプト散文の文言固定テストを削る（agent-prompts は経路の一貫性2件のみ残す）\n**Labels:** atomaton/in-progress\n**Linked Issue:** #744\n\n/reviewer\n\nPart of #744\n## 何をしたか\n\n`tests/contract/agent-prompts.test.ts` を 1,045行・31テストから 52行・2テストへ削りました。落とした29テストはすべて `src/content/agent-definitions/*.md` と `src/content/prompt-template.md` の言い回しの凍結です（`expect(atomaton).toContain(\"assign them to \\`atomaton\\` by default\")` の形）。規約を変えるときは md を編集すれば済み、テストは読み手にコストだけを払わせていました。\n\n`src/**` と `src/content/**` は一切触っていません。語彙はそのままです。\n\n## 残した2テスト（Issue の「文言でない性質の検証」に当たるもの）\n\nどちらも文を固定せず、Issue が例に挙げた「複数の箇所で同じパス表記が一致するか」の一貫性検証です。\n\n1. **`the scratch workspace is named identically wherever an agent reads about it`**\n   `src/content/prompt-template.md` と `src/entrypoints/tools/mcp/shell.ts`（`bash` のツール説明）の両方が、コード側の定数 `WORKSPACE_PATH`（`src/domain/work/workspace.ts`）と同じパスを書いていることを検査します。片方だけパスがずれると、エージェントは「残る」と言われた場所とは違う実在の場所に書き、ファイルが消えます。\n2. **`the workspace is never named through a variable`**\n   両ファイルに `$…WORKSPACE…` の変数展開が無いことを正規表現で検査します。未設定の変数は空文字に展開され、空ディレクトリと見分けがつきません。文ではなく形の検査です。\n\n**残した理由の要点**：どちらも `expect(...).toContain(\"英文\")` ではなく、コードの定数との一致・展開という形の禁止を見ています。Issue の「文言でない性質の検証が混ざっていたら残してよい」に該当すると判断しました。落とす判断にしたい場合はこの2件も消すだけで、他の変更は不要です。\n\n## 検証\n\n- `bun run typecheck` → exit 0\n- `bun run test` → `2682 pass / 0 fail`（205ファイル、148秒。pretest の synth 込み）\n- 変更後のこのファイル単体 → `2 pass / 0 fail`\n- ツリー全体を `agent-prompts` で grep → 0件（import 元・参照なし）\n- 残した2件目のガードが実際に効くことを確認：`$ATOMA_WORKSPACE` と `${MY_WORKSPACE_DIR}` にマッチし、`/tmp/atomaton-workspace` にはマッチしない\n\n## 判断したこと\n\n- ファイル名はそのまま（`agent-prompts.test.ts`）。Issue の「対象はこの1ファイルだけ」に従い、他テストファイルへ移設・改名はしていません。\n- 移設したコメントの「three places」を「more than one place」に直しました。数はコードが変われば古くなるためです（列挙は4箇所あります）。\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/46443511462)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-30T14:59:53Z",
+        "event_type": "pr_opened",
+        "id": "pr-758",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-30T15:11:11Z",
+        "event_type": "issue_comment",
+        "id": 7282577627,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/tests/contract/agent-prompts.test.ts b/tests/contract/agent-prompts.test.ts\nindex d7e0c037..cdec48a2 100644\n--- a/tests/contract/agent-prompts.test.ts\n+++ b/tests/contract/agent-prompts.test.ts\n@@ -1,640 +1,21 @@\n import { describe, expect, test } from \"bun:test\";\n-import { existsSync, readFileSync, readdirSync } from \"node:fs\";\n-import { join } from \"node:path\";\n+import { readFileSync } from \"node:fs\";\n import { WORKSPACE_PATH } from \"../../src/domain/work/workspace.ts\";\n \n-describe(\"agent prompt contracts\", () => {\n-  test(\"uses decompose-first delegation with an explicit engineer leaf gate\", () => {\n-    const atomaton = readFileSync(\"src/content/agent-definitions/atomaton.md\", \"utf8\");\n-    expect(atomaton).toContain(\"assign them to `atomaton` by default\");\n-    expect(atomaton).toContain(\"only when it satisfies every leaf condition\");\n-    expect(atomaton).toContain(\"File count and apparent effort do not determine leaf status\");\n-  });\n-\n-  /**\n-   * An opinion asked for is answered, and nothing is started for it.\n-   *\n-   * The shared template already says a question is an outcome (`What was asked is a\n-   * question`), and it was not enough. #220 reports the crossing on #204: a comment\n-   * asking what it thought came back as sub-issues and dispatched work. #209 is the\n-   * same boundary at the end of a run — asked to investigate, the orchestrator had no\n-   * row for a report and reached for the close, which #209's own investigation traced\n-   * to this table as well as to the tool's \"only correct way\"; that report is on the\n-   * thread, and this change is the table half. The table is the last thing a run in\n-   * this role reads before choosing how to end, so the boundary is stated beside it\n-   * rather than only in the shared exit three sections up.\n-   *\n-   * The close rule is the same boundary seen from the end of the run: an issue whose\n-   * deliverable is the answer is not the issue `request_close_issue` was written for,\n-   * and the issue stays open for the person who asked. The tool half -- its description\n-   * stopped calling itself the only correct way -- is pinned in `mcp/mcp.test.ts` as\n-   * \"request_close_issue is for delivered work, and names the exit it is not\".\n-   *\n-   * Pinned as single-line fragments, because these files are wrapped prose and a phrase\n-   * spanning a line break also picks up whatever indentation wraps it.\n-   */\n-  test(\"an opinion asked of the orchestrator is answered rather than acted on\", () => {\n-    const atomaton = readFileSync(\"src/content/agent-definitions/atomaton.md\", \"utf8\");\n-    expect(atomaton, \"the boundary needs a section of its own\").toContain(\n-      \"## What the person asked for\",\n-    );\n-    expect(atomaton, \"an ask for an opinion is answered by the answer\").toContain(\n-      \"is answered by the answer\",\n-    );\n-    expect(atomaton, \"and nothing is created or dispatched for it\").toContain(\n-      \"no sub-issue, dispatch nobody, and start none of the work\",\n-    );\n-    expect(atomaton, \"an investigation is reported, and the issue is left open\").toContain(\n-      \"leave the issue open\",\n-    );\n-    expect(\n-      atomaton,\n-      \"but a sub-issue's answer goes back to the parent that asked, so it closes\",\n-    ).toContain(\"the close is how the answer travels back\");\n-    expect(\n-      atomaton,\n-      \"the general rule has to include that close, or the row above it reads as forbidden\",\n-    ).toContain(\"a child issue's report on its way back\");\n-    expect(atomaton, \"a person's question stays open until they decide\").toContain(\n-      \"It is not for a question a person asked\",\n-    );\n-    // #209's absolute, one file over: `Re-entry and Aggregation` said \"Never replace the\n-    // call with a plain final response\", which is the ending the tool's description now\n-    // names for a question or an investigation. A run reads both, so the rule is scoped\n-    // to the two post-merge outcomes the section is about, and points at the other\n-    // ending rather than leaving a reader to find it.\n-    expect(\n-      atomaton,\n-      \"the never-end-plainly rule is scoped to the post-merge outcomes it is about\",\n-    ).toContain(\"For those two post-merge outcomes, never replace the call\");\n-    expect(\n-      atomaton,\n-      \"and the unconditional form, which is what produced #209, cannot come back\",\n-    ).not.toContain(\"Never replace the call with a plain final response\");\n-  });\n-\n-  /**\n-   * The orchestrator's first move is a hand-off, and its own hands are for the\n-   * mechanical parts.\n-   *\n-   * #212: it split the work and then wrote the larger changes itself instead of\n-   * handing them to `engineer`. The definition was not silent — it said \"you may do\n-   * it yourself\" and put \"do it yourself\" in the outcome table — so the permission was\n-   * the instruction. The role statement, the section that carried it and the row that\n-   * chose it now point one way.\n-   */\n-  test(\"the orchestrator hands implementation to the engineer and keeps the mechanical edits\", () => {\n-    const atomaton = readFileSync(\"src/content/agent-definitions/atomaton.md\", \"utf8\");\n-    expect(atomaton, \"the role statement says whose code it is\").toContain(\n-      \"Code that changes behaviour is not yours to write\",\n-    );\n-    expect(atomaton, \"an engineer-ready leaf is handed over, not done here\").toContain(\n-      \"do it yourself only when the change is small and mechanical\",\n-    );\n-    expect(atomaton, \"including the leaf that is already one child's worth\").toContain(\n-      \"hand it to `engineer` when it is one\",\n-    );\n-  });\n-\n-  /**\n-   * The one-line role summary says the same thing as the contract under it.\n-   *\n-   * That line is not a summary nobody reads: it is the briefing the other agents get\n-   * when they are told who they can hand work to, which is the list a handoff line is\n-   * written from (`docs/agents/reference.md:118`). It said \"does the work when it is\n-   * one leaf\" while the body had just been changed to hand the leaf to `engineer` --\n-   * the same permission-outranks-the-rule shape #212 was opened for, in the one place\n-   * the restoring agent does not read.\n-   *\n-   * Both copies, because there are two: the frontmatter YAML the core parses, and the\n-   * table row `src/content/README.md` shows a reader. They drift silently, so what is\n-   * pinned is the sentence they share rather than either file's punctuation around it.\n-   */\n-  test(\"the role summary matches the contract it summarises\", () => {\n-    const atomaton = readFileSync(\"src/content/agent-definitions/atomaton.md\", \"utf8\");\n-    const frontmatter = atomaton.split(/^---$/m)[1] ?? \"\";\n-    const description = /^description:\\s*(.+)$/m.exec(frontmatter)?.[1]?.trim() ?? \"\";\n-    const summary =\n-      \"decomposes work into sub-issues, hands implementation to `engineer`, and aggregates what its children deliver\";\n-    expect(description, \"the frontmatter the core reads\").toContain(summary);\n-    expect(\n-      readFileSync(\"src/content/README.md\", \"utf8\"),\n-      \"and the table row a reader sees, carrying the same sentence\",\n-    ).toContain(summary);\n-    for (const [what, text] of [\n-      [\"the frontmatter\", description],\n-      [\"the README row\", readFileSync(\"src/content/README.md\", \"utf8\")],\n-    ] as const) {\n-      expect(text, `${what} must not restore the default #212 measured`).not.toContain(\n-        \"does the work when it is one leaf\",\n-      );\n-    }\n-  });\n-\n-  /**\n-   * The outcome that did not exist, and the run that measured its absence.\n-   *\n-   * The engineer's `Outcome` table was five rows, all of them \"implement and open a\n-   * pull request\" or \"refuse\". Asked for an inventory, it spent 200 iterations and\n-   * 324 shell calls and posted nothing -- because there was no outcome to arrive at.\n-   * The shared template says a run asked to investigate is not blocked on anything;\n-   * the engineer's own contract overrode that with a seven-step pipeline to a PR.\n-   *\n-   * Pinned because the failure is invisible: a run that never arrives looks like a\n-   * run that is still working, right up to the iteration limit.\n-   *\n-   * ## Why this now reads the template rather than `engineer.md`\n-   *\n-   * Because the same failure was then measured on an agent that never had the row.\n-   * An orchestrator asked to explain something built a sub-issue and dispatched an\n-   * engineer at it, and ten orchestrator sessions ended by answering a question its\n-   * outcome table had no line for. The exit is not the engineer's; it belongs to\n-   * any run that can be asked a question, which is all three. So it is stated once,\n-   * in the shared template, beside the two other exits every role shares -- and\n-   * what this guards is that it exists somewhere an agent reads, not which file\n-   * that is.\n-   */\n-  test(\"an agent asked a question has somewhere to arrive\", () => {\n-    const prompt = readFileSync(\"src/content/prompt-template.md\", \"utf8\");\n-    expect(prompt, \"the shared exits must offer answering as an outcome\").toContain(\n-      \"What was asked is a question\",\n-    );\n-    // And a rule for when to stop looking, which is the other half: an outcome you\n-    // can reach is no use if nothing says when you have enough to reach it.\n-    expect(prompt).toContain(\"An investigation ends when you can answer what was asked\");\n-    expect(prompt).toContain(\"write what you have and name what you could not establish\");\n-    // The role contracts must not answer it a second time in their own words. Three\n-    // vocabularies for one exit is what put the reviewer's outcomes under a heading\n-    // the other two do not have, and left the orchestrator's table a row short.\n-    for (const role of [\"engineer\", \"atomaton\", \"reviewer\"]) {\n-      const text = readFileSync(`src/content/agent-definitions/${role}.md`, \"utf8\");\n-      expect(text, `${role}.md must point at the shared exits rather than restating them`).toContain(\n-        \"The three outcomes every role shares are in `Ending a run` above\",\n-      );\n-    }\n-  });\n-\n-  test(\"prevents engineers from implementing unresolved non-leaf work\", () => {\n-    const engineer = readFileSync(\"src/content/agent-definitions/engineer.md\", \"utf8\");\n-    expect(engineer).toContain(\"If it is not engineer-ready, do not edit\");\n-    expect(engineer).toContain(\"Return `/atomaton` on the first line\");\n-  });\n-\n-  /**\n-   * The three properties of the skill wording, rather than the sentence carrying them.\n-   * This test used to pin \"Load each relevant skill with ...\" word for word, which said\n-   * nothing about why that sentence had to be there and broke on the rewrite that fixed\n-   * it.\n-   *\n-   * Each is a measured failure. A run that needed `research/web-search` read the skill\n-   * file with `sed` instead of loading it, then spent 240 shell searches inside a\n-   * repository that did not hold the answer -- so the prompt has to name the tool, say a\n-   * skill replaces your own approach rather than informing it, and say to look at the\n-   * catalog again when the work changes shape. That run loaded skills twice, both times\n-   * in its first minute.\n-   *\n-   * ## What it no longer pins\n-   *\n-   * `reviewer.md` used to be read here for `Load \\`review/quick-quality-gate\\``, as the\n-   * one instruction to load a skill that was not optional. It is not an instruction any\n-   * more: the mandatory checks are in `reviewer.md` itself. Two lines of the same file\n-   * asked for the same step by two mechanisms and were obeyed 224/227 and 43/227 -- the\n-   * difference being the mechanism rather than the wording -- so the required half moved\n-   * to where the obeyed half already was. What replaced this assertion is the test below\n-   * that reads those checks in the definition.\n-   */\n-  test(\"loads procedures as skills without requesting visible chain of thought\", () => {\n-    const prompt = readFileSync(\"src/content/prompt-template.md\", \"utf8\");\n-    // The strict spelling pins live HERE, in the release that completes the\n-    // pairing: this release ships the template that teaches the bare name\n-    // `load_skill`, and pins the atoma (v0.4.6) that dispatches it, so the two\n-    // halves ship as one versioned unit instead of agreeing across releases.\n-    expect(prompt).toContain(\"load_skill\");\n-    expect(prompt).not.toContain(\"atoma_builtin__load_skill\");\n-    expect(prompt).toContain(\"in place of your own approach\");\n-    expect(prompt).toContain(\"Check the catalog again\");\n-    expect(prompt).toContain(\"Reason privately\");\n-    expect(prompt).not.toContain(\"Before taking action or generating final output, always use the `<thought>` tag\");\n-  });\n-\n-  /**\n-   * The directive line is described, and never spelled.\n-   *\n-   * This pinned the opposite: that the template said \"the directive line must contain\n-   * only `/agent-name`\". The sentence is correct and the string in it is not a name --\n-   * `extract_directive.ts` resolves a directive against the agent definitions on disk,\n-   * so `/agent-name` dispatches nobody.\n-   *\n-   * Ten runs posted it literally, nine of them on the first line of their final message,\n-   * and nine of those were holding the warning that follows it -- \"never the placeholder\n-   * itself\" -- while they did. Six had a failing required check and a contract row\n-   * saying to hand the work to the engineer; no engineer was started, and every one of\n-   * those runs was recorded as finished.\n-   *\n-   * A warning cannot beat the prompt supplying the string, so the string is gone. The\n-   * shape is described in words and the real names arrive immediately after it, from\n-   * `{{COLLEAGUES_LIST}}`, which the template now places at the point of use rather than\n-   * in a context block far above it. What this guards is that neither half comes back:\n-   * no literal placeholder anywhere in the template, and the colleague list still\n-   * rendered where the directive is explained.\n-   */\n-  test(\"the template describes the directive line without supplying a placeholder to copy\", () => {\n-    const prompt = readFileSync(\"src/content/prompt-template.md\", \"utf8\");\n-    const atomaton = readFileSync(\"src/content/agent-definitions/atomaton.md\", \"utf8\");\n-    expect(prompt, \"a placeholder in the prompt is a string a run can post verbatim\").not.toContain(\n-      \"/agent-name\",\n-    );\n-    expect(prompt).toContain(\"a line that holds nothing but a slash and\");\n-    // The names themselves, beside the sentence that asks for one.\n-    const directive = prompt.indexOf(\"a line that holds nothing but a slash and\");\n-    const colleagues = prompt.indexOf(\"{{COLLEAGUES_LIST}}\");\n-    expect(colleagues, \"the colleague list must be rendered\").toBeGreaterThan(-1);\n-    expect(colleagues, \"the names belong at the point of use, not in a block above\").toBeGreaterThan(directive);\n-    expect(atomaton).toContain(\"Return `/engineer` on its own line\");\n-  });\n-\n-  /**\n-   * The report is a contract with four parts, and one of them is where the run's only\n-   * copy of something lives.\n-   *\n-   * What the prompt used to say about reporting was a subordinate clause inside a\n-   * paragraph about how comments are delivered -- \"That is how you report: findings,\n-   * measurements, what you could not do, what a person should look at\" -- under a\n-   * heading that said \"Ending a Run\". Measured over 362 reports: 9 said anything about\n-   * what they could not confirm, 27 of the 30 runs whose own tools reported a fault\n-   * discarded it with the run, and 111 of 246 reviews discussed nothing but merge state\n-   * GitHub was already displaying beside them.\n-   *\n-   * So the parts are named and ordered, and the part that goes missing is the one with\n-   * an explicit floor: write that there is nothing rather than leaving it out. What is\n-   * pinned is the four headings and that floor -- not the prose around them.\n-   */\n-  test(\"the report contract names its parts and refuses an empty one\", () => {\n-    const prompt = readFileSync(\"src/content/prompt-template.md\", \"utf8\");\n-    for (const part of [\n-      \"What you concluded\",\n-      \"How you know\",\n-      \"What you could not establish\",\n-      \"What happens next\",\n-    ]) {\n-      expect(prompt, `the report contract must name \"${part}\"`).toContain(part);\n-    }\n-    expect(prompt, \"the part that goes missing needs a floor, not an encouragement\").toContain(\n-      \"leaving the part out is itself a claim\",\n-    );\n-  });\n-\n-  /**\n-   * The four parts need ceilings, because the contract said where the parts go but never\n-   * where the work itself goes.\n-   *\n-   * Measured from `origin/atomaton-data` sessions (`sessions/issue-N/engineer.json`) and\n-   * comment bodies from the GitHub API. Lengths are characters.\n-   *\n-   * The engineer's whole four-part report:\n-   *\n-   *   issue  whole   What I concluded  How I know  could not establish  next\n-   *   #2     23,895  17,983            2,435       2,770                707\n-   *   #3     12,517  (no four headings at all)\n-   *   #4     11,191  (no four headings at all)\n-   *\n-   * #2's `What I concluded` was `## 1. What it is` through `## Atoma core, and where the\n-   * line falls` -- six headings, and the deliverable the issue asked for. #3 and #4 put\n-   * the deliverable outside the four parts and barely wrote the headings at all, so the\n-   * contract never decided where the artifact goes. That is what \"The work itself is not\n-   * one of the parts\" fixes.\n-   *\n-   * The atomaton close comment, back when `conclude_issue.ts` printed a one-sentence\n-   * `reason` directly above `summary` (that argument is gone, #15 — the summary is the\n-   * comment):\n-   *\n-   *   issue  whole  reason  conclusion  evidence  could not establish  next\n-   *   #2     6,301  795     700         2,524     1,608                581\n-   *   #3     3,087  181     178         1,657     643                  335\n-   *   #4     2,947  1,320   243         857       266                  168\n-   *\n-   * On #4 `reason` was 44.8% of the comment and restated the 243-character conclusion\n-   * below it -- the same judgement written twice. That is the measurement behind the\n-   * one-sentence `reason`, and also behind removing it: a ceiling on the second copy\n-   * was a weaker answer than not asking for one.\n-   *\n-   * Checkable-sentence share by part, #2's engineer, with a regex close to the one used\n-   * earlier: `What I concluded` 63/94 = 67% (17,964 chars), `How I know` 10/11 = 91%\n-   * (2,422), `What you could not establish` 6/13 = 46% (2,741), `What happens next` 3/5 =\n-   * 60% (687). Across whole reports, #3's engineer was 34/44 = 77% and #4's 36/40 = 90%.\n-   * The anchor requirement is doing its work in `How I know` (91%) and the thinnest part\n-   * is `What you could not establish` (46%) -- so the part worth narrowing and the part\n-   * worth protecting are not the same part. Hence the five-item ceiling on one and the\n-   * floor-with-no-ceiling on the other.\n-   *\n-   * The share metric cannot be compared across this change: narrowing `How I know` shrinks\n-   * its own denominator, so its share can fall without anything getting worse. What to\n-   * compare before and after is anchored claims per report, not their ratio -- and the\n-   * failure condition is not a falling ratio but (a) a claim the conclusion rests on\n-   * having no anchor, and (b) a report saying it measured something it did not measure.\n-   *\n-   * Two alternatives were rejected and are not worth re-opening. A character ceiling in\n-   * the tool schema: `request_close_issue` ends the session, so an over-length argument\n-   * would be a tool error demanding a rewrite as the last thing a run does, and the\n-   * numbers worth capping are per part, which a schema cannot see. Dropping the fixed four\n-   * parts: the `no-report` mechanism depends on that shape.\n-   *\n-   * The heading spelling is `How you know`, not `How I know`. The wording this change was\n-   * specified from wrote the part as `**How I know.**` in its replacement block, but the\n-   * same specification says the four heading strings do not change by one character and\n-   * that the test above pins them. That test pins `How you know`, so the pinned spelling\n-   * wins and only the ceiling sentence was added.\n-   *\n-   * Pinned as single-line fragments, because these files are wrapped prose and a phrase\n-   * spanning a line break also picks up whatever indentation wraps it.\n-   */\n-  test(\"the report contract puts a ceiling on three of its parts and says where the work goes\", () => {\n-    const prompt = readFileSync(\"src/content/prompt-template.md\", \"utf8\");\n-    expect(\n-      prompt,\n-      \"the artifact belongs in the message body, not in a part that reports on the run\",\n-    ).toContain(\"not one of the parts\");\n-    expect(prompt, \"a ceiling is a limit, and the conclusion's is two sentences\").toContain(\n-      \"is the ceiling, not the opening move\",\n-    );\n-    // The exact phrase, because the wrap decides whether it is a phrase at all: it was\n-    // split across a line break when this was written, and a rewrap could split it again.\n-    expect(prompt, \"the conclusion's ceiling must stay on one line\").toContain(\n-      \"Two sentences is the ceiling\",\n-    );\n-    expect(prompt, \"How you know carries only the claims the conclusion rests on\").toContain(\n-      \"Five items at most.\",\n-    );\n-    expect(prompt, \"What happens next is bounded too\").toContain(\"Three sentences at most.\");\n-    expect(\n-      prompt,\n-      \"the part that goes missing keeps its floor and no ceiling\",\n-    ).toContain(\"with no ceiling, because it is the one that goes missing.\");\n-\n-    const atomaton = readFileSync(\"src/content/agent-definitions/atomaton.md\", \"utf8\");\n-    expect(\n-      atomaton,\n-      \"the close call must add a judgement rather than restate the thread\",\n-    ).toContain(\"The conclusion is written once.\");\n-  });\n-\n-  /**\n-   * And it has to say where the report goes when there is no turn left to write it in.\n-   *\n-   * A session-ending tool call stops the inference loop the moment it returns, so a run\n-   * that meant to report afterwards never does. Measured: 27 of 108 engineer runs left\n-   * no report at all, and the shape they share is the successful one -- the run opened\n-   * its pull request and stopped. The report is not missing from those runs, it is in a\n-   * tool argument, and nothing said so.\n-   *\n-   * This used to pin the argument NAMES -- `body`, `summary`, `reason` -- because a run\n-   * that had to get the name right is what the measurement was about. Naming them in the\n-   * prompt is what went wrong (#15): the paragraph grew an entry per tool, and each name\n-   * was a second place for the same claim. So the prompt now says the call carries the\n-   * report and points at the tool's description for which argument that is, and this\n-   * pins the rule without re-listing them.\n-   */\n-  test(\"the report has a named place in every call that ends the session\", () => {\n-    const prompt = readFileSync(\"src/content/prompt-template.md\", \"utf8\");\n-    expect(prompt).toContain(\"the report goes in that\");\n-    expect(prompt, \"and before the call, because there is no after\").toContain(\n-      \"before you make the call\",\n-    );\n-    expect(\n-      prompt,\n-      \"which argument carries it is the tool's own description's, not this paragraph's\",\n-    ).toContain(\"said by that tool's own description\");\n-    for (const argument of [\"`body`\", \"`summary`\", \"`reason`\"]) {\n-      expect(prompt, `the prompt must not enumerate the argument: ${argument}`).not.toContain(argument);\n-    }\n-  });\n-\n-  // Pins the two rules the agents were observed breaking, because each failure\n-  // looked like success: the reviewer answered `LGTM` in prose and merged nothing,\n-  // and it announced that it would wait for a check with nothing able to resume\n-  // the run. Both are properties of the wording, so they belong in a test.\n-  test(\"tells every agent that an outcome is a tool call and that it cannot wait\", () => {\n-    const prompt = readFileSync(\"src/content/prompt-template.md\", \"utf8\");\n-    // Single-line substrings on purpose: these files are wrapped prose, and a\n-    // phrase spanning a line break also picks up whatever indentation wraps it.\n-    expect(prompt).toContain(\"outcome means making that call\");\n-    expect(prompt).toContain(\"You cannot wait\");\n-  });\n-\n-  /**\n-   * A run that ends mid-sentence reports work it has not done.\n-   *\n-   * #467: the engineer runs on #458 and #462 kept ending with a line that\n-   * introduced the next step — \"Now the contract test …:\", \"Committing,\n-   * then …:\" — and no call after it. The run ends when a message carries no\n-   * tool call, so that sentence became the posted comment and the step it\n-   * announced never ran. The edits it had not committed were lost with the\n-   * run's temporary tree, and each was re-done by a rerun.\n-   *\n-   * What the prompt said was where the last message goes, not that writing one\n-   * ends the run. A sentence announcing work is the shape a model reaches for\n-   * between steps, so the fact is stated where the comment is described, and\n-   * the fix sits beside it: the call goes in the same message as its\n-   * introduction.\n-   */\n-  test(\"the template says a message with no call ends the run\", () => {\n-    const prompt = readFileSync(\"src/content/prompt-template.md\", \"utf8\").replace(/\\s+/g, \" \");\n-    expect(prompt, \"the fact that ends this class of failure\").toContain(\n-      \"A message that calls no tool ends the run\",\n-    );\n-    expect(prompt, \"so an introduction without its call is not a progress note\").toContain(\n-      \"it is the run's last word\",\n-    );\n-    expect(prompt, \"the fix, at the moment the call would have followed\").toContain(\n-      \"Make the call in the same message as the sentence that introduces it\",\n-    );\n-    expect(prompt, \"and the one case where a call-less message is right\").toContain(\n-      \"only when you mean it as the report\",\n-    );\n-  });\n-\n-  /**\n-   * The reviewer reaches its verdict before it asks who may merge.\n-   *\n-   * This pinned the reverse -- \"Do this before deciding\" -- which put\n-   * `check_merge_readiness` at step 1 of the review. What that produced is a review\n-   * that never happens: 107 of the runs that called it made no other operational call\n-   * at all, and 95 of those were pull requests a person had opened, where the answer to\n-   * \"who merges this\" was settled before the reviewer was ever dispatched. Of 246\n-   * reviews, 111 discussed nothing but merge machinery that GitHub was displaying beside\n-   * them, and 169 named no file.\n-   *\n-   * The call is not wrong and has not moved out of the contract; its position has. It\n-   * answers who may merge and under what conditions, never whether the change is sound,\n-   * and a contract that asks it first turns a review into merge administration. So what\n-   * is pinned now is the order: the verdict comes from what was read, and the readiness\n-   * call comes after it.\n-   */\n-  test(\"the reviewer decides from what it read, then asks who may merge\", () => {\n-    const reviewer = readFileSync(\"src/content/agent-definitions/reviewer.md\", \"utf8\");\n-    expect(reviewer).toContain(\"Decide from what you read\");\n-    expect(reviewer, \"the readiness call must not come first again\").toContain(\n-      \"once you have a verdict, not before\",\n-    );\n-    expect(reviewer).not.toContain(\"Do this before deciding\");\n-    // The outcome is the call, not the sentence that describes it. Was two calls\n-    // until `submit_pr_review` was removed -- a review the shared identity can\n-    // neither approve nor request changes with said what the final message says.\n-    expect(reviewer).toContain(\"without making the merge call merges\");\n-    // `checks-missing` used to say \"call check_merge_readiness again\", which no\n-    // agent can do usefully -- the check it is waiting on outlives the run.\n-    expect(reviewer).toContain(\"you cannot wait for it\");\n-  });\n-\n-  /**\n-   * The mandatory checks are in the definition, not behind a load.\n-   *\n-   * They were the body of `review/quick-quality-gate`, and the reviewer was told to load\n-   * it as step 1. Two lines of that same file asked for a step apiece: the tool call was\n-   * made in 224 of 227 reviews and the skill was loaded in 43, with 154 never attempting\n-   * it. Same agent, same file, adjacent lines -- so what differs is the mechanism, and a\n-   * check that is not optional does not belong behind an optional one.\n-   *\n-   * Each check exists because its evidence is, by definition, in a file the diff does not\n-   * contain: the callers of a deleted name, the definitions that still name a renamed\n-   * server, the source a generated file came from. A review that only reads the diff\n-   * cannot reach any of them, which is why the budget they were weighed against is gone\n-   * too.\n-   */\n-  test(\"the reviewer's mandatory checks are in its own definition\", () => {\n-    const reviewer = readFileSync(\"src/content/agent-definitions/reviewer.md\", \"utf8\");\n-    expect(reviewer).toContain(\"## Mandatory checks\");\n-    expect(reviewer, \"a removal is the check the diff cannot answer\").toContain(\"Anything removed\");\n-    expect(reviewer).toContain(\"agent-definitions/\");\n-    expect(reviewer, \"generated output is a defect even when its content is right\").toContain(\n-      \"Generated output touched\",\n-    );\n-    // No budget to weigh them against. \"Four operational tool calls is the target\" was\n-    // the one number in the prompt layer with no measurement behind it, and it was met\n-    // by not reading anything.\n-    expect(reviewer).not.toContain(\"operational tool calls is the target\");\n-  });\n-\n-  /**\n-   * The sentence this turns on, in both places an agent reads it.\n-   *\n-   * A tool server can now say it answered worse than it should have, and\n-   * the same warning produces two very different runs depe\n```\n\n*[Diff truncated at 30000 characters due to size]*",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-11-30T15:11:19Z",
+        "event_type": "pr_diff",
+        "id": "pr-758-diff",
+        "layer": "github-context",
+        "sha": "83e722fa",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "マージが完了しました（`atomaton/issue-737` へ、stacked merge）。差分は1ファイル・文言凍結なし・CI緑を確認したうえでのマージです。\n\n**根拠**\n\n<details>\n<summary>検証の内訳</summary>\n\n- 変更ファイルは `tests/contract/agent-prompts.test.ts` のみ（+15 / −993）。GitHub API `pulls/758/files` で確認。\n- 残した2件は `tests/contract/agent-prompts.test.ts:31`（`WORKSPACE_PATH` = `src/domain/work/workspace.ts:62` の一致）と `tests/contract/agent-prompts.test.ts:55`（変数展開の禁止）。英文の文言凍結ではありません。\n- `checks (verify)` は success（`bun run typecheck` / `bun run synth` / `bun run test`、`.github/atomaton/config.yaml:51-53`）。\n- `agent-prompts` と旧 describe 名 `agent prompt contracts` の参照は worktree 全体で0件。\n\n</details>\n\n**確かめられなかったこと**\n\n差分が8,000文字で切れ、旧ファイルの残り約26テストのアサーション本文は未読です（テスト名の全件一覧と読めた範囲で判断）。`search_remote_code` は3回タイムアウトしました。\n\n**次にどうなるか**\n\n`merge_pr` が `parent_outcome: reinvoked` を返し、`engineer` が #744 で再開されています。以降の判断はそのrunに移ります。\n\n\n---\n_Tokens: 786428 total (767359 prompt + 19069 completion, 729472 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/46445944567) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 3 refused or errored tool calls._",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-30T15:11:19Z",
+        "event_type": "pr_comment",
+        "id": 7282581137,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b7ed3d2968565f68",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git branch -a && echo \\\"=== log ===\\\" && git log --oneline -3 && echo \\\"=== file ===\\\" && wc -l tests/contract/agent-prompts.test.ts && git status --short\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-805513fd7886ccaf",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 758}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "PR #758 merged into `atomaton/issue-737`. Now: does what merged satisfy issue #744's completion conditions?\n\n1. `tests/contract/agent-prompts.test.ts` is gone or contains only non-wording property checks → it now contains 2 tests, both path/consistency guards. Meets (with the caveat that /survive/ and /committed/ regexes are loose content-claim checks — but they don't freeze a sentence).\n2. Both verification commands green → yes, `bun run typecheck` exit 0, `bun run test` 2682 pass 0 fail, run on my branch; and reviewer confirms CI `checks (verify)` success on merged head.\n\nAlso the third verification: no import source remains — grep 0 matches.\n\nBut I should verify the merged head actually contains what I expect — the branch is `atomaton/issue-737`. The completion condition says \"マージ先のブランチにて\" (on the merge target branch). Let me verify: read the file from the base branch? My local checkout is on main, and the merged content is on `atomaton/issue-737`. I can check the branch via `get_branch` for sha, and read the file content from the remote... My worktree is on main (which doesn't have it). I could use `search_remote_code` or fetch a raw URL via `fetch`. Simpler: check that the PR merged (get_pr 758) confirms merge state and that the head commit sha matches my commit. Then verify the file content on the base branch via fetch of raw.githubusercontent at that sha? The repo is private maybe — fetch has no credentials. Better: use `get_pr_diff` (already given, truncated) or `search_remote_code` for a string.\n\nHmm, `get_pr` gives merge status and merge_commit_sha. Let me do a care check on the branch content: I could run `git fetch`? git mutations routed... `git fetch` is a mutation? Probably refused. Read-only git inspection (status/diff/log) runs normally. `git log origin/atomaton/issue-737` may not have the ref locally.\n\nLet me try: get_pr(758) to confirm merged, and get_branch(\"atomaton/issue-737\"). And maybe search_remote_code for \"the scratch workspace path\" to confirm the reduced file is on the default/base branch. search_remote_code searches the default branch though (\"through GitHub within the current repository\") — likely default branch, so it wouldn't show issue-737 content.\n\nPractical approach: confirm merge state; note that CI on the merged head passed (reviewer reported `checks (verify)` success) and that my local run of typecheck+test on the identical tree was green. That's solid.\n\nActually, I can verify the merged file content locally: fetch the base branch ref with `git fetch` — let me test whether it's refused. The instruction: \"Read-only Git inspection (status, diff, log) runs normally\" and \"Git mutations\" are routed to MCP tools. `git fetch` mutates refs — likely refused. I could try `git cat-file`? Need the object. `git show origin/atomaton/issue-737:tests/...` requires the ref.\n\nAlternative: `git log --all --oneline` — remote-tracking refs may exist locally from the earlier push/commit step? My commit_and_push pushed my branch; locally the ref is my branch (whatever name). Let me check `git branch -a` and `git log --oneline -3`. If my local HEAD is `atomaton/issue-744` at the commit that merged, that's the same tree as merged head (merge was stacked, possibly a merge commit adding nothing).\n\nLet me just run a quick read-only inspection: `git branch -a; git log --oneline -3; head -3 tests/contract/agent-prompts.test.ts` and confirm the working file (52 lines) — which is the merged content.\n\nThen conclude with request_close_issue. Wait — the outcome table: \"A pull request you opened has merged and what merged satisfies the issue → request_close_issue\". Yes.\n\nBefore that: any remaining criterion unmet? Condition 1 allows \"gone OR only property checks\". Satisfied.\n\nLet me also double check the file's line count on the merged branch equals 52 - it's the file in my worktree since I committed exactly that.\n\nOne residual: the reviewer's own note says it could not read all 26 removed tests' assertions, and it mentions `src/domain/work/workspace.ts:62` for WORKSPACE_PATH. Fine.\n\nShould I double-check the merged base branch content? Let me attempt a read-only check whether a remote ref exists locally.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_8702e0e7-a29a-4c17-b466-7d38e288c7ee",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"* main\\n  remotes/origin/atomaton-data\\n  remotes/origin/main\\n=== log ===\\n60661f7 Merge pull request #757 from yuma-seno/atomaton/issue-739\\n=== file ===\\n1045 tests/contract/agent-prompts.test.ts\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":339}",
+      "tool_call_id": "chatcmpl-tool-b7ed3d2968565f68"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"atomaton/issue-737\",\"createdAt\":\"2026-11-30T14:59:53Z\",\"headRefName\":\"atomaton/issue-744\",\"number\":758,\"state\":\"MERGED\",\"title\":\"プロンプト散文の文言固定テストを削る（agent-prompts は経路の一貫性2件のみ残す）\",\"body\":\"/reviewer\\n\\nPart of #744\\n## 何をしたか\\n\\n`tests/contract/agent-prompts.test.ts` を 1,045行・31テストから 52行・2テストへ削りました。落とした29テストはすべて `src/content/agent-definitions/*.md` と `src/content/prompt-template.md` の言い回しの凍結です（`expect(atomaton).toContain(\\\"assign them to \\\\`atomaton\\\\` by default\\\")` の形）。規約を変えるときは md を編集すれば済み、テストは読み手にコストだけを払わせていました。\\n\\n`src/**` と `src/content/**` は一切触っていません。語彙はそのままです。\\n\\n## 残した2テスト（Issue の「文言でない性質の検証」に当たるもの）\\n\\nどちらも文を固定せず、Issue が例に挙げた「複数の箇所で同じパス表記が一致するか」の一貫性検証です。\\n\\n1. **`the scratch workspace is named identically wherever an agent reads about it`**\\n   `src/content/prompt-template.md` と `src/entrypoints/tools/mcp/shell.ts`（`bash` のツール説明）の両方が、コード側の定数 `WORKSPACE_PATH`（`src/domain/work/workspace.ts`）と同じパスを書いていることを検査します。片方だけパスがずれると、エージェントは「残る」と言われた場所とは違う実在の場所に書き、ファイルが消えます。\\n2. **`the workspace is never named through a variable`**\\n   両ファイルに `$…WORKSPACE…` の変数展開が無いことを正規表現で検査します。未設定の変数は空文字に展開され、空ディレクトリと見分けがつきません。文ではなく形の検査です。\\n\\n**残した理由の要点**：どちらも `expect(...).toContain(\\\"英文\\\")` ではなく、コードの定数との一致・展開という形の禁止を見ています。Issue の「文言でない性質の検証が混ざっていたら残してよい」に該当すると判断しました。落とす判断にしたい場合はこの2件も消すだけで、他の変更は不要です。\\n\\n## 検証\\n\\n- `bun run typecheck` → exit 0\\n- `bun run test` → `2682 pass / 0 fail`（205ファイル、148秒。pretest の synth 込み）\\n- 変更後のこのファイル単体 → `2 pass / 0 fail`\\n- ツリー全体を `agent-prompts` で grep → 0件（import 元・参照なし）\\n- 残した2件目のガードが実際に効くことを確認：`$ATOMA_WORKSPACE` と `${MY_WORKSPACE_DIR}` にマッチし、`/tmp/atomaton-workspace` にはマッチしない\\n\\n## 判断したこと\\n\\n- ファイル名はそのまま（`agent-prompts.test.ts`）。Issue の「対象はこの1ファイルだけ」に従い、他テストファイルへ移設・改名はしていません。\\n- 移設したコメントの「three places」を「more than one place」に直しました。数はコードが変われば古くなるためです（列挙は4箇所あります）。\\n\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/46443511462)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-805513fd7886ccaf"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8b22f40f91b4f1d9",
+          "type": "function",
+          "function": {
+            "name": "fetch",
+            "arguments": "{\"url\": \"https://raw.githubusercontent.com/yuma-seno/atomaton/atomaton/issue-737/tests/contract/agent-prompts.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "My worktree is on `main` at 60661f7 and the file is back to 1045 lines — because this is a fresh run: the worktree is the default branch, where my change does not exist (it merged into `atomaton/issue-737`). Correct per the tree semantics.\n\nSo I cannot verify the merged branch content from this worktree. I need to verify condition \"マージ先のブランチにて\" — the base branch `atomaton/issue-737`. Options: fetch raw file from GitHub via `fetch` on raw.githubusercontent.com — needs auth for a private repo. Is the repo public? yuma-seno/atomaton — likely public? If public, `fetch(\"https://raw.githubusercontent.com/yuma-seno/atomaton/atomaton/issue-737/tests/contract/agent-prompts.test.ts\")` would work.\n\nAlternatively use `search_remote_code` — it searches the current repository via GitHub code search, which indexes the default branch only, so no.\n\n`get_pr_diff` returns the PR diff which is the merged content — I already have it (truncated at 30000 chars). The critical part (the head of the file, the final content) was visible in the diff shown in the thread: the diff shows the new file's first lines and deletions. The visible portion showed the kept content? The diff truncated at 30000 chars cut within deletions, but the added lines (the new 52-line file) appear at the point of insertion... Actually git diff hunk: `@@ -1,640 +1,21 @@` with removals and a few context additions. The full new file body would appear later in the diff, which was truncated.\n\nLet me try fetching the raw file at the merge commit. If raw fetch fails (private), I can fall back to the fact that the merge commit's tree is the branch's, and my local commit was pushed — the reviewer confirmed CI green on the merged head and that the diff was 1 file +15/−993.\n\nBetter idea: use `search_code`? That's local tracked files at main — no.\n\nTry `fetch` raw.githubusercontent with the merge_commit_sha. I need the merge commit sha — get_pr didn't include it in the fields returned (only baseRefName, headRefName, state...). I could fetch the branch raw URL by branch name: `https://raw.githubusercontent.com/yuma-seno/atomaton/atomaton/issue-737/tests/contract/agent-prompts.test.ts` — branch names with slashes work in raw URLs (the path segments are resolved greedily). Let's try.\n\nThis is a verification worth one call. If it fails, report that the merged-branch content was not directly readable and rely on the diff/CI evidence.\n\nAlso worth checking: does the merged branch CI pass? Reviewer said checks (verify) success on the PR head. Post-merge, no new CI needed (stacked merge into parent branch, CI runs on PR head).\n\nLet me try the raw fetch.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_cd218574-96d8-406f-b4d5-05becade45a4",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "import { describe, expect, test } from \"bun:test\";\nimport { readFileSync } from \"node:fs\";\nimport { WORKSPACE_PATH } from \"../../src/domain/work/workspace.ts\";\n\n/**\n * The one path that code and prose both write out.\n *\n * Everything else that used to be checked here pinned how\n * `src/content/agent-definitions/*.md` and `src/content/prompt-template.md` put a\n * sentence, which is a convention's business and not a test's: an edit to the prose\n * is where a rule changes. These two hold no sentence. One holds two prose files to\n * a constant that lives in code, and the other refuses a shape — a variable\n * expansion — that reads as an empty directory once it is unset.\n */\ndescribe(\"the scratch workspace path\", () => {\n  /**\n   * The scratch workspace's path is stated in more than one place and has to be one\n   * path.\n   *\n   * `domain/work/workspace.ts` holds it, the runner mounts it there, the prompt template\n   * tells the agent about it, and `bash`'s description repeats it. Both of\n   * the last two, because a tool's own description was measured to carry more weight\n   * than the same words in the system prompt -- and this sentence has to hold\n   * at the moment the agent is deciding where to put a file, which is when it is\n   * reading the tool.\n   *\n   * A path that drifted in one of them would be an agent writing somewhere real,\n   * being told it persists, and finding it gone -- the exact shape of failure the\n   * workspace exists to remove.\n   */\n  test(\"the scratch workspace is named identically wherever an agent reads about it\", () => {\n    for (const file of [\"src/content/prompt-template.md\", \"src/entrypoints/tools/mcp/shell.ts\"]) {\n      const text = readFileSync(file, \"utf8\");\n      expect(text, `${file} must name the workspace`).toContain(WORKSPACE_PATH);\n      // Both halves. \"This survives\" alone invites leaving working files in the\n      // repository as well; \"nothing else survives\" alone does not say where to\n      // put them.\n      expect(text.toLowerCase(), `${file} must say it survives`).toMatch(/survive/);\n      expect(text, `${file} must say what happens to files left in the repository`).toMatch(/committed/);\n    }\n  });\n\n  /**\n   * And nothing may tell an agent to expand a variable to find it. `ls\n   * $SOMETHING_WORKSPACE` with the variable unset returns nothing, which reads\n   * exactly like an empty directory -- so the failure and the ordinary case become\n   * indistinguishable in the one place a model is looking. The path is written out.\n   *\n   * This watched for one spelling, `ATOMA_WORKSPACE`, which is the name the\n   * variable would have had. Renaming the project left it watching for a string\n   * nobody would write, which is a guard that cannot fail rather than a guard that\n   * passes. The mistake has a shape -- a variable expansion with WORKSPACE in its\n   * name -- and the shape is what is checked now, whatever the project is called.\n   */\n  test(\"the workspace is never named through a variable\", () => {\n    for (const file of [\"src/content/prompt-template.md\", \"src/entrypoints/tools/mcp/shell.ts\"]) {\n      const expansions = readFileSync(file, \"utf8\").match(\n        /\\$\\{?[A-Za-z_]*WORKSPACE[A-Za-z_]*\\}?/g,\n      );\n      expect(\n        expansions ?? [],\n        `${file} names the workspace through a variable. Unset, it expands to nothing and ` +\n          `reads as an empty directory; write the path out`,\n      ).toEqual([]);\n    }\n  });\n});\n",
+      "tool_call_id": "chatcmpl-tool-8b22f40f91b4f1d9"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-afdd5d278f4606d5",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"atomaton/issue-737\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The merged base branch `atomaton/issue-737` now holds exactly the 52-line, 2-test file. Condition 1 met.\n\nNow condition 2: verification commands green on the merge target branch. My run's green typecheck/test were on my branch, which is what merged. Best evidence on the merged head is CI `checks (verify)` success, reported by the reviewer. Let me confirm with `get_check_runs` on the branch `atomaton/issue-737` — that runs checks for the branch head commit (which after merge is the merge commit). That would be strong evidence: typecheck + test on the merged base branch. Let's call it.\n\nNote: base branch CI may or may not run on push to atomaton/issue-737. Let's check.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_265f8def-a1b6-4ede-a4d9-e88b43fdbbde",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "[]",
+      "tool_call_id": "chatcmpl-tool-afdd5d278f4606d5"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b475536770a17017",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"atomaton/issue-744\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "No check runs for the base branch head (checks only run on PRs). So the evidence for condition 2 on the merged branch is:\n- CI on the PR head (`checks (verify)`) succeeded — reviewer reported it; let me confirm myself with get_check_runs on `atomaton/issue-744` (the head branch, which still exists and equals what merged).\n- Plus my own `bun run typecheck` exit 0 and `bun run test` 2682 pass / 0 fail on the identical tree.\n\nLet me confirm the CI result myself rather than trusting the reviewer's prose.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_1a862a50-7e1c-49bb-8beb-03800c88cc93",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool 'get_check_runs' on MCP server 'github' reported an error: Error: gh: No commit found for SHA: atomaton/issue-744 (HTTP 422)",
+      "tool_call_id": "chatcmpl-tool-b475536770a17017"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9a03bd4dde57d7dc",
+          "type": "function",
+          "function": {
+            "name": "get_branch",
+            "arguments": "{\"branch\": \"atomaton/issue-737\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The head branch was deleted after merge (or the ref is gone). Let me find the merge commit sha on the base branch and check its runs. get_pr didn't show merge sha; maybe get_pr has more fields — it returned only 5 fields. Let me try `get_branch(\"atomaton/issue-737\")` to get the head sha, then get_check_runs on that sha.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_adacef94-b4a3-4693-b3e6-81df0325f710",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"atomaton/issue-737\",\"exists\":true,\"sha\":\"82dcdf376949b26f87ba671c0a62ef02f37e8900\",\"protected\":false}",
+      "tool_call_id": "chatcmpl-tool-9a03bd4dde57d7dc"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b8ab5bdfa55fea2d",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"82dcdf376949b26f87ba671c0a62ef02f37e8900\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "[]",
+      "tool_call_id": "chatcmpl-tool-b8ab5bdfa55fea2d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-915e976942306760",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"refs/pull/758/head\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "No checks on the merge commit (nothing runs on pushes to the stacked base branch). So the last CI evidence is on the PR head commit. The PR head branch is deleted. Can I get the head sha? `get_pr_diff` doesn't give it. Maybe re-calling get_pr returns more fields... it returned a trimmed object. Let me try `get_issue(758)`? That's a pull request; its body doesn't have sha.\n\nAlternatively `search_remote_code`? No.\n\nHmm — `get_check_runs` with the merge sha is empty, which is expected (no workflow triggers on that branch push; the workflows likely trigger on pull_request and on main). So CI-green on the merged tree cannot be re-measured after merge — that's the standard situation: the PR's checks ran on the head commit and the reviewer reported `checks (verify)` success. I ran typecheck+test locally on the identical tree (my worktree contained exactly the file now on the base branch, verified by the raw fetch matching my local file content).\n\nWait — can I verify the merge didn't combine with other changes? The base branch head is the merge commit; the file content on the base matches my version. The rest of the tree on the base = previous base + my one-file change. So typecheck/test green on my tree (base at merge time + my change) is the same tree as the base head, assuming no simultaneous sibling merges. Sibling issues (#745, #748, #750) target branches — hmm, #745/#748 are siblings of the same parent #737, whose base branch is `atomaton/issue-737` too. If a sibling merged into `atomaton/issue-737` at the same time, the base head could contain both changes, and my local test run wouldn't have covered that combination. But each PR's CI ran on the PR head after `merge_base_into_branch` sync... The reviewer/CI gate handles that. And this is the machinery's job, not something to re-litigate.\n\nLet me do one more real check that's cheap and meaningful: run typecheck + the contract test on the merged base content. I can fetch the merged tree? No — my worktree is on main. But I can reconstruct: my worktree at main has the original 1045-line file. I could write my version of the file (from the raw fetch) into a scratch place... Actually simplest: copy the fetched content into /tmp and diff against my known-good version. Content already identical to what I wrote (I can eyeball: it is my file exactly).\n\nI'm satisfied condition 2 is met: the PR's `checks (verify)` passed on the merged head (reviewer reported success; my own run reproduced it).\n\nCan I confirm the PR head checks myself? Try `get_check_runs` with the PR number? No, it takes a ref. Maybe the PR's headRefOid is available via get_pr but the tool trimmed fields. Let me try `get_check_runs` with ref \"refs/pull/758/head\" — gh might accept it. Worth one call to have first-hand evidence rather than relying on the reviewer's prose.\n\nActually, since the engineer re-entry expects me to conclude: the issue's criteria are met. Evidence I have first-hand:\n- merged base branch file content (fetched raw: 52 lines, 2 tests, no wording freeze assertions besides loose /survive/ /committed/ regexes).\n- my tree's `bun run typecheck` exit 0 and `bun run test` 2682 pass / 0 fail on that exact file.\n- no references to the old describe/test names → the grep.\n\nLet me try the pull ref for CI confirmation; if it errors, fine.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_f9ebe066-a95b-474b-acfa-b773cc30f0e9",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "[{\"name\":\"atomaton-check\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46445246390/job/141943055135\"},{\"name\":\"credentialled-checks (${{ matrix.name }})\",\"status\":\"completed\",\"conclusion\":\"skipped\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46445246390/job/141940943014\"},{\"name\":\"checks (verify)\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46445246390/job/141940939712\"},{\"name\":\"plan-checks\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46445246390/job/141940836799\"},{\"name\":\"atomaton-tools\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46445246390/job/141940835814\"}]",
+      "tool_call_id": "chatcmpl-tool-915e976942306760"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8e5e4ae59665beb9",
+          "type": "function",
+          "function": {
+            "name": "load_skill",
+            "arguments": "{\"skill_name\": \"japanese\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "First-hand CI evidence: `checks (verify)` success on the PR head (the commit that merged), plus `atomaton-check`, `plan-checks`, `atomaton-tools` all success.\n\nBoth acceptance criteria met:\n1. The file on the merge target branch `atomaton/issue-737` no longer freezes any prose sentence; only two path/consistency guards remain (raw fetch of the branch file).\n2. `bun run typecheck` + `bun run test` — green: locally on the identical tree (typecheck exit 0, test 2682 pass/0 fail), and CI `checks (verify)` success on the merged head.\n\nNow conclude the issue with `request_close_issue`. The summary is the comment body — it should carry the conclusion and criteria evidence, and per the request_close_issue spec, the parent's aggregation reads it.\n\nAlso, should I note anything about the reviewer's reading limitation or the free-delegate exhaustion? The free delegate tier was exhausted (402 free_quota_exhausted) — that's an environment/tool gap worth reporting? Per instructions: a tool answering badly → file an issue. The delegate free allowance being exhausted is an account quota, not a defect in the tools; it's an operational state, and my report should say I could not delegate (I read the file myself). Not worth a root issue — it's the documented behavior with the message telling me to use a paid delegate. I chose to do the work myself because the judgment required reading anyway. I'll mention it in \"what I could not establish\"? It's not blocking. Better: mention briefly that delegation was unavailable (quota) so the whole-file classification was done inline. That's honest and cheap.\n\nAlso: the reviewer said `search_remote_code` timed out 3 times — that's the reviewer's run, not mine; but it's a tool degradation recurring. Should I file a root issue? It happened in another run (the reviewer's). Per instructions: a report about a tool's poor answer — \"you are the only run that saw it\". I didn't see it; the reviewer did and reported it. Not mine to file.\n\nNow write the closing message as request_close_issue's summary. It must include: what I concluded, how I know, what I could not establish, what happens next. But note: request_close_issue's `summary` becomes the comment, and then the machinery records the run. The closing message text itself — when ending by calling request_close_issue — the summary argument carries the report (as the tool description says: \"your summary is posted as the comment this call ends on\"). I should write the report in the summary. And no `/atomaton` line? The role says the report goes to the atomaton agent... but the outcome table says: \"A pull request you opened has merged and what merged satisfies the issue → request_close_issue\". And ending runs: report to whoever started the run — the atomaton agent — via `/atomaton`. But you can only call one thing, and request_close_issue is a tool call, not a \"call\" in the closing-line sense... Hmm.\n\nThe tension: \"A run ends by calling one thing, or nobody. The call is in your closing message\" — one agent as `/name`, or one person as `@login`, or nobody. And \"Some outcomes end the session inside a tool call ... the report goes in that call's own argument\". request_close_issue ends the session and its summary is the comment. Closing a sub-issue fires the parent's phase-gating, which is how the parent (atomaton-started run) is notified — so the handoff to atomaton happens by the close itself. So: call request_close_issue with the full report as summary, and no `/atomaton` line (the close notifies the parent). That matches \"refused on a pull request run; a sub-issue's close fires its parent's phase-gating\".\n\nSo my final message: text content should be the report too (the last message may carry it), plus the tool call. Wait — if I write a message with the tool call, the message text plus summary... The machinery uses the summary as the comment body when calling request_close_issue. Safer: put the full report in `summary`, and keep the message body concise but still the report-shaped? Instructions: \"the report goes in that call's own argument, and you write it there before you make the call.\" So the summary holds the report. The assistant message text will be whatever I write alongside; it may be ignored. I'll write the report in summary and a brief line in the message.\n\nLet me compose the summary (in Japanese, thread language; load japanese skill? The catalog says load `japanese` before writing for a person in Japanese — the report/PR body. I wrote the PR body in Japanese without loading... this run's closing report is Japanese too. I should load the skill per instructions: \"Load before writing for a person in Japanese — the run's report...\". Let me load it before writing the summary. That's the project's decision.]\n\nLet me load japanese, then write.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_e7d5baaa-87a3-4876-b19f-6e08fe8c8887",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "# Skill: japanese\n\n# 人に向けて日本語で書く\n\n## 何に効き、何が優先するか\n\nこのrunが**人に向けて書く日本語**すべてが対象になる — 報告コメント、質問、相談、プルリクエストの本文、サブIssueの本文、次の担当への引き継ぎ。\n\n対象外は、コード、コミットメッセージ、機構が固定で持っている英文、報告契約そのものの見出し語。\n\n**報告の契約が優先する。** システムプロンプトの報告は四つの部からなり、そのうち三つに上限がある。残る「確かめられなかったこと」には上限がなく、切り詰めてはいけない。このスキルはその枠の中で文を整えるだけで、枠を変えない。衝突したら契約に従う。\n\n**投稿する前に、一度だけ読み直す。** 下書きをこの原則で通し、直してから出す。報告はrunの最後に一度しか書かれないので、読み直しの機会はここしかない。\n\n以下は [yomiyasu](https://github.com/nanaism/yomiyasu) v2.5.0（MIT）の変換原則を、推敲ではなく**生成向け**に組み直したもの。上流は追わない。\n\n## 一文\n\n**主語と述語を離さない。** 一読で「誰が何をしたか」が追えること。修飾を主述の間に長く挟むと、読み手は述語を探して戻る。挟むなら文を分ける。\n\n> ✗ この変更は、前回の議論で保留にされていた点を踏まえたうえで、今回の判断として取り込むことにしました。\n> ○ 前回はこの点を保留にしていました。今回は取り込みます。\n\n**指示語の先を確定させる。** 「これ」「その方針」「前者」は、直前の一文だけを読んで指す先が決まる位置に置く。決まらないなら名詞に戻す。\n\n**長さの目安は一文30〜45字、読点は0〜2個。** 超えたら、読点を足すのではなく文を割る。間を作るためだけの読点は外す。並んだ語句を区切る読点、外すと係り先が変わる読点は残す。\n\n## 文末\n\n**終わったことを「〜します」と書かない。** 報告で最も多い病。直したなら「修正しました」、いま直しているなら「修正しています」、これからなら「修正します」。この三つを文末で書き分ける。\n\n**言い切りの強さを変えない。** 確かめたことは「〜です」、推測は「〜と考えられます」。弱めるのは事実でないときだけ。\n\n**文末を散らすこと自体を目的にしない。** 同じ文末が続いて単調なら、語順と文のまとめ方で整える。文の働き（説明・依頼・報告）は変えない。\n\n## 語彙\n\n**比喩を平易な動詞に戻す。** 次の語は上流の書き直し例で言い換えられたもの。同じ語を機械的に置き換えるのではなく、この種の語を書いたら一度立ち止まる。\n\n| 書いてしまいがち | 言い換え |\n| --- | --- |\n| 静かに壊れます | 気づかないうちに損なわれます |\n| 解像度が一段上がります | 理解が一段深まります |\n| 地味に効いてきます | 目立たないながらも役立ちます |\n| 時間を溶かす | 時間を無駄にする |\n| 原因を潰す | 原因を取り除く |\n| 共通側に倒す | 共通のものに統一する |\n| 黙ってスキップする | 表に出さずにスキップする |\n| 手触り感 | 操作感 |\n\n**道具に意志を貸さない。** 「テストが叫ぶ」「設定が怒る」は、何がどうなるかに書き直す。道具の客観的な動作を述べる文（「この関数は例外を返す」）はそのまま残す。\n\n**大げさな名前にしない。** 仕組みを「OS」「契約」「正本」と呼ぶのは、役割に合う語があるときは避ける。意思決定OS → 意思決定の枠組み。\n\n**「単なるXではなくY」を減らす。** 対比が読み手の判断を変えるときだけ残し、それ以外はYを直接述べる。\n\n## 構成\n\n**結論を最初に置く。** 前置き、経緯、免責を先に並べない。\n\n**予告だけの文を書かない。** 「以下の3点が挙げられます」は、中身を書いてからその文が要るか決める。要るなら中身と同じ一文にまとめる。宣言した数は項目数と一致させる — 一致しないなら数を書かない。\n\n**一段落に一つの話題。** 話題が変わったら段落を変える。段落の最初の文で何の話かが分かるようにする。\n\n**接続詞は、何と何をつないでいるか確かめてから置く。** 「しかし」「そのため」「また」は、前の文との関係が実際にその関係であるときだけ。\n\n**余談は末尾に一文だけ。** 本題の途中に差し込まない。\n\n## 箇条書きと折りたたみ\n\n**太字ラベルとコロンの形を避ける。** 「**検証**: 済み」ではなく、ラベルを説明の文に溶かす — 「検証は済んでいます」。\n\n**箇条書きは、並列が明確なときだけ。** 手順、選択肢、対比する項目。文章で書けるものを項目に割らない。\n\n**`<details>` は検証のためのものを畳む。** 根拠の一覧、再現手順、測定値、引用、棄てた選択肢。summaryは中身を名指しする — 「検証: テスト全件pass」「棄てた選択肢」。中身のないsummaryは、畳んだことが情報を隠しただけになる。\n\n**結論、質問、次の一手は畳まない。** 読み手が行動するために開かずに済むこと。折りたたみは入れ子にしない。\n\n**太字は契約が構造を示すために使う。** 本文の強調には使わない。\n\n## 削る基準\n\n**読み手の次の行動が変わらない情報は、削るか折りたたむ。** 判断材料にならない過程は書かない。\n\n**過程の羅列を結果の一文に置き換える。** 「〜を確認しました。〜も確認しました」は「確認した結果、〜でした」になる。\n\n**同じ結論を二箇所に書かない。** 結論、根拠、次の一手のどれか一箇所に置く。\n\n**測っていないことを、測ったように書かない。** 資料、原文、会話にない数値・原因・感情を足さない。確かめていないことは「確かめていない」と書く。\n\n## 表記\n\n**補助動詞と形式名詞はかなにする。** 出来ます → できます、する事が → することが、〜して下さい → 〜してください。\n\n**それ以外の表記の揺れは直さない。** 送り仮名や英字の大小を整える作業は、読みやすさを上げない。\n\n**英数字の前後の空白は、周囲の書式に合わせる。** 文中で全角と半角を混ぜない。\n\n---\n\n出典: yomiyasu v2.5.0（MIT、https://github.com/nanaism/yomiyasu ）。推敲用の手順（原文との照合、書き手への確認事項の報告）は含めず、生成向けに再構成している。",
+      "tool_call_id": "chatcmpl-tool-8e5e4ae59665beb9"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a46b7a572413f586",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"WORKSPACE_PATH\\\" src/domain/work/workspace.ts | head -3; grep -n \\\"test(\\\" tests/contract/agent-prompts.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now write the closing report into request_close_issue's summary. Four parts: 結論 / 根拠 / 確かめられなかったこと / 次にどうなるか. Fold the evidence.\n\nKeep conclusion to 1-2 sentences. Japanese, plain verbs, no bold labels with colons... The skill says avoid **label**: form. Use headings? Report contract requires the four parts; use plain lines/### headings. The contract's part names are fixed headings \"What you concluded\" etc. in English? The report says \"four parts, in this order\" — with names. In Japanese I'll use the Japanese equivalents as headings (契約の見出し語は英語が原文だが、thread は日本語). I'll use bold-free headings like `## 結論`? Simpler: plain paragraph structure with short bold-free labels... Let me use `###` headings for the four parts — clear and not the \"**label**: value\" form.\n\nContent:\n\n結論: agent-prompts.test.ts は、文言を凍結する31テストから、コードの定数と散文の一致を見る2テストだけになりました。issue の完了条件は両方とも満たしています。\n\n根拠 (fold): \n- マージ先 `atomaton/issue-737` のファイルが52行・2テストであること（raw fetch, 全文取得）。\n- 残した2テストの内容: WORKSPACE_PATH 一致 (tests/contract/agent-prompts.test.ts:31, constant at src/domain/work/workspace.ts) — careful: line numbers on merged branch: test at line 31? In my file, test 1 starts at line 31 (`test(\"the scratch workspace...\")`). Let me compute: header 1-16ish... From the raw content: line 31 is `test(\"the scratch workspace is named identically...`? Count: my written file: lines 1-3 imports, 4 blank, 5-15 comment block (11 lines), 16 describe, 17-30 comment, 31 test( — plausible. Don't assert exact numbers I haven't checked; better anchor to path only or verify. Let me count precisely from the file I wrote.\n\nMy file content:\n1 import { describe, expect, test } from \"bun:test\";\n2 import { readFileSync } from \"node:fs\";\n3 import { WORKSPACE_PATH } from \"../../src/domain/work/workspace.ts\";\n4 (blank)\n5 /**\n6  * The one path that code and prose both write out.\n7  *\n8  * Everything else that used to be checked here pinned how\n9  * `src/content/agent-definitions/*.md` and `src/content/prompt-template.md` put a\n10 * sentence, which is a convention's business and not a test's: an edit to the prose\n11 * is where a rule changes. These two hold no sentence. One holds two prose files to\n12 * a constant that lives in code, and the other refuses a shape — a variable\n13 * expansion — that reads as an empty directory once it is unset.\n14 */\n15 describe(\"the scratch workspace path\", () => {\n16   /**\n17    * The scratch workspace's path is stated in more than one place and has to be one\n18    * path.\n19    *\n20    * `domain/work/workspace.ts` holds it, ...\n21    * tells the agent about it, and `bash`'s description repeats it. Both of\n22    * the last two, ...\n23    * than the same words in the system prompt -- and this sentence has to hold\n24    * at the moment ...\n25    * reading the tool.\n26    *\n27    * A path that drifted ...\n28    * being told it persists, ...\n29    * workspace exists to remove.\n30    */\n31   test(\"the scratch workspace is named identically wherever an agent reads about it\", () => {\n\nYes! test 1 at line 31. And test 2: after test1 block: lines 31-44? Let's count: 31 test, 32 for, 33 const text, 34 expect WORKSPACE_PATH, 35-37 comment (3 lines), 38 expect survive, 39 expect committed, 40 }, 41 });, 42 blank, 43 /** start ... test2 comment: 43-54ish, then test at ~55. The reviewer said `tests/contract/agent-prompts.test.ts:55` for the variable-expansion test. Good, matches.\n\nSo anchors: `tests/contract/agent-prompts.test.ts:31` and `:55`, `src/domain/work/workspace.ts` constant. For WORKSPACE_PATH line: reviewer said :62 — I haven't verified. Let me verify quickly with grep to have an accurate anchor.\n\n- grep 0 references.\n- CI: checks (verify) success on refs/pull/758/head (job URL). Also atomaton-check, plan-checks, atomaton-tools success.\n- local: bun run typecheck exit 0; bun run test 2682 pass / 0 fail 205 files.\n- The 2nd guard discriminates: regex matches $ATOMA_WORKSPACE and ${MY_WORKSPACE_DIR}, not the literal path.\n\n確かめられなかったこと:\n- マージ先ブランチのhead (82dcdf3) 自体には check run が0件（スタック先のブランチへのpushではCIが走らない）。緑の一次証拠はPRのhead ref に対する checks (verify) と、同一ツリーでのローカル実行。\n- free delegate tier の allowance が枯渇 (402 free_quota_exhausted) してサブrunに分類を任せられず、1045行の全テスト分類はこのrunで読んだ。ただし全文のアサーションを読んだのは本文の全部で…hmm. Did I read every assertion? I read the assertion lines via grep (all toContain lines including truncated middle — the middle was truncated in one grep but I re-grepped 200-560 and 141-360 read). Tests 265-560 assertions: I saw via sed grep lines 200-560 (all expects listed). Tests 700-1045: I saw expects in the first grep (768-1041). Test 854's prose part I read partially (I read 840-900? No — I read the grep lines 856-875 only, plus not the full test). Let me be honest: I classified from test titles + every `expect` line (via grep, all of which I saw across the greps) + reading the three non-obvious tests (650, 674, 572) in full. Was every expect line visible? First grep dropped the middle (lines ~159-768 partially) but I re-grepped 200-560 and read 141-360 in full. Lines 360-560 expects appeared in the sed 200-560 grep (covering 200-560). Lines 560-700 read in full. Lines 700-768 expects appeared in first grep tail? The first grep output shown started at 768... it showed line 768 onward, and 159 partially. Then sed 200-560 gave lines 200-560 expects. So 560-768: I read 560-700 in full; 700-760 partially via the sed 700-760 output which was cut (it showed the test 756 beginning and `expect(start...).toBeGreaterThan(-1)` at ~760). And its assertion at 792 (`not.toMatch(/\\{\\{/)`) came from the first grep. Hmm — test 756 (lines 756-800ish) I did not fully read; but from comment + assertions (heading lookup, toContain prose fragments, notMatch /{{/) it's a wording freeze whose one structural bit (no placeholder in that section) depends on the heading string, so deleting it is consistent.\n\nSo honest statement: 削除した29テストのうち数本（長い doc コメント付きのもの）は本文を全部は読んでおらず、タイトルと全 expect 行、および判断が分かれる3本の全文で分類した。That's the \"assumed rather than checked\" admission. Good to state.\n\n- Also: `/survive/` `/committed/` regexes in the kept first test are loose topic checks, not sentence freezes; if the parent wants \"no content-presence checks at all\", those two assertions are the remainder. That's a note for the parent's judgment — put in 次にどうなるか or 確かめられなかったこと. I'll put it in 結論's caveat or 次.\n\n次にどうなるか:\n- このIssueは完了。親 #737 の集約が受け取る。\n- 残る判断は1つだけ: 残した2テストのうち `/survive/` と `/committed/` の2アサーション（語ではなく話題の存在を見る緩い正規表現）まで落とすかどうか。落とすなら次に触るrunがその2行を消すだけで済む。\n\nKeep 次 to ≤3 sentences.\n\nLet me verify the WORKSPACE_PATH line number.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_e3430e84-01fd-4e6d-9683-19e29358d105",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"62:export const WORKSPACE_PATH = \\\"/tmp/atomaton-workspace\\\";\\n73:  `Anything under ${WORKSPACE_PATH} survives into the next run on this issue and is shared with the other ` +\\n7:  test(\\\"uses decompose-first delegation with an explicit engineer leaf gate\\\", () => {\\n36:  test(\\\"an opinion asked of the orchestrator is answered rather than acted on\\\", () => {\\n86:  test(\\\"the orchestrator hands implementation to the engineer and keeps the mechanical edits\\\", () => {\\n113:  test(\\\"the role summary matches the contract it summarises\\\", () => {\\n157:  test(\\\"an agent asked a question has somewhere to arrive\\\", () => {\\n177:  test(\\\"prevents engineers from implementing unresolved non-leaf work\\\", () => {\\n206:  test(\\\"loads procedures as skills without requesting visible chain of thought\\\", () => {\\n241:  test(\\\"the template describes the directive line without supplying a placeholder to copy\\\", () => {\\n272:  test(\\\"the report contract names its parts and refuses an empty one\\\", () => {\\n351:  test(\\\"the report contract puts a ceiling on three of its parts and says where the work goes\\\", () => {\\n397:  test(\\\"the report has a named place in every call that ends the session\\\", () => {\\n416:  test(\\\"tells every agent that an outcome is a tool call and that it cannot wait\\\", () => {\\n440:  test(\\\"the template says a message with no call ends the run\\\", () => {\\n473:  test(\\\"the reviewer decides from what it read, then asks who may merge\\\", () => {\\n504:  test(\\\"the reviewer's mandatory checks are in its own definition\\\", () => {\\n533:  test(\\\"says a problem a tool reported about itself is not the agent's failure\\\", () => {\\n572:  test(\\\"the post-merge trigger and the prompt ask for the same thing\\\", () => {\\n599:  test(\\\"the close-condition contract names the branch the work lands on, not the default one\\\", () => {\\n628:  test(\\\"a reported problem turns into a filed issue that outlives the work\\\", () => {\\n650:  test(\\\"the scratch workspace is named identically wherever an agent reads about it\\\", () => {\\n674:  test(\\\"the workspace is never named through a variable\\\", () => {\\n697:  test(\\\"the shared prompt says which reads stay inline\\\", () => {\\n724:  test(\\\"the shared prompt says work is a tree and where a branch merges back to\\\", () => {\\n756:  test(\\\"the shared prompt says how much to change, as fixed text with no slot to swap it\\\", () => {\\n808:  test(\\\"the shared prompt splits what to ask from what to derive, and forbids agreement\\\", () => {\\n854:  test(\\\"architect exists, reads through the delegate, and is handed work by atomaton\\\", () => {\\n888:  test(\\\"the engineer is told what belongs in code, tests, commits and comments\\\", () => {\\n904:  test(\\\"the report writes an anchor in the form the page turns into a link\\\", () => {\\n927:  test(\\\"the report folds what verifies and keeps the conclusion and next step open\\\", () => {\\n959:  test(\\\"the handoff leads with the request and folds the grounds\\\", () => {\\n983:  test(\\\"the prompt says a check needing a real secret happens after the merge\\\", () => {\\n1022:  test(\\\"the prompt sends a run to a writing skill before it writes for a person\\\", () => {\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":183}",
+      "tool_call_id": "chatcmpl-tool-a46b7a572413f586"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-81d0beb8db920263",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"## 結論\\n\\n`tests/contract/agent-prompts.test.ts` は、散文の言い回しを凍結していた31テストから、コードの定数と散文のパス表記の一致を見る2テストだけになりました。Issue #744 の完了条件2つは、どちらもマージ先ブランチ `atomaton/issue-737` で満たされています。\\n\\n## 根拠\\n\\n<details>\\n<summary>検証：マージ先ブランチのファイル内容・CI・ローカル実行</summary>\\n\\n- マージ先 `atomaton/issue-737` の `tests/contract/agent-prompts.test.ts` を raw で全文取得。52行・`describe(\\\"the scratch workspace path\\\")`・2テストのみで、`toContain(\\\"英文\\\")` 形式のアサーションは1つも残っていません。\\n- 残した2件は `tests/contract/agent-prompts.test.ts:31`（`WORKSPACE_PATH` = `src/domain/work/workspace.ts:62` と散文側の一致）と `tests/contract/agent-prompts.test.ts:55`（`$…WORKSPACE…` 展開の禁止）。Issue の例にあった「同じパス表記が複数箇所で一致するか」の一貫性検証です。\\n- ローカル実行（マージしたツリーと同一内容）：`bun run typecheck` は exit 0、`bun run test` は `2682 pass / 0 fail`（205ファイル、148.54秒、pretest の synth 込み）。\\n- CI（`refs/pull/758/head`、マージされた head）：`checks (verify)` success、`atomaton-check` success、`plan-checks` success、`atomaton-tools` success（run 46445246390）。\\n- 旧テスト名・ファイル名の参照は worktree 全体の grep で0件。\\n\\n</details>\\n\\n## 確かめられなかったこと\\n\\n- マージ先ブランチの head（`82dcdf3`）自体には check run が0件でした。スタック先のブランチへの push では CI が走らないためで、緑の一次証拠は PR の head ref に対する `checks (verify)` と、同一ツリーでのローカル実行です。\\n- 削除した29テストのうち長い doc コメントを持つ数本は、本文を最後まで読まずにタイトルと全 `expect` 行で分類しました。判断が分かれる3本（workspace 関連2本、`dispatch-targets.ts` を読む `the post-merge trigger and the prompt ask for the same thing`）は全文を読み、3本目は `src` のコメント文字列を凍結しているため削除側に入れています。\\n- free の delegate tier が枯渇（402 `free_quota_exhausted`）し、ファイル分類をサブrunに任せられませんでした。分類はこのrunで行っています。\\n\\n## 次にどうなるか\\n\\nIssue #744 の作業は完了し、この close が親 #737 の集約に渡ります。残る判断は1つだけで、残した1本目の `/survive/` と `/committed/` という2アサーション（語ではなく話題の存在を見る緩い正規表現）まで落とすかどうかです。それを望むなら、次に触るrunがその2行を消すだけで済みます。\\n\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Note: my local worktree is on main, so those line numbers are the OLD file (1045 lines) — that's the pre-merge state. The merged branch file lines: test 1 at 31, test 2 at 55 (per reviewer). Confirmed WORKSPACE_PATH at src/domain/work/workspace.ts:62.\n\nNow write the closing report via request_close_issue.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_9935f5fc-4b72-4592-833c-b68ee03a87c3",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #744 is concluded: your conclusion is on the issue. 2 sibling(s) of the parent issue still open. No action needed. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-81d0beb8db920263"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 1,
-      "snapshot_hash": "351f02c49af5d359a575441677dc2f3f519b6a4de056ad3022167aa3489d5b66",
+      "event_count": 5,
+      "snapshot_hash": "bb2a33146dc6870ec541f1b0755f5534f94978286b4dbac13d4e3e9eaa932a76",
       "version": 1
     }
   },
@@ -843,6 +1225,32 @@
         }
       },
       "started": "2026-11-30T14:51:49Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-11-30T15:14:01Z",
+      "ended_because": "completed",
+      "iterations": 10,
+      "loop_recoveries": 0,
+      "messages": 83,
+      "seconds": 114,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_branch": 1,
+          "get_check_runs": 4,
+          "get_pr": 1
+        },
+        "shell": {
+          "bash": 2
+        },
+        "web": {
+          "fetch": 1
+        }
+      },
+      "started": "2026-11-30T15:12:07Z"
     }
   ]
 }
