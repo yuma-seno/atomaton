@@ -17,11 +17,6 @@
  * anchored to a line with the word immediately after the sigil, so none of those
  * shapes can collide with it. `!stop` also reads as what it is: an imperative.
  *
- * The slash form of the two original control commands (`/stop`, `/resume`) is still
- * read, for the notices and receipts older runs left in live threads. Everything the
- * machinery GENERATES prefers `!`. The reservation of these names in the agent
- * namespace (see `deliverable-integrity.ts`) stays while the legacy form is read.
- *
  * ## What they mean
  *
  * `!stop` asks the run currently executing on this issue/PR to stop at its next turn
