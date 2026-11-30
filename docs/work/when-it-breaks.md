@@ -24,7 +24,7 @@ Your comment is left where it is. The in-progress guard deletes what it catches
 because that comment would otherwise reach a running agent; nothing is running here,
 so there is nothing to keep it out of.
 
-`/stop` is exempt, for the same reason it is exempt from the other guard: an agent
+`!stop` is exempt, for the same reason it is exempt from the other guard: an agent
 can close its own issue and keep working, so a closed issue can still have a run on
 it.
 

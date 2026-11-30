@@ -43,7 +43,7 @@ only: the reason behind a step is at the other end of that step's link.
 | [check your config before pushing it](config/tasks/check-your-config-before-pushing-it.md) | nothing — one command |
 | [keep some paths for human review](pull-requests/tasks/keep-some-paths-for-human-review.md) | `merge.governed_paths` |
 | [let agents merge their own pull requests](pull-requests/tasks/let-agents-merge-their-own-pull-requests.md) | `merge.policy` |
-| [stop a run and pick it up again](work/tasks/stop-a-run-and-pick-it-up-again.md) | nothing — `/stop`, then `/resume` |
+| [stop a run and pick it up again](work/tasks/stop-a-run-and-pick-it-up-again.md) | nothing — `!stop`, then `!resume` |
 | [close an issue a run is working on](work/tasks/close-an-issue-a-run-is-working-on.md) | nothing — closing it is the command |
 | [start an agent again from a clean session](work/tasks/start-an-agent-again-from-a-clean-session.md) | nothing — one modifier on the command |
 | [stop an agent loop that is going nowhere](work/tasks/stop-an-agent-loop-that-is-going-nowhere.md) | `chain.after_handoffs`, `chain.after_runs_without_change` |
