@@ -5,7 +5,7 @@
  * Transport: stdio, via the official @modelcontextprotocol/sdk.
  * Dependencies: `gh` CLI + `git`.
  *
- * Every mutation is logged to $ATOMATON_OPS_LOG (see lib/ops-log.ts) as a
+ * Every mutation is logged to $ATOMATON_OPS_LOG (see adapters/runner/ops-log.ts) as a
  * general audit trail; dispatch decisions specifically are also what
  * atomaton-runner.wac.ts's chain_continues detection reads.
  *

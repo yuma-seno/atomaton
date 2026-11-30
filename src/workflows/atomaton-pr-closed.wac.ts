@@ -24,7 +24,7 @@ import { LLM_CONTEXT_TAG } from "../adapters/github/tags.ts";
 // same completion if it gets there first.
 //
 // Both paths landing on one completion is expected, not a fault: the shared gate
-// in `lib/aggregation.ts` posts an `atomaton:aggregated` marker on the parent, and
+// in `adapters/aggregation.ts` posts an `atomaton:aggregated` marker on the parent, and
 // whichever caller arrives second reads it and stands down. That guard lives on the
 // parent's own thread because the identity it decides is the parent's -- see
 // check_sub_issue_closure.ts's header for why the level below cannot answer it (#150).
@@ -472,7 +472,8 @@ PR #\${PR_NUMBER} merged: \${PR_TITLE} (\${PR_URL})"
     [
       new ActionsCheckoutV4({}),
       // Required below: aggregate_sub_issues.ts (which uses shared logic
-      // from lib/aggregation.ts, lib/sibling-check.ts, lib/notify.ts) is
+      // from adapters/aggregation.ts, adapters/github/sibling-check.ts and
+      // adapters/github/notify.ts) is
       // run via `bun run` -- not preinstalled on GitHub-hosted runners.
       new SetupBunAction({ name: "Setup Bun" }),
       new TypedOutputsStep({
