@@ -197,7 +197,7 @@ describe("Release", () => {
     // application; a machinery cannot bootstrap itself through its predecessor.
     // So the application runs the code this release carries.
     expect(applied, "the update script runs from this checkout, not dispatched").toContain(
-      "update-automaton.ts --repo",
+      "update-atomaton.ts --repo",
     );
     expect(applied, "pinned to the tag this run published, never `latest`").toContain("--tag");
     // And the job's budget holds the update's wait for the repository's checks,

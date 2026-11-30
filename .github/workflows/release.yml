@@ -82,7 +82,7 @@
 # ## The application is the machinery, not a rebuild
 #
 # `deploy: true` (the default) runs the update machinery's own script, from THIS
-# checkout, on this repository: `src/entrypoints/machinery/update-automaton.ts`,
+# checkout, on this repository: `src/entrypoints/machinery/update-atomaton.ts`,
 # the same script an adopter's `!upgrade` runs. Not a dispatch to the deployed
 # update workflow, deliberately: the workflow that exists on the default branch
 # at this moment is the release BEFORE this one, and its script cannot complete
@@ -675,5 +675,5 @@ jobs:
           # same script, the same arguments, and the same token the machinery's
           # own workflow would run them with; pinned to the tag this run
           # published, never `latest`, which a concurrent release could move.
-          bun src/entrypoints/machinery/update-automaton.ts --repo "$REPO" --tag "$TAG"
+          bun src/entrypoints/machinery/update-atomaton.ts --repo "$REPO" --tag "$TAG"
           echo "::notice::${TAG} is published and was taken onto this repository's .github/ by the update machinery. Its pull request carries the plan; a conflicted application is waiting there for a person."
