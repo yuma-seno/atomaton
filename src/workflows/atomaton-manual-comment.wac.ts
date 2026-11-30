@@ -13,7 +13,7 @@ import { ref as guardCommandOnClosedRef } from "../entrypoints/machinery/guard-c
 import { ref as requestStopRef } from "../entrypoints/machinery/request-stop.ts";
 import { ref as resolveResumeAgentRef } from "../entrypoints/machinery/resolve-resume-agent.ts";
 import { ref as resumeSubtreeRef } from "../entrypoints/machinery/resume-subtree.ts";
-import { ref as dispatchPrValidationRef } from "../entrypoints/machinery/dispatch_pr_validation.ts";
+import { ref as dispatchPrValidationRef } from "../entrypoints/machinery/dispatch-pr-validation.ts";
 import { ref as dispatchUpdateRef } from "../entrypoints/machinery/dispatch-update.ts";
 import { DISPATCH_TAG, LLM_CONTEXT_TAG } from "../adapters/github/tags.ts";
 
@@ -347,7 +347,7 @@ Atomaton command error: \${ERROR}"
  * `gh pr view --json headRefName` and hand the answer straight on, which for a pull
  * request from a fork is a branch of the fork — or, worse, a same-named branch of this
  * repository — and validation runs CI with `--ref` against this repository (#344). It
- * now arrives inside `dispatch_pr_validation.ts`, resolved through the same three gates
+ * now arrives inside `dispatch-pr-validation.ts`, resolved through the same three gates
  * a `pr` run's checkout uses, and a refusal is posted on the pull request addressed to
  * the person rather than left as a branch name that does not exist.
  */

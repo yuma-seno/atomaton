@@ -23,7 +23,7 @@
  * It no longer holds the decision itself. The three gates a head branch has to pass
  * -- not a fork's, a name git accepts, a branch `origin` has -- are in
  * `lib/pr-head-branch.ts`, because a `pr` run is no longer the only entrance that
- * resolves a head branch: `dispatch_pr_validation.ts` resolves one for a person's
+ * resolves a head branch: `dispatch-pr-validation.ts` resolves one for a person's
  * comment on a pull request, which used to read the name inline and pass it on
  * unchecked (#344).
  *

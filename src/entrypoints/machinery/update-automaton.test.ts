@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { NOTICE_MARKER } from "./notify-new-release.ts";
-import { updateBranchFor, updateTitle, pushArgs } from "./update_atomaton.ts";
+import { updateBranchFor, updateTitle, pushArgs } from "./update-automaton.ts";
 import { RELEASE_MANIFEST } from "../../domain/machinery/machinery-layout.ts";
 import { ASSET_NAME } from "./notify-new-release.ts";
 import { removeTemp, runWithFakeGh, scriptPath, hermeticEnv, type FakeGhRule } from "./testing/harness.ts";
@@ -247,7 +247,7 @@ const run = (
   // path segment.
   extraRules: FakeGhRule[] = [],
 ) =>
-  runWithFakeGh(scriptPath("update_atomaton.ts"), ["--repo", "owner/repo", ...extraArgs], {
+  runWithFakeGh(scriptPath("update-automaton.ts"), ["--repo", "owner/repo", ...extraArgs], {
     cwd: dir,
     rules: [...extraRules, ...rules("v0.2.0", options)],
     env,
@@ -281,7 +281,7 @@ describe("a run that cannot start", () => {
 
   test("an unreadable target release is a red run, not an empty one", () => {
     const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
-    const r = runWithFakeGh(scriptPath("update_atomaton.ts"), ["--repo", "owner/repo"], {
+    const r = runWithFakeGh(scriptPath("update-automaton.ts"), ["--repo", "owner/repo"], {
       cwd: dir,
       env: { ATOMATON_UPDATE_TOKEN: "tok" },
       rules: rules("v0.2.0", { downloadFail: "target" }),
@@ -430,7 +430,7 @@ describe("a stopped update", () => {
     const tree: Tree = { ...BASE_FILES, ".github/atomaton/adopted.md": "the adopter's own file\n" };
     const target: Tree = { ...TARGET_FILES, ".github/atomaton/adopted.md": "a file upstream started shipping\n" };
     const { dir } = fixtureRepo(tree, "v0.1.0");
-    const r = runWithFakeGh(scriptPath("update_atomaton.ts"), ["--repo", "owner/repo"], {
+    const r = runWithFakeGh(scriptPath("update-automaton.ts"), ["--repo", "owner/repo"], {
       cwd: dir,
       env: { ATOMATON_UPDATE_TOKEN: "tok" },
       rules: rules("v0.2.0", { target, notice: 12 }),
@@ -522,7 +522,7 @@ describe("a stopped update", () => {
       "v0.1.0",
       PR_AGENT,
     );
-    const r = runWithFakeGh(scriptPath("update_atomaton.ts"), ["--repo", "owner/repo"], {
+    const r = runWithFakeGh(scriptPath("update-automaton.ts"), ["--repo", "owner/repo"], {
       cwd: dir,
       env: { ATOMATON_UPDATE_TOKEN: "tok" },
       rules: [...dispatchRules(), ...rules("v0.2.0", { base, target, notice: 12 })],
@@ -587,7 +587,7 @@ describe("a stopped update", () => {
     const tree: Tree = { ...BASE_FILES, ".github/atomaton/adopted.md": "the adopter's own file\n" };
     const target: Tree = { ...TARGET_FILES, ".github/atomaton/adopted.md": "a file upstream started shipping\n" };
     const { dir } = fixtureRepo(tree, "v0.1.0", PR_AGENT);
-    const r = runWithFakeGh(scriptPath("update_atomaton.ts"), ["--repo", "owner/repo"], {
+    const r = runWithFakeGh(scriptPath("update-automaton.ts"), ["--repo", "owner/repo"], {
       cwd: dir,
       env: { ATOMATON_UPDATE_TOKEN: "tok" },
       rules: [...dispatchRules(), ...rules("v0.2.0", { target, notice: 12 })],
@@ -619,7 +619,7 @@ describe("an update whose own config.yaml collided", () => {
 
   test("the pull request is opened and a person is told, instead of the run dying on the parse", () => {
     const { dir } = fixtureRepo(BASE_FILES, "v0.1.0", CONFIG_TREE);
-    const r = runWithFakeGh(scriptPath("update_atomaton.ts"), ["--repo", "owner/repo"], {
+    const r = runWithFakeGh(scriptPath("update-automaton.ts"), ["--repo", "owner/repo"], {
       cwd: dir,
       env: { ATOMATON_UPDATE_TOKEN: "tok" },
       rules: [
@@ -670,7 +670,7 @@ describe("an update that is nothing but a name", () => {
     const { dir, bare } = fixtureRepo(BASE_FILES, "v0.1.0");
     // The target zip's manifest names the same release the tree came from, so the
     // plan is empty however the tag is spelled.
-    const r = runWithFakeGh(scriptPath("update_atomaton.ts"), ["--repo", "owner/repo"], {
+    const r = runWithFakeGh(scriptPath("update-automaton.ts"), ["--repo", "owner/repo"], {
       cwd: dir,
       env: { ATOMATON_UPDATE_TOKEN: "tok" },
       rules: [

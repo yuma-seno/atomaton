@@ -10,7 +10,7 @@ import { isBranchName, prHead } from "./pr-head-branch.ts";
  * fake `gh` — and so a caller that reads a branch name out of either one inherits the
  * same answers rather than a copy of them. The script-level tests that exercise the
  * whole gate on a real repository live in `resolve-pr-branch.test.ts` and
- * `dispatch_pr_validation.test.ts`.
+ * `dispatch-pr-validation.test.ts`.
  */
 describe("lib/pr-head-branch.ts", () => {
   test("prHead reads the head branch and the fork flag", () => {

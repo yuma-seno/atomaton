@@ -17,7 +17,7 @@ import { hermeticEnv, runWithFakeGh, scriptPath, type FakeGhRule } from "./testi
  * What the agent-side callers have not lost: a branch they already know is still
  * dispatched as given, without a `gh pr view`.
  */
-describe("dispatch_pr_validation.ts", () => {
+describe("dispatch-pr-validation.ts", () => {
   function git(cwd: string, ...args: string[]): string {
     return execFileSync("git", args, { cwd, encoding: "utf8", env: hermeticEnv() }).trim();
   }
@@ -59,7 +59,7 @@ describe("dispatch_pr_validation.ts", () => {
   const commented: FakeGhRule = { match: ["issue", "comment"], stdout: "" };
 
   function run(rules: FakeGhRule[], args: string[], cwd: string) {
-    return runWithFakeGh(scriptPath("dispatch_pr_validation.ts"), args, {
+    return runWithFakeGh(scriptPath("dispatch-pr-validation.ts"), args, {
       rules,
       cwd,
       env: { GH_TOKEN: "test-token" },

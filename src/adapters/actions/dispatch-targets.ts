@@ -170,7 +170,7 @@ export function dispatchCi(branch: string): boolean {
 
 /**
  * Take a newer template release onto this repository — the doing half of the
- * machinery the notice serves (`scripts/update_atomaton.ts`).
+ * machinery the notice serves (`scripts/update-automaton.ts`).
  *
  * `!upgrade` is a comment command, and a comment fires no push and no issue event
  * GitHub would act on, so the update has to be started by name — which is why it
