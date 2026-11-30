@@ -2,9 +2,10 @@
  * shipped-workflows.ts — the workflows this template ships, used when a project
  * names none of its own.
  *
- * Two constants and no behaviour, in `domain/` rather than in `lib/`, because
- * three unrelated callers need them and one of those callers must not reach into
- * `lib/`. `adapters/actions/dispatch-targets.ts` was their home: a module that runs `gh`,
+ * Two constants and no behaviour, in `domain/` rather than beside the dispatch
+ * code, because three unrelated callers need them and one of those callers cannot
+ * reach into `adapters/`. The dependency rule is why: `domain/` imports none of it.
+ * `adapters/actions/dispatch-targets.ts` was their home: a module that runs `gh`,
  * reads config.yaml off the disk and dispatches workflow runs. Importing it to
  * learn a default file name pulled all of that in — `atomaton-validate-pr.wac.ts`
  * does exactly that today at generation time, and `domain/delivery/deliverable-integrity.ts`

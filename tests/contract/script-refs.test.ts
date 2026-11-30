@@ -3,7 +3,7 @@
  *
  * ## The failure this exists for
  *
- * `scripts/lib/script-ref.ts` derives a script's deployed path from
+ * `machinery/lib/script-ref.ts` derives a script's deployed path from
  * `import.meta.url`, so a rename moves the path with the file and no call site types
  * one out. That works for `src/workflows/*.wac.ts`, which is what it was built for:
  * the generator runs unbundled, one module per file.

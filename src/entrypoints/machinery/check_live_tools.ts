@@ -294,7 +294,7 @@ export async function main(): Promise<void> {
   // wrong: `build-dist.ts` bundles each script, `defineScript` reads
   // `import.meta.url`, and a bundled non-entry module is handed the ENTRY's url — so
   // the imported `ref` resolves to `check_live_tools.ts` and this would spawn itself.
-  // Measured in the generated bundle. See `scripts/lib/script-ref.ts`.
+  // Measured in the generated bundle. See `machinery/lib/script-ref.ts`.
   const writer = machineryPath(`${SCRIPTS_DIR}/write_tools_file.ts`);
   const runtimeTools = machineryPath(TOOLS_DIR);
   const wrote = Bun.spawnSync([

@@ -2,7 +2,7 @@
 /**
  * Print a dotted-path value from .github/atomaton/config.yaml.
  *
- * Thin CLI wrapper around lib/config.ts's loadConfig(), invoked as a
+ * Thin CLI wrapper around adapters/runner/config.ts's loadConfig(), invoked as a
  * workflow step (via `scriptCommand` from atomaton-runner.wac.ts). Every
  * other callers import loadConfig() directly.
  *

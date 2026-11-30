@@ -3067,7 +3067,7 @@ describe("mcp/github.ts", () => {
 
   // The advertised JSON Schema is what teaches the model the correct shape, and
   // zod-to-json-schema is known to degrade silently to `{}` for schemas built
-  // the wrong way (see lib/mcp-tool.ts). These assertions pin the emitted schema
+  // the wrong way (see adapters/mcp/mcp-tool.ts). These assertions pin the emitted schema
   // so a lenient runtime never comes at the cost of a vague contract.
   test("tools/list advertises precise argument schemas", async () => {
     const r = await sendRequest("github.ts", {

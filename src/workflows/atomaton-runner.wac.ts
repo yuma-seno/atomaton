@@ -391,7 +391,7 @@ const TOOL_HOOKS_DIR = TOOL_HOOKS_DIRECTORY;
 // same reasoning as the `directive` guard in dispatchNextAgentStep, applied to
 // the inputs instead of the outputs.
 //
-// The agent pattern is GENERATED from lib/agent-name.ts rather than written out
+// The agent pattern is GENERATED from domain/work/agent-name.ts rather than written out
 // here, so this bash test and the TypeScript `isAgentName()` that validates the
 // same value at its producers cannot drift apart.
 const validateInputsStep = new TypedOutputsStep({
@@ -839,7 +839,7 @@ const atomaRunEnv = {
   // did. Read by the prompt layer so the run knows who to report back to.
   ATOMATON_DISPATCHED_BY: "${{ inputs.dispatched_by }}",
   // Structured JSON-lines log every MCP tool mutation/dispatch decision
-  // is written to (see lib/ops-log.ts) -- read back below to determine
+  // is written to (see adapters/runner/ops-log.ts) -- read back below to determine
   // chain_continues, and generally useful as a per-run audit trail.
   ATOMATON_OPS_LOG: `${RUN_DIR_EXPR}/atomaton_ops.log`,
   // Repository variables, not secrets: which provider to use and which host

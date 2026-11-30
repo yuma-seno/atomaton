@@ -3,7 +3,7 @@
  * dispatch_if_siblings_done.ts — FALLBACK path for a manually-closed
  * sub-issue: if no open siblings remain, dispatch the atomaton.
  *
- * Thin CLI wrapper around lib/aggregation.ts's shared dispatch gate -- see that
+ * Thin CLI wrapper around adapters/aggregation.ts's shared dispatch gate -- see that
  * module's doc comment for the other two callers of the same gate (the PR-merge
  * primary path, and the MCP server's own post-close check) and for the race
  * between them.
