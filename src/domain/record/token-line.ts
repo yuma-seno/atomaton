@@ -1,7 +1,7 @@
 /**
  * The one spelling of the token line an agent's comment carries.
  *
- * `post_result_comment` writes it at the end of a run; the metrics report reads it
+ * `post-result-comment` writes it at the end of a run; the metrics report reads it
  * back out of the GitHub API, in another process and often days later. That is one
  * fact in two places, and the failure is silent in the direction that matters: a
  * comma added on the writing side and not the reading side does not raise anything,

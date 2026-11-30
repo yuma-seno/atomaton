@@ -24,7 +24,7 @@ describe("which machine a project's commands run on", () => {
   /**
    * The default rather than a failure, because a workflow that cannot start reports
    * nothing about why -- the YAML is invalid and GitHub says so in a place nobody
-   * reads. The problem travels separately, for `validate_deliverable` to show at
+   * reads. The problem travels separately, for `validate-deliverable` to show at
    * pull request time.
    */
   test("nonsense falls back to the default and says what was wrong", () => {

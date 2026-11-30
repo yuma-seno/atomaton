@@ -159,7 +159,7 @@ describe("hook paths", () => {
   });
 
   /**
-   * `validate_deliverable.ts` checks a pull request out into `pr-head/` and passes
+   * `validate-deliverable.ts` checks a pull request out into `pr-head/` and passes
    * that as the base. `join` left the result relative, the core resolved it against
    * the temp directory it had just been handed the file in, and every agent pull
    * request was refused with `Hook script not found`. Three identical problems, one
@@ -172,7 +172,7 @@ describe("hook paths", () => {
     expect(after.length).toBeGreaterThan(0);
     for (const path of after) {
       expect(isAbsolute(path), path).toBe(true);
-      expect(path.endsWith("/.github/atomaton-runtime/tools/hooks/workspace_guard.ts"), path).toBe(true);
+      expect(path.endsWith("/.github/atomaton-runtime/tools/hooks/workspace-guard.ts"), path).toBe(true);
     }
   });
   test("a server's own hook is resolved too", () => {

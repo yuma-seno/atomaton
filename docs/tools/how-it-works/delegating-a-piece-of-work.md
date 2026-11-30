@@ -74,7 +74,7 @@ change about a delegate, and it used to be in a file the next release overwrote.
 
 And they are not under `agent-definitions/` either. That is the namespace a PERSON
 dispatches from: a `.md` file there is a `/<name>` a person can type on an issue, an
-entry in every agent's `{{COLLEAGUES_LIST}}`, a name `extract_directive.ts` accepts as
+entry in every agent's `{{COLLEAGUES_LIST}}`, a name `extract-directive.ts` accepts as
 a handoff, and a valid value for `agents.on_config_finding`. A delegate is none of
 those — it is started by `mcp/delegate.ts` and by nothing else.
 
@@ -86,7 +86,7 @@ names both files when they disagree.
 The sub-run's tools file is its own, and is **not** selected out of
 `tools/defaults.yaml`. That file is the servers every agent run starts with, hooks
 and all, and a sub-run that inherited them would inherit the next routing rule
-added there — `shell_guard` sends `gh` to the `github` server's tools, which a delegate does not
+added there — `shell-guard` sends `gh` to the `github` server's tools, which a delegate does not
 have, so the first such rule would break every delegate.
 
 ## The credentials

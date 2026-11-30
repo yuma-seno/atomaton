@@ -23,12 +23,12 @@
  *   delete while tidying and impossible to notice afterwards: the workflow stays
  *   green and simply never runs.
  *
- * `notify_new_release.test.ts` beside the script holds the behaviour; this holds
+ * `notify-new-release.test.ts` beside the script holds the behaviour; this holds
  * the wiring, which the script cannot see.
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { UPSTREAM_REPOSITORY } from "../../src/entrypoints/machinery/notify_new_release.ts";
+import { UPSTREAM_REPOSITORY } from "../../src/entrypoints/machinery/notify-new-release.ts";
 
 type Step = { name?: string; uses?: string; run?: string; env?: Record<string, string>; with?: Record<string, string> };
 type Document = {
@@ -95,9 +95,9 @@ describe("the new-release notice", () => {
   test("it writes nothing but an issue", () => {
     const writes = steps
       .map((step) => step.run ?? "")
-      .flatMap((body) => [...body.matchAll(/bun run "[^"]*\/([a-z_]+\.ts)"/g)].map((m) => m[1] ?? ""));
-    expect(writes, "the step that writes the notice").toContain("notify_new_release.ts");
-    expect(writes, "one script, so the whole behaviour is in one place").toEqual(["notify_new_release.ts"]);
+      .flatMap((body) => [...body.matchAll(/bun run "[^"]*\/([a-z_-]+\.ts)"/g)].map((m) => m[1] ?? ""));
+    expect(writes, "the step that writes the notice").toContain("notify-new-release.ts");
+    expect(writes, "one script, so the whole behaviour is in one place").toEqual(["notify-new-release.ts"]);
   });
 
   /**
@@ -113,7 +113,7 @@ describe("the new-release notice", () => {
 
   /** The repository travels as an env value, so the one source of it is the context. */
   test("the repository it writes to comes from the workflow context", () => {
-    const step = steps.find((candidate) => (candidate.run ?? "").includes("notify_new_release.ts"));
+    const step = steps.find((candidate) => (candidate.run ?? "").includes("notify-new-release.ts"));
     expect(step).toBeDefined();
     expect(step?.env?.GH_TOKEN, "the notice needs a token with `issues: write`").toBe("${{ github.token }}");
     expect(step?.env?.REPO).toBe("${{ github.repository }}");
@@ -141,7 +141,7 @@ describe("the new-release notice", () => {
     const named = [...text.matchAll(/secrets\.([A-Za-z0-9_]+)/g)].map((match) => match[1] ?? "");
     expect([...new Set(named)]).toEqual(["ATOMATON_UPDATE_TOKEN"]);
 
-    const step = steps.find((candidate) => (candidate.run ?? "").includes("notify_new_release.ts"));
+    const step = steps.find((candidate) => (candidate.run ?? "").includes("notify-new-release.ts"));
     expect(step?.env?.ATOMATON_UPDATE_TOKEN, "the dispatch reads it through the step's env").toBe(
       "${{ secrets.ATOMATON_UPDATE_TOKEN }}",
     );

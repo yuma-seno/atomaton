@@ -2,9 +2,9 @@
  * session.ts — shared `Session`/`SessionMessage` shape for the
  * `session.json` files this repo reads and mutates at several points
  * (persisted on the orphan `atomaton-data` branch, restored/saved via
- * `restore_agent_session.ts`/`save_agent_session.ts`, and read/mutated
- * in-place by `reconcile_github_session.ts`, `record_run_metadata.ts`,
- * `manage_dispatch_loop.ts`, and `inject_uncommitted_notice.ts`). The one canonical
+ * `restore-agent-session.ts`/`save-agent-session.ts`, and read/mutated
+ * in-place by `reconcile-github-session.ts`, `record-run-metadata.ts`,
+ * `manage-dispatch-loop.ts`, and `inject-uncommitted-notice.ts`). The one canonical
  * definition, replacing 5
  * independently-hand-rolled (near-identical, slightly-narrowed-per-use)
  * local interfaces.
@@ -37,7 +37,7 @@ export interface ImageBlock {
 export type ContentBlock = { type: "text"; text: string } | ImageBlock;
 
 export interface SessionMessageMetadata {
-  /** Set by record_run_metadata.ts, read by reconcile_github_session.ts to exclude an agent's own past result comments from its own future shared context. */
+  /** Set by record-run-metadata.ts, read by reconcile-github-session.ts to exclude an agent's own past result comments from its own future shared context. */
   github_comment_id?: string | number;
   agent?: string;
   source?: "github" | string;
@@ -81,12 +81,12 @@ export interface SessionMetadata {
 }
 
 export interface Session {
-  // Optional, not just realistically-always-present: manage_dispatch_loop.ts
+  // Optional, not just realistically-always-present: manage-dispatch-loop.ts
   // only ever touches `.metadata` and is tested against synthetic
   // metadata-only objects, so this must type-check without a `messages`
   // field. Every consumer that actually iterates messages already guards
-  // with `session.messages ?? []` (or, for record_run_metadata.ts /
-  // inject_uncommitted_notice.ts, requires it be present via their own
+  // with `session.messages ?? []` (or, for record-run-metadata.ts /
+  // inject-uncommitted-notice.ts, requires it be present via their own
   // narrower local usage -- see those files).
   messages?: SessionMessage[];
   metadata?: SessionMetadata;

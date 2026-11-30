@@ -3,13 +3,13 @@
  * could be determined at all.
  *
  * One reader, because the callers are halves of one contract.
- * `validate_pull_request.ts` writes a Checks API check run for each context this
+ * `validate-pull-request.ts` writes a Checks API check run for each context this
  * returns; `merge-readiness.ts` then blocks the merge for each context this returns
  * that has no passing run. If the two lists ever differ, the mirror writes the wrong
  * set and the pull request is blocked on a check nothing will ever create —
  * silently, since a duplicated reader would degrade to an empty list on both sides.
  *
- * `plan_deploy.ts` asks the other question the same response answers: whether the
+ * `plan-deploy.ts` asks the other question the same response answers: whether the
  * branch requires a pull request at all. A deployment reached by pushing straight to
  * a branch is a deployment reached without review.
  *

@@ -20,13 +20,13 @@
  * always `console.error()` (stderr) for logging.
  */
 import { gh } from "../../../adapters/github/gh.ts";
-import { dispatchSubAgent } from "../lib/dispatch_sub_agent.ts";
+import { dispatchSubAgent } from "../lib/dispatch-sub-agent.ts";
 import { parentIssueOf } from "../../../adapters/github/parent-issue.ts";
 import { LLM_CONTEXT_TAG } from "../../../adapters/github/tags.ts";
 import { turnCommentBody, turnHeader } from "../../../adapters/github/turn-comment.ts";
 import { endingIdentity, runAgent } from "../lib/turn-identity.ts";
 import { postTurnComment, recordEndingComment } from "../../../adapters/github/ending-comment.ts";
-import { concludeIssue, type ConcludeIssueResult } from "../lib/conclude_issue.ts";
+import { concludeIssue, type ConcludeIssueResult } from "../lib/conclude-issue.ts";
 import { describeGateResult, needsAttention } from "../../../adapters/aggregation.ts";
 import { buildMcpTools, defineMcpTool, positiveInt, serveMcpServer, z, type McpToolResult } from "../../../adapters/mcp/mcp-tool.ts";
 import { hardenCredentialHolder } from "../lib/harden.ts";

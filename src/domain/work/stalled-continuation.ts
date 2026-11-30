@@ -36,7 +36,7 @@
  * A run that investigated and legitimately concluded "nothing needs changing" also
  * has all four properties, so it pays one extra turn. The note makes that turn cheap
  * and gives it a way out: say what the grounds are and stop. One turn against the
- * work a premature stop loses, and `read_run_ending.ts` already reads that loss off
+ * work a premature stop loses, and `read-run-ending.ts` already reads that loss off
  * the session when it happens.
  */
 export interface StalledRunFacts {

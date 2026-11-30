@@ -8,7 +8,7 @@
  * ## Why a server, and not the shell
  *
  * All three are refused there. `curl` and `wget` are routed away from the shell by
- * `shell_guard`, so a GET has no way to run at all — measured, the command is
+ * `shell-guard`, so a GET has no way to run at all — measured, the command is
  * refused before a request is built. Every mutating `git` subcommand is refused
  * the same way, and `commit_and_push` names a branch from the work-branch
  * convention and can build no other.

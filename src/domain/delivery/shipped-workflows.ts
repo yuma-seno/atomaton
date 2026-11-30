@@ -25,7 +25,7 @@
 /**
  * Put a required check on a pull request's head commit before merging.
  *
- * Imported rather than repeated: `validate_pull_request.ts` reads `checks.your_workflow`
+ * Imported rather than repeated: `validate-pull-request.ts` reads `checks.your_workflow`
  * through a workflow step, and that step's fallback used to be written out with a
  * comment saying it matched this value — which is the admission that nothing
  * checked. Rename the shipped check workflow and the tool side would dispatch the

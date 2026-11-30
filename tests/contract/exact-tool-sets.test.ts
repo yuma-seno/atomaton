@@ -4,7 +4,7 @@
  *
  * ## Why this exists beside the live check
  *
- * `check_live_tools.ts` asks a running core what an agent is actually handed, which
+ * `check-live-tools.ts` asks a running core what an agent is actually handed, which
  * is the only thing that can see an allowlist that has stopped being applied. It
  * cannot see it *here*, on the pull request that breaks it: the job points
  * `ATOMATON_MACHINERY_ROOT` at the default branch, so the tree it reads is what a
@@ -39,7 +39,7 @@ interface ShippedServer {
 }
 
 const DEFAULTS = "src/entrypoints/tools/defaults.yaml";
-const CHECK = "src/entrypoints/machinery/check_live_tools.ts";
+const CHECK = "src/entrypoints/machinery/check-live-tools.ts";
 
 const servers = (
   Bun.YAML.parse(readFileSync(DEFAULTS, "utf8").replaceAll("\r\n", "\n")) as {

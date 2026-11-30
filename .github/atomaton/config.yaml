@@ -47,7 +47,7 @@ checks:
         # naming a path that is correct and not yet deployed. An adopter has no such
         # gap -- their tree is one release, whole -- so the shipped default in
         # src/content/config.yaml names the deployed path and this one does not.
-        - "bun run src/entrypoints/machinery/scan_secrets.ts"
+        - "bun run src/entrypoints/machinery/scan-secrets.ts"
         - "bun run typecheck"
         - "bun run synth"
         - "bun run test"

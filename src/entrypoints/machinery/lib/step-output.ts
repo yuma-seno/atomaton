@@ -23,7 +23,7 @@ export type StepOutputValue = string | number | boolean;
 /**
  * A value that has to travel in the heredoc form: `name<<DELIM`, the value, `DELIM`.
  *
- * For an answer that can contain any string at all — `summarize_run`'s report — so the
+ * For an answer that can contain any string at all — `summarize-run`'s report — so the
  * delimiter is drawn fresh rather than fixed, and a report carrying a
  * delimiter-looking line cannot close the block early.
  */

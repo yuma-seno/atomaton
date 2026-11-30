@@ -8,7 +8,7 @@
  * content. Validation runs this repository's workflows with `--ref <name>`, so a fork's
  * name is not something it can be handed.
  *
- * `resolve_pr_branch.ts` has decided this for a `pr` run's own checkout since #803. The
+ * `resolve-pr-branch.ts` has decided this for a `pr` run's own checkout since #803. The
  * other entrance — a person commenting `/<agent>` on a pull request — read the name
  * inline and passed it straight on, so a member's comment on a fork's pull request
  * dispatched validation onto a branch this repository does not have (#344). The three

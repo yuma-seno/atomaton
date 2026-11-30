@@ -15,7 +15,7 @@
  *     rulesets) -> `dist/.github/atomaton/`, copied verbatim.
  *
  * The tools file the core reads is NOT built here and does not ship: it is
- * written per run by `scripts/write_tools_file.ts`, from the config. A generated
+ * written per run by `scripts/write-tools-file.ts`, from the config. A generated
  * file that is distributed is a second source of truth wearing the clothes of a
  * first -- see that script for what it cost.
  *
@@ -175,8 +175,8 @@ function copyStaticAtomatonContent(): void {
   copyDirectoryFresh(join(srcAtomatonDir, "rulesets"), join(distAtomatonDir, "rulesets"));
 
   // The runtime's own data, beside the scripts that read it and outside the directory
-  // an adopter edits. `defaults.yaml` is read by `write_tools_file.ts` at the start of
-  // every run and by `validate_deliverable.ts` on every pull request; `packages.json`
+  // an adopter edits. `defaults.yaml` is read by `write-tools-file.ts` at the start of
+  // every run and by `validate-deliverable.ts` on every pull request; `packages.json`
   // is what the install step reads. `run_as_untrusted.sh` is the wrapper the generated
   // tools file names for every server on the untrusted user; it has to be beside the
   // servers it starts. None is a copy of anything in `.github/atomaton/`.
@@ -200,7 +200,7 @@ function copyStaticAtomatonContent(): void {
   // person dispatches from. A definition there is a `/<name>` a person can type, an
   // entry in every agent's colleague list, and a valid value for
   // `agents.on_config_finding` — none of which a delegate is. See `mcp/delegate.ts`.
-  // The tools file is NOT built here and does NOT ship. `write_tools_file.ts` writes
+  // The tools file is NOT built here and does NOT ship. `write-tools-file.ts` writes
   // it per run, from the config, into the runner's temp directory.
   //
   // It used to be generated here and put in the release, which meant an adopter

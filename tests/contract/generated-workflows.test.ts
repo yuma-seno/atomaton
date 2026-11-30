@@ -50,7 +50,7 @@ describe("generated workflows", () => {
     // The other end: what the server is told to use. Same base, same name. The
     // environment no longer spells it in the step's bash — the launch call passes
     // the tool cache to `buildAgentEnv`, which makes it `XDG_CACHE_HOME`'s value.
-    const agent = steps.find((step) => (step.run ?? "").includes("launch_atoma.ts"));
+    const agent = steps.find((step) => (step.run ?? "").includes("launch-atoma.ts"));
     const xdg = /--tool-cache "([^"]+)"/.exec(agent?.run ?? "")?.[1] ?? "";
     expect(xdg, "the server's cache base").toBeTruthy();
     const base = xdg.replace("${RUNNER_TEMP}", "").replace(/^\//, "");
@@ -234,8 +234,8 @@ describe("generated workflows", () => {
    * runner.
    *
    * The scheduled sweep it used to carry is gone — replaced by the cancelled run's
-   * inside report (`report_cancelled_run.ts`), atoma's own budget, and the
-   * heal-on-read paths (`claim_turn.ts`, `latestRequestOn`). What must hold of what
+   * inside report (`report-cancelled-run.ts`), atoma's own budget, and the
+   * heal-on-read paths (`claim-turn.ts`, `latestRequestOn`). What must hold of what
    * remains: the completion trigger still lists the three workflows, and the
    * concurrency group still keys on the watched run's display title — one group per
    * node, so two watches of one node serialize and different nodes do not queue.
@@ -274,7 +274,7 @@ describe("generated workflows", () => {
    * run that already finished, so the most common case promised a wait that did not
    * exist; and when checks fail, the agent the result dispatches is the engineer who
    * opened the pull request, not the one the command named. The comment now lives in
-   * `validate_pull_request.ts` (`notifyCiWaiting`), posted only when CI actually
+   * `validate-pull-request.ts` (`notifyCiWaiting`), posted only when CI actually
    * runs and only for a person's command -- the only place that knows either fact.
    */
   test("the manual-comment workflow does not promise what validation will decide", () => {
@@ -297,10 +297,10 @@ describe("generated workflows", () => {
    * The test above reads the generated workflow and can only see a notice posted by
    * workflow bash. Every notice this repository adds now goes into a script instead,
    * where the tag is one import away from being forgotten -- and it was, twice:
-   * `guard_comment_during_run.ts` had gone untagged since it was written, and
-   * `resolve_resume_agent.ts` arrived untagged with `/resume`.
+   * `guard-comment-during-run.ts` had gone untagged since it was written, and
+   * `resolve-resume-agent.ts` arrived untagged with `/resume`.
    *
-   * What is required is a DECISION, not a particular one. `validate_pull_request.ts`
+   * What is required is a DECISION, not a particular one. `validate-pull-request.ts`
    * writes `include` on purpose: a CI failure is the one comment the engineer has to
    * read. The bug is a comment with no tag at all, because that is included by
    * omission -- nobody chose it, and the choice is invisible to the next reader.
@@ -323,9 +323,9 @@ describe("generated workflows", () => {
     const dir = "src/entrypoints/machinery";
     const scripts = readdirSync(dir).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
 
-    // `post_result_comment.ts` is the one comment that IS the agent's own output. It
+    // `post-result-comment.ts` is the one comment that IS the agent's own output. It
     // is the thing the next run is supposed to read.
-    const exempt = new Set(["post_result_comment.ts"]);
+    const exempt = new Set(["post-result-comment.ts"]);
 
     /**
      * The tag written out, the helper that puts one on a body, or the wrapper that writes
@@ -344,7 +344,7 @@ describe("generated workflows", () => {
       const flat = source.replace(/\s+/g, " ");
       // A close carries a comment too: `issue close --comment` writes a body the
       // next run reads just as much as a `comment` call does. That site existed
-      // untagged in `notify_new_release.ts` and was invisible to the narrower
+      // untagged in `notify-new-release.ts` and was invisible to the narrower
       // match -- which is why `--comment` is matched alongside it.
       if (!/gh\( ?"issue", ?"(comment|close)"/.test(flat)) continue;
       posters.push(file);
@@ -440,7 +440,7 @@ describe("generated workflows", () => {
   /**
    * Who a run may call is read where there is a token, and reaches the checks as a file.
    *
-   * This is the wiring whose absence was invisible: `check_ending` is called from "Run
+   * This is the wiring whose absence was invisible: `check-ending` is called from "Run
    * agent", a step that carries no credentials on purpose, so reading the participants
    * there returned nothing, the only callable login was `--notify`, and a message that
    * named another participant counted as one call and went through. Nothing failed —
@@ -458,7 +458,7 @@ describe("generated workflows", () => {
     const read = steps.find((candidate) => candidate.name === "Read who this run may call");
     expect(read, "the step that reads who may be called").toBeDefined();
     expect(read?.env?.GH_TOKEN, "it has the token the agent step must not have").toBe("${{ github.token }}");
-    expect(read?.run).toContain("read_callees.ts");
+    expect(read?.run).toContain("read-callees.ts");
 
     const agent = steps.find((candidate) => candidate.name === "Run agent");
     expect(agent?.env?.GH_TOKEN, "the agent step keeps no credentials").toBeUndefined();
@@ -467,21 +467,21 @@ describe("generated workflows", () => {
     // the file rather than the API. The decision owns the first turn and the step
     // that follows it owns the second, so the two calls live one per script — and
     // the agent step's own run text names the decision and nothing else.
-    const decideReask = readFileSync("src/entrypoints/machinery/decide_reask.ts", "utf8");
-    const askAgain = readFileSync("src/entrypoints/machinery/ask_again.ts", "utf8");
+    const decideReask = readFileSync("src/entrypoints/machinery/decide-reask.ts", "utf8");
+    const askAgain = readFileSync("src/entrypoints/machinery/ask-again.ts", "utf8");
     const checks = [decideReask, askAgain]
       .flatMap((source) => source.split("\n"))
-      .filter((line) => line.includes('sibling("check_ending.ts"'));
+      .filter((line) => line.includes('sibling("check-ending.ts"'));
     expect(checks.length, "the ending is checked after each turn, and never a third time").toBe(2);
     // The participants travel as one shared list, and the stalled check reads the
     // same file: one set of callees, read before the run started, is what makes a
     // mention a call anywhere in the decision.
-    for (const line of [...decideReask.split("\n").filter((line) => line.includes("const checkArgs =")), ...decideReask.split("\n").filter((line) => line.includes("should_continue_stalled.ts"))]) {
+    for (const line of [...decideReask.split("\n").filter((line) => line.includes("const checkArgs =")), ...decideReask.split("\n").filter((line) => line.includes("should-continue-stalled.ts"))]) {
       expect(line).toContain("--people-file");
       expect(line).not.toContain("--notify");
     }
-    expect((agent?.run ?? ""), "the step runs the decision, not the ending checks").not.toContain("check_ending.ts");
-    expect(agent?.run ?? "", "and the decision is what the step calls").toContain("decide_reask.ts");
+    expect((agent?.run ?? ""), "the step runs the decision, not the ending checks").not.toContain("check-ending.ts");
+    expect(agent?.run ?? "", "and the decision is what the step calls").toContain("decide-reask.ts");
 
     const notice = steps.find((candidate) => candidate.name === "Tell the run who it may call");
     expect(notice?.run, "the notice reads the same file").toContain("--people-file");
@@ -547,21 +547,21 @@ describe("generated workflows", () => {
     const workflow = Bun.YAML.parse(readFileSync("dist/.github/workflows/atomaton-runner.yml", "utf8")) as WorkflowDocument;
     const steps = workflow.jobs?.run?.steps ?? [];
     const agent = steps.find((candidate) => candidate.name === "Run agent");
-    // The re-ask decision is `decide_reask.ts` now; what the step's run text must
+    // The re-ask decision is `decide-reask.ts` now; what the step's run text must
     // still show is that it is called once, beside the launch, so the bound
     // "two turns, no more" is held across the two files.
     const run = agent?.run ?? "";
-    const decide = readFileSync("src/entrypoints/machinery/decide_reask.ts", "utf8");
-    const askAgain = readFileSync("src/entrypoints/machinery/ask_again.ts", "utf8");
+    const decide = readFileSync("src/entrypoints/machinery/decide-reask.ts", "utf8");
+    const askAgain = readFileSync("src/entrypoints/machinery/ask-again.ts", "utf8");
 
-    const checks = decide.split("\n").filter((line) => line.includes("should_continue_stalled.ts"));
+    const checks = decide.split("\n").filter((line) => line.includes("should-continue-stalled.ts"));
     expect(checks.length, "the stall is judged once, before the second turn").toBe(1);
     expect(checks[0], "the session is where the ending and the last turn are").toContain("--session");
     expect(checks[0], "and the ops log's answer travels in").toContain("--changed");
 
     const injections = decide
       .split("\n")
-      .filter((line) => line.includes("inject_stalled_continuation.ts"));
+      .filter((line) => line.includes("inject-stalled-continuation.ts"));
     expect(injections.length, "and its note is injected once").toBe(1);
     expect(injections[0]).toContain("--session");
 
@@ -569,7 +569,7 @@ describe("generated workflows", () => {
     // is spawned, called once by the step and once by the script the step below it
     // runs -- the second turn cannot be launched from the decision, whose step's
     // credentials file the first turn already read and deleted (#614).
-    const launchCalls = (run.split("\n").filter((line) => line.includes("launch_atoma.ts"))).length;
+    const launchCalls = (run.split("\n").filter((line) => line.includes("launch-atoma.ts"))).length;
     expect(launchCalls, "the step launches atoma exactly once").toBe(1);
     expect(decide.split("\n").filter((line) => line.includes("launchAtoma(")).length, "the decision launches nothing: it holds no credentials").toBe(0);
     expect(askAgain.split("\n").filter((line) => line.includes("launchAtoma(")).length, "and the re-ask launches through the same function, once")
@@ -584,7 +584,7 @@ describe("generated workflows", () => {
     // from the stalled branch is refused like any other.
     const endingChecks = askAgain
       .split("\n")
-      .filter((line) => line.includes("check_ending.ts"));
+      .filter((line) => line.includes("check-ending.ts"));
     expect(endingChecks.length, "the second closing message is checked once").toBe(1);
   });
 
@@ -679,7 +679,7 @@ describe("generated workflows", () => {
 
     const flagAt = after.indexOf('atoma_failed=true');
     const branchAt = after.indexOf('[ "$EXIT_CODE" = "2" ] || [ "$EXIT_CODE" = "0" ]');
-    const readsAt = after.indexOf('read_run_ending.ts" --session');
+    const readsAt = after.indexOf('read-run-ending.ts" --session');
     const exitAt = after.indexOf("exit $EXIT_CODE");
     expect(flagAt, "the failure flag is written as a step output").toBeGreaterThan(-1);
     expect(branchAt, "the success/soft-stop branch test").toBeGreaterThan(-1);
@@ -690,7 +690,7 @@ describe("generated workflows", () => {
     // The launch sits in the step before, so a failure inside it reaches this one as
     // an unpublished exit code and is caught by the guard at its top rather than
     // reading as machinery's by falling through.
-    expect(run, "atoma is launched through the one launch script").toContain("launch_atoma.ts");
+    expect(run, "atoma is launched through the one launch script").toContain("launch-atoma.ts");
     expect(
       after.indexOf('if [ -z "$EXIT_CODE" ]'),
       "the guard that names an unpublished exit code runs before anything else",
@@ -702,9 +702,9 @@ describe("generated workflows", () => {
     // published for a green run, and the result comment said "ended without
     // writing a report" over a report it was displaying. The launch runs as its
     // own statement, and every `EXIT_CODE=$( ...)` either step holds is the sed
-    // that reads a script's stdout: `decide_reask.ts`'s reason, and the second
+    // that reads a script's stdout: `decide-reask.ts`'s reason, and the second
     // turn's answer.
-    const launchLine = run.split("\n").find((line) => line.includes("launch_atoma.ts"));
+    const launchLine = run.split("\n").find((line) => line.includes("launch-atoma.ts"));
     expect(launchLine, "the launch runs as a statement, not a capture").toContain("|| EXIT_CODE=$?");
     expect(launchLine, "the launch is not wrapped in a stdout capture").not.toContain("EXIT_CODE=$(");
     for (const line of [...run.split("\n"), ...(turn?.run ?? "").split("\n"), ...after.split("\n")].filter((l) => l.includes("EXIT_CODE=$("))) {
@@ -712,7 +712,7 @@ describe("generated workflows", () => {
     }
     expect(run, "sudo is preflighted, so its refusal is caught while it is still nameable").toContain("sudo -n -u");
     expect(
-      /write_tools_file\.ts[^\n]*\|\|/.test(run),
+      /write-tools-file\.ts[^\n]*\|\|/.test(run),
       "the tools-file failure is named at its own site — `-e` stops the step; the guard gives it the name",
     ).toBe(true);
     expect(run, "no earlier boundary flag survives the rename").not.toContain("atoma_reached");
@@ -818,7 +818,7 @@ describe("generated workflows", () => {
     const resolve = steps.find((candidate) => candidate.name === "Resolve the pull request's head branch");
     expect(resolve, "the step that names the pull request's head branch").toBeDefined();
     expect(resolve?.if, "an issue run's branch is decided by its own step").toBe("inputs.type == 'pr'");
-    expect(resolve?.run).toContain("resolve_pr_branch.ts");
+    expect(resolve?.run).toContain("resolve-pr-branch.ts");
     expect(resolve?.run).toContain('--number "${{ inputs.number }}"');
     // The credential the neighbouring steps already carry, and no other.
     expect(resolve?.env).toEqual({ GH_TOKEN: "${{ github.token }}" });
@@ -898,7 +898,7 @@ describe("generated workflows", () => {
    * its first checkout is the machinery; a second checkout brings the content being
    * judged. Validating the first one would pass every time, by construction.
    *
-   * And `validate_pull_request.ts` must be given the report. Without it that script
+   * And `validate-pull-request.ts` must be given the report. Without it that script
    * refuses to run at all — an absent report is "we did not check", which must never
    * be able to look like "there was nothing wrong".
    */
@@ -911,8 +911,8 @@ describe("generated workflows", () => {
     ) as WorkflowDocument;
     const steps = workflow.jobs?.validate?.steps ?? [];
 
-    const check = steps.find((step) => step.run?.includes("validate_deliverable.ts"));
-    expect(check, "no step runs validate_deliverable.ts").toBeDefined();
+    const check = steps.find((step) => step.run?.includes("validate-deliverable.ts"));
+    expect(check, "no step runs validate-deliverable.ts").toBeDefined();
     expect(check?.if, "the deliverable check must not be conditional").toBeUndefined();
 
     const headCheckout = steps.find(
@@ -922,7 +922,7 @@ describe("generated workflows", () => {
     expect(headCheckout?.with?.ref).toContain("inputs.branch");
     expect(check?.run, "the check must read the pull request's tree").toContain(`--root "${headCheckout?.with?.path}"`);
 
-    const validate = steps.find((step) => step.run?.includes("validate_pull_request.ts"));
+    const validate = steps.find((step) => step.run?.includes("validate-pull-request.ts"));
     expect(validate?.run, "the verdict never reaches the script that acts on it").toContain("--deliverable-report");
     // The marker scan reads the same tree, and it must be the pull request's: a scan of
     // the machinery checkout would find nothing on every pull request, so the "waiting
@@ -954,9 +954,9 @@ describe("generated workflows", () => {
       readFileSync("dist/.github/workflows/atomaton-validate-pr.yml", "utf8"),
     ) as WorkflowDocument;
     const validateStep = (validate.jobs?.validate?.steps ?? []).find((step) =>
-      step.run?.includes("validate_pull_request.ts"),
+      step.run?.includes("validate-pull-request.ts"),
     );
-    expect(validateStep, "no step runs validate_pull_request.ts").toBeDefined();
+    expect(validateStep, "no step runs validate-pull-request.ts").toBeDefined();
     // The script reads the thread itself, so the workflow passes it the number and the
     // definitions directory and nothing about the agent.
     expect(validateStep?.run, "the script must be given the number to read the thread from").toContain(
@@ -974,7 +974,7 @@ describe("generated workflows", () => {
    * The step that did is gone with the `unattended` answer that gated it, and this
    * is pinned against the GENERATED workflow because that file is what runs: a
    * regression that brings either back must fail here rather than on a live thread.
-   * What a person is told about a failure is the brief `validate_pull_request.ts`
+   * What a person is told about a failure is the brief `validate-pull-request.ts`
    * posts, which is the script's, not a step of its own.
    */
   test("no step tells a person that validation finished without starting an agent", () => {
@@ -1098,7 +1098,7 @@ describe("generated workflows", () => {
       jobs?: Record<string, { steps?: Array<{ name?: string; run?: string }> }>;
     };
     const agentRun = agentStep.jobs?.run?.steps?.find((step) => step.name === "Run agent")?.run ?? "";
-    expect(agentRun, "the step calls the environment builder").toContain("launch_atoma.ts");
+    expect(agentRun, "the step calls the environment builder").toContain("launch-atoma.ts");
     expect(agentRun, "and passes it the tool cache the ACLs grant").toContain("--tool-cache");
     expect(agentRun, "and the run directory the tools write to").toContain("--run-dir");
   });
@@ -1237,7 +1237,7 @@ describe("generated workflows", () => {
    *
    * The companion to the test above, and the one that was missing when it counted.
    * That one reads the generated workflow, so a path hardcoded inside a SCRIPT is
-   * invisible to it -- and `post_result_comment.ts` had three:
+   * invisible to it -- and `post-result-comment.ts` had three:
    *
    *     existsSync("atomaton_output.txt")
    *     readFileSync("atomaton_logs.txt", "utf8")
@@ -1262,7 +1262,7 @@ describe("generated workflows", () => {
 
     for (const file of scripts) {
       // Comments stripped first. Prose may name the file freely -- and has to,
-      // since the header of `post_result_comment.ts` explains this very defect by
+      // since the header of `post-result-comment.ts` explains this very defect by
       // quoting the call that caused it. A test that could not tell the two apart
       // would forbid writing down what went wrong.
       const text = readFileSync(file, "utf8")
@@ -1387,7 +1387,7 @@ describe("generated workflows", () => {
 
     // And both consumers go through the one function, so a second grep cannot
     // drift from the first.
-    for (const consumer of ["decide_reask.ts", "summarize_run.ts"]) {
+    for (const consumer of ["decide-reask.ts", "summarize-run.ts"]) {
       const source = readFileSync(join("src/entrypoints/machinery", consumer), "utf8");
       expect(source, `${consumer} must read progress through changedSoFar`).toContain("changedSoFar(");
     }
@@ -1396,7 +1396,7 @@ describe("generated workflows", () => {
   /**
    * An operational notice does not become the next run's context.
    *
-   * `reconcile_github_session` drops a comment only when it is bot-authored AND
+   * `reconcile-github-session` drops a comment only when it is bot-authored AND
    * carries `llm-context=exclude`. Three notices had the first and not the second:
    * the failure warning, the loop-limit notice and the limit-reached notice. All
    * three are addressed to a person -- each names one and tells them how to resume
@@ -1441,7 +1441,7 @@ describe("generated workflows", () => {
 
     for (const step of posters) {
       const run = executed(step);
-      // `post_result_comment.ts` is the one comment that IS the agent's own output,
+      // `post-result-comment.ts` is the one comment that IS the agent's own output,
       // and it is invoked as a script rather than through `gh issue comment`, so it
       // does not appear here. Everything that does is operational.
       expect(
@@ -1660,7 +1660,7 @@ describe("generated workflows", () => {
     // And the check that DOES cover an adopter's servers stays: dropping the release
     // script is only safe alongside it, since it is the step that starts them.
     expect(scripts, "the shipped servers are checked by the runtime script, which does ship").toContain(
-      "check_live_tools.ts",
+      "check-live-tools.ts",
     );
   });
 
@@ -2056,13 +2056,13 @@ describe("generated workflows", () => {
     for (const file of workflows) {
       // Comment lines are skipped. A generated workflow carries the reasoning that
       // was written beside the step, and that prose names scripts by their short
-      // path on purpose -- `scripts/write_tools_file.ts` reads better in a sentence
+      // path on purpose -- `scripts/write-tools-file.ts` reads better in a sentence
       // than the deployed path does, and it is not an invocation.
       const yaml = readFileSync(`dist/.github/workflows/${file}`, "utf8")
         .split(/\r?\n/)
         .filter((line) => !line.trim().startsWith("#"))
         .join("\n");
-      for (const match of yaml.matchAll(/[\w./${}:-]*\/([a-z_]+\.ts)/g)) {
+      for (const match of yaml.matchAll(/[\w./${}:-]*\/([a-z_-]+\.ts)/g)) {
         const path = match[0];
         // Only the scripts this repository ships as workflow glue. A tool server or a
         // hook is named from the tools file, not from here.
@@ -2092,7 +2092,7 @@ describe("generated workflows", () => {
     const job = workflow.jobs?.["stop-run"];
     expect(job, "closing an issue must be able to stop the run on it").toBeDefined();
     expect(job?.if ?? "", "an agent closing its own issue is how it finishes").toContain("sender.type != 'Bot'");
-    expect(job?.steps?.map((s) => s.run ?? "").join(NEWLINE)).toContain("stop_on_close.ts");
+    expect(job?.steps?.map((s) => s.run ?? "").join(NEWLINE)).toContain("stop-on-close.ts");
 
     // It depends on nothing: the aggregation half of this workflow is gated on the
     // issue being a tracked sub-issue, and a run is just as live on one that is not.
@@ -2148,7 +2148,7 @@ describe("generated workflows", () => {
     ) as WorkflowDocument;
     const steps = workflow.jobs?.parse?.steps ?? [];
 
-    const stop = steps.find((s) => (s.run ?? "").includes("request_stop"));
+    const stop = steps.find((s) => (s.run ?? "").includes("request-stop"));
     expect(stop, "the stop path must exist").toBeDefined();
     expect(stop?.env?.ATOMATON_COMMENT_BODY ?? "", "without the body, the receipt has nothing to name").toContain(
       "github.event.comment.body",

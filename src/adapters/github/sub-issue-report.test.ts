@@ -108,7 +108,7 @@ describe("subIssueReportBody", () => {
   });
 
   /**
-   * `withoutTags`, for the same reason `fetch_events` runs it on everything an agent
+   * `withoutTags`, for the same reason `fetch-events` runs it on everything an agent
    * reads: the gate's idempotency read scans every raw comment on the parent for
    * `atomaton:aggregated=<N>`, and a child whose report quotes that marker would make
    * the gate answer `already-aggregated` — leaving the parent unaggregated with no

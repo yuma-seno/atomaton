@@ -11,12 +11,12 @@
  * It does not work between scripts. `build-dist.ts` bundles each script in
  * `src/entrypoints/machinery/` separately, and a bundled non-entry module is handed the ENTRY's
  * `import.meta.url` — so the imported `ref` names the importer. Measured while
- * replacing a hand-built path in `check_live_tools.ts`: the bundle came out with
+ * replacing a hand-built path in `check-live-tools.ts`: the bundle came out with
  *
- *     // src/entrypoints/machinery/write_tools_file.ts
+ *     // src/entrypoints/machinery/write-tools-file.ts
  *     var ref = defineScript(import.meta.url);
  *
- * inside `check_live_tools.ts`, which would have spawned `check_live_tools.ts`
+ * inside `check-live-tools.ts`, which would have spawned `check-live-tools.ts`
  * instead of the writer.
  *
  * What makes it worth a test is that the wrong answer is a real path to a real

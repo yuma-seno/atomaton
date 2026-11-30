@@ -56,14 +56,14 @@
 # agent's own merges:
 #
 # - the release pull request fires no `pull_request` event, so its required check
-#   would never start: `dispatch_pr_validation.ts` starts it, through the same
+#   would never start: `dispatch-pr-validation.ts` starts it, through the same
 #   bridge (`dispatchPrValidation`) an agent's pull request is validated with.
 #   Not `dispatchCi`: a check derived from a `workflow_dispatch` run does not
 #   count toward a required status check -- only the mirror
-#   `validate_pull_request.ts` writes through the Checks API does -- so the CI
+#   `validate-pull-request.ts` writes through the Checks API does -- so the CI
 #   jobs ran and the merge job waited for a context nothing would register;
 # - the merge fires no `push`, so `deploy.on_merge` would never run:
-#   `dispatch_cd.ts` starts the deploy, through `dispatchCd`;
+#   `dispatch-cd.ts` starts the deploy, through `dispatchCd`;
 # - the tag `tag-release.sh` creates fires no `push` either, so the publish would
 #   never run: the deploy workflow's own `dispatch-new-tags` job bridges that one,
 #   and nothing here needs to.
@@ -82,7 +82,7 @@
 # ## The application is the machinery, not a rebuild
 #
 # `deploy: true` (the default) runs the update machinery's own script, from THIS
-# checkout, on this repository: `src/entrypoints/machinery/update_atomaton.ts`,
+# checkout, on this repository: `src/entrypoints/machinery/update-atomaton.ts`,
 # the same script an adopter's `!upgrade` runs. Not a dispatch to the deployed
 # update workflow, deliberately: the workflow that exists on the default branch
 # at this moment is the release BEFORE this one, and its script cannot complete
@@ -448,7 +448,7 @@ jobs:
           # the button, and the wait is minutes long. The value is required --
           # `parseArgs` takes this option as a string and a bare `--asked-by-person`
           # aborts the step before anything is dispatched.
-          bun src/entrypoints/machinery/dispatch_pr_validation.ts \
+          bun src/entrypoints/machinery/dispatch-pr-validation.ts \
             --repo "$GITHUB_REPOSITORY" --number "$PR" --branch "$BRANCH" --asked-by-person true
 
   merge-release:
@@ -548,7 +548,7 @@ jobs:
           # a push would have delivered; between this merge and the dispatch,
           # only another serialized release could move main, and the concurrency
           # group rules that out.
-          bun src/entrypoints/machinery/dispatch_cd.ts --repo "$REPO" --ref main
+          bun src/entrypoints/machinery/dispatch-cd.ts --repo "$REPO" --ref main
 
           # The dispatched run is the one to watch. It may not exist for a few
           # seconds, and reading it is a plain list so a transient failure is a
@@ -675,5 +675,5 @@ jobs:
           # same script, the same arguments, and the same token the machinery's
           # own workflow would run them with; pinned to the tag this run
           # published, never `latest`, which a concurrent release could move.
-          bun src/entrypoints/machinery/update_atomaton.ts --repo "$REPO" --tag "$TAG"
+          bun src/entrypoints/machinery/update-atomaton.ts --repo "$REPO" --tag "$TAG"
           echo "::notice::${TAG} is published and was taken onto this repository's .github/ by the update machinery. Its pull request carries the plan; a conflicted application is waiting there for a person."

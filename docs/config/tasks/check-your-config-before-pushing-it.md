@@ -1,7 +1,7 @@
 # Check your config before pushing it
 
 ```bash
-bun run .github/atomaton-runtime/scripts/validate_deliverable.ts --root .
+bun run .github/atomaton-runtime/scripts/validate-deliverable.ts --root .
 ```
 
 The same check that runs as the required check on an agent's pull request, against a

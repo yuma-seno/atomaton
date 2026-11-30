@@ -222,7 +222,7 @@ describe("agent prompt contracts", () => {
    *
    * This pinned the opposite: that the template said "the directive line must contain
    * only `/agent-name`". The sentence is correct and the string in it is not a name --
-   * `extract_directive.ts` resolves a directive against the agent definitions on disk,
+   * `extract-directive.ts` resolves a directive against the agent definitions on disk,
    * so `/agent-name` dispatches nobody.
    *
    * Ten runs posted it literally, nine of them on the first line of their final message,
@@ -304,7 +304,7 @@ describe("agent prompt contracts", () => {
    * contract never decided where the artifact goes. That is what "The work itself is not
    * one of the parts" fixes.
    *
-   * The atomaton close comment, back when `conclude_issue.ts` printed a one-sentence
+   * The atomaton close comment, back when `conclude-issue.ts` printed a one-sentence
    * `reason` directly above `summary` (that argument is gone, #15 — the summary is the
    * comment):
    *

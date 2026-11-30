@@ -114,7 +114,7 @@ describe("the refusal", () => {
 /**
  * The rule that was missing, and the one the refusal depends on being true.
  *
- * `shell_guard` sees shell commands. A read through a files server is not one, so until
+ * `shell-guard` sees shell commands. A read through a files server is not one, so until
  * `toolOpens` existed the streak climbed straight through it -- while the refusal was
  * telling the agent to read a file that way. See `search-streak.ts` for the run that
  * cost: the streak it reached, and the trap it left behind.

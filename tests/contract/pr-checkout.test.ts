@@ -4,7 +4,7 @@
  * The step fetches the head branch and then re-labels a commit with its name. When
  * the re-label target was the job-start snapshot (`HEAD`, the detached
  * `refs/pull/N/head` that `actions/checkout` took), a push landing between job start
- * and this step left the worktree on the stale head while `fetch_events` built the
+ * and this step left the worktree on the stale head while `fetch-events` built the
  * diff from the API's current head — the reviewer's two halves of one evidence base,
  * disagreeing within one run. The re-label target must be the tip this step fetched,
  * the same shape the issue path's checkout has always used.

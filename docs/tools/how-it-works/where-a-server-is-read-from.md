@@ -26,7 +26,7 @@ it landed on the right script by sitting still. It is not that any more —
 and a relative path would now follow the output rather than the script. So the
 generator resolves every hook path as it writes, against
 `.github/atomaton-runtime/tools/`, which is how the shipped entries name theirs:
-`./hooks/shell_guard.ts`.
+`./hooks/shell-guard.ts`.
 
 What you write therefore stays short, and what the core receives is absolute. An
 absolute path is left as you wrote it, which is what a hook of your own kept

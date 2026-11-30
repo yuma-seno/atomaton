@@ -7,7 +7,7 @@
  * passing — a held `action_required` run is the shape #632 hit) starts a validation,
  * and everything else starts nothing.
  *
- * The dispatch half is pinned through `manage_turn_labels.test.ts`, which is the
+ * The dispatch half is pinned through `manage-turn-labels.test.ts`, which is the
  * script every handoff runs; this file is the decision it makes and the one promise
  * the dispatched validation relies on.
  */

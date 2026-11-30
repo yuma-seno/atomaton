@@ -297,7 +297,7 @@ You are a test orchestrator agent.
       expect(marker?.join(" "), "the one comment carries the dispatch tag too").toContain(
         "atomaton:dispatch=",
       );
-      // And the dispatch claims that comment rather than a second one: `claim_turn.ts`
+      // And the dispatch claims that comment rather than a second one: `claim-turn.ts`
       // appends the run's took line to a marker in place, and posts a separate comment
       // for anything else.
       const dispatchCall = calls.find((c) => c[0] === "workflow" && c[1] === "run") ?? [];

@@ -26,7 +26,7 @@ import type { NodeState } from "./work-tree.ts";
  * `open`. A lookup that failed is not evidence that the issue is open, and treating
  * it as such would make every guard here fail in the direction that lets work
  * through — the failure this repository keeps finding.
- * `guard_comment_during_run.ts` already refuses the same way for the same reason.
+ * `guard-comment-during-run.ts` already refuses the same way for the same reason.
  *
  * It is `known: false` rather than a third `kind`, because it answers a different
  * question. `kind` and `state` say what the target IS; this says whether anybody

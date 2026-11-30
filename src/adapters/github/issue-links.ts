@@ -218,7 +218,7 @@ export function issueLinks(repo: string, number: number): IssueLinks {
   // This filter used to be `claimsToClose`, and it had to change with the line
   // that fed it: `create_pr` writes `Part of #N` now, not `Closes #N` (#171), so a
   // keyword is no longer there to match. The tag it reads instead is the same one
-  // `parse_pr_metadata.ts` and `parent-issue.ts` read, which is the point — one
+  // `parse-pr-metadata.ts` and `parent-issue.ts` read, which is the point — one
   // fact, one spelling.
   const declared = (issue.closedByPullRequestsReferences?.nodes ?? []).map(asPr);
   const referenced = (issue.timelineItems?.nodes ?? [])
@@ -226,7 +226,7 @@ export function issueLinks(repo: string, number: number): IssueLinks {
     .filter(
       (source): source is GqlPr =>
         // Prose only: a pull request body quoting the tag in a fenced sample is not
-        // linked by it — the same rule `fetch_events.ts` applies to its own search
+        // linked by it — the same rule `fetch-events.ts` applies to its own search
         // results (#304).
         Boolean(source?.number) && PARENT_ISSUE_TAG.readProse(source?.body ?? "") === number,
     )

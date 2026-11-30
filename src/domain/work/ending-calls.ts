@@ -20,8 +20,8 @@
  *
  * A directive line and an `@login` in prose are exactly the two ways a run can make
  * something happen to another participant, and both are already read by the
- * machinery for other purposes (`extract_directive.ts` dispatches on the first,
- * `post_result_comment.ts` notifies on the second). Counting what those two readers
+ * machinery for other purposes (`extract-directive.ts` dispatches on the first,
+ * `post-result-comment.ts` notifies on the second). Counting what those two readers
  * recognise keeps the check honest: a line that neither would act on is not a call,
  * and telling an agent it made a call that dispatched nothing would be a lie.
  *
@@ -50,7 +50,7 @@ export interface CallableSet {
 /**
  * Everything the closing message calls, in prose order, agent lines first.
  *
- * Agent lines are read the way `extract_directive.ts` reads them — the same
+ * Agent lines are read the way `extract-directive.ts` reads them — the same
  * `lineForms` tolerance for a markdown-backticked `/name`, and the same requirement
  * that a definition exists — so a count here and a dispatch there cannot disagree
  * about what a line is.
@@ -124,7 +124,7 @@ export function endingCallProblem(calls: EndingCalls): string | undefined {
  *
  * A user turn rather than an error: the run is being asked to write the same message
  * again, with the reason. It is injected into the saved session — see
- * `inject_ending_rejection.ts` — so the model reads its own rejected text first and
+ * `inject-ending-rejection.ts` — so the model reads its own rejected text first and
  * then this, which is why it can say "write it again, whole" and mean it.
  *
  * The last paragraph says what happens if it breaks the rule again, because that is

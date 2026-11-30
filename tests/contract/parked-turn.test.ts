@@ -1,7 +1,7 @@
 /**
  * Pins the parked turn's wiring in the generated runner (#208).
  *
- * The label a parked run keeps is decided by `decide_turn_ending` from a `parked`
+ * The label a parked run keeps is decided by `decide-turn-ending` from a `parked`
  * signal the runner reads out of its own ops log — the `dispatch-elsewhere` entry a
  * child-starting tool writes. If either half of that wiring disappears from the
  * generated workflow, a parked run's label is removed at job end and the node looks
@@ -21,11 +21,11 @@ describe("the parked turn's wiring (#208)", () => {
   const steps = Object.values(workflow.jobs ?? {}).flatMap((job) => job.steps ?? []);
 
   test("the agent step publishes the parked signal from its own ops log", () => {
-    // The grep moved into `summarize_run.ts` with the rest of the step's logic;
+    // The grep moved into `summarize-run.ts` with the rest of the step's logic;
     // the step publishes it because the script appends to its `$GITHUB_OUTPUT`.
-    const read = steps.find((s) => (s.run ?? "").includes("summarize_run.ts"));
+    const read = steps.find((s) => (s.run ?? "").includes("summarize-run.ts"));
     expect(read, "the step that reads the ops log must publish the signal").toBeDefined();
-    expect(readFileSync("src/entrypoints/machinery/summarize_run.ts", "utf8")).toContain('"op":"dispatch-elsewhere"');
+    expect(readFileSync("src/entrypoints/machinery/summarize-run.ts", "utf8")).toContain('"op":"dispatch-elsewhere"');
   });
 
   test("the ending decision consumes it", () => {

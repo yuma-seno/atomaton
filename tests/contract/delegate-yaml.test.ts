@@ -56,7 +56,7 @@ const CORE_HOOK_KEYS = new Set(["before_tool", "after_tool", "tool_allowlist", "
 /**
  * The only hooks a delegate's tools file may declare, and it is narrower than the
  * core's list on purpose. `before_tool` and `after_tool` are run-level guards —
- * `shell_guard` routes `gh` to a server this sub-run does not have, `files_guard`
+ * `shell-guard` routes `gh` to a server this sub-run does not have, `files-guard`
  * counts a search streak a ten-minute sub-run does not keep — and the headers of
  * these files explain why none of them may appear here: a sub-run whose servers were
  * selected out of `tools/defaults.yaml` would inherit whatever hooks that file

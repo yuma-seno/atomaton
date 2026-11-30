@@ -101,7 +101,7 @@ describe("withoutTags", () => {
 /**
  * Code is the text being discussed, not this machinery speaking.
  *
- * #293 was the same loss in the diff path: `fetch_events` ran every event through
+ * #293 was the same loss in the diff path: `fetch-events` ran every event through
  * `withoutTags`, so a test line asserting `commandsIn("<!-- atomaton:dispatch=reviewer -->")`
  * reached a reviewer as `commandsIn("")`, and it reviewed a change that did not
  * exist. The diff is fixed by event type; a fence is how the same thing is known
@@ -193,7 +193,7 @@ describe("withoutTags on a fenced sample", () => {
 /**
  * How every reader of a GitHub-written body or comment reads: through `proseOnly`.
  *
- * #293 fixed the agent-context half (`withoutTags`) and `fetch_events`' own reads;
+ * #293 fixed the agent-context half (`withoutTags`) and `fetch-events`' own reads;
  * #304 is the rest of the machinery, which still read the raw bodies — so the same
  * body had two answers. A person quoting the tag format in a fenced block (this issue
  * tracker does it constantly) must not be taken for the machinery speaking: the tag

@@ -176,7 +176,7 @@ export function unreachableQueryReason(
 /**
  * A word spelled the way code spells a name: an internal capital, or an underscore.
  *
- * `stackedPrBase` and `watch_for_stop` are claims that a thing exists by that name;
+ * `stackedPrBase` and `watch-for-stop` are claims that a thing exists by that name;
  * `branch` and `stop` are ordinary words that happen to appear in code. Only the first
  * kind can be checked against the index and be wrong, so only the first kind is
  * checked -- which is what keeps this off the 30 hand-labelled questions, none of
@@ -254,7 +254,7 @@ export interface CodePassage {
  *
  * The path is indexed as a passage of its own, spelled out as words. A question like
  * "where is the in-progress label managed" should find
- * `src/entrypoints/machinery/manage_turn_labels.ts` by its name even when no passage inside it
+ * `src/entrypoints/machinery/manage-turn-labels.ts` by its name even when no passage inside it
  * says so — and file names in this repository are written to be read that way.
  */
 export function passagesOf(path: string, text: string): CodePassage[] {

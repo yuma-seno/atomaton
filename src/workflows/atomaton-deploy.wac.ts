@@ -6,8 +6,8 @@ import { MACHINERY_ROOT, scriptCommandWithArgs } from "./actions/script-call.ts"
 import { renameSecretSlots } from "./actions/secret-slots.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { environmentSetupStep } from "./actions/environment-setup.ts";
-import { ref as dispatchNewTagsRef, TAGS_BEFORE_VAR } from "../entrypoints/machinery/dispatch_new_tags.ts";
-import { ref as planDeployRef } from "../entrypoints/machinery/plan_deploy.ts";
+import { ref as dispatchNewTagsRef, TAGS_BEFORE_VAR } from "../entrypoints/machinery/dispatch-new-tags.ts";
+import { ref as planDeployRef } from "../entrypoints/machinery/plan-deploy.ts";
 
 // Runs whatever config.yaml's `deploy` says this project ships.
 //
@@ -32,7 +32,7 @@ import { ref as planDeployRef } from "../entrypoints/machinery/plan_deploy.ts";
 //
 // A pushed tag or branch arrives as an event, and `on:` takes no expression -- a
 // pattern an agent can edit cannot live there. So this listens for every tag and
-// every branch, and `plan_deploy.ts` decides whether any entry wanted that ref. A
+// every branch, and `plan-deploy.ts` decides whether any entry wanted that ref. A
 // push nobody deploys plans an empty matrix, skips, and is green; a red run per
 // unrelated push would teach people to ignore the red.
 //
@@ -214,7 +214,7 @@ const deployJob = matrixJob(
  * A deployment that cuts a release creates its tag with GITHUB_TOKEN, and GitHub
  * starts no workflow run for its own token's events — so `on_tag` never fired for a
  * project's own release tags. The run that made the tag is the only thing that knows
- * it is new, so that run dispatches. `scripts/dispatch_new_tags.ts` has the whole
+ * it is new, so that run dispatches. `scripts/dispatch-new-tags.ts` has the whole
  * argument, including why this is a job of its own: dispatching needs
  * `actions: write`, and the job that runs a project's deployment commands must not
  * have it.
@@ -297,7 +297,7 @@ export const atomatonDeploy = new Workflow("atomaton-deploy", {
     // Every tag and every branch, filtered by `deploy` at run time -- see above.
     //
     // `**`, not `*`. This filter is meant to start the run for every ref and let
-    // `plan_deploy.ts` decide whether any entry wanted that one -- but GitHub's `*`
+    // `plan-deploy.ts` decide whether any entry wanted that one -- but GitHub's `*`
     // does not cross `/`, so a validated `tags: ["release/*"]` entry never started a
     // run at all, and `branches: ["feature/*"]` would not either. `**` matches the
     // separator too.

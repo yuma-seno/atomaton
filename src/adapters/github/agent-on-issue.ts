@@ -14,7 +14,7 @@
  *
  * The thread, not a store. A node's thread names an agent in two places, written at
  * opposite ends of a run: a RESULT comment carries `atomaton:agent` (written by
- * `post_result_comment.ts`), and a REQUEST carries the name too -- a person's
+ * `post-result-comment.ts`), and a REQUEST carries the name too -- a person's
  * `/agent` command, or the `atomaton:dispatch` marker `dispatchRunner` writes when it
  * starts a run. The newest of the two is the answer, and there is nothing extra to
  * keep in sync. A store would be a second answer to a question the thread already
@@ -56,7 +56,7 @@ import { parseCommentCommand } from "../../domain/work/comment-command.ts";
  *
  * A node's thread names an agent in two places, written at opposite ends of a run:
  *
- *   - a RESULT comment carries `atomaton:agent`, written by `post_result_comment.ts`
+ *   - a RESULT comment carries `atomaton:agent`, written by `post-result-comment.ts`
  *     when a run ends and reports
  *   - a REQUEST carries the name too -- a person's `/agent` command, or the
  *     `atomaton:dispatch` marker `dispatchRunner` writes when it starts a run

@@ -7,7 +7,7 @@
  * `atoma validate --with-live-tools` starts the servers a definition names. That
  * makes it the one check in this system that EXECUTES configuration, and it
  * therefore cannot run where a pull request's configuration is the input:
- * `validate_deliverable.ts` reads `.github/atomaton/` as data and runs nothing under
+ * `validate-deliverable.ts` reads `.github/atomaton/` as data and runs nothing under
  * `--root`, and `tools.servers` lets anyone write an arbitrary `command`. Wiring it
  * there would turn "a check that runs nothing" into "a check that runs the pull
  * request", inside the job that decides whether that pull request may merge.
@@ -34,7 +34,7 @@ import { resolveDeployJobs } from "../../src/domain/delivery/deploy-jobs.ts";
 
 const CHECK = ".github/atomaton/scripts/check-live-tools.sh";
 const RELEASE = ".github/atomaton/scripts/publish-release.sh";
-const DELIVERABLE_VALIDATOR = "src/entrypoints/machinery/validate_deliverable.ts";
+const DELIVERABLE_VALIDATOR = "src/entrypoints/machinery/validate-deliverable.ts";
 
 function body(path: string): string {
   return readFileSync(path, "utf8").replaceAll("\r\n", "\n");
@@ -96,7 +96,7 @@ describe("the live tool check", () => {
     expect(source, "the last release is not the thing being shipped").not.toContain('MACHINERY="$REPO_ROOT/.github"');
     // A tools file written from the tree being checked, not one left behind: the
     // file stopped shipping when it became a per-run artifact.
-    expect(source, "the tools file must be generated from that tree").toContain("write_tools_file.ts");
+    expect(source, "the tools file must be generated from that tree").toContain("write-tools-file.ts");
   });
 
   /**
@@ -244,7 +244,7 @@ describe("where it is wired", () => {
     const validator = body(DELIVERABLE_VALIDATOR);
     expect(
       validator.includes("--with-live-tools"),
-      "validate_deliverable.ts reads a pull request's `.github/atomaton/` as data and runs nothing " +
+      "validate-deliverable.ts reads a pull request's `.github/atomaton/` as data and runs nothing " +
         "under --root. Starting the servers that tree declares would execute the pull request inside " +
         "the job that judges it.",
     ).toBe(false);
