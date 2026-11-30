@@ -786,7 +786,7 @@ describe("generated workflows", () => {
     // every wrapped server of the names its own env: block declares.
     expect(agent, "the preflight asserts the value arrives").toContain("ATOMATON_PREFLIGHT_CARRY");
     expect(agent, "and names the drop of what arrived as the failure").toContain(
-      "did not carry an explicit value across",
+      "did not carry an explicit environment entry across",
     );
     // No `-E` anywhere in the drop: it is ignored with a warning and would pass it.
     expect(agent, "the runner's own preflight does not lean on sudo -E").not.toMatch(

@@ -234,11 +234,11 @@ if ! sudo -n -u "${TOOL_USER}" sudo -n -u "${UNTRUSTED_USER}" true 2>/dev/null; 
 fi
 
 CARRY_RESULT="$(sudo -n -u "${TOOL_USER}" sudo -n -u "${UNTRUSTED_USER}" env ATOMATON_PREFLIGHT_CARRY=pass bash -c 'printf %s "$ATOMATON_PREFLIGHT_CARRY"' 2>/dev/null)" || {
-  echo "::error::the sudo grant to ${UNTRUSTED_USER} refused an explicit environment entry (SETENV or the rule missing); atoma never started"
+  echo "::error::the sudo grant to ${UNTRUSTED_USER} refused an explicit environment entry; atoma never started"
   exit 1
 }
 if [ "$CARRY_RESULT" != "pass" ]; then
-  echo "::error::the sudo grant to ${UNTRUSTED_USER} did not carry an explicit value across (SETENV missing); every wrapped server would start without the environment its own env: block names; atoma never started"
+  echo "::error::the sudo grant to ${UNTRUSTED_USER} did not carry an explicit environment entry across; every wrapped server would start without the environment its own env: block names; atoma never started"
   exit 1
 fi
 
