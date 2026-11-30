@@ -325,6 +325,41 @@ describe("generated workflows", () => {
   });
 
   /**
+   * The same rule for a notice posted from a step's own command rather than from a
+   * script: it states whether the next run should read it.
+   *
+   * Both halves matter, because notices keep moving between the two. A step that
+   * posts with no tag leaves the choice to the default, and the default is that the
+   * next run carries the notice — the failure warning, the loop-limit notice and the
+   * limit-reached notice all did, and a run that keeps appending notices to its own
+   * context is a run that fails faster each time.
+   *
+   * The tag is a value here, not a shell shape: the assertion is that the step names
+   * one, not how the `gh` call around it is written.
+   */
+  test("every step that posts a comment inline tags it for the next run", () => {
+    const POSTS = /gh issue comment|issue close --comment/;
+    const posters: string[] = [];
+    for (const file of files()) {
+      for (const [job, definition] of Object.entries(load(file).jobs ?? {})) {
+        for (const candidate of definition.steps ?? []) {
+          const run = executed(candidate);
+          if (!POSTS.test(run)) continue;
+          posters.push(`${file}:${job}: ${candidate.name ?? "?"}`);
+          expect(
+            run,
+            `${file}:${job}: "${candidate.name}" posts a comment with no llm-context tag, so it joins the ` +
+              "next run's context because nobody said otherwise. Write llm-context=exclude for a notice " +
+              "addressed to a person, or llm-context=include for something the agent has to read",
+          ).toContain("llm-context=");
+        }
+      }
+    }
+    // A floor, not a census: zero would mean the filter stopped matching anything.
+    expect(posters.length, "steps that post a comment inline").toBeGreaterThan(0);
+  });
+
+  /**
    * One step writes a run's ending, in every shape the agent step can leave.
    *
    * It has to run on `always()`, because GitHub ANDs `success()` into any `if:` that
@@ -740,21 +775,40 @@ describe("generated workflows", () => {
    * step had just made unwritable. No agent could start. The ordering is
    * load-bearing in both directions and neither is visible from reading either step.
    *
-   * The closer is found by the one command that closes them, because it has no name
-   * of its own: it is part of the step that puts the tool servers on their users.
+   * An installer is recognised by what it does, not by its name: a step that names a
+   * directory on PATH, one of the package managers that installs into one, and the
+   * step that runs a project's own setup commands — which is why a step nobody
+   * thought of as an installer still has to run before the directories close. The
+   * closer itself has no name of its own either: it is the step that runs
+   * `chmod go-w`.
    */
-  test("PATH directories are closed after the installers and before the agent", () => {
+  test("PATH directories are closed after every installer and before the agent", () => {
     const steps = stepsIn("atomaton-runner.yml", "run");
     const closer = steps.findIndex((candidate) => executed(candidate).includes("chmod go-w"));
     expect(closer, "the step that closes world-writable PATH entries").toBeGreaterThanOrEqual(0);
     expect(closer, "the directories must be closed before any tool server starts").toBeLessThan(
       at(steps, "Run agent"),
     );
-    for (const [index, candidate] of steps.entries()) {
-      if (!(candidate.uses ?? "").includes("setup-")) continue;
+
+    /** Anything that writes a program somewhere on PATH. */
+    const writesOntoPath =
+      /\/usr\/local\/bin|\/usr\/bin|\b(?:apt-get|apt) install\b|\bnpm install -g\b|\bbun (?:add|install) -g\b|\bpipx install\b|\bcargo install\b|\bgo install\b/;
+
+    const installers = steps
+      .map((candidate, index) => ({ candidate, index }))
+      .filter(
+        ({ candidate, index }) =>
+          index !== closer &&
+          ((candidate.uses ?? "").includes("setup-") ||
+            writesOntoPath.test(executed(candidate)) ||
+            scriptsOf(candidate).includes("run_environment_setup.ts")),
+      );
+    expect(installers.length, "at least one installer should be recognised").toBeGreaterThan(1);
+    for (const { candidate, index } of installers) {
       expect(
         index,
-        `"${candidate.name}" writes onto PATH and must run before the directories are closed`,
+        `"${candidate.name ?? candidate.uses}" writes onto PATH, so it must run BEFORE the directories are ` +
+          `closed -- closing them first is what broke v0.1.62 with "curl: (23) Failure writing output to destination"`,
       ).toBeLessThan(closer);
     }
   });
