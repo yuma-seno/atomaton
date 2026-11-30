@@ -172,7 +172,7 @@ You are a test agent.
 
       // Prove the REAL MCP server actually ran: the second LLM request must
       // carry a "tool" role message whose content is the real getIssue()
-      // response text (built from mcp/github.ts + lib/gh.ts + fake gh),
+      // response text (built from mcp/github.ts + adapters/github/gh.ts + fake gh),
       // not anything this test hardcoded.
       expect(mock.requests.length).toBeGreaterThanOrEqual(2);
       const secondRequestMessages = mock.requests[1]!.messages;

@@ -17,7 +17,7 @@
  * `adapters/github/sub-issue-report.ts`). This path posts none of its own, because a
  * person merging a pull request is not a run with anything to say.
  *
- * Thin CLI wrapper around app/aggregation.ts's shared dispatch gate -- see that
+ * Thin CLI wrapper around adapters/aggregation.ts's shared dispatch gate -- see that
  * module's doc comment for the other two callers of the same gate and for the
  * race between them.
  *
@@ -26,7 +26,7 @@
  */
 import { parseArgs } from "node:util";
 import { defineScript } from "./lib/script-ref.ts";
-import { describeGateResult, dispatchOrchestratorIfReady, needsAttention } from "../../app/aggregation.ts";
+import { describeGateResult, dispatchOrchestratorIfReady, needsAttention } from "../../adapters/aggregation.ts";
 
 export interface AggregateSubIssuesArgs {
   repo: string;

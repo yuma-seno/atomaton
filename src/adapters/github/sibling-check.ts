@@ -1,7 +1,7 @@
 /**
  * sibling-check.ts — Count open sub-issues (siblings) still linked to a
  * parent issue. The one canonical implementation, used directly (no more
- * subprocess spawn) by lib/aggregation.ts's shared dispatch gate.
+ * subprocess spawn) by adapters/aggregation.ts's shared dispatch gate.
  *
  * ## Where the children come from
  *

@@ -3,6 +3,12 @@
  * sub-issues of an orchestrated parent are done, and if so, dispatch the
  * atomaton for re-invocation".
  *
+ * It sits at the root of `adapters/` rather than under one of the layer's
+ * folders because it reaches across them (`github/` and `actions/`), the way a
+ * test that spans folders sits above them. architecture.md declares this as the
+ * layer's mediation: use-case orchestration among its own adapters is one of
+ * the things `adapters/` holds, and there is no separate `app/` layer.
+ *
  * Three call sites need this exact gate, previously reimplemented
  * independently with subtly different retry/exclude/idempotency behavior:
  *
@@ -29,16 +35,16 @@
  * reaches the first path. The `atomaton:aggregated` marker check below makes
  * whichever caller gets here first win and the other a no-op.
  */
-import { gh } from "../adapters/github/gh.ts";
-import { countOpenSiblings } from "../adapters/github/sibling-check.ts";
-import { dispatchRunner } from "../adapters/actions/dispatch.ts";
-import { resolveNotify } from "../adapters/github/notify.ts";
-import { AGGREGATED_TAG, DISPATCH_TAG, SUB_RESULT_TAG, withLLMContext } from "../adapters/github/tags.ts";
-import { parentIssueOf } from "../adapters/github/parent-issue.ts";
-import { mostRecentAgentOn } from "../adapters/github/agent-on-issue.ts";
-import { commentBodies } from "../adapters/github/thread.ts";
-import { commentOnWithId } from "../adapters/github/comments.ts";
-import { mergeProgressIntoReport, subIssueProgressLine } from "../adapters/github/sub-issue-report.ts";
+import { gh } from "./github/gh.ts";
+import { countOpenSiblings } from "./github/sibling-check.ts";
+import { dispatchRunner } from "./actions/dispatch.ts";
+import { resolveNotify } from "./github/notify.ts";
+import { AGGREGATED_TAG, DISPATCH_TAG, SUB_RESULT_TAG, withLLMContext } from "./github/tags.ts";
+import { parentIssueOf } from "./github/parent-issue.ts";
+import { mostRecentAgentOn } from "./github/agent-on-issue.ts";
+import { commentBodies } from "./github/thread.ts";
+import { commentOnWithId } from "./github/comments.ts";
+import { mergeProgressIntoReport, subIssueProgressLine } from "./github/sub-issue-report.ts";
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));

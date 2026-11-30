@@ -19,10 +19,9 @@
  * file that is distributed is a second source of truth wearing the clothes of a
  * first -- see that script for what it cost.
  *
- * Every entry point is bundled with ALL of its imports inlined -- including
- * the shared `src/lib/**` kernel (so `src/entrypoints/machinery/**` and
- * `src/entrypoints/tools/**` can freely import shared code without any
- * hand-duplicated files between them) and npm dependencies like
+ * Every entry point is bundled with ALL of its imports inlined (so
+ * `src/entrypoints/machinery/**` and `src/entrypoints/tools/**` can freely
+ * import shared code without any hand-duplicated files between them) and npm dependencies like
  * `@modelcontextprotocol/sdk` (so the deployed output needs no
  * `node_modules`/`package.json`/`bun install` step at all -- verified: a
  * bundled `mcp/github.ts` runs standalone with zero dependencies nearby).

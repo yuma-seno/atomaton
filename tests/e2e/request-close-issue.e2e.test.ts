@@ -4,12 +4,12 @@
  * `atoma` binary, its real inference loop and real MCP client, against the
  * REAL, compiled `dist/.github/atomaton-runtime/tools/mcp/atomaton.ts` MCP server,
  * with a fake `gh` CLI so the real chain (mcp/atomaton.ts ->
- * concludeIssue -> lib/notify.ts's resolveNotify() -> gh) runs
+ * conclude_issue -> adapters/github/notify.ts's resolveNotify() -> gh) runs
  * without touching the real GitHub API.
  *
  * Covers only the human-authored branch (ask for the close in a comment, do NOT
  * close, and report success anyway): the bot-authored branch additionally cascades into
- * lib/aggregation.ts's `dispatchOrchestratorIfSubIssueReady()` (its own
+ * adapters/aggregation.ts's `dispatchOrchestratorIfSubIssueReady()` (its own
  * retry/sibling-check logic), which would need its own dedicated fixture --
  * left as a further opportunity, not implemented here (see
  * run-agent.e2e.test.ts for the general design).

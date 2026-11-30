@@ -16,10 +16,11 @@
  *   - it is not, and the fallback will put it in front of an agent as a problem
  *
  * The scope is `src/entrypoints/tools/**`, which is code that only ever runs as a
- * tool server. `src/lib/**` is deliberately outside it: those functions are called
- * from workflow scripts too, where there is no protocol channel and a WARN on
- * stderr is what a person reads in the run log. Their lines still reach the
- * fallback when a server calls them, which is the behaviour that already existed.
+ * tool server. Shared machinery (`src/adapters/**`) is deliberately outside it:
+ * those functions are called from workflow scripts too, where there is no protocol
+ * channel and a WARN on stderr is what a person reads in the run log. Their lines
+ * still reach the fallback when a server calls them, which is the behaviour that
+ * already existed.
  *
  * Only literal text is checked. A message that interpolates an error can always
  * contain the word "error", and nothing here can prevent that.

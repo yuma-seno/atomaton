@@ -5,7 +5,7 @@ import {
   describeGateResult,
   dispatchOrchestratorIfSubIssueReady,
   type DispatchGateResult,
-} from "../../../app/aggregation.ts";
+} from "../../../adapters/aggregation.ts";
 import { closeRequestComment } from "../../../domain/work/close-request.ts";
 import { isHumanAuthor } from "../../../domain/work/actor.ts";
 import { commentIdFromUrl } from "../../../adapters/github/ending-comment.ts";

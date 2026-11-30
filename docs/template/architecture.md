@@ -20,18 +20,39 @@ Arrows point inward. Nothing in an inner layer may import from an outer one.
 
 | Layer | May import | What it is |
 | --- | --- | --- |
-| `src/domain/**` | `shared/` | The rules. Pure: no I/O, no `process`, no clock, no randomness. |
+| `src/domain/**` | `shared/` | The rules. Pure: no I/O, no `process`, no clock, no randomness, and no outside-world shape in its types. |
 | `src/shared/**` | nothing | Leaf algorithms that know nothing about this product. |
-| `src/app/**` | `domain/`, `shared/`, `adapters/` | Use cases: one scenario, orchestrating adapters. |
-| `src/adapters/**` | `domain/`, `shared/` | Everything that touches the outside. |
+| `src/adapters/**` | `domain/`, `shared/` | Everything that touches the outside — and, as the subsystem layer, the use-case mediation that runs across those contacts. |
 | `src/entrypoints/**` | everything | Thin CLIs and servers: arguments and exit codes. |
 | `src/content/**` | — | Not code. What ships to an adopter. |
+
+**There is no `app/` layer, and the declaration used to say there was.** For as
+long as architecture.md declared one — *use cases: one scenario, orchestrating
+adapters* — exactly one module lived in it, `src/app/aggregation.ts`, while the
+dispatch state machine (`adapters/actions/dispatch.ts`), the work-tree
+operations, and the shaping of a sub-issue report were already mediation between
+adapters, already in `adapters/`. The declaration named a layer the tree had
+drawn nowhere, so what changed was the declaration, not the code:
+
+- **`adapters/` is the subsystem layer.** Mediating several of its own adapters
+  into one scenario is one of the things the layer holds, not a ring above it.
+  `adapters/aggregation.ts` — the one dispatch gate — sits at the layer's root
+  for the same reason `adapters.test.ts` does: it reaches across `github/` and
+  `actions/`, so it cannot live under either.
+- **The exchange that makes the mediation safe is declared: `domain/` stays
+  pure.** Mediation may carry GitHub's names, `gh`'s failure shapes and its I/O
+  because `domain/` carries none — the outside world reaches the domain only as
+  arguments. [The next section](#what-the-domain-may-say-about-github) is that
+  boundary's other half. The purity tests in `layering.test.ts` are the I/O half
+  of the exchange; the doc-comment rule — a domain concept may not be *defined*
+  by a mechanism — is the shape half.
 
 Inside `adapters/`, one folder per thing spoken to: `github/` (the `gh` CLI,
 GraphQL, tags in comment bodies, labels), `actions/` (dispatching a workflow),
 `runner/` (the process we are inside — `config.yaml` on disk, the machinery root
 in the environment, the ops log in temp), `mcp/` (defining a tool, reporting on
-one), `atoma/` (the session file).
+one), `atoma/` (the session file). Modules that mediate across those folders sit
+at the layer's root, as `aggregation.ts` does.
 
 `types/` at the repository root holds ambient `.d.ts` declarations. It is not a
 layer, which is why it is not under `src/`.

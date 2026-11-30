@@ -25,7 +25,7 @@ import {
   dispatchOrchestratorIfSubIssueReady,
   needsAttention,
   type DispatchGateResult,
-} from "../../../app/aggregation.ts";
+} from "../../../adapters/aggregation.ts";
 import { logDispatch, logOp } from "../../../adapters/runner/ops-log.ts";
 import { report } from "../../../adapters/mcp/mcp-report.ts";
 import { knownParticipants } from "../../../adapters/github/participants.ts";
@@ -2661,7 +2661,7 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
 //
 // `get_pr_diff` and `search_code` are deliberately absent. What they return is the
 // text under review, where a tag-shaped literal is part of the change rather than a
-// note about it -- `src/lib/lib.test.ts` holds one, and stripping it showed a
+// note about it -- `adapters/bookkeeping.test.ts` holds one, and stripping it showed a
 // reviewer a diff that was not the diff.
 //
 // `list_issues` and `list_prs` are absent because they return no body at all.

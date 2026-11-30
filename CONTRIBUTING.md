@@ -342,7 +342,7 @@ What each command proves:
 
 - `typecheck`: static type contract for scripts/workflows/shared libs.
 - `synth`: workflow generation and deliverable build to `dist/.github`.
-- `test`: unit-level behavior across `src/domain`, `src/shared`, `src/adapters`, `src/app`, `src/entrypoints/machinery`, and the MCP servers and hooks.
+- `test`: unit-level behavior across `src/domain`, `src/shared`, `src/adapters`, `src/entrypoints/machinery`, and the MCP servers and hooks.
 - `test:e2e`: end-to-end checks in `tests/e2e`.
 
 Seventeen files across those two commands name a `dist/` path besides the contract test

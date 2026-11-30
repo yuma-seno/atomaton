@@ -31,7 +31,7 @@ export interface ImageBlock {
  * it returns one. `adapters/github/issue-images.ts` is what fetches an issue's pictures into it.
  *
  * Here rather than beside that fetcher because a session's shape is the work domain's
- * to define: `domain/` may not import `lib/`, and this type is part of what a turn
+ * to define: `domain/` may not import `adapters/`, and this type is part of what a turn
  * leaves behind.
  */
 export type ContentBlock = { type: "text"; text: string } | ImageBlock;

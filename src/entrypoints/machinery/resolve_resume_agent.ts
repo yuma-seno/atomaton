@@ -34,8 +34,9 @@ export const ref = defineScript<ResolveResumeAgentArgs>(import.meta.url);
 
 // `mostRecentAgent` and `mostRecentAgentOn` were defined here and are now in
 // `adapters/github/agent-on-issue.ts`. The aggregation gate needed the same
-// question answered -- "who was working on this node" -- and `app/` may not import
-// from `entrypoints/`, so the reader moved to the layer both can reach. Re-exported
+// question answered -- "who was working on this node" -- and `adapters/` may not
+// import from `entrypoints/`, so the reader moved into `adapters/`, where the
+// gate and this script can both reach it. Re-exported
 // because this module's own tests and `resume_subtree.ts` import them from here.
 export { mostRecentAgent, mostRecentAgentOn };
 

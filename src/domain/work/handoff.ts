@@ -48,7 +48,7 @@ export interface PostMergeSignals {
  *   2. the parent is already closed (native auto-close beat us to it) ->
  *      nothing to do -- re-invoking an agent to close an already-closed
  *      issue would be a pointless extra LLM call AND risks racing
- *      lib/aggregation.ts's idempotency marker against an independent
+ *      adapters/aggregation.ts's idempotency marker against an independent
  *      event-driven aggregation path for the exact same completion.
  *   3. an origin agent is tagged -> prefer re-invoking THEM to confirm and
  *      close (they get a chance to give a final summary). The caller is

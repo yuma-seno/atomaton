@@ -2,7 +2,7 @@
  * notify.ts — Resolve who to notify (a GitHub login) for a given issue or
  * PR. The one canonical implementation, used directly (no more subprocess
  * spawn) by every caller: mcp/github.ts, concludeIssue,
- * the aggregation gate (lib/aggregation.ts), and
+ * the aggregation gate (adapters/aggregation.ts), and
  * src/entrypoints/machinery/resolve_notify.ts's thin CLI wrapper (kept because
  * atomaton-runner.wac.ts invokes it as a workflow step, via `scriptCommand`).
  *
