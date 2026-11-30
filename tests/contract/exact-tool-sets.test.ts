@@ -1,6 +1,6 @@
 /**
- * exact-tool-sets.test.ts — the shipped read-only server, and the live check's own
- * expectation.
+ * exact-tool-sets.test.ts — the two shipped servers whose promise is what they withhold,
+ * and the live check's own expectation.
  *
  * ## What this file used to be, and why it is not
  *
@@ -16,8 +16,9 @@
  * request that widened it. What was given up for that is a second, hand-maintained copy
  * of every set — which is the thing that made adding a tool a test edit.
  *
- * What stayed is the rule the item-by-item list was really protecting — the read-only
- * server withholds the tools that write — which no list of names can hold, plus the two
+ * What stayed is the rule the item-by-item list was really protecting, one test per
+ * server, and neither is a count: the read-only server withholds the tools that write,
+ * and the environment server withholds the one that dispatches an agent. Plus the two
  * entries whose paths decide whether their server starts at all.
  *
  * ## The direction of the live check's comparison
@@ -97,6 +98,42 @@ describe("the read-only server", () => {
       `${DEFAULTS}: files_readonly is the same program as files, so a writing tool in its allowlist ` +
         "is a server described as changing nothing that can change a file.",
     ).toEqual([]);
+  });
+});
+
+describe("the environment server", () => {
+  /**
+   * `atomaton_env` is `atomaton`, started with the one tool that dispatches an agent
+   * withheld.
+   *
+   * The withholding is the whole of the containment. The engineer and the auditor hold
+   * this server and not `atomaton`, so nothing in their run has `launch_sub_agent` and
+   * the core's own `duplicate_tool` check never sees a second claim of it — which is
+   * why an allowlist that stopped withholding hands either of them the ability to
+   * dispatch an agent with nothing else objecting.
+   */
+  test("atomaton_env cannot dispatch an agent", () => {
+    expect(
+      servers.atomaton_env,
+      `${DEFAULTS} no longer ships atomaton_env, which is the server this promise is about`,
+    ).toBeDefined();
+    // The same program, so that the allowlist is the only thing separating the two
+    // servers and `launch_sub_agent` is the only capability in question.
+    expect(servers.atomaton_env?.command).toBe(servers.atomaton?.command as string);
+    expect(servers.atomaton_env?.args).toEqual(servers.atomaton?.args as string[]);
+    // And `unprefixed`, without which a pattern matches no name at all and the
+    // allowlist neither withholds nor hands over anything.
+    expect(servers.atomaton_env?.unprefixed).toBe(true);
+    const allowlist = servers.atomaton_env?.hooks?.tool_allowlist;
+    expect(
+      allowlist,
+      `${DEFAULTS}: atomaton_env with no tool_allowlist withholds nothing at all`,
+    ).toBeDefined();
+    expect(
+      allowlist,
+      `${DEFAULTS}: atomaton_env is the server an engineer and an auditor are given ` +
+        "instead of atomaton, so a dispatcher in its allowlist is a run that can start another.",
+    ).not.toContain("launch_sub_agent");
   });
 });
 
