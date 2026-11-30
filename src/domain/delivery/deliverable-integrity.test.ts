@@ -391,9 +391,6 @@ describe("knownConfigKeys", () => {
     expect(keys).toContain("chain.labels.*");
     expect(keys).toContain("chain.labels.in_progress");
     expect(keys).toContain("checks.jobs");
-    // Both keys `jobs` replaced are still recognised, so an old config is not
-    // reported as a typo while the release that renames it is in flight.
-    expect(keys).toContain("checks.from_pull_request");
     expect(keys).toEqual([...keys].sort());
   });
 

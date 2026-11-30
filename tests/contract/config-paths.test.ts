@@ -26,7 +26,7 @@
  * is a line; the cost of not adding one is measured in rejected pull requests.
  */
 import { describe, expect, test } from "bun:test";
-import { CHECKS, LEGACY_CHECK_KEYS, NO_CHECKS } from "../../src/domain/delivery/check-jobs.ts";
+import { CHECKS, NO_CHECKS } from "../../src/domain/delivery/check-jobs.ts";
 import { knownConfigKeys } from "../../src/domain/delivery/deliverable-integrity.ts";
 import { DEPLOY_ARMS } from "../../src/domain/delivery/deploy-jobs.ts";
 
@@ -47,10 +47,8 @@ describe("paths the machinery names in its own messages", () => {
    */
   const NAMED_IN_MESSAGES: Array<{ what: string; path: string }> = [
     // `rules.where` is what every problem a list produces is prefixed with, and what
-    // `plan_checks.ts` names when the list could not be read at all. The two keys
-    // `jobs` replaced are still read, so a message naming one has to stay settable.
+    // `plan_checks.ts` names when the list could not be read at all.
     { what: "the checks", path: CHECKS.where },
-    ...LEGACY_CHECK_KEYS.map((key) => ({ what: `the deprecated \`${key}\` list`, path: `checks.${key}` })),
     ...Object.values(DEPLOY_ARMS).map((arm) => ({ what: `deploy's \`${arm.key}\` list`, path: arm.rules.where })),
   ];
 

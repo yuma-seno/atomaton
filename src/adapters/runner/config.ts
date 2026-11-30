@@ -8,7 +8,7 @@
  */
 import { readFileSync } from "node:fs";
 import { DEFAULT_GOVERNED_PATHS } from "../../domain/delivery/merge-readiness.ts";
-import { announceDeprecatedChecks, resolveChecks } from "../../domain/delivery/check-jobs.ts";
+import { resolveChecks } from "../../domain/delivery/check-jobs.ts";
 import { type DeclaredJobsResolution, resolveDeclaredJobs } from "../../domain/delivery/declared-jobs.ts";
 import { resolveMergeGates, type MergeGatesResolution } from "../../domain/delivery/merge-gates.ts";
 import type { AtomaConfig, NewReleaseMode, NewReleaseScope } from "../../domain/delivery/declared-config.ts";
@@ -306,7 +306,7 @@ export function getMergeGates(): MergeGatesResolution {
 // downgrading a credential decision to the working tree.
 
 /**
- * The checks this project declares, from `checks.jobs` and the two keys it replaced.
+ * The checks this project declares, from `checks.jobs`.
  *
  * Read from whichever config the caller was pointed at, and the workflow points the
  * planning job at the DEFAULT BRANCH's copy. That is what makes the promise true: a
@@ -314,15 +314,9 @@ export function getMergeGates(): MergeGatesResolution {
  *
  * Empty means this project runs nothing through `atomaton-check.yml`, which is the
  * normal state for a repository pointing `checks.your_workflow` at its own workflow.
- *
- * The one thing said here rather than at each caller is the deprecation notice: a
- * config still holding `from_pull_request` or `from_default_branch` is read as the same
- * list, and the author is told once — this is the reader every consumer goes through.
  */
 export function getChecks(): DeclaredJobsResolution {
-  const { deprecated, ...resolution } = resolveChecks(loadConfig().checks);
-  announceDeprecatedChecks(deprecated);
-  return resolution;
+  return resolveChecks(loadConfig().checks);
 }
 
 /**

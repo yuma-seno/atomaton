@@ -46,9 +46,10 @@ code is. Read the reasoning before reporting any of these:
 - **Machinery always runs from the default branch**, never from a pull request's
   tree. That is the answer to the whole class of "a pull request rewrites the check
   that judges it", and it is deliberate rather than incidental.
-- **A pull request may not decide its own execution environment**, which is why no
-  secret reaches a check's commands and why `checks.from_pull_request` has nowhere to
-  name one.
+- **A pull request may not decide its own execution environment**, which is why the
+  list of checks is the default branch's: `checks.jobs` is read from the tree the
+  planning job checks out, so an entry may name a `secret` precisely because the
+  list that names it is not the one a pull request can edit.
 - **`.github/**` is in `merge.governed_paths`** by default: a change to how agents
   themselves run is a person's merge, and that is what holds the audit skills, the
   agent definitions and this overlay.

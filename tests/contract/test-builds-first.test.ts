@@ -10,7 +10,7 @@
  * bundled tool servers. That count is what `readersOf()` below returns, so it can be
  * re-measured rather than believed.
  *
- * CI was never affected, which is the whole problem. `checks.from_pull_request` in
+ * CI was never affected, which is the whole problem. `checks.jobs` in
  * `.github/atomaton/config.yaml` runs `synth` before `test`, so the build happened in
  * the one place somebody was watching. An agent's run does not build: the runner runs
  * `environment.setup_commands` and nothing else, and that list is install-only.
