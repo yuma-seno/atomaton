@@ -31,8 +31,7 @@ The natural cut is not by directory — it is by what each part is trusted with:
 
 `src/shared/` is a leaf kernel both halves import, and it is not an area of its own:
 its weaknesses show up at the boundary that uses it, where the input and the sink
-are. (`src/build-dist.ts` still calls it `src/lib/**` in a comment; the directory has
-not been that for a while, and the comment is a separate fix.)
+are.
 
 ## Decisions that already constrain a finding
 
