@@ -20,9 +20,7 @@
  * here too, so they cannot drift into disagreeing about what a pull request run
  * is for.
  */
-
-/** The kind of node a run sits on, as the runner spells it in `TYPE`. */
-export type NodeType = "issue" | "pr";
+import type { NodeType } from "../../domain/work/node-type.ts";
 
 /**
  * The kind of node this run is on, or undefined outside a run and on a value

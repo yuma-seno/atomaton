@@ -287,7 +287,7 @@ function nodeFacts(
     return {
       isSubIssue: false,
       issueClosed: false,
-      target: { known: true, kind: "pull-request", state: state === "open" ? "open" : mergedAt ? "done" : "abandoned" },
+      target: { known: true, kind: "pr", state: state === "open" ? "open" : mergedAt ? "done" : "abandoned" },
       parentIssue: PARENT_ISSUE_TAG.readProse(body ?? ""),
     };
   }

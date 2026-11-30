@@ -87,7 +87,7 @@ function main(): void {
     const outcome = dispatchRunner({
       context: `a resume on #${root} reached #${node.number}, which a stop had held`,
       agent,
-      type: node.kind === "pull-request" ? "pr" : "issue",
+      type: node.kind,
       number: node.number,
       notify: (values.notify ?? "").trim(),
       repo,

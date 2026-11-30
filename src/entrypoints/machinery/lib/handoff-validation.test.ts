@@ -24,7 +24,7 @@ function required(contexts: string[] = [CHECK]): BranchRules {
 
 function signals(overrides: Partial<HandoffSignals> = {}): HandoffSignals {
   return {
-    kind: "pull-request",
+    kind: "pr",
     state: "OPEN",
     isDraft: false,
     // What #632's pull request reported: the merge is blocked on a required context.
