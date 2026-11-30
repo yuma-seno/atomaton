@@ -15,7 +15,7 @@ function issue(number: number, parent?: number, extra: Partial<WorkNode> = {}): 
   return { number, kind: "issue", state: "open", running: false, parent, ...extra };
 }
 function pr(number: number, parent: number, extra: Partial<WorkNode> = {}): WorkNode {
-  return { number, kind: "pull-request", state: "open", running: false, parent, ...extra };
+  return { number, kind: "pr", state: "open", running: false, parent, ...extra };
 }
 
 /**

@@ -55,7 +55,7 @@ import { dispatchPrValidation } from "../../../adapters/actions/dispatch-targets
 import { readBranchRules, type BranchRules } from "../../../adapters/github/branch-rules.ts";
 import { ghRead } from "../../../adapters/github/gh.ts";
 import { readPullRequest } from "../../../adapters/github/pull-request.ts";
-import type { NodeKind } from "../../../domain/work/work-tree.ts";
+import type { NodeType } from "../../../domain/work/node-type.ts";
 import { isBranchName, prHead } from "./pr-head-branch.ts";
 
 /** Conclusions that satisfy a required check. Skipped and neutral are not failures. */
@@ -83,7 +83,7 @@ export interface HandoffCheckRun {
 
 /** Everything the decision below is made of, read from GitHub by the caller. */
 export interface HandoffSignals {
-  kind: NodeKind;
+  kind: NodeType;
   /** GitHub's `state` for the pull request: `OPEN`, `CLOSED` or `MERGED`. */
   state: string;
   isDraft: boolean;
@@ -102,7 +102,7 @@ export interface HandoffSignals {
  * are the ones that look like nothing happened.
  */
 export function handoffValidationNeeded(signals: HandoffSignals): { dispatch: boolean; why: string } {
-  if (signals.kind !== "pull-request") {
+  if (signals.kind !== "pr") {
     return { dispatch: false, why: "the node is an issue, which nothing merges" };
   }
   const state = (signals.state ?? "").toUpperCase();
@@ -171,7 +171,7 @@ interface HandoffView {
  * Called from `applyTurnLabels` for the `with-person` phase, so it runs on every path
  * a turn takes to a person. Never throws: the labels are what the caller is there for.
  */
-export function ensureMergeableAtHandoff(kind: NodeKind, repoArg: string, number: string): void {
+export function ensureMergeableAtHandoff(kind: NodeType, repoArg: string, number: string): void {
   try {
     ensure(kind, (repoArg ?? "").trim(), number);
   } catch (e) {
@@ -179,8 +179,8 @@ export function ensureMergeableAtHandoff(kind: NodeKind, repoArg: string, number
   }
 }
 
-function ensure(kind: NodeKind, repoArg: string, number: string): void {
-  if (kind !== "pull-request") return;
+function ensure(kind: NodeType, repoArg: string, number: string): void {
+  if (kind !== "pr") return;
 
   // The runner's release step names no repository: it runs in this repository's own
   // checkout, where `gh` fills `{owner}/{repo}` in from the remote. Every read here

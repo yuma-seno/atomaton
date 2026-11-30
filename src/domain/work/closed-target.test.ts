@@ -15,9 +15,9 @@ const CLOSED: TargetState = { known: true, kind: "issue", state: "done" };
 /** Dropped rather than finished, and still reopenable — which is what separates it from `MERGED`. */
 const DROPPED: TargetState = { known: true, kind: "issue", state: "abandoned" };
 /** A pull request that landed. The one ending GitHub makes final. */
-const MERGED: TargetState = { known: true, kind: "pull-request", state: "done" };
+const MERGED: TargetState = { known: true, kind: "pr", state: "done" };
 /** A pull request closed without merging: an ending, and a reopenable one. */
-const PR_DROPPED: TargetState = { known: true, kind: "pull-request", state: "abandoned" };
+const PR_DROPPED: TargetState = { known: true, kind: "pr", state: "abandoned" };
 const UNKNOWN: TargetState = { known: false, why: "gh exited 1" };
 
 describe("mayStartWorkOn", () => {

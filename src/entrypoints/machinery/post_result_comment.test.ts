@@ -191,7 +191,7 @@ describe("post_result_comment.ts buildCommentBody", () => {
       endedBecause: "stopped",
       runUrl: "http://example.com/run/1",
       output: "Stopping here.",
-      target: { known: true, kind: "pull-request", state: "done" },
+      target: { known: true, kind: "pr", state: "done" },
       parentIssue: 441,
     });
     expect(body).toContain("merged already");
@@ -206,7 +206,7 @@ describe("post_result_comment.ts buildCommentBody", () => {
       endedBecause: "stopped",
       runUrl: "http://example.com/run/1",
       output: "Stopping here.",
-      target: { known: true, kind: "pull-request", state: "done" },
+      target: { known: true, kind: "pr", state: "done" },
     });
     expect(body).toContain("Continue on the issue this pull request delivered");
     expect(body).not.toContain("!resume");
@@ -220,7 +220,7 @@ describe("post_result_comment.ts buildCommentBody", () => {
       endedBecause: "stopped",
       runUrl: "http://example.com/run/1",
       output: "Stopping here.",
-      target: { known: true, kind: "pull-request", state: "abandoned" },
+      target: { known: true, kind: "pr", state: "abandoned" },
     });
     expect(body).toContain("reopen it");
     expect(body).not.toContain("!resume");

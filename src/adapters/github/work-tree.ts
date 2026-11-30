@@ -145,7 +145,7 @@ function readNode(repo: string, number: number): { node?: WorkNode; problem?: st
   return {
     node: {
       number,
-      kind: isPr ? "pull-request" : "issue",
+      kind: isPr ? "pr" : "issue",
       state,
       // A pull request's parent is its `atomaton:parent-issue` tag; an issue's is
       // GitHub's own sub-issue link, read by the caller that walks downward. This
@@ -205,7 +205,7 @@ function readChildren(repo: string, parent: number): { nodes: WorkNode[]; proble
     }
     nodes.push({
       number: found.number,
-      kind: "pull-request",
+      kind: "pr",
       // `gh` says outright whether it merged, so the outcome needs nothing else.
       state: saysOpen(found.state) ? "open" : pullRequestOutcome(found.state === "MERGED"),
       parent,
@@ -415,7 +415,7 @@ export function closeSubtreeUnder(repo: string, root: number, rootBody: string):
 
   for (const node of nodesToClose(under)) {
     // A pull request is closed through its own command; `gh issue close` refuses one.
-    const closeIt = node.kind === "pull-request"
+    const closeIt = node.kind === "pr"
       ? gh("pr", "close", String(node.number), "--repo", repo)
       : gh("issue", "close", String(node.number), "--repo", repo);
     if (closeIt.code === 0) closed.push(node.number);
