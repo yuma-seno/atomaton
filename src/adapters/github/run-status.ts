@@ -21,7 +21,21 @@
 import { ghRead } from "./gh.ts";
 import type { RunStatusRead } from "../../domain/work/stale-lock.ts";
 
-/** GitHub's own answer for one run, as `--jq .status` prints it. */
+/**
+ * The one status GitHub reports for a run that is over.
+ *
+ * Named, and everything else reads as live: GitHub reports `queued`, `in_progress`,
+ * `requested`, `waiting` and `pending` for a run that has not finished, so the ONE
+ * value that means "over" is named here and a value this file has not seen must not
+ * resolve to "nothing is running here" — that releases a live run's claim, which is
+ * the harm `domain/work/stale-lock.ts` guards against.
+ *
+ * Compared exactly rather than case-folded: this is GitHub's own lower-case
+ * vocabulary, and a value that is not it is a value this file has not seen.
+ */
+const FINISHED_STATUS = "completed";
+
+/** GitHub's own answer for one run — `--jq .status` — as whether the run is over. */
 export function readRunStatus(repo: string, runId: number): RunStatusRead {
   const read = ghRead("api", `repos/${repo}/actions/runs/${runId}`, "--jq", ".status");
   if (read.code !== 0) {
@@ -33,5 +47,5 @@ export function readRunStatus(repo: string, runId: number): RunStatusRead {
   // Reading it as a live run would hold a dead lock forever, and reading it as finished
   // would release a live one, so it is neither.
   if (status === "") return { read: false, why: "the run read returned no status" };
-  return { read: true, status };
+  return { read: true, finished: status === FINISHED_STATUS };
 }

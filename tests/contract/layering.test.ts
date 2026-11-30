@@ -30,12 +30,26 @@ const SRC = join(process.cwd(), "src");
 /**
  * What each layer may import, by the first segment of the path under `src/`.
  *
- * `entrypoints` is absent because it may import anything: it is the outermost, and a
- * rule saying "everything" is a rule that tells a reader nothing.
+ * Every top-level directory under `src/` is declared here or pinned as data
+ * (`content/` — a test below holds that label in place), so a new one is a layer
+ * decision made here first, alongside `docs/template/architecture.md`. The two
+ * files at `src/`'s root are the `synth` drivers, outside every layer, and are
+ * pinned by name the same way.
  *
- * The set is also the whole of what is walked. A file outside these segments is
- * checked by no test here, so a new top-level layer is declared here first. There
- * is no `app/` any more and none is needed: adapters is the subsystem layer, and
+ * `workflows` may reach every runtime layer because it is outside all of them:
+ * it is the generator of the shipped workflows, and importing the scripts it will
+ * invoke is the point — a `ref` ties a generated `run:` step to its script in
+ * TypeScript instead of in a hand-typed deployed path
+ * (`entrypoints/machinery/lib/script-ref.ts`). What it may not do is import
+ * `content/`: the deliverable's content is data the build walks as a tree, never
+ * a module anything imports.
+ *
+ * `entrypoints` was absent as "may import anything: it is the outermost", and that
+ * sentence stopped being true the day a layer joined the tree outside it. The row
+ * is here for the one arrow "everything" used to allow: no module in the runtime
+ * imports the generator that builds its workflows.
+ *
+ * There is no `app/` any more and none is needed: adapters is the subsystem layer, and
  * use-case mediation among its own folders (`aggregation.ts` reaching `github/`
  * and `actions/`) is in-layer.
  */
@@ -43,6 +57,8 @@ const MAY_IMPORT: Readonly<Record<string, readonly string[]>> = {
   domain: ["domain", "shared"],
   shared: ["shared"],
   adapters: ["domain", "shared", "adapters"],
+  entrypoints: ["entrypoints", "adapters", "domain", "shared"],
+  workflows: ["workflows", "entrypoints", "adapters", "domain", "shared"],
 };
 
 /** Inside `domain/`, by the second segment. The two inner contexts reach nowhere. */
@@ -127,6 +143,39 @@ describe("the dependency rule", () => {
       }
     }
     expect(broken, `domain/${context}/ may reach ${DOMAIN_MAY_IMPORT[context]!.join(", ")}`).toEqual([]);
+  });
+
+  /**
+   * The audit blank, closed. A layer used to be able to exist unchecked: the walk
+   * covered all of `src/`, but only the segments named above were read against a
+   * row, and `src/workflows/` sat there for 23 files with nothing naming it. The
+   * same silence is what a new top-level entry would get today, so the entries
+   * themselves are held to the declaration — a directory that appears is a layer
+   * row here and a `src/xxx/**` row in architecture.md, or it is content.
+   */
+  test("every top-level directory under src/ is declared as a layer, or is content", () => {
+    const directories = readdirSync(SRC, { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => e.name)
+      .sort();
+    expect(directories).toEqual([...Object.keys(MAY_IMPORT), "content"].sort());
+  });
+
+  test("only the two synth drivers sit at src/'s root, outside every layer", () => {
+    const rootFiles = readdirSync(SRC, { withFileTypes: true })
+      .filter((e) => e.isFile())
+      .map((e) => e.name)
+      .sort();
+    expect(rootFiles, "a file at src/'s root is outside every layer's reach: it is one of the two scripts `bun run synth` runs, or it moves into one").toEqual([
+      "build-dist.ts",
+      "synth-workflows.ts",
+    ]);
+  });
+
+  /** See architecture.md's generator section: data, run as received, covered by the delivery contract. */
+  test("content holds no TypeScript, so nothing there can join the graph", () => {
+    const ts = sources(join(SRC, "content")).map(named);
+    expect(ts, "content is data the build copies verbatim, never a module anything imports — a script there is `.mjs`, and a `.ts` there needs a layer decision first").toEqual([]);
   });
 });
 

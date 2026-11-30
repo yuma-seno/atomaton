@@ -47,8 +47,10 @@ const NOT_A_READ: Record<string, string> = {
     "reads the changed-FILES list (`pulls/<n>/files`) — a paginated list, and it fails closed, neither of which a field of the pull request does",
   "src/entrypoints/machinery/fetch_events.ts":
     "reads the reviews and the inline review comments (`pulls/<n>/reviews`, `pulls/<n>/comments`) — lists of review objects, not the pull request",
-  "src/entrypoints/tools/mcp/github.ts":
+  "src/entrypoints/tools/mcp/lib/github/pr-read.ts":
     "reads the inline review comments this pull request's review carries — a comment list, paged, which is a different question from the pull request",
+  "src/entrypoints/tools/mcp/github.ts":
+    "the entry carries the `listPrReviewComments` read after the split — the family module beside it is the same tool's implementation",
 };
 
 /** Every `.ts` under `src/`, excluding tests. */

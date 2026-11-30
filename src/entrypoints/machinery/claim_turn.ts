@@ -113,7 +113,7 @@
  */
 import { parseArgs } from "node:util";
 import { gh, mustSucceed } from "../../adapters/github/gh.ts";
-import { isHumanActor } from "../../domain/work/actor.ts";
+import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { DISPATCH_TAG, TOOK_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { listComments } from "../../adapters/github/thread.ts";
 import { readRunStatus } from "../../adapters/github/run-status.ts";
@@ -153,8 +153,8 @@ const READ_DELAYS_MS = [1_000, 2_000, 4_000];
  * so an unreadable read lands on "the claim may be live" and blocks.
  */
 function runFinishedOn(repo: string, run: number): boolean {
-  const status = readRunStatus(repo, run);
-  return status.read && status.status === "completed";
+  const read = readRunStatus(repo, run);
+  return read.read && read.finished;
 }
 
 /**
@@ -169,7 +169,7 @@ function readComments(repo: string, number: number): { id: number; body: string;
   return listComments(repo, number).map((comment) => ({
     id: comment.id,
     body: comment.body ?? "",
-    human: isHumanActor(comment.user?.type),
+    human: actorOfUserType(comment.user?.type) === "person",
   }));
 }
 

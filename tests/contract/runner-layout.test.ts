@@ -30,7 +30,7 @@
  * the runner no longer uses.
  *
  * The needles begin after the opening brace of the shell variable, which is not
- * fussiness: in that file the shell text lives inside TypeScript template literals,
+ * fussiness: in those files the shell text lives inside TypeScript template literals,
  * so a dollar sign meant for the shell is written with a backslash before it, and a
  * needle spanning that escape silently never matches.
  */
@@ -39,33 +39,38 @@ import { readFileSync } from "node:fs";
 
 const RUNNER_WAC = "src/workflows/atomaton-runner.wac.ts";
 
+const RUNNER_PATHS = "src/workflows/runner/paths.ts";
+
 /**
- * The two facts, each as the text the runner writes them with.
+ * The two facts, each as the text the runner writes them with, and the file that
+ * carries it -- the runner's paths are their own module now, so a fact is held
+ * against the file that spells it rather than against one file.
  *
  * Named rather than numbered so a failure says which one moved, and paired with the
  * sentence a reader needs to know what breaks if it does.
  */
-const LAYOUT: readonly [name: string, needle: string, breaks: string][] = [
+const LAYOUT: readonly [name: string, file: string, needle: string, breaks: string][] = [
   [
     "machinery_out_of_the_work_tree",
+    RUNNER_PATHS,
     "RUNNER_TEMP}/atomaton-machinery",
     "the machinery would sit inside the work tree, where a run's own checkout can overwrite it",
   ],
   [
     "libraries_beside_the_machinery",
+    RUNNER_WAC,
     'RUNNER_TEMP}" && bun add',
     "node_modules would land in the work tree, out of reach of the module-resolution walk a server starts with",
   ],
 ];
 
 describe("where the runner installs the machinery", () => {
-  const source = readFileSync(RUNNER_WAC, "utf8");
-
-  for (const [name, needle, breaks] of LAYOUT) {
-    test(`${name}: ${RUNNER_WAC} still says it`, () => {
+  for (const [name, file, needle, breaks] of LAYOUT) {
+    test(`${name}: ${file} still says it`, () => {
+      const source = readFileSync(file, "utf8");
       expect(
         source.includes(needle),
-        `${RUNNER_WAC} no longer contains ${JSON.stringify(needle)}. If the layout moved, ` +
+        `${file} no longer contains ${JSON.stringify(needle)}. If the layout moved, ` +
           `${breaks}. check-live-tools.sh and atomaton-tools both start servers against a ` +
           `layout they assume is this one, so they would go on passing while a run broke.`,
       ).toBe(true);
