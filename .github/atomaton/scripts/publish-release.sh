@@ -63,15 +63,17 @@ bun install --frozen-lockfile
 # tools, two `unprefixed` servers claiming one name, and a server that will not
 # start are all invisible to a file check and all fatal to a run.
 #
-# This is the same script a pull request's own check runs, from the same file. It
-# starts processes, and the distinction that keeps it safe there is between a
-# check that starts what the default branch DECLARED -- `tools.servers` lets a
-# repository name any `command`, and a check's commands come from its own
-# `checks.jobs` list, which only the default branch can change -- and one that
-# starts the pull request's own tree and asks it for its tools. Only the first is
-# executing the change under review with commands a person released, in the job
-# that decides whether it may merge, and an entry that named no secret reaches
-# none: its job has nowhere to put one.
+# Only the deploy job runs this script: on the default branch, against the `dist/`
+# built there. It starts processes, and the line that decides whether a check may
+# start processes is the source of the command text, not where the processes run.
+# Where they run is nothing special: every job in the check workflow starts the
+# pull request's own tree, and `tests/e2e` has been spawning `dist/`'s servers
+# there since it was written. A check's commands do not come from the pull
+# request: its config may name any `command` (`tools.servers` lets it), and
+# running one of those would execute the change under review. So they are read
+# from the default branch's `checks.jobs` list, which only the default branch can
+# change, and an entry that names no secret reaches none -- its job has nowhere
+# to put one.
 #
 # Below the early exit above, so it runs when a release is being CUT rather than on
 # every tag. A tag that is already released rebuilds nothing and checks nothing,
