@@ -41,7 +41,7 @@ describe("leftClosingReport", () => {
   /**
    * The LAST assistant message, not any of them. These agents write prose exactly
    * once, in their final turn, so a sentence from earlier is from the middle of the
-   * work -- and `post_result_comment.ts` labels one as such rather than showing it as
+   * work -- and `post-result-comment.ts` labels one as such rather than showing it as
    * a conclusion. Counting it here would call a silent run reported.
    */
   test("something said in the middle of the work is not a report", () => {

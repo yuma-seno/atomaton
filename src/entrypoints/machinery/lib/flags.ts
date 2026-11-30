@@ -25,7 +25,7 @@ export interface RequiredFlagsOptions {
   /**
    * Treat an empty value as missing too.
    *
-   * `launch_atoma` has always read its flags that way — every one of them is a path, a
+   * `launch-atoma` has always read its flags that way — every one of them is a path, a
    * number or a file the runner fills in, so an empty one is as absent as a switch
    * nobody passed — while the reask pair treated only the flag itself as missing. The
    * difference is preserved rather than decided here: this moves the check, it does not

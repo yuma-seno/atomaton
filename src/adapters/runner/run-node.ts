@@ -10,7 +10,7 @@
  *
  *   - the NODE is what this run sits on and what its tools act on by default —
  *     the thing this file reads;
- *   - the CONVERSATION is the canonical node `fetch_events.ts` resolved, written
+ *   - the CONVERSATION is the canonical node `fetch-events.ts` resolved, written
  *     to the workflow as `session_type` / `session_number`. A pull request run
  *     joins its parent issue's conversation so the two runs share one session; a
  *     sub-issue's run joins its own. That resolution is deliberate and must not

@@ -29,7 +29,7 @@
  * definition and a variable through and reads an exit code.
  *
  * Which credentials it asks about is a fact about this repository and not about the
- * core: `RUN_CREDENTIALS` is what a run can carry, and `write_credentials_file.ts`
+ * core: `RUN_CREDENTIALS` is what a run can carry, and `write-credentials-file.ts`
  * writes the same list. A provider whose credential is not on it cannot reach a run
  * at all, so reporting that one absent is what the run would find anyway.
  *

@@ -15,7 +15,7 @@
  * same code; `domain/work/pr-head-branch.ts` holds the pure half, what each refusal is
  * and what it says.
  *
- * `resolve_pr_branch.ts` and `dispatch_pr_validation.ts` are the two callers, and
+ * `resolve-pr-branch.ts` and `dispatch_pr_validation.ts` are the two callers, and
  * neither is a `ref` this module may import: a bundled script gets its own
  * `import.meta.url`, so a sibling's `ref` would name the importer. See `script-ref.ts`.
  */
@@ -74,7 +74,7 @@ export function prHead(pr: PrHeadView | null | undefined): PrHead {
  * `check-ref-format --branch` is the same rule `git checkout` and `git push` apply, so a
  * name it accepts cannot be one they refuse, and one it rejects never reaches the
  * `git checkout` a caller runs. That covers the empty name; `HEAD` — not a branch, and
- * exactly what the step `resolve_pr_branch.ts` replaces used to write; names carrying
+ * exactly what the step `resolve-pr-branch.ts` replaces used to write; names carrying
  * whitespace or a control character, which would otherwise split into extra refspecs or
  * extra `$GITHUB_ENV` lines; and `..`, `~`, `^`, `:`, `\`, `@{`, `.lock` or a leading
  * `-`.

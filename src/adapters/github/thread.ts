@@ -28,8 +28,8 @@
  * ## Why it lives here rather than in `entrypoints/`
  *
  * Two callers need it and they are in different trees: the guard
- * (`entrypoints/machinery/guard_comment_during_run.ts`) and the sub-agent dispatch
- * (`entrypoints/tools/lib/dispatch_sub_agent.ts`). A script may not import another
+ * (`entrypoints/machinery/guard-comment-during-run.ts`) and the sub-agent dispatch
+ * (`entrypoints/tools/lib/dispatch-sub-agent.ts`). A script may not import another
  * script's `ref`, and the machinery scripts are bundled one per file — so the shared
  * reader belongs beside the other modules that read a thread, not in either caller.
  */
@@ -158,7 +158,7 @@ function isHumanComment(comment: Comment): boolean {
  * A comment as the shaping needs it, including whether it is a quotation.
  *
  * The ONE place `quoted` is read. A quotation is the machinery's notice that preserves
- * a removed person's comment (`atomaton:quotes`, see `guard_comment_during_run.ts`),
+ * a removed person's comment (`atomaton:quotes`, see `guard-comment-during-run.ts`),
  * and the words inside it are the removed author's -- so the readers must not take
  * them for the machinery speaking, which is the `quoted` the domain folds on. Read
  * from the tag, and only on a NON-human comment: a person writing the same tag in
@@ -219,7 +219,7 @@ export function readRunWatchThread(repo: string, number: string | number): RunWa
  * Which of a list of comments survive the guard's shaping, by id.
  *
  * For a caller that has already fetched the comments and wants to drop the ones the
- * guard is removing — `fetch_events.ts`, which builds the model's context from a
+ * guard is removing — `fetch-events.ts`, which builds the model's context from a
  * comment list it read itself. It does not re-read the thread; it shapes what it has,
  * with the same rule every other reader uses.
  *
@@ -242,7 +242,7 @@ export function keptCommentIds(comments: readonly Comment[]): Set<number> {
  * nowhere else.
  *
  * Whole comment objects rather than a projection: `entryOf` needs `user.type`,
- * `readRunWatchThread` needs `created_at`, `claim_turn` needs `id`, and a projection
+ * `readRunWatchThread` needs `created_at`, `claim-turn` needs `id`, and a projection
  * that satisfies one reader is a read the others have to re-make. A caller that wants
  * only the bodies asks `commentBodies`.
  *
@@ -367,7 +367,7 @@ export interface WouldBeRemoved {
  * The lock a node's thread holds — the claim, and whether a park is holding it.
  *
  * `claim.at` is the claim COMMENT's `created_at`, which is the marker's creation time when
- * the claim was appended to a dispatch marker (`claim_turn.ts`'s in-place path). That is
+ * the claim was appended to a dispatch marker (`claim-turn.ts`'s in-place path). That is
  * earlier than the claim itself, so a claim like that reads older than it is: only the
  * run-less fallback uses the time at all, and being early there means being conservative
  * about calling a lock dead, which is the safe direction. The same holds for `park.at`,
@@ -514,7 +514,7 @@ export function openClaimOn(
  * ## Why a stop older than the claim does not count
  *
  * The watcher honours only a stop written after the run began watching
- * (`watch_for_stop.ts` polls one page since its own start), so a stop left by an earlier
+ * (`watch-for-stop.ts` polls one page since its own start), so a stop left by an earlier
  * run on this node is invisible to this one. Counting it would suppress the request and
  * leave a run nobody can stop. The comparison is positional — the listing arrives oldest
  * first — so it needs no timestamps and cannot disagree with the order the readers fold.
@@ -549,7 +549,7 @@ export function openClaimStopState(
  * sets it after the job starts and clears it when the job ends, so between a person's
  * command and the runner starting it is absent, and a run that died leaves it set. The
  * thread is the answer itself, written when the turn changes -- the same argument
- * `guard_comment_during_run.ts` makes for reading the thread rather than the label.
+ * `guard-comment-during-run.ts` makes for reading the thread rather than the label.
  *
  * Two facts answer it, and either is enough (#285): an open claim — `atomaton:took`,
  * a run saying it took the turn and has not answered yet — or the event rule's "a
@@ -812,7 +812,7 @@ export function latestRequestOn(
  *
  * So a hold that would start nothing is judged by the lock it stands on — the ONE
  * judgement `domain/work/stale-lock.ts` makes, the same `lockVerdict` the guard
- * reads and the claim path (claim_turn's dead-claim exception) applies:
+ * reads and the claim path (claim-turn's dead-claim exception) applies:
  *
  *   - `in-flight` asks about the claim's RUN: finished and unanswered is dead, and
  *     the hold becomes `free` — the dispatch a person's command was waiting for

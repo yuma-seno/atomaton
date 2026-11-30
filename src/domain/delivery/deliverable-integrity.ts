@@ -32,7 +32,7 @@
  * Not here. `atoma validate --agent-def X.md --tools-file tools.yaml` already
  * checks the parse, `mcp_servers` against the tools file, `knows_about` targets,
  * `extra_body` reserved keys and the hook paths the tools
- * file names — using the same code the run itself uses. `validate_deliverable.ts`
+ * file names — using the same code the run itself uses. `validate-deliverable.ts`
  * calls it once per agent definition rather than reimplementing any of that in
  * TypeScript, which would be the same facts in two languages.
  *
@@ -279,7 +279,7 @@ export interface DeliverableFacts {
 
 /** Kept for the agent-name check below; see its call site. */
 function triggerAgent(agent: string): string {
-  // `$dispatch_agent` and anything else `$`-prefixed is filled in from the event
+  // `$dispatch-agent` and anything else `$`-prefixed is filled in from the event
   // — see `match_trigger.ts`. There is no name here to check against a file.
   return agent.startsWith("$") ? "" : agent;
 }
@@ -452,7 +452,7 @@ export function configProblems(facts: DeliverableFacts): string[] {
   //
   // A name that is not a file fails at `gh workflow run`, which is the moment
   // there is no longer anywhere to report it: the CI dispatch fails inside
-  // `validate_pull_request.ts` and the pull request loses its required check with
+  // `validate-pull-request.ts` and the pull request loses its required check with
   // no agent scheduled after it.
   if (workflowFiles.length > 0) {
     const present = new Set(workflowFiles);

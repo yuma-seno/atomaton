@@ -6,8 +6,8 @@
  * checkout, which was shallow and is now stale besides. The only place the answer
  * lives is the API.
  *
- * One reader, because `plan_deploy.ts` takes the "before" and
- * `dispatch_new_tags.ts` takes the "after", and a difference between two lists is
+ * One reader, because `plan-deploy.ts` takes the "before" and
+ * `dispatch-new-tags.ts` takes the "after", and a difference between two lists is
  * only meaningful when both were gathered the same way. Two readers that paginated
  * differently would report a tag as new on the first run past the page boundary.
  */

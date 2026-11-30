@@ -1,7 +1,7 @@
 /**
  * notice-issue.ts — the one open issue the notice keeps, and who may close it.
  *
- * `notify_new_release.ts` opens the notice; `update_atomaton.ts` is what makes the
+ * `notify-new-release.ts` opens the notice; `update_atomaton.ts` is what makes the
  * notice's promise true, and when it does, the notice should stop standing. Both
  * sides reference the marker, so it lives here with the search that finds the issue
  * wearing it — the one question both sides would otherwise each implement, slightly

@@ -6,7 +6,7 @@
  *
  * `files_readonly` is the same program as `files` — one `mcp/files.ts`, six tools,
  * three of which write. What makes the read-only one read-only is a single
- * `tool_allowlist` in `tools/defaults.yaml`. `files_guard.ts` counts search misses
+ * `tool_allowlist` in `tools/defaults.yaml`. `files-guard.ts` counts search misses
  * and stops nothing; no second mechanism withholds `edit` or `write`. The allowlist
  * is the whole of it.
  *
@@ -46,7 +46,7 @@
  * of these servers in its `config.yaml` until it advertises something else is making a
  * different promise.
  *
- * That is not yet reflected in where the check runs. `check_live_tools.ts` is shipped
+ * That is not yet reflected in where the check runs. `check-live-tools.ts` is shipped
  * and runs on an adopter's pull requests, while `tools-file.ts` documents narrowing a
  * shipped server's `tool_allowlist` as a feature -- so as written, an adopter using
  * that feature fails a check for it. Gating on the allowlist is not the fix: it would

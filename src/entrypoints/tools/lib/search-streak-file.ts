@@ -2,8 +2,8 @@
  * search-streak-file.ts — where the search streak is kept, and how it is read and
  * written, for the three hooks that have to agree about it.
  *
- * `shell_guard` advances it on a shell search and refuses on it; `files_guard` does
- * the same for a search made through the `files` server; `note_file_opened` clears it
+ * `shell-guard` advances it on a shell search and refuses on it; `files-guard` does
+ * the same for a search made through the `files` server; `note-file-opened` clears it
  * when a read happens. Three processes, one counter, and nothing to hold it but a
  * file — each hook is a fresh process per tool call.
  *

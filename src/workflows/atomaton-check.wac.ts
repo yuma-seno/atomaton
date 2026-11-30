@@ -9,8 +9,8 @@ import { PR_TREE_VAR } from "../domain/delivery/declared-secrets.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { environmentSetupStep } from "./actions/environment-setup.ts";
 import { MACHINERY_ROOT_VAR } from "../domain/machinery/machinery-layout.ts";
-import { ref as checkLiveToolsRef } from "../entrypoints/machinery/check_live_tools.ts";
-import { ref as planChecksRef } from "../entrypoints/machinery/plan_checks.ts";
+import { ref as checkLiveToolsRef } from "../entrypoints/machinery/check-live-tools.ts";
+import { ref as planChecksRef } from "../entrypoints/machinery/plan-checks.ts";
 
 // Runs whatever config.yaml's `checks` says verifies this project.
 //
@@ -51,7 +51,7 @@ import { ref as planChecksRef } from "../entrypoints/machinery/plan_checks.ts";
 // GitHub still creates the `pull_request` run, but an approval-required one: it sits
 // at `action_required`, never executes, and settles as `failure` if the pull request
 // merges unapproved. That run is not CI. The real check is the `workflow_dispatch`
-// run `validate_pull_request.ts` starts, mirrored onto the head commit where a
+// run `validate-pull-request.ts` starts, mirrored onto the head commit where a
 // ruleset can see it; approving the held one just runs the same jobs again.
 // (GitHub Actions docs: "Triggering a workflow".)
 //
@@ -237,7 +237,7 @@ function runWithoutCredentials() {
  *
  * Its commands run in the default branch's tree, which is why a relative path in one of
  * them cannot be a file the pull request wrote. The pull request is here instead — as a
- * path, `$ATOMATON_PR_TREE`, under the same rule `validate_deliverable.ts` states about
+ * path, `$ATOMATON_PR_TREE`, under the same rule `validate-deliverable.ts` states about
  * `--root`: data, never code.
  */
 function runCredentialledChecks() {
@@ -306,7 +306,7 @@ const credentialledChecksJob = matrixJob(
  * Its own job rather than a step in the checks' matrix, and the reason is the matrix:
  * it would otherwise run once per declared check, installing the CLI each time, to ask
  * a question that has one answer. It is also not the project's check --
- * `validate_deliverable.ts` is separate for the same reason. A project that could
+ * `validate-deliverable.ts` is separate for the same reason. A project that could
  * delete it would be a project that can stop being told.
  *
  * The servers it starts are the ones `.github/atomaton/tools/` holds on the DEFAULT

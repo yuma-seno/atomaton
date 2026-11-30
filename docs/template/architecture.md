@@ -215,7 +215,7 @@ It runs there — on the default branch, against `dist/` — because that is the
 about to be published, and it is the last place a disagreement can withhold
 something. In this repository it is also the only place. `atomaton-tools` does ask a
 version of the question on every pull request, but the step it can run there is
-`check_live_tools.ts`, which resolves its paths against the checkout's `.github/` —
+`check-live-tools.ts`, which resolves its paths against the checkout's `.github/` —
 the last release, not the pull request — so the tree a pull request would ship is
 covered after the merge or not at all. The script that would answer for it lives
 under `.github/atomaton/scripts/`, a directory no release ships, which is why the
@@ -250,7 +250,7 @@ The core appends a record per run — `started`, `ended`, `seconds`,
 directory per node; and pruning removes `workspace/` only, never a session. So
 the per-node history exists, is grouped by node, and is permanent.
 
-What is missing is a reader. `write_metrics_report.ts` walks every session and
+What is missing is a reader. `write-metrics-report.ts` walks every session and
 reports per window and per agent, never per node. That is a report somebody can
 add when they want the number, not a decision about where the authority lives —
 and a `NodeHistory` type with no consumer would be the generalisation this
@@ -263,7 +263,7 @@ saying out loud.
 ### The check-run shape is still GitHub's, in a domain that does not build one
 
 `pr-validation.ts` no longer returns check runs — `contextsPassed(verdict)` is the
-rule, and `validate_pull_request.ts` writes one per required context from it. What
+rule, and `validate-pull-request.ts` writes one per required context from it. What
 is left is that the caller spells `"success" | "failure"` itself, which is the
 Checks API's vocabulary, in an entrypoint. That is the right layer for it and the
 wrong distance from the rule it comes from. Small, and not obviously worth a type.

@@ -830,7 +830,7 @@ describe("mcp/github.ts", () => {
   });
 
   /**
-   * A pull request body is read for the agent to dispatch by `extract_directive.ts`,
+   * A pull request body is read for the agent to dispatch by `extract-directive.ts`,
    * so an agent writing `/reviewer` into it would be asking for a run in the one place
    * a reader takes for a request. The route it meant is the `reviewer` argument, which
    * the machinery writes as that same line.
@@ -1677,8 +1677,8 @@ describe("mcp/github.ts", () => {
   /**
    * A command on a line of its own is a request from someone entitled to make it, and
    * a body an agent wrote is not one — but the next reader takes it for one:
-   * `resolve_entry_agent.ts` reads an issue body for the agent to start, and
-   * `extract_directive.ts` reads a pull request body the same way. So an agent writing
+   * `resolve-entry-agent.ts` reads an issue body for the agent to start, and
+   * `extract-directive.ts` reads a pull request body the same way. So an agent writing
    * `/engineer` into a body would start a run by accident.
    */
   test("create_sub_issue refuses a body carrying a command on its own line", async () => {
@@ -2603,8 +2603,8 @@ describe("mcp/github.ts", () => {
      * somewhere" from "this node is held", and this is the former. What changed is
      * the pull request's own tag, which is now `done` rather than `handoff` — the
      * run dispatched to a different node, so nothing is working HERE. Both halves
-     * are pinned: see `post_result_comment.test.ts` for the tag and
-     * `stop_on_close.test.ts` for the close that used to read it as a live run.
+     * are pinned: see `post-result-comment.test.ts` for the tag and
+     * `stop-on-close.test.ts` for the close that used to read it as a live run.
      */
     test("merge_pr's post-merge restart is recorded as the chain continuing", async () => {
       const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-chain-"));

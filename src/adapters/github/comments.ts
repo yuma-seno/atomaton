@@ -17,9 +17,9 @@
  * ## What it does not cover
  *
  * A caller that posts with no `--repo`, resolving the repository from the environment
- * instead, stays hand-written in its own file: `notify_limit_reached.ts` and
- * `report_cancelled_run.ts` hold no repository value to pass at all, and one site in
- * `request_stop.ts` deliberately posts without naming one. Each says so where it stands.
+ * instead, stays hand-written in its own file: `notify-limit-reached.ts` and
+ * `report-cancelled-run.ts` hold no repository value to pass at all, and one site in
+ * `request-stop.ts` deliberately posts without naming one. Each says so where it stands.
  * An optional `repo` here would put an argument every other caller must supply behind one
  * every caller would have to check.
  *

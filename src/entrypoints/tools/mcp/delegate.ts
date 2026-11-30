@@ -22,7 +22,7 @@
  * ## Why MCP rather than the shell
  *
  * `atoma` is a CLI binary and it is already on the agent's PATH — the runner puts
- * it at `/usr/local/bin/atoma` and `shell_guard` does not block it. Wrapping it
+ * it at `/usr/local/bin/atoma` and `shell-guard` does not block it. Wrapping it
  * here is the "everything through MCP" rule: the agent calls a named tool with a
  * described argument rather than composing an argv it has to get right, and the
  * confinement (which servers the sub-run gets, which credentials it holds) is
@@ -224,7 +224,7 @@ function readToolsFile(path: string, toolsDir: string): Record<string, unknown> 
  *
  * They were, and it was wrong. `agent-definitions/` is the namespace a PERSON
  * dispatches from: `/<name>` on an issue starts a run, `{{COLLEAGUES_LIST}}` is
- * built from it, `extract_directive.ts` accepts a `/<name>` handoff only when
+ * built from it, `extract-directive.ts` accepts a `/<name>` handoff only when
  * `<name>.md` is there, and `agents.on_config_finding` may name any of them. A
  * delegate is none of those things — it is started by this server and by nothing
  * else, and it has no `task` argument a person could supply. Sitting in that
@@ -427,7 +427,7 @@ function buildPrompt(task: string, context: string | undefined): string {
  * The credentials the sub-run is handed, as the file `--credentials-file` reads.
  *
  * Empty values are omitted rather than written as `""`, for the reason
- * `write_credentials_file.ts` gives: a present-but-empty key tells atoma's provider
+ * `write-credentials-file.ts` gives: a present-but-empty key tells atoma's provider
  * detection that a provider is configured when it is not.
  */
 function providerCredentials(env: Record<string, string | undefined>): Record<string, string> {
@@ -487,7 +487,7 @@ async function handleDelegateRun(def: ResolvedDelegate, args: z.infer<typeof DEL
     //
     // It is NOT selected out of `tools/defaults.yaml`. That file is the servers
     // every agent run starts with, hooks and all, and a sub-run that inherited
-    // them would inherit the next routing rule added there — `shell_guard` sends
+    // them would inherit the next routing rule added there — `shell-guard` sends
     // `gh` to `github`, which a delegate does not have, so the first such rule
     // would break every delegate. The sub-run's surface is its own file, and the
     // core's output cap is added by `readToolsFile` from the module that owns it.

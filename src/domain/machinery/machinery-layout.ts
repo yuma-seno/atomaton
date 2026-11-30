@@ -40,7 +40,7 @@
  * agreed — which is exactly how a set of literals stays wrong once one of them
  * moves.
  *
- * `validate_deliverable.ts` is the deliberate exception and does not import this.
+ * `validate-deliverable.ts` is the deliberate exception and does not import this.
  * It validates a pull request's OWN deployed tree, which is data to it and
  * never code; taking its paths from that tree would let a pull request redirect
  * the validation that is judging it.
@@ -98,7 +98,7 @@ export const SKILLS_DIR = `${USER_ROOT}/skills`;
  * Where the tool servers' own scripts and hooks live.
  *
  * There is deliberately no `TOOLS_FILE` beside this. The file the core reads is
- * written per run by `scripts/write_tools_file.ts`, from `tools.servers` in the
+ * written per run by `scripts/write-tools-file.ts`, from `tools.servers` in the
  * config, into the run's temp directory — so it has no place in this layout at all.
  *
  * It used to be here, and shipped. That gave an adopter a config and a file generated
@@ -220,7 +220,7 @@ export const RELEASE_MANIFEST = ".github/atomaton-release.json";
  * So `machineryPath()` (see `adapters/runner/machinery.ts`) resolves a path and deliberately does
  * NOT decide trust. The one read that must never accept the job's checkout —
  * the credential declaration — refuses to resolve a path at all and is handed one:
- * see `scripts/read_secret_names.ts`.
+ * see `scripts/read-secret-names.ts`.
  */
 export const MACHINERY_ROOT_VAR = "ATOMATON_MACHINERY_ROOT";
 

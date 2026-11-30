@@ -9,7 +9,7 @@ import {
 import { AGENT_TAG, isQuotation, LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 
 /**
- * These replace `manage_dispatch_loop.test.ts`, which was green and testing
+ * These replace `manage-dispatch-loop.test.ts`, which was green and testing
  * nothing.
  *
  * Three of its four cases passed `newEventCount = 0`, an input the workflow cannot
@@ -40,7 +40,7 @@ const operational = (): ChainComment => ({
 const tally = (comments: ChainComment[]): number => handoffsSincePerson(comments, (body) => AGENT_TAG.has(body));
 
 /**
- * The tally as `manage_dispatch_loop.ts` now composes the reader: quotations are
+ * The tally as `manage-dispatch-loop.ts` now composes the reader: quotations are
  * excluded at the caller, because the raw bodies arrive there and the domain stays a
  * pure function of what it is handed.
  */

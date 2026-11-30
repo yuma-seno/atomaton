@@ -36,7 +36,7 @@ describe("deploymentRefusal", () => {
   });
 
   /**
-   * A free private repository cannot have rulesets at all. `validate_pull_request`
+   * A free private repository cannot have rulesets at all. `validate-pull-request`
    * treats that as a known answer and carries on, enforcing CI itself — but nothing
    * can enforce a review of a direct push, so a deployment has nothing to stand on.
    */

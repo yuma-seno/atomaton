@@ -9,7 +9,7 @@ import { isBranchName, prHead } from "./pr-head-branch.ts";
  * Both are pure here, so the guarantees they carry can be stated without a remote or a
  * fake `gh` — and so a caller that reads a branch name out of either one inherits the
  * same answers rather than a copy of them. The script-level tests that exercise the
- * whole gate on a real repository live in `resolve_pr_branch.test.ts` and
+ * whole gate on a real repository live in `resolve-pr-branch.test.ts` and
  * `dispatch_pr_validation.test.ts`.
  */
 describe("lib/pr-head-branch.ts", () => {

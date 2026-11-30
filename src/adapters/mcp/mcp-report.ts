@@ -38,7 +38,7 @@
  *
  * And one that is no on its own: a failure the result already describes. The agent
  * is being told; telling it twice in two shapes is noise. `mergePr`'s
- * `parent_outcome: "close-failed"` and `dispatch_sub_agent`'s error list are both
+ * `parent_outcome: "close-failed"` and `dispatch-sub-agent`'s error list are both
  * in the result, and both stay `log()`.
  *
  * ## Ordering

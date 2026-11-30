@@ -6,7 +6,7 @@
  * never runs on its own. The bridge for that is `dispatchCd` in
  * `adapters/actions/dispatch-targets.ts`, which is also what the machinery's own
  * merges call; this script is the thin shell between a workflow's step and the
- * bridge, the way `dispatch_update.ts` is for `!upgrade`.
+ * bridge, the way `dispatch-update.ts` is for `!upgrade`.
  *
  * The ref is the branch the merge landed on, not the merge commit: the deploy
  * runs against the branch's tip, which is what a push would have delivered. A
@@ -53,7 +53,7 @@ function main(): void {
     );
     process.exit(1);
   }
-  console.error(`[dispatch-cd] the deploy workflow was started for ${ref}`);
+  console.error(`[dispatch_cd] the deploy workflow was started for ${ref}`);
 }
 
 if (import.meta.main) main();

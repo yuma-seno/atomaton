@@ -6,7 +6,7 @@ import { githubEvent } from "./actions/github-context.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import { scriptCommandWithArgs } from "./actions/script-call.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
-import { ref as reconcileRunEndingRef } from "../entrypoints/machinery/reconcile_run_ending.ts";
+import { ref as reconcileRunEndingRef } from "../entrypoints/machinery/reconcile-run-ending.ts";
 
 /**
  * The run watch — the outside check for a run that never wrote its ending.
@@ -43,7 +43,7 @@ import { ref as reconcileRunEndingRef } from "../entrypoints/machinery/reconcile
  * things took its job, each inside the run or on the read:
  *
  *   - a CANCELLED run closes its own claim, from an `always()` step the runner
- *     carries (`report_cancelled_run.ts`), so a person's stop is no longer a
+ *     carries (`report-cancelled-run.ts`), so a person's stop is no longer a
  *     silence;
  *   - a run that outlives its budget is ended by atoma itself (`--max-runtime-secs`
  *     expires before the job's own), and its ending is the ordinary inside report;
@@ -117,7 +117,7 @@ export const atomatonRunWatch = new Workflow("atomaton-run-watch", {
       // new issue) exists only as its caller's run, and a caller that was cancelled
       // or timed out would jam its thread with no watch on it at all. A run that
       // never took a turn — a no-op entry whose event count was zero — writes no
-      // claim; `reconcile_run_ending`'s second gate (`tookTurn`) keeps the watch
+      // claim; `reconcile-run-ending`'s second gate (`tookTurn`) keeps the watch
       // silent on those, and it reads the event that started the watched run
       // (`workflow_run.event`, below) to tell a command-consuming run from one —
       // an entry run started by a new issue, whose run mints its own ask at claim

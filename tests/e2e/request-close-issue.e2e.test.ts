@@ -4,7 +4,7 @@
  * `atoma` binary, its real inference loop and real MCP client, against the
  * REAL, compiled `dist/.github/atomaton-runtime/tools/mcp/atomaton.ts` MCP server,
  * with a fake `gh` CLI so the real chain (mcp/atomaton.ts ->
- * conclude_issue -> adapters/github/notify.ts's resolveNotify() -> gh) runs
+ * conclude-issue -> adapters/github/notify.ts's resolveNotify() -> gh) runs
  * without touching the real GitHub API.
  *
  * Covers only the human-authored branch (ask for the close in a comment, do NOT

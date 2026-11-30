@@ -2,7 +2,7 @@
  * pr-validation.ts — decides what a pull request's validation run means: whether
  * it passed, who works next, and what to say about it.
  *
- * The decision half of the pair whose I/O half is `scripts/validate_pull_request.ts`.
+ * The decision half of the pair whose I/O half is `scripts/validate-pull-request.ts`.
  * Everything here is a pure function of a conclusion string, the one thread fact
  * routing needs, and who the thread's calls name -- so the whole truth table is
  * testable without a `gh` in the loop. The same split
@@ -55,7 +55,7 @@ export interface ValidationOutcome {
    * requires no status checks, `checks` is `[]`, `every()` is `true`, and a
    * failing CI run was read as a passing one.
    *
-   * That case is not hypothetical: `validate_pull_request.ts` treats an empty
+   * That case is not hypothetical: `validate-pull-request.ts` treats an empty
    * required list as legitimate and only warns. The consequences chained. The
    * failure comment was skipped while `nextAgent` still said `engineer`, so the
    * engineer was dispatched with no brief, no summary and no failing-run URL —
@@ -126,7 +126,7 @@ export interface ValidationInput {
   hold?: ThreadHold;
   /**
    * Ways the pull request's own `.github/atomaton/` is inconsistent, from
-   * `validate_deliverable.ts`. Empty is the normal case.
+   * `validate-deliverable.ts`. Empty is the normal case.
    *
    * Non-empty means CI was never dispatched, and the `conclusion` field is
    * therefore empty for a reason that has nothing to do with a run timing out.

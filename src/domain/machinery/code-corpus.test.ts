@@ -25,7 +25,7 @@ describe("what the code search reads", () => {
   test("the deployed machinery is not the project's source", () => {
     for (const path of [
       ".github/atomaton-runtime/tools/mcp/search.ts",
-      ".github/atomaton-runtime/scripts/post_result_comment.ts",
+      ".github/atomaton-runtime/scripts/post-result-comment.ts",
       ".github/workflows/atomaton-runner.yml",
     ]) {
       expect(shouldIndex(path), path).toBe(false);

@@ -42,7 +42,7 @@
  * A *sub-resource* of a pull request is a different question with its own endpoint and
  * its own paging, so each stays where it is asked and says why: the changed-files list
  * (`merge-signals.ts`), the reviews and the inline review comments
- * (`fetch_events.ts`, `mcp/github.ts`). The review comments are the closest call, and
+ * (`fetch-events.ts`, `mcp/github.ts`). The review comments are the closest call, and
  * they are still a list — `pulls/<n>/comments`, paged — read in one place for a reviewer
  * and in another for the model's context, with a different projection at each.
  */

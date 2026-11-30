@@ -29,7 +29,7 @@ import {
 } from "../../domain/delivery/declared-secrets.ts";
 import { CONFIG_FILE } from "../../domain/machinery/machinery-layout.ts";
 import { scriptCommandWithArgs } from "./script-call.ts";
-import { ref as readSecretNamesRef } from "../../entrypoints/machinery/read_secret_names.ts";
+import { ref as readSecretNamesRef } from "../../entrypoints/machinery/read-secret-names.ts";
 import { TypedOutputsStep } from "./base.ts";
 
 /** Step id the slot expressions key off. One per workflow, so a constant is enough. */
@@ -119,7 +119,7 @@ ${scriptCommandWithArgs(readSecretNamesRef, { config: trustedConfig })}
  * Every credential the run supplies, as `NAME: ${{ secrets.NAME }}` lines.
  *
  * Generated from `RUN_CREDENTIALS`, which is the list that decides what "the run's own
- * credentials" means — `write_credentials_file.ts` iterates the same one. The step used to
+ * credentials" means — `write-credentials-file.ts` iterates the same one. The step used to
  * carry its own copy of the names, six lines against six entries, in sync with nothing
  * keeping them so: a seventh entry would be looked up by `collect()`, never supplied, and
  * dropped for being empty, leaving a run to fail at its first inference with a provider

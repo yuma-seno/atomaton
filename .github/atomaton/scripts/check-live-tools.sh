@@ -23,7 +23,7 @@
 #
 # ## Why it runs on the default branch, and not on the pull request
 #
-# It runs nowhere on a pull request, and the history is the reason. `validate_deliverable.ts` reads a
+# It runs nowhere on a pull request, and the history is the reason. `validate-deliverable.ts` reads a
 # pull request's `.github/atomaton/` as DATA and runs nothing under `--root`, and that
 # is not a preference to be traded away: `tools.servers` lets a project -- or an
 # agent -- name any `command`, so a check that started a pull request's declared
@@ -48,7 +48,7 @@
 # `dist/` built there -- that is the tree about to be published, and the last place
 # a disagreement can withhold something. On a pull request the question is asked
 # the other way: the `atomaton-tools` job in the shipped `atomaton-check.yml` runs
-# `check_live_tools.ts`, whose paths resolve against the checkout's `.github/` --
+# `check-live-tools.ts`, whose paths resolve against the checkout's `.github/` --
 # the last release, not the pull request -- so the tree a pull request would ship
 # is covered after the merge, or not at all. The script that would answer for that
 # tree lives under `.github/atomaton/scripts/`, a directory no release ships,
@@ -233,7 +233,7 @@ echo "Checking the layout a run has: $MACHINERY"
 # stopped shipping when it became a per-run artifact, and one left behind would
 # describe an older build than this.
 TOOLS="$WORK/tools.yaml"
-bun run "$MACHINERY/.github/atomaton-runtime/scripts/write_tools_file.ts" \
+bun run "$MACHINERY/.github/atomaton-runtime/scripts/write-tools-file.ts" \
   --config "$MACHINERY/.github/atomaton/config.yaml" \
   --defaults "$RUNTIME_TOOLS/defaults.yaml" \
   --out "$TOOLS" \

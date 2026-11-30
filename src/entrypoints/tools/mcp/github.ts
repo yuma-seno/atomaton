@@ -418,7 +418,7 @@ function notifyTagPrefix(body: string, what: string): string {
  *
  * One function, so `create_sub_issue` and `create_root_issue` cannot come to disagree
  * about what an agent may write into an issue body: an issue body is read for a command
- * by `resolve_entry_agent.ts` when the issue is opened, so a command on a line of its
+ * by `resolve-entry-agent.ts` when the issue is opened, so a command on a line of its
  * own would start a run nobody asked for; the notify tag decides who is told about the
  * work, so the run being reported on may not write one; and a mention has to be checked
  * before GitHub notifies a stranger.
@@ -953,7 +953,7 @@ function closeIssue(a: z.infer<typeof ISSUE_NUMBER_ARG_SCHEMA>): boolean {
     // that person rather than to the model. Both used to be missing — the `exclude` tag
     // was written by hand and the ending was not written at all — and the missing ending
     // is what let the guard delete the person's agreement to close the issue. See
-    // `conclude_issue.ts`, which has the same bug, and `turn-comment.ts`.
+    // `conclude-issue.ts`, which has the same bug, and `turn-comment.ts`.
     const posted = commentOnDetailed(
       REPO, num,
       turnCommentBody({ ended: "done", audience: "person", body: request, ...endingIdentity() }),
@@ -1071,8 +1071,8 @@ function refuseClosingKeywords(text: string, what: string): void {
  * Refuse a body an agent wrote that carries a command on a line of its own.
  *
  * A command is a request from someone entitled to make it, and a body an agent wrote
- * is not one — but the next reader takes it for one: `extract_directive.ts` reads a
- * pull request body for the agent to dispatch, and `resolve_entry_agent.ts` reads an
+ * is not one — but the next reader takes it for one: `extract-directive.ts` reads a
+ * pull request body for the agent to dispatch, and `resolve-entry-agent.ts` reads an
  * issue body the same way. So an agent that writes `/engineer` into a body is starting
  * a run by accident, and the route it meant to use is a tool argument.
  *
@@ -1099,7 +1099,7 @@ function injectParentIssue(body: string, reviewer: string): string {
   // The node this run sits on. `create_pr` refuses a pull request run before this
   // is reached, so on the only path here the node is the issue the pull request
   // delivers — and the tag below is what `merge_pr`, `issue-links.ts` and
-  // `parse_pr_metadata.ts` all read as the same fact.
+  // `parse-pr-metadata.ts` all read as the same fact.
   const parent = nodeNumber() === undefined ? "" : String(nodeNumber());
   refuseClosingKeywords(body, "pull request body");
   // The reviewer is a tool argument, and the machinery writes the `/<agent>` line
@@ -1422,7 +1422,7 @@ function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
  * No `session_ends`: the calling run keeps working, which is the difference between
  * this and `create_pr`. And no `logDispatch`, because this pull request starts nothing
  * on this node — a dispatch entry would be read as this run having handed its turn
- * over (`changedSoFar`, `summarize_run`) when it has done the opposite.
+ * over (`changedSoFar`, `summarize-run`) when it has done the opposite.
  *
  * It is also open to a pull request run, unlike `create_pr`. The rule that closes
  * `create_pr` there is that a pull request is a leaf and nothing goes under it; this

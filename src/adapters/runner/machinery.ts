@@ -3,8 +3,8 @@
  *
  * Every path in `domain/machinery/machinery-layout.ts` is relative. What they are relative to
  * was resolved in three places, by hand, with three spellings: `adapters/runner/config.ts` wrote
- * `root ? `${root}/${CONFIG_FILE}` : CONFIG_FILE`, while `check_live_tools.ts` and
- * `write_metrics_report.ts` each wrote `process.env.ATOMATON_MACHINERY_ROOT?.trim()
+ * `root ? `${root}/${CONFIG_FILE}` : CONFIG_FILE`, while `check-live-tools.ts` and
+ * `write-metrics-report.ts` each wrote `process.env.ATOMATON_MACHINERY_ROOT?.trim()
  * || "."` and then interpolated it into six and three path strings respectively.
  *
  * Same answer, three times, none of them able to change together — and the variable's
@@ -21,7 +21,7 @@
  * The one read that must never fall back to the job's checkout — which credentials a
  * run may reach — does not come through here at all. It refuses to resolve a path and
  * is handed one, so a variable that went missing cannot downgrade it: see
- * `scripts/read_secret_names.ts`.
+ * `scripts/read-secret-names.ts`.
  */
 import { MACHINERY_ROOT_VAR } from "../../domain/machinery/machinery-layout.ts";
 

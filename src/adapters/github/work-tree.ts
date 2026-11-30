@@ -27,7 +27,7 @@
  *
  * GitHub tokenizes, so a query for `atomaton:parent-issue=5` also returns the pull
  * requests of #50. Every result is checked against the tag reader before it is
- * believed — the same trap `aggregate_sub_issues.ts` used to document, and the reason
+ * believed — the same trap `aggregate-sub-issues.ts` used to document, and the reason
  * it re-read the body it had just searched on.
  *
  * ## What a failed read means here

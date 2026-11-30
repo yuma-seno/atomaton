@@ -3,7 +3,7 @@
  * update_atomaton.ts — take a newer template release onto this tree.
  *
  * This is the other face of the machinery the notice serves. The notice (see
- * `notify_new_release.ts`) computes a plan and renders it read-only; this script
+ * `notify-new-release.ts`) computes a plan and renders it read-only; this script
  * runs the same plan for real, on the checkout the workflow ran it in:
  *
  *     plan → apply to the tree → branch → commit → push → pull request

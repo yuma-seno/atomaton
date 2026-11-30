@@ -108,7 +108,7 @@ releases is [what keeps two runs off one issue](what-keeps-two-runs-off-one-issu
 **The node a run sits on and the conversation it joins are two different things.**
 One run sits on exactly one node — an issue or a pull request — and the runner puts
 that node's number in the agent's `NUMBER` and its kind in `TYPE`. The conversation
-the run resumes is keyed to a *canonical* node instead, which `fetch_events` writes
+the run resumes is keyed to a *canonical* node instead, which `fetch-events` writes
 to the workflow as `session_type` / `session_number`. The two are the same on an
 issue run, and they differ in exactly one case: a pull request run joins its parent
 issue's conversation, so the review run and the issue's own runs share one session.

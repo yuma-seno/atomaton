@@ -4,10 +4,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
-import { NOTICE_MARKER } from "./notify_new_release.ts";
+import { NOTICE_MARKER } from "./notify-new-release.ts";
 import { updateBranchFor, updateTitle, pushArgs } from "./update_atomaton.ts";
 import { RELEASE_MANIFEST } from "../../domain/machinery/machinery-layout.ts";
-import { ASSET_NAME } from "./notify_new_release.ts";
+import { ASSET_NAME } from "./notify-new-release.ts";
 import { removeTemp, runWithFakeGh, scriptPath, hermeticEnv, type FakeGhRule } from "./testing/harness.ts";
 
 /**

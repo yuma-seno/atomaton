@@ -12,10 +12,10 @@
  * Both readers were about to spell the same question their own way, and the first
  * one nearly did.
  *
- *   - `read_run_ending.ts` asks it of the run that just finished, so
+ *   - `read-run-ending.ts` asks it of the run that just finished, so
  *     `domain/work/turn.ts` can answer `no-report` instead of `finished` — the
  *     ending a run gets when it stops of its own accord having said nothing.
- *   - `write_metrics_report.ts` asks it of every stored session, so the report a
+ *   - `write-metrics-report.ts` asks it of every stored session, so the report a
  *     person reads to ask how the agents are doing stops calling those runs a
  *     success.
  *
@@ -53,7 +53,7 @@ function textOf(content: SessionMessage["content"]): string {
  * middle of the work, and this repository has already measured what that is worth —
  * these agents write prose exactly once, in their final turn (450 assistant turns
  * with 1 carrying text; 204 with 1; 200 with 0). Treating one as a report would call
- * a run reported that a person would call silent, and `post_result_comment.ts`
+ * a run reported that a person would call silent, and `post-result-comment.ts`
  * already labels such a sentence as "not a conclusion" when it shows one.
  *
  * ## It answers for the session, which is the last run in it
@@ -62,7 +62,7 @@ function textOf(content: SessionMessage["content"]): string {
  * answers is "did the LAST run to touch this session say anything". That is the
  * question in both places.
  *
- * For `read_run_ending.ts` the last run is the one that just finished, unless that
+ * For `read-run-ending.ts` the last run is the one that just finished, unless that
  * run produced no assistant message at all — which means it was cut short before its
  * first turn, and `failed`, `stopped` and `spent` are all decided above `no-report`
  * in `endingOf`, so the answer given here is not the one read. A boundary would be a

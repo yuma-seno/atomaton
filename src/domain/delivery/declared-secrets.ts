@@ -100,7 +100,7 @@ export interface SecretDestination {
  *
  * This list lives here, in the module that decides what a project may declare,
  * because the two facts are the same fact: a name the run supplies is a name a
- * project must not be able to supply instead. `write_credentials_file.ts` writes
+ * project must not be able to supply instead. `write-credentials-file.ts` writes
  * these first and the declared names after, into one object, so a later key wins
  * — declaring one of these does not add a credential, it silently replaces the
  * run's own.

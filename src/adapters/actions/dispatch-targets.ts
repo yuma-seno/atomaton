@@ -21,11 +21,11 @@
  * | `dispatchUpdate` | `!upgrade`, and the release the notice just announced |
  * | `dispatchUpdateConflictAgent` | `update.on_new_release: pr-agent` — nothing fires for a pull request that stopped |
  * | `dispatchAgentOnFiledIssue` | `issues.opened`, which GitHub does not deliver for an issue `create_root_issue` creates with the run's own token |
- * | `dispatchConfigFindingAgent` | `issue_comment.created`, which GitHub does not deliver for the `/agent` comment `report_config_findings.ts` used to post |
+ * | `dispatchConfigFindingAgent` | `issue_comment.created`, which GitHub does not deliver for the `/agent` comment `report-config-findings.ts` used to post |
  * | `dispatchRunner` (`dispatch.ts`) | every hand-off from one agent to the next |
  *
  * A pull request closed without merging dispatches nobody: the close is told to a
- * person instead (`notify_pr_rejected.ts`), naming the agent whose branch is still
+ * person instead (`notify-pr-rejected.ts`), naming the agent whose branch is still
  * there to resume. It is not in this table, because the table's job is "who starts
  * runs from here" -- and starting runs from a close is what the machinery no
  * longer does.
@@ -42,7 +42,7 @@
  * fails must not fail the action that prompted it — a pull request that exists
  * without its CI started is recoverable, one that was never created is not. Whether
  * a refusal is fatal is the CALLER's to decide, and one caller decides it is:
- * `scripts/dispatch_new_tags.ts` fails its job, because a deployment nobody starts
+ * `scripts/dispatch-new-tags.ts` fails its job, because a deployment nobody starts
  * is one nobody notices.
  */
 import { dispatchWorkflow } from "../../adapters/github/gh.ts";
@@ -76,7 +76,7 @@ function log(message: string): void {
  * would wait -- with nothing able to wake it -- or merged without one. Validation
  * runs CI first and dispatches what the result calls for: the agent the pull
  * request names when it passes, the agent that opened it when it does not. See
- * `scripts/validate_pull_request.ts`.
+ * `scripts/validate-pull-request.ts`.
  *
  * Returns whether the dispatch was sent. `create_pr` ends the engineer's session
  * on success, so nothing is left running to notice a failure here: the pull request
@@ -290,7 +290,7 @@ export function dispatchCd(baseRef: string): boolean {
  *
  * The same hole as `dispatchCd`, one event along: a deployment that cuts a release
  * creates its tag with GITHUB_TOKEN, so no `push` arrives for it and `on_tag` never
- * fires. See `scripts/dispatch_new_tags.ts` for how a run knows which tags are new,
+ * fires. See `scripts/dispatch-new-tags.ts` for how a run knows which tags are new,
  * and why the dispatching is a job of its own.
  *
  * The run is returned rather than a boolean because the caller has to WAIT for it.
@@ -445,7 +445,7 @@ export function filedIssueStartNote(outcome: DispatchOutcome, agent: string): st
  * comment written with the job's own `GITHUB_TOKEN` fires no `issue_comment.created`,
  * so no run arrived: the issue sat open carrying a command that looked like it had
  * asked for one, and `agents.on_config_finding` was required, checked, and read by
- * nothing that started anything. `report_config_findings.ts` calls this instead.
+ * nothing that started anything. `report-config-findings.ts` calls this instead.
  */
 export function dispatchConfigFindingAgent(repo: string, issue: number, agent: string): DispatchOutcome {
   return dispatchDirective(repo, issue, agent, {

@@ -28,17 +28,17 @@ import { readFileSync } from "node:fs";
  *   base branch policy refused the merge);
  * - the workflow runs on `GITHUB_TOKEN` alone, and the events that token
  *   suppresses are each dispatched through a bridge (`dispatch_pr_validation.ts`,
- *   `dispatch_cd.ts`, `dispatch_update.ts`). A secret here would be one a person
+ *   `dispatch_cd.ts`, `dispatch-update.ts`). A secret here would be one a person
  *   has to set, and the machinery's own push already travels under its own;
  * - the release pull request's required check is started through the VALIDATOR,
  *   not the CI workflow. GitHub starts no workflow run for an event its own token
  *   triggered, and the context the ruleset requires is the check run
- *   `validate_pull_request.ts` writes through the Checks API: a check derived
+ *   `validate-pull-request.ts` writes through the Checks API: a check derived
  *   from a `workflow_dispatch` run is reported on the commit but does not count
  *   toward a required status check. Dispatching CI directly ran the jobs, left
  *   the context unregistered, and the merge job spent fifteen minutes waiting for
  *   it before refusing (measured on #573);
- * - the application dispatches through the bridge (`dispatch_update.ts`), the same
+ * - the application dispatches through the bridge (`dispatch-update.ts`), the same
  *   script the `!upgrade` comment command runs. The contract that keeps dispatch
  *   calls in one module is not suspended for the button that releases the
  *   machinery itself.
@@ -160,7 +160,7 @@ describe("Release", () => {
       "dispatch_pr_validation.ts",
     );
     expect(prepared, "dispatching CI directly registers no required context").not.toContain(
-      "dispatch_ci.ts",
+      "dispatch-ci.ts",
     );
     // And the value the person flag carries is not decoration: `parseArgs` reads
     // `asked-by-person` as a string, so a bare `--asked-by-person` aborts the step

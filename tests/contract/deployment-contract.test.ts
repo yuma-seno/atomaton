@@ -74,7 +74,7 @@ describe("deployment contract", () => {
   // build-and-deploy machinery lives here under `tests/`, because it describes
   // the factory. Neither ever ships — build-dist.ts excludes `*.test.ts`.
   //
-  // So `src/entrypoints/tools/**` is exempt: `mcp.test.ts` and `shell_guard.test.ts`
+  // So `src/entrypoints/tools/**` is exempt: `mcp.test.ts` and `shell-guard.test.ts`
   // exercise MCP servers that adopters receive and run, and a template repo that
   // shipped an untested MCP server would be handing adopters untested code.
   test("the deliverable's content directories hold no test files", () => {
@@ -189,7 +189,7 @@ describe("the machinery layout is declared once", () => {
   const SOURCES = [
     "src/workflows/atomaton-runner.wac.ts",
     "src/adapters/runner/config.ts",
-    "src/entrypoints/machinery/write_metrics_report.ts",
+    "src/entrypoints/machinery/write-metrics-report.ts",
     "src/build-dist.ts",
   ];
 
@@ -211,13 +211,13 @@ describe("the machinery layout is declared once", () => {
   });
 
   /**
-   * `validate_deliverable.ts` is the deliberate exception and must stay one. It
+   * `validate-deliverable.ts` is the deliberate exception and must stay one. It
    * validates a pull request's OWN `.github/atomaton/`, which is data to it and never
    * code -- taking its paths from that tree would let a pull request redirect the
    * validation that is judging it.
    */
   test("the validator keeps its own paths", () => {
-    const source = readFileSync("src/entrypoints/machinery/validate_deliverable.ts", "utf8");
+    const source = readFileSync("src/entrypoints/machinery/validate-deliverable.ts", "utf8");
     // The IMPORT, not the name. Any mention used to fail this, which meant the one
     // file whose independence is deliberate could not say so -- a comment explaining
     // why it does not import the layout was indistinguishable from importing it.

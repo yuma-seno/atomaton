@@ -9,7 +9,7 @@
  * hold those bridges and to say why they exist. Its header said "All four" while the
  * module held five, and three more had been written elsewhere:
  *
- * - `scripts/dispatch_new_tags.ts` named `atomaton-deploy.yml` outright, so it did
+ * - `scripts/dispatch-new-tags.ts` named `atomaton-deploy.yml` outright, so it did
  *   not know `deploy.your_workflow` existed;
  * - the runner's "Dispatch next agent" step and the validation workflow's
  *   "Dispatch the agent the result calls for" step each wrote their own
@@ -69,7 +69,7 @@ describe("the places that start a workflow run", () => {
 
   /**
    * And the same for a workflow's own shell, which is where two of them hid. A step
-   * that needs to start an agent calls `scripts/dispatch_agent.ts`; a step that needs
+   * that needs to start an agent calls `scripts/dispatch-agent.ts`; a step that needs
    * to start anything else has no business doing it from bash, where none of the
    * guards can reach.
    */

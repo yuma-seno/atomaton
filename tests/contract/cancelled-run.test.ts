@@ -7,7 +7,7 @@
  * the exact state that used to need the outside sweep, and the one a person hits
  * first (a cancel is the commonest way a run dies mid-work).
  *
- * `report_cancelled_run.ts` closes the claim from inside: an `ended=stopped` turn
+ * `report-cancelled-run.ts` closes the claim from inside: an `ended=stopped` turn
  * comment answering the ask, naming the run. If either half of this wiring
  * disappears — the step from the generated runner, or the ending's identity from
  * the script — a person's cancel wedges the node again: the guard deletes what they
@@ -15,7 +15,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { cancelledNotice } from "../../src/entrypoints/machinery/report_cancelled_run.ts";
+import { cancelledNotice } from "../../src/entrypoints/machinery/report-cancelled-run.ts";
 import { recoveryLines } from "../../src/domain/work/comment-command.ts";
 import { ENDED_TAG, AGENT_TAG } from "../../src/adapters/github/tags.ts";
 import { turnCommentBody } from "../../src/adapters/github/turn-comment.ts";
@@ -58,7 +58,7 @@ describe("the cancelled run's inside report", () => {
 
   test("the report carries the turn's identity, so it closes the claim it answers", () => {
     const step = steps.find((s) => s.name === "Report a cancelled run");
-    expect(step?.run ?? "").toContain("report_cancelled_run.ts");
+    expect(step?.run ?? "").toContain("report-cancelled-run.ts");
     // The ending answers the ask the run claimed (#285): without `--ask`/`--run-id`
     // the comment would be an answer to nothing, matching no real claim.
     expect(step?.run ?? "").toContain("--ask");

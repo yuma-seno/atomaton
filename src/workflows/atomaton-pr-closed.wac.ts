@@ -6,13 +6,13 @@ import { isOwnPullRequest, githubEvent, githubEventRaw } from "./actions/github-
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import { scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
-import { ref as resolveOrchestratorParentRef } from "../entrypoints/machinery/resolve_orchestrator_parent.ts";
-import { ref as aggregateSubIssuesRef } from "../entrypoints/machinery/aggregate_sub_issues.ts";
-import { ref as parsePrMetadataRef } from "../entrypoints/machinery/parse_pr_metadata.ts";
-import { ref as dispatchPostMergeRef } from "../entrypoints/machinery/dispatch_post_merge.ts";
-import { ref as notifyRejectedRef } from "../entrypoints/machinery/notify_pr_rejected.ts";
-import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage_turn_labels.ts";
-import { ref as stopOnPrCloseRef } from "../entrypoints/machinery/stop_on_pr_close.ts";
+import { ref as resolveOrchestratorParentRef } from "../entrypoints/machinery/resolve-orchestrator-parent.ts";
+import { ref as aggregateSubIssuesRef } from "../entrypoints/machinery/aggregate-sub-issues.ts";
+import { ref as parsePrMetadataRef } from "../entrypoints/machinery/parse-pr-metadata.ts";
+import { ref as dispatchPostMergeRef } from "../entrypoints/machinery/dispatch-post-merge.ts";
+import { ref as notifyRejectedRef } from "../entrypoints/machinery/notify-pr-rejected.ts";
+import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
+import { ref as stopOnPrCloseRef } from "../entrypoints/machinery/stop-on-pr-close.ts";
 import { LLM_CONTEXT_TAG } from "../adapters/github/tags.ts";
 
 // Detect what became of a pull request and act on the two things a close can
@@ -27,7 +27,7 @@ import { LLM_CONTEXT_TAG } from "../adapters/github/tags.ts";
 // in `adapters/aggregation.ts` posts an `atomaton:aggregated` marker on the parent, and
 // whichever caller arrives second reads it and stands down. That guard lives on the
 // parent's own thread because the identity it decides is the parent's -- see
-// check_sub_issue_closure.ts's header for why the level below cannot answer it (#150).
+// check-sub-issue-closure.ts's header for why the level below cannot answer it (#150).
 //
 // Three things happen for a merged pull request, and the order between them is the
 // point:
@@ -161,7 +161,7 @@ const NOTIFY_AND_AGGREGATE_NEEDS = [resolveParentJob, parseJob];
  *
  * The step writes `reinvoked=true` when `dispatchPostMergeAgent` started a run; the
  * aggregate job reads it (below) and stands down. Everything about which agent and
- * which issue is decided in `dispatch_post_merge.ts`, which applies the same
+ * which issue is decided in `dispatch-post-merge.ts`, which applies the same
  * `decidePostMergeHandoff` as `merge_pr`, so the two merge routes cannot drift.
  *
  * ## Why it has no `needs`, and why it still needs an `if`
@@ -174,7 +174,7 @@ const NOTIFY_AND_AGGREGATE_NEEDS = [resolveParentJob, parseJob];
  * (#203, observed on #206 / pull request #233).
  *
  * The only question — does this pull request name an issue to re-invoke — belongs to
- * `dispatch_post_merge.ts`, which answers it (`no-parent` writes `reinvoked=false`). One
+ * `dispatch-post-merge.ts`, which answers it (`no-parent` writes `reinvoked=false`). One
  * rule, in the place that has the inputs for it.
  *
  * The merge gate is a different question and is written here rather than inherited. It
@@ -228,7 +228,7 @@ const reinvokeJob = new DefinedJob(
  * agent and let it judge. Starting a run no call asked for is what that was, so
  * the job now posts a mention on the linked issue instead -- naming the agent
  * whose branch is still there to resume, and leaving the decision with the
- * person who closed the pull request. `notify_pr_rejected.ts` reads the issue
+ * person who closed the pull request. `notify-pr-rejected.ts` reads the issue
  * `parse` produced, the origin agent from the pull request body, and the
  * issue's state from GitHub, and applies `decideRejectionHandoff`: tell a
  * person when the issue is still open and the agent is named; say nothing when
@@ -316,7 +316,7 @@ const notifyRejectedJob = new DefinedJob(
  * The mirror of `atomaton-sub-issue-closed.wac.ts`'s `stop-run`, for the other node kind.
  * A merge used to reach nothing: a reviewer merged its own pull request and kept going for
  * another nine minutes, and stopped only because an unrelated issue close propagated a
- * stop through the issue path. No second stop path is added — `stop_on_pr_close.ts` writes
+ * stop through the issue path. No second stop path is added — `stop-on-pr-close.ts` writes
  * the same `STOP_TAG` the running job already polls for.
  *
  * ## Why there is no merge gate
@@ -471,7 +471,7 @@ PR #\${PR_NUMBER} merged: \${PR_TITLE} (\${PR_URL})"
     },
     [
       new ActionsCheckoutV4({}),
-      // Required below: aggregate_sub_issues.ts (which uses shared logic
+      // Required below: aggregate-sub-issues.ts (which uses shared logic
       // from adapters/aggregation.ts, adapters/github/sibling-check.ts and
       // adapters/github/notify.ts) is
       // run via `bun run` -- not preinstalled on GitHub-hosted runners.

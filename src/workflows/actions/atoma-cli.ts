@@ -86,11 +86,11 @@ import { TypedOutputsStep } from "./base.ts";
  * **The spelling of `load_skill`'s argument.** It is `skill_name` and there is no
  * other. An older binary accepts the aliases too, so a model calling it `name`
  * succeeds there and the session records `name` -- which is not the spelling
- * `write_metrics_report.ts` reads. Until the pin moves, the skill tally counts calls
+ * `write-metrics-report.ts` reads. Until the pin moves, the skill tally counts calls
  * it cannot attribute.
  *
  * **`max_output_chars`, the per-server cap on a tool result.** It is what covers
- * third-party servers, and it is why `files_guard`'s denylist can be as short as it
+ * third-party servers, and it is why `files-guard`'s denylist can be as short as it
  * is: an unbounded server was the reason an entry was there.
  *
  * **A report a tool makes about itself.** A server's problem -- over
@@ -204,9 +204,9 @@ import { TypedOutputsStep } from "./base.ts";
  * tool-loop abort as `ended_because: "failed"` -- its `soft_stop_ending` maps only
  * `Repetition`, a different guard that watches the model's own output -- so anything
  * keyed to the word `loop` finds nothing on a run that actually looped (#610). Three
- * readers are built on the verdict: `decide_reask.ts` gives that run the same one
- * second turn the other premature endings get, `inject_loop_continuation.ts` writes the
- * note that names what repeated, and `post_result_comment.ts` puts the same facts in the
+ * readers are built on the verdict: `decide-reask.ts` gives that run the same one
+ * second turn the other premature endings get, `inject-loop-continuation.ts` writes the
+ * note that names what repeated, and `post-result-comment.ts` puts the same facts in the
  * comment so nobody has to open the log. Without the field all three fall back to what
  * they did before -- no second turn, and a comment quoting only the log -- so a run
  * under an older binary loses the recovery rather than failing, which is why this raise

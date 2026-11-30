@@ -47,7 +47,7 @@
  * clear it is obeyed and ignored to the same end — the run went 15, 16, 17 ... 27
  * with reads attempted in between, until the core stopped it for repeating itself.
  * So a read is counted by the tool that performed it, whichever server it came
- * from — `toolOpens` below — and `note_file_opened`, a hook on the files servers,
+ * from — `toolOpens` below — and `note-file-opened`, a hook on the files servers,
  * reports it.
  */
 

@@ -45,7 +45,7 @@ export const MACHINERY_ROOT = `\${${MACHINERY_ROOT_VAR}:-.}`;
 /**
  * Build a `bun run <deployed-path> [argv...]` command for a script that
  * takes no CLI flags at all (env-driven, or none) -- or whose CLI shape
- * doesn't fit a flat named-args object (e.g. `get_config_value.ts`'s
+ * doesn't fit a flat named-args object (e.g. `get-config-value.ts`'s
  * positional `<path> [default]`, built with its own `buildArgv()`). Pass a
  * pre-built argv array for that second case.
  */

@@ -4,7 +4,7 @@
  * ## The gap this fills
  *
  * Three things can notice that a sub-issue is done, and only one of them used to hand
- * the parent anything to read. A pull request merge triggered `aggregate_sub_issues.ts`,
+ * the parent anything to read. A pull request merge triggered `aggregate-sub-issues.ts`,
  * which read every child's title and linked pull requests and wrote them into the
  * parent's persisted session on the `atomaton-data` branch (`beforeDispatch` in
  * `adapters/aggregation.ts`). The two IN-PROCESS closes — `request_close_issue`'s

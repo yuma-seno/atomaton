@@ -20,17 +20,17 @@
  * Read the flags a script knows, ignoring loudly any it does not.
  *
  * For a script a workflow runs from a DIFFERENT release than its own: the job that
- * deliberately checks the default branch out — `plan_deploy.ts`. Its workflow file comes
+ * deliberately checks the default branch out — `plan-deploy.ts`. Its workflow file comes
  * from the branch that was pushed and its script from the default branch, so for one
  * cycle, during an upgrade, the two are different releases.
  *
  * `parseArgs` is strict by default and throws `ERR_PARSE_ARGS_UNKNOWN_OPTION` on a
  * flag it has not heard of. Measured, on the self-deploy pull request for v0.1.156:
  * the new workflow passed `--repo`, the default branch still held v0.1.155's
- * `plan_deploy.ts`, and the planning job died — a red run on a branch that would
+ * `plan-deploy.ts`, and the planning job died — a red run on a branch that would
  * have deployed nothing anyway.
  *
- * `read_secret_names.ts` records the mirror image of this (issue #353): a release
+ * `read-secret-names.ts` records the mirror image of this (issue #353): a release
  * whose workflow starts passing a flag the previous release's script does not
  * understand breaks its own deploy review, and the conclusion there was that a
  * missing argument is a degradation worth logging rather than one worth failing a

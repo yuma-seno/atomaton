@@ -298,7 +298,7 @@ It is called `watch` in the config so that it does not sit beside the per-server
 is usually the run rather than a tool: how much has been written where, how long
 a search has gone on. Attached to one server, such a check only watches the agent
 while it happens to be using that server, and says nothing for the twenty calls
-it spends elsewhere. The one Atomaton ships, `workspace_guard.ts`, answers with a
+it spends elsewhere. The one Atomaton ships, `workspace-guard.ts`, answers with a
 notice when the shared workspace has grown past what will be carried into the
 next run; it is an `after_tool` rather than a `before_tool` because it reports
 rather than refuses.

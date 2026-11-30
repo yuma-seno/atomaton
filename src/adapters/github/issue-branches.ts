@@ -54,7 +54,7 @@ function log(message: string): void {
  * It used to return `[]` for both "this issue has no branches" and "the list could
  * not be read", and the two callers want opposite things from that.
  *
- * `resolve_issue_branch.ts` picks a branch to RESUME, and an unread list is safely
+ * `resolve-issue-branch.ts` picks a branch to RESUME, and an unread list is safely
  * "start from the base branch" — which is what the empty answer gave it, correctly
  * and by accident.
  *

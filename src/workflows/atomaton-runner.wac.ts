@@ -28,44 +28,44 @@ import { SetupBunAction } from "./actions/third-party.ts";
 import { CacheAction } from "./actions/cache.ts";
 import { environmentSetupStep } from "./actions/environment-setup.ts";
 import { providerCredentialCheckStep } from "./actions/provider-credential-check.ts";
-import { ref as resolveNotifyRef } from "../entrypoints/machinery/resolve_notify.ts";
-import { buildArgv as configValueArgv, ref as getConfigValueRef } from "../entrypoints/machinery/get_config_value.ts";
+import { ref as resolveNotifyRef } from "../entrypoints/machinery/resolve-notify.ts";
+import { buildArgv as configValueArgv, ref as getConfigValueRef } from "../entrypoints/machinery/get-config-value.ts";
 import { DEFAULT_RERANKER } from "../adapters/runner/config.ts";
 import { MODEL_CACHE_DIR } from "../domain/machinery/model-cache.ts";
-import { ref as resolveIssueBranchRef } from "../entrypoints/machinery/resolve_issue_branch.ts";
-import { ref as resolvePrBranchRef } from "../entrypoints/machinery/resolve_pr_branch.ts";
-import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage_turn_labels.ts";
-import { ref as notifyLimitReachedRef } from "../entrypoints/machinery/notify_limit_reached.ts";
-import { ref as reportCancelledRunRef } from "../entrypoints/machinery/report_cancelled_run.ts";
-import { ref as readRunEndingRef } from "../entrypoints/machinery/read_run_ending.ts";
-import { ref as injectUncommittedNoticeRef } from "../entrypoints/machinery/inject_uncommitted_notice.ts";
-import { ref as injectDispatcherNoticeRef } from "../entrypoints/machinery/inject_dispatcher_notice.ts";
-import { ref as readCalleesRef } from "../entrypoints/machinery/read_callees.ts";
-import { ref as injectCalleesNoticeRef } from "../entrypoints/machinery/inject_callees_notice.ts";
-import { ref as restoreWorkspaceRef } from "../entrypoints/machinery/restore_workspace.ts";
-import { ref as saveWorkspaceRef } from "../entrypoints/machinery/save_workspace.ts";
-import { ref as writeMetricsReportRef } from "../entrypoints/machinery/write_metrics_report.ts";
+import { ref as resolveIssueBranchRef } from "../entrypoints/machinery/resolve-issue-branch.ts";
+import { ref as resolvePrBranchRef } from "../entrypoints/machinery/resolve-pr-branch.ts";
+import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
+import { ref as notifyLimitReachedRef } from "../entrypoints/machinery/notify-limit-reached.ts";
+import { ref as reportCancelledRunRef } from "../entrypoints/machinery/report-cancelled-run.ts";
+import { ref as readRunEndingRef } from "../entrypoints/machinery/read-run-ending.ts";
+import { ref as injectUncommittedNoticeRef } from "../entrypoints/machinery/inject-uncommitted-notice.ts";
+import { ref as injectDispatcherNoticeRef } from "../entrypoints/machinery/inject-dispatcher-notice.ts";
+import { ref as readCalleesRef } from "../entrypoints/machinery/read-callees.ts";
+import { ref as injectCalleesNoticeRef } from "../entrypoints/machinery/inject-callees-notice.ts";
+import { ref as restoreWorkspaceRef } from "../entrypoints/machinery/restore-workspace.ts";
+import { ref as saveWorkspaceRef } from "../entrypoints/machinery/save-workspace.ts";
+import { ref as writeMetricsReportRef } from "../entrypoints/machinery/write-metrics-report.ts";
 import { WORKSPACE_PATH } from "../domain/work/workspace.ts";
-import { ref as fetchEventsRef } from "../entrypoints/machinery/fetch_events.ts";
-import { ref as restoreAgentSessionRef } from "../entrypoints/machinery/restore_agent_session.ts";
-import { ref as reconcileGithubSessionRef } from "../entrypoints/machinery/reconcile_github_session.ts";
-import { ref as mergeToolPackagesRef } from "../entrypoints/machinery/merge_tool_packages.ts";
-import { ref as writeToolsFileRef } from "../entrypoints/machinery/write_tools_file.ts";
-import { ref as summarizeRunRef } from "../entrypoints/machinery/summarize_run.ts";
-import { ref as launchAtomaRef } from "../entrypoints/machinery/launch_atoma.ts";
-import { ref as decideReaskRef } from "../entrypoints/machinery/decide_reask.ts";
-import { ref as askAgainRef } from "../entrypoints/machinery/ask_again.ts";
-import { ref as postResultCommentRef } from "../entrypoints/machinery/post_result_comment.ts";
-import { ref as recordRunMetadataRef } from "../entrypoints/machinery/record_run_metadata.ts";
-import { ref as saveAgentSessionRef } from "../entrypoints/machinery/save_agent_session.ts";
-import { ref as manageDispatchLoopRef } from "../entrypoints/machinery/manage_dispatch_loop.ts";
-import { ref as decideTurnEndingRef } from "../entrypoints/machinery/decide_turn_ending.ts";
-import { ref as dispatchAgentRef } from "../entrypoints/machinery/dispatch_agent.ts";
+import { ref as fetchEventsRef } from "../entrypoints/machinery/fetch-events.ts";
+import { ref as restoreAgentSessionRef } from "../entrypoints/machinery/restore-agent-session.ts";
+import { ref as reconcileGithubSessionRef } from "../entrypoints/machinery/reconcile-github-session.ts";
+import { ref as mergeToolPackagesRef } from "../entrypoints/machinery/merge-tool-packages.ts";
+import { ref as writeToolsFileRef } from "../entrypoints/machinery/write-tools-file.ts";
+import { ref as summarizeRunRef } from "../entrypoints/machinery/summarize-run.ts";
+import { ref as launchAtomaRef } from "../entrypoints/machinery/launch-atoma.ts";
+import { ref as decideReaskRef } from "../entrypoints/machinery/decide-reask.ts";
+import { ref as askAgainRef } from "../entrypoints/machinery/ask-again.ts";
+import { ref as postResultCommentRef } from "../entrypoints/machinery/post-result-comment.ts";
+import { ref as recordRunMetadataRef } from "../entrypoints/machinery/record-run-metadata.ts";
+import { ref as saveAgentSessionRef } from "../entrypoints/machinery/save-agent-session.ts";
+import { ref as manageDispatchLoopRef } from "../entrypoints/machinery/manage-dispatch-loop.ts";
+import { ref as decideTurnEndingRef } from "../entrypoints/machinery/decide-turn-ending.ts";
+import { ref as dispatchAgentRef } from "../entrypoints/machinery/dispatch-agent.ts";
 import { runCredentialEnv, secretNamesStep, secretSlotEnv } from "./actions/secret-slots.ts";
-import { ref as claimTurnRef } from "../entrypoints/machinery/claim_turn.ts";
-import { ref as reportConfigFindingsRef } from "../entrypoints/machinery/report_config_findings.ts";
-import { ref as writeCredentialsFileRef } from "../entrypoints/machinery/write_credentials_file.ts";
-import { ref as watchForStopRef } from "../entrypoints/machinery/watch_for_stop.ts";
+import { ref as claimTurnRef } from "../entrypoints/machinery/claim-turn.ts";
+import { ref as reportConfigFindingsRef } from "../entrypoints/machinery/report-config-findings.ts";
+import { ref as writeCredentialsFileRef } from "../entrypoints/machinery/write-credentials-file.ts";
+import { ref as watchForStopRef } from "../entrypoints/machinery/watch-for-stop.ts";
 import { AGENT_NAME_PATTERN } from "../domain/work/agent-name.ts";
 import { NODE_TYPES } from "../domain/work/node-type.ts";
 import { SESSION_MODES } from "../domain/work/comment-command.ts";
@@ -285,7 +285,7 @@ const RUN_DIR = "\${RUNNER_TEMP}/atomaton-run";
 const RUN_DIR_EXPR = "${{ runner.temp }}/atomaton-run";
 
 /**
- * The file `atoma run --stop-file` watches, and `watch_for_stop.ts` creates.
+ * The file `atoma run --stop-file` watches, and `watch-for-stop.ts` creates.
  *
  * A file, because a stop has to cross a boundary nothing else can: the person who
  * decides is outside the job, and atoma is inside it and busy. The watcher is the
@@ -444,7 +444,7 @@ echo "Inputs validated: \${TYPE} #\${NUMBER}, agent=\${AGENT}, session_mode=\${S
 const notifyStep = new TypedOutputsStep(
   {
     // Defense in depth: inputs.notify *should* already carry the human to
-    // ping (see resolve_notify.ts / atomaton:notify= tag propagation), but if
+    // ping (see resolve-notify.ts / atomaton:notify= tag propagation), but if
     // it ever arrives empty (a missed dispatch path, a new caller that
     // forgot to wire it, etc.) we do a live fallback lookup here so a run
     // that ends with neither a next-agent directive nor a notify never goes
@@ -531,7 +531,7 @@ const buildContextStep = new TypedOutputsStep(
  * The step that starts atoma is credential-free on purpose — every tool server the
  * agent starts can read that process's environment for minutes — so the participant
  * list is read here and travels in the run directory to the two consumers that need
- * it. See `read_callees.ts` and `lib/callees.ts`.
+ * it. See `read-callees.ts` and `lib/callees.ts`.
  */
 const readCalleesStep = new TypedOutputsStep({
   name: "Read who this run may call",
@@ -550,7 +550,7 @@ const readCalleesStep = new TypedOutputsStep({
  * After the context merge, before the dispatcher notice: both are the last thing in
  * the session, and the dispatcher's "end with /<agent>" is the more specific of the
  * two. The list itself was read by the step above, which is the only one here with a
- * token — see `inject_callees_notice.ts` for why the list has to travel at all.
+ * token — see `inject-callees-notice.ts` for why the list has to travel at all.
  */
 const injectCalleesStep = new TypedOutputsStep({
   name: "Tell the run who it may call",
@@ -566,7 +566,7 @@ const injectCalleesStep = new TypedOutputsStep({
  *
  * After the context merge, so the notice is the last thing in the session and
  * reads as the instruction it is. A no-op when a person or the machinery started
- * the run -- see `inject_dispatcher_notice.ts`.
+ * the run -- see `inject-dispatcher-notice.ts`.
  */
 const injectDispatcherStep = new TypedOutputsStep({
   name: "Tell the run who started it",
@@ -665,7 +665,7 @@ const hasTurn = `(${buildContextStep.rawOutputs.new_event_count} != '0' || input
 /**
  * Claim the turn: the one comment that names which run took up which ask (#285).
  *
- * `claim_turn.ts` posts `atomaton:took=<ask> run=<run>` at start — the identity the
+ * `claim-turn.ts` posts `atomaton:took=<ask> run=<run>` at start — the identity the
  * run watch compares its gates against and the guard's shaping reads as the ball
  * being with an agent. Per-node concurrency serialises two runs on one node, so the
  * race check inside cannot itself race; a run that finds an older claim on its ask
@@ -874,8 +874,8 @@ const runAgentStep = new TypedOutputsStep(
     // remains here is the glue and the contracts: the tools file, the sudo
     // preflights, the boundary flag, and one call per script. The environment
     // is `lib/agent-env.ts`, the invocation `lib/atoma-launch.ts`, the second
-    // turn `decide_reask.ts` and `ask_again.ts` in the step below, the step
-    // outputs `summarize_run.ts`.
+    // turn `decide-reask.ts` and `ask-again.ts` in the step below, the step
+    // outputs `summarize-run.ts`.
     "continue-on-error": true,
     // No credentials here, and that is the point of the step above.
     //
@@ -902,7 +902,7 @@ export AGENT
 export GITHUB_RUN_ID NUMBER NOTIFY TYPE ATOMATON_OPS_LOG ATOMATON_DISPATCHED_BY ATOMATON_ASK_ID
 
 # The tools file is written now, from the config, rather than shipped. See
-# \`scripts/write_tools_file.ts\` for what shipping a generated file cost.
+# \`scripts/write-tools-file.ts\` for what shipping a generated file cost.
 #
 # From the MACHINERY config, which is the default branch's: a tools file names a
 # \`command\` for every server, so whoever writes it chooses what this run starts.
@@ -987,7 +987,7 @@ cat "${RUN_DIR}/atomaton_logs.txt" >&2
 # over. Only a step holding the values can write another, and holding them here
 # would put them in the step whose bash lived for the whole of that turn. So this
 # step decides, backs the session up and puts the note in; the step below launches
-# on a credentials file of its own. The bound is \`decide_reask.ts\`'s, and the
+# on a credentials file of its own. The bound is \`decide-reask.ts\`'s, and the
 # reason it prints is what crosses.
 #
 # Nothing here exits on atoma's failure: the exit code the run ends on is the one
@@ -1017,7 +1017,7 @@ ENDING_INVALID=$(printf '%s' "$REASK_RESULT" | sed -n 's/^ending_invalid=//p')
   // whether that ending's calls were refused because there was no time to ask.
   // The step outputs the post steps consume belong to "Write the turn's ending" --
   // `reported` and `ended_because` are read out of the saved session by
-  // read_run_ending.ts, `atoma_failed` is written only for atoma's own failure, and
+  // read-run-ending.ts, `atoma_failed` is written only for atoma's own failure, and
   // both live where the run's final exit code is known.
   ["reask", "reask_budget", "exit_code", "ending_invalid"] as const,
 );
@@ -1026,7 +1026,7 @@ ENDING_INVALID=$(printf '%s' "$REASK_RESULT" | sed -n 's/^ending_invalid=//p')
  * The one second turn a run is allowed, in the only step that can write it a
  * credentials file.
  *
- * `decide_reask.ts` in the step above decides whether it is wanted and puts the
+ * `decide-reask.ts` in the step above decides whether it is wanted and puts the
  * note in the session; this runs it. The two are separate because of what atoma
  * does with the credentials file: it reads the file and deletes it before starting
  * any tool server -- deliberate, tested, and what keeps the file and the servers
@@ -1071,7 +1071,7 @@ if [ "$REASK" != "" ]; then
   # atoma read the first file and deleted it, so the second turn gets its own.
   ${scriptCommandWithArgs(writeCredentialsFileRef, { out: CREDENTIALS_FILE })}
   sudo chown ${TOOL_USER} "${CREDENTIALS_FILE}"
-  # The reason travels in rather than being looked for again: \`decide_reask.ts\` is
+  # The reason travels in rather than being looked for again: \`decide-reask.ts\` is
   # where two turns and no more is held.
   ASK_RESULT=$(${scriptCommandWithArgs(askAgainRef, {
     "run-dir": `${RUN_DIR}`,
@@ -1152,11 +1152,11 @@ fi
 # writes it into the session it just saved; this reads that record. It used to be
 # guessed here -- status 2 and then a test for the stop file -- which collapsed two
 # different ceilings into one and raced the watcher that writes that file. See
-# read_run_ending.ts.
+# read-run-ending.ts.
 #
 # A non-zero status that is not the soft stop is still a failure and still ends the
 # step, so none of the run's own outputs are written: the turn failed, and
-# decide_turn_ending.ts reads that from the step's outcome. "Post result comment" turns
+# decide-turn-ending.ts reads that from the step's outcome. "Post result comment" turns
 # that failure into the ending it owes the thread, and the colour it leaves behind is
 # decided by the flag the failure branch below publishes.
 if [ "$EXIT_CODE" = "2" ] || [ "$EXIT_CODE" = "0" ]; then
@@ -1182,7 +1182,7 @@ fi
 
 # The step outputs the post steps consume -- the report under a delimiter it
 # cannot contain, the directive (empty when the closing message's calls were
-# refused), and the three facts read from the ops log -- are \`summarize_run.ts\`
+# refused), and the three facts read from the ops log -- are \`summarize-run.ts\`
 # now. The greps there carry weights: \`"op":"dispatch"\` ends in a quote so it
 # cannot match \`"op":"dispatch-elsewhere"\`, which is what keeps one run from
 # reading as both handing off and parking.
@@ -1194,7 +1194,7 @@ ${scriptCommandWithArgs(summarizeRunRef, {
     "continue-on-error": true,
   },
   // `reported` rides along with `ended_because`: both are read out of the saved
-  // session by read_run_ending.ts, from one open of one file, because they are two
+  // session by read-run-ending.ts, from one open of one file, because they are two
   // facts about the same run and a second read is a second answer waiting to disagree.
   // `atoma_failed` rides alone: it is written only when atoma's own exit is a
   // failure — neither success nor the soft stop — and by nothing else, so its
@@ -1292,7 +1292,7 @@ const postResultCommentStep = new TypedOutputsStep(
       "ended-because": finishStep.outputs.ended_because,
       // Whether the agent's step came back at all, and whether the failure was atoma's
       // own. Together they are the whole of what a crash needs: the first says there IS
-      // one, the second decides the run's colour. See post_result_comment.ts's "The exit
+      // one, the second decides the run's colour. See post-result-comment.ts's "The exit
       // code is that colour".
       outcome: finishStep.outcome,
       "atoma-failed": finishStep.outputs.atoma_failed,
@@ -1313,7 +1313,7 @@ const postResultCommentStep = new TypedOutputsStep(
       // relative paths that stopped resolving when the run's files moved out
       // of the work tree, and every result comment since was dropped in silence.
       // Read only when the run reached its limit, to salvage the last thing the
-      // agent said -- see post_result_comment.ts. Measurement showed what the alternative
+      // agent said -- see post-result-comment.ts. Measurement showed what the alternative
       // costs: 17 minutes of work and a one-line notice.
       session: `${RUN_DIR}/session.json`,
       output: `${RUN_DIR}/atomaton_output.txt`,
@@ -1392,7 +1392,7 @@ const reportCancelledStep = new TypedOutputsStep({
 
 const recordRunMetadataStep = new TypedOutputsStep({
   // Both the comment-tagging and context-snapshot-recording halves of
-  // record_run_metadata.ts only apply when a result comment was actually
+  // record-run-metadata.ts only apply when a result comment was actually
   // posted -- which (per postResultCommentStep's own guard above) only
   // happens exactly when `hasTurn`, so gating on comment_id
   // here covers both original composite-action steps' separate conditions
@@ -1591,7 +1591,7 @@ const stripClosedLabelsStep = new TypedOutputsStep({
 /**
  * Hand this run's work to the agent its directive named.
  *
- * Through `scripts/dispatch_agent.ts`, and so through `adapters/actions/dispatch.ts`, rather than
+ * Through `scripts/dispatch-agent.ts`, and so through `adapters/actions/dispatch.ts`, rather than
  * the `gh workflow run atomaton-runner.yml` this step used to write itself. That copy
  * refused no closed target, wrote no ops-log entry and sent no `reload_count` -- the
  * three things `dispatchRunner` exists to make unforgettable, missing from the
@@ -2466,7 +2466,7 @@ export interface AtomaRunnerInputs {
    */
   dispatched_by?: string;
   /**
-   * The ask comment id this run claims at start (#285) — `claim_turn.ts` writes
+   * The ask comment id this run claims at start (#285) — `claim-turn.ts` writes
    * `atomaton:took=<ask> run=<run>` from it, and the ending the run eventually
    * writes names the same ask back. Empty is the honest "the ask is the node's
    * body, which is not a comment": that run mints its own ask from a dispatch

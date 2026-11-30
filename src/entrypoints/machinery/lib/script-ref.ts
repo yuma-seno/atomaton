@@ -20,8 +20,8 @@
  * `build-dist.ts` bundles each script in `src/entrypoints/machinery/` separately, and a bundled
  * non-entry module is handed the ENTRY's `import.meta.url`. So a script that imports
  * a sibling's `ref` gets a `runtimePath` naming ITSELF -- measured in the generated
- * bundle, where `write_tools_file.ts`'s `ref` came out as
- * `.github/atomaton-runtime/scripts/check_live_tools.ts`. The wrong value is a
+ * bundle, where `write-tools-file.ts`'s `ref` came out as
+ * `.github/atomaton-runtime/scripts/check-live-tools.ts`. The wrong value is a
  * perfectly good path to a real script, so nothing fails until the spawned program
  * turns out to be the wrong one.
  *

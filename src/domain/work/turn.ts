@@ -151,7 +151,7 @@ export interface TurnSignals {
    * `stopped`, `loop`, `context_limit`, or `failed`.
    *
    * Its word, not a translation of it. `atoma` classifies its own ending and
-   * records it in the session; `read_run_ending.ts` reads that back. This was two
+   * records it in the session; `read-run-ending.ts` reads that back. This was two
    * booleans, `limitReached` and `stopRequested`, inferred outside the run from an
    * exit code and whether a file existed — a guess that collapsed two different
    * ceilings into one and raced the watcher writing the file.
@@ -189,9 +189,9 @@ export interface TurnSignals {
    * what an earlier message is worth: these agents write prose exactly once, in their
    * final turn (450 assistant turns with 1 carrying text; 204 with 1; 200 with 0).
    * A sentence from the middle of the work is not a report, and
-   * `post_result_comment.ts` labels one as such when it shows it.
+   * `post-result-comment.ts` labels one as such when it shows it.
    *
-   * Read by `read_run_ending.ts`, from the same session it reads `endedBecause` out
+   * Read by `read-run-ending.ts`, from the same session it reads `endedBecause` out
    * of, so the two facts about one run come from one file at one moment.
    */
   reported: boolean;
@@ -272,7 +272,7 @@ export function endingOf(signals: TurnSignals): TurnEnding {
  * and the release rule already depend on is untouched.
  *
  * The mechanism that enacts this is the `atomaton/in-progress` label, in
- * `entrypoints/machinery/manage_turn_labels.ts`. It is deliberately not named
+ * `entrypoints/machinery/manage-turn-labels.ts`. It is deliberately not named
  * here: the rule is about turns and the label is one way to persist it.
  */
 export function shouldReleaseGuard(ending: TurnEnding): boolean {

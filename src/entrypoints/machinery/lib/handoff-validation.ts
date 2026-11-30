@@ -5,7 +5,7 @@
  * ## Why a handoff has to look at the commit (#632)
  *
  * A required context on the base branch is satisfied only by the check run
- * `validate_pull_request.ts` mirrors onto the head commit: a check derived from a
+ * `validate-pull-request.ts` mirrors onto the head commit: a check derived from a
  * `workflow_dispatch` run does not count toward a ruleset, and GitHub's own
  * `pull_request` run does not either while it sits at `action_required` unapproved.
  * The mirror is written by a validation, and a validation is started by a push, by
@@ -24,13 +24,13 @@
  * ## What is checked, and what is left alone
  *
  * The required contexts come from `readBranchRules` — the same read behind the mirror
- * `validate_pull_request.ts` writes and the blocker `merge-readiness.ts` raises — so
+ * `validate-pull-request.ts` writes and the blocker `merge-readiness.ts` raises — so
  * the list that gets repaired cannot drift from the list that is enforced.
  *
  * Nothing is done to a held `action_required` run. Deleting it damages the commit's
  * check rollup permanently, and approving it re-runs a job whose own check the ruleset
  * does not count; the mirror is what it accepts, so re-posting that is what makes the
- * pull request mergeable. `validate_pull_request.ts`'s header carries both
+ * pull request mergeable. `validate-pull-request.ts`'s header carries both
  * measurements.
  *
  * ## What is skipped
@@ -251,7 +251,7 @@ function ensure(kind: NodeType, repoArg: string, number: string): void {
  * A read that fails answers with no runs, which the decision above reads as "not
  * satisfied" and dispatches validation for. That is the opposite direction from the
  * rest of this codebase on purpose: a duplicate validation costs one waiting job and
- * is reused by `validate_pull_request.ts` (`findExistingCiRun`), while the other
+ * is reused by `validate-pull-request.ts` (`findExistingCiRun`), while the other
  * direction hands a person the #632 merge again with nothing running that would fix
  * it. The read is retried by `ghRead` before it gets here, so only a real outage
  * reaches this.

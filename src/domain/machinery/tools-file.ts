@@ -52,7 +52,7 @@
  * thought of. The generated file is a run's ephemeral input, not something a person
  * reads, so the loss of a short relative path costs nothing.
  *
- * `hookBase` itself may be relative -- `validate_deliverable.ts` checks out a pull
+ * `hookBase` itself may be relative -- `validate-deliverable.ts` checks out a pull
  * request into `pr-head/` and passes that -- so this resolves against the working
  * directory rather than merely joining. Joining made the promise above false for
  * exactly that caller: every hook came out relative, the core resolved it against
@@ -64,8 +64,8 @@
  * The `shell` server and every server a project adds run as a second OS user; the
  * servers this project ships keep the credentials and stay where they are. That
  * decision belongs here because this is the one place every run's server entries
- * pass through: `write_tools_file.ts` writes the file from it, and
- * `validate_deliverable.ts` validates a pull request through it. See
+ * pass through: `write-tools-file.ts` writes the file from it, and
+ * `validate-deliverable.ts` validates a pull request through it. See
  * `untrusted-servers.ts` for the rule and `run_as_untrusted.sh` for the exec.
  *
  * It is deliberately not in `defaults.yaml`. A project's own server needs the same
@@ -148,7 +148,7 @@ function mergedServers(
  * The shipped file-wide hooks, with the project's appended.
  *
  * Appended, never replaced. These are the hooks that hold the run together --
- * `workspace_guard` is how an agent finds out its scratch directory has outgrown what
+ * `workspace-guard` is how an agent finds out its scratch directory has outgrown what
  * the next run will carry -- and a project adding an audit hook is not asking for that
  * to stop. Order is the contract for `before_tool`, where the first refusal wins, so
  * the machinery's rule is asked first.

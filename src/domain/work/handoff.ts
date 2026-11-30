@@ -18,7 +18,7 @@
  * pure decision, testable with plain objects. The actual mechanism (gh pr
  * merge, gh workflow run, closing the issue) lives in mcp/github.ts's
  * mergePr()/dispatchPostMergeAgent()/closeIssueAndDispatch(), and in
- * notify_pr_rejected.ts for the rejection route.
+ * notify-pr-rejected.ts for the rejection route.
  *
  * Before this module existed, the post-merge 4-way branch lived inline inside
  * mergePr(), interleaved with the `gh`/dispatch calls that carry it out --

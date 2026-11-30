@@ -50,7 +50,7 @@ function log(message: string): void {
  * one: they make themselves unreadable. It is not a reason this list is empty, so
  * it does not belong in this comment.
  *
- * `redact_stream.ts` says the same thing about its own situation; this comment
+ * `redact-stream.ts` says the same thing about its own situation; this comment
  * used to claim the opposite, describing an environment the server had before
  * per-tool credential routing existed.
  *
@@ -191,4 +191,4 @@ const { tools, dispatch } = buildMcpTools([
 async function main(): Promise<void> {
   await serveMcpServer({ name: "atomaton-shell-mcp", version: "1.0.0", tools, dispatch, log });
 }
-if (import.meta.main) void main();
+if (import.meta.main) void main();

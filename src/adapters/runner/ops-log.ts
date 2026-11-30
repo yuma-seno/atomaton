@@ -46,7 +46,7 @@ export function logOp(op: string, payload: Record<string, unknown> = {}): void {
  * UNDER it and park the turn — the node holds its `atomaton/in-progress` guard because
  * the turn is parked, not because anything is running on it, and the run is not a link
  * in this node's chain. A single flag said "a run is going on this node" for both, so
- * `manage_dispatch_loop` counted a parked run as one that continues. See
+ * `manage-dispatch-loop` counted a parked run as one that continues. See
  * `domain/work/turn.ts` for what each ending implies.
  *
  * So the op NAME carries which kind it was, and a reader greps for the one it means:

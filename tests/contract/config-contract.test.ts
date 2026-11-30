@@ -226,7 +226,7 @@ describe("config.yaml's recognised keys", () => {
 
   /**
    * The reverse, and the direction that does real damage: a key documented but not
-   * read is one an adopter writes, and `validate_deliverable.ts` then fails their
+   * read is one an adopter writes, and `validate-deliverable.ts` then fails their
    * pull request for following the documentation. This page said `checks.secrets`
    * and `deploy.secrets` when neither had ever existed at that depth.
    *
@@ -321,7 +321,7 @@ describe("config.yaml's recognised keys", () => {
 /**
  * The template ships one check, and it has to be one every adopter can run.
  *
- * `checks.jobs` was empty, which `plan_checks.ts` reports as "this check verified
+ * `checks.jobs` was empty, which `plan-checks.ts` reports as "this check verified
  * nothing" -- true, and the first hour of an adoption is a poor time to learn it.
  * A credential is a credential in every language, so a secret scan is the one verification
  * a template can hand a project it knows nothing about. Everything beside it in that list

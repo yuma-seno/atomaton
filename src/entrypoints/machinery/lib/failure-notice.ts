@@ -1,7 +1,7 @@
 /**
  * failure-notice.ts — the words a failed run leaves on its thread.
  *
- * One script speaks for a run that failed: `post_result_comment.ts`. It used to be two,
+ * One script speaks for a run that failed: `post-result-comment.ts`. It used to be two,
  * and the second existed only because the first ran on one side of a step outcome:
  *
  *   - a "Run agent" step that came back with the core recording `failed` — a session
@@ -16,7 +16,7 @@
  *
  * One event, two writers, and the cost was the gap the split invites: a run whose step
  * succeeded but whose core filed `failed` fell between them. So the post step now runs
- * for both outcomes and this is one caller. See `post_result_comment.ts`'s "This is the
+ * for both outcomes and this is one caller. See `post-result-comment.ts`'s "This is the
  * only writer of a run's ending".
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -68,7 +68,7 @@ export function logExcerptFrom(path: string | undefined): string {
 /**
  * What the failure notice says, from the line that names the run.
  *
- * The caller writes the tags above it — `post_result_comment.ts` through the result
+ * The caller writes the tags above it — `post-result-comment.ts` through the result
  * comment's own header — and this is the prose under them.
  *
  * `notify` opens the notice with the person. The result comment, the only caller, names

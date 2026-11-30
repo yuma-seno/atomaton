@@ -122,7 +122,7 @@ describe("a test that spawns a script", () => {
    * `makeConfigDir` writes a fixture `config.yaml` -- here one whose single setup
    * command exits 1. Given as `ATOMATON_MACHINERY_ROOT`, that is what a child
    * inheriting the variable reads instead of its own fixture. So a suite that spawns
-   * `run_environment_setup.ts` unhermetically runs `exit 1` and reports a failure for
+   * `run-environment-setup.ts` unhermetically runs `exit 1` and reports a failure for
    * a change nobody made, which is exactly what the issue measured.
    *
    * Why this file and not the whole suite: the variable is set here rather than
@@ -133,14 +133,14 @@ describe("a test that spawns a script", () => {
   test("the suite that was red stays green with a decoy machinery root", () => {
     const decoy = makeConfigDir({ environment: { setup_commands: ["exit 1"] } });
     try {
-      const r = spawnSync("bun", ["test", join(process.cwd(), "src/entrypoints/machinery/run_environment_setup.test.ts")], {
+      const r = spawnSync("bun", ["test", join(process.cwd(), "src/entrypoints/machinery/run-environment-setup.test.ts")], {
         encoding: "utf8",
         env: { ...hermeticEnv(), ATOMATON_MACHINERY_ROOT: decoy },
         timeout: 60_000,
       });
       expect(
         r.status,
-        `run_environment_setup.test.ts is red with ATOMATON_MACHINERY_ROOT set, so it reads the ` +
+        `run-environment-setup.test.ts is red with ATOMATON_MACHINERY_ROOT set, so it reads the ` +
           `deployed config instead of its own fixture and an agent cannot tell this failure from its ` +
           `own:\n${r.stdout}\n${r.stderr}`,
       ).toBe(0);

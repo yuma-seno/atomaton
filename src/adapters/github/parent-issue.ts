@@ -3,7 +3,7 @@
  *
  * There were three, and they disagreed. `branch-placement.ts` read the body's
  * `atomaton:parent` tag; `aggregation.ts` read the same tag through its own copy of
- * the same `gh` call; `scripts/resolve_orchestrator_parent.ts` issued its own
+ * the same `gh` call; `scripts/resolve-orchestrator-parent.ts` issued its own
  * GraphQL query for GitHub's native sub-issue `parent` field and fell back to the
  * tag. Nothing recorded why one of the three had the richer rule.
  *

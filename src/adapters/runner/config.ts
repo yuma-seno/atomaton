@@ -51,7 +51,7 @@ export function loadConfig(): AtomatonConfig {
  *
  * One place, because a default written at the call site is written at every call site: the
  * sub-issue label's fallback appeared in `sibling-check.ts` and in `mcp/github.ts`, the
- * launched one in `sibling-check.ts` and `dispatch_sub_agent.ts`, the in-progress one in
+ * launched one in `sibling-check.ts` and `dispatch-sub-agent.ts`, the in-progress one in
  * two scripts. Change the writer's and not the reader's and `countOpenSiblings` filters on
  * a label nothing applies, so the sibling count never reaches zero and the parent is never
  * dispatched — with every run green.
@@ -295,7 +295,7 @@ export function getMergeGates(): MergeGatesResolution {
 // reader in this file.
 //
 // The credential declaration is read from the default branch by
-// `read_secret_names.ts`, which loads that file itself and refuses to guess a
+// `read-secret-names.ts`, which loads that file itself and refuses to guess a
 // path. A convenience wrapper here would be a second route to the same answer,
 // and the next caller would find it first.
 //

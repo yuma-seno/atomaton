@@ -15,7 +15,7 @@
  * ## Why it is one function
  *
  * The check `type !== "issue" && type !== "pr"` was written four times — in
- * `dispatch_agent.ts`, `fetch_events.ts`, `post_result_comment.ts`, and as a bash
+ * `dispatch-agent.ts`, `fetch-events.ts`, `post-result-comment.ts`, and as a bash
  * `[[ "$TYPE" == "issue" || "$TYPE" == "pr" ]]` in `atomaton-runner.wac.ts`. The bash
  * copy is the one that matters: it is not generated from anything, so a third type
  * added here would not reach it.

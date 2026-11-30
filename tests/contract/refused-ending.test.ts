@@ -38,7 +38,7 @@ describe("the loop-limit notice ends the turn (#194)", () => {
       readFileSync("dist/.github/workflows/atomaton-validate-pr.yml", "utf8"),
     ) as WorkflowDocument;
     const vsteps = Object.values(validate.jobs ?? {}).flatMap((job) => job.steps ?? []);
-    const dispatch = vsteps.find((s) => (s.run ?? "").includes("dispatch_agent"));
+    const dispatch = vsteps.find((s) => (s.run ?? "").includes("dispatch-agent"));
     expect(dispatch, "validation's dispatch step must exist").toBeDefined();
     expect(dispatch?.run ?? "").toContain("run-id");
   });
