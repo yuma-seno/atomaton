@@ -32,11 +32,16 @@ const SRC = join(process.cwd(), "src");
  *
  * `entrypoints` is absent because it may import anything: it is the outermost, and a
  * rule saying "everything" is a rule that tells a reader nothing.
+ *
+ * The set is also the whole of what is walked. A file outside these segments is
+ * checked by no test here, so a new top-level layer is declared here first. There
+ * is no `app/` any more and none is needed: adapters is the subsystem layer, and
+ * use-case mediation among its own folders (`aggregation.ts` reaching `github/`
+ * and `actions/`) is in-layer.
  */
 const MAY_IMPORT: Readonly<Record<string, readonly string[]>> = {
   domain: ["domain", "shared"],
   shared: ["shared"],
-  app: ["domain", "shared", "adapters", "app"],
   adapters: ["domain", "shared", "adapters"],
 };
 

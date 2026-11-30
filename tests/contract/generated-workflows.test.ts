@@ -1008,7 +1008,7 @@ describe("generated workflows", () => {
    * question as "reachable by a server".
    */
   test("every environment variable a tool server reads is passed to the agent", () => {
-    const roots = ["src/entrypoints/tools", "src/adapters", "src/app", "src/domain", "src/shared"];
+    const roots = ["src/entrypoints/tools", "src/adapters", "src/domain", "src/shared"];
     const files: string[] = [];
     const walk = (directory: string): void => {
       for (const entry of readdirSync(directory, { withFileTypes: true })) {

@@ -35,7 +35,7 @@ export function logOp(op: string, payload: Record<string, unknown> = {}): void {
  * `create_pr`'s automatic reviewer dispatch, `merge_pr`'s re-invocation of
  * the PR's origin agent (or, once that confirms and closes, the
  * atomaton), and a sub-issue closure's atomaton dispatch (see
- * lib/aggregation.ts). This is the ONE canonical "a chain continues"
+ * adapters/aggregation.ts). This is the ONE canonical "a chain continues"
  * signal every dispatch site writes.
  *
  * ## Two entries, because a dispatch says two different things

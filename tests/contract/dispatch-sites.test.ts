@@ -56,7 +56,7 @@ describe("the places that start a workflow run", () => {
    * `deploy.your_workflow`, and how two workflow steps came to skip the
    * closed-target guard.
    */
-  test("only lib/gh.ts builds a `gh workflow run` command", () => {
+  test("only the shared gh wrapper builds a `gh workflow run` command", () => {
     const offenders = sourceFiles()
       .filter((path) => path !== MAY_BUILD_THE_CALL)
       .filter((path) => /"workflow"\s*,\s*"run"/.test(readFileSync(path, "utf8")));

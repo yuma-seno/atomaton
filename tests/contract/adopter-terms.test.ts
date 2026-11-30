@@ -96,7 +96,7 @@ const RULES: readonly Rule[] = [
     why: "the workflow generator's own input. An adopter receives generated YAML under `.github/workflows/`",
   },
   {
-    pattern: /\bsrc\/(domain|shared|app|adapters|entrypoints|content|workflows)\//,
+    pattern: /\bsrc\/(domain|shared|adapters|entrypoints|content|workflows)\//,
     why: "a directory of this repository's source tree, as the architecture page lists them. An adopter receives `.github/`, and none of these",
   },
   {

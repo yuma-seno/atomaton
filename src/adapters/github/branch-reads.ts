@@ -12,7 +12,7 @@
  * branch at whatever commit this run happened to have checked out — so one
  * transient network failure could stack every sibling of an issue on the wrong
  * base. The same failure in `mcp/attachments.ts` was a refusal, and in `create_pr`
- * a tool error. `app/aggregation.ts` already states the rule these lacked — "not
+ * a tool error. `adapters/aggregation.ts` already states the rule these lacked — "not
  * finding the marker and not being able to look are different answers, and only one
  * of them means go ahead" — and this module is that rule for refs.
  *

@@ -12,7 +12,7 @@ const LIB_DIR = import.meta.dir;
  *
  * The subprocess is not optional: mutating PATH and calling a `gh`-shelling
  * function in the long-lived bun:test process has given wrong results before.
- * See this file's sibling, `lib.test.ts` for the same harness and the same rule.
+ * See this file's sibling, `adapters.test.ts`, for the same harness and the same rule.
  *
  * `kind` is `DispatchGateResult`'s discriminant, printed by the shim.
  */

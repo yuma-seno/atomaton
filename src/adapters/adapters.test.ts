@@ -2,7 +2,7 @@
  * adapters.test.ts — direct tests for adapter functions that lost a standalone
  * CLI entry point during the "system" refactor (their logic was absorbed into
  * what is now src/adapters/ and is called directly, via import, by every caller
- * instead of a subprocess spawn -- see app/aggregation.ts's doc comment).
+ * instead of a subprocess spawn -- see aggregation.ts's doc comment).
  *
  * At the root of `src/adapters/` rather than inside one of its folders because
  * it reaches across them: `mcp/`, `github/` and `atoma/`. A test that spans a

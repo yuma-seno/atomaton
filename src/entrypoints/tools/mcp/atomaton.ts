@@ -27,7 +27,7 @@ import { turnCommentBody, turnHeader } from "../../../adapters/github/turn-comme
 import { endingIdentity, runAgent } from "../lib/turn-identity.ts";
 import { postTurnComment, recordEndingComment } from "../../../adapters/github/ending-comment.ts";
 import { concludeIssue, type ConcludeIssueResult } from "../lib/conclude_issue.ts";
-import { describeGateResult, needsAttention } from "../../../app/aggregation.ts";
+import { describeGateResult, needsAttention } from "../../../adapters/aggregation.ts";
 import { buildMcpTools, defineMcpTool, positiveInt, serveMcpServer, z, type McpToolResult } from "../../../adapters/mcp/mcp-tool.ts";
 import { hardenCredentialHolder } from "../lib/harden.ts";
 import { dispatchRunner } from "../../../adapters/actions/dispatch.ts";

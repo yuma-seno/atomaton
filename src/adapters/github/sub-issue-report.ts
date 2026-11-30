@@ -7,7 +7,7 @@
  * the parent anything to read. A pull request merge triggered `aggregate_sub_issues.ts`,
  * which read every child's title and linked pull requests and wrote them into the
  * parent's persisted session on the `atomaton-data` branch (`beforeDispatch` in
- * `app/aggregation.ts`). The two IN-PROCESS closes — `request_close_issue`'s
+ * `adapters/aggregation.ts`). The two IN-PROCESS closes — `request_close_issue`'s
  * `concludeIssue`, and `merge_pr`'s close-directly fallback — reached the same gate
  * having told nobody, so a parent woken by one of those was re-invoked with no idea what
  * its children had done. Worse, it was the path where the child's own words existed:
