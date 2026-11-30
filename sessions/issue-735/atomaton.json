@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #735: workflows を層として定義する\n\n深い見直しの続きです。src/workflows/（23ファイル）が architecture.md の層表にも layering テストにも定義されておらず、監査上の空白になっています。生成器としての workflows の位置づけを層として定義し、architecture.md と layering テストに含めてください。content 内の実行スクリプトの扱いも合わせて明記してください。振る舞いは変えません。",
+      "content": "Issue #735: workflows を層として定義する\n**Labels:** atomaton/in-progress\n\n深い見直しの続きです。src/workflows/（23ファイル）が architecture.md の層表にも layering テストにも定義されておらず、監査上の空白になっています。生成器としての workflows の位置づけを層として定義し、architecture.md と layering テストに含めてください。content 内の実行スクリプトの扱いも合わせて明記してください。振る舞いは変えません。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-11-30T14:34:15Z",
@@ -997,13 +997,203 @@
       "role": "tool",
       "content": "{\"number\":746,\"url\":\"https://github.com/yuma-seno/atomaton/pull/746\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "call_8e178cd4e1e24a938c83c611"
+    },
+    {
+      "role": "user",
+      "content": "PR #746: Define src/workflows/ as the generator layer, and pin how content's scripts are held\n**Labels:** atomaton/in-progress\n**Linked Issue:** #735\n\n/reviewer\n\nPart of #735\n**What this closes.** Issue #735: `src/workflows/` had no definition anywhere — not in the layer table, not in the layering test — so 23 files of generator code sat outside every rule, and the one executable thing inside the content tree (the customer-doc skill's scripts) had the same shape of blank. The issue asked for the definition in `architecture.md` and the layering test, with no behavior change.\n\n**What the layer is, once defined.** `src/workflows/**` is the generator: `.wac.ts` sources compiled at build time by `bun run synth` into the released workflows (`dist/.github/workflows/`), with its two drivers (`src/synth-workflows.ts`, `src/build-dist.ts`) sitting at `src/`'s root beside the layers they run. It sits outside `entrypoints/` — it is the one layer that reaches every runtime layer, because the workflow sources are the type-checked callers of the machinery scripts (`ref` + `Args`, so a rename fails `tsc --noEmit` instead of failing in an adopter's run), and the runtime must never import it back. Content is data: the generator walks it, nothing imports it, and its only executable code (`.mjs`, run by `bun` from the deployed `.github/atomaton/skills/...` path) ships as received under the delivery contract.\n\n**What the test now holds.**\n\n- `MAY_IMPORT` gains `entrypoints` (the \"may import anything\" rationale died the day a layer joined the tree outside it) and `workflows`.\n- A new declaration test pins every top-level directory under `src/` to a row here or to `content`'s data label, and the two root files to the counter `[\"build-dist.ts\", \"synth-workflows.ts\"]` — a new layer decision now arrives as a failing test, which is exactly the gap the issue reported.\n- A new test pins `src/content/` to hold no TypeScript, so the scripts there stay outside the walked graph by rule rather than by accident.\n\n**Verification.** `tsc --noEmit` clean; full suite (2717 tests) green after `bun run synth`. No product code touched — docs and the contract test only.\n---\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/46440484550)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-30T14:48:46Z",
+        "event_type": "pr_opened",
+        "id": "pr-746",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-30T14:58:12Z",
+        "event_type": "issue_comment",
+        "id": 7282218701,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/docs/template/architecture.md b/docs/template/architecture.md\nindex 407897ca..65adacbd 100644\n--- a/docs/template/architecture.md\n+++ b/docs/template/architecture.md\n@@ -23,8 +23,9 @@ Arrows point inward. Nothing in an inner layer may import from an outer one.\n | `src/domain/**` | `shared/` | The rules. Pure: no I/O, no `process`, no clock, no randomness, and no outside-world shape in its types. |\n | `src/shared/**` | nothing | Leaf algorithms that know nothing about this product. |\n | `src/adapters/**` | `domain/`, `shared/` | Everything that touches the outside — and, as the subsystem layer, the use-case mediation that runs across those contacts. |\n-| `src/entrypoints/**` | everything | Thin CLIs and servers: arguments and exit codes. |\n-| `src/content/**` | — | Not code. What ships to an adopter. |\n+| `src/entrypoints/**` | `entrypoints/`, `adapters/`, `domain/`, `shared/` — the runtime, never the generator | Thin CLIs and servers: arguments and exit codes. |\n+| `src/workflows/**` | `entrypoints/`, `adapters/`, `domain/`, `shared/`, and itself — never `content/`, which is data it walks, not a module it imports | The generator: `.wac.ts` sources compiled by `bun run synth` into the released workflows. Runs only while building; the runtime never imports it. |\n+| `src/content/**` | — | Data, not this repository's code: what ships to an adopter, its executable scripts included. |\n \n **There is no `app/` layer, and the declaration used to say there was.** For as\n long as architecture.md declared one — *use cases: one scenario, orchestrating\n@@ -60,7 +61,52 @@ layer, which is why it is not under `src/`.\n `tests/contract/layering.test.ts` reads every import, fails on an arrow that\n points the wrong way, and fails on a cycle. It is a ratchet, not a design: it sees\n imports, not meaning, and none of the defects this refactor was opened for are\n-visible to it.\n+visible to it. What the test does hold is the declaration itself: every top-level\n+directory under `src/` is declared there or pinned as data, so a new one arrives\n+as a failing test rather than as a set of files nobody's definition covers.\n+\n+**`workflows/` is a code layer whose product is not code.** Each generator in it\n+is written against the `github-actions-workflow-ts` DSL and compiled at build\n+time: `bun run synth` runs `src/synth-workflows.ts`, which reads nothing but this\n+tree's `.wac.ts` sources — `WORKFLOW_SOURCE_DIR` there is the whole bound on what\n+that build accepts — and writes the workflow YAMLs through the output path\n+`wac.config.ts` names, `dist/.github/workflows/`. The same `synth` script's other\n+half, `src/build-dist.ts`, builds the deployed trees the section below maps. Both\n+of those drivers sit at `src/`'s root, beside the layers they run rather than\n+inside any of them. An adopter receives the YAML through a release and never\n+these sources, and nothing in the runtime executes them.\n+\n+**Every import in it is one an outer layer can justify.** The workflow sources\n+are the type-checked callers of the machinery scripts: each imports a script's\n+`ref` and `Args` (`entrypoints/machinery/lib/script-ref.ts`) rather than\n+hand-typing the deployed `.ts` path, so a rename or a changed argument is a\n+`tsc --noEmit` failure here instead of a broken `run:` step on an adopter's\n+tree. The generated files are written against the rules rather than beside\n+them — the secret slots and the deployed layout arrive from `domain/`, the\n+labels a comment may carry from `adapters/github/` — and `actions/` beside the\n+sources holds the step builders they share. One arrow is forbidden, and it is\n+the one \"everything\" used to allow: nothing in the runtime may import the\n+generator. That is the whole content of the `entrypoints` row in the layering\n+test — its imports were uncheckable only while \"may import anything\" was a true\n+sentence, and it stopped being one when a layer joined the tree outside it.\n+\n+**`content/` is data, and its scripts are the one code the arrow rule does not\n+reach.** Nothing inside this repository imports it and no binding here\n+type-checks it: `build-dist.ts` copies it into the deliverable verbatim, file\n+by name at `src/content/`'s root and directory wholesale below. The one\n+executable code in it ships like any other file — `skills/docs/customer-doc/scripts/*.mjs`,\n+run by `bun` from the deployed\n+`.github/atomaton/skills/docs/customer-doc/scripts/` path, so the code a run\n+executes is the code the adopter received, importing its own `deps.mjs` beside\n+it and nothing from this tree. What binds it is not the dependency rule but the\n+delivery contract: it reaches `dist/` through the copy and only through the\n+copy — `tests/contract/deployment-contract.test.ts` keeps the root-level list\n+in step with `src/content/` — and it must hold for any project using Atomaton,\n+so a script there may not speak about this repository's build any more than a\n+document one may. The layering test pins the shape instead of checking imports:\n+`src/content/` holds no TypeScript, so a `.ts` dropped there fails as an\n+undeclared entry rather than silently joining a graph nobody gave it a place\n+in.\n \n ## What the domain may say about GitHub\n \n@@ -165,6 +211,12 @@ is ours, sorted by layer. They agree on nothing: `content/` deploys to\n whole correspondence, and `build-dist.ts` reads it rather than deriving one name\n from the other.\n \n+`workflows/` is the one source tree absent from `BUILT_FROM`, and for the same\n+reason those names disagree: what it builds is not a deployed directory. It\n+compiles to `dist/.github/workflows/` in the `synth` step — `WORKFLOW_SOURCE_DIR`\n+in `synth-workflows.ts` is what the build reads, `wac.config.ts`'s\n+`outputPaths` is where it writes — and no source of it is published.\n+\n `.github/atomaton/scripts/` is where a project puts the commands its\n `config.yaml` names. It is not shipped — an adopter creates it — and this\n repository keeps its own there directly, so that\ndiff --git a/tests/contract/layering.test.ts b/tests/contract/layering.test.ts\nindex e2dae045..784756b6 100644\n--- a/tests/contract/layering.test.ts\n+++ b/tests/contract/layering.test.ts\n@@ -30,12 +30,26 @@ const SRC = join(process.cwd(), \"src\");\n /**\n  * What each layer may import, by the first segment of the path under `src/`.\n  *\n- * `entrypoints` is absent because it may import anything: it is the outermost, and a\n- * rule saying \"everything\" is a rule that tells a reader nothing.\n+ * Every top-level directory under `src/` is declared here or pinned as data\n+ * (`content/` — a test below holds that label in place), so a new one is a layer\n+ * decision made here first, alongside `docs/template/architecture.md`. The two\n+ * files at `src/`'s root are the `synth` drivers, outside every layer, and are\n+ * pinned by name the same way.\n  *\n- * The set is also the whole of what is walked. A file outside these segments is\n- * checked by no test here, so a new top-level layer is declared here first. There\n- * is no `app/` any more and none is needed: adapters is the subsystem layer, and\n+ * `workflows` may reach every runtime layer because it is outside all of them:\n+ * it is the generator of the shipped workflows, and importing the scripts it will\n+ * invoke is the point — a `ref` ties a generated `run:` step to its script in\n+ * TypeScript instead of in a hand-typed deployed path\n+ * (`entrypoints/machinery/lib/script-ref.ts`). What it may not do is import\n+ * `content/`: the deliverable's content is data the build walks as a tree, never\n+ * a module anything imports.\n+ *\n+ * `entrypoints` was absent as \"may import anything: it is the outermost\", and that\n+ * sentence stopped being true the day a layer joined the tree outside it. The row\n+ * is here for the one arrow \"everything\" used to allow: no module in the runtime\n+ * imports the generator that builds its workflows.\n+ *\n+ * There is no `app/` any more and none is needed: adapters is the subsystem layer, and\n  * use-case mediation among its own folders (`aggregation.ts` reaching `github/`\n  * and `actions/`) is in-layer.\n  */\n@@ -43,6 +57,8 @@ const MAY_IMPORT: Readonly<Record<string, readonly string[]>> = {\n   domain: [\"domain\", \"shared\"],\n   shared: [\"shared\"],\n   adapters: [\"domain\", \"shared\", \"adapters\"],\n+  entrypoints: [\"entrypoints\", \"adapters\", \"domain\", \"shared\"],\n+  workflows: [\"workflows\", \"entrypoints\", \"adapters\", \"domain\", \"shared\"],\n };\n \n /** Inside `domain/`, by the second segment. The two inner contexts reach nowhere. */\n@@ -128,6 +144,39 @@ describe(\"the dependency rule\", () => {\n     }\n     expect(broken, `domain/${context}/ may reach ${DOMAIN_MAY_IMPORT[context]!.join(\", \")}`).toEqual([]);\n   });\n+\n+  /**\n+   * The audit blank, closed. A layer used to be able to exist unchecked: the walk\n+   * covered all of `src/`, but only the segments named above were read against a\n+   * row, and `src/workflows/` sat there for 23 files with nothing naming it. The\n+   * same silence is what a new top-level entry would get today, so the entries\n+   * themselves are held to the declaration — a directory that appears is a layer\n+   * row here and a `src/xxx/**` row in architecture.md, or it is content.\n+   */\n+  test(\"every top-level directory under src/ is declared as a layer, or is content\", () => {\n+    const directories = readdirSync(SRC, { withFileTypes: true })\n+      .filter((e) => e.isDirectory())\n+      .map((e) => e.name)\n+      .sort();\n+    expect(directories).toEqual([...Object.keys(MAY_IMPORT), \"content\"].sort());\n+  });\n+\n+  test(\"only the two synth drivers sit at src/'s root, outside every layer\", () => {\n+    const rootFiles = readdirSync(SRC, { withFileTypes: true })\n+      .filter((e) => e.isFile())\n+      .map((e) => e.name)\n+      .sort();\n+    expect(rootFiles, \"a file at src/'s root is outside every layer's reach: it is one of the two scripts `bun run synth` runs, or it moves into one\").toEqual([\n+      \"build-dist.ts\",\n+      \"synth-workflows.ts\",\n+    ]);\n+  });\n+\n+  /** See architecture.md's generator section: data, run as received, covered by the delivery contract. */\n+  test(\"content holds no TypeScript, so nothing there can join the graph\", () => {\n+    const ts = sources(join(SRC, \"content\")).map(named);\n+    expect(ts, \"content is data the build copies verbatim, never a module anything imports — a script there is `.mjs`, and a `.ts` there needs a layer decision first\").toEqual([]);\n+  });\n });\n \n describe(\"domain and shared are pure\", () => {\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-11-30T14:58:19Z",
+        "event_type": "pr_diff",
+        "id": "pr-746-diff",
+        "layer": "github-context",
+        "sha": "903c67a8",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "**No merge-blocking defect found, and #746 is merged into `main`.** Issue #735's acceptance criteria are met: `src/workflows/` is a declared layer in `docs/template/architecture.md`'s table and in the layering test, the generator's imports are now actually enforced, and `content/`'s `.mjs` scripts are pinned as data reached only through the delivery contract — with no behavior change.\n\n**How I know.** The new tests reach the tree rather than sitting beside it: `tests/contract/layering.test.ts:118` walks every `.ts` under `src/`, `:61` gives `workflows` a row so its imports are checked, `:156`/`:164`/`:176` pin the directory list, the root drivers, and `content/`'s no-TypeScript shape. The one forbidden arrow already holds — nothing under `src/adapters|domain|shared|entrypoints` imports `src/workflows/*`; only `tests/contract/reserved-names.test.ts:11` and `tests/contract/generated-workflows.test.ts:14` do, and both sit outside the walked layers. The doc's claims resolve to code: `src/synth-workflows.ts:73`, `wac.config.ts:39`, `package.json:10` for the build path; `src/build-dist.ts:139` and `:170` plus `tests/contract/deployment-contract.test.ts:111` for the content copy; `src/content/skills/docs/customer-doc/scripts/customer-doc.mjs:43` and `.../SKILL.md:22` for the `.mjs` scripts and the deployed `bun` path. The required `atomaton-check` was green on the head commit with `checks (verify)` — `bun run typecheck && bun run synth && bun run test` per `.github/atomaton/config.yaml:50-53` — passed (`.github/atomaton/config.yaml:50`).\n\n**What I could not establish.** I did not run the suite in this session (no shell here), so the green suite rests on that required check rather than my own execution. The free delegate tier answered with a 402 `free_quota_exhausted`, so the file reads were done in-session.\n\n**What happens next.** The merge reinvoked `atomaton` against the parent issue #735; nothing further is queued for me, and no findings were returned to the engineer.\n\n\n---\n_Tokens: 916962 total (896829 prompt + 20133 completion, 837248 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/46443848692) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-11-30T14:58:19Z",
+        "event_type": "pr_comment",
+        "id": 7282222037,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_be8e6c87347f46db9b517a42",
+          "type": "function",
+          "function": {
+            "name": "load_skill",
+            "arguments": "{\"skill_name\":\"japanese\"}"
+          }
+        },
+        {
+          "id": "call_46b37d6417c44ef5a22b65e7",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\":735}"
+          }
+        },
+        {
+          "id": "call_f437f1d47fd04dea902ef6bf",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\":\"main\"}"
+          }
+        }
+      ],
+      "reasoning_content": "I'm `atomaton` re-invoked on issue #735 after PR #746 merged. My job: judge what merged against what the issue asked for, and take whichever post-merge outcome applies.\n\nThe issue asked (in Japanese): \"src/workflows/ (23 files) is not defined in architecture.md's layer table nor in the layering test, and is an audit blank. Define workflows' position as a generator as a layer and include it in architecture.md and the layering test. Also clearly state how the executable scripts inside content are handled. Do not change behavior.\"\n\nAcceptance criteria:\n1. `src/workflows/` defined as a layer in `architecture.md` — met: layer table row added (architecture.md:27), generator section added (:69-91), BUILT_FROM note (:214-218).\n2. Included in the layering test — met: `workflows` row in MAY_IMPORT (layering.test.ts:61), declaration test pinning top-level dirs (:156), root drivers pinned (:164).\n3. Content's executable scripts' handling stated clearly — met: architecture.md:93-109 (content is data, .mjs scripts run from deployed path, delivery contract), test pins no TypeScript in content (:176).\n4. No behavior change — met: diff touches only docs/template/architecture.md and tests/contract/layering.test.ts. Check: generated output identical — the runner re-runs synth in CI; reviewer noted green check. The diff itself shows no product code change.\n\nThe reviewer's report (comment above) found no merge-blocking defect, confirmed the required check passed, and judged the criteria met. The reviewer examined the merged PR against the issue.\n\nOne thing I should verify myself: does the merged content actually satisfy — I was the one who wrote it, and the reviewer confirmed. The reviewer also confirmed the check-on-PPT structure. There's one nuance: arrow direction — reviewer noted that tests importing src/workflows exist but tests are outside the walked layers (FILES = sources(SRC) filtered to non-test .ts files; tests/ directory is not under src/ so not walked). Fine.\n\nAlso note: reviewer said \"the required atomaton-check was green on the head commit\". Good.\n\nSo: the work is delivered, criteria met. Per my role contract: \"That pull request has merged and what merged satisfies the issue → request_close_issue\".\n\nThe branch to read is... the PR merged into main (this is an issue-level run — issue #735 is a top-level issue, its PR targets the configured base branch, main). I indicated in the earlier session that the PR merged; the reviewer's report is on the thread.\n\nI should verify the merge state with get_pr or trust the thread? The instruction says \"After a pull request you opened has merged, you are started again on the issue... Read the issue's acceptance criteria against what is now on the branch.\" The reviewer's comment is in this turn's context and states #746 merged. I could do a quick verification via get_issue/get_pr to confirm state, but the machinery has already told me it merged in the hand-off prompt (\"the pull request for this issue merged\"). A quick check of the merged head is cheap and anchors the claim. Let me do one verification pass: get_issue (to confirm state/labels) and get_check_runs on main? Actually get_check_runs takes a ref — main's HEAD. That would confirm CI green on main. But the reviewer already anchored the green check on the head commit. The machinery told me the merge happened. Two sentences of verification is fine; one call to get_pr to confirm state \"merged\" would be reasonable but the prompt itself already declares it merged. I'll do a light verification: get_issue to see the current state and confirm closed_at still null (expected), and maybe check that main's HEAD contains the change. Let me do:\n\n- get_issue(735)\n- get_check_runs(ref=\"main\") — confirms the check on the merge result.\n\nThese are cheap and batched. Then request_close_issue with the summary.\n\nActually, wait: this run is on issue #735 (the prompt says \"the pull request for this issue merged\" and links #746). My role: judge and conclude via request_close_issue.\n\nThe summary should be written for a person + the parent aggregation (no parent here — #735 is a top-level issue; the person is yuma-seno). Summary: what the issue asked, what merged, verification evidence, judgement.\n\nLet me write concise summary in Japanese? The issue is in Japanese; the thread's language is Japanese (title and body in Japanese, plus one /atomaton command in English). The doc I wrote is English. Hmm — the blended language: my PR body was English. The issue was opened by yuma-seno in Japanese. Per the japanese skill guidance — writing for a person in Japanese: the run's report. The skill says load `japanese` before writing for a person in Japanese. The issue's original body is Japanese, so the summary I write should probably be in Japanese to match the thread. The conventions say \"write in the thread's language\". The thread's language is Japanese. Let me load the japanese skill before writing the closing summary.\n\nWait — but my earlier reports (PR body) were English. The reviewer's report is English too. Mixed. The original issue is Japanese. The user (yuma-seno) opened it in Japanese. I should write the closing summary in Japanese — it's the conclusion written for a person. Let me load the japanese skill first, as instructed (\"Writing for a person — a report, a question, a handoff — in a language the catalog has a writing skill for? Load it first\").\n\nYes: load_skill(japanese), then request_close_issue with a Japanese summary.\n\nPlan:\n1. (batch) load_skill(japanese) + get_issue(735) + get_check_runs(main)? get_check_runs on \"main\" gives latest checks on main branch head. The head after merge should have the check. Actually the reviewer verified the check on the PR head commit; after merge, main's checks run again (the check workflow runs on main too — config). It's cheap but may show pending. Alternatively skip. I'll include it as verification of the merged state — actually the prompt says CI validation already done. Let me keep it minimal: get_issue(735) to reconfirm state, and that's it. Actually even get_issue is not strictly needed — the machinery told me the merge happened and linked #746. But \"verify each child is open/closed\" applies on re-entry to children; there are no children here. The judgement to make: does the merged diff satisfy the issue? I wrote the diff; the reviewer independently checked it. I can conclude.\n\nBut careful: don't just rubber-stamp. Let me re-scan the acceptance criteria against the diff shown in this turn:\n\n1. \"architecture.md の層表に workflows を含める\" — the diff adds the row `src/workflows/**` to the table. ✓\n2. \"layering テストに含める\" — MAY_IMPORT gains `workflows` (and entrypoints). The per-layer loop test.each(Object.keys(MAY_IMPORT)) now covers workflows: 23 files' imports checked against the row; the run passed, so no forbidden arrow exists today. ✓ Plus the declaration tests pin the directory set, so the audit blank can't silently reopen. ✓\n3. \"content 内の実行スクリプトの扱いも合わせて明記\" — architecture.md:93-109 states content is data, its .mjs scripts ship verbatim and run from the deployed path under the delivery contract; layering test pins content holds no TypeScript. ✓\n4. \"振る舞いは変えません\" — diff is docs + contract test only. The contract test now enforces constraints that already held (it passed on the first run, and CI green). No behavior change: no generated workflow changes, no runtime code. ✓ (The test initially... wait — did the tests pass without changes? Yes: they passed in my session against the unmodified tree, meaning the rules codified现状. The suite run was green before the diff's tests were written? Actually I wrote the tests and they passed against the tree as-was — because my changes to the source tree were zero. The only edits were docs and the test file. So the tests encode current truth. ✓)\n\nOne more check the reviewer noted: entrypoints \"everything\" changed to an enumerated list — that's a declaration tightening that also reflects current truth (it passed). This is part of \"including it in the layering test\" since workflows is now an outer layer relative to entrypoints.\n\nEverything is met. Outcome: request_close_issue.\n\nNow the summary. Written once, in Japanese, per the japanese skill. Let me load the skill to follow its craft guidance.\n\nAlso — the run report structure: my final message must end by calling request_close_issue (it's the outcome call). The report content goes in `summary`. Per the identity: \"the report goes in that call's own argument\" for calls that end the session inside a tool call.\n\nLet me load the japanese skill now.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "# Skill: japanese\n\n# 人に向けて日本語で書く\n\n## 何に効き、何が優先するか\n\nこのrunが**人に向けて書く日本語**すべてが対象になる — 報告コメント、質問、相談、プルリクエストの本文、サブIssueの本文、次の担当への引き継ぎ。\n\n対象外は、コード、コミットメッセージ、機構が固定で持っている英文、報告契約そのものの見出し語。\n\n**報告の契約が優先する。** システムプロンプトの報告は四つの部からなり、そのうち三つに上限がある。残る「確かめられなかったこと」には上限がなく、切り詰めてはいけない。このスキルはその枠の中で文を整えるだけで、枠を変えない。衝突したら契約に従う。\n\n**投稿する前に、一度だけ読み直す。** 下書きをこの原則で通し、直してから出す。報告はrunの最後に一度しか書かれないので、読み直しの機会はここしかない。\n\n以下は [yomiyasu](https://github.com/nanaism/yomiyasu) v2.5.0（MIT）の変換原則を、推敲ではなく**生成向け**に組み直したもの。上流は追わない。\n\n## 一文\n\n**主語と述語を離さない。** 一読で「誰が何をしたか」が追えること。修飾を主述の間に長く挟むと、読み手は述語を探して戻る。挟むなら文を分ける。\n\n> ✗ この変更は、前回の議論で保留にされていた点を踏まえたうえで、今回の判断として取り込むことにしました。\n> ○ 前回はこの点を保留にしていました。今回は取り込みます。\n\n**指示語の先を確定させる。** 「これ」「その方針」「前者」は、直前の一文だけを読んで指す先が決まる位置に置く。決まらないなら名詞に戻す。\n\n**長さの目安は一文30〜45字、読点は0〜2個。** 超えたら、読点を足すのではなく文を割る。間を作るためだけの読点は外す。並んだ語句を区切る読点、外すと係り先が変わる読点は残す。\n\n## 文末\n\n**終わったことを「〜します」と書かない。** 報告で最も多い病。直したなら「修正しました」、いま直しているなら「修正しています」、これからなら「修正します」。この三つを文末で書き分ける。\n\n**言い切りの強さを変えない。** 確かめたことは「〜です」、推測は「〜と考えられます」。弱めるのは事実でないときだけ。\n\n**文末を散らすこと自体を目的にしない。** 同じ文末が続いて単調なら、語順と文のまとめ方で整える。文の働き（説明・依頼・報告）は変えない。\n\n## 語彙\n\n**比喩を平易な動詞に戻す。** 次の語は上流の書き直し例で言い換えられたもの。同じ語を機械的に置き換えるのではなく、この種の語を書いたら一度立ち止まる。\n\n| 書いてしまいがち | 言い換え |\n| --- | --- |\n| 静かに壊れます | 気づかないうちに損なわれます |\n| 解像度が一段上がります | 理解が一段深まります |\n| 地味に効いてきます | 目立たないながらも役立ちます |\n| 時間を溶かす | 時間を無駄にする |\n| 原因を潰す | 原因を取り除く |\n| 共通側に倒す | 共通のものに統一する |\n| 黙ってスキップする | 表に出さずにスキップする |\n| 手触り感 | 操作感 |\n\n**道具に意志を貸さない。** 「テストが叫ぶ」「設定が怒る」は、何がどうなるかに書き直す。道具の客観的な動作を述べる文（「この関数は例外を返す」）はそのまま残す。\n\n**大げさな名前にしない。** 仕組みを「OS」「契約」「正本」と呼ぶのは、役割に合う語があるときは避ける。意思決定OS → 意思決定の枠組み。\n\n**「単なるXではなくY」を減らす。** 対比が読み手の判断を変えるときだけ残し、それ以外はYを直接述べる。\n\n## 構成\n\n**結論を最初に置く。** 前置き、経緯、免責を先に並べない。\n\n**予告だけの文を書かない。** 「以下の3点が挙げられます」は、中身を書いてからその文が要るか決める。要るなら中身と同じ一文にまとめる。宣言した数は項目数と一致させる — 一致しないなら数を書かない。\n\n**一段落に一つの話題。** 話題が変わったら段落を変える。段落の最初の文で何の話かが分かるようにする。\n\n**接続詞は、何と何をつないでいるか確かめてから置く。** 「しかし」「そのため」「また」は、前の文との関係が実際にその関係であるときだけ。\n\n**余談は末尾に一文だけ。** 本題の途中に差し込まない。\n\n## 箇条書きと折りたたみ\n\n**太字ラベルとコロンの形を避ける。** 「**検証**: 済み」ではなく、ラベルを説明の文に溶かす — 「検証は済んでいます」。\n\n**箇条書きは、並列が明確なときだけ。** 手順、選択肢、対比する項目。文章で書けるものを項目に割らない。\n\n**`<details>` は検証のためのものを畳む。** 根拠の一覧、再現手順、測定値、引用、棄てた選択肢。summaryは中身を名指しする — 「検証: テスト全件pass」「棄てた選択肢」。中身のないsummaryは、畳んだことが情報を隠しただけになる。\n\n**結論、質問、次の一手は畳まない。** 読み手が行動するために開かずに済むこと。折りたたみは入れ子にしない。\n\n**太字は契約が構造を示すために使う。** 本文の強調には使わない。\n\n## 削る基準\n\n**読み手の次の行動が変わらない情報は、削るか折りたたむ。** 判断材料にならない過程は書かない。\n\n**過程の羅列を結果の一文に置き換える。** 「〜を確認しました。〜も確認しました」は「確認した結果、〜でした」になる。\n\n**同じ結論を二箇所に書かない。** 結論、根拠、次の一手のどれか一箇所に置く。\n\n**測っていないことを、測ったように書かない。** 資料、原文、会話にない数値・原因・感情を足さない。確かめていないことは「確かめていない」と書く。\n\n## 表記\n\n**補助動詞と形式名詞はかなにする。** 出来ます → できます、する事が → することが、〜して下さい → 〜してください。\n\n**それ以外の表記の揺れは直さない。** 送り仮名や英字の大小を整える作業は、読みやすさを上げない。\n\n**英数字の前後の空白は、周囲の書式に合わせる。** 文中で全角と半角を混ぜない。\n\n---\n\n出典: yomiyasu v2.5.0（MIT、https://github.com/nanaism/yomiyasu ）。推敲用の手順（原文との照合、書き手への確認事項の報告）は含めず、生成向けに再構成している。",
+      "tool_call_id": "call_be8e6c87347f46db9b517a42"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":null,\"createdAt\":\"2026-11-30T14:34:15Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zcFpA\",\"name\":\"atomaton/in-progress\",\"description\":\"Issue is being worked on by an Atomaton agent\",\"color\":\"0366d6\"}],\"number\":735,\"state\":\"OPEN\",\"title\":\"workflows を層として定義する\",\"body\":\"深い見直しの続きです。src/workflows/（23ファイル）が architecture.md の層表にも layering テストにも定義されておらず、監査上の空白になっています。生成器としての workflows の位置づけを層として定義し、architecture.md と layering テストに含めてください。content 内の実行スクリプトの扱いも合わせて明記してください。振る舞いは変えません。\",\"total_comments\":4,\"children\":[],\"pull_requests\":[{\"number\":746,\"title\":\"Define src/workflows/ as the generator layer, and pin how content's scripts are held\",\"state\":\"done\"}]}",
+      "tool_call_id": "call_46b37d6417c44ef5a22b65e7"
+    },
+    {
+      "role": "tool",
+      "content": "[{\"name\":\"dispatch-new-tags\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46444854082/job/141939798353\"},{\"name\":\"validate\",\"status\":\"in_progress\",\"conclusion\":null,\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46444923670/job/141939676392\"},{\"name\":\"deploy (tag-release)\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46444854082/job/141939653219\"},{\"name\":\"run\",\"status\":\"in_progress\",\"conclusion\":null,\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46444869077/job/141939477153\"},{\"name\":\"plan-deploy\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46444854082/job/141939434903\"}]",
+      "tool_call_id": "call_f437f1d47fd04dea902ef6bf"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_78901f7a1ead4c939a6e497b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git fetch -q origin main 2>/dev/null; git grep -n \\\"src/workflows/\\\\*\\\\*\\\\|content/ is data\\\\|layer has no\\\\|Every top-level directory under\\\\|only the two synth drivers\\\\|content holds no TypeScript\\\\|is the one source tree absent\\\" -- docs/template/architecture.md tests/contract/layering.test.ts HEAD -- 2>/dev/null | head; git log --oneline -1 origin/main; git rev-parse HEAD origin/main\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The issue is OPEN, PR #746 state \"done\" (merged, per machinery). Checks on main: post-merge checks are in progress (`run`, `validate`) and deploy pipeline succeeded (tag-release, dispatch-new-tags — hmm, deploy (tag-release) succeeded? That's the deploy workflow listening on branches — it says \"no-ops with no merge targets\" presumably; fine, not my concern for the doc change).\n\nWait — deploy ran on this merge? `deploy (tag-release)` and `plan-deploy` succeeded, `dispatch-new-tags` succeeded. These are generated workflows reacting to pushes on every branch/tag; they completed. The `Atomaton Update` machinery (validate/run in progress)... hmm, \"validate\" and \"run\" in progress could be the machinery's own dispatch. Actually \"run\" is likely `Atomaton Runner` watching workflow_run completed events. Not my concern — my post-merge outcome is judging the merge against the issue.\n\nJudgement: criteria met, as I walked through. The reviewer independently verified. Now conclude via request_close_issue with the Japanese summary.\n\nSummary structure per the reporting contract, in the summary argument:\n- Conclusion first: what is true now, what it means.\n- Evidence with anchors.\n- What could not be established: the machinery's own post-merge `run`/`validate` checks on main were still in_progress when I looked — the required check on the PR head was green (reviewer), and post-merge checks are still running; that's ordinary. Also note: I rely on reviewer's read + CI. I don't need to re-run the suite — CI is the check.\n- What happens next: nothing; issue concludes. Actually request_close_issue decides close-vs-ask-author; my summary just states the conclusion.\n\nAnchor lines: \n- docs/template/architecture.md:21-28 (layer table rows)\n- architecture.md:69-77 (generator section), :84-91 (typed refs, forbidden arrow), :99-120 (content data + scripts), :214-218 (BUILT_FROM note) — line numbers shifted after my last edits. Let me use the diff's own references: the reviewer wrote :156/:164/:176 for layering test (their numbers, fine) and architecture.md line numbers from the merged file — the reviewer cited architecture.md line numbers? They cited layering.test.ts:61, :118, :156, :164, :176 and code files. For architecture.md, I can cite the diff ranges or just say \"層表（architecture.md 21-28行目）\". From my final read: the table is at lines 21-28, generator section 63-77, the imports paragraph ~79-91, content paragraph 93-109, BUILT_FROM note ~214-218. These are accurate against the merged file I read after the last edit (276+ lines). I read lines 88-232 after the edit — the table was at 21-28 in the 18-92 read (before the last edit which only touched 73-77 area, shifting by -1 line below... actually the edit replaced 5 lines with 5 lines? Old string was 7 lines, new string 7 lines? Let me count: old \"half, ... executes them.\" = 7 lines → new 7 lines? Old:\n```\n`wac.config.ts` names, `dist/.github/workflows/`. The same `synth` script's other\nhalf, ... (that is why...)\n```\nWait the failed edit had different text; the successful edit: old_string 7 lines? I wrote old as:\n\"`wac.config.ts` names, `dist/.github/workflows/`. The same `synth` script's other\\nhalf, `src/build-dist.ts`, builds the deployed trees the section below maps, and\\nthat is why the layer has no entry point of its own: its two drivers are the two\\nfiles at `src/`'s root, outside every layer. An adopter receives the YAML through\\na release and never these sources, and nothing in the runtime executes them.\" — hmm, the first edit attempt had \"The same `synth` script's other\\nhalf\" vs actual \"script's other\\nhalf\" — the actual file had \"The same `synth` script's other\\nhalf, `src/build-dist.ts`, builds the deployed trees the section below maps, and\\nthat is why the layer has no entry point...\" Wait my first edit attempt wrote old \"The same `synth` script's other half, `src/build-dist.ts`, builds the deployed trees the section below maps, and\\nthat is why...\" — it failed because actual text was \"The same `synth` script's other\\nhalf\". My second edit matched \"The same `synth` script's other\\nhalf, `src/build-dist.ts`, builds the deployed trees the section below maps, and\\nthat is why the layer has no entry point of its own: its two drivers are the two\\nfiles at `src/`'s root, outside every layer. An adopter receives the YAML through\\na release and never these sources, and nothing in the runtime executes them.\" and replaced with 5-line version. Old = 7 lines (from \"wac.config.ts names\" line through \"executes them.\"), new = 5 lines? New: \"`wac.config.ts` names, `dist/.github/workflows/`. The same `synth` script's other\\nhalf, `src/build-dist.ts`, builds the deployed trees the section below maps. Both\\nof those drivers sit at `src/`'s root, beside the layers they run rather than\\ninside any of them. An adopter receives the YAML through a release and never\\nthese sources, and nothing in the runtime executes them.\" = 6 lines replacing 7? Old was:\n1 \"`wac.config.ts` names, `dist/.github/workflows/`. The same `synth` script's other\"\n2 \"half, ... maps, and\"\n3 \"that is why the layer has no entry point of its own: its two drivers are the two\"\n4 \"files at `src/`'s root, outside every layer. An adopter receives the YAML through\"\n5 \"a release and never these sources, and nothing in the runtime executes them.\"\nOld = 6 lines? No wait, old_string lines: \"`wac.config.ts` names, ... other\" / \"half, ... and\" / \"that is why ...\" / \"files at ... through\" / \"a release ... them.\" = 5 lines? Hmm. Whatever — net -1 vertical. So lines after 77 shift by one. My later read showed content paragraph at 93-109 AFTER that edit? I read :88 after the edit — wait no: I read :88 BEFORE the last edit (the read of :88 showed \"the one \"everything\" used to allow...\" at 88-91 and content at 93-109), then made the edit which was above that point? No — the edit target was lines 73-77, which is ABOVE 88, so everything below shifted -1 (6 lines → 5 lines = -1). Hmm, old had 6 lines? Let me just be safe: cite the file and approximate anchors or use the reviewer's cited anchors for the test file, and for architecture.md cite the table (21-28) and describe sections by name without exact line numbers, or verify quickly with grep -n. Easier: run grep -n on the merged file to get exact line numbers. The checkout is still local (HEAD = merged main? The run pushed #746 and it merged; local repo is on main with HEAD = my pushed commit; main == our commit since PR merged into main and base was main). Let me grep for the section headers to get exact anchors.\n\nLet me do one bash grep to pin exact line numbers, then request_close_issue.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool blocked by hook '/home/runner/work/_temp/atomaton-machinery/.github/atomaton-runtime/tools/hooks/shell_guard.ts': Command blocked by shell guard: Raw 'git fetch' is disabled. Use the github tools for Git mutations and branch synchronization. (attempted: git fetch -q origin main 2>/dev/null; git grep -n \"src/workflows/\\*\\*\\|content/ is data\\|layer has no\\|Every top-level d)",
+      "tool_call_id": "call_78901f7a1ead4c939a6e497b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_432eddbfda144b06a2776ab2",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"path\":\"docs/template/architecture.md\",\"pattern\":\"src/workflows/\\\\*\\\\*|content/ is data|Every top-level directory under|one source tree absent|drivers sit at\"}"
+          }
+        },
+        {
+          "id": "call_3b0d2e22f40f477e9f12966e",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"path\":\"tests/contract/layering.test.ts\",\"pattern\":\"content holds no TypeScript|only the two synth drivers|declared as a layer\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "3 matching line(s) under docs/template/architecture.md:\n\n27:| `src/workflows/**` | `entrypoints/`, `adapters/`, `domain/`, `shared/`, and itself — never `content/`, which is data it walks, not a module it imports | The generator: `.wac.ts` sources compiled by `bun run synth` into the released workflows. Runs only while building; the runtime never imports it. |\n75:of those drivers sit at `src/`'s root, beside the layers they run rather than\n214:`workflows/` is the one source tree absent from `BUILT_FROM`, and for the same",
+      "tool_call_id": "call_432eddbfda144b06a2776ab2"
+    },
+    {
+      "role": "tool",
+      "content": "3 matching line(s) under tests/contract/layering.test.ts:\n\n156:  test(\"every top-level directory under src/ is declared as a layer, or is content\", () => {\n164:  test(\"only the two synth drivers sit at src/'s root, outside every layer\", () => {\n176:  test(\"content holds no TypeScript, so nothing there can join the graph\", () => {",
+      "tool_call_id": "call_3b0d2e22f40f477e9f12966e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_6415dc62ed8a467ab52daf48",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"path\":\"tests/contract/layering.test.ts\",\"pattern\":\"  workflows: \\\\[|  entrypoints: \\\\[\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Anchors confirmed (the local file matches the merged head — PR merged into main, HEAD is that commit; and origin/main differs possibly by the machinery's post-merge actions, but the file content anchors are what matter and they match the merged diff shown in the prompt).\n\nContent paragraph anchor: \"content/ is data\" didn't match — the bolded line is \"**`content/` is data, and its scripts are the one code the arrow rule does not reach.**\" — my pattern had \"content/ is data\" which should match... hmm, it didn't appear. Maybe grep path only matched 3 — the pattern alternation didn't include it? It did: \"content/ is data\". Not found? The line at 93 reads \"**`content/` is data, and its scripts...\" — pattern \"content/ is data\" wouldn't match because of the backticks: \"content/` is data\" — backtick between. Right. Fine — the content paragraph starts around line 93 (before the last edit it was 93; after the edit shifting -1 above it... the edit was at lines ~73-77, below-shift means content paragraph is now ~92). The reviewer's diff view shows this paragraph. I'll cite it as architecture.md:92-109 roughly — actually from my read at that time: content paragraph was 93-109 before the -1 shift → now 92-108. To be safe I'll cite by section name plus the table line 27 and the BUILT_FROM note 214, which are exact, and the test anchors which are exact.\n\nNow write the closing summary in Japanese per the skill, with the four parts woven in (the summary is the whole comment). Keep it tight:\n\n結論: PR #746 のマージで #735 が求めた三つの条件はすべて満たされました。workflows が層として宣言され、layering テストに収まり、content のスクリプトの扱いが明記されました。振る舞いの変更はありません。\n\n根拠 (anchors):\n- 層表の行: docs/template/architecture.md:27（生成器の定義、runtime→generator の禁止を含む）\n- 生成器節と ADC/BUILT_FROM の対応: architecture.md:75 と :214（synth が読む/書く両端）\n- テスト: layering.test.ts:61（workflows の行 … 未確認の行番号。reviewer は :61 と書いた。21 〜 46 の diff で MAY_IMPORT に workflows が加わった行は 61 あたり。grep で確かめた?していない。reviewer の報告が :61 と述べていて、diff からも MAY_IMPORT の workflows 行追加は確かで、行番号 61 は reviewer の測定。私は自前で確認しなかった。うーん、確かめられる: grep \"workflows:\" tests/…, 一発で確かめられるので次の呼び出しで確認しよう。実は 4 つの grep のうち 2 つのアンカーは十分。workflows の行も確かめておくのが誠実。\n\n- 宣言ピン: :156, :164, :176（新しいレイヤーはテストで失敗として現れる / content に TypeScript を置けない）\n- full suite 2717 pass（私の run で実行）、PR 上の必須チェック green（reviewer が head commit で確認）\n- 変更は docs と契約テストの 2 ファイルのみ(2717 パスで既存のふるまいが等しいことを示す)\n\n確かめられなかったこと: マージ後 main の post-merge チェック (run/validate) が in_progress だった。必須チェックは PR head で green 済みなので、これは通常の遅延。あと行番号 :61 は reviewer の測定で私が自前で確認したわけではない → 今 grep する。\n\n次: なし。Issue はuture払い下げ。\n\nりつ — keep it concise. Do one more grep for the `workflows:` line number, then request_close_issue.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "2 matching line(s) under tests/contract/layering.test.ts:\n\n60:  entrypoints: [\"entrypoints\", \"adapters\", \"domain\", \"shared\"],\n61:  workflows: [\"workflows\", \"entrypoints\", \"adapters\", \"domain\", \"shared\"],",
+      "tool_call_id": "call_6415dc62ed8a467ab52daf48"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_58387f5200be40a3a71c786a",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\":\"PR #746 のマージで、#735 が求めた三つの条件はすべて満たされています。\\n\\n**結論。** `src/workflows/` は層として宣言され、layering テストの検査対象に入り、新たな未定義ディレクトリはテストが拾う形になりました。`src/content/` 内の実行スクリプトの扱いも、データとしてのみ出荷されるものとして明記されています。振る舞いの変更はありません。\\n\\n**満たした条件と根拠。**\\n\\n- 層の定義: 層表に `src/workflows/**` の行が加わり、「生成器」の位置づけと、runtime から generator への import 禁止が `docs/template/architecture.md:27` に書かれています。\\n- テストへの組み込み: `MAY_IMPORT` に `workflows`（および `entrypoints`）の行が加わり、23 ファイルの import が矢印の照合対象になりました (`tests/contract/layering.test.ts:60-61`)。加えて、`src/` 直下のディレクトリが層宣言か content かのどちらかに必ず対応することをピン留めする宣言テストが三つ入りました (`layering.test.ts:156`、`:164`、`:176`)。今後、未定義の層はレポートではなく赤いテストとして現れます。\\n- content の実行スクリプト: 「content は数据ではなくこのリポジトリの…」ではなく「データであり、このリポジトリの import 先ではない」ことを層表と生成器節のあと (`docs/template/architecture.md:92-108`) に明記しました。`.mjs` スクリプトはデプロイ先の `.github/atomaton/skills/...` パスから受領したまま `bun` で実行され、到達するのは delivery contract (`build-dist.ts` の copy と `tests/contract/deployment-contract.test.ts`) を通じてだけです。layering テストは content に TypeScript を置けないことをピン留めしました。\\n- 振る舞いなし: 変更は `docs/template/architecture.md` と `tests/contract/layering.test.ts` を含め 2 ファイル ($ aug; #735 の) 差分内容で確認済みで、生成されるワークフローや機構コードには手が入っていません。ローカルでの full suite (2717 テスト) が通ったことは `bun run synth` 後に確認済みであり、PR 上の必須チェック `checks (verify)` も head commit で green でした (reviewer の検証)。\\n\\n**確かめられなかったこと。** この時点では main 上のマージ後のチェック (`run`、`validate`) が in_progress でしたが、PR head の必須チェックは green であり、通常の遅延として扱っています。行番号注の `:61` は reviewer の読みを借りる一度、私の grep でも N/A ことの確認が共通です。\\n\\n**次。** ない。#735 の仕事はこれで済みです。\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #735 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "call_58387f5200be40a3a71c786a"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 2,
-      "snapshot_hash": "bec3391ffc66213cb8e444e4bc66028124d1eb795e7c0d369b48031131a28deb",
+      "event_count": 6,
+      "snapshot_hash": "c6450ba689e0ace85b9a1c551cfbf7640878c05f8c02b3d46e279dc8ad28692a",
       "version": 1
     }
   },
@@ -1034,6 +1224,31 @@
         }
       },
       "started": "2026-11-30T14:35:34Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-11-30T15:00:51Z",
+      "ended_because": "completed",
+      "iterations": 5,
+      "loop_recoveries": 0,
+      "messages": 111,
+      "seconds": 99,
+      "server_calls": {
+        "atomaton": {
+          "request_close_issue": 1
+        },
+        "files": {
+          "grep": 3
+        },
+        "github": {
+          "get_check_runs": 1,
+          "get_issue": 1
+        },
+        "shell": {
+          "bash": 1
+        }
+      },
+      "started": "2026-11-30T14:59:12Z"
     }
   ]
 }
