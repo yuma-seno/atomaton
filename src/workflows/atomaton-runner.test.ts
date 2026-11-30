@@ -52,10 +52,11 @@ describe("the runner's two users and the one privilege between them", () => {
 
   test("there is one sudoers rule, and it reaches downward only", () => {
     const run = runOf("Put the tool servers on users without sudo");
-    // One rule. `SETENV` carries the environment atoma gave a third-party server, and
-    // the parenthesised target is what keeps the privilege downward.
+    // One rule, and it asks for nothing environment-shaped: the wrapper carries a
+    // server's environment by spelling each entry on the env that sudo runs (#777),
+    // and the parenthesised target is what keeps the privilege downward.
     expect(run, "the one rule, naming the user it may become").toContain(
-      `${TOOL_USER} ALL=(${UNTRUSTED_USER}) NOPASSWD: SETENV: ALL`,
+      `${TOOL_USER} ALL=(${UNTRUSTED_USER}) NOPASSWD: ALL`,
     );
     expect(run, "nothing may target every user").not.toMatch(/\(ALL\)/);
     expect(run, "and the untrusted user gets no rule of its own").not.toMatch(

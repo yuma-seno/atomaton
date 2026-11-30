@@ -556,12 +556,14 @@ id "${UNTRUSTED_USER}"
 #
 # Downward only. It names the target user rather than ALL, so there is no rule
 # that could run anything as root, and the untrusted user is given no sudoers
-# entry at all. SETENV is what lets \`run_as_untrusted.sh\` keep the environment
-# atoma gave a server -- how a third-party server receives the credential its own
-# \`env:\` block named. That is not an escalation: the process receiving it is the
-# untrusted user.
+# entry at all. Nothing environment-shaped is asked of the grant, so it carries
+# no SETENV tag: run_as_untrusted.sh moves the environment of every server it
+# drops across by spelling each exported entry on the command line of the env
+# that sudo runs, which no env_reset can take away -- measured on this runner
+# (#777), where "sudo -E" answers a warning and drops the whole block. The
+# carry preflight in the Run agent step is what answers for that path.
 SUDOERS_TMP=$(mktemp)
-echo "${TOOL_USER} ALL=(${UNTRUSTED_USER}) NOPASSWD: SETENV: ALL" > "$SUDOERS_TMP"
+echo "${TOOL_USER} ALL=(${UNTRUSTED_USER}) NOPASSWD: ALL" > "$SUDOERS_TMP"
 sudo visudo -cf "$SUDOERS_TMP"
 sudo install -m 0440 -o root -g root "$SUDOERS_TMP" /etc/sudoers.d/atomaton-untrusted
 rm -f "$SUDOERS_TMP"
