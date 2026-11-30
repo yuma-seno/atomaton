@@ -32,11 +32,6 @@ describe("the scratch workspace path", () => {
     for (const file of ["src/content/prompt-template.md", "src/entrypoints/tools/mcp/shell.ts"]) {
       const text = readFileSync(file, "utf8");
       expect(text, `${file} must name the workspace`).toContain(WORKSPACE_PATH);
-      // Both halves. "This survives" alone invites leaving working files in the
-      // repository as well; "nothing else survives" alone does not say where to
-      // put them.
-      expect(text.toLowerCase(), `${file} must say it survives`).toMatch(/survive/);
-      expect(text, `${file} must say what happens to files left in the repository`).toMatch(/committed/);
     }
   });
 

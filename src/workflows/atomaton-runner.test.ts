@@ -122,3 +122,42 @@ describe("the runner's two users and the one privilege between them", () => {
     );
   });
 });
+
+describe("the agent step's exit, and the flag that says whose failure it was", () => {
+  /**
+   * The shell the agent step emits, stripped of the comments it carries.
+   *
+   * The comments rest on the same strings as the code — one of them spells
+   * `|| EXIT_CODE=$?` while explaining why the launch is not a stdout capture — so a
+   * containment asserted on the raw step would pass on prose alone.
+   */
+  function bashOf(name: string): string {
+    return runOf(name)
+      .split("\n")
+      .filter((line) => !line.trimStart().startsWith("#"))
+      .join("\n");
+  }
+
+  test("the agent's exit is carried off the invocation with ||, not accepted from a stdout capture", () => {
+    expect(bashOf("Run agent"), "the capture survives the generator").toContain("|| EXIT_CODE=$?");
+  });
+
+  test("atoma_failed is written only in the arm that rules success and the soft stop out", () => {
+    const code = bashOf("Write the turn's ending");
+    // The ending step judges the last turn's exit code, whatever turn that was; 0
+    // and 2 both reach the ending reader as ending facts, and a code outside them
+    // is atoma's own failure. A sudo that passed the preflight and failed inside the
+    // real invocation arrives as one of those too, which the log says and this cannot.
+    const arm = code.indexOf('elif [ "$EXIT_CODE" != "0" ]');
+    const write = code.indexOf('echo "atoma_failed=true" >> "$GITHUB_OUTPUT"');
+    for (const [at, what] of [
+      [code.indexOf('[ "$EXIT_CODE" = "0" ]'), "the success arm"],
+      [code.indexOf('[ "$EXIT_CODE" = "2" ]'), "the soft-stop arm"],
+      [arm, "the unhandled-failure arm"],
+      [write, "the atoma_failed write"],
+    ] as const) {
+      expect(at, `${what} is there — silently none of them would say whose failure it was`).toBeGreaterThan(-1);
+    }
+    expect(write, "the flag is published after both guarded exits are ruled out").toBeGreaterThan(arm);
+  });
+});
