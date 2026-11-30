@@ -380,7 +380,7 @@ const prValidationStep = new TypedOutputsStep({
 `,
 });
 
-export const atomaManualComment = new Workflow("atomaton-manual-comment", {
+export const atomatonManualComment = new Workflow("atomaton-manual-comment", {
   name: "Atomaton Manual Comment",
   // The run's own name, carrying the node. The run watch (atomaton-run-watch)
   // triggers on this workflow's completion, and a `workflow_run` event carries no

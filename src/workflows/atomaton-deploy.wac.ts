@@ -270,7 +270,7 @@ const dispatchNewTagsJob = new DefinedJob(
   ],
 );
 
-export const atomaDeploy = new Workflow("atomaton-deploy", {
+export const atomatonDeploy = new Workflow("atomaton-deploy", {
   name: "Atomaton Deploy",
   on: {
     workflow_dispatch: {

@@ -136,7 +136,7 @@ const validateStep = new TypedOutputsStep(
   ["next_agent", "conclusion", "verdict_passed", "summary"] as const,
 );
 
-export const atomaValidatePr = new Workflow("atomaton-validate-pr", {
+export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
   name: "Atomaton Validate PR",
   // Cast for the same upstream reason atomaton-runner.wac.ts casts: the generated
   // `WorkflowDispatchInput.default` type is a json-schema-to-typescript quirk.

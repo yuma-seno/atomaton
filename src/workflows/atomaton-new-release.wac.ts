@@ -59,7 +59,7 @@ import { ref as notifyNewReleaseRef } from "../entrypoints/machinery/notify_new_
  */
 const CHECK_CRON = "0 * * * *";
 
-export const atomaNewRelease = new Workflow("atomaton-new-release", {
+export const atomatonNewRelease = new Workflow("atomaton-new-release", {
   name: "Atomaton New Release",
   on: {
     schedule: [{ cron: CHECK_CRON }],

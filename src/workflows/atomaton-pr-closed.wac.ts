@@ -399,7 +399,7 @@ const stripTurnLabelsJob = new DefinedJob(
   [new ActionsCheckoutV4({}), new SetupBunAction({ name: "Setup Bun" }), stripTurnLabelsStep],
 );
 
-export const atomaPrClosed = new Workflow("atomaton-pr-closed", {
+export const atomatonPrClosed = new Workflow("atomaton-pr-closed", {
   name: "Atomaton PR Closed",
   on: {
     pull_request_target: { types: ["closed"] },

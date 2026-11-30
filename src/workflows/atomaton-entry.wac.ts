@@ -30,7 +30,7 @@ const resolveStep = new TypedOutputsStep(
   ["agent", "number", "type", "notify"] as const,
 );
 
-export const atomaEntry = new Workflow("atomaton-entry", {
+export const atomatonEntry = new Workflow("atomaton-entry", {
   name: "Atomaton Entry",
   // The run's own name, carrying the node. The run watch (atomaton-run-watch)
   // triggers on this workflow's completion, and a `workflow_run` event carries no
