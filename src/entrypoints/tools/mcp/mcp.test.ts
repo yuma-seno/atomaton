@@ -4553,6 +4553,24 @@ describe("mcp/files.ts", () => {
     expect(capped).toContain("further lines");
   });
 
+  /**
+   * A search whose operands resolve to exactly one file used to answer in bare
+   * `1:wanted` lines: GNU grep omits the file name when it has a single file to search,
+   * and the argv had no -H to hold it on (#729). The file on every match is the tool's
+   * own promise, so it holds however the search got to one file -- a path naming the
+   * file, and a path-glob whose walk resolved the same file alone.
+   */
+  test("a search that comes down to one file still names the file", async () => {
+    const root = fixture({ "one.ts": "wanted\n", "other.md": "wanted\n" });
+
+    const named = (await call(root, "grep", { pattern: "wanted", path: "one.ts" })).result.content[0].text;
+    expect(named).toContain("one.ts:1:wanted");
+
+    const globbed = (await call(root, "grep", { pattern: "wanted", glob: "**/*.ts" })).result.content[0].text;
+    expect(globbed).toContain("one.ts:1:wanted");
+    expect(globbed).not.toContain("other.md");
+  });
+
   test("a pattern that matches nothing says so rather than failing", async () => {
     const root = fixture({ "a.ts": "nothing here\n" });
     const r = await call(root, "grep", { pattern: "absent" });
