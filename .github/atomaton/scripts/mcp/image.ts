@@ -109,7 +109,7 @@ const INPUT_SCHEMA: Record<string, unknown> = {
       type: "string",
       enum: ["transparent", "opaque", "auto"],
       description:
-        "For models that take it (the gpt-image-1 family): `transparent` puts the mark on an empty background — what a logo or a sticker wants. Omitted unless you ask.",
+        "For models that take it (the gpt-image-1 family): `transparent` puts the mark on an empty background — what a logo or a sticker wants. The gateway's documented schema does not list it yet; if its error names `background`, draw without it. Omitted unless you ask.",
     },
     model: {
       type: "string",
@@ -120,7 +120,8 @@ const INPUT_SCHEMA: Record<string, unknown> = {
     name: {
       type: "string",
       default: "image",
-      description: "Base name for the saved files. A second candidate gets `-2` appended.",
+      description:
+        "Base name for the saved files; each round gets its own (mascot-round1, mascot-round2). A second candidate within one call gets `-2` appended. A name whose files are already on disk is refused, never overwritten.",
     },
   },
 };
@@ -364,6 +365,38 @@ function sniffMimeType(bytes: Uint8Array): string {
  * 1024px PNG sits under it; ten of them may not. */
 const PREVIEW_CAP_BYTES = 4_000_000;
 
+/** The extensions a saved file can take, since which one the bytes take is
+ * known only after the draw — a collision is looked for on the base, across
+ * every extension. */
+const SAVED_EXTENSIONS = ["png", "jpg", "webp", "gif"];
+
+/**
+ * Refuses a base name whose slots are already taken on disk, BEFORE the draw —
+ * a refusal after the API call would discard a picture the gateway already
+ * charged for. What it protects is the earlier result's own text: its paths
+ * are what the model has already quoted, and what `attach_file` may still be
+ * pointing at, so a second generation must not overwrite them.
+ */
+async function assertNameIsFree(base: string, n: number): Promise<void> {
+  const taken: string[] = [];
+  for (let i = 0; i < n; i++) {
+    const stem = i === 0 ? base : `${base}-${i + 1}`;
+    for (const ext of SAVED_EXTENSIONS) {
+      const path = `${OUTPUT_DIR}/${stem}.${ext}`;
+      if (await Bun.file(path).exists()) taken.push(path);
+    }
+  }
+  if (taken.length > 0) {
+    throw new Error(
+      `Refusing to draw: \`${base}\` names pictures already on disk — ${taken[0]}` +
+        (taken.length > 1 ? ` and ${taken.length - 1} more` : "") +
+        `. A second generate must not overwrite what an earlier result quoted, so pass a ` +
+        `different \`name\` for this round (e.g. \`${base}-round2\`) and call again. ` +
+        `Nothing was drawn and nothing was spent.`,
+    );
+  }
+}
+
 function fileName(base: string, index: number, mimeType: string): string {
   const ext = EXTENSIONS[mimeType] ?? "png";
   return index === 0 ? `${base}.${ext}` : `${base}-${index + 1}.${ext}`;
@@ -371,10 +404,13 @@ function fileName(base: string, index: number, mimeType: string): string {
 
 async function generateImage(args: unknown): Promise<{ text: string; images: { type: "image"; data: string; mimeType: string }[] }> {
   const a = parseGenerateArgs(args);
+  const base = safeName(a.name);
+  // Before the draw, so a refusal costs nothing: after the API call it would
+  // be a picture paid for and thrown away.
+  await assertNameIsFree(base, a.n);
   const started = Date.now();
 
   const { images } = await callImagesApi(a);
-  const base = safeName(a.name);
   await mkdir(OUTPUT_DIR, { recursive: true });
 
   const saved: SavedImage[] = [];

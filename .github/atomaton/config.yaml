@@ -242,6 +242,12 @@ tools:
   # never shipped, so nothing here names it outside `config.yaml` except the one
   # agent definition that uses it.
   #
+  # Every key the entry sets is one the core declares. `description` deliberately is
+  # not on it: the shipped defaults get theirs stripped before the tools file is
+  # written, but a project's entry is spread whole, and a key the core has not
+  # declared is the "no server starts" failure rather than an error naming the key —
+  # so what this server is for lives in these comments, not on the entry.
+  #
   # A server a project adds runs as the untrusted OS user, and the credential still
   # reaches it through its own `env` block: `run_as_untrusted.sh` re-runs the command
   # with `sudo -E`, which is what a third-party server is handed its key by. The run
@@ -249,7 +255,6 @@ tools:
   # credential and names nothing new; no `tools.secrets` slot is spent.
   servers:
     image:
-      description: "Draws an image from a prompt: served inline for the run to look at, and saved under /tmp/atomaton-workspace/design/ for attach_file to deliver."
       unprefixed: true
       command: bun
       args:

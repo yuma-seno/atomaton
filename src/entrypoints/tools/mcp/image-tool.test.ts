@@ -207,4 +207,45 @@ describe("the image server over stdio", () => {
     const rejected = nth(responses, 1);
     expect(rejected.error?.message).toContain("colour");
   });
+
+  test("a name whose files are already on disk is refused before anything is drawn", async () => {
+    const outputDir = mkdtempSync(join(tmpdir(), "atomaton-image-test-"));
+    await Bun.write(`${outputDir}/mascot.png`, PNG_BYTES);
+    let drawn = 0;
+    const fake = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch() {
+        drawn += 1;
+        return Response.json({ created: 0, data: [] });
+      },
+    });
+    try {
+      const responses = await request(
+        [
+          INIT,
+          {
+            jsonrpc: "2.0",
+            id: 7,
+            method: "tools/call",
+            params: { name: "generate", arguments: { prompt: "a mascot", name: "mascot" } },
+          },
+        ],
+        {
+          ORCAROUTER_API_KEY: "fake-key-for-the-fake-server",
+          ORCAROUTER_BASE_URL: `http://127.0.0.1:${fake.port}`,
+          IMAGE_OUTPUT_DIR: outputDir,
+        },
+      );
+      const refused = nth(responses, 1);
+      expect(refused.error?.message).toContain("Refusing to draw");
+      expect(refused.error?.message).toContain("mascot.png");
+      // The point of refusing here: the gateway saw no call at all, so the
+      // round costs nothing and the earlier result's paths still point at it.
+      expect(drawn).toBe(0);
+    } finally {
+      fake.stop(true);
+      rmSync(outputDir, { recursive: true, force: true });
+    }
+  });
 });

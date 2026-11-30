@@ -70,8 +70,10 @@ asked is decoration, whoever drew it.
    missing things named, rather than picking for them.
 2. **Draft `low` or `medium` quality, several candidates** (`n: 3` or `4`,
    `generate` — the results come back inline AND saved under
-   `/tmp/atomaton-workspace/design/`). Vary one axis per call: silhouette,
-   palette, prop — not everything at once.
+   `/tmp/atomaton-workspace/design/`). Pass a distinct `name` for each round
+   (`mascot-round1`, `mascot-round2`): the server refuses a name whose files
+   are already on disk rather than overwrite what the earlier round quoted.
+   Vary one axis per call: silhouette, palette, prop — not everything at once.
 3. **Look at what you drew.** The inline images are the pictures themselves; a
    criticism you cannot point at is a criticism you invented. Reject a candidate
    for a reason: "the bowl reads as a hat at app-icon size" is a reason.
