@@ -9,19 +9,19 @@ subtree:
 
 | | reach | ending | undone by |
 | --- | --- | --- | --- |
-| `/stop` | the node and everything under it | held | `/resume` over the same subtree |
+| `!stop` | the node and everything under it | held | `!resume` over the same subtree |
 | close | the node and everything under it | over | nothing; reopening is not undo |
 
 **They differ in finality, not in reach.** Stop holds the work; close ends it.
 
-There used to be an asymmetry here, and it showed up as a checklist: a `/stop` on a
+There used to be an asymmetry here, and it showed up as a checklist: a `!stop` on a
 parent listed the sub-issues it had not reached and asked you to go and stop each one.
 That was the machinery turning the narrowness of its own vocabulary into your manual
 work.
 
 **Nothing is stored.** A node is resumable when it is open, nothing is running on it,
 and its last run ended on a stop — all readable from the tree and the thread. So
-`/resume` does not replay a record of what a `/stop` covered; it asks the same
+`!resume` does not replay a record of what a `!stop` covered; it asks the same
 question again. There is still no paused state to get stuck in.
 
 **A merged pull request has left the tree.** GitHub cannot reopen one, so there is

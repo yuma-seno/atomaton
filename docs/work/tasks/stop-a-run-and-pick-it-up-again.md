@@ -1,10 +1,11 @@
 # Stop a run and pick it up again
 
-`/stop` on its own line stops the agent currently running on that issue or pull
-request. `/resume` continues it.
+`!stop` on its own line stops the agent currently running on that issue or pull
+request. `!resume` continues it. The bang is not decoration: a slash names an
+agent, and `!` is what makes the line a command to the machinery.
 
 ```text
-/stop
+!stop
 ```
 
 Three things are worth knowing about it.
@@ -15,11 +16,11 @@ one more. Expect up to a minute or two. The comment Atomaton posts in reply says
 because a command that appears to do nothing looks broken.
 
 **Nothing is lost.** The agent stops between turns, where the conversation is
-complete, and writes its session before exiting. This is the whole reason `/stop`
+complete, and writes its session before exiting. This is the whole reason `!stop`
 exists rather than a note saying "cancel the workflow run": a cancelled job never
 reaches the step that saves the session, so cancelling means discarding.
 
-**Your `/stop` comment is deleted.** It must not become part of what the agent reads
+**Your `!stop` comment is deleted.** It must not become part of what the agent reads
 when it resumes — a paused run is not a run that was told something. Atomaton's reply
 carries the record of who asked and when, and is itself excluded from the agent's
 context.
@@ -33,16 +34,16 @@ To continue:
 
 | | |
 | --- | --- |
-| `/resume` | continue with the same agent and the saved session, carrying no new instruction |
+| `!resume` | continue with the same agent and the saved session, carrying no new instruction |
 | `/<agent>` + instructions on the following lines | continue with an instruction of your own, which is what to use when you stopped the run because it was going the wrong way |
 
-`/resume` finds the agent from the last one that ran here, so there is nothing to
+`!resume` finds the agent from the last one that ran here, so there is nothing to
 remember. It takes no instruction of its own — the ordinary agent command already
 does that, and having two ways to say it would only make one of them wrong.
 
 **On a parent issue.** It reaches the work underneath. An atomaton's sub-issues
 and the pull requests opened for them are all under the issue you named, so one
-`/stop` holds the whole chain, and the reply lists what it reached. `/resume` on the
+`!stop` holds the whole chain, and the reply lists what it reached. `!resume` on the
 same issue brings all of it back.
 
 That is the model rather than a convenience:

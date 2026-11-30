@@ -109,8 +109,11 @@ work      ->  (nothing)
 machinery ->  (nothing)
 ```
 
-- `delivery/deliverable-integrity.ts` reads `work/control-commands.ts`, so that
-  an agent definition cannot be named `/stop`. One list, two rules.
+- `delivery/deliverable-integrity.ts` reads `work/filed-issue.ts`, so that
+  `agents.on_agent_issue` may be `off` rather than a name. It no longer reads
+  `work/control-commands.ts`: a control command is written with a bang, so it
+  cannot collide with an agent's name and there is nothing left for that check to
+  compare.
 - `delivery/declared-secrets.ts` reads `machinery/machinery-layout.ts`, because
   which secrets a job may reach depends on which tree it runs from.
 - `record/tool-tally.ts` reads `work/session.ts`, because what it counts is what
