@@ -243,7 +243,7 @@ const GREP_SCHEMA = z.object({
     .string()
     .optional()
     .describe(
-      "Only search files whose name matches this shell glob, such as `*.ts` -- matched against the file name. A glob with a `/` in it, e.g. `src/**/*.ts`, matches whole file paths below the search instead, like the `glob` tool: the files are resolved first, so an empty answer names the glob, never an untested pattern.",
+      "Only search files whose name matches this shell glob, such as `*.ts` -- matched against the file name. A glob with a `/` in it, e.g. `src/**/*.ts`, matches whole file paths below the search instead, like the `glob` tool: the files are resolved first, so an empty answer names the glob, never an untested pattern. Hidden directories participate the same way there, under the same skips.",
     ),
   exclude: z
     .array(z.string())
@@ -353,7 +353,12 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
       // Candidates are spelled from the working directory, the way grep prints them,
       // which is the frame the pattern is matched against; a place spelled twice
       // searches its files once.
-      for (const hit of globber.scanSync({ cwd: at, onlyFiles: true, dot: false })) {
+      // #728, the same hole glob had: hidden trees were not walked, and the failure
+      // was quiet -- an empty answer read as the glob's verdict. The skips above are
+      // what keeps .git out -- exactly the names the flags keep out of the name
+      // branch -- and `exclude: []` reaches it here the same way the whole-tree
+      // call without a glob always could.
+      for (const hit of globber.scanSync({ cwd: at, onlyFiles: true, dot: true })) {
         const path = shown(resolve(at, hit));
         if (isSkipped(path)) {
           skipped++;
@@ -447,7 +452,11 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
 }
 
 const GLOB_SCHEMA = z.object({
-  pattern: z.string().describe("Glob over paths, such as `src/**/*.ts`. Matched against the path relative to `path`."),
+  pattern: z
+    .string()
+    .describe(
+      "Glob over paths, such as `src/**/*.ts`. Matched against the path relative to `path`. Hidden directories are searched too, so `**` reaches `.github/`; the one place never searched is `.git`, whatever the pattern names.",
+    ),
   path: z.string().optional().describe("Directory to search under. Default: the working directory."),
 });
 
@@ -455,7 +464,16 @@ const GLOB_SCHEMA = z.object({
 function globFiles(a: z.infer<typeof GLOB_SCHEMA>): McpToolResult {
   const root = within(a.path ?? ".");
   const found: { path: string; at: number }[] = [];
-  for (const hit of new Bun.Glob(a.pattern).scanSync({ cwd: root, onlyFiles: true, dot: false })) {
+  // dot: true is what made hidden trees reachable (#728 -- dot: false made every
+  // wildcard stop at them, and a caller counting files of a kind read the short list
+  // as the complete set). The walk is not filtered by the flag either way, so the one
+  // entry a name answer never wants is dropped here: .git is machine-written history,
+  // and a `**/*`-shaped answer would spend its output budget on it before anything
+  // from the tree, on every call, in every repository. Even a pattern naming .git
+  // spells it and finds nothing -- the schema says so, rather than the omission
+  // sitting quiet again.
+  for (const hit of new Bun.Glob(a.pattern).scanSync({ cwd: root, onlyFiles: true, dot: true })) {
+    if (hit.split("/").includes(".git")) continue;
     const full = resolve(root, hit);
     try {
       found.push({ path: shown(full), at: statSync(full).mtimeMs });
@@ -597,7 +615,7 @@ const { tools, dispatch } = buildMcpTools([
   defineMcpTool({
     name: "glob",
     description:
-      "Find files by a glob over their paths, such as src/**/*.ts, most recently changed first. Use this to find where something lives by name, and grep to find it by content.",
+      "Find files by a glob over their paths, such as src/**/*.ts, most recently changed first. Use this to find where something lives by name, and grep to find it by content. Hidden directories are searched; `.git` is never, whatever the pattern names.",
     schema: GLOB_SCHEMA,
     handler: globFiles,
   }),
