@@ -1303,7 +1303,7 @@ function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
     //
     // Written HERE, not inside `dispatchPrValidation`, because that function is also
     // the stand-in a person's `/reviewer` comment reaches
-    // (`entrypoints/machinery/dispatch-pr-validation.ts`): a request being delivered to
+    // (`entrypoints/machinery/dispatch_pr_validation.ts`): a request being delivered to
     // work already on this node parks nothing. And written only when the dispatch
     // SUCCEEDED: a failed one keeps the session open for the agent to act on, and a run
     // that carries on is not parked — the entry would hold the guard on a node whose

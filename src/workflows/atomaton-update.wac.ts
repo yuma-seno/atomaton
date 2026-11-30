@@ -3,7 +3,7 @@ import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
 import { scriptCommandWithArgs } from "./actions/script-call.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
-import { ref as updateAtomatonRef } from "../entrypoints/machinery/update-atomaton.ts";
+import { ref as updateAtomatonRef } from "../entrypoints/machinery/update_atomaton.ts";
 
 // Take a newer template release onto this tree — the doing half of the machinery
 // the notice serves.
@@ -13,7 +13,7 @@ import { ref as updateAtomatonRef } from "../entrypoints/machinery/update-atomat
 // The Actions tab's Run workflow button is the person standing there; a `!upgrade`
 // comment on the notice (or any thread) dispatches this workflow with the thread's
 // number, so the update answers where it was asked. Either way the run is the same
-// script (`update-atomaton.ts`), which plans, applies, opens its pull request and
+// script (`update_atomaton.ts`), which plans, applies, opens its pull request and
 // either merges it once the repository's checks have passed or stops at it.
 //
 // ## Why the update token is a secret the owner sets
@@ -28,7 +28,7 @@ import { ref as updateAtomatonRef } from "../entrypoints/machinery/update-atomat
 // pull request is opened and merged as -- GitHub starts no `pull_request` run for a
 // pull request this workflow's token opened, and no `push` for a merge it made, and
 // the check the ruleset requires and the deploy the merge chains to are exactly
-// those events. See `update-atomaton.ts`'s own comment for the whole argument.
+// those events. See `update_atomaton.ts`'s own comment for the whole argument.
 //
 // ## One update at a time
 //

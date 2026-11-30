@@ -51,7 +51,7 @@ import { ref as dispatchAgentRef } from "../entrypoints/machinery/dispatch-agent
  *
  * The head branch this runs against is always one of this repository's own, and each
  * entrance is what makes that true. A person's `/<agent>` comment on a pull request
- * goes through `dispatch-pr-validation.ts`, which resolves the head branch with the
+ * goes through `dispatch_pr_validation.ts`, which resolves the head branch with the
  * same three gates a `pr` run uses (`entrypoints/machinery/lib/pr-head-branch.ts`) and
  * refuses a fork's head with a comment instead of dispatching it; `create_pr` and the
  * push re-validation pass a branch the agent itself pushed here. A fork's head
