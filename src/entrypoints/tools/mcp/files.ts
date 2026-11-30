@@ -242,7 +242,9 @@ const GREP_SCHEMA = z.object({
   glob: z
     .string()
     .optional()
-    .describe("Only search files whose name matches this shell glob, such as `*.ts`. Matched against the file name, not the whole path."),
+    .describe(
+      "Only search files whose name matches this shell glob, such as `*.ts` -- matched against the file name. A glob with a `/` in it, e.g. `src/**/*.ts`, matches whole file paths below the search instead, like the `glob` tool: the files are resolved first, so an empty answer names the glob, never an untested pattern.",
+    ),
   exclude: z
     .array(z.string())
     .optional()
@@ -314,31 +316,111 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
     ? " (node_modules and .git skipped; pass exclude: [] to search everything)"
     : "";
 
+  // A glob with a `/` in it is a path shape (`src/**/*.ts`), and grep cannot take one:
+  // `--include` matches file names only, so a path-shaped glob read as "files named
+  // like this", named none, and the search answered No match with the pattern never
+  // tried (#723, twice in one run). This branch resolves the shape over the search's
+  // own targets, matched as whole paths the way the `glob` tool matches, and hands
+  // grep the files it named as operands. A name glob (`*.ts`) stays on --include, the
+  // filter it has always been.
+  const glob = a.glob;
+  const pathGlob = glob !== undefined && glob.includes("/");
+  let chunks: string[][] | undefined;
+  if (pathGlob) {
+    const globber = new Bun.Glob(glob);
+    // The walk applies the skips itself, before any search runs, so an empty set is
+    // attributable: the message can name the filter that emptied it, instead of a No
+    // match that only looks like the pattern's verdict.
+    const skipGlobs = skips.map((skip) => new Bun.Glob(skip));
+    const isSkipped = (path: string) =>
+      skipGlobs.some((skip) => path.split("/").some((part) => skip.match(part)));
+    const named = new Set<string>();
+    let skipped = 0;
+    for (const target of targets) {
+      const at = within(target);
+      if (!existsSync(at)) {
+        // The name branch lets grep say this, its exit 2 wrapping the miss; the walk
+        // never reaches grep, so it says the same thing itself.
+        throw new Error(`grep failed: '${target}' does not exist`);
+      }
+      if (!statSync(at).isDirectory()) {
+        // A file named as a place is its own operand, matched as the path it is
+        // spelled at -- `path: "src/one.ts"` with `glob: "**/*.ts"` keeps it.
+        if (isSkipped(shown(at))) skipped++;
+        else named.add(shown(at));
+        continue;
+      }
+      // Candidates are spelled from the working directory, the way grep prints them,
+      // which is the frame the pattern is matched against; a place spelled twice
+      // searches its files once.
+      for (const hit of globber.scanSync({ cwd: at, onlyFiles: true, dot: false })) {
+        const path = shown(resolve(at, hit));
+        if (isSkipped(path)) {
+          skipped++;
+        } else named.add(path);
+      }
+    }
+    if (named.size === 0) {
+      // The one thing the name filter cannot say, and the reason the walk filtered
+      // rather than grep: whether nothing was searched because the glob named no
+      // file, or because every file it named was skipped.
+      return skipped > 0
+        ? {
+            text: `No file matches ${glob} under ${targets.join(", ")}: all ${skipped} file(s) it named were skipped${defaultsApply ? skipNote : `, and the skip list was: ${skips.join(", ")}`}.`,
+          }
+        : {
+            text: `No file under ${targets.join(", ")} matches the glob ${glob}, so the pattern was never tried -- the glob is the empty part, not the search. Drop it, or spell it to the files this pattern is in.`,
+          };
+    }
+    // One argv each, every chunk well under ARG_MAX, so a tree of any size stays a
+    // series of ordinary greps rather than one command line that cannot be taken.
+    const CHUNK_BYTES = 120 * 1024;
+    chunks = [];
+    let bytes = 0;
+    for (const path of named) {
+      const current = chunks[chunks.length - 1];
+      if (current && bytes + path.length + 1 <= CHUNK_BYTES) {
+        current.push(path);
+        bytes += path.length + 1;
+      } else {
+        chunks.push([path]);
+        bytes = path.length;
+      }
+    }
+  }
+
   const args = ["-E", "-n", "-I", "-r"];
   if (!a.case_sensitive) args.push("-i");
   if (a.context) args.push(`-C${a.context}`);
-  if (a.glob) args.push(`--include=${a.glob}`);
+  if (glob && !pathGlob) args.push(`--include=${glob}`);
   // Both forms per pattern, because a caller writing `node_modules` means the
   // directory and one writing `*.min.js` means the files, and asking which they meant
-  // is a round trip to learn something neither of them cares about.
-  for (const skip of skips) {
-    args.push(`--exclude=${skip}`, `--exclude-dir=${skip}`);
+  // is a round trip to learn something neither of them cares about. The path-glob
+  // branch skips these flags on purpose: it applies the same names during its walk,
+  // and a filter that can empty the set has to be the one that says so.
+  if (!pathGlob) {
+    for (const skip of skips) {
+      args.push(`--exclude=${skip}`, `--exclude-dir=${skip}`);
+    }
   }
   // `-m` is per file, not per search, so it does not bound the answer -- a hundred
   // files each stopping at the limit still returns a hundred times it. The bound that
   // holds is the slice below; this only stops one pathological file filling the buffer.
-  args.push(`-m${limit + 1}`, "-e", a.pattern, "--", ...targets);
+  args.push(`-m${limit + 1}`, "-e", a.pattern, "--");
 
-  const run = spawnSync("grep", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  if (run.error) throw new Error(`grep could not be run: ${run.error.message}`);
   // grep exits 1 for "no matches", which is an answer rather than a failure. Anything
   // above that is the tool failing, and saying so matters: a broken search and a clean
   // repository return the same empty result otherwise.
-  if (run.status !== null && run.status > 1) {
-    throw new Error(`grep failed (exit ${run.status}): ${(run.stderr || "").trim() || "no output"}`);
+  let found: string[] = [];
+  for (const operands of chunks ?? [targets]) {
+    const run = spawnSync("grep", [...args, ...operands], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+    if (run.error) throw new Error(`grep could not be run: ${run.error.message}`);
+    if (run.status !== null && run.status > 1) {
+      throw new Error(`grep failed (exit ${run.status}): ${(run.stderr || "").trim() || "no output"}`);
+    }
+    found = found.concat((run.stdout || "").split("\n").filter((line) => line.length > 0));
   }
 
-  const found = (run.stdout || "").split("\n").filter((line) => line.length > 0);
   if (found.length === 0) {
     return {
       text: `No match for ${a.pattern}${a.glob ? ` in ${a.glob} files` : ""} under ${targets.join(", ")}${skipNote}.`,

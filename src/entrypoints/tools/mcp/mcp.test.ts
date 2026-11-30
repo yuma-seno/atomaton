@@ -4644,6 +4644,66 @@ describe("mcp/files.ts", () => {
     expect(text).not.toContain("notes.md");
   });
 
+  // #723, twice in one run: a glob with a path in it (the `src/**/*.ts` spelling)
+  // never reached a single file -- `--include` matches file names, not paths, so the
+  // glob read as "files named like that", named none, and the search answered No
+  // match for a pattern that was in fact there. The path form is resolved before
+  // grep runs, the way the `glob` tool reads the same spelling, so a hit found by
+  // `glob` is found by `grep` under the same glob. (The spelling is written out
+  // here in line comments: inside a block comment it closes with the same
+  // `*/` a globstar is made of.)
+  test("a glob with a path in it matches whole paths, the way glob does", async () => {
+    const root = fixture({
+      "src/one.ts": "wanted\n",
+      "src/deep/two.ts": "wanted\n",
+      "other/three.ts": "wanted\n",
+      "tests/four.ts": "wanted\n",
+    });
+    // The spelling #723 was filed with, and the shorter one a caller reaches for
+    // next: both mean every file under src, and neither touches the other trees.
+    for (const glob of ["src/**/*.ts", "src/**"]) {
+      const text = (await call(root, "grep", { pattern: "wanted", glob })).result.content[0].text;
+      expect(text, glob).toContain("src/one.ts:1:");
+      expect(text, glob).toContain("src/deep/two.ts:1:");
+      expect(text, glob).not.toContain("other/three.ts");
+      expect(text, glob).not.toContain("tests/four.ts");
+    }
+
+    // Naming the directory does not strip the prefix its spelling carries: the
+    // pattern is read as a whole path either way. One glob then holds several
+    // places without naming them twice.
+    const prefixed = (await call(root, "grep", { pattern: "wanted", glob: "**/*.ts", path: ["src", "tests"] })).result
+      .content[0].text;
+    expect(prefixed).toContain("src/one.ts:1:");
+    expect(prefixed).toContain("src/deep/two.ts:1:");
+    expect(prefixed).toContain("tests/four.ts:1:");
+    expect(prefixed).not.toContain("other/three.ts");
+  });
+
+  /**
+   * The two ways a file-filtered search can come back empty, each saying which of
+   * the two emptied it: no file the glob names -- that answer names the glob, and
+   * never uses the No match wording a caller reads as the pattern's verdict -- or
+   * files it names that every skip set removed, named with the way back.
+   */
+  test("an empty file filter says the glob is the empty part, not the pattern", async () => {
+    const root = fixture({ "src/one.ts": "wanted\n", "node_modules/pkg/two.ts": "wanted\n" });
+
+    const nothing = (await call(root, "grep", { pattern: "wanted", glob: "nope/**/*.ts" })).result;
+    expect(nothing.isError).toBe(false);
+    expect(nothing.content[0].text).toContain("No file under");
+    expect(nothing.content[0].text).toContain("nope/**/*.ts");
+    expect(nothing.content[0].text).not.toContain("No match for");
+
+    // Both defaults name themselves here: the only matches the glob had were the
+    // ones the default skips took away. The pattern ran over zero files either way.
+    const allSkipped = (await call(root, "grep", { pattern: "wanted", glob: "node_modules/**/*.ts" })).result
+      .content[0].text;
+    expect(allSkipped).toContain("skipped");
+    expect(allSkipped).toContain("node_modules and .git skipped");
+    expect(allSkipped).not.toContain("No match for");
+  });
+
   /**
    * Ambiguity is refused rather than resolved: a caller that meant the second one has
    * no way to say so, and an edit made to the wrong line is found much later than an
