@@ -156,7 +156,7 @@ describe("the image server over stdio", () => {
     }
   });
 
-  test("a refused credential is an error naming what to set, not a success", async () => {
+  test("a refused credential is an error naming what to set, in the result the model can read", async () => {
     const absentResponses = await request(
       [
         INIT,
@@ -166,7 +166,15 @@ describe("the image server over stdio", () => {
       { ORCAROUTER_BASE_URL: "http://127.0.0.1:1" },
     );
     const missing = nth(absentResponses, 1);
-    expect(missing.error?.message).toContain("ORCAROUTER_API_KEY");
+    // A tool failure rides the result, not a JSON-RPC error: the client the run
+    // uses (atoma) turns an error response into a bare
+    // "Failed to call tool 'generate' on MCP server 'image'" and throws the
+    // cause away, which is what cost #775's trial its diagnosis. The isError
+    // content is the whole contract here.
+    expect(missing.error).toBeUndefined();
+    expect(missing.result.isError).toBe(true);
+    const missingText = (missing.result.content as { type: string; text?: string }[])[0]?.text ?? "";
+    expect(missingText).toContain("ORCAROUTER_API_KEY");
 
     // And a credential the gateway refuses: 401 comes back as its own words.
     const fake = Bun.serve({
@@ -188,7 +196,11 @@ describe("the image server over stdio", () => {
         },
       );
       const denied = nth(deniedResponses, 1);
-      expect(denied.error?.message).toContain("credential");
+      expect(denied.error).toBeUndefined();
+      expect(denied.result.isError).toBe(true);
+      const deniedText = (denied.result.content as { type: string; text?: string }[])[0]?.text ?? "";
+      expect(deniedText).toContain("credential");
+      expect(deniedText).toContain("HTTP 401");
     } finally {
       fake.stop(true);
     }
@@ -205,7 +217,10 @@ describe("the image server over stdio", () => {
       },
     ]);
     const rejected = nth(responses, 1);
-    expect(rejected.error?.message).toContain("colour");
+    expect(rejected.error).toBeUndefined();
+    expect(rejected.result.isError).toBe(true);
+    const text = (rejected.result.content as { type: string; text?: string }[])[0]?.text ?? "";
+    expect(text).toContain("colour");
   });
 
   test("a name whose files are already on disk is refused before anything is drawn", async () => {
@@ -238,8 +253,11 @@ describe("the image server over stdio", () => {
         },
       );
       const refused = nth(responses, 1);
-      expect(refused.error?.message).toContain("Refusing to draw");
-      expect(refused.error?.message).toContain("mascot.png");
+      expect(refused.error).toBeUndefined();
+      expect(refused.result.isError).toBe(true);
+      const refusedText = (refused.result.content as { type: string; text?: string }[])[0]?.text ?? "";
+      expect(refusedText).toContain("Refusing to draw");
+      expect(refusedText).toContain("mascot.png");
       // The point of refusing here: the gateway saw no call at all, so the
       // round costs nothing and the earlier result's paths still point at it.
       expect(drawn).toBe(0);
@@ -247,5 +265,25 @@ describe("the image server over stdio", () => {
       fake.stop(true);
       rmSync(outputDir, { recursive: true, force: true });
     }
+  });
+
+  test("a call to a tool this server does not take reads as an isError result, and a method it does not know as a protocol error", async () => {
+    const responses = await request([
+      INIT,
+      // Tool-level: the same named shape the runtime toolkit's catch produces.
+      { jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "draw", arguments: {} } },
+      // Protocol-level: kept as a JSON-RPC error, so `McpError` stays the shape for
+      // requests that are malformed against the protocol rather than against a tool.
+      { jsonrpc: "2.0", id: 9, method: "protocol/unknown" },
+    ]);
+    const unknownTool = nth(responses, 1);
+    expect(unknownTool.error).toBeUndefined();
+    expect(unknownTool.result.isError).toBe(true);
+    const toolText = (unknownTool.result.content as { type: string; text?: string }[])[0]?.text ?? "";
+    expect(toolText).toContain("Unknown tool draw");
+    expect(toolText).toContain("generate");
+
+    const unknownMethod = nth(responses, 2);
+    expect(unknownMethod.error?.code).toBe(-32601);
   });
 });
