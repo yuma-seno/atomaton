@@ -66,8 +66,8 @@ bun install --frozen-lockfile
 # Only the deploy job runs this script: on the default branch, against the `dist/`
 # built there. It starts processes, and the line that decides whether a check may
 # start processes is the source of the command text, not where the processes run.
-# Where they run is nothing special: every job in the check workflow starts the
-# pull request's own tree, and `tests/e2e` has been spawning `dist/`'s servers
+# Where they run is nothing special: the `checks` job and `atomaton-tools` work in
+# the pull request's own tree, and `tests/e2e` has been spawning `dist/`'s servers
 # there since it was written. A check's commands do not come from the pull
 # request: its config may name any `command` (`tools.servers` lets it), and
 # running one of those would execute the change under review. So they are read

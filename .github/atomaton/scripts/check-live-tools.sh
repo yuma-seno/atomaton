@@ -36,8 +36,8 @@
 # caused it rather than as a red check on its pull request, and the release that
 # would have shipped it could not be published. The distinction the original
 # argument missed: what can make a check execute a pull request is not where the
-# processes run -- every job in that workflow already starts the pull request's own
-# tree, and `tests/e2e` has been spawning `dist/`'s servers there since it was
+# processes run -- the `checks` job and `atomaton-tools` work in the pull request's
+# own tree, and `tests/e2e` has been spawning `dist/`'s servers there since it was
 # written -- but whose command text runs: the pull request's own config, where
 # `tools.servers` lets it name any `command`, or the repository's own files. A
 # check's commands do not come from the pull request; they are read from the
