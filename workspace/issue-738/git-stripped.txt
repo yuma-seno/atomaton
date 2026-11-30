@@ -1,0 +1,347 @@
+
+
+import { readFileSync } from ;
+import { join } from ;
+import { gh, gitRun, nothingToCommit } from ;
+import { logOp } from ;
+import { report } from ;
+import { withLLMContext } from ;
+import { z } from ;
+import { branchForCommit, resolveBranch } from ;
+import { checkedOutBranch } from ;
+import { dispatchPrValidation } from ;
+import { REPO, mcpFail, SYNC_BRANCH_SCHEMA, COMMIT_AND_PUSH_SCHEMA } from ;
+import { refuseClosingKeywords } from ;
+
+function mergeMessage(): string {
+  const dir = gitRun(, );
+  if (dir.code) return ;
+  try {
+    const text = readFileSync(join(dir.stdout.trim(), ), );
+    return text.split().map((line) => line.trim()).find((line) => line && !line.startsWith()) ?? ;
+  } catch {
+    return ;
+  }
+}
+
+
+function unresolvedConflictPaths(): string[] {
+  const unmerged = gitRun(, , );
+  if (unmerged.code) return [];
+  return unmerged.stdout.split().map((line) => line.trim()).filter(Boolean);
+}
+
+
+function holdsConflictMarkers(path: string): boolean {
+  try {
+    const bytes = readFileSync(path);
+    if (bytes.includes(0)) return false;
+    return /^(?:<{7} |>{7} )/m.test(bytes.toString());
+  } catch {
+    
+    return false;
+  }
+}
+
+
+function unresolvedConflictRefusal(paths: string[], merge: boolean): string {
+  return (
+    ${merge ? "The merge in progress" : "The worktree"}${paths.join(", ")} +
+     +
+     +
+     +
+     +
+    ${merge ? " to close the merge" : ""}
+  );
+}
+
+
+function unfinishedMerge(): { head: string; description: string } | undefined {
+  const head = gitRun(, , , );
+  if (head.code !== 0) return undefined;
+  return { head: head.stdout.trim(), description: mergeMessage() };
+}
+
+
+function pushBranch(branch: string): boolean {
+  const { code, stdout, stderr } = gitRun(, , , branch);
+  if (code) mcpFail(stderr || stdout);
+  const pushed = !/Everything up-to-date/i.test(${stdout}${stderr});
+  if (!pushed) return false;
+
+  const open = gh(, , , REPO, , branch, , , , );
+  if (!open.code) {
+    try {
+      const [pr] = JSON.parse(open.stdout || ) as { number: number }[];
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      let pushAsk: string | undefined;
+      if (pr) {
+        const sha = gitRun(, , );
+        const head = sha.code === 0 ? sha.stdout.trim() : ;
+        const posted = gh(
+          , ${REPO}${pr.number}, , ,
+          , ${withLLMContext("exclude", `Atomaton: pushed ${head} to this pull request. Running CI; the result routes what happens next.`)},
+          , ,
+        );
+        if (posted.code === 0) pushAsk = posted.stdout.trim() || undefined;
+        else report(, );
+      }
+      if (pr && pushAsk !== undefined) dispatchPrValidation(REPO, pr.number, branch, { ask: pushAsk });
+    } catch {
+      
+      
+      
+      report(
+        ,
+        ,
+      );
+    }
+  }
+  return true;
+}
+
+export function commitAndPush(a: z.infer<typeof COMMIT_AND_PUSH_SCHEMA>): string {
+  const message = a.message;
+  
+  
+  
+  refuseClosingKeywords(message, );
+  
+  
+  const branch = branchForCommit(REPO);
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  const merge = unfinishedMerge();
+  const unresolved = unresolvedConflictPaths();
+  if (unresolved.length > 0) {
+    const declared = new Set(a.resolved_paths ?? []);
+    const undeclared = unresolved.filter((path) => !declared.has(path));
+    if (undeclared.length > 0) mcpFail(unresolvedConflictRefusal(undeclared, merge !== undefined));
+
+    const marked = unresolved.filter(holdsConflictMarkers);
+    if (marked.length > 0) {
+      mcpFail(
+        ${marked.join(", ")} +
+          ,
+      );
+    }
+    const staged = gitRun(, , ...unresolved);
+    if (staged.code) mcpFail(staged.stderr || staged.stdout);
+    const still = unresolvedConflictPaths();
+    if (still.length > 0) {
+      mcpFail(
+        ${still.join(", ")} +
+          ,
+      );
+    }
+  }
+  {
+    const { code, stdout, stderr } = gitRun(, );
+    if (code) mcpFail(stderr || stdout);
+  }
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  const commitMessage = merge ? ${message}${merge.description || `Merge ${merge.head}`} : message;
+  let committed = true;
+  {
+    const result = gitRun(, , commitMessage);
+    if (result.code) {
+      if (!nothingToCommit(result)) mcpFail(result.stderr || result.stdout);
+      committed = false;
+    }
+  }
+  const pushed = pushBranch(branch);
+
+  
+  
+  
+  
+  
+  
+  
+  if (committed || pushed) logOp(, { committed });
+
+  
+  
+  
+  
+  return JSON.stringify({ ok: true, committed, pushed, ...(merge ? { merge_head: merge.head } : {}) });
+}
+
+export function syncBranch(a: z.infer<typeof SYNC_BRANCH_SCHEMA>): string {
+  const branch = a.branch?.trim() || resolveBranch();
+  const valid = gitRun(, , branch);
+  if (valid.code) mcpFail(${branch}${valid.stderr || valid.stdout});
+  const current = checkedOutBranch();
+  if (current !== branch) {
+    mcpFail(${branch}${current || "detached HEAD"});
+  }
+
+  const worktree = gitRun(, );
+  if (worktree.code) mcpFail(worktree.stderr || worktree.stdout);
+  if (worktree.stdout.trim()) {
+    mcpFail();
+  }
+
+  const remoteRef = ${branch};
+  const fetch = gitRun(, , ${branch}${remoteRef});
+  if (fetch.code) {
+    if (/couldn${branch}${branch}${branch}${branch}s work is based on: the one a merge brings in.
+ *
+ * The same rule  states, applied to the node this run is actually on. An
+ * issue run resolves it from the tree — a sub-issues branch, and
+ * anything else targets the configured base branch — because that is where its own
+ * pull request will aim. A pull request run has no issue to ask about: its  is
+ * the pull request, and the base that pull request aims at is the one base this branch
+ * must take in. Reading it from the pull request rather than re-deriving it is what
+ * makes a stacked pull request bring in its parents default branchbaseRefNamerev-parse--is-shallow-repositorytruenot an ancestorno common ancestor at allmerge-baseHEADfetch--unshalloworigin+refs/heads
+export function mergeBaseIntoBranch(): string {
+  try {
+    return mergeBaseIntoBranchOrThrow();
+  } catch (error) {
+    
+    
+    logOp(, { status: , reason: (error as Error).message });
+    throw error;
+  }
+}
+
+function mergeBaseIntoBranchOrThrow(): string {
+  const branch = resolveBranch();
+  if (unfinishedMerge()) {
+    mcpFail(
+       +
+        ,
+    );
+  }
+  const worktree = gitRun(, );
+  if (worktree.code) mcpFail(worktree.stderr || worktree.stdout);
+  if (worktree.stdout.trim()) {
+    mcpFail();
+  }
+
+  const base = baseBranchForMerge();
+  if (base === branch) {
+    mcpFail(${base});
+  }
+  const remoteRef = ${base};
+  const fetch = gitRun(, , ${base}${remoteRef});
+  if (fetch.code) mcpFail(${base}${fetch.stderr || fetch.stdout});
+  const remoteTip = (): string => {
+    const resolved = gitRun(, remoteRef);
+    if (resolved.code) mcpFail(${base}${resolved.stderr || resolved.stdout});
+    return resolved.stdout.trim();
+  };
+  let baseSha = remoteTip();
+
+  
+  
+  let deepened = false;
+  if (mergeBaseWith(remoteRef) === undefined) {
+    if (!isShallowCheckout()) {
+      mcpFail(
+        ${branch}${base} +
+          ,
+      );
+    }
+    deepened = deepenToMergeBase(remoteRef);
+    if (!deepened) {
+      mcpFail(
+        ${branch}${base} +
+           +
+           +
+          ,
+      );
+    }
+    
+    
+    baseSha = remoteTip();
+  }
+
+  
+  
+  const deepening = deepened ? { deepened: true } : {};
+
+  const ancestor = gitRun(, , remoteRef, );
+  if (ancestor.code === 0) {
+    logOp(, { branch, base, status: , base_sha: baseSha, ...deepening });
+    return JSON.stringify({ status: , branch, base, base_sha: baseSha });
+  }
+  if (ancestor.code !== 1) {
+    mcpFail(${branch}${base}${ancestor.stderr || ancestor.stdout});
+  }
+
+  
+  
+  
+  const merge = gitRun(
+    , ,
+    , ${base}${baseSha.slice(0, 12)}${branch},
+    remoteRef,
+  );
+  
+  
+  const unmerged = gitRun(, , );
+  const files = unmerged.stdout.split().map((line) => line.trim()).filter(Boolean);
+  if (files.length > 0) {
+    
+    logOp(, { branch, base, status: , base_sha: baseSha, files, ...deepening });
+    return JSON.stringify({
+      status: ,
+      branch,
+      base,
+      base_sha: baseSha,
+      files,
+      note:
+         +
+         +
+        ,
+    });
+  }
+  if (merge.code) mcpFail(${base}${branch}${merge.stderr || merge.stdout});
+
+  const head = gitRun(, );
+  if (head.code) mcpFail(${head.stderr || head.stdout});
+  const commit = head.stdout.trim();
+  pushBranch(branch);
+  logOp(, { branch, base, status: , base_sha: baseSha, commit, ...deepening });
+  return JSON.stringify({ status: , branch, base, base_sha: baseSha, commit });
+}

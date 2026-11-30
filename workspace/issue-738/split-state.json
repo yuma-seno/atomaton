@@ -1,0 +1,1826 @@
+{
+ "external": {
+  "plumbing": [
+   {
+    "source": "node:fs",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "node:path",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/gh.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "gh",
+      false
+     ],
+     [
+      "ghGraphql",
+      false
+     ],
+     [
+      "splitConcatenatedJson",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/repo-slug.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "resolveRepoSlug",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/notify.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/mcp/mcp-report.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/participants.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/actor.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/close-request.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../lib/turn-identity.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/wire-types.ts",
+    "type_only": true,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/mcp/mcp-tool.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "positiveInt",
+      false
+     ],
+     [
+      "stringArray",
+      false
+     ],
+     [
+      "z",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../shared/tool-output.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "TOOL_OUTPUT_BUDGET",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../domain/work/handoff.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/runner/run-node.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "isIssueRun",
+      false
+     ],
+     [
+      "isPrRun",
+      false
+     ],
+     [
+      "nodeNumber",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/issue-links.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/sub-issue-report.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/target-state.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/comment-range.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/comment-body.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../lib/harden.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "hardenCredentialHolder",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/duplicate-issue.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/runner/config.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/actions/dispatch.ts",
+    "type_only": true,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/filed-issue.ts",
+    "type_only": true,
+    "specs": []
+   }
+  ],
+  "bodies": [
+   {
+    "source": "node:fs",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "node:path",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/repo-slug.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/notify.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/mcp/mcp-report.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/participants.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "knownParticipants",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../domain/work/mention.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "escapedMentionNotice",
+      false
+     ],
+     [
+      "escapeUnknownMentions",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../domain/work/actor.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/tags.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "NOTIFY_TAG",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../domain/work/issue-links.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "closingKeywordRefusal",
+      false
+     ],
+     [
+      "closingReferences",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../domain/work/comment-command.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "commandInBodyRefusal",
+      false
+     ],
+     [
+      "commandLinesIn",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../domain/work/close-request.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../lib/turn-identity.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/wire-types.ts",
+    "type_only": true,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/handoff.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/runner/run-node.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "nodeNumber",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/issue-links.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/sub-issue-report.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/target-state.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/comment-range.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/comment-body.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../lib/harden.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/duplicate-issue.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/runner/config.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/actions/dispatch.ts",
+    "type_only": true,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/filed-issue.ts",
+    "type_only": true,
+    "specs": []
+   }
+  ],
+  "issues": [
+   {
+    "source": "node:fs",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "node:path",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/gh.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "gh",
+      false
+     ],
+     [
+      "ghGraphql",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/repo-slug.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/runner/config.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "getLabel",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/notify.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "resolveNotify",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/aggregation.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "describeGateResult",
+      false
+     ],
+     [
+      "dispatchOrchestratorIfSubIssueReady",
+      false
+     ],
+     [
+      "needsAttention",
+      false
+     ],
+     [
+      "DispatchGateResult",
+      true
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/runner/ops-log.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "logOp",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/mcp/mcp-report.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/participants.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/actor.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "isHumanAuthor",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../domain/work/close-request.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "closeRequestComment",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/turn-comment.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "turnCommentBody",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../lib/turn-identity.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "endingIdentity",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/wire-types.ts",
+    "type_only": true,
+    "specs": [
+     [
+      "GhIssueAuthor",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/mcp/mcp-tool.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "z",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../shared/tool-output.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "capText",
+      false
+     ],
+     [
+      "TOOL_OUTPUT_BUDGET",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../domain/work/handoff.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/runner/run-node.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "isPrRun",
+      false
+     ],
+     [
+      "nodeNumber",
+      false
+     ],
+     [
+      "refusePrRun",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/issue-links.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "issueLinks",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/sub-issue-report.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "reportSubIssueToParent",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../domain/work/issue-links.ts",
+    "type_only": true,
+    "specs": [
+     [
+      "LinkedChild",
+      false
+     ],
+     [
+      "LinkedIssue",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/target-state.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/comment-range.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "selectCommentRange",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../domain/work/comment-body.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "readCommentBody",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../lib/harden.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/comments.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "commentOnDetailed",
+      false
+     ],
+     [
+      "commentOnWithId",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/duplicate-issue.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "findOpenIssueWithTitle",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/runner/config.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "getAgentIssueLauncher",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/actions/dispatch-targets.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "dispatchAgentOnFiledIssue",
+      false
+     ],
+     [
+      "filedIssueStartNote",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/actions/dispatch.ts",
+    "type_only": true,
+    "specs": [
+     [
+      "DispatchOutcome",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../domain/work/filed-issue.ts",
+    "type_only": true,
+    "specs": [
+     [
+      "ReportingRun",
+      false
+     ]
+    ]
+   }
+  ],
+  "pr-write": [
+   {
+    "source": "node:fs",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "node:path",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/gh.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "gh",
+      false
+     ],
+     [
+      "gitRun",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/repo-slug.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/runner/config.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "getBaseBranch",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/notify.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "resolveNotify",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/runner/ops-log.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "logDispatch",
+      false
+     ],
+     [
+      "logOp",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/mcp/mcp-report.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "report",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/participants.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/actor.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/tags.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "ORIGIN_AGENT_TAG",
+      false
+     ],
+     [
+      "PARENT_ISSUE_TAG",
+      false
+     ],
+     [
+      "withLLMContext",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../domain/work/issue-links.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "partOfLine",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../domain/work/close-request.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/turn-comment.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "turnCommentBody",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../lib/turn-identity.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "endingIdentity",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/ending-comment.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "postTurnComment",
+      false
+     ],
+     [
+      "recordEndingComment",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/wire-types.ts",
+    "type_only": true,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/mcp/mcp-tool.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "z",
+      false
+     ],
+     [
+      "McpToolResult",
+      true
+     ]
+    ]
+   },
+   {
+    "source": "../../../domain/work/handoff.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/unattended-pull-request.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "isAttended",
+      false
+     ],
+     [
+      "unattendedNotice",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/branch-placement.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "resolveBranch",
+      false
+     ],
+     [
+      "stackedPrBase",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/branch-reads.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "readOriginBranch",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/runner/run-node.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "isPrRun",
+      false
+     ],
+     [
+      "nodeNumber",
+      false
+     ],
+     [
+      "refusePrRun",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/actions/dispatch-targets.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "dispatchPrValidation",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/issue-links.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/sub-issue-report.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/target-state.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/comment-range.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/comment-body.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../lib/harden.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/machinery/base-edit.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "amendBranchName",
+      false
+     ],
+     [
+      "amendPathProblem",
+      false
+     ],
+     [
+      "baseEditPrBody",
+      false
+     ],
+     [
+      "editedText",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/base-edit.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "buildCommitOnBase",
+      false
+     ],
+     [
+      "fetchBaseTip",
+      false
+     ],
+     [
+      "pushCommit",
+      false
+     ],
+     [
+      "readBaseFile",
+      false
+     ],
+     [
+      "StagedFile",
+      true
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/comments.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "commentOnWithId",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/duplicate-issue.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/runner/config.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/actions/dispatch.ts",
+    "type_only": true,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/filed-issue.ts",
+    "type_only": true,
+    "specs": []
+   }
+  ],
+  "git": [
+   {
+    "source": "node:fs",
+    "type_only": false,
+    "specs": [
+     [
+      "readFileSync",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "node:path",
+    "type_only": false,
+    "specs": [
+     [
+      "join",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/gh.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "gh",
+      false
+     ],
+     [
+      "gitRun",
+      false
+     ],
+     [
+      "nothingToCommit",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/repo-slug.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/notify.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/runner/ops-log.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "logOp",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/mcp/mcp-report.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "report",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/participants.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/actor.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/tags.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "withLLMContext",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../domain/work/close-request.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../lib/turn-identity.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/wire-types.ts",
+    "type_only": true,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/mcp/mcp-tool.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "z",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../domain/work/handoff.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/branch-placement.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "branchForCommit",
+      false
+     ],
+     [
+      "resolveBranch",
+      false
+     ],
+     [
+      "stackedPrBase",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/branch-reads.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "baseBranch",
+      false
+     ],
+     [
+      "checkedOutBranch",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/pull-request.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "readPullRequestOrThrow",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/runner/run-node.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "isPrRun",
+      false
+     ],
+     [
+      "nodeNumber",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/actions/dispatch-targets.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "dispatchPrValidation",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/issue-links.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/sub-issue-report.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/target-state.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/comment-range.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/comment-body.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../lib/harden.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/duplicate-issue.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/runner/config.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/actions/dispatch.ts",
+    "type_only": true,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/filed-issue.ts",
+    "type_only": true,
+    "specs": []
+   }
+  ],
+  "pr-read": [
+   {
+    "source": "node:fs",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "node:path",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/gh.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "gh",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/repo-slug.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/notify.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/mcp/mcp-report.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/participants.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/actor.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/close-request.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../lib/turn-identity.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/wire-types.ts",
+    "type_only": true,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/mcp/mcp-tool.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "z",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../shared/tool-output.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "capText",
+      false
+     ],
+     [
+      "fitItems",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../domain/work/handoff.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/pull-request.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "readPullRequestDiff",
+      false
+     ],
+     [
+      "readPullRequestOrThrow",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/actions/dispatch-targets.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "dispatchCi",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/issue-links.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/sub-issue-report.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/delivery/merge-readiness.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "decideMergeReadiness",
+      false
+     ],
+     [
+      "formatBlockers",
+      false
+     ],
+     [
+      "MergeSignals",
+      true
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/merge-signals.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "gatherMergeSignals",
+      false
+     ],
+     [
+      "PullRequestRefs",
+      true
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/target-state.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "readTargetState",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../domain/work/comment-range.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/comment-body.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../lib/harden.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/duplicate-issue.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/runner/config.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/actions/dispatch.ts",
+    "type_only": true,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/filed-issue.ts",
+    "type_only": true,
+    "specs": []
+   }
+  ],
+  "merge": [
+   {
+    "source": "node:fs",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "node:path",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/gh.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "gh",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/repo-slug.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/notify.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/runner/ops-log.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "logOp",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/mcp/mcp-report.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "report",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/participants.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/actor.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/tags.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "ORIGIN_AGENT_TAG",
+      false
+     ],
+     [
+      "PARENT_ISSUE_TAG",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../domain/work/close-request.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../lib/turn-identity.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/wire-types.ts",
+    "type_only": true,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/handoff.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "decidePostMergeHandoff",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/pull-request.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "readPullRequestOrThrow",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/runner/run-node.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "isIssueRun",
+      false
+     ],
+     [
+      "isPrRun",
+      false
+     ],
+     [
+      "nodeNumber",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/actions/dispatch-targets.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "dispatchCd",
+      false
+     ],
+     [
+      "dispatchCi",
+      false
+     ],
+     [
+      "dispatchPostMergeAgent",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/issue-links.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/sub-issue-report.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/delivery/merge-readiness.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "decideMergeReadiness",
+      false
+     ],
+     [
+      "formatBlockers",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/merge-signals.ts",
+    "type_only": false,
+    "specs": [
+     [
+      "gatherMergeSignals",
+      false
+     ]
+    ]
+   },
+   {
+    "source": "../../../adapters/github/target-state.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/comment-range.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/comment-body.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../lib/harden.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/github/duplicate-issue.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/runner/config.ts",
+    "type_only": false,
+    "specs": []
+   },
+   {
+    "source": "../../../adapters/actions/dispatch.ts",
+    "type_only": true,
+    "specs": []
+   },
+   {
+    "source": "../../../domain/work/filed-issue.ts",
+    "type_only": true,
+    "specs": []
+   }
+  ]
+ },
+ "cross": {
+  "plumbing": [],
+  "bodies": [
+   "mcpFail",
+   "REPO",
+   "log"
+  ],
+  "issues": [
+   "refuseCommandLines",
+   "notifyTagPrefix",
+   "withCheckedMentions",
+   "mcpFail",
+   "ISSUE_ARGS_SCHEMA",
+   "REPO",
+   "resolveIssueId",
+   "log",
+   "ISSUE_CONTEXT_NUMBER_ARG_SCHEMA",
+   "issueContextNumber",
+   "ghJsonOrThrow",
+   "LIST_ISSUES_SCHEMA",
+   "ISSUE_COMMENTS_SCHEMA",
+   "MIN_COMMENT_BUDGET",
+   "ISSUE_NUMBER_ARG_SCHEMA",
+   "ISSUE_NUMBER_ARG"
+  ],
+  "pr-write": [
+   "refuseClosingKeywords",
+   "refuseCommandLines",
+   "notifyTagPrefix",
+   "withCheckedMentions",
+   "mcpFail",
+   "CREATE_PR_SCHEMA",
+   "REPO",
+   "log",
+   "OPEN_BASE_EDIT_PR_SCHEMA"
+  ],
+  "git": [
+   "mcpFail",
+   "REPO",
+   "COMMIT_AND_PUSH_SCHEMA",
+   "refuseClosingKeywords",
+   "SYNC_BRANCH_SCHEMA",
+   "log"
+  ],
+  "pr-read": [
+   "PR_CONTEXT_NUMBER_ARG_SCHEMA",
+   "REPO",
+   "prContextNumber",
+   "mcpFail",
+   "LIST_PRS_SCHEMA",
+   "ghJsonOrThrow",
+   "SEARCH_CODE_SCHEMA",
+   "GET_BRANCH_SCHEMA",
+   "GET_CHECK_RUNS_SCHEMA",
+   "pick",
+   "PER_ITEM_BUDGET",
+   "ghJsonPagesOrThrow"
+  ],
+  "merge": [
+   "REPO",
+   "log",
+   "mcpFail",
+   "stackedMergeFields",
+   "isIssueClosed",
+   "closeParentAndReport"
+  ]
+ },
+ "exports": {
+  "plumbing": [
+   "COMMIT_AND_PUSH_SCHEMA",
+   "CREATE_PR_SCHEMA",
+   "GET_BRANCH_SCHEMA",
+   "GET_CHECK_RUNS_SCHEMA",
+   "ISSUE_ARGS_SCHEMA",
+   "ISSUE_COMMENTS_SCHEMA",
+   "ISSUE_CONTEXT_NUMBER_ARG_SCHEMA",
+   "LIST_ISSUES_SCHEMA",
+   "LIST_PRS_SCHEMA",
+   "OPEN_BASE_EDIT_PR_SCHEMA",
+   "PR_CONTEXT_NUMBER_ARG_SCHEMA",
+   "REPO",
+   "SEARCH_CODE_SCHEMA",
+   "SYNC_BRANCH_SCHEMA",
+   "log",
+   "mcpFail",
+   "resolveIssueId",
+   "issueContextNumber",
+   "ghJsonOrThrow",
+   "MIN_COMMENT_BUDGET",
+   "ISSUE_NUMBER_ARG_SCHEMA",
+   "ISSUE_NUMBER_ARG",
+   "prContextNumber",
+   "pick",
+   "PER_ITEM_BUDGET",
+   "ghJsonPagesOrThrow"
+  ],
+  "bodies": [
+   "refuseClosingKeywords",
+   "refuseCommandLines",
+   "notifyTagPrefix",
+   "withCheckedMentions"
+  ],
+  "issues": [
+   "createRootIssue",
+   "createSubIssue",
+   "getIssue",
+   "getIssueComments",
+   "listIssues",
+   "closeParentAndReport"
+  ],
+  "pr-write": [
+   "createPr",
+   "openBaseEditPr"
+  ],
+  "git": [
+   "commitAndPush",
+   "mergeBaseIntoBranch",
+   "syncBranch"
+  ],
+  "pr-read": [
+   "checkMergeReadiness",
+   "getBranch",
+   "getCheckRuns",
+   "getPr",
+   "getPrDiff",
+   "getPrReviews",
+   "listPrReviewComments",
+   "listPrs",
+   "searchCode",
+   "stackedMergeFields",
+   "isIssueClosed"
+  ],
+  "merge": [
+   "mergePr"
+  ]
+ }
+}
