@@ -158,7 +158,6 @@ delegate_readonly:
     {}
   max_output_chars: 16000
 image:
-  description: "Draws an image from a prompt: served inline for the run to look at, and saved under /tmp/atomaton-workspace/design/ for attach_file to deliver."
   unprefixed: true
   command: bash
   args:
