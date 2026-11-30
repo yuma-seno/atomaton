@@ -1,0 +1,16 @@
+dist/.github/atomaton-runtime/scripts/aggregate_sub_issues.ts
+dist/.github/atomaton-runtime/scripts/dispatch_agent.ts
+dist/.github/atomaton-runtime/scripts/dispatch_if_siblings_done.ts
+dist/.github/atomaton-runtime/scripts/dispatch_post_merge.ts
+dist/.github/atomaton-runtime/scripts/guard_command_on_closed.ts
+dist/.github/atomaton-runtime/scripts/manage_turn_labels.ts
+dist/.github/atomaton-runtime/scripts/notify_pr_rejected.ts
+dist/.github/atomaton-runtime/scripts/post_result_comment.ts
+dist/.github/atomaton-runtime/scripts/reconcile_run_ending.ts
+dist/.github/atomaton-runtime/scripts/report_config_findings.ts
+dist/.github/atomaton-runtime/scripts/request_stop.ts
+dist/.github/atomaton-runtime/scripts/resume_subtree.ts
+dist/.github/atomaton-runtime/scripts/stop_on_close.ts
+dist/.github/atomaton-runtime/scripts/update_atomaton.ts
+dist/.github/atomaton-runtime/tools/mcp/atomaton.ts
+dist/.github/atomaton-runtime/tools/mcp/github.ts
