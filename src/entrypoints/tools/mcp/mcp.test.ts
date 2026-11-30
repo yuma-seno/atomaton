@@ -4699,6 +4699,88 @@ describe("mcp/files.ts", () => {
   });
 
   /**
+   * #728: `dot: false` made every wildcard stop at hidden trees, and the miss was the
+   * quiet kind -- a double-star glob for SKILL.md answered 9 where the tree held 20,
+   * and only the count betrayed it. Hidden directories are matched now, and the one
+   * that stays out is `.git`: the scan does pass over it, and the results are
+   * filtered -- a pattern spelled at `.git` answers the contract instead of walking
+   * its history, and naming `.git` as the place finds nothing either (#730 review).
+   */
+  test("a wildcard reaches hidden directories, and .git is filtered out of every answer", async () => {
+    const named = ".github/atomaton/skills/security/atomaton-surface/SKILL.md";
+    const root = fixture({
+      [named]: "# atomaton-surface\n",
+      "src/content/skills/project/conventions/SKILL.md": "# conventions\n",
+      "src/content/skills/writing/japanese/SKILL.md": "# japanese\n",
+      // Hidden but not .git -- a hidden file a wildcard matches is an answer, not a miss.
+      "src/.hidden.txt": "found\n",
+      // A directory merely named like .git is content, not history: the test is on
+      // whole segments. Its neighbour under a directory actually named .git is not.
+      "vendor/.git-somewhere/config": "found\n",
+      "vendor/.git/config": "[core]\n",
+      ".git/config": "[core]\n",
+      ".git/HEAD": "ref: refs/heads/main\n",
+      ".git/hooks/pre-commit.sample": "sample\n",
+    });
+    const wildcard = (await call(root, "glob", { pattern: "**/SKILL.md" })).result.content[0].text;
+    const literal = (await call(root, "glob", { pattern: ".github/atomaton/skills/security/*/SKILL.md" })).result
+      .content[0].text;
+    // The hidden copy found by `**` is the one found by spelling the hidden path --
+    // one walk answering both spellings, not two tools disagreeing about the tree.
+    expect(wildcard).toContain(named);
+    expect(literal).toContain(named);
+    expect(wildcard).toContain("src/content/skills/project/conventions/SKILL.md");
+
+    const everything = (await call(root, "glob", { pattern: "**/*" })).result.content[0].text;
+    expect(everything).toContain("src/.hidden.txt");
+    // Close in name, different verdicts: `.git-somewhere` is a whole segment of its
+    // own and stays; the entries under a directory named `.git`, at any depth, go.
+    expect(everything).toContain("vendor/.git-somewhere/config");
+    expect(everything).not.toContain("vendor/.git/config");
+    expect(everything).not.toContain(".git/");
+    expect((await call(root, "glob", { pattern: ".git/config" })).result.content[0].text).toBe(
+      `No file matches .git/config under ${root}.`,
+    );
+    // Naming .git as the place reaches nothing either (#730 review): the scan spells
+    // hits relative to the root there, so the drop has to test the path each hit
+    // resolves to, not the hit -- `config` carries no segment, `.git/config` does.
+    expect((await call(root, "glob", { pattern: "**/*", path: ".git" })).result.content[0].text).toBe(
+      "No file matches **/* under .git.",
+    );
+  });
+
+  /**
+   * #728 on grep's side: the path-shaped glob walked with `dot: false` too, so the
+   * tree the name branch searched could be silently halved by the spelling of a glob.
+   * Hidden trees are walked now, and the skips are what hold `.git` out -- including
+   * `exclude: []`, which is the way back everywhere and no longer depends on which
+   * branch the glob took.
+   */
+  test("a path-shaped glob reaches hidden trees, under the same skips as the name branch", async () => {
+    const root = fixture({
+      "src/one.ts": "wanted\n",
+      ".github/atomaton/rules/one.json": "wanted\n",
+      ".github/atomaton/rules/two.json": "wanted\n",
+      ".git/config": "[core]\nwanted-in-git\n",
+      ".git/HEAD": "ref\n",
+    });
+    const hidden = (await call(root, "grep", { pattern: "wanted", glob: "**/*.json" })).result.content[0].text;
+    expect(hidden).toContain(".github/atomaton/rules/one.json:1:");
+    expect(hidden).toContain(".github/atomaton/rules/two.json:1:");
+
+    // Whole tree, no skips asked: .git holds a hit, and it is not in the answer ---
+    // the walk applies the same names the flags apply on the name branch.
+    const whole = (await call(root, "grep", { pattern: "wanted", glob: "**/*" })).result.content[0].text;
+    expect(whole).toContain(".github/atomaton/rules/one.json:1:");
+    expect(whole).toContain("src/one.ts:1:");
+    expect(whole).not.toContain(".git/");
+
+    // `exclude: []` is the documented way back, and it reads the same both ways.
+    const back = (await call(root, "grep", { pattern: "wanted", glob: "**/*", exclude: [] })).result.content[0].text;
+    expect(back).toContain(".git/config:2:");
+  });
+
+  /**
    * The two ways a file-filtered search can come back empty, each saying which of
    * the two emptied it: no file the glob names -- that answer names the glob, and
    * never uses the No match wording a caller reads as the pattern's verdict -- or
