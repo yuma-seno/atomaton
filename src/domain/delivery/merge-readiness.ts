@@ -3,8 +3,8 @@
  * why not when it may not.
  *
  * The verdict comes from the repository's own branch protection, not from an
- * opinion held here. GitHub computes `mergeStateStatus` against whatever the
- * active ruleset requires, and the ruleset is a reviewed file
+ * opinion held here. The forge computes its merge state against whatever the active
+ * ruleset requires, and the ruleset is a reviewed file
  * (`.github/atomaton/rulesets/*.json`), so changing what "mergeable" means is a change to
  * that file — this module and the tools built on it follow automatically, with no
  * second definition to keep in step.
@@ -22,13 +22,33 @@
 import type { MergeGateMatch } from "./merge-gates.ts";
 import { pathClaimedBy } from "./path-patterns.ts";
 
-/** A single check run, reduced to what reporting needs. */
+/** What a check on the head commit came to. */
+export type CheckOutcome =
+  /** Nothing has concluded yet: it may still register, or still finish. */
+  | "pending"
+  /** It finished, and it did not fail. */
+  | "passing"
+  /** It finished, and it did not pass. */
+  | "failing";
+
+/** A single check run on the head commit, reduced to what reporting needs. */
 export interface CheckRun {
   name: string;
-  /** GitHub `status`: queued | in_progress | completed. */
-  status: string;
-  /** GitHub `conclusion`, null while incomplete. */
-  conclusion: string | null;
+  /** What it came to. The one field of this interface a rule here reads. */
+  outcome: CheckOutcome;
+  /**
+   * The words the forge reported, carried so a blocker can quote them back.
+   *
+   * Neither is read by a rule here. Which word means which `outcome` was decided at
+   * the read that translated it (`adapters/github/merge-signals.ts`), so nothing in
+   * this module compares one.
+   */
+  evidence: {
+    /** The status word as reported: what a check still running is called. */
+    status: string;
+    /** The conclusion word as reported, absent while a check is incomplete. */
+    conclusion: string | null;
+  };
   detailsUrl?: string;
 }
 
@@ -46,23 +66,67 @@ export interface CheckRun {
 export interface ActiveRun {
   /** The workflow's name — what the run is, not the context it will register. */
   name: string;
-  /** GitHub's `status` for a workflow run: queued | in_progress | requested | waiting | pending. */
-  status: string;
+  /**
+   * The status word as reported, carried only for a blocker to quote.
+   *
+   * A run is in this list because it has not finished, which the read that filled the
+   * list decided; nothing here compares this word.
+   */
+  evidence: { status: string };
 }
+
+/**
+ * What the forge's computed merge state came to.
+ *
+ * The verdict answers "does anything about this pull request's state stop the merge";
+ * the rest of `MergeSignals` explains it.
+ *
+ *   - `clear` — nothing the active ruleset requires stands in the way.
+ *   - `unrequired-failure` — something failed that no rule requires. Mergeable where
+ *     rules CAN exist, because not requiring it was somebody's decision; not mergeable
+ *     where they cannot, which is `requiredChecksEnforceable`'s question.
+ *   - `draft` — the pull request is a draft. Read anyway, because not every forge
+ *     computes that into the verdict and GitHub does not.
+ *   - `conflicting` — it does not merge into its base as it stands.
+ *   - `behind` — the base has moved, and the ruleset requires the branch be current.
+ *   - `blocked` — something the ruleset requires is not satisfied; which thing is
+ *     `explainRequiredChecks`'s question.
+ *   - `unknown` — nobody could compute it. Blocks, because an unread answer is not a
+ *     yes.
+ */
+export type MergeVerdict =
+  | "clear"
+  | "unrequired-failure"
+  | "draft"
+  | "conflicting"
+  | "behind"
+  | "blocked"
+  | "unknown";
 
 export interface MergeSignals {
   /**
-   * GitHub's computed merge state, evaluated against the active ruleset:
-   * CLEAN | BLOCKED | DIRTY | BEHIND | UNSTABLE | DRAFT | HAS_HOOKS | UNKNOWN.
-   * This is the verdict; everything else here only explains it.
+   * What the forge's computed merge state came to, evaluated against the active
+   * ruleset. This is the verdict; everything else here only explains it.
    */
-  mergeStateStatus: string;
-  state: string;
+  verdict: MergeVerdict;
+  /** Whether the pull request is still open. A closed one is not mergeable. */
+  isOpen: boolean;
+  /**
+   * The words the forge reported, carried only for a blocker to quote back.
+   *
+   * No rule here reads either of them: `verdict` and `isOpen` above are the answers
+   * this module decides on, and they were worked out at the read that translated them
+   * (`adapters/github/merge-signals.ts`).
+   */
+  evidence: {
+    mergeStateStatus: string;
+    state: string;
+  };
   /**
    * Whether the pull request is a draft, read from the pull request itself.
    *
-   * Not derived from `mergeStateStatus`. GitHub documents `DRAFT` as one of its
-   * values, but reports `CLEAN` for a draft in practice, so the `DRAFT` case below
+   * Not derived from `verdict`. GitHub documents a draft as one of its merge-state
+   * values, but reports a clean state for one in practice, so the `draft` case below
    * never fired and a draft was reported ready to merge. `isDraft` is an attribute
    * of the pull request rather than a computed verdict, so it does not move.
    */
@@ -258,9 +322,6 @@ export interface MergeReadiness {
   needsCiDispatch: boolean;
 }
 
-/** Conclusions that satisfy a required check. Skipped and neutral are not failures. */
-const PASSING = new Set(["success", "neutral", "skipped"]);
-
 /**
  * The deployed files that decide how an agent runs, and so what it may reach.
  *
@@ -321,7 +382,7 @@ const RUNS_NAMED = 2;
 
 /** The unfinished runs on the commit, as one clause a blocker can carry. */
 function describeActiveRuns(activeRuns: readonly ActiveRun[]): string {
-  const named = activeRuns.slice(0, RUNS_NAMED).map((run) => `"${run.name}" (${run.status})`);
+  const named = activeRuns.slice(0, RUNS_NAMED).map((run) => `"${run.name}" (${run.evidence.status})`);
   const rest = activeRuns.length - named.length;
   const more = rest > 0 ? `, +${rest} more` : "";
   // Said without a verb, so one run and several read alike: `unfinished on this
@@ -330,8 +391,8 @@ function describeActiveRuns(activeRuns: readonly ActiveRun[]): string {
 }
 
 /**
- * Explain a BLOCKED verdict in terms of the required checks, so a refusal names
- * the check to fix rather than restating that GitHub said no.
+ * Explain a `blocked` verdict in terms of the required checks, so a refusal names
+ * the check to fix rather than restating that the forge said no.
  */
 function explainRequiredChecks(signals: MergeSignals): Blocker[] {
   const blockers: Blocker[] = [];
@@ -358,16 +419,16 @@ function explainRequiredChecks(signals: MergeSignals): Blocker[] {
           detail: `required check "${context}" has not run on the head commit`,
         });
       }
-    } else if (run.status !== "completed") {
+    } else if (run.outcome === "pending") {
       blockers.push({
         kind: "checks-pending",
-        detail: `required check "${context}" is ${run.status}`,
+        detail: `required check "${context}" is ${run.evidence.status}`,
       });
-    } else if (!PASSING.has((run.conclusion ?? "").toLowerCase())) {
+    } else if (run.outcome === "failing") {
       const where = run.detailsUrl ? ` (${run.detailsUrl})` : "";
       blockers.push({
         kind: "checks-failing",
-        detail: `required check "${context}" concluded ${run.conclusion}${where}`,
+        detail: `required check "${context}" concluded ${run.evidence.conclusion}${where}`,
       });
     }
   }
@@ -377,22 +438,25 @@ function explainRequiredChecks(signals: MergeSignals): Blocker[] {
 export function decideMergeReadiness(signals: MergeSignals): MergeReadiness {
   const blockers: Blocker[] = [];
 
-  if (signals.state?.toUpperCase() !== "OPEN") {
-    blockers.push({ kind: "not-open", detail: `pull request state is ${signals.state}, not OPEN` });
+  if (!signals.isOpen) {
+    blockers.push({
+      kind: "not-open",
+      detail: `pull request state is ${signals.evidence.state}, not OPEN`,
+    });
   }
 
-  // Before the verdict, because the verdict does not carry this. GitHub reports
-  // `CLEAN` for a draft, so relying on the `DRAFT` case below reported a draft as
-  // ready and left the refusal to come back from the merge call as a raw API error
-  // no blocker kind described.
+  // Before the verdict, because the verdict does not carry this. A forge may report a
+  // draft as clean — GitHub does — so relying on the `draft` case below reported a
+  // draft as ready and left the refusal to come back from the merge call as a raw API
+  // error no blocker kind described.
   if (signals.isDraft) {
     blockers.push({ kind: "draft", detail: "pull request is a draft; mark it ready for review first" });
   }
 
-  switch (signals.mergeStateStatus?.toUpperCase()) {
-    case "CLEAN":
+  switch (signals.verdict) {
+    case "clear":
       break;
-    case "UNSTABLE":
+    case "unrequired-failure":
       // A check is failing and no rule requires it. On a repository that HAS rules
       // that is a decision -- somebody chose not to require this one -- and merging is
       // allowed. Where rules cannot exist, nobody decided anything: it is just a red
@@ -401,28 +465,27 @@ export function decideMergeReadiness(signals: MergeSignals): MergeReadiness {
       // checking". Atomaton refuses in GitHub's place.
       if (!signals.requiredChecksEnforceable) {
         for (const run of signals.checks) {
-          if (run.status !== "completed") continue;
-          if (PASSING.has((run.conclusion ?? "").toLowerCase())) continue;
+          if (run.outcome !== "failing") continue;
           const where = run.detailsUrl ? ` (${run.detailsUrl})` : "";
           blockers.push({
             kind: "checks-failing",
             detail:
-              `check "${run.name}" concluded ${run.conclusion}${where}. ` +
+              `check "${run.name}" concluded ${run.evidence.conclusion}${where}. ` +
               "Branch rules are unavailable on this repository, so GitHub does not " +
               "block this merge and Atomaton does.",
           });
         }
       }
       break;
-    case "DRAFT":
-      // Kept although `isDraft` above already covers it, so this does not break if
-      // GitHub starts returning the value its own docs list. Guarded to avoid
-      // reporting the same blocker twice when it does.
+    case "draft":
+      // Kept although `isDraft` above already covers it, so this does not break if a
+      // forge starts computing it into the verdict. Guarded to avoid reporting the
+      // same blocker twice when it does.
       if (!signals.isDraft) {
         blockers.push({ kind: "draft", detail: "pull request is a draft; mark it ready for review first" });
       }
       break;
-    case "DIRTY":
+    case "conflicting":
       blockers.push({
         kind: "conflicting",
         detail:
@@ -430,7 +493,7 @@ export function decideMergeReadiness(signals: MergeSignals): MergeReadiness {
           "then commit_and_push before merging",
       });
       break;
-    case "BEHIND":
+    case "behind":
       blockers.push({
         kind: "behind",
         detail:
@@ -438,7 +501,7 @@ export function decideMergeReadiness(signals: MergeSignals): MergeReadiness {
           "(sync_branch only fast-forwards this branch from its own remote branch)",
       });
       break;
-    case "BLOCKED": {
+    case "blocked": {
       // Blocked by branch protection. Name the specific required checks when we
       // can; fall back to the raw verdict when the cause is something else the
       // ruleset requires (a review, an unresolved thread).
@@ -456,7 +519,7 @@ export function decideMergeReadiness(signals: MergeSignals): MergeReadiness {
     default:
       blockers.push({
         kind: "mergeability-unknown",
-        detail: `GitHub reports mergeStateStatus=${signals.mergeStateStatus ?? "null"}; retry shortly`,
+        detail: `GitHub reports mergeStateStatus=${signals.evidence.mergeStateStatus ?? "null"}; retry shortly`,
       });
   }
 

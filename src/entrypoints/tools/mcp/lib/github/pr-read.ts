@@ -214,10 +214,17 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
     ...stackedMergeFields(signals, refs),
     // The branch protection this verdict came from, so a refusal is auditable
     // rather than an assertion: `merge_state_status` is GitHub's own evaluation
-    // and `required_checks` is what the ruleset currently demands.
-    merge_state_status: signals.mergeStateStatus,
+    // and `required_checks` is what the ruleset currently demands. Both the field
+    // and the two under `checks` are the words GitHub reported, out of the evidence
+    // the decision carries but does not read — the tool result is unchanged by the
+    // domain having a verdict of its own.
+    merge_state_status: signals.evidence.mergeStateStatus,
     required_checks: signals.requiredChecks,
-    checks: signals.checks.map((c) => ({ name: c.name, status: c.status, conclusion: c.conclusion })),
+    checks: signals.checks.map((c) => ({
+      name: c.name,
+      status: c.evidence.status,
+      conclusion: c.evidence.conclusion,
+    })),
     ci_dispatched: dispatched,
     summary: readiness.ready
       ? "Ready to merge."

@@ -14,10 +14,10 @@ import { getLabel } from "../../../../../adapters/runner/config.ts";
 import { resolveNotify } from "../../../../../adapters/github/notify.ts";
 import { describeGateResult, dispatchOrchestratorIfSubIssueReady, needsAttention, type DispatchGateResult } from "../../../../../adapters/aggregation.ts";
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
-import { isHumanAuthor } from "../../../../../domain/work/actor.ts";
 import { closeRequestComment } from "../../../../../domain/work/close-request.ts";
 import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
 import { endingIdentity } from "../../../lib/turn-identity.ts";
+import { actorOfIsBot } from "../../../../../adapters/github/actor.ts";
 import type { GhIssueAuthor } from "../../../../../adapters/github/wire-types.ts";
 import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { capText, TOOL_OUTPUT_BUDGET } from "../../../../../shared/tool-output.ts";
@@ -564,7 +564,7 @@ function closeIssue(a: z.infer<typeof ISSUE_NUMBER_ARG_SCHEMA>): boolean {
   // `gh api repos/OWNER/REPO/issues/N` endpoint, as `.user.type`). Use the
   // reliable `.author.is_bot` boolean instead.
   const d = ghJsonOrThrow<GhIssueAuthor>("issue", "view", String(num), "--repo", REPO, "--json", "author");
-  const isBot = !isHumanAuthor(d?.author?.is_bot);
+  const isBot = actorOfIsBot(d?.author?.is_bot) === "machinery";
   log(`closeIssue: author.is_bot=${isBot}`);
   if (!isBot) {
     const request = closeRequestComment({

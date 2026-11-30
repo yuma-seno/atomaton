@@ -7,7 +7,7 @@ import {
   type DispatchGateResult,
 } from "../../../adapters/aggregation.ts";
 import { closeRequestComment } from "../../../domain/work/close-request.ts";
-import { isHumanAuthor } from "../../../domain/work/actor.ts";
+import { actorOfIsBot } from "../../../adapters/github/actor.ts";
 import { commentIdFromUrl } from "../../../adapters/github/ending-comment.ts";
 import { turnCommentBody } from "../../../adapters/github/turn-comment.ts";
 import { reportSubIssueToParent } from "../../../adapters/github/sub-issue-report.ts";
@@ -73,7 +73,7 @@ export async function concludeIssue(issue: number, summary: string): Promise<Con
   // Absent field still means "treat as a person", which is the cautious half of
   // the pair: it hands the decision to someone rather than taking it. The rule is
   // `domain/work/actor.ts`'s, shared with every other reader of the same fact.
-  const isBot = !isHumanAuthor(authorInfo.author?.is_bot);
+  const isBot = actorOfIsBot(authorInfo.author?.is_bot) === "machinery";
 
   // The conclusion is the comment. It carried a one-line `reason` above the `summary`
   // until #15: the two said the same thing, and a reader had to decide which of them
