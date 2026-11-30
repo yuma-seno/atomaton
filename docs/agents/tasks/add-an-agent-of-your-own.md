@@ -7,9 +7,9 @@ counts how many there are.
 
 ## The file
 
-`<name>.md`, where `<name>` is what `/<name>` dispatches. It must be a name a
-control command does not already use — `/stop` and `/resume` are taken, and a
-definition named one of those fails the pull request's own check.
+`<name>.md`, where `<name>` is what `/<name>` dispatches. Nothing reserves a name:
+a control command is written with a bang — `!stop`, `!resume`, `!upgrade` — so
+every slash name, `stop` included, is an agent's to take.
 
 ```markdown
 ---

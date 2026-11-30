@@ -13,14 +13,14 @@
  *
  * | | reach | ending | undone by |
  * | --- | --- | --- | --- |
- * | stop | the node and everything under it | held | `/resume` over the same subtree |
+ * | stop | the node and everything under it | held | `!resume` over the same subtree |
  * | close | the node and everything under it | over | nothing; reopening is not undo |
  *
  * ## Why not "you cannot stop a parent"
  *
  * That was the other candidate, and it confuses position with state. An atomaton
  * runs ON the parent — at the start, and again when its children are all in — so a
- * parent has runs of its own. A `/stop` aimed at a parent misses today not because it
+ * parent has runs of its own. A `!stop` aimed at a parent misses today not because it
  * is a parent but because nothing happens to be executing on it at that moment, and
  * that is true of any node.
  *
@@ -34,8 +34,8 @@
  * A stopped run still ends and still drops the in-progress label — `control-commands.ts`
  * argues that out, and nothing here reopens it. "Stopped" is not stored: a node is
  * resumable when it is open, nothing is running on it, and its last run ended on a
- * stop, and all three are readable from the tree and the thread. So `/resume` needs no
- * record of what a `/stop` covered; it asks the same question again.
+ * stop, and all three are readable from the tree and the thread. So `!resume` needs no
+ * record of what a `!stop` covered; it asks the same question again.
  *
  * ## One edge, two records
  *
@@ -174,7 +174,7 @@ export function nodesToClose(nodes: readonly WorkNode[]): WorkNode[] {
 }
 
 /**
- * The nodes a `/resume` could reach on the tree alone.
+ * The nodes a `!resume` could reach on the tree alone.
  *
  * Two of the three conditions, and both are answerable from a node as it is read.
  * Still open, because closed work is over. Nothing running, because a second run on a
@@ -229,7 +229,7 @@ export function stopReachedNotice(root: number): string {
     "",
     "It stops after its current step, so it may take a minute, and it will report here when it has.",
     "",
-    `To pick the work back up, comment \`/resume\` on #${root} — that restarts everything this stop held, rather than this piece alone.`,
+    `To pick the work back up, comment \`!resume\` on #${root} — that restarts everything this stop held, rather than this piece alone.`,
   ].join("\n");
 }
 

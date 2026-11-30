@@ -6,6 +6,7 @@ import {
   nodesToResume,
   nodesToStop,
   resumeCandidates,
+  stopReachedNotice,
   subtree,
   type WorkNode,
 } from "./work-tree.ts";
@@ -163,5 +164,18 @@ describe("listNodes", () => {
 
   test("says nothing when there are none", () => {
     expect(listNodes([])).toBe("");
+  });
+});
+
+describe("stopReachedNotice", () => {
+  /**
+   * A person reading this notice has no other way to learn how the work comes back,
+   * so it has to spell the command the parser answers to: `/resume` is the agent
+   * namespace, and typing it starts a run looking for an agent named `resume`.
+   */
+  test("names the command that actually resumes, at the root", () => {
+    const notice = stopReachedNotice(712);
+    expect(notice).toContain("`!resume` on #712");
+    expect(notice).not.toContain("`/resume`");
   });
 });

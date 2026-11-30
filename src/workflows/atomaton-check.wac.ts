@@ -114,17 +114,7 @@ const planStep = new TypedOutputsStep<"jobs">(
       `  echo "jobs=[]" >> "\$GITHUB_OUTPUT"`,
       "  exit 0",
       "fi",
-      // The same window one step further on: the default branch may hold the PREVIOUS
-      // release's planner, which planned one arm per call and takes `--arm`. That
-      // planner is what this repository's own pull requests run against until the
-      // release carrying this file is applied, so the retry asks for the arm whose
-      // entries carry no credential -- where a pull request's own commands lived, and
-      // which the split below sends to the job with no secret slots. Once the release
-      // lands the first call succeeds and this is never reached.
-      'if bun run "$PLANNER"; then',
-      "  exit 0",
-      "fi",
-      'bun run "$PLANNER" --arm pull-request',
+      'bun run "$PLANNER"',
       "",
     ].join("\n"),
   },
@@ -135,9 +125,7 @@ const planStep = new TypedOutputsStep<"jobs">(
  * The one list, split by whether an entry has anywhere to put a credential.
  *
  * The split lives here rather than in the planner so that what a planner publishes
- * stays one list: the same shape `deploy` publishes, read by the same `matrixJob`, and
- * a planner from the previous release — which published one arm per call — is still
- * something this step can read.
+ * stays one list: the same shape `deploy` publishes, read by the same `matrixJob`.
  */
 const splitStep = new TypedOutputsStep<"uncredentialled" | "credentialled">(
   {

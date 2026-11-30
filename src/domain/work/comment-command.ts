@@ -3,8 +3,8 @@
  *
  * A command is a line that asks for an agent (`/engineer`, `/engineer recover`, or the
  * `atomaton:dispatch` marker the machinery writes) or commands the machinery
- * (`!stop`, `!resume`, `!upgrade`; the slash spellings of the two originals are still
- * read — see `control-commands.ts`). This is the one definition of that syntax, and
+ * (`!stop`, `!resume`, `!upgrade` — the bang is the only spelling a control command
+ * has; see `control-commands.ts`). This is the one definition of that syntax, and
  * three readers share it:
  *
  *   - `parse_comment_command.ts` reads a person's comment to decide what to start
@@ -33,11 +33,10 @@ import { controlLabel, isControlCommand, type ControlCommand } from "./control-c
 const COMMAND_RE = new RegExp(`^\\/(${AGENT_NAME_PATTERN})(?:\\s+(.*))?$`);
 
 /**
- * The control form: `!name` with nothing after it. There was a time these shared the
- * agent's slash, and the slash spelling is still read below for what older comments
- * and receipts left in live threads -- but the bang is what the machinery writes, and
- * what a person is asked to type, because a control command does not summon a worker
- * and should not be dressed as one.
+ * The control form: `!name` with nothing after it. The bang is the sigil because a
+ * control command does not summon a worker and should not be dressed as one — so the
+ * slash stays the agent's, and `/stop` asks for an agent by that name rather than
+ * reaching here.
  */
 const CONTROL_RE = /^!([a-z][a-z0-9-]*)(?:\s+(.*))?$/;
 // Deliberately NOT `DISPATCH_TAG.read` from `adapters/github/tags.ts`, and the
@@ -169,10 +168,6 @@ function parseCommandLine(rawLine: string): ParsedCommentCommand | undefined {
   if (commandMatch) {
     const name = commandMatch[1]!;
     const modifier = commandMatch[2]?.trim() ?? "";
-
-    // Before the agent branch, so a legacy slash spelling of a control command
-    // never reaches it. See `domain/work/control-commands.ts`.
-    if (isControlCommand(name)) return readControl(name, modifier === "" ? undefined : modifier);
 
     if (!modifier) return { ...NOTHING, agent: name };
     if (modifier === "recover") return { ...NOTHING, agent: name, sessionMode: "recover" };

@@ -100,15 +100,6 @@ export interface AtomaConfig {
      * environment already holds them.
      */
     jobs?: unknown;
-    /**
-     * Read into `jobs`. The arm the commands' owner used to be named for.
-     *
-     * @deprecated Write `checks.jobs` instead: an entry is read the same way from
-     * either key, including the right to name `secrets`.
-     */
-    from_pull_request?: unknown;
-    /** @deprecated Read into `jobs`; see `from_pull_request`. */
-    from_default_branch?: unknown;
     your_workflow?: string;
   };
 

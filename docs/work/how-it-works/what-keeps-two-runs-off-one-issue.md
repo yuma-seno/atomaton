@@ -49,6 +49,6 @@ somebody else's words rather than as the machinery speaking, so a command line i
 the preserved text cannot name an agent or end the turn — the deletion stays the
 deletion, and what was written stays readable.
 
-`/stop` is the one exemption, and it has to be: its whole meaning is "act on the
+`!stop` is the one exemption, and it has to be: its whole meaning is "act on the
 run happening right now", so guarding it would make it unusable exactly when it is
 needed — [stop a run and pick it up again](../tasks/stop-a-run-and-pick-it-up-again.md).

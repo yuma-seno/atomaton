@@ -67,13 +67,6 @@ Why a credential is safe on any entry is
 [three separate facts](boundaries.md#a-check-that-needs-a-credential), and the
 list is meant to stay short for the third of them.
 
-## `checks.from_pull_request` and `checks.from_default_branch`
-
-The two keys `checks.jobs` replaced, and both still read into it: an entry from
-either spelling runs the same way, including the right to name `secrets`. They
-exist so a configuration written before the release that unified the list keeps
-working. Write `checks.jobs`.
-
 ## `deploy.on_merge`
 
 Ships when a change lands on a branch, whether an agent merged it or you did.

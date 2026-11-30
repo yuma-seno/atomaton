@@ -345,7 +345,7 @@ describe("config.yaml's recognised keys", () => {
     // directory's worth of paths reports itself rather than one page's worth.
     for (const path of [
       "tools.secrets",
-      "checks.from_pull_request",
+      "checks.jobs",
       "environment.max_reloads",
       "merge.governed_paths",
       "deploy.on_tag",
