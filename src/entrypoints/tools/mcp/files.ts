@@ -389,7 +389,12 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
     }
   }
 
-  const args = ["-E", "-n", "-I", "-r"];
+  // -H holds the file name on the answer no matter how the search resolved: GNU grep
+  // omits the prefix when its operand list comes down to a single file -- `path: "one.ts"`,
+  // and a path-glob whose walk named exactly one (#729) -- and the format promises file,
+  // line and text on every match. A directory operand prefixed anyway, so no other shape
+  // ever showed it.
+  const args = ["-E", "-n", "-H", "-I", "-r"];
   if (!a.case_sensitive) args.push("-i");
   if (a.context) args.push(`-C${a.context}`);
   if (glob && !pathGlob) args.push(`--include=${glob}`);
