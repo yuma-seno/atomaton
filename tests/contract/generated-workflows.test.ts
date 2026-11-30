@@ -1365,7 +1365,12 @@ describe("generated workflows", () => {
     const ops = /"op":"\(([a-z_|]+)\)"/.exec(grep ?? "")?.[1]?.split("|") ?? [];
     expect(ops.length, "and must name at least one op").toBeGreaterThan(0);
 
-    const github = readFileSync("src/entrypoints/tools/mcp/github.ts", "utf8");
+    // The whole tool server, not its entry alone: the ops-log writes live in the family
+    // modules `lib/github/` the entry was split into.
+    const github = readdirSync("src/entrypoints/tools/mcp/lib/github")
+      .map((name) => readFileSync(join("src/entrypoints/tools/mcp/lib/github", name), "utf8"))
+      .concat(readFileSync("src/entrypoints/tools/mcp/github.ts", "utf8"))
+      .join("\n");
     for (const op of ops) {
       expect(github, `nothing writes an ops-log entry for "${op}"`).toContain(`logOp("${op}"`);
     }
