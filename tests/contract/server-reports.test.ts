@@ -41,8 +41,12 @@ const SEVERITY = /\b(warn|warning|warnings|error|errors|fatal|panic)\b/i;
 function serverFiles(): string[] {
   const files: string[] = [];
   for (const dir of SERVER_DIRS) {
-    for (const name of readdirSync(dir)) {
-      if (name.endsWith(".ts") && !name.endsWith(".test.ts")) files.push(join(dir, name));
+    // Recursive since the github server was split into `mcp/lib/github/`: a walk that
+    // stopped at the directory would have gone on passing over an empty set of the
+    // files the log lines moved into.
+    for (const name of readdirSync(dir, { recursive: true })) {
+      const path = join(dir, String(name));
+      if (path.endsWith(".ts") && !path.endsWith(".test.ts")) files.push(path);
     }
   }
   return files;
@@ -104,7 +108,7 @@ describe("what a shipped tool server says about itself", () => {
         ["this process could not become unreadable"],
       ],
       [
-        "src/entrypoints/tools/mcp/github.ts",
+        "src/entrypoints/tools/mcp/lib/github/git.ts",
         ["CI validation was NOT dispatched"],
       ],
     ];

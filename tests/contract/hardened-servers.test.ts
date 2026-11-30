@@ -32,7 +32,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { toolDefaults } from "../../src/domain/machinery/shipped-servers.ts";
 import { TOOLS_DIR, sourceOf } from "../../src/domain/machinery/machinery-layout.ts";
 
@@ -43,6 +43,24 @@ const MARKER = "Credentials in the servers this project ships";
 
 /** How a program that hardens calls it. `tools/lib/harden.ts` owns the function. */
 const HARDEN_CALL = /^\s*hardenCredentialHolder\(/m;
+
+/**
+ * Whether this shipped program makes itself unreadable at startup.
+ *
+ * The entry file first, then the modules it imports: `github.ts` is registration only
+ * and hardens in the module it loads first (`lib/github/plumbing.ts`). What the page is
+ * a statement about is the PROGRAM — a server whose startup moved into a module still
+ * hardens at startup — so a relative import of the entry is read once before the answer
+ * is "no".
+ */
+function hardensAtStartup(script: string): boolean {
+  const source = readFileSync(script, "utf8");
+  if (HARDEN_CALL.test(source)) return true;
+  for (const [, relative] of source.matchAll(/from "(\.[^"]+\.ts)"/g)) {
+    if (HARDEN_CALL.test(readFileSync(join(dirname(script), relative!), "utf8"))) return true;
+  }
+  return false;
+}
 
 /** What a server entry's `args` names, wherever the machinery tree is rooted. */
 const PREFIX = "${ATOMATON_MACHINERY_ROOT:-.}/";
@@ -79,7 +97,7 @@ function shippedServers(): { script: string; names: string[]; hardens: boolean }
     if (script === undefined) continue;
     let group = groups.get(script);
     if (group === undefined) {
-      group = { script, names: [], hardens: HARDEN_CALL.test(readFileSync(script, "utf8")) };
+      group = { script, names: [], hardens: hardensAtStartup(script) };
       groups.set(script, group);
     }
     group.names.push(name);
