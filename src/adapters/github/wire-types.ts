@@ -8,10 +8,10 @@
  * other.
  *
  * Here rather than in `domain/`, because none of this is the work's vocabulary — it
- * is the wire's. They used to sit in `domain/delivery/declared-config.ts` beside `AtomaConfig`, which is
- * the opposite thing: what a project DECLARES, now `domain/delivery/declared-config.ts`.
- * One module holding both is how a layer boundary gets crossed without anybody
- * writing an import that looks wrong.
+ * is the wire's. They used to sit in `domain/delivery/declared-config.ts` beside
+ * `AtomatonConfig`, which is the opposite thing: what a project DECLARES, now
+ * `domain/delivery/declared-config.ts`. One module holding both is how a layer
+ * boundary gets crossed without anybody writing an import that looks wrong.
  */
 
 /** Minimal shape of `gh issue view --json author` (NOT the REST `.user.type` shape). */

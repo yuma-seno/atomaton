@@ -1,29 +1,17 @@
 /**
- * types.ts — shared type definitions, the one canonical copy used by every
- * script and MCP server in this repo.
+ * declared-config.ts — `AtomatonConfig`, the shape of `.github/atomaton/config.yaml`,
+ * and the closed sets of values its keys accept.
+ *
+ * The definition and nothing else: `adapters/runner/config.ts` reads the file, and
+ * `domain/delivery/deliverable-integrity.ts` holds the runtime mirror of the key
+ * names a pull request is validated against.
+ *
+ * A closed set of values is one runtime list here, with the type derived from it
+ * (`NEW_RELEASE_MODES`, `NEW_RELEASE_SCOPES`, `CHAIN_LABELS`). The list is what a
+ * reader checks a value against; a type written on its own has no such counterpart,
+ * and the two drift with nothing to notice.
  */
 
-// `AutoTrigger` was re-exported from here. It and its module are gone: nothing read
-// the setting at run time. See `AtomaConfig` below for what it used to mean.
-// `AutoTrigger` belonged to `domain/auto-triggers.ts`, which owned the rules that
-// give `condition` its meaning. It used to be declared here, in a file with no
-// way to evaluate it — so the type listed three condition values while the
-// matcher implemented two, and nothing connected the two lists.
-//
-// Re-exported so the many callers that import their config types from one place
-// keep working. `domain/` is the definition; this is a doorway to it, not a
-// second copy.
-/**
- * `.github/atomaton/config.yaml`, as the readers in `adapters/runner/config.ts` see it.
- *
- * Grouped by who consumes the value. Every field is optional because a project
- * that declares nothing still runs -- the readers carry the defaults, in one place
- * each, so two callers cannot disagree about what an absent setting means.
- *
- * The reasons are in `docs/` rather than here, one entry per key, indexed by
- * `docs/config/reference.md`. They used to be in both, and a reason written twice
- * is a reason that will disagree with itself.
- */
 /**
  * The three modes `update.on_new_release` accepts.
  *
@@ -72,7 +60,32 @@ export function isNewReleaseScope(value: unknown): value is NewReleaseScope {
   return typeof value === "string" && (NEW_RELEASE_SCOPES as readonly string[]).includes(value);
 }
 
-export interface AtomaConfig {
+/**
+ * The three `chain.labels` entries the machinery reads by name.
+ *
+ * One list, read by the interface and by `CONFIG_SCHEMA` in
+ * `domain/delivery/deliverable-integrity.ts`. `labels` also carries an index
+ * signature — a project may name labels of its own — and an index signature makes
+ * `keyof` `string`, so no mapped type can enumerate these three. Both places read
+ * this list instead, which is the only way they can be spelled the same.
+ */
+export const CHAIN_LABELS = ["in_progress", "sub_issue", "launched"] as const;
+
+/** One of [`CHAIN_LABELS`]. */
+export type ChainLabelName = (typeof CHAIN_LABELS)[number];
+
+/**
+ * `.github/atomaton/config.yaml`, as the readers in `adapters/runner/config.ts` see it.
+ *
+ * Grouped by who consumes the value. Every field is optional because a project
+ * that declares nothing still runs -- the readers carry the defaults, in one place
+ * each, so two callers cannot disagree about what an absent setting means.
+ *
+ * The reasons are in `docs/` rather than here, one entry per key, indexed by
+ * `docs/config/reference.md`. They used to be in both, and a reason written twice
+ * is a reason that will disagree with itself.
+ */
+export interface AtomatonConfig {
   /** Where work branches from and merges back to. Empty means the default branch. */
   base_branch?: string;
 
@@ -168,13 +181,14 @@ export interface AtomaConfig {
   chain?: {
     after_handoffs?: unknown;
     after_runs_without_change?: unknown;
-    /** State one run leaves for the next, not presentation. */
-    labels?: {
-      in_progress?: string;
-      sub_issue?: string;
-      launched?: string;
-      [key: string]: string | undefined;
-    };
+    /**
+     * State one run leaves for the next, not presentation.
+     *
+     * The three named entries are [`CHAIN_LABELS`]; the index signature beside them
+     * is a project's own labels, and it is also what stops a mapped type from
+     * enumerating the three.
+     */
+    labels?: { [K in ChainLabelName]?: string } & { [key: string]: string | undefined };
   };
 
   /**
