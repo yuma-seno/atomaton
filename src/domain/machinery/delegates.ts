@@ -288,21 +288,16 @@ export function reportFrom(envelope: RunEnvelope, stderr = "", exitCode?: number
  *   - the program behind a server renames or drops a tool, which the files read as
  *     unchanged configuration and the sub-run reads as a tool that is not there
  *
- * Which of these is held, and from when, narrowed with the test round (#745).
- * While the frozen-set comparison against the files stands, the first two are
- * held against them on every pull request by
- * `tests/contract/delegate-tool-sets.test.ts`, and the third by
- * `tests/contract/delegate-live-tools.test.ts` against the running server. Once
- * that comparison is folded, what remains is the property over the delegates
- * handed `files_readonly` — the entry still carries `unprefixed: true` and an
- * allowlist, nothing in the allowlist writes, no `shell` sits beside it — the
- * guard that every allowlist pattern names a tool included in `provides`, and
- * `provides` compared to the running server. The deleted-entry direction is then
- * held by nothing static: these files are not among the servers
- * `check_live_tools.ts` asks, and the loss arrives as a sub-run that cannot reach
- * what its caller described. The table stays typed out rather than derived because
- * a statement of what the programs offer has to be independent of the files it is
- * checked against.
+ * What holds each bullet, after #737 dropped the item-for-item comparison of a tools
+ * file against the table below -- that comparison said today's set twice, so a
+ * delegate gaining a tool was a test edit. The second bullet -- `unprefixed` lost --
+ * still fails `tests/contract/delegate-tool-sets.test.ts`: its entry properties catch
+ * one that ceased to withhold or to apply. The third -- a tool the program renamed --
+ * is caught there too, as a pattern naming what the program does not provide, and
+ * `tests/contract/delegate-live-tools.test.ts` checks what a running server answers.
+ * The first -- a read entry deleted, which narrows a sub-run -- has no static hold
+ * left: the delegate tools files are not among the servers `check_live_tools.ts` asks,
+ * and the cost shows up as a sub-run that cannot reach what its caller described.
  *
  * ## Whose promise this is
  *
@@ -323,24 +318,10 @@ export interface DelegateServerTools {
 export interface DelegateToolSet {
   /** The folder under `delegates/`, whose name is also the tool the parent calls. */
   readonly delegate: string;
-  /** Every tool the sub-run holds, exactly, as the sub-run sees it. */
-  readonly tools: readonly string[];
   /** The servers the sub-run is handed, each with what its program provides. */
   readonly servers: readonly DelegateServerTools[];
   /** What is lost if this stops being true. Printed with a failure. */
   readonly promise: string;
-}
-
-/**
- * The name a sub-run's model calls a tool by.
- *
- * `unprefixed: true` publishes a tool under its own name; without it the core keeps
- * the `server__tool` spelling. A `tool_allowlist` pattern is matched against THIS
- * name, which is why the read-only delegates' bare patterns narrow a server that
- * declares itself unprefixed and refuse everything on one that does not.
- */
-export function delegateToolName(unprefixed: boolean, server: string, tool: string): string {
-  return unprefixed ? tool : `${server}__${tool}`;
 }
 
 /**
@@ -358,7 +339,6 @@ const SHELL_PROGRAM_TOOLS: readonly string[] = ["bash"];
 export const EXACT_DELEGATE_TOOL_SETS: readonly DelegateToolSet[] = [
   {
     delegate: "delegate",
-    tools: ["read", "grep", "glob", "edit", "write", "list", "bash"],
     servers: [
       { server: "files", provides: FILES_PROGRAM_TOOLS },
       { server: "shell", provides: SHELL_PROGRAM_TOOLS },
@@ -370,7 +350,6 @@ export const EXACT_DELEGATE_TOOL_SETS: readonly DelegateToolSet[] = [
   },
   {
     delegate: "delegate_large",
-    tools: ["read", "grep", "glob", "edit", "write", "list", "bash"],
     servers: [
       { server: "files", provides: FILES_PROGRAM_TOOLS },
       { server: "shell", provides: SHELL_PROGRAM_TOOLS },
@@ -381,7 +360,6 @@ export const EXACT_DELEGATE_TOOL_SETS: readonly DelegateToolSet[] = [
   },
   {
     delegate: "delegate_readonly",
-    tools: ["read", "grep", "glob", "list"],
     servers: [{ server: "files_readonly", provides: FILES_PROGRAM_TOOLS }],
     promise:
       "The read-only sub-run holds the four reading tools and nothing that writes. The allowlist " +
@@ -391,7 +369,6 @@ export const EXACT_DELEGATE_TOOL_SETS: readonly DelegateToolSet[] = [
   },
   {
     delegate: "delegate_readonly_large",
-    tools: ["read", "grep", "glob", "list"],
     servers: [{ server: "files_readonly", provides: FILES_PROGRAM_TOOLS }],
     promise:
       "The paid read-only sub-run holds the same four reading tools as the free one, for the same " +

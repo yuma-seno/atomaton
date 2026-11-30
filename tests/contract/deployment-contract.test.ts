@@ -187,6 +187,10 @@ describe("deployment contract", () => {
  */
 describe("the machinery layout is declared once", () => {
   const SOURCES = [
+    // The runner and the modules it is split into. A machinery path spelled in a
+    // step definition is the same defect wherever that step now lives, so the
+    // directory is read rather than listed: a module added there is covered.
+    ...readdirSync("src/workflows/runner").map((file) => `src/workflows/runner/${file}`),
     "src/workflows/atomaton-runner.wac.ts",
     "src/adapters/runner/config.ts",
     "src/entrypoints/machinery/write_metrics_report.ts",

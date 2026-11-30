@@ -44,7 +44,7 @@
 import { gh } from "./gh.ts";
 import { NOTIFY_TAG, PARENT_ISSUE_TAG } from "./tags.ts";
 import { parentChain, parentIssueOf, type ParentIssue } from "./parent-issue.ts";
-import { isHumanActor } from "../../domain/work/actor.ts";
+import { actorOfUserType } from "./actor.ts";
 
 function log(message: string): void {
   console.error(`[atomaton-notify] ${message}`);
@@ -143,7 +143,7 @@ export function resolveNotify(repo: string, number: number): string {
     const body = hop.data.body ?? "";
     const tagged = NOTIFY_TAG.readProse(body);
     if (tagged) return tagged;
-    if (isHumanActor(hop.data.type) && hop.data.login) return hop.data.login;
+    if (actorOfUserType(hop.data.type) === "person" && hop.data.login) return hop.data.login;
   }
 
   // Nothing in the thread said who to tell, so the owner is told. See

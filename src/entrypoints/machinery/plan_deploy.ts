@@ -75,7 +75,11 @@ export interface PlanDeployArgs {
   ref: string;
   /** What an entry naming no branches means. */
   "default-branch": string;
-  /** `push` or `workflow_dispatch`. */
+  /**
+   * `push` or `workflow_dispatch`. The one place the event's name is read: whether a
+   * commit arriving is what started the run is the question the selector asks, and
+   * `DeployRequest` carries the answer rather than the word.
+   */
   event: string;
   /** `merge` when dispatched after a pull request landed. */
   trigger?: string;
@@ -255,7 +259,7 @@ export function main(): void {
   const base = {
     ref: values.ref ?? "",
     defaultBranch: (values["default-branch"] ?? "").trim(),
-    event: (values.event ?? "").trim(),
+    pushed: (values.event ?? "").trim() === "push",
     trigger: (values.trigger ?? "").trim(),
     target: (values.target ?? "").trim(),
   };

@@ -41,32 +41,25 @@
  * it fail when the first one changes. Two spellings that must agree is the mechanism,
  * not a duplication to remove.
  *
- * ## Whose promise this is, and an open question about where it is held
+ * ## Whose promise this is, and where it is held
  *
  * Atomaton's own. The table says what Atomaton ships, and a project that overrides one
  * of these servers in its `config.yaml` until it advertises something else is making a
  * different promise.
  *
- * That is not yet reflected in where the check runs. `check_live_tools.ts` is shipped
- * and runs on an adopter's pull requests, while `tools-file.ts` documents narrowing a
- * shipped server's `tool_allowlist` as a feature -- so as written, an adopter using
- * that feature fails a check for it. Gating on the allowlist is not the fix: it would
- * make the comparison agree with whatever the allowlist has become, which is the one
- * thing `exact-tool-sets.test.ts` exists to forbid, and would silence the deleted-entry
- * case entirely.
+ * Where the check runs comes in two shapes, by whose tree is changing. For an
+ * adopter, `check_live_tools.ts` runs on their pull requests: their `.github/` is
+ * the thing being edited, and `tools-file.ts` documents narrowing a shipped
+ * server's `tool_allowlist` as a feature, so the check fails the change that made
+ * it. For Atomaton, the comparison is the live one in the release script, before
+ * anything publishes: the static item-for-item check beside it was dropped as
+ * state-freezing (issue #737) -- it built its expectation from a second table, so
+ * every allowlist edit was a second edit teaching the table. What that costs is
+ * where a widened allowlist is found: at the release, not at the pull request.
  *
- * Which catches the deleted entry narrows with the test round (#745). While the
- * item-by-item comparison against this table stands, it catches a deletion on the
- * pull request that makes it. Once that comparison is folded -- keeping a second,
- * hand-maintained copy of every set is the one duplication this whole arrangement
- * exists to avoid -- the static remainder is the withholding: a read-only server
- * that carries no tool that writes, an environment server that does not carry the
- * one that dispatches an agent, and the rule that the live check's expectation
- * comes from this table and never from the allowlist. From then on a deleted
- * entry is caught only at the release, by the live check that points
- * `ATOMATON_MACHINERY_ROOT` at the default branch: the server comes up one tool
- * short, which reports as a `missing`, not an `unexpected`. The fold's own cost
- * is written out in that test file's header.
+ * Gating the expectation on the allowlist is still no fix, on either side: a
+ * comparison that derives its expectation from what it compares agrees with
+ * whatever that has become, and the deleted-entry case disappears with it.
  */
 
 /**
