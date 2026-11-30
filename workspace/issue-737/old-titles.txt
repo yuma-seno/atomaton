@@ -1,0 +1,58 @@
+- the reranker cache is one directory, reachable by both users
+- the untrusted user exists, can be reached only downward, and is read-only on the run's own files
+- routes recover mode and reports invalid command syntax
+- the run watch's triggers and the callers' node titles survive generation
+- the run watch is completion-triggered only, and groups per watched node
+- the manual-comment workflow does not promise what validation will decide
+- every script that posts a comment says whether the agent should read it
+- one step posts a run's ending, and it runs whatever the agent's step did
+- who a run may call comes from its own step, and the agent step stays credential-free
+- the step that asks again launches atoma with the first turn's environment
+- a stalled run is asked once to continue, through the same single re-ask
+- an agent failure the run reported does not have to turn the run red
+- the agent's own failure is distinguished from the machinery's
+- the stop watcher runs before the agent and writes where atoma is looking
+- checks out the branch a run starts from without creating one
+- a pr run is put on the pull request's head branch
+- makes tool hooks executable before the agent runs
+- every validation run checks the deliverable the pull request would merge
+- validation reads the agent a pull request asks for from its thread
+- no step tells a person that validation finished without starting an agent
+- every environment variable a tool server reads is passed to the agent
+- world-writable PATH directories are closed after every install, before the agent
+- the run's own files are written outside the work tree
+- the run directory is created before anything writes to it, and shared before the agent runs
+- no script opens the run's own files by a bare name
+- the machinery ends up outside the work tree, before anything reads it
+- every op the runner treats as progress is one something actually writes
+- operational notices are excluded from the next run's context
+- checkout the repository before running repository scripts
+- reaches declared credentials by a computed key, never by dumping the secrets context
+- resolves the credential declaration from the default branch, not the checkout
+- the jobs that plan a matrix read the default branch
+- the tool job ships nothing that belongs only to this repository
+- the shipped workflows cover the paths a project's pipeline needs
+- the agent step carries no credentials
+- the runner reads its machinery from the default branch, not the checkout
+- the tool servers are read from the machinery, and the workspace only where intended
+- the shipped ruleset requires exactly the check the shipped workflow produces
+- every job that runs a project's commands takes its runner from configuration
+- only the job that runs nothing a project wrote may dispatch a workflow
+- the job that waits for a tag deployment outlasts that deployment
+- the deploy matrix keeps the order and the stop the loop used to give
+- authenticate the result-comment GitHub CLI call
+- no env: value expects a shell to expand it
+- every script a workflow runs is under the deployed scripts directory
+- a person closing an issue stops the run on it, and an agent closing one does not
+- a command on a closed issue is refused, except the one that stops a run
+- the stop step carries the comment's own text
+- a matrix check names itself by its entry, not by everything in it
+- no job-level if: references steps., which a job cannot see
+- the merge the shipped tool asks for is the merge the shipped ruleset allows
+- every job that works in the pull request sets the machinery root
+- the job that plans the matrix checks out the default branch only
+- a credentialed check's commands resolve against the default branch, not the pull request
+- the check that named no secret has nowhere to put one
+- a check that named secrets reads them by the matrix entry that named them
+- the verdict reads the planning job, so a list that could not be read is not a pass
+- the two matrices are split from one list, by whether an entry named a secret
