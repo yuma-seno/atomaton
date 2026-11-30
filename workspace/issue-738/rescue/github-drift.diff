@@ -1,0 +1,41 @@
+--- base/github-fat.ts	2026-11-30 16:02:49.362495532 +0000
++++ /home/runner/work/atomaton/atomaton/src/entrypoints/tools/mcp/github.ts	2026-11-30 15:57:50.797316590 +0000
+@@ -30,7 +30,7 @@
+ import { report } from "../../../adapters/mcp/mcp-report.ts";
+ import { knownParticipants } from "../../../adapters/github/participants.ts";
+ import { escapedMentionNotice, escapeUnknownMentions } from "../../../domain/work/mention.ts";
+-import { isHumanAuthor } from "../../../domain/work/actor.ts";
++import { actorOfIsBot } from "../../../adapters/github/actor.ts";
+ import { NOTIFY_TAG, ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG, withLLMContext } from "../../../adapters/github/tags.ts";
+ import { closingKeywordRefusal, closingReferences, partOfLine } from "../../../domain/work/issue-links.ts";
+ import { commandInBodyRefusal, commandLinesIn } from "../../../domain/work/comment-command.ts";
+@@ -941,7 +941,7 @@
+   // `gh api repos/OWNER/REPO/issues/N` endpoint, as `.user.type`). Use the
+   // reliable `.author.is_bot` boolean instead.
+   const d = ghJsonOrThrow<GhIssueAuthor>("issue", "view", String(num), "--repo", REPO, "--json", "author");
+-  const isBot = !isHumanAuthor(d?.author?.is_bot);
++  const isBot = actorOfIsBot(d?.author?.is_bot) === "machinery";
+   log(`closeIssue: author.is_bot=${isBot}`);
+   if (!isBot) {
+     const request = closeRequestComment({
+@@ -2342,10 +2342,17 @@
+     ...stackedMergeFields(signals, refs),
+     // The branch protection this verdict came from, so a refusal is auditable
+     // rather than an assertion: `merge_state_status` is GitHub's own evaluation
+-    // and `required_checks` is what the ruleset currently demands.
+-    merge_state_status: signals.mergeStateStatus,
++    // and `required_checks` is what the ruleset currently demands. Both the field
++    // and the two under `checks` are the words GitHub reported, out of the evidence
++    // the decision carries but does not read — the tool result is unchanged by the
++    // domain having a verdict of its own.
++    merge_state_status: signals.evidence.mergeStateStatus,
+     required_checks: signals.requiredChecks,
+-    checks: signals.checks.map((c) => ({ name: c.name, status: c.status, conclusion: c.conclusion })),
++    checks: signals.checks.map((c) => ({
++      name: c.name,
++      status: c.evidence.status,
++      conclusion: c.evidence.conclusion,
++    })),
+     ci_dispatched: dispatched,
+     summary: readiness.ready
+       ? "Ready to merge."
