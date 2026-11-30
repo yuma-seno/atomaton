@@ -25,8 +25,9 @@
  *      calls no tool. What it holds is the registration filter, which nothing else
  *      here holds.
  *   2. **An entry is deleted.** A pattern that is not there matches nothing and is
- *      reported as nothing. Removing `read` widens the server by one tool and
- *      produces no finding at all.
+ *      reported as nothing. Removing `read` narrows the server: one tool the agent
+ *      was handed is gone, and only a comparison written over full sets reports
+ *      the missing side of it.
  *
  * A check that reads patterns cannot see either. Only the set of tools the agent is
  * actually handed can, which is why what is written below is that set.
@@ -54,15 +55,18 @@
  * thing `exact-tool-sets.test.ts` exists to forbid, and would silence the deleted-entry
  * case entirely.
  *
- * The separation is by WHEN, and the static half is smaller than it was. Since the
- * item-by-item comparison against this table was dropped, what `exact-tool-sets.test.ts`
- * holds statically is the withholding -- the read-only server not holding a tool that
- * writes, the environment server not holding the one that dispatches an agent -- and
- * the rule that the live check's expectation comes from this table and never from the
- * allowlist. A deleted entry is not among those: no static test reads the full lists,
- * and the live check points `ATOMATON_MACHINERY_ROOT` at the default branch, so the
- * widening is caught at the release that ships it, not on the pull request that deletes
- * it. The cost of that trade is written out in that test file's own header.
+ * Which catches the deleted entry narrows with the test round (#745). While the
+ * item-by-item comparison against this table stands, it catches a deletion on the
+ * pull request that makes it. Once that comparison is folded -- keeping a second,
+ * hand-maintained copy of every set is the one duplication this whole arrangement
+ * exists to avoid -- the static remainder is the withholding: a read-only server
+ * that carries no tool that writes, an environment server that does not carry the
+ * one that dispatches an agent, and the rule that the live check's expectation
+ * comes from this table and never from the allowlist. From then on a deleted
+ * entry is caught only at the release, by the live check that points
+ * `ATOMATON_MACHINERY_ROOT` at the default branch: the server comes up one tool
+ * short, which reports as a `missing`, not an `unexpected`. The fold's own cost
+ * is written out in that test file's header.
  */
 
 /**

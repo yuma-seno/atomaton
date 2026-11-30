@@ -280,25 +280,29 @@ export function reportFrom(envelope: RunEnvelope, stderr = "", exitCode?: number
  * Three ways the set can change without leaving a dead pattern behind, all invisible
  * to a check that reads patterns:
  *
- *   - an allowlist entry is deleted, which widens the server and matches nothing
+ *   - an allowlist entry is deleted, which narrows the server: it is the set the
+ *     sub-run keeps, so one tool it held is gone
  *   - a server's entry loses `unprefixed: true`, so every tool arrives as
  *     `server__tool` and every bare pattern misses it — a read-only sub-run that
  *     refuses all four of its tools is what that looks like
  *   - the program behind a server renames or drops a tool, which the files read as
  *     unchanged configuration and the sub-run reads as a tool that is not there
  *
- * The holders differ, and two of the three narrowed with the tests. The first is held
- * by nothing static: an entry deleted from an allowlist finds no checker, the tools
- * files are not among the servers `check_live_tools.ts` asks, and the loss shows up as
- * a sub-run that cannot reach what its caller described. The second is held by
- * `delegate-tool-sets.test.ts` as a property over the pair handed `files_readonly` —
- * the entry still carries `unprefixed: true` and an allowlist, nothing in the
- * allowlist writes, and no `shell` sits beside it — which also holds the guard that
- * every allowlist pattern names a tool the table includes in `provides`. The third is
- * held by `delegate-live-tools.test.ts`, which asks the running server what it offers
- * and holds the table below's `provides` to that. The table stays typed out rather
- * than derived because a statement of what the programs offer has to be independent
- * of the files it is checked against.
+ * Which of these is held, and from when, narrowed with the test round (#745).
+ * While the frozen-set comparison against the files stands, the first two are
+ * held against them on every pull request by
+ * `tests/contract/delegate-tool-sets.test.ts`, and the third by
+ * `tests/contract/delegate-live-tools.test.ts` against the running server. Once
+ * that comparison is folded, what remains is the property over the delegates
+ * handed `files_readonly` — the entry still carries `unprefixed: true` and an
+ * allowlist, nothing in the allowlist writes, no `shell` sits beside it — the
+ * guard that every allowlist pattern names a tool included in `provides`, and
+ * `provides` compared to the running server. The deleted-entry direction is then
+ * held by nothing static: these files are not among the servers
+ * `check_live_tools.ts` asks, and the loss arrives as a sub-run that cannot reach
+ * what its caller described. The table stays typed out rather than derived because
+ * a statement of what the programs offer has to be independent of the files it is
+ * checked against.
  *
  * ## Whose promise this is
  *
@@ -350,11 +354,7 @@ const FILES_PROGRAM_TOOLS: readonly string[] = ["read", "grep", "glob", "edit", 
 /** What `mcp/shell.ts` offers. */
 const SHELL_PROGRAM_TOOLS: readonly string[] = ["bash"];
 
-/**
- * The four delegates this repository ships. The sets are the promise, not an equality
- * a test compares as sets: `provides` is held to the running programs live, and what
- * the read-only pair must lack is held as a property against the files.
- */
+/** The four delegates this repository ships, each promising the tool set its sub-run must hold. */
 export const EXACT_DELEGATE_TOOL_SETS: readonly DelegateToolSet[] = [
   {
     delegate: "delegate",
