@@ -490,19 +490,36 @@ async function handle(method: string, params: unknown): Promise<Record<string, u
       return { tools: TOOLS };
     case "tools/call": {
       const { name, arguments: args } = (params ?? {}) as { name?: unknown; arguments?: unknown };
+      /**
+       * A tool failure is a RESULT with `isError: true`, never a JSON-RPC error:
+       * the calling client (atoma) maps a JSON-RPC error response to a one-line
+       * `Failed to call tool 'x' on MCP server 'y'` and discards the cause with
+       * it (observed on v0.7.0 during #775's trial), while a result's content
+       * reaches the model whole. It is also what every shipped server reports
+       * through the runtime's own toolkit (`serveMcpServer`'s catch), so this
+       * server answers in the same shape the rest of the tree does.
+       */
+      const toolFailure = (message: string): Record<string, unknown> => ({
+        content: [{ type: "text" as const, text: `Error: ${message}` }],
+        isError: true,
+      });
       if (name !== "generate") {
-        throw new McpError(-32602, `Unknown tool ${String(name)} on this server. Available: generate.`);
+        return toolFailure(`Unknown tool ${String(name)} on this server. Available: generate.`);
       }
       // A tool result is MCP's `content` array — the text first, then the
       // pictures as image blocks, in the same order the text names them.
-      const payload = await generateImage(args);
-      return {
-        content: [
-          { type: "text", text: payload.text },
-          ...payload.images.map((block) => ({ type: "image", data: block.data, mimeType: block.mimeType })),
-        ],
-        isError: false,
-      };
+      try {
+        const payload = await generateImage(args);
+        return {
+          content: [
+            { type: "text", text: payload.text },
+            ...payload.images.map((block) => ({ type: "image", data: block.data, mimeType: block.mimeType })),
+          ],
+          isError: false,
+        };
+      } catch (error) {
+        return toolFailure(error instanceof Error ? error.message : String(error));
+      }
     }
     default:
       throw new McpError(-32601, `Method not found: ${method}. This server answers initialize, ping, tools/list and tools/call.`);
