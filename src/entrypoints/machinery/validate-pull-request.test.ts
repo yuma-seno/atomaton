@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import { FAKE_GH_IMPL } from "./testing/fake-gh-env.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import { parseGithubOutput, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
-import { findExistingCiRun, pickDispatchedRun } from "./validate-pull-request.ts";
+import { findReusableCiRun, pickDispatchedRun } from "./validate-pull-request.ts";
 
 type Run = Parameters<typeof pickDispatchedRun>[0][number];
-type CiRun = Parameters<typeof findExistingCiRun>[0][number];
+type CiRun = Parameters<typeof findReusableCiRun>[0][number];
 
 function run(overrides: Partial<Run> = {}): Run {
   return {
@@ -76,41 +76,45 @@ describe("pickDispatchedRun", () => {
 /**
  * CI is dispatched more than once for the same commit -- `create_pr`,
  * `commit_and_push`, and a person's `/agent` comment each start a validation -- and
- * each used to run CI again from scratch. The commit has not changed between them,
- * so the verdict cannot have, and the second and third runs bought nothing but
- * runner time. This is the reader that lets a validation reuse what is already there.
+ * each used to run CI again from scratch. This is the reader that lets a validation
+ * adopt what is already there instead.
+ *
+ * Only a pass is adopted (#811). What CI checks depends on the default branch as well
+ * as on this tree, so a red run can stay red after main is fixed -- and the head does
+ * not move when main does, so nothing ever asks the question again. A failure is
+ * therefore re-dispatched, not reported again.
  *
  * Its candidate list spans two events, and #471 is why. A person's `/reviewer` on a
  * pull request whose own `pull_request` run had already gone green dispatched a
  * second run for the same commit and posted "CI is running" under a page of green
  * checks. The green was there; this reader was looking at one event only.
  */
-describe("findExistingCiRun", () => {
+describe("findReusableCiRun", () => {
   const ci = "atomaton-check.yml";
 
   test("finds a completed run for this commit and workflow", () => {
-    const found = findExistingCiRun([ciRun({ id: 9 })], ci, "abc123");
+    const found = findReusableCiRun([ciRun({ id: 9 })], ci, "abc123");
     expect(found?.id).toBe(9);
     expect(found?.conclusion).toBe("success");
   });
 
   // The whole point: a run that already exists is reused rather than duplicated.
   test("finds a run that is still going, so it can be waited for", () => {
-    const found = findExistingCiRun([ciRun({ status: "in_progress", conclusion: null })], ci, "abc123");
+    const found = findReusableCiRun([ciRun({ status: "in_progress", conclusion: null })], ci, "abc123");
     expect(found?.status).toBe("in_progress");
   });
 
   // A different commit is a different verdict, and reusing it would report the
   // previous head's result as this one's.
   test("ignores a run for a different commit", () => {
-    expect(findExistingCiRun([ciRun({ head_sha: "def456" })], ci, "abc123")).toBeUndefined();
+    expect(findReusableCiRun([ciRun({ head_sha: "def456" })], ci, "abc123")).toBeUndefined();
   });
 
   // A repository with its own CI names it in `checks.your_workflow`; a run of the
   // shipped workflow is not that project's verdict.
   test("ignores a run of a different workflow", () => {
     const other = ciRun({ path: ".github/workflows/other.yml" });
-    expect(findExistingCiRun([other], ci, "abc123")).toBeUndefined();
+    expect(findReusableCiRun([other], ci, "abc123")).toBeUndefined();
   });
 
   // A `pull_request` run sits on the same commit held at `action_required` -- GitHub
@@ -118,7 +122,7 @@ describe("findExistingCiRun", () => {
   // as a verdict.
   test("ignores a held pull_request run on the same commit", () => {
     const held = ciRun({ event: "pull_request", conclusion: "action_required" });
-    expect(findExistingCiRun([held], ci, "abc123")).toBeUndefined();
+    expect(findReusableCiRun([held], ci, "abc123")).toBeUndefined();
   });
 
   // #471: a person's `/reviewer` arrived on a pull request whose own `pull_request`
@@ -127,21 +131,33 @@ describe("findExistingCiRun", () => {
   // running" under a page of green checks.
   test("reuses a green pull_request run for this commit", () => {
     const green = ciRun({ id: 4, event: "pull_request", status: "completed", conclusion: "success" });
-    expect(findExistingCiRun([green], ci, "abc123")?.conclusion).toBe("success");
+    expect(findReusableCiRun([green], ci, "abc123")?.conclusion).toBe("success");
   });
 
-  // A red pull_request run is a verdict too, and reusing it is what keeps a second
-  // run from re-running the same failure.
-  test("reuses a failed pull_request run for this commit", () => {
-    const red = ciRun({ id: 5, event: "pull_request", status: "completed", conclusion: "failure" });
-    expect(findExistingCiRun([red], ci, "abc123")?.conclusion).toBe("failure");
+  // #811. A failure is a verdict about something, and not necessarily about this tree:
+  // reusing it is what kept a commit red after the default branch it depends on was
+  // fixed. The caller dispatches instead.
+  test("does not reuse a failed run, whichever event produced it", () => {
+    for (const event of ["workflow_dispatch", "pull_request"]) {
+      const red = ciRun({ id: 5, event, status: "completed", conclusion: "failure" });
+      expect(findReusableCiRun([red], ci, "abc123"), event).toBeUndefined();
+    }
+  });
+
+  // The three conclusions GitHub reports as not-failing all count as a pass, so a
+  // commit whose CI was skipped is not dispatched a second time for nothing.
+  test("reuses a run that passed without running", () => {
+    for (const conclusion of ["skipped", "neutral"]) {
+      const passed = ciRun({ event: "pull_request", status: "completed", conclusion });
+      expect(findReusableCiRun([passed], ci, "abc123")?.conclusion, conclusion).toBe(conclusion);
+    }
   });
 
   // A cancelled run was superseded, not judged, so it is no verdict. It must not be
   // waited for either: it is already completed, so there is nothing left to wait on.
   test("ignores a cancelled run", () => {
     const cancelled = ciRun({ event: "pull_request", status: "completed", conclusion: "cancelled" });
-    expect(findExistingCiRun([cancelled], ci, "abc123")).toBeUndefined();
+    expect(findReusableCiRun([cancelled], ci, "abc123")).toBeUndefined();
   });
 
   // A `pull_request` run in flight is not waited for. The held one never counts down,
@@ -149,7 +165,7 @@ describe("findExistingCiRun", () => {
   // dispatch would have answered in minutes.
   test("does not wait for a pull_request run in flight", () => {
     const running = ciRun({ event: "pull_request", status: "in_progress", conclusion: null });
-    expect(findExistingCiRun([running], ci, "abc123")).toBeUndefined();
+    expect(findReusableCiRun([running], ci, "abc123")).toBeUndefined();
   });
 
   // A concluded run answers the question whether or not something else is still
@@ -160,7 +176,18 @@ describe("findExistingCiRun", () => {
       ciRun({ id: 1, event: "pull_request", status: "completed", conclusion: "success", created_at: "2026-08-15T09:00:00Z" }),
       ciRun({ id: 2, status: "in_progress", conclusion: null, created_at: "2026-08-15T10:00:00Z" }),
     ];
-    expect(findExistingCiRun(runs, ci, "abc123")?.id).toBe(1);
+    expect(findReusableCiRun(runs, ci, "abc123")?.id).toBe(1);
+  });
+
+  // The other half of #811: with the failure out of the way, a run somebody already
+  // started is the one worth waiting for. Dispatching a third would duplicate what is
+  // already counting down.
+  test("waits for a run in flight when the only concluded run failed", () => {
+    const runs = [
+      ciRun({ id: 1, status: "completed", conclusion: "failure", created_at: "2026-08-15T10:00:00Z" }),
+      ciRun({ id: 2, status: "in_progress", conclusion: null, created_at: "2026-08-15T11:00:00Z" }),
+    ];
+    expect(findReusableCiRun(runs, ci, "abc123")?.id).toBe(2);
   });
 
   test("takes the newest when the commit has several runs", () => {
@@ -168,7 +195,7 @@ describe("findExistingCiRun", () => {
       ciRun({ id: 1, created_at: "2026-08-15T10:00:00Z" }),
       ciRun({ id: 2, created_at: "2026-08-15T10:05:00Z" }),
     ];
-    expect(findExistingCiRun(runs, ci, "abc123")?.id).toBe(2);
+    expect(findReusableCiRun(runs, ci, "abc123")?.id).toBe(2);
   });
 });
 
@@ -205,6 +232,16 @@ describe("notifyCiWaiting, through the whole script", () => {
     };
   }
 
+  /**
+   * The red-verdict fixture: a commit whose CI already concluded failure, and whose
+   * re-dispatch concludes failure again.
+   *
+   * Both halves matter since #811. A failure is no longer adopted, so a red conclusion
+   * can only arrive from a run the validation itself dispatched -- and the failed run
+   * already on the commit is the shape the reported incident had.
+   */
+  const redVerdict = { existing: ciActionRun("completed", "failure"), poll: ciActionRun("completed", "failure") };
+
   interface Validation {
     status: number | null;
     /** Every comment posted, as the `--body` each `gh issue comment` carried. */
@@ -219,23 +256,29 @@ describe("notifyCiWaiting, through the whole script", () => {
   /**
    * Run the whole script once.
    *
-   * `existingRun` is what the reuse check (the first runs-list read) sees: a run to
-   * reuse or wait for, or nothing when CI must be dispatched. The second read (the
-   * first poll) always sees the run still going, and the third completed -- never
-   * reached here, because the 1s timeout ends the wait after one poll.
+   * `existing` is what the reuse check (the first runs-list read) sees: a run this
+   * validation may adopt or wait for, or nothing when CI must be dispatched.
    *
-   * `thread` is what the comments read answers, and defaults to an empty thread:
-   * hold `free`, no reviewer named. The hold gate's other arms are reached by
-   * passing a thread with the tags that produce them.
+   * `poll` is what the read inside the wait sees. It is a run still going by default,
+   * because `--timeout-seconds 1` ends the wait after one iteration and that is the one
+   * shape reached here. A test about a red verdict passes it completed: since #811 a
+   * failure is re-asked rather than adopted, so a red conclusion only ever arrives from
+   * a run this call dispatched.
    */
-  function runValidation(
-    existingRun: Record<string, unknown> | undefined,
-    askedByPerson: boolean,
-    thread: unknown[] = [],
-    agents: string[] = [],
-    extraRules: FakeGhRule[] = [],
-    headTreeFiles: Record<string, string> = {},
-  ): Validation {
+  function runValidation(options: {
+    existing?: Record<string, unknown>;
+    poll?: Record<string, unknown>;
+    asked?: boolean;
+    thread?: unknown[];
+    agents?: string[];
+    extraRules?: FakeGhRule[];
+    headTree?: Record<string, string>;
+  } = {}): Validation {
+    const { existing, poll = ciActionRun("in_progress", null), asked = true } = options;
+    const thread = options.thread ?? [];
+    const agents = options.agents ?? [];
+    const extraRules = options.extraRules ?? [];
+    const headTreeFiles = options.headTree ?? {};
     const runsRule = { match: ["actions/runs?head_sha="] };
     const runs = (list: Record<string, unknown>[]) => JSON.stringify({ total_count: list.length, workflow_runs: list });
     const rules = [
@@ -245,8 +288,8 @@ describe("notifyCiWaiting, through the whole script", () => {
       // First-match-wins in the fake, so the more specific rules come first: the
       // comments URL contains `issues/7` as a substring, and the runs URL contains
       // both `workflow` and `run`.
-      { ...runsRule, stdout: runs(existingRun ? [existingRun] : []), attempt: 1 },
-      { ...runsRule, stdout: runs([ciActionRun("in_progress", null)]), attempt: 2 },
+      { ...runsRule, stdout: runs(existing ? [existing] : []), attempt: 1 },
+      { ...runsRule, stdout: runs([poll]), attempt: 2 },
       { ...runsRule, stdout: runs([ciActionRun("completed", "success")]), attempt: 3 },
       { match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(thread) },
       { match: ["repos/o/r/issues/7"], stdout: "just a body" },
@@ -293,7 +336,7 @@ describe("notifyCiWaiting, through the whole script", () => {
           "--def-dir", defDir,
           "--deliverable-report", report,
           "--head-tree", headTreeDir,
-          "--asked-by-person", askedByPerson ? "true" : "false",
+          "--asked-by-person", asked ? "true" : "false",
           "--timeout-seconds", "1",
         ],
         { rules, env: { GITHUB_OUTPUT: outputFile } },
@@ -326,7 +369,7 @@ describe("notifyCiWaiting, through the whole script", () => {
   // says nothing -- the person's command is the record, and the verdict is seconds
   // old.
   test("a reused run posts nothing", () => {
-    const v = runValidation(ciActionRun("completed", "success"), true);
+    const v = runValidation({ existing: ciActionRun("completed", "success") });
     expect(v.comments).toEqual([]);
     expect(v.out.conclusion).toBe("success");
   });
@@ -341,7 +384,7 @@ describe("notifyCiWaiting, through the whole script", () => {
   // candidate, CI was started a second time, and "CI is running" appeared under a page
   // of green checks.
   test("a green pull_request run on the head is reused instead of dispatched again", () => {
-    const v = runValidation(ciActionRun("completed", "success", "pull_request"), true);
+    const v = runValidation({ existing: ciActionRun("completed", "success", "pull_request") });
     expect(waiting(v.comments), "no wait is left to describe").toBeUndefined();
     expect(v.comments).toEqual([]);
     expect(dispatchedCi(v.ghCalls), "the same head is not run twice").toBe(false);
@@ -353,12 +396,12 @@ describe("notifyCiWaiting, through the whole script", () => {
   // also not be waited on -- it never counts down -- so this dispatches and waits for
   // its own run.
   test("a held pull_request run is not a verdict and does not block a dispatch", () => {
-    const v = runValidation(ciActionRun("completed", "action_required", "pull_request"), true);
+    const v = runValidation({ existing: ciActionRun("completed", "action_required", "pull_request") });
     expect(dispatchedCi(v.ghCalls), "the hold is not a verdict, so CI is dispatched").toBe(true);
   }, WAIT);
 
   test("a run dispatched by this validation is announced, with its run URL", () => {
-    const v = runValidation(undefined, true);
+    const v = runValidation();
     const notice = waiting(v.comments);
     expect(notice, "the waiting comment is posted").toBeDefined();
     expect(notice).toContain(LLM_CONTEXT_TAG.write("exclude"));
@@ -371,7 +414,7 @@ describe("notifyCiWaiting, through the whole script", () => {
   }, WAIT);
 
   test("a run already going for this commit is announced, with its run URL", () => {
-    const v = runValidation(ciActionRun("in_progress", null), true);
+    const v = runValidation({ existing: ciActionRun("in_progress", null) });
     const notice = waiting(v.comments);
     expect(notice, "the waiting comment is posted").toBeDefined();
     expect(notice).toContain(`https://github.com/o/r/actions/runs/${RUN_ID}`);
@@ -381,7 +424,7 @@ describe("notifyCiWaiting, through the whole script", () => {
   // tool that started the validation already told the agent, and a comment per push
   // would be noise on the thread the agent is working in.
   test("the same run asked for by an agent posts no waiting comment", () => {
-    const v = runValidation(undefined, false);
+    const v = runValidation({ asked: false });
     expect(waiting(v.comments)).toBeUndefined();
     // What is suppressed is the waiting comment only -- the no-conclusion verdict
     // still reports.
@@ -398,10 +441,13 @@ describe("notifyCiWaiting, through the whole script", () => {
    * has not reported on.
    */
   test("a run already holding the thread dispatches nobody and posts nothing", () => {
-    const v = runValidation(ciActionRun("completed", "success"), true, [
-      { id: 1, body: "<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting.", user: { type: "Bot" } },
-      { id: 2, body: "<!-- atomaton:took=1 run=4 -->", user: { type: "Bot" } },
-    ]);
+    const v = runValidation({
+      existing: ciActionRun("completed", "success"),
+      thread: [
+        { id: 1, body: "<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting.", user: { type: "Bot" } },
+        { id: 2, body: "<!-- atomaton:took=1 run=4 -->", user: { type: "Bot" } },
+      ],
+    });
     expect(v.out.conclusion).toBe("success");
     expect(v.out.next_agent).toBe("");
     expect(v.comments).toEqual([]);
@@ -414,10 +460,23 @@ describe("notifyCiWaiting, through the whole script", () => {
    * one thing left on the pull request.
    */
   test("a red verdict posts its brief and nothing else", () => {
-    const v = runValidation(ciActionRun("completed", "failure"), true);
+    const v = runValidation({ ...redVerdict });
     expect(v.out.next_agent).toBe("");
     expect(v.comments.length).toBe(1);
     expect(v.comments[0]).toContain("CI concluded failure");
+  }, WAIT);
+
+  /**
+   * #811, through the whole script: the failure a commit already carries is not the
+   * answer. Reusing it is what left a pull request red after the default branch it
+   * depends on was fixed, because the head does not move when the default branch does --
+   * a person re-ran the old job by hand to get past it. So CI is dispatched again.
+   */
+  test("a failed run on the head is re-asked instead of reused", () => {
+    const v = runValidation({ ...redVerdict });
+    expect(dispatchedCi(v.ghCalls), "the old failure is not reused").toBe(true);
+    expect(v.stderr).not.toContain("reusing CI run");
+    expect(v.out.conclusion).toBe("failure");
   }, WAIT);
 
   /**
@@ -430,12 +489,11 @@ describe("notifyCiWaiting, through the whole script", () => {
    * the context a run starts with.
    */
   test("a red verdict dispatches the call the thread is waiting with", () => {
-    const v = runValidation(
-      ciActionRun("completed", "failure"),
-      true,
-      [{ id: 1, body: "/engineer", user: { type: "User" } }],
-      ["engineer"],
-    );
+    const v = runValidation({
+      ...redVerdict,
+      thread: [{ id: 1, body: "/engineer", user: { type: "User" } }],
+      agents: ["engineer"],
+    });
     expect(v.out.next_agent).toBe("engineer");
     expect(v.out.summary).not.toContain("Comment /");
     expect(v.comments.length).toBe(1);
@@ -464,8 +522,9 @@ describe("notifyCiWaiting, through the whole script", () => {
       bodies.find((body) => body.includes("waiting for its conflict markers"));
 
     test("says it is waiting and names the files, instead of reporting a failure", () => {
-      const v = runValidation(ciActionRun("completed", "failure"), true, [], [], [], {
-        "src/marked.ts": `const a = 1;\n${MARKED}`,
+      const v = runValidation({
+        ...redVerdict,
+        headTree: { "src/marked.ts": `const a = 1;\n${MARKED}` },
       });
       const notice = markerComment(v.comments);
       expect(notice, "the waiting comment is posted").toBeDefined();
@@ -483,7 +542,7 @@ describe("notifyCiWaiting, through the whole script", () => {
     // The scan changes what is said, not what runs: a marker tree still gets a real
     // check, so it is red rather than merely unjudged.
     test("CI is still dispatched for a marker tree", () => {
-      const v = runValidation(undefined, true, [], [], [], { "src/marked.ts": MARKED });
+      const v = runValidation({ headTree: { "src/marked.ts": MARKED } });
       expect(dispatchedCi(v.ghCalls), "the check still runs").toBe(true);
       expect(markerComment(v.comments), "the waiting comment is posted").toBeDefined();
       // The brief for a run that never reported is replaced, not joined.
@@ -491,14 +550,11 @@ describe("notifyCiWaiting, through the whole script", () => {
     }, WAIT);
 
     test("the mirrored check is still written as failing", () => {
-      const v = runValidation(
-        ciActionRun("completed", "failure"),
-        true,
-        [],
-        [],
-        [required, { match: ["POST", "check-runs"], stdout: "{}" }],
-        { "src/marked.ts": MARKED },
-      );
+      const v = runValidation({
+        ...redVerdict,
+        extraRules: [required, { match: ["POST", "check-runs"], stdout: "{}" }],
+        headTree: { "src/marked.ts": MARKED },
+      });
       const written = v.ghCalls.filter((call) => call.includes("POST") && call.join(" ").includes("check-runs"));
       expect(written.length).toBe(1);
       expect(written[0]?.join(" ")).toContain("conclusion=failure");
@@ -509,8 +565,9 @@ describe("notifyCiWaiting, through the whole script", () => {
     // worse than a red one, and the person reading the pull request needs to know the
     // check they are looking at did not judge the work.
     test("says it is waiting even when the check passed", () => {
-      const v = runValidation(ciActionRun("completed", "success"), true, [], [], [], {
-        "docs/guide.md": MARKED,
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        headTree: { "docs/guide.md": MARKED },
       });
       const notice = markerComment(v.comments);
       expect(notice).toBeDefined();
@@ -520,8 +577,9 @@ describe("notifyCiWaiting, through the whole script", () => {
 
     // A file that only quotes a marker line is prose about conflicts, not a conflict.
     test("a tree with no markers gets the failure brief as before", () => {
-      const v = runValidation(ciActionRun("completed", "failure"), true, [], [], [], {
-        "README.md": "Resolve the `<<<<<<< ours` lines first.\n",
+      const v = runValidation({
+        ...redVerdict,
+        headTree: { "README.md": "Resolve the `<<<<<<< ours` lines first.\n" },
       });
       expect(markerComment(v.comments)).toBeUndefined();
       expect(v.comments.length).toBe(1);
@@ -574,11 +632,15 @@ describe("notifyCiWaiting, through the whole script", () => {
     });
 
     test("a write that fails once is retried, and the check is written", () => {
-      const v = runValidation(ciActionRun("completed", "success"), false, [], [], [
-        required,
-        { match: ["POST", "check-runs"], code: 1, stdout: "HTTP 502", attempt: 1 },
-        { match: ["POST", "check-runs"], stdout: "{}" },
-      ]);
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        asked: false,
+        extraRules: [
+          required,
+          { match: ["POST", "check-runs"], code: 1, stdout: "HTTP 502", attempt: 1 },
+          { match: ["POST", "check-runs"], stdout: "{}" },
+        ],
+      });
       expect(posts(v).length).toBe(2);
       expect(v.stderr).toContain("retrying once");
       expect(v.stderr).toContain('wrote check "atomaton-check" as success');
@@ -594,11 +656,15 @@ describe("notifyCiWaiting, through the whole script", () => {
      * So the mirror of a commit and context is one run, and a later verdict moves it.
      */
     test("an existing mirror is moved to the verdict rather than duplicated", () => {
-      const v = runValidation(ciActionRun("completed", "success"), false, [], [], [
-        required,
-        listed([listedRun(11, "failure")]),
-        { match: ["--method", "PATCH"], stdout: "{}" },
-      ]);
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        asked: false,
+        extraRules: [
+          required,
+          listed([listedRun(11, "failure")]),
+          { match: ["--method", "PATCH"], stdout: "{}" },
+        ],
+      });
       expect(posts(v).length, "nothing is created").toBe(0);
       expect(patches(v).length).toBe(1);
       expect(patches(v)[0]?.join(" ")).toContain("check-runs/11");
@@ -610,26 +676,31 @@ describe("notifyCiWaiting, through the whole script", () => {
     // validation: whichever of them a ruleset reads has to say the same thing, and which
     // one it reads is not visible from here.
     test("every stale mirror of the name is brought to the verdict", () => {
-      const v = runValidation(ciActionRun("completed", "success"), false, [], [], [
-        required,
-        listed([
-          listedRun(11, "failure"),
-          listedRun(12, "failure", "atomaton-mirror"),
-          listedRun(13, "success", "atomaton-mirror"),
-          // A job's own run: `external_id` is its UUID, and it is not this script's to write.
-          listedRun(99, "success", "b6b1f2d4-0000-4000-8000-000000000000"),
-        ]),
-        { match: ["--method", "PATCH"], stdout: "{}" },
-      ]);
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        asked: false,
+        extraRules: [
+          required,
+          listed([
+            listedRun(11, "failure"),
+            listedRun(12, "failure", "atomaton-mirror"),
+            listedRun(13, "success", "atomaton-mirror"),
+            // A job's own run: `external_id` is its UUID, and it is not this script's to write.
+            listedRun(99, "success", "b6b1f2d4-0000-4000-8000-000000000000"),
+          ]),
+          { match: ["--method", "PATCH"], stdout: "{}" },
+        ],
+      });
       const touched = patches(v).map((call) => call.find((arg) => arg.startsWith("repos/o/r/check-runs/")));
       expect(touched).toEqual(["repos/o/r/check-runs/11", "repos/o/r/check-runs/12"]);
     });
 
     test("a mirror already at the verdict is left alone", () => {
-      const v = runValidation(ciActionRun("completed", "success"), false, [], [], [
-        required,
-        listed([listedRun(11, "success")]),
-      ]);
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        asked: false,
+        extraRules: [required, listed([listedRun(11, "success")])],
+      });
       expect(writes(v).length).toBe(0);
       expect(v.stderr).toContain('check "atomaton-check" is already success');
     });
@@ -638,11 +709,11 @@ describe("notifyCiWaiting, through the whole script", () => {
     // creation still has to work — and the run it makes carries the marker a later
     // validation recognises it by.
     test("with no mirror on the commit one is created, marked as the mirror", () => {
-      const v = runValidation(ciActionRun("completed", "success"), false, [], [], [
-        required,
-        listed([]),
-        { match: ["POST", "check-runs"], stdout: "{}" },
-      ]);
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        asked: false,
+        extraRules: [required, listed([]), { match: ["POST", "check-runs"], stdout: "{}" }],
+      });
       expect(posts(v).length).toBe(1);
       expect(posts(v)[0]?.join(" ")).toContain("external_id=atomaton-mirror");
       expect(patches(v).length).toBe(0);
@@ -651,20 +722,25 @@ describe("notifyCiWaiting, through the whole script", () => {
     // A read that cannot answer is not "no mirror yet": the write still has to happen,
     // or the commit is left with no required check at all (#632).
     test("a list read that fails still writes the check", () => {
-      const v = runValidation(ciActionRun("completed", "success"), false, [], [], [
-        required,
-        { match: ["repos/o/r/commits/", "filter=all"], code: 1, stdout: "HTTP 404: Not Found" },
-        { match: ["POST", "check-runs"], stdout: "{}" },
-      ]);
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        asked: false,
+        extraRules: [
+          required,
+          { match: ["repos/o/r/commits/", "filter=all"], code: 1, stdout: "HTTP 404: Not Found" },
+          { match: ["POST", "check-runs"], stdout: "{}" },
+        ],
+      });
       expect(posts(v).length).toBe(1);
       expect(v.stderr).toContain("could not list the check runs");
     });
 
     test("a write that keeps failing is an error naming the check, and the run still ends green", () => {
-      const v = runValidation(ciActionRun("completed", "success"), false, [], [], [
-        required,
-        { match: ["POST", "check-runs"], code: 1, stdout: "HTTP 500" },
-      ]);
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        asked: false,
+        extraRules: [required, { match: ["POST", "check-runs"], code: 1, stdout: "HTTP 500" }],
+      });
       expect(v.status).toBe(0);
       expect(posts(v).length).toBe(2);
       expect(v.stderr).toContain("::error::");

@@ -34,6 +34,17 @@ import type { NextTurn } from "./turn.ts";
 const PASSING = new Set(["success", "skipped", "neutral"]);
 
 /**
+ * Whether a conclusion is a pass.
+ *
+ * Named rather than left as the set, because two callers ask it: the verdict below, and
+ * `validate-pull-request.ts`, which adopts an existing CI run instead of asking CI again
+ * only where that run passed (#811).
+ */
+export function conclusionPassed(conclusion: string): boolean {
+  return PASSING.has(conclusion.trim().toLowerCase());
+}
+
+/**
  * What this validation run concluded, as one of four distinguishable answers.
  *
  * `passed`               CI is green; the call the thread names works next, where the ball is with one.
@@ -238,7 +249,7 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   }
 
   const normalised = conclusion.trim().toLowerCase();
-  const passed = PASSING.has(normalised);
+  const passed = conclusionPassed(conclusion);
 
   if (passed) {
     if (handedOn) {
