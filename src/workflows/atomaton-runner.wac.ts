@@ -79,6 +79,8 @@ import {
 import {
   finishStep,
   postResultCommentStep,
+  preClaimFailureCommentStep,
+  preClaimFailureLabelStep,
   reaskStep,
   recordRunMetadataStep,
   reportCancelledStep,
@@ -828,6 +830,13 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
   stripClosedLabelsStep,
   dispatchNextAgentStep,
   loopLimitCommentStep,
+  // Last, and after every writer that decides a turn, because these two report a run
+  // that never owned one: the comment is the trace a failed setup owes the thread, and
+  // the label step takes back the `atomaton/in-progress` the run's predecessor left
+  // for a successor that never came (#791). Both sit behind one gate — see
+  // `failedBeforeClaim` — so nothing a run that DID take the turn owns is touched here.
+  preClaimFailureCommentStep,
+  preClaimFailureLabelStep,
 ]);
 
 export const atomaRunner = new Workflow("atomaton-runner", {
