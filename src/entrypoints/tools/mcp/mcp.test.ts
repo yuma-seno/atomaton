@@ -2716,6 +2716,13 @@ describe("mcp/github.ts", () => {
               match: ["actions/runs?head_sha=abc123"],
               stdout: JSON.stringify({ workflow_runs: [{ name: "pull-request-checks", status: "in_progress" }] }),
             },
+            // The other half of the same question (#813): a check run dispatched at the
+            // default branch names this commit in its title instead of recording it as
+            // its head. None here, so the run above is the whole answer.
+            {
+              match: ["actions/workflows/atomaton-check.yml/runs"],
+              stdout: JSON.stringify({ workflow_runs: [] }),
+            },
             {
               match: ["rules/branches/main"],
               stdout: JSON.stringify([
@@ -2737,7 +2744,157 @@ describe("mcp/github.ts", () => {
         expect(answer.blockers.map((b) => b.kind)).toEqual(["checks-pending"]);
         expect(answer.blockers[0]?.detail).toContain('workflow run "pull-request-checks" (in_progress)');
         expect(answer.ci_dispatched).toBe(false);
-        expect(readFileSync(log, "utf8")).not.toContain("workflow");
+        // No dispatch: a run is going for this commit, so the recovery has nothing to do.
+        expect(readFileSync(log, "utf8")).not.toContain('"workflow","run"');
+      } finally {
+        removeTemp(dir);
+        removeTemp(configDir);
+      }
+    });
+
+    // The recovery, and the reason its instrument is validation rather than the check
+    // workflow: a `workflow_dispatch` run's own check run registers nothing a ruleset
+    // counts, so starting CI directly left the required context missing while telling
+    // the caller it had been dispatched. Validation starts CI AND writes the mirror.
+    test("a required context with nothing running starts a validation, not a bare check run", async () => {
+      const configDir = makeConfigDir({ merge: { policy: "auto" } });
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-readiness-missing-"));
+      const log = join(dir, "gh.log");
+      try {
+        const r = await call(
+          "check_merge_readiness",
+          {},
+          [
+            {
+              match: ["pr", "view", "802", "isDraft,author"],
+              stdout: JSON.stringify({
+                isDraft: false,
+                author: { is_bot: true },
+                state: "OPEN",
+                headRefOid: "abc123",
+                headRefName: "atomaton/issue-300",
+                baseRefName: "main",
+                title: "Deliver #300",
+                labels: [],
+              }),
+            },
+            { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
+            { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
+            { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
+            { match: ["actions/workflows/atomaton-check.yml/runs"], stdout: JSON.stringify({ workflow_runs: [] }) },
+            {
+              match: ["rules/branches/main"],
+              stdout: JSON.stringify([
+                {
+                  type: "required_status_checks",
+                  parameters: { required_status_checks: [{ context: "atomaton-check" }] },
+                },
+              ]),
+            },
+            { match: ["pulls/802/files"], stdout: "" },
+            { match: ["workflow", "run", "atomaton-validate-pr.yml"], stdout: "" },
+          ],
+          { TYPE: "pr", NUMBER: "802", ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+        );
+        const answer = JSON.parse(r.result.content[0].text) as {
+          blockers: { kind: string }[];
+          ci_dispatched: boolean;
+        };
+        expect(answer.blockers.map((b) => b.kind)).toEqual(["checks-missing"]);
+        expect(answer.ci_dispatched).toBe(true);
+        const dispatched = readFileSync(log, "utf8")
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line) as string[])
+          .find((argv) => argv[0] === "workflow" && argv[1] === "run");
+        expect(dispatched, "the workflow that writes the required context").toContain("atomaton-validate-pr.yml");
+        expect(dispatched, "and for this pull request, by the branch it is from").toContain("branch=atomaton/issue-300");
+      } finally {
+        removeTemp(dir);
+        removeTemp(configDir);
+      }
+    });
+
+    /**
+     * #807: the wiring, not just the decision. A failing mirror beside a green re-run of
+     * the job is `checks-stale`, and the recovery that goes out is the VALIDATION — the
+     * only holder of `checks: write`, and the only thing that can move the check run the
+     * ruleset reads. CI answers nothing: the verdict already exists.
+     */
+    test("a stale mirror dispatches a validation, and says it did", async () => {
+      const configDir = makeConfigDir({ merge: { policy: "auto" } });
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-readiness-stale-"));
+      const log = join(dir, "gh.log");
+      try {
+        const r = await call(
+          "check_merge_readiness",
+          {},
+          [
+            {
+              match: ["pr", "view", "803", "isDraft,author"],
+              stdout: JSON.stringify({
+                isDraft: false,
+                author: { is_bot: true },
+                state: "OPEN",
+                headRefOid: "abc123",
+                headRefName: "atomaton/issue-301",
+                baseRefName: "main",
+                title: "Deliver #301",
+                labels: [],
+              }),
+            },
+            { match: ["pr", "view", "803", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
+            {
+              match: ["commits/abc123/check-runs"],
+              stdout: JSON.stringify({
+                check_runs: [
+                  {
+                    name: "atomaton-check",
+                    status: "completed",
+                    conclusion: "failure",
+                    external_id: "",
+                    completed_at: "2026-12-01T11:43:38Z",
+                  },
+                  {
+                    name: "atomaton-check",
+                    status: "completed",
+                    conclusion: "success",
+                    external_id: "e2dd6fda-6c07-4b55-a1b7-000000000000",
+                    completed_at: "2026-12-01T12:08:33Z",
+                  },
+                ],
+              }),
+            },
+            { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
+            {
+              match: ["rules/branches/main"],
+              stdout: JSON.stringify([
+                {
+                  type: "required_status_checks",
+                  parameters: { required_status_checks: [{ context: "atomaton-check" }] },
+                },
+              ]),
+            },
+            { match: ["pulls/803/files"], stdout: "" },
+            { match: ["workflow", "run"], stdout: "" },
+          ],
+          { TYPE: "pr", NUMBER: "803", ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+        );
+        const answer = JSON.parse(r.result.content[0].text) as {
+          ready: boolean;
+          blockers: { kind: string }[];
+          validation_dispatched: boolean;
+          ci_dispatched: boolean;
+        };
+        expect(answer.ready).toBe(false);
+        expect(answer.blockers.map((b) => b.kind)).toEqual(
+          expect.arrayContaining(["checks-failing", "checks-stale"]),
+        );
+        expect(answer.validation_dispatched).toBe(true);
+        // CI is not dispatched: a second run answers a question that already has an
+        // answer, and it is not the run that writes the mirror.
+        expect(answer.ci_dispatched).toBe(false);
+        expect(readFileSync(log, "utf8")).toContain("atomaton-validate-pr.yml");
       } finally {
         removeTemp(dir);
         removeTemp(configDir);

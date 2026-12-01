@@ -13,12 +13,21 @@
  * server's tool registry.
  */
 import { ghRead } from "./gh.ts";
+import { isMirrorCheckRun } from "./mirror-checks.ts";
 import { actorOfIsBot } from "./actor.ts";
 import { readPullRequest } from "./pull-request.ts";
 import { readBranchRules } from "./branch-rules.ts";
 import { isIssueBranch } from "./branch-names.ts";
-import { getGovernedPaths, getMergeGates, getMergePolicy } from "../../adapters/runner/config.ts";
-import { governedPathsIn, type ActiveRun, type CheckOutcome, type MergeSignals, type MergeVerdict } from "../../domain/delivery/merge-readiness.ts";
+import { getGovernedPaths, getMergeGates, getMergePolicy, getWorkflowName } from "../../adapters/runner/config.ts";
+import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
+import {
+  governedPathsIn,
+  type ActiveRun,
+  type CheckOutcome,
+  type CheckRun,
+  type MergeSignals,
+  type MergeVerdict,
+} from "../../domain/delivery/merge-readiness.ts";
 import { pathPatternListProblem, pathPatternProblem } from "../../domain/delivery/path-patterns.ts";
 import {
   matchMergeGates,
@@ -30,6 +39,12 @@ import {
 export interface PullRequestRefs {
   headRefName: string;
   baseRefName: string;
+  /**
+   * The head commit. Carried because a check dispatch names the commit rather than the
+   * branch -- the checks run from the default branch and take this as their input --
+   * and this is where the caller already has it.
+   */
+  headRefOid: string;
 }
 
 interface PullRequestView {
@@ -45,12 +60,27 @@ interface PullRequestView {
   labels?: { name?: string }[];
 }
 
+/**
+ * A check run as the listing reports it, cut to what a verdict reads.
+ *
+ * `external_id` is which kind of run it is and `completed_at` is when it last spoke —
+ * both needed only because one name can carry several runs. See `reduceCheckRuns`.
+ */
+interface RawCheckRun {
+  name: string;
+  status: string;
+  conclusion: string | null;
+  external_id?: string | null;
+  completed_at?: string | null;
+  details_url?: string;
+}
+
 interface CheckRunsResponse {
-  check_runs?: { name: string; status: string; conclusion: string | null; details_url?: string }[];
+  check_runs?: RawCheckRun[];
 }
 
 interface WorkflowRunsResponse {
-  workflow_runs?: { name?: string; status?: string }[];
+  workflow_runs?: { name?: string; status?: string; display_title?: string }[];
 }
 
 function log(message: string): void {
@@ -127,6 +157,69 @@ const COMPLETED = "completed";
 function checkOutcome(status: string, conclusion: string | null): CheckOutcome {
   if (status !== COMPLETED) return "pending";
   return PASSING_CONCLUSIONS.has((conclusion ?? "").toLowerCase()) ? "passing" : "failing";
+}
+
+/** How the three outcomes rank when one name carries several runs: the worst speaks. */
+const OUTCOME_RANK: Record<CheckOutcome, number> = { passing: 0, pending: 1, failing: 2 };
+
+const outcomeOf = (run: RawCheckRun): CheckOutcome => checkOutcome(run.status, run.conclusion);
+
+/**
+ * One check run per name, plus the names whose mirror holds an older verdict than CI's.
+ *
+ * A commit carries a run per validation, per re-run of a job and per check suite, all
+ * possibly under one name — and the required context they answer is asked once. The
+ * listing's own default (`filter=latest`) folds them to one per name, which is how
+ * #807's failing mirror was invisible to this read: the newest run of `atomaton-check`
+ * was a green job re-run while the mirror the ruleset reads still said failure.
+ *
+ * So the run allowed to speak for a name is the MIRROR's when there is one, and the
+ * worst of them when there are several — a name whose verdict depends on which run is
+ * read is not a verdict. A name Atomaton never mirrors has only GitHub's own runs, and
+ * those speak instead; that is the fallback for a required context this repository does
+ * not write, not a second reading of `atomaton-check`.
+ *
+ * `staleMirrors` is the other half: a name whose mirror is not passing while a run of
+ * that name which is NOT a mirror concluded passing afterwards. That is a verdict CI has
+ * already reached and the mirror has not caught up with, and it is the state #807's
+ * merge was refused in. The caller dispatches the validation that rewrites the mirror.
+ */
+function reduceCheckRuns(runs: readonly RawCheckRun[]): { checks: CheckRun[]; staleMirrors: string[] } {
+  const byName = new Map<string, RawCheckRun[]>();
+  for (const run of runs) {
+    const list = byName.get(run.name);
+    if (list) list.push(run);
+    else byName.set(run.name, [run]);
+  }
+
+  const checks: CheckRun[] = [];
+  const staleMirrors: string[] = [];
+  for (const [name, list] of byName) {
+    const mirrors = list.filter((run) => isMirrorCheckRun(run));
+    const candidates = mirrors.length > 0 ? mirrors : list;
+    const spoken = candidates.reduce((a, b) => (OUTCOME_RANK[outcomeOf(b)] > OUTCOME_RANK[outcomeOf(a)] ? b : a));
+    const outcome = outcomeOf(spoken);
+
+    checks.push({
+      name,
+      outcome,
+      // Quoted by a blocker; which word means which outcome was decided above.
+      evidence: { status: spoken.status, conclusion: spoken.conclusion },
+      ...(spoken.details_url ? { detailsUrl: spoken.details_url } : {}),
+    });
+
+    if (mirrors.length === 0 || outcome === "passing") continue;
+    const caughtUp = list.some(
+      (run) =>
+        !isMirrorCheckRun(run) &&
+        outcomeOf(run) === "passing" &&
+        // Both are `Z`-suffixed and fixed-width, so this is a time comparison. A mirror
+        // with no completion time has not concluded, and any concluded run is later.
+        (run.completed_at ?? "") > (spoken.completed_at ?? ""),
+    );
+    if (caughtUp) staleMirrors.push(name);
+  }
+  return { checks, staleMirrors };
 }
 
 /**
@@ -285,6 +378,48 @@ function readActiveRuns(repo: string, sha: string): ActiveRun[] {
 }
 
 /**
+ * The check runs going for this commit that are running SOMEWHERE ELSE.
+ *
+ * Since #813 the check workflow is dispatched at the default branch with the pull
+ * request's head commit as its input, so the run -- and every check run it produces --
+ * records the default branch's head and never appears in `actions/runs?head_sha=`. The
+ * commit under test is in the run's title instead, which is the same value
+ * `validate-pull-request.ts` matches on to recognise the run it started.
+ *
+ * Without this read the whole CI window looks like `checks-missing`: the required
+ * context is not written until the run finishes, nothing is active on the commit, so the
+ * gate reports "nobody started it" and dispatches a second run on every call. The gate
+ * is asking "is anything running that will write this context", and after #813 the
+ * answer includes a run that names this commit in its title.
+ *
+ * Degrades to an empty list, for the same reason as `readActiveRuns`: an unfinished
+ * question must not refuse a merge.
+ */
+function readCheckRunsNamingHead(repo: string, sha: string): ActiveRun[] {
+  const workflow = getWorkflowName("ci", DEFAULT_CI_WORKFLOW);
+  if (!workflow) return [];
+  const { code, stdout, stderr } = ghRead("api", `repos/${repo}/actions/workflows/${workflow}/runs?per_page=100`);
+  if (code) {
+    log(`WARN could not list the runs of ${workflow} that name ${sha}: ${stderr || stdout}`);
+    return [];
+  }
+  let answer: WorkflowRunsResponse;
+  try {
+    answer = stdout ? (JSON.parse(stdout) as WorkflowRunsResponse) : {};
+  } catch {
+    log(`WARN could not parse the runs of ${workflow}`);
+    return [];
+  }
+  return (answer?.workflow_runs ?? [])
+    .filter((run) => (run.display_title ?? "").includes(sha))
+    .filter((run) => (run.status ?? "completed") !== "completed")
+    .map((run) => ({
+      name: run.name ?? "(unnamed workflow)",
+      evidence: { status: run.status ?? "unknown" },
+    }));
+}
+
+/**
  * GitHub's view of one pull request, plus the check runs on its head commit.
  *
  * `throwOnFailure` is injected rather than imported so the caller keeps ownership
@@ -356,17 +491,25 @@ export function gatherMergeSignals(
   if (!mergeState.known) log(`WARN ${mergeState.why}`);
   const mergeStateStatus = mergeState.known ? (mergeState.value.mergeStateStatus ?? "UNKNOWN") : "UNKNOWN";
 
-  // Check runs hang off the commit, so a `workflow_dispatch` run against the
-  // branch registers here exactly as a `pull_request` run would. That is what
-  // makes the reviewer's pre-merge CI dispatch visible to this gate at all.
+  // Check runs hang off the commit the RUN records, which is the pull request's head
+  // only when the run was dispatched AT the pull request's branch. The checks are
+  // dispatched at the DEFAULT branch now and name the head commit in their title, so
+  // their own runs are found by `readCheckRunsNamingHead` below rather than here. What
+  // this read answers is every check run that landed on the commit -- the mirror
+  // validation writes, and a project's own `pull_request` CI.
   const sha = view.headRefOid ?? "";
-  const runs = sha ? json<CheckRunsResponse>("api", `repos/${repo}/commits/${sha}/check-runs`) : null;
+  // `filter=all`, not the endpoint's default: the run a merge is blocked on is the one
+  // a one-per-name answer leaves out. `reduceCheckRuns` is where the many become one.
+  const runs = sha
+    ? json<CheckRunsResponse>("api", `repos/${repo}/commits/${sha}/check-runs?filter=all&per_page=100`)
+    : null;
+  const reduced = reduceCheckRuns(runs?.check_runs ?? []);
   // Read every time, not only when a required context is absent: the question it
   // answers — is anything still running on this commit — is the one that turns an
   // absence into `checks-pending`, and a conditional read would put the condition in
   // two places. `signals.checks` is what the caller reads; this is what decides
   // whether an absence there is a missing run or a run that has not registered.
-  const activeRuns = sha ? readActiveRuns(repo, sha) : [];
+  const activeRuns = sha ? [...readActiveRuns(repo, sha), ...readCheckRunsNamingHead(repo, sha)] : [];
 
   const baseRefName = view.baseRefName ?? "";
   const state = view.state ?? "UNKNOWN";
@@ -407,13 +550,8 @@ export function gatherMergeSignals(
       // from standing in for GitHub on a repository where GitHub is in fact blocking,
       // and so from reporting one refusal twice.
       requiredChecksEnforceable: required.known ? required.enforceable : true,
-      checks: (runs?.check_runs ?? []).map((run) => ({
-        name: run.name,
-        outcome: checkOutcome(run.status, run.conclusion),
-        // Quoted by a blocker; which word means which outcome was decided above.
-        evidence: { status: run.status, conclusion: run.conclusion },
-        ...(run.details_url ? { detailsUrl: run.details_url } : {}),
-      })),
+      checks: reduced.checks,
+      staleMirrorChecks: reduced.staleMirrors,
       activeRuns,
       // An unreadable rule list only costs specificity here: `mergeStateStatus`
       // is still GitHub's verdict, and `decideMergeReadiness` falls back to its
@@ -448,6 +586,6 @@ export function gatherMergeSignals(
       gateMatches,
       gateProblems,
     },
-    refs: { headRefName: view.headRefName ?? "", baseRefName },
+    refs: { headRefName: view.headRefName ?? "", baseRefName, headRefOid: sha },
   };
 }

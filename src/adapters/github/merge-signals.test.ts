@@ -38,10 +38,23 @@ const PR_VIEW = {
 /** Every read `gatherMergeSignals` makes after the pull request view, answered. */
 const RUNS_ON_HEAD = { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) };
 
+/**
+ * The other half of "is anything running for this commit".
+ *
+ * The checks are dispatched at the default branch (#813), so a run for this commit
+ * records the DEFAULT branch's head and names the commit in its title instead. Answered
+ * empty by default; the test that needs one names it.
+ */
+const CHECK_WORKFLOW_RUNS = {
+  match: ["actions/workflows/atomaton-check.yml/runs"],
+  stdout: JSON.stringify({ workflow_runs: [] }),
+};
+
 const REST_OF_THE_READS = [
   { match: ["pr", "view", "7", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
   { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
   RUNS_ON_HEAD,
+  CHECK_WORKFLOW_RUNS,
   { match: ["rules/branches/main"], stdout: "[]" },
   { match: ["pulls/7/files"], stdout: "" },
 ];
@@ -49,15 +62,21 @@ const REST_OF_THE_READS = [
 interface Answer {
   ok: boolean;
   error?: string;
-  refs?: { headRefName: string; baseRefName: string };
+  refs?: { headRefName: string; baseRefName: string; headRefOid: string };
   verdict?: string;
   evidence?: { mergeStateStatus: string; state: string };
   isOpen?: boolean;
-  checks?: { name: string; outcome: string; evidence: { status: string; conclusion: string | null } }[];
+  checks?: {
+    name: string;
+    outcome: string;
+    evidence: { status: string; conclusion: string | null };
+    detailsUrl?: string;
+  }[];
   governanceUnknown?: string;
   stackedMerge?: boolean;
   activeRuns?: { name: string; evidence: { status: string } }[];
   gateProblems?: string[];
+  staleMirrorChecks?: string[];
 }
 
 function gather(rules: unknown[], env: Record<string, string>): Answer {
@@ -116,7 +135,7 @@ describe("how gatherMergeSignals reads one pull request", () => {
       );
       expect(answer.error).toBeUndefined();
       expect(answer.ok).toBe(true);
-      expect(answer.refs).toEqual({ headRefName: "atomaton/issue-7", baseRefName: "main" });
+      expect(answer.refs).toEqual({ headRefName: "atomaton/issue-7", baseRefName: "main", headRefOid: "abc123" });
       // Asked twice, which is the whole point: the failure was outlasted rather than
       // handed to the caller.
       expect(ghCalls(log).filter((argv) => argv.join(" ").includes("isDraft,author"))).toHaveLength(2);
@@ -287,6 +306,43 @@ describe("how gatherMergeSignals reads one pull request", () => {
     }
   }, 30_000);
 
+  // The CI window after #813: the run is at the default branch, so nothing in
+  // `actions/runs?head_sha=` is going, and the commit under test is in the run's title.
+  // A gate that could not see it would report `checks-missing` for the whole run and
+  // start another one on every call -- the multiply the pre-#813 dispatch never had.
+  test("a run dispatched for this commit at the default branch counts as running here", () => {
+    const { configDir, log, cleanUp } = fixture();
+    try {
+      const answer = gather(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+          ...REST_OF_THE_READS.filter((rule) => rule !== CHECK_WORKFLOW_RUNS),
+          {
+            match: ["actions/workflows/atomaton-check.yml/runs"],
+            stdout: JSON.stringify({
+              total_count: 3,
+              workflow_runs: [
+                { name: "Atomaton Check", display_title: "Atomaton Check on abc123", status: "in_progress" },
+                // Another pull request's run, and one that already concluded: neither is
+                // anything for this commit.
+                { name: "Atomaton Check", display_title: "Atomaton Check on def456", status: "in_progress" },
+                { name: "Atomaton Check", display_title: "Atomaton Check on abc123", status: "completed" },
+              ],
+            }),
+          },
+        ],
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.ok).toBe(true);
+      expect(answer.activeRuns).toEqual([{ name: "Atomaton Check", evidence: { status: "in_progress" } }]);
+      // Names the workflow rather than listing every run of the repository: the answer
+      // wanted is one workflow's, and an unfiltered page is not bounded by it.
+      expect(ghCalls(log).some((argv) => argv.join(" ").includes("actions/workflows/atomaton-check.yml/runs"))).toBe(true);
+    } finally {
+      cleanUp();
+    }
+  }, 30_000);
+
   // A read that only refines a blocker must not take the merge path down with it. The
   // degraded answer is the one this module gave before the read existed — no run known
   // to be going, so a `checks-missing` blocker and one dispatch attempt.
@@ -448,6 +504,131 @@ describe("translating GitHub's words into what the decision reads", () => {
         { name: "slow", outcome: "pending", evidence: { status: "in_progress", conclusion: null } },
         { name: "queued", outcome: "pending", evidence: { status: "queued", conclusion: "success" } },
       ]);
+    } finally {
+      cleanUp();
+    }
+  }, 30_000);
+
+  /**
+   * #807, at the read that hid it.
+   *
+   * `atomaton-check` carried a failing mirror from 11:43:38 and a green re-run of the
+   * job at 12:08:33. The listing's default answer is one run per name and it chose the
+   * green one, so the context read as satisfied while the ruleset — which accepts only
+   * the mirror — went on refusing the merge with `Required status check ... is failing`.
+   */
+  test("a name carrying several runs is answered by its mirror, not by the newest", () => {
+    const { configDir, log, cleanUp } = fixture();
+    try {
+      const answer = gather(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+          ...REST_OF_THE_READS.filter((rule) => !rule.match.includes("commits/abc123/check-runs")),
+          {
+            match: ["commits/abc123/check-runs"],
+            stdout: JSON.stringify({
+              check_runs: [
+                {
+                  name: "atomaton-check",
+                  status: "completed",
+                  conclusion: "failure",
+                  external_id: "",
+                  completed_at: "2026-12-01T11:43:38Z",
+                  details_url: "https://github.com/o/r/runs/142613649123",
+                },
+                {
+                  name: "atomaton-check",
+                  status: "completed",
+                  conclusion: "success",
+                  external_id: "e2dd6fda-6c07-4b55-a1b7-000000000000",
+                  completed_at: "2026-12-01T12:08:33Z",
+                },
+              ],
+            }),
+          },
+        ],
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.checks).toEqual([
+        {
+          name: "atomaton-check",
+          outcome: "failing",
+          evidence: { status: "completed", conclusion: "failure" },
+          detailsUrl: "https://github.com/o/r/runs/142613649123",
+        },
+      ]);
+      // The job's own run passed afterwards, so the mirror is behind CI rather than
+      // right: that is what the caller dispatches a validation for.
+      expect(answer.staleMirrorChecks).toEqual(["atomaton-check"]);
+    } finally {
+      cleanUp();
+    }
+  }, 30_000);
+
+  // The same commit once the mirror has caught up: nothing is stale, and a green mirror
+  // beside a red job run is not a failure — the ruleset reads the mirror.
+  test("a mirror that agrees with CI is not stale, whichever way the job's run went", () => {
+    const { configDir, log, cleanUp } = fixture();
+    try {
+      const answer = gather(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+          ...REST_OF_THE_READS.filter((rule) => !rule.match.includes("commits/abc123/check-runs")),
+          {
+            match: ["commits/abc123/check-runs"],
+            stdout: JSON.stringify({
+              check_runs: [
+                {
+                  name: "atomaton-check",
+                  status: "completed",
+                  conclusion: "success",
+                  external_id: "atomaton-mirror",
+                  completed_at: "2026-12-01T12:29:57Z",
+                },
+                {
+                  name: "atomaton-check",
+                  status: "completed",
+                  conclusion: "failure",
+                  external_id: "e2dd6fda-6c07-4b55-a1b7-000000000000",
+                  completed_at: "2026-12-01T11:50:00Z",
+                },
+              ],
+            }),
+          },
+        ],
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.checks?.[0]?.outcome).toBe("passing");
+      expect(answer.staleMirrorChecks).toEqual([]);
+    } finally {
+      cleanUp();
+    }
+  }, 30_000);
+
+  // Several mirrors and one of them failing is not a name that passed: the ruleset asks
+  // once, and this cannot see which run it reads.
+  test("the worst of several mirrors speaks for the name", () => {
+    const { configDir, log, cleanUp } = fixture();
+    try {
+      const answer = gather(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+          ...REST_OF_THE_READS.filter((rule) => !rule.match.includes("commits/abc123/check-runs")),
+          {
+            match: ["commits/abc123/check-runs"],
+            stdout: JSON.stringify({
+              check_runs: [
+                { name: "atomaton-check", status: "completed", conclusion: "success", external_id: "", completed_at: "2026-12-01T12:29:57Z" },
+                { name: "atomaton-check", status: "completed", conclusion: "failure", external_id: "", completed_at: "2026-12-01T11:43:38Z" },
+              ],
+            }),
+          },
+        ],
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.checks?.[0]?.outcome).toBe("failing");
+      // No run of the name that is not a mirror, so nothing says CI has moved on.
+      expect(answer.staleMirrorChecks).toEqual([]);
     } finally {
       cleanUp();
     }
