@@ -13,9 +13,11 @@ import { hermeticEnv } from "../../../entrypoints/machinery/testing/harness.ts";
  * The image server, end to end at the protocol level: a definition's reader
  * reaches it the same way a run does — over stdio, with the arguments of a
  * `tools/call` — and the response IS the whole contract. The file under test
- * lives beside the project's own machinery, not in src: it is the one server
- * a project added, and it must be able to run from the machinery clone
- * without a node_modules beside it, which is why it imports nothing.
+ * lives beside the project's own machinery, not in src: it is one of the servers
+ * a project added, and it must be able to run from the machinery clone with no
+ * node_modules of its own, which is why it imports nothing. (`svg.ts`, the other
+ * one, imports a native renderer declared under `tools.packages`; its test drives
+ * it in-process and replaces that module, rather than spawning it.)
  *
  * The fixture: Bun.serve stands in for the gateway, and `ORCAROUTER_BASE_URL`
  * points the server at it — the same seam the real endpoint would otherwise

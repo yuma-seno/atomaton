@@ -232,28 +232,51 @@ tools:
   # because deleting one breaks a run, and an agent only starts the servers its own
   # `mcp_servers` names.
   #
-  # ## image
+  # ## svg and image
   #
-  # This repository's own server: it draws pictures, which the shipped set cannot do.
-  # It backs `designer`'s one capability — a prompt in, PNG/JPEG/WebP bytes out, inline
-  # for the run to look at and on disk under /tmp/atomaton-workspace/design/ for
-  # `attach_file` to ship. The program lives beside the other machinery scripts in
-  # `.github/atomaton/scripts/mcp/image.ts`; it holds no credential of its own and is
-  # never shipped, so nothing here names it outside `config.yaml` except the one
-  # agent definition that uses it.
+  # Two servers of this repository's own, both for `designer`, and neither is
+  # shipped: they live in `.github/atomaton/scripts/mcp/`, and nothing outside
+  # `config.yaml` and the one agent definition names them.
   #
-  # Every key the entry sets is one the core declares. `description` deliberately is
-  # not on it: the shipped defaults get theirs stripped before the tools file is
+  # `svg` is the primary one. Vector design is written as text — an `.svg` file the
+  # run edits — and this server paints it at the pixel width being judged, handing
+  # the picture back inline so the run SEES what it wrote and can fix it. The
+  # package it needs is under `tools.packages` below, because resvg reaches native
+  # code a bundle cannot carry.
+  #
+  # `image` is the auxiliary one, and kept for what vector cannot do: photographic
+  # texture, an illustration whose subject cannot be decomposed into paths. It
+  # draws from a prompt through OrcaRouter's `/v1/images/generations`, which is the
+  # reason it is not the primary path — the route was answering 503
+  # (upstream_unavailable) when this was decided — and it starts working again when
+  # the route does. Keeping it costs nothing: a server starts only when an agent
+  # names it, and a failing `generate` reports the route's own error.
+  #
+  # Every key these entries set is one the core declares. `description` deliberately
+  # is not on them: the shipped defaults get theirs stripped before the tools file is
   # written, but a project's entry is spread whole, and a key the core has not
   # declared is the "no server starts" failure rather than an error naming the key —
-  # so what this server is for lives in these comments, not on the entry.
+  # so what each server is for lives in these comments, not on the entry.
   #
-  # A server a project adds runs as the untrusted OS user, and the credential still
+  # A server a project adds runs as the untrusted OS user. `image`'s credential still
   # reaches it through its own `env` block: `run_as_untrusted.sh` re-runs the command
   # with `sudo -E`, which is what a third-party server is handed its key by. The run
   # holds `ORCAROUTER_API_KEY` before anything else does, so the block expands the run
   # credential and names nothing new; no `tools.secrets` slot is spent.
   servers:
+    svg:
+      unprefixed: true
+      command: bun
+      args:
+        - run
+        - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton/scripts/mcp/svg.ts"
+      env: {}
+      # A local rasterisation, not a network call: a second or so at the largest
+      # width. The default 60 is already enough; 120 leaves room for a cold native
+      # module load without letting a hung call sit there.
+      request_timeout_secs: 120
+      hooks:
+        {}
     image:
       unprefixed: true
       command: bun
@@ -269,6 +292,14 @@ tools:
       request_timeout_secs: 900
       hooks:
         {}
+
+  # What a server of this repository's own imports, as opposed to something the
+  # runner already has. Installed beside the machinery checkout rather than in the
+  # work tree, so the version here cannot be displaced by `environment.setup_commands`.
+  # `@resvg/resvg-js` is the renderer `svg` paints with.
+  packages:
+    bun:
+      - "@resvg/resvg-js"
 
   # Your own hooks, run after Atomaton's on every call to every server.
   # Added to what Atomaton watches, never replacing it.
