@@ -12,7 +12,7 @@ import { recoveryLines } from "../../domain/work/comment-command.ts";
  * a turn that was never claimed answers nothing. A guessed ask would close a turn this
  * run did not take.
  */
-describe("report_pre_claim_failure.ts", () => {
+describe("report-preclaim-failure.ts", () => {
   const args = ["--number", "9", "--agent", "engineer", "--run-id", "4359"];
   const url = "https://example.test/actions/runs/4359";
   const env = { GITHUB_REPOSITORY: "acme/widgets" };
@@ -23,7 +23,7 @@ describe("report_pre_claim_failure.ts", () => {
   }
 
   test("posts a `done` ending, naming the run and answering no ask", () => {
-    const r = runWithFakeGh(scriptPath("report_pre_claim_failure.ts"), [...args, "--run-url", url, "--notify", "yuma-seno"], {
+    const r = runWithFakeGh(scriptPath("report-preclaim-failure.ts"), [...args, "--run-url", url, "--notify", "yuma-seno"], {
       rules: [{ match: ["issue", "comment"] }],
       env,
     });
@@ -50,7 +50,7 @@ describe("report_pre_claim_failure.ts", () => {
    * a comment somebody has to go looking for.
    */
   test("resolves the person to mention when none was passed at all", () => {
-    const r = runWithFakeGh(scriptPath("report_pre_claim_failure.ts"), [...args, "--run-url", url], {
+    const r = runWithFakeGh(scriptPath("report-preclaim-failure.ts"), [...args, "--run-url", url], {
       rules: [
         { match: ["issue", "comment"] },
         { match: ["api"], stdout: JSON.stringify({ body: "", login: "asked-for-it", type: "User" }) },
@@ -62,7 +62,7 @@ describe("report_pre_claim_failure.ts", () => {
   });
 
   test("turns red when the comment does not land — the log is the only record left", () => {
-    const r = runWithFakeGh(scriptPath("report_pre_claim_failure.ts"), [...args, "--run-url", url, "--notify", "yuma-seno"], {
+    const r = runWithFakeGh(scriptPath("report-preclaim-failure.ts"), [...args, "--run-url", url, "--notify", "yuma-seno"], {
       rules: [{ match: ["issue", "comment"], code: 1 }],
       env,
     });
