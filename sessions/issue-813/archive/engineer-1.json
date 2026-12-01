@@ -1,0 +1,52 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #813: チェックの実行経路から PR 側のワークフロー定義を外し、main 側の検証が全部回す形にする\n**Labels:** atomaton/in-progress\n\nチェックの実行経路から PR 側のワークフロー定義を外し、main 側の検証（validate_pull_request）がチェックを全部回す形にしてください。いまは検証役が PR のブランチに対してチェック用ワークフローを dispatch するため、PR 側の定義（起動部分）が main 側の道具を名前で呼ぶ形になっていて、自己適用の更新で名前が変わると食い違いでコケます（v0.32.1 の自己適用 PR #796 が実際にコケました）。\n\n期待する形は、Issue #672 で決めた「実行内容は常にデフォルトブランチ側が決め、PR ツリーはデータとしてのみ扱う」の徹底です。チェック用ワークフローは main 側のものを使い（dispatch の ref を main にする、検証 run から reusable workflow として呼ぶ、検証 run 自身が回す、のいずれでも構いません）、PR のツリーはチェック対象のデータとしてチェックアウトするだけにします。ルールセットが読む必須チェック atomaton-check は、いまも検証役が API で書く mirror が担っているので、この変更でルールセット側の障害はありません。\n\nあわせて、Issue #798 で入れた「新旧どちらの名前でも探す」探索は、この形になれば不要になるので取り除いてください。人の作った PR でも検証が自動で起動する現行の動きは落とさないでください（PR 側ワークフローが起動の合図だった部分は、機械側の検知で代替してください）。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-813",
+        "author": "yuma-seno",
+        "created_at": "2026-12-01T15:41:53Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7316356146,
+        "author": "yuma-seno",
+        "created_at": "2026-12-01T15:41:56Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "設計の要点が揃いました。実装を `/engineer` に引き渡します。\n\n`/engineer`\n\n#813 — チェックの実行経路から PR 側のワークフロー定義を外し、チェックはすべて main 側で回す形にしてください。PR ツリーはデータとしてのみ扱い、人の作った PR への自動起動は機械側の検知で代替します。引き渡し前に検証役の dispatch 経路・生成 workflow・#672/#798 の契約と、GitHub 側の制約（`workflow_dispatch` の ref=既定ブランチ、`run-name` に `inputs` 文脈が使えること）を調べ、以下の設計を確定済みです。実装はこのスコープで、追加の設計判断は不要です。\n\n## 実装するもの（要旨）\n\n1. **チェックを既定ブランチ側から dispatch する形に替える**：`atomaton-check` に `pr_head`（検査対象 head コミットの SHA）を必須入力とする `workflow_dispatch` を与え、`checks` / `credentialled-checks` / `atomaton-tools` 各ジョブは machinery を既定ブランチから checkout したまま、PR ツリーを `ref: ${{ inputs.pr_head }}` でデータとして checkout する。`pull_request` トリガーは削除。\n2. **検証役（`validate-pull-request.ts` と `dispatchCi`）の dispatch を替える**：`--ref <PRブランチ>` をやめ、既定ブランチ側に `-f pr_head=<sha>` で dispatch する。\n3. **#798 の改名許容（`machineryScriptProbe`）を取り除く**：実行される workflow と machinery root が常に同じ（既定ブランチ）側から来るので、新旧両綴り探索は不要。\n4. **人の PR の自動起動を機械側の検知に替える**：新設の薄い entry workflow（`pull_request_target: [opened, synchronize, reopened]`）が machinery の `dispatch-pr-validation.ts` を呼ぶ。バイリーは既存の head-branch 解決（fork 拒否コメント含む）をそのまま使う。\n\n## すぐ確定して欲しくない論点（すでに決めた判断）\n\n- **実行方式に dispatch(ref=既定ブランチ)+入力 を採用**。reusable workflow 呼び出し／検証 run 自身が回す の案は、verdict 配管の再構築と再利用性（`findExistingCiRun`）の喪失が伴うため採らない。dispatch なら待ち・mirror・verdict 経路の構造がそのまま保たれる。\n- **dispatch 先が既定ブランチのため、run の識別は `head_sha` では不可能になる**。`run-name` に `pr_head` を挟み（`run-name` は `inputs` 文脈を許す：GitHub 公式 docs「Defining run-name」）、待機側の poll は `display_title` が `pr_head` を含む run で照合する。`created_at >= since`・`event=workflow_dispatch`・`path` 一致は従来どおり。\n- **リリース適用 PR の 1 リリース分の許容は残す**（#798 の「Expected once, on the change that adds it」の同型）：dispatch を組み立てるとき、既定ブランチ上の workflow ファイルに `pr_head` 入力宣言があるかを 1 回読んで分岐し、無ければ旧型（`--ref <PRブランチ>`、入力なし）で出す。既定ブランチのファイルで判断するので、PR ツリーを判断根拠にしない。確認できたら以後は常に新型。`checks.your_workflow` の独自 CI のアームも同じ分岐に乗る（宣言がなければ `--ref <PRブランチ>` のまま、既存の意思を反映）。\n- **fork PR は既存の方針を拡張して拒否（コメント通知つき）**：検証経路が fork を扱えないのは #344/#803 以降の既定方針。同じポリシーを自動起動に適用する。人コメント時の fork 拒否通知文言は open 直後の通知が読める形を維持。\n- **アウト・オブ・スコープ**：#811（失敗 run の再利用が続く件）は触らない。package.json の version は絶対に触らない。`.github/workflows/**`、`.github/atomaton-runtime/**` は手を入れない（生成されるのは次回 release 以降）。`src/content/**` へはこの変更に直接関わる文言修正だけ。\n\n## 受け入れ条件\n\n1. 生成される `atomaton-check.yml` に `pull_request` トリガーがなく、`pr_head` 必須入力と `run-name` の `${{ inputs.pr_head }}` 補間がある。`checks`・`credentialled-checks`・`atomaton-tools` の PR checkout がすべて `ref: ${{ inputs.pr_head }}` で、machinery checkout は `default_branch` のまま。\n2. `validate-pull-request.ts` と `dispatchCi` の dispatch argv が（既定ブランチ側ファイルが `pr_head` を宣言する場合）ref なし + `-f pr_head=<sha>` になり、宣言が無い場合に旧型 `--ref <branch>` に落ちる。待機の照合は `display_title` + `pr_head`。\n3. `machineryScriptProbe` とその全呼出（`environment-setup`・`atomaton-check.wac.ts` の plan/`check-live-tools` ステップ）が `src/` から消え、`bun run synth` 产物が正確な machinery 路径名を吐く。plan ステップの「script が既定ブランチにまだ無い」warning は残る。\n4. 新規 entry workflow（`pull_request_target: [opened, synchronize, reopened]`）ができ、machinery スクリプトは既定ブランチ machinery root から呼ぶ。生成物にその workflow が含まれる。\n5. `bun run synth` + `bun run typecheck` + `bun run test` 全件が pass（既存契約テストの文言該当箇所 — 例：`generated-workflows.test.ts` の (b2) 「data checkout の ref が undefined」— は新しい不変条件の文言に合わせて更新して良い）。\n\n<details><summary>詳細設計とファイル一覧（決定理由つき）</summary>\n\n- **`src/workflows/atomaton-check.wac.ts`**：トリガー入替、入力追加、3 ジョブの checkout 変更、`run-name`、モジュール冒頭の「Two triggers」の章が新しい起動の説明（人が開いた PR は entry workflow → 検証 → dispatch で届く形）に置き換わること。\n- **`src/entrypoints/machinery/validate-pull-request.ts`**：`runCiAndWait` の dispatch/照合/再利用の扱いが変わる。再利用条件は「この head を判定したことが証明できる run」の一般化（`head_sha===PR head`（旧 pull_request 系）または既定ブランチ側 dispatch（`display_title` に `pr_head` を含む）のどちらでもよい）。`NotifyCiWaiting`・mirror・verdict 経路は不変。\n- **`src/adapters/actions/dispatch-targets.ts`**：`dispatchCi` が同様の argv を構築。`ciDispatchArgs` が既定ブランチ側の入力宣言チェックをするファイルがどこかを作る。\n- **`src/workflows/actions/environment-setup.ts`、`src/workflows/actions/script-call.ts`**：`machineryScriptProbe` とその call site を除去（env setup は正確な経路での bun エラーが落とし穴になるだけ）。モジュールコメントは 798 の許容を説明していた部分を新しい経路上で改める。\n- **新しい `src/workflows/*.wac.ts`**（人が開いた PR の受け渡し）：`pull_request_target` の opened/synchronize/reopened・既定ブランチ checkout（明示 `ref: default_branch`）・setup-bun・`dispatch-pr-validation.ts` を `--repo`, `--number`, `--commenter`（`user.login`）に対して実行する job。`--asked-by-person` は渡さない/false（現行動作が無音なため）。agent PR は this GitHub の hold により、こちらに届かない。\n- **契約テスト**：`generated-workflows.test.ts` の (b2)「data checkout の ref が無い／default branch でない」の文言は「ref が pr-head 入力を指す」に変わる。「shipped workflow が人の PR を担保する」節は entry workflow の担保に役目を譲る。`machinery-root.test.ts`・`environment-setup.test.ts` の该当箇所、`reserved-names.test.ts` の slot 保持。新 entry workflow には machinery 呼び出しが machinery root 不変条件に乗る新契約を足す。\n- **docs**：`docs/pipeline/**`、`docs/github/tasks/make-a-branch-ruleset-work-with-agents.md`（workflow_dispatch 記載）、`docs/pipeline/tasks/check-a-pull-request-against-a-real-service.md` など、「PR が pull_request 起動で回る」ことを前提にした文を読んで新しい起動経路に揃える。\n- **_visible な挙動の変化 2 点（双方報告と PR 本文に明記）**：人の PR の赤 verdict に failure brief コメントが付くようになる。fork PR は open 時に fork 拒否通知がつく。\n- **検証**：`bun run synth` で dist***arge YAML 目視（トリガー/入力/run-name/checkout ref）、`bun run typecheck`、`bun run test`（fixture には機械側の両成敗確認 — `pr_head` 宣言あり/なし、display_title 照合 — を含める）。\n\n</details>\n\n\n---\n_Tokens: 5892619 total (5832881 prompt + 59738 completion, 5179392 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/46682222781) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 4 refused or errored tool calls._",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7316901527,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-01T16:01:13Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "569a01f7c0c5e787d712a65317e9356ef438a2e05ef8d5c5589aa9789c84a011",
+      "event_count": 3,
+      "agent": "engineer"
+    }
+  }
+}
