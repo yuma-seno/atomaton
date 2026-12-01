@@ -36,8 +36,8 @@ knows_about:
   - atomaton
   - architect
   - auditor
-  # The one that ships pictures: `designer` draws a mascot, a logo, an icon or a
-  # palette with the `image` server and attaches them. A request for visual work
+  # The one that ships pictures: `designer` makes a mascot, a logo, an icon or a
+  # palette with the `svg` server and attaches them. A request for visual work
   # is a leaf handed whole — the craft is not decomposable into reviewer-sized
   # steps — and what comes back is attached images rather than a diff.
   - designer

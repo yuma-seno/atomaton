@@ -3,9 +3,9 @@
  * image.ts — draws a picture, which none of the shipped tool servers can do.
  *
  * `web` surfaces a picture that already exists at a URL. This one takes a
- * prompt and manufactures the bytes, which is what `designer` exists to
- * deliver: a mascot, a logo, an icon — files a repository did not have until a
- * run produced them.
+ * prompt and manufactures the bytes — the auxiliary path for when a picture
+ * needs photographic texture. `designer` makes a mark with the `svg` server
+ * first, and reaches for this one only when the picture wants that texture.
  *
  * ## THE BACKEND
  *
