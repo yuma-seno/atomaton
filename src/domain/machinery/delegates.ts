@@ -272,15 +272,16 @@ export function reportFrom(envelope: RunEnvelope, stderr = "", exitCode?: number
  * A delegate's tools file decides what its sub-run can reach, and the read-only pair
  * makes their whole promise with a `tool_allowlist` — the program behind the server
  * is `mcp/files.ts`, the same six-tool program `files` runs, so the allowlist is the
- * whole of what separates a sub-run that may write from one that may not. The set a
- * sub-run ends up holding is therefore written out here as a set, the way
- * `effective-tools.ts` writes out the shipped servers': not as the patterns that are
- * supposed to produce it.
+ * whole of what separates a sub-run that may write from one that may not. What a
+ * sub-run is handed is therefore written out here server by server, each with the
+ * tools its program offers, the way `effective-tools.ts` writes out the shipped
+ * servers': not as the patterns that are supposed to produce it.
  *
  * Three ways the set can change without leaving a dead pattern behind, all invisible
  * to a check that reads patterns:
  *
- *   - an allowlist entry is deleted, which widens the server and matches nothing
+ *   - an allowlist entry is deleted, which narrows the server: it is the set the
+ *     sub-run keeps, so one tool it held is gone
  *   - a server's entry loses `unprefixed: true`, so every tool arrives as
  *     `server__tool` and every bare pattern misses it — a read-only sub-run that
  *     refuses all four of its tools is what that looks like
@@ -313,12 +314,10 @@ export interface DelegateServerTools {
   readonly provides: readonly string[];
 }
 
-/** The tools one delegate's sub-run must end up holding, and what is lost if they change. */
+/** One delegate's promise: the servers its sub-run is handed, and what is lost if they change. */
 export interface DelegateToolSet {
   /** The folder under `delegates/`, whose name is also the tool the parent calls. */
   readonly delegate: string;
-  /** Every tool the sub-run holds, exactly, as the sub-run sees it. */
-  readonly tools: readonly string[];
   /** The servers the sub-run is handed, each with what its program provides. */
   readonly servers: readonly DelegateServerTools[];
   /** What is lost if this stops being true. Printed with a failure. */
@@ -336,11 +335,10 @@ const FILES_PROGRAM_TOOLS: readonly string[] = ["read", "grep", "glob", "edit", 
 /** What `mcp/shell.ts` offers. */
 const SHELL_PROGRAM_TOOLS: readonly string[] = ["bash"];
 
-/** The four delegates this repository ships, held to the sets their sub-runs hold. */
+/** The four delegates this repository ships, each promising the tool set its sub-run must hold. */
 export const EXACT_DELEGATE_TOOL_SETS: readonly DelegateToolSet[] = [
   {
     delegate: "delegate",
-    tools: ["read", "grep", "glob", "edit", "write", "list", "bash"],
     servers: [
       { server: "files", provides: FILES_PROGRAM_TOOLS },
       { server: "shell", provides: SHELL_PROGRAM_TOOLS },
@@ -352,7 +350,6 @@ export const EXACT_DELEGATE_TOOL_SETS: readonly DelegateToolSet[] = [
   },
   {
     delegate: "delegate_large",
-    tools: ["read", "grep", "glob", "edit", "write", "list", "bash"],
     servers: [
       { server: "files", provides: FILES_PROGRAM_TOOLS },
       { server: "shell", provides: SHELL_PROGRAM_TOOLS },
@@ -363,7 +360,6 @@ export const EXACT_DELEGATE_TOOL_SETS: readonly DelegateToolSet[] = [
   },
   {
     delegate: "delegate_readonly",
-    tools: ["read", "grep", "glob", "list"],
     servers: [{ server: "files_readonly", provides: FILES_PROGRAM_TOOLS }],
     promise:
       "The read-only sub-run holds the four reading tools and nothing that writes. The allowlist " +
@@ -373,7 +369,6 @@ export const EXACT_DELEGATE_TOOL_SETS: readonly DelegateToolSet[] = [
   },
   {
     delegate: "delegate_readonly_large",
-    tools: ["read", "grep", "glob", "list"],
     servers: [{ server: "files_readonly", provides: FILES_PROGRAM_TOOLS }],
     promise:
       "The paid read-only sub-run holds the same four reading tools as the free one, for the same " +

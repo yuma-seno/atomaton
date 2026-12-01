@@ -27,8 +27,8 @@
  *     `unprefixed` server's name could not be resolved from its tool names and every
  *     hook it declared, allowlist included, was silently skipped. Each pattern still
  *     matched a tool the server had; none was dead; nothing was reported.
- *   - an allowlist entry is deleted, which widens the server and matches nothing to
- *     complain about.
+ *   - an allowlist entry is deleted: allowlists keep the named tools, so the server
+ *     comes up one tool short, and no pattern is left behind to complain about
  *
  * What both change is the SET of tools the agent ends up holding, and nothing that
  * reads a pattern can see a set. So the second phase asks for the set itself: one
