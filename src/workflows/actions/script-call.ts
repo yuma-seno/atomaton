@@ -24,6 +24,8 @@
  * for the latter, a typed `args` object checked directly against the
  * script's own `Args` interface) into the `bun run ...` command string.
  */
+import { basename, dirname } from "node:path";
+
 import { toArgv } from "../../entrypoints/machinery/lib/cli.ts";
 import { MACHINERY_ROOT_VAR } from "../../domain/machinery/machinery-layout.ts";
 import type { ScriptRef } from "../../entrypoints/machinery/lib/script-ref.ts";
@@ -70,5 +72,35 @@ export function scriptCommandWithArgs<TArgs extends object>(ref: ScriptRef<TArgs
     { runtimePath: ref.runtimePath },
     toArgv(args as Record<string, string | number | boolean | undefined>),
   );
+}
+
+/**
+ * The bash that finds a deployed script inside the machinery root, across the
+ * one release a rename can straddle (#736 moved the machinery from underscores
+ * to kebab-case).
+ *
+ * The workflow text carrying the call is the release being applied; the
+ * machinery root is a checkout of the default branch, which on that pull
+ * request still holds the script under the spelling the previous release gave
+ * it. This release's spelling is tried first and exactly; the fallback is the
+ * filename as a `[-_]` pattern -- the same axis #782's `validate[-_]deliverable`
+ * resolution matches along -- so the next rename wave is covered by derivation,
+ * not by editing this line again. After the probe, `$SCRIPT` names a file that
+ * exists, or is empty: the caller owns what that means.
+ *
+ * The glob is `compgen`'s, not the shell's, so a miss is compgen's exit status
+ * and not an expanding-glob error; `|| true` keeps it from tripping `-e
+ * pipefail`. A silent skip is never okay for a step that must run, so say what
+ * was searched in the step, not here.
+ */
+export function machineryScriptProbe(runtimePath: string): readonly string[] {
+  const file = basename(runtimePath);
+  const tolerant = file.replace(/-/g, "[-_]");
+  return [
+    `SCRIPT="${MACHINERY_ROOT}/${runtimePath}"`,
+    'if [ ! -f "$SCRIPT" ]; then',
+    `  SCRIPT="$(compgen -G "${MACHINERY_ROOT}/${dirname(runtimePath)}/${tolerant}" | head -n1 || true)"`,
+    "fi",
+  ];
 }
 
