@@ -2,7 +2,7 @@ import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-wo
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { DefinedJob, JobCondition, TypedOutputsStep } from "./actions/base.ts";
 import { COMMANDS_VAR, matrixJob, matrixSecretEnv, RUN_DECLARED_COMMANDS } from "./actions/declared-job.ts";
-import { MACHINERY_ROOT, scriptCommand } from "./actions/script-call.ts";
+import { MACHINERY_ROOT, machineryScriptProbe } from "./actions/script-call.ts";
 import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.ts";
 import { renameSecretSlots } from "./actions/secret-slots.ts";
 import { PR_TREE_VAR } from "../domain/delivery/declared-secrets.ts";
@@ -98,23 +98,25 @@ const planStep = new TypedOutputsStep<"jobs">(
     id: PLAN_STEP_ID,
     shell: "bash",
     run: [
-      `PLANNER="${MACHINERY_ROOT}/${planChecksRef.runtimePath}"`,
+      ...machineryScriptProbe(planChecksRef.runtimePath),
       // The default branch may predate this script, and says so rather than answering
       // as though it had looked. It happens once, in the repository that builds the
       // deliverable: the workflow and the script arrive in one release for everyone
       // else, but here the pull request carrying both is checked by a default branch
-      // that has neither yet.
+      // that has neither yet. The probe above also covers the same skew arriving the
+      // other way -- the default branch holds the script under a previous release's
+      // spelling, as on the pull request that applies the rename itself.
       //
       // `[]` is what it publishes, because there is nothing to run and the job that
       // collects verdicts reads a skipped matrix as a pass. The warning is what keeps
       // that from being silent: an empty answer and an unaskable question look
       // identical afterwards, and only one of them is a project with no such check.
-      'if [ ! -f "$PLANNER" ]; then',
-      '  echo "::warning::$PLANNER is not on the default branch yet, so no check could be planned. This is expected once, on the change that adds it."',
+      'if [ ! -f "$SCRIPT" ]; then',
+      `  echo "::warning::no plan-checks.ts under ${MACHINERY_ROOT}/.github/atomaton-runtime/scripts in either spelling, so no check could be planned. Expected once, on the change that adds it and on the one that renames it."`,
       `  echo "jobs=[]" >> "\$GITHUB_OUTPUT"`,
       "  exit 0",
       "fi",
-      'bun run "$PLANNER"',
+      'bun run "$SCRIPT"',
       "",
     ].join("\n"),
   },
@@ -331,7 +333,20 @@ const toolsJob = new DefinedJob(
     new TypedOutputsStep({
       name: "Check the tool servers against their guards",
       shell: "bash",
-      run: `${scriptCommand(checkLiveToolsRef)}\n`,
+      // The same one-release disagreement the plan step resolves: the machinery root
+      // is the default branch, which may hold this script only under a previous
+      // release's spelling, or not at all. Predating the feature entirely is what the
+      // warning covers; predating the rename is what the probe resolves.
+      run:
+        [
+          ...machineryScriptProbe(checkLiveToolsRef.runtimePath),
+          'if [ ! -f "$SCRIPT" ]; then',
+          `  echo "::warning::no check-live-tools.ts under ${MACHINERY_ROOT}/.github/atomaton-runtime/scripts in either spelling, so the tool-server guard could not run. Expected once, on the change that adds it and on the one that renames it."`,
+          "  exit 0",
+          "fi",
+          'bun run "$SCRIPT"',
+          "",
+        ].join("\n") + "\n",
     }),
     // The end-to-end suite, in the one job that has the CLI installed.
     //
