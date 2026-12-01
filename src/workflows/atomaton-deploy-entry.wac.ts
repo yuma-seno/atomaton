@@ -2,7 +2,7 @@ import { Workflow } from "@github-actions-workflow-ts/lib";
 import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
-import { scriptCommandWithArgs } from "./actions/script-call.ts";
+import { MACHINERY_ROOT, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { ref as dispatchDeployEntryRef } from "../entrypoints/machinery/dispatch-deploy-entry.ts";
 
@@ -42,6 +42,20 @@ import { ref as dispatchDeployEntryRef } from "../entrypoints/machinery/dispatch
 // edit: a `push` trigger checks out the pushed commit by default, so a checkout that
 // merely did not say `ref:` would look identical here and be the opposite thing. This
 // job exists because the default branch is the only tree whose scripts may run.
+//
+// ## The one push that finds no script
+//
+// The update pull request that puts this file on the default branch is itself pushed,
+// and a push runs the pushed commit's copy of every workflow file -- so that push starts
+// this job out of a branch that has the workflow and not yet the script it names, because
+// the script arrives with the same pull request. The checkout is the default branch, which
+// does not have it either until that pull request merges.
+//
+// It warns and exits green, as the deploy's plan step does for the same reason. Being red
+// there would not mean "a deployment failed": it would mean `gh pr checks` on the update
+// pull request sees a failed check, and `update-atomaton.ts` reads any failed check as
+// "do not merge" -- so the release that ships this would leave `.github/` on the previous
+// one, waiting for a person, which is exactly what it did when this path was missing.
 
 const handOffStep = new TypedOutputsStep({
   name: "Start the deployment this push wanted",
@@ -60,7 +74,19 @@ const handOffStep = new TypedOutputsStep({
     // because the push payload is the only place it exists.
     ATOMATON_DEFAULT_BRANCH: "${{ github.event.repository.default_branch }}",
   },
-  run: `${scriptCommandWithArgs(dispatchDeployEntryRef, { repo: "${ATOMATON_REPO}" })}\n`,
+  // The guard first, and for the reason `atomaton-deploy.wac.ts` states at its own plan
+  // step: one push during one upgrade finds a workflow newer than the machinery it was
+  // meant to run. Nothing is dispatched, which is the same answer as "no entry wanted
+  // this push" -- and the warning is what keeps the two apart afterwards.
+  run: [
+    `SCRIPT="${MACHINERY_ROOT}/${dispatchDeployEntryRef.runtimePath}"`,
+    'if [ ! -f "$SCRIPT" ]; then',
+    '  echo "::warning::$SCRIPT is not on the default branch yet, so nothing was dispatched and nothing was deployed. This is expected once, on the upgrade that adds it."',
+    "  exit 0",
+    "fi",
+    scriptCommandWithArgs(dispatchDeployEntryRef, { repo: "${ATOMATON_REPO}" }),
+    "",
+  ].join("\n"),
 });
 
 export const atomatonDeployEntry = new Workflow("atomaton-deploy-entry", {

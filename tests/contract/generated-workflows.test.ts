@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   SECRET_NAMES_VAR,
@@ -1285,12 +1287,61 @@ describe("generated workflows", () => {
     expect(new Set(scripts), "the entry runs one merged script and nothing else").toEqual(
       new Set(["atomaton-runtime/scripts/dispatch-deploy-entry.ts"]),
     );
+    // The one push that finds no script: the update pull request that puts this file on
+    // the default branch runs it out of a branch that has the workflow file and not yet
+    // `dispatch-deploy-entry.ts`, which arrives with the same pull request. A bare `bun
+    // run` there fails the job, and `update-atomaton.ts` reads any failed check on that
+    // pull request as "do not merge" -- so the release that ships this would leave
+    // `.github/` on the previous one. It warns and exits green, as the deploy's own plan
+    // step does.
+    const handOffRun = executed(handOff.find((candidate) => candidate.run) ?? {});
+    expect(handOffRun, "the step checks the script is there before running it").toContain(
+      'if [ ! -f "$SCRIPT" ]',
+    );
+    expect(handOffRun, "and a missing script is one push during one upgrade, not a failure").toContain(
+      "exit 0",
+    );
     // Read-only, and dispatching is the one write it needs. Every key left out is one a
     // doctored copy of a `push`-triggered file cannot reach.
     expect(deployEntry.permissions, "the entry can start a run and read the repository").toEqual({
       contents: "read",
       actions: "write",
     });
+  });
+
+  /**
+   * The guarding step, RUN rather than read.
+   *
+   * The update pull request that puts `atomaton-deploy-entry.yml` on the default branch is
+   * pushed, and a push runs the pushed commit's copy of every workflow file — so that push
+   * starts the entry out of a branch that has the workflow and not yet
+   * `dispatch-deploy-entry.ts`, which arrives with the same pull request. The checkout is
+   * the default branch, which has neither until that pull request merges.
+   *
+   * A bare `bun run` there fails the job, and `update-atomaton.ts` takes any failed check
+   * on that pull request as "do not merge" — so the release that ships this would leave
+   * `.github/` on the previous one and wait for a person. Nothing in the suite could see
+   * that before this: pinning the `if [ -f ]` text says the guard is written, not that it
+   * holds. This runs the generated script against an empty machinery root, which is
+   * exactly the tree that push has.
+   */
+  test("a deploy entry whose script is not on the default branch yet is green", () => {
+    const step = stepsIn("atomaton-deploy-entry.yml", "hand-off").find((candidate) => candidate.run);
+    expect(step?.run, "the hand-off step runs a script").toBeDefined();
+    const root = mkdtempSync(join(tmpdir(), "deploy-entry-guard-"));
+    try {
+      const r = spawnSync("bash", ["-e", "-o", "pipefail", "-c", step?.run ?? ""], {
+        encoding: "utf8",
+        // The step's own `env:` is a workflow expression, so the only variable the guard
+        // reads is the machinery root -- pointed at a directory with nothing in it.
+        env: { PATH: process.env.PATH ?? "", ATOMATON_MACHINERY_ROOT: root },
+      });
+      expect(r.status, "the update pull request's checks must not go red for this").toBe(0);
+      expect(r.stdout).toContain("::warning::");
+      expect(r.stdout).toContain("dispatch-deploy-entry.ts");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   /**

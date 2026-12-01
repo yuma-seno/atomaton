@@ -253,8 +253,10 @@ function keepTagsInsideTheirBranches(
 }
 
 export function main(): void {
-  // Tolerant of a flag it has not learned yet, because the workflow that runs this
-  // comes from a different tree than this script does. See `parseAcrossReleases`.
+  // Tolerant of a flag it has not learned yet, because the file that runs this can come
+  // from a different tree: the job below is pinned to the default branch, and a person
+  // picking a branch in the Actions tab runs that branch's copy of the workflow. See
+  // `parseAcrossReleases`.
   const values = parseAcrossReleases(
     ["ref", "default-branch", "trigger", "target", "repo", "before", "after"],
     Bun.argv.slice(2),
