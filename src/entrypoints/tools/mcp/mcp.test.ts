@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 // The servers are spawned with the ambient environment, and inside an Atomaton run that
@@ -125,6 +125,26 @@ function advanceRemote(seed: string): string {
   git(seed, "commit", "-m", "remote update");
   git(seed, "push", "origin", "atomaton/issue-1");
   return git(seed, "rev-parse", "HEAD");
+}
+
+/** GitHub's own answer to a credential without `workflows` permission (#799). */
+const GITHUB_WORKFLOWS_REFUSAL =
+  "refusing to allow a GitHub App to create or update workflow '.github/workflows/x.yml' without 'workflows' permission";
+
+/**
+ * A bare remote that refuses every push, in GitHub's own words for a credential that may
+ * not write the path the commit touches.
+ *
+ * A `pre-receive` hook rather than a stand-in for `git push`: what the classification in
+ * `lib/github/git.ts` reads is the remote's own answer, and a fake would answer with
+ * whatever the test expected, proving only that it did.
+ */
+function refusePushesAsGitHub(root: string): void {
+  const hooks = join(root, "remote.git", "hooks");
+  mkdirSync(hooks, { recursive: true });
+  const hook = join(hooks, "pre-receive");
+  writeFileSync(hook, `#!/bin/sh\necho "${GITHUB_WORKFLOWS_REFUSAL}" >&2\nexit 1\n`);
+  chmodSync(hook, 0o755);
 }
 
 /**
@@ -1143,6 +1163,87 @@ describe("mcp/github.ts", () => {
   }, 60_000);
 
   /**
+   * #799. A push GitHub refuses permanently used to leave the commit on the branch, and
+   * the shell guard refuses the raw `git reset` that would take it back — so every later
+   * push carried it into the same refusal, and a run that retried three times was cut off
+   * before it could report. The commit this call just made is the tool's own to undo: it
+   * has reached no remote, so nothing outside this checkout has seen it.
+   */
+  test("a permanently refused push takes this call's commit back off the branch", async () => {
+    const { root, work } = makeRemoteBranchFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-refused-push-"));
+    try {
+      git(work, "config", "user.name", "Atomaton Test");
+      git(work, "config", "user.email", "atomaton@example.com");
+      const before = git(work, "rev-parse", "HEAD");
+      refusePushesAsGitHub(root);
+      mkdirSync(join(work, ".github/workflows"), { recursive: true });
+      writeFileSync(join(work, ".github/workflows/x.yml"), "name: x\n");
+      writeFileSync(join(work, "the-work.txt"), "the work\n");
+
+      const refused = await sendRequest(
+        "github.ts",
+        { jsonrpc: "2.0", id: 70, method: "tools/call", params: { name: "commit_and_push", arguments: { message: "the work" } } },
+        mergeBaseEnv(dir),
+        work,
+      );
+
+      expect(refused.result.isError).toBe(true);
+      const why = refused.result.content[0].text as string;
+      // GitHub's own words, so the agent can see which path and which permission.
+      expect(why).toContain(GITHUB_WORKFLOWS_REFUSAL);
+      expect(why).toContain(before.slice(0, 12));
+      // The commit is gone and the branch is where it was...
+      expect(git(work, "rev-parse", "HEAD")).toBe(before);
+      // ...with the work still there, staged: nothing the run wrote was thrown away.
+      const status = git(work, "status", "--porcelain");
+      expect(status).toContain(".github/workflows/x.yml");
+      expect(status).toContain("the-work.txt");
+      // Recorded as its own op, and NOT as progress: the run moved its work nowhere.
+      const ops = opsLog(dir);
+      expect(ops.find((entry) => entry.op === "push_rollback")).toMatchObject({ mode: "soft", to: before });
+      expect(ops.some((entry) => entry.op === "commit_and_push")).toBe(false);
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
+
+  /**
+   * The boundary the classification is drawn at. A non-fast-forward is recoverable through
+   * `sync_branch`, and undoing the commit for it would leave a dirty worktree that both
+   * `sync_branch` and `merge_base_into_branch` refuse — turning a recoverable rejection
+   * into a dead end. So the commit stays.
+   */
+  test("a non-fast-forward push leaves the commit on the branch", async () => {
+    const { root, seed, work } = makeRemoteBranchFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-rejected-push-"));
+    try {
+      git(work, "config", "user.name", "Atomaton Test");
+      git(work, "config", "user.email", "atomaton@example.com");
+      const before = git(work, "rev-parse", "HEAD");
+      advanceRemote(seed);
+      writeFileSync(join(work, "the-work.txt"), "the work\n");
+
+      const rejected = await sendRequest(
+        "github.ts",
+        { jsonrpc: "2.0", id: 71, method: "tools/call", params: { name: "commit_and_push", arguments: { message: "the work" } } },
+        mergeBaseEnv(dir),
+        work,
+      );
+
+      expect(rejected.result.isError).toBe(true);
+      expect(rejected.result.content[0].text).toContain("rejected");
+      expect(git(work, "rev-parse", "HEAD")).not.toBe(before);
+      expect(git(work, "status", "--porcelain")).toBe("");
+      expect(opsLog(dir).some((entry) => entry.op === "push_rollback")).toBe(false);
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
+
+  /**
    * #360. A sub-issue's run starts on the base branch and only learns where its work
    * goes at the first commit, so when the parent's branch had moved in a file the run
    * also edited, `git checkout -b` refused to switch — "Your local changes to the
@@ -1463,6 +1564,39 @@ describe("mcp/github.ts", () => {
         base: "main",
         base_sha: baseSha,
       });
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
+
+  /**
+   * The other route that commits and pushes, and the one where the undo is `--hard`: this
+   * tool refuses to start on a dirty worktree, so the tree the reset restores is one the
+   * run already had, and the merge is rebuildable by calling the same tool again.
+   */
+  test("a permanently refused push takes the merge commit back off the branch", async () => {
+    const { root, seed, work } = makeMergeBaseFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-base-env-"));
+    try {
+      commitOnMain(seed, "README.md", "readme, updated\n");
+      const before = git(work, "rev-parse", "HEAD");
+      refusePushesAsGitHub(root);
+
+      const refused = await sendRequest(
+        "github.ts",
+        { jsonrpc: "2.0", id: 72, method: "tools/call", params: { name: "merge_base_into_branch", arguments: {} } },
+        mergeBaseEnv(dir),
+        work,
+      );
+
+      expect(refused.result.isError).toBe(true);
+      expect(refused.result.content[0].text).toContain(GITHUB_WORKFLOWS_REFUSAL);
+      expect(git(work, "rev-parse", "HEAD")).toBe(before);
+      expect(git(work, "status", "--porcelain")).toBe("");
+      expect(opsLog(dir).find((entry) => entry.op === "push_rollback")).toMatchObject({ mode: "hard", to: before });
+      // The merge is not recorded as one that happened: the run's work did not move.
+      expect(opsLog(dir).find((entry) => entry.op === "merge_base_into_branch")).toMatchObject({ status: "failed" });
     } finally {
       removeTemp(root);
       removeTemp(dir);

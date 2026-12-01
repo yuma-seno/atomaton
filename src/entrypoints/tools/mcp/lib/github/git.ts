@@ -125,6 +125,86 @@ function unfinishedMerge(): { head: string; description: string } | undefined {
 }
 
 /**
+ * The commit a push is about to publish, and what undoing it costs.
+ *
+ * `to` is what `HEAD` named before the commit this push carries. A `soft` undo keeps that
+ * commit's tree in the index, which is exactly where `commit_and_push`'s work lives: the
+ * files go back to being staged, so the next commit carries them. A `hard` undo is for
+ * `merge_base_into_branch`, whose merge only ever runs on a clean worktree — there is
+ * nothing there to keep, and the merge itself is reproducible by running it again.
+ */
+interface CommitUndo {
+  to: string;
+  mode: "soft" | "hard";
+}
+
+/**
+ * Whether git's words are a rejection that retrying cannot change.
+ *
+ * Deliberately narrow, and the narrowness is the point. `refusing to allow` is GitHub's
+ * own template for a credential that may not write a path it was handed — observed on a
+ * GitHub App with no `workflows` permission against a commit touching `.github/workflows/`
+ * (#799) — and `protected branch` and `resource not accessible` are GitHub's words for a
+ * boundary of the same kind, recorded from its documented messages rather than measured
+ * here.
+ *
+ * A non-fast-forward is NOT one of these, and that is the case the boundary was drawn
+ * around. It is recoverable through `sync_branch`, and undoing a commit for it would leave
+ * a dirty worktree that both `sync_branch` and `merge_base_into_branch` refuse — turning a
+ * recoverable rejection into a dead end. A false negative costs the agent what it always
+ * cost, a stranded commit; a false positive costs it work it could have kept, so anything
+ * uncertain is left out.
+ */
+function permanentPushRejection(text: string): boolean {
+  return /refusing to allow|protected branch|resource not accessible/i.test(text);
+}
+
+/**
+ * Take the commit a permanently refused push carried back off the branch, and say what is
+ * left.
+ *
+ * The removal happens here because the shell guard refuses a raw `git reset`, and rightly:
+ * a reset is a history rewrite nobody asked for. This is the narrower statement of it — the
+ * commit THIS call just made, and only while nothing has reached the remote, so nothing
+ * outside this checkout can have observed it.
+ *
+ * The op is `push_rollback` rather than a form of `commit_and_push` because `changedSoFar`
+ * (`machinery/lib/agent-env.ts`) reads any `commit_and_push` line as a run that moved its
+ * work along, and an undone commit moved nothing.
+ */
+function undoRefusedPush(refusal: string, branch: string, undo: CommitUndo): string {
+  const head = gitRun("rev-parse", "HEAD");
+  if (head.code) {
+    return (
+      `${refusal}\n\nGitHub refused this push permanently, and the commit it carried could not be read back ` +
+      `to remove it: ${head.stderr || head.stdout}`
+    );
+  }
+  const from = head.stdout.trim();
+  const reset = gitRun("reset", undo.mode === "soft" ? "--soft" : "--hard", undo.to);
+  if (reset.code) {
+    return (
+      `${refusal}\n\nGitHub refused this push permanently. The commit it carried (${from.slice(0, 12)}) is still ` +
+      `on '${branch}': removing it failed (${reset.stderr || reset.stdout}), so every later push of this branch ` +
+      `carries it and meets the same refusal.`
+    );
+  }
+  logOp("push_rollback", { branch, from, to: undo.to, mode: undo.mode });
+
+  const where =
+    undo.mode === "soft"
+      ? "Nothing was lost: those changes are still in the worktree and staged in the index, so a commit that " +
+        "leaves the refused path out carries them."
+      : "The worktree is clean at that commit again, and merge_base_into_branch rebuilds the merge — which meets " +
+        "the same refusal while its cause stands.";
+  return (
+    `${refusal}\n\nGitHub refused this push permanently, so the commit it carried (${from.slice(0, 12)}) was taken ` +
+    `back off '${branch}', which is at ${undo.to.slice(0, 12)} again. ${where} Retrying the same content meets the ` +
+    `same refusal: the message above names the path and the permission, and neither changes on its own.`
+  );
+}
+
+/**
  * Push the checked-out branch, and make GitHub run the required check on its new head.
  *
  * One copy for both callers that publish: `commit_and_push`, and
@@ -145,11 +225,15 @@ function unfinishedMerge(): { head: string; description: string } | undefined {
  * concurrency group collapses them, keeping the last.
  *
  * Returns whether the remote moved, so a caller can report honestly that it pushed
- * nothing.
+ * nothing. `undo` is the commit to take back when GitHub refuses the push for a reason
+ * that retrying cannot change; without it, a refusal is reported as it always was.
  */
-function pushBranch(branch: string): boolean {
+function pushBranch(branch: string, undo?: CommitUndo): boolean {
   const { code, stdout, stderr } = gitRun("push", "-u", "origin", branch);
-  if (code) mcpFail(stderr || stdout);
+  if (code) {
+    const refusal = stderr || stdout;
+    mcpFail(undo && permanentPushRejection(refusal) ? undoRefusedPush(refusal, branch, undo) : refusal);
+  }
   const pushed = !/Everything up-to-date/i.test(`${stdout} ${stderr}`);
   if (!pushed) return false;
 
@@ -264,6 +348,9 @@ export function commitAndPush(a: z.infer<typeof COMMIT_AND_PUSH_SCHEMA>): string
   // commit message; what it cannot be expected to know is which merge it is closing,
   // because the call that stopped for conflicts is not this one.
   const commitMessage = merge ? `${message}\n\n${merge.description || `Merge ${merge.head}`}` : message;
+  // Where a commit this call makes goes back to if GitHub refuses the push forever.
+  // Measured BEFORE the commit, because the commit is the thing a refusal undoes.
+  const beforeCommit = gitRun("rev-parse", "HEAD");
   let committed = true;
   {
     const result = gitRun("commit", "-m", commitMessage);
@@ -272,7 +359,12 @@ export function commitAndPush(a: z.infer<typeof COMMIT_AND_PUSH_SCHEMA>): string
       committed = false;
     }
   }
-  const pushed = pushBranch(branch);
+  // Only a commit this call made is this call's to take back. With nothing committed the
+  // push still carries whatever was already on the branch, and undoing that would discard
+  // work this run did not create.
+  const undo: CommitUndo | undefined =
+    committed && beforeCommit.code === 0 ? { to: beforeCommit.stdout.trim(), mode: "soft" } : undefined;
+  const pushed = pushBranch(branch, undo);
 
   // Only when something moved.
   //
@@ -517,6 +609,10 @@ function mergeBaseIntoBranchOrThrow(): string {
     mcpFail(`Cannot compare '${branch}' with '${base}': ${ancestor.stderr || ancestor.stdout}`);
   }
 
+  // Where the merge commit goes back to if GitHub refuses the push forever. `--hard` at
+  // the other end, because this path refuses to start on a dirty worktree, so the tree
+  // this restores is the one the run had and the merge is reproducible from it.
+  const beforeMerge = gitRun("rev-parse", "HEAD");
   // `--no-ff` so the result is always a merge commit: it records that the base was
   // taken in, and it is one shape for every case rather than a fast-forward whose
   // history says nothing about why it moved.
@@ -549,7 +645,7 @@ function mergeBaseIntoBranchOrThrow(): string {
   const head = gitRun("rev-parse", "HEAD");
   if (head.code) mcpFail(`Cannot resolve HEAD after the merge: ${head.stderr || head.stdout}`);
   const commit = head.stdout.trim();
-  pushBranch(branch);
+  pushBranch(branch, beforeMerge.code === 0 ? { to: beforeMerge.stdout.trim(), mode: "hard" } : undefined);
   logOp("merge_base_into_branch", { branch, base, status: "merged", base_sha: baseSha, commit, ...deepening });
   return JSON.stringify({ status: "merged", branch, base, base_sha: baseSha, commit });
 }
