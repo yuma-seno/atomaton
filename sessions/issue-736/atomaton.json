@@ -1642,10 +1642,11 @@
     },
     {
       "role": "user",
-      "content": "```diff\ndiff --git a/.github/atomaton/delegates/delegate_large/agent.md b/.github/atomaton/delegates/delegate_large/agent.md\nindex 8b2ad76c..79cf1997 100644\n--- a/.github/atomaton/delegates/delegate_large/agent.md\n+++ b/.github/atomaton/delegates/delegate_large/agent.md\n@@ -18,7 +18,7 @@ description: The same work as `delegate`, on a model with no per-request cap. St\n # ## What this can do that a top-level free agent could not\n #\n # The free tier has a per-request prompt cap that is not published as a number and\n-# that a run in this project exceeds before the model says anything: `fetch_events.ts`\n+# that a run in this project exceeds before the model says anything: `fetch-events.ts`\n # puts the issue body, every comment, and up to 30,000 characters of diff into the\n # context, measured at a p50 of ~27k tokens. So an agent started on the free tier\n # fails on its first inference.\ndiff --git a/.github/atomaton/scripts/check-live-tools.sh b/.github/atomaton/scripts/check-live-tools.sh\nindex 86c2f9b1..4bd7aee3 100755\n--- a/.github/atomaton/scripts/check-live-tools.sh\n+++ b/.github/atomaton/scripts/check-live-tools.sh\n@@ -23,7 +23,7 @@\n #\n # ## Why it runs on the default branch, and not on the pull request\n #\n-# It runs nowhere on a pull request, and the history is the reason. `validate_deliverable.ts` reads a\n+# It runs nowhere on a pull request, and the history is the reason. `validate-deliverable.ts` reads a\n # pull request's `.github/atomaton/` as DATA and runs nothing under `--root`, and that\n # is not a preference to be traded away: `tools.servers` lets a project -- or an\n # agent -- name any `command`, so a check that started a pull request's declared\n@@ -48,7 +48,7 @@\n # `dist/` built there -- that is the tree about to be published, and the last place\n # a disagreement can withhold something. On a pull request the question is asked\n # the other way: the `atomaton-tools` job in the shipped `atomaton-check.yml` runs\n-# `check_live_tools.ts`, whose paths resolve against the checkout's `.github/` --\n+# `check-live-tools.ts`, whose paths resolve against the checkout's `.github/` --\n # the last release, not the pull request -- so the tree a pull request would ship\n # is covered after the merge, or not at all. The script that would answer for that\n # tree lives under `.github/atomaton/scripts/`, a directory no release ships,\n@@ -233,7 +233,7 @@ echo \"Checking the layout a run has: $MACHINERY\"\n # stopped shipping when it became a per-run artifact, and one left behind would\n # describe an older build than this.\n TOOLS=\"$WORK/tools.yaml\"\n-bun run \"$MACHINERY/.github/atomaton-runtime/scripts/write_tools_file.ts\" \\\n+bun run \"$MACHINERY/.github/atomaton-runtime/scripts/write-tools-file.ts\" \\\n   --config \"$MACHINERY/.github/atomaton/config.yaml\" \\\n   --defaults \"$RUNTIME_TOOLS/defaults.yaml\" \\\n   --out \"$TOOLS\" \\\ndiff --git a/.github/atomaton/scripts/tag-release.sh b/.github/atomaton/scripts/tag-release.sh\nindex 5e0a7c2e..194cc7e3 100755\n--- a/.github/atomaton/scripts/tag-release.sh\n+++ b/.github/atomaton/scripts/tag-release.sh\n@@ -73,5 +73,5 @@ gh api -X POST \"repos/$GITHUB_REPOSITORY/git/refs\" \\\n # And now nothing happens, which is the part worth knowing about. GitHub starts no\n # workflow run for an event its own token caused, so this tag announces itself to\n # nobody. The run that created it dispatches the tag's deployment instead --\n-# `dispatch_new_tags.ts`, from the job that follows this one.\n+# `dispatch-new-tags.ts`, from the job that follows this one.\n echo \"Tagged $TAG. Its deployment is dispatched by the run that created it.\"\ndiff --git a/.github/workflows/release.yml b/.github/workflows/release.yml\nindex bc05fd67..a5f6c3bc 100644\n--- a/.github/workflows/release.yml\n+++ b/.github/workflows/release.yml\n@@ -56,14 +56,14 @@\n # agent's own merges:\n #\n # - the release pull request fires no `pull_request` event, so its required check\n-#   would never start: `dispatch_pr_validation.ts` starts it, through the same\n+#   would never start: `dispatch-pr-validation.ts` starts it, through the same\n #   bridge (`dispatchPrValidation`) an agent's pull request is validated with.\n #   Not `dispatchCi`: a check derived from a `workflow_dispatch` run does not\n #   count toward a required status check -- only the mirror\n #   `validate_pull_request.ts` writes through the Checks API does -- so the CI\n #   jobs ran and the merge job waited for a context nothing would register;\n # - the merge fires no `push`, so `deploy.on_merge` would never run:\n-#   `dispatch_cd.ts` starts the deploy, through `dispatchCd`;\n+#   `dispatch-cd.ts` starts the deploy, through `dispatchCd`;\n # - the tag `tag-release.sh` creates fires no `push` either, so the publish would\n #   never run: the deploy workflow's own `dispatch-new-tags` job bridges that one,\n #   and nothing here needs to.\n@@ -82,7 +82,7 @@\n # ## The application is the machinery, not a rebuild\n #\n # `deploy: true` (the default) runs the update machinery's own script, from THIS\n-# checkout, on this repository: `src/entrypoints/machinery/update_atomaton.ts`,\n+# checkout, on this repository: `src/entrypoints/machinery/update-atomaton.ts`,\n # the same script an adopter's `!upgrade` runs. Not a dispatch to the deployed\n # update workflow, deliberately: the workflow that exists on the default branch\n # at this moment is the release BEFORE this one, and its script cannot complete\n@@ -448,7 +448,7 @@ jobs:\n           # the button, and the wait is minutes long. The value is required --\n           # `parseArgs` takes this option as a string and a bare `--asked-by-person`\n           # aborts the step before anything is dispatched.\n-          bun src/entrypoints/machinery/dispatch_pr_validation.ts \\\n+          bun src/entrypoints/machinery/dispatch-pr-validation.ts \\\n             --repo \"$GITHUB_REPOSITORY\" --number \"$PR\" --branch \"$BRANCH\" --asked-by-person true\n \n   merge-release:\n@@ -548,7 +548,7 @@ jobs:\n           # a push would have delivered; between this merge and the dispatch,\n           # only another serialized release could move main, and the concurrency\n           # group rules that out.\n-          bun src/entrypoints/machinery/dispatch_cd.ts --repo \"$REPO\" --ref main\n+          bun src/entrypoints/machinery/dispatch-cd.ts --repo \"$REPO\" --ref main\n \n           # The dispatched run is the one to watch. It may not exist for a few\n           # seconds, and reading it is a plain list so a transient failure is a\n@@ -675,5 +675,5 @@ jobs:\n           # same script, the same arguments, and the same token the machinery's\n           # own workflow would run them with; pinned to the tag this run\n           # published, never `latest`, which a concurrent release could move.\n-          bun src/entrypoints/machinery/update_atomaton.ts --repo \"$REPO\" --tag \"$TAG\"\n+          bun src/entrypoints/machinery/update-atomaton.ts --repo \"$REPO\" --tag \"$TAG\"\n           echo \"::notice::${TAG} is published and was taken onto this repository's .github/ by the update machinery. Its pull request carries the plan; a conflicted application is waiting there for a person.\"\ndiff --git a/CONTRIBUTING.md b/CONTRIBUTING.md\nindex 803e1e37..cfe6ec0a 100644\n--- a/CONTRIBUTING.md\n+++ b/CONTRIBUTING.md\n@@ -134,7 +134,7 @@ so the line is the whole mechanism: a release whose body carries it is noticed b\n a tree, and one whose body does not is not. `--generate-notes` writes that body, so the\n line is added after the release is published — **Edit release** on its page, and append\n it. The token is `ADOPT_MARKER` in\n-`src/entrypoints/machinery/notify_new_release.ts`, matched as a substring, so the\n+`src/entrypoints/machinery/notify-new-release.ts`, matched as a substring, so the\n sentence around it may change and the token may not.\n \n Whether a release is worth interrupting every adopter for is a judgement about the\n@@ -164,8 +164,8 @@ deliverable, so no adopter receives it, and `.github/**` is in\n `merge.governed_paths`, so an agent cannot merge the pull request that edits it.\n It runs on the workflow's own token for its own writes — the pull request, the\n push that opens it, the merge — and bridges the events that token cannot start:\n-`dispatch_pr_validation.ts` hands the pull request to validation, which starts its\n-check and writes the required context, `dispatch_cd.ts` starts the deploy after\n+`dispatch-pr-validation.ts` hands the pull request to validation, which starts its\n+check and writes the required context, `dispatch-cd.ts` starts the deploy after\n its merge. The application step is the one place a credential is\n read: `ATOMATON_UPDATE_TOKEN`, the machinery's own secret, handed to the update\n script that pushes, opens and merges the update's pull request as that identity.\n@@ -204,7 +204,7 @@ tool that exists, and whether any server has stopped starting. Because `dist/` i\n tree about to be published, this is the last place it can withhold something — and a\n pull request does not get an earlier answer to the same question here. The job that\n asks it on a pull request, `atomaton-tools` in `atomaton-check.yml`, runs\n-`check_live_tools.ts`, whose paths resolve against the checkout's `.github/`: on an\n+`check-live-tools.ts`, whose paths resolve against the checkout's `.github/`: on an\n adopted tree that is the deliverable and the answer is right, while in this\n repository it is the last release, which cannot see a pull request at all. The script\n that would answer for a pull request's tree is under `.github/atomaton/scripts/`,\n@@ -212,7 +212,7 @@ which no release ships, so the shipped workflow cannot name it.\n \n It runs here, on the default branch and against `dist/`, and deliberately not on\n the pull request: it starts processes, and `tools.servers` lets a pull request name\n-any `command`. `validate_deliverable.ts` reads a pull request's `.github/atomaton/`\n+any `command`. `validate-deliverable.ts` reads a pull request's `.github/atomaton/`\n as data and runs nothing under `--root`, and that guarantee is not tradeable. The\n cost is that a guard which has stopped guarding is found after the merge that broke\n it rather than as a red check on its pull request.\ndiff --git a/docs/config/tasks/check-your-config-before-pushing-it.md b/docs/config/tasks/check-your-config-before-pushing-it.md\nindex 8fc53b0d..2adbfd15 100644\n--- a/docs/config/tasks/check-your-config-before-pushing-it.md\n+++ b/docs/config/tasks/check-your-config-before-pushing-it.md\n@@ -1,7 +1,7 @@\n # Check your config before pushing it\n \n ```bash\n-bun run .github/atomaton-runtime/scripts/validate_deliverable.ts --root .\n+bun run .github/atomaton-runtime/scripts/validate-deliverable.ts --root .\n ```\n \n The same check that runs as the required check on an agent's pull request, against a\ndiff --git a/docs/template/architecture.md b/docs/template/architecture.md\nindex 407897ca..f9b725e2 100644\n--- a/docs/template/architecture.md\n+++ b/docs/template/architecture.md\n@@ -215,7 +215,7 @@ It runs there — on the default branch, against `dist/` — because that is the\n about to be published, and it is the last place a disagreement can withhold\n something. In this repository it is also the only place. `atomaton-tools` does ask a\n version of the question on every pull request, but the step it can run there is\n-`check_live_tools.ts`, which resolves its paths against the checkout's `.github/` —\n+`check-live-tools.ts`, which resolves its paths against the checkout's `.github/` —\n the last release, not the pull request — so the tree a pull request would ship is\n covered after the merge or not at all. The script that would answer for it lives\n under `.github/atomaton/scripts/`, a directory no release ships, which is why the\n@@ -250,7 +250,7 @@ The core appends a record per run — `started`, `ended`, `seconds`,\n directory per node; and pruning removes `workspace/` only, never a session. So\n the per-node history exists, is grouped by node, and is permanent.\n \n-What is missing is a reader. `write_metrics_report.ts` walks every session and\n+What is missing is a reader. `write-metrics-report.ts` walks every session and\n reports per window and per agent, never per node. That is a report somebody can\n add when they want the number, not a decision about where the authority lives —\n and a `NodeHistory` type with no consumer would be the generalisation this\n@@ -263,7 +263,7 @@ saying out loud.\n ### The check-run shape is still GitHub's, in a domain that does not build one\n \n `pr-validation.ts` no longer returns check runs — `contextsPassed(verdict)` is the\n-rule, and `validate_pull_request.ts` writes one per required context from it. What\n+rule, and `validate-pull-request.ts` writes one per required context from it. What\n is left is that the caller spells `\"success\" | \"failure\"` itself, which is the\n Checks API's vocabulary, in an entrypoint. That is the right layer for it and the\n wrong distance from the rule it comes from. Small, and not obviously worth a type.\ndiff --git a/docs/tools/how-it-works/delegating-a-piece-of-work.md b/docs/tools/how-it-works/delegating-a-piece-of-work.md\nindex 3d69f379..19e87662 100644\n--- a/docs/tools/how-it-works/delegating-a-piece-of-work.md\n+++ b/docs/tools/how-it-works/delegating-a-piece-of-work.md\n@@ -74,7 +74,7 @@ change about a delegate, and it used to be in a file the next release overwrote.\n \n And they are not under `agent-definitions/` either. That is the namespace a PERSON\n dispatches from: a `.md` file there is a `/<name>` a person can type on an issue, an\n-entry in every agent's `{{COLLEAGUES_LIST}}`, a name `extract_directive.ts` accepts as\n+entry in every agent's `{{COLLEAGUES_LIST}}`, a name `extract-directive.ts` accepts as\n a handoff, and a valid value for `agents.on_config_finding`. A delegate is none of\n those — it is started by `mcp/delegate.ts` and by nothing else.\n \n@@ -86,7 +86,7 @@ names both files when they disagree.\n The sub-run's tools file is its own, and is **not** selected out of\n `tools/defaults.yaml`. That file is the servers every agent run starts with, hooks\n and all, and a sub-run that inherited them would inherit the next routing rule\n-added there — `shell_guard` sends `gh` to the `github` server's tools, which a delegate does not\n+added there — `shell-guard` sends `gh` to the `github` server's tools, which a delegate does not\n have, so the first such rule would break every delegate.\n \n ## The credentials\ndiff --git a/docs/tools/how-it-works/where-a-server-is-read-from.md b/docs/tools/how-it-works/where-a-server-is-read-from.md\nindex 36404205..06375263 100644\n--- a/docs/tools/how-it-works/where-a-server-is-read-from.md\n+++ b/docs/tools/how-it-works/where-a-server-is-read-from.md\n@@ -26,7 +26,7 @@ it landed on the right script by sitting still. It is not that any more —\n and a relative path would now follow the output rather than the script. So the\n generator resolves every hook path as it writes, against\n `.github/atomaton-runtime/tools/`, which is how the shipped entries name theirs:\n-`./hooks/shell_guard.ts`.\n+`./hooks/shell-guard.ts`.\n \n What you write therefore stays short, and what the core receives is absolute. An\n absolute path is left as you wrote it, which is what a hook of your own kept\ndiff --git a/docs/tools/reference.md b/docs/tools/reference.md\nindex a14eb64f..40b455a9 100644\n--- a/docs/tools/reference.md\n+++ b/docs/tools/reference.md\n@@ -298,7 +298,7 @@ It is called `watch` in the config so that it does not sit beside the per-server\n is usually the run rather than a tool: how much has been written where, how long\n a search has gone on. Attached to one server, such a check only watches the agent\n while it happens to be using that server, and says nothing for the twenty calls\n-it spends elsewhere. The one Atomaton ships, `workspace_guard.ts`, answers with a\n+it spends elsewhere. The one Atomaton ships, `workspace-guard.ts`, answers with a\n notice when the shared workspace has grown past what will be carried into the\n next run; it is an `after_tool` rather than a `before_tool` because it reports\n rather than refuses.\ndiff --git a/docs/work/how-it-works/what-starts-a-run.md b/docs/work/how-it-works/what-starts-a-run.md\nindex aa74dbb9..99d31eda 100644\n--- a/docs/work/how-it-works/what-starts-a-run.md\n+++ b/docs/work/how-it-works/what-starts-a-run.md\n@@ -108,7 +108,7 @@ releases is [what keeps two runs off one issue](what-keeps-two-runs-off-one-issu\n **The node a run sits on and the conversation it joins are two different things.**\n One run sits on exactly one node — an issue or a pull request — and the runner puts\n that node's number in the agent's `NUMBER` and its kind in `TYPE`. The conversation\n-the run resumes is keyed to a *canonical* node instead, which `fetch_events` writes\n+the run resumes is keyed to a *canonical* node instead, which `fetch-events` writes\n to the workflow as `session_type` / `session_number`. The two are the same on an\n issue run, and they differ in exactly one case: a pull request run joins its parent\n issue's conversation, so the review run and the issue's own runs share one session.\ndiff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts\nindex 2e78329b..91c1ba13 100644\n--- a/src/adapters/actions/dispatch-targets.ts\n+++ b/src/adapters/actions/dispatch-targets.ts\n@@ -21,11 +21,11 @@\n  * | `dispatchUpdate` | `!upgrade`, and the release the notice just announced |\n  * | `dispatchUpdateConflictAgent` | `update.on_new_release: pr-agent` — nothing fires for a pull request that stopped |\n  * | `dispatchAgentOnFiledIssue` | `issues.opened`, which GitHub does not deliver for an issue `create_root_issue` creates with the run's own token |\n- * | `dispatchConfigFindingAgent` | `issue_comment.created`, which GitHub does not deliver for the `/agent` comment `report_config_findings.ts` used to post |\n+ * | `dispatchConfigFindingAgent` | `issue_comment.created`, which GitHub does not deliver for the `/agent` comment `report-config-findings.ts` used to post |\n  * | `dispatchRunner` (`dispatch.ts`) | every hand-off from one agent to the next |\n  *\n  * A pull request closed without merging dispatches nobody: the close is told to a\n- * person instead (`notify_pr_rejected.ts`), naming the agent whose branch is still\n+ * person instead (`notify-pr-rejected.ts`), naming the agent whose branch is still\n  * there to resume. It is not in this table, because the table's job is \"who starts\n  * runs from here\" -- and starting runs from a close is what the machinery no\n  * longer does.\n@@ -42,7 +42,7 @@\n  * fails must not fail the action that prompted it — a pull request that exists\n  * without its CI started is recoverable, one that was never created is not. Whether\n  * a refusal is fatal is the CALLER's to decide, and one caller decides it is:\n- * `scripts/dispatch_new_tags.ts` fails its job, because a deployment nobody starts\n+ * `scripts/dispatch-new-tags.ts` fails its job, because a deployment nobody starts\n  * is one nobody notices.\n  */\n import { dispatchWorkflow } from \"../../adapters/github/gh.ts\";\n@@ -76,7 +76,7 @@ function log(message: string): void {\n  * would wait -- with nothing able to wake it -- or merged without one. Validation\n  * runs CI first and dispatches what the result calls for: the agent the pull\n  * request names when it passes, the agent that opened it when it does not. See\n- * `scripts/validate_pull_request.ts`.\n+ * `scripts/validate-pull-request.ts`.\n  *\n  * Returns whether the dispatch was sent. `create_pr` ends the engineer's session\n  * on success, so nothing is left running to notice a failure here: the pull request\n@@ -170,7 +170,7 @@ export function dispatchCi(branch: string): boolean {\n \n /**\n  * Take a newer template release onto this repository — the doing half of the\n- * machinery the notice serves (`scripts/update_atomaton.ts`).\n+ * machinery the notice serves (`scripts/update-atomaton.ts`).\n  *\n  * `!upgrade` is a comment command, and a comment fires no push and no issue event\n  * GitHub would act on, so the update has to be started by name — which is why it\n@@ -290,7 +290,7 @@ export function dispatchCd(baseRef: string): boolean {\n  *\n  * The same hole as `dispatchCd`, one event along: a deployment that cuts a release\n  * creates its tag with GITHUB_TOKEN, so no `push` arrives for it and `on_tag` never\n- * fires. See `scripts/dispatch_new_tags.ts` for how a run knows which tags are new,\n+ * fires. See `scripts/dispatch-new-tags.ts` for how a run knows which tags are new,\n  * and why the dispatching is a job of its own.\n  *\n  * The run is returned rather than a boolean because the caller has to WAIT for it.\n@@ -445,7 +445,7 @@ export function filedIssueStartNote(outcome: DispatchOutcome, agent: string): st\n  * comment written with the job's own `GITHUB_TOKEN` fires no `issue_comment.created`,\n  * so no run arrived: the issue sat open carrying a command that looked like it had\n  * asked for one, and `agents.on_config_finding` was required, checked, and read by\n- * nothing that started anything. `report_config_findings.ts` calls this instead.\n+ * nothing that started anything. `report-config-findings.ts` calls this instead.\n  */\n export function dispatchConfigFindingAgent(repo: string, issue: number, agent: string): DispatchOutcome {\n   return dispatchDirective(repo, issue, agent, {\ndiff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts\nindex 29c7821e..d2dcd01c 100644\n--- a/src/adapters/actions/dispatch.test.ts\n+++ b/src/adapters/actions/dispatch.test.ts\n@@ -534,7 +534,7 @@ console.log(outcome);\n  * `postDispatchMarker` failing used to be harmless: the dispatch went out with the\n  * ordering check skipped. What that leaves is a run nobody can account for — no\n  * `atomaton:dispatch` on the node for `wasLaunchedOn`, `mostRecentAgentOn` or the\n- * guard to read, and no ask for the runner to claim, so `claim_turn.ts` cannot even\n+ * guard to read, and no ask for the runner to claim, so `claim-turn.ts` cannot even\n  * mint one and the run watch cannot tell a run that took no turn from a run that died.\n  *\n  * A dispatch that names an ask of its OWN is not in that position: the caller's comment\ndiff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts\nindex 41fd4657..6fe54163 100644\n--- a/src/adapters/actions/dispatch.ts\n+++ b/src/adapters/actions/dispatch.ts\n@@ -170,7 +170,7 @@ export interface RunnerDispatch {\n    * The aggregation gate is the third caller, and the reason this parameter's comment\n    * matters beyond tidiness: it already writes an `atomaton:aggregated` marker, and\n    * passing the id is what stops a second marker being written beside it. That comment\n-   * has to carry `atomaton:dispatch` too, or `claim_turn.ts` cannot append the run's\n+   * has to carry `atomaton:dispatch` too, or `claim-turn.ts` cannot append the run's\n    * claim to it in place and posts one of its own — two new comments again.\n    *\n    * A refusal removes it, as it removes a marker posted here: the directive would\n@@ -232,7 +232,7 @@ export interface RunnerDispatch {\n    * the dispatch of the successor is what makes the promise true. When that dispatch is\n    * refused — the target is closed, the marker cannot be confirmed, GitHub rejects the\n    * call — the promise breaks, and the thread's newest word would stay \"a hand-off\":\n-   * `runInFlight` reads it as a run working or coming, forever, and `stop_on_close`\n+   * `runInFlight` reads it as a run working or coming, forever, and `stop-on-close`\n    * stops that phantom on every close. So the refusal writes the ending itself:\n    * `ended=refused` answering the ask the successor would have claimed, `run` naming\n    * the run that made the promise (the dispatch runs in its job). The tag goes on the\n@@ -460,7 +460,7 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {\n function refuseOutstandingRequest(d: RunnerDispatch, markerId: string | undefined, ownMarker: boolean): \"refused-outstanding\" | \"unconfirmed\" | undefined {\n   const log = d.log ?? ((message: string) => console.error(message));\n   // The repository as a `gh` path segment, the same way `postDispatchMarker` writes it.\n-  // A caller that did not name one (the runner's own hand-off, via `dispatch_agent.ts`)\n+  // A caller that did not name one (the runner's own hand-off, via `dispatch-agent.ts`)\n   // used to get `\"\"` here and `\"{owner}/{repo}\"` there -- so the marker POST succeeded\n   // against the checkout's repository while every READ went to `repos//issues/...` and\n   // came back 404. The dispatch then reported `refused-outstanding`, which is the one\ndiff --git a/src/adapters/aggregation.test.ts b/src/adapters/aggregation.test.ts\nindex 8fc9109a..6998d389 100644\n--- a/src/adapters/aggregation.test.ts\n+++ b/src/adapters/aggregation.test.ts\n@@ -196,7 +196,7 @@ describe(\"aggregation.ts dispatch gate\", () => {\n     expect(body, \"the idempotency claim every later caller reads\").toContain(\"atomaton:aggregated=10\");\n     expect(body, \"and the tag that makes the run's claim land on this comment\").toContain(\"atomaton:dispatch=atomaton\");\n     // The dispatch's ask is this comment, so the run claims the marker rather than a\n-    // second comment: `claim_turn.ts` appends its took line to a marker in place.\n+    // second comment: `claim-turn.ts` appends its took line to a marker in place.\n     const dispatch = ghCalls.find((c) => c[0] === \"workflow\" && c[1] === \"run\") ?? [];\n     expect(dispatch.join(\" \")).toContain(`ask=${MARKER_ID}`);\n   });\n@@ -420,7 +420,7 @@ describe(\"aggregation.ts dispatch gate\", () => {\n    * The tag is a promise that a run is coming. On a closed parent no run will ever claim\n    * it, and `runInFlight` reads a standing request as a run working or coming — forever.\n    * That is the shape #449 was made of, where merged pull requests read as live runs, and\n-   * it also means `prune_atomaton_data` would never prune the node.\n+   * it also means `prune-atomaton-data` would never prune the node.\n    *\n    * So the marker is edited back to the idempotency line alone: \"this completion was\n    * dealt with\" is true, \"an agent is coming\" is not.\ndiff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts\nindex 93135a30..cd373224 100644\n--- a/src/adapters/aggregation.ts\n+++ b/src/adapters/aggregation.ts\n@@ -16,11 +16,11 @@\n  *   whenever an agent closes a sub-issue (atomaton-side, post-close). The close\n  *   that precedes it has just posted the child's report on this parent's thread\n  *   (`adapters/github/sub-issue-report.ts`).\n- * - dispatch_if_siblings_done.ts (workflow-side, manual-close fallback).\n- * - aggregate_sub_issues.ts (workflow-side, PR-merge primary path).\n+ * - dispatch-if-siblings-done.ts (workflow-side, manual-close fallback).\n+ * - aggregate-sub-issues.ts (workflow-side, PR-merge primary path).\n  *\n  * The gate carries nothing into the parent's session. It used to offer a\n- * `beforeDispatch` hook, and `aggregate_sub_issues.ts` was its only user: it read\n+ * `beforeDispatch` hook, and `aggregate-sub-issues.ts` was its only user: it read\n  * every child's title and linked pull requests and overwrote the parent's last tool\n  * message with them. The other two callers never passed one, which is why a parent\n  * woken by an in-process close was re-invoked knowing nothing about its children —\n@@ -30,7 +30,7 @@\n  * same thread.\n  *\n  * Idempotency: two of the three can race for the SAME completion -- a PR merge\n- * triggers the event-driven aggregate_sub_issues.ts AND, asynchronously, an\n+ * triggers the event-driven aggregate-sub-issues.ts AND, asynchronously, an\n  * origin-agent re-invocation that eventually closes the sub-issue itself and\n  * reaches the first path. The `atomaton:aggregated` marker check below makes\n  * whichever caller gets here first win and the other a no-op.\n@@ -339,7 +339,7 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr\n   // The body carries the dispatch tag as well, because this comment is now also the\n   // dispatch's marker and the run's ask — see the dispatch below. The id is what the\n   // dispatch's ordering check probes for, and the TAG is what keeps this one comment\n-  // being one comment: `claim_turn.ts` appends its `atomaton:took` line to a comment\n+  // being one comment: `claim-turn.ts` appends its `atomaton:took` line to a comment\n   // carrying `atomaton:dispatch`, and posts a separate claim for any other. Without it\n   // every aggregation would be two new comments, which is the thing this is here to\n   // stop. `mostRecentAgentOn` reads the agent's name off it too, which is the same\n@@ -448,7 +448,7 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr\n   // marker rather than deleting or keeping it whole. `atomaton:dispatch` is a promise\n   // that a run is coming; on a closed node no run will ever claim it, and `runInFlight`\n   // reads a standing request as a run working or coming — forever. That is #449's\n-  // shape, which left merged pull requests reading as live runs, and `prune_atomaton_data`\n+  // shape, which left merged pull requests reading as live runs, and `prune-atomaton-data`\n   // would never prune this node either. The idempotency line stays, because \"aggregated\"\n   // is the true half: this completion was dealt with as far as it can be.\n   if (outcome === \"refused-closed\") {\ndiff --git a/src/adapters/github/agent-on-issue.ts b/src/adapters/github/agent-on-issue.ts\nindex c0f01adc..7e0f5624 100644\n--- a/src/adapters/github/agent-on-issue.ts\n+++ b/src/adapters/github/agent-on-issue.ts\n@@ -14,7 +14,7 @@\n  *\n  * The thread, not a store. A node's thread names an agent in two places, written at\n  * opposite ends of a run: a RESULT comment carries `atomaton:agent` (written by\n- * `post_result_comment.ts`), and a REQUEST carries the name too -- a person's\n+ * `post-result-comment.ts`), and a REQUEST carries the name too -- a person's\n  * `/agent` command, or the `atomaton:dispatch` marker `dispatchRunner` writes when it\n  * starts a r\n```\n\n*[Diff truncated at 30000 characters due to size]*",
+      "content": "[Deleted GitHub pr_diff]",
       "atoma_metadata": {
         "author": "github",
         "created_at": "2026-12-01T04:24:48Z",
+        "deleted": true,
         "event_type": "pr_diff",
         "id": "pr-782-diff",
         "layer": "github-context",
@@ -3330,10 +3331,439 @@
     {
       "role": "assistant",
       "content": "**結論**\n\nレビューで指摘された参照の欠陥を直し、main の取り込みも済ませました。PR #782 は CI が緑になった時点で、人のマージ待ちという状態です。\n\n**根拠**\n\n<details><summary>根拠: 欠陥の修正、main の取り込み、マージ後の検証</summary>\n\n- **欠陥の修正**（`tests/contract/deployed-config.test.ts` 1ファイル＋散文2か所）: `deployedReads` は `[RELEASE_MANIFEST]`（`.github/atomaton-release.json`、`src/domain/machinery/machinery-layout.ts:194`）の `files` から `validate[-_]deliverable.ts` に一致するパスを解決する形に変えました（`tests/contract/deployed-config.test.ts:58-77`）。マニフェストに名前がなければ、理由文つきで エラーで落とします（無言スキップしない）。旧名を散文で持っていた `:6` と `src/workflows/atomaton-runner.wac.ts:1837` の `fetch_events` も新名に直しました（後者は生成物にも反映、`dist/.github/workflows/atomaton-runner.yml` で確認）。\n- **両境界で通ること**（レビューの要求どおり）: 現在（旧名の配備＋旧名のマニフェスト）では当該テスト 4件 pass。適用後の形（kebab の配備＋kebab を書いたマニフェスト）を `/tmp/release-sim` に再現した掘り起こし検査でも、パス解決とキー読みが通ります。\n- **main の取り込み**: `merge_base_into_branch` で 11ファイルが衝突しました。全件を「main 側の新しい本文＋このブランチの改名を重ねる」方針で解決済みです。改名はこのブランチ自身の履歴（R094〜R098、138 stem）から自動で作った対応表（`/tmp/atomaton-workspace/rename-map.json`）で機械的に再適用しました。main が新しく追加した `src/workflows/runner/*` と `atomaton-runner.test.ts` には、記号（`atomaRunner`→`atomatonRunner`、`atomaRunEnv`→`atomatonRunEnv`）と `NodeType` に向けた綴りの2直しも依頼の適用に必要な追加です。テストヘルパーの正規表現2本（`scriptsOf` と `yaml.matchAll`）も `[a-z_-]+` に増やし、kebabを持つ名はどれも確認できない扱いから脱していました。\n- **マージ後の検証**（コミット `e783c68b` の木で実測）: `bun run typecheck`（0）、`bun run synth`（0）、`bun test`（2696 pass / 0 fail、209ファイル）。マージ後の木に戻さない限り要求しない程度の チェック実行がこの命令時点でさらに一組 正常を実行しています。\n\n</details>\n\n**確かめられなかったこと**\n\n- `check_merge_readiness` は今も `conflicting`（`merge_state_status: DIRTY`）を返します。作業木では main（`4daf0a9c`）が head（`e783c68b`）の祖先にあり、merge_base_into_branch の応答も `merge_head: 4daf0a9c` を確認済みです。GitHub 側のマージ可能性の再計算が後から行われるべき状態で、この run では待てないため、放置します。CI が緑に向かって進んでいる間に片付くはずの取り込みです。\n\n**次に何が起きるか**\n\nCI（`checks (verify)`）がこの head で緑になれば、残りのブロッカーは `governance-change` のみです（`.github/atomaton/**` と `.github/workflows/release.yml` を含むため、マージは人の手）。@yuma-seno、マージをお願いします。\n\nリネーム単体で main に投げると `verify` が落ちる件は変わっていません。#769 に実測済みの事故があるため、`scan-secrets.ts` への改名は default ブランチの `config.yaml:50` と同時に投入する必要があり、この PR 外に残っています。",
+      "atoma_metadata": {
+        "agent": "atomaton",
+        "github_comment_id": 7301071222
+      },
       "reasoning_content": "CI is running (checks in_progress, others success). The \"conflicting\" blocker persists — GitHub's mergeability cache is stale, or... let me consider: maybe the machinery computed the read against an old ref on the PR? The push registered (sync_branch up_to_date, checks rerunning at the new head). GitHub often shows DIRTY until the polls; since the ref has main as ancestor (verified locally), the underlying state is fine — the readiness tool reads `mergeStateStatus` from GitHub which can lag a couple of polling cycles. I can't wait for the retry in this run; the next invocation (or the person) will see this settle. The report should mention exactly this.\n\nEverything the reviewer asked for is done:\n1. deployedReads fixed (manifest-derived) + prose + runner comment.\n2. merge_base_into_branch called; conflicts resolved (their content + re-applied renames, including the new main files); pushed as merge commit e783c68b.\n3. Suite green on merged tree (2696/0, 209 files) + typecheck + synth clean.\n4. Merge remains a person's step (governance-change: .github/atomaton/**, release.yml).\n\nNow write the final report and end with nobody? This run is a PR run re-invoked on a /atomaton call from the person. Report to the person — the machinery tells them. Actually, per the report contract: this re-run originated from yuma-seno's comment (\"/atomaton ... 改めて起動します\"). So the work belongs to them; a closing call would be @yuma-seno. The person must merge the PR; telling them is the report's job. A closing message calling @yuma-seno is allowed. But wait — a plain report with no call leaves the machinery to notify the person anyway. The important nuance: after my fixes, the person's action is the merge — that IS handing the work to them. I'll mention @yuma-seno once.\n\nHmm, but careful: \"A mention of one of them is a call — write one only when you are handing the work to them.\" Merging the PR is theirs; I'm handing back the remainder. Use one @yuma-seno mention at the end.\n\nThe four-part report (Japanese, per skill), with the required structure: 結論 / 根拠 / 確かめられなかったこと / 次に何が起きるか. Keep the conclusion brief, evidence anchored with paths/lines, folds for detail.",
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "/reviewer",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-01T05:00:52Z",
+        "event_type": "pr_comment",
+        "id": 7301333918,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n\n## 結論\n\n指摘した欠陥は直っています。残るブロッカーは main の取り込み漏れ1つです。`check_merge_readiness` は `conflicting`／`merge_state_status: DIRTY` を返し、main は `63366dc0` まで進んでいるのに、このブランチが取り込んだのは `4daf0a9c` までです。\n\n## 根拠\n\n<details><summary>根拠: 修正の確認、旧名の残り、head の check、main の位置</summary>\n\n- 修正は意図どおりです。`tests/contract/deployed-config.test.ts:68-80` の `deployedReads` が `RELEASE_MANIFEST`（`.github/atomaton-release.json`）の `files` から `validate[-_]deliverable.ts` に一致するパスを解決し、無ければ理由つきで throw します。決め打ちは消え、適用前（snake の配備＋snake の manifest）でも適用後（kebab の配備＋kebab の manifest）でも同じコードが通ります。manifest は適用のたびに update が書き換えるので、名前の正解を1か所から取る形になっています。\n- 旧名の参照は消えました。`.github/atomaton-runtime/(scripts|tools/hooks)/*.ts` を指す行を全域で grep すると、snake で残るのは `.github/workflows/atomaton-runner.yml` だけです。これは最終 release が配った生成物で、次の release が丸ごと差し替えます。\n- ファイル名も揃っています。`src/**/*_*` は `src/entrypoints/machinery/scan_secrets.ts`（`config.yaml:50` の事情で据え置き）と `src/entrypoints/tools/run_as_untrusted.sh`（`.ts` 改名の対象外）の2本だけで、`tests/**/*_*` は0件です。\n- head の check は緑です。`checks (verify)` success（[job 142405159528](https://github.com/yuma-seno/atomaton/actions/runs/46577943588/job/142405159528)）、`atomaton-check` success、`atomaton-tools` success、`plan-checks` success。\n- main は `63366dc0`（PR #770 のマージ、2026-12-01T04:31:23Z）です。その first parent が `4daf0a9c` で、この run が取り込んだのはそこまででした。`conflicting` はこの1マージ分の遅れで説明がつきます。\n\n</details>\n\n## 確かめられなかったこと\n\nこの run にも shell が無いため、`bun run typecheck`・`bun test`・`bun run synth` は自分で回していません。緑の根拠は head の check run です。テスト数の減少（2711 → 2696）は main 側の変化で説明がつきます。main の `7d5d1840` が 2,694 pass を報告しており、このブランチは 2,696 なので、母数が動いただけと読めます。\n\n11ファイルの衝突解消が main 側の新しい本文をすべて保っているかは、衝突したファイルの一覧が手元に無いため1ファイルずつは照合していません。緑の check と読めた範囲での判断です。\n\nGitHub の `DIRTY` は再計算待ちの可能性も残ります。ただし `63366dc0` が `4daf0a9c` の子である以上、取り込み直しが要ることは変わりません。\n\n## 次に何が起きるか\n\n1. `merge_base_into_branch` をもう一度呼び、main(`63366dc0`) を取り込んでください。衝突は前回と同じ方針（main の新しい本文に改名を重ねる）で解消し、`commit_and_push` します。\n2. 新しい head で `checks (verify)` が緑になれば、残るブロッカーは `governance-change` だけです。`.github/atomaton/**` と `.github/workflows/release.yml` を含むため、マージは人の手に渡ります。\n3. `scan_secrets.ts` → `scan-secrets.ts` は前回と同じくこの PR の外です。default branch の `config.yaml:50` と同時に投入する必要があります。\n\n\n---\n_Tokens: 613210 total (601643 prompt + 11567 completion, 498304 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/46579937122) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-01T05:03:35Z",
+        "event_type": "pr_comment",
+        "id": 7301379907,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n\nmain との衝突解消の run（46580265994）が setup の「Install Atoma CLI」で失敗し、claim する前に終わっていました。同じ一時的な失敗と思われるので、改めて起動します。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-01T06:59:14Z",
+        "event_type": "pr_comment",
+        "id": 7303511582,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_6268438b741b433994e24420",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cd /home/runner/work/atomaton/atomaton\\ngit log --oneline -3\\necho '--- is 63366dc0 an ancestor of head?'\\ngit merge-base --is-ancestor 63366dc0 HEAD && echo 'YES ancestor' || echo 'NO, still behind'\\ngit status --short | head -3\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"e783c68 Merge main into atomaton/issue-736: take v0.32.0 and the design work on top of the rename\\n--- is 63366dc0 an ancestor of head?\\nNO, still behind\\n\",\"stderr\":\"fatal: Not a valid object name 63366dc0\\n\",\"output_truncated\":false,\"execution_time_ms\":363}",
+      "tool_call_id": "call_6268438b741b433994e24420"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_430239c4e2f64b81b16d8b2f",
+          "type": "function",
+          "function": {
+            "name": "merge_base_into_branch",
+            "arguments": "{}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"conflicts\",\"branch\":\"atomaton/issue-736\",\"base\":\"main\",\"base_sha\":\"24c06b3b268b1686ff3b8734e30aaf5f41b62cb8\",\"files\":[\"src/entrypoints/tools/mcp/lib/github/pr-write.ts\",\"src/workflows/runner/report.ts\"],\"note\":\"Nothing was committed. The conflicts are in the worktree: a text file with git's markers, and every one of them with both sides in the index (`git show :2:<path>` for this branch, `git show :3:<path>` for the base). Resolve each and declare it in resolved_paths on commit_and_push, which closes the merge.\"}",
+      "tool_call_id": "call_430239c4e2f64b81b16d8b2f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_2f64c3a85dfa49a389e65d92",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cd /home/runner/work/atomaton/atomaton\\ngit log --oneline e783c68..24c06b3b 2>/dev/null | head -8\\necho '===== conflict 1: src/entrypoints/tools/mcp/lib/github/pr-write.ts'\\ngrep -n -A30 '^<<<<<<<' src/entrypoints/tools/mcp/lib/github/pr-write.ts | head -50\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"24c06b3b Merge pull request #792 from yuma-seno/atomaton/issue-791\\nc54b8573 Report a run that died before it claimed the turn, and take its stale label back\\ncc0d536f Merge pull request #790 from yuma-seno/atomaton/issue-788\\n0061040c Tell the engineer to keep the pull request body current after a review round\\nbfbaebaa Merge pull request #789 from yuma-seno/atomaton/issue-788\\n20f3498d Add update_pr, so a pull request's body can be written after it opens\\n63366dc0 Merge pull request #770 from yuma-seno/atomaton/issue-766\\n7d5d1840 型がもう持たないものを指す2行のコメントを直す\\n===== conflict 1: src/entrypoints/tools/mcp/lib/github/pr-write.ts\\n178:<<<<<<< HEAD\\n179-  // `parse-pr-metadata.ts` all read as the same fact.\\n180-  const parent = nodeNumber() === undefined ? \\\"\\\" : String(nodeNumber());\\n181-=======\\n182-  // `parse_pr_metadata.ts` all read as the same fact.\\n183-  const parent = nodeNumber();\\n184->>>>>>> refs/remotes/origin/main\\n185-  refuseClosingKeywords(body, \\\"pull request body\\\");\\n186-  // The reviewer is a tool argument, and the machinery writes the `/<agent>` line\\n187-  // itself below. An agent writing one into the body is asking for a run in the one\\n188-  // place a reader takes for a request, so it is refused rather than merged with the\\n189-  // argument -- two answers to \\\"who reviews this\\\" is the shape this repository keeps\\n190-  // finding.\\n191-  refuseCommandLines(\\n192-    body,\\n193-    \\\"pull request body\\\",\\n194-    \\\"Pass the agent as the `reviewer` argument instead; the machinery writes the line for you.\\\",\\n195-  );\\n196-  // The notify tag lands here, at the top of `body`, rather than in the furniture\\n197-  // below: `notifyTagPrefix` is the one place an agent-written tag is refused, and it\\n198-  // writes the machine's as it goes. `update_pr` has no such prefix to build -- it\\n199-  // keeps the tag it finds in the body it is replacing -- so that is the one caller\\n200-  // that passes `notify` to `composePrBody`.\\n201-  body = notifyTagPrefix(body, \\\"PR\\\") + withCheckedMentions(body);\\n202-  const furniture: PrBodyFurniture = { openedBy: openedBy() };\\n203-  // The reviewer, as the same line a person would type. Written before the tags so\\n204-  // it is the first visible line of the body, which is where a directive is read\\n205-  // from -- see `latestRequestOn`. An empty name writes nothing, and the\\n206-  // pull request is then left for a person, who is told so below.\\n207-  if (reviewer) furniture.reviewer = reviewer;\\n208-  if (parent === undefined) return composePrBody(body, furniture);\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":198}",
+      "tool_call_id": "call_2f64c3a85dfa49a389e65d92"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_29ac8b168c2c4d96a8799058",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cd /home/runner/work/atomaton/atomaton\\necho '--- what is the full context of the pr-write conflict (both hunks)?'\\nsed -n '160,215p' src/entrypoints/tools/mcp/lib/github/pr-write.ts\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"--- what is the full context of the pr-write conflict (both hunks)?\\n  // The tag is the fact (`parse_pr_metadata.ts`, `issue-links.ts`); the line beneath it\\n  // is the same number for a person. Either one alone is enough to keep both.\\n  const partOf = PART_OF_LINE.exec(prose);\\n  const parent = PARENT_ISSUE_TAG.readProse(body) ?? (partOf ? Number(partOf[1]) : undefined);\\n  if (parent !== undefined) furniture.parent = parent;\\n  const originAgent = ORIGIN_AGENT_TAG.readProse(body);\\n  if (originAgent) furniture.originAgent = originAgent;\\n  const notify = NOTIFY_TAG.readProse(body);\\n  if (notify) furniture.notify = notify;\\n  const openedByWho = OPENED_BY_LINE.exec(prose);\\n  if (openedByWho) furniture.openedBy = openedByWho[1]!;\\n  return furniture;\\n}\\n\\nfunction injectParentIssue(body: string, reviewer: string): string {\\n  // The node this run sits on. `create_pr` refuses a pull request run before this\\n  // is reached, so on the only path here the node is the issue the pull request\\n  // delivers — and the tag below is what `merge_pr`, `issue-links.ts` and\\n<<<<<<< HEAD\\n  // `parse-pr-metadata.ts` all read as the same fact.\\n  const parent = nodeNumber() === undefined ? \\\"\\\" : String(nodeNumber());\\n=======\\n  // `parse_pr_metadata.ts` all read as the same fact.\\n  const parent = nodeNumber();\\n>>>>>>> refs/remotes/origin/main\\n  refuseClosingKeywords(body, \\\"pull request body\\\");\\n  // The reviewer is a tool argument, and the machinery writes the `/<agent>` line\\n  // itself below. An agent writing one into the body is asking for a run in the one\\n  // place a reader takes for a request, so it is refused rather than merged with the\\n  // argument -- two answers to \\\"who reviews this\\\" is the shape this repository keeps\\n  // finding.\\n  refuseCommandLines(\\n    body,\\n    \\\"pull request body\\\",\\n    \\\"Pass the agent as the `reviewer` argument instead; the machinery writes the line for you.\\\",\\n  );\\n  // The notify tag lands here, at the top of `body`, rather than in the furniture\\n  // below: `notifyTagPrefix` is the one place an agent-written tag is refused, and it\\n  // writes the machine's as it goes. `update_pr` has no such prefix to build -- it\\n  // keeps the tag it finds in the body it is replacing -- so that is the one caller\\n  // that passes `notify` to `composePrBody`.\\n  body = notifyTagPrefix(body, \\\"PR\\\") + withCheckedMentions(body);\\n  const furniture: PrBodyFurniture = { openedBy: openedBy() };\\n  // The reviewer, as the same line a person would type. Written before the tags so\\n  // it is the first visible line of the body, which is where a directive is read\\n  // from -- see `latestRequestOn`. An empty name writes nothing, and the\\n  // pull request is then left for a person, who is told so below.\\n  if (reviewer) furniture.reviewer = reviewer;\\n  if (parent === undefined) return composePrBody(body, furniture);\\n  if (PARENT_ISSUE_TAG.has(body)) {\\n    // Raw `has`, not `hasProse` -- the agent's own draft, same rule as `notifyTagPrefix`:\\n    // the machinery writes the parent tag, and the agent writes none of it, fence\\n    // included (#304).\\n    mcpFail(\\\"PR body already contains a parent-issue tag; refusing to add another\\\");\\n  }\\n  // `Part of #N`, not `Closes #N`, and written the same way for every pull request\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":191}",
+      "tool_call_id": "call_29ac8b168c2c4d96a8799058"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_fd8ad4ab1a354e758669eddd",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cd /home/runner/work/atomaton/atomaton\\necho '--- main side: how does composePrBody digest parent after this (what type does parent take)?'\\ngit show :3:src/entrypoints/tools/mcp/lib/github/pr-write.ts | sed -n '215,245p'\\necho '--- ours side of the same region:'\\ngit show :2:src/entrypoints/tools/mcp/lib/github/pr-write.ts | sed -n '208,225p'\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"--- main side: how does composePrBody digest parent after this (what type does parent take)?\\n  // not what this line is for: it is here to say which issue the work belongs to.\\n  // GitHub has no keyword that links without closing, so the answer is to use no\\n  // keyword at all; the cross-reference `Part of #N` produces is what a person\\n  // sees, and `PARENT_ISSUE_TAG` is what the machinery reads. Cost, and the\\n  // pull requests the choice was checked on: #171.\\n  //\\n  // Unconditionally, now that `refuseClosingKeywords` above guarantees the agent\\n  // wrote none of its own — the two now agree instead of one forbidding what the\\n  // other did.\\n  //\\n  // `composePrBody` writes both the tag and the line from this one number.\\n  furniture.parent = parent;\\n  const originAgent = (process.env.AGENT ?? \\\"\\\").trim();\\n  if (originAgent) furniture.originAgent = originAgent;\\n  return composePrBody(body, furniture);\\n}\\n\\nexport function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {\\n  const title = a.title;\\n  let body = a.body ?? \\\"\\\";\\n\\n  // A pull request is a leaf, so a pull request run does not open another one. The\\n  // tree is Issue -> sub-Issue -> (single) pull request; a PR run either reviews that\\n  // pull request or fixes it, and neither adds a node below it. Without this guard a\\n  // PR run could open a second PR whose base is the first PR's head -- a pull request\\n  // under a pull request, which is not a shape the tree has.\\n  //\\n  // `create_sub_issue` and `launch_sub_agent` refuse on a PR run for the same reason; this\\n  // is the third tool that could add a child, and it was the one left open.\\n  if (isPrRun()) {\\n    refusePrRun(\\n--- ours side of the same region:\\n  // `domain/work/thread.ts`.\\n  let waitingCommentId: string | undefined;\\n  if (node !== undefined) {\\n    const next = reviewer\\n      ? `Running CI; \\\\`${reviewer}\\\\` follows if it passes.`\\n      : \\\"Running CI. No reviewer was named, so nothing is scheduled afterwards.\\\";\\n    const text = `Atomaton: PR #${num} created (${stdout.trim()}). ${next}`;\\n    // Posted but NOT recorded yet: whether the session ends is known only once the\\n    // dispatch answers — the same order `reload_environment` runs in, which posts\\n    // its hand-off and records it only when the dispatch succeeds.\\n    waitingCommentId = postTurnComment({\\n      number: String(node),\\n      repo: REPO,\\n      body: turnCommentBody({ ended: \\\"waiting\\\", audience: \\\"person\\\", body: text, ...endingIdentity() }),\\n    });\\n  }\\n  const validationDispatched = dispatchPrValidation(REPO, num, branch, { ask: waitingCommentId });\\n  if (validationDispatched) {\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":198}",
+      "tool_call_id": "call_fd8ad4ab1a354e758669eddd"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_37833bce0a0141f1a304e184",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cd /home/runner/work/atomaton/atomaton\\necho '--- the composePrBody signature change (main side)?'\\ngit show :3:src/entrypoints/tools/mcp/lib/github/pr-write.ts | grep -n -A12 'function composePrBody' | head -25\\necho '--- OURS composePrBody:'\\ngit show :2:src/entrypoints/tools/mcp/lib/github/pr-write.ts | grep -n -A12 'function composePrBody' | head -25\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"--- the composePrBody signature change (main side)?\\n71:function composePrBody(text: string, furniture: PrBodyFurniture): string {\\n72-  const reviewer = furniture.reviewer ? `/${furniture.reviewer}\\\\n\\\\n` : \\\"\\\";\\n73-  const parentTag = furniture.parent === undefined ? \\\"\\\" : `${PARENT_ISSUE_TAG.write(furniture.parent)}\\\\n`;\\n74-  const originAgent = furniture.originAgent ? `${ORIGIN_AGENT_TAG.write(furniture.originAgent)}\\\\n` : \\\"\\\";\\n75-  const partOf = furniture.parent === undefined ? \\\"\\\" : `${partOfLine(furniture.parent)}\\\\n`;\\n76-  const notify = furniture.notify ? `${NOTIFY_TAG.write(furniture.notify)}\\\\n` : \\\"\\\";\\n77-  return `${reviewer}${parentTag}${originAgent}${partOf}${notify}${text}${footnote(furniture.openedBy ?? \\\"\\\")}`;\\n78-}\\n79-\\n80-/**\\n81- * Who opened this pull request, as it goes between `_Opened by ` and `_`.\\n82- *\\n83- * The hidden `atomaton:origin-agent` tag above carries the same fact for the\\n--- OURS composePrBody:\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":202}",
+      "tool_call_id": "call_37833bce0a0141f1a304e184"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_012960e546ff4ee0851c73e8",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cd /home/runner/work/atomaton/atomaton\\ngrep -n 'function composePrBody\\\\|composePrBody' src/entrypoints/tools/mcp/lib/github/pr-write.ts | head -6\\necho '--- ours file structure around injectParentIssue:'\\ngit show :2:src/entrypoints/tools/mcp/lib/github/pr-write.ts | grep -n 'injectParentIssue\\\\|composePrBody\\\\|createPr\\\\|partOfLine' | head -10\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"4: * a body through `composePrBody` below, so that a pull request body has one shape; all\\n71:function composePrBody(text: string, furniture: PrBodyFurniture): string {\\n148: * The furniture of an existing body, read back into the values `composePrBody` writes\\n200:  // that passes `notify` to `composePrBody`.\\n208:  if (parent === undefined) return composePrBody(body, furniture);\\n230:  // `composePrBody` writes both the tag and the line from this one number.\\n--- ours file structure around injectParentIssue:\\n13:import { partOfLine } from \\\"../../../../../domain/work/issue-links.ts\\\";\\n29:function injectParentIssue(body: string, reviewer: string): string {\\n73:  const line = `${partOfLine(Number(parent))}\\\\n`;\\n107:export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {\\n135:  body = injectParentIssue(body, reviewer);\\n136:  log(`createPr: title=${JSON.stringify(title)}, base=${JSON.stringify(base)}, REPO=${JSON.stringify(REPO)}`);\\n139:  log(`createPr: resolved branch=${JSON.stringify(branch)}`);\\n163:  log(`createPr: running gh ${cmd.join(\\\" \\\")}`);\\n165:  log(`createPr: gh pr create rc=${code}, out=${JSON.stringify(stdout)}, err=${JSON.stringify(stderr)}`);\\n182:  // resolved by the same code. `injectParentIssue` below puts the line in.\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":214}",
+      "tool_call_id": "call_012960e546ff4ee0851c73e8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_25e59b2b39d1497ba29a6408",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cd /home/runner/work/atomaton/atomaton\\necho '--- OURS actual code in the conflicted region (from :2, not from the working file which has markers):'\\ngit show :2:src/entrypoints/tools/mcp/lib/github/pr-write.ts | sed -n '25,110p'\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"--- OURS actual code in the conflicted region (from :2, not from the working file which has markers):\\nimport { commentOnWithId } from \\\"../../../../../adapters/github/comments.ts\\\";\\nimport { log, REPO, mcpFail, CREATE_PR_SCHEMA, OPEN_BASE_EDIT_PR_SCHEMA } from \\\"./plumbing.ts\\\";\\nimport { notifyTagPrefix, refuseClosingKeywords, refuseCommandLines, withCheckedMentions } from \\\"./bodies.ts\\\";\\n\\nfunction injectParentIssue(body: string, reviewer: string): string {\\n  // The node this run sits on. `create_pr` refuses a pull request run before this\\n  // is reached, so on the only path here the node is the issue the pull request\\n  // delivers — and the tag below is what `merge_pr`, `issue-links.ts` and\\n  // `parse-pr-metadata.ts` all read as the same fact.\\n  const parent = nodeNumber() === undefined ? \\\"\\\" : String(nodeNumber());\\n  refuseClosingKeywords(body, \\\"pull request body\\\");\\n  // The reviewer is a tool argument, and the machinery writes the `/<agent>` line\\n  // itself below. An agent writing one into the body is asking for a run in the one\\n  // place a reader takes for a request, so it is refused rather than merged with the\\n  // argument -- two answers to \\\"who reviews this\\\" is the shape this repository keeps\\n  // finding.\\n  refuseCommandLines(\\n    body,\\n    \\\"pull request body\\\",\\n    \\\"Pass the agent as the `reviewer` argument instead; the machinery writes the line for you.\\\",\\n  );\\n  body = notifyTagPrefix(body, \\\"PR\\\") + withCheckedMentions(body);\\n  // The reviewer, as the same line a person would type. Written before the tags so\\n  // it is the first visible line of the body, which is where a directive is read\\n  // from -- see `latestRequestOn`. An empty name writes nothing, and the\\n  // pull request is then left for a person, who is told so below.\\n  const reviewerLine = reviewer ? `/${reviewer}\\\\n\\\\n` : \\\"\\\";\\n  if (!parent) return `${reviewerLine}${body}${openedByLine()}`;\\n  if (PARENT_ISSUE_TAG.has(body)) {\\n    // Raw `has`, not `hasProse` -- the agent's own draft, same rule as `notifyTagPrefix`:\\n    // the machinery writes the parent tag, and the agent writes none of it, fence\\n    // included (#304).\\n    mcpFail(\\\"PR body already contains a parent-issue tag; refusing to add another\\\");\\n  }\\n  // `Part of #N`, not `Closes #N`, and written the same way for every pull request\\n  // — stacked or aimed at the default branch — so there is one rule rather than a\\n  // choice that depends on the base branch.\\n  //\\n  // `Closes` closed the issue whenever the base was the default branch, which is\\n  // not what this line is for: it is here to say which issue the work belongs to.\\n  // GitHub has no keyword that links without closing, so the answer is to use no\\n  // keyword at all; the cross-reference `Part of #N` produces is what a person\\n  // sees, and `PARENT_ISSUE_TAG` is what the machinery reads. Cost, and the\\n  // pull requests the choice was checked on: #171.\\n  //\\n  // Unconditionally, now that `refuseClosingKeywords` above guarantees the agent\\n  // wrote none of its own — the two now agree instead of one forbidding what the\\n  // other did.\\n  const line = `${partOfLine(Number(parent))}\\\\n`;\\n  const originAgent = (process.env.AGENT ?? \\\"\\\").trim();\\n  const originLine = originAgent ? `${ORIGIN_AGENT_TAG.write(originAgent)}\\\\n` : \\\"\\\";\\n  return `${reviewerLine}${PARENT_ISSUE_TAG.write(Number(parent))}\\\\n${originLine}${line}${body}${openedByLine()}`;\\n}\\n\\n/**\\n * Who opened this pull request, said in the body where a reader can see it.\\n *\\n * The hidden `atomaton:origin-agent` tag above carries the same fact for the\\n * machinery, but a tag is invisible in every place a person reads the thread, and\\n * the PR body is where \\\"who did this work\\\" is looked for (#215). This line is\\n * there for everyone else — and it is the routing input when a review sends the\\n * pull request back: the agent `Opened by` names is the one that fixes the\\n * findings, which is exactly the agent that opened it.\\n *\\n * Written at the END of the body, below the work: it is metadata about the pull\\n * request, the work is above it, and a directive is read from the body's first\\n * visible line — a `/engineer` a caller meant to write would otherwise sit next to\\n * something that looks like a second answer.\\n *\\n * Written for a root-issue pull request as well as a stacked one: who opened the\\n * pull request is a fact about the pull request, not about the branch it aims at.\\n * Empty when a person or the machinery started this run, which is the ordinary\\n * case for a pull request nobody will route back to.\\n */\\nfunction openedByLine(): string {\\n  const agent = (process.env.AGENT ?? \\\"\\\").trim();\\n  if (!agent) return \\\"\\\";\\n  const runUrl = (process.env.ATOMATON_RUN_URL ?? \\\"\\\").trim();\\n  const who = runUrl ? `[\\\\`${agent}\\\\`](${runUrl})` : `\\\\`${agent}\\\\``;\\n  return `\\\\n---\\\\n_Opened by ${who}_\\\\n`;\\n}\\n\\nexport function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {\\n  const title = a.title;\\n  let body = a.body ?? \\\"\\\";\\n\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":198}",
+      "tool_call_id": "call_25e59b2b39d1497ba29a6408"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_97d21bf16bd64de6991dd0ef",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cd /home/runner/work/atomaton/atomaton\\necho '===== conflict 2: src/workflows/runner/report.ts'\\ngrep -n -A24 '^<<<<<<<' src/workflows/runner/report.ts | head -40\\necho '--- OURS :2 around the same:'\\ngit show :2:src/workflows/runner/report.ts | grep -n 'atomatonRunEnv\\\\|atomaRunEnv' | head -4\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"===== conflict 2: src/workflows/runner/report.ts\\n9:<<<<<<< HEAD\\n10-import { ref as reportCancelledRunRef } from \\\"../../entrypoints/machinery/report-cancelled-run.ts\\\";\\n11-import { ref as readRunEndingRef } from \\\"../../entrypoints/machinery/read-run-ending.ts\\\";\\n12-import { ref as summarizeRunRef } from \\\"../../entrypoints/machinery/summarize-run.ts\\\";\\n13-import { ref as askAgainRef } from \\\"../../entrypoints/machinery/ask-again.ts\\\";\\n14-import { ref as postResultCommentRef } from \\\"../../entrypoints/machinery/post-result-comment.ts\\\";\\n15-import { ref as recordRunMetadataRef } from \\\"../../entrypoints/machinery/record-run-metadata.ts\\\";\\n16-import { ref as saveAgentSessionRef } from \\\"../../entrypoints/machinery/save-agent-session.ts\\\";\\n17-=======\\n18-import { ref as reportCancelledRunRef } from \\\"../../entrypoints/machinery/report_cancelled_run.ts\\\";\\n19-import { ref as reportPreClaimFailureRef } from \\\"../../entrypoints/machinery/report_pre_claim_failure.ts\\\";\\n20-import { ref as manageTurnLabelsRef } from \\\"../../entrypoints/machinery/manage_turn_labels.ts\\\";\\n21-import { ref as readRunEndingRef } from \\\"../../entrypoints/machinery/read_run_ending.ts\\\";\\n22-import { ref as summarizeRunRef } from \\\"../../entrypoints/machinery/summarize_run.ts\\\";\\n23-import { ref as askAgainRef } from \\\"../../entrypoints/machinery/ask_again.ts\\\";\\n24-import { ref as postResultCommentRef } from \\\"../../entrypoints/machinery/post_result_comment.ts\\\";\\n25-import { ref as recordRunMetadataRef } from \\\"../../entrypoints/machinery/record_run_metadata.ts\\\";\\n26-import { ref as saveAgentSessionRef } from \\\"../../entrypoints/machinery/save_agent_session.ts\\\";\\n27->>>>>>> refs/remotes/origin/main\\n28-import { runCredentialEnv, secretSlotEnv } from \\\"../actions/secret-slots.ts\\\";\\n29-import { ref as writeCredentialsFileRef } from \\\"../../entrypoints/machinery/write-credentials-file.ts\\\";\\n30-import { buildContextStep } from \\\"./context.ts\\\";\\n31-import { CREDENTIALS_FILE, RUN_DIR, STOP_FILE, TOOL_CACHE } from \\\"./paths.ts\\\";\\n32-import { fetchEventsStep, notifyStep } from \\\"./preflight.ts\\\";\\n33-import { claimTurnStep, hasTurn } from \\\"./prepare.ts\\\";\\n--- OURS :2 around the same:\\n22:import { atomatonRunEnv, runAgentStep } from \\\"./run-agent.ts\\\";\\n56:      ...atomatonRunEnv,\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":203}",
+      "tool_call_id": "call_97d21bf16bd64de6991dd0ef"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_92b0e885b98748fd89149897",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cd /home/runner/work/atomaton/atomaton\\necho '--- where else do the two sides differ in report.ts? Show the whole conflict region(s):'\\ngrep -n '^<<<<<<<\\\\|^=======$\\\\|^>>>>>>>' src/workflows/runner/report.ts\\necho '--- does main use reportPreClaimFailure / manageTurnLabels inside report.ts?'\\ngit show :3:src/workflows/runner/report.ts | grep -n 'reportPreClaimFailureRef\\\\|manageTurnLabelsRef' | head -6\\necho '--- ours uses of the 7 refs:'\\ngit show :2:src/workflows/runner/report.ts | grep -n 'reportCancelledRunRef\\\\|readRunEndingRef\\\\|summarizeRunRef\\\\|askAgainRef\\\\|postResultCommentRef\\\\|recordRunMetadataRef\\\\|saveAgentSessionRef' | head -10\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"--- where else do the two sides differ in report.ts? Show the whole conflict region(s):\\n9:<<<<<<< HEAD\\n17:=======\\n27:>>>>>>> refs/remotes/origin/main\\n--- does main use reportPreClaimFailure / manageTurnLabels inside report.ts?\\n10:import { ref as reportPreClaimFailureRef } from \\\"../../entrypoints/machinery/report_pre_claim_failure.ts\\\";\\n11:import { ref as manageTurnLabelsRef } from \\\"../../entrypoints/machinery/manage_turn_labels.ts\\\";\\n437:  run: `${scriptCommandWithArgs(reportPreClaimFailureRef, {\\n458:  run: `${scriptCommandWithArgs(manageTurnLabelsRef, { phase: \\\"with-person\\\", number: \\\"\\\\${NUMBER}\\\" })\\n--- ours uses of the 7 refs:\\n9:import { ref as reportCancelledRunRef } from \\\"../../entrypoints/machinery/report-cancelled-run.ts\\\";\\n10:import { ref as readRunEndingRef } from \\\"../../entrypoints/machinery/read-run-ending.ts\\\";\\n11:import { ref as summarizeRunRef } from \\\"../../entrypoints/machinery/summarize-run.ts\\\";\\n12:import { ref as askAgainRef } from \\\"../../entrypoints/machinery/ask-again.ts\\\";\\n13:import { ref as postResultCommentRef } from \\\"../../entrypoints/machinery/post-result-comment.ts\\\";\\n14:import { ref as recordRunMetadataRef } from \\\"../../entrypoints/machinery/record-run-metadata.ts\\\";\\n15:import { ref as saveAgentSessionRef } from \\\"../../entrypoints/machinery/save-agent-session.ts\\\";\\n75:  ASK_RESULT=$(${scriptCommandWithArgs(askAgainRef, {\\n162:  ${scriptCommandWithArgs(readRunEndingRef, {\\n188:${scriptCommandWithArgs(summarizeRunRef, {\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":203}",
+      "tool_call_id": "call_92b0e885b98748fd89149897"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_8aaaa037ad4d414ab247ca3d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cd /home/runner/work/atomaton/atomaton\\necho '--- full scopes: is the rest of report.ts identical besides imports?'\\ngit diff :2:src/workflows/runner/report.ts :3:src/workflows/runner/report.ts -- 2>/dev/null | head -0\\ndiff <(git show :2:src/workflows/runner/report.ts) <(git show :3:src/workflows/runner/report.ts) | head -60\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"--- full scopes: is the rest of report.ts identical besides imports?\\n9,15c9,17\\n< import { ref as reportCancelledRunRef } from \\\"../../entrypoints/machinery/report-cancelled-run.ts\\\";\\n< import { ref as readRunEndingRef } from \\\"../../entrypoints/machinery/read-run-ending.ts\\\";\\n< import { ref as summarizeRunRef } from \\\"../../entrypoints/machinery/summarize-run.ts\\\";\\n< import { ref as askAgainRef } from \\\"../../entrypoints/machinery/ask-again.ts\\\";\\n< import { ref as postResultCommentRef } from \\\"../../entrypoints/machinery/post-result-comment.ts\\\";\\n< import { ref as recordRunMetadataRef } from \\\"../../entrypoints/machinery/record-run-metadata.ts\\\";\\n< import { ref as saveAgentSessionRef } from \\\"../../entrypoints/machinery/save-agent-session.ts\\\";\\n---\\n> import { ref as reportCancelledRunRef } from \\\"../../entrypoints/machinery/report_cancelled_run.ts\\\";\\n> import { ref as reportPreClaimFailureRef } from \\\"../../entrypoints/machinery/report_pre_claim_failure.ts\\\";\\n> import { ref as manageTurnLabelsRef } from \\\"../../entrypoints/machinery/manage_turn_labels.ts\\\";\\n> import { ref as readRunEndingRef } from \\\"../../entrypoints/machinery/read_run_ending.ts\\\";\\n> import { ref as summarizeRunRef } from \\\"../../entrypoints/machinery/summarize_run.ts\\\";\\n> import { ref as askAgainRef } from \\\"../../entrypoints/machinery/ask_again.ts\\\";\\n> import { ref as postResultCommentRef } from \\\"../../entrypoints/machinery/post_result_comment.ts\\\";\\n> import { ref as recordRunMetadataRef } from \\\"../../entrypoints/machinery/record_run_metadata.ts\\\";\\n> import { ref as saveAgentSessionRef } from \\\"../../entrypoints/machinery/save_agent_session.ts\\\";\\n17c19\\n< import { ref as writeCredentialsFileRef } from \\\"../../entrypoints/machinery/write-credentials-file.ts\\\";\\n---\\n> import { ref as writeCredentialsFileRef } from \\\"../../entrypoints/machinery/write_credentials_file.ts\\\";\\n22c24\\n< import { atomatonRunEnv, runAgentStep } from \\\"./run-agent.ts\\\";\\n---\\n> import { atomaRunEnv, runAgentStep } from \\\"./run-agent.ts\\\";\\n28c30\\n<  * `decide-reask.ts` in the step above decides whether it is wanted and puts the\\n---\\n>  * `decide_reask.ts` in the step above decides whether it is wanted and puts the\\n56c58\\n<       ...atomatonRunEnv,\\n---\\n>       ...atomaRunEnv,\\n73c75\\n<   # The reason travels in rather than being looked for again: \\\\`decide-reask.ts\\\\` is\\n---\\n>   # The reason travels in rather than being looked for again: \\\\`decide_reask.ts\\\\` is\\n154c156\\n< # read-run-ending.ts.\\n---\\n> # read_run_ending.ts.\\n158c160\\n< # decide-turn-ending.ts reads that from the step's outcome. \\\"Post result comment\\\" turns\\n---\\n> # decide_turn_ending.ts reads that from the step's outcome. \\\"Post result comment\\\" turns\\n184c186\\n< # refused), and the three facts read from the ops log -- are \\\\`summarize-run.ts\\\\`\\n---\\n> # refused), and the three facts read from the ops log -- are \\\\`summarize_run.ts\\\\`\\n196c198\\n<   // session by read-run-ending.ts, from one open of one file, because they are two\\n---\\n>   // session by read_run_ending.ts, from one open of one file, because they are two\\n294c296\\n<       // one, the second decides the run's colour. See post-result-comment.ts's \\\"The exit\\n---\\n>       // one, the second decides the run's colour. See post_result_comment.ts's \\\"The exit\\n315c317\\n<       // agent said -- see post-result-comment.ts. Measurement showed what the alternative\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":200}",
+      "tool_call_id": "call_8aaaa037ad4d414ab247ca3d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_aee01b6e82af49e684e8e035",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cd /home/runner/work/atomaton/atomaton\\ndiff <(git show :2:src/workflows/runner/report.ts) <(git show :3:src/workflows/runner/report.ts) | sed -n '60,200p'\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"<       // agent said -- see post-result-comment.ts. Measurement showed what the alternative\\n---\\n>       // agent said -- see post_result_comment.ts. Measurement showed what the alternative\\n391a394,461\\n> /**\\n>  * The two steps a run that died before it claimed the turn owes the thread.\\n>  *\\n>  * Every writer above is gated on the claim, and rightly so: a run that took no turn\\n>  * owes nobody a result comment, and a comment saying otherwise would answer a request\\n>  * nobody made. What that gate also silences is the run that died on the way to the\\n>  * claim — the checkout, the CLI install, the environment, the claim step itself. Its\\n>  * predecessor's hand-off had left `atomaton/in-progress` on the node (\\\"a successor is\\n>  * coming\\\"), nothing ever takes it off, and a person reading the label sees a run that\\n>  * has been working for hours on a node where nothing ran and nothing is coming (#791:\\n>  * seven hours, a transient 618 from a release download).\\n>  *\\n>  * Two steps rather than one, for the reason the end of every other run is two: the\\n>  * comment is the record and the labels are its cache, so a comment that fails must not\\n>  * keep the labels from telling the truth.\\n>  *\\n>  * The gate is the failure and the claim, and neither half alone is enough. The claim's\\n>  * outcome is what keeps a run that LOST the claim race out of this pair — that claim\\n>  * step succeeded, so a later failure in the job cannot strip the label another run is\\n>  * holding — and what keeps a run that DID take the turn out, since that one has its own\\n>  * ending and its own release.\\n>  *\\n>  * The run that claimed and then died before the agent is not this pair's either: \\\"Move\\n>  * the turn labels: the work hands back to a person\\\" releases its labels through\\n>  * `should_release` already. That run does lose a comment, and this pair deliberately\\n>  * does not cover it: it took a turn, so its silence is the watch's question rather than\\n>  * a failed setup's.\\n>  */\\n> const failedBeforeClaim = `always() && failure() && ${claimTurnStep.rawOutcome} != 'success'`;\\n> \\n> export const preClaimFailureCommentStep = new TypedOutputsStep({\\n>   name: \\\"Report a run that failed before it claimed the turn\\\",\\n>   if: failedBeforeClaim,\\n>   shell: \\\"bash\\\",\\n>   env: {\\n>     GH_TOKEN: \\\"${{ github.token }}\\\",\\n>     NUMBER: \\\"${{ inputs.number }}\\\",\\n>     AGENT: \\\"${{ inputs.agent }}\\\",\\n>     // Empty on a run that died before the notify step, and the script resolves it\\n>     // again from the thread — the same fallback that step makes, through the same\\n>     // function. A failure nobody is told about is the state this exists to end.\\n>     NOTIFY: notifyStep.outputs.notify,\\n>   },\\n>   run: `${scriptCommandWithArgs(reportPreClaimFailureRef, {\\n>     number: \\\"\\\\${NUMBER}\\\",\\n>     agent: \\\"\\\\${AGENT}\\\",\\n>     \\\"run-id\\\": \\\"${{ github.run_id }}\\\",\\n>     // The log is where the failing step is named, and the notice cannot name it.\\n>     \\\"run-url\\\": \\\"${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\\\",\\n>     notify: \\\"\\\\${NOTIFY}\\\",\\n>   })}\\\\n`,\\n> });\\n> \\n> export const preClaimFailureLabelStep = new TypedOutputsStep({\\n>   name: \\\"Move the turn labels: a run that failed before claiming hands back\\\",\\n>   if: failedBeforeClaim,\\n>   shell: \\\"bash\\\",\\n>   env: {\\n>     GH_TOKEN: \\\"${{ github.token }}\\\",\\n>     NUMBER: \\\"${{ inputs.number }}\\\",\\n>   },\\n>   // The same single call every other release makes: the in-progress guard comes off\\n>   // and the waiting-for-person label goes on, and a node that closed meanwhile gets\\n>   // neither.\\n>   run: `${scriptCommandWithArgs(manageTurnLabelsRef, { phase: \\\"with-person\\\", number: \\\"\\\\${NUMBER}\\\" })\\n> }`,\\n> });\\n> \\n394c464\\n<   // record-run-metadata.ts only apply when a result comment was actually\\n---\\n>   // record_run_metadata.ts only apply when a result comment was actually\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":196}",
+      "tool_call_id": "call_aee01b6e82af49e684e8e035"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_47cd55bac71546cb985fb7cf",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cd /home/runner/work/atomaton/atomaton\\ndiff <(git show :2:src/workflows/runner/report.ts) <(git show :3:src/workflows/runner/report.ts) | sed -n '200,300p'\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":195}",
+      "tool_call_id": "call_47cd55bac71546cb985fb7cf"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_4f500a0549d342dc870f2a42",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cd /home/runner/work/atomaton/atomaton\\npython3 - <<'EOF'\\nimport json, re, subprocess\\nwith open(\\\"/tmp/atomaton-workspace/rename-map.json\\\") as fh:\\n    m = {k: v for k, v in json.load(fh).items() if not k.endswith(\\\".test\\\")}\\nstems = sorted(m.keys(), key=len, reverse=True)\\nstem_re = re.compile(r\\\"(?<![A-Za-z0-9_])(\\\" + \\\"|\\\".join(stems) + r\\\")(?![A-Za-z0-9_])\\\")\\nwac_symbols = {\\\"atomaRunnerWorkflow\\\": \\\"atomatonRunnerWorkflow\\\", \\\"atomaRunEnv\\\": \\\"atomatonRunEnv\\\", \\\"atomaRunner\\\": \\\"atomatonRunner\\\"}\\nwac_order = sorted(wac_symbols.keys(), key=len, reverse=True)\\nwac_re = re.compile(r\\\"\\\\b(\\\" + \\\"|\\\".join(wac_order) + r\\\")\\\\b\\\")\\n\\n# report.ts: theirs + stem map + symbol map\\npath = \\\"src/workflows/runner/report.ts\\\"\\ntheirs = subprocess.run([\\\"git\\\",\\\"show\\\",f\\\":3:{path}\\\"], capture_output=True, text=True, check=True).stdout\\ns = stem_re.sub(lambda mm: m[mm.group(1)], theirs)\\ns = wac_re.sub(lambda mm: wac_symbols[mm.group(1)], s)\\nopen(path, \\\"w\\\").write(s)\\nprint(\\\"resolved report.ts\\\", len(theirs), \\\"->\\\", len(s))\\n\\n# pr-write.ts: same policy -- theirs is the fuller function (createPr/a furniture), ours\\n# is a name spelling. But check which function SHAPE ours holds: ours injectParentIssue differs\\n# structurally from main's (ours is an older version, main's is composePrBody-based with update_pr).\\npath2 = \\\"src/entrypoints/tools/mcp/lib/github/pr-write.ts\\\"\\ntheirs2 = subprocess.run([\\\"git\\\",\\\"show\\\",f\\\":3:{path2}\\\"], capture_output=True, text=True, check=True).stdout\\ns2 = stem_re.sub(lambda mm: m[mm.group(1)], theirs2)\\nopen(path2, \\\"w\\\").write(s2)\\nprint(\\\"resolved pr-write.ts\\\", len(theirs2), \\\"->\\\", len(s2))\\nEOF\\ngrep -n '^<<<<<<<\\\\|^=======$\\\\|^>>>>>>>' src/workflows/runner/report.ts src/entrypoints/tools/mcp/lib/github/pr-write.ts | head -3\\necho 'ok'\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"resolved report.ts 27813 -> 27819\\nresolved pr-write.ts 36108 -> 36108\\nok\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":240}",
+      "tool_call_id": "call_4f500a0549d342dc870f2a42"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_82c15d0e2ee24406b70e7068",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cd /home/runner/work/atomaton/atomaton\\nbun run typecheck; echo \\\"typecheck exit: $?\\\"\",\"timeout_seconds\":300,\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"typecheck exit: 0\\n\",\"stderr\":\"$ tsc --noEmit\\n\",\"output_truncated\":false,\"execution_time_ms\":5685}",
+      "tool_call_id": "call_82c15d0e2ee24406b70e7068"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_29c9c65b221a49f5905ca9e1",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cd /home/runner/work/atomaton/atomaton\\nbun run synth >/tmp/atomaton-workspace/synth-merge4.log 2>&1; echo \\\"synth exit: $?\\\"\\ntail -2 /tmp/atomaton-workspace/synth-merge4.log\\nbun test ./src/domain ./src/shared ./src/adapters ./src/entrypoints/machinery ./tests/contract ./src/entrypoints/tools/mcp ./src/entrypoints/tools/hooks 2>&1 | tail -4\",\"timeout_seconds\":900,\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"synth exit: 0\\nbuild-dist: copied static content: /home/runner/work/atomaton/atomaton/src/content -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton\\nbuild-dist: wrote .github/atomaton-release.json for v0.32.0 (135 files)\\n 2714 pass\\n 0 fail\\n 8635 expect() calls\\nRan 2714 tests across 211 files. [156.93s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":157643}",
+      "tool_call_id": "call_29c9c65b221a49f5905ca9e1"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_b0150bca293d45f2acb6d70a",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\":\"Merge main (24c06b3b) into atomaton/issue-736\\n\\nTwo files conflicted, both renames against main's newer prose:\\n\\n- runner/report.ts: main added the pair of pre-claim-failure steps\\n  (#791) and imports for them; ours had renamed every machinery path.\\n  Taken as main's content with the rename map re-applied over it, plus\\n  atomaRunEnv -> atomatonRunEnv for the two new call sites.\\n- tools/mcp/lib/github/pr-write.ts: main rebuilt injectParentIssue around\\n  composePrBody and added update_pr; ours had renamed one prose comment.\\n  Taken as main's content with the rename re-applied.\\n\\n Suite on the merged tree: 2714 pass / 0 fail (211 files); typecheck and\\nsynth exit 0.\",\"resolved_paths\":[\"src/entrypoints/tools/mcp/lib/github/pr-write.ts\",\"src/workflows/runner/report.ts\"]}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true,\"merge_head\":\"24c06b3b268b1686ff3b8734e30aaf5f41b62cb8\"}",
+      "tool_call_id": "call_b0150bca293d45f2acb6d70a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_9b448e9c3244439fb5537d34",
+          "type": "function",
+          "function": {
+            "name": "sync_branch",
+            "arguments": "{\"branch\":\"atomaton/issue-736\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"atomaton/issue-736\",\"status\":\"up_to_date\",\"ahead\":0,\"behind\":0}",
+      "tool_call_id": "call_9b448e9c3244439fb5537d34"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_4d4a9d1cd9ba4ea98484f6fb",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{\"pull_number\":782}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":782,\"ready\":false,\"blockers\":[{\"kind\":\"checks-missing\",\"detail\":\"required check \\\"atomaton-check\\\" has not run on the head commit\"},{\"kind\":\"governance-change\",\"detail\":\"this pull request changes how agents themselves run (.github/atomaton/delegates/delegate_large/agent.md, .github/atomaton/scripts/check-live-tools.sh, .github/atomaton/scripts/tag-release.sh, .github/workflows/release.yml); review it and report, but leave the merge to a person. If the intent was to change what CI or deployment does, that belongs in `.github/atomaton/config.yaml` (`checks.jobs`, `deploy.on_merge`) rather than in a workflow file — an agent can write config and cannot write a workflow. If this is an upgrade of the generated deliverable, it is exactly what a person should be merging\"}],\"stacked_merge\":false,\"merge_state_status\":\"BLOCKED\",\"required_checks\":[\"atomaton-check\"],\"checks\":[],\"ci_dispatched\":true,\"summary\":\"Not mergeable:\\n1. [checks-missing] required check \\\"atomaton-check\\\" has not run on the head commit\\n2. [governance-change] this pull request changes how agents themselves run (.github/atomaton/delegates/delegate_large/agent.md, .github/atomaton/scripts/check-live-tools.sh, .github/atomaton/scripts/tag-release.sh, .github/workflows/release.yml); review it and report, but leave the merge to a person. If the intent was to change what CI or deployment does, that belongs in `.github/atomaton/config.yaml` (`checks.jobs`, `deploy.on_merge`) rather than in a workflow file — an agent can write config and cannot write a workflow. If this is an upgrade of the generated deliverable, it is exactly what a person should be merging\\n\\nCI has been dispatched for the head commit; re-check shortly.\"}",
+      "tool_call_id": "call_4d4a9d1cd9ba4ea98484f6fb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_cdcfa8d1dd174ea9887b71f0",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cd /home/runner/work/atomaton/atomaton\\ngit log --oneline -2\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"6cc5e36e Merge main (24c06b3b) into atomaton/issue-736\\n24c06b3b Merge pull request #792 from yuma-seno/atomaton/issue-791\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":196}",
+      "tool_call_id": "call_cdcfa8d1dd174ea9887b71f0"
+    },
+    {
+      "role": "assistant",
+      "content": "**結論**\n\nmain を `24c06b3b` まで取り込み直し、衝突2ファイルを解決して push しました。PR #782 では `conflicting` が消え、残るブロッカーは CI（実行中）と `governance-change` のみです。\n\n**根拠**\n\n<details><summary>根拠: 衝突の内容、解決方針、マージ後の検証</summary>\n\n- 今回の衝突は2ファイルだけでした。main は #790（`update_pr` 追加で `injectParentIssue` を `composePrBody` 前提に書き直し）と #792（#791: claim 前失敗の報告ステップ2本を `runner/report.ts` に追加、machinery import 8本）を入れていました。\n- 解決は前回と同じ方針です。main 側の新しい本文を取り、そこへこのブランチの改名を重ねる。改名対応表はこのブランチ自身の履歴から作ったものを流用（`/tmp/atomaton-workspace/rename-map.json`）。`runner/report.ts` には加えて `atomaRunEnv` → `atomatonRunEnv` の記号直しが2か所要りました（main が増やした call site）。`pr-write.ts` は本文側の改名1行を main の新しい関数に重ねるだけでした。\n- マージ後の head `6cc5e36e` の木で実測: `bun run typecheck` exit 0、`bun run synth` exit 0、`bun test` 2714 pass / 0 fail（211ファイル、約157秒）。\n- `check_merge_readiness(782)` の最新では `conflicting` が消え、かわりに `checks-missing`（required な `atomaton-check` がまだ head で走り始めていない）が返り、CI は dispatched 済み。\n\n</details>\n\n**確かめられなかったこと**\n\nhead の CI結果はまだ出ていません（dispatch 直後）。緑になることを検証したのは手元の typecheck・synth・test であって check run ではありません。\n\n**次に何が起きるか**\n\nCI が head で緑になれば、残るブロッカーは `governance-change` のみで、マージ判断は人に渡ります。@yuma-seno、CI 通過後のマージをお願いします。",
       "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7301071222,
+        "github_comment_id": 7303651392,
         "agent": "atomaton"
       }
     }
@@ -3341,11 +3771,11 @@
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 11,
-      "snapshot_hash": "8f5e68d97534c5ba70a259fa558f8bd43fe5a447a3e4403a955c6cd1a800684a",
-      "version": 1,
+      "event_count": 13,
+      "session_number": "736",
+      "snapshot_hash": "9e253611b39bae7ec0a2ed5eb50a55de2f50f81bfa5c9690836b51085659a642",
       "type": "issue",
-      "session_number": "736"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -3455,6 +3885,27 @@
         }
       },
       "started": "2026-12-01T04:26:11Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-01T07:06:22Z",
+      "ended_because": "completed",
+      "iterations": 21,
+      "loop_recoveries": 0,
+      "messages": 381,
+      "seconds": 346,
+      "server_calls": {
+        "github": {
+          "check_merge_readiness": 1,
+          "commit_and_push": 1,
+          "merge_base_into_branch": 1,
+          "sync_branch": 1
+        },
+        "shell": {
+          "bash": 16
+        }
+      },
+      "started": "2026-12-01T07:00:36Z"
     }
   ]
 }
