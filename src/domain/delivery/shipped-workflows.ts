@@ -37,3 +37,12 @@ export const DEFAULT_CI_WORKFLOW = "atomaton-check.yml";
 
 /** Dispatched after a successful merge. No-ops with no merge targets. */
 export const DEFAULT_CD_WORKFLOW = "atomaton-deploy.yml";
+
+/**
+ * The workflow that hands a person's pull request to validation.
+ *
+ * Named here because one caller asks whether it EXISTS yet, rather than dispatching
+ * it: a `pull_request_target` workflow is read from the base branch, so the release
+ * that adds this file cannot be handed over by it -- see `update-atomaton.ts`.
+ */
+export const PR_ENTRY_WORKFLOW = "atomaton-pr-entry.yml";

@@ -10,12 +10,7 @@ import { ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG } from "../../../../../adapters/gith
 import { decidePostMergeHandoff } from "../../../../../domain/work/handoff.ts";
 import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
 import { isIssueRun, isPrRun, nodeNumber } from "../../../../../adapters/runner/run-node.ts";
-import {
-  dispatchCd,
-  dispatchCi,
-  dispatchPostMergeAgent,
-  dispatchPrValidation,
-} from "../../../../../adapters/actions/dispatch-targets.ts";
+import { dispatchCd, dispatchPostMergeAgent, dispatchPrValidation } from "../../../../../adapters/actions/dispatch-targets.ts";
 import { decideMergeReadiness, formatBlockers } from "../../../../../domain/delivery/merge-readiness.ts";
 import { gatherMergeSignals } from "../../../../../adapters/github/merge-signals.ts";
 import { log, REPO, mcpFail } from "./plumbing.ts";
@@ -87,18 +82,23 @@ export async function mergePr(): Promise<string> {
   const stackedMerge = stackedMergeFields(signals, refs);
   if (!readiness.ready) {
     log(`mergePr: refusing PR #${num} — ${readiness.blockers.map((b) => b.kind).join(", ")}`);
-    const dispatched = readiness.needsCiDispatch && headRefName ? dispatchCi(headRefName) : false;
-    // The check run the ruleset reads is behind CI's own run of that name. The verdict
-    // already exists, so this is a validation — the one holder of `checks: write` — and
-    // not another CI run: it moves the mirror and the next call is clear (#807).
-    const validating =
-      readiness.needsValidationDispatch && headRefName ? dispatchPrValidation(REPO, num, headRefName) : false;
+    // Validation, not the check workflow directly: only the mirror it writes satisfies a
+    // required context. See `dispatchPrValidation`. Two reasons ask for one, and a single
+    // run answers both: a required context nothing has written yet (`needsCiDispatch`),
+    // and a mirror holding an older verdict than CI's own run of that name — the state
+    // #807's merge was refused in, where the verdict exists and only the check run the
+    // ruleset reads is behind it.
+    const dispatched =
+      (readiness.needsCiDispatch || readiness.needsValidationDispatch) && headRefName
+        ? dispatchPrValidation(REPO, num, headRefName, { askedByPerson: false })
+        : false;
     return JSON.stringify({
       merged: false,
       blockers: readiness.blockers,
       ...stackedMerge,
-      ci_dispatched: dispatched,
-      validation_dispatched: validating,
+      // Which recovery this was, if any: the two are one dispatch but not one reason.
+      ci_dispatched: dispatched && readiness.needsCiDispatch,
+      validation_dispatched: dispatched && readiness.needsValidationDispatch,
       reason: `Not mergeable:\n${formatBlockers(readiness.blockers)}`,
     });
   }

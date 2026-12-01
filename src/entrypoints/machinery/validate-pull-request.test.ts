@@ -16,6 +16,8 @@ function run(overrides: Partial<Run> = {}): Run {
     status: "completed",
     conclusion: "success",
     head_sha: "abc123",
+    // A run of the old form, dispatched AT the head: the title says nothing about it.
+    display_title: "Atomaton Check",
     created_at: "2026-08-15T10:00:00Z",
     event: "workflow_dispatch",
     ...overrides,
@@ -70,6 +72,25 @@ describe("pickDispatchedRun", () => {
     const picked = pickDispatchedRun([run({ status: "in_progress", conclusion: null })], "abc123", "2026-08-15T09:59:00Z");
     expect(picked?.status).toBe("in_progress");
     expect(picked?.conclusion).toBeNull();
+  });
+
+  // The form CI is dispatched in now: the run is on the DEFAULT branch, so `head_sha`
+  // is that branch's head and the pull request's commit is only in the title. A reader
+  // that still matched `head_sha` would never find the run it started, wait out the
+  // timeout, and write a failing check for a commit nothing was wrong with.
+  test("finds a run dispatched from the default branch, which names the head in its title", () => {
+    const fromDefault = run({
+      id: 11,
+      head_sha: "defaultbranchhead",
+      display_title: "Atomaton Check on abc123",
+    });
+    expect(pickDispatchedRun([fromDefault], "abc123", "2026-08-15T09:59:00Z")?.id).toBe(11);
+  });
+
+  // The other pull request's run of the same workflow: same branch, different commit.
+  test("ignores a default-branch dispatch that names a different head", () => {
+    const other = run({ head_sha: "defaultbranchhead", display_title: "Atomaton Check on def456" });
+    expect(pickDispatchedRun([other], "abc123", "2026-08-15T09:59:00Z")).toBeUndefined();
   });
 });
 
@@ -197,6 +218,9 @@ describe("notifyCiWaiting, through the whole script", () => {
       status,
       conclusion,
       head_sha: HEAD,
+      // The title of a run dispatched for this head; empty when the run is GitHub's own
+      // `pull_request` run, which records the head in `head_sha` and nothing else.
+      display_title: "Atomaton Check on " + HEAD,
       path: ".github/workflows/ci.yml",
       // Far past any test's clock: `pickDispatchedRun` filters `created_at >= since`,
       // and `since` is the script's own start time.
@@ -236,7 +260,10 @@ describe("notifyCiWaiting, through the whole script", () => {
     extraRules: FakeGhRule[] = [],
     headTreeFiles: Record<string, string> = {},
   ): Validation {
-    const runsRule = { match: ["actions/runs?head_sha="] };
+    // One read, scoped to the workflow. It is NOT filtered by `head_sha` any more: the
+    // run this script dispatches is on the default branch, and the commit under test is
+    // in its title.
+    const runsRule = { match: ["actions/workflows/ci.yml/runs"] };
     const runs = (list: Record<string, unknown>[]) => JSON.stringify({ total_count: list.length, workflow_runs: list });
     const rules = [
       // A test's own answers come first: first-match-wins, so an override of one of the
@@ -259,10 +286,17 @@ describe("notifyCiWaiting, through the whole script", () => {
       { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body: "" }) },
       { match: ["repos/o/r/rules/branches/main"], stdout: "[]" },
       { match: ["repos/o/r/commits/"], stdout: "2099-01-01T00:00:00Z" },
-      // The dispatch itself. `--ref` is what keeps this rule off the runs-list call,
-      // whose URL carries `head_sha` -- the words the obvious `["workflow", "run"]`
-      // rule would also match.
-      { match: ["--ref", "ci.yml"], stdout: "" },
+      // The declaration read that decides WHICH dispatch form is valid: the workflow
+      // GitHub would run, at the default branch. `--yaml` is what keeps this rule off
+      // the dispatch below, which names the same file without asking for the file.
+      {
+        match: ["workflow", "view", "ci.yml", "--yaml"],
+        stdout: "on:\n  workflow_dispatch:\n    inputs:\n      pr_head:\n        required: true\n",
+      },
+      // The dispatch itself, in either form the declaration above licenses: the head
+      // commit as an input, or -- where the input is not declared yet -- the branch.
+      { match: ["-f", "pr_head="], stdout: "" },
+      { match: ["workflow", "run", "ci.yml", "--repo"], stdout: "" },
     ];
     const dir = mkdtempSync(join(tmpdir(), "atomaton-validate-"));
     try {
@@ -318,7 +352,11 @@ describe("notifyCiWaiting, through the whole script", () => {
     bodies.find((body) => body.includes("CI is running on this pull request"));
 
   const dispatchedCi = (calls: string[][]): boolean =>
-    calls.some((call) => call[0] === "workflow" && call[1] === "run" && call.includes("--ref"));
+    calls.some((call) => call[0] === "workflow" && call[1] === "run");
+
+  /** The argv of the one `gh workflow run` this validation issued. */
+  const dispatchArgs = (calls: string[][]): string[] | undefined =>
+    calls.find((call) => call[0] === "workflow" && call[1] === "run");
 
   // The whole point of moving the comment off the workflow side: the most common
   // case for a person's `/agent` on a pull request was a CI run that had already
@@ -368,6 +406,35 @@ describe("notifyCiWaiting, through the whole script", () => {
     // decided by the result.
     expect(notice).not.toContain("reviewer");
     expect(notice).not.toContain("engineer");
+  }, WAIT);
+
+  // The dispatch that replaced `--ref <the pull request's branch>`. Dispatching at the
+  // branch runs that branch's own copy of the workflow and of every script it calls, so
+  // a pull request judges itself -- and a self-applied release across a rename broke
+  // exactly there. The default branch's workflow runs instead, and the commit under
+  // test travels as an input.
+  test("CI is dispatched from the default branch, with the head commit as its input", () => {
+    const v = runValidation(undefined, false);
+    const argv = dispatchArgs(v.ghCalls) ?? [];
+    expect(argv, "the run takes its workflow file from the default branch").not.toContain("--ref");
+    expect(argv, "and is told which commit to check out").toContain(`pr_head=${HEAD}`);
+  }, WAIT);
+
+  // The one release a default branch cannot answer that way: it does not declare the
+  // input yet, and a dispatch naming one it does not have is refused. The old form is
+  // used until the declaration is there, which is what keeps the release that adds the
+  // input from being the release that cannot check itself.
+  test("a default branch that does not declare the input is dispatched at the branch", () => {
+    const v = runValidation(undefined, false, [], [], [
+      {
+        match: ["workflow", "view", "ci.yml", "--yaml"],
+        stdout: "on:\n  workflow_dispatch: {}\n",
+      },
+    ]);
+    const argv = dispatchArgs(v.ghCalls) ?? [];
+    expect(argv).toContain("--ref");
+    expect(argv, "the pull request's branch, as before").toContain("atomaton/issue-7");
+    expect(argv.join(" "), "an input the workflow does not declare").not.toContain("pr_head=");
   }, WAIT);
 
   test("a run already going for this commit is announced, with its run URL", () => {

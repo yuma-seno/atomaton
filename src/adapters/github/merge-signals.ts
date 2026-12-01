@@ -18,7 +18,8 @@ import { actorOfIsBot } from "./actor.ts";
 import { readPullRequest } from "./pull-request.ts";
 import { readBranchRules } from "./branch-rules.ts";
 import { isIssueBranch } from "./branch-names.ts";
-import { getGovernedPaths, getMergeGates, getMergePolicy } from "../../adapters/runner/config.ts";
+import { getGovernedPaths, getMergeGates, getMergePolicy, getWorkflowName } from "../../adapters/runner/config.ts";
+import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import {
   governedPathsIn,
   type ActiveRun,
@@ -38,6 +39,12 @@ import {
 export interface PullRequestRefs {
   headRefName: string;
   baseRefName: string;
+  /**
+   * The head commit. Carried because a check dispatch names the commit rather than the
+   * branch -- the checks run from the default branch and take this as their input --
+   * and this is where the caller already has it.
+   */
+  headRefOid: string;
 }
 
 interface PullRequestView {
@@ -73,7 +80,7 @@ interface CheckRunsResponse {
 }
 
 interface WorkflowRunsResponse {
-  workflow_runs?: { name?: string; status?: string }[];
+  workflow_runs?: { name?: string; status?: string; display_title?: string }[];
 }
 
 function log(message: string): void {
@@ -371,6 +378,48 @@ function readActiveRuns(repo: string, sha: string): ActiveRun[] {
 }
 
 /**
+ * The check runs going for this commit that are running SOMEWHERE ELSE.
+ *
+ * Since #813 the check workflow is dispatched at the default branch with the pull
+ * request's head commit as its input, so the run -- and every check run it produces --
+ * records the default branch's head and never appears in `actions/runs?head_sha=`. The
+ * commit under test is in the run's title instead, which is the same value
+ * `validate-pull-request.ts` matches on to recognise the run it started.
+ *
+ * Without this read the whole CI window looks like `checks-missing`: the required
+ * context is not written until the run finishes, nothing is active on the commit, so the
+ * gate reports "nobody started it" and dispatches a second run on every call. The gate
+ * is asking "is anything running that will write this context", and after #813 the
+ * answer includes a run that names this commit in its title.
+ *
+ * Degrades to an empty list, for the same reason as `readActiveRuns`: an unfinished
+ * question must not refuse a merge.
+ */
+function readCheckRunsNamingHead(repo: string, sha: string): ActiveRun[] {
+  const workflow = getWorkflowName("ci", DEFAULT_CI_WORKFLOW);
+  if (!workflow) return [];
+  const { code, stdout, stderr } = ghRead("api", `repos/${repo}/actions/workflows/${workflow}/runs?per_page=100`);
+  if (code) {
+    log(`WARN could not list the runs of ${workflow} that name ${sha}: ${stderr || stdout}`);
+    return [];
+  }
+  let answer: WorkflowRunsResponse;
+  try {
+    answer = stdout ? (JSON.parse(stdout) as WorkflowRunsResponse) : {};
+  } catch {
+    log(`WARN could not parse the runs of ${workflow}`);
+    return [];
+  }
+  return (answer?.workflow_runs ?? [])
+    .filter((run) => (run.display_title ?? "").includes(sha))
+    .filter((run) => (run.status ?? "completed") !== "completed")
+    .map((run) => ({
+      name: run.name ?? "(unnamed workflow)",
+      evidence: { status: run.status ?? "unknown" },
+    }));
+}
+
+/**
  * GitHub's view of one pull request, plus the check runs on its head commit.
  *
  * `throwOnFailure` is injected rather than imported so the caller keeps ownership
@@ -442,9 +491,12 @@ export function gatherMergeSignals(
   if (!mergeState.known) log(`WARN ${mergeState.why}`);
   const mergeStateStatus = mergeState.known ? (mergeState.value.mergeStateStatus ?? "UNKNOWN") : "UNKNOWN";
 
-  // Check runs hang off the commit, so a `workflow_dispatch` run against the
-  // branch registers here exactly as a `pull_request` run would. That is what
-  // makes the reviewer's pre-merge CI dispatch visible to this gate at all.
+  // Check runs hang off the commit the RUN records, which is the pull request's head
+  // only when the run was dispatched AT the pull request's branch. The checks are
+  // dispatched at the DEFAULT branch now and name the head commit in their title, so
+  // their own runs are found by `readCheckRunsNamingHead` below rather than here. What
+  // this read answers is every check run that landed on the commit -- the mirror
+  // validation writes, and a project's own `pull_request` CI.
   const sha = view.headRefOid ?? "";
   // `filter=all`, not the endpoint's default: the run a merge is blocked on is the one
   // a one-per-name answer leaves out. `reduceCheckRuns` is where the many become one.
@@ -457,7 +509,7 @@ export function gatherMergeSignals(
   // absence into `checks-pending`, and a conditional read would put the condition in
   // two places. `signals.checks` is what the caller reads; this is what decides
   // whether an absence there is a missing run or a run that has not registered.
-  const activeRuns = sha ? readActiveRuns(repo, sha) : [];
+  const activeRuns = sha ? [...readActiveRuns(repo, sha), ...readCheckRunsNamingHead(repo, sha)] : [];
 
   const baseRefName = view.baseRefName ?? "";
   const state = view.state ?? "UNKNOWN";
@@ -534,6 +586,6 @@ export function gatherMergeSignals(
       gateMatches,
       gateProblems,
     },
-    refs: { headRefName: view.headRefName ?? "", baseRefName },
+    refs: { headRefName: view.headRefName ?? "", baseRefName, headRefOid: sha },
   };
 }

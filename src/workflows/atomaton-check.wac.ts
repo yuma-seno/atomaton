@@ -2,7 +2,7 @@ import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-wo
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { DefinedJob, JobCondition, TypedOutputsStep } from "./actions/base.ts";
 import { COMMANDS_VAR, matrixJob, matrixSecretEnv, RUN_DECLARED_COMMANDS } from "./actions/declared-job.ts";
-import { MACHINERY_ROOT, machineryScriptProbe } from "./actions/script-call.ts";
+import { MACHINERY_ROOT, scriptFile } from "./actions/script-call.ts";
 import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.ts";
 import { renameSecretSlots } from "./actions/secret-slots.ts";
 import { PR_TREE_VAR } from "../domain/delivery/declared-secrets.ts";
@@ -45,22 +45,33 @@ import { ref as planChecksRef } from "../entrypoints/machinery/plan-checks.ts";
 // resolves to the released file rather than to whatever the pull request put at that
 // path. An entry that wants to execute the change is an entry that names no secret.
 //
-// ## Two triggers, because the two kinds of pull request arrive differently
+// ## One trigger, dispatched from this branch, checking that branch's pull request
 //
-// An agent's pull request is opened with GITHUB_TOKEN. For its own token's events
-// GitHub still creates the `pull_request` run, but an approval-required one: it sits
-// at `action_required`, never executes, and settles as `failure` if the pull request
-// merges unapproved. That run is not CI. The real check is the `workflow_dispatch`
-// run `validate-pull-request.ts` starts, mirrored onto the head commit where a
-// ruleset can see it; approving the held one just runs the same jobs again.
-// (GitHub Actions docs: "Triggering a workflow".)
+// `workflow_dispatch` is the only trigger, and where it is dispatched from is the
+// rule this workflow rests on: the default branch, with the pull request's head
+// commit handed in as `pr_head`. A `workflow_dispatch` run takes its
+// workflow file from the ref it was dispatched at, so dispatching at the pull
+// request's branch would put that branch's copy of this file -- and of every script
+// it calls -- in charge of judging itself. That is what a self-applied release broke
+// on once already: the rename landed on both sides at different times, and the
+// pull request's text called the default branch's tool by a name it no longer had.
+// Here the machinery and this file are always the same tree, and the pull request is
+// only ever a `ref:` to check out.
 //
-// A person's pull request does fire `pull_request`, and nothing was dispatching
-// this workflow for one. Since this is what `checks.your_workflow` defaults to, that
-// left a repository with no CI at all for its human contributors -- a required check
-// that never ran, and a merge refused for a missing check until someone dispatched it
-// by hand. So `pull_request` stays listed: dropping `opened` would silence a person's
-// first check, the failure this workflow exists to prevent.
+// So the pull request's tree is DATA. Three of the jobs below check it out at
+// `inputs.pr_head` to run a project's commands in it, and none of them reads a
+// decision out of it; the planning job never checks it out at all.
+//
+// ## How a person's pull request arrives
+//
+// An agent's pull request is opened with GITHUB_TOKEN, and GitHub holds the
+// `pull_request` run such an event would start at `action_required` -- so nothing
+// dispatches this workflow for one, and `create_pr` and `commit_and_push` dispatch
+// validation themselves. A person's pull request has no such dispatch behind it, so
+// `atomaton-pr-entry` listens on `pull_request_target` and hands it to
+// `dispatch-pr-validation.ts`; validation is what starts this workflow, from the
+// default branch, for both kinds of pull request. Nothing here needs to tell them
+// apart.
 
 /** The name a required status check refers to. Pinned to the shipped ruleset by a contract test. */
 export const CHECK_JOB_NAME = "atomaton-check";
@@ -77,6 +88,20 @@ const PLAN_JOB = "plan-checks";
 const PLAN_STEP_ID = "plan";
 const SPLIT_STEP_ID = "split";
 
+/**
+ * The pull request's head commit, as the dispatch names it.
+ *
+ * A commit SHA rather than a branch name, and that is the containment: the tree
+ * checked out is a fixed thing, it is fetched by `actions/checkout` and nothing else,
+ * and no job here can be pointed at a branch that has since moved.
+ *
+ * Empty is not a hole: `actions/checkout` treats an empty `ref:` as the ref the run was
+ * dispatched at, which is the branch this workflow was started from before the input
+ * existed. That is what makes an update pull request -- dispatched by a default branch
+ * that predates this file -- still checkable. See the input's own comment.
+ */
+const PR_HEAD_REF = "${{ inputs.pr_head }}";
+
 /** Where the machinery is checked out, before it is moved out of the work tree. */
 const MACHINERY_DIR = "atomaton-machinery";
 /** Where the pull request is put for a credentialed check's commands to read. */
@@ -87,10 +112,10 @@ const MACHINERY_ABS = "\${RUNNER_TEMP}/atomaton-machinery";
 /**
  * Read `checks` from the default branch and publish it as a step output.
  *
- * The planner is the machinery's, from the same checkout the config comes from: the
- * workflow file that runs is the pull request's (a `workflow_dispatch` run takes its
- * workflow from the ref it was dispatched at), and running the pull request's copy of
- * the planner would be the pull request deciding what runs.
+ * The planner is the machinery's, from the same checkout the config comes from --
+ * both the default branch's, because that is the ref this workflow is dispatched at.
+ * The pull request's own copy of the planner is never reached: this job does not
+ * check the pull request out at all.
  */
 const planStep = new TypedOutputsStep<"jobs">(
   {
@@ -98,21 +123,19 @@ const planStep = new TypedOutputsStep<"jobs">(
     id: PLAN_STEP_ID,
     shell: "bash",
     run: [
-      ...machineryScriptProbe(planChecksRef.runtimePath),
-      // The default branch may predate this script, and says so rather than answering
-      // as though it had looked. It happens once, in the repository that builds the
+      `SCRIPT=${scriptFile(planChecksRef)}`,
+      // A default branch that predates this script says so rather than answering as
+      // though it had looked. It happens once, in the repository that builds the
       // deliverable: the workflow and the script arrive in one release for everyone
       // else, but here the pull request carrying both is checked by a default branch
-      // that has neither yet. The probe above also covers the same skew arriving the
-      // other way -- the default branch holds the script under a previous release's
-      // spelling, as on the pull request that applies the rename itself.
+      // that has neither yet.
       //
       // `[]` is what it publishes, because there is nothing to run and the job that
       // collects verdicts reads a skipped matrix as a pass. The warning is what keeps
       // that from being silent: an empty answer and an unaskable question look
       // identical afterwards, and only one of them is a project with no such check.
       'if [ ! -f "$SCRIPT" ]; then',
-      `  echo "::warning::no plan-checks.ts under ${MACHINERY_ROOT}/.github/atomaton-runtime/scripts in either spelling, so no check could be planned. Expected once, on the change that adds it and on the one that renames it."`,
+      `  echo "::warning::no plan-checks.ts at $SCRIPT, so no check could be planned. Expected once, on the change that adds it."`,
       `  echo "jobs=[]" >> "\$GITHUB_OUTPUT"`,
       "  exit 0",
       "fi",
@@ -267,7 +290,7 @@ const checksJob = matrixJob(
   planChecksJob,
   { ...CHECK_MATRIX, output: "uncredentialled" },
   [
-    new ActionsCheckoutV4({ name: "Checkout the pull request" }),
+    new ActionsCheckoutV4({ name: "Checkout the pull request", with: { ref: PR_HEAD_REF } }),
     ...machinerySteps(),
     new SetupBunAction({ name: "Setup Bun" }),
     environmentSetupStep(),
@@ -293,7 +316,7 @@ const credentialledChecksJob = matrixJob(
       name: "Checkout the default branch, whose commands these are",
       with: { ref: "${{ github.event.repository.default_branch }}" },
     }),
-    new ActionsCheckoutV4({ name: "Checkout the pull request, as data", with: { path: PR_TREE_DIR } }),
+    new ActionsCheckoutV4({ name: "Checkout the pull request, as data", with: { ref: PR_HEAD_REF, path: PR_TREE_DIR } }),
     new SetupBunAction({ name: "Setup Bun" }),
     environmentSetupStep(),
     runCredentialledChecks(),
@@ -325,7 +348,7 @@ const toolsJob = new DefinedJob(
     permissions: { contents: "read" },
   },
   [
-    new ActionsCheckoutV4({ name: "Checkout the pull request, as the tree under test" }),
+    new ActionsCheckoutV4({ name: "Checkout the pull request, as the tree under test", with: { ref: PR_HEAD_REF } }),
     ...machinerySteps(),
     new SetupBunAction({ name: "Setup Bun" }),
     environmentSetupStep(),
@@ -334,14 +357,13 @@ const toolsJob = new DefinedJob(
       name: "Check the tool servers against their guards",
       shell: "bash",
       // The same one-release disagreement the plan step resolves: the machinery root
-      // is the default branch, which may hold this script only under a previous
-      // release's spelling, or not at all. Predating the feature entirely is what the
-      // warning covers; predating the rename is what the probe resolves.
+      // is the default branch, which may predate this script entirely. The warning is
+      // what covers that.
       run:
         [
-          ...machineryScriptProbe(checkLiveToolsRef.runtimePath),
+          `SCRIPT=${scriptFile(checkLiveToolsRef)}`,
           'if [ ! -f "$SCRIPT" ]; then',
-          `  echo "::warning::no check-live-tools.ts under ${MACHINERY_ROOT}/.github/atomaton-runtime/scripts in either spelling, so the tool-server guard could not run. Expected once, on the change that adds it and on the one that renames it."`,
+          `  echo "::warning::no check-live-tools.ts at $SCRIPT, so the tool-server guard could not run. Expected once, on the change that adds it."`,
           "  exit 0",
           "fi",
           'bun run "$SCRIPT"',
@@ -455,12 +477,35 @@ export const checkResultJob = new DefinedJob(
 
 export const atomatonCheck = new Workflow("atomaton-check", {
   name: "Atomaton Check",
+  // The pull request this run judges, in the run's own title.
+  //
+  // A dispatch at the default branch leaves the run's `head_sha` naming the default
+  // branch's head, so the commit under test is not readable from the run record any
+  // more -- and the validation that started it has to recognise the run it started.
+  // `gh workflow run` returns nothing identifying, so the title is where the one
+  // value that says which pull request this is goes. `run-name` is evaluated before
+  // any job runs and may read `inputs` (GitHub Actions docs, "Defining run-name").
+  "run-name": "Atomaton Check on ${{ inputs.pr_head }}",
   on: {
-    workflow_dispatch: {},
-    // The default set, written out: a person's pull request when it opens, when
-    // it is pushed to, and when it comes back from closed. Marking a draft ready
-    // changes no code, so the check already on that commit still stands.
-    pull_request: { types: ["opened", "synchronize", "reopened"] },
+    workflow_dispatch: {
+      inputs: {
+        pr_head: {
+          // NOT `required`. The pull request that first carries this file -- and every
+          // update pull request that applies the release to an adopter -- is dispatched
+          // while the default branch still holds the release before it, and that
+          // dispatch carries `--ref` and no inputs at all. A required input would make
+          // exactly those pull requests undispatched, so the one release that needs the
+          // input to arrive could not be validated into arriving. Empty therefore means
+          // "the ref this was dispatched at", which is what `actions/checkout` does with
+          // an empty `ref:` -- the behaviour this workflow had before the input existed.
+          description:
+            "The pull request's head commit SHA. The tree this run checks, checked out " +
+            "as data -- never the branch the workflow itself is read from. Empty checks " +
+            "out the ref the run was dispatched at.",
+          type: "string",
+        },
+      },
+    },
   } as unknown as GWT.Workflow["on"],
   // Reading the repository and running commands in it. Nothing here writes to
   // GitHub: the check run a ruleset reads is written by atomaton-validate-pr, which

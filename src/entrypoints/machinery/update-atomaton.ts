@@ -34,11 +34,28 @@
  * resolution needs: visible diffs, checks that refuse broken content, and an agent
  * loop a person can address with a comment. The pull request is opened, and when
  * the plan is clean merged, as the update token -- an identity that starts runs.
- * A pull request opened with the workflow's own token fires no `pull_request`
- * event, so its required check would never start; a merge made with it fires no
- * `push`, so `deploy.on_merge` would never run. The token is what makes this the
- * same shape as a person pressing the buttons: checks run on the pull request,
- * and the merge's push starts the deploy.
+ * A pull request opened with the workflow's own token fires no `pull_request_target`
+ * event, so nothing would hand it to the validator and its required check would
+ * never start; a merge made with it fires no `push`, so `deploy.on_merge` would
+ * never run. The token is what makes this the same shape as a person pressing the
+ * buttons: checks run on the pull request, and the merge's push starts the deploy.
+ *
+ * ## The one release whose pull request nothing hands over
+ *
+ * `pull_request_target` runs the workflow file the BASE branch holds, so the release
+ * that ADDS `atomaton-pr-entry.yml` is applied by a default branch that does not have
+ * it yet -- and the same pull request removes `atomaton-check.yml`'s `pull_request`
+ * trigger, which is the other half of what used to start the check. A `pull_request`
+ * run reads its workflow file from the pull request's own merge commit, so from that
+ * commit's point of view neither trigger exists and no run is created either way.
+ *
+ * The check the ruleset requires would then never register, and the wait below would
+ * time out with the pull request standing and `apply-to-self` green. So in that one
+ * window this script starts the validation itself, which is the dispatch `release.yml`
+ * makes for its own pull request. The condition is the absence of the entry workflow
+ * on the default branch rather than a version number: once that file is there, it
+ * hands every update pull request over, and a second start would validate one commit
+ * twice.
  *
  * The plan being clean is the plan's claim; the checks are what makes it true.
  * The script waits for the required check to exist and pass before merging, and
@@ -56,7 +73,8 @@ import { machineryPath } from "../../adapters/runner/machinery.ts";
 import { leftoversOf, planUpdate, verdictSentence, type UpdatePlan } from "../../domain/machinery/update-plan.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { openPrForHead } from "./lib/open-pull-request.ts";
-import { dispatchUpdateConflictAgent } from "../../adapters/actions/dispatch-targets.ts";
+import { dispatchPrValidation, dispatchUpdateConflictAgent } from "../../adapters/actions/dispatch-targets.ts";
+import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { tryGetUpdateConflictPolicy } from "../../adapters/runner/config.ts";
 import { updateBranchFor } from "./lib/update-branch.ts";
 import { findOpenNotice, NOTICE_MARKER } from "./lib/notice-issue.ts";
@@ -528,13 +546,16 @@ function main(): void {
     log(`updated pull request #${existing}`);
     // An existing pull request was opened under the token on a previous run, so
     // its check is already running or done; a fresh push to the branch (this
-    // run's) fires the pull_request `synchronize` event, which starts the check
-    // again. Nothing to dispatch here either way.
+    // run's) fires the `synchronize` event `atomaton-pr-entry.yml` listens for,
+    // which hands the pull request to validation and starts the check again.
+    // The exception is the release that adds that workflow: see the dispatch
+    // below, which covers this branch too.
   } else {
-    // Opened as the update token, not as this workflow's own: GitHub starts no
-    // `pull_request` run for a pull request the workflow's token opened, and the
-    // check the ruleset requires is exactly that event. The token is an identity
-    // that starts runs -- the same fact the push above already relies on.
+    // Opened as the update token, not as this workflow's own: GitHub holds the
+    // `pull_request_target` run of a pull request the workflow's token opened, and
+    // that run is what hands the pull request to validation -- a person's pull
+    // request is what the token is standing in for. The token is an identity that
+    // starts runs, the same fact the push above already relies on.
     const created = ghAs(
       token,
       "pr", "create", "--repo", repo, "--base", base, "--head", branch,
@@ -556,6 +577,25 @@ function main(): void {
     log(`opened pull request #${prNumber}`);
   }
 
+  // The one window where no event can start this pull request's check: the release
+  // that adds `atomaton-pr-entry.yml`. `pull_request_target` runs the file the default
+  // branch holds and there is none there yet, while the `pull_request` trigger the pull
+  // request itself removes is the other half of what used to start it. Without this the
+  // required check never registers and the wait below ends in a WARN with `apply-to-self`
+  // green and the tree still on the previous release.
+  //
+  // Validation, not the check workflow directly: it is what writes the mirrored
+  // `atomaton-check` context a ruleset requires, and what every other entrance to an
+  // agent on a pull request already goes through.
+  if (!defaultBranchHasPullRequestEntry(repo)) {
+    const started = dispatchPrValidation(repo, prNumber, branch, { askedByPerson: false });
+    log(
+      started
+        ? `dispatched validation for #${prNumber}: the default branch carries no ${PR_ENTRY_WORKFLOW} to hand it over`
+        : `WARN could not dispatch validation for #${prNumber}, and the default branch carries no ${PR_ENTRY_WORKFLOW} to hand it over — its required check will not register by itself`,
+    );
+  }
+
   const notice = findOpenNotice(repo);
 
   // The merge gate is conflicts AND kept paths. A clean plan with `keep`
@@ -570,10 +610,11 @@ function main(): void {
     // every clean update on a repository that had not flipped the setting stop
     // at a WARN with its pull request standing. The wait it stood in for is one
     // this script can make itself: the pull request was opened as the update
-    // token, so its `pull_request` event is real, and the check is coming. The
-    // only wait that matters is for it to EXIST -- the check workflow runs in
-    // two phases, plan jobs first and they dispatch the real check, so a merge
-    // fired while the visible checks are green races that dispatch and loses.
+    // token, so its `pull_request_target` event is real, and the check is coming.
+    // The only wait that matters is for it to EXIST -- the entry workflow starts
+    // validation, validation starts the check workflow, and that one plans its
+    // jobs first, so a merge fired while the visible checks are green races the
+    // dispatch and loses.
     // The measured failure was a merge the base branch policy refused in
     // exactly that state, every check on screen green.
     let seen = "";
@@ -671,6 +712,20 @@ function main(): void {
     if (!said.ok) log(`WARN could not answer in #${source}: ${said.stderr.trim()}`);
   }
   log(`update to ${targetTag} is on #${prNumber}${merging ? ", merged after the repository's checks passed" : ""}`);
+}
+
+/**
+ * Whether the default branch holds the workflow that hands a pull request over.
+ *
+ * Read from `contents`, which answers the default branch's tree -- the same file
+ * `pull_request_target` would run. A failed read answers "no", which dispatches a
+ * validation that may be redundant: a redundant validation reuses the CI run already
+ * going for the commit (`findExistingCiRun`), while the other direction leaves a
+ * release with no check at all and nothing able to merge it.
+ */
+function defaultBranchHasPullRequestEntry(repo: string): boolean {
+  const read = ghRead("api", `repos/${repo}/contents/.github/workflows/${PR_ENTRY_WORKFLOW}`);
+  return read.code === 0;
 }
 
 if (import.meta.main) main();

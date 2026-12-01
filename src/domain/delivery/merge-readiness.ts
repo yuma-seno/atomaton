@@ -306,7 +306,9 @@ const HEAD_WILL_CHANGE: ReadonlySet<BlockerKind> = new Set([
  * `needsCiDispatch` is the recovery path for a required check that never got
  * written -- the normal path is `create_pr` and `commit_and_push` dispatching
  * validation, and this exists for when that did not happen. It fires when a
- * check is missing and nothing in this list is in the way.
+ * check is missing and nothing in this list is in the way. What the caller starts is
+ * a validation, because a validation is what writes the context: the check run of a
+ * `workflow_dispatch` run on its own is not counted by a ruleset.
  *
  * It used to fire only when `checks-missing` was the sole blocker, which is a
  * different and much narrower rule: at the time `merge.policy` defaulted to
