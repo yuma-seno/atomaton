@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #806: Atoma CLI のダウンロードにリトライがなく、一時エラーで run 全体が落ちる\n\nrun の途中で Atoma CLI を GitHub の Release からダウンロードする段にリトライがなく、GitHub 側の一時的なエラーで run 全体が落ちます。実例は3件あります。PR #782 の run 46509300964（2026-11-30）と run 46580265994（2026-12-01）はどちらもこの段で HTTP 618 を受けて失敗し、hisho の PR #2 の atomaton-tools job も 2026-12-01 に同じ失敗をしました。618 は GitHub の edge が返す一時的な応答で、数分後の再試行で通ることが分かっています。ダウンロードの段にリトライを入れてください。対象は生成される workflow 側（src/workflows の生成元）です。",
+      "content": "Issue #806: Atoma CLI のダウンロードにリトライがなく、一時エラーで run 全体が落ちる\n**Labels:** atomaton/in-progress\n\nrun の途中で Atoma CLI を GitHub の Release からダウンロードする段にリトライがなく、GitHub 側の一時的なエラーで run 全体が落ちます。実例は3件あります。PR #782 の run 46509300964（2026-11-30）と run 46580265994（2026-12-01）はどちらもこの段で HTTP 618 を受けて失敗し、hisho の PR #2 の atomaton-tools job も 2026-12-01 に同じ失敗をしました。618 は GitHub の edge が返す一時的な応答で、数分後の再試行で通ることが分かっています。ダウンロードの段にリトライを入れてください。対象は生成される workflow 側（src/workflows の生成元）です。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-12-01T12:34:44Z",
@@ -1345,14 +1345,487 @@
       "role": "tool",
       "content": "{\"number\":808,\"url\":\"https://github.com/yuma-seno/atomaton/pull/808\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-9cea0e7fbaa7c676"
+    },
+    {
+      "role": "user",
+      "content": "PR #808: Install Atoma CLI: retry the release download on transient answers\n**Labels:** atomaton/in-progress\n**Linked Issue:** #806\n\n/reviewer\n\nPart of #806\n## What was wrong\n\n`installAtomaCliStep` (`.github/atomaton/…` no — `src/workflows/actions/atoma-cli.ts`) downloaded the release asset with a single `curl -fsSL`. Three runs died there on GitHub's edge answering **618** — a transient, non-standard status — taking the whole run with them (#806).\n\n## What the step does now\n\nOne download path for both URL arms, and a bounded retry around it:\n\n- A **4xx other than 408/429** stops the step at once — a missing tag or asset is the same answer on every attempt, and sleeping over it only spends the job's clock.\n- Everything else is asked again: 618, 5xx, 408/429, and a connection curl never completed (`000`).\n- **Four attempts**, with 15s / 60s / 180s between them — about four minutes, which is the window a 618 clears in, against a thirty-minute job timeout at the tightest (`atomaton-tools`; `validate` is 45, the runner 240).\n\n`curl --retry` is deliberately not what does it: it retries only the codes curl knows (408, 429, 500, 502, 503, 504), and 618 is not one of them; `--retry-all-errors` covers 618 but would also wait out a 404. The status is read (`-w '%{http_code}'`) so the two can be told apart.\n\nThe two `elif` arms collapsed into one URL assignment plus one download — with a retry loop, keeping the download written twice is the drift the shared step exists to prevent. `source` still builds from the checkout and never reaches the download.\n\n## Verification\n\n- `bun run typecheck` — clean.\n- `bun run synth` — 11 workflow files; the emitted `Install Atoma CLI` step in `dist/.github/workflows/*.yml` carries the loop (`dist/` is gitignored and not part of this diff).\n- Full required suite: `bun test ./src/domain ./src/shared ./src/adapters ./src/workflows ./src/entrypoints/machinery ./tests/contract ./src/entrypoints/tools/mcp ./src/entrypoints/tools/hooks` — **2731 pass, 0 fail**.\n- New `src/workflows/actions/atoma-cli.test.ts` runs the emitted script under `bash -eo pipefail` with stub `curl`, `sleep`, `cargo` and `atoma` on PATH (the destination `/usr/local/bin/atoma` rewritten to a sandbox path, asserted to have been present). Cases:\n  - `618, 618, 200` → exit 0, three downloads, two waits, binary executable;\n  - `000` then `200` → retried and succeeds;\n  - `404` → exit ≠ 0 after **one** download and no wait;\n  - `618` six times → exit ≠ 0, downloads = waits + 1 (bounded, no sleep after the last attempt);\n  - `latest` and a pinned tag both reach the retry, each with its own URL;\n  - `source` → builds, zero downloads.\n\n  Against the previous step the first case fails (one download, no retry), so the test is a regression test rather than a description of the new code.\n\n## Not in this change\n\n- `.github/atomaton/scripts/check-live-tools.sh` downloads the same asset with a bare `curl` for the live-tools check and has the same exposure. The issue scopes the fix to the generated workflow side, so it is left alone here.\n- The live `.github/workflows/*.yml` in this repository are the last release and are replaced on upgrade; this change reaches them on the next release, not in this diff.\n\n## What a person should check once it is merged\n\nNothing needs a secret. The next real 618 in a run log now reads `::warning::<url> answered 618; retrying in 15s.` instead of failing the job.\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/46647545319)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-01T12:40:46Z",
+        "event_type": "pr_opened",
+        "id": "pr-808",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n\nThe 618 retry itself is right — the loop retries it, the 4xx fail-fast is the correct distinction, and the emitted script is what the tests run. Two gaps remain in how the loop decides an attempt succeeded, both at `src/workflows/actions/atoma-cli.ts:284`.\n\n**1. A download that fails after its headers is taken as success.** `status=$(curl -sSL ... -w '%{http_code}' \"$URL\" || true)` throws curl's exit status away, and `200) break` (`:286`) accepts the HTTP code alone. curl exits non-zero for a transfer that broke after the response code arrived (documented exit 18, partial file; 56, receive failure), and the destination then holds a truncated file. The step does not retry it, chmods it, and dies at `atoma --version` with an exec error that never names the download — the same class of failure #806 is about, with a worse message than the old `curl -fsSL`. Correct it by keeping the exit status (`rc=0; status=$(curl ...) || rc=$?`) and treating an attempt as good only when `rc` is 0 **and** the status is 200; anything else goes round the loop. That needs a test whose stub curl prints `200` and exits 18 and which shows a second attempt instead of a break.\n\n**2. The budget is bounded in attempts, not seconds.** The comment promises \"about four minutes … so waiting it out is never what turns a job red\", but nothing bounds an attempt. curl's default connect timeout is 300s and no transfer timeout is set, so four attempts that never connect can cost ~21 minutes plus the 4 minutes of sleeps, and a stalled transfer is bounded only by the job's own `timeout-minutes` — 30 in `atomaton-tools` (`src/workflows/atomaton-check.wac.ts:324`), the job the comment names as safe. Give each attempt `--connect-timeout` and `--max-time` sized so the worst case stays inside the window the comment claims.\n\n<details><summary>How I know — the rest of the diff and the tree checked, and found sound</summary>\n\n- The 4xx fail-fast, the 408/429 exception, the attempt/wait arithmetic (4 downloads, 3 waits, no sleep after the last) and the `latest`/pinned URL arms read correctly at `src/workflows/actions/atoma-cli.ts:275-301`.\n- `shell: \"bash\"` is set on the step (`:269`), so `waits=(15 60 180)` is valid where it runs.\n- Nothing removed has a hidden user: the collapsed `elif` arms were self-contained, and `installAtomaCliStep`'s only callers are `src/workflows/atomaton-validate-pr.wac.ts:204`, `src/workflows/atomaton-check.wac.ts:332` and `src/workflows/runner/prepare.ts:174`.\n- Leaving the live YAML alone is correct, not an omission: `dist/` is untracked (`.gitignore:15`) and `.github/workflows/` is written by the update machinery (`tests/contract/workflow-sources.test.ts:12`), so the engineer's exclusion matches the project's convention.\n- No new injection surface: `$VERSION` (`${{ inputs.atoma_version }}`) already reached the script's `echo` and `URL` before this change, and `$status` is curl's numeric code.\n- `atomaton-check` is green on the head and `check_merge_readiness` reports no blockers, so what remains is this code, not the plumbing.\n\n</details>\n\n**What I could not establish.** This run has no shell, so I could not execute the script against a curl that prints `200` and exits 18 to see which of the two shapes the loop takes — a truncated file accepted as the binary, or a retry reporting an empty status. Both are wrong and both are closed by reading the exit status, and the test case above is what pins which one it is; the connect-timeout figure is curl's documented default, not something I measured here.\n\n**What happens next.** The engineer applies both corrections inside `installAtomaCliStep` and adds the failed-transfer test case; nothing else in the diff has to move, and the branch is otherwise merge-ready.\n\n\n---\n_Tokens: 566801 total (537664 prompt + 29137 completion, 510976 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/46649189654) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-01T12:47:36Z",
+        "event_type": "pr_comment",
+        "id": 7311654480,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/workflows/actions/atoma-cli.test.ts b/src/workflows/actions/atoma-cli.test.ts\nnew file mode 100644\nindex 00000000..4d3cecbc\n--- /dev/null\n+++ b/src/workflows/actions/atoma-cli.test.ts\n@@ -0,0 +1,164 @@\n+/**\n+ * atoma-cli.test.ts — the install step's download, run rather than read.\n+ *\n+ * ## Why this spawns the generated script\n+ *\n+ * The promise is about what happens when GitHub answers a transient failure: the\n+ * step asks again instead of failing the run, it stops asking when the answer is\n+ * permanent, and it does not keep asking forever. None of that is visible in the\n+ * generated YAML -- it is the shell's behaviour -- and an assertion that the script\n+ * \"contains a while loop\" would pass on a loop that never ends.\n+ *\n+ * So the script `installAtomaCliStep` emits is run here by `bash -eo pipefail`, the\n+ * way a `shell: bash` step runs, with `curl`, `sleep`, `cargo` and `atoma` replaced by\n+ * stubs on PATH (#806). The one edit made to the script is the destination: it writes\n+ * to `/usr/local/bin/atoma`, which this test must not touch, so that path is replaced\n+ * with one in the sandbox and the test asserts it was there to replace.\n+ */\n+import { describe, expect, test } from \"bun:test\";\n+import { spawnSync } from \"node:child_process\";\n+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from \"node:fs\";\n+import { tmpdir } from \"node:os\";\n+import { join } from \"node:path\";\n+import { installAtomaCliStep } from \"./atoma-cli.ts\";\n+\n+const DEST = \"/usr/local/bin/atoma\";\n+\n+/** The `run:` script the generator emits for this version. */\n+function scriptFor(version: string): string {\n+  const step = installAtomaCliStep(version) as unknown as { step: { run: string } };\n+  return step.step.run;\n+}\n+\n+/** Writes an executable stub. `body` is bash, and gets `\"$@\"` as it was called. */\n+function stub(dir: string, name: string, body: string): void {\n+  const path = join(dir, name);\n+  writeFileSync(path, `#!/usr/bin/env bash\\n${body}\\n`);\n+  chmodSync(path, 0o755);\n+}\n+\n+type Outcome = {\n+  readonly exitCode: number | null;\n+  readonly output: string;\n+  readonly downloads: readonly string[];\n+  readonly waits: readonly string[];\n+  readonly installed: boolean;\n+};\n+\n+/**\n+ * Runs the install step in a sandbox.\n+ *\n+ * `statuses` is what the fake `curl` answers, one per call, and `exit` is the code it\n+ * leaves after the last one -- a real `curl` without `-f` exits 0 on an HTTP error\n+ * status and writes the status through `-w`, which is what the step reads.\n+ */\n+function install(version: string, statuses: readonly string[], options: { curlExit?: number } = {}): Outcome {\n+  const root = mkdtempSync(join(tmpdir(), \"atoma-cli-\"));\n+  try {\n+    const bin = join(root, \"bin\");\n+    mkdirSync(bin);\n+    const downloads = join(root, \"downloads.log\");\n+    const waits = join(root, \"waits.log\");\n+    const answer = join(root, \"statuses\");\n+    writeFileSync(downloads, \"\");\n+    writeFileSync(waits, \"\");\n+    writeFileSync(answer, `${statuses.join(\"\\n\")}\\n`);\n+\n+    stub(\n+      bin,\n+      \"curl\",\n+      [\n+        `echo \"$*\" >> ${JSON.stringify(downloads)}`,\n+        'destination=\"\"',\n+        'while [ \"$#\" -gt 0 ]; do case \"$1\" in -o) destination=\"$2\"; shift 2 ;; *) shift ;; esac; done',\n+        `count=$(( $(wc -l < ${JSON.stringify(downloads)}) ))`,\n+        `status=\"$(sed -n \"\\${count}p\" ${JSON.stringify(answer)})\"`,\n+        '[ -n \"$destination\" ] && printf binary > \"$destination\"',\n+        'printf \"%s\" \"$status\"',\n+        options.curlExit ? `exit ${options.curlExit}` : \"exit 0\",\n+      ].join(\"\\n\"),\n+    );\n+    // Logged rather than slept: the schedule is asserted, the clock is not spent.\n+    stub(bin, \"sleep\", `echo \"$*\" >> ${JSON.stringify(waits)}`);\n+    stub(bin, \"cargo\", \"exit 0\");\n+    stub(bin, \"atoma\", 'echo \"atoma test\"');\n+\n+    const generated = scriptFor(version);\n+    expect(generated, `the step installs into ${DEST}`).toContain(DEST);\n+    const script = join(root, \"step.sh\");\n+    writeFileSync(script, generated.replaceAll(DEST, join(root, \"atoma\")));\n+\n+    const result = spawnSync(\"bash\", [\"-eo\", \"pipefail\", script], {\n+      encoding: \"utf8\",\n+      env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? \"\"}` },\n+    });\n+\n+    const installed = join(root, \"atoma\");\n+    return {\n+      exitCode: result.status,\n+      output: `${result.stdout ?? \"\"}${result.stderr ?? \"\"}`,\n+      downloads: readFileSync(downloads, \"utf8\").split(\"\\n\").filter(Boolean),\n+      waits: readFileSync(waits, \"utf8\").split(\"\\n\").filter(Boolean),\n+      installed:\n+        existsSync(installed) && readFileSync(installed, \"utf8\") === \"binary\" && (statSync(installed).mode & 0o111) !== 0,\n+    };\n+  } finally {\n+    rmSync(root, { recursive: true, force: true });\n+  }\n+}\n+\n+describe(\"installing the Atoma CLI\", () => {\n+  test(\"a transient answer is asked again instead of failing the run\", () => {\n+    const outcome = install(\"v0.7.0\", [\"618\", \"618\", \"200\"]);\n+    expect(outcome.exitCode, `the step must survive a 618 that clears: ${outcome.output}`).toBe(0);\n+    expect(outcome.downloads.length, \"one download per attempt\").toBe(3);\n+    expect(outcome.waits.length, \"and a wait between them\").toBe(2);\n+    expect(outcome.installed, \"the third answer was the binary, and it is executable\").toBe(true);\n+  });\n+\n+  test(\"a connection that never completed is asked again\", () => {\n+    // curl prints `000` for a response it never got, and exits non-zero for it.\n+    const outcome = install(\"v0.7.0\", [\"000\", \"200\"], { curlExit: 7 });\n+    expect(outcome.exitCode, `a refused connection must not end the run: ${outcome.output}`).toBe(0);\n+    expect(outcome.downloads.length).toBe(2);\n+  });\n+\n+  test(\"an answer no retry can change fails at once\", () => {\n+    // A tag or an asset that is not there: the same 404 on every attempt.\n+    const outcome = install(\"v0.0.0\", [\"404\", \"200\"]);\n+    expect(outcome.exitCode, \"a missing release is a failure, not a wait\").not.toBe(0);\n+    expect(outcome.downloads.length, \"the step must not sleep over a permanent answer\").toBe(1);\n+    expect(outcome.waits.length).toBe(0);\n+    expect(outcome.output).toContain(\"404\");\n+    expect(outcome.installed).toBe(false);\n+  });\n+\n+  test(\"the retrying stops\", () => {\n+    const statuses = [\"618\", \"618\", \"618\", \"618\", \"618\", \"618\"];\n+    const outcome = install(\"v0.7.0\", statuses);\n+    expect(outcome.exitCode, \"a 618 that never clears must still end the step\").not.toBe(0);\n+    expect(outcome.downloads.length, \"fewer attempts than the balance of retries it was offered\").toBeLessThan(\n+      statuses.length,\n+    );\n+    expect(outcome.downloads.length, \"and it ends on the last attempt rather than sleeping after it\").toBe(\n+      outcome.waits.length + 1,\n+    );\n+    expect(outcome.waits.length, \"the wait schedule is finite\").toBeGreaterThan(0);\n+    expect(outcome.output).toContain(\"618\");\n+  });\n+\n+  test(\"the same download serves the pinned tag and `latest`\", () => {\n+    const latest = install(\"latest\", [\"618\", \"200\"]);\n+    expect(latest.exitCode, `\\`latest\\` is the same asset under a redirect: ${latest.output}`).toBe(0);\n+    expect(latest.downloads[0], \"the redirecting URL, not the pinned one\").toContain(\"releases/latest/download/\");\n+    const pinned = install(\"v0.7.0\", [\"618\", \"200\"]);\n+    expect(pinned.exitCode).toBe(0);\n+    expect(pinned.downloads[0], \"the tag names the release\").toContain(\"releases/download/v0.7.0/\");\n+  });\n+\n+  test(\"`source` still builds instead of downloading\", () => {\n+    const outcome = install(\"source\", [\"200\"]);\n+    expect(outcome.exitCode, `a source install builds from the checkout: ${outcome.output}`).toBe(0);\n+    expect(outcome.downloads.length, \"and never reaches the download\").toBe(0);\n+  });\n+});\ndiff --git a/src/workflows/actions/atoma-cli.ts b/src/workflows/actions/atoma-cli.ts\nindex d3979397..03687d54 100644\n--- a/src/workflows/actions/atoma-cli.ts\n+++ b/src/workflows/actions/atoma-cli.ts\n@@ -246,6 +246,22 @@ export const checkoutAtomaSourceStep = new ActionsCheckoutV4({\n  * The `source` branch is generated into both workflows even though only the runner\n  * can select it. A literal version simply never matches it, and one script that\n  * both workflows share cannot drift; two scripts differing by one branch can.\n+ *\n+ * ## The download is asked for again, and `curl --retry` is not what does it\n+ *\n+ * GitHub's edge answers an asset download with a non-standard **618**, and it clears\n+ * by itself a few minutes later -- three runs failed on it before this was written\n+ * (#806). `--retry` alone does not help: it retries the status codes it knows\n+ * (408, 429, 500, 502, 503, 504) and 618 is not one of them. `--retry-all-errors`\n+ * does, but it retries everything, including a 404 from a tag or an asset that does\n+ * not exist -- which is the same answer every time, paid for in minutes of sleeping.\n+ *\n+ * So the loop below reads the status instead. A 4xx other than 408 and 429 is the\n+ * one answer no retry can change and it stops there; every other failure, 618 and a\n+ * connection that never completed (curl's `000`) included, is asked again. Four\n+ * attempts, with waits adding up to four minutes -- the window a 618 clears in --\n+ * against a thirty-minute job timeout at the tightest (the tools job), so waiting it\n+ * out is never what turns a job red.\n  */\n export function installAtomaCliStep(version: string): TypedOutputsStep {\n   return new TypedOutputsStep({\n@@ -255,15 +271,34 @@ export function installAtomaCliStep(version: string): TypedOutputsStep {\n if [ \"$VERSION\" = \"source\" ]; then\n   echo \"Building Atoma from source (atoma-src/) ...\"\n   cargo install --path atoma-src --force --locked\n-elif [ \"$VERSION\" = \"latest\" ]; then\n-  URL=\"https://github.com/yuma-seno/atoma/releases/latest/download/atoma-linux-x86_64\"\n-  echo \"Downloading Atoma \\${VERSION} ...\"\n-  curl -fsSL \"$URL\" -o /usr/local/bin/atoma\n-  chmod +x /usr/local/bin/atoma\n else\n-  URL=\"https://github.com/yuma-seno/atoma/releases/download/\\${VERSION}/atoma-linux-x86_64\"\n+  if [ \"$VERSION\" = \"latest\" ]; then\n+    URL=\"https://github.com/yuma-seno/atoma/releases/latest/download/atoma-linux-x86_64\"\n+  else\n+    URL=\"https://github.com/yuma-seno/atoma/releases/download/\\${VERSION}/atoma-linux-x86_64\"\n+  fi\n   echo \"Downloading Atoma \\${VERSION} ...\"\n-  curl -fsSL \"$URL\" -o /usr/local/bin/atoma\n+  waits=(15 60 180)\n+  attempt=1\n+  while :; do\n+    status=$(curl -sSL -o /usr/local/bin/atoma -w '%{http_code}' \"$URL\" || true)\n+    case \"$status\" in\n+      200) break ;;\n+      408|429) ;;\n+      4??)\n+        echo \"::error::$URL answered $status, and no retry changes a $status.\"\n+        exit 1\n+        ;;\n+    esac\n+    if [ \"$attempt\" -gt \\${#waits[@]} ]; then\n+      echo \"::error::$URL answered $status on all $(( \\${#waits[@]} + 1 )) attempts.\"\n+      exit 1\n+    fi\n+    wait=\\${waits[$((attempt - 1))]}\n+    echo \"::warning::$URL answered $status; retrying in \\${wait}s.\"\n+    sleep \"$wait\"\n+    attempt=$((attempt + 1))\n+  done\n   chmod +x /usr/local/bin/atoma\n fi\n atoma --version\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-01T12:48:12Z",
+        "event_type": "pr_diff",
+        "id": "pr-808-diff",
+        "layer": "github-context",
+        "sha": "d245cbed",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "Implementing both corrections from the review.\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9b411b0d65af1dfa",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/workflows/actions/atoma-cli.ts:242-305\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The reviewer asked for two changes in `installAtomaCliStep`:\n\n1. Keep curl's exit status; accept only `rc=0` and status 200; anything else retries. Add test: stub curl prints 200 and exits 18 → second attempt.\n2. Bound each attempt with `--connect-timeout` and `--max-time` so the worst case fits the \"four minutes\" claim.\n\nLet me implement.\n\nDesign of the loop:\n\n```bash\nwaits=(15 60 180)\nattempt=1\nwhile :; do\n  rc=0\n  status=$(curl -sSL --connect-timeout 20 --max-time 120 -o /usr/local/bin/atoma -w '%{http_code}' \"$URL\") || rc=$?\n  if [ \"$rc\" -eq 0 ] && [ \"$status\" = \"200\" ]; then\n    break\n  fi\n  case \"$status\" in\n    408|429) ;;\n    4??) ... exit 1 ;;\n  esac\n  ...\ndone\n```\n\nCareful: with a failed transfer (exit 18), status is 200 — must retry. With a 4xx, rc is 0 (no -f) and status is 404 → fail fast. But what if rc != 0 AND status is 404? Can't be: a 404 response means the transfer completed. If rc != 0 and status is \"000\" → retry. So the ordering: success requires rc==0 && status==200. Then the 4xx fail-fast applies only when rc==0? If rc!=0 with a 4xx status... unlikely. Keep the case check on status regardless of rc, but guard: if rc != 0 and status is 4xx? Hmm, curl exit 22 only with -f. Some proxy weirdness could give a status like 407 with exit 0. Simplest: check permanent answer only when rc == 0? Actually an error like \"unsupported protocol\" (rc 1) with status 000 → retried pointlessly but bounded. Fine.\n\nNow the message on retry should name rc when it's non-zero: e.g. \"answered 200 but curl exited 18\" — helpful. Let me produce a `failure` description:\n\n```bash\nif [ \"$rc\" -eq 0 ]; then\n  reason=\"$URL answered $status\"\nelse\n  reason=\"curl exited $rc after $status\"\nfi\n```\n\nThen use `$reason` in warning/error messages. But the 4xx case message stays specific: `$URL answered $status, and no retry changes a $status.`\n\nWait, but if rc != 0 and status is 404... won't happen.\n\nNow timeouts. Budget: \"about four minutes of waits\". Worst case per attempt should be bounded. Choose `--connect-timeout 20 --max-time 120`. Worst case: 4 attempts × 120s = 480s = 8 min, plus 255s waits = 735s ≈ 12.25 min. That's more than \"four minutes\"-ish claim. Hmm. Need the comment to state the real bound: attempts ≤ 120s each → total ≤ 8min + 4.25min ≈ 12.3 min, still inside 30 min. That's honest and safe. But should I reduce max-time? The asset is ~tens of MB (a Rust binary, maybe 20-40MB). At slow runner speeds, 120s should be plenty; but to be safe maybe `--max-time 180`? That increases worst case to 12min+5 = 17min. Hmm.\n\nLet's pick `--connect-timeout 20 --max-time 120`. Total worst case: 4×120 + 255 = 735s = 12.25 min < 30 min job. And a normal download takes seconds. State this in the comment precisely.\n\nAlso the `atoma --version` and chmod only after success.\n\nNow: does a truncated file get retried? Yes, rc != 0 → loop.\n\nAlso, should a failed attempt remove the partial file? Next attempt truncates it via `-o`. Fine.\n\nUpdate comment text: mention per-attempt bounds and the worst case arithmetic. Replace the \"Four attempts, with waits adding up to four minutes ... against a thirty-minute job timeout\" paragraph with a precise bound.\n\nNew comment paragraph:\n\n```\n * So the loop below reads the status instead. A 4xx other than 408 and 429 is the\n * one answer no retry can change and it stops there; every other failure -- 618, a\n * connection that never completed (curl's `000`), and a transfer that broke after its\n * status line (curl exits 18 with a partial file there, which is why the exit status\n * is read too and a 200 alone does not end the loop) -- is asked again.\n *\n * What it costs is bounded twice over: each attempt is capped at 20 seconds to\n * connect and 120 seconds in total, and there are four attempts with 15s/60s/180s\n * between them -- at most about twelve minutes, against the thirty-minute timeout of\n * the tools job, which is the tightest job that installs this.\n```\n\nHmm, \"the tightest job that installs this\" — tools job 30 min; validate 45; runner 240. Good.\n\nNow update the test:\n- add a case: stub curl prints \"200\" and exits 18 → two attempts then success. The stub currently has a single global curlExit for all calls. I need per-call exit codes. Extend the stub: an exits file, one per line, defaulting 0. Let me change `install(version, statuses, options)` to take `exits?: readonly number[]` and write an exits file; stub reads nth line, defaulting to 0 if empty.\n\nLet me restructure: `install(version, statuses, exits = [])`. Stub:\n\n```bash\ncount=$(( $(wc -l < downloads) ))\nstatus=\"$(sed -n \"${count}p\" statuses)\"\ncode=\"$(sed -n \"${count}p\" exits)\"\n[ -n \"$destination\" ] && printf binary > \"$destination\"\nprintf \"%s\" \"$status\"\nexit \"${code:-0}\"\n```\n\nCareful: `exit \"\"` fails → use `${code:-0}`.\n\nThen remove `options.curlExit` and express the \"000\" case as statuses [\"000\",\"200\"], exits [7, 0].\n\nAlso the \"install\" helper writes exits file with \"\\n\". If exits empty array → file contains \"\\n\" → sed -n \"1p\" gives \"\" → exit 0. Good.\n\nTests:\n- existing \"a connection that never completed\" → install(\"v0.7.0\", [\"000\",\"200\"], [7,0]).\n- new: \"a transfer that breaks after its status line is asked again\": install(\"v0.7.0\", [\"200\",\"200\"], [18,0]) → exit 0, downloads 2, waits 1. And maybe assert that with exit 18 on every attempt it fails (bounded) — covered by the bounded test conceptually. Add assertion that the first attempt's partial file wasn't accepted: with two calls it's implied.\n- Also update the doc comment in the test's Outcome doc (\"`exit` is the code it leaves after the last one\") — rewrite.\n\nLet me also double check: does `--max-time 120` combined with `sleep` and the stub curl matter for tests? Stub ignores flags. Fine.\n\nOne more: the stub curl parses `-o` then next arg; our args now `-sSL --connect-timeout 20 --max-time 120 -o DEST -w %{http_code} URL` — the `while` loop shifts; `--connect-timeout` and its value 20 are shifted one at a time — fine, no `-o` collision.\n\nCareful: `--max-time 120` — \"120\" shifted as separate arg, fine.\n\nNow also the \"installed\" check: with exit 18 stub writing \"binary\" to dest, then second attempt writes again. Fine.\n\nLet me now edit atoma-cli.ts.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_074d0f89-dbc7-48e8-be2e-e9784b4167af",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/workflows/actions/atoma-cli.ts lines 242-305 of 307\n\n242\t/**\n243\t * Install the CLI at `version`, which is shell text: an input expression for a\n244\t * workflow that takes one, or a literal tag for a workflow that pins it.\n245\t *\n246\t * The `source` branch is generated into both workflows even though only the runner\n247\t * can select it. A literal version simply never matches it, and one script that\n248\t * both workflows share cannot drift; two scripts differing by one branch can.\n249\t *\n250\t * ## The download is asked for again, and `curl --retry` is not what does it\n251\t *\n252\t * GitHub's edge answers an asset download with a non-standard **618**, and it clears\n253\t * by itself a few minutes later -- three runs failed on it before this was written\n254\t * (#806). `--retry` alone does not help: it retries the status codes it knows\n255\t * (408, 429, 500, 502, 503, 504) and 618 is not one of them. `--retry-all-errors`\n256\t * does, but it retries everything, including a 404 from a tag or an asset that does\n257\t * not exist -- which is the same answer every time, paid for in minutes of sleeping.\n258\t *\n259\t * So the loop below reads the status instead. A 4xx other than 408 and 429 is the\n260\t * one answer no retry can change and it stops there; every other failure, 618 and a\n261\t * connection that never completed (curl's `000`) included, is asked again. Four\n262\t * attempts, with waits adding up to four minutes -- the window a 618 clears in --\n263\t * against a thirty-minute job timeout at the tightest (the tools job), so waiting it\n264\t * out is never what turns a job red.\n265\t */\n266\texport function installAtomaCliStep(version: string): TypedOutputsStep {\n267\t  return new TypedOutputsStep({\n268\t    name: \"Install Atoma CLI\",\n269\t    shell: \"bash\",\n270\t    run: `VERSION=\"${version}\"\n271\tif [ \"$VERSION\" = \"source\" ]; then\n272\t  echo \"Building Atoma from source (atoma-src/) ...\"\n273\t  cargo install --path atoma-src --force --locked\n274\telse\n275\t  if [ \"$VERSION\" = \"latest\" ]; then\n276\t    URL=\"https://github.com/yuma-seno/atoma/releases/latest/download/atoma-linux-x86_64\"\n277\t  else\n278\t    URL=\"https://github.com/yuma-seno/atoma/releases/download/\\${VERSION}/atoma-linux-x86_64\"\n279\t  fi\n280\t  echo \"Downloading Atoma \\${VERSION} ...\"\n281\t  waits=(15 60 180)\n282\t  attempt=1\n283\t  while :; do\n284\t    status=$(curl -sSL -o /usr/local/bin/atoma -w '%{http_code}' \"$URL\" || true)\n285\t    case \"$status\" in\n286\t      200) break ;;\n287\t      408|429) ;;\n288\t      4??)\n289\t        echo \"::error::$URL answered $status, and no retry changes a $status.\"\n290\t        exit 1\n291\t        ;;\n292\t    esac\n293\t    if [ \"$attempt\" -gt \\${#waits[@]} ]; then\n294\t      echo \"::error::$URL answered $status on all $(( \\${#waits[@]} + 1 )) attempts.\"\n295\t      exit 1\n296\t    fi\n297\t    wait=\\${waits[$((attempt - 1))]}\n298\t    echo \"::warning::$URL answered $status; retrying in \\${wait}s.\"\n299\t    sleep \"$wait\"\n300\t    attempt=$((attempt + 1))\n301\t  done\n302\t  chmod +x /usr/local/bin/atoma\n303\tfi\n304\tatoma --version\n305\t`,\n\n[2 more lines. Continue with read(path: \"src/workflows/actions/atoma-cli.ts:306\"), or add offset: 306 to this call.]",
+      "tool_call_id": "chatcmpl-tool-9b411b0d65af1dfa"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-94de18aa82a163ea",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \" * So the loop below reads the status instead. A 4xx other than 408 and 429 is the\\n * one answer no retry can change and it stops there; every other failure, 618 and a\\n * connection that never completed (curl's `000`) included, is asked again.\\n *\\n * A status of 200 is not on its own an attempt that worked, which is why curl's exit\\n * status is read too: a transfer that breaks after its response line leaves a\\n * truncated file behind and exits 18. Taking the code alone would chmod that file,\\n * and the step would die at `atoma --version` with an exec error naming nothing near\\n * the download -- the same lost run #806 is about, reported worse than the single\\n * `curl -fsSL` this replaced. An attempt is good only when curl exits 0 *and*\\n * answered 200.\\n *\\n * What the retries can cost is bounded twice over, because attempts alone are not a\\n * budget: each attempt may spend 20 seconds connecting and 120 in total, and there\\n * are four of them with 15s, 60s and 180s between -- about twelve minutes at the\\n * worst, and seconds in the ordinary case. The tightest job that installs this is\\n * `atomaton-tools` at thirty minutes (`atomaton-check.wac.ts`), so exhausting the\\n * retries still ends the step with its own message rather than a timed-out job.\\n */\", \"old_string\": \" * So the loop below reads the status instead. A 4xx other than 408 and 429 is the\\n * one answer no retry can change and it stops there; every other failure, 618 and a\\n * connection that never completed (curl's `000`) included, is asked again. Four\\n * attempts, with waits adding up to four minutes -- the window a 618 clears in --\\n * against a thirty-minute job timeout at the tightest (the tools job), so waiting it\\n * out is never what turns a job red.\\n */\", \"path\": \"src/workflows/actions/atoma-cli.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/workflows/actions/atoma-cli.ts.",
+      "tool_call_id": "chatcmpl-tool-94de18aa82a163ea"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9d64a6ad29dd13ad",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \" * budget: each attempt may spend 20 seconds connecting and 120 in total, and there\\n * are four of them, with 15s, 60s and 180s between them -- about twelve minutes at the\\n * worst, and seconds in the ordinary case. The tightest job that installs this is\", \"old_string\": \" * budget: each attempt may spend 20 seconds connecting and 120 in total, and there\\n * are four of them with 15s, 60s and 180s between -- about twelve minutes at the\\n * worst, and seconds in the ordinary case. The tightest job that installs this is\", \"path\": \"src/workflows/actions/atoma-cli.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Oops: \"there are four of them with 15s, 60s and 180s between\" — reads oddly. Let me reword: \"there are four of them, with 15s, 60s and 180s between them\". Fix.\n\nAlso now update the run script.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_23dcf8c2-c7d4-4fed-9554-2d4a01052b21",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/workflows/actions/atoma-cli.ts.",
+      "tool_call_id": "chatcmpl-tool-9d64a6ad29dd13ad"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b4131fbad1356d6b",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  echo \\\"Downloading Atoma \\\\${VERSION} ...\\\"\\n  waits=(15 60 180)\\n  attempt=1\\n  while :; do\\n    rc=0\\n    status=$(curl -sSL --connect-timeout 20 --max-time 120 -o /usr/local/bin/atoma -w '%{http_code}' \\\"$URL\\\") || rc=$?\\n    if [ \\\"$rc\\\" -eq 0 ] && [ \\\"$status\\\" = \\\"200\\\" ]; then\\n      break\\n    fi\\n    if [ \\\"$rc\\\" -eq 0 ]; then\\n      reason=\\\"$URL answered $status\\\"\\n    else\\n      reason=\\\"curl exited $rc after answering $status\\\"\\n    fi\\n    case \\\"$status\\\" in\\n      408|429) ;;\\n      4??)\\n        echo \\\"::error::$reason, and no retry changes a $status.\\\"\\n        exit 1\\n        ;;\\n    esac\\n    if [ \\\"$attempt\\\" -gt \\\\${#waits[@]} ]; then\\n      echo \\\"::error::$reason on all $(( \\\\${#waits[@]} + 1 )) attempts.\\\"\\n      exit 1\\n    fi\\n    wait=\\\\${waits[$((attempt - 1))]}\\n    echo \\\"::warning::$reason; retrying in \\\\${wait}s.\\\"\\n    sleep \\\"$wait\\\"\\n    attempt=$((attempt + 1))\\n  done\\n  chmod +x /usr/local/bin/atoma\\nfi\\natoma --version\\n`,\", \"old_string\": \"  echo \\\"Downloading Atoma \\\\${VERSION} ...\\\"\\n  waits=(15 60 180)\\n  attempt=1\\n  while :; do\\n    status=$(curl -sSL -o /usr/local/bin/atoma -w '%{http_code}' \\\"$URL\\\" || true)\\n    case \\\"$status\\\" in\\n      200) break ;;\\n      408|429) ;;\\n      4??)\\n        echo \\\"::error::$URL answered $status, and no retry changes a $status.\\\"\\n        exit 1\\n        ;;\\n    esac\\n    if [ \\\"$attempt\\\" -gt \\\\${#waits[@]} ]; then\\n      echo \\\"::error::$URL answered $status on all $(( \\\\${#waits[@]} + 1 )) attempts.\\\"\\n      exit 1\\n    fi\\n    wait=\\\\${waits[$((attempt - 1))]}\\n    echo \\\"::warning::$URL answered $status; retrying in \\\\${wait}s.\\\"\\n    sleep \\\"$wait\\\"\\n    attempt=$((attempt + 1))\\n  done\\n  chmod +x /usr/local/bin/atoma\\nfi\\natoma --version\\n`,\", \"path\": \"src/workflows/actions/atoma-cli.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/workflows/actions/atoma-cli.ts.",
+      "tool_call_id": "chatcmpl-tool-b4131fbad1356d6b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-acb37cfbebca72d9",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"/**\\n * Runs the install step in a sandbox.\\n *\\n * `statuses` is what the fake `curl` answers, one per call, and `exits` is the status\\n * it exits with for the same calls (0 when unspecified) -- a real `curl` without `-f`\\n * exits 0 on an HTTP error status and writes that status through `-w`, while a\\n * transfer that broke part-way exits 18 having already named its code.\\n */\\nfunction install(version: string, statuses: readonly string[], exits: readonly number[] = []): Outcome {\\n  const root = mkdtempSync(join(tmpdir(), \\\"atoma-cli-\\\"));\\n  try {\\n    const bin = join(root, \\\"bin\\\");\\n    mkdirSync(bin);\\n    const downloads = join(root, \\\"downloads.log\\\");\\n    const waits = join(root, \\\"waits.log\\\");\\n    const answer = join(root, \\\"statuses\\\");\\n    const issued = join(root, \\\"exits\\\");\\n    writeFileSync(downloads, \\\"\\\");\\n    writeFileSync(waits, \\\"\\\");\\n    writeFileSync(answer, `${statuses.join(\\\"\\\\n\\\")}\\\\n`);\\n    writeFileSync(issued, `${exits.join(\\\"\\\\n\\\")}\\\\n`);\\n\\n    stub(\\n      bin,\\n      \\\"curl\\\",\\n      [\\n        `echo \\\"$*\\\" >> ${JSON.stringify(downloads)}`,\\n        'destination=\\\"\\\"',\\n        'while [ \\\"$#\\\" -gt 0 ]; do case \\\"$1\\\" in -o) destination=\\\"$2\\\"; shift 2 ;; *) shift ;; esac; done',\\n        `count=$(( $(wc -l < ${JSON.stringify(downloads)}) ))`,\\n        `status=\\\"$(sed -n \\\"\\\\${count}p\\\" ${JSON.stringify(answer)})\\\"`,\\n        `code=\\\"$(sed -n \\\"\\\\${count}p\\\" ${JSON.stringify(issued)})\\\"`,\\n        '[ -n \\\"$destination\\\" ] && printf binary > \\\"$destination\\\"',\\n        'printf \\\"%s\\\" \\\"$status\\\"',\\n        'exit \\\"${code:-0}\\\"',\\n      ].join(\\\"\\\\n\\\"),\\n    );\", \"old_string\": \"/**\\n * Runs the install step in a sandbox.\\n *\\n * `statuses` is what the fake `curl` answers, one per call, and `exit` is the code it\\n * leaves after the last one -- a real `curl` without `-f` exits 0 on an HTTP error\\n * status and writes the status through `-w`, which is what the step reads.\\n */\\nfunction install(version: string, statuses: readonly string[], options: { curlExit?: number } = {}): Outcome {\\n  const root = mkdtempSync(join(tmpdir(), \\\"atoma-cli-\\\"));\\n  try {\\n    const bin = join(root, \\\"bin\\\");\\n    mkdirSync(bin);\\n    const downloads = join(root, \\\"downloads.log\\\");\\n    const waits = join(root, \\\"waits.log\\\");\\n    const answer = join(root, \\\"statuses\\\");\\n    writeFileSync(downloads, \\\"\\\");\\n    writeFileSync(waits, \\\"\\\");\\n    writeFileSync(answer, `${statuses.join(\\\"\\\\n\\\")}\\\\n`);\\n\\n    stub(\\n      bin,\\n      \\\"curl\\\",\\n      [\\n        `echo \\\"$*\\\" >> ${JSON.stringify(downloads)}`,\\n        'destination=\\\"\\\"',\\n        'while [ \\\"$#\\\" -gt 0 ]; do case \\\"$1\\\" in -o) destination=\\\"$2\\\"; shift 2 ;; *) shift ;; esac; done',\\n        `count=$(( $(wc -l < ${JSON.stringify(downloads)}) ))`,\\n        `status=\\\"$(sed -n \\\"\\\\${count}p\\\" ${JSON.stringify(answer)})\\\"`,\\n        '[ -n \\\"$destination\\\" ] && printf binary > \\\"$destination\\\"',\\n        'printf \\\"%s\\\" \\\"$status\\\"',\\n        options.curlExit ? `exit ${options.curlExit}` : \\\"exit 0\\\",\\n      ].join(\\\"\\\\n\\\"),\\n    );\", \"path\": \"src/workflows/actions/atoma-cli.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Wait: `reason` is assigned before the case; when rc==0 and status is 4xx, `reason` is \"$URL answered 404\" → error message reads \"…answered 404, and no retry changes a 404.\" Good.\n\nBut when rc != 0 and status happens to be 4xx — e.g., a proxy answering 404 then breaking? `reason` = \"curl exited 18 after answering 404\" then the 4?? branch exits immediately. That's a corner; arguably a broken transfer with a 404 status should... the 404 is the server's answer; fine.\n\nNow update the test to support per-call exit codes and add the truncated-transfer case.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_937fe1ad-a6db-4a81-aee8-cce02a784262",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/workflows/actions/atoma-cli.test.ts.",
+      "tool_call_id": "chatcmpl-tool-acb37cfbebca72d9"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-897775a5a740fe3d",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  test(\\\"a connection that never completed is asked again\\\", () => {\\n    // curl prints `000` for a response it never got, and exits non-zero for it.\\n    const outcome = install(\\\"v0.7.0\\\", [\\\"000\\\", \\\"200\\\"], [7, 0]);\\n    expect(outcome.exitCode, `a refused connection must not end the run: ${outcome.output}`).toBe(0);\\n    expect(outcome.downloads.length).toBe(2);\\n  });\\n\\n  test(\\\"a transfer that broke after its status line is asked again\\\", () => {\\n    // The failure a status alone cannot see: curl answered 200, then the transfer\\n    // broke (exit 18) and left a truncated file. Treating that as success chmods a\\n    // partial binary and dies at `atoma --version` with nothing naming the download.\\n    const broken = install(\\\"v0.7.0\\\", [\\\"200\\\", \\\"200\\\"], [18, 0]);\\n    expect(broken.exitCode, `a truncated download must be asked for again: ${broken.output}`).toBe(0);\\n    expect(broken.downloads.length, \\\"the completed transfer is the one that counts\\\").toBe(2);\\n    expect(broken.installed).toBe(true);\\n\\n    const never = install(\\\"v0.7.0\\\", [\\\"200\\\", \\\"200\\\", \\\"200\\\", \\\"200\\\", \\\"200\\\"], [18, 18, 18, 18, 18]);\\n    expect(never.exitCode, \\\"one that never completes must still fail the step\\\").not.toBe(0);\\n    expect(never.downloads.length, \\\"and quietly, at `atoma --version`, is not where\\\").toBe(4);\\n    expect(never.output).toContain(\\\"18\\\");\\n  });\", \"old_string\": \"  test(\\\"a connection that never completed is asked again\\\", () => {\\n    // curl prints `000` for a response it never got, and exits non-zero for it.\\n    const outcome = install(\\\"v0.7.0\\\", [\\\"000\\\", \\\"200\\\"], { curlExit: 7 });\\n    expect(outcome.exitCode, `a refused connection must not end the run: ${outcome.output}`).toBe(0);\\n    expect(outcome.downloads.length).toBe(2);\\n  });\", \"path\": \"src/workflows/actions/atoma-cli.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/workflows/actions/atoma-cli.test.ts.",
+      "tool_call_id": "chatcmpl-tool-897775a5a740fe3d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a631f71f03575cc2",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"    const never = install(\\\"v0.7.0\\\", [\\\"200\\\", \\\"200\\\", \\\"200\\\", \\\"200\\\", \\\"200\\\"], [18, 18, 18, 18, 18]);\\n    expect(never.exitCode, \\\"one that never completes must still fail the step\\\").not.toBe(0);\\n    expect(never.downloads.length, \\\"after the same bounded number of attempts\\\").toBe(4);\\n    expect(never.output, \\\"and it fails naming curl's exit, not at `atoma --version`\\\").toContain(\\\"18\\\");\", \"old_string\": \"    const never = install(\\\"v0.7.0\\\", [\\\"200\\\", \\\"200\\\", \\\"200\\\", \\\"200\\\", \\\"200\\\"], [18, 18, 18, 18, 18]);\\n    expect(never.exitCode, \\\"one that never completes must still fail the step\\\").not.toBe(0);\\n    expect(never.downloads.length, \\\"and quietly, at `atoma --version`, is not where\\\").toBe(4);\\n    expect(never.output).toContain(\\\"18\\\");\", \"path\": \"src/workflows/actions/atoma-cli.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The second part of that test's assertion message is garbled: `expect(never.downloads.length, \"and quietly, at `atoma --version`, is not where\").toBe(4)` — the message is nonsense. Fix to something clear: \"and the step fails naming curl's exit rather than at `atoma --version`\".\n\nAlso `never.output).toContain(\"18\")` — the retry warnings say \"curl exited 18 after answering 200\". Good.\n\nFix the message.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_fb5d7b3f-aaaf-4ee2-b43b-6df38aa95ebd",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/workflows/actions/atoma-cli.test.ts.",
+      "tool_call_id": "chatcmpl-tool-a631f71f03575cc2"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8746d2fd56c3beda",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 118,150p src/workflows/actions/atoma-cli.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "That edit was wrong — I matched the wrong text? Let me re-read: my old_string listed 5 \"200\"s and the message; the new_string has 5 \"200\"s too but with different assertion messages... wait, the old had `[\"200\", \"200\", \"200\", \"200\", \"200\"]`? Let me look at what's in the file now.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_12440c55-6c7a-43a9-9f79-9634fcf05203",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"    expect(outcome.downloads.length, \\\"one download per attempt\\\").toBe(3);\\n    expect(outcome.waits.length, \\\"and a wait between them\\\").toBe(2);\\n    expect(outcome.installed, \\\"the third answer was the binary, and it is executable\\\").toBe(true);\\n  });\\n\\n  test(\\\"a connection that never completed is asked again\\\", () => {\\n    // curl prints `000` for a response it never got, and exits non-zero for it.\\n    const outcome = install(\\\"v0.7.0\\\", [\\\"000\\\", \\\"200\\\"], [7, 0]);\\n    expect(outcome.exitCode, `a refused connection must not end the run: ${outcome.output}`).toBe(0);\\n    expect(outcome.downloads.length).toBe(2);\\n  });\\n\\n  test(\\\"a transfer that broke after its status line is asked again\\\", () => {\\n    // The failure a status alone cannot see: curl answered 200, then the transfer\\n    // broke (exit 18) and left a truncated file. Treating that as success chmods a\\n    // partial binary and dies at `atoma --version` with nothing naming the download.\\n    const broken = install(\\\"v0.7.0\\\", [\\\"200\\\", \\\"200\\\"], [18, 0]);\\n    expect(broken.exitCode, `a truncated download must be asked for again: ${broken.output}`).toBe(0);\\n    expect(broken.downloads.length, \\\"the completed transfer is the one that counts\\\").toBe(2);\\n    expect(broken.installed).toBe(true);\\n\\n    const never = install(\\\"v0.7.0\\\", [\\\"200\\\", \\\"200\\\", \\\"200\\\", \\\"200\\\", \\\"200\\\"], [18, 18, 18, 18, 18]);\\n    expect(never.exitCode, \\\"one that never completes must still fail the step\\\").not.toBe(0);\\n    expect(never.downloads.length, \\\"after the same bounded number of attempts\\\").toBe(4);\\n    expect(never.output, \\\"and it fails naming curl's exit, not at `atoma --version`\\\").toContain(\\\"18\\\");\\n  });\\n\\n  test(\\\"an answer no retry can change fails at once\\\", () => {\\n    // A tag or an asset that is not there: the same 404 on every attempt.\\n    const outcome = install(\\\"v0.0.0\\\", [\\\"404\\\", \\\"200\\\"]);\\n    expect(outcome.exitCode, \\\"a missing release is a failure, not a wait\\\").not.toBe(0);\\n    expect(outcome.downloads.length, \\\"the step must not sleep over a permanent answer\\\").toBe(1);\\n    expect(outcome.waits.length).toBe(0);\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":1500}",
+      "tool_call_id": "chatcmpl-tool-8746d2fd56c3beda"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9edeecad5bcada16",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test src/workflows/actions/atoma-cli.test.ts 2>&1 | tail -20 && bun run typecheck 2>&1 | tail -3\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Good — the file is correct now (my earlier garbled edit was replaced by this one, and both edits were on the same block; result reads fine).\n\nNow run the test, typecheck, synth, full suite.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_007ac96b-f699-46d4-a043-8e3e5bd1ca85",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"bun test v1.4.2 (744846f84)\\n\\nsrc/workflows/actions/atoma-cli.test.ts:\\n(pass) installing the Atoma CLI > a transient answer is asked again instead of failing the run [31.69ms]\\n(pass) installing the Atoma CLI > a connection that never completed is asked again [20.93ms]\\n(pass) installing the Atoma CLI > a transfer that broke after its status line is asked again [54.54ms]\\n(pass) installing the Atoma CLI > an answer no retry can change fails at once [8.23ms]\\n(pass) installing the Atoma CLI > the retrying stops [34.27ms]\\n(pass) installing the Atoma CLI > the same download serves the pinned tag and `latest` [40.52ms]\\n(pass) installing the Atoma CLI > `source` still builds instead of downloading [6.14ms]\\n\\n 7 pass\\n 0 fail\\n 37 expect() calls\\nRan 7 tests across 1 file. [206.00ms]\\n$ tsc --noEmit\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":5738}",
+      "tool_call_id": "chatcmpl-tool-9edeecad5bcada16"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-941ee30d81b23f51",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run synth >/dev/null 2>&1 && sed -n '/Install Atoma CLI/,/atoma --version/p' dist/.github/workflows/atomaton-runner.yml | head -50\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now let me also re-verify the real bash script manually with the new flags via a standalone run (the bun test already does this, so it's covered). But let me double check the emitted script text.\n\nThen: does the test actually fail on the previous (pre-fix) implementation for the exit-18 case? Under the old implementation (rc thrown away, 200 breaks), stub curl exits 18 printing 200 → break → chmod → `atoma --version` (stub prints and exits 0) → exit 0 with 1 download. My test asserts downloads == 2 → fails. Good.\n\nNow run synth + full suite again.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_aa77bbac-ff85-4c73-b27d-025af2139348",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"      - name: Install Atoma CLI\\n        shell: bash\\n        run: |\\n          VERSION=\\\"${{ inputs.atoma_version }}\\\"\\n          if [ \\\"$VERSION\\\" = \\\"source\\\" ]; then\\n            echo \\\"Building Atoma from source (atoma-src/) ...\\\"\\n            cargo install --path atoma-src --force --locked\\n          else\\n            if [ \\\"$VERSION\\\" = \\\"latest\\\" ]; then\\n              URL=\\\"https://github.com/yuma-seno/atoma/releases/latest/download/atoma-linux-x86_64\\\"\\n            else\\n              URL=\\\"https://github.com/yuma-seno/atoma/releases/download/${VERSION}/atoma-linux-x86_64\\\"\\n            fi\\n            echo \\\"Downloading Atoma ${VERSION} ...\\\"\\n            waits=(15 60 180)\\n            attempt=1\\n            while :; do\\n              rc=0\\n              status=$(curl -sSL --connect-timeout 20 --max-time 120 -o /usr/local/bin/atoma -w '%{http_code}' \\\"$URL\\\") || rc=$?\\n              if [ \\\"$rc\\\" -eq 0 ] && [ \\\"$status\\\" = \\\"200\\\" ]; then\\n                break\\n              fi\\n              if [ \\\"$rc\\\" -eq 0 ]; then\\n                reason=\\\"$URL answered $status\\\"\\n              else\\n                reason=\\\"curl exited $rc after answering $status\\\"\\n              fi\\n              case \\\"$status\\\" in\\n                408|429) ;;\\n                4??)\\n                  echo \\\"::error::$reason, and no retry changes a $status.\\\"\\n                  exit 1\\n                  ;;\\n              esac\\n              if [ \\\"$attempt\\\" -gt ${#waits[@]} ]; then\\n                echo \\\"::error::$reason on all $(( ${#waits[@]} + 1 )) attempts.\\\"\\n                exit 1\\n              fi\\n              wait=${waits[$((attempt - 1))]}\\n              echo \\\"::warning::$reason; retrying in ${wait}s.\\\"\\n              sleep \\\"$wait\\\"\\n              attempt=$((attempt + 1))\\n            done\\n            chmod +x /usr/local/bin/atoma\\n          fi\\n          atoma --version\\n          # step sits after \\\"Install Atoma CLI\\\": it did not, and the first real run failed\\n          # with\\n          #   curl: (23) Failure writing output to destination\\n          # because the directory curl was writing into had just been closed.\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":498}",
+      "tool_call_id": "chatcmpl-tool-941ee30d81b23f51"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-88bbc8d9c0697f38",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test ./src/domain ./src/shared ./src/adapters ./src/workflows ./src/entrypoints/machinery ./tests/contract ./src/entrypoints/tools/mcp ./src/entrypoints/tools/hooks 2>&1 | tail -8\", \"timeout_seconds\": 900}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The emitted script is correct. Note the runner's `VERSION=\"${{ inputs.atoma_version }}\"` — `${{ }}` interpolation into bash is pre-existing.\n\nOne consideration: `status=$(... ) || rc=$?` — under `bash -eo pipefail` this is fine (compound with `||`).\n\nAnother: with `set -e`, `[ \"$rc\" -eq 0 ] && [ \"$status\" = \"200\" ]` inside an `if` — fine.\n\nNow the full suite.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d3041659-d439-4c4b-930d-d10d627463af",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"(pass) shell-guard.ts > working_directory > inside the repository is fine [6.69ms]\\n(pass) shell-guard.ts > the arguments the guard no longer inspects > declared variables and stdin text are passed through [19.98ms]\\n(pass) shell-guard.ts > unparseable input is refused [5.67ms]\\n\\n 2732 pass\\n 0 fail\\n 8727 expect() calls\\nRan 2732 tests across 213 files. [134.34s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":134491}",
+      "tool_call_id": "chatcmpl-tool-88bbc8d9c0697f38"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8ae47080ed6803d0",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git diff src/workflows/actions/atoma-cli.ts | head -80 && git status --short\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"diff --git a/src/workflows/actions/atoma-cli.ts b/src/workflows/actions/atoma-cli.ts\\nindex 03687d5..4e46343 100644\\n--- a/src/workflows/actions/atoma-cli.ts\\n+++ b/src/workflows/actions/atoma-cli.ts\\n@@ -258,10 +258,22 @@ export const checkoutAtomaSourceStep = new ActionsCheckoutV4({\\n  *\\n  * So the loop below reads the status instead. A 4xx other than 408 and 429 is the\\n  * one answer no retry can change and it stops there; every other failure, 618 and a\\n- * connection that never completed (curl's `000`) included, is asked again. Four\\n- * attempts, with waits adding up to four minutes -- the window a 618 clears in --\\n- * against a thirty-minute job timeout at the tightest (the tools job), so waiting it\\n- * out is never what turns a job red.\\n+ * connection that never completed (curl's `000`) included, is asked again.\\n+ *\\n+ * A status of 200 is not on its own an attempt that worked, which is why curl's exit\\n+ * status is read too: a transfer that breaks after its response line leaves a\\n+ * truncated file behind and exits 18. Taking the code alone would chmod that file,\\n+ * and the step would die at `atoma --version` with an exec error naming nothing near\\n+ * the download -- the same lost run #806 is about, reported worse than the single\\n+ * `curl -fsSL` this replaced. An attempt is good only when curl exits 0 *and*\\n+ * answered 200.\\n+ *\\n+ * What the retries can cost is bounded twice over, because attempts alone are not a\\n+ * budget: each attempt may spend 20 seconds connecting and 120 in total, and there\\n+ * are four of them, with 15s, 60s and 180s between them -- about twelve minutes at the\\n+ * worst, and seconds in the ordinary case. The tightest job that installs this is\\n+ * `atomaton-tools` at thirty minutes (`atomaton-check.wac.ts`), so exhausting the\\n+ * retries still ends the step with its own message rather than a timed-out job.\\n  */\\n export function installAtomaCliStep(version: string): TypedOutputsStep {\\n   return new TypedOutputsStep({\\n@@ -281,21 +293,29 @@ else\\n   waits=(15 60 180)\\n   attempt=1\\n   while :; do\\n-    status=$(curl -sSL -o /usr/local/bin/atoma -w '%{http_code}' \\\"$URL\\\" || true)\\n+    rc=0\\n+    status=$(curl -sSL --connect-timeout 20 --max-time 120 -o /usr/local/bin/atoma -w '%{http_code}' \\\"$URL\\\") || rc=$?\\n+    if [ \\\"$rc\\\" -eq 0 ] && [ \\\"$status\\\" = \\\"200\\\" ]; then\\n+      break\\n+    fi\\n+    if [ \\\"$rc\\\" -eq 0 ]; then\\n+      reason=\\\"$URL answered $status\\\"\\n+    else\\n+      reason=\\\"curl exited $rc after answering $status\\\"\\n+    fi\\n     case \\\"$status\\\" in\\n-      200) break ;;\\n       408|429) ;;\\n       4??)\\n-        echo \\\"::error::$URL answered $status, and no retry changes a $status.\\\"\\n+        echo \\\"::error::$reason, and no retry changes a $status.\\\"\\n         exit 1\\n         ;;\\n     esac\\n     if [ \\\"$attempt\\\" -gt \\\\${#waits[@]} ]; then\\n-      echo \\\"::error::$URL answered $status on all $(( \\\\${#waits[@]} + 1 )) attempts.\\\"\\n+      echo \\\"::error::$reason on all $(( \\\\${#waits[@]} + 1 )) attempts.\\\"\\n       exit 1\\n     fi\\n     wait=\\\\${waits[$((attempt - 1))]}\\n-    echo \\\"::warning::$URL answered $status; retrying in \\\\${wait}s.\\\"\\n+    echo \\\"::warning::$reason; retrying in \\\\${wait}s.\\\"\\n     sleep \\\"$wait\\\"\\n     attempt=$((attempt + 1))\\n   done\\n M src/workflows/actions/atoma-cli.test.ts\\n M src/workflows/actions/atoma-cli.ts\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":219}",
+      "tool_call_id": "chatcmpl-tool-8ae47080ed6803d0"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a622ac6e65704c7c",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 1,30p .github/workflows/atomaton-validate-pr.yml\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Both corrections are in and verified. Commit and push, then comment on the PR (I'm on a PR run — my outcome should be updating the same pull request). The role says: \"If a review requests changes, inspect the current pull request and address only concrete findings, then validate, commit, and update the same pull request.\"\n\nI'm on the PR node. So: commit_and_push, then... how do I \"update the same pull request\"? Since I'm on a pull request run, ending my message posts a comment on the PR. Do I need to re-dispatch the reviewer? The system said: opening a PR dispatches validation → reviewer. Now for a fix push, the machinery's dispatch likely happens via the run's own end (a PR run's comment). Hmm — for a review-requested-changes run, how does the reviewer get re-invoked? Likely the machinery dispatches validation on push (the run's own squash). Let me check: earlier, `create_pr` dispatched validation. Here I'm resumed on the PR; committing and pushing may be picked up by the push-triggered workflow (`atomaton-check` runs on push; validate-pr runs on the PR?).\n\nThe `atomaton-validate-pr` workflow triggers on `pull_request` events presumably, so a push to the branch triggers validation → reviewer. So after commit_and_push, ending with a report and no call is right — but should I end with `/reviewer`? The role's re-entry says: address findings, validate, commit, update the same pull request. It doesn't say to call the reviewer again. If validation is push-triggered, the reviewer is dispatched by that chain.\n\nHmm, but is `.github/workflows/atomaton-validate-pr.yml` triggered on push? Let me check the trigger to be sure, so I don't leave the PR un-reviewed.\n\nLet me check dist/.github/workflows/atomaton-validate-pr.yml `on:`.\n\nActually careful: since the live `.github/workflows/` is the last release's copy, the live trigger is what matters. Let's look at the live `.github/workflows/atomaton-validate-pr.yml` `on:` section.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c133878a-8846-4c8b-a434-00c47153524f",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"# AUTO-GENERATED by Atomaton -- DO NOT EDIT DIRECTLY.\\n# Generated from: src/workflows/atomaton-validate-pr.wac.ts\\n# Edits here are lost when this file is regenerated upstream.\\n#\\n# To change what CI or deployment DOES, you do not need this file: put the\\n# commands in .github/atomaton/config.yaml, under `checks` or `deploy`. That\\n# file is yours, it survives upgrades, and an\\n# agent can write it -- GitHub refuses to let one write a workflow.\\n# See docs/pipeline/overview.md, \\\"The pipeline as commands\\\".\\n#\\n# Upstream: https://github.com/yuma-seno/atomaton\\n\\nname: Atomaton Validate PR\\n'on':\\n  workflow_dispatch:\\n    inputs:\\n      number:\\n        description: Pull request number\\n        required: true\\n        type: string\\n      branch:\\n        description: Head branch of the pull request\\n        required: true\\n        type: string\\n      ask:\\n        description: 'Ask comment id the dispatched run claims (atomaton:took, #285); the answers-request check verifies the wait against it'\\n        required: false\\n        type: string\\n        default: ''\\n      asked_by_person:\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":141}",
+      "tool_call_id": "chatcmpl-tool-a622ac6e65704c7c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9a24b34ca7322126",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\": \"Read curl's exit status too, and bound each attempt in seconds\\n\\nTwo gaps a review found in the 618 retry, both in how an attempt is judged.\\n\\nA 200 was taken as success on its own, but a transfer that breaks after its\\nresponse line exits 18 and leaves a truncated file. That file was chmodded, and\\nthe step died at `atoma --version` with an exec error naming nothing near the\\ndownload -- the same lost run #806 is about, told worse than the single\\n`curl -fsSL` it replaced. An attempt now counts only when curl exits 0 AND\\nanswered 200, and the log line names curl's exit so a truncated transfer is not\\nreported as an empty status.\\n\\nThe budget was bounded in attempts but not in seconds: with curl's 300-second\\ndefault connect timeout, four attempts that never connect could have cost\\ntwenty-plus minutes against a thirty-minute job. Each attempt now carries\\n`--connect-timeout 20 --max-time 120`, which puts the worst case at about\\ntwelve minutes and the ordinary one at seconds.\\n\\nThe test gains a case for the shape the review named: a stub curl that answers\\n200 and exits 18, which must produce a second attempt rather than a break, and\\nwhich fails the step after the fourth when every attempt breaks the same way.\\n\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "`atomaton-validate-pr` is `workflow_dispatch` only — it is dispatched by the machinery (`create_pr` dispatched it). So a plain push does NOT re-dispatch validation/review.\n\nTherefore, after pushing the fix I must dispatch the reviewer again. How? The system prompt: \"To hand the work to a colleague, write a line that holds nothing but a slash and that colleague's name\" — `/reviewer` with the request. That's the mechanism, and it's how a review re-run gets started (the reviewer's run then applies the merge policy).\n\nBut wait: the machinery for a PR run posts my message as a comment on the PR; a `/reviewer` line dispatches the reviewer agent. That's the intended hand-off. Yes — previously the review was requested with `/reviewer` in the task message.\n\nSo: commit_and_push, then closing message with report + `/reviewer` line and the concrete request.\n\nLet me commit.\n\nCommit message: why.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_fb2a58e0-bd78-426d-af2e-989b68e30ce3",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "chatcmpl-tool-9a24b34ca7322126"
+    },
+    {
+      "role": "assistant",
+      "content": "Both review findings are fixed: an attempt is now good only when curl exits 0 *and* answered 200, and every attempt is capped by `--connect-timeout 20 --max-time 120`.\n\n/reviewer\nRe-review #808. The truncated-transfer finding is closed by reading curl's exit status, and the unbounded-attempt finding by capping each attempt — but I moved the claim rather than the numbers, so the comment now states the real worst case (~12 minutes) instead of four. Confirm that is the right trade, then apply the merge policy.\n\n<details><summary>How I know — what changed, and what was run</summary>\n\n- `src/workflows/actions/atoma-cli.ts:296` keeps the exit status (`rc=0; status=$(curl …) || rc=$?`) and breaks only on `[ \"$rc\" -eq 0 ] && [ \"$status\" = \"200\" ]` (`:298`), so a transfer that breaks after its 200 is retried instead of chmodded.\n- `src/workflows/actions/atoma-cli.ts:305` names the exit when it is non-zero — `curl exited 18 after answering 200` — so a truncated transfer is not logged as an empty status. The 4xx fail-fast still exits on the first attempt (`:311`).\n- `src/workflows/actions/atoma-cli.ts:297` adds `--connect-timeout 20 --max-time 120`: worst case 4×120s + 15s+60s+180s ≈ 12.3 minutes, against the thirty-minute `atomaton-tools` timeout (`src/workflows/atomaton-check.wac.ts:324`) — the comment at `:268` now says that instead of four minutes.\n- New test at `src/workflows/actions/atoma-cli.test.ts:127`: stub curl answers `200` and exits 18 on the first call, 200/0 on the second → exit 0, two downloads; with exit 18 on every call → exit ≠ 0 after four downloads, output containing `18`. The previous shape fails this test.\n- `bun run typecheck` clean; `bun run synth` emits the loop into `dist/.github/workflows/*.yml`; full required suite **2732 pass, 0 fail**.\n\n</details>\n\n**What I could not establish.** The 618 itself: no run here can hit GitHub's edge, so the retry is exercised against stub `curl` statuses only, and the per-attempt timeouts rest on curl's documented behaviour rather than a measured stalled transfer.\n\n**What happens next.** The reviewer applies the merge policy; nothing else in the diff needs to move.",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now the closing message: report + `/reviewer` request. Per the format: lead with the request, then a <details> block for grounds.\n\nReport structure (four parts). But this is a hand-off to the reviewer, so the message leads with the request line `/reviewer` and the concrete request after it. Hmm — the rule: \"one agent, as a line holding nothing but `/` and the agent's name. What follows it is the request.\" And \"Lead with the request itself ... and fold the grounds for it ... inside a `<details>` block\".\n\nBut my report's four parts also need to be there. The hand-off line must be in the closing message; the report parts can be around it. I'll write: the conclusion paragraph, then the `/reviewer` line with the request, then folded evidence for the reviewer, then \"what I could not establish\" and \"what happens next\". Since a dispatch consumes the message as a hand-off, keeping the report concise is important.\n\nLet me write it: conclusion first (two sentences max), then `/reviewer` + request lines, then details fold with facts, then what I could not establish, then next.\n\nCareful: no other @mentions.\n\nContent of the request: ask the reviewer to re-review PR #808 focusing on the two findings.\n\nLet me draft:\n\n---\nBoth findings from the review are fixed in `src/workflows/actions/atoma-cli.ts`: an attempt now counts only when curl exits 0 and answered 200, and each attempt is capped at 20s to connect and 120s in total.\n\n/reviewer\nRe-review #808: the two findings you raised are addressed — a truncated transfer (curl exit 18 with a 200 status line) is retried instead of being chmodded, and every attempt is now bounded by `--connect-timeout 20 --max-time 120`. Confirm both, then apply the merge policy.\n\n<details><summary>How I know — what changed and what was run</summary>\n\n- `src/workflows/actions/atoma-cli.ts:296` keeps curl's exit status (`rc=0; status=$(curl …) || rc=$?`) and breaks only on `[ \"$rc\" -eq 0 ] && [ \"$status\" = \"200\" ]` (`:298`); the retry log line names the exit when it is non-zero (`:305`).\n- `src/workflows/actions/atoma-cli.ts:297` adds `--connect-timeout 20 --max-time 120`, so the worst case is 4×120s plus 15+60+180s ≈ 12.3 minutes, under the thirty-minute `atomaton-tools` timeout (`src/workflows/atomaton-check.wac.ts:324`).\n- The failure path prints `curl exited 18 after answering 200` rather than an empty status, and the 4xx fail-fast still exits on the first attempt.\n- New case in `src/workflows/actions/atoma-cli.test.ts:127`: stub curl answers `200` and exits 18 on the first call, 200/0 on the second — exit 0 with two downloads; with 18 on every call the step fails after four downloads naming exit 18. The previous shape (200 breaks regardless of exit 18) fails this test.\n- `bun run typecheck` clean; `bun run synth` emits the loop into `dist/.github/workflows/*.yml`; full required suite `2732 pass, 0 fail`.\n\n</details>\n\n**What I could not establish.** ...\n\nHmm, that last part: the reviewer's point 2 said \"give each attempt --connect-timeout and --max-time sized so the worst case stays inside the window the comment claims\" — I changed the comment to claim 12 minutes rather than shrink the timeouts. Is that acceptable? The review asked the worst case \"stays inside the window the comment claims\" — I made the comment claim the real window. Legitimate, and worth stating explicitly in the request so the reviewer can judge. Let me say it plainly in the visible part (not folded), since it's a judgement the reviewer should check: \"I moved the claim rather than the numbers: the worst case is now stated as ~12 minutes, not four.\"\n\nAlso under \"what I could not establish\": nothing much. Say: nothing outstanding; the 618 path itself cannot be exercised against GitHub from here, and the numbers are curl's documented behaviour, measured against a stub.\n\nWhat happens next: the reviewer applies the merge policy.\n\nLet me write it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_f2d85871-bd84-47f6-a54d-7acfaecfa728",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop",
+      "atoma_metadata": {
+        "github_comment_id": 7311770333,
+        "agent": "engineer"
+      }
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 2,
-      "snapshot_hash": "59fcb3e5a72d0371420541a76d228077f8f57b8f3ca0438dc3db6d890037a4b9",
-      "version": 1
+      "event_count": 5,
+      "snapshot_hash": "a7b931107ecc5856ab8ad273481654e522c2b88fce37f58c64671dc9da8ac145",
+      "version": 1,
+      "type": "issue",
+      "session_number": "806"
     }
   },
   "atoma_runs": [
@@ -1382,6 +1855,28 @@
         }
       },
       "started": "2026-12-01T12:35:56Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-01T12:52:22Z",
+      "ended_because": "completed",
+      "iterations": 15,
+      "loop_recoveries": 0,
+      "messages": 125,
+      "seconds": 192,
+      "server_calls": {
+        "files": {
+          "edit": 6,
+          "read": 1
+        },
+        "github": {
+          "commit_and_push": 1
+        },
+        "shell": {
+          "bash": 6
+        }
+      },
+      "started": "2026-12-01T12:49:10Z"
     }
   ]
 }
