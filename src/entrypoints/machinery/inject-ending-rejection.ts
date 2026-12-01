@@ -50,10 +50,10 @@ function main(): void {
     // Nothing was wrong with the message. Same shape as the dispatcher notice's empty
     // case: the caller is shared between two paths, and this is the one that has
     // nothing to say.
-    console.error("inject_ending_rejection: no problem to report; nothing to do");
+    console.error("inject-ending-rejection: no problem to report; nothing to do");
     return;
   }
-  appendSessionMessage("inject_ending_rejection", path, () => ({
+  appendSessionMessage("inject-ending-rejection", path, () => ({
     content: rejectionMessage(problem),
     done: `appended the rejection to ${path}`,
   }));

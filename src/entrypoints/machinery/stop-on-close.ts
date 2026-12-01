@@ -35,7 +35,7 @@
  */
 import { parseArgs } from "node:util";
 import { LLM_CONTEXT_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
-import { isHumanActor } from "../../domain/work/actor.ts";
+import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { closedTheTreeNotice, stopOnCloseNotice } from "../../domain/work/closed-target.ts";
 import { descendants, nodesToClose, nodesToStop, subtree } from "../../domain/work/work-tree.ts";
 import { closeSubtreeUnder, readWorkTree } from "../../adapters/github/work-tree.ts";
@@ -97,7 +97,7 @@ function main(): void {
   const number = String(values.number);
   const closer = (values.closer ?? "").trim();
 
-  if (!isHumanActor(values["closer-type"])) {
+  if (actorOfUserType(values["closer-type"]) === "machinery") {
     console.error(`#${number} was closed by a bot, which is how an agent finishes its own work. Nothing to stop.`);
     return;
   }

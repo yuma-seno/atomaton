@@ -92,7 +92,7 @@ function main(): void {
   let declared: unknown;
   if (!values.config) {
     console.error(
-      "::warning::read_secret_names: no --config given, so no credentials are declared for this run. The workflow should pass the default branch's config.yaml.",
+      "::warning::read-secret-names: no --config given, so no credentials are declared for this run. The workflow should pass the default branch's config.yaml.",
     );
   } else {
     try {

@@ -19,7 +19,7 @@ function jobsOf(deploy: unknown) {
 }
 
 function request(over: Partial<DeployRequest>): DeployRequest {
-  return { ref: "", defaultBranch: "main", event: "push", trigger: "", target: "", reachableTags: [], ...over };
+  return { ref: "", defaultBranch: "main", pushed: true, trigger: "", target: "", reachableTags: [], ...over };
 }
 
 /** Every entry this selection would deploy, ready or pending containment. */
@@ -222,7 +222,7 @@ describe("selectDeployJobs", () => {
 
   describe("a dispatch", () => {
     const dispatch = (over: Partial<DeployRequest>) =>
-      request({ event: "workflow_dispatch", ref: "refs/heads/main", ...over });
+      request({ pushed: false, ref: "refs/heads/main", ...over });
 
     /** `dispatchCd` sends this: an agent's merge fires no `push` for anything to catch. */
     test("`trigger=merge` selects the merge entries for that branch", () => {
@@ -305,7 +305,7 @@ describe("needsReachableTags", () => {
   /** A tag push names its tag; nothing became reachable that was not already. */
   test("not for a tag push, and not for a dispatch", () => {
     expect(needsReachableTags(withTags, request({ ref: "refs/tags/v1.0.0" }))).toBe(false);
-    expect(needsReachableTags(withTags, request({ event: "workflow_dispatch", ref: "refs/heads/main" }))).toBe(
+    expect(needsReachableTags(withTags, request({ pushed: false, ref: "refs/heads/main" }))).toBe(
       false,
     );
   });
@@ -317,15 +317,15 @@ describe("needsReachableTags", () => {
  */
 describe("mayDispatchNewTags", () => {
   const req = (over: Partial<DeployRequest>): DeployRequest =>
-    ({ ref: "refs/heads/main", defaultBranch: "main", event: "push", trigger: "", target: "", reachableTags: [], ...over });
+    ({ ref: "refs/heads/main", defaultBranch: "main", pushed: true, trigger: "", target: "", reachableTags: [], ...over });
 
   test("a merge run may, because that is where a release tag comes from", () => {
     expect(mayDispatchNewTags(req({}))).toBe(true);
-    expect(mayDispatchNewTags(req({ event: "workflow_dispatch", trigger: "merge" }))).toBe(true);
+    expect(mayDispatchNewTags(req({ pushed: false, trigger: "merge" }))).toBe(true);
   });
 
   test("a dispatch by hand may too — it can deploy something that tags", () => {
-    expect(mayDispatchNewTags(req({ event: "workflow_dispatch", trigger: "demand" }))).toBe(true);
+    expect(mayDispatchNewTags(req({ pushed: false, trigger: "demand" }))).toBe(true);
   });
 
   test("a pushed tag may not", () => {
@@ -333,7 +333,7 @@ describe("mayDispatchNewTags", () => {
   });
 
   test("and neither may a run this mechanism itself started", () => {
-    expect(mayDispatchNewTags(req({ event: "workflow_dispatch", trigger: "tag", ref: "refs/tags/v1.0.0" }))).toBe(
+    expect(mayDispatchNewTags(req({ pushed: false, trigger: "tag", ref: "refs/tags/v1.0.0" }))).toBe(
       false,
     );
   });

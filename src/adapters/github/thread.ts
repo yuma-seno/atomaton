@@ -39,7 +39,7 @@ import { readRunStatus } from "./run-status.ts";
 import { openUnderOf } from "./issue-links.ts";
 import { lockVerdict } from "../../domain/work/stale-lock.ts";
 import { parseCommentCommand } from "../../domain/work/comment-command.ts";
-import { isHumanActor } from "../../domain/work/actor.ts";
+import { actorOfUserType } from "./actor.ts";
 import {
   askSuperseded,
   latestRequestedAgent,
@@ -151,7 +151,7 @@ interface DatedEntry extends ThreadEntry {
 
 /** Whether a comment was written by a person rather than the machinery. */
 function isHumanComment(comment: Comment): boolean {
-  return isHumanActor(comment.user?.type);
+  return actorOfUserType(comment.user?.type) === "person";
 }
 
 /**

@@ -71,7 +71,7 @@ function main(): void {
     process.exit(2);
   }
   const callees = readCalleesFile(peopleFile);
-  appendSessionMessage("inject_callees_notice", path, () => ({
+  appendSessionMessage("inject-callees-notice", path, () => ({
     content: calleesNotice(callees),
     done: `named ${callees.humans.length} callable people in ${path}`,
   }));

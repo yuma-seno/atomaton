@@ -40,24 +40,25 @@
  * it fail when the first one changes. Two spellings that must agree is the mechanism,
  * not a duplication to remove.
  *
- * ## Whose promise this is, and an open question about where it is held
+ * ## Whose promise this is, and where it is held
  *
  * Atomaton's own. The table says what Atomaton ships, and a project that overrides one
  * of these servers in its `config.yaml` until it advertises something else is making a
  * different promise.
  *
- * That is not yet reflected in where the check runs. `check-live-tools.ts` is shipped
- * and runs on an adopter's pull requests, while `tools-file.ts` documents narrowing a
- * shipped server's `tool_allowlist` as a feature -- so as written, an adopter using
- * that feature fails a check for it. Gating on the allowlist is not the fix: it would
- * make the comparison agree with whatever the allowlist has become, which is the one
- * thing `exact-tool-sets.test.ts` exists to forbid, and would silence the deleted-entry
- * case entirely.
+ * Where the check runs comes in two shapes, by whose tree is changing. For an
+ * adopter, `check-live-tools.ts` runs on their pull requests: their `.github/` is
+ * the thing being edited, and `tools-file.ts` documents narrowing a shipped
+ * server's `tool_allowlist` as a feature, so the check fails the change that made
+ * it. For Atomaton, the comparison is the live one in the release script, before
+ * anything publishes: the static item-for-item check beside it was dropped as
+ * state-freezing (issue #737) -- it built its expectation from a second table, so
+ * every allowlist edit was a second edit teaching the table. What that costs is
+ * where a widened allowlist is found: at the release, not at the pull request.
  *
- * The separation that works is by WHERE: the deleted-entry case is static and already
- * held on every Atomaton pull request by `exact-tool-sets.test.ts`; the live phase
- * belongs in Atomaton's own release script, which checks what Atomaton is about to
- * ship. That move is tracked separately and is not in this commit.
+ * Gating the expectation on the allowlist is still no fix, on either side: a
+ * comparison that derives its expectation from what it compares agrees with
+ * whatever that has become, and the deleted-entry case disappears with it.
  */
 
 /**

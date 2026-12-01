@@ -99,12 +99,12 @@ async function main(): Promise<void> {
   try {
     const notice = overLimitNotice(measure(WORKSPACE_PATH), WORKSPACE_PATH);
     if (notice !== undefined) {
-      console.error(`[workspace_guard] the workspace is over its limit; telling the agent`);
+      console.error(`[workspace-guard] the workspace is over its limit; telling the agent`);
       console.log(JSON.stringify({ notice }));
     }
   } catch (error) {
     // Never the agent's problem. The run log is where this belongs.
-    console.error(`[workspace_guard] could not measure ${WORKSPACE_PATH}: ${(error as Error).message}`);
+    console.error(`[workspace-guard] could not measure ${WORKSPACE_PATH}: ${(error as Error).message}`);
   }
 }
 

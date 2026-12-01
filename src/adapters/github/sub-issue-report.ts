@@ -49,7 +49,7 @@ import { gh } from "./gh.ts";
 import { issueLinks } from "./issue-links.ts";
 import { listComments } from "./thread.ts";
 import { LLM_CONTEXT_TAG, withoutTags } from "./tags.ts";
-import { isHumanActor } from "../../domain/work/actor.ts";
+import { actorOfUserType } from "./actor.ts";
 import { commandLinesIn } from "../../domain/work/comment-command.ts";
 import type { LinkedPr } from "../../domain/work/issue-links.ts";
 
@@ -172,7 +172,7 @@ export function findSubIssueReport(repo: string, parent: number, child: number):
   for (const comment of listComments(repo, parent)) {
     const body = comment.body ?? "";
     // A person's words are their own, even when they quote this shape.
-    if (isHumanActor(comment.user?.type)) continue;
+    if (actorOfUserType(comment.user?.type) === "person") continue;
     if (!body.trimStart().startsWith(header)) continue;
     return { id: String(comment.id), body };
   }

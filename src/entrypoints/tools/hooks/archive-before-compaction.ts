@@ -54,14 +54,14 @@ async function main(): Promise<void> {
   try {
     payload = JSON.parse(await readStdin()) as CompactionPayload;
   } catch {
-    console.error("archive_before_compaction: stdin was not JSON; nothing archived");
+    console.error("archive-before-compaction: stdin was not JSON; nothing archived");
     console.log(JSON.stringify({ archived: false }));
     return;
   }
 
   const path = payload.session_path ?? "";
   if (!path || !existsSync(path)) {
-    console.error(`archive_before_compaction: no session at ${path || "(no path given)"}; nothing archived`);
+    console.error(`archive-before-compaction: no session at ${path || "(no path given)"}; nothing archived`);
     console.log(JSON.stringify({ archived: false }));
     return;
   }
@@ -74,7 +74,7 @@ async function main(): Promise<void> {
   // same fact.
   const agent = payload.agent ?? "unknown";
   if (!number) {
-    console.error("archive_before_compaction: NUMBER is not set, so the archive target is unknown; nothing archived");
+    console.error("archive-before-compaction: NUMBER is not set, so the archive target is unknown; nothing archived");
     console.log(JSON.stringify({ archived: false }));
     return;
   }
@@ -85,11 +85,11 @@ async function main(): Promise<void> {
   const content = readFileSync(path, "utf8");
   const archivedPath = archiveSession(type, number, agent, content);
   if (!archivedPath) {
-    console.error("archive_before_compaction: could not archive to atomaton-data");
+    console.error("archive-before-compaction: could not archive to atomaton-data");
     console.log(JSON.stringify({ archived: false }));
     return;
   }
-  console.error(`archive_before_compaction: session archived to atomaton-data:${archivedPath}`);
+  console.error(`archive-before-compaction: session archived to atomaton-data:${archivedPath}`);
   console.log(JSON.stringify({ archived: true }));
 }
 

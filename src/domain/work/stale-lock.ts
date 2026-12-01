@@ -60,8 +60,19 @@
  */
 export type LockFreshness = "fresh" | "stale" | "unknown";
 
-/** What GitHub says about a run, or why it could not be read. */
-export type RunStatusRead = { readonly read: true; readonly status: string } | { readonly read: false; readonly why: string };
+/**
+ * What is known about a run, or why it could not be read.
+ *
+ * `finished` rather than a status word. Which word a forge reports for a run that is
+ * over belongs to that forge, and it is translated where the run is read
+ * (`adapters/github/run-status.ts`); what a lock decision needs is the answer alone.
+ *
+ * The unreadable case is a third answer rather than either of the two: a run nobody
+ * could ask about is not a run that has stopped.
+ */
+export type RunStatusRead =
+  | { readonly read: true; readonly finished: boolean }
+  | { readonly read: false; readonly why: string };
 
 /**
  * How long a claim that names no run id is trusted before it is called stale.
@@ -103,11 +114,11 @@ function ageMinutes(at: string, nowMs: number): number | undefined {
 /**
  * Whether the run behind a claim may still be holding it.
  *
- * The run's own status answers it whenever the claim names a run. GitHub reports
- * `queued`, `in_progress`, `requested`, `waiting` and `pending` for a run that has not
- * finished, so the ONE value that means "over" is named and everything else reads as
- * live — a status this file has not seen must not read as "nothing is running here", the
- * same argument `merge-signals.ts` makes about its own list.
+ * The run's own answer decides it whenever the claim names a run: a finished run is
+ * over, and one that has not finished is not. That answer is `finished`, not a status
+ * word, so no word a forge adds can read as "nothing is running here" — every status
+ * but the one meaning "over" is unfinished by construction, and the one that means
+ * "over" is named where the run is read.
  *
  * `run` is the read the caller made, and the caller decides whether to make it: a claim
  * whose `run` is 0 passes `{read:false}`, and lands on the timer.
@@ -115,7 +126,7 @@ function ageMinutes(at: string, nowMs: number): number | undefined {
 export function claimFreshness(claim: ClaimLock, run: RunStatusRead, nowMs: number): LockFreshness {
   if (claim.run > 0) {
     if (!run.read) return "unknown";
-    return run.status === "completed" ? "stale" : "fresh";
+    return run.finished ? "stale" : "fresh";
   }
   const age = ageMinutes(claim.at, nowMs);
   if (age === undefined) return "unknown";

@@ -556,7 +556,7 @@ function runCiAndWait(
     //
     // Fatal here, unlike everywhere else that dispatch is best-effort: this function's
     // whole purpose is the verdict CI gives, and there is none without a run.
-    if (!dispatchWorkflow(`validate_pull_request: CI for ${branch}`, workflow, ["--repo", repo, "--ref", branch], log)) {
+    if (!dispatchWorkflow(`validate-pull-request: CI for ${branch}`, workflow, ["--repo", repo, "--ref", branch], log)) {
       process.exit(1);
     }
   }

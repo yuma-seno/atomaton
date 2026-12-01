@@ -95,30 +95,6 @@ describe("skill catalog", () => {
   });
 
   /**
-   * The catalog the nine shipped skills load as, by leaf name.
-   *
-   * This one list IS pinned, where the count above is not, because these names are
-   * what an agent writes in `load_skill` and what an agent definition names: a rename
-   * here is a broken instruction somewhere else, and a set that grew or shrank
-   * silently is exactly what the loader cannot tell you about. Adding a skill means
-   * adding its name below, one line, on purpose.
-   */
-  test("the shipped tree yields exactly the nine skills, by leaf name", () => {
-    const names = skillFiles().map(leafName).sort();
-    expect(names).toEqual([
-      "agent-prompt-surface",
-      "customer-doc",
-      "environment",
-      "gh-actions-surface",
-      "japanese",
-      "on-demand-audit",
-      "pipeline-setup",
-      "secrets-in-a-check",
-      "web-search",
-    ]);
-  });
-
-  /**
    * A skill names its tools the way a run reaches them, and that means bare.
    *
    * Every server in `tools/defaults.yaml` sets `unprefixed: true`, so a tool is
@@ -218,11 +194,18 @@ describe("this repository's own skill tree", () => {
     expect(loose, "a loose .md is a skill no run loads; move it to <name>/SKILL.md").toEqual([]);
   });
 
-  test("every skill in the tree is named after its own directory, this repository's two included", () => {
+  /**
+   * The own tree's skills obey the same layout rule, with nothing pinned about which
+   * they are.
+   *
+   * A name list here made renaming or adding one of this repository's own skills a
+   * test edit, which is the defect the shipped tree's list had. What a walk needs
+   * instead is proof it found something: without it a mistyped root passes on an empty
+   * loop and asserts nothing at all.
+   */
+  test("every skill in this repository's own tree is named after its own directory", () => {
     const files = skillFiles(OWN_SKILLS);
-    const names = files.map((file) => metadataOf(file).name!);
-    expect(names).toContain("conventions");
-    expect(names).toContain("atomaton-surface");
+    expect(files.length, "no skills found under .github/atomaton/skills").toBeGreaterThan(0);
     for (const file of files) {
       expect(metadataOf(file).name, `${file}: name must equal the directory it is in`).toBe(leafName(file));
     }

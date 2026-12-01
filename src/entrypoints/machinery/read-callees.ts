@@ -98,8 +98,8 @@ function main(): void {
   writeFileSync(out, JSON.stringify(people, null, 2));
   console.error(
     people.humans.length === 0
-      ? "read_callees: nobody can be called by name"
-      : `read_callees: ${people.humans.join(", ")}${people.notify ? ` (owner ${people.notify})` : ""}`,
+      ? "read-callees: nobody can be called by name"
+      : `read-callees: ${people.humans.join(", ")}${people.notify ? ` (owner ${people.notify})` : ""}`,
   );
 }
 

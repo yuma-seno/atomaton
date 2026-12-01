@@ -12,13 +12,13 @@
  * disappears — the step from the generated runner, or the ending's identity from
  * the script — a person's cancel wedges the node again: the guard deletes what they
  * write next, a validation's verdict refuses to dispatch, and no run is coming.
+ *
+ * The notice's own composition — the tags it writes, the recovery lines, and the
+ * sentence saying nothing was decided — is held where it is written, in
+ * `src/entrypoints/machinery/report-cancelled-run.test.ts`. Only the wiring is here.
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { cancelledNotice } from "../../src/entrypoints/machinery/report-cancelled-run.ts";
-import { recoveryLines } from "../../src/domain/work/comment-command.ts";
-import { ENDED_TAG, AGENT_TAG } from "../../src/adapters/github/tags.ts";
-import { turnCommentBody } from "../../src/adapters/github/turn-comment.ts";
 
 type Step = { name?: string; if?: string; run?: string; env?: Record<string, string> };
 type WorkflowDocument = { jobs?: Record<string, { steps?: Step[] }> };
@@ -63,27 +63,5 @@ describe("the cancelled run's inside report", () => {
     // the comment would be an answer to nothing, matching no real claim.
     expect(step?.run ?? "").toContain("--ask");
     expect(step?.run ?? "").toContain("--run-id");
-  });
-
-  test("the notice is a `stopped` ending addressed to a person, with the recovery lines", () => {
-    const body = turnCommentBody({
-      ended: "stopped",
-      audience: "person",
-      agent: "reviewer",
-      answers: 687,
-      run: 4359,
-      body: cancelledNotice("reviewer").join("\n"),
-    });
-    expect(ENDED_TAG.readProse(body)).toEqual({ verb: "stopped", answers: 687, run: 4359 });
-    expect(AGENT_TAG.hasProse(body)).toBe(true);
-    expect(body).toContain("cancelled from outside");
-    // The recovery lines are the one action a person takes next; omitting them would
-    // leave a notice that says nothing happened and nothing about what to do.
-    for (const line of recoveryLines("reviewer")) {
-      expect(body).toContain(line);
-    }
-    // It decides nothing: the text says so, because a person reading "stopped" beside
-    // a pushed branch otherwise wonders whether the stop undid it.
-    expect(body).toContain("Nothing was decided");
   });
 });

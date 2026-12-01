@@ -268,7 +268,7 @@ describe("unreachableQueryReason", () => {
 describe("unknownNames", () => {
   const index = buildIndex([
     "export function stackedPrBase(parent: string): string | undefined {",
-    "The watch_for_stop script polls for a stop request every thirty seconds.",
+    "The watch-for-stop script polls for a stop request every thirty seconds.",
   ]);
 
   test("a name the codebase does not have is reported", () => {
@@ -280,7 +280,7 @@ describe("unknownNames", () => {
 
   test("a name the codebase does have is not reported", () => {
     expect(unknownNames(index, "how does stackedPrBase pick the parent branch")).toEqual([]);
-    expect(unknownNames(index, "where does watch_for_stop write the file")).toEqual([]);
+    expect(unknownNames(index, "where does watch-for-stop write the file")).toEqual([]);
   });
 
   /**

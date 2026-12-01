@@ -53,7 +53,7 @@ export const ref = defineScript<AskAgainArgs>(import.meta.url);
 function sibling(script: string, args: string[]): void {
   const run = spawnSync("bun", ["run", join(import.meta.dir, script), ...args], { stdio: "inherit" });
   if (run.status !== 0) {
-    throw new Error(`ask_again: ${script} exited ${run.status}`);
+    throw new Error(`ask-again: ${script} exited ${run.status}`);
   }
 }
 
@@ -72,7 +72,7 @@ function main(): void {
     },
   });
   requireFlags(
-    "ask_again",
+    "ask-again",
     ["run-dir", "tool-cache", "tools-file", "credentials-file", "stop-file", "reask", "budget-secs", "exit-code"],
     values,
   );
@@ -96,7 +96,7 @@ function main(): void {
   // this in from the same value the first turn used.
   const agent = process.env.AGENT ?? "";
   if (agent === "") {
-    console.error("ask_again: AGENT is empty; the second turn would have no agent definition to run");
+    console.error("ask-again: AGENT is empty; the second turn would have no agent definition to run");
     process.exit(2);
   }
 
@@ -166,7 +166,7 @@ function main(): void {
     rmSync(outputAgain, { force: true });
   }
 
-  console.error(`ask_again: exit_code=${exitCode} ending_invalid=${endingInvalid}`);
+  console.error(`ask-again: exit_code=${exitCode} ending_invalid=${endingInvalid}`);
   process.stdout.write(`exit_code=${exitCode}\nending_invalid=${endingInvalid}\n`);
 }
 

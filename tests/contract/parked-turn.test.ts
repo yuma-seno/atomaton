@@ -20,12 +20,13 @@ describe("the parked turn's wiring (#208)", () => {
   ) as WorkflowDocument;
   const steps = Object.values(workflow.jobs ?? {}).flatMap((job) => job.steps ?? []);
 
-  test("the agent step publishes the parked signal from its own ops log", () => {
-    // The grep moved into `summarize-run.ts` with the rest of the step's logic;
-    // the step publishes it because the script appends to its `$GITHUB_OUTPUT`.
+  test("the agent step reads its own ops log through the one script that publishes the signal", () => {
+    // What the signal IS — an ops-log entry with this op — is held by
+    // `src/entrypoints/machinery/summarize-run.test.ts`, which runs the script against
+    // an ops log holding that entry. What a unit test of the script cannot see is that
+    // the runner has a step running it at all, and that is what is left here.
     const read = steps.find((s) => (s.run ?? "").includes("summarize-run.ts"));
-    expect(read, "the step that reads the ops log must publish the signal").toBeDefined();
-    expect(readFileSync("src/entrypoints/machinery/summarize-run.ts", "utf8")).toContain('"op":"dispatch-elsewhere"');
+    expect(read, "the step that reads the ops log must exist").toBeDefined();
   });
 
   test("the ending decision consumes it", () => {

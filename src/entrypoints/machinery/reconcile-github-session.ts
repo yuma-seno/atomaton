@@ -37,7 +37,7 @@ import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 import type { GithubEvent } from "./fetch-events.ts";
 import type { Session, SessionMessage, SessionMessageMetadata } from "../../domain/work/session.ts";
-import { isHumanActor } from "../../domain/work/actor.ts";
+import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { contentWithImages, type ContentBlock } from "../../adapters/github/issue-images.ts";
 
 export interface ReconcileGithubSessionArgs {
@@ -181,7 +181,7 @@ function buildOwnCommentIds(session: Session, agentName: string): Set<string> {
 }
 
 function extractResultCommentAgent(event: GithubEvent): string | undefined {
-  if (isHumanActor(event.author_type)) return undefined;
+  if (actorOfUserType(event.author_type) === "person") return undefined;
   return event.agent;
 }
 
@@ -198,7 +198,7 @@ function filterEventsForAgent(events: GithubEvent[], agentName: string, ownComme
     // stripped by `fetch-events.ts` before this file ever saw the body, so reading
     // it here found nothing and the filter never fired. The decision is made on the
     // raw text upstream and carried as a field.
-    if (!isHumanActor(event.author_type) && event.llm_context === "exclude") {
+    if (actorOfUserType(event.author_type) === "machinery" && event.llm_context === "exclude") {
       console.error(`  Skipping operational notification from LLM context: id=${event.id}`);
       continue;
     }

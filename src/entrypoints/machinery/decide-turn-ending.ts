@@ -83,7 +83,7 @@ function main(): void {
     },
   });
   if (!values.outcome) {
-    console.error("decide_turn_ending: --outcome missing/empty -- treating as a failed turn (releases the guard)");
+    console.error("decide-turn-ending: --outcome missing/empty -- treating as a failed turn (releases the guard)");
   }
 
   const ending = endingOf({
@@ -105,7 +105,7 @@ function main(): void {
 
   writeStepOutput(published);
   console.error(
-    `decide_turn_ending: outcome=${values.outcome ?? "(missing)"} -> ` +
+    `decide-turn-ending: outcome=${values.outcome ?? "(missing)"} -> ` +
       Object.entries(published).map(([key, value]) => `${key}=${value || "(none)"}`).join(" "),
   );
 }

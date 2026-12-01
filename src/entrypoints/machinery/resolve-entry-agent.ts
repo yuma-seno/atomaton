@@ -72,7 +72,7 @@ function main(): void {
   const sender = process.env.SENDER ?? "";
 
   if (!eventPath) {
-    console.error("resolve_entry_agent: GITHUB_EVENT_PATH is not set");
+    console.error("resolve-entry-agent: GITHUB_EVENT_PATH is not set");
     return;
   }
 

@@ -54,10 +54,10 @@ function main(): void {
     // A person or the machinery started this run. There is nobody to report to,
     // and saying nothing is the honest answer -- the prompt's own handoff rules
     // already cover a run with no dispatcher.
-    console.error("inject_dispatcher_notice: no dispatcher; nothing to do");
+    console.error("inject-dispatcher-notice: no dispatcher; nothing to do");
     return;
   }
-  appendSessionMessage("inject_dispatcher_notice", path, () => ({
+  appendSessionMessage("inject-dispatcher-notice", path, () => ({
     content:
       `This run was started by the \`${dispatchedBy}\` agent, which is waiting on your result. ` +
       `When you finish, report back to it: end your response with a line holding nothing but ` +

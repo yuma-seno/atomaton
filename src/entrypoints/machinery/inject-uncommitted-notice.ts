@@ -36,7 +36,7 @@ function main(): void {
     console.error("usage: inject-uncommitted-notice.ts --session <path>");
     process.exit(2);
   }
-  appendSessionMessage("inject_uncommitted_notice", path, () => ({
+  appendSessionMessage("inject-uncommitted-notice", path, () => ({
     content: "Uncommitted changes exist. Use commit_and_push.",
     done: `appended notice to ${path}`,
   }));

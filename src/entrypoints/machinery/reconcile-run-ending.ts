@@ -199,7 +199,7 @@ function main(): void {
   // Nothing ran by design — the caller's own condition skipped the runner — so
   // there is no run here whose ending could be missing.
   if ((values.conclusion ?? "") === "skipped") {
-    console.error("reconcile_run_ending: the run was skipped before it started; nothing to reconcile");
+    console.error("reconcile-run-ending: the run was skipped before it started; nothing to reconcile");
     return;
   }
 
@@ -207,7 +207,7 @@ function main(): void {
   if (title === undefined) {
     // A run this machinery did not title — the runner's own name before `run-name`
     // existed, or anything else. Silence, said in the log, is the whole action.
-    console.error(`reconcile_run_ending: title "${values["display-title"] ?? ""}" names no node; nothing to do`);
+    console.error(`reconcile-run-ending: title "${values["display-title"] ?? ""}" names no node; nothing to do`);
     return;
   }
 
@@ -215,7 +215,7 @@ function main(): void {
   const watchRunId = Number(values["run-id"]);
   if (!Number.isInteger(watchRunId) || watchRunId <= 0) {
     console.error(
-      `reconcile_run_ending: the watched run's id is not readable ("${values["run-id"] ?? ""}"), ` +
+      `reconcile-run-ending: the watched run's id is not readable ("${values["run-id"] ?? ""}"), ` +
         "so whether it took a turn cannot be compared against the thread; nothing to do",
     );
     return;
@@ -228,7 +228,7 @@ function main(): void {
   try {
     thread = readRunWatchThread(repo, number);
   } catch (error) {
-    console.error(`::error::reconcile_run_ending: could not read the thread on #${number}: ${(error as Error).message}`);
+    console.error(`::error::reconcile-run-ending: could not read the thread on #${number}: ${(error as Error).message}`);
     process.exitCode = 1;
     return;
   }
@@ -238,11 +238,11 @@ function main(): void {
   // notice; anything else is silence.
   const claimedAsk = turnClaimedBy(thread.dated, watchRunId, endingWalkReaders);
   if (claimedAsk === undefined) {
-    console.error(`reconcile_run_ending: run ${watchRunId} claimed no ask on #${number}; nothing to do`);
+    console.error(`reconcile-run-ending: run ${watchRunId} claimed no ask on #${number}; nothing to do`);
     return;
   }
   if (endingLeftBy(thread.dated, watchRunId, endingWalkReaders)) {
-    console.error(`reconcile_run_ending: run ${watchRunId} left its ending on #${number}; nothing to do`);
+    console.error(`reconcile-run-ending: run ${watchRunId} left its ending on #${number}; nothing to do`);
     return;
   }
   if (!askUnanswered(thread.dated, claimedAsk, endingWalkReaders)) {
@@ -251,7 +251,7 @@ function main(): void {
     // again would be the second notice #252's residue is about; silence is the
     // whole action.
     console.error(
-      `reconcile_run_ending: the ask run ${watchRunId} claimed on #${number} is already answered; nothing to do`,
+      `reconcile-run-ending: the ask run ${watchRunId} claimed on #${number} is already answered; nothing to do`,
     );
     return;
   }
@@ -270,11 +270,11 @@ function main(): void {
   const body = missingEndingNotice(agent, values["run-url"] ?? "", { ask: claimedAsk, watchRunId });
   const posted = commentOnDetailed(repo, number, body);
   if (!posted.ok) {
-    console.error(`::error::reconcile_run_ending: could not post the notice on #${number}: ${posted.stderr || posted.stdout}`);
+    console.error(`::error::reconcile-run-ending: could not post the notice on #${number}: ${posted.stderr || posted.stdout}`);
     process.exitCode = 1;
     return;
   }
-  console.error(`reconcile_run_ending: posted the missing-ending notice on #${number}`);
+  console.error(`reconcile-run-ending: posted the missing-ending notice on #${number}`);
 
   // The labels the dead run left, judged by the turn the thread had BEFORE it took
   // the ball — `thread` predates the notice above, so the notice's own ending
@@ -290,7 +290,7 @@ function main(): void {
   // node is missing. Best-effort: a warning, never a failed step, because the
   // thread is healed and the labels are a cache of an answer the thread now gives.
   if (!releasesLabel(lastEndingComment(thread.dated, endingWalkReaders), endingWalkReaders)) {
-    console.error(`reconcile_run_ending: the labels stay on #${number}; the thread's last ending keeps the turn with an agent`);
+    console.error(`reconcile-run-ending: the labels stay on #${number}; the thread's last ending keeps the turn with an agent`);
     return;
   }
   applyTurnLabels("with-person", repo, String(number));

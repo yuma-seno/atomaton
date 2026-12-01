@@ -110,14 +110,14 @@ function main(): void {
   });
   const repo = (values.repo ?? "").trim();
   if (!repo) {
-    console.error("::error::dispatch_new_tags: no --repo was given, so no tag could be deployed.");
+    console.error("::error::dispatch-new-tags: no --repo was given, so no tag could be deployed.");
     process.exit(1);
   }
 
   const before = parseBefore(process.env[TAGS_BEFORE_VAR] ?? "");
   if (before === null) {
     console.error(
-      `::error::dispatch_new_tags: ${TAGS_BEFORE_VAR} was not a JSON array of tag names, so nothing could be compared.`,
+      `::error::dispatch-new-tags: ${TAGS_BEFORE_VAR} was not a JSON array of tag names, so nothing could be compared.`,
     );
     process.exit(1);
   }

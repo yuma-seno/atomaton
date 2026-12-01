@@ -62,7 +62,7 @@ export const ref = defineScript<DecideReaskArgs>(import.meta.url);
 function sibling(script: string, args: string[]): void {
   const run = spawnSync("bun", ["run", join(import.meta.dir, script), ...args], { stdio: "inherit" });
   if (run.status !== 0) {
-    throw new Error(`decide_reask: ${script} exited ${run.status}`);
+    throw new Error(`decide-reask: ${script} exited ${run.status}`);
   }
 }
 
@@ -77,7 +77,7 @@ function main(): void {
       "exit-code": { type: "string" },
     },
   });
-  requireFlags("decide_reask", ["run-dir", "stop-file", "deadline-at", "min-budget-secs", "exit-code"], values);
+  requireFlags("decide-reask", ["run-dir", "stop-file", "deadline-at", "min-budget-secs", "exit-code"], values);
 
   const runDir = values["run-dir"]!;
   const session = join(runDir, "session.json");
@@ -165,7 +165,7 @@ function main(): void {
     }
   }
 
-  console.error(`decide_reask: reask=${reask || "none"} budget_secs=${budgetSecs} injected=${injected} ending_invalid=${endingInvalid}`);
+  console.error(`decide-reask: reask=${reask || "none"} budget_secs=${budgetSecs} injected=${injected} ending_invalid=${endingInvalid}`);
   process.stdout.write(`reask=${reask}\nbudget_secs=${budgetSecs}\nexit_code=${exitCode}\nending_invalid=${endingInvalid}\ninjected=${injected}\n`);
 }
 

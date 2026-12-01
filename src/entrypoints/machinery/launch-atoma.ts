@@ -52,7 +52,7 @@ function main(): void {
     },
   });
   requireFlags(
-    "launch_atoma",
+    "launch-atoma",
     ["run-dir", "tool-cache", "tools-file", "credentials-file", "stop-file", "deadline-at", "min-budget-secs", "out", "logs"],
     values,
     // Every one of them is a path or a number the runner fills in, so an empty one is
@@ -62,13 +62,13 @@ function main(): void {
 
   const agent = process.env.AGENT ?? "";
   if (!agent) {
-    console.error("launch_atoma: AGENT is not set; no definition to run");
+    console.error("launch-atoma: AGENT is not set; no definition to run");
     process.exit(2);
   }
 
   const deadlineAt = Number(values["deadline-at"]);
   if (!Number.isFinite(deadlineAt)) {
-    console.error(`launch_atoma: --deadline-at '${values["deadline-at"]}' is not a number`);
+    console.error(`launch-atoma: --deadline-at '${values["deadline-at"]}' is not a number`);
     process.exit(2);
   }
   const minBudgetSecs = Number(values["min-budget-secs"]);
@@ -77,7 +77,7 @@ function main(): void {
   if (floored) {
     console.error(`::warning::only ${Math.floor(deadlineAt - Date.now() / 1000)} seconds of the job are left; giving the agent the ${minBudgetSecs}-second floor`);
   }
-  console.error(`launch_atoma: agent time budget: ${budget} seconds`);
+  console.error(`launch-atoma: agent time budget: ${budget} seconds`);
 
   const root = machineryRoot() ?? ".";
   const exitCode = launchAtoma({

@@ -90,6 +90,7 @@ If you know the key and not the artifact,
 [When a pull request will not merge](pull-requests/when-it-breaks.md)
 
 **`work/`** — an issue, the branch it becomes, and the chain of runs on it.
+[The life of a run](work/overview.md) ·
 [Where work branches from, and when a chain stops](work/reference.md) ·
 [What bounds a run, and who may start one](work/boundaries.md) ·
 [When a run does not start, or does not stop](work/when-it-breaks.md) ·
@@ -166,8 +167,8 @@ Nothing above is a large flat file any more, and no entry points into one. What 
 missing is pages, not shape.
 
 The tree has room for an `overview.md`, a `reference.md`, a `when-it-breaks.md` and a
-`boundaries.md` under each artifact, and only `agents/` and `tools/` have all four.
-`work/` and `pull-requests/` have no `overview.md`; `pipeline/` has no `when-it-breaks.md`;
+`boundaries.md` under each artifact, and only `agents/`, `tools/` and `work/` have all four.
+`pull-requests/` has no `overview.md`; `pipeline/` has no `when-it-breaks.md`;
 `config/`, `environment/`, `github/`, `records/` and `runtime/` are each two or three
 short. There is no `skills/` directory of its own — what a skill is, which of them are
 yours, and how to write one is [write a skill](agents/tasks/write-a-skill.md), and

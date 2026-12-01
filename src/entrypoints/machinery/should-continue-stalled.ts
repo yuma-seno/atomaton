@@ -80,7 +80,7 @@ function main(): void {
     calledSomeone: calls.agents.length + calls.humans.length > 0,
   });
   console.log(answer ? "true" : "false");
-  console.error(`should_continue_stalled: ${answer}`);
+  console.error(`should-continue-stalled: ${answer}`);
 }
 
 if (import.meta.main) main();

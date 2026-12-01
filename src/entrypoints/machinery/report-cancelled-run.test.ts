@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { runWithFakeGh, scriptPath } from "./testing/harness.ts";
 import { AGENT_TAG, ENDED_TAG, LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
+import { recoveryLines } from "../../domain/work/comment-command.ts";
 
 /**
  * The cancelled run's own ending, as the script writes it.
@@ -31,6 +32,11 @@ describe("report-cancelled-run.ts", () => {
     // next run can do nothing with this comment but carry it.
     expect(LLM_CONTEXT_TAG.read(body)).toBe("exclude");
     expect(body).toContain("Nothing was decided");
+    // The recovery lines are the one action a person takes next; a notice that says
+    // nothing happened and nothing about what to do leaves them to guess.
+    for (const line of recoveryLines("engineer")) {
+      expect(body).toContain(line);
+    }
   });
 
   test("turns red when the comment does not land — the log is the only record left", () => {

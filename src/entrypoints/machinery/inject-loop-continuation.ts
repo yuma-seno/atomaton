@@ -37,10 +37,10 @@ function main(): void {
     console.error("usage: inject-loop-continuation.ts --session PATH");
     process.exit(2);
   }
-  appendSessionMessage("inject_loop_continuation", path, (session) => {
+  appendSessionMessage("inject-loop-continuation", path, (session) => {
     const abort = loopAbortFromSession(session);
     if (abort === undefined) {
-      console.error(`inject_loop_continuation: ${path} records no loop verdict; nothing to say`);
+      console.error(`inject-loop-continuation: ${path} records no loop verdict; nothing to say`);
       return undefined;
     }
     return {

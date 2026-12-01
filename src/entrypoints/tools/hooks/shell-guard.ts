@@ -530,7 +530,7 @@ async function main(): Promise<void> {
     const raw = await new Response(Bun.stdin.stream()).text();
     data = JSON.parse(raw);
   } catch {
-    console.log(JSON.stringify({ allow: false, reason: "shell_guard: failed to parse input" }));
+    console.log(JSON.stringify({ allow: false, reason: "shell-guard: failed to parse input" }));
     return;
   }
 
@@ -545,7 +545,7 @@ async function main(): Promise<void> {
   // worse than a late one, and a command blocked outright never reached a search.
   const refusal = allow ? streakRefusal(command) : undefined;
   if (refusal !== undefined) {
-    console.log(JSON.stringify({ allow: false, reason: `shell_guard: ${refusal}` }));
+    console.log(JSON.stringify({ allow: false, reason: `shell-guard: ${refusal}` }));
     return;
   }
 

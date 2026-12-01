@@ -1,0 +1,272 @@
+/**
+ * What happens after the agent stops: whether the work continues, the label that
+ * says so, and the step that dispatches whoever is next.
+ */
+
+import { TypedOutputsStep } from "../actions/base.ts";
+import { scriptCommand, scriptCommandWithArgs } from "../actions/script-call.ts";
+import {
+  buildArgv as configValueArgv,
+  ref as getConfigValueRef,
+} from "../../entrypoints/machinery/get-config-value.ts";
+import { ref as manageTurnLabelsRef } from "../../entrypoints/machinery/manage-turn-labels.ts";
+import { ref as manageDispatchLoopRef } from "../../entrypoints/machinery/manage-dispatch-loop.ts";
+import { ref as decideTurnEndingRef } from "../../entrypoints/machinery/decide-turn-ending.ts";
+import { ref as dispatchAgentRef } from "../../entrypoints/machinery/dispatch-agent.ts";
+import { ref as reportConfigFindingsRef } from "../../entrypoints/machinery/report-config-findings.ts";
+import { ENDED_TAG, LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
+import { RUN_DIR, RUN_DIR_EXPR } from "./paths.ts";
+import { notifyStep } from "./preflight.ts";
+import { claimTurnStep } from "./prepare.ts";
+import { finishStep, postResultCommentStep } from "./report.ts";
+
+export const dirtyStep = new TypedOutputsStep(
+  {
+    name: "Check for uncommitted changes",
+    id: "dirty",
+    if: `${finishStep.rawOutcome} == 'success'`,
+    shell: "bash",
+    run: `if [ -n "$(git status --porcelain)" ]; then
+  echo "has_changes=true" >> "$GITHUB_OUTPUT"
+fi
+`,
+  },
+  ["has_changes"] as const,
+);
+
+/**
+ * A defect atoma found in the tools file, opened as an issue with an agent on it.
+ *
+ * `atoma` checks the tools file before it starts any server and writes one
+ * machine-readable line per defect to the run log, then carries on -- stopping
+ * would not close a guard that has stopped guarding, it would only remove the
+ * agent's ability to repair the configuration. So the line has to be read
+ * afterwards, and this is where.
+ *
+ * `always()`, because the finding is written before the agent runs and a run that
+ * failed later still reported it. The step is idempotent: an OPEN issue carrying
+ * the finding's own hash is left alone, so a defect that persists across runs is
+ * one issue rather than one per run.
+ *
+ * The agent comes from `agents.on_config_finding`, which is required -- a workflow
+ * reacting to a condition has no thread to read a name from, so there is nothing to
+ * fall back to. `configProblems` reports a missing key on the pull request that
+ * would ship it.
+ */
+export const configFindingsStep = new TypedOutputsStep({
+  name: "Report configuration findings atoma made",
+  if: "always()",
+  shell: "bash",
+  env: {
+    GH_TOKEN: "${{ github.token }}",
+    REPO: "${{ github.repository }}",
+  },
+  run: `AGENT=$(${scriptCommand(getConfigValueRef, configValueArgv("agents.on_config_finding", ""))})
+${scriptCommandWithArgs(reportConfigFindingsRef, {
+  repo: "\${REPO}",
+  "logs-file": `${RUN_DIR}/atomaton_logs.txt`,
+  agent: "\${AGENT}",
+})}
+`,
+});
+
+export const loopControlStep = new TypedOutputsStep(
+  {
+    name: "Manage auto-dispatch loop control",
+    id: "loop-control",
+    if: `${finishStep.rawOutcome} == 'success'`,
+    shell: "bash",
+    env: { GH_TOKEN: "${{ github.token }}" },
+    // The target number and nothing else. The tally is counted from that object's
+    // comments rather than carried in the session, so `new_event_count` and the
+    // directive are no longer inputs -- see `domain/work/dispatch-chain.ts` for why the
+    // stored counter could never reach 1.
+    //
+    // This must stay AFTER `postResultCommentStep`: the tally includes this run's
+    // own result comment, so counting before it is posted is counting one short.
+    run: `${scriptCommandWithArgs(manageDispatchLoopRef, {
+      number: "${{ inputs.number }}",
+    })}\n`,
+  },
+  ["auto_dispatch_count", "loop_limit_reached", "handoff_limit", "runs_without_change", "stop_reason"] as const,
+);
+
+// How this turn ended is a domain decision -- see `domain/work/turn.ts` for the
+// eight endings and what each one means -- and not something to express as
+// hand-built GitHub Actions `if:` expressions. This step reads the signals once,
+// through the shared and unit-tested function, and publishes one output per
+// question the steps below ask.
+//
+// It was two decisions taken two ways. This step computed `should_release`
+// through the domain; `DISPATCH_NEXT_GUARD`, thirty lines down, computed "does the
+// chain continue" from four of the same six signals as a four-term expression, in
+// the syntax `docs/work/how-it-works/what-keeps-two-runs-off-one-issue.md` forbids,
+// beside the paragraph forbidding it.
+//
+// `always()`, because the first thing it decides is whether a lock comes off, and
+// that has to be decided even when "Run agent" failed or was skipped entirely.
+export const turnEndingStep = new TypedOutputsStep(
+  {
+    name: "Decide how this turn ended",
+    id: "turn-ending",
+    if: "always()",
+    shell: "bash",
+    run: `${scriptCommandWithArgs(decideTurnEndingRef, {
+      outcome: finishStep.outcome,
+      "ended-because": finishStep.outputs.ended_because,
+      "loop-limit-reached": loopControlStep.outputs.loop_limit_reached,
+      "chain-continues": finishStep.outputs.chain_continues,
+      parked: finishStep.outputs.parked,
+      directive: finishStep.outputs.directive,
+      reported: finishStep.outputs.reported,
+    })}\n`,
+  },
+  ["ended", "should_release", "dispatch_to", "chain_over_to"] as const,
+);
+
+export const removeLabelStep = new TypedOutputsStep({
+  name: "Move the turn labels: the work hands back to a person",
+  // `claimed`, because only a run that TOOK the turn may move the labels: the
+  // release condition's `should_release` is true for every failed ending too, and
+  // a run that lost the claim race or did nothing (agent step skipped) would
+  // otherwise strip the in-progress label another run — a parked parent included
+  // — is still holding, and stamp waiting-for-person over it (#223's review).
+  if: `always() && ${turnEndingStep.rawOutputs.should_release} == 'true' && ${claimTurnStep.rawOutputs.claimed} == 'true'`,
+  shell: "bash",
+  env: {
+    GH_TOKEN: "${{ github.token }}",
+    NUMBER: "${{ inputs.number }}",
+  },
+  // One call moves both labels, because they are complements: the in-progress guard
+  // comes off and the waiting-for-person label goes on (#223). The exceptions that
+  // also release — a failure, a run that said nothing — end with a person being
+  // mentioned, so the person-ball label is true in every case this step runs for.
+  run: `${scriptCommandWithArgs(manageTurnLabelsRef, { phase: "with-person", number: "\${NUMBER}" })
+}`,
+});
+
+// A closed node carries neither turn label (#352) — and this is the one strip the
+// runner can make that the release step above cannot reach: the endings that keep
+// the guard (`handed-off`, `parked`) skip that step by design, so a run that closed
+// its own node inside one of them — `merge_pr` merging the pull request it is
+// reviewing, `request_close_issue` closing the issue it is concluding — would
+// otherwise leave `in-progress` on work that is over (#348 wore it for exactly that
+// reason). `always()` and unconditional on the ending, because "is the node closed"
+// is the script's question to read, not this step's to guess: it strips only a node
+// the read says is closed, and on a node the read says is open — the ordinary
+// hand-back whose release above just applied `waiting-for-person`, the park whose
+// skipped release left `in-progress` holding — it writes nothing.
+export const stripClosedLabelsStep = new TypedOutputsStep({
+  name: "Take the turn labels off the node if it closed (#352)",
+  if: "always()",
+  shell: "bash",
+  env: {
+    GH_TOKEN: "${{ github.token }}",
+    NUMBER: "${{ inputs.number }}",
+  },
+  run: `${scriptCommandWithArgs(manageTurnLabelsRef, { phase: "closed", number: "\${NUMBER}" })
+}`,
+});
+
+/**
+ * Hand this run's work to the agent its directive named.
+ *
+ * Through `scripts/dispatch-agent.ts`, and so through `adapters/actions/dispatch.ts`, rather than
+ * the `gh workflow run atomaton-runner.yml` this step used to write itself. That copy
+ * refused no closed target, wrote no ops-log entry and sent no `reload_count` -- the
+ * three things `dispatchRunner` exists to make unforgettable, missing from the
+ * busiest hand-off in the system. It also carried its own copy of
+ * `AGENT_NAME_PATTERN`, spliced into bash; the script validates the name instead.
+ *
+ * `GH_TOKEN` still carries the CALLER's token (an `issue_comment` event's, say), so
+ * the dispatched run keeps the permissions the trigger had. That was the reason this
+ * step used `gh` rather than a `workflow_call`, and it is unchanged: the script shells
+ * out to the same `gh` with the same environment.
+ *
+ * `ATOMATON_OPS_LOG` is set so the dispatch entry lands in this run's own log rather
+ * than in `/tmp`, where `adapters/runner/ops-log.ts` puts it when nobody says otherwise.
+ */
+export const dispatchNextAgentStep = new TypedOutputsStep({
+  name: "Dispatch next agent",
+  if: `${turnEndingStep.rawOutputs.dispatch_to} != ''`,
+  shell: "bash",
+  env: {
+    GH_TOKEN: "${{ github.token }}",
+    ATOMATON_OPS_LOG: `${RUN_DIR_EXPR}/atomaton_ops.log`,
+    // The agent the ENDING names, not the raw directive. The two agreed, because
+    // the condition above re-derived the ending from the same directive -- which is
+    // the arrangement this replaces. One decision, one source.
+    DIRECTIVE: turnEndingStep.outputs.dispatch_to,
+    NUMBER: "${{ inputs.number }}",
+    TYPE: "${{ inputs.type }}",
+    NOTIFY: notifyStep.outputs.notify,
+  },
+  run: `${scriptCommandWithArgs(dispatchAgentRef, {
+    agent: "\${DIRECTIVE}",
+    number: "\${NUMBER}",
+    type: "\${TYPE}",
+    notify: "\${NOTIFY}",
+    context: "the agent on \${TYPE} #\${NUMBER} handed off to \${DIRECTIVE}",
+    // The hand-off directive IS the ask the next run claims (#285): this run's own
+    // result comment carries it, and its id is what the claim names and the ending
+    // answers back. The marker the dispatch also posts stays the ordering check's
+    // instrument; the claim names the directive.
+    ask: postResultCommentStep.outputs.comment_id,
+    // This run's id, so a REFUSED hand-off can end the chain honestly (#194): the
+    // refusal writes `ended=refused answers=<this ask> run=<this run>` and releases
+    // the label, instead of leaving the thread's newest word at "a hand-off" with no
+    // run coming.
+    "run-id": "${{ github.run_id }}",
+  })}
+`,
+});
+
+export const loopLimitCommentStep = new TypedOutputsStep({
+  name: "Comment on loop limit reached",
+  if: `${turnEndingStep.rawOutputs.chain_over_to} != ''`,
+  shell: "bash",
+  env: {
+    GH_TOKEN: "${{ github.token }}",
+    NUMBER: "${{ inputs.number }}",
+    // Who WOULD have run. The ending carries it for exactly this sentence.
+    DIRECTIVE: turnEndingStep.outputs.chain_over_to,
+    NOTIFY: notifyStep.outputs.notify,
+    RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+    // The whole sentence, from the step that decided, rather than assembled here.
+    //
+    // It used to be built from the handoff count whatever the reason, with the
+    // limit spliced in -- and there are two limits now. A chain stopped because its
+    // last two runs changed nothing would have been told it had made too many
+    // handoffs, which is a different thing to go and look at.
+    REASON: loopControlStep.outputs.stop_reason,
+    // The refusal's identity (#194): the hand-off the limit refused is the ask the
+    // successor would have claimed -- this run's own result comment -- and this run
+    // is the one withdrawing the promise.
+    ASK_COMMENT: postResultCommentStep.outputs.comment_id,
+    RUN_ID: "${{ github.run_id }}",
+  },
+  run: `if [ -n "$NUMBER" ]; then
+  MENTION=""
+  if [ -n "$NOTIFY" ]; then
+    MENTION="@\${NOTIFY} - "
+  fi
+  BD=$(mktemp)
+  # Out of the model's context, like the other operational notices: it names a
+  # person and tells them how to resume.
+  printf '%s\n' "${LLM_CONTEXT_TAG.write("exclude")}" > "$BD"
+  # The chain-over IS a refused hand-off (#194): this run's result comment said
+  # "handed off" before the limit was known, and without this line the thread's
+  # newest word would stay "a hand-off" -- read by every later reader as a run
+  # working or coming, on a successor the limit just refused. The tag is spelled
+  # from ENDED_TAG's marker with the verb inline, the workflow-side escape hatch
+  # documented on the tag: the ids are runtime values no baked write() could carry.
+  printf '<!-- ${ENDED_TAG.marker}=refused answers=%s run=%s -->\n' "\${ASK_COMMENT}" "\${RUN_ID}" >> "$BD"
+  echo "\${MENTION}\${REASON}" >> "$BD"
+  echo "The next agent would have been \${DIRECTIVE}." >> "$BD"
+  echo "Please review the progress so far. To resume, post a manual comment on the Issue/PR (e.g. /\${DIRECTIVE}) to trigger the next agent at any time." >> "$BD"
+  echo "See the workflow run for details: \${RUN_URL}." >> "$BD"
+  gh issue comment "$NUMBER" --body-file "$BD"
+  rm -f "$BD"
+fi
+`,
+});

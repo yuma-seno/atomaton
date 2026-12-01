@@ -37,7 +37,7 @@ function main(): void {
     console.error("usage: inject-stalled-continuation.ts --session PATH");
     process.exit(2);
   }
-  appendSessionMessage("inject_stalled_continuation", path, () => ({
+  appendSessionMessage("inject-stalled-continuation", path, () => ({
     content: stalledContinuationMessage(),
     done: `appended the continuation to ${path}`,
   }));

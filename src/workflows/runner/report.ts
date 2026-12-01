@@ -1,0 +1,440 @@
+/**
+ * How the run ends and what it leaves behind: the second turn, the result comment,
+ * the cancelled report, the run's metadata, and the session it saves.
+ */
+
+import { TypedOutputsStep } from "../actions/base.ts";
+import { TOOL_USER } from "../../domain/machinery/machinery-layout.ts";
+import { scriptCommandWithArgs } from "../actions/script-call.ts";
+import { ref as reportCancelledRunRef } from "../../entrypoints/machinery/report-cancelled-run.ts";
+import { ref as readRunEndingRef } from "../../entrypoints/machinery/read-run-ending.ts";
+import { ref as summarizeRunRef } from "../../entrypoints/machinery/summarize-run.ts";
+import { ref as askAgainRef } from "../../entrypoints/machinery/ask-again.ts";
+import { ref as postResultCommentRef } from "../../entrypoints/machinery/post-result-comment.ts";
+import { ref as recordRunMetadataRef } from "../../entrypoints/machinery/record-run-metadata.ts";
+import { ref as saveAgentSessionRef } from "../../entrypoints/machinery/save-agent-session.ts";
+import { runCredentialEnv, secretSlotEnv } from "../actions/secret-slots.ts";
+import { ref as writeCredentialsFileRef } from "../../entrypoints/machinery/write-credentials-file.ts";
+import { buildContextStep } from "./context.ts";
+import { CREDENTIALS_FILE, RUN_DIR, STOP_FILE, TOOL_CACHE } from "./paths.ts";
+import { fetchEventsStep, notifyStep } from "./preflight.ts";
+import { claimTurnStep, hasTurn } from "./prepare.ts";
+import { atomatonRunEnv, runAgentStep } from "./run-agent.ts";
+
+/**
+ * The one second turn a run is allowed, in the only step that can write it a
+ * credentials file.
+ *
+ * `decide-reask.ts` in the step above decides whether it is wanted and puts the
+ * note in the session; this runs it. The two are separate because of what atoma
+ * does with the credentials file: it reads the file and deletes it before starting
+ * any tool server -- deliberate, tested, and what keeps the file and the servers
+ * from ever coexisting -- so the one this run wrote is gone by the time the first
+ * turn is over.
+ *
+ * The values reach this step's `env:` and no other, and only for the length of the
+ * turn: on a run that does not ask, its bash starts and exits without writing
+ * anything. That is what the step below is for -- the ending is read there, with no
+ * credentials, so a run that never asks never holds one for longer than the blink it
+ * takes to find out it does not need to. Read "Collect this run's credentials into a
+ * file" first: this step is that one, again, on the runs that need it.
+ */
+export const reaskStep = new TypedOutputsStep(
+  {
+    name: "Ask the run for one more turn",
+    id: "reask",
+    // Whenever the agent step ran -- success or failure, because a first-turn
+    // failure is exactly how the loop guard's abort arrives. Not on a cancellation:
+    // a run a person stopped is not asked for anything, and "Report a cancelled
+    // run" is what speaks for it.
+    if: `always() && (${runAgentStep.rawOutcome} == 'success' || ${runAgentStep.rawOutcome} == 'failure') && ${hasTurn} && ${claimTurnStep.rawOutputs.claimed} == 'true'`,
+    shell: "bash",
+    env: {
+      // The environment the first turn ran in, so the second turn is the same run:
+      // an empty `AGENT` sends `--agent-def` at a file named `.md`, and an empty
+      // `NUMBER` leaves every tool server unable to name the node it is on.
+      ...atomatonRunEnv,
+      // The same set the first file was written from, and for the same reason.
+      ...runCredentialEnv(),
+      GH_TOKEN: "${{ github.token }}",
+      ...secretSlotEnv(),
+    },
+    run: `
+export AGENT="\${{ inputs.agent }}"
+EXIT_CODE='\${{ steps.atoma.outputs.exit_code }}'
+ENDING_INVALID='\${{ steps.atoma.outputs.ending_invalid }}'
+REASK='\${{ steps.atoma.outputs.reask }}'
+REASK_BUDGET='\${{ steps.atoma.outputs.reask_budget }}'
+
+if [ "$REASK" != "" ]; then
+  # atoma read the first file and deleted it, so the second turn gets its own.
+  ${scriptCommandWithArgs(writeCredentialsFileRef, { out: CREDENTIALS_FILE })}
+  sudo chown ${TOOL_USER} "${CREDENTIALS_FILE}"
+  # The reason travels in rather than being looked for again: \`decide-reask.ts\` is
+  # where two turns and no more is held.
+  ASK_RESULT=$(${scriptCommandWithArgs(askAgainRef, {
+    "run-dir": `${RUN_DIR}`,
+    "tool-cache": `${TOOL_CACHE}`,
+    "tools-file": `${RUN_DIR}/tools.yaml`,
+    "credentials-file": `${CREDENTIALS_FILE}`,
+    "stop-file": `${STOP_FILE}`,
+    reask: "\${REASK}",
+    "budget-secs": "\${REASK_BUDGET}",
+    "exit-code": "\${EXIT_CODE}",
+  })}) || { echo "::error::the second turn could not be run; the run's ending is unknown"; exit 1; }
+  EXIT_CODE=$(printf '%s' "$ASK_RESULT" | sed -n 's/^exit_code=//p')
+  ENDING_INVALID=$(printf '%s' "$ASK_RESULT" | sed -n 's/^ending_invalid=//p')
+fi
+
+{
+  echo "exit_code=$EXIT_CODE"
+  echo "ending_invalid=$ENDING_INVALID"
+} >> "$GITHUB_OUTPUT"
+`,
+  },
+  // Published even when no turn was asked, so the step below reads one place -- and
+  // an empty value there can only mean THIS step died before it could publish,
+  // which is the machinery's failure and not atoma's.
+  ["exit_code", "ending_invalid"] as const,
+);
+
+/**
+ * How the run ended, read and published -- and the only step that exits on atoma's
+ * own failure.
+ *
+ * Credential-free, deliberately: this is where the outcome of a run that never
+ * asked for a second turn is decided, and a credential must not outlive the turn it
+ * was needed for. Its inputs are the exit code and the refusal flag published
+ * above, so a run that needed no second turn pays one empty step for the rule.
+ *
+ * `continue-on-error`, for the reason "Run agent" carries it: atoma's own failure is
+ * named by the flag below so that "Post result comment" can decide the run's colour.
+ * A failed step fails the job, and a red job cannot be told from one the report
+ * should have left green -- the same news twice, in Notifications. Everything here
+ * that fails before the flag is written leaves it unwritten, and unwritten is red:
+ * the machinery's.
+ */
+export const finishStep = new TypedOutputsStep(
+  {
+    name: "Write the turn's ending",
+    // Named, because four steps downstream read its outputs and its outcome.
+    id: "finish",
+    // The first turn's outcome, because that is the step whose run reached this one —
+    // and the asking step's, because the exit code read below is ITS output. A person
+    // cancelling the second turn leaves that output unwritten, and this step would
+    // then report a machinery failure for a run somebody stopped on purpose, beside
+    // the handback "Report a cancelled run" posts for the same run. One stopped run
+    // gets one comment, and for a cancellation it is the handback's.
+    if: `always() && (${runAgentStep.rawOutcome} == 'success' || ${runAgentStep.rawOutcome} == 'failure') && ${reaskStep.rawOutcome} != 'cancelled' && ${hasTurn} && ${claimTurnStep.rawOutputs.claimed} == 'true'`,
+    shell: "bash",
+    run: `
+EXIT_CODE='\${{ steps.reask.outputs.exit_code }}'
+ENDING_INVALID='\${{ steps.reask.outputs.ending_invalid }}'
+
+# Nothing published means the step above never reached an ending, so the machinery
+# is what failed and not atoma. The boundary flag stays unwritten, and "Post result
+# comment" reads that as red.
+if [ -z "$EXIT_CODE" ]; then
+  echo "::error::the run never reached an ending; the machinery failed before it did"
+  exit 1
+fi
+
+# The watcher has nothing left to watch for here, and only here: the second turn was
+# a turn a person could still stop, and the file it writes is what atoma is handed.
+# Killed rather than left to the job, because a poller that outlives the run it was
+# polling for spends API budget on an answer nobody will read.
+if [ -f "${RUN_DIR}/stop-watch.pid" ]; then
+  kill "$(cat "${RUN_DIR}/stop-watch.pid")" 2>/dev/null || true
+fi
+
+# How the run ended, asked of the run. The core classifies its own ending and
+# writes it into the session it just saved; this reads that record. It used to be
+# guessed here -- status 2 and then a test for the stop file -- which collapsed two
+# different ceilings into one and raced the watcher that writes that file. See
+# read-run-ending.ts.
+#
+# A non-zero status that is not the soft stop is still a failure and still ends the
+# step, so none of the run's own outputs are written: the turn failed, and
+# decide-turn-ending.ts reads that from the step's outcome. "Post result comment" turns
+# that failure into the ending it owes the thread, and the colour it leaves behind is
+# decided by the flag the failure branch below publishes.
+if [ "$EXIT_CODE" = "2" ] || [ "$EXIT_CODE" = "0" ]; then
+  ${scriptCommandWithArgs(readRunEndingRef, {
+    // The same two paths atoma was handed, from the same constants, so the file this
+    // reads cannot drift from the file that was written.
+    session: `${RUN_DIR}/session.json`,
+    "exit-code": "\${EXIT_CODE}",
+    "stop-file": STOP_FILE,
+  })}
+elif [ "$EXIT_CODE" != "0" ]; then
+  # atoma's own failure — neither success nor the soft stop — published for
+  # "Post result comment", which leaves the run green only for this case. Everything
+  # the machinery does around atoma — and the reads that turn a 0/2 exit into an
+  # ending, which this bash runs with \`-e\` — leaves the flag unwritten, and
+  # unwritten is red: the machinery's. The residue is a machinery failure that
+  # arrives as atoma's exit code (a sudo that passed the preflight and failed inside
+  # the real invocation), which nothing here can tell from atoma's own; the log will
+  # say.
+  echo "atoma_failed=true" >> "$GITHUB_OUTPUT"
+  exit $EXIT_CODE
+fi
+
+# The step outputs the post steps consume -- the report under a delimiter it
+# cannot contain, the directive (empty when the closing message's calls were
+# refused), and the three facts read from the ops log -- are \`summarize-run.ts\`
+# now. The greps there carry weights: \`"op":"dispatch"\` ends in a quote so it
+# cannot match \`"op":"dispatch-elsewhere"\`, which is what keeps one run from
+# reading as both handing off and parking.
+${scriptCommandWithArgs(summarizeRunRef, {
+  "run-dir": `${RUN_DIR}`,
+  "ending-invalid": "\${ENDING_INVALID}",
+})}
+`,
+    "continue-on-error": true,
+  },
+  // `reported` rides along with `ended_because`: both are read out of the saved
+  // session by read-run-ending.ts, from one open of one file, because they are two
+  // facts about the same run and a second read is a second answer waiting to disagree.
+  // `atoma_failed` rides alone: it is written only when atoma's own exit is a
+  // failure — neither success nor the soft stop — and by nothing else, so its
+  // absence is the machinery's, wherever it struck. See the comments in the run
+  // above, and "Post result comment" which reads it.
+  ["result", "directive", "ended_because", "reported", "chain_continues", "parked", "changed", "atoma_failed", "ending_invalid"] as const,
+);
+
+export const tokenUsageStep = new TypedOutputsStep({
+  name: "Write token usage summary",
+  // `hashFiles` resolves relative to GITHUB_WORKSPACE and cannot see outside it,
+  // so it stopped being usable when the log moved out of the work tree. Dropping
+  // it costs nothing: the body already tolerates a missing file -- the `grep`
+  // swallows its own error and the empty check exits 0 -- so the guard was
+  // restating what the script does.
+  if: "always()",
+  shell: "bash",
+  run: `USAGE_LINE=$(grep -m1 "ATOMA_TOKEN_USAGE:" "${RUN_DIR}/atomaton_logs.txt" 2>/dev/null || true)
+if [ -z "$USAGE_LINE" ]; then
+  exit 0
+fi
+PROMPT=$(echo "$USAGE_LINE"     | grep -oP 'prompt=\\K[0-9]+' || true)
+COMPLETION=$(echo "$USAGE_LINE" | grep -oP 'completion=\\K[0-9]+' || true)
+TOTAL=$(echo "$USAGE_LINE"      | grep -oP 'total=\\K[0-9]+' || true)
+# Atoma prints cached=unknown when no inference reported one; the digits-only
+# pattern leaves CACHED empty there, and the cell reads — rather than 0. Zero is a
+# claim that the cache did nothing, which is not what an absent measurement says.
+CACHED=$(echo "$USAGE_LINE"     | grep -oP 'cached=\\K[0-9]+' || true)
+{
+  echo "## Atoma Token Usage"
+  echo "| Agent | Prompt | Cached | Completion | Total |"
+  echo "|------------|--------|--------|------------|-------|"
+  echo "| \${{ inputs.agent }} | \${PROMPT:-—} | \${CACHED:-—} | \${COMPLETION:-—} | \${TOTAL:-—} |"
+} >> "$GITHUB_STEP_SUMMARY"
+`,
+});
+
+export const postResultCommentStep = new TypedOutputsStep(
+  {
+    // The one step that writes this run's ending, for a run that reached the agent and
+    // came back either way.
+    //
+    // Not gated on the step having SUCCEEDED any more, and that is what makes it the one
+    // writer: a run whose step FAILED leaves no ending behind — the reads that turn
+    // atoma's own exit into one run only for the two statuses atoma handles itself — and
+    // a gate on success then left nobody to say anything at all. The second writer that
+    // covered it ("Report failure", a step of its own) is gone; `--outcome` is what
+    // carries the difference, and the script turns it into the same `failed` ending the
+    // core records for a run that died mid-work.
+    //
+    // The two outcomes are named rather than left open, and the shapes left out are
+    // exactly the ones where the thread must hear from somewhere else. `always()` runs
+    // this step after a CANCELLATION too, where the agent's own outcome is `cancelled`
+    // and its output file holds half a run — "this run ended without saying anything"
+    // would then be told about a run a person stopped on purpose. A `skipped` agent step
+    // is the other: the machinery died before the agent did (the checkout, the tool
+    // installs), and that is the run the watch exists for, because the inside report
+    // could not run. Reporting either here would suppress the notice that can say what
+    // actually happened.
+    //
+    // `claimed` stays, because a run that never took the turn owes the thread nothing:
+    // the claim is what makes "this run answers this ask" a fact rather than a guess, and
+    // a run that lost the race to another is not the one to speak.
+    //
+    // `hasTurn` stays for the same reason it always held: it is what the claim was
+    // taken under, so it holds wherever `claimed` does. A crash before the context
+    // step writes that output leaves it empty, and empty is not `'0'` — the gate
+    // opens, and the agent step's own outcome decides. A reload's run is the one
+    // whose count reads zero legitimately, and `hasTurn` is what lets it in.
+    //
+    // The script's own guard does the rest: it always posts something, because an empty
+    // output is a shape rather than a fact (a session-ending tool's own comment, a run
+    // that answered silence, a stop landing between turns). Do NOT gate the comment on
+    // `directive` being empty -- that shape is indistinguishable from a normal "nothing
+    // more to do" completion AND from an important final summary (e.g. atomaton
+    // aggregation), so gating on it would silently drop real summaries/notifications.
+    // The "please review" notice inside the comment is separately suppressed via
+    // `chain_continues` -- a purpose-built signal, not a reuse of the ambiguous
+    // `directive` emptiness.
+    name: "Post result comment",
+    id: "post-result",
+    if: `always() && (${finishStep.rawOutcome} == 'success' || ${finishStep.rawOutcome} == 'failure') && ${hasTurn} && ${claimTurnStep.rawOutputs.claimed} == 'true'`,
+    shell: "bash",
+    env: { GH_TOKEN: "${{ github.token }}" },
+    run: `${scriptCommandWithArgs(postResultCommentRef, {
+      number: "${{ inputs.number }}",
+      agent: "${{ inputs.agent }}",
+      // Says whether `number` is an issue or a pull request, so the mention
+      // decision can read the issue's own state without asking `gh issue view`
+      // about a pull request.
+      type: "${{ inputs.type }}",
+      notify: notifyStep.outputs.notify,
+      directive: finishStep.outputs.directive,
+      "chain-continues": finishStep.outputs.chain_continues,
+      "ended-because": finishStep.outputs.ended_because,
+      // Whether the agent's step came back at all, and whether the failure was atoma's
+      // own. Together they are the whole of what a crash needs: the first says there IS
+      // one, the second decides the run's colour. See post-result-comment.ts's "The exit
+      // code is that colour".
+      outcome: finishStep.outcome,
+      "atoma-failed": finishStep.outputs.atoma_failed,
+      // Whether the run left a report, so the mention can tell the two silences apart:
+      // a hand-off that ended the session through a tool, and a run that simply never
+      // said anything. Observed off the session, not inferred from the empty output
+      // file -- both look the same there.
+      reported: finishStep.outputs.reported,
+      // Where this run's own messages begin, so a salvage cannot reach below it into
+      // an earlier run's conclusion. See `lastAgentText`.
+      "messages-before": buildContextStep.outputs.messages_before,
+      // Written into the comment, because that is where the next run reads it:
+      // the no-progress limit counts consecutive runs from the thread rather than
+      // from a counter -- see domain/work/progress.ts.
+      changed: finishStep.outputs.changed,
+      "run-url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+      // Passed in, because the script used to open these by their bare names --
+      // relative paths that stopped resolving when the run's files moved out
+      // of the work tree, and every result comment since was dropped in silence.
+      // Read only when the run reached its limit, to salvage the last thing the
+      // agent said -- see post-result-comment.ts. Measurement showed what the alternative
+      // costs: 17 minutes of work and a one-line notice.
+      session: `${RUN_DIR}/session.json`,
+      output: `${RUN_DIR}/atomaton_output.txt`,
+      "logs-file": `${RUN_DIR}/atomaton_logs.txt`,
+      // Where a session-ending tool recorded the comment this run ended on, when
+      // one did. Read only when the output is empty, and it is the ONE evidence
+      // that something already spoke for this run: where it exists the footer is
+      // appended onto that comment, and where it does not this script posts the
+      // ending itself. See `ending-comment.ts`, and #441 for what a guess about the
+      // session's shape cost instead.
+      "ending-comment": `${RUN_DIR}/ending-comment.json`,
+      // Written by the run above when the closing message called more than one thing
+      // and was still not fixed the second time: its calls are left as text, and this
+      // is what makes the comment say so and the machinery make the call itself.
+      "ending-invalid": finishStep.outputs.ending_invalid,
+      // The people the run was told it may call, read before it started. The comment's
+      // escaping and the ending check's counting are the same set because they are the
+      // same file -- see lib/callees.ts.
+      "people-file": `${RUN_DIR}/callees.json`,
+      // The turn's identity closing (#285): what this comment answers and which run
+      // answered it, the same ids the claim carried at start. Empty `inputs.ask` —
+      // a body-started run — falls to the minted marker's id (#636), same as the
+      // agent environment reads.
+      ask: `\${{ inputs.ask || ${claimTurnStep.rawOutputs.ask} }}`,
+      "run-id": "${{ github.run_id }}",
+    })}\n`,
+  },
+  // `notified` is the mention decision the comment just made: the limit notice
+  // below reads it so one event is not announced twice to the same person.
+  ["comment_id", "notified"] as const,
+);
+
+/**
+ * The one inside report a CANCELLED run leaves.
+ *
+ * `Post result comment` is gated on the agent step succeeding or failing, and a
+ * cancellation is neither — deliberately, so a run a person stopped on purpose is
+ * not announced as a death. What that gate also silences is the claim: the run took
+ * the turn at start, and the claim then stands with nothing coming to answer it.
+ * Every reader treats it as "an agent holds the turn" — the guard removes what a
+ * person writes next, a validation's verdict refuses to dispatch — and no run was
+ * ever coming, which is the state the outside sweep existed to heal and now does
+ * not.
+ *
+ * So a cancelled run closes its own claim here, before the job comes down: an
+ * `ended=stopped` turn comment answering the ask the run claimed, naming the run.
+ * The thread's newest word becomes the handback, and the label step below — also
+ * `always()` — releases `atomaton/in-progress` on the same read. `claimed` gates
+ * it, because a run that never took the turn owes the thread nothing; `hasTurn` is
+ * not required, since a claim implies the gate that let the claim through.
+ */
+export const reportCancelledStep = new TypedOutputsStep({
+  name: "Report a cancelled run",
+  // Either step, because a run can be cancelled in either turn now: the first is
+  // "Run agent"'s, and the second -- the one a re-ask run spends its time in -- is
+  // the re-ask step's. Naming only the first would leave a claim standing on
+  // exactly the runs that took longest to work through.
+  if: `always() && (${runAgentStep.rawOutcome} == 'cancelled' || ${reaskStep.rawOutcome} == 'cancelled') && ${claimTurnStep.rawOutputs.claimed} == 'true'`,
+  shell: "bash",
+  env: {
+    GH_TOKEN: "${{ github.token }}",
+    NUMBER: "${{ inputs.number }}",
+    AGENT: "${{ inputs.agent }}",
+    // Empty `inputs.ask` — a body-started run — falls to the minted ask the claim
+    // step wrote (#636): the cancellation's ending closes the claim that was taken.
+    ASK: `\${{ inputs.ask || ${claimTurnStep.rawOutputs.ask} }}`,
+    RUN_ID: "${{ github.run_id }}",
+  },
+  run: `${scriptCommandWithArgs(reportCancelledRunRef, {
+    number: "\${NUMBER}",
+    agent: "\${AGENT}",
+    ask: "\${ASK}",
+    "run-id": "\${RUN_ID}",
+  })}\n`,
+});
+
+export const recordRunMetadataStep = new TypedOutputsStep({
+  // Both the comment-tagging and context-snapshot-recording halves of
+  // record-run-metadata.ts only apply when a result comment was actually
+  // posted -- which (per postResultCommentStep's own guard above) only
+  // happens exactly when `hasTurn`, so gating on comment_id
+  // here covers both original composite-action steps' separate conditions
+  // in one go.
+  name: "Record run metadata",
+  if: `${finishStep.rawOutcome} == 'success' && ${postResultCommentStep.rawOutputs.comment_id} != ''`,
+  shell: "bash",
+  run: `${scriptCommandWithArgs(recordRunMetadataRef, {
+    session: `${RUN_DIR}/session.json`,
+    "comment-id": postResultCommentStep.outputs.comment_id,
+    agent: "${{ inputs.agent }}",
+    "snapshot-hash": buildContextStep.outputs.context_snapshot_hash,
+    "event-count": buildContextStep.outputs.context_event_count,
+    type: fetchEventsStep.outputs.session_type,
+    "session-number": fetchEventsStep.outputs.session_number,
+  })}\n`,
+});
+
+/**
+ * The session, whatever ended the run.
+ *
+ * Not gated on success any more. Two questions were being answered as one: whether
+ * this was the ending somebody asked for decides the exit status and what gets said,
+ * and whether there is work worth keeping is a different question with a different
+ * answer. A provider that hung up three times used to take the run's whole history
+ * with it, and the next run started from nothing on an issue where the work had
+ * already been done once.
+ *
+ * Safe because atoma v0.1.24 answers any tool call left without a result before it
+ * writes -- a session carrying one is refused by every provider, so saving it would
+ * have traded lost work for an issue nothing can run on.
+ *
+ * Discarding was never this machinery's decision either: `/<agent> recover` archives
+ * the session and starts fresh, so keeping it leaves a person both options.
+ */
+export const saveSessionStep = new TypedOutputsStep({
+  name: "Save session to atomaton-data branch",
+  if: `always() && ${runAgentStep.rawOutcome} != 'skipped'`,
+  shell: "bash",
+  run: `${scriptCommandWithArgs(saveAgentSessionRef, {
+    session: `${RUN_DIR}/session.json`,
+    type: fetchEventsStep.outputs.session_type,
+    number: fetchEventsStep.outputs.session_number,
+    agent: "${{ inputs.agent }}",
+  })}\n`,
+});

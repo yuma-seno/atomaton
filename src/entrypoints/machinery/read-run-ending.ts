@@ -117,14 +117,14 @@ function main(): void {
     // write the session it was told to write.
     const stopFile = values["stop-file"] ?? "";
     ending = stopFile !== "" && existsSync(stopFile) ? "stopped" : "runtime";
-    console.error(`read_run_ending: no record in the session; guessing "${ending}" from the stop file`);
+    console.error(`read-run-ending: no record in the session; guessing "${ending}" from the stop file`);
   } else {
     ending = exitCode === "0" ? "completed" : "failed";
-    console.error(`read_run_ending: no record in the session; taking "${ending}" from exit ${exitCode || "(none)"}`);
+    console.error(`read-run-ending: no record in the session; taking "${ending}" from exit ${exitCode || "(none)"}`);
   }
 
   writeStepOutput({ ended_because: ending, reported });
-  console.error(`read_run_ending: ended_because=${ending} reported=${reported}`);
+  console.error(`read-run-ending: ended_because=${ending} reported=${reported}`);
 }
 
 if (import.meta.main) main();

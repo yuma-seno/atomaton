@@ -23,17 +23,17 @@ import { AGENT_TAG, isQuotation, LLM_CONTEXT_TAG } from "../../adapters/github/t
  * writers rather than from hand-typed HTML comments. A case that cannot happen on
  * GitHub cannot be written without noticing.
  */
-const person = (body = "looks good"): ChainComment => ({ authorType: "User", body });
+const person = (body = "looks good"): ChainComment => ({ actor: "person", body });
 const agent = (name = "engineer"): ChainComment => ({
-  authorType: "Bot",
+  actor: "machinery",
   body: `${AGENT_TAG.write(name)}\nDone. Handing off.`,
 });
 const machinery = (): ChainComment => ({
-  authorType: "Bot",
+  actor: "machinery",
   body: `${LLM_CONTEXT_TAG.write("include")}\nAtomaton: CI concluded failure. Nobody was dispatched to fix it.`,
 });
 const operational = (): ChainComment => ({
-  authorType: "Bot",
+  actor: "machinery",
   body: `${LLM_CONTEXT_TAG.write("exclude")}\nLabel added.`,
 });
 
@@ -89,18 +89,17 @@ describe("counting agent handoffs since a person last spoke", () => {
   });
 
   /**
-   * Everything that is not `"User"` reads as not-a-person, and the direction is
-   * deliberate: a bot read as a person resets the tally and hides a runaway chain,
-   * while a person read as a bot escalates early. Uncertainty goes to the side that
-   * interrupts.
+   * The only question this module asks of an author is the one `actor` answers, and
+   * the direction is deliberate: the machinery read as a person resets the tally and
+   * hides a runaway chain, while a person read as the machinery escalates early.
+   * Uncertainty goes to the side that interrupts, which is why the reading itself —
+   * every `user.type` that is not `"Bot"`, and every unreadable one, is a person —
+   * lives at `adapters/github/actor.ts` and is pinned by its own test.
    */
-  test("only user.type User counts as a person", () => {
-    for (const authorType of ["Bot", "Organization", "Mannequin", "", undefined]) {
-      const chain: ChainComment[] = [{ authorType, body: "something" }, agent(), agent()];
-      expect(tally(chain), `authorType=${String(authorType)}`).toBe(2);
-    }
-    expect(tally([{ authorType: "User", body: "something" }, agent(), agent()])).toBe(2);
-    expect(tally([agent(), { authorType: "User", body: "wait" }, agent()])).toBe(1);
+  test("a person's comment on its own breaks the chain and a machinery one does not", () => {
+    expect(tally([{ actor: "person", body: "something" }, agent(), agent()])).toBe(2);
+    expect(tally([agent(), { actor: "person", body: "wait" }, agent()])).toBe(1);
+    expect(tally([{ actor: "machinery", body: "something" }, agent(), agent()])).toBe(2);
   });
 
   /**
@@ -110,11 +109,11 @@ describe("counting agent handoffs since a person last spoke", () => {
    * would stop work that is going fine.
    */
   test("an untagged bot comment does not count", () => {
-    expect(tally([{ authorType: "Bot", body: "no tag here" }, agent()])).toBe(1);
+    expect(tally([{ actor: "machinery", body: "no tag here" }, agent()])).toBe(1);
   });
 
   test("a missing body is not an agent comment", () => {
-    expect(tally([{ authorType: "Bot" }, agent()])).toBe(1);
+    expect(tally([{ actor: "machinery" }, agent()])).toBe(1);
   });
 
   /**
@@ -125,7 +124,7 @@ describe("counting agent handoffs since a person last spoke", () => {
    */
   test("a quotation of an agent result is not a handoff", () => {
     const notice: ChainComment = {
-      authorType: "Bot",
+      actor: "machinery",
       body: [
         "<!-- atomaton:quotes=9 -->",
         "@octocat Your comment was removed because the ball is with an agent on this issue/PR.",
@@ -141,7 +140,7 @@ describe("counting agent handoffs since a person last spoke", () => {
     expect(tallyWithQuotations([agent(), notice])).toBe(1);
     // And the unquoted equivalent, with the tag the caller's reader would read, is
     // what the composition exists to exclude.
-    expect(tally([{ authorType: "Bot", body: AGENT_TAG.write("engineer") }, agent()])).toBe(2);
+    expect(tally([{ actor: "machinery", body: AGENT_TAG.write("engineer") }, agent()])).toBe(2);
   });
 });
 

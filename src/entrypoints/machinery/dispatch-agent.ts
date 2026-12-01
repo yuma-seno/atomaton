@@ -137,19 +137,19 @@ function main(): void {
   // run, and saying which of the three is wrong is cheaper than a dispatch that
   // fails at GitHub with "workflow not found".
   if (!isAgentName(agent)) {
-    console.error(`::error::dispatch_agent: '${agent}' is not an agent name, so nothing was dispatched.`);
+    console.error(`::error::dispatch-agent: '${agent}' is not an agent name, so nothing was dispatched.`);
     process.exit(1);
   }
   if (!isNodeType(type)) {
-    console.error(`::error::dispatch_agent: --type must be 'issue' or 'pr', not '${type}'.`);
+    console.error(`::error::dispatch-agent: --type must be 'issue' or 'pr', not '${type}'.`);
     process.exit(1);
   }
   if (!Number.isInteger(number) || number <= 0) {
-    console.error(`::error::dispatch_agent: --number must be a positive number, not '${values.number ?? ""}'.`);
+    console.error(`::error::dispatch-agent: --number must be a positive number, not '${values.number ?? ""}'.`);
     process.exit(1);
   }
   if (!context) {
-    console.error("::error::dispatch_agent: --context is required; it is what a person reads if this is refused.");
+    console.error("::error::dispatch-agent: --context is required; it is what a person reads if this is refused.");
     process.exit(1);
   }
 

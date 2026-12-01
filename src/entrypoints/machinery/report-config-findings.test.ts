@@ -36,7 +36,7 @@ function run(path: string, rules: { match: string[]; stdout?: string; code?: num
   return runWithFakeGh(SCRIPT, ["--repo", "o/r", "--logs-file", path, "--agent", "engineer"], { rules });
 }
 
-describe("report_config_findings starting the agent", () => {
+describe("report-config-findings starting the agent", () => {
   test("dispatches the agent the config named, on the issue it opened", () => {
     const { dir, path } = logFile();
     try {

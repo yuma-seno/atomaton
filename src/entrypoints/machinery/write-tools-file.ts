@@ -107,7 +107,7 @@ function main(): void {
       // something about a server is being diagnosed, and one long line helps nobody.
       Bun.YAML.stringify(file, null, 2).replace(/[ \t]+$/gm, ""),
   );
-  console.error(`write_tools_file: ${Object.keys(file).length} entries -> ${values.out}`);
+  console.error(`write-tools-file: ${Object.keys(file).length} entries -> ${values.out}`);
 }
 
 if (import.meta.main) main();

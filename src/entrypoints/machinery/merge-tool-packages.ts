@@ -105,7 +105,7 @@ function main(): void {
   writeFileSync(values.out, JSON.stringify(merged, null, 2) + "\n");
 
   const total = Object.values(merged).reduce((n, list) => n + list.length, 0);
-  console.error(`merge_tool_packages: ${total} package(s) -> ${values.out}`);
+  console.error(`merge-tool-packages: ${total} package(s) -> ${values.out}`);
 }
 
 if (import.meta.main) main();

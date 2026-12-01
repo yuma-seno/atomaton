@@ -43,11 +43,11 @@ function main(): void {
   });
   const runDir = values["run-dir"];
   if (!runDir) {
-    console.error("summarize_run: --run-dir is required");
+    console.error("summarize-run: --run-dir is required");
     process.exit(2);
   }
   if (!stepOutputPath()) {
-    console.error("summarize_run: GITHUB_OUTPUT is not set; there is nowhere to write the run's outputs");
+    console.error("summarize-run: GITHUB_OUTPUT is not set; there is nowhere to write the run's outputs");
     process.exit(2);
   }
 
@@ -69,7 +69,7 @@ function main(): void {
       "--def-dir", machineryPath(AGENT_DEFINITIONS_DIR),
     ], { encoding: "utf8", stdio: ["ignore", "inherit", "inherit"] });
     if (directive.status !== 0) {
-      console.error(`summarize_run: extract_directive exited ${directive.status}`);
+      console.error(`summarize-run: extract-directive exited ${directive.status}`);
       process.exit(1);
     }
   }
