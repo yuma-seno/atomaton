@@ -552,6 +552,27 @@ describe("notifyCiWaiting, through the whole script", () => {
     const posts = (v: Validation): string[][] =>
       v.ghCalls.filter((call) => call.includes("POST") && call.join(" ").includes("check-runs"));
 
+    const patches = (v: Validation): string[][] =>
+      v.ghCalls.filter((call) => call.includes("PATCH") && call.join(" ").includes("check-runs"));
+
+    /** Every write, whichever verb made it. */
+    const writes = (v: Validation): string[][] => [...posts(v), ...patches(v)];
+
+    /** What the list read answers: the check runs already on the commit. */
+    const listed = (runs: Record<string, unknown>[]) => ({
+      match: ["repos/o/r/commits/", "filter=all"],
+      stdout: JSON.stringify({ total_count: runs.length, check_runs: runs }),
+    });
+
+    /** A check run as the list read reports one. `externalId` empty means a mirror. */
+    const listedRun = (id: number, conclusion: string, externalId = "") => ({
+      id,
+      name: "atomaton-check",
+      status: "completed",
+      conclusion,
+      external_id: externalId,
+    });
+
     test("a write that fails once is retried, and the check is written", () => {
       const v = runValidation(ciActionRun("completed", "success"), false, [], [], [
         required,
@@ -562,6 +583,82 @@ describe("notifyCiWaiting, through the whole script", () => {
       expect(v.stderr).toContain("retrying once");
       expect(v.stderr).toContain('wrote check "atomaton-check" as success');
     }, WAIT);
+
+    /**
+     * #807: a validation used to `POST` a check run every time, so one commit carried a
+     * run per validation and none of them was ever revisited. The verdict a ruleset reads
+     * was therefore not necessarily the newest one — a failing mirror from before a CI
+     * re-run outlived the green re-run, and the merge API answered `Required status check
+     * atomaton-check is failing` with both of them on the head.
+     *
+     * So the mirror of a commit and context is one run, and a later verdict moves it.
+     */
+    test("an existing mirror is moved to the verdict rather than duplicated", () => {
+      const v = runValidation(ciActionRun("completed", "success"), false, [], [], [
+        required,
+        listed([listedRun(11, "failure")]),
+        { match: ["--method", "PATCH"], stdout: "{}" },
+      ]);
+      expect(posts(v).length, "nothing is created").toBe(0);
+      expect(patches(v).length).toBe(1);
+      expect(patches(v)[0]?.join(" ")).toContain("check-runs/11");
+      expect(patches(v)[0]?.join(" ")).toContain("conclusion=success");
+      expect(v.stderr).toContain('updated check "atomaton-check" as success');
+    });
+
+    // A head the old behaviour left with several mirrors is repaired by the next
+    // validation: whichever of them a ruleset reads has to say the same thing, and which
+    // one it reads is not visible from here.
+    test("every stale mirror of the name is brought to the verdict", () => {
+      const v = runValidation(ciActionRun("completed", "success"), false, [], [], [
+        required,
+        listed([
+          listedRun(11, "failure"),
+          listedRun(12, "failure", "atomaton-mirror"),
+          listedRun(13, "success", "atomaton-mirror"),
+          // A job's own run: `external_id` is its UUID, and it is not this script's to write.
+          listedRun(99, "success", "b6b1f2d4-0000-4000-8000-000000000000"),
+        ]),
+        { match: ["--method", "PATCH"], stdout: "{}" },
+      ]);
+      const touched = patches(v).map((call) => call.find((arg) => arg.startsWith("repos/o/r/check-runs/")));
+      expect(touched).toEqual(["repos/o/r/check-runs/11", "repos/o/r/check-runs/12"]);
+    });
+
+    test("a mirror already at the verdict is left alone", () => {
+      const v = runValidation(ciActionRun("completed", "success"), false, [], [], [
+        required,
+        listed([listedRun(11, "success")]),
+      ]);
+      expect(writes(v).length).toBe(0);
+      expect(v.stderr).toContain('check "atomaton-check" is already success');
+    });
+
+    // The commit the incident was about had no mirror at all under the old name rule, so
+    // creation still has to work — and the run it makes carries the marker a later
+    // validation recognises it by.
+    test("with no mirror on the commit one is created, marked as the mirror", () => {
+      const v = runValidation(ciActionRun("completed", "success"), false, [], [], [
+        required,
+        listed([]),
+        { match: ["POST", "check-runs"], stdout: "{}" },
+      ]);
+      expect(posts(v).length).toBe(1);
+      expect(posts(v)[0]?.join(" ")).toContain("external_id=atomaton-mirror");
+      expect(patches(v).length).toBe(0);
+    });
+
+    // A read that cannot answer is not "no mirror yet": the write still has to happen,
+    // or the commit is left with no required check at all (#632).
+    test("a list read that fails still writes the check", () => {
+      const v = runValidation(ciActionRun("completed", "success"), false, [], [], [
+        required,
+        { match: ["repos/o/r/commits/", "filter=all"], code: 1, stdout: "HTTP 404: Not Found" },
+        { match: ["POST", "check-runs"], stdout: "{}" },
+      ]);
+      expect(posts(v).length).toBe(1);
+      expect(v.stderr).toContain("could not list the check runs");
+    });
 
     test("a write that keeps failing is an error naming the check, and the run still ends green", () => {
       const v = runValidation(ciActionRun("completed", "success"), false, [], [], [
