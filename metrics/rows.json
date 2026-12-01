@@ -45139,8 +45139,8 @@
   {
     "path": "sessions/pr-796/reviewer.json",
     "agent": "reviewer",
-    "messages": 59,
-    "calls": 36,
+    "messages": 71,
+    "calls": 41,
     "failed": 2,
     "refused": 0,
     "skills": [
@@ -45154,16 +45154,16 @@
       "get_pr_diff": 2,
       "get_pr_reviews": 1,
       "list_pr_review_comments": 1,
-      "get_issue_comments": 2,
+      "get_issue_comments": 4,
       "list": 3,
       "grep": 6,
       "glob": 1,
       "read": 4,
       "fetch": 9,
-      "get_check_runs": 1,
-      "get_branch": 1,
+      "get_check_runs": 2,
+      "get_branch": 2,
       "delegate_readonly": 1,
-      "check_merge_readiness": 1
+      "check_merge_readiness": 2
     },
     "acts": {},
     "runs": [
@@ -45200,6 +45200,24 @@
           }
         },
         "started": "2026-12-01T13:03:44Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-01T15:19:51Z",
+        "ended_because": "completed",
+        "iterations": 3,
+        "loop_recoveries": 0,
+        "messages": 71,
+        "seconds": 24,
+        "server_calls": {
+          "github": {
+            "check_merge_readiness": 1,
+            "get_branch": 1,
+            "get_check_runs": 1,
+            "get_issue_comments": 2
+          }
+        },
+        "started": "2026-12-01T15:19:27Z"
       }
     ]
   },
