@@ -3,7 +3,7 @@
  *
  * ## The failure this exists for
  *
- * `validate_deliverable.ts` checks the `.github/atomaton/` a pull request would
+ * `src/entrypoints/machinery/validate-deliverable.ts` checks the `.github/atomaton/` a pull request would
  * merge, and it ran on every pull request. What nothing checked is whether
  * `src/content/config.yaml` — the template — and `.github/atomaton/config.yaml` —
  * this repository's copy of its own config — say the same thing about a key that
@@ -33,6 +33,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { configProblems } from "../../src/domain/delivery/deliverable-integrity.ts";
+import { RELEASE_MANIFEST } from "../../src/domain/machinery/machinery-layout.ts";
 
 /** This repository's own config, the one the live agents run under. */
 const CONFIGS = [".github/atomaton/config.yaml"];
@@ -41,8 +42,8 @@ const CONFIGS = [".github/atomaton/config.yaml"];
  * The keys this source requires that this repository's own config does not set yet.
  *
  * A required key reaches this copy with the release that reads it, not with the pull
- * request that adds it. Validation on every pull request runs the DEPLOYED validator
- * (`.github/atomaton-runtime/scripts/validate_deliverable.ts`), and it refuses a key it
+ * request that adds it. Validation on every pull request runs the DEPLOYED validator,
+ * and it refuses a key it
  * does not know -- so writing `agents.on_agent_issue` here first fails validation for
  * every pull request in this repository, including ones that touch nothing, until the
  * release carrying the key arrives and the update machinery three-way merges it in.
@@ -54,10 +55,28 @@ const CONFIGS = [".github/atomaton/config.yaml"];
  */
 const PENDING_RELEASE = ["agents.on_agent_issue"];
 
-/** Whether the deployed validator — the one a pull request is checked against — reads `key`. */
+/**
+ * Whether the deployed validator — the one a pull request is checked against — reads `key`.
+ *
+ * The file is found through the release manifest rather than by name. The deployed
+ * tree is the LAST release, one rename behind this one: until the next release is
+ * applied, `.github/atomaton-runtime/scripts/` holds the old spelling and the source
+ * tree holds the new one. The manifest is rewritten by every application, so the
+ * path in [RELEASE_MANIFEST]'s `files` is the spelling that tree really has, before
+ * and after one — resolving the name any other way hardcodes one side of the rename.
+ */
 function deployedReads(key: string): boolean {
-  const validator = readFileSync(".github/atomaton-runtime/scripts/validate_deliverable.ts", "utf8");
-  return validator.includes(key.slice(key.lastIndexOf(".") + 1));
+  const manifest = JSON.parse(readFileSync(RELEASE_MANIFEST, "utf8")) as { files?: string[] };
+  const validator = (manifest.files ?? []).find((path) =>
+    /^\.github\/atomaton-runtime\/scripts\/validate[-_]deliverable\.ts$/.test(path),
+  );
+  if (validator === undefined) {
+    throw new Error(
+      `${RELEASE_MANIFEST} names no validate-deliverable.ts under the deployed scripts: ` +
+        "no validator exists in the tree a pull request is checked against",
+    );
+  }
+  return readFileSync(validator, "utf8").includes(key.slice(key.lastIndexOf(".") + 1));
 }
 
 function agentNames(dir: string): string[] {

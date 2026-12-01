@@ -1834,7 +1834,7 @@ fi
 # here -- and that was the defect #301 records: \`actions/checkout\` snapshot
 # \`refs/pull/N/head\` at job start, and a push landing between that moment and
 # this step left this checkout re-labelling the STALE pull head while the
-# freshly fetched remote ref sat one commit ahead. The diff \`fetch_events\`
+# freshly fetched remote ref sat one commit ahead. The diff \`fetch-events\`
 # builds moments later comes from the API's CURRENT head, so the worktree and
 # the diff -- the reviewer's two halves of one evidence base -- disagreed within
 # one run. The tip fetched HERE is what the diff will be fetched against, so
