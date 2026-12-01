@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <!-- mascot.svg — 献立アプリのマスコット:丸い猫とクリーム色の皿
+       ink #3B2A20 · orange #E2640F · cream #F6E7CB · green #7A9A4F · tomato #D2422B
+       silhouette stroke 4 / interior detail stroke 3 -->
+  <g stroke="#3B2A20" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+    <!-- cat ears: steep outer edge, tip almost over the inner edge -->
+    <path d="M25 26 L29 8 L45 19 Z" fill="#E2640F"/>
+    <path d="M67 26 L63 8 L47 19 Z" fill="#E2640F"/>
+    <!-- head and body, one blob -->
+    <circle cx="46" cy="42" r="26" fill="#E2640F"/>
+    <!-- muzzle patch -->
+    <ellipse cx="46" cy="49" rx="13" ry="9" fill="#F6E7CB" stroke="none"/>
+    <!-- closed happy eyes -->
+    <path d="M35 37 Q39 32.5 43 37" fill="none" stroke-width="3"/>
+    <path d="M49 37 Q53 32.5 57 37" fill="none" stroke-width="3"/>
+    <!-- nose -->
+    <path d="M43 44 L49 44 L46 48 Z" fill="#D2422B" stroke-width="3"/>
+    <!-- mouth -->
+    <path d="M41.5 51 Q44 54 46 51 Q48 54 50.5 51" fill="none" stroke-width="3"/>
+    <!-- whiskers, kept inside the head so the small silhouette is unchanged -->
+    <path d="M26 43 L36 45" fill="none" stroke-width="2.5"/>
+    <path d="M26 50 L36 49" fill="none" stroke-width="2.5"/>
+    <path d="M66 43 L56 45" fill="none" stroke-width="2.5"/>
+    <path d="M66 50 L56 49" fill="none" stroke-width="2.5"/>
+    <!-- plate, in front of the body and thick enough to read as a plate -->
+    <ellipse cx="48" cy="76" rx="26" ry="10" fill="#F6E7CB"/>
+    <!-- garnish lying on the plate: the brand's green, echoing the logo's leaf -->
+    <path d="M52 79 Q54 70 63 71 Q62 80 52 79 Z" fill="#7A9A4F" stroke-width="3"/>
+  </g>
+</svg>
