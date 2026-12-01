@@ -258,10 +258,22 @@ export const checkoutAtomaSourceStep = new ActionsCheckoutV4({
  *
  * So the loop below reads the status instead. A 4xx other than 408 and 429 is the
  * one answer no retry can change and it stops there; every other failure, 618 and a
- * connection that never completed (curl's `000`) included, is asked again. Four
- * attempts, with waits adding up to four minutes -- the window a 618 clears in --
- * against a thirty-minute job timeout at the tightest (the tools job), so waiting it
- * out is never what turns a job red.
+ * connection that never completed (curl's `000`) included, is asked again.
+ *
+ * A status of 200 is not on its own an attempt that worked, which is why curl's exit
+ * status is read too: a transfer that breaks after its response line leaves a
+ * truncated file behind and exits 18. Taking the code alone would chmod that file,
+ * and the step would die at `atoma --version` with an exec error naming nothing near
+ * the download -- the same lost run #806 is about, reported worse than the single
+ * `curl -fsSL` this replaced. An attempt is good only when curl exits 0 *and*
+ * answered 200.
+ *
+ * What the retries can cost is bounded twice over, because attempts alone are not a
+ * budget: each attempt may spend 20 seconds connecting and 120 in total, and there
+ * are four of them, with 15s, 60s and 180s between them -- about twelve minutes at the
+ * worst, and seconds in the ordinary case. The tightest job that installs this is
+ * `atomaton-tools` at thirty minutes (`atomaton-check.wac.ts`), so exhausting the
+ * retries still ends the step with its own message rather than a timed-out job.
  */
 export function installAtomaCliStep(version: string): TypedOutputsStep {
   return new TypedOutputsStep({
@@ -281,21 +293,29 @@ else
   waits=(15 60 180)
   attempt=1
   while :; do
-    status=$(curl -sSL -o /usr/local/bin/atoma -w '%{http_code}' "$URL" || true)
+    rc=0
+    status=$(curl -sSL --connect-timeout 20 --max-time 120 -o /usr/local/bin/atoma -w '%{http_code}' "$URL") || rc=$?
+    if [ "$rc" -eq 0 ] && [ "$status" = "200" ]; then
+      break
+    fi
+    if [ "$rc" -eq 0 ]; then
+      reason="$URL answered $status"
+    else
+      reason="curl exited $rc after answering $status"
+    fi
     case "$status" in
-      200) break ;;
       408|429) ;;
       4??)
-        echo "::error::$URL answered $status, and no retry changes a $status."
+        echo "::error::$reason, and no retry changes a $status."
         exit 1
         ;;
     esac
     if [ "$attempt" -gt \${#waits[@]} ]; then
-      echo "::error::$URL answered $status on all $(( \${#waits[@]} + 1 )) attempts."
+      echo "::error::$reason on all $(( \${#waits[@]} + 1 )) attempts."
       exit 1
     fi
     wait=\${waits[$((attempt - 1))]}
-    echo "::warning::$URL answered $status; retrying in \${wait}s."
+    echo "::warning::$reason; retrying in \${wait}s."
     sleep "$wait"
     attempt=$((attempt + 1))
   done

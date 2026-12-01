@@ -48,11 +48,12 @@ type Outcome = {
 /**
  * Runs the install step in a sandbox.
  *
- * `statuses` is what the fake `curl` answers, one per call, and `exit` is the code it
- * leaves after the last one -- a real `curl` without `-f` exits 0 on an HTTP error
- * status and writes the status through `-w`, which is what the step reads.
+ * `statuses` is what the fake `curl` answers, one per call, and `exits` is the status
+ * it exits with for the same calls (0 when unspecified) -- a real `curl` without `-f`
+ * exits 0 on an HTTP error status and writes that status through `-w`, while a
+ * transfer that broke part-way exits 18 having already named its code.
  */
-function install(version: string, statuses: readonly string[], options: { curlExit?: number } = {}): Outcome {
+function install(version: string, statuses: readonly string[], exits: readonly number[] = []): Outcome {
   const root = mkdtempSync(join(tmpdir(), "atoma-cli-"));
   try {
     const bin = join(root, "bin");
@@ -60,9 +61,11 @@ function install(version: string, statuses: readonly string[], options: { curlEx
     const downloads = join(root, "downloads.log");
     const waits = join(root, "waits.log");
     const answer = join(root, "statuses");
+    const issued = join(root, "exits");
     writeFileSync(downloads, "");
     writeFileSync(waits, "");
     writeFileSync(answer, `${statuses.join("\n")}\n`);
+    writeFileSync(issued, `${exits.join("\n")}\n`);
 
     stub(
       bin,
@@ -73,9 +76,10 @@ function install(version: string, statuses: readonly string[], options: { curlEx
         'while [ "$#" -gt 0 ]; do case "$1" in -o) destination="$2"; shift 2 ;; *) shift ;; esac; done',
         `count=$(( $(wc -l < ${JSON.stringify(downloads)}) ))`,
         `status="$(sed -n "\${count}p" ${JSON.stringify(answer)})"`,
+        `code="$(sed -n "\${count}p" ${JSON.stringify(issued)})"`,
         '[ -n "$destination" ] && printf binary > "$destination"',
         'printf "%s" "$status"',
-        options.curlExit ? `exit ${options.curlExit}` : "exit 0",
+        'exit "${code:-0}"',
       ].join("\n"),
     );
     // Logged rather than slept: the schedule is asserted, the clock is not spent.
@@ -118,9 +122,24 @@ describe("installing the Atoma CLI", () => {
 
   test("a connection that never completed is asked again", () => {
     // curl prints `000` for a response it never got, and exits non-zero for it.
-    const outcome = install("v0.7.0", ["000", "200"], { curlExit: 7 });
+    const outcome = install("v0.7.0", ["000", "200"], [7, 0]);
     expect(outcome.exitCode, `a refused connection must not end the run: ${outcome.output}`).toBe(0);
     expect(outcome.downloads.length).toBe(2);
+  });
+
+  test("a transfer that broke after its status line is asked again", () => {
+    // The failure a status alone cannot see: curl answered 200, then the transfer
+    // broke (exit 18) and left a truncated file. Treating that as success chmods a
+    // partial binary and dies at `atoma --version` with nothing naming the download.
+    const broken = install("v0.7.0", ["200", "200"], [18, 0]);
+    expect(broken.exitCode, `a truncated download must be asked for again: ${broken.output}`).toBe(0);
+    expect(broken.downloads.length, "the completed transfer is the one that counts").toBe(2);
+    expect(broken.installed).toBe(true);
+
+    const never = install("v0.7.0", ["200", "200", "200", "200", "200"], [18, 18, 18, 18, 18]);
+    expect(never.exitCode, "one that never completes must still fail the step").not.toBe(0);
+    expect(never.downloads.length, "after the same bounded number of attempts").toBe(4);
+    expect(never.output, "and it fails naming curl's exit, not at `atoma --version`").toContain("18");
   });
 
   test("an answer no retry can change fails at once", () => {
