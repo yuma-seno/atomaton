@@ -9,10 +9,10 @@
 import { TypedOutputsStep } from "../actions/base.ts";
 import { CONFIG_FILE as CONFIG_FILE_PATH, TOOL_USER, UNTRUSTED_USER } from "../../domain/machinery/machinery-layout.ts";
 import { scriptCommandWithArgs } from "../actions/script-call.ts";
-import { ref as writeToolsFileRef } from "../../entrypoints/machinery/write_tools_file.ts";
-import { ref as launchAtomaRef } from "../../entrypoints/machinery/launch_atoma.ts";
-import { ref as decideReaskRef } from "../../entrypoints/machinery/decide_reask.ts";
-import { ref as watchForStopRef } from "../../entrypoints/machinery/watch_for_stop.ts";
+import { ref as writeToolsFileRef } from "../../entrypoints/machinery/write-tools-file.ts";
+import { ref as launchAtomaRef } from "../../entrypoints/machinery/launch-atoma.ts";
+import { ref as decideReaskRef } from "../../entrypoints/machinery/decide-reask.ts";
+import { ref as watchForStopRef } from "../../entrypoints/machinery/watch-for-stop.ts";
 import {
   CREDENTIALS_FILE,
   MACHINERY,
@@ -71,7 +71,7 @@ echo "watching #\${NUMBER} for /stop since \${SINCE}"
  * `AGENT` is not here: it is exported inside each step's own run instead, so that
  * a step's `env:` stays the list of names a secret's use is audited against.
  */
-export const atomaRunEnv = {
+export const atomatonRunEnv = {
   GITHUB_RUN_ID: "${{ github.run_id }}",
   // The node this run sits on. `NUMBER` is its number — the issue's on an issue
   // run, the pull request's on a PR run — and `TYPE` is its kind. This is
@@ -140,8 +140,8 @@ export const runAgentStep = new TypedOutputsStep(
     // remains here is the glue and the contracts: the tools file, the sudo
     // preflights, the boundary flag, and one call per script. The environment
     // is `lib/agent-env.ts`, the invocation `lib/atoma-launch.ts`, the second
-    // turn `decide_reask.ts` and `ask_again.ts` in the step below, the step
-    // outputs `summarize_run.ts`.
+    // turn `decide-reask.ts` and `ask-again.ts` in the step below, the step
+    // outputs `summarize-run.ts`.
     "continue-on-error": true,
     // No credentials here, and that is the point of the step above.
     //
@@ -154,7 +154,7 @@ export const runAgentStep = new TypedOutputsStep(
     //
     // `GITHUB_PERSONAL_ACCESS_TOKEN` is gone rather than moved: nothing in either
     // repository reads it. It was a token in an environment for no consumer.
-    env: { ...atomaRunEnv },
+    env: { ...atomatonRunEnv },
     shell: "bash",
     run: `AGENT="\${{ inputs.agent }}"
 # Exported (not just a local shell var) so MCP tool-server subprocesses
@@ -168,7 +168,7 @@ export AGENT
 export GITHUB_RUN_ID NUMBER NOTIFY TYPE ATOMATON_OPS_LOG ATOMATON_DISPATCHED_BY ATOMATON_ASK_ID ATOMATON_UNTRUSTED_USER
 
 # The tools file is written now, from the config, rather than shipped. See
-# \`scripts/write_tools_file.ts\` for what shipping a generated file cost.
+# \`scripts/write-tools-file.ts\` for what shipping a generated file cost.
 #
 # From the MACHINERY config, which is the default branch's: a tools file names a
 # \`command\` for every server, so whoever writes it chooses what this run starts.
@@ -274,7 +274,7 @@ cat "${RUN_DIR}/atomaton_logs.txt" >&2
 # over. Only a step holding the values can write another, and holding them here
 # would put them in the step whose bash lived for the whole of that turn. So this
 # step decides, backs the session up and puts the note in; the step below launches
-# on a credentials file of its own. The bound is \`decide_reask.ts\`'s, and the
+# on a credentials file of its own. The bound is \`decide-reask.ts\`'s, and the
 # reason it prints is what crosses.
 #
 # Nothing here exits on atoma's failure: the exit code the run ends on is the one
@@ -304,7 +304,7 @@ ENDING_INVALID=$(printf '%s' "$REASK_RESULT" | sed -n 's/^ending_invalid=//p')
   // whether that ending's calls were refused because there was no time to ask.
   // The step outputs the post steps consume belong to "Write the turn's ending" --
   // `reported` and `ended_because` are read out of the saved session by
-  // read_run_ending.ts, `atoma_failed` is written only for atoma's own failure, and
+  // read-run-ending.ts, `atoma_failed` is written only for atoma's own failure, and
   // both live where the run's final exit code is known.
   ["reask", "reask_budget", "exit_code", "ending_invalid"] as const,
 );

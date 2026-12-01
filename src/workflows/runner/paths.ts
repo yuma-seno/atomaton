@@ -146,7 +146,7 @@ export const RUN_DIR = "\${RUNNER_TEMP}/atomaton-run";
 export const RUN_DIR_EXPR = "${{ runner.temp }}/atomaton-run";
 
 /**
- * The file `atoma run --stop-file` watches, and `watch_for_stop.ts` creates.
+ * The file `atoma run --stop-file` watches, and `watch-for-stop.ts` creates.
  *
  * A file, because a stop has to cross a boundary nothing else can: the person who
  * decides is outside the job, and atoma is inside it and busy. The watcher is the

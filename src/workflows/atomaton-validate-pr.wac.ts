@@ -7,10 +7,10 @@ import { AGENT_DEFINITIONS_DIR } from "../domain/machinery/machinery-layout.ts";
 import { MACHINERY_ROOT, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.ts";
-import { ref as validatePullRequestRef } from "../entrypoints/machinery/validate_pull_request.ts";
-import { ref as validateDeliverableRef } from "../entrypoints/machinery/validate_deliverable.ts";
-import { buildArgv as configValueArgv, ref as getConfigValueRef } from "../entrypoints/machinery/get_config_value.ts";
-import { ref as dispatchAgentRef } from "../entrypoints/machinery/dispatch_agent.ts";
+import { ref as validatePullRequestRef } from "../entrypoints/machinery/validate-pull-request.ts";
+import { ref as validateDeliverableRef } from "../entrypoints/machinery/validate-deliverable.ts";
+import { buildArgv as configValueArgv, ref as getConfigValueRef } from "../entrypoints/machinery/get-config-value.ts";
+import { ref as dispatchAgentRef } from "../entrypoints/machinery/dispatch-agent.ts";
 
 // Runs CI against an agent's pull request and decides who works next.
 //
@@ -25,7 +25,7 @@ import { ref as dispatchAgentRef } from "../entrypoints/machinery/dispatch_agent
 // for events GITHUB_TOKEN triggers, and an agent's pull request is created with
 // GITHUB_TOKEN. Dispatch is the documented exception.
 //
-// See `scripts/validate_pull_request.ts` for why the check has to be written
+// See `scripts/validate-pull-request.ts` for why the check has to be written
 // through the Checks API, and what must not be tidied away.
 //
 // It also checks the deliverable the pull request would merge, before asking CI to
@@ -33,7 +33,7 @@ import { ref as dispatchAgentRef } from "../entrypoints/machinery/dispatch_agent
 // it could merge a `.github/atomaton/` that stops the next run from starting: atoma
 // resolves every name in an agent's `mcp_servers` against tools.yaml and aborts
 // before a single server starts, so the failure landed on whoever triggered the
-// next run rather than on this pull request. See `scripts/validate_deliverable.ts`.
+// next run rather than on this pull request. See `scripts/validate-deliverable.ts`.
 
 /**
  * Where the pull request's own tree is checked out, beside the default-branch one.
@@ -51,7 +51,7 @@ import { ref as dispatchAgentRef } from "../entrypoints/machinery/dispatch_agent
  *
  * The head branch this runs against is always one of this repository's own, and each
  * entrance is what makes that true. A person's `/<agent>` comment on a pull request
- * goes through `dispatch_pr_validation.ts`, which resolves the head branch with the
+ * goes through `dispatch-pr-validation.ts`, which resolves the head branch with the
  * same three gates a `pr` run uses (`entrypoints/machinery/lib/pr-head-branch.ts`) and
  * refuses a fork's head with a comment instead of dispatching it; `create_pr` and the
  * push re-validation pass a branch the agent itself pushed here. A fork's head
@@ -77,7 +77,7 @@ const DELIVERABLE_REPORT = "${RUNNER_TEMP}/atomaton-deliverable-problems.txt";
  *
  * The distinction the exit code carries is the point. 1 means the deliverable is
  * inconsistent, which is a verdict about the pull request and belongs on the check
- * run `validate_pull_request.ts` writes — failing the job here would leave the
+ * run `validate-pull-request.ts` writes — failing the job here would leave the
  * required context pending forever and dispatch nobody, so an ordinary mistake
  * would need a human every time. Anything above 1 means the check did not happen,
  * and that must not be able to look like a clean one.
@@ -136,7 +136,7 @@ const validateStep = new TypedOutputsStep(
   ["next_agent", "conclusion", "verdict_passed", "summary"] as const,
 );
 
-export const atomaValidatePr = new Workflow("atomaton-validate-pr", {
+export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
   name: "Atomaton Validate PR",
   // Cast for the same upstream reason atomaton-runner.wac.ts casts: the generated
   // `WorkflowDispatchInput.default` type is a json-schema-to-typescript quirk.
@@ -150,7 +150,7 @@ export const atomaValidatePr = new Workflow("atomaton-validate-pr", {
         // request itself -- the `/<agent>` line in its body, and the
         // `atomaton:origin-agent` tag naming whoever opened it -- so a dispatch
         // argument would be a second answer that goes stale the moment the pull
-        // request is validated again. See `validate_pull_request.ts`.
+        // request is validated again. See `validate-pull-request.ts`.
         ask: {
           description: "Ask comment id the dispatched run claims (atomaton:took, #285); the answers-request check verifies the wait against it",
           required: false,
@@ -169,7 +169,7 @@ export const atomaValidatePr = new Workflow("atomaton-validate-pr", {
   permissions: {
     ...ATOMATON_WORKFLOW_PERMISSIONS,
     // Writing the mirrored check run. Without this the pull request can never
-    // satisfy a required status check -- see validate_pull_request.ts.
+    // satisfy a required status check -- see validate-pull-request.ts.
     checks: "write",
   },
 }).addJobs(
@@ -205,7 +205,7 @@ export const atomaValidatePr = new Workflow("atomaton-validate-pr", {
       deliverableStep,
       configStep,
       validateStep,
-      // Through `scripts/dispatch_agent.ts`, and so through `adapters/actions/dispatch.ts`, rather
+      // Through `scripts/dispatch-agent.ts`, and so through `adapters/actions/dispatch.ts`, rather
       // than the `gh workflow run atomaton-runner.yml` written here before. That copy
       // refused no closed target and wrote no ops-log entry — the guarantees
       // `dispatchRunner` exists to make unforgettable, and this was one of the two

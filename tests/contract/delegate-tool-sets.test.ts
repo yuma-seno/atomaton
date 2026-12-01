@@ -14,7 +14,7 @@
  * tools that write, and no allowlist pattern names a tool its program does not provide.
  * The other direction — a read entry deleted from an allowlist, which narrows a sub-run
  * that was promised a tool — is not held here at all: the delegate tools files are not
- * among the servers `check_live_tools.ts` asks, so nothing static notices it and the
+ * among the servers `check-live-tools.ts` asks, so nothing static notices it and the
  * loss shows up as a sub-run that cannot reach what its caller described.
  *
  * ## Why the allowlist is worth a property rather than a list

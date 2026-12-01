@@ -58,7 +58,7 @@ describe("what the tools did to a run", () => {
   test("a refused call and an errored one are both counted", () => {
     const line = toolTroubleLine(
       session(
-        result("Error: command blocked by hook shell_guard: reading /proc is disabled"),
+        result("Error: command blocked by hook shell-guard: reading /proc is disabled"),
         result("Error: ENOENT: no such file or directory"),
       ),
       0,

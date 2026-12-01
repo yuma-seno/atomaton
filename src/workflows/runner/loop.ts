@@ -8,12 +8,12 @@ import { scriptCommand, scriptCommandWithArgs } from "../actions/script-call.ts"
 import {
   buildArgv as configValueArgv,
   ref as getConfigValueRef,
-} from "../../entrypoints/machinery/get_config_value.ts";
-import { ref as manageTurnLabelsRef } from "../../entrypoints/machinery/manage_turn_labels.ts";
-import { ref as manageDispatchLoopRef } from "../../entrypoints/machinery/manage_dispatch_loop.ts";
-import { ref as decideTurnEndingRef } from "../../entrypoints/machinery/decide_turn_ending.ts";
-import { ref as dispatchAgentRef } from "../../entrypoints/machinery/dispatch_agent.ts";
-import { ref as reportConfigFindingsRef } from "../../entrypoints/machinery/report_config_findings.ts";
+} from "../../entrypoints/machinery/get-config-value.ts";
+import { ref as manageTurnLabelsRef } from "../../entrypoints/machinery/manage-turn-labels.ts";
+import { ref as manageDispatchLoopRef } from "../../entrypoints/machinery/manage-dispatch-loop.ts";
+import { ref as decideTurnEndingRef } from "../../entrypoints/machinery/decide-turn-ending.ts";
+import { ref as dispatchAgentRef } from "../../entrypoints/machinery/dispatch-agent.ts";
+import { ref as reportConfigFindingsRef } from "../../entrypoints/machinery/report-config-findings.ts";
 import { ENDED_TAG, LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import { RUN_DIR, RUN_DIR_EXPR } from "./paths.ts";
 import { notifyStep } from "./preflight.ts";
@@ -171,7 +171,7 @@ export const stripClosedLabelsStep = new TypedOutputsStep({
 /**
  * Hand this run's work to the agent its directive named.
  *
- * Through `scripts/dispatch_agent.ts`, and so through `adapters/actions/dispatch.ts`, rather than
+ * Through `scripts/dispatch-agent.ts`, and so through `adapters/actions/dispatch.ts`, rather than
  * the `gh workflow run atomaton-runner.yml` this step used to write itself. That copy
  * refused no closed target, wrote no ops-log entry and sent no `reload_count` -- the
  * three things `dispatchRunner` exists to make unforgettable, missing from the

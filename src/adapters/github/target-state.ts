@@ -30,7 +30,7 @@
 import { ghRead } from "./gh.ts";
 import { issueOutcome, pullRequestOutcome } from "./outcome.ts";
 import type { TargetState } from "../../domain/work/closed-target.ts";
-import type { NodeKind } from "../../domain/work/work-tree.ts";
+import type { NodeType } from "../../domain/work/node-type.ts";
 
 interface IssueOrPr {
   state?: string;
@@ -66,7 +66,7 @@ export function readTargetState(number: number | string, repo?: string): TargetS
   // third value means this is reading something it does not understand, and the
   // permissive reading is the one that lets work through.
   const isPr = parsed.pull_request !== undefined;
-  const kind: NodeKind = isPr ? "pull-request" : "issue";
+  const kind: NodeType = isPr ? "pr" : "issue";
   // The names the node is wearing, read off the same response. A label without a
   // name is not a label anybody asked for; dropping it costs the caller one removal
   // it would have made anyway.

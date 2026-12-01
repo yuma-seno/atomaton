@@ -1,5 +1,5 @@
 /**
- * ending.ts — the phase of `post_result_comment.ts` that classifies the ending.
+ * ending.ts — the phase of `post-result-comment.ts` that classifies the ending.
  *
  * One word in (`--ended-because`, or `failed` when a failed step left none), and out
  * comes the tag value the thread carries and the sentences a person reads. Pure: the

@@ -1,5 +1,5 @@
 /**
- * run-facts.ts — the phase of `post_result_comment.ts` that reads what the run left.
+ * run-facts.ts — the phase of `post-result-comment.ts` that reads what the run left.
  *
  * The token line out of its log, its session file, the last thing it said, and the
  * thread facts the mention decision needs. Every read here is optional by design: the
@@ -118,7 +118,7 @@ export function nodeFacts(
     return {
       isSubIssue: false,
       issueClosed: false,
-      target: { known: true, kind: "pull-request", state: state === "open" ? "open" : mergedAt ? "done" : "abandoned" },
+      target: { known: true, kind: "pr", state: state === "open" ? "open" : mergedAt ? "done" : "abandoned" },
       parentIssue: PARENT_ISSUE_TAG.readProse(body ?? ""),
     };
   }

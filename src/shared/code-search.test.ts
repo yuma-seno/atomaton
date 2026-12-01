@@ -71,14 +71,14 @@ describe("passagesOf", () => {
 
   /**
    * File names in this repository are written to be read. A question about the
-   * in-progress label should find `manage_turn_labels.ts` by its name even when
+   * in-progress label should find `manage-turn-labels.ts` by its name even when
    * no passage inside it says so.
    */
   test("the path is indexed as words", () => {
-    const passages = passagesOf("src/entrypoints/machinery/manage_turn_labels.ts", "x");
+    const passages = passagesOf("src/entrypoints/machinery/manage-turn-labels.ts", "x");
     const pathPassage = passages.at(-1)!;
     expect(pathPassage.text).toContain("manage turn labels");
-    expect(pathPassage.text).toContain("src/entrypoints/machinery/manage_turn_labels.ts");
+    expect(pathPassage.text).toContain("src/entrypoints/machinery/manage-turn-labels.ts");
   });
 
   test("an empty file contributes only its name", () => {
@@ -268,7 +268,7 @@ describe("unreachableQueryReason", () => {
 describe("unknownNames", () => {
   const index = buildIndex([
     "export function stackedPrBase(parent: string): string | undefined {",
-    "The watch_for_stop script polls for a stop request every thirty seconds.",
+    "The watch-for-stop script polls for a stop request every thirty seconds.",
   ]);
 
   test("a name the codebase does not have is reported", () => {
@@ -280,7 +280,7 @@ describe("unknownNames", () => {
 
   test("a name the codebase does have is not reported", () => {
     expect(unknownNames(index, "how does stackedPrBase pick the parent branch")).toEqual([]);
-    expect(unknownNames(index, "where does watch_for_stop write the file")).toEqual([]);
+    expect(unknownNames(index, "where does watch-for-stop write the file")).toEqual([]);
   });
 
   /**

@@ -1,5 +1,5 @@
 /**
- * footer.ts — the phase of `post_result_comment.ts` that builds the footer.
+ * footer.ts — the phase of `post-result-comment.ts` that builds the footer.
  *
  * One block, assembled in one place, because two kinds of comment carry it: the result
  * comment this file posts, and the comment a session-ending tool posted instead.

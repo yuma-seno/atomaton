@@ -16,7 +16,8 @@
  *
  * Pure: callers read the state from GitHub, these decide and write the words.
  */
-import type { NodeKind, NodeState } from "./work-tree.ts";
+import type { NodeType } from "./node-type.ts";
+import type { NodeState } from "./work-tree.ts";
 
 /**
  * A dispatch target's state as far as this is concerned.
@@ -25,7 +26,7 @@ import type { NodeKind, NodeState } from "./work-tree.ts";
  * `open`. A lookup that failed is not evidence that the issue is open, and treating
  * it as such would make every guard here fail in the direction that lets work
  * through — the failure this repository keeps finding.
- * `guard_comment_during_run.ts` already refuses the same way for the same reason.
+ * `guard-comment-during-run.ts` already refuses the same way for the same reason.
  *
  * It is `known: false` rather than a third `kind`, because it answers a different
  * question. `kind` and `state` say what the target IS; this says whether anybody
@@ -40,7 +41,7 @@ import type { NodeKind, NodeState } from "./work-tree.ts";
  * state alone, and none of them should have to name a field it does not use.
  */
 export type TargetState =
-  | { known: true; kind: NodeKind; state: NodeState; labels?: string[] }
+  | { known: true; kind: NodeType; state: NodeState; labels?: string[] }
   | { known: false; why: string };
 
 /**
@@ -67,7 +68,7 @@ export function mayStartWorkOn(target: TargetState): boolean {
  * merged, and `kind` is already here.
  */
 export function isMerged(target: TargetState): boolean {
-  return target.known && target.kind === "pull-request" && target.state === "done";
+  return target.known && target.kind === "pr" && target.state === "done";
 }
 
 /**

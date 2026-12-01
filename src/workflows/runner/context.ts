@@ -5,11 +5,11 @@
 
 import { TypedOutputsStep } from "../actions/base.ts";
 import { scriptCommandWithArgs } from "../actions/script-call.ts";
-import { ref as injectDispatcherNoticeRef } from "../../entrypoints/machinery/inject_dispatcher_notice.ts";
-import { ref as readCalleesRef } from "../../entrypoints/machinery/read_callees.ts";
-import { ref as injectCalleesNoticeRef } from "../../entrypoints/machinery/inject_callees_notice.ts";
-import { ref as restoreAgentSessionRef } from "../../entrypoints/machinery/restore_agent_session.ts";
-import { ref as reconcileGithubSessionRef } from "../../entrypoints/machinery/reconcile_github_session.ts";
+import { ref as injectDispatcherNoticeRef } from "../../entrypoints/machinery/inject-dispatcher-notice.ts";
+import { ref as readCalleesRef } from "../../entrypoints/machinery/read-callees.ts";
+import { ref as injectCalleesNoticeRef } from "../../entrypoints/machinery/inject-callees-notice.ts";
+import { ref as restoreAgentSessionRef } from "../../entrypoints/machinery/restore-agent-session.ts";
+import { ref as reconcileGithubSessionRef } from "../../entrypoints/machinery/reconcile-github-session.ts";
 import { AGENT_DEF_DIR, MACHINERY, RUN_DIR } from "./paths.ts";
 import { fetchEventsStep, notifyStep } from "./preflight.ts";
 
@@ -58,7 +58,7 @@ export const buildContextStep = new TypedOutputsStep(
  * The step that starts atoma is credential-free on purpose — every tool server the
  * agent starts can read that process's environment for minutes — so the participant
  * list is read here and travels in the run directory to the two consumers that need
- * it. See `read_callees.ts` and `lib/callees.ts`.
+ * it. See `read-callees.ts` and `lib/callees.ts`.
  */
 export const readCalleesStep = new TypedOutputsStep({
   name: "Read who this run may call",
@@ -77,7 +77,7 @@ export const readCalleesStep = new TypedOutputsStep({
  * After the context merge, before the dispatcher notice: both are the last thing in
  * the session, and the dispatcher's "end with /<agent>" is the more specific of the
  * two. The list itself was read by the step above, which is the only one here with a
- * token — see `inject_callees_notice.ts` for why the list has to travel at all.
+ * token — see `inject-callees-notice.ts` for why the list has to travel at all.
  */
 export const injectCalleesStep = new TypedOutputsStep({
   name: "Tell the run who it may call",
@@ -93,7 +93,7 @@ export const injectCalleesStep = new TypedOutputsStep({
  *
  * After the context merge, so the notice is the last thing in the session and
  * reads as the instruction it is. A no-op when a person or the machinery started
- * the run -- see `inject_dispatcher_notice.ts`.
+ * the run -- see `inject-dispatcher-notice.ts`.
  */
 export const injectDispatcherStep = new TypedOutputsStep({
   name: "Tell the run who started it",

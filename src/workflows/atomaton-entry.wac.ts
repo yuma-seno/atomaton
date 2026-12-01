@@ -7,7 +7,7 @@ import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import { scriptCommand } from "./actions/script-call.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { dispatchToAtomaRunner } from "./atomaton-runner.wac.ts";
-import { ref as resolveEntryAgentRef } from "../entrypoints/machinery/resolve_entry_agent.ts";
+import { ref as resolveEntryAgentRef } from "../entrypoints/machinery/resolve-entry-agent.ts";
 
 // Fires when a new issue is opened. Resolves which agent (if any) should
 // handle it from the issue body's first line, then hands off to the shared
@@ -30,7 +30,7 @@ const resolveStep = new TypedOutputsStep(
   ["agent", "number", "type", "notify"] as const,
 );
 
-export const atomaEntry = new Workflow("atomaton-entry", {
+export const atomatonEntry = new Workflow("atomaton-entry", {
   name: "Atomaton Entry",
   // The run's own name, carrying the node. The run watch (atomaton-run-watch)
   // triggers on this workflow's completion, and a `workflow_run` event carries no
@@ -66,7 +66,7 @@ export const atomaEntry = new Workflow("atomaton-entry", {
     [
       new ActionsCheckoutV4({}),
       // Required by the "Resolve agent and context" step below, which runs
-      // resolve_entry_agent.ts via `bun run` -- not preinstalled on
+      // resolve-entry-agent.ts via `bun run` -- not preinstalled on
       // GitHub-hosted runners.
       new SetupBunAction({ name: "Setup Bun" }),
       resolveStep,

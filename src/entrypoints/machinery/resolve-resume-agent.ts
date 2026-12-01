@@ -1,0 +1,77 @@
+#!/usr/bin/env bun
+/**
+ * resolve-resume-agent.ts — Decide which agent `/resume` means.
+ *
+ * `/resume` is `/<agent>` with the name filled in from what actually ran here, so a
+ * person who wants to continue does not have to remember whether it was the engineer
+ * or the reviewer. That is the only thing it does differently, which is why it takes
+ * no instruction: `/<agent>` already resumes the same session AND carries one.
+ *
+ * The name is read from the thread rather than stored anywhere, the same choice
+ * `dispatch-chain.ts` makes about handoffs. Every result comment already carries
+ * `AGENT_TAG` -- `post-result-comment.ts` writes it so a later run can recognise its
+ * own past output -- so the most recent one is the answer, and there is nothing extra
+ * to keep in sync.
+ *
+ * Writes `agent` to $GITHUB_OUTPUT, empty when there is nothing to resume.
+ *
+ * Usage:
+ *   resolve-resume-agent.ts --number N
+ */
+import { parseArgs } from "node:util";
+import { commentOn } from "../../adapters/github/comments.ts";
+import { withLLMContext } from "../../adapters/github/tags.ts";
+import { mostRecentAgent, mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
+import { commentBodies } from "../../adapters/github/thread.ts";
+import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
+
+export interface ResolveResumeAgentArgs {
+  number: string | number;
+}
+
+export const ref = defineScript<ResolveResumeAgentArgs>(import.meta.url);
+
+// `mostRecentAgent` and `mostRecentAgentOn` were defined here and are now in
+// `adapters/github/agent-on-issue.ts`. The aggregation gate needed the same
+// question answered -- "who was working on this node" -- and `adapters/` may not
+// import from `entrypoints/`, so the reader moved into `adapters/`, where the
+// gate and this script can both reach it. Re-exported
+// because this module's own tests and `resume-subtree.ts` import them from here.
+export { mostRecentAgent, mostRecentAgentOn };
+
+function main(): void {
+  const { values } = parseArgs({ args: Bun.argv.slice(2), options: { number: { type: "string" } } });
+  if (!values.number) {
+    console.error("usage: resolve-resume-agent.ts --number N");
+    process.exit(2);
+  }
+
+  const repo = process.env.GITHUB_REPOSITORY ?? "";
+  // The same read `/resume`'s sibling callers make, through `commentBodies` — the
+  // pages past the first are split there, so a long thread names its agent instead of
+  // throwing. This caller's policy differs from `mostRecentAgentOn`'s on purpose: it
+  // logs the failure AND says so on the issue below, rather than answering "" silently.
+  let agent = "";
+  try {
+    agent = mostRecentAgent(commentBodies(repo, values.number));
+  } catch (error) {
+    console.error(`Could not read comments on #${values.number}: ${error instanceof Error ? error.message : error}`);
+  }
+
+  if (!agent) {
+    // Said on the issue, not only in the log. `!resume` produces no run when it
+    // resolves to nothing, and a command that silently does nothing is
+    // indistinguishable from a broken workflow.
+    commentOn(
+      repo,
+      values.number,
+      withLLMContext("exclude", "Atomaton: `!resume` found no previous run on this issue to continue. Use `/<agent>` to start one."),
+    );
+  }
+
+  writeStepOutput({ agent });
+  console.error(agent ? `Resuming ${agent}` : "Nothing to resume");
+}
+
+if (import.meta.main) main();

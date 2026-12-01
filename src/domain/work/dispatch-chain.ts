@@ -4,15 +4,15 @@
  *
  * ## What this replaced, and why it could not fire
  *
- * The count used to live in `session.json`, advanced by `manage_dispatch_loop.ts`,
+ * The count used to live in `session.json`, advanced by `manage-dispatch-loop.ts`,
  * and reset whenever the run saw a new GitHub event. It never reached 1.
  *
  * The reset was meant to say "a person intervened, so start counting again". What
- * it actually said was "anything appeared in the issue" -- and `post_result_comment`
+ * it actually said was "anything appeared in the issue" -- and `post-result-comment`
  * posts one comment per run. The next agent in the chain sees the previous agent's
  * result comment as a new event, resets to zero, hands off, and so on. `LOOP_LIMIT`
  * was unreachable, the comment telling a person the chain had stopped could not be
- * posted, and `decide_turn_ending` always received `loop-limit-reached=false`.
+ * posted, and `decide-turn-ending` always received `loop-limit-reached=false`.
  *
  * Its unit tests were green. Three of the four passed `newEventCount = 0`, which
  * the workflow cannot produce: the agent step only runs when `new_event_count != 0`,
@@ -32,7 +32,7 @@
  * between. There is no counter to reset, no session field to migrate, and no
  * input a test can pass that the workflow could not.
  *
- * `post_result_comment` runs before the loop-control step, so the current run's own
+ * `post-result-comment` runs before the loop-control step, so the current run's own
  * comment is already there and is included. A tally of 1 means "this run, and
  * nothing before it".
  *

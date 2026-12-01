@@ -97,7 +97,7 @@ describe("decideValidationOutcome", () => {
   /**
    * The reason `verdict` exists, and why the check runs are no longer built here.
    *
-   * `validate_pull_request.ts` used to ask `checks.every((c) => c.conclusion ===
+   * `validate-pull-request.ts` used to ask `checks.every((c) => c.conclusion ===
    * "success")` of a list this function returned, one entry per required context.
    * An empty array answers `true` — so a failing run on a base branch requiring no
    * checks posted no failure comment and dispatched the engineer with no brief.

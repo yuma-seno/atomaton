@@ -31,7 +31,7 @@
  * The 59 in the second line are 50 `open` on a `dist/.github/workflows/...` path, 1
  * `open` on a `dist/.github/atomaton/rulesets/...` path and 8 `scandir` on
  * `dist/.github/workflows` — every one of them under `dist/` and none under any other.
- * The three extra failures in the first line are `run_environment_setup.ts`, which is
+ * The three extra failures in the first line are `run-environment-setup.ts`, which is
  * #18's subject rather than this one, and they are why the two lines differ.
  *
  * `bun run synth` takes 0.4s. An agent that does not already know to type it cannot tell

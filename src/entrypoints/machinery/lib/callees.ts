@@ -7,13 +7,13 @@
  * The participant list comes from the GitHub API, and the step that starts atoma is
  * deliberately credential-free: every tool server the agent starts can read that
  * process's environment for minutes, so no token is put in it. The read therefore
- * happens once, in a step that has a token (`read_callees.ts`), and the answer travels
+ * happens once, in a step that has a token (`read-callees.ts`), and the answer travels
  * in the run directory to the three consumers that need it:
  *
- *   - `inject_callees_notice.ts`, which names the people to the run so the run can
+ *   - `inject-callees-notice.ts`, which names the people to the run so the run can
  *     write one of those logins in its closing message;
- *   - `check_ending.ts`, which decides whether that message called more than one thing;
- *   - `post_result_comment.ts`, which decides which mentions in it may notify.
+ *   - `check-ending.ts`, which decides whether that message called more than one thing;
+ *   - `post-result-comment.ts`, which decides which mentions in it may notify.
  *
  * One file rather than three reads, because those answers have to be the same set by
  * construction. Three reads are three answers, and the first time they disagree a run
@@ -42,7 +42,7 @@ export interface Callees {
 export const NO_CALLEES: Callees = { humans: [], participants: [], notify: "" };
 
 /**
- * The list written by `read_callees.ts`, or `NO_CALLEES` when the file is absent or
+ * The list written by `read-callees.ts`, or `NO_CALLEES` when the file is absent or
  * unreadable.
  *
  * Absent is the fail-closed case, and the consequence is the safe one: a mention of

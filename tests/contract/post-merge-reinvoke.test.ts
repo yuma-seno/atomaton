@@ -45,7 +45,7 @@ describe("post-merge re-invocation", () => {
   test("does not wait on the resolved parent, but still only runs for a merge", () => {
     const reinvoke = jobs()["reinvoke-origin-agent"];
     expect(reinvoke, "run `bun run synth` first").toBeDefined();
-    expect(reinvoke?.if ?? "", "the decision belongs to dispatch_post_merge.ts").not.toContain("parent_issue");
+    expect(reinvoke?.if ?? "", "the decision belongs to dispatch-post-merge.ts").not.toContain("parent_issue");
     expect(needs(reinvoke), "it uses nothing that resolution answers").not.toContain("resolve-parent");
     expect(reinvoke?.if ?? "", "a close that merged nothing must not re-invoke anybody").toContain(
       "github.event.pull_request.merged == true",
@@ -137,7 +137,7 @@ describe("post-merge re-invocation", () => {
     expect(needs(stop), "whether a run is polling is nothing the jobs above answer").toEqual([]);
     const run = (stop?.steps ?? []).map((step) => step.run ?? "").join("\n");
     expect(run, "the poster is what writes the tag the running job polls for").toContain(
-      "stop_on_pr_close.ts",
+      "stop-on-pr-close.ts",
     );
   });
 });

@@ -156,7 +156,7 @@ function makeCompoundTag<T>(
 /**
  * A human asked the run on this issue/PR to stop.
  *
- * Written by `request_stop.ts` on the comment it posts, and polled for by the running
+ * Written by `request-stop.ts` on the comment it posts, and polled for by the running
  * job itself -- which is the whole reason it is a comment and not a label or a file.
  * Nothing outside a job can reach into that job's filesystem, so the signal has to be
  * somewhere both sides can see, and a comment is also the record of who asked and
@@ -174,7 +174,7 @@ export const STOP_TAG = stringTag("stop", "requested");
  * Asked by `/resume` over a work tree: "which nodes under this one were stopped?" is
  * a question about the thread, and without this it could only be guessed from the
  * presence of a session — which almost every node that ever ran has. The thread
- * already carries `AGENT_TAG` for the same kind of question (`resolve_resume_agent.ts`
+ * already carries `AGENT_TAG` for the same kind of question (`resolve-resume-agent.ts`
  * reads it to name the agent), so the ending goes beside it rather than into a store
  * that would have to be kept in sync.
  *
@@ -299,7 +299,7 @@ export const NOTIFY_TAG = stringTag("notify", LOGIN_PATTERN);
 export const ORIGIN_AGENT_TAG = stringTag("origin-agent", AGENT_NAME_PATTERN);
 /** Slash-command-equivalent dispatch marker on a bot-authored comment. */
 export const DISPATCH_TAG = stringTag("dispatch", AGENT_NAME_PATTERN);
-/** Tags a posted result comment with which agent generated it (used by reconcile_github_session.ts to exclude an agent's own past comments from its future shared context). */
+/** Tags a posted result comment with which agent generated it (used by reconcile-github-session.ts to exclude an agent's own past comments from its future shared context). */
 export const AGENT_TAG = stringTag("agent", AGENT_NAME_PATTERN);
 
 /**
@@ -323,9 +323,9 @@ export const SUB_RESULT_TAG = numericTag("sub-result");
  * comment it quotes.
  *
  * Written by the two notices that remove a person's comment. The mid-run guard
- * (`guard_comment_during_run.ts`) replaces a deleted comment with one that reads its body
+ * (`guard-comment-during-run.ts`) replaces a deleted comment with one that reads its body
  * back before the delete and folds it in inside a `<details>` block, so what somebody
- * spent time writing survives on the page. The stop receipt (`request_stop.ts`) does the
+ * spent time writing survives on the page. The stop receipt (`request-stop.ts`) does the
  * same with the rest of a comment that began with `/stop`. The value is the deleted
  * comment's id -- the record of what the notice is quoting, though the comment it names
  * is gone.
@@ -362,7 +362,7 @@ export const QUOTES_TAG = numericTag("quotes");
  * Stepping over the WHOLE body is right for a reader asking whose words a tag is: the
  * quoted text is the deleted author's, and these notices write no such tag in their own
  * prose. It is wrong where the notice's own prose IS the signal -- a stop receipt quotes
- * the removed comment and carries the stop tag in its prose -- so `watch_for_stop.ts`
+ * the removed comment and carries the stop tag in its prose -- so `watch-for-stop.ts`
  * asks `proseOnly` instead (#297).
  *
  * Read raw rather than `hasProse`, deliberately (#304's boundary). The tag is written
@@ -385,7 +385,7 @@ export function isQuotation(body: string): boolean {
  * question (#354). Since a turn comment that PARKS the node carries the tag too, the
  * tag alone no longer distinguishes the two shapes a reader here has to tell apart:
  *
- *   - a RESULT comment — the run ended and reported, which `post_result_comment` writes
+ *   - a RESULT comment — the run ended and reported, which `post-result-comment` writes
  *     with `atomaton:changed` beside the tag, and which the tallies count
  *   - a `waiting` ending — the run ended inside a child-starting tool, so the node's
  *     turn is PARKED and its work is under it, not handed to the next agent on it

@@ -1,10 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import ts from "typescript";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { configProblems, knownConfigKeys } from "../../src/domain/delivery/deliverable-integrity.ts";
 import { CONDITION_KEYS, resolveMergeGates } from "../../src/domain/delivery/merge-gates.ts";
 import { SCRIPTS_DIR } from "../../src/domain/machinery/machinery-layout.ts";
-import type { AtomaConfig } from "../../src/domain/delivery/declared-config.ts";
+import type { AtomatonConfig } from "../../src/domain/delivery/declared-config.ts";
 
 /**
  * The shipped template's config.
@@ -14,8 +13,8 @@ import type { AtomaConfig } from "../../src/domain/delivery/declared-config.ts";
  * could disagree with the one that runs. Typed as the interface plus an index
  * signature so a test can also ask about a key the interface does NOT have.
  */
-function shippedConfig(): AtomaConfig & Record<string, unknown> {
-  return Bun.YAML.parse(readFileSync("src/content/config.yaml", "utf8")) as AtomaConfig & Record<string, unknown>;
+function shippedConfig(): AtomatonConfig & Record<string, unknown> {
+  return Bun.YAML.parse(readFileSync("src/content/config.yaml", "utf8")) as AtomatonConfig & Record<string, unknown>;
 }
 
 describe("config.yaml", () => {
@@ -97,76 +96,20 @@ describe("merge.gates documentation", () => {
 });
 
 /**
- * config.yaml's recognised keys, in the type and at run time.
+ * config.yaml's recognised keys, as `knownConfigKeys()` renders them.
  *
- * `AtomaConfig` in `domain/delivery/declared-config.ts` is the definition and `CONFIG_SCHEMA` in
- * `domain/delivery/deliverable-integrity.ts` is the runtime mirror, because an interface is
- * erased before anything can consult it. Two lists of the same fact — which is
- * exactly what `validate_deliverable.ts` exists to catch in an adopter's config, so
- * it had better not be uncheckable here.
+ * `AtomatonConfig` in `domain/delivery/declared-config.ts` is the definition and
+ * `CONFIG_SCHEMA` in `domain/delivery/deliverable-integrity.ts` is the runtime mirror,
+ * because an interface is erased before anything can consult it. They are no longer
+ * two lists a test has to hold together: the schema is annotated with a type derived
+ * from the interface, so a key in one and not the other fails `bun run typecheck`.
  *
- * The interface is the authority, and this reads it with TypeScript's own parser
- * rather than with a regular expression. A regex was tried and is not good enough:
- * the nested members are indented inconsistently in that file (one is at five
- * spaces), `Record<string, {...}>` has to be understood rather than matched, and an
- * index signature means something specific — any name is legal here — that a line
- * pattern cannot distinguish from a property.
- *
- * Drift in either direction is a real failure. A key added to the type and not to
- * the schema is reported to an adopter as a typo, for a setting the code reads. One
- * added to the schema and not the type is accepted and read by nothing.
+ * What is left for this file is the documentation. `knownConfigKeys()` is the set of
+ * keys an adopter may write, and the tests below ask that every one of them is
+ * written down where a person looks, and that no page names a path the validator
+ * would then reject — which is a key that exists only in prose.
  */
 describe("config.yaml's recognised keys", () => {
-  /** `Record<string, X>`'s value type, or undefined when `type` is not one. */
-  function recordValueType(type: ts.TypeNode | undefined, source: ts.SourceFile): ts.TypeNode | undefined {
-    if (!type || !ts.isTypeReferenceNode(type)) return undefined;
-    if (type.typeName.getText(source) !== "Record") return undefined;
-    return type.typeArguments?.[1];
-  }
-
-  /** Dotted paths under `path`, with `*` for a level where any name is legal. */
-  function descend(type: ts.TypeNode | undefined, path: string, source: ts.SourceFile, out: string[]): void {
-    if (!type) return;
-    if (ts.isTypeLiteralNode(type)) {
-      if (type.members.some((member) => ts.isIndexSignatureDeclaration(member))) out.push(`${path}.*`);
-      for (const member of type.members) {
-        if (!ts.isPropertySignature(member) || !member.name) continue;
-        const child = `${path}.${member.name.getText(source)}`;
-        out.push(child);
-        descend(member.type, child, source, out);
-      }
-      return;
-    }
-    const value = recordValueType(type, source);
-    if (value) {
-      out.push(`${path}.*`);
-      descend(value, `${path}.*`, source, out);
-    }
-  }
-
-  function keysFromTheInterface(): string[] {
-    const file = "src/domain/delivery/declared-config.ts";
-    const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
-    const declaration = source.statements.find(
-      (statement): statement is ts.InterfaceDeclaration =>
-        ts.isInterfaceDeclaration(statement) && statement.name.text === "AtomaConfig",
-    );
-    expect(declaration, "AtomaConfig is no longer an interface in src/domain/delivery/declared-config.ts").toBeDefined();
-
-    const out: string[] = [];
-    for (const member of declaration!.members) {
-      if (!ts.isPropertySignature(member) || !member.name) continue;
-      const name = member.name.getText(source);
-      out.push(name);
-      descend(member.type, name, source, out);
-    }
-    return out.sort();
-  }
-
-  test("the runtime schema and the interface name the same keys", () => {
-    expect(knownConfigKeys()).toEqual(keysFromTheInterface());
-  });
-
   /**
    * The keys a person can actually set: the leaves of the schema, minus the levels
    * where any name is legal.
@@ -283,7 +226,7 @@ describe("config.yaml's recognised keys", () => {
 
   /**
    * The reverse, and the direction that does real damage: a key documented but not
-   * read is one an adopter writes, and `validate_deliverable.ts` then fails their
+   * read is one an adopter writes, and `validate-deliverable.ts` then fails their
    * pull request for following the documentation. This page said `checks.secrets`
    * and `deploy.secrets` when neither had ever existed at that depth.
    *
@@ -354,10 +297,10 @@ describe("config.yaml's recognised keys", () => {
     }
   });
 
-  // The walk above finds nothing if the interface is renamed or the file moves, and
-  // an empty list would compare equal to an empty schema.
-  test("the walk found something", () => {
-    expect(keysFromTheInterface().length).toBeGreaterThan(10);
+  // Every documentation check here starts from this list, and an empty one would
+  // compare equal to an empty set of pages -- green while checking nothing.
+  test("the schema names keys at all", () => {
+    expect(knownConfigKeys().length).toBeGreaterThan(10);
   });
 
   // Every key the shipped config sets has to be one the schema recognises, or the
@@ -378,7 +321,7 @@ describe("config.yaml's recognised keys", () => {
 /**
  * The template ships one check, and it has to be one every adopter can run.
  *
- * `checks.jobs` was empty, which `plan_checks.ts` reports as "this check verified
+ * `checks.jobs` was empty, which `plan-checks.ts` reports as "this check verified
  * nothing" -- true, and the first hour of an adoption is a poor time to learn it.
  * A credential is a credential in every language, so a secret scan is the one verification
  * a template can hand a project it knows nothing about. Everything beside it in that list

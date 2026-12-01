@@ -7,8 +7,8 @@
  * against was worked out in three places by hand:
  *
  *   `adapters/runner/config.ts`             `root ? `${root}/${CONFIG_FILE}` : CONFIG_FILE`
- *   `check_live_tools.ts`       `process.env.ATOMATON_MACHINERY_ROOT?.trim() || "."`
- *   `write_metrics_report.ts`   the same line again
+ *   `check-live-tools.ts`       `process.env.ATOMATON_MACHINERY_ROOT?.trim() || "."`
+ *   `write-metrics-report.ts`   the same line again
  *
  * with the variable's name typed out beside each, and beside five more spellings in
  * the shell the workflow generator writes. Three answers to one question, differing

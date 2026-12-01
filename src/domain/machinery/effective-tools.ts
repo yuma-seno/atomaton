@@ -6,7 +6,7 @@
  *
  * `files_readonly` is the same program as `files` — one `mcp/files.ts`, six tools,
  * three of which write. What makes the read-only one read-only is a single
- * `tool_allowlist` in `tools/defaults.yaml`. `files_guard.ts` counts search misses
+ * `tool_allowlist` in `tools/defaults.yaml`. `files-guard.ts` counts search misses
  * and stops nothing; no second mechanism withholds `edit` or `write`. The allowlist
  * is the whole of it.
  *
@@ -48,7 +48,7 @@
  * different promise.
  *
  * Where the check runs comes in two shapes, by whose tree is changing. For an
- * adopter, `check_live_tools.ts` runs on their pull requests: their `.github/` is
+ * adopter, `check-live-tools.ts` runs on their pull requests: their `.github/` is
  * the thing being edited, and `tools-file.ts` documents narrowing a shipped
  * server's `tool_allowlist` as a feature, so the check fails the change that made
  * it. For Atomaton, the comparison is the live one in the release script, before

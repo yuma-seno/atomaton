@@ -46,7 +46,7 @@ const NAMED = 3;
  */
 export function looksRefused(content: string): boolean {
   return (
-    /blocked by hook|shell_guard:|Tool blocked/.test(content) ||
+    /blocked by hook|shell-guard:|Tool blocked/.test(content) ||
     /is blocked by denylist pattern/.test(content) ||
     /is not permitted by the allowlist/.test(content) ||
     // A close of a person's issue declined outright, in wording this project wrote

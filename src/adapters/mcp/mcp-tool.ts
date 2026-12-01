@@ -221,7 +221,7 @@ export type McpDispatch = (name: string, args: Record<string, unknown>) => Promi
  * Atomaton keeps state between workflow runs in HTML comments inside issue and pull
  * request bodies, so a tool that hands one of those back hands the markers along
  * with it, and an agent reads its own delivery machinery's notes as part of the
- * answer it asked for. `fetch_events.ts` strips them out of the context built before
+ * answer it asked for. `fetch-events.ts` strips them out of the context built before
  * a run; this is the other way the same text arrives, during one.
  *
  * Named tools rather than a whole server, and this is the correction of a first

@@ -196,7 +196,7 @@ describe("aggregation.ts dispatch gate", () => {
     expect(body, "the idempotency claim every later caller reads").toContain("atomaton:aggregated=10");
     expect(body, "and the tag that makes the run's claim land on this comment").toContain("atomaton:dispatch=atomaton");
     // The dispatch's ask is this comment, so the run claims the marker rather than a
-    // second comment: `claim_turn.ts` appends its took line to a marker in place.
+    // second comment: `claim-turn.ts` appends its took line to a marker in place.
     const dispatch = ghCalls.find((c) => c[0] === "workflow" && c[1] === "run") ?? [];
     expect(dispatch.join(" ")).toContain(`ask=${MARKER_ID}`);
   });
@@ -420,7 +420,7 @@ describe("aggregation.ts dispatch gate", () => {
    * The tag is a promise that a run is coming. On a closed parent no run will ever claim
    * it, and `runInFlight` reads a standing request as a run working or coming — forever.
    * That is the shape #449 was made of, where merged pull requests read as live runs, and
-   * it also means `prune_atomaton_data` would never prune the node.
+   * it also means `prune-atomaton-data` would never prune the node.
    *
    * So the marker is edited back to the idempotency line alone: "this completion was
    * dealt with" is true, "an agent is coming" is not.

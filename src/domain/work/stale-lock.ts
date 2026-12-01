@@ -38,7 +38,7 @@
  *
  * ## Why one rule
  *
- * The dispatch hold (`latestRequestOn`), the claim path (`claim_turn.ts`'s dead-claim
+ * The dispatch hold (`latestRequestOn`), the claim path (`claim-turn.ts`'s dead-claim
  * exception) and the guard (which must not delete a person's comment under a live
  * lock) are actions taken on ONE judgement. Multiple spellings of it would drift, and
  * the drift is exactly the disagreement that costs a person their comment or leaves a

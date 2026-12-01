@@ -32,7 +32,7 @@
  * Not here. `atoma validate --agent-def X.md --tools-file tools.yaml` already
  * checks the parse, `mcp_servers` against the tools file, `knows_about` targets,
  * `extra_body` reserved keys and the hook paths the tools
- * file names — using the same code the run itself uses. `validate_deliverable.ts`
+ * file names — using the same code the run itself uses. `validate-deliverable.ts`
  * calls it once per agent definition rather than reimplementing any of that in
  * TypeScript, which would be the same facts in two languages.
  *
@@ -44,7 +44,14 @@ import { AGENT_ISSUE_OFF } from "../../domain/work/filed-issue.ts";
 import { resolveDeclaredSecrets, TOOL_SECRETS } from "./declared-secrets.ts";
 import { DEPLOY_ARMS, resolveDeployJobs } from "./deploy-jobs.ts";
 import { resolveMergeGates } from "./merge-gates.ts";
-import { NEW_RELEASE_MODES, NEW_RELEASE_SCOPES, isNewReleaseMode, isNewReleaseScope } from "./declared-config.ts";
+import type { AtomatonConfig } from "./declared-config.ts";
+import {
+  CHAIN_LABELS,
+  NEW_RELEASE_MODES,
+  NEW_RELEASE_SCOPES,
+  isNewReleaseMode,
+  isNewReleaseScope,
+} from "./declared-config.ts";
 import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW } from "./shipped-workflows.ts";
 
 /**
@@ -68,13 +75,59 @@ interface Section {
 }
 
 /**
+ * A level whose names the compiler cannot enumerate.
+ *
+ * Two things make one: `Record<string, …>`, whose keys are `string` rather than a
+ * list a mapped type can walk, and `chain.labels`, whose index signature puts a
+ * project's own names beside the three that mean something. What may be inside them
+ * is written by hand rather than derived, so each carries a comment saying what it
+ * holds.
+ */
+interface ArbitraryNames extends Section {
+  readonly anyName: Section | null;
+}
+
+/**
+ * One value of [`AtomatonConfig`], as the runtime schema describes it.
+ *
+ * A scalar, a list, and a value this file only passes through (`checks.jobs` is
+ * `unknown`) are all `null`: the key is recognised, and something else decides what
+ * may be in it. An object becomes a level of named children, each child derived the
+ * same way from its own type. An index signature becomes [`ArbitraryNames`].
+ *
+ * `unknown` is asked about first, because `NonNullable<unknown>` is `{}` and the
+ * object test below would otherwise read it as a level with no keys.
+ */
+type SectionFor<T> = unknown extends T
+  ? null
+  : NonNullable<T> extends readonly unknown[]
+    ? null
+    : NonNullable<T> extends object
+      ? string extends keyof NonNullable<T>
+        ? ArbitraryNames
+        : { readonly children: { readonly [K in keyof NonNullable<T>]-?: SectionFor<NonNullable<T>[K]> } }
+      : null;
+
+/**
+ * config.yaml's recognised keys, derived from [`AtomatonConfig`]'s.
+ *
+ * This is what makes `CONFIG_SCHEMA` a mirror the compiler holds rather than one
+ * somebody has to keep in step: the schema is annotated with this, so a key renamed
+ * in the interface and not in the schema fails `bun run typecheck` instead of
+ * becoming a typo reported to an adopter for a setting the code reads.
+ */
+type ConfigSchema = {
+  readonly children: { readonly [K in keyof AtomatonConfig]-?: SectionFor<AtomatonConfig[K]> };
+};
+
+/**
  * The `agents` keys every config.yaml must set, and the one value each may take
  * instead of a name.
  *
  * One list, read by the check below, so a key added here is reported with the same
  * sentence as the others. Each is a workflow that reacts to a condition rather than to
  * a request, which is why it has no thread to read a name from -- see
- * `AtomaConfig.agents`.
+ * `AtomatonConfig.agents`.
  *
  * `also` is the escape a key may offer instead of a name. Only `on_agent_issue` has
  * one: an issue the machinery filed is a report nobody asked to be acted on, and
@@ -89,17 +142,13 @@ const REQUIRED_AGENT_KEYS: readonly { readonly key: string; readonly also?: stri
 /**
  * config.yaml's recognised keys.
  *
- * `AtomaConfig` in `domain/delivery/declared-config.ts` is the definition; this is the runtime mirror,
- * because an interface is erased before anything can consult it.
- * `config-contract.test.ts` extracts the interface's keys with TypeScript's own
- * parser and asserts this tree matches exactly — so a key added to the type and
- * not to this tree fails a test rather than being reported to an adopter as
- * unrecognised.
- *
- * That test is the whole reason this is safe to have. Without it the two lists
- * drift in the worst direction: a key the code reads, reported here as a typo.
+ * `AtomatonConfig` in `domain/delivery/declared-config.ts` is the definition; this is
+ * the runtime mirror, because an interface is erased before anything can consult it.
+ * [`ConfigSchema`] is the annotation that keeps the two honest: a key added or renamed
+ * in the interface and not here does not compile. Without it the two drift in the
+ * worst direction -- a key the code reads, reported here as a typo.
  */
-const CONFIG_SCHEMA: Section = {
+const CONFIG_SCHEMA: ConfigSchema = {
   children: {
     base_branch: null,
     environment: { children: { setup_commands: null, max_reloads: null } },
@@ -134,7 +183,11 @@ const CONFIG_SCHEMA: Section = {
       children: {
         after_handoffs: null,
         after_runs_without_change: null,
-        labels: { children: { in_progress: null, sub_issue: null, launched: null }, anyName: null },
+        // The three names come from `CHAIN_LABELS`, which is also what
+        // `AtomatonConfig.chain.labels` names: `labels`'s index signature lets a
+        // project add its own, which is why this level is one the compiler cannot
+        // see inside and why the three have to come from one list.
+        labels: { children: Object.fromEntries(CHAIN_LABELS.map((name) => [name, null])), anyName: null },
       },
     },
     // The agents a workflow starts when no thread can name one. Enumerated rather
@@ -142,9 +195,12 @@ const CONFIG_SCHEMA: Section = {
     // misspelled one would silently start nobody -- the failure this whole module
     // is about. `REQUIRED_AGENT_KEYS` below is what makes an absent one a problem.
     agents: { children: { on_config_finding: null, on_update_conflict: null, on_agent_issue: null } },
-    // `servers` is not enumerated: every key inside a server entry is passed to the
-    // core verbatim, so listing them here would refuse a setting the core accepts --
-    // `url` and `headers` for a remote server, and whatever a later release adds.
+    // `watch` and `servers` are the two levels the compiler cannot see inside:
+    // `Record<string, …>` names no keys to check, so what may be in them is written
+    // here by hand -- and for `servers` the reason is the core's: every key inside a
+    // server entry is passed through verbatim, so listing them would refuse a setting
+    // the core accepts -- `url` and `headers` for a remote server, and whatever a
+    // later release adds.
     tools: {
       children: {
         secrets: null,
@@ -160,8 +216,9 @@ const CONFIG_SCHEMA: Section = {
  * Every key the schema recognises, as dotted paths, with `*` for a level where
  * any name is legal.
  *
- * Exported for `config-contract.test.ts`, which compares this against the same
- * projection of the `AtomaConfig` interface.
+ * Exported for the documentation: `config-contract.test.ts` requires every settable
+ * key to have a reference entry and a row in the index, and `config-paths.test.ts`
+ * requires every key the machinery names in a message to be one this accepts.
  */
 export function knownConfigKeys(): string[] {
   const paths: string[] = [];
@@ -222,7 +279,7 @@ export interface DeliverableFacts {
 
 /** Kept for the agent-name check below; see its call site. */
 function triggerAgent(agent: string): string {
-  // `$dispatch_agent` and anything else `$`-prefixed is filled in from the event
+  // `$dispatch-agent` and anything else `$`-prefixed is filled in from the event
   // — see `match_trigger.ts`. There is no name here to check against a file.
   return agent.startsWith("$") ? "" : agent;
 }
@@ -395,7 +452,7 @@ export function configProblems(facts: DeliverableFacts): string[] {
   //
   // A name that is not a file fails at `gh workflow run`, which is the moment
   // there is no longer anywhere to report it: the CI dispatch fails inside
-  // `validate_pull_request.ts` and the pull request loses its required check with
+  // `validate-pull-request.ts` and the pull request loses its required check with
   // no agent scheduled after it.
   if (workflowFiles.length > 0) {
     const present = new Set(workflowFiles);

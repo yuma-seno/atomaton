@@ -1,19 +1,21 @@
 /**
- * node-type.ts — the `issue` / `pr` spelling a workflow passes around.
+ * node-type.ts — the `issue` / `pr` spelling everything uses.
  *
- * ## Why this is not `NodeKind`
+ * ## Why the short one
  *
- * `work-tree.ts`'s `NodeKind` is `"issue" | "pull-request"`, which is what a person
- * reads. This is `"issue" | "pr"`, which is what a workflow input, a `--type` flag
- * and a `$GITHUB_OUTPUT` line carry. They are the same distinction spelled two ways,
- * and the two spellings are deliberate: the wire form is short because it is typed
- * into `gh workflow run` by hand, and the domain form is long because it is read in
- * a sentence. Folding them together would make one of the two worse.
+ * A node's kind is `"issue"` or `"pr"`, and there is one spelling of it now. There
+ * used to be two: the domain wrote a pull request out in full and a conversion sat
+ * at every border the two met, so one distinction read as two things. The short one
+ * is what survived, because it is the one that crosses a boundary a person
+ * controls — `gh workflow run -f type=…`, the `--type` flag, `$TYPE` and a
+ * `$GITHUB_OUTPUT` line all carry it, and the generated workflow's bash compares it
+ * that way. Renaming those would change a value somebody types by hand; the
+ * internal one changed nothing anyone could observe.
  *
  * ## Why it is one function
  *
  * The check `type !== "issue" && type !== "pr"` was written four times — in
- * `dispatch_agent.ts`, `fetch_events.ts`, `post_result_comment.ts`, and as a bash
+ * `dispatch-agent.ts`, `fetch-events.ts`, `post-result-comment.ts`, and as a bash
  * `[[ "$TYPE" == "issue" || "$TYPE" == "pr" ]]` in `atomaton-runner.wac.ts`. The bash
  * copy is the one that matters: it is not generated from anything, so a third type
  * added here would not reach it.

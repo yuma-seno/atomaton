@@ -33,8 +33,8 @@ import { notifyTagPrefix, refuseClosingKeywords, refuseCommandLines, withChecked
  * The lines of a pull request body that Atomaton wrote rather than the caller.
  *
  * Each one is read by somebody: the `/<agent>` line names who reviews
- * (`extract_directive.ts`), the parent-issue tag is the link every reader prefers
- * (`parse_pr_metadata.ts`, `issue-links.ts`), the origin-agent tag is who a rejection is
+ * (`extract-directive.ts`), the parent-issue tag is the link every reader prefers
+ * (`parse-pr-metadata.ts`, `issue-links.ts`), the origin-agent tag is who a rejection is
  * routed back to (`dispatch-targets.ts`), the notify tag is who is told when this
  * concludes, `Part of #N` is the same link written out for a person, and the
  * `Opened by` footnote is who did the work, where a person can see it (#215).
@@ -157,7 +157,7 @@ function prBodyFurniture(body: string): PrBodyFurniture {
   const furniture: PrBodyFurniture = {};
   const reviewer = REVIEWER_LINE.exec(prose);
   if (reviewer) furniture.reviewer = reviewer[1]!;
-  // The tag is the fact (`parse_pr_metadata.ts`, `issue-links.ts`); the line beneath it
+  // The tag is the fact (`parse-pr-metadata.ts`, `issue-links.ts`); the line beneath it
   // is the same number for a person. Either one alone is enough to keep both.
   const partOf = PART_OF_LINE.exec(prose);
   const parent = PARENT_ISSUE_TAG.readProse(body) ?? (partOf ? Number(partOf[1]) : undefined);
@@ -175,7 +175,7 @@ function injectParentIssue(body: string, reviewer: string): string {
   // The node this run sits on. `create_pr` refuses a pull request run before this
   // is reached, so on the only path here the node is the issue the pull request
   // delivers — and the tag below is what `merge_pr`, `issue-links.ts` and
-  // `parse_pr_metadata.ts` all read as the same fact.
+  // `parse-pr-metadata.ts` all read as the same fact.
   const parent = nodeNumber();
   refuseClosingKeywords(body, "pull request body");
   // The reviewer is a tool argument, and the machinery writes the `/<agent>` line
@@ -359,7 +359,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
     //
     // Written HERE, not inside `dispatchPrValidation`, because that function is also
     // the stand-in a person's `/reviewer` comment reaches
-    // (`entrypoints/machinery/dispatch_pr_validation.ts`): a request being delivered to
+    // (`entrypoints/machinery/dispatch-pr-validation.ts`): a request being delivered to
     // work already on this node parks nothing. And written only when the dispatch
     // SUCCEEDED: a failed one keeps the session open for the agent to act on, and a run
     // that carries on is not parked — the entry would hold the guard on a node whose
@@ -530,7 +530,7 @@ export function updatePr(a: z.infer<typeof UPDATE_PR_SCHEMA>): string {
  * No `session_ends`: the calling run keeps working, which is the difference between
  * this and `create_pr`. And no `logDispatch`, because this pull request starts nothing
  * on this node — a dispatch entry would be read as this run having handed its turn
- * over (`changedSoFar`, `summarize_run`) when it has done the opposite.
+ * over (`changedSoFar`, `summarize-run`) when it has done the opposite.
  *
  * It is also open to a pull request run, unlike `create_pr`. The rule that closes
  * `create_pr` there is that a pull request is a leaf and nothing goes under it; this

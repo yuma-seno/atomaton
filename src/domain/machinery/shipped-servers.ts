@@ -19,7 +19,7 @@
  * The rule is not "an adopter must be unable to break this" — they can delete
  * `mcp/github.ts` too. It is that `.github/atomaton/` is theirs and everything else is
  * not, which `.github/atomaton-runtime/` says by being a different directory. And a
- * broken defaults file is caught: `validate_deliverable.ts` writes the tools file
+ * broken defaults file is caught: `validate-deliverable.ts` writes the tools file
  * from it on every pull request and hands it to `atoma validate`, so the failure is a
  * red check rather than a dead run.
  *
@@ -45,7 +45,7 @@ import type { ToolDefaults } from "./tool-server.ts";
  *
  * Relative to this module, because the readers run from three places: `bun test` at
  * the repository root, `build-dist` against `src/`, and the bundled
- * `write_tools_file.ts` inside a deployed tree. A path relative to the working
+ * `write-tools-file.ts` inside a deployed tree. A path relative to the working
  * directory would be right for one of them.
  *
  * **This default is correct in `src/` only.** The earlier version of this comment
@@ -58,7 +58,7 @@ import type { ToolDefaults } from "./tool-server.ts";
  * agent run died on it.
  *
  * So a caller that knows where it is running passes the path, and
- * `write_tools_file.ts` is given one by the workflow. This default serves the tests
+ * `write-tools-file.ts` is given one by the workflow. This default serves the tests
  * and the build, which do run from `src/`.
  */
 function defaultPath(): string {

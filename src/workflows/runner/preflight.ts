@@ -6,8 +6,8 @@
 
 import { TypedOutputsStep } from "../actions/base.ts";
 import { scriptCommandWithArgs } from "../actions/script-call.ts";
-import { ref as resolveNotifyRef } from "../../entrypoints/machinery/resolve_notify.ts";
-import { ref as fetchEventsRef } from "../../entrypoints/machinery/fetch_events.ts";
+import { ref as resolveNotifyRef } from "../../entrypoints/machinery/resolve-notify.ts";
+import { ref as fetchEventsRef } from "../../entrypoints/machinery/fetch-events.ts";
 import { AGENT_NAME_PATTERN } from "../../domain/work/agent-name.ts";
 import { NODE_TYPES } from "../../domain/work/node-type.ts";
 import { SESSION_MODES } from "../../domain/work/comment-command.ts";
@@ -74,7 +74,7 @@ echo "Inputs validated: \${TYPE} #\${NUMBER}, agent=\${AGENT}, session_mode=\${S
 export const notifyStep = new TypedOutputsStep(
   {
     // Defense in depth: inputs.notify *should* already carry the human to
-    // ping (see resolve_notify.ts / atomaton:notify= tag propagation), but if
+    // ping (see resolve-notify.ts / atomaton:notify= tag propagation), but if
     // it ever arrives empty (a missed dispatch path, a new caller that
     // forgot to wire it, etc.) we do a live fallback lookup here so a run
     // that ends with neither a next-agent directive nor a notify never goes

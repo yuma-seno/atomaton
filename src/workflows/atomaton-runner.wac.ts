@@ -17,14 +17,14 @@ import { SetupBunAction } from "./actions/third-party.ts";
 import { CacheAction } from "./actions/cache.ts";
 import { environmentSetupStep } from "./actions/environment-setup.ts";
 import { providerCredentialCheckStep } from "./actions/provider-credential-check.ts";
-import { buildArgv as configValueArgv, ref as getConfigValueRef } from "../entrypoints/machinery/get_config_value.ts";
+import { buildArgv as configValueArgv, ref as getConfigValueRef } from "../entrypoints/machinery/get-config-value.ts";
 import { MODEL_CACHE_DIR } from "../domain/machinery/model-cache.ts";
-import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage_turn_labels.ts";
-import { ref as notifyLimitReachedRef } from "../entrypoints/machinery/notify_limit_reached.ts";
-import { ref as injectUncommittedNoticeRef } from "../entrypoints/machinery/inject_uncommitted_notice.ts";
-import { ref as saveWorkspaceRef } from "../entrypoints/machinery/save_workspace.ts";
-import { ref as writeMetricsReportRef } from "../entrypoints/machinery/write_metrics_report.ts";
-import { ref as mergeToolPackagesRef } from "../entrypoints/machinery/merge_tool_packages.ts";
+import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
+import { ref as notifyLimitReachedRef } from "../entrypoints/machinery/notify-limit-reached.ts";
+import { ref as injectUncommittedNoticeRef } from "../entrypoints/machinery/inject-uncommitted-notice.ts";
+import { ref as saveWorkspaceRef } from "../entrypoints/machinery/save-workspace.ts";
+import { ref as writeMetricsReportRef } from "../entrypoints/machinery/write-metrics-report.ts";
+import { ref as mergeToolPackagesRef } from "../entrypoints/machinery/merge-tool-packages.ts";
 import { NODE_TYPES } from "../domain/work/node-type.ts";
 import { SESSION_MODES } from "../domain/work/comment-command.ts";
 import { resolveIssueBranchStep, resolvePrBranchStep, restoreWorkspaceStep } from "./runner/branch.ts";
@@ -91,7 +91,7 @@ import { runAgentStep, startStopWatcherStep } from "./runner/run-agent.ts";
 
 // The shared reusable workflow every entry-point workflow (atomaton-entry,
 // atoma-auto-trigger, atomaton-manual-comment, atoma-pr-review) hands off to via
-// `atomaRunnerWorkflow.call(...)` (see actions/reusable-workflow.ts) once
+// `atomatonRunnerWorkflow.call(...)` (see actions/reusable-workflow.ts) once
 // they've resolved an `agent`/`number`/`type`. Single job ("run"), step
 // sequence below mirrors execution order top to bottom:
 //
@@ -272,7 +272,7 @@ fi
 # here -- and that was the defect #301 records: \`actions/checkout\` snapshot
 # \`refs/pull/N/head\` at job start, and a push landing between that moment and
 # this step left this checkout re-labelling the STALE pull head while the
-# freshly fetched remote ref sat one commit ahead. The diff \`fetch_events\`
+# freshly fetched remote ref sat one commit ahead. The diff \`fetch-events\`
 # builds moments later comes from the API's CURRENT head, so the worktree and
 # the diff -- the reviewer's two halves of one evidence base -- disagreed within
 # one run. The tip fetched HERE is what the diff will be fetched against, so
@@ -839,7 +839,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
   preClaimFailureLabelStep,
 ]);
 
-export const atomaRunner = new Workflow("atomaton-runner", {
+export const atomatonRunner = new Workflow("atomaton-runner", {
   name: "Atomaton Runner",
   // The run's own name, carrying the node it works on. A `workflow_run` event
   // carries no inputs, so the display title is the only place an OUTSIDE reader —
@@ -913,7 +913,7 @@ export interface AtomaRunnerInputs {
    */
   dispatched_by?: string;
   /**
-   * The ask comment id this run claims at start (#285) — `claim_turn.ts` writes
+   * The ask comment id this run claims at start (#285) — `claim-turn.ts` writes
    * `atomaton:took=<ask> run=<run>` from it, and the ending the run eventually
    * writes names the same ask back. Empty is the honest "the ask is the node's
    * body, which is not a comment": that run mints its own ask from a dispatch
@@ -924,7 +924,7 @@ export interface AtomaRunnerInputs {
 }
 
 /** Type-safe `workflow_call` invocation of this workflow from other `*.wac.ts` files. */
-export const atomaRunnerWorkflow = defineCallableWorkflow<AtomaRunnerInputs>(atomaRunner);
+export const atomatonRunnerWorkflow = defineCallableWorkflow<AtomaRunnerInputs>(atomatonRunner);
 
 /**
  * Every caller of this workflow (`atomaton-entry`, `atoma-auto-trigger`,
@@ -971,9 +971,9 @@ export function dispatchToAtomaRunner<TOutputs extends Record<"agent" | "number"
    * caller that has not been given an ask to name.
    */
   ask?: string,
-): ReturnType<typeof atomaRunnerWorkflow.call> {
+): ReturnType<typeof atomatonRunnerWorkflow.call> {
   const condition = JobCondition.isNot(routeJob.rawOutputs.agent, "");
-  return atomaRunnerWorkflow.call("run", {
+  return atomatonRunnerWorkflow.call("run", {
     needs: [routeJob],
     if: extraIf ? condition.and(extraIf) : condition,
     with: {

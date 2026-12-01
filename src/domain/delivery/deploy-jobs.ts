@@ -448,7 +448,7 @@ export function selectDeployJobs(jobs: readonly DeployJob[], request: DeployRequ
   const dispatchedTag = request.trigger === "tag" ? tagOf(request.ref) : "";
   const tag = pushedTag || dispatchedTag;
   if (tag) {
-    // `dispatch_new_tags.ts` sends the second kind: a tag a deployment created, which
+    // `dispatch-new-tags.ts` sends the second kind: a tag a deployment created, which
     // GitHub announces with no event of its own.
     return { ready: [], tagCandidates: candidatesFor(jobs, [tag], request.defaultBranch) };
   }

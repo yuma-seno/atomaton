@@ -53,7 +53,7 @@ export const DEFAULT_RUNNER = "ubuntu-latest";
  *
  * Returns the default for anything unusable rather than failing: a workflow that
  * cannot start reports nothing about why, and the shipped default is a machine that
- * exists. `problems` says what was wrong, for `validate_deliverable` to surface at
+ * exists. `problems` says what was wrong, for `validate-deliverable` to surface at
  * pull request time, where it can be read.
  */
 export function resolveRunsOn(configured: unknown): { labels: string[]; problems: string[] } {

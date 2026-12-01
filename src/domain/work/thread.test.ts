@@ -14,7 +14,7 @@ import {
 
 /**
  * The readers, stubbed. The real ones live in `adapters/github/tags.ts` and
- * `parse_comment_command.ts`; what this module owns is the fold over their answers,
+ * `parse-comment-command.ts`; what this module owns is the fold over their answers,
  * so the tests hand it the answers directly.
  */
 const readers: TurnReaders = {

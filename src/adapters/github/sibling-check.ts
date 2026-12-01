@@ -18,7 +18,7 @@
  *
  * A sub-issue that was never dispatched must not block the count, or the atomaton is
  * never re-invoked. That used to be the `atomaton/launched` label, which
- * `dispatch_sub_agent` wrote BEFORE it attempted the dispatch — so a dispatch that was
+ * `dispatch-sub-agent` wrote BEFORE it attempted the dispatch — so a dispatch that was
  * refused (a closed target, a request already outstanding) left the label saying
  * "launched" while nothing had been. The dispatch marker is written by `dispatchRunner`
  * only when it is about to start a run, so the thread is the accurate record.

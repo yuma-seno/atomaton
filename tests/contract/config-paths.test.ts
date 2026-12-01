@@ -8,7 +8,7 @@
  * never been a `checks.runs_on`: the key moved under an Atomaton arm in the config
  * redesign, and the warning was built as `${field}.runs_on` at the point of use, where
  * nothing could notice the reader had moved. An adopter who acted on that warning wrote
- * a key `validate_deliverable.ts` rejects — so the message telling them to fix their
+ * a key `validate-deliverable.ts` rejects — so the message telling them to fix their
  * configuration is what failed their pull request.
  *
  * That is the same defect the documentation had in two places, and it is worse here:
@@ -47,7 +47,7 @@ describe("paths the machinery names in its own messages", () => {
    */
   const NAMED_IN_MESSAGES: Array<{ what: string; path: string }> = [
     // `rules.where` is what every problem a list produces is prefixed with, and what
-    // `plan_checks.ts` names when the list could not be read at all.
+    // `plan-checks.ts` names when the list could not be read at all.
     { what: "the checks", path: CHECKS.where },
     ...Object.values(DEPLOY_ARMS).map((arm) => ({ what: `deploy's \`${arm.key}\` list`, path: arm.rules.where })),
   ];

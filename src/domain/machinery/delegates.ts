@@ -296,7 +296,7 @@ export function reportFrom(envelope: RunEnvelope, stderr = "", exitCode?: number
  * is caught there too, as a pattern naming what the program does not provide, and
  * `tests/contract/delegate-live-tools.test.ts` checks what a running server answers.
  * The first -- a read entry deleted, which narrows a sub-run -- has no static hold
- * left: the delegate tools files are not among the servers `check_live_tools.ts` asks,
+ * left: the delegate tools files are not among the servers `check-live-tools.ts` asks,
  * and the cost shows up as a sub-run that cannot reach what its caller described.
  *
  * ## Whose promise this is

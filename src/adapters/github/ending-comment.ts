@@ -4,12 +4,12 @@
  * ## Why a file at all
  *
  * A run ends two ways, and the machinery used to know only one of them. When the
- * model returns prose, `post_result_comment.ts` posts the report with the footer
+ * model returns prose, `post-result-comment.ts` posts the report with the footer
  * (run link, tokens, metrics, tool trouble) attached. When a tool ends the session
  * — `create_pr`, `launch_sub_agent`, `request_close_issue`, `reload_environment` —
  * that tool posts its own turn-ending comment and the machinery skips, so the
  * footer never went out on those runs at all, and the token figure the metrics
- * report reads off comment footers (`token-line.ts` → `write_metrics_report.ts`)
+ * report reads off comment footers (`token-line.ts` → `write-metrics-report.ts`)
  * missed every one of them.
  *
  * The two halves run in different processes, hours apart: the tool server writes
@@ -23,7 +23,7 @@
  * The footer goes on the ONE comment that ended the run's turn — not on a second
  * comment beside it, and not on the artifacts a tool also leaves (sub-issue
  * bodies, PR bodies, dispatch notices), which outlive the run the footer is about.
- * `post_result_comment.ts` appends the footer onto the comment recorded here
+ * `post-result-comment.ts` appends the footer onto the comment recorded here
  * instead of posting a new one.
  *
  * ## What it does not decide

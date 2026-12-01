@@ -11,7 +11,7 @@ import { DEFAULT_GOVERNED_PATHS } from "../../domain/delivery/merge-readiness.ts
 import { resolveChecks } from "../../domain/delivery/check-jobs.ts";
 import { type DeclaredJobsResolution, resolveDeclaredJobs } from "../../domain/delivery/declared-jobs.ts";
 import { resolveMergeGates, type MergeGatesResolution } from "../../domain/delivery/merge-gates.ts";
-import type { AtomaConfig, NewReleaseMode, NewReleaseScope } from "../../domain/delivery/declared-config.ts";
+import type { AtomatonConfig, NewReleaseMode, NewReleaseScope } from "../../domain/delivery/declared-config.ts";
 import { isNewReleaseMode, isNewReleaseScope } from "../../domain/delivery/declared-config.ts";
 import { resolveAgentIssueLauncher, type AgentIssueSetting } from "../../domain/work/filed-issue.ts";
 import { CONFIG_FILE } from "../../domain/machinery/machinery-layout.ts";
@@ -29,7 +29,7 @@ function configPath(): string {
   return machineryPath(CONFIG_FILE);
 }
 
-let cached: AtomaConfig | undefined;
+let cached: AtomatonConfig | undefined;
 
 /**
  * Load and parse the configuration, cached after the first read in a process.
@@ -39,9 +39,9 @@ let cached: AtomaConfig | undefined;
  * are booleans -- the coercion trap that makes YAML risky for a file full of branch
  * and label names is not present here. Measured, not assumed.
  */
-export function loadConfig(): AtomaConfig {
+export function loadConfig(): AtomatonConfig {
   if (!cached) {
-    cached = Bun.YAML.parse(readFileSync(configPath(), "utf8")) as AtomaConfig;
+    cached = Bun.YAML.parse(readFileSync(configPath(), "utf8")) as AtomatonConfig;
   }
   return cached;
 }
@@ -51,7 +51,7 @@ export function loadConfig(): AtomaConfig {
  *
  * One place, because a default written at the call site is written at every call site: the
  * sub-issue label's fallback appeared in `sibling-check.ts` and in `mcp/github.ts`, the
- * launched one in `sibling-check.ts` and `dispatch_sub_agent.ts`, the in-progress one in
+ * launched one in `sibling-check.ts` and `dispatch-sub-agent.ts`, the in-progress one in
  * two scripts. Change the writer's and not the reader's and `countOpenSiblings` filters on
  * a label nothing applies, so the sibling count never reaches zero and the parent is never
  * dispatched — with every run green.
@@ -130,7 +130,7 @@ export function getNewReleaseScope(fallback: NewReleaseScope = "all"): NewReleas
  * The agent `update.on_new_release: pr-agent` starts on a conflicted update pull
  * request, or "" when the repository names none.
  *
- * Empty rather than a default, for the reason `AtomaConfig.agents` gives: a default
+ * Empty rather than a default, for the reason `AtomatonConfig.agents` gives: a default
  * would be this file naming an agent. `configProblems` reports the pair when the
  * mode is `pr-agent` and this is unset, so the empty answer is a tree that never
  * passed its own check -- and the update then stops for a person, which is what
@@ -218,7 +218,7 @@ export const DEFAULT_RERANKER = "onnx-community/bge-reranker-v2-m3-ONNX";
  * on the first search — should be able to say so.
  */
 export function getRerankerModel(): string {
-  // Narrowed here rather than in `AtomaConfig`, which passes a server entry through
+  // Narrowed here rather than in `AtomatonConfig`, which passes a server entry through
   // untyped so the schema and the interface agree about what a known key is. This is
   // the one reader of the one reserved key, so the cast lives with it.
   const settings = loadConfig().tools?.servers?.search?.settings as { reranker_model?: string } | undefined;
@@ -244,7 +244,7 @@ export function getDocsBranch(): string {
   // config means no override, which is the same answer as a config without the
   // key, and the tool should not start failing over a setting whose absence is
   // the normal case. A config that exists and will not parse still throws.
-  // Narrowed here rather than in `AtomaConfig`, like `getRerankerModel` above: the
+  // Narrowed here rather than in `AtomatonConfig`, like `getRerankerModel` above: the
   // cast lives with the one reader of the one reserved key.
   let branch: string | undefined;
   try {
@@ -295,7 +295,7 @@ export function getMergeGates(): MergeGatesResolution {
 // reader in this file.
 //
 // The credential declaration is read from the default branch by
-// `read_secret_names.ts`, which loads that file itself and refuses to guess a
+// `read-secret-names.ts`, which loads that file itself and refuses to guess a
 // path. A convenience wrapper here would be a second route to the same answer,
 // and the next caller would find it first.
 //

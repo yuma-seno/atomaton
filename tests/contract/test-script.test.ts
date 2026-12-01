@@ -13,7 +13,7 @@ import { existsSync, readFileSync } from "node:fs";
  *
  * That happened. The tool servers moved from `.github/atoma/tools/scripts/` to
  * `.github/atoma-runtime/tools/`, the `test` script kept the old path, and
- * `mcp.test.ts` and `shell_guard.test.ts` stopped running -- in CI, which is the
+ * `mcp.test.ts` and `shell-guard.test.ts` stopped running -- in CI, which is the
  * only place they CAN run, because they spawn subprocesses that need a POSIX
  * shell. Every release since went out with the tool servers and the shell guard
  * untested, and CI was green for all of them. The later rename moved the stale
@@ -56,7 +56,7 @@ describe("the test script", () => {
    */
   test("the suites that only CI can run are among them", () => {
     const covered = pathsOf(script.test!);
-    for (const suite of ["src/entrypoints/tools/mcp/mcp.test.ts", "src/entrypoints/tools/hooks/shell_guard.test.ts"]) {
+    for (const suite of ["src/entrypoints/tools/mcp/mcp.test.ts", "src/entrypoints/tools/hooks/shell-guard.test.ts"]) {
       expect(existsSync(suite), `${suite} has moved; this test needs the new path`).toBe(true);
       expect(
         covered.some((path) => suite.startsWith(path.replace(/^\.\//, ""))),

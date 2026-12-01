@@ -73,5 +73,5 @@ gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" \
 # And now nothing happens, which is the part worth knowing about. GitHub starts no
 # workflow run for an event its own token caused, so this tag announces itself to
 # nobody. The run that created it dispatches the tag's deployment instead --
-# `dispatch_new_tags.ts`, from the job that follows this one.
+# `dispatch-new-tags.ts`, from the job that follows this one.
 echo "Tagged $TAG. Its deployment is dispatched by the run that created it."

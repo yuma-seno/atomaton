@@ -170,7 +170,7 @@ export interface RunnerDispatch {
    * The aggregation gate is the third caller, and the reason this parameter's comment
    * matters beyond tidiness: it already writes an `atomaton:aggregated` marker, and
    * passing the id is what stops a second marker being written beside it. That comment
-   * has to carry `atomaton:dispatch` too, or `claim_turn.ts` cannot append the run's
+   * has to carry `atomaton:dispatch` too, or `claim-turn.ts` cannot append the run's
    * claim to it in place and posts one of its own — two new comments again.
    *
    * A refusal removes it, as it removes a marker posted here: the directive would
@@ -232,7 +232,7 @@ export interface RunnerDispatch {
    * the dispatch of the successor is what makes the promise true. When that dispatch is
    * refused — the target is closed, the marker cannot be confirmed, GitHub rejects the
    * call — the promise breaks, and the thread's newest word would stay "a hand-off":
-   * `runInFlight` reads it as a run working or coming, forever, and `stop_on_close`
+   * `runInFlight` reads it as a run working or coming, forever, and `stop-on-close`
    * stops that phantom on every close. So the refusal writes the ending itself:
    * `ended=refused` answering the ask the successor would have claimed, `run` naming
    * the run that made the promise (the dispatch runs in its job). The tag goes on the
@@ -460,7 +460,7 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
 function refuseOutstandingRequest(d: RunnerDispatch, markerId: string | undefined, ownMarker: boolean): "refused-outstanding" | "unconfirmed" | undefined {
   const log = d.log ?? ((message: string) => console.error(message));
   // The repository as a `gh` path segment, the same way `postDispatchMarker` writes it.
-  // A caller that did not name one (the runner's own hand-off, via `dispatch_agent.ts`)
+  // A caller that did not name one (the runner's own hand-off, via `dispatch-agent.ts`)
   // used to get `""` here and `"{owner}/{repo}"` there -- so the marker POST succeeded
   // against the checkout's repository while every READ went to `repos//issues/...` and
   // came back 404. The dispatch then reported `refused-outstanding`, which is the one

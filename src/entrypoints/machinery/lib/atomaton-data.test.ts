@@ -41,7 +41,7 @@ function git(cwd: string, ...args: string[]): string {
 function save(): { status: number | null; stderr: string } {
   const result = spawnSync(
     "bun",
-    ["run", scriptPath("save_workspace.ts"), "--root-issue", "7", "--source", workspace],
+    ["run", scriptPath("save-workspace.ts"), "--root-issue", "7", "--source", workspace],
     { encoding: "utf8", cwd: repo, env: hermeticEnv() },
   );
   return { status: result.status, stderr: result.stderr };
@@ -106,7 +106,7 @@ describe("saveWorkspace", () => {
 
       const { status, stderr } = save();
 
-      expect(status, `save_workspace.ts exited ${status}:\n${stderr}`).toBe(0);
+      expect(status, `save-workspace.ts exited ${status}:\n${stderr}`).toBe(0);
       expect(stderr, "the snapshot is saved, not warned about").not.toContain("WARN");
       const tree = snapshot();
       expect(tree, "the agent's own notes are the point of the snapshot").toContain(
@@ -132,7 +132,7 @@ describe("saveWorkspace", () => {
 
       const { status, stderr } = save();
 
-      expect(status, `save_workspace.ts exited ${status}:\n${stderr}`).toBe(0);
+      expect(status, `save-workspace.ts exited ${status}:\n${stderr}`).toBe(0);
       const tree = snapshot();
       expect(tree, "one unreadable file must not cost the snapshot").toContain(
         "workspace/issue-7/notes.md",
@@ -150,7 +150,7 @@ describe("saveWorkspace", () => {
 
     const { status, stderr } = save();
 
-    expect(status, `save_workspace.ts exited ${status}:\n${stderr}`).toBe(0);
+    expect(status, `save-workspace.ts exited ${status}:\n${stderr}`).toBe(0);
     const tree = snapshot();
     expect(
       tree.split("\n").filter((line) => line.endsWith("\tworkspace/issue-7/probe/check.sh")),
@@ -169,7 +169,7 @@ describe("saveWorkspace", () => {
 
     const { status, stderr } = save();
 
-    expect(status, `save_workspace.ts exited ${status}:\n${stderr}`).toBe(0);
+    expect(status, `save-workspace.ts exited ${status}:\n${stderr}`).toBe(0);
     const stored = git(origin, "ls-tree", "-r", "atomaton-data");
     expect(stored).toContain("120000 blob");
     expect(stored).toContain("workspace/issue-7/link.md");
@@ -211,7 +211,7 @@ describe("saveWorkspace", () => {
 
     const { status, stderr } = save();
 
-    expect(status, `save_workspace.ts exited ${status}:\n${stderr}`).toBe(0);
+    expect(status, `save-workspace.ts exited ${status}:\n${stderr}`).toBe(0);
     const tree = snapshot();
     expect(
       tree.split("\n").filter((line) => line.startsWith("160000")),

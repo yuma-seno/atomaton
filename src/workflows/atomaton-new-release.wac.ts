@@ -4,7 +4,7 @@ import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
 import { scriptCommandWithArgs } from "./actions/script-call.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
-import { ref as notifyNewReleaseRef } from "../entrypoints/machinery/notify_new_release.ts";
+import { ref as notifyNewReleaseRef } from "../entrypoints/machinery/notify-new-release.ts";
 
 // Tells an adopted repository that a newer release of the template exists.
 //
@@ -59,7 +59,7 @@ import { ref as notifyNewReleaseRef } from "../entrypoints/machinery/notify_new_
  */
 const CHECK_CRON = "0 * * * *";
 
-export const atomaNewRelease = new Workflow("atomaton-new-release", {
+export const atomatonNewRelease = new Workflow("atomaton-new-release", {
   name: "Atomaton New Release",
   on: {
     schedule: [{ cron: CHECK_CRON }],

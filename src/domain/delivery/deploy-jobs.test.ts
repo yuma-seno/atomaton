@@ -263,7 +263,7 @@ describe("selectDeployJobs", () => {
     });
 
     /**
-     * `dispatch_new_tags.ts` sends this after a deployment created a tag: the tag was
+     * `dispatch-new-tags.ts` sends this after a deployment created a tag: the tag was
      * made with GITHUB_TOKEN, so no `push` arrived for anything to catch.
      */
     test("`trigger=tag` offers the tag entries for that tag", () => {

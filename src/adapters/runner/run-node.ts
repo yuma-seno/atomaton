@@ -10,7 +10,7 @@
  *
  *   - the NODE is what this run sits on and what its tools act on by default —
  *     the thing this file reads;
- *   - the CONVERSATION is the canonical node `fetch_events.ts` resolved, written
+ *   - the CONVERSATION is the canonical node `fetch-events.ts` resolved, written
  *     to the workflow as `session_type` / `session_number`. A pull request run
  *     joins its parent issue's conversation so the two runs share one session; a
  *     sub-issue's run joins its own. That resolution is deliberate and must not
@@ -20,9 +20,7 @@
  * here too, so they cannot drift into disagreeing about what a pull request run
  * is for.
  */
-
-/** The kind of node a run sits on, as the runner spells it in `TYPE`. */
-export type NodeType = "issue" | "pr";
+import type { NodeType } from "../../domain/work/node-type.ts";
 
 /**
  * The kind of node this run is on, or undefined outside a run and on a value

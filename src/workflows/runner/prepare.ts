@@ -10,11 +10,11 @@ import { scriptCommand, scriptCommandWithArgs } from "../actions/script-call.ts"
 import {
   buildArgv as configValueArgv,
   ref as getConfigValueRef,
-} from "../../entrypoints/machinery/get_config_value.ts";
+} from "../../entrypoints/machinery/get-config-value.ts";
 import { DEFAULT_RERANKER } from "../../adapters/runner/config.ts";
 import { runCredentialEnv, secretNamesStep, secretSlotEnv } from "../actions/secret-slots.ts";
-import { ref as claimTurnRef } from "../../entrypoints/machinery/claim_turn.ts";
-import { ref as writeCredentialsFileRef } from "../../entrypoints/machinery/write_credentials_file.ts";
+import { ref as claimTurnRef } from "../../entrypoints/machinery/claim-turn.ts";
+import { ref as writeCredentialsFileRef } from "../../entrypoints/machinery/write-credentials-file.ts";
 import { buildContextStep } from "./context.ts";
 import { CREDENTIALS_FILE } from "./paths.ts";
 
@@ -130,7 +130,7 @@ export const hasTurn = `(${buildContextStep.rawOutputs.new_event_count} != '0' |
 /**
  * Claim the turn: the one comment that names which run took up which ask (#285).
  *
- * `claim_turn.ts` posts `atomaton:took=<ask> run=<run>` at start — the identity the
+ * `claim-turn.ts` posts `atomaton:took=<ask> run=<run>` at start — the identity the
  * run watch compares its gates against and the guard's shaping reads as the ball
  * being with an agent. Per-node concurrency serialises two runs on one node, so the
  * race check inside cannot itself race; a run that finds an older claim on its ask

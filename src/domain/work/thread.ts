@@ -9,7 +9,7 @@
  * node is the agent's, and a comment a person makes then would reach the agent
  * mid-turn as though it had been part of the conversation all along.
  *
- * `guard_comment_during_run.ts` is what acts on the answer. It used to read the
+ * `guard-comment-during-run.ts` is what acts on the answer. It used to read the
  * `atomaton/in-progress` label, which the runner sets — so between a person's command
  * and the runner starting, the label is absent and the guard is off. That window is
  * minutes long on a pull request, where a command goes through validation and CI
@@ -31,7 +31,7 @@
  * ## Pure
  *
  * The tag formats live in `adapters/github/tags.ts` and the command syntax in
- * `parse_comment_command.ts`; both reach here as readers, so this module is a fold
+ * `parse-comment-command.ts`; both reach here as readers, so this module is a fold
  * over strings and nothing else.
  */
 
@@ -72,7 +72,7 @@ export type TurnHolder = "agent" | "person";
  * The event a body is used to be derived from `isAgentResult` -- an `atomaton:agent`
  * tag meant `returned` or `handed-off`, and nothing else could be either. That put the
  * result comment in charge of "how the turn ended", and there are bodies that end a
- * turn and are NOT result comments: the failure notice (`post_result_comment.ts`'s
+ * turn and are NOT result comments: the failure notice (`post-result-comment.ts`'s
  * `failed` arm) gives the node back to a person, and `launch_sub_agent`/`create_pr`
  * leave it waiting on a child. Neither carries `atomaton:agent` (tagging them as
  * results would file a failure with the runs that reported), so neither was read as an

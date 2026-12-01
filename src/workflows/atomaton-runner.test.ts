@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { atomaRunner } from "./atomaton-runner.wac.ts";
+import { atomatonRunner } from "./atomaton-runner.wac.ts";
 
 /**
  * The runner's privilege split, checked where it is written.
@@ -21,7 +21,7 @@ type GeneratedStep = { name?: string; run?: string };
 
 /** The steps of the agent's job, as the generator emits them. */
 function runnerSteps(): GeneratedStep[] {
-  const job = atomaRunner.workflow.jobs?.run as unknown as { steps?: GeneratedStep[] } | undefined;
+  const job = atomatonRunner.workflow.jobs?.run as unknown as { steps?: GeneratedStep[] } | undefined;
   return job?.steps ?? [];
 }
 

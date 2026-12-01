@@ -134,7 +134,7 @@ so the line is the whole mechanism: a release whose body carries it is noticed b
 a tree, and one whose body does not is not. `--generate-notes` writes that body, so the
 line is added after the release is published — **Edit release** on its page, and append
 it. The token is `ADOPT_MARKER` in
-`src/entrypoints/machinery/notify_new_release.ts`, matched as a substring, so the
+`src/entrypoints/machinery/notify-new-release.ts`, matched as a substring, so the
 sentence around it may change and the token may not.
 
 Whether a release is worth interrupting every adopter for is a judgement about the
@@ -164,8 +164,8 @@ deliverable, so no adopter receives it, and `.github/**` is in
 `merge.governed_paths`, so an agent cannot merge the pull request that edits it.
 It runs on the workflow's own token for its own writes — the pull request, the
 push that opens it, the merge — and bridges the events that token cannot start:
-`dispatch_pr_validation.ts` hands the pull request to validation, which starts its
-check and writes the required context, `dispatch_cd.ts` starts the deploy after
+`dispatch-pr-validation.ts` hands the pull request to validation, which starts its
+check and writes the required context, `dispatch-cd.ts` starts the deploy after
 its merge. The application step is the one place a credential is
 read: `ATOMATON_UPDATE_TOKEN`, the machinery's own secret, handed to the update
 script that pushes, opens and merges the update's pull request as that identity.
@@ -204,7 +204,7 @@ tool that exists, and whether any server has stopped starting. Because `dist/` i
 tree about to be published, this is the last place it can withhold something — and a
 pull request does not get an earlier answer to the same question here. The job that
 asks it on a pull request, `atomaton-tools` in `atomaton-check.yml`, runs
-`check_live_tools.ts`, whose paths resolve against the checkout's `.github/`: on an
+`check-live-tools.ts`, whose paths resolve against the checkout's `.github/`: on an
 adopted tree that is the deliverable and the answer is right, while in this
 repository it is the last release, which cannot see a pull request at all. The script
 that would answer for a pull request's tree is under `.github/atomaton/scripts/`,
@@ -212,7 +212,7 @@ which no release ships, so the shipped workflow cannot name it.
 
 It runs here, on the default branch and against `dist/`, and deliberately not on
 the pull request: it starts processes, and `tools.servers` lets a pull request name
-any `command`. `validate_deliverable.ts` reads a pull request's `.github/atomaton/`
+any `command`. `validate-deliverable.ts` reads a pull request's `.github/atomaton/`
 as data and runs nothing under `--root`, and that guarantee is not tradeable. The
 cost is that a guard which has stopped guarding is found after the merge that broke
 it rather than as a red check on its pull request.

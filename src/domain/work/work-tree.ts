@@ -52,9 +52,7 @@
  * Pure: a caller reads the nodes from GitHub, and everything below is arithmetic on
  * them.
  */
-
-/** A pull request is a leaf; an issue may have children. */
-export type NodeKind = "issue" | "pull-request";
+import type { NodeType } from "./node-type.ts";
 
 /**
  * How the work at this node stands: still going, landed, or dropped.
@@ -96,7 +94,7 @@ export type NodeState =
 
 export interface WorkNode {
   number: number;
-  kind: NodeKind;
+  kind: NodeType;
   state: NodeState;
   /** What this node is under. Absent at a root, whatever the wire spelling was. */
   parent?: number;

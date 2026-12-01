@@ -7,7 +7,7 @@
  * It held `defaults.yaml` to `EXACT_TOOL_SETS` item by item: every server in the table
  * present, with exactly the tools in its `tool_allowlist`. That made adding a tool to a
  * server a test edit, and the table it compared against is already the one
- * `check_live_tools.ts` holds to a running core — the only thing that can see an
+ * `check-live-tools.ts` holds to a running core — the only thing that can see an
  * allowlist that has stopped being applied.
  *
  * The cost of dropping the comparison is real and is written here rather than left to
@@ -41,7 +41,7 @@ interface ShippedServer {
 }
 
 const DEFAULTS = "src/entrypoints/tools/defaults.yaml";
-const CHECK = "src/entrypoints/machinery/check_live_tools.ts";
+const CHECK = "src/entrypoints/machinery/check-live-tools.ts";
 
 /**
  * The tools `mcp/files.ts` offers that change a file.

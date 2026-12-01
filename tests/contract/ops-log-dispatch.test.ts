@@ -50,7 +50,7 @@ function writeEntry(call: string): string {
  * so the run that called them is finished and its `atomaton/in-progress` guard must come
  * off (#28). Writing the same `"op":"dispatch"` for them made `chain_continues` true,
  * which held the guard — the node looked busy while nothing ran on it, `/resume` and
- * `/stop` skipped it, and `manage_dispatch_loop` counted a chain that was not there
+ * `/stop` skipped it, and `manage-dispatch-loop` counted a chain that was not there
  * (#73). The two names differ by a suffix and the reader is a `grep`, so the trailing
  * quote is what makes them disjoint; this test is what keeps it that way.
  */

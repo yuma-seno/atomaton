@@ -4,9 +4,9 @@
 
 import { TypedOutputsStep } from "../actions/base.ts";
 import { scriptCommandWithArgs } from "../actions/script-call.ts";
-import { ref as resolveIssueBranchRef } from "../../entrypoints/machinery/resolve_issue_branch.ts";
-import { ref as resolvePrBranchRef } from "../../entrypoints/machinery/resolve_pr_branch.ts";
-import { ref as restoreWorkspaceRef } from "../../entrypoints/machinery/restore_workspace.ts";
+import { ref as resolveIssueBranchRef } from "../../entrypoints/machinery/resolve-issue-branch.ts";
+import { ref as resolvePrBranchRef } from "../../entrypoints/machinery/resolve-pr-branch.ts";
+import { ref as restoreWorkspaceRef } from "../../entrypoints/machinery/restore-workspace.ts";
 import { WORKSPACE_DIR } from "./paths.ts";
 
 export const restoreWorkspaceStep = new TypedOutputsStep(

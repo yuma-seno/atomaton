@@ -8,13 +8,13 @@
  *
  * - `--paginate` and a hand-written split of the per-page arrays (`thread.ts`);
  * - `--paginate` plus `ghPaginated`, which is the same split wrapped (`agent-on-issue.ts`,
- *   `validate_pull_request.ts`);
+ *   `validate-pull-request.ts`);
  * - `--jq "[.[].body]"` and a hand-written flatten of the pages (`work-tree.ts`,
  *   `aggregation.ts`);
  * - `--paginate` and `JSON.parse` of the WHOLE stdout (`participants.ts`), which throws
  *   from the second page on — a node past 100 comments answered with none of its
  *   commenters, silently;
- * - one line of JSON per comment, parsed by hand (`manage_dispatch_loop.ts`).
+ * - one line of JSON per comment, parsed by hand (`manage-dispatch-loop.ts`).
  *
  * Every one of those was a correct-looking line. What made them wrong was only visible
  * from the whole set, and nothing could see the whole set — which is what this test is:
@@ -49,10 +49,10 @@ const THE_READER = "src/adapters/github/thread.ts";
 const NOT_A_READ: Record<string, string> = {
   "src/adapters/actions/dispatch.ts": "postDispatchMarker writes the dispatch marker",
   "src/adapters/github/comments.ts": "commentOnWithId writes a comment and returns its id",
-  "src/entrypoints/machinery/claim_turn.ts": "posts the turn claim",
-  "src/entrypoints/machinery/post_result_comment.ts": "posts the run's result comment",
+  "src/entrypoints/machinery/claim-turn.ts": "posts the turn claim",
+  "src/entrypoints/machinery/post-result-comment.ts": "posts the run's result comment",
   "src/entrypoints/tools/mcp/lib/github/git.ts": "posts the push comment before dispatching validation",
-  "src/entrypoints/machinery/watch_for_stop.ts":
+  "src/entrypoints/machinery/watch-for-stop.ts":
     "polls `?since=`: its question is `any NEW comment since this run started`, one page of a delta, asked every 30s -- re-reading the whole thread on every poll is a cost with no answer in it",
 };
 

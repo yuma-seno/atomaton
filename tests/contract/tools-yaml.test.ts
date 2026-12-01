@@ -31,7 +31,7 @@ const AGENT_DEFINITIONS_DIR = join(process.cwd(), "src/content/agent-definitions
  * It used to be built by `synth` and read out of `dist/`. Then it stopped being
  * built at all: a generated file that is distributed is a second source of truth,
  * and an adopter who edited `tools.servers` found that nothing in their repository
- * ever regenerated one from the other. `write_tools_file.ts` writes it per run now.
+ * ever regenerated one from the other. `write-tools-file.ts` writes it per run now.
  *
  * So the thing worth checking is what that generator produces from the config this
  * template ships — which is exactly what a run will be handed. `hookBase` is the

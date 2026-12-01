@@ -116,7 +116,7 @@ function reads(target: Step | undefined, expression: string): boolean {
 
 /** The deployed scripts a step runs, by the name the build put them under. */
 function scriptsOf(target: Step | undefined): string[] {
-  return [...(target?.run ?? "").matchAll(/([a-z0-9_]+\.(?:ts|sh))/g)].map((match) => match[1] as string);
+  return [...(target?.run ?? "").matchAll(/([a-z0-9_-]+\.(?:ts|sh))/g)].map((match) => match[1] as string);
 }
 
 /**
@@ -294,8 +294,8 @@ describe("generated workflows", () => {
     const dir = "src/entrypoints/machinery";
     const scripts = readdirSync(dir).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"));
 
-    // `post_result_comment.ts` is the one comment that IS the agent's own output.
-    const exempt = new Set(["post_result_comment.ts"]);
+    // `post-result-comment.ts` is the one comment that IS the agent's own output.
+    const exempt = new Set(["post-result-comment.ts"]);
 
     const DECIDES_INCLUSION =
       /LLM_CONTEXT_TAG\.write\("(include|exclude)"\)|withLLMContext\(\s*"(include|exclude)"|(turnCommentBody|turnHeader)\(\{/;
@@ -403,7 +403,7 @@ describe("generated workflows", () => {
    * Who a run may call is read where there is a token, and reaches the checks as a
    * file.
    *
-   * `check_ending` is called from "Run agent", a step that carries no credentials on
+   * `check-ending` is called from "Run agent", a step that carries no credentials on
    * purpose, so reading the participants there returned nothing and the only
    * callable login was the owner — the rule stopped existing for everybody else,
    * with nothing failing.
@@ -414,16 +414,16 @@ describe("generated workflows", () => {
     expect(read.env?.GH_TOKEN, "the step that reads the participants holds the token").toBe(
       "${{ github.token }}",
     );
-    expect(scriptsOf(read), "and writes them where the rest of the run can read them").toContain("read_callees.ts");
+    expect(scriptsOf(read), "and writes them where the rest of the run can read them").toContain("read-callees.ts");
 
     const agent = step(steps, "Run agent");
     expect(
       agent.env?.GH_TOKEN,
       "the agent's step keeps no credentials: its bash lives for the whole run",
     ).toBeUndefined();
-    expect(scriptsOf(agent), "the step runs the decision").toContain("decide_reask.ts");
+    expect(scriptsOf(agent), "the step runs the decision").toContain("decide-reask.ts");
     expect(scriptsOf(agent), "and not the ending check, which needs the file this step cannot have").not.toContain(
-      "check_ending.ts",
+      "check-ending.ts",
     );
 
     for (const name of ["Tell the run who it may call", "Post result comment"]) {
@@ -477,11 +477,11 @@ describe("generated workflows", () => {
     expect(again, "and the ending is read after both turns").toBeLessThan(finish);
 
     expect(
-      scriptsOf(steps[agent]).filter((name) => name === "launch_atoma.ts"),
+      scriptsOf(steps[agent]).filter((name) => name === "launch-atoma.ts"),
       "the first turn launches atoma once, through the one launch script",
     ).toHaveLength(1);
     expect(scriptsOf(steps[again]), "the second turn belongs to the script that can write its credentials").toContain(
-      "ask_again.ts",
+      "ask-again.ts",
     );
     expect(
       reads(steps[finish], "steps.reask.outputs.exit_code"),
@@ -539,7 +539,7 @@ describe("generated workflows", () => {
     const steps = stepsIn("atomaton-runner.yml", "run");
     const resolve = step(steps, "Resolve the pull request's head branch");
     expect(resolve.if, "an issue run's branch is decided by its own step").toBe("inputs.type == 'pr'");
-    expect(scriptsOf(resolve), "the head branch is asked for, not read off git").toContain("resolve_pr_branch.ts");
+    expect(scriptsOf(resolve), "the head branch is asked for, not read off git").toContain("resolve-pr-branch.ts");
     expect(argument(resolve, "--number"), "from the pull request this run is about").toBe("${{ inputs.number }}");
     expect(resolve.env, "the credential the neighbouring steps already carry, and no other").toEqual({
       GH_TOKEN: "${{ github.token }}",
@@ -614,14 +614,14 @@ describe("generated workflows", () => {
     expect(head, "the pull request's own tree is checked out as data").toBeDefined();
     expect(String(head?.with?.ref), "and it is the branch the command named").toContain("inputs.branch");
 
-    const check = steps.find((candidate) => scriptsOf(candidate).includes("validate_deliverable.ts"));
-    expect(check, "no step runs validate_deliverable.ts").toBeDefined();
+    const check = steps.find((candidate) => scriptsOf(candidate).includes("validate-deliverable.ts"));
+    expect(check, "no step runs validate-deliverable.ts").toBeDefined();
     expect(check?.if, "the deliverable check must not be conditional").toBeUndefined();
     expect(argument(check, "--root"), "the check reads the tree the checkout brought").toBe(
       String(head?.with?.path),
     );
 
-    const validate = steps.find((candidate) => scriptsOf(candidate).includes("validate_pull_request.ts"));
+    const validate = steps.find((candidate) => scriptsOf(candidate).includes("validate-pull-request.ts"));
     expect(argument(validate, "--deliverable-report"), "the verdict never reaches the script that acts on it").toBe(
       "${RUNNER_TEMP}/atomaton-deliverable-problems.txt",
     );
@@ -641,7 +641,7 @@ describe("generated workflows", () => {
    */
   test("validation takes the agent's name from the thread, not the body", () => {
     const validate = stepsIn("atomaton-validate-pr.yml", "validate").find((candidate) =>
-      scriptsOf(candidate).includes("validate_pull_request.ts"),
+      scriptsOf(candidate).includes("validate-pull-request.ts"),
     );
     expect(validate, "the step that dispatches the result").toBeDefined();
     expect(argument(validate, "--number"), "the script reads the thread itself, so it is given the number").toBe(
@@ -761,7 +761,7 @@ describe("generated workflows", () => {
     // directory the entries are built from are the constants the ACLs and the cache
     // action use.
     const agent = step(stepsIn("atomaton-runner.yml", "run"), "Run agent");
-    expect(scriptsOf(agent), "the step calls the environment builder").toContain("launch_atoma.ts");
+    expect(scriptsOf(agent), "the step calls the environment builder").toContain("launch-atoma.ts");
     expect(argument(agent, "--tool-cache"), "and passes it the tool cache the ACLs grant").toBeTruthy();
     expect(argument(agent, "--run-dir"), "and the run directory the tools write to").toBeTruthy();
   });
@@ -843,7 +843,7 @@ describe("generated workflows", () => {
           index !== closer &&
           ((candidate.uses ?? "").includes("setup-") ||
             writesOntoPath.test(executed(candidate)) ||
-            scriptsOf(candidate).includes("run_environment_setup.ts")),
+            scriptsOf(candidate).includes("run-environment-setup.ts")),
       );
     expect(installers.length, "at least one installer should be recognised").toBeGreaterThan(1);
     for (const { candidate, index } of installers) {
@@ -892,7 +892,7 @@ describe("generated workflows", () => {
    * No script opens one of the run's own files by a bare relative name.
    *
    * The companion to the test above, and the one that was missing when it counted:
-   * `post_result_comment.ts` had `existsSync("atomaton_output.txt")`, correct only
+   * `post-result-comment.ts` had `existsSync("atomaton_output.txt")`, correct only
    * while the run's files sat in the repository root. They moved to
    * `$RUNNER_TEMP/atomaton-run`, `existsSync` went false, and the branch it falls
    * into reports "session ended via a tool call" — which reads like a normal
@@ -919,7 +919,7 @@ describe("generated workflows", () => {
 
     for (const file of scripts) {
       // Comments stripped first: prose may name the file freely, and has to, since
-      // the header of `post_result_comment.ts` explains this very defect by quoting
+      // the header of `post-result-comment.ts` explains this very defect by quoting
       // the call that caused it.
       const text = readFileSync(file, "utf8")
         .split("\n")
@@ -1035,7 +1035,7 @@ describe("generated workflows", () => {
       'logOp("merge_base_into_branch"',
     );
 
-    for (const consumer of ["decide_reask.ts", "summarize_run.ts"]) {
+    for (const consumer of ["decide-reask.ts", "summarize-run.ts"]) {
       const source = readFileSync(join("src/entrypoints/machinery", consumer), "utf8");
       expect(source, `${consumer} must read progress through changedSoFar`).toContain("changedSoFar(");
     }
@@ -1190,7 +1190,7 @@ describe("generated workflows", () => {
     // And the check that DOES cover an adopter's servers stays: dropping the release
     // script is only safe alongside it, since it is the step that starts them.
     expect(
-      steps.some((candidate) => scriptsOf(candidate).includes("check_live_tools.ts")),
+      steps.some((candidate) => scriptsOf(candidate).includes("check-live-tools.ts")),
       "the shipped servers are checked by the runtime script, which does ship",
     ).toBe(true);
   });
@@ -1424,7 +1424,7 @@ describe("generated workflows", () => {
     let named = 0;
     for (const file of files()) {
       for (const text of stringsIn(load(file))) {
-        for (const match of text.matchAll(/[\w./${}:-]*\/([a-z0-9_]+\.(?:ts|sh))/g)) {
+        for (const match of text.matchAll(/[\w./${}:-]*\/([a-z0-9_-]+\.(?:ts|sh))/g)) {
           // Only the scripts this repository ships as workflow glue. A tool server or
           // a hook is named from the tools file, not from here.
           if (!existsSync(`src/entrypoints/machinery/${match[1]}`)) continue;
@@ -1445,7 +1445,7 @@ describe("generated workflows", () => {
     const job = load("atomaton-sub-issue-closed.yml").jobs?.["stop-run"];
     expect(job, "closing an issue must be able to stop the run on it").toBeDefined();
     expect(job?.if ?? "", "an agent closing its own issue is how it finishes").toContain("sender.type != 'Bot'");
-    expect((job?.steps ?? []).some((candidate) => scriptsOf(candidate).includes("stop_on_close.ts"))).toBe(true);
+    expect((job?.steps ?? []).some((candidate) => scriptsOf(candidate).includes("stop-on-close.ts"))).toBe(true);
     // It depends on nothing: the aggregation half of this workflow is gated on the
     // issue being a tracked sub-issue, and a run is just as live on one that is not.
     expect(job).not.toHaveProperty("needs");
@@ -1487,7 +1487,7 @@ describe("generated workflows", () => {
    */
   test("the stop step carries the comment's own text", () => {
     const stop = stepsIn("atomaton-manual-comment.yml", "parse").find((candidate) =>
-      scriptsOf(candidate).includes("request_stop.ts"),
+      scriptsOf(candidate).includes("request-stop.ts"),
     );
     expect(stop, "the stop path must exist").toBeDefined();
     expect(stop?.env?.ATOMATON_COMMENT_BODY ?? "", "without the body, the receipt has nothing to name").toContain(

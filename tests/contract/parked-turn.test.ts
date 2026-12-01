@@ -1,7 +1,7 @@
 /**
  * Pins the parked turn's wiring in the generated runner (#208).
  *
- * The label a parked run keeps is decided by `decide_turn_ending` from a `parked`
+ * The label a parked run keeps is decided by `decide-turn-ending` from a `parked`
  * signal the runner reads out of its own ops log — the `dispatch-elsewhere` entry a
  * child-starting tool writes. If either half of that wiring disappears from the
  * generated workflow, a parked run's label is removed at job end and the node looks
@@ -22,10 +22,10 @@ describe("the parked turn's wiring (#208)", () => {
 
   test("the agent step reads its own ops log through the one script that publishes the signal", () => {
     // What the signal IS — an ops-log entry with this op — is held by
-    // `src/entrypoints/machinery/summarize_run.test.ts`, which runs the script against
+    // `src/entrypoints/machinery/summarize-run.test.ts`, which runs the script against
     // an ops log holding that entry. What a unit test of the script cannot see is that
     // the runner has a step running it at all, and that is what is left here.
-    const read = steps.find((s) => (s.run ?? "").includes("summarize_run.ts"));
+    const read = steps.find((s) => (s.run ?? "").includes("summarize-run.ts"));
     expect(read, "the step that reads the ops log must exist").toBeDefined();
   });
 

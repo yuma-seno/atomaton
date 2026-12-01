@@ -16,11 +16,11 @@
  *   whenever an agent closes a sub-issue (atomaton-side, post-close). The close
  *   that precedes it has just posted the child's report on this parent's thread
  *   (`adapters/github/sub-issue-report.ts`).
- * - dispatch_if_siblings_done.ts (workflow-side, manual-close fallback).
- * - aggregate_sub_issues.ts (workflow-side, PR-merge primary path).
+ * - dispatch-if-siblings-done.ts (workflow-side, manual-close fallback).
+ * - aggregate-sub-issues.ts (workflow-side, PR-merge primary path).
  *
  * The gate carries nothing into the parent's session. It used to offer a
- * `beforeDispatch` hook, and `aggregate_sub_issues.ts` was its only user: it read
+ * `beforeDispatch` hook, and `aggregate-sub-issues.ts` was its only user: it read
  * every child's title and linked pull requests and overwrote the parent's last tool
  * message with them. The other two callers never passed one, which is why a parent
  * woken by an in-process close was re-invoked knowing nothing about its children —
@@ -30,7 +30,7 @@
  * same thread.
  *
  * Idempotency: two of the three can race for the SAME completion -- a PR merge
- * triggers the event-driven aggregate_sub_issues.ts AND, asynchronously, an
+ * triggers the event-driven aggregate-sub-issues.ts AND, asynchronously, an
  * origin-agent re-invocation that eventually closes the sub-issue itself and
  * reaches the first path. The `atomaton:aggregated` marker check below makes
  * whichever caller gets here first win and the other a no-op.
@@ -339,7 +339,7 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
   // The body carries the dispatch tag as well, because this comment is now also the
   // dispatch's marker and the run's ask — see the dispatch below. The id is what the
   // dispatch's ordering check probes for, and the TAG is what keeps this one comment
-  // being one comment: `claim_turn.ts` appends its `atomaton:took` line to a comment
+  // being one comment: `claim-turn.ts` appends its `atomaton:took` line to a comment
   // carrying `atomaton:dispatch`, and posts a separate claim for any other. Without it
   // every aggregation would be two new comments, which is the thing this is here to
   // stop. `mostRecentAgentOn` reads the agent's name off it too, which is the same
@@ -448,7 +448,7 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
   // marker rather than deleting or keeping it whole. `atomaton:dispatch` is a promise
   // that a run is coming; on a closed node no run will ever claim it, and `runInFlight`
   // reads a standing request as a run working or coming — forever. That is #449's
-  // shape, which left merged pull requests reading as live runs, and `prune_atomaton_data`
+  // shape, which left merged pull requests reading as live runs, and `prune-atomaton-data`
   // would never prune this node either. The idempotency line stays, because "aggregated"
   // is the true half: this completion was dealt with as far as it can be.
   if (outcome === "refused-closed") {

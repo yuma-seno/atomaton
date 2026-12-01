@@ -7,14 +7,14 @@ import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import { scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { dispatchToAtomaRunner } from "./atomaton-runner.wac.ts";
-import { ref as parseCommentCommandRef } from "../entrypoints/machinery/parse_comment_command.ts";
-import { ref as guardCommentRef } from "../entrypoints/machinery/guard_comment_during_run.ts";
-import { ref as guardCommandOnClosedRef } from "../entrypoints/machinery/guard_command_on_closed.ts";
-import { ref as requestStopRef } from "../entrypoints/machinery/request_stop.ts";
-import { ref as resolveResumeAgentRef } from "../entrypoints/machinery/resolve_resume_agent.ts";
-import { ref as resumeSubtreeRef } from "../entrypoints/machinery/resume_subtree.ts";
-import { ref as dispatchPrValidationRef } from "../entrypoints/machinery/dispatch_pr_validation.ts";
-import { ref as dispatchUpdateRef } from "../entrypoints/machinery/dispatch_update.ts";
+import { ref as parseCommentCommandRef } from "../entrypoints/machinery/parse-comment-command.ts";
+import { ref as guardCommentRef } from "../entrypoints/machinery/guard-comment-during-run.ts";
+import { ref as guardCommandOnClosedRef } from "../entrypoints/machinery/guard-command-on-closed.ts";
+import { ref as requestStopRef } from "../entrypoints/machinery/request-stop.ts";
+import { ref as resolveResumeAgentRef } from "../entrypoints/machinery/resolve-resume-agent.ts";
+import { ref as resumeSubtreeRef } from "../entrypoints/machinery/resume-subtree.ts";
+import { ref as dispatchPrValidationRef } from "../entrypoints/machinery/dispatch-pr-validation.ts";
+import { ref as dispatchUpdateRef } from "../entrypoints/machinery/dispatch-update.ts";
 import { DISPATCH_TAG, LLM_CONTEXT_TAG } from "../adapters/github/tags.ts";
 
 // Invoke agents via /agent-name slash command in issue/PR comments.
@@ -94,7 +94,7 @@ const guardStep = new TypedOutputsStep(
       COMMENTER: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.user.login),
       // The parse step's own word that it ran, and the node's state: the two facts the
       // commands rule (#217) needs to speak only where the machinery would have read the
-      // comment at all. See `guard_comment_during_run.ts`.
+      // comment at all. See `guard-comment-during-run.ts`.
       PARSED: parseCommandStep.outputs.parsed,
       STATE: githubEvent<IssueCommentCreatedEvent>((e) => e.issue.state),
     },
@@ -194,7 +194,7 @@ echo "notify=\${NOTIFY}" >> "$GITHUB_OUTPUT"
 /**
  * `/stop`: take the comment out of the thread and leave the request the run polls for.
  *
- * See `request_stop.ts`. Nothing here waits for the run to actually stop -- that is a
+ * See `request-stop.ts`. Nothing here waits for the run to actually stop -- that is a
  * different job on a different machine, and the notice saying it stopped is posted by
  * that job, which is the only one that knows.
  */
@@ -222,7 +222,7 @@ const stopStep = new TypedOutputsStep({
  * `/resume`: fill in the agent name from what last ran here, and dispatch it.
  *
  * A step and not part of the parser, because the answer is in the thread rather than
- * in the comment -- see `resolve_resume_agent.ts`.
+ * in the comment -- see `resolve-resume-agent.ts`.
  */
 const resumeStep = new TypedOutputsStep(
   {
@@ -331,7 +331,7 @@ Atomaton command error: \${ERROR}"
  * `asked-by-person` is one bit now: whether the CI-waiting comment is worth a
  * person's thread while validation waits. It no longer routes the verdict -- red
  * and green are gated the same way, on where the thread's ball sits. See
- * `notifyCiWaiting` in `validate_pull_request.ts`.
+ * `notifyCiWaiting` in `validate-pull-request.ts`.
  *
  * There is deliberately no "CI is waiting" comment in this workflow, though the wait
  * is minutes long. It used to be one, posted the moment the command was handed over
@@ -339,7 +339,7 @@ Atomaton command error: \${ERROR}"
  * decided anything: validation reuses a CI run that already finished, so its most
  * common case promised a wait that did not exist -- and it promised an agent on
  * outcomes where nobody is dispatched at all (#271). The
- * comment now lives where the wait is known -- `validate_pull_request.ts`'s
+ * comment now lives where the wait is known -- `validate-pull-request.ts`'s
  * `notifyCiWaiting`, posted only when CI actually runs and only for a person's
  * command.
  *
@@ -347,7 +347,7 @@ Atomaton command error: \${ERROR}"
  * `gh pr view --json headRefName` and hand the answer straight on, which for a pull
  * request from a fork is a branch of the fork — or, worse, a same-named branch of this
  * repository — and validation runs CI with `--ref` against this repository (#344). It
- * now arrives inside `dispatch_pr_validation.ts`, resolved through the same three gates
+ * now arrives inside `dispatch-pr-validation.ts`, resolved through the same three gates
  * a `pr` run's checkout uses, and a refusal is posted on the pull request addressed to
  * the person rather than left as a branch name that does not exist.
  */
@@ -380,7 +380,7 @@ const prValidationStep = new TypedOutputsStep({
 `,
 });
 
-export const atomaManualComment = new Workflow("atomaton-manual-comment", {
+export const atomatonManualComment = new Workflow("atomaton-manual-comment", {
   name: "Atomaton Manual Comment",
   // The run's own name, carrying the node. The run watch (atomaton-run-watch)
   // triggers on this workflow's completion, and a `workflow_run` event carries no

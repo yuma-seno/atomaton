@@ -5,7 +5,7 @@
  * ## Why a handoff has to look at the commit (#632)
  *
  * A required context on the base branch is satisfied only by the check run
- * `validate_pull_request.ts` mirrors onto the head commit: a check derived from a
+ * `validate-pull-request.ts` mirrors onto the head commit: a check derived from a
  * `workflow_dispatch` run does not count toward a ruleset, and GitHub's own
  * `pull_request` run does not either while it sits at `action_required` unapproved.
  * The mirror is written by a validation, and a validation is started by a push, by
@@ -24,13 +24,13 @@
  * ## What is checked, and what is left alone
  *
  * The required contexts come from `readBranchRules` — the same read behind the mirror
- * `validate_pull_request.ts` writes and the blocker `merge-readiness.ts` raises — so
+ * `validate-pull-request.ts` writes and the blocker `merge-readiness.ts` raises — so
  * the list that gets repaired cannot drift from the list that is enforced.
  *
  * Nothing is done to a held `action_required` run. Deleting it damages the commit's
  * check rollup permanently, and approving it re-runs a job whose own check the ruleset
  * does not count; the mirror is what it accepts, so re-posting that is what makes the
- * pull request mergeable. `validate_pull_request.ts`'s header carries both
+ * pull request mergeable. `validate-pull-request.ts`'s header carries both
  * measurements.
  *
  * ## What is skipped
@@ -55,7 +55,7 @@ import { dispatchPrValidation } from "../../../adapters/actions/dispatch-targets
 import { readBranchRules, type BranchRules } from "../../../adapters/github/branch-rules.ts";
 import { ghRead } from "../../../adapters/github/gh.ts";
 import { readPullRequest } from "../../../adapters/github/pull-request.ts";
-import type { NodeKind } from "../../../domain/work/work-tree.ts";
+import type { NodeType } from "../../../domain/work/node-type.ts";
 import { isBranchName, prHead } from "./pr-head-branch.ts";
 
 /** Conclusions that satisfy a required check. Skipped and neutral are not failures. */
@@ -83,7 +83,7 @@ export interface HandoffCheckRun {
 
 /** Everything the decision below is made of, read from GitHub by the caller. */
 export interface HandoffSignals {
-  kind: NodeKind;
+  kind: NodeType;
   /** GitHub's `state` for the pull request: `OPEN`, `CLOSED` or `MERGED`. */
   state: string;
   isDraft: boolean;
@@ -102,7 +102,7 @@ export interface HandoffSignals {
  * are the ones that look like nothing happened.
  */
 export function handoffValidationNeeded(signals: HandoffSignals): { dispatch: boolean; why: string } {
-  if (signals.kind !== "pull-request") {
+  if (signals.kind !== "pr") {
     return { dispatch: false, why: "the node is an issue, which nothing merges" };
   }
   const state = (signals.state ?? "").toUpperCase();
@@ -171,7 +171,7 @@ interface HandoffView {
  * Called from `applyTurnLabels` for the `with-person` phase, so it runs on every path
  * a turn takes to a person. Never throws: the labels are what the caller is there for.
  */
-export function ensureMergeableAtHandoff(kind: NodeKind, repoArg: string, number: string): void {
+export function ensureMergeableAtHandoff(kind: NodeType, repoArg: string, number: string): void {
   try {
     ensure(kind, (repoArg ?? "").trim(), number);
   } catch (e) {
@@ -179,8 +179,8 @@ export function ensureMergeableAtHandoff(kind: NodeKind, repoArg: string, number
   }
 }
 
-function ensure(kind: NodeKind, repoArg: string, number: string): void {
-  if (kind !== "pull-request") return;
+function ensure(kind: NodeType, repoArg: string, number: string): void {
+  if (kind !== "pr") return;
 
   // The runner's release step names no repository: it runs in this repository's own
   // checkout, where `gh` fills `{owner}/{repo}` in from the remote. Every read here
@@ -251,7 +251,7 @@ function ensure(kind: NodeKind, repoArg: string, number: string): void {
  * A read that fails answers with no runs, which the decision above reads as "not
  * satisfied" and dispatches validation for. That is the opposite direction from the
  * rest of this codebase on purpose: a duplicate validation costs one waiting job and
- * is reused by `validate_pull_request.ts` (`findExistingCiRun`), while the other
+ * is reused by `validate-pull-request.ts` (`findExistingCiRun`), while the other
  * direction hands a person the #632 merge again with nothing running that would fix
  * it. The read is retried by `ghRead` before it gets here, so only a real outage
  * reaches this.

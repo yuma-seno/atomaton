@@ -1,5 +1,5 @@
 /**
- * comment-body.ts — the phase of `post_result_comment.ts` that assembles the body.
+ * comment-body.ts — the phase of `post-result-comment.ts` that assembles the body.
  *
  * What the agent wrote, the warnings that say what it is, the ending tag, and the
  * sentence that fetches a person when nothing runs next. It closes with the footer,
@@ -127,7 +127,7 @@ function continuation(
  * so `--ended-because` is what decides, and it carries `failed` like any other word.
  *
  * `loopLimitReached` is NOT known yet, and cannot be. The chain's own limit is
- * counted from the thread by `manage_dispatch_loop.ts`, which runs after this
+ * counted from the thread by `manage-dispatch-loop.ts`, which runs after this
  * because the tally includes the comment this is writing. Passing `false` is
  * therefore not a guess:
  *
