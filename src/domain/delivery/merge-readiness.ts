@@ -148,6 +148,17 @@ export interface MergeSignals {
   /** Check runs on the head commit, used to name what is failing or pending. */
   checks: CheckRun[];
   /**
+   * Names whose mirror on the head commit holds an older verdict than CI's own run of
+   * that name — the run that is not the mirror concluded passing afterwards.
+   *
+   * A ruleset reads the mirror, so while one is behind the commit is refused however
+   * green the job's own run is (#807). The ruleset's answer is not re-derived here: the
+   * caller has a validation to dispatch, and that validation rewrites the mirror from
+   * CI's latest conclusion. What this is for is refusing, and saying why, in the window
+   * before it has run.
+   */
+  staleMirrorChecks: string[];
+  /**
    * Workflow runs on the head commit that have not finished, of any workflow.
    *
    * Consulted only where a required context has no check run yet: that absence means
@@ -258,6 +269,7 @@ export type BlockerKind =
   | "checks-missing"
   | "checks-pending"
   | "checks-failing"
+  | "checks-stale"
   | "mergeability-unknown"
   | "merge-policy"
   | "human-authored"
@@ -320,6 +332,18 @@ export interface MergeReadiness {
    * create it.
    */
   needsCiDispatch: boolean;
+  /**
+   * True when a required check's mirror holds an older verdict than CI's own run of the
+   * same name, and nothing says the head commit is about to change.
+   *
+   * The recovery is a validation rather than CI: the verdict already exists, and what is
+   * missing is the check run the ruleset reads. `validate-pull-request.ts` writes it, so
+   * one dispatch moves the mirror and the next readiness check is clear. Before #807
+   * this state was invisible — the listing's default answer reported CI's own run as the
+   * context's verdict, so this module reported the pull request ready and the merge call
+   * came back `Required status check ... is failing`.
+   */
+  needsValidationDispatch: boolean;
 }
 
 /**
@@ -523,6 +547,22 @@ export function decideMergeReadiness(signals: MergeSignals): MergeReadiness {
       });
   }
 
+  // A mirror that holds an older verdict than CI's own run of the same name. Outside the
+  // switch above, deliberately: this is refused on the evidence rather than on GitHub's
+  // computed state, because a state is what #807 caught agreeing with a merge the API
+  // then refused. CI reached `passing` afterwards and the mirror has not caught up, so
+  // the verdict the ruleset would read is the older one — and that is the refusal.
+  for (const context of signals.staleMirrorChecks) {
+    if (!signals.requiredChecks.includes(context)) continue;
+    blockers.push({
+      kind: "checks-stale",
+      detail:
+        `required check "${context}" on the head commit is an older verdict than CI's own run of that name, ` +
+        "which concluded passing later; the ruleset reads the mirror and not that run, so this merge is " +
+        "refused until the mirror is written again with the newer conclusion",
+    });
+  }
+
   // A person's pull request is theirs to merge, whatever the policy says. They
   // opened it to hear what a reviewer makes of it, and merging it for them ends
   // that before they have read the answer.
@@ -635,7 +675,12 @@ export function decideMergeReadiness(signals: MergeSignals): MergeReadiness {
   const needsCiDispatch =
     blockers.some((b) => b.kind === "checks-missing") && !blockers.some((b) => CI_WOULD_BE_WASTED.has(b.kind));
 
-  return { ready: blockers.length === 0, blockers, needsCiDispatch };
+  // The other recovery path, and the same guard: a validation against a head commit that
+  // is about to change writes the mirror on the wrong commit.
+  const needsValidationDispatch =
+    blockers.some((b) => b.kind === "checks-stale") && !blockers.some((b) => CI_WOULD_BE_WASTED.has(b.kind));
+
+  return { ready: blockers.length === 0, blockers, needsCiDispatch, needsValidationDispatch };
 }
 
 /** Render blockers as a numbered list for a tool result or an issue comment. */
