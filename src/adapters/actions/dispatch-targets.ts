@@ -14,7 +14,7 @@
  * | stand-in | the event GitHub did not deliver |
  * |---|---|
  * | `dispatchPrValidation` | `pull_request.opened`, for an agent's pull request |
- * | `dispatchCi` | `push` to a pull request's head branch -- and, since the checks run from the default branch, the `workflow_dispatch` that names the head commit itself |
+ * | `dispatchCi` | `push` to a pull request's head branch -- the `workflow_dispatch` that names the head commit, for the one script that still starts the checks without a verdict behind them |
  * | `dispatchCd` | `push` to the branch a merge landed on |
  * | `dispatchTagDeploy` | `push` of a tag a deployment created, and the publish that follows |
  * | `dispatchPostMergeAgent` | `pull_request.closed`, when an agent did the merging |
@@ -216,8 +216,13 @@ function defaultBranchDeclaresPrHead(repo: string, workflow: string): boolean {
 }
 
 /**
- * Kick off the CI workflow against a pull request's head commit, so a fresh agent pull
- * request gets a check run.
+ * Start the check workflow for a pull request's head commit.
+ *
+ * It registers NO required context: only the check run `validate-pull-request.ts` writes
+ * through the Checks API counts toward a ruleset, and a job's own check run from a
+ * `workflow_dispatch` run does not (`release.yml` carries the measurement). So anything
+ * recovering a missing context starts `dispatchPrValidation`, not this -- and the only
+ * caller left is `dispatch-ci.ts`.
  */
 export function dispatchCi(repo: string, prHead: string, branch: string): boolean {
   const workflow = getWorkflowName("ci", DEFAULT_CI_WORKFLOW);

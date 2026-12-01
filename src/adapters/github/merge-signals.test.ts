@@ -38,10 +38,23 @@ const PR_VIEW = {
 /** Every read `gatherMergeSignals` makes after the pull request view, answered. */
 const RUNS_ON_HEAD = { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) };
 
+/**
+ * The other half of "is anything running for this commit".
+ *
+ * The checks are dispatched at the default branch (#813), so a run for this commit
+ * records the DEFAULT branch's head and names the commit in its title instead. Answered
+ * empty by default; the test that needs one names it.
+ */
+const CHECK_WORKFLOW_RUNS = {
+  match: ["actions/workflows/atomaton-check.yml/runs"],
+  stdout: JSON.stringify({ workflow_runs: [] }),
+};
+
 const REST_OF_THE_READS = [
   { match: ["pr", "view", "7", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
   { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
   RUNS_ON_HEAD,
+  CHECK_WORKFLOW_RUNS,
   { match: ["rules/branches/main"], stdout: "[]" },
   { match: ["pulls/7/files"], stdout: "" },
 ];
@@ -282,6 +295,43 @@ describe("how gatherMergeSignals reads one pull request", () => {
       // The head commit's runs, not the branch's: a run on an older commit has
       // finished registering whatever it was going to register.
       expect(ghCalls(log).some((argv) => argv.join(" ").includes("actions/runs?head_sha=abc123"))).toBe(true);
+    } finally {
+      cleanUp();
+    }
+  }, 30_000);
+
+  // The CI window after #813: the run is at the default branch, so nothing in
+  // `actions/runs?head_sha=` is going, and the commit under test is in the run's title.
+  // A gate that could not see it would report `checks-missing` for the whole run and
+  // start another one on every call -- the multiply the pre-#813 dispatch never had.
+  test("a run dispatched for this commit at the default branch counts as running here", () => {
+    const { configDir, log, cleanUp } = fixture();
+    try {
+      const answer = gather(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+          ...REST_OF_THE_READS.filter((rule) => rule !== CHECK_WORKFLOW_RUNS),
+          {
+            match: ["actions/workflows/atomaton-check.yml/runs"],
+            stdout: JSON.stringify({
+              total_count: 3,
+              workflow_runs: [
+                { name: "Atomaton Check", display_title: "Atomaton Check on abc123", status: "in_progress" },
+                // Another pull request's run, and one that already concluded: neither is
+                // anything for this commit.
+                { name: "Atomaton Check", display_title: "Atomaton Check on def456", status: "in_progress" },
+                { name: "Atomaton Check", display_title: "Atomaton Check on abc123", status: "completed" },
+              ],
+            }),
+          },
+        ],
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.ok).toBe(true);
+      expect(answer.activeRuns).toEqual([{ name: "Atomaton Check", evidence: { status: "in_progress" } }]);
+      // Names the workflow rather than listing every run of the repository: the answer
+      // wanted is one workflow's, and an unfiltered page is not bounded by it.
+      expect(ghCalls(log).some((argv) => argv.join(" ").includes("actions/workflows/atomaton-check.yml/runs"))).toBe(true);
     } finally {
       cleanUp();
     }
