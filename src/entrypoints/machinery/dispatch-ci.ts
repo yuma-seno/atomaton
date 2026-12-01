@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * dispatch-ci.ts — start the repository's check workflow against a branch.
+ * dispatch-ci.ts — start the repository's check workflow for a pull request head.
  *
  * A pull request opened with `GITHUB_TOKEN` fires no `pull_request` event, so no
  * run of the check workflow exists for it. This is the same hole
@@ -21,7 +21,10 @@
  * register.
  *
  * Usage:
- *   dispatch-ci.ts --repo OWNER/REPO --branch BRANCH
+ *   dispatch-ci.ts --repo OWNER/REPO --pr-head SHA --branch BRANCH
+ *
+ * The head commit is what the checks are started for; the branch is only the fallback
+ * a default branch older than the `pr_head` input needs. See `ciDispatchArgs`.
  */
 import { parseArgs } from "node:util";
 import { dispatchCi } from "../../adapters/actions/dispatch-targets.ts";
@@ -30,7 +33,12 @@ import { defineScript } from "./lib/script-ref.ts";
 export interface DispatchCiArgs {
   /** `owner/name` of the repository — this one. */
   repo: string;
-  /** The branch whose head the checks should run against. */
+  /** The pull request's head commit, which is the tree the checks run against. */
+  "pr-head": string;
+  /**
+   * The branch that commit is the head of. Used only where the default branch's
+   * workflow predates `pr_head` and has to be dispatched at the branch instead.
+   */
   branch: string;
 }
 
@@ -41,26 +49,30 @@ function main(): void {
     args: Bun.argv.slice(2),
     options: {
       repo: { type: "string" },
+      "pr-head": { type: "string" },
       branch: { type: "string" },
     },
   });
 
   const repo = (values.repo ?? process.env.GITHUB_REPOSITORY ?? "").trim();
+  const prHead = (values["pr-head"] ?? "").trim();
   const branch = (values.branch ?? "").trim();
-  if (!repo || !branch) {
-    console.error("usage: dispatch-ci.ts --repo OWNER/REPO --branch BRANCH  (or set GITHUB_REPOSITORY)");
+  if (!repo || !prHead || !branch) {
+    console.error(
+      "usage: dispatch-ci.ts --repo OWNER/REPO --pr-head SHA --branch BRANCH  (or set GITHUB_REPOSITORY)",
+    );
     process.exit(2);
   }
 
-  const sent = dispatchCi(branch);
+  const sent = dispatchCi(repo, prHead, branch);
   if (!sent) {
     console.error(
-      `::error::could not dispatch the check workflow against ${branch}. Nothing was started — ` +
+      `::error::could not dispatch the check workflow for ${prHead}. Nothing was started — ` +
         "check the workflow name, then re-run this step.",
     );
     process.exit(1);
   }
-  console.error(`[dispatch-ci] the check workflow was started against ${branch}`);
+  console.error(`[dispatch-ci] the check workflow was started for ${prHead}`);
 }
 
 if (import.meta.main) main();

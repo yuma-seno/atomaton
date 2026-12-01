@@ -34,6 +34,16 @@ no `your_workflow`, and neither changes per project. That is the whole point:
 repository whose pipeline lives in `config.yaml` is one an agent can set up, extend
 and repair, while one whose pipeline lives in workflow YAML always needs a person.
 
+`atomaton-check.yml` has one trigger, `workflow_dispatch`, and it is started **from
+the default branch** with the commit under test as an input (`pr_head`). So the
+check's own workflow file — and every script it runs — comes from the branch that
+decided what runs, and the pull request is only ever a commit checked out at a path.
+That is the same rule as the opening paragraph, applied to the file that starts the
+run rather than to the commands it runs. A person's pull request reaches it through
+`atomaton-pr-entry.yml`, which fires on `pull_request_target` — the trigger that
+reads the base branch's files — and hands the pull request to the validator; nothing
+from the pull request is checked out or executed there.
+
 ## What an agent's own merge does not start
 
 An agent merges with `GITHUB_TOKEN`, and

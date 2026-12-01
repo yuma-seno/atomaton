@@ -8,7 +8,7 @@ import { gh } from "../../../../../adapters/github/gh.ts";
 import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { capText, fitItems } from "../../../../../shared/tool-output.ts";
 import { readPullRequestDiff, readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
-import { dispatchCi } from "../../../../../adapters/actions/dispatch-targets.ts";
+import { dispatchPrValidation } from "../../../../../adapters/actions/dispatch-targets.ts";
 import { decideMergeReadiness, formatBlockers, type MergeSignals } from "../../../../../domain/delivery/merge-readiness.ts";
 import { gatherMergeSignals, type PullRequestRefs } from "../../../../../adapters/github/merge-signals.ts";
 import { readTargetState } from "../../../../../adapters/github/target-state.ts";
@@ -205,7 +205,13 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
   const headRefName = refs.headRefName;
   const readiness = decideMergeReadiness(signals);
 
-  const dispatched = readiness.needsCiDispatch && headRefName ? dispatchCi(headRefName) : false;
+  // Validation, not the check workflow directly: the required context is written by the
+  // mirror validation writes, and a check run of a dispatch counts for nothing on its
+  // own. See `dispatchPrValidation`.
+  const dispatched =
+    readiness.needsCiDispatch && headRefName
+      ? dispatchPrValidation(REPO, num, headRefName, { askedByPerson: false })
+      : false;
 
   return JSON.stringify({
     number: num,
@@ -229,7 +235,7 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
     summary: readiness.ready
       ? "Ready to merge."
       : `Not mergeable:\n${formatBlockers(readiness.blockers)}` +
-        (dispatched ? "\n\nCI has been dispatched for the head commit; re-check shortly." : ""),
+        (dispatched ? "\n\nValidation has been started for the head commit; re-check shortly." : ""),
   });
 }
 

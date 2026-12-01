@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { NOTICE_MARKER } from "./notify-new-release.ts";
 import { updateBranchFor, updateTitle, pushArgs } from "./update-atomaton.ts";
 import { RELEASE_MANIFEST } from "../../domain/machinery/machinery-layout.ts";
+import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { ASSET_NAME } from "./notify-new-release.ts";
 import { removeTemp, runWithFakeGh, scriptPath, hermeticEnv, type FakeGhRule } from "./testing/harness.ts";
 
@@ -154,6 +155,8 @@ function rules(
     openPr?: number;
     notice?: number;
     defaultBranch?: string;
+    /** True for the one release whose default branch does not hold the entry workflow. */
+    noPrEntry?: boolean;
   } = {},
 ): FakeGhRule[] {
   const baseTag = options.baseTag ?? "v0.1.0";
@@ -169,6 +172,13 @@ function rules(
     { match: [`repos/${UPSTREAM_REPO}/releases/latest`], stdout: latest },
     download(baseTag, options.base ?? BASE_FILES),
     download(latest, options.target ?? TARGET_FILES),
+    // Whether the default branch already holds the workflow that hands a pull request
+    // to validation. Answered "yes" by default, which is every update after the release
+    // that adds it; the one release it does not is its own test below. Listed before the
+    // generic repository rule, whose needle this URL also contains.
+    options.noPrEntry
+      ? { match: [`contents/.github/workflows/${PR_ENTRY_WORKFLOW}`], code: 1, stdout: JSON.stringify({ message: "Not Found" }) }
+      : { match: [`contents/.github/workflows/${PR_ENTRY_WORKFLOW}`], stdout: JSON.stringify({ type: "file" }) },
     { match: [`repos/owner/repo`], stdout: options.defaultBranch ?? "main" },
     { match: ["pr", "list"], stdout: JSON.stringify(options.openPr ? [{ number: options.openPr }] : []) },
     { match: ["pr", "create"], stdout: `https://example.test/owner/repo/pull/9` },
@@ -240,7 +250,7 @@ const run = (
   dir: string,
   extraArgs: string[] = [],
   env: Record<string, string> = {},
-  options: { notice?: number } = {},
+  options: { notice?: number; noPrEntry?: boolean } = {},
   // Prepended, because the rules for a dispatch are MORE specific than the ones
   // above: a `gh api .../issues/9/comments` call would otherwise match the generic
   // `issue comment` rule, whose match is two substrings that argv carries inside one
@@ -339,6 +349,30 @@ describe("a clean update", () => {
     // dispatch follows a clean update: the repository's ordinary chain does the
     // deploying, the way a person's merge would.
     expect(r.ghCalls.filter((call) => call[0] === "workflow")).toEqual([]);
+  });
+
+  // The release that cannot be started by an event, and the reason `apply-to-self`
+  // does not get to report success over an unmergeable pull request. `pull_request_target`
+  // runs the default branch's copy of its workflow, so the release that adds that
+  // workflow cannot be handed over by it -- and the same pull request removes the
+  // `pull_request` trigger that used to do the job. Nothing fires, the required check
+  // never registers, and the wait times out with the tree still on the old release.
+  //
+  // The dispatch is validation rather than the check workflow, because validation is
+  // what writes the mirrored context a ruleset reads.
+  test("the release that adds the entry workflow dispatches validation itself", () => {
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { noPrEntry: true });
+    expect(r.status).toBe(0);
+
+    const sent = r.ghCalls.filter((call) => call[0] === "workflow" && call[1] === "run");
+    expect(sent, "one hand-off, for the pull request this run opened").toHaveLength(1);
+    expect(sent[0]).toContain("atomaton-validate-pr.yml");
+    expect(sent[0]).toContain("number=9");
+    expect(sent[0]).toContain(`branch=${updateBranchFor("v0.2.0")}`);
+    // The read that decides it, named so the test fails if the decision moves to a
+    // different question -- a version number, or the pull request's own tree.
+    expect(r.ghCalls.filter((call) => call.join(" ").includes(`contents/.github/workflows/${PR_ENTRY_WORKFLOW}`))).toHaveLength(1);
   });
 
   test("a notice standing open is closed, with the pull request named", () => {

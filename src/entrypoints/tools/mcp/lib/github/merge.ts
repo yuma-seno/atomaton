@@ -10,7 +10,7 @@ import { ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG } from "../../../../../adapters/gith
 import { decidePostMergeHandoff } from "../../../../../domain/work/handoff.ts";
 import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
 import { isIssueRun, isPrRun, nodeNumber } from "../../../../../adapters/runner/run-node.ts";
-import { dispatchCd, dispatchCi, dispatchPostMergeAgent } from "../../../../../adapters/actions/dispatch-targets.ts";
+import { dispatchCd, dispatchPostMergeAgent, dispatchPrValidation } from "../../../../../adapters/actions/dispatch-targets.ts";
 import { decideMergeReadiness, formatBlockers } from "../../../../../domain/delivery/merge-readiness.ts";
 import { gatherMergeSignals } from "../../../../../adapters/github/merge-signals.ts";
 import { log, REPO, mcpFail } from "./plumbing.ts";
@@ -82,7 +82,12 @@ export async function mergePr(): Promise<string> {
   const stackedMerge = stackedMergeFields(signals, refs);
   if (!readiness.ready) {
     log(`mergePr: refusing PR #${num} — ${readiness.blockers.map((b) => b.kind).join(", ")}`);
-    const dispatched = readiness.needsCiDispatch && headRefName ? dispatchCi(headRefName) : false;
+    // Validation, not the check workflow directly: only the mirror it writes satisfies a
+    // required context. See `dispatchPrValidation`.
+    const dispatched =
+      readiness.needsCiDispatch && headRefName
+        ? dispatchPrValidation(REPO, num, headRefName, { askedByPerson: false })
+        : false;
     return JSON.stringify({
       merged: false,
       blockers: readiness.blockers,
