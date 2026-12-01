@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * report_pre_claim_failure.ts — the trace a run leaves when it dies before it claims
+ * report-preclaim-failure.ts — the trace a run leaves when it dies before it claims
  * the turn.
  *
  * ## Why this writer exists
@@ -39,7 +39,7 @@
  * log, which the notice links, names it.
  *
  * Usage:
- *   report_pre_claim_failure.ts --number N --agent AGENT --run-id ID [--run-url URL] [--notify LOGIN]
+ *   report-preclaim-failure.ts --number N --agent AGENT --run-id ID [--run-url URL] [--notify LOGIN]
  *
  * Requires GITHUB_REPOSITORY (owner/repo) in the environment.
  */
@@ -97,7 +97,7 @@ function main(): void {
 
   if (!values.number || !values.agent) {
     console.error(
-      "usage: report_pre_claim_failure.ts --number N --agent AGENT --run-id ID [--run-url URL] [--notify LOGIN]",
+      "usage: report-preclaim-failure.ts --number N --agent AGENT --run-id ID [--run-url URL] [--notify LOGIN]",
     );
     process.exit(2);
   }
