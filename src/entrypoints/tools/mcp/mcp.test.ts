@@ -335,7 +335,7 @@ describe("mcp/github.ts", () => {
       jsonrpc: "2.0", id: 2, method: "tools/list", params: {},
     });
     const names = r.result.tools.map((t: { name: string }) => t.name);
-    for (const tool of ["create_sub_issue", "create_root_issue", "create_pr", "get_issue", "search_remote_code", "get_pr_diff", "sync_branch", "merge_base_into_branch"]) {
+    for (const tool of ["create_sub_issue", "create_root_issue", "create_pr", "update_pr", "get_issue", "search_remote_code", "get_pr_diff", "sync_branch", "merge_base_into_branch"]) {
       expect(names).toContain(tool);
     }
   });
@@ -873,6 +873,185 @@ describe("mcp/github.ts", () => {
     );
     expect(r.result.isError).toBe(true);
     expect(r.result.content[0].text).toContain("pull request");
+  });
+
+  /**
+   * `update_pr` — the body a pull request says about itself, written again after the
+   * work has moved (#788).
+   *
+   * The failure it exists for is #770: after two review rounds, three pushes and a
+   * conflict resolution the body still described the three changes of the first
+   * commit, and no run had any way to rewrite it. The reviewers recorded three times
+   * that it no longer matched — the record of what actually changed living only in a
+   * thread that grows.
+   *
+   * What it must not do is lose the lines the machinery wrote, which is why the body is
+   * composed AROUND the caller's text rather than replaced by it: the `/<agent>` line
+   * decides who reviews (`extract_directive.ts`), the parent-issue tag is the link
+   * `parse_pr_metadata.ts` and `issue-links.ts` prefer, and the origin-agent tag is
+   * where a rejected review is routed back to.
+   */
+  describe("update_pr", () => {
+    /** The words a run rewrites the body with. */
+    const NEW_TEXT = "## 変えたところ（2か所、どれもコメント）\n\n`delegateToolName` と `DelegateToolSet.tools` を削りました。";
+
+    /**
+     * A body as `create_pr` writes it, handed back by `gh pr view`: the reviewer line,
+     * the three tags, `Part of #N`, the agent's own text, and the `Opened by` footnote.
+     */
+    const EXISTING = [
+      "/reviewer",
+      "",
+      "<!-- atomaton:parent-issue=766 -->",
+      "<!-- atomaton:origin-agent=engineer -->",
+      "Part of #766",
+      "<!-- atomaton:notify=hws-yuma-seno -->",
+      "## 変えたところ（3か所、どれもコメント）",
+      "",
+      "未使用 `delegateToolName` / `DelegateToolSet.tools` は削っていません。",
+      "---",
+      "_Opened by [`engineer`](https://github.com/owner/repo/actions/runs/42)_",
+      "",
+    ].join("\n");
+
+    /** The argv of one `gh` invocation this test made, or undefined if it made none. */
+    function argvOf(log: string, ...needles: string[]): string[] | undefined {
+      if (!existsSync(log)) return undefined;
+      return readFileSync(log, "utf8").trim().split("\n").filter(Boolean)
+        .map((line) => JSON.parse(line) as string[])
+        .find((argv) => needles.every((needle) => argv.includes(needle)));
+    }
+
+    /** Call `update_pr` against a fixture whose `gh pr view` answers `existing`. */
+    function callUpdatePr(
+      args: Record<string, unknown>,
+      existing: string,
+      dir: string,
+    ): Promise<any> {
+      return sendRequest(
+        "github.ts",
+        { jsonrpc: "2.0", id: 61, method: "tools/call", params: { name: "update_pr", arguments: args } },
+        {
+          TYPE: "pr",
+          NUMBER: "770",
+          ...fakeGhSeam(),
+          ATOMATON_OPS_LOG: join(dir, "ops.log"),
+          FAKE_GH_LOG: join(dir, "gh.log"),
+          FAKE_GH_RESPONSES: JSON.stringify([
+            { match: ["pr", "view"], stdout: JSON.stringify({ body: existing, url: "https://github.com/owner/repo/pull/770" }) },
+            { match: ["pr", "edit"], stdout: "" },
+          ]),
+        },
+      );
+    }
+
+    test("replaces the prose and keeps every line the machinery wrote", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-update-pr-"));
+      try {
+        const r = await callUpdatePr({ pull_number: 770, body: NEW_TEXT }, EXISTING, dir);
+        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+        expect(JSON.parse(r.result.content[0].text)).toEqual({ number: 770, url: "https://github.com/owner/repo/pull/770" });
+
+        const argv = argvOf(join(dir, "gh.log"), "pr", "edit");
+        const body = argv?.[argv.indexOf("--body") + 1] ?? "";
+        // The order `create_pr` writes: the directive first, where it is read from, then
+        // the tags and the visible `Part of #N`, then the text, then the footnote.
+        expect(
+          body.startsWith(
+            "/reviewer\n\n<!-- atomaton:parent-issue=766 -->\n<!-- atomaton:origin-agent=engineer -->\n" +
+              "Part of #766\n<!-- atomaton:notify=hws-yuma-seno -->\n",
+          ),
+          body,
+        ).toBe(true);
+        expect(body).toContain(NEW_TEXT);
+        expect(body).not.toContain("3か所");
+        expect(body.endsWith("\n---\n_Opened by [`engineer`](https://github.com/owner/repo/actions/runs/42)_\n")).toBe(true);
+        // Recomposed, not appended to: every one of them appears exactly once.
+        for (const line of ["/reviewer", "<!-- atomaton:parent-issue=766 -->", "<!-- atomaton:origin-agent=engineer -->", "Part of #766", "<!-- atomaton:notify=hws-yuma-seno -->"]) {
+          expect(body.split(line).length - 1, line).toBe(1);
+        }
+        // Every mutation is an entry in the run's own audit trail.
+        expect(opsLog(dir)).toContainEqual(expect.objectContaining({ op: "update_pr", number: 770 }));
+      } finally {
+        removeTemp(dir);
+      }
+    });
+
+    /**
+     * The other direction: a body with none of them gets none of them. This is what
+     * keeps the tool from inventing a reviewer, a parent or an opener on a pull request
+     * that never had one — the same mistake in the opposite direction, and invisible
+     * until an agent is dispatched by a line nobody wrote.
+     */
+    test("writes only the caller's text when the existing body carries no machinery", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-update-pr-"));
+      try {
+        const r = await callUpdatePr({ pull_number: 770, body: NEW_TEXT }, "Old description.", dir);
+        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+        const argv = argvOf(join(dir, "gh.log"), "pr", "edit");
+        expect(argv?.[argv.indexOf("--body") + 1]).toBe(NEW_TEXT);
+      } finally {
+        removeTemp(dir);
+      }
+    });
+
+    /**
+     * A sample is not a record (#304). A body that QUOTES the tag in a fenced block is
+     * discussing the machinery, and copying it out would turn a code sample into the
+     * issue this pull request delivers.
+     */
+    test("does not copy a tag the existing body only quotes in a fence", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-update-pr-"));
+      try {
+        const quoted = "```html\n<!-- atomaton:parent-issue=999 -->\n```\nAn old description.";
+        const r = await callUpdatePr({ pull_number: 770, body: NEW_TEXT }, quoted, dir);
+        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+        const argv = argvOf(join(dir, "gh.log"), "pr", "edit");
+        expect(argv?.[argv.indexOf("--body") + 1]).toBe(NEW_TEXT);
+      } finally {
+        removeTemp(dir);
+      }
+    });
+
+    /**
+     * Each of these would put one fact in the body twice, or put a decision there that
+     * belongs to a person or to another tool. None of them reaches `gh` at all: a
+     * refusal after the write would be a body already written.
+     */
+    test.each([
+      ["a closing keyword", "Closes #766", "would close whatever issue that names"],
+      ["a command line", "The change.\n\n/reviewer", "/reviewer"],
+      ["a parent-issue tag", "The change.\n\n<!-- atomaton:parent-issue=766 -->", "parent-issue tag"],
+      ["a notify tag", "<!-- atomaton:notify=someone -->", "notify tag"],
+      ["an origin-agent tag", "<!-- atomaton:origin-agent=engineer -->", "origin-agent tag"],
+      ["a `Part of #N` line", "Part of #766", "Part of #N"],
+      ["an `Opened by` footnote", "_Opened by `engineer`_", "Opened by"],
+    ])("refuses %s in the new body", async (_what, body, expected) => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-update-pr-"));
+      try {
+        const r = await callUpdatePr({ pull_number: 770, body }, EXISTING, dir);
+        expect(r.result.isError).toBe(true);
+        expect(r.result.content[0].text).toContain(expected);
+        expect(argvOf(join(dir, "gh.log"), "pr", "edit")).toBeUndefined();
+      } finally {
+        removeTemp(dir);
+      }
+    });
+
+    /**
+     * The number is required and never read from the run: a body can be written on any
+     * pull request, and on an issue run the node's number is an issue's, which is a
+     * perfectly valid-looking pull request number belonging to something else.
+     */
+    test("requires the pull request's number", async () => {
+      const r = await sendRequest(
+        "github.ts",
+        { jsonrpc: "2.0", id: 62, method: "tools/call", params: { name: "update_pr", arguments: { body: "x" } } },
+        { ...fakeGhSeam(), TYPE: "issue", NUMBER: "766", FAKE_GH_RESPONSES: "[]" },
+      );
+      expect(r.result.isError).toBe(true);
+      expect(r.result.content[0].text).toContain("pull_number");
+    });
   });
 
   /**

@@ -1,7 +1,8 @@
 /**
- * pr-write.ts — opening a pull request, and amending this repository's own machinery on
- * the base branch. Both build a body out of `bodies.ts` and both leave the branch alone
- * for `git.ts` to push.
+ * pr-write.ts — opening a pull request, replacing the body of one that already exists,
+ * and amending this repository's own machinery on the base branch. The first two compose
+ * a body through `composePrBody` below, so that a pull request body has one shape; all
+ * three refuse through `bodies.ts`, and all three leave the branch to `git.ts`.
  */
 
 import { gh, gitRun } from "../../../../../adapters/github/gh.ts";
@@ -9,7 +10,8 @@ import { getBaseBranch } from "../../../../../adapters/runner/config.ts";
 import { resolveNotify } from "../../../../../adapters/github/notify.ts";
 import { logDispatch, logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { report } from "../../../../../adapters/mcp/mcp-report.ts";
-import { ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG, withLLMContext } from "../../../../../adapters/github/tags.ts";
+import { NOTIFY_TAG, ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG, proseOnly, withLLMContext } from "../../../../../adapters/github/tags.ts";
+import { AGENT_NAME_PATTERN } from "../../../../../domain/work/agent-name.ts";
 import { partOfLine } from "../../../../../domain/work/issue-links.ts";
 import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
 import { endingIdentity } from "../../../lib/turn-identity.ts";
@@ -18,20 +20,163 @@ import { z, type McpToolResult } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { isAttended, unattendedNotice } from "../../../../../domain/work/unattended-pull-request.ts";
 import { resolveBranch, stackedPrBase } from "../../../../../adapters/github/branch-placement.ts";
 import { readOriginBranch } from "../../../../../adapters/github/branch-reads.ts";
+import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
 import { isPrRun, nodeNumber, refusePrRun } from "../../../../../adapters/runner/run-node.ts";
 import { dispatchPrValidation } from "../../../../../adapters/actions/dispatch-targets.ts";
 import { amendBranchName, amendPathProblem, baseEditPrBody, editedText } from "../../../../../domain/machinery/base-edit.ts";
 import { buildCommitOnBase, fetchBaseTip, pushCommit, readBaseFile, type StagedFile } from "../../../../../adapters/github/base-edit.ts";
 import { commentOnWithId } from "../../../../../adapters/github/comments.ts";
-import { log, REPO, mcpFail, CREATE_PR_SCHEMA, OPEN_BASE_EDIT_PR_SCHEMA } from "./plumbing.ts";
+import { log, REPO, mcpFail, CREATE_PR_SCHEMA, OPEN_BASE_EDIT_PR_SCHEMA, UPDATE_PR_SCHEMA } from "./plumbing.ts";
 import { notifyTagPrefix, refuseClosingKeywords, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
+
+/**
+ * The lines of a pull request body that Atomaton wrote rather than the caller.
+ *
+ * Each one is read by somebody: the `/<agent>` line names who reviews
+ * (`extract_directive.ts`), the parent-issue tag is the link every reader prefers
+ * (`parse_pr_metadata.ts`, `issue-links.ts`), the origin-agent tag is who a rejection is
+ * routed back to (`dispatch-targets.ts`), the notify tag is who is told when this
+ * concludes, `Part of #N` is the same link written out for a person, and the
+ * `Opened by` footnote is who did the work, where a person can see it (#215).
+ *
+ * `parent` carries the tag and the `Part of #N` line together because they are one
+ * fact: `create_pr` writes both from one number or neither, and a body where they named
+ * different issues would be a body two readers read differently.
+ */
+interface PrBodyFurniture {
+  /** The agent named as reviewer, without its slash. */
+  reviewer?: string;
+  /** The issue this pull request delivers. */
+  parent?: number;
+  /** The agent that opened the pull request. */
+  originAgent?: string;
+  /** Who hears about it when this concludes. */
+  notify?: string;
+  /** What goes between `_Opened by ` and `_`. */
+  openedBy?: string;
+}
+
+/**
+ * An agent's text with the machinery's own lines around it, in ONE order.
+ *
+ * Both writers come through here — `create_pr` composing a new body, `update_pr`
+ * re-composing an existing one around new text — because a second composition is the
+ * pair that drifts, and that drift would be invisible: both bodies read fine, and one
+ * of the two readers of a tag finds it in one place and not in the other.
+ *
+ * The order is the one a reader of the pull request needs: the directive first,
+ * because that is where a directive is read from; then the tags and the `Part of #N`
+ * line; then the agent's own text; then the `Opened by` footnote, below the work.
+ */
+function composePrBody(text: string, furniture: PrBodyFurniture): string {
+  const reviewer = furniture.reviewer ? `/${furniture.reviewer}\n\n` : "";
+  const parentTag = furniture.parent === undefined ? "" : `${PARENT_ISSUE_TAG.write(furniture.parent)}\n`;
+  const originAgent = furniture.originAgent ? `${ORIGIN_AGENT_TAG.write(furniture.originAgent)}\n` : "";
+  const partOf = furniture.parent === undefined ? "" : `${partOfLine(furniture.parent)}\n`;
+  const notify = furniture.notify ? `${NOTIFY_TAG.write(furniture.notify)}\n` : "";
+  return `${reviewer}${parentTag}${originAgent}${partOf}${notify}${text}${footnote(furniture.openedBy ?? "")}`;
+}
+
+/**
+ * Who opened this pull request, as it goes between `_Opened by ` and `_`.
+ *
+ * The hidden `atomaton:origin-agent` tag above carries the same fact for the
+ * machinery, but a tag is invisible in every place a person reads the thread, and
+ * the PR body is where "who did this work" is looked for (#215). This line is
+ * there for everyone else — and it is the routing input when a review sends the
+ * pull request back: the agent `Opened by` names is the one that fixes the
+ * findings, which is exactly the agent that opened it.
+ *
+ * Written for a root-issue pull request as well as a stacked one: who opened the
+ * pull request is a fact about the pull request, not about the branch it aims at.
+ *
+ * Empty when a person or the machinery started this run, which is the ordinary
+ * case for a pull request nobody will route back to.
+ */
+function openedBy(): string {
+  const agent = (process.env.AGENT ?? "").trim();
+  if (!agent) return "";
+  const runUrl = (process.env.ATOMATON_RUN_URL ?? "").trim();
+  return runUrl ? `[\`${agent}\`](${runUrl})` : `\`${agent}\``;
+}
+
+/**
+ * The footnote, in the one place its bytes are decided: below a separator, after the
+ * work. `update_pr` reads the opener back out of the body it replaces and renders it
+ * here again, so an update carries that fact across rather than re-deriving it from
+ * whoever happens to be running now.
+ */
+function footnote(who: string): string {
+  return who ? `\n---\n_Opened by ${who}_\n` : "";
+}
+
+/** A `/<agent>` line at the top of a body — what `create_pr` writes from its `reviewer`. */
+const REVIEWER_LINE = new RegExp(`^\\/(${AGENT_NAME_PATTERN})[ \\t]*\\r?\\n`);
+/** `Part of #N`, the visible copy of `PARENT_ISSUE_TAG`. */
+const PART_OF_LINE = /^Part of #(\d+)[ \t]*$/m;
+/** The line `footnote` renders, capturing what sits between the underscores. */
+const OPENED_BY_LINE = /_Opened by ([^\n]+)_/;
+
+/**
+ * Refuse a new body that carries a line `update_pr` is going to write itself.
+ *
+ * The tags are the machinery's to write, for `notifyTagPrefix`'s reason: an agent that
+ * sets one redirects the report of its own work, and a login is a word it can repeat.
+ * The `Part of #N` line and the `Opened by` footnote are refused for the other reason —
+ * they are already in the body being replaced, and a second copy makes the body say one
+ * thing twice. Raw `has`/`test`, not prose-only, the same rule `create_pr` applies to a
+ * tag in its draft: a sample of one in a fence still needs a person to look at why it is
+ * there (#304).
+ */
+function refuseFurniture(body: string): void {
+  const present = [
+    ...(PARENT_ISSUE_TAG.has(body) ? ["a parent-issue tag"] : []),
+    ...(NOTIFY_TAG.has(body) ? ["a notify tag"] : []),
+    ...(ORIGIN_AGENT_TAG.has(body) ? ["an origin-agent tag"] : []),
+    ...(PART_OF_LINE.test(body) ? ["a `Part of #N` line"] : []),
+    ...(OPENED_BY_LINE.test(body) ? ["an `Opened by` footnote"] : []),
+  ];
+  if (present.length === 0) return;
+  mcpFail(
+    `The new body contains ${present.join(", ")}. \`update_pr\` keeps those from the body it replaces and ` +
+      "writes them around yours, so a copy in the new text would be a second one. Pass only the prose that " +
+      "changed, and let the machinery keep the rest.",
+  );
+}
+
+/**
+ * The furniture of an existing body, read back into the values `composePrBody` writes
+ * from — the inverse of composing it.
+ *
+ * Prose only, the rule every tag reader applies: a body quoting a tag or a `Part of #N`
+ * line in a fenced sample is discussing the machinery rather than speaking as it (#304).
+ * The tags are read with `readProse` for the same reason.
+ */
+function prBodyFurniture(body: string): PrBodyFurniture {
+  const prose = proseOnly(body);
+  const furniture: PrBodyFurniture = {};
+  const reviewer = REVIEWER_LINE.exec(prose);
+  if (reviewer) furniture.reviewer = reviewer[1]!;
+  // The tag is the fact (`parse_pr_metadata.ts`, `issue-links.ts`); the line beneath it
+  // is the same number for a person. Either one alone is enough to keep both.
+  const partOf = PART_OF_LINE.exec(prose);
+  const parent = PARENT_ISSUE_TAG.readProse(body) ?? (partOf ? Number(partOf[1]) : undefined);
+  if (parent !== undefined) furniture.parent = parent;
+  const originAgent = ORIGIN_AGENT_TAG.readProse(body);
+  if (originAgent) furniture.originAgent = originAgent;
+  const notify = NOTIFY_TAG.readProse(body);
+  if (notify) furniture.notify = notify;
+  const openedByWho = OPENED_BY_LINE.exec(prose);
+  if (openedByWho) furniture.openedBy = openedByWho[1]!;
+  return furniture;
+}
 
 function injectParentIssue(body: string, reviewer: string): string {
   // The node this run sits on. `create_pr` refuses a pull request run before this
   // is reached, so on the only path here the node is the issue the pull request
   // delivers — and the tag below is what `merge_pr`, `issue-links.ts` and
   // `parse_pr_metadata.ts` all read as the same fact.
-  const parent = nodeNumber() === undefined ? "" : String(nodeNumber());
+  const parent = nodeNumber();
   refuseClosingKeywords(body, "pull request body");
   // The reviewer is a tool argument, and the machinery writes the `/<agent>` line
   // itself below. An agent writing one into the body is asking for a run in the one
@@ -43,13 +188,19 @@ function injectParentIssue(body: string, reviewer: string): string {
     "pull request body",
     "Pass the agent as the `reviewer` argument instead; the machinery writes the line for you.",
   );
+  // The notify tag lands here, at the top of `body`, rather than in the furniture
+  // below: `notifyTagPrefix` is the one place an agent-written tag is refused, and it
+  // writes the machine's as it goes. `update_pr` has no such prefix to build -- it
+  // keeps the tag it finds in the body it is replacing -- so that is the one caller
+  // that passes `notify` to `composePrBody`.
   body = notifyTagPrefix(body, "PR") + withCheckedMentions(body);
+  const furniture: PrBodyFurniture = { openedBy: openedBy() };
   // The reviewer, as the same line a person would type. Written before the tags so
   // it is the first visible line of the body, which is where a directive is read
   // from -- see `latestRequestOn`. An empty name writes nothing, and the
   // pull request is then left for a person, who is told so below.
-  const reviewerLine = reviewer ? `/${reviewer}\n\n` : "";
-  if (!parent) return `${reviewerLine}${body}${openedByLine()}`;
+  if (reviewer) furniture.reviewer = reviewer;
+  if (parent === undefined) return composePrBody(body, furniture);
   if (PARENT_ISSUE_TAG.has(body)) {
     // Raw `has`, not `hasProse` -- the agent's own draft, same rule as `notifyTagPrefix`:
     // the machinery writes the parent tag, and the agent writes none of it, fence
@@ -70,38 +221,12 @@ function injectParentIssue(body: string, reviewer: string): string {
   // Unconditionally, now that `refuseClosingKeywords` above guarantees the agent
   // wrote none of its own — the two now agree instead of one forbidding what the
   // other did.
-  const line = `${partOfLine(Number(parent))}\n`;
+  //
+  // `composePrBody` writes both the tag and the line from this one number.
+  furniture.parent = parent;
   const originAgent = (process.env.AGENT ?? "").trim();
-  const originLine = originAgent ? `${ORIGIN_AGENT_TAG.write(originAgent)}\n` : "";
-  return `${reviewerLine}${PARENT_ISSUE_TAG.write(Number(parent))}\n${originLine}${line}${body}${openedByLine()}`;
-}
-
-/**
- * Who opened this pull request, said in the body where a reader can see it.
- *
- * The hidden `atomaton:origin-agent` tag above carries the same fact for the
- * machinery, but a tag is invisible in every place a person reads the thread, and
- * the PR body is where "who did this work" is looked for (#215). This line is
- * there for everyone else — and it is the routing input when a review sends the
- * pull request back: the agent `Opened by` names is the one that fixes the
- * findings, which is exactly the agent that opened it.
- *
- * Written at the END of the body, below the work: it is metadata about the pull
- * request, the work is above it, and a directive is read from the body's first
- * visible line — a `/engineer` a caller meant to write would otherwise sit next to
- * something that looks like a second answer.
- *
- * Written for a root-issue pull request as well as a stacked one: who opened the
- * pull request is a fact about the pull request, not about the branch it aims at.
- * Empty when a person or the machinery started this run, which is the ordinary
- * case for a pull request nobody will route back to.
- */
-function openedByLine(): string {
-  const agent = (process.env.AGENT ?? "").trim();
-  if (!agent) return "";
-  const runUrl = (process.env.ATOMATON_RUN_URL ?? "").trim();
-  const who = runUrl ? `[\`${agent}\`](${runUrl})` : `\`${agent}\``;
-  return `\n---\n_Opened by ${who}_\n`;
+  if (originAgent) furniture.originAgent = originAgent;
+  return composePrBody(body, furniture);
 }
 
 export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
@@ -329,6 +454,58 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
 }
 
 /**
+ * Replace the body of a pull request that already exists.
+ *
+ * ## The failure this exists for
+ *
+ * `create_pr`'s body is written once, when the pull request opens, and the work does
+ * not stop there: a review round, a resolved conflict and a second push all change
+ * what the pull request actually does. #770 still described "3 changes" after two
+ * review rounds, three pushes and a conflict resolution, and its reviewers recorded
+ * three times that the body no longer matched what they were merging — the only copy
+ * of the real change being a comment in a thread that grows. The body is what a later
+ * reader reads first, and nothing could write it.
+ *
+ * ## Why the caller writes only the prose
+ *
+ * The rest of the body is not the caller's: the `/<agent>` line decides who reviews,
+ * the tags decide which issue this delivers, who is told and where a rejection is
+ * routed, and the footnote says who opened it. Those are read back out of the body
+ * being replaced and written around the new text, so an update cannot drop one — which
+ * is what "replace the whole body" would have done the first time an agent handed back
+ * a body it had written from memory.
+ *
+ * The title is not touched. What went stale is the description of what the pull
+ * request does; the schema has no `title` field, so a call that tries to change one is
+ * refused with a message naming the argument rather than silently ignoring it.
+ */
+export function updatePr(a: z.infer<typeof UPDATE_PR_SCHEMA>): string {
+  const number = a.pull_number;
+  const text = a.body;
+  // The same two refusals `create_pr` makes of the text it is given, for the same
+  // reasons: a closing keyword in a description is one of the two places GitHub acts
+  // on one, and a command line is a request the reader is entitled to make rather
+  // than one an agent may write. The reviewer line is the sixth piece of furniture and
+  // is refused by the second of these.
+  refuseClosingKeywords(text, "pull request body");
+  refuseCommandLines(
+    text,
+    "pull request body",
+    "A handoff or a request belongs in this run's closing message; the body's own `/<agent>` line is " +
+      "kept from the body being replaced.",
+  );
+  refuseFurniture(text);
+  const current = readPullRequestOrThrow<{ body?: unknown; url?: unknown }>(REPO, number, ["body", "url"]);
+  const furniture = prBodyFurniture(typeof current.body === "string" ? current.body : "");
+  const body = composePrBody(withCheckedMentions(text), furniture);
+  const { code, stdout, stderr } = gh("pr", "edit", String(number), "--repo", REPO, "--body", body);
+  log(`updatePr: gh pr edit rc=${code}, out=${JSON.stringify(stdout)}, err=${JSON.stringify(stderr)}`);
+  if (code) mcpFail(`gh pr edit failed (rc=${code}): ${stderr || stdout}`);
+  logOp("update_pr", { number });
+  return JSON.stringify({ number, url: typeof current.url === "string" ? current.url : "" });
+}
+
+/**
  * Amend a file on the base branch and open a pull request for it, from a branch this
  * run is not on.
  *
@@ -426,7 +603,7 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
   // line is the same fact where a person reads the body. Neither is a link to the issue:
   // the parent-issue tag is what this pull request deliberately does not carry.
   const originAgent = (process.env.AGENT ?? "").trim();
-  const fullBody = originAgent ? `${body}${ORIGIN_AGENT_TAG.write(originAgent)}\n${openedByLine()}` : body;
+  const fullBody = originAgent ? `${body}${ORIGIN_AGENT_TAG.write(originAgent)}\n${footnote(openedBy())}` : body;
 
   const created = gh("pr", "create", "--repo", REPO, "--title", a.title, "--head", branch, "--base", tip.base, "--body", fullBody);
   if (created.code) {
