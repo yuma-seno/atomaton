@@ -272,6 +272,30 @@ export const CREATE_PR_SCHEMA = z.object({
     ),
 });
 
+/**
+ * Schema for replacing the body of a pull request that already exists.
+ *
+ * `pull_number` is required rather than defaulting to this run's node, which is the rule
+ * this file states for every mutation ("Deliberately not used for mutations", above
+ * `ISSUE_CONTEXT_NUMBER_ARG_SCHEMA`). Both of its reasons hold here, and this tool adds
+ * a third: the body of any pull request can be replaced, so a call with the argument
+ * left out has no self-evident target — and the read-only default would have made it
+ * this run's node, whose number on an issue run names a different object entirely.
+ */
+export const UPDATE_PR_SCHEMA = z.object({
+  [PR_NUMBER_ARG]: positiveInt(
+    "Positive pull request number, without a leading '#'. Required: the body of any pull request can be " +
+      "replaced, so the target is never inferred from this run.",
+  ),
+  body: z
+    .string()
+    .describe(
+      "The whole new body, in GitHub-flavored Markdown. Atomaton keeps the `/<agent>` reviewer line, its " +
+        "own tags, the `Part of #N` line and the `Opened by` footnote from the body being replaced and " +
+        "writes them around this text, so write none of those yourself.",
+    ),
+});
+
 export const LIST_PRS_SCHEMA = z.object({
   state: z.enum(["open", "closed", "merged", "all"]).optional().describe("Pull request state filter. Defaults to 'open'."),
   limit: positiveInt("Maximum pull requests to return. Defaults to 30; maximum 100.").max(100).optional(),
