@@ -1618,7 +1618,7 @@
     },
     {
       "role": "user",
-      "content": "PR #782: 流儀の混在をそろえる（#736: 生成器命名・ノード型・設定型・snake→kebab の4区分）\n**Labels:** atomaton/in-progress\n**Linked Issue:** #736\n\n/reviewer\n\nPart of #736\n#736 の4つの子の集約です。親ブランチ `atomaton/issue-736` 上に、#747/#751/#749/#752 の成果が順にマージされています。\n\n## 何をそろえたか\n\n1. **#747 → PR #755**: ワークフロー生成器の export 名13本を `atoma*` → `atomaton*` に。`dist` が不変であることを sha256 で確認済み。\n2. **#751 → PR #756**: `NodeType = \"issue\" | \"pr\"` に統一。`NodeKind`・`\"pull-request\"` リテラルは `src` から消え、`run-node.ts` は domain から import するだけになった。\n3. **#749 → PR #762**: `AtomaConfig` → `AtomatonConfig`、declared-config.ts の旧名 `types.ts` ヘッダーと `AutoTrigger` 段落の撤去、`CHAIN_LABELS` の as-const 値を新設。CONFIG_SCHEMA は `ConfigSchema` 型を `AtomatonConfig` から導出させ、typecheck がずれを検知する。\n4. **#752 → PR #769 + #779**: snake_case 139本 → kebab-case。改名は src 木全体（.wac import、`src/content/` の 2件、docs 7件、contract テスト24件）に追従。\n\n## 検証（このブランチの head `41e2927`）\n\n- `bun run typecheck` → exit 0\n- `bun run synth` → exit 0\n- `bun test` → 2711 pass / 0 fail / 8331 expect() calls（205ファイル、约147秒）\n- naming / kind / config type の grep 4本すべて 0 件（各 for 結果は子の報告に記載がある）\n\n## scan_secrets のみ残る理由と、次の一手\n\n`src/entrypoints/machinery/scan_secrets.ts`（139本中の1本）だけは kebab 化を #752 が保留します。理由: このリポジトリの CI `verify` は default-branch `config.yaml` からコマンド列を読み、その文字列 `bun run src/entrypoints/machinery/scan_secrets.ts` が main に無いと check が最初のコマンドで失敗するため。リネームは main 側の `config.yaml`（エージェントが書けない本人のファイル）と同時に投入が必要です。つぎの release 適用前に、以下のいずれかで解消できます:\n\n- （a） person が main へ同時投入: `scan-secrets.ts` への rename + default-branch `config.yaml` の1行変更 + `src/content/config.yaml` の deployed パスの1行変更 + `.github/workflows/release.yml` 及び `CONTRIBUTING.md` の参照2件。\n- （b） 736 の次の追加子として「scan-secrets へのリネーム＋ main 配置の2行を含む PR」を開き、person がマージする。その直後（1コミット内）に main の `config.yaml` の変更を同 PR に含めます。\n\nいずれの場合も、リネームを単体で main に投げると `verify` が壊れます（#769の merge commit に実測がある）。PR #769 には、同時投入の実測があるので参照してください。\n---\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/46506994550)_\n",
+      "content": "PR #782: 流儀の混在をそろえる（#736: 生成器命名・ノード型・設定型・snake→kebab の4区分）\n**Labels:** atomaton/waiting-for-person\n**Linked Issue:** #736\n\n/reviewer\n\nPart of #736\n#736 の4つの子の集約です。親ブランチ `atomaton/issue-736` 上に、#747/#751/#749/#752 の成果が順にマージされています。\n\n## 何をそろえたか\n\n1. **#747 → PR #755**: ワークフロー生成器の export 名13本を `atoma*` → `atomaton*` に。`dist` が不変であることを sha256 で確認済み。\n2. **#751 → PR #756**: `NodeType = \"issue\" | \"pr\"` に統一。`NodeKind`・`\"pull-request\"` リテラルは `src` から消え、`run-node.ts` は domain から import するだけになった。\n3. **#749 → PR #762**: `AtomaConfig` → `AtomatonConfig`、declared-config.ts の旧名 `types.ts` ヘッダーと `AutoTrigger` 段落の撤去、`CHAIN_LABELS` の as-const 値を新設。CONFIG_SCHEMA は `ConfigSchema` 型を `AtomatonConfig` から導出させ、typecheck がずれを検知する。\n4. **#752 → PR #769 + #779**: snake_case 139本 → kebab-case。改名は src 木全体（.wac import、`src/content/` の 2件、docs 7件、contract テスト24件）に追従。\n\n## 検証（このブランチの head `41e2927`）\n\n- `bun run typecheck` → exit 0\n- `bun run synth` → exit 0\n- `bun test` → 2711 pass / 0 fail / 8331 expect() calls（205ファイル、约147秒）\n- naming / kind / config type の grep 4本すべて 0 件（各 for 結果は子の報告に記載がある）\n\n## scan_secrets のみ残る理由と、次の一手\n\n`src/entrypoints/machinery/scan_secrets.ts`（139本中の1本）だけは kebab 化を #752 が保留します。理由: このリポジトリの CI `verify` は default-branch `config.yaml` からコマンド列を読み、その文字列 `bun run src/entrypoints/machinery/scan_secrets.ts` が main に無いと check が最初のコマンドで失敗するため。リネームは main 側の `config.yaml`（エージェントが書けない本人のファイル）と同時に投入が必要です。つぎの release 適用前に、以下のいずれかで解消できます:\n\n- （a） person が main へ同時投入: `scan-secrets.ts` への rename + default-branch `config.yaml` の1行変更 + `src/content/config.yaml` の deployed パスの1行変更 + `.github/workflows/release.yml` 及び `CONTRIBUTING.md` の参照2件。\n- （b） 736 の次の追加子として「scan-secrets へのリネーム＋ main 配置の2行を含む PR」を開き、person がマージする。その直後（1コミット内）に main の `config.yaml` の変更を同 PR に含めます。\n\nいずれの場合も、リネームを単体で main に投げると `verify` が壊れます（#769の merge commit に実測がある）。PR #769 には、同時投入の実測があるので参照してください。\n---\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/46506994550)_\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-11-30T20:36:39Z",
@@ -3761,19 +3761,149 @@
     {
       "role": "assistant",
       "content": "**結論**\n\nmain を `24c06b3b` まで取り込み直し、衝突2ファイルを解決して push しました。PR #782 では `conflicting` が消え、残るブロッカーは CI（実行中）と `governance-change` のみです。\n\n**根拠**\n\n<details><summary>根拠: 衝突の内容、解決方針、マージ後の検証</summary>\n\n- 今回の衝突は2ファイルだけでした。main は #790（`update_pr` 追加で `injectParentIssue` を `composePrBody` 前提に書き直し）と #792（#791: claim 前失敗の報告ステップ2本を `runner/report.ts` に追加、machinery import 8本）を入れていました。\n- 解決は前回と同じ方針です。main 側の新しい本文を取り、そこへこのブランチの改名を重ねる。改名対応表はこのブランチ自身の履歴から作ったものを流用（`/tmp/atomaton-workspace/rename-map.json`）。`runner/report.ts` には加えて `atomaRunEnv` → `atomatonRunEnv` の記号直しが2か所要りました（main が増やした call site）。`pr-write.ts` は本文側の改名1行を main の新しい関数に重ねるだけでした。\n- マージ後の head `6cc5e36e` の木で実測: `bun run typecheck` exit 0、`bun run synth` exit 0、`bun test` 2714 pass / 0 fail（211ファイル、約157秒）。\n- `check_merge_readiness(782)` の最新では `conflicting` が消え、かわりに `checks-missing`（required な `atomaton-check` がまだ head で走り始めていない）が返り、CI は dispatched 済み。\n\n</details>\n\n**確かめられなかったこと**\n\nhead の CI結果はまだ出ていません（dispatch 直後）。緑になることを検証したのは手元の typecheck・synth・test であって check run ではありません。\n\n**次に何が起きるか**\n\nCI が head で緑になれば、残るブロッカーは `governance-change` のみで、マージ判断は人に渡ります。@yuma-seno、CI 通過後のマージをお願いします。",
-      "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7303651392,
-        "agent": "atomaton"
+        "agent": "atomaton",
+        "github_comment_id": 7303651392
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-01T07:51:03Z",
+        "event_type": "issue_comment",
+        "id": 7304558531,
+        "layer": "github-context",
+        "source": "github"
       }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_6b7ae2e9fa8b41719262e023",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cd /home/runner/work/atomaton/atomaton\\ngit log --oneline -4\\necho '--- what is on this branch now (merged into main?):'\\ngit branch --show-current\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"de7202e Merge pull request #782 from yuma-seno/atomaton/issue-736\\n--- what is on this branch now (merged into main?):\\nmain\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":259}",
+      "tool_call_id": "call_6b7ae2e9fa8b41719262e023"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_2f5246a1d28f41199d700085",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\":736}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":null,\"createdAt\":\"2026-11-30T14:34:16Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zcFpA\",\"name\":\"atomaton/in-progress\",\"description\":\"Issue is being worked on by an Atomaton agent\",\"color\":\"0366d6\"}],\"number\":736,\"state\":\"OPEN\",\"title\":\"流儀の混在をそろえる（命名・綴り・設定型の手書きミラー）\",\"body\":\"深い見直しの続きです。同じ部品に2つの流儀が混在しているので、実態に即した美しい側にそろえてください。ワークフロー生成器の export 名が atoma*（atomaCheck 等）で ID の atomaton-* と混線していること、machinery 直下は snake_case で lib/ は kebab-case というファイル名の混在、NodeType = \\\"issue\\\" | \\\"pr\\\" と NodeKind = \\\"issue\\\" | \\\"pull-request\\\" という同じ区別の2綴り、deliverable-integrity.ts の CONFIG_SCHEMA が設定型の手書きミラーで2か所管理になっていること、declared-config.ts のヘッダーが旧名 types.ts のままで設定型の名前も AtomaConfig と製品名からずれていること。振る舞いは変えません。手書きミラーは型から導出できる形に寄せてください。\",\"total_comments\":13,\"children\":[{\"number\":747,\"title\":\"ワークフロー生成器の export 名を atoma* から atomaton* にそろえる\",\"state\":\"done\"},{\"number\":749,\"title\":\"設定型: declared-config のヘッダー修復と AtomaConfig→AtomatonConfig、CONFIG_SCHEMA を型に紐づける\",\"state\":\"done\"},{\"number\":751,\"title\":\"NodeType/NodeKind の綴りを \\\"issue\\\" | \\\"pr\\\" に統一する\",\"state\":\"done\"},{\"number\":752,\"title\":\"ソース木の snake_case ファイル名を kebab-case に統一する\",\"state\":\"open\"}],\"pull_requests\":[{\"number\":782,\"title\":\"流儀の混在をそろえる（#736: 生成器命名・ノード型・設定型・snake→kebab の4区分）\",\"state\":\"done\"}]}",
+      "tool_call_id": "call_2f5246a1d28f41199d700085"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_1cebccd2d1de41f29020e534",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cd /home/runner/work/atomaton/atomaton\\necho '=== issue acceptance on main (post-merge) ==='\\necho '1) generator exports atoma*:'; grep -rn '\\\\batoma[A-Z]' src/workflows/ | wc -l\\necho '2) two node-kind spellings:'; grep -rn 'NodeKind\\\\|\\\"pull-request\\\"' src tests docs src/content | wc -l\\necho '3) config type mirror:'; grep -rn 'AtomaConfig' src tests docs src/content | wc -l; grep -c 'types.ts\\\\|AutoTrigger' src/domain/delivery/declared-config.ts\\necho '4) snake_case files in src:'; find src -name '*_*.ts' | wc -l\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"=== issue acceptance on main (post-merge) ===\\n1) generator exports atoma*:\\n0\\n2) two node-kind spellings:\\n0\\n3) config type mirror:\\n0\\n0\\n4) snake_case files in src:\\n3\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":223}",
+      "tool_call_id": "call_1cebccd2d1de41f29020e534"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_bfec99f31b7048e1b4947fb1",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cd /home/runner/work/atomaton/atomaton\\necho '--- the 3 snake files left on main:'\\nfind src -name '*_*.ts'\\necho '--- CONFIG_SCHEMA derives from type:'\\ngrep -n 'ConfigSchema\\\\|CONFIG_SCHEMA\\\\|AtomatonConfig' src/domain/delivery/deliverable-integrity.ts | head -6\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"--- the 3 snake files left on main:\\nsrc/entrypoints/machinery/report_pre_claim_failure.ts\\nsrc/entrypoints/machinery/scan_secrets.ts\\nsrc/entrypoints/machinery/report_pre_claim_failure.test.ts\\n--- CONFIG_SCHEMA derives from type:\\n47:import type { AtomatonConfig } from \\\"./declared-config.ts\\\";\\n91: * One value of [`AtomatonConfig`], as the runtime schema describes it.\\n112: * config.yaml's recognised keys, derived from [`AtomatonConfig`]'s.\\n114: * This is what makes `CONFIG_SCHEMA` a mirror the compiler holds rather than one\\n119:type ConfigSchema = {\\n120:  readonly children: { readonly [K in keyof AtomatonConfig]-?: SectionFor<AtomatonConfig[K]> };\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":171}",
+      "tool_call_id": "call_bfec99f31b7048e1b4947fb1"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_a749076c112b4d33b39f6ef2",
+          "type": "function",
+          "function": {
+            "name": "create_sub_issue",
+            "arguments": "{\"body\":\"#736 の集約 PR #782 が main に着地した後に、main 側で新しく生まれた snake_case です。#752 の改名の後に main に入った #791/#792（claim 前失敗の報告: `runner/report.ts` の2ステップ）が `report_pre_claim_failure.ts` とそのテストを kebab 化せずに追加しました。\\n\\n同名ファイルは main 上に kebab 版が存在しないので、衝突解消（merge commit `6cc5e36e`）の対応表が届かず取り残されました。#752 の方針そのままの leaf です。\\n\\n## やること\\n\\n- `src/entrypoints/machinery/report_pre_claim_failure.ts` → `report-preclaim-failure.ts`（接続詞を hyphen に寄せる naming は #752 の既 following 遵守: 例 `dispatch-pr-validation.ts`、`report-cancelled-run.ts`、`save-agent-session.ts`）\\n- `src/entrypoints/machinery/report_pre_claim_failure.test.ts` → `report-preclaim-failure.test.ts`\\n- 主切lے（quote）行・ヘッダついての言及は main 上で grep し、参照があれば直す。\\n\\n## 制約\\n\\n- 振る舞いは変えません。\\n- `.github/`（他つたち running runtime）には触らない。既に kebab に種地ている既在の生成物は触らない（例 `save-agent-session.ts` は main 上で kebab）。\\n\\n## 受け入れ基準\\n\\n1. `find src -name '*_*.ts'` が 0 件。\\n2. `grep -rn 'report_preclaim' src tests docs src/content` が 0 件。\\n3. `bun run typecheck`、`bun run test`、`bun run synth` が全感さ成（0 件）。\\n\\n## 検証\\n\\n`bun run lint`（typecheck + synth）、`bun test`。dist の確認: `bun run synth` 後 `dist/.github/atomaton-runtime/scripts/report-preclaim-failure.ts` が存在すること。\\n\\n## 閉じ条件\\n\\nこの子の PR のマージ済み head（親ブランチなし、main を base とする直接の PR の head）で受け入れ基準 1〜3 を満たし CI が緑のこと。\",\"title\":\"main の snake_case 追従漏れ（#792 分）を kebab にそろえる: report_preclaim_failure を改名する\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":793,\"url\":\"https://github.com/yuma-seno/atomaton/issues/793\",\"parent\":736}",
+      "tool_call_id": "call_a749076c112b4d33b39f6ef2"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_fc6674a8b8394fbea0f9ca63",
+          "type": "function",
+          "function": {
+            "name": "launch_sub_agent",
+            "arguments": "{\"tasks\":[{\"agent\":\"engineer\",\"issue\":793}]}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"dispatched\":[\"#793→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
+      "tool_call_id": "call_fc6674a8b8394fbea0f9ca63"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 13,
+      "event_count": 14,
       "session_number": "736",
-      "snapshot_hash": "9e253611b39bae7ec0a2ed5eb50a55de2f50f81bfa5c9690836b51085659a642",
+      "snapshot_hash": "31aec16b1269447c07923d23583c3caafa774fffe891646d6c530c51d7737ebe",
       "type": "issue",
       "version": 1
     }
@@ -3906,6 +4036,28 @@
         }
       },
       "started": "2026-12-01T07:00:36Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-01T07:52:40Z",
+      "ended_because": "completed",
+      "iterations": 6,
+      "loop_recoveries": 0,
+      "messages": 395,
+      "seconds": 44,
+      "server_calls": {
+        "atomaton": {
+          "launch_sub_agent": 1
+        },
+        "github": {
+          "create_sub_issue": 1,
+          "get_issue": 1
+        },
+        "shell": {
+          "bash": 3
+        }
+      },
+      "started": "2026-12-01T07:51:56Z"
     }
   ]
 }
