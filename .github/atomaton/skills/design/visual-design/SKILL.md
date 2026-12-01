@@ -1,14 +1,27 @@
 ---
 name: visual-design
-description: Load when a run designs visual work — a mascot, a logo, an icon, a palette — for a product or a document. How a design brief turns into generation calls here, how candidates are judged against their own purpose, and what a design delivery has to name for the person reading it.
+description: Load when a run designs visual work — a mascot, a logo, an icon, a palette — for a product or a document. How a design brief is set, how candidates are judged against their own purpose, and what a design delivery has to name for the person reading it.
 ---
 
 # Designing a visual deliverable in a run
 
+## Which skill, and which tool
+
+A **mark** — a logo, an icon, a mascot — is made as vector art: load
+`vector-design`, write the SVG, and `render` it to look at it. That is the
+default, and what this skill says about the brief and about judging a candidate
+applies to it unchanged.
+
+`generate` (the `image` server) draws a **picture** from a prompt. It is the
+right tool when the deliverable needs photographic texture or a painterly
+illustration — work whose subject cannot be decomposed into paths — and the
+rest of this skill is about using it well.
+
 ## The brief before the pixels
 
 A design that is decided before it is drawn is the only design that can be
-judged. Before the first `generate` call, one paragraph names:
+judged. Before the first shape is drawn, or the first `generate` call, one
+paragraph names:
 
 - **who looks at it, and where** — an app icon read at 48px survives what a
   banner cannot, and the reverse;
