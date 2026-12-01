@@ -246,6 +246,22 @@ export const checkoutAtomaSourceStep = new ActionsCheckoutV4({
  * The `source` branch is generated into both workflows even though only the runner
  * can select it. A literal version simply never matches it, and one script that
  * both workflows share cannot drift; two scripts differing by one branch can.
+ *
+ * ## The download is asked for again, and `curl --retry` is not what does it
+ *
+ * GitHub's edge answers an asset download with a non-standard **618**, and it clears
+ * by itself a few minutes later -- three runs failed on it before this was written
+ * (#806). `--retry` alone does not help: it retries the status codes it knows
+ * (408, 429, 500, 502, 503, 504) and 618 is not one of them. `--retry-all-errors`
+ * does, but it retries everything, including a 404 from a tag or an asset that does
+ * not exist -- which is the same answer every time, paid for in minutes of sleeping.
+ *
+ * So the loop below reads the status instead. A 4xx other than 408 and 429 is the
+ * one answer no retry can change and it stops there; every other failure, 618 and a
+ * connection that never completed (curl's `000`) included, is asked again. Four
+ * attempts, with waits adding up to four minutes -- the window a 618 clears in --
+ * against a thirty-minute job timeout at the tightest (the tools job), so waiting it
+ * out is never what turns a job red.
  */
 export function installAtomaCliStep(version: string): TypedOutputsStep {
   return new TypedOutputsStep({
@@ -255,15 +271,34 @@ export function installAtomaCliStep(version: string): TypedOutputsStep {
 if [ "$VERSION" = "source" ]; then
   echo "Building Atoma from source (atoma-src/) ..."
   cargo install --path atoma-src --force --locked
-elif [ "$VERSION" = "latest" ]; then
-  URL="https://github.com/yuma-seno/atoma/releases/latest/download/atoma-linux-x86_64"
-  echo "Downloading Atoma \${VERSION} ..."
-  curl -fsSL "$URL" -o /usr/local/bin/atoma
-  chmod +x /usr/local/bin/atoma
 else
-  URL="https://github.com/yuma-seno/atoma/releases/download/\${VERSION}/atoma-linux-x86_64"
+  if [ "$VERSION" = "latest" ]; then
+    URL="https://github.com/yuma-seno/atoma/releases/latest/download/atoma-linux-x86_64"
+  else
+    URL="https://github.com/yuma-seno/atoma/releases/download/\${VERSION}/atoma-linux-x86_64"
+  fi
   echo "Downloading Atoma \${VERSION} ..."
-  curl -fsSL "$URL" -o /usr/local/bin/atoma
+  waits=(15 60 180)
+  attempt=1
+  while :; do
+    status=$(curl -sSL -o /usr/local/bin/atoma -w '%{http_code}' "$URL" || true)
+    case "$status" in
+      200) break ;;
+      408|429) ;;
+      4??)
+        echo "::error::$URL answered $status, and no retry changes a $status."
+        exit 1
+        ;;
+    esac
+    if [ "$attempt" -gt \${#waits[@]} ]; then
+      echo "::error::$URL answered $status on all $(( \${#waits[@]} + 1 )) attempts."
+      exit 1
+    fi
+    wait=\${waits[$((attempt - 1))]}
+    echo "::warning::$URL answered $status; retrying in \${wait}s."
+    sleep "$wait"
+    attempt=$((attempt + 1))
+  done
   chmod +x /usr/local/bin/atoma
 fi
 atoma --version
