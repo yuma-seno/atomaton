@@ -27,8 +27,8 @@ import {
   SECRET_SLOT_PREFIX,
   SECRET_SLOTS,
 } from "../../domain/delivery/declared-secrets.ts";
-import { CONFIG_FILE } from "../../domain/machinery/machinery-layout.ts";
-import { scriptCommandWithArgs } from "./script-call.ts";
+import { CONFIG_FILE, SCRIPTS_DIR } from "../../domain/machinery/machinery-layout.ts";
+import { MACHINERY_ROOT, machineryScriptProbe } from "./script-call.ts";
 import { ref as readSecretNamesRef } from "../../entrypoints/machinery/read-secret-names.ts";
 import { TypedOutputsStep } from "./base.ts";
 
@@ -73,6 +73,16 @@ export const SECRET_NAMES_STEP_ID = "secret-names";
  * The rationale lives here rather than in the emitted shell: an adopter reading
  * the generated workflow needs to know what the line does, not which bug it
  * replaced.
+ *
+ * ## Why the script itself is resolved, not named
+ *
+ * The same one-release disagreement the setup step resolves: the workflow text
+ * and the machinery root are two trees, and on the pull request that applies a
+ * rename of this script the root still holds it under the spelling the previous
+ * release gave it. `machineryScriptProbe` resolves both spellings along the
+ * `-`/`_` axis; a miss degrades exactly the way an unreadable declaration does
+ * above -- no credentials reach the run, a warning says what was searched, and
+ * the run is not failed. One failure shape per log, not two.
  */
 export function secretNamesStep(): TypedOutputsStep<"names"> {
   const trustedConfig = "$RUNNER_TEMP/atomaton-declared-secrets.yaml";
@@ -100,7 +110,15 @@ else
   echo "::warning::Could not read ${CONFIG_FILE} from \${DEFAULT_BRANCH} (absent, or the fetch failed); this run reaches no declared credentials."
 fi
 
-${scriptCommandWithArgs(readSecretNamesRef, { config: trustedConfig })}
+${machineryScriptProbe(readSecretNamesRef.runtimePath).join("\n")}
+if [ ! -f "$SCRIPT" ]; then
+  # Nothing would read the declaration file on this path, so the empty answer goes
+  # where this step's answers go: the output the slots read.
+  echo "::warning::no read-secret-names script under ${MACHINERY_ROOT}/${SCRIPTS_DIR} in either spelling; this run reaches no declared credentials."
+  echo "names=[]" >> "$GITHUB_OUTPUT"
+  exit 0
+fi
+bun run "$SCRIPT" --config "$TRUSTED_CONFIG"
 `,
     },
     ["names"] as const,

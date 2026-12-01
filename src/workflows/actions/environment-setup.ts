@@ -56,7 +56,6 @@
  * `atomaton-runner.wac.ts` -- and it falls out of step order in the others: the
  * slot-renaming shell that exports a check's credentials runs after this step.
  */
-import { basename } from "node:path";
 import { TypedOutputsStep } from "./base.ts";
 import { machineryScriptProbe, MACHINERY_ROOT } from "./script-call.ts";
 import { SCRIPTS_DIR } from "../../domain/machinery/machinery-layout.ts";
