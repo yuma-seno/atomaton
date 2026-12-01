@@ -272,10 +272,10 @@ export function reportFrom(envelope: RunEnvelope, stderr = "", exitCode?: number
  * A delegate's tools file decides what its sub-run can reach, and the read-only pair
  * makes their whole promise with a `tool_allowlist` — the program behind the server
  * is `mcp/files.ts`, the same six-tool program `files` runs, so the allowlist is the
- * whole of what separates a sub-run that may write from one that may not. The set a
- * sub-run ends up holding is therefore written out here as a set, the way
- * `effective-tools.ts` writes out the shipped servers': not as the patterns that are
- * supposed to produce it.
+ * whole of what separates a sub-run that may write from one that may not. What a
+ * sub-run is handed is therefore written out here server by server, each with the
+ * tools its program offers, the way `effective-tools.ts` writes out the shipped
+ * servers': not as the patterns that are supposed to produce it.
  *
  * Three ways the set can change without leaving a dead pattern behind, all invisible
  * to a check that reads patterns:
@@ -314,7 +314,7 @@ export interface DelegateServerTools {
   readonly provides: readonly string[];
 }
 
-/** The tools one delegate's sub-run must end up holding, and what is lost if they change. */
+/** One delegate's promise: the servers its sub-run is handed, and what is lost if they change. */
 export interface DelegateToolSet {
   /** The folder under `delegates/`, whose name is also the tool the parent calls. */
   readonly delegate: string;
