@@ -15,8 +15,10 @@
  * workflow deploys is not this script's fact to know.
  *
  * The run that created the tag is the only thing that knows it is new, so that run
- * dispatches: `--ref <tag>`, `trigger=tag`, once per tag, in the order GitHub lists
- * them.
+ * dispatches: the shipped deployment, started at the default branch, told `trigger=tag`
+ * and `ref=refs/tags/<tag>`, once per tag, in the order GitHub lists them. The ref is an
+ * input rather than `--ref` for the reason `atomaton-deploy.wac.ts` states: a dispatch at
+ * a ref would run that ref's copy of the file.
  *
  * ## It waits, so green means published
  *

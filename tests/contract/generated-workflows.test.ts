@@ -1239,11 +1239,58 @@ describe("generated workflows", () => {
       step(stepsIn("atomaton-deploy.yml", "deploy"), "Run this deployment's commands").env?.GH_TOKEN,
       "`contents: write` alone is a permission nothing can reach",
     ).toBe("${{ github.token }}");
-    // `on_merge` has to mean a person's merge into whichever branch the entry named.
-    // `on:` cannot read a `branches:` out of configuration, so the workflow listens
-    // for every ref and the planning job decides.
-    expect(deploy.on?.push?.branches, "atomaton-deploy must listen on every branch").toEqual(["**"]);
-    expect(deploy.on?.push?.tags, "and every tag").toEqual(["**"]);
+    // `on_merge` has to mean a person's merge into whichever branch the entry named,
+    // and a `push` trigger cannot say that -- `on:` takes no configuration. What it
+    // also cannot be is a `push` on THIS workflow: a push run takes its workflow file
+    // and its scripts from the pushed commit, so a branch could carry a modified
+    // deployment with `contents: write`, an OIDC identity and every credential an entry
+    // names (#672). The push is received by the entry workflow below, which can reach
+    // none of that, and which starts this one at the default branch with the ref as an
+    // input.
+    expect(
+      deploy.on?.push,
+      "atomaton-deploy must not be started by the tree it deploys",
+    ).toBeUndefined();
+    const deployInputs = deploy.on?.workflow_dispatch?.inputs ?? {};
+    for (const name of ["ref", "push_before", "push_after"]) {
+      expect(deployInputs[name], `atomaton-deploy needs the push as data: ${name}`).toBeDefined();
+    }
+    // Which ref a run is about, in the run's own name. `dispatchTagDeploy` waits for a
+    // deployment it just started, and every run of this workflow holds the default
+    // branch -- so the name is the only thing that tells two of them apart.
+    expect(deploy["run-name"], "the run says which ref it deploys, last").toMatch(
+      /\$\{\{\s*inputs\.ref\s*\|\|\s*github\.ref\s*\}\}$/,
+    );
+
+    const deployEntry = load("atomaton-deploy-entry.yml");
+    expect(
+      deployEntry.on?.push,
+      "every branch and every tag: which of them deploys is decided from the configuration",
+    ).toEqual({ tags: ["**"], branches: ["**"] });
+    const handOff = stepsIn("atomaton-deploy-entry.yml", "hand-off");
+    expect(
+      handOff.filter((candidate) => candidate.uses?.startsWith("actions/checkout")),
+      "one checkout, of the default branch",
+    ).toHaveLength(1);
+    expect(
+      handOff.find((candidate) => candidate.uses?.startsWith("actions/checkout"))?.with?.ref,
+      "a push checks the pushed commit out by default, so the default branch has to be named",
+    ).toBe("${{ github.event.repository.default_branch }}");
+    // One script, from the machinery on the default branch. The whole point of the
+    // extra workflow is that a pushed copy of it can run nothing else.
+    const scripts = handOff
+      .map((candidate) => executed(candidate))
+      .join("\n")
+      .match(/atomaton-runtime\/scripts\/[\w.-]+\.ts/g) ?? [];
+    expect(new Set(scripts), "the entry runs one merged script and nothing else").toEqual(
+      new Set(["atomaton-runtime/scripts/dispatch-deploy-entry.ts"]),
+    );
+    // Read-only, and dispatching is the one write it needs. Every key left out is one a
+    // doctored copy of a `push`-triggered file cannot reach.
+    expect(deployEntry.permissions, "the entry can start a run and read the repository").toEqual({
+      contents: "read",
+      actions: "write",
+    });
   });
 
   /**
