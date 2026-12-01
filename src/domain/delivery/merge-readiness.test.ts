@@ -24,6 +24,7 @@ function signals(overrides: Partial<MergeSignals> = {}): MergeSignals {
     // a commit whose runs have all finished.
     activeRuns: [],
     requiredChecks: ["check"],
+    staleMirrorChecks: [],
     // The ordinary repository: GitHub can and does refuse a merge itself. The case
     // where it cannot is a paid feature a free private repository lacks, and it has
     // its own tests rather than being the default here.
@@ -277,6 +278,92 @@ describe("decideMergeReadiness", () => {
     );
     expect(result.needsCiDispatch).toBe(true);
     expect(result.blockers.length).toBeGreaterThan(1);
+  });
+
+  /**
+   * #807: a required check whose mirror on the head commit is older than CI's own run of
+   * that name.
+   *
+   * GitHub's computed merge state was `clear` here and the merge call still came back
+   * `Required status check atomaton-check is failing`, because the ruleset reads the
+   * mirror and the listing's one-per-name answer had reported the green job run. So this
+   * is refused on the evidence rather than on the state, and what recovers it is a
+   * validation — the only holder of `checks: write` — not another CI run.
+   */
+  test("a stale mirror refuses the merge even when GitHub reports it clear", () => {
+    const result = decideMergeReadiness(
+      signals({
+        verdict: "clear",
+        requiredChecks: ["atomaton-check"],
+        checks: [
+          { name: "atomaton-check", outcome: "failing", evidence: { status: "completed", conclusion: "failure" } },
+        ],
+        staleMirrorChecks: ["atomaton-check"],
+      }),
+    );
+    expect(result.ready).toBe(false);
+    expect(result.blockers.map((b) => b.kind)).toContain("checks-stale");
+    expect(result.needsValidationDispatch).toBe(true);
+    // Not CI: the verdict already exists, and a second CI run answers nothing.
+    expect(result.needsCiDispatch).toBe(false);
+  });
+
+  // The state a stale mirror actually arrives in, and the one the first version of this
+  // got wrong: a failing required check makes GitHub report `BLOCKED`, which adds
+  // `checks-failing` — and the CI guard treats `checks-failing` as "do not start
+  // anything". Sharing that guard made the dispatch impossible in precisely the case it
+  // was written for. Not starting a second CI run is a reason about CI, not a reason to
+  // leave the mirror behind CI.
+  test("a stale mirror dispatches validation while GitHub reports the merge blocked", () => {
+    const result = decideMergeReadiness(
+      signals({
+        verdict: "blocked",
+        requiredChecks: ["atomaton-check"],
+        checks: [
+          { name: "atomaton-check", outcome: "failing", evidence: { status: "completed", conclusion: "failure" } },
+        ],
+        staleMirrorChecks: ["atomaton-check"],
+      }),
+    );
+    expect(result.blockers.map((b) => b.kind)).toEqual(
+      expect.arrayContaining(["checks-failing", "checks-stale"]),
+    );
+    expect(result.needsValidationDispatch).toBe(true);
+    expect(result.needsCiDispatch).toBe(false);
+  });
+
+  // A commit that is about to change would have the rewritten mirror land on the wrong
+  // commit, so that is the one thing that still stops the dispatch.
+  test("a stale mirror dispatches nothing when the head commit is going to change", () => {
+    const result = decideMergeReadiness(
+      signals({
+        verdict: "conflicting",
+        requiredChecks: ["atomaton-check"],
+        checks: [
+          { name: "atomaton-check", outcome: "failing", evidence: { status: "completed", conclusion: "failure" } },
+        ],
+        staleMirrorChecks: ["atomaton-check"],
+      }),
+    );
+    expect(result.blockers.map((b) => b.kind)).toContain("checks-stale");
+    expect(result.needsValidationDispatch).toBe(false);
+  });
+
+  // A name nothing requires is not a reason to refuse: the read reports every check on
+  // the commit, and only the ruleset's list decides which ones matter.
+  test("a stale mirror of a name nothing requires is not a blocker", () => {
+    const result = decideMergeReadiness(
+      signals({
+        verdict: "clear",
+        requiredChecks: ["atomaton-check"],
+        checks: [
+          { name: "atomaton-check", outcome: "passing", evidence: { status: "completed", conclusion: "success" } },
+        ],
+        staleMirrorChecks: ["some-other-check"],
+      }),
+    );
+    expect(result.ready).toBe(true);
+    expect(result.needsValidationDispatch).toBe(false);
   });
 
   // The other side of the same rule: a draft's commit is going to change, so a

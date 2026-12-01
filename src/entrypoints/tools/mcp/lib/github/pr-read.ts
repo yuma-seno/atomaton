@@ -207,9 +207,11 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
 
   // Validation, not the check workflow directly: the required context is written by the
   // mirror validation writes, and a check run of a dispatch counts for nothing on its
-  // own. See `dispatchPrValidation`.
+  // own. See `dispatchPrValidation`. Two reasons ask for one run: a required context
+  // nothing has written yet (`needsCiDispatch`), and a mirror holding an older verdict
+  // than CI's own run of that name (`needsValidationDispatch`, #807).
   const dispatched =
-    readiness.needsCiDispatch && headRefName
+    (readiness.needsCiDispatch || readiness.needsValidationDispatch) && headRefName
       ? dispatchPrValidation(REPO, num, headRefName, { askedByPerson: false })
       : false;
 
@@ -231,7 +233,9 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
       status: c.evidence.status,
       conclusion: c.evidence.conclusion,
     })),
-    ci_dispatched: dispatched,
+    // Which recovery this was, if any: the two are one dispatch but not one reason.
+    ci_dispatched: dispatched && readiness.needsCiDispatch,
+    validation_dispatched: dispatched && readiness.needsValidationDispatch,
     summary: readiness.ready
       ? "Ready to merge."
       : `Not mergeable:\n${formatBlockers(readiness.blockers)}` +

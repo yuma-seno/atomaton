@@ -148,6 +148,17 @@ export interface MergeSignals {
   /** Check runs on the head commit, used to name what is failing or pending. */
   checks: CheckRun[];
   /**
+   * Names whose mirror on the head commit holds an older verdict than CI's own run of
+   * that name — the run that is not the mirror concluded passing afterwards.
+   *
+   * A ruleset reads the mirror, so while one is behind the commit is refused however
+   * green the job's own run is (#807). The ruleset's answer is not re-derived here: the
+   * caller has a validation to dispatch, and that validation rewrites the mirror from
+   * CI's latest conclusion. What this is for is refusing, and saying why, in the window
+   * before it has run.
+   */
+  staleMirrorChecks: string[];
+  /**
    * Workflow runs on the head commit that have not finished, of any workflow.
    *
    * Consulted only where a required context has no check run yet: that absence means
@@ -258,6 +269,7 @@ export type BlockerKind =
   | "checks-missing"
   | "checks-pending"
   | "checks-failing"
+  | "checks-stale"
   | "mergeability-unknown"
   | "merge-policy"
   | "human-authored"
@@ -273,8 +285,23 @@ export interface Blocker {
 }
 
 /**
- * Blockers that mean this head commit is going to change, so a CI run started
- * against it would be thrown away.
+ * Blockers that mean this head commit is going to change, so anything started against it
+ * now is written on the wrong commit.
+ *
+ * The narrow rule, and the one both recovery paths below share: a draft, a conflict, a
+ * branch behind its base, a closed pull request and a mergeability nobody has computed
+ * are all about to move the head. Everything else leaves it exactly as it is.
+ */
+const HEAD_WILL_CHANGE: ReadonlySet<BlockerKind> = new Set([
+  "not-open",
+  "draft",
+  "conflicting",
+  "behind",
+  "mergeability-unknown",
+]);
+
+/**
+ * Blockers that mean a CI run started against this head commit would be thrown away.
  *
  * `needsCiDispatch` is the recovery path for a required check that never got
  * written -- the normal path is `create_pr` and `commit_and_push` dispatching
@@ -299,13 +326,17 @@ export interface Blocker {
  *
  * `checks-pending` and `checks-failing` are here for the other reason: a run
  * already exists for this commit, so starting a second one duplicates it.
+ *
+ * That second reason is why a VALIDATION cannot use this set — see
+ * `needsValidationDispatch`, which reads `HEAD_WILL_CHANGE` instead. A stale mirror is
+ * itself a required check that is failing or pending, so sharing this set made the
+ * validation guard fire exactly in the state it exists for: under `blocked`, which is
+ * what a failing required check produces, `needsValidationDispatch` was false every
+ * time. Not starting a second CI run is a reason about CI; it is not a reason to leave
+ * the mirror holding a verdict CI has already replaced (#807).
  */
 const CI_WOULD_BE_WASTED: ReadonlySet<BlockerKind> = new Set([
-  "not-open",
-  "draft",
-  "conflicting",
-  "behind",
-  "mergeability-unknown",
+  ...HEAD_WILL_CHANGE,
   "checks-pending",
   "checks-failing",
 ]);
@@ -322,6 +353,18 @@ export interface MergeReadiness {
    * create it.
    */
   needsCiDispatch: boolean;
+  /**
+   * True when a required check's mirror holds an older verdict than CI's own run of the
+   * same name, and the head commit is not about to change.
+   *
+   * The recovery is a validation rather than CI: the verdict already exists, and what is
+   * missing is the check run the ruleset reads. `validate-pull-request.ts` writes it, so
+   * one dispatch moves the mirror and the next readiness check is clear. Before #807
+   * this state was invisible — the listing's default answer reported CI's own run as the
+   * context's verdict, so this module reported the pull request ready and the merge call
+   * came back `Required status check ... is failing`.
+   */
+  needsValidationDispatch: boolean;
 }
 
 /**
@@ -525,6 +568,22 @@ export function decideMergeReadiness(signals: MergeSignals): MergeReadiness {
       });
   }
 
+  // A mirror that holds an older verdict than CI's own run of the same name. Outside the
+  // switch above, deliberately: this is refused on the evidence rather than on GitHub's
+  // computed state, because a state is what #807 caught agreeing with a merge the API
+  // then refused. CI reached `passing` afterwards and the mirror has not caught up, so
+  // the verdict the ruleset would read is the older one — and that is the refusal.
+  for (const context of signals.staleMirrorChecks) {
+    if (!signals.requiredChecks.includes(context)) continue;
+    blockers.push({
+      kind: "checks-stale",
+      detail:
+        `required check "${context}" on the head commit is an older verdict than CI's own run of that name, ` +
+        "which concluded passing later; the ruleset reads the mirror and not that run, so this merge is " +
+        "refused until the mirror is written again with the newer conclusion",
+    });
+  }
+
   // A person's pull request is theirs to merge, whatever the policy says. They
   // opened it to hear what a reviewer makes of it, and merging it for them ends
   // that before they have read the answer.
@@ -637,7 +696,14 @@ export function decideMergeReadiness(signals: MergeSignals): MergeReadiness {
   const needsCiDispatch =
     blockers.some((b) => b.kind === "checks-missing") && !blockers.some((b) => CI_WOULD_BE_WASTED.has(b.kind));
 
-  return { ready: blockers.length === 0, blockers, needsCiDispatch };
+  // The other recovery path, and the NARROWER guard. `CI_WOULD_BE_WASTED` cannot stand in
+  // here: a stale mirror is a required check that is failing or pending, so that set
+  // holds in exactly the state this exists for, and the dispatch never happened. Only a
+  // head that is going to change stops it.
+  const needsValidationDispatch =
+    blockers.some((b) => b.kind === "checks-stale") && !blockers.some((b) => HEAD_WILL_CHANGE.has(b.kind));
+
+  return { ready: blockers.length === 0, blockers, needsCiDispatch, needsValidationDispatch };
 }
 
 /** Render blockers as a numbered list for a tool result or an issue comment. */
