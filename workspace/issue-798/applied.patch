@@ -1,0 +1,174 @@
+diff --git a/src/workflows/actions/environment-setup.ts b/src/workflows/actions/environment-setup.ts
+index 6213c47..e084a30 100644
+--- a/src/workflows/actions/environment-setup.ts
++++ b/src/workflows/actions/environment-setup.ts
+@@ -38,6 +38,17 @@
+  *                      the commands it precedes see the change.
+  *   deployment         the tag or the default branch, both of them post-merge.
+  *
++ * ## The script is resolved, not named
++ *
++ * The workflow text and the machinery root are two different trees that can
++ * disagree by one release: on the pull request that applies a rename of this
++ * script, the root is still the checkout that predates it. The step therefore
++ * probes both spellings along the `-`/`_` axis the machinery renames along,
++ * rather than hardcoding one filename -- the call carries no name an update can
++ * leave behind. An empty resolution is an error, and a loud one: without the
++ * setup the project's commands would run in an environment nobody configured,
++ * and that failure reads as the project's, not the machinery's.
++ *
+  * ## No credentials
+  *
+  * Setup runs before any secret enters the environment, in every one of them. That
+@@ -45,10 +56,15 @@
+  * `atomaton-runner.wac.ts` -- and it falls out of step order in the others: the
+  * slot-renaming shell that exports a check's credentials runs after this step.
+  */
++import { basename } from "node:path";
+ import { TypedOutputsStep } from "./base.ts";
+-import { scriptCommand } from "./script-call.ts";
++import { machineryScriptProbe, MACHINERY_ROOT } from "./script-call.ts";
++import { SCRIPTS_DIR } from "../../domain/machinery/machinery-layout.ts";
+ import { ref as runEnvironmentSetupRef } from "../../entrypoints/machinery/run-environment-setup.ts";
+ 
++/** The probe lines: resolve the script by what the machinery checkout holds. */
++const probe = machineryScriptProbe(runEnvironmentSetupRef.runtimePath);
++
+ /**
+  * Runs `environment.setup_commands`, and says so plainly when there are none.
+  *
+@@ -58,6 +74,20 @@ export function environmentSetupStep(): TypedOutputsStep {
+   return new TypedOutputsStep({
+     name: "Run configured environment setup",
+     shell: "bash",
+-    run: `${scriptCommand(runEnvironmentSetupRef)}\n`,
++    // The machinery root is a checkout of the default branch; the workflow text is
++    // the release being applied. On the pull request that applies a rename, the
++    // checkout still holds the old spelling, so the script is resolved there
++    // rather than named: see machineryScriptProbe. A miss is fatal, because the
++    // project's commands that follow would run in an environment nobody set up.
++    run:
++      [
++        ...probe,
++        `if [ ! -f "\$SCRIPT" ]; then`,
++        `  echo "::error::no environment-setup script under ${MACHINERY_ROOT}/${SCRIPTS_DIR}: the machinery checkout can neither resolve this release's setup nor its previous spelling"`,
++        `  exit 1`,
++        `fi`,
++        `bun run "\$SCRIPT"`,
++        "",
++      ].join("\n") + "\n",
+   });
+ }
+diff --git a/src/workflows/actions/script-call.ts b/src/workflows/actions/script-call.ts
+index b29d537..c725d1c 100644
+--- a/src/workflows/actions/script-call.ts
++++ b/src/workflows/actions/script-call.ts
+@@ -24,6 +24,8 @@
+  * for the latter, a typed `args` object checked directly against the
+  * script's own `Args` interface) into the `bun run ...` command string.
+  */
++import { basename, dirname } from "node:path";
++
+ import { toArgv } from "../../entrypoints/machinery/lib/cli.ts";
+ import { MACHINERY_ROOT_VAR } from "../../domain/machinery/machinery-layout.ts";
+ import type { ScriptRef } from "../../entrypoints/machinery/lib/script-ref.ts";
+@@ -72,3 +74,33 @@ export function scriptCommandWithArgs<TArgs extends object>(ref: ScriptRef<TArgs
+   );
+ }
+ 
++/**
++ * The bash that finds a deployed script inside the machinery root, across the
++ * one release a rename can straddle (#736 moved the machinery from underscores
++ * to kebab-case).
++ *
++ * The workflow text carrying the call is the release being applied; the
++ * machinery root is a checkout of the default branch, which on that pull
++ * request still holds the script under the spelling the previous release gave
++ * it. This release's spelling is tried first and exactly; the fallback is the
++ * filename as a `[-_]` pattern -- the same axis #782's `validate[-_]deliverable`
++ * resolution matches along -- so the next rename wave is covered by derivation,
++ * not by editing this line again. After the probe, `$SCRIPT` names a file that
++ * exists, or is empty: the caller owns what that means.
++ *
++ * The glob is `compgen`'s, not the shell's, so a miss is compgen's exit status
++ * and not an expanding-glob error; `|| true` keeps it from tripping `-e
++ * pipefail`. A silent skip is never okay for a step that must run, so say what
++ * was searched in the step, not here.
++ */
++export function machineryScriptProbe(runtimePath: string): readonly string[] {
++  const file = basename(runtimePath);
++  const tolerant = file.replace(/-/g, "[-_]");
++  return [
++    `SCRIPT="${MACHINERY_ROOT}/${runtimePath}"`,
++    'if [ ! -f "$SCRIPT" ]; then',
++    `  SCRIPT="$(compgen -G "${MACHINERY_ROOT}/${dirname(runtimePath)}/${tolerant}" | head -n1 || true)"`,
++    "fi",
++  ];
++}
++
+diff --git a/src/workflows/atomaton-check.wac.ts b/src/workflows/atomaton-check.wac.ts
+index 49a1d48..219fede 100644
+--- a/src/workflows/atomaton-check.wac.ts
++++ b/src/workflows/atomaton-check.wac.ts
+@@ -2,7 +2,7 @@ import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-wo
+ import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
+ import { DefinedJob, JobCondition, TypedOutputsStep } from "./actions/base.ts";
+ import { COMMANDS_VAR, matrixJob, matrixSecretEnv, RUN_DECLARED_COMMANDS } from "./actions/declared-job.ts";
+-import { MACHINERY_ROOT, scriptCommand } from "./actions/script-call.ts";
++import { MACHINERY_ROOT, machineryScriptProbe } from "./actions/script-call.ts";
+ import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.ts";
+ import { renameSecretSlots } from "./actions/secret-slots.ts";
+ import { PR_TREE_VAR } from "../domain/delivery/declared-secrets.ts";
+@@ -98,23 +98,25 @@ const planStep = new TypedOutputsStep<"jobs">(
+     id: PLAN_STEP_ID,
+     shell: "bash",
+     run: [
+-      `PLANNER="${MACHINERY_ROOT}/${planChecksRef.runtimePath}"`,
++      ...machineryScriptProbe(planChecksRef.runtimePath),
+       // The default branch may predate this script, and says so rather than answering
+       // as though it had looked. It happens once, in the repository that builds the
+       // deliverable: the workflow and the script arrive in one release for everyone
+       // else, but here the pull request carrying both is checked by a default branch
+-      // that has neither yet.
++      // that has neither yet. The probe above also covers the same skew arriving the
++      // other way -- the default branch holds the script under a previous release's
++      // spelling, as on the pull request that applies the rename itself.
+       //
+       // `[]` is what it publishes, because there is nothing to run and the job that
+       // collects verdicts reads a skipped matrix as a pass. The warning is what keeps
+       // that from being silent: an empty answer and an unaskable question look
+       // identical afterwards, and only one of them is a project with no such check.
+-      'if [ ! -f "$PLANNER" ]; then',
+-      '  echo "::warning::$PLANNER is not on the default branch yet, so no check could be planned. This is expected once, on the change that adds it."',
++      'if [ ! -f "$SCRIPT" ]; then',
++      `  echo "::warning::no plan-checks.ts under ${MACHINERY_ROOT}/.github/atomaton-runtime/scripts in either spelling, so no check could be planned. Expected once, on the change that adds it and on the one that renames it."`,
+       `  echo "jobs=[]" >> "\$GITHUB_OUTPUT"`,
+       "  exit 0",
+       "fi",
+-      'bun run "$PLANNER"',
++      'bun run "$SCRIPT"',
+       "",
+     ].join("\n"),
+   },
+@@ -331,7 +333,20 @@ const toolsJob = new DefinedJob(
+     new TypedOutputsStep({
+       name: "Check the tool servers against their guards",
+       shell: "bash",
+-      run: `${scriptCommand(checkLiveToolsRef)}\n`,
++      // The same one-release disagreement the plan step resolves: the machinery root
++      // is the default branch, which may hold this script only under a previous
++      // release's spelling, or not at all. Predating the feature entirely is what the
++      // warning covers; predating the rename is what the probe resolves.
++      run:
++        [
++          ...machineryScriptProbe(checkLiveToolsRef.runtimePath),
++          'if [ ! -f "$SCRIPT" ]; then',
++          `  echo "::warning::no check-live-tools.ts under ${MACHINERY_ROOT}/.github/atomaton-runtime/scripts in either spelling, so the tool-server guard could not run. Expected once, on the change that adds it and on the one that renames it."`,
++          "  exit 0",
++          "fi",
++          'bun run "$SCRIPT"',
++          "",
++        ].join("\n") + "\n",
+     }),
+     // The end-to-end suite, in the one job that has the CLI installed.
+     //
