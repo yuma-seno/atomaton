@@ -16,6 +16,7 @@
  * | `dispatchPrValidation` | `pull_request.opened`, for an agent's pull request |
  * | `dispatchCi` | `push` to a pull request's head branch -- the `workflow_dispatch` that names the head commit, for the one script that still starts the checks without a verdict behind them |
  * | `dispatchCd` | `push` to the branch a merge landed on |
+ * | `dispatchDeployForPush` | `push`, for the deploy that must not be started by the pushed tree |
  * | `dispatchTagDeploy` | `push` of a tag a deployment created, and the publish that follows |
  * | `dispatchPostMergeAgent` | `pull_request.closed`, when an agent did the merging |
  * | `dispatchUpdate` | `!upgrade`, and the release the notice just announced |
@@ -46,7 +47,7 @@
  * is one nobody notices.
  */
 import { dispatchWorkflow, ghRead } from "../../adapters/github/gh.ts";
-import { runWaitOptions, waitForDispatchRun, type WorkflowRun } from "../../adapters/github/workflow-runs.ts";
+import { runWaitOptions, waitForDispatchRunNamed, type WorkflowRun } from "../../adapters/github/workflow-runs.ts";
 import { DISPATCH_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { commentOnWithId } from "../../adapters/github/comments.ts";
 import { getDeploySection, getWorkflowName } from "../../adapters/runner/config.ts";
@@ -193,26 +194,33 @@ export function dispatchPostMergeAgent(repo: string, subIssueNum: number, agent:
  */
 export function ciDispatchArgs(repo: string, workflow: string, prHead: string, branch: string): string[] {
   const target = ["--repo", repo];
-  return prHead && defaultBranchDeclaresPrHead(repo, workflow)
+  return prHead && defaultBranchDeclaresInput(repo, workflow, "pr_head")
     ? [...target, "-f", `pr_head=${prHead}`]
     : [...target, "--ref", branch];
 }
 
 /**
- * Whether the workflow on the default branch declares the `pr_head` input.
+ * Whether the workflow on the default branch declares `input`.
  *
- * A read of the file GitHub would actually run, never of the pull request's copy: the
- * answer decides which dispatch form is valid, and asking the thing under test would
- * be the failure this whole change is about. An unreadable file answers "no", which
- * is the old form -- the one every repository had before the input existed.
+ * A read of the file GitHub would actually run, never of the pull request's or the
+ * branch's copy: the answer decides which dispatch form is valid, and asking the thing
+ * under test would be the failure both callers exist to avoid. An unreadable file
+ * answers "no", which is the old form -- the one every repository had before the input
+ * existed.
+ *
+ * Two callers, one question, and the same two reasons it can be answered "no": a
+ * project naming its own workflow never declares Atomaton's inputs, and the release
+ * that ADDS an input is merged and acted on by a default branch that predates it.
  */
-function defaultBranchDeclaresPrHead(repo: string, workflow: string): boolean {
-  const viewed = ghRead("workflow", "view", workflow, "--repo", repo, "--yaml");
+function defaultBranchDeclaresInput(repo: string, workflow: string, input: string): boolean {
+  const viewed = ghRead("workflow", "view", workflow, ...(repo ? ["--repo", repo] : []), "--yaml");
   if (viewed.code) {
-    log(`defaultBranchDeclaresPrHead: could not read ${workflow} at the default branch: ${viewed.stderr || viewed.stdout}`);
+    log(
+      `defaultBranchDeclaresInput: could not read ${workflow} at the default branch: ${viewed.stderr || viewed.stdout}`,
+    );
     return false;
   }
-  return /^\s+pr_head:\s*$/m.test(viewed.stdout);
+  return new RegExp(`^\\s+${input}:\\s*$`, "m").test(viewed.stdout);
 }
 
 /**
@@ -342,7 +350,7 @@ export function dispatchCd(baseRef: string): boolean {
     }
   }
 
-  return dispatchDeploy("dispatchCd", "merge", baseRef);
+  return dispatchDeploy("dispatchCd", "merge", branchRef(baseRef));
 }
 
 /**
@@ -365,13 +373,49 @@ export function dispatchCd(baseRef: string): boolean {
  * for the scripts, not for the repository being deployed.
  */
 export function dispatchTagDeploy(repo: string, tag: string): WorkflowRun | null {
-  const { workflow, args } = deployDispatch("tag", tag, repo);
+  const ref = `refs/tags/${tag}`;
+  // `inputs`: this runs inside the deployment run, on the release the default branch has
+  // applied, so the workflow that receives it is the one that declares them.
+  const { workflow, args } = deployDispatch("tag", ref, { repo, form: "inputs" });
   if (!dispatchWorkflow(`dispatchTagDeploy: ${tag}`, workflow, args, log)) return null;
   // The run appearing and the run finishing are different waits. A dispatch that
   // has not shown up in ten minutes is a wrong workflow name or a broken API, not
   // a slow build, so that wait is capped well below the publish's.
   const wait = runWaitOptions();
-  return waitForDispatchRun(repo, workflow, tag, { ...wait, attempts: Math.min(wait.attempts, 60) });
+  // By NAME, not by the branch it runs on: the run is started at the default branch
+  // and the tag is an input, so `--branch` would find any dispatch of this workflow
+  // -- including the merge deployment that may have started a second earlier.
+  return waitForDispatchRunNamed(repo, workflow, ref, { ...wait, attempts: Math.min(wait.attempts, 60) });
+}
+
+/**
+ * Start the deployment for a push that no workflow may start itself.
+ *
+ * A `push` runs the workflow file of the pushed commit, so a branch could carry a
+ * modified `atomaton-deploy.yml` -- with `contents: write`, an OIDC identity and every
+ * credential an entry names -- and deploy with it. `atomaton-deploy-entry.yml` is what
+ * receives the push instead: it holds a read-only token, runs one merged script, and
+ * asks this to start the deployment from the DEFAULT branch, with the pushed ref
+ * travelling as data. See `atomaton-deploy.wac.ts` for the whole rule.
+ *
+ * Only the shipped workflow comes through here. A project that names its own
+ * (`deploy.your_workflow`) has a workflow with its own triggers, and the entry
+ * dispatches nothing for it -- their file listening for its own push is the correct
+ * arrangement, and a dispatch beside it would deploy twice.
+ *
+ * The run is not waited for: a push's deployment is a whole deployment, not a step of
+ * this one, and holding the entry job open for it would hold a runner for an hour to
+ * watch somebody else's work.
+ */
+export function dispatchDeployForPush(repo: string, push: { ref: string; before: string; after: string }): boolean {
+  const trigger: DeployTrigger = push.ref.startsWith("refs/tags/") ? "tag" : "merge";
+  const { workflow, args } = deployDispatch(trigger, push.ref, { repo, push, form: "inputs" });
+  return dispatchWorkflow(`dispatchDeployForPush: ${push.ref}`, workflow, args, log);
+}
+
+/** `refs/heads/<branch>` for a branch name; "" stays "" (nothing was named). */
+function branchRef(branch: string): string {
+  return branch ? `refs/heads/${branch}` : "";
 }
 
 /**
@@ -387,35 +431,87 @@ export function dispatchTagDeploy(repo: string, tag: string): WorkflowRun | null
  *
  * `trigger` is `DeployTrigger` rather than a string, so the value the workflow
  * branches on and the value sent here are the same three names.
+ *
+ * `ref` is a REF (`refs/heads/main`, `refs/tags/v1.0.0`), not a name, because that is
+ * what the shipped workflow's planning job needs to place it: a branch selects
+ * `on_merge`, a tag selects `on_tag`, and the distinction is the prefix. A project's
+ * own workflow gets it back as the name `gh workflow run --ref` takes.
  */
 function dispatchDeploy(context: string, trigger: DeployTrigger, ref: string, repo?: string): boolean {
-  const { workflow, args } = deployDispatch(trigger, ref, repo);
+  const { workflow, args } = deployDispatch(trigger, ref, { repo, form: "probe" });
   return dispatchWorkflow(context, workflow, args, log);
 }
 
-/** The workflow and argv a deployment dispatch uses, shared by both callers. */
+/**
+ * How the shipped workflow is to be started.
+ *
+ * `inputs` when the default branch's copy is known to declare them, which is the case
+ * for every caller whose own existence proves the release is applied: the entry workflow
+ * that receives a push, and `dispatch-new-tags` inside a deployment run, both come from
+ * the release that declares them.
+ *
+ * `probe` for `dispatchCd`, and only for it, because its two callers run on different
+ * trees: `merge.ts` runs from the machinery the default branch deployed, and
+ * `release.yml` runs `dispatch-cd.ts` out of the SOURCE tree -- which is one release
+ * ahead of `.github/` until the update pull request lands, minutes later in the same
+ * release run. That is the window the probe exists for, and the same question
+ * `ciDispatchArgs` asks for the same reason.
+ */
+type DeployForm = "inputs" | "probe";
+
+/** The workflow and argv a deployment dispatch uses, shared by its three callers. */
 function deployDispatch(
   trigger: DeployTrigger,
   ref: string,
-  repo?: string,
+  options: { repo?: string; push?: { before: string; after: string }; form: DeployForm },
 ): { readonly workflow: string; readonly args: string[] } {
+  const { repo, push } = options;
+  const repoArg = repo ? ["--repo", repo] : [];
+  // `gh workflow run --ref` and `atomaton-deploy.yml`'s input both want the name; a ref
+  // is what the callers have, because that is what the planning job places.
+  const named = ref.replace(/^refs\/(?:heads|tags)\//, "");
   const configured = getWorkflowName("cd");
+  if (configured) {
+    // Their workflow, and the one shape it can be given: `--ref` starts it AT the
+    // branch or tag it names, which is how their own file is reached. No inputs --
+    // nothing in their file was written to read ours.
+    //
+    // No `--ref` was not an option here even when the ref could be guessed: this used
+    // to fall back to `"main"`, in a file that argues a hundred lines above that
+    // guessing a workflow name "would dispatch a workflow that does not exist" -- and
+    // on a repository whose default branch is `develop` the guess made the dispatch
+    // fail, logged as a WARN, so the merge landed and nothing deployed.
+    return { workflow: configured, args: [...repoArg, ...(named ? ["--ref", named] : [])] };
+  }
+  // No `--ref`, and that is the whole of #813 on this workflow: a dispatch AT a ref runs
+  // that ref's copy of the file and of every script it calls, so the tree being deployed
+  // would decide what deploying means. Started at the default branch, both are merged
+  // ones, and the ref travels as an input instead.
+  //
+  // Unless the default branch's copy is the one BEFORE that input existed: GitHub
+  // refuses a dispatch that names an input the workflow does not declare, and that
+  // refusal is a release that cannot deploy. `DeployForm` says which caller may assume
+  // it and which has to ask.
+  const withInputs = options.form === "inputs" || defaultBranchDeclaresInput(repo ?? "", DEFAULT_CD_WORKFLOW, "ref");
   return {
-    workflow: configured || DEFAULT_CD_WORKFLOW,
-    args: [
-      ...(repo ? ["--repo", repo] : []),
-      // No `--ref` rather than a guessed one. This used to fall back to `"main"`,
-      // in a file that argues a hundred lines above that guessing a workflow name
-      // "would dispatch a workflow that does not exist" -- and on a repository whose
-      // default branch is `develop`, the guess made the dispatch fail, logged as a
-      // WARN, so the merge landed and nothing deployed. Omitted, `gh workflow run`
-      // uses the repository's real default branch, which is what `getBaseBranch()`
-      // already relies on for the same reason.
-      ...(ref ? ["--ref", ref] : []),
-      // Only the shipped workflow understands why it was started. A project's own
-      // deployment workflow gets the bare dispatch it has always got.
-      ...(configured ? [] : ["-f", `trigger=${trigger}`]),
-    ],
+    workflow: DEFAULT_CD_WORKFLOW,
+    args: withInputs
+      ? [
+          ...repoArg,
+          "-f",
+          `trigger=${trigger}`,
+          "-f",
+          `ref=${ref}`,
+          // Present only when a push carried them: the two ends of the commits that
+          // arrived, which is how a tag the push made reachable is found without
+          // anything being remembered between runs.
+          ...(push ? ["-f", `push_before=${push.before}`, "-f", `push_after=${push.after}`] : []),
+        ]
+      : // The form every repository had before the inputs existed: the workflow the ref
+        // names, told why it was started. It runs that ref's file, which is correct here
+        // only because the ref is the default branch's own -- the one case this fallback
+        // is for.
+        [...repoArg, ...(named ? ["--ref", named] : []), "-f", `trigger=${trigger}`],
   };
 }
 

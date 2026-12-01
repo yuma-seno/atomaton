@@ -11,11 +11,15 @@
  * ## Which run is the one that was just asked for
  *
  * `gh workflow run` prints the run URL when it can, but not reliably and not as
- * machine-readable output. So the run is found by asking for the newest
- * `workflow_dispatch` run of that workflow on that ref. A tag is immutable and is
- * dispatched once, so for the tag bridge there is no older run for the same ref to
- * confuse it with. The ref is also what `gh run list --branch` matches for a tag:
- * GitHub reports a tag run's `headBranch` as the tag name.
+ * machine-readable output. So the run is found by name: the shipped workflows carry
+ * `run-name` ending in the ref they were dispatched FOR, and that is the only value
+ * still saying which tree a run is about.
+ *
+ * `--branch` was what answered this before, and it stopped being an answer when the
+ * deploy began to be dispatched at the default branch (#813): every run of that
+ * workflow now records the default branch as its `headBranch`, whatever ref it
+ * deploys, so a tag bridge would have waited on whichever run it found first --
+ * another ref's, or none. The name is not a convenience there; it is the identity.
  *
  * ## Why polling rather than `gh run watch`
  *
@@ -89,14 +93,33 @@ function parseRun(raw: unknown): WorkflowRun | null {
 }
 
 /**
- * The newest `workflow_dispatch` run of `workflow` on `ref`, or null when there is
- * none yet.
+ * Whether a run's name says it was dispatched for `ref`.
+ *
+ * `run-name` ends in the ref -- `Atomaton Deploy tag refs/tags/v1.0.0` -- so the name
+ * is matched from its end rather than anywhere inside it. Contained would be wrong
+ * twice over: `refs/tags/v1.0.0` is inside the name of a run for
+ * `refs/tags/v1.0.0-rc1`, and a branch called `release/v1.0.0` ends in a tag's name.
+ * Ending at the ref itself has neither confusion, because a longer ref of the same
+ * prefix continues with `/`, which the shorter one does not end with.
+ */
+function namesRef(title: unknown, ref: string): boolean {
+  return typeof title === "string" && ref !== "" && title.trim().endsWith(ref);
+}
+
+/**
+ * The newest `workflow_dispatch` run of `workflow` whose name ends with `ref`, or null
+ * when there is none yet.
  *
  * Null rather than throwing for the same reason `readTagNames` returns null: "no run
  * yet" and "the question could not be asked" are both non-answers, and the caller
  * retries either.
+ *
+ * Fifty rather than one, because the branch filter is gone: the runs it has to look
+ * through are every dispatch of this workflow, and the poll that follows a dispatch
+ * starts within seconds of it, so the wanted run is at the top of a page this size in
+ * every case worth handling.
  */
-export function newestDispatchRun(repo: string, workflow: string, ref: string): WorkflowRun | null {
+export function newestDispatchRunNamed(repo: string, workflow: string, ref: string): WorkflowRun | null {
   const { code, stdout } = ghRead(
     "run",
     "list",
@@ -104,34 +127,37 @@ export function newestDispatchRun(repo: string, workflow: string, ref: string): 
     repo,
     "--workflow",
     workflow,
-    "--branch",
-    ref,
     "--event",
     "workflow_dispatch",
     "--limit",
-    "1",
+    "50",
     "--json",
-    "databaseId,status,conclusion",
+    "databaseId,status,conclusion,displayTitle",
   );
   if (code !== 0) return null;
   try {
     const runs = JSON.parse(stdout || "[]") as unknown;
     if (!Array.isArray(runs)) return null;
-    return parseRun(runs[0]);
+    for (const raw of runs) {
+      if (typeof raw !== "object" || raw === null) continue;
+      if (!namesRef((raw as Record<string, unknown>).displayTitle, ref)) continue;
+      return parseRun(raw);
+    }
+    return null;
   } catch {
     return null;
   }
 }
 
-/** Wait for the run a dispatch started to appear. */
-export function waitForDispatchRun(
+/** Wait for the run a dispatch started, named for `ref`, to appear. */
+export function waitForDispatchRunNamed(
   repo: string,
   workflow: string,
   ref: string,
   options: RunWaitOptions = runWaitOptions(),
 ): WorkflowRun | null {
   for (let attempt = 0; attempt < options.attempts; attempt += 1) {
-    const run = newestDispatchRun(repo, workflow, ref);
+    const run = newestDispatchRunNamed(repo, workflow, ref);
     if (run) return run;
     if (attempt + 1 < options.attempts) Bun.sleepSync(options.intervalMs);
   }

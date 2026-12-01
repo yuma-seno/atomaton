@@ -4,21 +4,28 @@
  *
  * This is the first half of `atomaton-deploy.yml`. Selection happens here rather than
  * in the workflow's `on:` because `on:` takes no expression: a tag pattern or a
- * branch list an agent can edit cannot live there. The workflow starts for every tag
- * and every branch, and this decides whether any entry wanted that ref.
+ * branch list an agent can edit cannot live there. `atomaton-deploy-entry.yml` starts
+ * for every tag and every branch and asks whether any entry wanted that push; this
+ * decides, for real, what the deployment the push started will do.
  *
  * How a run is selected — `domain/delivery/deploy-jobs.ts` holds the rule, in one place:
  *
  *   --target NAME      one entry by name, from any list. A name that matches nothing
  *                      fails, rather than falling back to something the caller did
  *                      not ask for.
- *   a pushed tag       every `on_tag` entry whose pattern claims it.
- *   a pushed branch    every `on_merge` entry whose `branches` cover it. Naming none
- *                      means the default branch.
+ *   --ref + --before/--after
+ *                      a push: every `on_tag` entry whose pattern claims the tag, or
+ *                      every `on_merge` entry whose `branches` cover the branch. The
+ *                      pair is what marks the run as one a commit arrived with, and it
+ *                      bounds the commits that arrived, which is how a tag the push
+ *                      made reachable is found.
  *   --trigger merge    the same, for a dispatch. `dispatchCd` sends it after an
  *                      agent's merge, which uses GITHUB_TOKEN and so fires no `push`.
- *   any other dispatch every `on_demand` entry. Somebody asked, and that is what the
- *                      list is.
+ *   --trigger tag      a tag a deployment created, which GitHub announces with no
+ *                      event of its own.
+ *   anything else      every `on_demand` entry only by name. Somebody pressed the
+ *                      button, and running every such entry because a form was left
+ *                      blank is not a thing anyone asked for.
  *
  * Matching nothing publishes `[]`, GitHub skips the matrix job, and the run is green.
  * A repository tags and pushes for reasons that have nothing to do with deploying,
@@ -31,12 +38,12 @@
  * The DEFAULT BRANCH's, which is why this is a job of its own with its own checkout.
  *
  * This is the most privileged job in the system: it runs commands a project wrote,
- * with the credentials it declared, and it can write to the repository. The workflow
- * now starts for a push to any branch — it has to, or a project could not deploy from
- * one — so the branch that starts a run is no longer the branch that says what a run
- * may do. What deploys, on what machine, with which secrets, comes from the branch a
- * person already approved; the tree being deployed supplies only what the commands
- * operate on.
+ * with the credentials it declared, and it can write to the repository. A run can be
+ * started for a commit that arrived on any branch — it has to be, or a project could
+ * not deploy from one — so the branch that starts a run is not the branch that says
+ * what a run may do. What deploys, on what machine, with which secrets, comes from the
+ * branch a person already approved; the tree being deployed supplies only what the
+ * commands operate on, and arrives as `--ref` rather than as the ref the run is on.
  *
  * ## And which branches may start one at all
  *
@@ -50,8 +57,8 @@
  * read. See `deploymentRefusal`.
  *
  * Usage:
- *   plan-deploy.ts --ref refs/tags/v1.0.0 --default-branch main --event push
- *                  [--trigger merge] [--target production]
+ *   plan-deploy.ts --ref refs/tags/v1.0.0 --default-branch main
+ *                  [--before SHA --after SHA] [--trigger merge] [--target production]
  */
 import {
   mayDispatchNewTags,
@@ -76,25 +83,28 @@ export interface PlanDeployArgs {
   /** What an entry naming no branches means. */
   "default-branch": string;
   /**
-   * `push` or `workflow_dispatch`. The one place the event's name is read: whether a
-   * commit arriving is what started the run is the question the selector asks, and
-   * `DeployRequest` carries the answer rather than the word.
+   * `merge` after a pull request landed, `tag` for a tag a deployment created.
+   *
+   * Which LIST the run was started for, for the two paths that are a dispatch rather
+   * than a push. Empty for a push, which says so with `before`/`after` instead.
    */
-  event: string;
-  /** `merge` when dispatched after a pull request landed. */
   trigger?: string;
   /** A single entry to deploy, by name. */
   target?: string;
   /** `owner/name`, for reading the branch's rules. */
   repo: string;
   /**
-   * The commit this ref pointed at before the push, from `github.event.before`.
+   * The two ends of the commits a push delivered, from `github.event.before` and
+   * `github.event.after`.
    *
-   * With `ref` it bounds the commits that just arrived, which is how a tag that a
-   * merge made reachable is found without anything remembering it. Empty for a
-   * dispatch, which added no commits.
+   * Together they mark the run as one a commit arrived with — that is what
+   * `DeployRequest.pushed` means now that the push is a dispatch, so it is data rather
+   * than the event's name — and they bound exactly the commits that arrived, which is
+   * how a tag the push made reachable is found without anything remembered between
+   * runs. Both empty for a dispatch that added no commits.
    */
   before?: string;
+  after?: string;
 }
 
 export const ref = defineScript<PlanDeployArgs>(import.meta.url);
@@ -131,9 +141,11 @@ function branchesToVerify(selected: readonly PlannedDeploy[], request: DeployReq
  * no tag was ever pushed. The push that merged it carries both ends of the delta, so
  * the answer is in the event rather than in anything remembered between runs.
  */
-function reachableTags(repo: string, before: string, ref: string, tags: readonly RepositoryTag[]): string[] {
+function reachableTags(repo: string, before: string, after: string, tags: readonly RepositoryTag[]): string[] {
   if (tags.length === 0) return [];
-  const added = commitsAdded(repo, before.trim(), ref);
+  // `after`, not the branch name: the dispatch is issued after the push and the branch
+  // may have moved since, while `after` is the commit the push actually delivered.
+  const added = commitsAdded(repo, before.trim(), after.trim());
   if (added === null) {
     console.error(
       "::error::Could not read which commits arrived with this push, so a tag it made reachable " +
@@ -241,10 +253,12 @@ function keepTagsInsideTheirBranches(
 }
 
 export function main(): void {
-  // Tolerant of a flag it has not learned yet, because the workflow that runs this
-  // comes from a different tree than this script does. See `parseAcrossReleases`.
+  // Tolerant of a flag it has not learned yet, because the file that runs this can come
+  // from a different tree: the job below is pinned to the default branch, and a person
+  // picking a branch in the Actions tab runs that branch's copy of the workflow. See
+  // `parseAcrossReleases`.
   const values = parseAcrossReleases(
-    ["ref", "default-branch", "event", "trigger", "target", "repo", "before"],
+    ["ref", "default-branch", "trigger", "target", "repo", "before", "after"],
     Bun.argv.slice(2),
   );
   const repo = (values.repo ?? "").trim();
@@ -256,10 +270,15 @@ export function main(): void {
     process.exit(1);
   }
 
+  // A push is one whose two ends were handed over. The event's name used to answer
+  // this, and it cannot any more: the run IS a dispatch, whichever pushed it, and
+  // `--before`/`--after` are the only values only a push has.
+  const before = (values.before ?? "").trim();
+  const after = (values.after ?? "").trim();
   const base = {
     ref: values.ref ?? "",
     defaultBranch: (values["default-branch"] ?? "").trim(),
-    pushed: (values.event ?? "").trim() === "push",
+    pushed: before !== "" && after !== "",
     trigger: (values.trigger ?? "").trim(),
     target: (values.target ?? "").trim(),
   };
@@ -279,7 +298,7 @@ export function main(): void {
   };
 
   const tags = needsReachableTags(jobs, { ...base, reachableTags: [] }) ? tagsNow() : [];
-  const request = { ...base, reachableTags: reachableTags(repo, values.before ?? "", base.ref, tags) };
+  const request = { ...base, reachableTags: reachableTags(repo, before, after, tags) };
 
   const selection = selectDeployJobs(jobs, request);
   if (selection === null) {

@@ -68,8 +68,8 @@ function plan(
 const names = (jobs: string | undefined) =>
   (JSON.parse(jobs ?? "[]") as { name: string }[]).map((job) => job.name);
 
-const PUSH_MAIN = ["--ref", "refs/heads/main", "--default-branch", "main", "--event", "push"];
-const PUSH_DEVELOP = ["--ref", "refs/heads/develop", "--default-branch", "main", "--event", "push"];
+const PUSH_MAIN = ["--ref", "refs/heads/main", "--default-branch", "main", "--before", "1111", "--after", "2222"];
+const PUSH_DEVELOP = ["--ref", "refs/heads/develop", "--default-branch", "main", "--before", "1111", "--after", "2222"];
 
 describe("plan-deploy.ts", () => {
   test("a push to the default branch plans the entries naming no branches", () => {
@@ -94,7 +94,7 @@ describe("plan-deploy.ts", () => {
   });
 
   test("a pushed tag plans the entries whose patterns claim it", () => {
-    const r = plan(["--ref", "refs/tags/v1.0.0", "--default-branch", "main", "--event", "push"]);
+    const r = plan(["--ref", "refs/tags/v1.0.0", "--default-branch", "main", "--before", "1111", "--after", "2222"]);
     expect(r.status).toBe(0);
     expect(names(r.outputs.jobs)).toEqual(["production"]);
   });
@@ -104,7 +104,7 @@ describe("plan-deploy.ts", () => {
    * A red run for each one teaches people to ignore the red.
    */
   test("a push nothing claimed publishes an empty matrix and stays green", () => {
-    const r = plan(["--ref", "refs/heads/feature-x", "--default-branch", "main", "--event", "push"]);
+    const r = plan(["--ref", "refs/heads/feature-x", "--default-branch", "main", "--before", "1111", "--after", "2222"]);
     expect(r.status).toBe(0);
     expect(names(r.outputs.jobs)).toEqual([]);
   });
@@ -152,7 +152,7 @@ describe("plan-deploy.ts", () => {
      * nobody was deploying from is noise that teaches people to ignore it.
      */
     test("a push that deploys nothing does not ask, and does not refuse", () => {
-      const r = plan(["--ref", "refs/heads/feature-x", "--default-branch", "main", "--event", "push"], {
+      const r = plan(["--ref", "refs/heads/feature-x", "--default-branch", "main", "--before", "1111", "--after", "2222"], {
         rules: UNPROTECTED,
       });
       expect(r.status).toBe(0);
@@ -166,7 +166,7 @@ describe("plan-deploy.ts", () => {
      * could point one at any commit.
      */
     test("a tag deployment is judged by the branch its entry names", () => {
-      const r = plan(["--ref", "refs/tags/v1.0.0", "--default-branch", "main", "--event", "push"], {
+      const r = plan(["--ref", "refs/tags/v1.0.0", "--default-branch", "main", "--before", "1111", "--after", "2222"], {
         rules: UNPROTECTED,
       });
       expect(r.status).toBe(1);
@@ -186,7 +186,7 @@ describe("plan-deploy.ts", () => {
    * content this deployment ships?
    */
   describe("a tag has to be inside the branch its entry names", () => {
-    const PUSH_TAG = ["--ref", "refs/tags/v1.0.0", "--default-branch", "main", "--event", "push"];
+    const PUSH_TAG = ["--ref", "refs/tags/v1.0.0", "--default-branch", "main", "--before", "1111", "--after", "2222"];
 
     test("a tag on the branch deploys, and ships the tag's tree", () => {
       const r = plan(PUSH_TAG);
@@ -284,13 +284,13 @@ describe("plan-deploy.ts", () => {
 
     /** A tag run is a leaf: a deployment that tags, started by a tag, would loop. */
     test("a run started by a tag takes none", () => {
-      const r = plan(["--ref", "refs/tags/v1.0.0", "--default-branch", "main", "--event", "push"]);
+      const r = plan(["--ref", "refs/tags/v1.0.0", "--default-branch", "main", "--before", "1111", "--after", "2222"]);
       expect(r.status).toBe(0);
       expect(r.outputs.tags_before).toBeUndefined();
     });
 
     test("a push that deploys nothing takes none", () => {
-      const r = plan(["--ref", "refs/heads/feature-x", "--default-branch", "main", "--event", "push"]);
+      const r = plan(["--ref", "refs/heads/feature-x", "--default-branch", "main", "--before", "1111", "--after", "2222"]);
       expect(r.outputs.tags_before).toBeUndefined();
     });
 
