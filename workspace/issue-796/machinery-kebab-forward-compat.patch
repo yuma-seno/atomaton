@@ -1,0 +1,880 @@
+diff --git a/.github/atomaton-runtime/scripts/check-live-tools.ts b/.github/atomaton-runtime/scripts/check-live-tools.ts
+new file mode 100644
+index 00000000..2cd9f6a7
+--- /dev/null
++++ b/.github/atomaton-runtime/scripts/check-live-tools.ts
+@@ -0,0 +1,380 @@
++#!/usr/bin/env bun
++// @bun
++
++// src/entrypoints/machinery/check-live-tools.ts
++import { existsSync, readdirSync, readFileSync, writeFileSync } from "fs";
++import { mkdtempSync } from "fs";
++import { tmpdir } from "os";
++import { join } from "path";
++
++// src/domain/machinery/effective-tools.ts
++var CORE_TOOL_PREFIX = "atoma_builtin__";
++var CORE_TOOLS = ["load_skill"];
++var EXACT_TOOL_SETS = [
++  {
++    server: "files_readonly",
++    tools: ["read", "grep", "glob", "list"],
++    promise: "files_readonly is the same program as files, and only its tool_allowlist keeps edit and write " + "away from the agents that must not change the tree \u2014 the reviewer."
++  },
++  {
++    server: "atomaton_env",
++    tools: ["reload_environment", "request_close_issue"],
++    promise: "atomaton_env is the atomaton server with `launch_sub_agent` withheld, so an engineer can rebuild " + "its environment, conclude its own issue, and cannot dispatch another agent."
++  }
++];
++function serverContributed(advertised) {
++  return advertised.filter((name) => !name.startsWith(CORE_TOOL_PREFIX) && !CORE_TOOLS.includes(name));
++}
++function compareToolSet(expected, advertised) {
++  const seen = new Set(serverContributed(advertised));
++  const allowed = new Set(expected.tools);
++  const unexpected = [...seen].filter((name) => !allowed.has(name)).sort();
++  const missing = expected.tools.filter((name) => !seen.has(name));
++  if (unexpected.length === 0 && missing.length === 0)
++    return;
++  return { server: expected.server, unexpected, missing };
++}
++function describeMismatch(expected, mismatch) {
++  const parts = [];
++  if (mismatch.unexpected.length > 0) {
++    parts.push(`advertises ${mismatch.unexpected.join(", ")}, which it must not`);
++  }
++  if (mismatch.missing.length > 0) {
++    parts.push(`does not advertise ${mismatch.missing.join(", ")}, which it must`);
++  }
++  return `${expected.server} ${parts.join("; and ")}. Expected exactly {${expected.tools.join(", ")}}. ` + expected.promise;
++}
++
++// src/shared/tool-output.ts
++var TOOL_OUTPUT_BUDGET = 8000;
++var TOOL_OUTPUT_BACKSTOP = TOOL_OUTPUT_BUDGET * 2;
++
++// src/domain/machinery/delegates.ts
++function serverNamesOf(tools) {
++  if (!tools || typeof tools !== "object")
++    return [];
++  return Object.keys(tools).filter((name) => name !== "hooks" && name !== "watch");
++}
++function requestedServersIn(agentText) {
++  const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(agentText);
++  if (!block)
++    return [];
++  const lines = (block[1] ?? "").split(/\r?\n/);
++  const at = lines.findIndex((line) => /^mcp_servers:\s*$/.test(line));
++  if (at === -1)
++    return [];
++  const names = [];
++  for (const line of lines.slice(at + 1)) {
++    if (/^\s*(#.*)?$/.test(line))
++      continue;
++    const item = /^\s+-\s*([^\s#]+)/.exec(line);
++    if (!item)
++      break;
++    names.push(item[1] ?? "");
++  }
++  return names.filter(Boolean);
++}
++function resolveRoster(rosterPath, read, exists) {
++  const problems = [];
++  const defs = [];
++  let parsed;
++  try {
++    parsed = Bun.YAML.parse(read(rosterPath));
++  } catch (error) {
++    return { defs, problems: [`${rosterPath} is not valid YAML: ${error.message}`] };
++  }
++  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
++    return {
++      defs,
++      problems: [`${rosterPath} must be a map of server name to the folders it offers.`]
++    };
++  }
++  const dir = rosterPath.replace(/[\\/][^\\/]*$/, "");
++  for (const [server, value] of Object.entries(parsed)) {
++    if (!Array.isArray(value) || value.some((name) => typeof name !== "string" || name.trim() === "")) {
++      problems.push(`${rosterPath}: \`${server}\` must be a list of folder names.`);
++      continue;
++    }
++    for (const raw of value) {
++      const name = raw.trim();
++      const agentFile = `${dir}/${name}/agent.md`;
++      const toolsFile = `${dir}/${name}/tools.yaml`;
++      if (!exists(agentFile) || !exists(toolsFile)) {
++        problems.push(`${rosterPath} names \`${server}: ${name}\`, but ${!exists(agentFile) ? agentFile : toolsFile} ` + "does not exist. A delegate folder holds agent.md and tools.yaml.");
++        continue;
++      }
++      const requested = requestedServersIn(read(agentFile)).sort();
++      const parsedTools = Bun.YAML.parse(read(toolsFile));
++      const declared = serverNamesOf(parsedTools?.servers).sort();
++      if (requested.join(",") !== declared.join(",")) {
++        problems.push(`${agentFile} asks for [${requested.join(", ")}] and ${toolsFile} declares ` + `[${declared.join(", ")}]. They must name the same servers.`);
++        continue;
++      }
++      defs.push({ name, server, agentFile, toolsFile });
++    }
++  }
++  const seen = new Map;
++  for (const def of defs) {
++    const previous = seen.get(def.name);
++    if (previous) {
++      problems.push(`${rosterPath}: \`${def.name}\` is offered by both \`${previous}\` and \`${def.server}\`, ` + "so two tools would carry one name. atoma refuses that at registration.");
++      continue;
++    }
++    seen.set(def.name, def.server);
++  }
++  return { defs, problems };
++}
++var FILES_PROGRAM_TOOLS = ["read", "grep", "glob", "edit", "write", "list"];
++var SHELL_PROGRAM_TOOLS = ["bash"];
++var EXACT_DELEGATE_TOOL_SETS = [
++  {
++    delegate: "delegate",
++    servers: [
++      { server: "files", provides: FILES_PROGRAM_TOOLS },
++      { server: "shell", provides: SHELL_PROGRAM_TOOLS }
++    ],
++    promise: "The writing sub-run holds the whole file surface and a shell \u2014 the description its caller " + "chooses it by promises reading, searching and changing files and one command to answer a " + "question, and its caller commits whatever the sub-run changes."
++  },
++  {
++    delegate: "delegate_large",
++    servers: [
++      { server: "files", provides: FILES_PROGRAM_TOOLS },
++      { server: "shell", provides: SHELL_PROGRAM_TOOLS }
++    ],
++    promise: "The paid writing sub-run holds the same surface as the free one: the tier is a property of " + "the model, not of the tools, and a task the free tier could not finish is not a smaller task."
++  },
++  {
++    delegate: "delegate_readonly",
++    servers: [{ server: "files_readonly", provides: FILES_PROGRAM_TOOLS }],
++    promise: "The read-only sub-run holds the four reading tools and nothing that writes. The allowlist " + "is the whole of what makes the delegate safe to hand to an agent that must not change the " + "tree, and it narrows only a server whose tools arrive under their bare names \u2014 the " + 'description promises its caller "its own `grep`, `glob` and `read`".'
++  },
++  {
++    delegate: "delegate_readonly_large",
++    servers: [{ server: "files_readonly", provides: FILES_PROGRAM_TOOLS }],
++    promise: "The paid read-only sub-run holds the same four reading tools as the free one, for the same " + "reason: nothing in this tier may write, whoever is paying for the reading."
++  }
++];
++
++// src/domain/machinery/machinery-layout.ts
++var USER_ROOT = ".github/atomaton";
++var RUNTIME_ROOT = ".github/atomaton-runtime";
++var CONFIG_FILE = `${USER_ROOT}/config.yaml`;
++var AGENT_DEFINITIONS_DIR = `${USER_ROOT}/agent-definitions`;
++var PROMPT_TEMPLATE = `${USER_ROOT}/prompt-template.md`;
++var SKILLS_DIR = `${USER_ROOT}/skills`;
++var TOOLS_DIR = `${RUNTIME_ROOT}/tools`;
++var TOOL_DEFAULTS_FILE = `${TOOLS_DIR}/defaults.yaml`;
++var DELEGATES_DIR = `${USER_ROOT}/delegates`;
++var DELEGATES_FILE = `${DELEGATES_DIR}/delegates.yaml`;
++var TOOL_HOOKS_DIR = `${TOOLS_DIR}/hooks`;
++var TOOL_PACKAGES_FILE = `${TOOLS_DIR}/packages.json`;
++var RULESETS_DIR = `${USER_ROOT}/rulesets`;
++var SCRIPTS_DIR = `${RUNTIME_ROOT}/scripts`;
++var MACHINERY_ROOT_VAR = "ATOMATON_MACHINERY_ROOT";
++
++// src/adapters/runner/machinery.ts
++function machineryRoot() {
++  return process.env[MACHINERY_ROOT_VAR]?.trim() || undefined;
++}
++function machineryPath(relative) {
++  const root = machineryRoot();
++  return root ? `${root}/${relative}` : relative;
++}
++
++// src/entrypoints/machinery/lib/script-ref.ts
++import { basename } from "path";
++import { fileURLToPath } from "url";
++function defineScript(importMetaUrl) {
++  return { runtimePath: `${SCRIPTS_DIR}/${basename(fileURLToPath(importMetaUrl))}` };
++}
++
++// src/entrypoints/machinery/check-live-tools.ts
++var ref = defineScript(import.meta.url);
++function serveStoppingProvider(seen) {
++  return Bun.serve({
++    hostname: "127.0.0.1",
++    port: 0,
++    async fetch(request) {
++      let body = {};
++      try {
++        body = await request.json();
++      } catch {}
++      if (Array.isArray(body.messages)) {
++        if (seen.completions === 0) {
++          for (const tool of body.tools ?? []) {
++            const name = tool.function?.name;
++            if (name)
++              seen.tools.push(name);
++          }
++        }
++        seen.completions += 1;
++      }
++      return Response.json({
++        choices: [{ message: { role: "assistant", content: "done" }, finish_reason: "stop" }],
++        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
++      });
++    }
++  });
++}
++async function advertisedTools(atoma, toolsFile, work, server) {
++  const definition = join(work, `${server}-only.md`);
++  writeFileSync(definition, [
++    "---",
++    `name: ${server}-only`,
++    "description: Advertises one server's tools and does nothing with them.",
++    "provider: openai",
++    "model: effective-tool-set-probe",
++    "mcp_servers:",
++    `  - ${server}`,
++    "---",
++    "",
++    "Say done.",
++    ""
++  ].join(`
++`));
++  const prompt = join(work, "prompt.txt");
++  writeFileSync(prompt, `Say done.
++`);
++  const seen = { tools: [], completions: 0 };
++  const provider = serveStoppingProvider(seen);
++  try {
++    const { GH_TOKEN: _dropped, ...env } = process.env;
++    const run = Bun.spawn([
++      atoma,
++      "run",
++      "--agent-def",
++      definition,
++      "--tools-file",
++      toolsFile,
++      "--prompt-file",
++      prompt,
++      "--max-iterations",
++      "2",
++      "--max-runtime-secs",
++      "120"
++    ], {
++      stdout: "inherit",
++      stderr: "inherit",
++      env: {
++        ...env,
++        [MACHINERY_ROOT_VAR]: machineryRoot() ?? ".",
++        ATOMA_PROVIDER: "openai",
++        OPENAI_API_KEY: "effective-tool-set-probe",
++        OPENAI_BASE_URL: `http://127.0.0.1:${provider.port}`
++      }
++    });
++    const exitCode = await run.exited;
++    return { tools: seen.tools, exitCode, completions: seen.completions };
++  } finally {
++    await provider.stop(true);
++  }
++}
++async function checkExactToolSets(atoma, toolsFile, work) {
++  const declared = Bun.YAML.parse(readFileSync(toolsFile, "utf8"));
++  let failed = 0;
++  for (const expected of EXACT_TOOL_SETS) {
++    console.log(`::group::the tools ${expected.server} advertises`);
++    try {
++      if (!(expected.server in declared)) {
++        console.error(`::error::${toolsFile} declares no server called '${expected.server}'. ${expected.promise}`);
++        failed += 1;
++        continue;
++      }
++      const { tools, exitCode, completions } = await advertisedTools(atoma, toolsFile, work, expected.server);
++      if (completions === 0) {
++        console.error(`::error::a run naming only '${expected.server}' never reached the model (atoma exited ${exitCode}), ` + "so what that server advertises is unknown and this check has not passed.");
++        failed += 1;
++        continue;
++      }
++      if (exitCode !== 0) {
++        console.log(`::warning::the run that asked '${expected.server}' what it offers exited ${exitCode} afterwards.`);
++      }
++      console.log(`${expected.server} advertised: ${tools.join(", ")}`);
++      const mismatch = compareToolSet(expected, tools);
++      if (mismatch) {
++        console.error(`::error::${describeMismatch(expected, mismatch)}`);
++        failed += 1;
++      }
++    } finally {
++      console.log("::endgroup::");
++    }
++  }
++  return failed;
++}
++async function main() {
++  const defs = machineryPath(AGENT_DEFINITIONS_DIR);
++  if (!existsSync(defs)) {
++    console.error(`::error::${defs} does not exist, so no agent definition could be checked and a clean pass would mean nothing.`);
++    process.exit(2);
++  }
++  const definitions = readdirSync(defs).filter((entry) => entry.endsWith(".md")).sort();
++  if (definitions.length === 0) {
++    console.error(`::error::${defs} holds no agent definitions, so nothing was checked.`);
++    process.exit(2);
++  }
++  const work = mkdtempSync(join(tmpdir(), "atomaton-live-tools-"));
++  const toolsFile = join(work, "tools.yaml");
++  const writer = machineryPath(`${SCRIPTS_DIR}/write-tools-file.ts`);
++  const runtimeTools = machineryPath(TOOLS_DIR);
++  const wrote = Bun.spawnSync([
++    "bun",
++    "run",
++    writer,
++    "--config",
++    machineryPath(CONFIG_FILE),
++    "--defaults",
++    machineryPath(TOOL_DEFAULTS_FILE),
++    "--out",
++    toolsFile,
++    "--hook-base",
++    runtimeTools
++  ], { stdout: "inherit", stderr: "inherit" });
++  if (wrote.exitCode !== 0) {
++    console.error("::error::the tools file could not be written, so no server could be started.");
++    process.exit(1);
++  }
++  const atoma = "atoma";
++  let failed = 0;
++  for (const definition of definitions) {
++    console.log(`::group::atoma validate --with-live-tools ${definition}`);
++    const { GH_TOKEN: _dropped, ...env } = process.env;
++    const result = Bun.spawnSync([atoma, "validate", "--agent-def", `${defs}/${definition}`, "--tools-file", toolsFile, "--with-live-tools"], { stdout: "inherit", stderr: "inherit", env: { ...env, [MACHINERY_ROOT_VAR]: machineryRoot() ?? "." } });
++    console.log("::endgroup::");
++    if (result.exitCode !== 0)
++      failed += 1;
++  }
++  if (failed > 0) {
++    console.error(`::error::${failed} of ${definitions.length} agent definitions have a tool problem a running server reported. ` + "A pattern that matches nothing is a guard that has stopped guarding.");
++    process.exit(1);
++  }
++  console.log(`${definitions.length} agent definition(s) checked against their live tool servers.`);
++  const wrong = await checkExactToolSets(atoma, toolsFile, work);
++  if (wrong > 0) {
++    console.error(`::error::${wrong} server(s) do not advertise the tools they are supposed to. The allowlist that ` + "narrows them is the only thing that does, so this is a capability an agent now has.");
++    process.exit(1);
++  }
++  console.log(`${EXACT_TOOL_SETS.length} server(s) advertise exactly the tools they promise.`);
++  const rosterProblems = checkRoster();
++  if (rosterProblems.length > 0) {
++    for (const problem of rosterProblems)
++      console.error(`::error::${problem}`);
++    process.exit(1);
++  }
++  console.log("The delegate roster names only folders that exist and agree with their tools files.");
++}
++function checkRoster() {
++  const roster = machineryPath(DELEGATES_FILE);
++  if (!existsSync(roster))
++    return [];
++  return [...resolveRoster(roster, (path) => readFileSync(path, "utf8"), existsSync).problems];
++}
++if (import.meta.main) {
++  main().catch((e) => {
++    console.error(`::error::${e instanceof Error ? e.message : String(e)}`);
++    process.exit(1);
++  });
++}
++export {
++  main,
++  ref
++};
+diff --git a/.github/atomaton-runtime/scripts/plan-checks.ts b/.github/atomaton-runtime/scripts/plan-checks.ts
+new file mode 100644
+index 00000000..4a0e4e78
+--- /dev/null
++++ b/.github/atomaton-runtime/scripts/plan-checks.ts
+@@ -0,0 +1,337 @@
++#!/usr/bin/env bun
++// @bun
++
++// src/adapters/runner/config.ts
++import { readFileSync } from "fs";
++
++// src/domain/delivery/merge-readiness.ts
++var CI_WOULD_BE_WASTED = new Set([
++  "not-open",
++  "draft",
++  "conflicting",
++  "behind",
++  "mergeability-unknown",
++  "checks-pending",
++  "checks-failing"
++]);
++
++// src/domain/machinery/machinery-layout.ts
++var USER_ROOT = ".github/atomaton";
++var RUNTIME_ROOT = ".github/atomaton-runtime";
++var CONFIG_FILE = `${USER_ROOT}/config.yaml`;
++var AGENT_DEFINITIONS_DIR = `${USER_ROOT}/agent-definitions`;
++var PROMPT_TEMPLATE = `${USER_ROOT}/prompt-template.md`;
++var SKILLS_DIR = `${USER_ROOT}/skills`;
++var TOOLS_DIR = `${RUNTIME_ROOT}/tools`;
++var TOOL_DEFAULTS_FILE = `${TOOLS_DIR}/defaults.yaml`;
++var DELEGATES_DIR = `${USER_ROOT}/delegates`;
++var DELEGATES_FILE = `${DELEGATES_DIR}/delegates.yaml`;
++var TOOL_HOOKS_DIR = `${TOOLS_DIR}/hooks`;
++var TOOL_PACKAGES_FILE = `${TOOLS_DIR}/packages.json`;
++var RULESETS_DIR = `${USER_ROOT}/rulesets`;
++var SCRIPTS_DIR = `${RUNTIME_ROOT}/scripts`;
++var MACHINERY_ROOT_VAR = "ATOMATON_MACHINERY_ROOT";
++
++// src/domain/delivery/declared-secrets.ts
++var SECRET_SLOTS = 10;
++var SECRET_SLOT_PREFIX = "ATOMATON_SECRET_";
++var NAME_PATTERN = /^[A-Z][A-Z0-9_]*$/;
++var RUN_CREDENTIALS = [
++  "OPENAI_API_KEY",
++  "OPENROUTER_API_KEY",
++  "ORCAROUTER_API_KEY",
++  "ANTHROPIC_API_KEY",
++  "ATOMA_COPILOT_TOKEN",
++  "GH_TOKEN"
++];
++var AGENT_ENV_NAMES = [
++  "HOME",
++  "PATH",
++  "AGENT",
++  "ATOMATON_UNTRUSTED_USER",
++  MACHINERY_ROOT_VAR,
++  "GITHUB_REPOSITORY",
++  "BRANCH",
++  "NUMBER",
++  "NOTIFY",
++  "TYPE",
++  "ATOMATON_RELOAD_COUNT",
++  "ATOMATON_OPS_LOG",
++  "ATOMATON_RUN_DIR",
++  "ATOMATON_RUN_URL",
++  "ATOMATON_DISPATCHED_BY",
++  "ATOMATON_ASK_ID",
++  "GITHUB_RUN_ID",
++  "XDG_CACHE_HOME",
++  "XDG_CONFIG_HOME",
++  "XDG_DATA_HOME",
++  "BUN_INSTALL_CACHE_DIR",
++  "npm_config_cache",
++  "PIP_CACHE_DIR",
++  "CARGO_HOME",
++  "OPENAI_BASE_URL",
++  "ATOMA_PROVIDER"
++];
++var RUN_STEP_NAMES = [
++  "OPENROUTER_BASE_URL",
++  "ORCAROUTER_BASE_URL",
++  "ANTHROPIC_BASE_URL",
++  "COPILOT_BASE_URL",
++  "ATOMA_PROVIDER_IN",
++  "OPENAI_BASE_URL_IN"
++];
++var TOOL_SECRETS = {
++  field: "tools.secrets",
++  reserved: new Set([...RUN_CREDENTIALS, ...AGENT_ENV_NAMES, ...RUN_STEP_NAMES])
++};
++var JOB_ENV = ["ATOMATON_COMMANDS", "GH_TOKEN"];
++var PR_TREE_VAR = "ATOMATON_PR_TREE";
++var CHECK_JOB_RESERVED = new Set([...JOB_ENV, MACHINERY_ROOT_VAR, PR_TREE_VAR]);
++var DEPLOY_JOB_RESERVED = new Set([...JOB_ENV, "ATOMATON_DEPLOY_TARGET"]);
++function resolveDeclaredSecrets(raw, destination) {
++  const { field, reserved } = destination;
++  if (raw === undefined || raw === null)
++    return { names: [], problems: [] };
++  if (!Array.isArray(raw)) {
++    return { names: [], problems: [`\`${field}\` must be an array of secret names.`] };
++  }
++  const problems = [];
++  const names = [];
++  const seen = new Set;
++  for (const entry of raw) {
++    if (typeof entry !== "string") {
++      problems.push(`\`${field}\` entries must be strings; found ${JSON.stringify(entry)}.`);
++      continue;
++    }
++    const name = entry.trim();
++    if (!NAME_PATTERN.test(name)) {
++      problems.push(`\`${field}\`: '${name}' is not a usable secret name. Expected uppercase letters, digits and underscores, starting with a letter \u2014 e.g. 'SLACK_TOKEN'.`);
++      continue;
++    }
++    if (reserved.has(name)) {
++      problems.push(`\`${field}\`: '${name}' is already part of the environment this workflow provides, so declaring it would replace that value rather than add a credential. Give the secret another name.`);
++      continue;
++    }
++    if (name.startsWith(SECRET_SLOT_PREFIX)) {
++      problems.push(`\`${field}\`: '${name}' collides with the slots this mechanism uses internally. Give the secret another name.`);
++      continue;
++    }
++    if (seen.has(name)) {
++      problems.push(`\`${field}\`: '${name}' is declared more than once.`);
++      continue;
++    }
++    seen.add(name);
++    names.push(name);
++  }
++  if (names.length > SECRET_SLOTS) {
++    problems.push(`\`${field}\` declares ${names.length} secrets but a run carries at most ${SECRET_SLOTS}. Raising the cap needs a new release, since each slot is a line of generated workflow YAML.`);
++  }
++  return problems.length > 0 ? { names: [], problems } : { names, problems };
++}
++
++// src/domain/delivery/runner-label.ts
++var DEFAULT_RUNNER = "ubuntu-latest";
++function resolveRunsOn(configured) {
++  if (configured === undefined || configured === null)
++    return { labels: [DEFAULT_RUNNER], problems: [] };
++  if (typeof configured === "string") {
++    const label = configured.trim();
++    if (!label)
++      return { labels: [DEFAULT_RUNNER], problems: ["runs_on is empty; using " + DEFAULT_RUNNER] };
++    return { labels: [label], problems: [] };
++  }
++  if (Array.isArray(configured)) {
++    const labels = configured.filter((entry) => typeof entry === "string").map((entry) => entry.trim()).filter(Boolean);
++    const problems = [];
++    if (labels.length !== configured.length) {
++      problems.push("runs_on has entries that are not non-empty strings; those are ignored");
++    }
++    if (labels.length === 0) {
++      return { labels: [DEFAULT_RUNNER], problems: [...problems, `runs_on names no usable label; using ${DEFAULT_RUNNER}`] };
++    }
++    return { labels, problems };
++  }
++  return { labels: [DEFAULT_RUNNER], problems: [`runs_on must be a string or a list of strings; using ${DEFAULT_RUNNER}`] };
++}
++function runsOnOutput(labels) {
++  return JSON.stringify(labels);
++}
++
++// src/domain/delivery/declared-jobs.ts
++var NAME_PATTERN2 = /^[a-z0-9]+(-[a-z0-9]+)*$/;
++var SHARED_KEYS = ["name", "runs_on", "commands", "secrets"];
++function isRecord(value) {
++  return typeof value === "object" && value !== null && !Array.isArray(value);
++}
++function resolveDeclaredJobs(raw, rules) {
++  if (raw === undefined || raw === null)
++    return { jobs: [], problems: [] };
++  if (!Array.isArray(raw))
++    return { jobs: [], problems: [`\`${rules.where}\` must be an array.`] };
++  const problems = [];
++  const jobs = [];
++  const seen = new Set;
++  const allowed = new Set([...SHARED_KEYS, ...rules.extra?.keys ?? []]);
++  raw.forEach((entry, index) => {
++    const where = `\`${rules.where}[${index}]\``;
++    if (!isRecord(entry)) {
++      problems.push(`${where} must be an object.`);
++      return;
++    }
++    const unknown = Object.keys(entry).filter((key) => !allowed.has(key));
++    if (unknown.length > 0) {
++      problems.push(`${where}: unknown key(s) ${unknown.map((k) => `\`${k}\``).join(", ")}.`);
++      return;
++    }
++    const name = typeof entry.name === "string" ? entry.name.trim() : "";
++    if (!NAME_PATTERN2.test(name)) {
++      problems.push(`${where}: \`name\` must be lowercase letters, digits and hyphens \u2014 e.g. 'cloud-names'.`);
++      return;
++    }
++    if (seen.has(name)) {
++      problems.push(`${where}: '${name}' is declared more than once.`);
++      return;
++    }
++    const commandsRaw = entry.commands ?? [];
++    if (!Array.isArray(commandsRaw) || commandsRaw.some((c) => typeof c !== "string" || c.trim() === "")) {
++      problems.push(`${where}: \`commands\` must be an array of non-empty shell commands.`);
++      return;
++    }
++    const commands = commandsRaw.map((c) => c.trim());
++    if (commands.length === 0) {
++      problems.push(`${where}: \`commands\` is empty, so this job would do nothing and report success.`);
++      return;
++    }
++    const secrets = readSecrets(entry.secrets, rules.secrets, `${rules.where}[${index}]`, where, problems);
++    if (secrets === null)
++      return;
++    const extra = rules.extra ? rules.extra.read(entry, where, problems) : {};
++    if (extra === null)
++      return;
++    const runner = resolveRunsOn(entry.runs_on);
++    for (const problem of runner.problems)
++      problems.push(`${where}: ${problem}`);
++    seen.add(name);
++    jobs.push({ name, runsOn: runner.labels, commands, secrets, ...extra });
++  });
++  return { jobs, problems };
++}
++function readSecrets(raw, reserved, path, where, problems) {
++  if (raw === undefined || raw === null)
++    return [];
++  const { names, problems: found } = resolveDeclaredSecrets(raw, {
++    field: `${path}.secrets`,
++    reserved
++  });
++  problems.push(...found);
++  return found.length > 0 ? null : names;
++}
++
++// src/domain/delivery/check-jobs.ts
++var CHECKS = { where: "checks.jobs", secrets: CHECK_JOB_RESERVED };
++function resolveChecks(section) {
++  const container = typeof section === "object" && section !== null ? section : {};
++  return resolveDeclaredJobs(container.jobs, CHECKS);
++}
++var NO_CHECKS = "This check verified nothing: `checks.jobs` in .github/atomaton/config.yaml is empty, " + "so a pull request satisfying it has not been tested. Add the commands that check this project, " + "or point `checks.your_workflow` at a workflow of your own.";
++
++// src/domain/work/agent-name.ts
++var AGENT_NAME_PATTERN = "[a-z][a-z0-9-]*";
++var AGENT_NAME_RE = new RegExp(`^${AGENT_NAME_PATTERN}$`);
++
++// src/adapters/runner/machinery.ts
++function machineryRoot() {
++  return process.env[MACHINERY_ROOT_VAR]?.trim() || undefined;
++}
++function machineryPath(relative) {
++  const root = machineryRoot();
++  return root ? `${root}/${relative}` : relative;
++}
++
++// src/adapters/runner/config.ts
++function configPath() {
++  return machineryPath(CONFIG_FILE);
++}
++var cached;
++function loadConfig() {
++  if (!cached) {
++    cached = Bun.YAML.parse(readFileSync(configPath(), "utf8"));
++  }
++  return cached;
++}
++function getChecks() {
++  return resolveChecks(loadConfig().checks);
++}
++
++// src/entrypoints/machinery/lib/step-output.ts
++import { appendFileSync } from "fs";
++function stepOutputPath() {
++  return process.env.GITHUB_OUTPUT;
++}
++function writeStepOutput(outputs, options = {}) {
++  let text = "";
++  for (const [name, value] of Object.entries(outputs)) {
++    text += typeof value === "object" ? block(name, value.multiline) : `${name}=${value}
++`;
++  }
++  const path = stepOutputPath();
++  if (path)
++    appendFileSync(path, text);
++  else if (options.stdout)
++    process.stdout.write(text);
++}
++function block(name, value) {
++  const delimiter = Array.from(crypto.getRandomValues(new Uint8Array(15))).map((b) => b.toString(16).padStart(2, "0")).join("");
++  const body = value === "" || value.endsWith(`
++`) ? value : `${value}
++`;
++  return `${name}<<${delimiter}
++${body}${delimiter}
++`;
++}
++
++// src/entrypoints/machinery/lib/publish-matrix.ts
++function partsOf(entry) {
++  return "job" in entry ? entry : { job: entry, ref: "" };
++}
++function publishMatrix(jobs, options) {
++  const include = jobs.map(partsOf).map(({ job, ref }) => ({
++    name: job.name,
++    runs_on: runsOnOutput(job.runsOn),
++    commands: job.commands,
++    secrets: job.secrets,
++    ref
++  }));
++  writeStepOutput({ jobs: JSON.stringify(include) }, { stdout: true });
++  if (include.length === 0) {
++    console.error(options.warnWhenEmpty ? `::warning::${options.warnWhenEmpty}` : `No ${options.what}s to run.`);
++    return;
++  }
++  console.error(`${include.length} ${options.what}(s): ${include.map((job) => job.name).join(", ")}`);
++}
++
++// src/entrypoints/machinery/lib/script-ref.ts
++import { basename } from "path";
++import { fileURLToPath } from "url";
++function defineScript(importMetaUrl) {
++  return { runtimePath: `${SCRIPTS_DIR}/${basename(fileURLToPath(importMetaUrl))}` };
++}
++
++// src/entrypoints/machinery/plan-checks.ts
++var ref = defineScript(import.meta.url);
++function main() {
++  const { jobs, problems } = getChecks();
++  if (problems.length > 0) {
++    for (const problem of problems)
++      console.error(`::error::${problem}`);
++    console.error("::error::`checks` could not be read, so none of its entries ran.");
++    process.exit(1);
++  }
++  publishMatrix(jobs, { what: "`checks` job", warnWhenEmpty: NO_CHECKS });
++}
++if (import.meta.main)
++  main();
++export {
++  main,
++  ref
++};
+diff --git a/.github/atomaton-runtime/scripts/run-environment-setup.ts b/.github/atomaton-runtime/scripts/run-environment-setup.ts
+new file mode 100644
+index 00000000..444f3e05
+--- /dev/null
++++ b/.github/atomaton-runtime/scripts/run-environment-setup.ts
+@@ -0,0 +1,145 @@
++#!/usr/bin/env bun
++// @bun
++
++// src/adapters/runner/config.ts
++import { readFileSync } from "fs";
++
++// src/domain/delivery/merge-readiness.ts
++var CI_WOULD_BE_WASTED = new Set([
++  "not-open",
++  "draft",
++  "conflicting",
++  "behind",
++  "mergeability-unknown",
++  "checks-pending",
++  "checks-failing"
++]);
++
++// src/domain/machinery/machinery-layout.ts
++var USER_ROOT = ".github/atomaton";
++var RUNTIME_ROOT = ".github/atomaton-runtime";
++var CONFIG_FILE = `${USER_ROOT}/config.yaml`;
++var AGENT_DEFINITIONS_DIR = `${USER_ROOT}/agent-definitions`;
++var PROMPT_TEMPLATE = `${USER_ROOT}/prompt-template.md`;
++var SKILLS_DIR = `${USER_ROOT}/skills`;
++var TOOLS_DIR = `${RUNTIME_ROOT}/tools`;
++var TOOL_DEFAULTS_FILE = `${TOOLS_DIR}/defaults.yaml`;
++var DELEGATES_DIR = `${USER_ROOT}/delegates`;
++var DELEGATES_FILE = `${DELEGATES_DIR}/delegates.yaml`;
++var TOOL_HOOKS_DIR = `${TOOLS_DIR}/hooks`;
++var TOOL_PACKAGES_FILE = `${TOOLS_DIR}/packages.json`;
++var RULESETS_DIR = `${USER_ROOT}/rulesets`;
++var SCRIPTS_DIR = `${RUNTIME_ROOT}/scripts`;
++var MACHINERY_ROOT_VAR = "ATOMATON_MACHINERY_ROOT";
++
++// src/domain/delivery/declared-secrets.ts
++var RUN_CREDENTIALS = [
++  "OPENAI_API_KEY",
++  "OPENROUTER_API_KEY",
++  "ORCAROUTER_API_KEY",
++  "ANTHROPIC_API_KEY",
++  "ATOMA_COPILOT_TOKEN",
++  "GH_TOKEN"
++];
++var AGENT_ENV_NAMES = [
++  "HOME",
++  "PATH",
++  "AGENT",
++  "ATOMATON_UNTRUSTED_USER",
++  MACHINERY_ROOT_VAR,
++  "GITHUB_REPOSITORY",
++  "BRANCH",
++  "NUMBER",
++  "NOTIFY",
++  "TYPE",
++  "ATOMATON_RELOAD_COUNT",
++  "ATOMATON_OPS_LOG",
++  "ATOMATON_RUN_DIR",
++  "ATOMATON_RUN_URL",
++  "ATOMATON_DISPATCHED_BY",
++  "ATOMATON_ASK_ID",
++  "GITHUB_RUN_ID",
++  "XDG_CACHE_HOME",
++  "XDG_CONFIG_HOME",
++  "XDG_DATA_HOME",
++  "BUN_INSTALL_CACHE_DIR",
++  "npm_config_cache",
++  "PIP_CACHE_DIR",
++  "CARGO_HOME",
++  "OPENAI_BASE_URL",
++  "ATOMA_PROVIDER"
++];
++var RUN_STEP_NAMES = [
++  "OPENROUTER_BASE_URL",
++  "ORCAROUTER_BASE_URL",
++  "ANTHROPIC_BASE_URL",
++  "COPILOT_BASE_URL",
++  "ATOMA_PROVIDER_IN",
++  "OPENAI_BASE_URL_IN"
++];
++var TOOL_SECRETS = {
++  field: "tools.secrets",
++  reserved: new Set([...RUN_CREDENTIALS, ...AGENT_ENV_NAMES, ...RUN_STEP_NAMES])
++};
++var JOB_ENV = ["ATOMATON_COMMANDS", "GH_TOKEN"];
++var PR_TREE_VAR = "ATOMATON_PR_TREE";
++var CHECK_JOB_RESERVED = new Set([...JOB_ENV, MACHINERY_ROOT_VAR, PR_TREE_VAR]);
++var DEPLOY_JOB_RESERVED = new Set([...JOB_ENV, "ATOMATON_DEPLOY_TARGET"]);
++
++// src/domain/delivery/check-jobs.ts
++var NO_CHECKS = "This check verified nothing: `checks.jobs` in .github/atomaton/config.yaml is empty, " + "so a pull request satisfying it has not been tested. Add the commands that check this project, " + "or point `checks.your_workflow` at a workflow of your own.";
++
++// src/domain/work/agent-name.ts
++var AGENT_NAME_PATTERN = "[a-z][a-z0-9-]*";
++var AGENT_NAME_RE = new RegExp(`^${AGENT_NAME_PATTERN}$`);
++
++// src/adapters/runner/machinery.ts
++function machineryRoot() {
++  return process.env[MACHINERY_ROOT_VAR]?.trim() || undefined;
++}
++function machineryPath(relative) {
++  const root = machineryRoot();
++  return root ? `${root}/${relative}` : relative;
++}
++
++// src/adapters/runner/config.ts
++function configPath() {
++  return machineryPath(CONFIG_FILE);
++}
++var cached;
++function loadConfig() {
++  if (!cached) {
++    cached = Bun.YAML.parse(readFileSync(configPath(), "utf8"));
++  }
++  return cached;
++}
++
++// src/entrypoints/machinery/lib/script-ref.ts
++import { basename } from "path";
++import { fileURLToPath } from "url";
++function defineScript(importMetaUrl) {
++  return { runtimePath: `${SCRIPTS_DIR}/${basename(fileURLToPath(importMetaUrl))}` };
++}
++
++// src/entrypoints/machinery/run-environment-setup.ts
++var ref = defineScript(import.meta.url);
++function main() {
++  const commands = loadConfig().environment?.setup_commands ?? [];
++  if (commands.length === 0) {
++    console.log("No environment.setup_commands configured; skipping.");
++    return;
++  }
++  for (const cmd of commands) {
++    console.log(`Running environment setup command: ${cmd}`);
++    const result = Bun.spawnSync({ cmd: ["bash", "-c", cmd], stdout: "inherit", stderr: "inherit" });
++    if (result.exitCode !== 0) {
++      console.error(`environment setup command failed (exit ${result.exitCode}): ${cmd}`);
++      process.exit(result.exitCode ?? 1);
++    }
++  }
++}
++if (import.meta.main)
++  main();
++export {
++  ref
++};
