@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <!-- logo.svg — 献立アプリのシンボル:皿と葉
+       ink #3B2A20 · orange #E2640F · cream #F6E7CB · green #7A9A4F
+       silhouette stroke 4 / interior detail stroke 3 -->
+  <g stroke="#3B2A20" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+    <!-- the plate: cream well with an orange rim line -->
+    <circle cx="48" cy="48" r="30" fill="#F6E7CB"/>
+    <circle cx="48" cy="48" r="22" fill="none" stroke="#E2640F" stroke-width="5"/>
+    <!-- the leaf is the subject: it lies across the plate and its tip breaks the rim -->
+    <path d="M46 56 C 44 44 52 32 71 28 C 67 44 59 53 46 56 Z" fill="#7A9A4F"/>
+  </g>
+</svg>
