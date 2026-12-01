@@ -30,6 +30,12 @@ import {
 export interface PullRequestRefs {
   headRefName: string;
   baseRefName: string;
+  /**
+   * The head commit. Carried because a check dispatch names the commit rather than the
+   * branch -- the checks run from the default branch and take this as their input --
+   * and this is where the caller already has it.
+   */
+  headRefOid: string;
 }
 
 interface PullRequestView {
@@ -448,6 +454,6 @@ export function gatherMergeSignals(
       gateMatches,
       gateProblems,
     },
-    refs: { headRefName: view.headRefName ?? "", baseRefName },
+    refs: { headRefName: view.headRefName ?? "", baseRefName, headRefOid: sha },
   };
 }

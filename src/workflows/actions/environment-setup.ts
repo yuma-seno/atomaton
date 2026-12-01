@@ -38,16 +38,18 @@
  *                      the commands it precedes see the change.
  *   deployment         the tag or the default branch, both of them post-merge.
  *
- * ## The script is resolved, not named
+ * ## The path is the deployed one, exactly
  *
- * The workflow text and the machinery root are two different trees that can
- * disagree by one release: on the pull request that applies a rename of this
- * script, the root is still the checkout that predates it. The step therefore
- * probes both spellings along the `-`/`_` axis the machinery renames along,
- * rather than hardcoding one filename -- the call carries no name an update can
- * leave behind. An empty resolution is an error, and a loud one: without the
- * setup the project's commands would run in an environment nobody configured,
- * and that failure reads as the project's, not the machinery's.
+ * The workflow text and the machinery root are two different trees, and both of
+ * them now come from the same release: the check a pull request is judged by runs
+ * from the default branch, so the root this step resolves is the root this text
+ * shipped with. The path is therefore derived from the script's own `ref` and
+ * nothing is guessed from what a checkout happens to hold.
+ *
+ * A root that does not have it fails the step on the `bun run`, which is the loud
+ * shape this wants: without the setup the project's commands would run in an
+ * environment nobody configured, and that failure reads as the project's rather
+ * than the machinery's.
  *
  * ## No credentials
  *
@@ -57,12 +59,8 @@
  * slot-renaming shell that exports a check's credentials runs after this step.
  */
 import { TypedOutputsStep } from "./base.ts";
-import { machineryScriptProbe, MACHINERY_ROOT } from "./script-call.ts";
-import { SCRIPTS_DIR } from "../../domain/machinery/machinery-layout.ts";
+import { scriptCommand } from "./script-call.ts";
 import { ref as runEnvironmentSetupRef } from "../../entrypoints/machinery/run-environment-setup.ts";
-
-/** The probe lines: resolve the script by what the machinery checkout holds. */
-const probe = machineryScriptProbe(runEnvironmentSetupRef.runtimePath);
 
 /**
  * Runs `environment.setup_commands`, and says so plainly when there are none.
@@ -73,20 +71,6 @@ export function environmentSetupStep(): TypedOutputsStep {
   return new TypedOutputsStep({
     name: "Run configured environment setup",
     shell: "bash",
-    // The machinery root is a checkout of the default branch; the workflow text is
-    // the release being applied. On the pull request that applies a rename, the
-    // checkout still holds the old spelling, so the script is resolved there
-    // rather than named: see machineryScriptProbe. A miss is fatal, because the
-    // project's commands that follow would run in an environment nobody set up.
-    run:
-      [
-        ...probe,
-        `if [ ! -f "\$SCRIPT" ]; then`,
-        `  echo "::error::no environment-setup script under ${MACHINERY_ROOT}/${SCRIPTS_DIR}: the machinery checkout can neither resolve this release's setup nor its previous spelling"`,
-        `  exit 1`,
-        `fi`,
-        `bun run "\$SCRIPT"`,
-        "",
-      ].join("\n") + "\n",
+    run: `${scriptCommand(runEnvironmentSetupRef)}\n`,
   });
 }

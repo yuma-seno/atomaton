@@ -82,7 +82,7 @@ export async function mergePr(): Promise<string> {
   const stackedMerge = stackedMergeFields(signals, refs);
   if (!readiness.ready) {
     log(`mergePr: refusing PR #${num} — ${readiness.blockers.map((b) => b.kind).join(", ")}`);
-    const dispatched = readiness.needsCiDispatch && headRefName ? dispatchCi(headRefName) : false;
+    const dispatched = readiness.needsCiDispatch && headRefName ? dispatchCi(REPO, refs.headRefOid, headRefName) : false;
     return JSON.stringify({
       merged: false,
       blockers: readiness.blockers,

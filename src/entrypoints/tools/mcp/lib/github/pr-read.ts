@@ -205,7 +205,7 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
   const headRefName = refs.headRefName;
   const readiness = decideMergeReadiness(signals);
 
-  const dispatched = readiness.needsCiDispatch && headRefName ? dispatchCi(headRefName) : false;
+  const dispatched = readiness.needsCiDispatch && headRefName ? dispatchCi(REPO, refs.headRefOid, headRefName) : false;
 
   return JSON.stringify({
     number: num,

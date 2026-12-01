@@ -49,7 +49,7 @@ const REST_OF_THE_READS = [
 interface Answer {
   ok: boolean;
   error?: string;
-  refs?: { headRefName: string; baseRefName: string };
+  refs?: { headRefName: string; baseRefName: string; headRefOid: string };
   verdict?: string;
   evidence?: { mergeStateStatus: string; state: string };
   isOpen?: boolean;
@@ -116,7 +116,7 @@ describe("how gatherMergeSignals reads one pull request", () => {
       );
       expect(answer.error).toBeUndefined();
       expect(answer.ok).toBe(true);
-      expect(answer.refs).toEqual({ headRefName: "atomaton/issue-7", baseRefName: "main" });
+      expect(answer.refs).toEqual({ headRefName: "atomaton/issue-7", baseRefName: "main", headRefOid: "abc123" });
       // Asked twice, which is the whole point: the failure was outlasted rather than
       // handed to the caller.
       expect(ghCalls(log).filter((argv) => argv.join(" ").includes("isDraft,author"))).toHaveLength(2);

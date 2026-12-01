@@ -14,7 +14,7 @@
  * | stand-in | the event GitHub did not deliver |
  * |---|---|
  * | `dispatchPrValidation` | `pull_request.opened`, for an agent's pull request |
- * | `dispatchCi` | `push` to a pull request's head branch |
+ * | `dispatchCi` | `push` to a pull request's head branch -- and, since the checks run from the default branch, the `workflow_dispatch` that names the head commit itself |
  * | `dispatchCd` | `push` to the branch a merge landed on |
  * | `dispatchTagDeploy` | `push` of a tag a deployment created, and the publish that follows |
  * | `dispatchPostMergeAgent` | `pull_request.closed`, when an agent did the merging |
@@ -45,7 +45,7 @@
  * `scripts/dispatch-new-tags.ts` fails its job, because a deployment nobody starts
  * is one nobody notices.
  */
-import { dispatchWorkflow } from "../../adapters/github/gh.ts";
+import { dispatchWorkflow, ghRead } from "../../adapters/github/gh.ts";
 import { runWaitOptions, waitForDispatchRun, type WorkflowRun } from "../../adapters/github/workflow-runs.ts";
 import { DISPATCH_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { commentOnWithId } from "../../adapters/github/comments.ts";
@@ -163,9 +163,65 @@ export function dispatchPostMergeAgent(repo: string, subIssueNum: number, agent:
   );
 }
 
-/** Kick off the CI workflow against a branch, so a fresh agent pull request gets a check run. */
-export function dispatchCi(branch: string): boolean {
-  return dispatchWorkflow("dispatchCi", getWorkflowName("ci", DEFAULT_CI_WORKFLOW), ["--ref", branch], log);
+/**
+ * The `gh workflow run` arguments that turn a pull request head into a check run.
+ *
+ * ## The dispatch names the head; it does not run the pull request's workflow
+ *
+ * A dispatch at `--ref <the pull request's branch>` runs that branch's copy of the
+ * workflow file and of every script it calls, so a pull request judges itself. A
+ * self-applied release across a rename broke on exactly that: the two copies of the
+ * text and of the tool disagreed about a name. The dispatch that replaces it stays on
+ * the default branch and hands the head commit in as `pr_head`, which the workflow
+ * checks out as data (`atomaton-check.wac.ts` states the whole rule).
+ *
+ * ## When the default branch cannot answer that way
+ *
+ * The workflow file that has to accept `pr_head` is the default branch's copy, and
+ * there are two cases where it does not declare it. A repository that named its own CI
+ * (`checks.your_workflow`) wrote a workflow that knows nothing about `pr_head` and
+ * never will, and it has to keep being dispatched at the branch. And the pull request
+ * that introduces the input -- including every update pull request applying the release
+ * that carries it -- is validated by the default branch that predates it, which
+ * dispatches the pull request's branch; a wrong answer there would leave the release
+ * that carries the fix unable to arrive.
+ *
+ * So the declaration is read from the file `gh workflow run` would take -- `gh workflow
+ * view`, which resolves the same identifier against the default branch -- and the old
+ * form is used when it is absent. The read is of the default branch and never of the
+ * pull request: asking the thing under test is the failure this change is about.
+ */
+export function ciDispatchArgs(repo: string, workflow: string, prHead: string, branch: string): string[] {
+  const target = ["--repo", repo];
+  return prHead && defaultBranchDeclaresPrHead(repo, workflow)
+    ? [...target, "-f", `pr_head=${prHead}`]
+    : [...target, "--ref", branch];
+}
+
+/**
+ * Whether the workflow on the default branch declares the `pr_head` input.
+ *
+ * A read of the file GitHub would actually run, never of the pull request's copy: the
+ * answer decides which dispatch form is valid, and asking the thing under test would
+ * be the failure this whole change is about. An unreadable file answers "no", which
+ * is the old form -- the one every repository had before the input existed.
+ */
+function defaultBranchDeclaresPrHead(repo: string, workflow: string): boolean {
+  const viewed = ghRead("workflow", "view", workflow, "--repo", repo, "--yaml");
+  if (viewed.code) {
+    log(`defaultBranchDeclaresPrHead: could not read ${workflow} at the default branch: ${viewed.stderr || viewed.stdout}`);
+    return false;
+  }
+  return /^\s+pr_head:\s*$/m.test(viewed.stdout);
+}
+
+/**
+ * Kick off the CI workflow against a pull request's head commit, so a fresh agent pull
+ * request gets a check run.
+ */
+export function dispatchCi(repo: string, prHead: string, branch: string): boolean {
+  const workflow = getWorkflowName("ci", DEFAULT_CI_WORKFLOW);
+  return dispatchWorkflow("dispatchCi", workflow, ciDispatchArgs(repo, workflow, prHead, branch), log);
 }
 
 /**

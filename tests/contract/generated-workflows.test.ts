@@ -1202,8 +1202,29 @@ describe("generated workflows", () => {
   test("the shipped workflows cover the paths a project's pipeline needs", () => {
     const check = load("atomaton-check.yml");
     // Without this a person's pull request gets no check at all: an agent's is
-    // dispatched, and `pull_request` never fires for a GITHUB_TOKEN-opened one.
-    expect(check.on?.pull_request, "atomaton-check must fire for a person's pull request").toBeDefined();
+    // dispatched, and nothing dispatches a person's. What covers it is the entry
+    // workflow below rather than a `pull_request` trigger on the check itself -- the
+    // check runs from the default branch, and its tree under test arrives as an input.
+    expect(
+      check.on?.pull_request,
+      "atomaton-check reads its own workflow file from the default branch, so it cannot also be started by the pull request it judges",
+    ).toBeUndefined();
+    const prHead = check.on?.workflow_dispatch?.inputs?.pr_head;
+    expect(prHead, "and it is told which commit to judge").toBeDefined();
+    // Not required, and this is the trap the release that adds it walks into: an update
+    // pull request carries this file and is dispatched by the default branch that
+    // predates it, which means `--ref` and no inputs at all. A required input would leave
+    // that pull request undispatched -- red, unmergeable, and unable to deliver the very
+    // release that adds the input. Empty has to keep meaning "the ref you dispatched at".
+    expect(
+      prHead?.required,
+      "a required input makes the release that adds it unvalidatable: the dispatch that carries it passes no inputs",
+    ).not.toBe(true);
+    const entry = load("atomaton-pr-entry.yml");
+    expect(
+      entry.on?.pull_request_target?.types,
+      "a person's pull request is handed to validation by the entry workflow",
+    ).toEqual(["opened", "synchronize", "reopened"]);
     // A check that cannot talk to GitHub is the only thing in the system that
     // cannot, and the failure reads as a broken command rather than no token.
     expect(step(stepsIn("atomaton-check.yml", "checks"), "Run this check's commands").env?.GH_TOKEN).toBe(
@@ -1641,7 +1662,10 @@ describe("atomaton-check reads the machinery, never the pull request", () => {
     expect(data, "exactly one checkout is the pull request").toHaveLength(1);
     const pullRequestTree = String(data[0]?.with?.path);
     expect(pullRequestTree, "and it is not the workspace root").not.toBe(".");
-    expect(data[0]?.with?.ref, "the pull request's own ref, not the default branch").toBeUndefined();
+    expect(
+      data[0]?.with?.ref,
+      "the head commit the dispatch names, which is the only tree this run may take from the pull request",
+    ).toBe("${{ inputs.pr_head }}");
 
     const carrier = step(checkSteps("credentialled-checks"), "Run this check's commands");
     expect(carrier.env?.ATOMATON_PR_TREE, "the commands are handed it under its own name").toBe(
@@ -1698,5 +1722,58 @@ describe("atomaton-check reads the machinery, never the pull request", () => {
       "${{ steps.split.outputs.uncredentialled }}",
     );
     expect(plan?.outputs?.credentialled).toBe("${{ steps.split.outputs.credentialled }}");
+  });
+});
+
+/**
+ * The way in for a person's pull request, and the reason it is a workflow of its own.
+ *
+ * A `pull_request` trigger on `atomaton-check` took the WORKFLOW FILE — and every
+ * script that file names — from the pull request's own branch, so the change being
+ * judged decided how it was judged. A self-applied release across a rename failed on
+ * exactly that. The entry point is `pull_request_target`, which always reads the base
+ * branch's files, and its only job is to ask validation to look at the change; the
+ * pull request is never checked out and never executed here.
+ *
+ * The failure this guards is quiet in both directions: an entry workflow that checked
+ * the pull request out would be the old shape back under a new trigger, and one that
+ * resolved the script from the checkout would run whatever the pull request put there.
+ */
+describe("a person's pull request reaches the checks without its own files being run", () => {
+  const entry = load("atomaton-pr-entry.yml");
+
+  test("it triggers on the base branch's copy of itself", () => {
+    expect(entry.on?.pull_request_target, "the trigger that reads the base branch").toBeDefined();
+    expect(entry.on?.pull_request, "and not the one that reads the pull request").toBeUndefined();
+  });
+
+  test("nothing it runs comes from the pull request", () => {
+    const checkouts = Object.values(entry.jobs ?? {})
+      .flatMap((job) => job.steps ?? [])
+      .filter((candidate) => candidate.uses?.startsWith("actions/checkout"));
+    expect(checkouts.length, "it checks something out").toBeGreaterThan(0);
+    for (const checkout of checkouts) {
+      expect(String(checkout.with?.ref), `a checkout of ${checkout.name}`).toContain("default_branch");
+    }
+
+    const scripts = Object.values(entry.jobs ?? {})
+      .flatMap((job) => job.steps ?? [])
+      .flatMap((candidate) => scriptsOf(candidate));
+    expect(scripts, "it runs the machinery's validation hand-off").toContain("dispatch-pr-validation.ts");
+    for (const candidate of Object.values(entry.jobs ?? {}).flatMap((job) => job.steps ?? [])) {
+      // The checkout IS the default branch, so `.` is the machinery -- the same
+      // resolution `script-call.ts` gives every workflow that does not set the variable.
+      if (scriptsOf(candidate).length === 0) continue;
+      expect(
+        executed(candidate),
+        `${candidate.name} must resolve the machinery through the root, not through a relative guess`,
+      ).toContain("${ATOMATON_MACHINERY_ROOT:-.}");
+    }
+    for (const candidate of Object.values(entry.jobs ?? {}).flatMap((job) => job.steps ?? [])) {
+      expect(
+        executed(candidate),
+        `${candidate.name} must not reach into a pull request checkout`,
+      ).not.toMatch(/pr_head|pull_request\.head/);
+    }
   });
 });

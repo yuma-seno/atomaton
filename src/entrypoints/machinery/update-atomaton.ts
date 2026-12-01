@@ -34,11 +34,11 @@
  * resolution needs: visible diffs, checks that refuse broken content, and an agent
  * loop a person can address with a comment. The pull request is opened, and when
  * the plan is clean merged, as the update token -- an identity that starts runs.
- * A pull request opened with the workflow's own token fires no `pull_request`
- * event, so its required check would never start; a merge made with it fires no
- * `push`, so `deploy.on_merge` would never run. The token is what makes this the
- * same shape as a person pressing the buttons: checks run on the pull request,
- * and the merge's push starts the deploy.
+ * A pull request opened with the workflow's own token fires no `pull_request_target`
+ * event, so nothing would hand it to the validator and its required check would
+ * never start; a merge made with it fires no `push`, so `deploy.on_merge` would
+ * never run. The token is what makes this the same shape as a person pressing the
+ * buttons: checks run on the pull request, and the merge's push starts the deploy.
  *
  * The plan being clean is the plan's claim; the checks are what makes it true.
  * The script waits for the required check to exist and pass before merging, and
@@ -528,13 +528,14 @@ function main(): void {
     log(`updated pull request #${existing}`);
     // An existing pull request was opened under the token on a previous run, so
     // its check is already running or done; a fresh push to the branch (this
-    // run's) fires the pull_request `synchronize` event, which starts the check
-    // again. Nothing to dispatch here either way.
+    // run's) fires the `synchronize` event `atomaton-pr-entry.yml` listens for,
+    // which hands the pull request to validation and starts the check again.
+    // Nothing to dispatch here either way.
   } else {
-    // Opened as the update token, not as this workflow's own: GitHub starts no
-    // `pull_request` run for a pull request the workflow's token opened, and the
-    // check the ruleset requires is exactly that event. The token is an identity
-    // that starts runs -- the same fact the push above already relies on.
+    // Opened as the update token, not as this workflow's own: GitHub holds the
+    // `pull_request_target` run of a pull request the workflow's token opened, and
+    // that run is what hands the pull request to validation. The token is an
+    // identity that starts runs -- the same fact the push above already relies on.
     const created = ghAs(
       token,
       "pr", "create", "--repo", repo, "--base", base, "--head", branch,
@@ -570,10 +571,11 @@ function main(): void {
     // every clean update on a repository that had not flipped the setting stop
     // at a WARN with its pull request standing. The wait it stood in for is one
     // this script can make itself: the pull request was opened as the update
-    // token, so its `pull_request` event is real, and the check is coming. The
-    // only wait that matters is for it to EXIST -- the check workflow runs in
-    // two phases, plan jobs first and they dispatch the real check, so a merge
-    // fired while the visible checks are green races that dispatch and loses.
+    // token, so its `pull_request_target` event is real, and the check is coming.
+    // The only wait that matters is for it to EXIST -- the entry workflow starts
+    // validation, validation starts the check workflow, and that one plans its
+    // jobs first, so a merge fired while the visible checks are green races the
+    // dispatch and loses.
     // The measured failure was a merge the base branch policy refused in
     // exactly that state, every check on screen green.
     let seen = "";
