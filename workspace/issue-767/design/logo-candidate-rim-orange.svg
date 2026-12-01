@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
-  <!-- logo-candidate-rim-orange: orange rim, cream well, leaf on top -->
-  <g stroke="#3B2A20" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
-    <circle cx="48" cy="48" r="30" fill="#E2640F"/>
-    <circle cx="48" cy="48" r="21" fill="#F6E7CB" stroke-width="3"/>
-    <path d="M46 60 C 37 51 39 36 52 32 C 57 45 54 55 46 60 Z" fill="#7A9A4F" stroke-width="3"/>
-  </g>
-</svg>
