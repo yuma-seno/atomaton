@@ -25,8 +25,9 @@
  *      calls no tool. What it holds is the registration filter, which nothing else
  *      here holds.
  *   2. **An entry is deleted.** A pattern that is not there matches nothing and is
- *      reported as nothing. Removing `read` widens the server by one tool and
- *      produces no finding at all.
+ *      reported as nothing. Removing `read` narrows the server: one tool the agent
+ *      was handed is gone, and only a comparison written over full sets reports
+ *      the missing side of it.
  *
  * A check that reads patterns cannot see either. Only the set of tools the agent is
  * actually handed can, which is why what is written below is that set.

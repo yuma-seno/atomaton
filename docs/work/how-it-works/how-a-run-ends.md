@@ -91,16 +91,21 @@ session is saved, the two ways forward, and the tail of the run's log — under 
 `atomaton:ended` tag every ending carries, so the thread's guard comes off and the
 next comment resumes normally.
 
-Three shapes still post nothing, and each should. A run that never claimed the turn
-owes the thread nothing. A run that found no events never reached the agent at all.
-And a run whose agent step was *skipped* is a machinery death before the agent
-started — the one the run watch below exists for, because the report from inside the
-run could not happen. A CANCELLED run used to be the fourth, on the reasoning that a
-person stopping a run on purpose needs no report — but the claim it took at start
-does need closing, so a cancelled run now posts one comment of its own: an
-`ended=stopped` ending answering the ask it claimed, saying that nothing was decided
-and how to resume. Without it the claim stands and nothing was ever coming to answer
-it; with it, a person's cancel is a handback, not a wedge.
+Two shapes still post nothing. A run that found no events took no turn to report, and
+one that ends green there correctly says nothing. And a run whose agent step was
+*skipped* after a claim is a machinery death before the agent started — the one the run
+watch below exists for, because the report from inside the run could not happen.
+
+A run that never claimed used to be a third, on the reasoning that a run which took no
+turn owes the thread nothing. It owes no *result* — but one that FAILED on the way to
+the claim owes the thread the failure, and it used to leave nothing but a red run in
+the Actions tab and a stale `atomaton/in-progress` label saying a successor was
+working. That is the section below. A CANCELLED run was the fourth, on the
+reasoning that a person stopping a run on purpose needs no report — but the claim it
+took at start does need closing, so a cancelled run now posts one comment of its own:
+an `ended=stopped` ending answering the ask it claimed, saying that nothing was
+decided and how to resume. Without it the claim stands and nothing was ever coming to
+answer it; with it, a person's cancel is a handback, not a wedge.
 
 The colour follows what the comment says, because the thing that reports is a step
 inside the run:
@@ -123,11 +128,48 @@ Whose a failure was is read off one flag, which the agent's step writes only whe
 reads as the machinery's, so losing it turns every failure red again — the
 conservative direction, since the notice posts either way.
 
+## A run that died before it claimed the turn
+
+Setup is the window before the claim: the checkout, the CLI install, the project's
+environment, fetching the events. A run that dies in it has taken no turn, so every
+writer above skips — they are all gated on the claim — and what is left is a red run
+nobody sees and a label nobody checks.
+
+The label is the part that misleads. The run that handed this one its work ended
+`handoff` and deliberately left `atomaton/in-progress` on, because a successor was
+coming. No successor arrives, so the label keeps saying that a run is working, for as
+long as nobody looks. The incident that put this here was seven hours of that: a
+transient HTTP 618 from a release download, four minutes after the same URL answered.
+
+So a failed job whose claim step did not succeed posts the ending it owes, from
+inside, before the job comes down:
+
+- **a turn comment**, `ended=done`, addressed to a person, naming the run and the
+  log where the failing step is named, saying that no agent ran so nothing was
+  decided, and giving the two ways forward. It answers no ask — a turn that was never
+  claimed answers nothing — and it mentions the person the work belongs to, resolved
+  from the thread when the run died before the notify step could.
+- **the labels**, through the same call every release makes: `atomaton/in-progress`
+  off, `atomaton/waiting-for-person` on. A node that closed meanwhile gets neither.
+
+The gate is the failure and the claim, and neither half alone is enough. The claim's
+outcome is what keeps a run that lost the claim race from stripping a label another run
+is holding, and what keeps a run that DID take the turn out of this pair — that one has
+its own ending and its own release. A cancelled job is not this pair's either: the
+person who stopped it knows they stopped it, and what a cancellation closes is its own
+claim (above).
+
+Nothing is re-dispatched. A transient failure — the one that filed this was a download
+that succeeded four minutes earlier — would be answered by a retry, but a retry needs a
+loop guard that outlives the run: a count of consecutive setup failures read off the
+thread, and a rule for the setup that is broken rather than the network. Against that,
+the handback this posts is the one every failed run already gets, and the mention
+reaches a person in seconds.
+
 ## When a run leaves no ending at all
 
-A run that died before it could report — the third case above — leaves the
-thread's last turn event saying the ball is still with an agent. The guard reads
-that the same way it reads a live run —
+A run that died before it could report leaves the thread's last turn event saying the
+ball is still with an agent. The guard reads that the same way it reads a live run —
 [what keeps two runs off one issue](what-keeps-two-runs-off-one-issue.md) — so it
 keeps removing what a person writes next, and it suppresses the dispatch as well:
 no run arrives to heal the thread. Comments that keep vanishing with no run behind

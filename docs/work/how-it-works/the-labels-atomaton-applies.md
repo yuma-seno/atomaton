@@ -45,6 +45,13 @@ turn that never took place — and the machinery reads its own state wrong for a
 long as the label survives. That is why the tools refuse it rather than relying on
 this page.
 
+The one run that moves these labels without a turn of its own is a run that FAILED
+BEFORE IT CLAIMED. The `in-progress` it finds is its predecessor's, left on for a
+successor that never came; taking that off and putting `waiting-for-person` on is the
+state the node is actually in, because what the label records is the node's state and
+not the run's own. See
+[how a run ends](how-a-run-ends.md#a-run-that-died-before-it-claimed-the-turn).
+
 ## How a parent learns its children are done
 
 The count that re-invokes the parent is made of the `sub-issue` label and the

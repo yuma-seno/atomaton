@@ -14,7 +14,8 @@
  *   the argument schemas the tools below are defined with
  * - `bodies.ts`   — what a body posted as an issue or a pull request has to survive first
  * - `issues.ts`   — the issue tree: filing, reading, children, comments, closing
- * - `pr-write.ts` — opening a pull request, and amending the machinery on the base branch
+ * - `pr-write.ts` — opening a pull request, updating one's body, and amending the
+ *   machinery on the base branch
  * - `git.ts`      — the local git work on this run's branch: commit, push, sync, base merge
  * - `pr-read.ts`  — a pull request, its reviews, branches, checks and the readiness verdict
  * - `merge.ts`    — the merge, and the branch it leaves behind
@@ -43,10 +44,11 @@ import {
   REPO,
   SEARCH_CODE_SCHEMA,
   SYNC_BRANCH_SCHEMA,
+  UPDATE_PR_SCHEMA,
   log,
 } from "./lib/github/plumbing.ts";
 import { createRootIssue, createSubIssue, getIssue, getIssueComments, listIssues } from "./lib/github/issues.ts";
-import { createPr, openBaseEditPr } from "./lib/github/pr-write.ts";
+import { createPr, openBaseEditPr, updatePr } from "./lib/github/pr-write.ts";
 import { commitAndPush, mergeBaseIntoBranch, syncBranch } from "./lib/github/git.ts";
 import {
   checkMergeReadiness,
@@ -78,6 +80,20 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
   defineMcpTool({ name: "list_issues", description: "List issue summaries in the current repository, optionally filtered by state and labels. Use this to discover or scan issues; use get_issue when full body and comments are needed. Returns a JSON array and does not mutate GitHub.", schema: LIST_ISSUES_SCHEMA, handler: listIssues }),
   defineMcpTool({ name: "get_issue_comments", description: "Read a range of one issue's comments, numbered from 1 in the order they were posted. Pass `from` (and optionally `to`) to read exactly the comment a search result pointed at; with no range it returns the last few, and always states which of how many it showed. A comment longer than the read's budget comes back as a marked segment; the marker names the `body_offset` that reads the rest, which needs `from` naming that one comment. Each result also carries the issue's title, state, `kind` (`issue` or `pull_request`), parent, and the pull requests that close it, so a comment read on its own is not mistaken for settled work when its pull request is still open. Returns JSON and does not mutate GitHub.", schema: ISSUE_COMMENTS_SCHEMA, handler: getIssueComments }),
   defineMcpTool({ name: "create_pr", description: "Create a pull request from the checked-out Atomaton branch and return its number, URL and base. The base is resolved from the tree and is not yours to choose: a sub-issue's pull request targets its parent's branch, and anything else targets the configured base branch. Call commit_and_push first: this tool requires a clean worktree and exact local/remote HEAD equality, and it never pushes for you. On success it dispatches CI validation -- NOT the reviewer directly: validation runs the checks and then dispatches whichever agent the result calls for, the reviewer when they pass and the engineer when they do not. Read `validation_dispatched`: when it is true the session ends here and you are re-invoked later; when it is false nothing is scheduled and the session stays open for you to act.", schema: CREATE_PR_SCHEMA, handler: createPr }),
+  defineMcpTool({
+    name: "update_pr",
+    description:
+      "Replace one pull request's body, keeping the parts of it the machinery wrote. Use this after a review round " +
+      "or a conflict resolution has changed what the pull request does: its body is what a later reader reads " +
+      "first, and this is the only tool that writes one. `pull_number` is required — the target is never inferred " +
+      "from this run. The text you pass replaces the prose, and these are kept from the body being replaced and " +
+      "written around it: the `/<agent>` reviewer line, the parent-issue, notify and origin-agent tags, the " +
+      "`Part of #N` line and the `Opened by` footnote. None of those may appear in the body you pass — the call is " +
+      "refused rather than duplicating one — and neither may a closing keyword (`Closes #N`) or a command on a " +
+      "line of its own. The title is not changed. Returns {number, url}.",
+    schema: UPDATE_PR_SCHEMA,
+    handler: updatePr,
+  }),
   defineMcpTool({ name: "get_pr", description: "Retrieve one pull request's metadata, including state and base/head branches. Use this for PR status and identity; use get_pr_diff or review tools for code and review details. Returns a JSON object and does not mutate GitHub.", schema: PR_CONTEXT_NUMBER_ARG_SCHEMA, handler: getPr }),
   defineMcpTool({ name: "get_pr_diff", description: "Retrieve the unified diff for one pull request. Use this to review code changes; it does not include review conversations. Returns plain diff text and does not mutate GitHub. A large diff is truncated and says so in the text where the cut falls -- if you see that marker, the files after it were NOT shown and you have not seen the whole change.", schema: PR_CONTEXT_NUMBER_ARG_SCHEMA, handler: getPrDiff }),
   defineMcpTool({ name: "list_prs", description: "List pull request summaries in the current repository, optionally filtered by state. Use this to discover PRs; use get_pr for full metadata. Returns a JSON array and does not mutate GitHub.", schema: LIST_PRS_SCHEMA, handler: listPrs }),
