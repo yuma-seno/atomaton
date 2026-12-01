@@ -7,6 +7,8 @@ import { TypedOutputsStep } from "../actions/base.ts";
 import { TOOL_USER } from "../../domain/machinery/machinery-layout.ts";
 import { scriptCommandWithArgs } from "../actions/script-call.ts";
 import { ref as reportCancelledRunRef } from "../../entrypoints/machinery/report_cancelled_run.ts";
+import { ref as reportPreClaimFailureRef } from "../../entrypoints/machinery/report_pre_claim_failure.ts";
+import { ref as manageTurnLabelsRef } from "../../entrypoints/machinery/manage_turn_labels.ts";
 import { ref as readRunEndingRef } from "../../entrypoints/machinery/read_run_ending.ts";
 import { ref as summarizeRunRef } from "../../entrypoints/machinery/summarize_run.ts";
 import { ref as askAgainRef } from "../../entrypoints/machinery/ask_again.ts";
@@ -387,6 +389,74 @@ export const reportCancelledStep = new TypedOutputsStep({
     ask: "\${ASK}",
     "run-id": "\${RUN_ID}",
   })}\n`,
+});
+
+/**
+ * The two steps a run that died before it claimed the turn owes the thread.
+ *
+ * Every writer above is gated on the claim, and rightly so: a run that took no turn
+ * owes nobody a result comment, and a comment saying otherwise would answer a request
+ * nobody made. What that gate also silences is the run that died on the way to the
+ * claim — the checkout, the CLI install, the environment, the claim step itself. Its
+ * predecessor's hand-off had left `atomaton/in-progress` on the node ("a successor is
+ * coming"), nothing ever takes it off, and a person reading the label sees a run that
+ * has been working for hours on a node where nothing ran and nothing is coming (#791:
+ * seven hours, a transient 618 from a release download).
+ *
+ * Two steps rather than one, for the reason the end of every other run is two: the
+ * comment is the record and the labels are its cache, so a comment that fails must not
+ * keep the labels from telling the truth.
+ *
+ * The gate is the failure and the claim, and neither half alone is enough. The claim's
+ * outcome is what keeps a run that LOST the claim race out of this pair — that claim
+ * step succeeded, so a later failure in the job cannot strip the label another run is
+ * holding — and what keeps a run that DID take the turn out, since that one has its own
+ * ending and its own release.
+ *
+ * The run that claimed and then died before the agent is not this pair's either: "Move
+ * the turn labels: the work hands back to a person" releases its labels through
+ * `should_release` already. That run does lose a comment, and this pair deliberately
+ * does not cover it: it took a turn, so its silence is the watch's question rather than
+ * a failed setup's.
+ */
+const failedBeforeClaim = `always() && failure() && ${claimTurnStep.rawOutcome} != 'success'`;
+
+export const preClaimFailureCommentStep = new TypedOutputsStep({
+  name: "Report a run that failed before it claimed the turn",
+  if: failedBeforeClaim,
+  shell: "bash",
+  env: {
+    GH_TOKEN: "${{ github.token }}",
+    NUMBER: "${{ inputs.number }}",
+    AGENT: "${{ inputs.agent }}",
+    // Empty on a run that died before the notify step, and the script resolves it
+    // again from the thread — the same fallback that step makes, through the same
+    // function. A failure nobody is told about is the state this exists to end.
+    NOTIFY: notifyStep.outputs.notify,
+  },
+  run: `${scriptCommandWithArgs(reportPreClaimFailureRef, {
+    number: "\${NUMBER}",
+    agent: "\${AGENT}",
+    "run-id": "${{ github.run_id }}",
+    // The log is where the failing step is named, and the notice cannot name it.
+    "run-url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+    notify: "\${NOTIFY}",
+  })}\n`,
+});
+
+export const preClaimFailureLabelStep = new TypedOutputsStep({
+  name: "Move the turn labels: a run that failed before claiming hands back",
+  if: failedBeforeClaim,
+  shell: "bash",
+  env: {
+    GH_TOKEN: "${{ github.token }}",
+    NUMBER: "${{ inputs.number }}",
+  },
+  // The same single call every other release makes: the in-progress guard comes off
+  // and the waiting-for-person label goes on, and a node that closed meanwhile gets
+  // neither.
+  run: `${scriptCommandWithArgs(manageTurnLabelsRef, { phase: "with-person", number: "\${NUMBER}" })
+}`,
 });
 
 export const recordRunMetadataStep = new TypedOutputsStep({
