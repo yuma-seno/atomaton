@@ -27,9 +27,16 @@
  * `validate-pull-request.ts` writes and the blocker `merge-readiness.ts` raises — so
  * the list that gets repaired cannot drift from the list that is enforced.
  *
+ * A context is satisfied by a MIRROR and by nothing else, so that is what this reads:
+ * the check runs the ruleset accepts, from the whole list rather than the endpoint's
+ * default one-per-name answer. The narrower read is how #807's pull request was handed
+ * to a person as ready: the job's re-run had concluded success, that run was the newest
+ * of the name, and the failing mirror sitting beside it was the one the merge was
+ * refused over. Every mirror of the name has to be passing, not the newest one.
+ *
  * Nothing is done to a held `action_required` run. Deleting it damages the commit's
  * check rollup permanently, and approving it re-runs a job whose own check the ruleset
- * does not count; the mirror is what it accepts, so re-posting that is what makes the
+ * does not count; the mirror is what it accepts, so re-writing that is what makes the
  * pull request mergeable. `validate-pull-request.ts`'s header carries both
  * measurements.
  *
@@ -54,12 +61,14 @@
 import { dispatchPrValidation } from "../../../adapters/actions/dispatch-targets.ts";
 import { readBranchRules, type BranchRules } from "../../../adapters/github/branch-rules.ts";
 import { ghRead } from "../../../adapters/github/gh.ts";
+import {
+  isMirrorCheckRun,
+  isPassingCheckRun,
+  type IdentifiedCheckRun,
+} from "../../../adapters/github/mirror-checks.ts";
 import { readPullRequest } from "../../../adapters/github/pull-request.ts";
 import type { NodeType } from "../../../domain/work/node-type.ts";
 import { isBranchName, prHead } from "./pr-head-branch.ts";
-
-/** Conclusions that satisfy a required check. Skipped and neutral are not failures. */
-const PASSING = new Set(["success", "neutral", "skipped"]);
 
 /**
  * The merge verdicts in which the head commit is the one a person will merge.
@@ -72,14 +81,14 @@ const PASSING = new Set(["success", "neutral", "skipped"]);
  */
 const COMMIT_IS_FINAL = new Set(["CLEAN", "UNSTABLE", "BLOCKED"]);
 
-/** A check run on the head commit, reduced to what this decision reads. */
-export interface HandoffCheckRun {
-  name: string;
-  /** GitHub `status`: queued | in_progress | completed. */
-  status: string;
-  /** GitHub `conclusion`, null while incomplete. */
-  conclusion: string | null;
-}
+/**
+ * A check run on the head commit, reduced to what this decision reads.
+ *
+ * `external_id` is what tells the two kinds apart — the mirror a ruleset accepts and
+ * the workflow run beside it — and it is here because the difference is the whole
+ * question: see `mirror-checks.ts`.
+ */
+export type HandoffCheckRun = IdentifiedCheckRun;
 
 /** Everything the decision below is made of, read from GitHub by the caller. */
 export interface HandoffSignals {
@@ -127,10 +136,13 @@ export function handoffValidationNeeded(signals: HandoffSignals): { dispatch: bo
     return { dispatch: false, why: "the base branch requires no status checks" };
   }
 
-  const byName = new Map(signals.checks.map((check) => [check.name, check]));
+  // A context is satisfied by a mirror, and by every mirror of that name — not by the
+  // newest run of the name, and not by the workflow's own run. A re-run of the CI job
+  // updates the workflow's run and reaches no mirror, so a failing mirror can sit
+  // beside a green re-run exactly as in #807 and the ruleset goes on refusing.
   const unsatisfied = required.contexts.filter((context) => {
-    const run = byName.get(context);
-    return run === undefined || run.status !== "completed" || !PASSING.has((run.conclusion ?? "").toLowerCase());
+    const mirrors = signals.checks.filter((check) => check.name === context && isMirrorCheckRun(check));
+    return mirrors.length === 0 || mirrors.some((run) => !isPassingCheckRun(run));
   });
   if (unsatisfied.length === 0) {
     return { dispatch: false, why: `every required context has passed on the head commit (${required.contexts.join(", ")})` };
@@ -246,7 +258,12 @@ function ensure(kind: NodeType, repoArg: string, number: string): void {
 }
 
 /**
- * The check runs GitHub reports for a commit.
+ * The check runs GitHub reports for a commit — all of them, of every name.
+ *
+ * `filter=all`, because the endpoint's default answer is one run per name and the run
+ * left out is the stale one this file exists to repair: the mirror that says failure
+ * beside a green re-run of the job. The decision above picks the mirrors out of the
+ * list.
  *
  * A read that fails answers with no runs, which the decision above reads as "not
  * satisfied" and dispatches validation for. That is the opposite direction from the
@@ -257,19 +274,20 @@ function ensure(kind: NodeType, repoArg: string, number: string): void {
  * reaches this.
  */
 function readChecks(repo: string, sha: string): HandoffCheckRun[] {
-  const { code, stdout, stderr } = ghRead("api", `repos/${repo}/commits/${sha}/check-runs?per_page=100`);
+  const { code, stdout, stderr } = ghRead("api", `repos/${repo}/commits/${sha}/check-runs?filter=all&per_page=100`);
   if (code) {
     log(`WARN could not read the check runs on ${sha.slice(0, 7)}: ${stderr || stdout}`);
     return [];
   }
   try {
     const { check_runs = [] } = JSON.parse(stdout || "{}") as {
-      check_runs?: { name?: string; status?: string; conclusion?: string | null }[];
+      check_runs?: { name?: string; status?: string; conclusion?: string | null; external_id?: string | null }[];
     };
     return check_runs.map((run) => ({
       name: run.name ?? "",
       status: run.status ?? "",
       conclusion: run.conclusion ?? null,
+      external_id: run.external_id ?? null,
     }));
   } catch {
     log(`WARN the check runs on ${sha.slice(0, 7)} were not JSON`);

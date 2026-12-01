@@ -28,6 +28,12 @@
  * held run, nothing deleted, a successful check on the head commit, still
  * blocked. Delete the mirror and agent pull requests stop merging.
  *
+ * That is also why there is exactly ONE mirror per commit and context, moved by each
+ * verdict rather than added to: a second run of the same name is a second answer to a
+ * question a ruleset asks once, and a re-run of the CI job never reaches a mirror, so a
+ * mirror left failing goes on saying so beside a green job. `writeCheckRun` holds the
+ * mechanism and #807 the incident.
+ *
  * **The held `action_required` run must be left alone.** Every agent pull request
  * carries one, it shows as a pending check, and deleting it is the obvious
  * cleanup. Doing so destroys the commit's check rollup permanently: REST goes on
@@ -109,6 +115,7 @@ import { hasAgentDefinition } from "./extract-directive.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
+import { isMirrorCheckRun, MIRROR_EXTERNAL_ID, type IdentifiedCheckRun } from "../../adapters/github/mirror-checks.ts";
 
 export interface ValidatePullRequestArgs {
   repo: string;
@@ -376,11 +383,50 @@ function reportConflictMarkers(
   if (!posted.ok) log(`WARN could not post the conflict-marker comment: ${posted.stderr}`);
 }
 
+/** A check run as the list read reports it: an id to address, plus what it concluded. */
+interface ListedCheckRun extends IdentifiedCheckRun {
+  id: number;
+}
+
 /**
- * Write one mirrored check run, retrying a failed write once.
+ * The mirror check runs on this commit under this name — every one of them, or `null`
+ * when the read could not answer.
  *
- * The Checks API, not a workflow's own check. See the header: only this form satisfies
- * a required status check for an agent's pull request.
+ * `filter=all` is the reason this read exists. The endpoint's default is `latest`, which
+ * answers with one run per name, so the stale mirror a merge is blocked on is exactly
+ * the one a default read leaves out.
+ *
+ * `null` rather than `[]` on a failure, because the two lead to different writes: an
+ * empty list means no mirror has been written yet and one is created, while an
+ * unanswerable read must not be able to look like that. The caller still writes in that
+ * case — a commit with no mirror is the #632 merge — but it says so first, and it
+ * creates rather than updates, so the worst case is the duplicate this change exists to
+ * stop rather than a commit with nothing on it.
+ */
+function listMirrors(repo: string, headSha: string, name: string): ListedCheckRun[] | null {
+  const path =
+    `repos/${repo}/commits/${headSha}/check-runs` +
+    `?check_name=${encodeURIComponent(name)}&filter=all&per_page=100`;
+  // `ghRead`, because a blip here must not read as "no mirror yet".
+  const { code, stdout, stderr } = ghRead("api", path);
+  if (code) {
+    log(`WARN could not list the check runs named "${name}" on ${headSha.slice(0, 7)}: ${stderr || stdout}`);
+    return null;
+  }
+  try {
+    const { check_runs = [] } = JSON.parse(stdout || "{}") as { check_runs?: ListedCheckRun[] };
+    // Both filters, deliberately: `check_name` narrows server-side, and this one keeps a
+    // server that ignored the parameter from handing back every check on the commit.
+    return check_runs.filter((run) => run.name === name && isMirrorCheckRun(run));
+  } catch {
+    log(`WARN the check runs named "${name}" on ${headSha.slice(0, 7)} were not JSON`);
+    return null;
+  }
+}
+
+/**
+ * Send one check-run write — a `POST` that creates it or a `PATCH` that moves the one
+ * already there — retrying a failed write once.
  *
  * A failed write used to be a `WARN` and nothing else — the run went on to exit green,
  * the required context was absent from the commit, and a pull request could be handed
@@ -392,29 +438,23 @@ function reportConflictMarkers(
  * script's outputs through `if:` conditions, so a red step stops the chain — the
  * verdict is never dispatched, the run's result is never posted — over a failure whose
  * only consequence is that the commit is not yet mergeable. `lib/handoff-validation.ts`
- * is the other half: it looks for exactly this absence when a turn reaches a person.
+ * is the other half: it looks for exactly this gap when a turn reaches a person.
  */
-function writeCheckRun(repo: string, headSha: string, name: string, conclusion: string): void {
-  const post = () =>
-    gh(
-      "api",
-      "--method",
-      "POST",
-      `repos/${repo}/check-runs`,
-      "-f",
-      `name=${name}`,
-      "-f",
-      `head_sha=${headSha}`,
-      "-f",
-      "status=completed",
-      "-f",
-      `conclusion=${conclusion}`,
-    );
+function sendCheckRun(
+  repo: string,
+  headSha: string,
+  name: string,
+  conclusion: string,
+  verb: "POST" | "PATCH",
+  path: string,
+  fields: string[],
+): void {
+  const send = () => gh("api", "--method", verb, path, ...fields.flatMap((field) => ["-f", field]));
 
-  let written = post();
+  let written = send();
   if (written.code) {
     log(`WARN could not write check "${name}" as ${conclusion}: ${written.stderr || written.stdout}; retrying once`);
-    written = post();
+    written = send();
   }
   if (written.code) {
     console.error(
@@ -423,7 +463,59 @@ function writeCheckRun(repo: string, headSha: string, name: string, conclusion: 
     );
     return;
   }
-  log(`wrote check "${name}" as ${conclusion}`);
+  log(verb === "PATCH" ? `updated check "${name}" as ${conclusion}` : `wrote check "${name}" as ${conclusion}`);
+}
+
+/**
+ * Write the mirrored check run for one required context, moving the one already on the
+ * commit rather than adding another beside it. The Checks API, not a workflow's own
+ * check: see the header, only this form satisfies a required status check for an agent's
+ * pull request.
+ *
+ * ## Why it updates instead of posting again
+ *
+ * It used to `POST` unconditionally, so every validation left another check run of the
+ * same name on the same commit and none of them was ever revisited. A re-run of the CI
+ * job updates the workflow's OWN check run and reaches no mirror, so a failing mirror
+ * written before the re-run stays the newest thing the mirror ever said — and GitHub
+ * documents repeated job names as producing "ambiguous status check results" that block
+ * a pull request from being merged. #807 is that shape: a failing mirror from 11:43:38
+ * and a green re-run of the job on the same head at 12:08:33, and the merge API still
+ * answering `Required status check atomaton-check is failing`.
+ *
+ * So this is a single check run per commit and context, and a later verdict moves it:
+ * whatever a ruleset reads among the mirrors of that name, it reads the verdict this
+ * validation reached. The stale ones already on a commit are moved too — a head left
+ * stuck by the old behaviour is repaired by the next validation rather than needing a
+ * new push, which is what makes this fix reach the commits it is about.
+ */
+function writeCheckRun(repo: string, headSha: string, name: string, conclusion: string): void {
+  const existing = listMirrors(repo, headSha, name);
+  if (existing !== null && existing.length > 0) {
+    // Every mirror of this name, not the newest: which one a ruleset reads is not
+    // something this script can see, and a verdict that only one of them carries would
+    // leave the question open again.
+    const stale = existing.filter((run) => run.status !== "completed" || run.conclusion !== conclusion);
+    if (stale.length === 0) {
+      log(`check "${name}" is already ${conclusion} on ${headSha.slice(0, 7)}`);
+      return;
+    }
+    for (const run of stale) {
+      sendCheckRun(repo, headSha, name, conclusion, "PATCH", `repos/${repo}/check-runs/${run.id}`, [
+        `conclusion=${conclusion}`,
+      ]);
+    }
+    return;
+  }
+
+  sendCheckRun(repo, headSha, name, conclusion, "POST", `repos/${repo}/check-runs`, [
+    `name=${name}`,
+    `head_sha=${headSha}`,
+    "status=completed",
+    `conclusion=${conclusion}`,
+    // What a later validation recognises its own earlier run by. See `mirror-checks.ts`.
+    `external_id=${MIRROR_EXTERNAL_ID}`,
+  ]);
 }
 
 /**

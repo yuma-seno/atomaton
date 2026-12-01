@@ -35,7 +35,23 @@ function signals(overrides: Partial<HandoffSignals> = {}): HandoffSignals {
   };
 }
 
-const run = (name: string, status: string, conclusion: string | null) => ({ name, status, conclusion });
+/**
+ * A check run of one of the two kinds on this commit.
+ *
+ * The default is a MIRROR — the run `validate-pull-request.ts` writes through the
+ * Checks API, which carries no `external_id` (or, once it started stamping one,
+ * `atomaton-mirror`). A workflow's own run is `jobRun`, whose `external_id` is the
+ * job's UUID. The difference is the whole question the decision asks: only the mirror
+ * satisfies a ruleset, so only the mirror can make a handoff stop dispatching.
+ */
+const run = (name: string, status: string, conclusion: string | null, externalId = "") => ({
+  name,
+  status,
+  conclusion,
+  external_id: externalId,
+});
+const jobRun = (name: string, status: string, conclusion: string | null) =>
+  run(name, status, conclusion, "b6b1f2d4-0000-4000-8000-000000000000");
 
 describe("handoffValidationNeeded", () => {
   test("a required context with no run on the head starts a validation (#632)", () => {
@@ -48,12 +64,41 @@ describe("handoffValidationNeeded", () => {
   // held at `action_required`, and a completed-but-not-passing check is not a satisfied
   // context. It is not the mirror, and a person cannot merge past it.
   test("a required context held at action_required starts a validation", () => {
-    const decision = handoffValidationNeeded(signals({ checks: [run(CHECK, "completed", "action_required")] }));
+    const decision = handoffValidationNeeded(signals({ checks: [jobRun(CHECK, "completed", "action_required")] }));
     expect(decision.dispatch).toBe(true);
   });
 
   test("a required context that is still running starts a validation", () => {
-    expect(handoffValidationNeeded(signals({ checks: [run(CHECK, "in_progress", null)] })).dispatch).toBe(true);
+    expect(handoffValidationNeeded(signals({ checks: [jobRun(CHECK, "in_progress", null)] })).dispatch).toBe(true);
+  });
+
+  // #807, as the handoff met it. A re-run of the CI job concluded success at 12:08:33
+  // on the same head as a failing mirror from 11:43:38, and this read — one run per
+  // name, the newest — answered "satisfied" and dispatched nothing. The merge was then
+  // refused over the mirror the ruleset actually reads, with nothing left running that
+  // would have rewritten it.
+  test("a stale failing mirror is not overridden by a green re-run of the job", () => {
+    const decision = handoffValidationNeeded(
+      signals({ checks: [jobRun(CHECK, "completed", "success"), run(CHECK, "completed", "failure")] }),
+    );
+    expect(decision.dispatch).toBe(true);
+    expect(decision.why).toContain(CHECK);
+  });
+
+  // The workflow's own run is not what a ruleset accepts, so a commit carrying only
+  // that run has no satisfied context however green it is.
+  test("a workflow run of the required name is not a satisfied context on its own", () => {
+    expect(handoffValidationNeeded(signals({ checks: [jobRun(CHECK, "completed", "success")] })).dispatch).toBe(true);
+  });
+
+  // Both are mirrors of the name — an old validation wrote one, a newer wrote another —
+  // and only one of them is green. Which one a ruleset reads is not visible from here,
+  // so neither is "the" answer.
+  test("one stale failing mirror among passing ones still starts a validation", () => {
+    const decision = handoffValidationNeeded(
+      signals({ checks: [run(CHECK, "completed", "success"), run(CHECK, "completed", "failure", "atomaton-mirror")] }),
+    );
+    expect(decision.dispatch).toBe(true);
   });
 
   test("every required context passing starts nothing", () => {
