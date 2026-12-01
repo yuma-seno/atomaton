@@ -497,7 +497,7 @@ describe("translating GitHub's words into what the decision reads", () => {
             }),
           },
         ],
-        { ATOMATOM_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
       );
       expect(answer.checks).toEqual([
         {
@@ -546,7 +546,7 @@ describe("translating GitHub's words into what the decision reads", () => {
             }),
           },
         ],
-        { ATOMATOM_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
       );
       expect(answer.checks?.[0]?.outcome).toBe("passing");
       expect(answer.staleMirrorChecks).toEqual([]);
@@ -574,7 +574,7 @@ describe("translating GitHub's words into what the decision reads", () => {
             }),
           },
         ],
-        { ATOMATOM_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
       );
       expect(answer.checks?.[0]?.outcome).toBe("failing");
       // No run of the name that is not a mirror, so nothing says CI has moved on.

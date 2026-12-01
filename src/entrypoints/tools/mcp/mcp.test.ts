@@ -2744,6 +2744,92 @@ describe("mcp/github.ts", () => {
       }
     });
 
+    /**
+     * #807: the wiring, not just the decision. A failing mirror beside a green re-run of
+     * the job is `checks-stale`, and the recovery that goes out is the VALIDATION — the
+     * only holder of `checks: write`, and the only thing that can move the check run the
+     * ruleset reads. CI answers nothing: the verdict already exists.
+     */
+    test("a stale mirror dispatches a validation, and says it did", async () => {
+      const configDir = makeConfigDir({ merge: { policy: "auto" } });
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-readiness-stale-"));
+      const log = join(dir, "gh.log");
+      try {
+        const r = await call(
+          "check_merge_readiness",
+          {},
+          [
+            {
+              match: ["pr", "view", "803", "isDraft,author"],
+              stdout: JSON.stringify({
+                isDraft: false,
+                author: { is_bot: true },
+                state: "OPEN",
+                headRefOid: "abc123",
+                headRefName: "atomaton/issue-301",
+                baseRefName: "main",
+                title: "Deliver #301",
+                labels: [],
+              }),
+            },
+            { match: ["pr", "view", "803", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
+            {
+              match: ["commits/abc123/check-runs"],
+              stdout: JSON.stringify({
+                check_runs: [
+                  {
+                    name: "atomaton-check",
+                    status: "completed",
+                    conclusion: "failure",
+                    external_id: "",
+                    completed_at: "2026-12-01T11:43:38Z",
+                  },
+                  {
+                    name: "atomaton-check",
+                    status: "completed",
+                    conclusion: "success",
+                    external_id: "e2dd6fda-6c07-4b55-a1b7-000000000000",
+                    completed_at: "2026-12-01T12:08:33Z",
+                  },
+                ],
+              }),
+            },
+            { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
+            {
+              match: ["rules/branches/main"],
+              stdout: JSON.stringify([
+                {
+                  type: "required_status_checks",
+                  parameters: { required_status_checks: [{ context: "atomaton-check" }] },
+                },
+              ]),
+            },
+            { match: ["pulls/803/files"], stdout: "" },
+            { match: ["workflow", "run"], stdout: "" },
+          ],
+          { TYPE: "pr", NUMBER: "803", ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+        );
+        const answer = JSON.parse(r.result.content[0].text) as {
+          ready: boolean;
+          blockers: { kind: string }[];
+          validation_dispatched: boolean;
+          ci_dispatched: boolean;
+        };
+        expect(answer.ready).toBe(false);
+        expect(answer.blockers.map((b) => b.kind)).toEqual(
+          expect.arrayContaining(["checks-failing", "checks-stale"]),
+        );
+        expect(answer.validation_dispatched).toBe(true);
+        // CI is not dispatched: a second run answers a question that already has an
+        // answer, and it is not the run that writes the mirror.
+        expect(answer.ci_dispatched).toBe(false);
+        expect(readFileSync(log, "utf8")).toContain("atomaton-validate-pr.yml");
+      } finally {
+        removeTemp(dir);
+        removeTemp(configDir);
+      }
+    });
+
     test("get_check_runs keeps what a reader acts on and drops the rest", async () => {
       const payload = {
         check_runs: [

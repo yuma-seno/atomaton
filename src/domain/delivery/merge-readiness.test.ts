@@ -308,18 +308,41 @@ describe("decideMergeReadiness", () => {
     expect(result.needsCiDispatch).toBe(false);
   });
 
-  // The same guard as the CI recovery: a commit that is about to change would have the
-  // rewritten mirror land on the wrong commit.
-  test("a stale mirror dispatches nothing when the commit has to change first", () => {
+  // The state a stale mirror actually arrives in, and the one the first version of this
+  // got wrong: a failing required check makes GitHub report `BLOCKED`, which adds
+  // `checks-failing` — and the CI guard treats `checks-failing` as "do not start
+  // anything". Sharing that guard made the dispatch impossible in precisely the case it
+  // was written for. Not starting a second CI run is a reason about CI, not a reason to
+  // leave the mirror behind CI.
+  test("a stale mirror dispatches validation while GitHub reports the merge blocked", () => {
     const result = decideMergeReadiness(
       signals({
-        verdict: "clear",
+        verdict: "blocked",
         requiredChecks: ["atomaton-check"],
         checks: [
           { name: "atomaton-check", outcome: "failing", evidence: { status: "completed", conclusion: "failure" } },
         ],
         staleMirrorChecks: ["atomaton-check"],
-        isDraft: true,
+      }),
+    );
+    expect(result.blockers.map((b) => b.kind)).toEqual(
+      expect.arrayContaining(["checks-failing", "checks-stale"]),
+    );
+    expect(result.needsValidationDispatch).toBe(true);
+    expect(result.needsCiDispatch).toBe(false);
+  });
+
+  // A commit that is about to change would have the rewritten mirror land on the wrong
+  // commit, so that is the one thing that still stops the dispatch.
+  test("a stale mirror dispatches nothing when the head commit is going to change", () => {
+    const result = decideMergeReadiness(
+      signals({
+        verdict: "conflicting",
+        requiredChecks: ["atomaton-check"],
+        checks: [
+          { name: "atomaton-check", outcome: "failing", evidence: { status: "completed", conclusion: "failure" } },
+        ],
+        staleMirrorChecks: ["atomaton-check"],
       }),
     );
     expect(result.blockers.map((b) => b.kind)).toContain("checks-stale");

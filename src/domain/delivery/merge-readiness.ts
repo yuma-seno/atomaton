@@ -285,8 +285,23 @@ export interface Blocker {
 }
 
 /**
- * Blockers that mean this head commit is going to change, so a CI run started
- * against it would be thrown away.
+ * Blockers that mean this head commit is going to change, so anything started against it
+ * now is written on the wrong commit.
+ *
+ * The narrow rule, and the one both recovery paths below share: a draft, a conflict, a
+ * branch behind its base, a closed pull request and a mergeability nobody has computed
+ * are all about to move the head. Everything else leaves it exactly as it is.
+ */
+const HEAD_WILL_CHANGE: ReadonlySet<BlockerKind> = new Set([
+  "not-open",
+  "draft",
+  "conflicting",
+  "behind",
+  "mergeability-unknown",
+]);
+
+/**
+ * Blockers that mean a CI run started against this head commit would be thrown away.
  *
  * `needsCiDispatch` is the recovery path for a required check that never got
  * written -- the normal path is `create_pr` and `commit_and_push` dispatching
@@ -309,13 +324,17 @@ export interface Blocker {
  *
  * `checks-pending` and `checks-failing` are here for the other reason: a run
  * already exists for this commit, so starting a second one duplicates it.
+ *
+ * That second reason is why a VALIDATION cannot use this set — see
+ * `needsValidationDispatch`, which reads `HEAD_WILL_CHANGE` instead. A stale mirror is
+ * itself a required check that is failing or pending, so sharing this set made the
+ * validation guard fire exactly in the state it exists for: under `blocked`, which is
+ * what a failing required check produces, `needsValidationDispatch` was false every
+ * time. Not starting a second CI run is a reason about CI; it is not a reason to leave
+ * the mirror holding a verdict CI has already replaced (#807).
  */
 const CI_WOULD_BE_WASTED: ReadonlySet<BlockerKind> = new Set([
-  "not-open",
-  "draft",
-  "conflicting",
-  "behind",
-  "mergeability-unknown",
+  ...HEAD_WILL_CHANGE,
   "checks-pending",
   "checks-failing",
 ]);
@@ -334,7 +353,7 @@ export interface MergeReadiness {
   needsCiDispatch: boolean;
   /**
    * True when a required check's mirror holds an older verdict than CI's own run of the
-   * same name, and nothing says the head commit is about to change.
+   * same name, and the head commit is not about to change.
    *
    * The recovery is a validation rather than CI: the verdict already exists, and what is
    * missing is the check run the ruleset reads. `validate-pull-request.ts` writes it, so
@@ -675,10 +694,12 @@ export function decideMergeReadiness(signals: MergeSignals): MergeReadiness {
   const needsCiDispatch =
     blockers.some((b) => b.kind === "checks-missing") && !blockers.some((b) => CI_WOULD_BE_WASTED.has(b.kind));
 
-  // The other recovery path, and the same guard: a validation against a head commit that
-  // is about to change writes the mirror on the wrong commit.
+  // The other recovery path, and the NARROWER guard. `CI_WOULD_BE_WASTED` cannot stand in
+  // here: a stale mirror is a required check that is failing or pending, so that set
+  // holds in exactly the state this exists for, and the dispatch never happened. Only a
+  // head that is going to change stops it.
   const needsValidationDispatch =
-    blockers.some((b) => b.kind === "checks-stale") && !blockers.some((b) => CI_WOULD_BE_WASTED.has(b.kind));
+    blockers.some((b) => b.kind === "checks-stale") && !blockers.some((b) => HEAD_WILL_CHANGE.has(b.kind));
 
   return { ready: blockers.length === 0, blockers, needsCiDispatch, needsValidationDispatch };
 }
