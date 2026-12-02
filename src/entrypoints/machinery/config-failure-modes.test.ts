@@ -194,6 +194,23 @@ describe("write-tools-file.ts", () => {
       removeTemp(dir);
     }
   });
+
+  // The state that is neither of the two above: the file is there, it parses, and it
+  // declares no servers. The shipped defaults are the answer here, and the document that
+  // is not a mapping is the boundary's to report rather than this script's to fail on.
+  test("a config that parses to nothing writes the shipped tools and exits 0", () => {
+    const { dir, config } = withConfig("");
+    try {
+      writeFileSync(join(dir, "defaults.yaml"), "servers:\n  shell:\n    command: ['true']\n");
+      const r = toolsRun(config, dir);
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stderr).not.toContain("::error::");
+      const written = Bun.YAML.parse(readFileSync(join(dir, "tools.yaml"), "utf8")) as Record<string, unknown>;
+      expect(Object.keys(written)).toContain("shell");
+    } finally {
+      removeTemp(dir);
+    }
+  });
 });
 
 describe("write-metrics-report.ts", () => {

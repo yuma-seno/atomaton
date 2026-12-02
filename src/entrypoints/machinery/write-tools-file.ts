@@ -83,6 +83,11 @@ function main(): void {
   // The two say which they are: the caller of this script is handed a config path by a
   // workflow, and "the file is not there" (a checkout that did not materialise it) and
   // "the file is broken" (a merge that left markers in it) are different people's to fix.
+  //
+  // A third state is neither. A config that parses to nothing -- 0 bytes, or only
+  // comments -- declares no servers, and that is not this script's failure to report: the
+  // shipped defaults are the answer here, and the document that is not a mapping is
+  // `configProblems`' to report at the config boundary, which is where a run says so.
   const config = readConfigFile(values.config);
   if (config.status === "missing") {
     console.error(
