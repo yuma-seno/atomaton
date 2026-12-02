@@ -1,3 +1,0 @@
-base_branch: main
-chain:
-  after_handoffs: 6
