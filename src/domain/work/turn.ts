@@ -37,9 +37,20 @@
  * here and treated alike by the guard, which is what that argument asks for.
  */
 
+import type { Addressee } from "./addressee.ts";
+
 /** Who a turn named to run next. Always on the same node: a directive hands the node over, it does not move the work. */
 export interface NextTurn {
-  readonly agent: string;
+  /**
+   * The destination, already resolved against the roster.
+   *
+   * It was a bare `string`, which is how a name nobody can start reached the
+   * dispatch step: `next` was built from whatever the closing line said, and the
+   * reader that started the run was the first place the name was checked. The value
+   * is now an `Addressee` — `domain/work/addressee.ts` — so a turn cannot name a
+   * destination that does not exist.
+   */
+  readonly agent: Addressee;
 }
 
 /**
@@ -176,8 +187,15 @@ export interface TurnSignals {
    * concept is a run that demonstrably did not park, which is the same answer.
    */
   parked?: boolean;
-  /** The agent's closing line naming who goes next, or empty. */
-  directive: string;
+  /**
+   * The agent the closing line named to go next, resolved against the roster — or
+   * absent when it named nobody, which is the ordinary case.
+   *
+   * Resolved where the text became a value, not here: this module is pure, and a
+   * name that had to be looked up (or silently dropped) after the fact is what
+   * `domain/work/addressee.ts` exists to end.
+   */
+  directive?: Addressee;
   /**
    * Did the run leave a report — did the last thing it said have words in it?
    *
@@ -224,8 +242,7 @@ export interface TurnSignals {
  * left with exactly the runs where nothing continues AND nothing was said.
  */
 export function endingOf(signals: TurnSignals): TurnEnding {
-  const named = signals.directive.trim();
-  const next = named === "" ? undefined : { agent: named };
+  const next = signals.directive === undefined ? undefined : { agent: signals.directive };
 
   if (!signals.succeeded || signals.endedBecause === "failed") return { ended: "failed" };
   if (signals.endedBecause === "loop") return { ended: "looped" };

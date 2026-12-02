@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { shouldMentionOnCompletion, type CompletionSignals } from "./completion-mention.ts";
+import { addressed } from "./testing/addressee.ts";
 import { endingOf, type TurnSignals } from "./turn.ts";
 
 /** An ending built the way a run builds it, so these exercise the real derivation. */
@@ -9,7 +10,7 @@ const ended = (overrides: Partial<TurnSignals> = {}) =>
     endedBecause: "completed",
     loopLimitReached: false,
     chainContinues: false,
-    directive: "",
+    directive: undefined,
     reported: true,
     ...overrides,
   });
@@ -33,7 +34,7 @@ describe("shouldMentionOnCompletion", () => {
   });
 
   test("says nothing when the agent handed off to another agent", () => {
-    expect(shouldMentionOnCompletion({ ...base, ending: ended({ directive: "reviewer" }) })).toBe(false);
+    expect(shouldMentionOnCompletion({ ...base, ending: ended({ directive: addressed("reviewer") }) })).toBe(false);
   });
 
   test("says nothing when a tool call already dispatched the next run", () => {
@@ -95,12 +96,12 @@ describe("shouldMentionOnCompletion", () => {
    * the mention as well, leaving nothing running and nobody told.
    */
   test("still mentions when a stop cancelled the handoff the agent named", () => {
-    expect(shouldMentionOnCompletion({ ...base, ending: ended({ directive: "reviewer", endedBecause: "stopped" }) })).toBe(true);
+    expect(shouldMentionOnCompletion({ ...base, ending: ended({ directive: addressed("reviewer"), endedBecause: "stopped" }) })).toBe(true);
   });
 
   /** A spent budget is the same: the turn ended, and what it planned did not happen. */
   test("still mentions when a spent budget cancelled the handoff", () => {
-    expect(shouldMentionOnCompletion({ ...base, ending: ended({ directive: "reviewer", endedBecause: "runtime" }) })).toBe(true);
+    expect(shouldMentionOnCompletion({ ...base, ending: ended({ directive: addressed("reviewer"), endedBecause: "runtime" }) })).toBe(true);
   });
 
   /**

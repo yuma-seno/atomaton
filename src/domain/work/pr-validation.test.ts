@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { addresseeName } from "./addressee.ts";
 import { contextsPassed, decideValidationOutcome } from "./pr-validation.ts";
+import { addressed } from "./testing/addressee.ts";
 import type { ThreadHold } from "./thread.ts";
 
 /** The two agents, named once: every case here routes between the same pair. */
-const agents = { reviewerAgent: "reviewer", engineerAgent: "engineer" };
+const agents = { reviewerAgent: addressed("reviewer"), engineerAgent: addressed("engineer") };
 
 /**
  * The hold every case shares unless it says otherwise. A thread whose newest word
@@ -20,7 +22,7 @@ describe("decideValidationOutcome", () => {
     const outcome = decide("success");
     expect(outcome.verdict).toBe("passed");
     expect(contextsPassed(outcome.verdict)).toBe(true);
-    expect(outcome.next?.agent).toBe("reviewer");
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
     // The dispatched run's brief says what happened, and carries no line addressed
     // to a person: the agent reads that context, not a person on the pull request.
     expect(outcome.summary).not.toContain("Comment /");
@@ -32,7 +34,7 @@ describe("decideValidationOutcome", () => {
     for (const conclusion of ["skipped", "neutral"]) {
       const outcome = decide(conclusion);
       expect(outcome.verdict, conclusion).toBe("passed");
-      expect(outcome.next?.agent, conclusion).toBe("reviewer");
+      expect(outcome.next && addresseeName(outcome.next.agent), conclusion).toBe("reviewer");
       expect(contextsPassed(outcome.verdict), conclusion).toBe(true);
     }
   });
@@ -46,7 +48,7 @@ describe("decideValidationOutcome", () => {
     const outcome = decide("failure");
     expect(outcome.verdict).toBe("failed");
     expect(contextsPassed(outcome.verdict)).toBe(false);
-    expect(outcome.next?.agent).toBe("reviewer");
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
     expect(outcome.summary).toContain("failure");
   });
 
@@ -55,11 +57,11 @@ describe("decideValidationOutcome", () => {
   test("a red verdict starts the agent the thread named, not the opener", () => {
     const outcome = decideValidationOutcome({
       conclusion: "failure",
-      reviewerAgent: "engineer",
-      engineerAgent: "atomaton",
+      reviewerAgent: addressed("engineer"),
+      engineerAgent: addressed("atomaton"),
       hold: { kind: "free" },
     });
-    expect(outcome.next?.agent).toBe("engineer");
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("engineer");
   });
 
   // The dispatch context is the brief the run starts with, so a line addressed to
@@ -112,7 +114,7 @@ describe("decideValidationOutcome", () => {
   });
 
   test("conclusions are matched case- and space-insensitively", () => {
-    expect(decide("  SUCCESS ").next?.agent).toBe("reviewer");
+    expect(decide("  SUCCESS ").next && addresseeName(decide("  SUCCESS ").next!.agent)).toBe("reviewer");
   });
 });
 
@@ -127,7 +129,7 @@ describe("where the ball sits decides whether a green verdict starts anything", 
   // and the machinery is the promised collector. The standing request runs.
   test("a parked turn is the machinery keeping its own promise", () => {
     const outcome = decide("success", { kind: "parked" });
-    expect(outcome.next?.agent).toBe("reviewer");
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
   });
 
   // A run is still working on this node. Starting another over it is what put two
@@ -196,14 +198,14 @@ describe("a red verdict meets the same gate as a green one", () => {
   });
 
   test("a parked turn is collected on red as it is on green", () => {
-    expect(decide("failure", { kind: "parked" }).next?.agent).toBe("reviewer");
+    expect(addresseeName(decide("failure", { kind: "parked" }).next!.agent)).toBe("reviewer");
   });
 
   test("a call that names nobody starts nobody", () => {
     const outcome = decideValidationOutcome({
       conclusion: "failure",
-      reviewerAgent: "",
-      engineerAgent: "engineer",
+      reviewerAgent: undefined,
+      engineerAgent: addressed("engineer"),
       hold: free,
     });
     expect(outcome.verdict).toBe("failed");
@@ -235,7 +237,7 @@ describe("a deliverable that cannot start a run", () => {
     const outcome = decideWith(problems);
     expect(outcome.verdict).toBe("deliverable-invalid");
     expect(contextsPassed(outcome.verdict)).toBe(false);
-    expect(outcome.next?.agent).toBe("reviewer");
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
     // The dispatched run's brief carries the count and no instruction to a person;
     // the problems themselves are the failure comment's.
     expect(outcome.summary).not.toContain("Comment /");
@@ -294,25 +296,28 @@ describe("a deliverable that cannot start a run", () => {
  * `nextAgent: string` could hold `""` and did at every hand-back, so a role left
  * unnamed produced the same value as a deliberate stop — and the only thing
  * separating them was a `!= ''` in the workflow. `next` being absent says it once,
- * in the type, and the check it used to need is gone with it.
+ * in the type, and so does the input: `reviewerAgent` is a resolved destination or it
+ * is not there at all. The `""` and the whitespace-only name it used to be tested with
+ * are now `nobody` at the resolution (`domain/work/addressee.test.ts`), so they cannot
+ * reach this function to be spelled as a name.
  */
 describe("a role with nobody in it", () => {
   test("hands off to nobody rather than to an agent called \"\"", () => {
     const outcome = decideValidationOutcome({
       conclusion: "success",
-      reviewerAgent: "",
-      engineerAgent: "engineer",
+      reviewerAgent: undefined,
+      engineerAgent: addressed("engineer"),
       hold: free,
     });
     expect(outcome.verdict).toBe("passed");
     expect(outcome.next).toBeUndefined();
   });
 
-  test("whitespace is not a name either", () => {
+  test("a name nothing could resolve is not one either", () => {
     const outcome = decideValidationOutcome({
       conclusion: "failure",
-      reviewerAgent: "reviewer",
-      engineerAgent: "   ",
+      reviewerAgent: addressed("reviewer"),
+      engineerAgent: undefined,
       hold: { kind: "with-person" },
     });
     expect(outcome.verdict).toBe("failed");

@@ -29,7 +29,7 @@ import { parseArgs } from "node:util";
 import { lastTurnCalledTools } from "../../domain/record/closing-report.ts";
 import { endingCalls } from "../../domain/work/ending-calls.ts";
 import { shouldAskToContinue } from "../../domain/work/stalled-continuation.ts";
-import { hasAgentDefinition } from "../../adapters/runner/agent-definitions.ts";
+import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 import { readCalleesFile } from "./lib/callees.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { endingFromSession, parseSession } from "./read-run-ending.ts";
@@ -69,7 +69,7 @@ function main(): void {
   const output = existsSync(outputFile) ? readFileSync(outputFile, "utf8") : "";
   const callees = readCalleesFile(values["people-file"]);
   const calls = endingCalls(output, {
-    knowsAgent: (name) => hasAgentDefinition(name, defDir),
+    resolveAgent: agentResolver(defDir),
     humans: callees.humans,
   });
 
