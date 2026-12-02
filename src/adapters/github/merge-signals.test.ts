@@ -33,6 +33,9 @@ const PR_VIEW = {
   baseRefName: "main",
   title: "Deliver #7",
   labels: [],
+  // What `create_pr` writes on every pull request, stacked or not: the issue this one
+  // delivers. A stacked merge is read from here plus the issue tree.
+  body: "<!-- atomaton:parent-issue=7 -->\nPart of #7\n",
 };
 
 /** Every read `gatherMergeSignals` makes after the pull request view, answered. */
@@ -57,12 +60,18 @@ const REST_OF_THE_READS = [
   CHECK_WORKFLOW_RUNS,
   { match: ["rules/branches/main"], stdout: "[]" },
   { match: ["pulls/7/files"], stdout: "" },
+  // #7 is a root issue, so its pull request delivers straight to the base branch. The
+  // tree is asked on every read; the stacked case answers with a parent instead.
+  {
+    match: ["graphql"],
+    stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }),
+  },
 ];
 
 interface Answer {
   ok: boolean;
   error?: string;
-  refs?: { headRefName: string; baseRefName: string; headRefOid: string };
+  refs?: { headRefName: string; baseRefName: string; headRefOid: string; authorLogin: string };
   verdict?: string;
   evidence?: { mergeStateStatus: string; state: string };
   isOpen?: boolean;
@@ -73,7 +82,7 @@ interface Answer {
     detailsUrl?: string;
   }[];
   governanceUnknown?: string;
-  stackedMerge?: boolean;
+  stackedMerge?: { deliveryIssue: number; parentIssue: number; baseRefName: string } | null;
   activeRuns?: { name: string; evidence: { status: string } }[];
   gateProblems?: string[];
   staleMirrorChecks?: string[];
@@ -135,7 +144,12 @@ describe("how gatherMergeSignals reads one pull request", () => {
       );
       expect(answer.error).toBeUndefined();
       expect(answer.ok).toBe(true);
-      expect(answer.refs).toEqual({ headRefName: "atomaton/issue-7", baseRefName: "main", headRefOid: "abc123" });
+      expect(answer.refs).toEqual({
+        headRefName: "atomaton/issue-7",
+        baseRefName: "main",
+        headRefOid: "abc123",
+        authorLogin: "engineer",
+      });
       // Asked twice, which is the whole point: the failure was outlasted rather than
       // handed to the caller.
       expect(ghCalls(log).filter((argv) => argv.join(" ").includes("isDraft,author"))).toHaveLength(2);
@@ -192,10 +206,12 @@ describe("how gatherMergeSignals reads one pull request", () => {
   }, 30_000);
 
   /**
-   * Which merge the three merge-time checks describe, decided by the base branch's
-   * name — the same predicate `dispatchCd` asks before deploying a merge, because it
-   * is the same question. Read here rather than in the domain so the work-branch
-   * convention is spelled once.
+   * Which merge the three merge-time checks describe.
+   *
+   * Read from the issue tree — the issue the pull request delivers, that issue's
+   * parent, and the branch that parent owns — rather than from the base branch's
+   * name. The name test it replaces exempted any pull request aimed at a branch
+   * spelled `atomaton/issue-<n>`, which is a string somebody can type.
    */
   test("a pull request into the base branch is a delivery merge", () => {
     const { configDir, log, cleanUp } = fixture();
@@ -204,7 +220,7 @@ describe("how gatherMergeSignals reads one pull request", () => {
         [{ match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) }, ...REST_OF_THE_READS],
         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
       );
-      expect(answer.stackedMerge).toBe(false);
+      expect(answer.stackedMerge).toBeNull();
     } finally {
       cleanUp();
     }
@@ -217,7 +233,11 @@ describe("how gatherMergeSignals reads one pull request", () => {
         [
           {
             match: ["pr", "view", "7", "isDraft,author"],
-            stdout: JSON.stringify({ ...PR_VIEW, baseRefName: "atomaton/issue-12" }),
+            stdout: JSON.stringify({
+              ...PR_VIEW,
+              baseRefName: "atomaton/issue-12",
+              body: "<!-- atomaton:parent-issue=13 -->\nPart of #13\n",
+            }),
           },
           {
             match: ["pr", "view", "7", "mergeStateStatus"],
@@ -227,19 +247,28 @@ describe("how gatherMergeSignals reads one pull request", () => {
           RUNS_ON_HEAD,
           { match: ["rules/branches/atomaton/issue-12"], stdout: "[]" },
           { match: ["pulls/7/files"], stdout: "" },
+          // #13 is #12's child, and `atomaton/issue-12` is the branch #12 owns. The
+          // three facts agree, which is the whole of the exemption.
+          {
+            match: ["graphql", "num=13"],
+            stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }),
+          },
         ],
         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
       );
-      expect(answer.stackedMerge).toBe(true);
+      expect(answer.stackedMerge).toEqual({
+        deliveryIssue: 13,
+        parentIssue: 12,
+        baseRefName: "atomaton/issue-12",
+      });
     } finally {
       cleanUp();
     }
   }, 30_000);
 
   // The direction that decides what a failure costs: a base nobody could read must
-  // leave the three checks ON. Under `base !== configuredBase` an empty base is not
-  // the configured base, so it would have exempted exactly the merge whose target is
-  // unknown.
+  // leave the three checks ON. An empty base matches no branch any parent owns, so the
+  // exemption cannot fire exactly where nobody knows the target.
   test("a base branch that could not be read is not a stacked merge", () => {
     const { configDir, log, cleanUp } = fixture();
     try {
@@ -259,7 +288,44 @@ describe("how gatherMergeSignals reads one pull request", () => {
         ],
         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
       );
-      expect(answer.stackedMerge).toBe(false);
+      expect(answer.stackedMerge).toBeNull();
+    } finally {
+      cleanUp();
+    }
+  }, 30_000);
+
+  /**
+   * The regression the name test could not catch: a base branch that LOOKS like a
+   * parent's branch, and a tree that says otherwise. Under `isIssueBranch` this was
+   * `true` — every delivery check skipped — because the base was named
+   * `atomaton/issue-12` and nothing asked who owned it.
+   */
+  test("a base named like a work branch is not a stacked merge unless the tree says so", () => {
+    const { configDir, log, cleanUp } = fixture();
+    try {
+      const answer = gather(
+        [
+          {
+            match: ["pr", "view", "7", "isDraft,author"],
+            stdout: JSON.stringify({ ...PR_VIEW, baseRefName: "atomaton/issue-12" }),
+          },
+          {
+            match: ["pr", "view", "7", "mergeStateStatus"],
+            stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }),
+          },
+          { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
+          RUNS_ON_HEAD,
+          { match: ["rules/branches/atomaton/issue-12"], stdout: "[]" },
+          { match: ["pulls/7/files"], stdout: "" },
+          // #7 is a root issue: there is no parent whose branch this could be.
+          {
+            match: ["graphql", "num=7"],
+            stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }),
+          },
+        ],
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.stackedMerge).toBeNull();
     } finally {
       cleanUp();
     }
