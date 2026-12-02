@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 // The servers are spawned with the ambient environment, and inside an Atomaton run that
@@ -5568,6 +5568,68 @@ describe("mcp/files.ts", () => {
     const r = await call(root, "read", { path: "../../../etc/passwd" });
     expect(r.result.isError).toBe(true);
     expect(r.result.content[0].text).toContain("outside the directories");
+  });
+
+  /**
+   * `../` is the escape the lexical check does catch. A symlink is the one it does not:
+   * the argument is spelled inside the tree, and the file it opens is not. Both places
+   * here are ordinary directories under tmpdir; only one of them is where the server
+   * was started.
+   */
+  function linkInside(root: string, name: string, target: string): void {
+    const at = join(root, name);
+    mkdirSync(dirname(at), { recursive: true });
+    symlinkSync(target, at);
+  }
+
+  test("a symlink inside the tree cannot read a file outside it", async () => {
+    const elsewhere = fixture({ "secret.txt": "not for this tree\n" });
+    const root = fixture({ "a.ts": "x\n" });
+    linkInside(root, "escape", elsewhere);
+
+    const r = await call(root, "read", { path: "escape/secret.txt" });
+    expect(r.result.isError).toBe(true);
+    const text = r.result.content[0].text;
+    expect(text).toContain("outside the directories");
+    expect(text).toContain(root);
+  });
+
+  /** The same escape through a link to the file itself, plainly named. */
+  test("a symlink inside the tree cannot edit a file outside it", async () => {
+    const elsewhere = fixture({ "target.txt": "original\n" });
+    const root = fixture({});
+    linkInside(root, "escape.txt", join(elsewhere, "target.txt"));
+
+    const r = await call(root, "edit", { path: "escape.txt", old_string: "original", new_string: "changed" });
+    expect(r.result.isError).toBe(true);
+    expect(r.result.content[0].text).toContain("outside the directories");
+    expect(readFileSync(join(elsewhere, "target.txt"), "utf8")).toBe("original\n");
+  });
+
+  /**
+   * The case the resolved tail exists for: nothing of the named file is there yet, so
+   * the link is above it and only the canonicalized parent can tell where the new file
+   * would land. Nothing may be created on the other side of the refusal.
+   */
+  test("a symlink inside the tree cannot write a new file outside it", async () => {
+    const elsewhere = fixture({});
+    const root = fixture({});
+    linkInside(root, "escape", elsewhere);
+
+    const r = await call(root, "write", { path: "escape/new/deep.txt", content: "made" });
+    expect(r.result.isError).toBe(true);
+    expect(r.result.content[0].text).toContain("outside the directories");
+    expect(existsSync(join(elsewhere, "new"))).toBe(false);
+  });
+
+  /** Resolution must not break the links that stay inside the tree. */
+  test("a symlink that points inside the tree still reads", async () => {
+    const root = fixture({ "real/notes.txt": "reachable\n" });
+    linkInside(root, "alias", join(root, "real"));
+
+    const r = await call(root, "read", { path: "alias/notes.txt" });
+    expect(r.result.isError).toBe(false);
+    expect(r.result.content[0].text).toContain("reachable");
   });
 });
 
