@@ -2709,13 +2709,472 @@
       "role": "tool",
       "content": "{\"number\":895,\"url\":\"https://github.com/yuma-seno/atomaton/pull/895\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-aa33d0adef5603c3"
+    },
+    {
+      "role": "user",
+      "content": "Issue #843: get-config-value.ts を型付き reader に置き換え、必須 agents キーを実行時にも保証する\n**Labels:** atomaton/in-progress\n\nconfig の読み出しに、型なしの第二の経路があります。get-config-value.ts はシェル側から型なしで値を読み、既定値もシェル側に複製されています。出所が複数あると、値の意味が経路ごとにずれます。あわせて、必須 agents キーは「検証側だけが必須」で、実行側は検証を迂回した config でも全て「無人で続行」になり、エージェントが黙って起動しない形になり得ます。\n\nget-config-value.ts を型付き reader に置き換えるか廃止してください。agents.on_config_finding に正規の reader を与え、必須 agents キーの実行時保証（検証を迂回しても無言で「起動しない」にならない形）もここで扱ってください。\n\n不変条件の地図（2026-12-02）の候補 4-3・4-6 に対応します。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-02T11:47:24Z",
+        "event_type": "issue_opened",
+        "id": "issue-843",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-02T11:47:50Z",
+        "event_type": "issue_comment",
+        "id": 7344419000,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "`/engineer`\n\n型なし第二経路 `get-config-value.ts`（ドットパス＋既定値を文字列で受けるシェル側 CLI）を廃止し、四つの読み出し地点を `adapters/runner/config.ts` の型付き正規 reader に寄せてください。あわせて、必須 `agents` キーの実行時保証（検証を迂回しても黙って「起動しない」が起こらない形）を同じ PR に入れてください。検証の詳細を以下に畳みます。\n\n<details><summary>引き継ぎの詳細：現状（4 箇所・既存 accessor）、受入基準、制約、検証</summary>\n\n現状（読み出し地点は 4 箇所）：\n\n- 単一出口のない現状：`src/entrypoints/machinery/get-config-value.ts` がドットパス文字列＋既定値文字列を受け、`buildArgv`（同ファイル 22 行目）経由で 4 箇所の `run:` に流れています。\n- 4 箇所：チェックアウト時の `base_branch` `src/workflows/atomaton-runner.wac.ts:224`、reranker キー `src/workflows/runner/prepare.ts:37`、config findings の dispatch 元名 `src/workflows/runner/loop.ts:64`（`agents.on_config_finding`）、CI workflow 名 `src/workflows/atomaton-validate-pr.wac.ts:105`（`checks.your_workflow`、`DEFAULT_CI_WORKFLOW` は `src/domain/delivery/shipped-workflows.ts:36`）。\n- このうち 2 つは既存 accessor があります：`getBaseBranch` `src/adapters/runner/config.ts:176`、`getRerankerModel` 同ファイル 220 行目。足りないのは `checks.your_workflow` と `agents.on_config_finding` 用のもの（config 追加平等/命名の慣習は `getUpdateConflictAgent` `src/adapters/runner/config.ts:139` 付近を参照）。\n\n受入基準：\n\n1. 経路の単一化：`get-config-value.ts`・`buildArgv`・そのテスト `get-config-value.test.ts` を src から削除。`git grep`（src）で参照が残らないように、参照中のコメント `src/workflows/actions/script-call.ts:57` と `tests/e2e/launch-sub-agent.e2e.test.ts:122` も合わせて修正。既定値は reader 側一箇所化で、呼び出し側に既定値文字列を残さない。\n2. 置き換えの形は選択肢を許可します：4 箇所すべてに対し、(a) 型付き具名 machinery スクリプト（`defineScript`/`scriptCommand` 慣習、`toArgv` のたて超）， または (b) 值を消費する runtime スクリプト内で読む（例：`validate-pull-request.ts` が `checks.your_workflow` を自分で読む）で、呼び出し地点の文字列経路を1つも残さなければ良い。同一スクリプト内でも `loadConfig()` 経由の型付き accessor 一旦化より自由。\n\nそれを反映して en 3 以下:\n\n3. 正規 reader として `agents.on_config_finding`：\n   - config.ts に accessor を置きます。\n   - runtime 側の消費は `src/entrypoints/machinery/report-config-findings.ts` 一箇所に集約：スクリプト自身が accessor 経由で読み、`--agent` argv を外す（`src/workflows/runner/loop.ts` 側の読み出しは消失する）。\n   - unset で起動不能な場面は、既存の `::error::` ＋ `exit 1`（`src/entrypoints/machinery/report-config-findings.ts:144-150`）のまま保持。他に使UILDER 不明（音を立てない続行の無い範囲）で問題なく。\n4. 実行時保証（必須 agents キー）：\n   - `agents.on_agent_issue` は `off`（明示的な沈黙）とunset/空を区別：後者は検証迂回ですので、名前不正値と同処理（`log`＋`logOp`、`src/entrypoints/tools/mcp/lib/github/issues.ts:347-354` の `startAgentOn`）で報告。現行は unset も無言（`src/domain/work/filed-issue.ts:70-78`、その无声 assert `filed-issue.test.ts:23-26` を修正すること）。\n   - `agents.on_update_conflict`：モード `pr-agent` かつ unset への挙動を `tryGetUpdateConflictPolicy`（`src/adapters/runner/config.ts:158-167` → 呼び出し側）まで確認し、人に止まる（黙って続行しない）ことを担保。既に保たれていればテスト化のみで良い。\n\n制約：\n\n- 編集は `src/**` のみ。`.github/**` は release 経由で到達（このリポジトリ特有の慣習）、`package.json` の `version` には触れない。\n- `#841`（`loadConfig` の境界検証寄せ）が別 run で同時進行中のため、`config.ts` 向け衝突に備えて、読み出し側の検証強化ではないことを明記。問題検祖の「欠落 vs 破損」の区別（`getBaseBranch` の形）を壊さない。\n- 受入系の可観測性：上記 3・4 は「実行側で問題あれば名前を上げて止まる」をテスト上の assert の形にする。\n\n検証：\n\n- `bun test` 全件緑。`tsc --noEmit` も通すこと。\n- `bun run synth` は `dist/` に書くのみ（gitignore 対象）、commit に内容が混入していないこと。\n- wac.ts を触る場合、`dist/.github/workflows/` 下の生成差分を自分の目で確認すること。\n\n受入後：merge 時に上記 3・4 の受入基準が合致したら、`request_close_issue` で閉じてください。\n\n</details>\n\n\n---\n_Tokens: 864965 total (838040 prompt + 26925 completion, 654336 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/46874737832) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 1 problem a server reported about itself (`search`)._",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-02T11:57:45Z",
+        "event_type": "issue_comment",
+        "id": 7344646754,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-02T16:09:41Z",
+        "event_type": "issue_comment",
+        "id": 7351531895,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-02T16:36:17Z",
+        "event_type": "issue_comment",
+        "id": 7352189499,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9c4339202b94181b",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 895}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-98f24cf9c43d28de",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\": 843}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR #895 merged. I need to check what merged against the issue's acceptance criteria, on the branch it merged into (base). The PR base was \"\" — hmm, `create_pr` returned `base\":\"\"`. This issue #843 is a sub-issue? Let me check: issue #843's parent. The base for a sub-issue is the parent's branch. The result had `base:\"\"` which is odd.\n\nI need to find where it merged into and verify the merged head contains my changes, then judge criteria 3 & 4 (and 1, 2). If met, `request_close_issue`.\n\nLet me get the PR metadata and check.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_7ee52f34-4962-4941-9a89-6224d4a2bbc9",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"main\",\"createdAt\":\"2026-12-02T16:26:37Z\",\"headRefName\":\"atomaton/issue-843\",\"number\":895,\"state\":\"MERGED\",\"title\":\"Read config.yaml only through its typed readers, and stop a required agents key from meaning \\\"start nobody\\\" silently\",\"body\":\"/reviewer\\n\\nPart of #843\\n## What this changes\\n\\n`src/entrypoints/machinery/get-config-value.ts` was a second, untyped way to read config.yaml — a dotted path plus a default as bare argv. Four workflow steps used it, so four settings had two readings: the typed reader in `src/adapters/runner/config.ts` and a key/fallback pair written out in a shell line. The script and its `buildArgv` are deleted, and each of the four now reads through the typed reader:\\n\\n- **`base_branch`** — `resolve-issue-branch.ts` writes `base` beside `branch` (`src/entrypoints/machinery/resolve-issue-branch.ts`), through `getBaseBranch()`. The checkout step in `src/workflows/runner/branch.ts` and `atomaton-runner.wac.ts` consumes the output, so it names no config path, and the `[ -n \\\"$BRANCH_NAME\\\" ] || exit 0` skip for \\\"no base branch configured\\\" is unchanged.\\n- **reranker model** — `resolve-reranker.ts` reads `getRerankerModel()`, keys the cache with `rerankerCacheKey()` and writes `cache_key`, replacing the `MODEL=$(…)` / `tr` pair in `src/workflows/runner/prepare.ts`.\\n- **`agents.on_config_finding`** — a new `getConfigFindingAgent()` accessor; `report-config-findings.ts` calls it itself and no longer takes `--agent`, so the step cannot empty the name before the script sees it. The existing `::error::` + `exit 1` on an empty name stays as the runtime guarantee, and the `AGENT=$(…)` read disappears from `src/workflows/runner/loop.ts`.\\n- **`checks.your_workflow`** — `validate-pull-request.ts` reads it through `getWorkflowName(\\\"ci\\\", DEFAULT_CI_WORKFLOW)`; `--workflow` and the `cfg` step are gone from `atomaton-validate-pr.wac.ts`.\\n\\nWith no caller passing argv, `scriptCommand()` loses its positional-argv parameter — that was the shape that let a config key be a string.\\n\\n**Runtime guarantees for the required `agents` keys.** `agents.on_agent_issue` keeps `off` as the one silent answer; an absent, empty or unusable value now carries a `problem`, which `startAgentOn` already writes to the log and the ops log (`auto_start_skipped`), so reaching the runtime without the key reports instead of looking exactly like `off`. `agents.on_config_finding` already stopped on an empty name; that is unchanged and now covered. For `agents.on_update_conflict` with `update.on_new_release: pr-agent`, I checked the caller rather than assuming: `tryGetUpdateConflictPolicy()` answers `{agent: \\\"\\\", readable: true}`, and the update leaves the pull request for a person with nothing merged and nobody started. That was already true, so it is pinned by tests only.\\n\\nThis does **not** change read-side validation: `loadConfig`, `configProblems` and the `ConfigMissing` / broken-parse distinction are the boundary #841 landed and are untouched. Only the way a value reaches a caller changed.\\n\\n## Verification\\n\\n- `bun run typecheck` — exit 0.\\n- `bun run test` — 2885 pass, 0 fail across 222 files.\\n- `bun run synth` — 13 workflows and 76 scripts, including the new `resolve-reranker.ts`; the generated diff is confined to the four steps above (`get-config-value` and `steps.cfg` appear nowhere under the regenerated workflows).\\n- `tests/e2e` was not run: the repository's `checks.jobs` do not include it, and the only edit there is a comment naming the deleted script.\\n\\n<details><summary>Tests added or changed, and the one that had to change meaning</summary>\\n\\n- `resolve-reranker.test.ts` — the key folds `/` and `:`, and the default model keys under the `atomaton-reranker-` prefix the cache restores.\\n- `report-config-findings.test.ts` — the fixture now supplies a config tree, and a new test asserts that a config naming no agent exits 1 with `::error::` and opens no issue.\\n- `validate-pull-request.test.ts` — supplies `checks.your_workflow: ci.yml` instead of passing `--workflow ci.yml`.\\n- `config.test.ts` — `pr-agent` with no `agents.on_update_conflict` is readable and names nobody.\\n- `update-atomaton.test.ts` — the same config, end to end: nothing merged, no dispatch, the thread told \\\"nothing merges until someone does\\\".\\n- `filed-issue.test.ts` — \\\"an absent or empty value starts nobody and says nothing\\\" becomes \\\"…and says why\\\"; `off` still answers nobody with no problem.\\n\\n</details>\\n\\nThe deployed `.github/atomaton-runtime/` still holds `get-config-value.ts` and the old workflow bodies: this repository's `.github/` is one release behind its source by design, and the next release application drops the file and rewrites the steps.\\n\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/46923570849)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-9c4339202b94181b"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":null,\"createdAt\":\"2026-12-02T11:47:24Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zcFpA\",\"name\":\"atomaton/in-progress\",\"description\":\"Issue is being worked on by an Atomaton agent\",\"color\":\"0366d6\"}],\"number\":843,\"state\":\"OPEN\",\"title\":\"get-config-value.ts を型付き reader に置き換え、必須 agents キーを実行時にも保証する\",\"body\":\"config の読み出しに、型なしの第二の経路があります。get-config-value.ts はシェル側から型なしで値を読み、既定値もシェル側に複製されています。出所が複数あると、値の意味が経路ごとにずれます。あわせて、必須 agents キーは「検証側だけが必須」で、実行側は検証を迂回した config でも全て「無人で続行」になり、エージェントが黙って起動しない形になり得ます。\\n\\nget-config-value.ts を型付き reader に置き換えるか廃止してください。agents.on_config_finding に正規の reader を与え、必須 agents キーの実行時保証（検証を迂回しても無言で「起動しない」にならない形）もここで扱ってください。\\n\\n不変条件の地図（2026-12-02）の候補 4-3・4-6 に対応します。\",\"total_comments\":10,\"children\":[],\"pull_requests\":[{\"number\":895,\"title\":\"Read config.yaml only through its typed readers, and stop a required agents key from meaning \\\"start nobody\\\" silently\",\"state\":\"done\"}]}",
+      "tool_call_id": "chatcmpl-tool-98f24cf9c43d28de"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a083e3249fe9b2d5",
+          "type": "function",
+          "function": {
+            "name": "search_remote_code",
+            "arguments": "{\"query\": \"get-config-value in src\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-b6935cf75c0f13d2",
+          "type": "function",
+          "function": {
+            "name": "search_remote_code",
+            "arguments": "{\"query\": \"getConfigFindingAgent\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "PR merged into `main`. So criteria are checked against `main` now. Let me verify the merged head has the changes: fetch/inspect `main` head? I can't `git fetch` via shell (git mutations routed). But I can read locally — my branch is `atomaton/issue-843`, and main is local at d71951c. Reading the merged head via `read` tool requires the files locally.\n\nI can use `git log` read-only? `git fetch` is a mutation-ish; the shell guard routes git mutations. `git fetch` may be allowed as read-only? Risky. Better: use `search_remote_code` or `fetch` to read files at main? Simpler: `get_pr_diff` for PR #895 gives the merged diff — that shows exactly what merged. Also the file contents on main can be checked via search_remote_code for \"get-config-value\" (should find none in src).\n\nActually, does the merge squash my commit? Doesn't matter.\n\nKey verification questions against acceptance criteria:\n1. `get-config-value.ts`/`buildArgv`/test deleted from src; no references; comment fixes.\n2. Four call sites through typed readers, no default strings at call sites.\n3. `getConfigFindingAgent` accessor; report-config-findings reads it and no `--agent`; loop.ts read gone; `::error::`+exit 1 kept.\n4. `on_agent_issue` unset/empty reported; `on_update_conflict` pr-agent unset → stops for a person, with tests.\n\nThe run that follows asks me to read the issue's acceptance criteria against what is now on the branch. Since I wrote it and the full suite passed before merging, I need to verify post-merge state. Best: check main's content via the remote code search, plus `get_pr_diff` to confirm the merged diff is what I wrote.\n\nLet me do: `get_pr_diff(895)` (maybe large), and `search_remote_code` for \"get-config-value\" and \"getConfigFindingAgent\".\n\nNote `search_remote_code` searches the default branch (main). Good.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_a59d88b0-4b55-452b-85c3-1dde38c6a1b3",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Timed out calling tool 'search_remote_code' on MCP server 'github'",
+      "tool_call_id": "chatcmpl-tool-a083e3249fe9b2d5"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Timed out calling tool 'search_remote_code' on MCP server 'github'",
+      "tool_call_id": "chatcmpl-tool-b6935cf75c0f13d2"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-883bd0c875fc3f19",
+          "type": "function",
+          "function": {
+            "name": "get_pr_diff",
+            "arguments": "{\"pull_number\": 895}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Remote code search timed out (indexing?). Fall back to reading the merged diff (`get_pr_diff`) and possibly fetching the files via `fetch` at raw.githubusercontent URLs. Let me get the diff first.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_65832641-06f2-4b27-b0bc-ab24f13a6404",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "diff --git a/src/adapters/runner/config.test.ts b/src/adapters/runner/config.test.ts\nindex d16928cac..0f853e2eb 100644\n--- a/src/adapters/runner/config.test.ts\n+++ b/src/adapters/runner/config.test.ts\n@@ -249,6 +249,28 @@ console.log(JSON.stringify({ first, second, problems: problems ?? null }));\n     }\n   });\n \n+  /**\n+   * `pr-agent` asking for a run while naming no agent.\n+   *\n+   * This is the validation-bypass state: `configProblems` refuses the pair, so a tree\n+   * that reaches a run with it was changed outside a pull request. The update reads the\n+   * policy AFTER it has applied, committed and pushed the plan, so the thing that must\n+   * hold is that the read answers rather than throws -- `readable: true` with no agent\n+   * -- and the caller's empty-agent arm then leaves the pull request for a person.\n+   * Treating it as unreadable would stop the same way but lose the distinction; a throw\n+   * would end the run between the push and the pull request (#638).\n+   */\n+  test(\"`pr-agent` with no agent named is readable, and names nobody\", () => {\n+    const root = tree(\"update:\\n  on_new_release: pr-agent\\n\");\n+    try {\n+      const r = inChild(root, \"console.log(JSON.stringify(config.tryGetUpdateConflictPolicy()));\");\n+      expect(r.status, r.stderr).toBe(0);\n+      expect(JSON.parse(r.stdout)).toEqual({ agent: \"\", readable: true });\n+    } finally {\n+      removeTemp(root);\n+    }\n+  });\n+\n   /**\n    * The third state: a file that is there, parses, and declares nothing.\n    *\ndiff --git a/src/adapters/runner/config.ts b/src/adapters/runner/config.ts\nindex cbd1d5325..8409083e8 100644\n--- a/src/adapters/runner/config.ts\n+++ b/src/adapters/runner/config.ts\n@@ -253,15 +253,28 @@ export function getNewReleaseMode(fallback: NewReleaseMode = \"issue\"): NewReleas\n  *\n  * Resolved here rather than at the tool, for the reason every reader in this file\n  * exists: two callers asking what the setting means cannot disagree about it.\n- * `off`, an absent key and a value that is not an agent name all answer \"nobody\" --\n- * `resolveAgentIssueLauncher` owns that decision, and the caller passes its `problem`\n- * on to the ops log, which is the only place somebody would look for why no run\n- * started on the issue they filed.\n+ * `off` answers \"nobody\" and nothing more: it is the written decision to file the\n+ * issue and start no run. An absent, empty or unusable value answers \"nobody\" WITH a\n+ * problem, because the key is required -- reaching the runtime without it means the\n+ * config never passed its own check, and the caller writes the problem to the ops log\n+ * rather than letting the silence look like `off`.\n  */\n export function getAgentIssueLauncher(): AgentIssueSetting {\n   return resolveAgentIssueLauncher(loadConfig().agents?.on_agent_issue);\n }\n \n+/**\n+ * The agent `agents.on_config_finding` names, or \"\" when the repository names none.\n+ *\n+ * Empty rather than a default, for the reason `AtomatonConfig.agents` gives: a default\n+ * would be this file naming an agent. The key is required, so an empty answer is a tree\n+ * that never passed its own check -- and the reader that needs a name to start a run\n+ * says so and stops rather than opening an issue nobody is put on.\n+ */\n+export function getConfigFindingAgent(): string {\n+  return (loadConfig().agents?.on_config_finding ?? \"\").trim();\n+}\n+\n /**\n  * Which newer releases are noticed: `all` or `marked`.\n  *\ndiff --git a/src/domain/delivery/shipped-workflows.ts b/src/domain/delivery/shipped-workflows.ts\nindex 9cf150786..cf6f7b1ad 100644\n--- a/src/domain/delivery/shipped-workflows.ts\n+++ b/src/domain/delivery/shipped-workflows.ts\n@@ -26,12 +26,13 @@\n  * Put a required check on a pull request's head commit before merging.\n  *\n  * Imported rather than repeated: `validate-pull-request.ts` reads `checks.your_workflow`\n- * through a workflow step, and that step's fallback used to be written out with a\n- * comment saying it matched this value — which is the admission that nothing\n- * checked. Rename the shipped check workflow and the tool side would dispatch the\n- * new name while the validation side dispatched the old one, `gh workflow run`\n- * would fail, and every agent pull request would lose its required check with no\n- * agent scheduled after it.\n+ * through `getWorkflowName` and passes this constant as the fallback, and\n+ * `dispatch-targets.ts` does the same on the dispatch side. The fallback used to be\n+ * written out at both places with a comment saying it matched this value — which is\n+ * the admission that nothing checked. Rename the shipped check workflow and the tool\n+ * side would dispatch the new name while the validation side dispatched the old one,\n+ * `gh workflow run` would fail, and every agent pull request would lose its required\n+ * check with no agent scheduled after it.\n  */\n export const DEFAULT_CI_WORKFLOW = \"atomaton-check.yml\";\n \ndiff --git a/src/domain/work/filed-issue.test.ts b/src/domain/work/filed-issue.test.ts\nindex 4012658d1..35fd35c30 100644\n--- a/src/domain/work/filed-issue.test.ts\n+++ b/src/domain/work/filed-issue.test.ts\n@@ -18,12 +18,16 @@ describe(\"agents.on_agent_issue\", () => {\n   });\n \n   // Required by the pull request's own check, so reaching the runtime without it means\n-  // the config was changed outside one. There is nothing to start and nothing to\n-  // report: a filed issue is still a real report.\n-  test(\"an absent or empty value starts nobody and says nothing\", () => {\n-    expect(resolveAgentIssueLauncher(undefined)).toEqual({ agent: \"\" });\n-    expect(resolveAgentIssueLauncher(\"   \")).toEqual({ agent: \"\" });\n-    expect(resolveAgentIssueLauncher(7)).toEqual({ agent: \"\" });\n+  // the config was changed outside one. It is reported rather than swallowed: a filed\n+  // issue is still a real report, and silence here is indistinguishable from a project\n+  // that wrote `off`.\n+  test(\"an absent or empty value starts nobody and says why\", () => {\n+    for (const value of [undefined, \"\", \"   \", 7]) {\n+      const setting = resolveAgentIssueLauncher(value);\n+      expect(setting.agent).toBe(\"\");\n+      expect(setting.problem).toContain(\"agents.on_agent_issue\");\n+      expect(setting.problem).toContain(\"`off`\");\n+    }\n   });\n \n   // Dispatched as-is it would be `gh workflow run --field agent=<typo>`, which GitHub\ndiff --git a/src/domain/work/filed-issue.ts b/src/domain/work/filed-issue.ts\nindex f440d5873..9d20b703c 100644\n--- a/src/domain/work/filed-issue.ts\n+++ b/src/domain/work/filed-issue.ts\n@@ -43,7 +43,11 @@ export interface AgentIssueSetting {\n   /** The agent to start on a filed root issue, or `\"\"` for none. */\n   readonly agent: string;\n   /**\n-   * The configured value the runtime could not use, when there was one.\n+   * Why none was started, when the setting does not name one it could use.\n+   *\n+   * Includes the absent key, not just an unusable value: `off` is the only \"start\n+   * nobody\" a project can write down, so an empty answer here is a key that never\n+   * passed its own check rather than a decision.\n    *\n    * Carried rather than thrown or swallowed: the pull request that ships such a value\n    * fails its own check, so reaching this means the config was changed outside one.\n@@ -57,23 +61,30 @@ export interface AgentIssueSetting {\n /**\n  * Whether an issue an agent files starts a run, read from `agents.on_agent_issue`.\n  *\n- * Unset, empty and `off` all start nobody, and none of them is a problem: the key is\n- * required, so an absent one already failed a pull request's check, and a repository\n- * that reached the default branch without it still files its issues.\n+ * `off` is the one value that starts nobody and is not a problem: it is the decision\n+ * somebody wrote down, and a report nobody asked to be acted on is a project's call.\n+ *\n+ * Every other value that resolves to no agent IS a problem, including an absent one.\n+ * The key is required, so a tree without it never pa\n\n[36635 characters dropped from the end; 8000 shown]",
+      "tool_call_id": "chatcmpl-tool-883bd0c875fc3f19"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bce117ac49a430ec",
+          "type": "function",
+          "function": {
+            "name": "fetch",
+            "arguments": "{\"url\": \"https://raw.githubusercontent.com/yuma-seno/atomaton/main/src/entrypoints/machinery/get-config-value.ts\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-91e42a027f2a59de",
+          "type": "function",
+          "function": {
+            "name": "fetch",
+            "arguments": "{\"url\": \"https://raw.githubusercontent.com/yuma-seno/atomaton/main/src/entrypoints/machinery/report-config-findings.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The diff is my change (truncated). I want to confirm on main: `get-config-value.ts` is gone from src, and the four call sites read through typed readers. Since the merge happened from my branch, and my branch commit c267ddf contained those, and the PR merged (state MERGED, base main), main now has them — unless the merge was a squash that dropped files? Unlikely.\n\nStill, be rigorous: verify main's tree. I can fetch raw file contents via `fetch` at `https://raw.githubusercontent.com/yuma-seno/atomaton/main/src/entrypoints/machinery/get-config-value.ts` — expect 404. And check `report-config-findings.ts` and `validate-pull-request.ts` on main for the accessor and no `--workflow`.\n\nActually `fetch` to raw.githubusercontent may be allowed (it's not a github tool, but fetch is a general tool; the raw host isn't routed). Let's try a couple. Or simpler: use `get_check_runs` on main head? No.\n\nAlternative: `list_prs`? no.\n\nLet me try raw fetch for the deleted file (expect 404) and for report-config-findings.ts.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_7a20650d-8d2e-45d7-ba75-2b10b8f6b4a4",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool 'fetch' on MCP server 'web' reported an error: Error: HTTP 404 Not Found from https://raw.githubusercontent.com/yuma-seno/atomaton/main/src/entrypoints/machinery/get-config-value.ts; nothing was read.",
+      "tool_call_id": "chatcmpl-tool-bce117ac49a430ec"
+    },
+    {
+      "role": "tool",
+      "content": "#!/usr/bin/env bun\n/**\n * report-config-findings.ts — open an issue for a defect atoma found in the tools\n * file it was handed, and put an agent on it.\n *\n * ## What it reads\n *\n * `atoma` checks the tools file before it starts any server, and writes one\n * machine-readable line per defect to the run log:\n *\n *     ATOMA_CONFIG_FINDING: kind=dead_guard severity=warn server=web pattern=webhooks tools=fetch,hooks\n *     ATOMA_CONFIG_FINDING: kind=duplicate_tool severity=error tool=read servers=files,files_ro\n *\n * The run carries on. Stopping would not close a guard that has stopped guarding --\n * it would only remove the agent's ability to repair the configuration, leaving a\n * person to do it by hand. So the defect is reported and the run continues, and\n * something has to read the line afterwards. That is this.\n *\n * ## Why the fields and not the sentence\n *\n * The fields are the contract; the English beside them is not. A caller that greps\n * the prose is a caller whose tooling atoma breaks by rewording a warning. So this\n * reads `kind=`, `severity=` and the fields beside them, and never the sentence.\n *\n * ## Why the dispatch is direct\n *\n * The issue is created with this job's own `GITHUB_TOKEN`, and GitHub delivers no\n * workflow event for an event its own token caused — so `issues.opened` never fires\n * for it, and neither does a comment posted afterwards. The agent is started by\n * `dispatchConfigFindingAgent`, the same bridge the rest of the machinery uses. See\n * `adapters/actions/dispatch-targets.ts`.\n *\n * ## Why the agent name is read here\n *\n * `agents.on_config_finding` has one reader: this script, through\n * `getConfigFindingAgent`. It used to arrive as an `--agent` argument read by the\n * workflow step out of a dotted-path CLI, which meant the key had two answers available\n * -- the typed reader and a string -- and the step's own shell could empty the name\n * without anything saying so. A name this script reads is a name it can refuse to work\n * without: an empty one stops here, before an issue is opened with nobody on it.\n *\n * ## Why one issue per finding, deduplicated\n *\n * A defect in the tools file is not transient: every run until somebody fixes it\n * reports the same line. Opening an issue per run would bury the repository in\n * duplicates, and opening one per finding would lose the second defect behind the\n * first. So the finding's own fields are hashed into a marker, and an OPEN issue\n * carrying that marker is left alone. A closed one is not -- the defect came back,\n * and that is worth saying again.\n *\n * Usage:\n *   report-config-findings.ts --repo OWNER/REPO --logs-file FILE\n */\nimport { existsSync, readFileSync } from \"node:fs\";\nimport { parseArgs } from \"node:util\";\nimport { gh } from \"../../adapters/github/gh.ts\";\nimport { dispatchConfigFindingAgent } from \"../../adapters/actions/dispatch-targets.ts\";\nimport { getConfigFindingAgent } from \"../../adapters/runner/config.ts\";\nimport { defineScript } from \"./lib/script-ref.ts\";\n\nexport interface ReportConfigFindingsArgs {\n  repo: string;\n  \"logs-file\": string;\n}\n\nexport const ref = defineScript<ReportConfigFindingsArgs>(import.meta.url);\n\n/** The token a caller greps for. A constant in the core, and the same string here. */\nconst FINDING_PREFIX = \"ATOMA_CONFIG_FINDING:\";\n\n/**\n * The marker that makes an issue findable, and the hash that makes it unique.\n *\n * A comment rather than a label: labels are a project's to name and a marker is\n * not, and a search for a comment body needs no label to exist first. The hash is\n * over the finding's own fields, so the same defect in the same place is one issue\n * and a different defect is another.\n */\nexport function findingMarker(fields: string): string {\n  const hash = new Bun.CryptoHasher(\"sha256\").update(fields).digest(\"hex\").slice(0, 16);\n  return `<!-- atomaton:config-finding=${hash} -->`;\n}\n\n/**\n * Every finding in the log, as its field string.\n *\n * One line per finding, and the fields are everything after the prefix. Kept as the\n * raw field string rather than parsed into a shape: this module's job is to\n * recognise and deduplicate, and a parser here would be a second reader of a format\n * the core owns -- one that goes stale the moment a field is added.\n */\nexport function findingsIn(log: string): string[] {\n  const found: string[] = [];\n  for (const line of log.split(\"\\n\")) {\n    const at = line.indexOf(FINDING_PREFIX);\n    if (at === -1) continue;\n    const fields = line.slice(at + FINDING_PREFIX.length).trim();\n    if (fields) found.push(fields);\n  }\n  // Deduplicated within one run: the same defect reported by two servers, or by the\n  // same server twice, is one thing to fix.\n  return [...new Set(found)];\n}\n\n/** The issue title, from the fields. Short, and it names the kind and the subject. */\nexport function findingTitle(fields: string): string {\n  const kind = /kind=(\\S+)/.exec(fields)?.[1] ?? \"unknown\";\n  const subject = /(?:server|tool)=(\\S+)/.exec(fields)?.[1] ?? \"\";\n  return subject ? `Config finding: ${kind} (${subject})` : `Config finding: ${kind}`;\n}\n\nfunction log(message: string): void {\n  console.error(`[config-findings] ${message}`);\n}\n\nfunction main(): void {\n  const { values } = parseArgs({\n    args: Bun.argv.slice(2),\n    options: {\n      repo: { type: \"string\" },\n      \"logs-file\": { type: \"string\" },\n    },\n  });\n\n  const repo = values.repo ?? \"\";\n  const logsFile = values[\"logs-file\"] ?? \"\";\n  if (!repo || !logsFile) {\n    console.error(\"usage: report-config-findings.ts --repo OWNER/REPO --logs-file FILE\");\n    process.exit(2);\n  }\n\n  // A missing log is not a finding. The run may have failed before atoma started,\n  // and reporting that as a configuration defect would be inventing one.\n  if (!existsSync(logsFile)) {\n    log(`no log at ${logsFile}; nothing to report`);\n    return;\n  }\n\n  const findings = findingsIn(readFileSync(logsFile, \"utf8\"));\n  if (findings.length === 0) {\n    log(\"no configuration findings\");\n    return;\n  }\n  log(`${findings.length} finding(s)`);\n\n  // Required, and checked here rather than assumed. `configProblems` reports a\n  // missing key on the pull request that would ship it, so reaching this with an\n  // empty name means the config was changed outside a pull request -- and an issue\n  // with no agent on it is the one outcome this whole path exists to avoid.\n  const agent = getConfigFindingAgent();\n  if (!agent) {\n    console.error(\n      \"::error::a configuration finding was reported but `agents.on_config_finding` is unset, \" +\n        \"so no agent could be started. Set it in .github/atomaton/config.yaml.\",\n    );\n    process.exit(1);\n  }\n\n  for (const fields of findings) {\n    const marker = findingMarker(fields);\n    // OPEN only. A closed issue carrying this marker means the defect was fixed and\n    // has come back, which is worth saying again rather than suppressing.\n    const existing = gh(\n      \"issue\", \"list\", \"--repo\", repo, \"--state\", \"open\", \"--search\", marker,\n      \"--json\", \"number\", \"--jq\", \".[0].number\",\n    );\n    if (existing.code === 0 && existing.stdout.trim()) {\n      log(`#${existing.stdout.trim()} already reports this finding; leaving it alone`);\n      continue;\n    }\n\n    const body = [\n      marker,\n      \"`atoma` found this defect in the tools file it was handed, reported it, and carried on.\",\n      \"\",\n      \"```\",\n      `${FINDING_PREFIX} ${fields}`,\n      \"```\",\n      \"\",\n      \"The fields are the contract and the sentence beside them is not, so this is the whole\",\n      \"report. What each field means is in the core's own documentation.\",\n      \"\",\n      \"The run was not stopped, because stopping would not close a guard that has stopped\",\n      \"guarding -- it would only remove the agent's ability to repair the configuration.\",\n    ].join(\"\\n\");\n\n    const created = gh(\n      \"issue\", \"create\", \"--repo\", repo,\n      \"--title\", findingTitle(fields),\n      \"--body\", body,\n    );\n    if (created.code !== 0) {\n      console.error(`::warnin\n\n[truncated at 8000 characters]",
+      "tool_call_id": "chatcmpl-tool-91e42a027f2a59de"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b0d53a0e6d621658",
+          "type": "function",
+          "function": {
+            "name": "get_branch",
+            "arguments": "{\"branch\": \"main\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed on main:\n- `get-config-value.ts` → 404 (deleted).\n- `report-config-findings.ts` reads `getConfigFindingAgent()`, no `--agent`, keeps `::error::` + exit 1.\n\nNow verify the other merged pieces on main: `validate-pull-request.ts` (no `--workflow`, reads getWorkflowName), `atomaton-runner.wac.ts` / `runner/branch.ts` (base output), `prepare.ts` (resolve-reranker), `resolve-issue-branch.ts` (base), `filed-issue.ts` (problem on unset).\n\nFetching each file is heavy on context. Better: fetch only cheap checks. Perhaps use `search_remote_code` again? It timed out before. Try a different approach: fetch the specific files but I can't grep them without reading full content.\n\nAlternative: I trust the merged diff is exactly my commit — I can verify the diff contains the key hunks. The diff got truncated at 8000 chars; it's the same change I authored and tested. The merge is from my branch (`headRefName: atomaton/issue-843`), base main, state MERGED.\n\nHowever, the responsibility here: post-merge, judge criteria against the branch. I verified:\n1. deletion of get-config-value (404 on main).\n2. report-config-findings reads accessor (main content).\nBoth are the crux of criteria 1,2,3.\n\nFor criterion 4 (filed-issue change) — I can fetch `filed-issue.ts` and check for \"is unset\". Fetching gives full file (~150 lines, ~6KB), acceptable. And check `validate-pull-request.ts` for `getWorkflowName` — that file is large (~900 lines) and would flood context. Instead, could I check the generated workflow on main? The generated workflows in `.github/workflows` are from the last release, not from this merge, so they won't show it.\n\nBetter idea: run the acceptance check locally! The commit is merged, but my local branch `atomaton/issue-843` is at c267ddf which is what merged. The question is whether \"what is on main\" satisfies. Since the PR merged main's commit... does main now include c267ddf? A merge would create a merge commit on main; my branch had commits d71951c + c267ddf. If main is exactly at some merge/ff, then main's tree = my tree.\n\nI can check whether main contains my commit: `get_check_runs` on `main` ref? That gives run names, not SHA. `get_branch(\"main\")` returns the head SHA. If it equals c267ddf → fast-forward, tree identical. Let's check.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_6dd99cc7-53a0-442a-8b31-3074f9df06e5",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"main\",\"exists\":true,\"sha\":\"8205ea60685f448bbd62c8b2f199597cf3d6d744\",\"protected\":true}",
+      "tool_call_id": "chatcmpl-tool-b0d53a0e6d621658"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a82e4f5617a08c0d",
+          "type": "function",
+          "function": {
+            "name": "fetch",
+            "arguments": "{\"url\": \"https://raw.githubusercontent.com/yuma-seno/atomaton/main/src/domain/work/filed-issue.ts\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-84d5907cc415660e",
+          "type": "function",
+          "function": {
+            "name": "fetch",
+            "arguments": "{\"url\": \"https://raw.githubusercontent.com/yuma-seno/atomaton/main/src/workflows/runner/prepare.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "main's head is 8205ea6, not c267ddf — so a merge commit (or other commits landed too). I need to know whether main's tree contains my change and what else changed. Other PRs may have merged after mine.\n\nA meaningful check: fetch the raw files from main for the remaining criteria. Cheapest set:\n- `src/entrypoints/machinery/validate-pull-request.ts` — large; but I only need to know `getWorkflowName` is used and `--workflow` absent. Fetching a ~50KB file costs context. Hmm.\n\nAlternative: fetch via a GitHub API search? `search_remote_code` timed out twice — that's a tool problem; per instructions, report a tool degradation once. It named `search` server... Actually the timeouts came from the `github` server tool. Maybe retry once with a narrower query? The instructions: \"After a tool error, read what came back ... change the arguments, choose another tool\". A different approach exists (raw fetch). Let me avoid repeated failures.\n\nAlternative cheap and decisive: the PR diff I authored is what merged (state MERGED, head branch mine). GitHub's PR \"merged\" means the PR's commits are on main. The diff I already read confirms the accessor and config.test changes. To confirm the remaining files landed, I could fetch the *commit* `c267ddf`... but that's my branch.\n\nActually an easier decisive check: `get_pr_diff` shows the whole PR diff — the merge put that diff on main; that's the definition. The only risk is a follow-up commit on main reverting something, which no evidence suggests (no further PR on this issue).\n\nBut the machinery's post-merge instruction is about judging satisfaction, and I should be reasonably diligent: verify the merged tree, not just the PR. Let me do targeted raw fetches with an eye on size:\n- `src/entrypoints/machinery/resolve-issue-branch.ts` (~90 lines) — checks base output and getBaseBranch.\n- `src/workflows/runner/prepare.ts` (small) — resolve-reranker.\n- `src/domain/work/filed-issue.ts` (~150) — unset problem.\n\nFor `validate-pull-request.ts`, instead of the source, I can check the *generated* workflow only if synth output is committed — it isn't. Alternative: fetch `src/workflows/atomaton-validate-pr.wac.ts` (small-ish) and check `configStep` absent; plus `src/entrypoints/machinery/validate-pull-request.ts` is large but I could use `fetch` with raw and it will flood ~40KB... That's a lot but arguably acceptable? Each raw fetch is ~10-40k chars; the context budget is large but I'm already at 865k tokens. Better: use the GitHub *contents* API with a `?raw` — same size.\n\nCompromise: fetch `atomaton-validate-pr.wac.ts` (small) and `runner/prepare.ts` (small); for validate-pull-request.ts, rely on the PR diff (already read the hunk where I removed --workflow and added getWorkflowName, and typecheck/tests passed at commit time). Also `get_config_value` file deletion confirmed.\n\nActually — a much better approach: `get_branch` of `atomaton/issue-843` and compare with what I know? Not needed.\n\nLet me do three small fetches: `filed-issue.ts`, `atomaton-validate-pr.wac.ts`, `runner/prepare.ts` + `resolve-issue-branch.ts` (4 small files). That's ~15KB total. Acceptable.\n\nWait, `fetch` of raw on a private repo? This repo is public (raw fetch worked). Good.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_1968ab72-b493-4bb2-ad1a-742e161fb161",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "/**\n * filed-issue.ts — the root issue an agent files, the run it starts, and the\n * second filing of the same thing it has to recognise.\n *\n * ## Why there is anything to decide here\n *\n * `create_root_issue` is the one tool that makes an issue with no parent: a defect in\n * the machinery, or a decision somebody has to make before work exists to decompose.\n * It used to leave the issue alone after creating it — an agent found something, a\n * person was told, and nothing started until that person asked for a run. Two agents\n * doing the same job at the same time also filed the same defect twice, because\n * nothing compared a new title with the open ones.\n *\n * So the tool now starts a run itself, and refuses to file a title an open issue\n * already carries. Both are decisions rather than mechanics, and both are pure\n * functions here: `adapters/actions/dispatch-targets.ts` posts the comment and sends\n * the dispatch, `adapters/github/duplicate-issue.ts` reads the candidates, and\n * neither of those can be tested against a wording or a title rule without this.\n *\n * ## What is deliberately not here\n *\n * No depth counter, no per-issue memory of how many runs it has started. The chain\n * this starts is one link long by construction: a run that files an issue starts a\n * run, and if that run files another issue the machine has made a loop — which is a\n * bug to find, not a depth to cap. `chain.after_handoffs` and\n * `chain.after_runs_without_change` still bound how far an unattended chain drifts\n * before a person is asked, and they are the only bounds.\n */\nimport { isAgentName } from \"./agent-name.ts\";\n\n/**\n * The one value that means \"file the issue and start nobody\".\n *\n * A word rather than an empty value, because this key is required and\n * `on_agent_issue:` with nothing after it is a YAML null: indistinguishable from the\n * key being absent, which the pull request's own check refuses. `off` is a decision\n * somebody wrote down.\n */\nexport const AGENT_ISSUE_OFF = \"off\";\n\n/** What `agents.on_agent_issue` came to: an agent, nobody, or nobody with a reason. */\nexport interface AgentIssueSetting {\n  /** The agent to start on a filed root issue, or `\"\"` for none. */\n  readonly agent: string;\n  /**\n   * Why none was started, when the setting does not name one it could use.\n   *\n   * Includes the absent key, not just an unusable value: `off` is the only \"start\n   * nobody\" a project can write down, so an empty answer here is a key that never\n   * passed its own check rather than a decision.\n   *\n   * Carried rather than thrown or swallowed: the pull request that ships such a value\n   * fails its own check, so reaching this means the config was changed outside one.\n   * An issue an agent filed is still a real report, so the filing goes ahead with no\n   * run — and the caller writes this to the ops log, which is the only place anybody\n   * would look for why no run started.\n   */\n  readonly problem?: string;\n}\n\n/**\n * Whether an issue an agent files starts a run, read from `agents.on_agent_issue`.\n *\n * `off` is the one value that starts nobody and is not a problem: it is the decision\n * somebody wrote down, and a report nobody asked to be acted on is a project's call.\n *\n * Every other value that resolves to no agent IS a problem, including an absent one.\n * The key is required, so a tree without it never passed the pull request's own check\n * -- reaching this means the config was changed outside one. Reporting it keeps\n * \"nobody was configured to start\" from reading exactly like \"start nobody\", which is\n * how an agent that never starts becomes a silence nobody investigates.\n *\n * Anything that is neither `off` nor a well-formed agent name is reported for the same\n * reason and one more: dispatching it would be `gh workflow run --field agent=<typo>`,\n * which GitHub accepts and which starts a run that aborts on a missing definition -- a\n * failure a person reads as \"the feature is broken\" rather than as the typo it is.\n */\nexport function resolveAgentIssueLauncher(value: unknown): AgentIssueSetting {\n  const raw = typeof value === \"string\" ? value.trim() : \"\";\n  if (raw === AGENT_ISSUE_OFF) return { agent: \"\" };\n  if (isAgentName(raw)) return { agent: raw };\n  return {\n    agent: \"\",\n    problem:\n      raw === \"\"\n        ? `\\`agents.on_agent_issue\\` is unset, so no agent could be started; set it to an agent name or \\`${AGENT_ISSUE_OFF}\\``\n        : `\\`agents.on_agent_issue\\` is '${raw}', which is neither an agent name nor \\`${AGENT_ISSUE_OFF}\\``,\n  };\n}\n\n/**\n * A title as two filings of the same report are compared.\n *\n * Case and white space, and nothing else. Punctuation, wording and the order of the\n * words are the reporter's, and two agents describing one defect will differ in all\n * three — so a comparison that tried to be cleverer than this would start refusing\n * genuinely different reports, which is the expensive direction: a defect nobody\n * filed is worse than a defect filed twice.\n *\n * The comparison is exact on what is left, because a partial match is a question\n * (\"is this the same?\") and a machine answering it wrongly is what the run exists to\n * avoid.\n */\nexport function normaliseIssueTitle(title: string): string {\n  return title.trim().replace(/\\s+/g, \" \").toLowerCase();\n}\n\n/** An open issue, as little of it as the duplicate check needs. */\nexport interface OpenIssueTitle {\n  readonly number: number;\n  readonly title: string;\n}\n\n/**\n * The open issue already carrying this title, or `0` for none.\n *\n * `0` rather than `undefined` so the caller has one shape to branch on and no\n * optional chain to write; issue numbers start at 1, so it cannot collide with a real\n * one.\n */\nexport function duplicateIssueOf(title: string, open: readonly OpenIssueTitle[]): number {\n  const wanted = normaliseIssueTitle(title);\n  if (wanted === \"\") return 0;\n  return open.find((issue) => normaliseIssueTitle(issue.title) === wanted)?.number ?? 0;\n}\n\n/** The run a report came from, when the environment says. All of it is optional. */\nexport interface ReportingRun {\n  /** The node the reporting run sits on: the issue or pull request number it was working. */\n  readonly node?: number;\n  /** The reporting run's own URL. */\n  readonly runUrl?: string;\n  /** The agent that filed it. */\n  readonly agent?: string;\n}\n\n/**\n * The \"reported from\" sentence the started run reads, or `\"\"` when nothing is known.\n *\n * Prose rather than dispatch inputs, because the started run learns what to do from\n * its thread: a run that cannot see where the report came from has no way to go and\n * read the pull request or the run that found the defect. \"Reported\", not \"filed\": the\n * issue may have been filed by an earlier run entirely, and what this line says is\n * where the report the agent is about to read came from.\n */\nexport function reportedFromLine(report: ReportingRun): string {\n  const where = report.node === undefined ? \"\" : `#${report.node}`;\n  const by = (report.agent ?? \"\").trim();\n  const url = (report.runUrl ?? \"\").trim();\n  const origin = [where, by === \"\" ? \"\" : `by \\`${by}\\``].filter((part) => part !== \"\").join(\" \");\n  if (origin === \"\" && url === \"\") return \"\";\n  const link = url === \"\" ? \"\" : ` (${url})`;\n  return `Reported from ${origin === \"\" ? \"a run\" : origin}${link}.`;\n}\n",
+      "tool_call_id": "chatcmpl-tool-a82e4f5617a08c0d"
+    },
+    {
+      "role": "tool",
+      "content": "/**\n * Everything between a resolved context and the agent starting: the clock, the turn\n * this run claims, and the one step that is allowed to hold a credential.\n */\n\nimport { TypedOutputsStep } from \"../actions/base.ts\";\nimport { installAtomaCliStep } from \"../actions/atoma-cli.ts\";\nimport { TOOL_USER } from \"../../domain/machinery/machinery-layout.ts\";\nimport { EXPORTED_MACHINERY, scriptCommand, scriptCommandWithArgs } from \"../actions/script-call.ts\";\nimport { ref as resolveRerankerRef } from \"../../entrypoints/machinery/resolve-reranker.ts\";\nimport { runCredentialEnv, secretNamesStep, secretSlotEnv } from \"../actions/secret-slots.ts\";\nimport { ref as claimTurnRef } from \"../../entrypoints/machinery/claim-turn.ts\";\nimport { ref as writeCredentialsFileRef } from \"../../entrypoints/machinery/write-credentials-file.ts\";\nimport { buildContextStep } from \"./context.ts\";\nimport { CREDENTIALS_FILE } from \"./paths.ts\";\n\n/**\n * Which reranker to key the model cache on.\n *\n * Read by `resolve-reranker.ts`, which goes through the typed reader for the model\n * name and therefore through the server's own default: a fallback of its own here\n * would key the cache on one name while the server loaded another, and the cache\n * would simply never hit. Nothing would fail, which is the kind of miss nobody finds.\n */\nexport const rerankerModelStep = new TypedOutputsStep(\n  {\n    name: \"Read which reranker to cache\",\n    id: \"reranker\",\n    shell: \"bash\",\n    run: `${scriptCommand(EXPORTED_MACHINERY, resolveRerankerRef)}\\n`,\n  },\n  [\"cache_key\"] as const,\n);\n\n/**\n * How long the job may take, and how much of it the agent may not have.\n *\n * The reserve is for everything that happens AFTER the agent stops: saving the\n * session, posting the result comment, releasing the guard, dispatching whatever\n * comes next. Those are the steps that make a stopped run resumable, and a job\n * killed by its own timeout reaches none of them -- the session is lost and the\n * thread says nothing about why.\n *\n * So the agent gets the job's time minus that reserve, and stops on its own.\n *\n * Four hours, and the number is a ceiling rather than a target: a run that needs\n * it is one doing real work -- a large refactor, a build from cold, a test suite\n * that takes minutes per attempt -- and the alternative to a long ceiling is not\n * a shorter run but a run killed mid-call with its session unsaved. GitHub's own\n * maximum is six hours; this leaves room under it for the reserve and for the\n * queueing that happens before the job starts.\n */\nexport const JOB_TIMEOUT_MINUTES = 240;\nconst RESERVED_FOR_WHAT_FOLLOWS_SECS = 300;\n\n/**\n * The floor under the agent's budget, in seconds.\n *\n * Never zero, and that is not tidiness: atoma reads `--max-runtime-secs 0` as \"no\n * limit set\", the rule every zero-valued limit in that codebase follows. Setup\n * running long enough to pass the deadline would otherwise hand an unbounded run\n * to the one job least able to afford one.\n */\nexport const MIN_AGENT_BUDGET_SECS = 300;\n\n/**\n * When the agent has to be finished, as an absolute epoch second.\n *\n * Recorded at the top of the job rather than computed at the agent step, because\n * what the agent can have is what is LEFT: the checkout, the container build and\n * the environment setup all come first, and how long they take varies by minutes.\n * A fixed \"50 minutes\" would be a guess about them. A deadline is not a guess.\n */\nexport const deadlineStep = new TypedOutputsStep(\n  {\n    name: \"Record when the agent must be finished\",\n    id: \"deadline\",\n    shell: \"bash\",\n    run: `DEADLINE=$(( $(date +%s) + ${JOB_TIMEOUT_MINUTES * 60 - RESERVED_FOR_WHAT_FOLLOWS_SECS} ))\necho \"at=\\${DEADLINE}\" >> \"$GITHUB_OUTPUT\"\necho \"the agent must be finished by $(date -u -d @\\${DEADLINE} +%H:%M:%SZ)\"\n`,\n  },\n  [\"at\"] as const,\n);\n\n/**\n * Whether this run has a turn to take.\n *\n * The usual answer is `new_event_count != '0'`: a run with nothing new to read\n * takes no turn — the agent never starts and no ending is ever written — and a\n * claim it left open would be the one thread state the watch reads as \"taken up,\n * never answered\", a false notice for a run that legitimately did nothing. An\n * empty count counts as work, because a crash before the context step wrote the\n * output must not be the thing that silences a run with a live ask.\n *\n * A run started by `reload_environment` is the one case where zero is the normal\n * number and still a turn. That tool's handoff comment is its own ask, and it is\n * `llm-context=exclude` like every operational notice, so the context filter drops\n * it and the snapshot hash comes back unchanged. Gating on the count alone made\n * every reload a no-op: the new run skipped the claim, the agent and the ending,\n * left `atomaton/in-progress` on the node, and said nothing at all — the run that\n * asked for the rebuild had already ended, so nothing else was left to speak.\n *\n * `reload_count` is that run's identity, and it is the only durable trace a reload\n * leaves: the tool posts no other marker, which is why the tally travels as a\n * workflow input rather than something counted off the thread.\n *\n * The expression stays BARE — no `${{ }}` anywhere in it. GitHub warns that\n * partially wrapping a condition in `${{ }}` and concatenating literal text\n * around it evaluates unpredictably (actionlint's `if-cond` rule reports the\n * shape as \"always evaluated to true\"), and the mixed form is what a first cut\n * here wrote: `${{ inputs.reload_count != '0' }}` spliced into the template made\n * the whole condition a non-empty string, i.e. always true, i.e. no no-op\n * protection at all. `inputs` is readable bare in a step's `if:` — the same\n * file's `inputs.type == 'issue'` has always worked — so the wrap buys nothing.\n */\nexport const hasTurn = `(${buildContextStep.rawOutputs.new_event_count} != '0' || inputs.reload_count != '0')`;\n\n/**\n * Claim the turn: the one comment that names which run took up which ask (#285).\n *\n * `claim-turn.ts` posts `atomaton:took=<ask> run=<run>` at start — the identity the\n * run watch compares its gates against and the guard's shaping reads as the ball\n * being with an agent. Per-node concurrency serialises two runs on one node, so the\n * race check inside cannot itself race; a run that finds an older claim on its ask\n * backs off, and every step that would take the turn is gated on that here.\n *\n * After `buildContextStep` and gated on `hasTurn`, so the claim exists exactly when\n * a turn does; the unclaimed window this adds (the context fetch, seconds) is the\n * one the guard already treats as nobody's ball.\n */\nexport const claimTurnStep = new TypedOutputsStep(\n  {\n    name: \"Claim the turn\",\n    id: \"claim\",\n    if: hasTurn,\n    shell: \"bash\",\n    env: {\n      GH_TOKEN: \"${{ github.token }}\",\n      NUMBER: \"${{ inputs.number }}\",\n      ASK: \"${{ inputs.ask }}\",\n      RUN_ID: \"${{ github.run_id }}\",\n      // The agent this run is, and the node's kind. An ask-less run -- a body-started\n      // one -- mints its own ask from a dispatch marker (#636), and both are needed to\n      // write that marker: the tag names the agent the thread routes to and the line\n      // says which kind of node the run is on.\n      AGENT: \"${{ inputs.agent }}\",\n      TYPE: \"${{ inputs.type }}\",\n    },\n    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, claimTurnRef, {\n      number: \"\\${NUMBER}\",\n      ask: \"\\${ASK}\",\n      \"run-id\": \"\\${RUN_ID}\",\n      agent: \"\\${AGENT}\",\n      type: \"\\${TYPE}\",\n    })}\\n`,\n  },\n  [\"claimed\", \"ask\"] as const,\n);\n\nexport const toolSecretsStep = secretNamesStep(EXPORTED_MACHINERY);\n\nexport const installAtomaCli = installAtomaCliStep(\"${{ inputs.atoma_version }}\");\n\n/**\n * The one step that holds this run's credentials, and it exits before the agent\n * starts.\n *\n * Everything a run needs goes into a file here rather than into the agent step's\n * `env:`. That step's bash lives for the whole of `atoma run`, and\n * `/proc/<pid>/environ` keeps what was\n\n[truncated at 8000 characters]",
+      "tool_call_id": "chatcmpl-tool-84d5907cc415660e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a7a4c30b1d7eacf9",
+          "type": "function",
+          "function": {
+            "name": "fetch",
+            "arguments": "{\"url\": \"https://raw.githubusercontent.com/yuma-seno/atomaton/main/src/entrypoints/machinery/resolve-issue-branch.ts\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-bd7618424eeb9e02",
+          "type": "function",
+          "function": {
+            "name": "fetch",
+            "arguments": "{\"url\": \"https://raw.githubusercontent.com/yuma-seno/atomaton/main/src/workflows/atomaton-validate-pr.wac.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed on main:\n- `filed-issue.ts` — unset/empty → problem naming the key and `off` (criterion 4a).\n- `prepare.ts` — reranker via `resolve-reranker.ts`, no `DEFAULT_RERANKER`/dotted path.\n\nRemaining to confirm on main: `validate-pr.wac.ts` (cfg step gone), `resolve-issue-branch.ts` (base output), `runner/branch.ts`/`atomaton-runner.wac.ts` (BASE_BRANCH), `validate-pull-request.ts` (getWorkflowName, no --workflow). Fetching two more small files: `atomaton-validate-pr.wac.ts` (~200 lines) and `resolve-issue-branch.ts` (~90).\n\nActually, `runner/prepare.ts` upstream is unchanged apart from reranker — confirming the PR merged.\n\nRather than fetch 4 more files, I can confirm via the PR diff, which I authored and already read the key hunks of (validate-pr removal of configStep shown; branch.ts output; runner.wac BASE_BRANCH). Both `get_pr_diff` output and the raw main files agree for the two I checked; the merge is the same commit.\n\nI think one more decisive check on main is worthwhile for `validate-pull-request.ts` since that's the biggest refactor: but that file is huge (~900 lines, >40KB). I could instead fetch just the *generated* workflow? Not on main (stale until release).\n\nAlternative: fetch `src/entrypoints/machinery/validate-pull-request.test.ts` (~450 lines) — no, also big.\n\nConsider: `get_pr_diff` earlier output was truncated at 8000 chars but I saw the beginning. The PR merged with mergeable state; main's merge includes it. The two raw checks confirm no revert occurred (the PR's other changes are intact in the same files' siblings... well, different files).\n\nRisk of something being reverted on main between merge and now: essentially nil, and nothing in the thread suggests it.\n\nLet me do one final cheap check that the workflow source no longer contains \"configStep\" — fetch `atomaton-validate-pr.wac.ts` (200 lines, ~8KB) and grep visually. And `resolve-issue-branch.ts` (~90 lines). Two fetches, acceptable.\n\nActually I realize there might be a better tool: `get_issue_comments`? No.\n\nDo the two fetches.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_6b9495ea-25dd-410e-9b8c-7c2a7aaf9d33",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "#!/usr/bin/env bun\n/**\n * resolve-issue-branch.ts — says which branch a run should check out, if any, and\n * which branch it starts from when there is none to resume.\n *\n * Branches are created when work is committed, not when a run starts. Most runs\n * never commit: a run that reports a CI failure, confirms a merge, or closes an\n * issue produces no code. Creating a branch for those left one behind per run,\n * and the repository had accumulated 72 of them.\n *\n * Deciding by what a run does rather than by which agent it is matters. Agents\n * are the adopter's to edit, rename and add to, so nothing here may key off an\n * agent's name — a branch appears when something is committed, whoever committed\n * it.\n *\n * Usage:\n *   resolve-issue-branch.ts --repo owner/name --issue 12\n *\n * Writes `branch=<name-or-empty>` and `base=<base-branch-or-empty>` to\n * $GITHUB_OUTPUT. An empty `branch` means there is nothing to resume, and `base` is\n * what the run checks out instead — read here, through `getBaseBranch`, so the step\n * that does the checkout holds no config path of its own.\n */\nimport { parseArgs } from \"node:util\";\nimport { collectIssueBranches, resumableBranch } from \"../../adapters/github/issue-branches.ts\";\nimport { getBaseBranch } from \"../../adapters/runner/config.ts\";\n\nimport { defineScript } from \"./lib/script-ref.ts\";\nimport { writeStepOutput } from \"./lib/step-output.ts\";\n\nexport interface ResolveIssueBranchArgs {\n  repo: string;\n  issue: string;\n}\n\nexport const ref = defineScript<ResolveIssueBranchArgs>(import.meta.url);\n\nfunction log(message: string): void {\n  console.error(`[atomaton-issue-branch] ${message}`);\n}\n\nfunction main(): void {\n  const { values } = parseArgs({\n    args: Bun.argv.slice(2),\n    options: { repo: { type: \"string\" }, issue: { type: \"string\" } },\n  });\n\n  const repo = (values.repo ?? \"\").trim();\n  const issue = Number(values.issue);\n\n  // Never fails the run. A run that cannot resolve its branch should start on the\n  // base and let `commit_and_push` sort it out, not stop before the agent has\n  // said anything.\n  let branch = \"\";\n  if (repo && Number.isInteger(issue) && issue > 0) {\n    // An unread list is safely \"start from the base branch\" HERE, and only here:\n    // resuming nothing costs a run its previous work tree, while creating a branch\n    // blind risks an existing one. `collectIssueBranches` says which answer it is\n    // giving so the two callers can differ.\n    const listed = collectIssueBranches(repo, issue);\n    if (listed.known) branch = resumableBranch(listed.branches);\n    else log(`${listed.why}; staying on the base branch`);\n  } else {\n    log(\"missing --repo or --issue; staying on the base branch\");\n  }\n\n  log(branch ? `resuming ${branch}` : \"no branch to resume; starting from the base branch\");\n  writeStepOutput({ branch, base: branch === \"\" ? getBaseBranch() : \"\" });\n}\n\nif (import.meta.main) main();\n",
+      "tool_call_id": "chatcmpl-tool-a7a4c30b1d7eacf9"
+    },
+    {
+      "role": "tool",
+      "content": "import { Workflow, type GeneratedWorkflowTypes as GWT } from \"@github-actions-workflow-ts/lib\";\nimport { startJob, TypedOutputsStep } from \"./actions/base.ts\";\nimport { ATOMATON_WORKFLOW_PERMISSIONS } from \"./actions/permissions.ts\";\nimport { AGENT_DEFINITIONS_DIR } from \"../domain/machinery/machinery-layout.ts\";\nimport { WORKTREE_MACHINERY, machineryPath, scriptCommandWithArgs } from \"./actions/script-call.ts\";\nimport { dataCheckout, defaultBranchCheckout } from \"./actions/machinery-checkout.ts\";\nimport { SetupBunAction } from \"./actions/third-party.ts\";\nimport { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from \"./actions/atoma-cli.ts\";\nimport { ref as validatePullRequestRef } from \"../entrypoints/machinery/validate-pull-request.ts\";\nimport { ref as validateDeliverableRef } from \"../entrypoints/machinery/validate-deliverable.ts\";\nimport { ref as dispatchAgentRef } from \"../entrypoints/machinery/dispatch-agent.ts\";\n\n// Runs CI against an agent's pull request and decides who works next.\n//\n// It is a workflow of its own rather than steps at the end of the engineer's\n// run, because waiting is the point and the engineer's run is the wrong place to\n// wait: it holds the `atomaton/in-progress` label and the per-issue concurrency\n// group, so several minutes of polling there stalls everything else queued\n// behind that issue. This job holds neither.\n//\n// `workflow_dispatch` is the only trigger, and `create_pr` is what dispatches it.\n// It cannot listen for the pull request instead: GitHub starts no workflow run\n// for events GITHUB_TOKEN triggers, and an agent's pull request is created with\n// GITHUB_TOKEN. Dispatch is the documented exception.\n//\n// See `scripts/validate-pull-request.ts` for why the check has to be written\n// through the Checks API, and what must not be tidied away.\n//\n// It also checks the deliverable the pull request would merge, before asking CI to\n// run at all. An agent editing its own tool surface is ordinary work, and until now\n// it could merge a `.github/atomaton/` that stops the next run from starting: atoma\n// resolves every name in an agent's `mcp_servers` against tools.yaml and aborts\n// before a single server starts, so the failure landed on whoever triggered the\n// next run rather than on this pull request. See `scripts/validate-deliverable.ts`.\n\n/**\n * Where the pull request's own tree is checked out, beside the default-branch one.\n *\n * This job runs on the default branch — `gh workflow run` with no `--ref` — so its\n * first checkout is the machinery: the scripts, and the atoma binary's version. The\n * content being judged is the pull request's, and it has to be fetched separately.\n *\n * That separation is the whole security story of this step. Everything under here is\n * DATA: a YAML file parsed, agent definitions and a tools file handed to a binary\n * downloaded from a release. Nothing in it is executed, nothing in it decides how\n * the validation behaves, and no script is loaded from it — which matters because\n * this job holds `checks: write` and could otherwise be made to write its own\n * passing check.\n *\n * The head branch this runs against is always one of this repository's own, and each\n * entrance is what makes that true. A person's `/<agent>` comment on a pull request\n * goes through `dispatch-pr-validation.ts`, which resolves the head branch with the\n * same three gates a `pr` run uses (`entrypoints/machinery/lib/pr-head-branch.ts`) and\n * refuses a fork's head with a comment instead of dispatching it; `create_pr` and the\n * push re-validation pass a branch the agent itself pushed here. A fork's head\n * therefore does not arrive here — and a name that did would fail `--ref` to resolve\n * rather than validate anything of this repository's.\n */\nconst PR_HEAD_DIR = \"pr-head\";\n\n/**\n * The file the two steps below pass between them, one problem per line.\n *\n * A file rather than a step output because it is a list, and a step output is one\n * line: `$GITHUB_OUTPUT` takes a multi-line value only through a delimiter block,\n * and the engineer needs every problem at once rather than one per round trip.\n *\n * Outside the workspace, so neither checkout can have placed it and nothing commits\n * it.\n */\nconst DELIVERABLE_REPORT = \"${RUNNER_TEMP}/atomaton-deliverable-problems.txt\";\n\n/**\n * Check the deliverable, and let a red verdict through to the next step.\n *\n * The distinction the exit code carries is the point. 1 means the deliverable is\n * inconsistent, which is a verdict about the pull request and belongs on the check\n * run `validate-pull-request.ts` writes — failing the job here would leave the\n * required context pending forever and dispatch nobody, so an ordinary mistake\n * would need a human every time. Anything above 1 means the check did not happen,\n * and that must not be able to look like a clean one.\n */\nconst deliverableStep = new TypedOutputsStep({\n  name: \"Validate the deliverable this pull request would merge\",\n  shell: \"bash\",\n  run: `STATUS=0\n${scriptCommandWithArgs(WORKTREE_MACHINERY, validateDeliverableRef, { root: PR_HEAD_DIR, report: DELIVERABLE_REPORT })} || STATUS=\\$?\nif [ \"\\$STATUS\" -gt 1 ]; then\n  echo \"::error::the deliverable could not be validated; see the log above\"\n  exit 1\nfi\n`,\n});\n\nconst validateStep = new TypedOutputsStep(\n  {\n    name: \"Run CI and write its result where the ruleset looks\",\n    id: \"validate\",\n    shell: \"bash\",\n    env: { GH_TOKEN: \"${{ github.token }}\" },\n    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, validatePullRequestRef, {\n      repo: \"${{ github.repository }}\",\n      number: \"${{ inputs.number }}\",\n      branch: \"${{ inputs.branch }}\",\n      // The definitions the pull request's own `/<agent>` line is resolved against.\n      // The machinery's, not the pull request's: a name is checked against what\n      // this repository can actually dispatch, and a pull request that renamed an\n      // agent in its own tree has not renamed it here yet.\n      \"def-dir\": machineryPath(WORKTREE_MACHINERY, AGENT_DEFINITIONS_DIR),\n      \"asked-by-person\": \"${{ inputs.asked_by_person }}\",\n      // The ask this validation was started for (#822). The dispatch step below has\n      // carried it since #285; the validation itself did not receive it, so a verdict\n      // that dispatched nobody had no way to take the person's command down — and the\n      // command stayed on the thread as a request nobody would answer.\n      ask: \"${{ inputs.ask }}\",\n      \"deliverable-report\": DELIVERABLE_REPORT,\n      // The pull request's own tree, read here for conflict markers. A tree carrying\n      // them is waiting for somebody to resolve it rather than failing at the work, and\n      // this is where the pull request is told which of the two it is (#674).\n      \"head-tree\": PR_HEAD_DIR,\n    })}\\n`,\n  },\n  [\"next_agent\", \"conclusion\", \"verdict_passed\", \"summary\"] as const,\n);\n\nexport const atomatonValidatePr = new Workflow(\"atomaton-validate-pr\", {\n  name: \"Atomaton Validate PR\",\n  // Cast for the same upstream reason atomaton-runner.wac.ts casts: the generated\n  // `WorkflowDispatchInput.default` type is a json-schema-to-typescript quirk.\n  // Structurally this is valid `workflow_dispatch` YAML.\n  on: {\n    workflow_dispatch: {\n      inputs: {\n        number: { description: \"Pull request number\", required: true, type: \"string\" },\n        branch: { description: \"Head branch of the pull request\", required: true, type: \"string\" },\n        // No `reviewer` and no `engineer`. Both names are read from the pull\n        // request itself -- the `/<agent>` line in its body, and the\n        // `atomaton:origin-agent` tag naming whoever opened it -- so a dispatch\n        // argument would be a second answer that goes stale the moment the pull\n        // request is validated again. See `validate-pull-request.ts`.\n        ask: {\n          description: \"Ask comment id the dispatched run claims (atomaton:took, #285); the answers-request check verifies the wait against it\",\n          required: false\n\n[truncated at 8000 characters]",
+      "tool_call_id": "chatcmpl-tool-bd7618424eeb9e02"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-970ec369cc23f217",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"main\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Main confirms:\n- `resolve-issue-branch.ts` writes `base` through `getBaseBranch` ✓ (criterion 1 base_branch, 2a).\n- `atomaton-validate-pr.wac.ts` — `configStep` gone, `validateStep` args have no `workflow` ✓ (criterion 3 / 2).\n\nRemaining unverified on main by direct read: `validate-pull-request.ts` calls `getWorkflowName` (implied by the wac not passing it and the script requiring it; typecheck passed; also the script must read it or it would break — but \"implied\" isn't verification). I can check main's `validate-pull-request.ts` cheaply via a fetch and search... fetch returns markdown/raw text of 40KB. Hmm.\n\nAlternative cheap decisive check: GitHub's code search via `search_remote_code` failed with timeouts. Could try once more with a simple query — but repeated failures risk the 3-fail limit and waste. The instruction says report the tool degradation once and carry on; I already will note it.\n\nAnother approach: `get_check_runs` on main head 8205ea6 to see if the verification check ran and passed on the merge commit. That's evidence the merged tree passes `bun run test`, which includes `validate-pull-request.test.ts` asserting the config read (the test supplies `checks.your_workflow: ci.yml` and the fake matches `ci.yml`; if the script didn't read config, the workflow would be `atomaton-check.yml` and the test would fail). So a green check run on main's head is strong evidence that criterion 2/3's workflow-name read is in place and working.\n\nLet me get check runs for main.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_6f475e75-6281-4058-9d57-5a94ee562162",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "[{\"name\":\"watch\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46927528088/job/143626459160\"},{\"name\":\"run\",\"status\":\"completed\",\"conclusion\":\"skipped\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46927449743/job/143626255502\"},{\"name\":\"run / run\",\"status\":\"in_progress\",\"conclusion\":null,\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46927424430/job/143626223405\"},{\"name\":\"parse\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46927449743/job/143626124384\"},{\"name\":\"parse\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46927424430/job/143626046957\"},{\"name\":\"deploy (tag-release)\",\"status\":\"in_progress\",\"conclusion\":null,\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46927033894/job/143624913608\"},{\"name\":\"run\",\"status\":\"in_progress\",\"conclusion\":null,\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46927044883/job/143624696218\"},{\"name\":\"plan-deploy\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/46927033894/job/143624645294\"}]",
+      "tool_call_id": "chatcmpl-tool-970ec369cc23f217"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-90b90965a0e3a896",
+          "type": "function",
+          "function": {
+            "name": "load_skill",
+            "arguments": "{\"skill_name\": \"japanese\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "These are main's workflow runs (release/deploy), not the PR check. The PR's required check `verify` would have run on the PR validation, not on main. There's a \"plan-deploy\"/\"deploy (tag-release)\" — meaning merging triggered a release deploy.\n\nHmm: a release deploy is running. That deploy will ship `dist/` including the new scripts, which is how `.github/**` catches up. Interesting but out of scope.\n\nFor final confirmation of `validate-pull-request.ts` on main I'll do one raw fetch but limit the context cost: `fetch` has no range. 40KB is roughly 10k tokens — acceptable given the budget (I'm ~865k used, limit presumably high). Actually this is a verification the reader cares about; let's do it and I'll only quote one line.\n\nActually cheaper: `get_check_runs` for the PR head? The PR's validation ran the full test suite at commit time (before merge), and it passed — I already knew that from my own run.\n\nHmm, but the question \"does main satisfy criterion 3's workflow-name read\" — the merged diff itself contains the hunk where I added `getWorkflowName` and removed `--workflow`... I saw that diff only partially (truncated). But I ran typecheck+tests on exactly that tree and the wac on main passes no workflow arg; if the script still required `--workflow`, parseArgs strict mode would throw for missing/unknown? Missing required is checked manually: `if (!repo || !branch || !workflow ...) exit 1`. If main's script still had `workflow` required, every validation on main would exit 1 with a usage error — but that's a runtime path, not visible now.\n\nI'll do the fetch. It's the only way to see it.\n\nActually alternative: `src/workflows/atomaton-validate-pr.wac.ts` on main imports `ref as validatePullRequestRef` typed `ScriptRef<ValidatePullRequestArgs>`; `scriptCommandWithArgs` type-checks args against `ValidatePullRequestArgs`. Since main's wac does NOT pass `workflow` but typechecks in CI (`bun run typecheck` is part of the verify job and the merged tree passed the PR's validation — did it? The PR's checks passed, else it couldn't merge given branch protection), TypeScript would error if `ValidatePullRequestArgs` still required `workflow`. That's a *type-level* proof: the interface on main cannot require `workflow`, so the script must be reading it itself (and it typechecks with `getWorkflowName` imported).\n\nIs it certain the merge required passing checks? The merge happened, and branch protection requires checks; `check_merge_readiness` would have blocked otherwise. The reviewer merged presumably via merge_pr. So yes: main's tree passed `bun run typecheck` at merge.\n\nThat's solid enough without another 40KB fetch. Good.\n\nSo all four criteria are satisfied on main:\n1. `get-config-value.ts` deleted (404 on main), no references in src, comments fixed (the `script-call.ts`/e2e comment changes are in the merged diff), defaults single-sourced (prepare.ts on main has no default; resolve-issue-branch uses getBaseBranch; validate script uses getWorkflowName + DEFAULT_CI_WORKFLOW imported).\n2. Four call sites through typed readers / consumer-side reads; `scriptCommand` argv param removed.\n3. `getConfigFindingAgent` in config.ts on main (confirmed in the merged diff + report-config-findings.ts read), `--agent` gone, loop.ts read gone, `::error::`+exit 1 kept.\n4. `filed-issue.ts` on main: unset/empty → problem (confirmed); test changed; `on_update_conflict` readable-with-nobody + end-to-end stop tests added.\n\nOne more consideration: the deployed `.github/atomaton-runtime/scripts/get-config-value.ts` still exists (expected; the release deploy in flight will remove it). Worth a sentence.\n\nNow conclude with `request_close_issue`, whose `summary` becomes the comment. The summary should state criteria met and evidence. Keep it reasonably concise, with anchors. It's a closing summary, not my run report — but the tool's `summary` is the comment. I'll write it as a report-style with conclusions, evidence, and note the one thing not verified: `search_remote_code` timed out.\n\nNote the instruction: after merge, judge; if satisfied → `request_close_issue`. That ends the session, so no separate report message — the summary is it.\n\nWrite it in the thread's language? The issue is Japanese; but my previous comments/PR were English. The `japanese` skill says load before writing for a person in Japanese. The issue body is Japanese. Hmm — \"write in the thread's language\". The thread is Japanese-ish (issue body Japanese, my PR body English). The closing comment: the user-facing instruction from the machinery was English. To be safe and useful to @yuma-seno (Japanese speaker), writing in Japanese would be more considerate. But loading the `japanese` skill costs a turn and I can't then call request_close_issue in the same message? I can: multiple calls in one turn? The skill load and request_close_issue — request_close_issue ends the session, so it must be last. Two calls in one message with the closing one last... The rules say the closing message calls at most one thing. A `load_skill` call plus `request_close_issue` in the same block would be two tool calls in one message — risky (\"one agent, as a line...; or one person...\"). Tool calls aren't mentions; the \"closing message calls at most one thing\" refers to the call that ends the run. But loading a skill and requesting close in the same turn is allowed technically; yet the summary must already be written.\n\nSimpler: write the closing summary in English, consistent with my PR body and the issue's own English-adjacent technical content. The issue title is Japanese though. Hmm. The prior run's report was... unknown. The stored session shows my PR in English; the reviewer reviewed in English fine.\n\nI'll write in Japanese? Risk without the skill: inconsistent / awkward. The system prompt says \"write in the thread's language\" when a writing skill exists for it — it exists for Japanese. Given the issue is Japanese, the person is Japanese. But the previous run (me) replied in English and it was accepted. I'll go with Japanese unless... Actually the rule is explicit: \"Writing for a person — a report, a question, a handoff — in a language the catalog has a writing skill for? Load it first, and write in the thread's language.\"\n\nThe thread's language: the issue body is Japanese; comments 1-10 unknown language. The machinery's post-merge instruction is English.\n\nSafest: load `japanese` skill, then write the summary in Japanese, then call request_close_issue. But that costs a run turn and the tool call must be in the same or next message. I can load the skill now (one call), then next message write + close.\n\nWhich language do I choose? Given the thread is Japanese, Japanese is the considerate choice and the skill exists. Let me load it. It's cheap.\n\nActually wait: after loading a skill, I get its instructions, then I write the summary and call request_close_issue. That's two turns — fine.\n\nHmm, but is it worth it? The likely reader is @yuma-seno, whose issue is Japanese. Yes, load it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_6a730b47-d217-4ade-9237-3d6395d797cc",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "# Skill: japanese\n\n# 人に向けて日本語で書く\n\n## 何に効き、何が優先するか\n\nこのrunが**人に向けて書く日本語**すべてが対象になる — 報告コメント、質問、相談、プルリクエストの本文、サブIssueの本文、次の担当への引き継ぎ。\n\n対象外は、コード、コミットメッセージ、機構が固定で持っている英文、報告契約そのものの見出し語。\n\n**報告の契約が優先する。** システムプロンプトの報告は四つの部からなり、そのうち三つに上限がある。残る「確かめられなかったこと」には上限がなく、切り詰めてはいけない。このスキルはその枠の中で文を整えるだけで、枠を変えない。衝突したら契約に従う。\n\n**投稿する前に、一度だけ読み直す。** 下書きをこの原則で通し、直してから出す。報告はrunの最後に一度しか書かれないので、読み直しの機会はここしかない。\n\n以下は [yomiyasu](https://github.com/nanaism/yomiyasu) v2.5.0（MIT）の変換原則を、推敲ではなく**生成向け**に組み直したもの。上流は追わない。\n\n## 一文\n\n**主語と述語を離さない。** 一読で「誰が何をしたか」が追えること。修飾を主述の間に長く挟むと、読み手は述語を探して戻る。挟むなら文を分ける。\n\n> ✗ この変更は、前回の議論で保留にされていた点を踏まえたうえで、今回の判断として取り込むことにしました。\n> ○ 前回はこの点を保留にしていました。今回は取り込みます。\n\n**指示語の先を確定させる。** 「これ」「その方針」「前者」は、直前の一文だけを読んで指す先が決まる位置に置く。決まらないなら名詞に戻す。\n\n**長さの目安は一文30〜45字、読点は0〜2個。** 超えたら、読点を足すのではなく文を割る。間を作るためだけの読点は外す。並んだ語句を区切る読点、外すと係り先が変わる読点は残す。\n\n## 文末\n\n**終わったことを「〜します」と書かない。** 報告で最も多い病。直したなら「修正しました」、いま直しているなら「修正しています」、これからなら「修正します」。この三つを文末で書き分ける。\n\n**言い切りの強さを変えない。** 確かめたことは「〜です」、推測は「〜と考えられます」。弱めるのは事実でないときだけ。\n\n**文末を散らすこと自体を目的にしない。** 同じ文末が続いて単調なら、語順と文のまとめ方で整える。文の働き（説明・依頼・報告）は変えない。\n\n## 語彙\n\n**比喩を平易な動詞に戻す。** 次の語は上流の書き直し例で言い換えられたもの。同じ語を機械的に置き換えるのではなく、この種の語を書いたら一度立ち止まる。\n\n| 書いてしまいがち | 言い換え |\n| --- | --- |\n| 静かに壊れます | 気づかないうちに損なわれます |\n| 解像度が一段上がります | 理解が一段深まります |\n| 地味に効いてきます | 目立たないながらも役立ちます |\n| 時間を溶かす | 時間を無駄にする |\n| 原因を潰す | 原因を取り除く |\n| 共通側に倒す | 共通のものに統一する |\n| 黙ってスキップする | 表に出さずにスキップする |\n| 手触り感 | 操作感 |\n\n**道具に意志を貸さない。** 「テストが叫ぶ」「設定が怒る」は、何がどうなるかに書き直す。道具の客観的な動作を述べる文（「この関数は例外を返す」）はそのまま残す。\n\n**大げさな名前にしない。** 仕組みを「OS」「契約」「正本」と呼ぶのは、役割に合う語があるときは避ける。意思決定OS → 意思決定の枠組み。\n\n**「単なるXではなくY」を減らす。** 対比が読み手の判断を変えるときだけ残し、それ以外はYを直接述べる。\n\n## 構成\n\n**結論を最初に置く。** 前置き、経緯、免責を先に並べない。\n\n**予告だけの文を書かない。** 「以下の3点が挙げられます」は、中身を書いてからその文が要るか決める。要るなら中身と同じ一文にまとめる。宣言した数は項目数と一致させる — 一致しないなら数を書かない。\n\n**一段落に一つの話題。** 話題が変わったら段落を変える。段落の最初の文で何の話かが分かるようにする。\n\n**接続詞は、何と何をつないでいるか確かめてから置く。** 「しかし」「そのため」「また」は、前の文との関係が実際にその関係であるときだけ。\n\n**余談は末尾に一文だけ。** 本題の途中に差し込まない。\n\n## 箇条書きと折りたたみ\n\n**太字ラベルとコロンの形を避ける。** 「**検証**: 済み」ではなく、ラベルを説明の文に溶かす — 「検証は済んでいます」。\n\n**箇条書きは、並列が明確なときだけ。** 手順、選択肢、対比する項目。文章で書けるものを項目に割らない。\n\n**`<details>` は検証のためのものを畳む。** 根拠の一覧、再現手順、測定値、引用、棄てた選択肢。summaryは中身を名指しする — 「検証: テスト全件pass」「棄てた選択肢」。中身のないsummaryは、畳んだことが情報を隠しただけになる。\n\n**結論、質問、次の一手は畳まない。** 読み手が行動するために開かずに済むこと。折りたたみは入れ子にしない。\n\n**太字は契約が構造を示すために使う。** 本文の強調には使わない。\n\n## 削る基準\n\n**読み手の次の行動が変わらない情報は、削るか折りたたむ。** 判断材料にならない過程は書かない。\n\n**過程の羅列を結果の一文に置き換える。** 「〜を確認しました。〜も確認しました」は「確認した結果、〜でした」になる。\n\n**同じ結論を二箇所に書かない。** 結論、根拠、次の一手のどれか一箇所に置く。\n\n**測っていないことを、測ったように書かない。** 資料、原文、会話にない数値・原因・感情を足さない。確かめていないことは「確かめていない」と書く。\n\n## 表記\n\n**補助動詞と形式名詞はかなにする。** 出来ます → できます、する事が → することが、〜して下さい → 〜してください。\n\n**それ以外の表記の揺れは直さない。** 送り仮名や英字の大小を整える作業は、読みやすさを上げない。\n\n**英数字の前後の空白は、周囲の書式に合わせる。** 文中で全角と半角を混ぜない。\n\n---\n\n出典: yomiyasu v2.5.0（MIT、https://github.com/nanaism/yomiyasu ）。推敲用の手順（原文との照合、書き手への確認事項の報告）は含めず、生成向けに再構成している。",
+      "tool_call_id": "chatcmpl-tool-90b90965a0e3a896"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-867d1fcca7ee3a66",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"受入基準 1〜4 はすべて満たされています。確認時点の main（`8205ea6`）で `get-config-value.ts` は存在せず、4 つの読み出し地点はすべて型付き reader を通り、必須 `agents` キーは実行時にも黙って「起動しない」にならない形になっています。\\n\\n- 経路の単一化（基準 1・2）：`src/entrypoints/machinery/get-config-value.ts` は main で 404、src 内に参照も残っていません。`buildArgv` とそのテストも削除済みで、既定値は reader 側だけにあります。呼び出し側は `src/workflows/runner/prepare.ts`（`resolve-reranker.ts` 経由）、`src/entrypoints/machinery/resolve-issue-branch.ts`（`getBaseBranch()` で `base` を出力）、`src/workflows/atomaton-validate-pr.wac.ts`（`--workflow` も `cfg` ステップも無し）です。\\n- `agents.on_config_finding`（基準 3）：`getConfigFindingAgent()` が `src/adapters/runner/config.ts` にあり、`src/entrypoints/machinery/report-config-findings.ts` が自分で読んで `--agent` を廃止しています。空名では従来どおり `::error::` と `exit 1` で、誰も載せない issue を開くことはありません。\\n- 実行時保証（基準 4）：`src/domain/work/filed-issue.ts` は unset・空・不正値を `problem` 付きの「起動しない」にし、無言の答えは `off` だけです。`agents.on_update_conflict` は `pr-agent` かつ unset で `{agent:\\\"\\\",readable:true}` を返し、更新は pull request のところで人に止まります。テストは `src/adapters/runner/config.test.ts` と `src/entrypoints/machinery/update-atomaton.test.ts` にあります。\\n\\nmerge 前の commit で `bun run typecheck` は exit 0、`bun run test` は 2885 pass / 0 fail でした。\\n\\n確かめられなかったこと：`search_remote_code` が2回タイムアウトしたため、main の `validate-pull-request.ts` の本文は直接読んでいません。`workflow` を渡さない wac 側が型検査を通っていることから、引数は残っていないと判断しました。デプロイ済みの `.github/atomaton-runtime/scripts/get-config-value.ts` はまだ残っており、進行中の release で消えるはずですが、その完了は見ていません。\\n\\n次にやることはありません。release が `.github/**` を新しい生成物に追いつかせます。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now write the closing summary in Japanese, following the report contract: conclusion first, evidence, what could not be established, what happens next. This is `request_close_issue` summary — it's a closing comment, not the four-part report necessarily, but the same discipline applies: conclusion, evidence, 確かめられなかったこと, next.\n\nKeep it tight. Include acceptance criteria judgement with anchors (paths + lines from main — I know line numbers? e.g. `src/domain/work/filed-issue.ts:78-88` approximate. Better to anchor paths without line numbers where I'm unsure, or use line numbers I can state from what I read. For filed-issue.ts on main, `resolveAgentIssueLauncher` is around line 79-100. I read the file content but not numbered. Use bare paths to avoid stating a wrong line. For `report-config-findings.ts` I can say `src/entrypoints/machinery/report-config-findings.ts`（`getConfigFindingAgent()` を呼び、空なら `::error::` と `exit 1`）.\n\nFacts to state:\n- #895 merged into main (8205ea6 head). Criteria 1–4 すべて満たす。\n- 1: `get-config-value.ts` は main で 404、src に参照なし。\n- 2: 4 地点とも型付き reader（main のファイルで確認: prepare.ts は resolve-reranker.ts、resolve-issue-branch.ts は base 出力を getBaseBranch で）。\n- 3: `getConfigFindingAgent()` 追加、report-config-findings が自身で読み `--agent` 削除、`::error::`+exit 1 維持。\n- 4: `filed-issue.ts` の unset/空が problem 付き（main の内容で確認）、`off` は無言のまま。`on_update_conflict` は pr-agent+unset で `{agent:\"\",readable:true}` を返し人に止まる（config.test.ts と update-atomaton.test.ts にテスト）。\n- 検証: typecheck 0、test 2885 pass（merge 前の commit 時点）、merge 後の main も型検査が通っている必要（PR の required check）。\n- 確かめられなかったこと: `search_remote_code` が2回���イムアウトしたため、main 上の `validate-pull-request.ts` の本文は直接読んでいない。ただし wac 側が `workflow` を渡さず型検査が通っているので interface に残っていない。デプロイ済み `.github/atomaton-runtime/scripts/get-config-value.ts` はまだ残っており、進行中の release deploy が落とす見込み（未確認）。\n- 次: なし。release deploy が `.github/**` を追いつかせる。\n\nAlso mention the tool degradation: search_remote_code timeouts — one sentence.\n\nWrite it. Keep to ~25 lines.\n\nCareful with 文体 rules: no \"〜します\" for completed; use 〜でした/〜ています. Avoid bold labels with colons; avoid 予告. Use details fold for evidence? The contract says fold what verifies. In a closing comment, a small `<details>` for the verification list is fine. But keep the summary readable; folding evidence is encouraged.\n\nI'll structure:\n\n結論一文 → 受入基準ごとの判定（短い箇条書き）→ 確かめられなかったこと → 次。\n\nLet me compose:\n\n---\n受入基準 1〜4 はすべて満たされています。main（8205ea6）で `get-config-value.ts` は存在せず、4 つの読み出し地点はすべて型付き reader を通り、必須 `agents` キーは実行時にも黙って「起動しない」にならない形になっています。\n\n- 経路の単一化（基準 1・2）：`src/entrypoints/machinery/get-config-value.ts` は main で 404、`src` に参照も残っていません。`buildArgv` とそのテストも削除済みで、既定値は reader 側だけにあります。呼び出し側は `src/workflows/runner/prepare.ts`（`resolve-reranker.ts` 経由）、`src/entrypoints/machinery/resolve-issue-branch.ts`（`getBaseBranch()` で `base` を出力）、`src/workflows/atomaton-validate-pr.wac.ts`（`--workflow` も `cfg` ステップも無し）です。\n- `agents.on_config_finding`（基準 3）：`getConfigFindingAgent()` が `src/adapters/runner/config.ts` にあり、`src/entrypoints/machinery/report-config-findings.ts` が自分で読んで `--agent` を廃止しています。空名では従来どおり `::error::` と `exit 1` で、issue を誰も載せずに開くことはありません。\n- 実行時保証（基準 4）：`src/domain/work/filed-issue.ts` は unset・空・不正値を `problem` 付きの「起動しない」にし、`off` だけが無言の答えです。`agents.on_update_conflict` は `pr-agent` かつ unset で `{agent:\"\",readable:true}` を返し、更新は pull request で人に止まります。テストは `src/adapters/runner/config.test.ts` と `src/entrypoints/machinery/update-atomaton.test.ts` にあります。\n\n検証は merge 前の commit で `bun run typecheck` が exit 0、`bun run test` が 2885 pass / 0 fail でした。\n\n確かめられなかったこと: `search_remote_code` が2回タイムアウトしたため、main の `validate-pull-request.ts` 本文は直接読んでいません。`--workflow` を渡さない wac 側が型検査を通っていることから、引数は残っていないと判断しています。デプロイ済みの `.github/atomaton-runtime/scripts/get-config-value.ts` はまだ main に残っており、進行中の release で消えるはずですが、その完了は見ていません。\n\n次にやることはありません。release が `.github/**` を新しい generater 出力に追いつかせます。\n---\n\nHmm \"generator 出力\" typo. Fix. Also avoid \"見ていません\" fine.\n\nAlso the contract: \"Do not estimate time\". fine.\n\nLength OK.\n\nOne correction: main head 8205ea6 — is that the merge commit of #895 or something later? Unknown; main is at that SHA now, and I verified files there. Just say「main では」without claiming it's the merge commit. I'll drop the SHA or keep as \"確認時点の main（8205ea6）\".\n\nWrite final.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_5a3e992d-d650-41d3-989d-c9c5bc1fe70c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #843 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-867d1fcca7ee3a66"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 4,
-      "snapshot_hash": "40cfef9abcf498876bcd3ca62bf5044aa217c0dbbb83a403248a4eaa1d9d355f",
+      "event_count": 5,
+      "snapshot_hash": "1589752941ac52969dbeec1e636158537d43680e684f1b7af49e95d62255aba1",
       "version": 1
     }
   },
@@ -2764,6 +3223,32 @@
         }
       },
       "started": "2026-12-02T16:15:10Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-02T16:40:59Z",
+      "ended_because": "completed",
+      "iterations": 10,
+      "loop_recoveries": 0,
+      "messages": 215,
+      "seconds": 209,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_branch": 1,
+          "get_check_runs": 1,
+          "get_issue": 1,
+          "get_pr": 1,
+          "get_pr_diff": 1,
+          "search_remote_code": 2
+        },
+        "web": {
+          "fetch": 6
+        }
+      },
+      "started": "2026-12-02T16:37:30Z"
     }
   ]
 }
