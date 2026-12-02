@@ -58,6 +58,7 @@ themselves.
 | `customer-doc` | `docs/` | A run must deliver a document a customer will open — a docx report, a pptx deck or an xlsx estimate. |
 | `environment` | `engineering/` | Something needed is not installed, an install fails, or the work tree is broken. |
 | `gh-actions-surface` | `security/` | An audit covers CI and workflow files. |
+| `invariant-shape` | `engineering/` | A design or review touches a boundary, a handover, a permission, or a value other code will trust. |
 | `japanese` | `writing/` | Writing for a person in Japanese — the report, a question, a pull request body. |
 | `on-demand-audit` | `security/` | Asked to run a security audit, or dispatching one — the procedure both ends follow. |
 | `pipeline-setup` | `delivery/` | `checks` is empty, a pull request comes back with no required check, or nothing deploys on merge. |
