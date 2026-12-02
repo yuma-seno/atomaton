@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #841: config の境界検証を読み込み側に寄せる\n\nconfig の検証が読み込み境界で行われていません。検証（configProblems）は別所にあり、型の穴も残ります。また loadConfig を経ない直接 YAML parse が複数あり、「壊れた config の意味」が経路ごとに違います（ある経路は欠落として続行し、別の経路は例外になる）。不変条件が「読み込み側で一度だけ検証する」という形になっていない状態です。\n\nloadConfig の境界で configProblems 相当の検証を一度だけ行う形に寄せてください。直接 parse の各経路の失敗作法は、「欠落」と「破損」の区別（getBaseBranch の形）に揃えてください。\n\n不変条件の地図（2026-12-02）の候補 4-1・4-5 に対応します。",
+      "content": "Issue #841: config の境界検証を読み込み側に寄せる\n**Labels:** atomaton/in-progress\n\nconfig の検証が読み込み境界で行われていません。検証（configProblems）は別所にあり、型の穴も残ります。また loadConfig を経ない直接 YAML parse が複数あり、「壊れた config の意味」が経路ごとに違います（ある経路は欠落として続行し、別の経路は例外になる）。不変条件が「読み込み側で一度だけ検証する」という形になっていない状態です。\n\nloadConfig の境界で configProblems 相当の検証を一度だけ行う形に寄せてください。直接 parse の各経路の失敗作法は、「欠落」と「破損」の区別（getBaseBranch の形）に揃えてください。\n\n不変条件の地図（2026-12-02）の候補 4-1・4-5 に対応します。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-12-02T11:47:21Z",
@@ -596,13 +596,244 @@
       "role": "tool",
       "content": "{\"dispatched\":[\"#851→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
       "tool_call_id": "call_4qqlurnss00zfxomlbz5lkc0"
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #851**\n\nPR #885 は `atomaton/issue-841` に merge され（`state: MERGED`, `baseRefName: atomaton/issue-841`）、この issue の完了条件4点を満たしていると判断しました。閉じるかどうかは issue 本文どおり親 #841 に残します。\n\n<details><summary>満たしたと判断した根拠</summary>\n\n- 1点目（config.yaml を読む `Bun.YAML.parse` が src 内の共通コア1か所だけ）: `tests/contract/config-parse-sites.test.ts` が「YAML を parse するファイル」の集合を `src/adapters/runner/config.ts` と config.yaml 以外を読む4ファイル（`domain/machinery/shipped-servers.ts`、`domain/machinery/delegates.ts`、`entrypoints/machinery/check-live-tools.ts`、`entrypoints/tools/mcp/delegate.ts`）に固定しており、このテストは green です。PR の head 9349b02 を grep した reviewer も同じ集合を確認しています。\n- 2点目（1プロセス1回の検証報告、問題を例外にしない）: `src/adapters/runner/config.test.ts`。子プロセスで、報告行数が問題数と一致し（`afterFirst == problems.length`）、reader を2回呼んだ後も増えず（`afterReaders == afterFirst`）、`configProblemsFound()` が同一配列を返します（`sameArray: true`）。未知キーと壊れた `merge.gates` を含む fixture では exit 0 で、警告だけを出します。\n- 3点目（欠落と破損の答えが経路ごとに作法どおりに分かれる）: `src/entrypoints/machinery/config-failure-modes.test.ts` の10ケース（5経路 × 欠落／破損、fixture は競合マーカー）。`write-tools-file.ts` は欠落と破損で別の文言になりました。\n- 4点目（`bun run lint` と `bun test` が green）: push した木で `bun run lint` が green、`bun run test` が `2860 pass`, `0 fail`, `221 files`。#638 の regression（`update-atomaton.test.ts` の “an update whose own config.yaml collided”）も pass です。\n- このリポジトリ自身の config は問題ゼロで、通常の run は警告を出しません（リポジトリ root で `loadConfig(); configProblemsFound()` → `[]`）。\n\n</details>\n\n**確かめられなかったこと。** merged head 0e79f93 では check run が1つも走っておらず（`get_check_runs` が `[]`）、上の4点目は push 前の測定であって merged head での再測定ではありません。この run のチェックアウトは `main` にあり `atomaton/issue-841` を持っていないうえ、`git fetch` は shell guard に拒否されたため、merged head の木で suite を回す手段がありませんでした。あわせて、reviewer が挙げた3つの境界事例はどれも私が再現していません。うち1つは私の変更が入れた差です。0バイトの config.yaml は YAML としては `null` に parse され（この run で測定）、parse 失敗ではないため `write-tools-file.ts` は `?.tools` 経由で既定の tools ファイルを書き exit 0 で進みます。以前は `null.tools` の TypeError で exit 1 でした。issue が名指す2つの意味（欠落・parse 失敗）のどちらでもないので完了条件には含めていませんが、親が閉じる前に知っておくべき差ではあります。\n\n**次に何が起きるか。** この呼び出しで #851 の結論が投稿され、親 #841 のフェーズ判定が走ります。閉じるかどうかは親が決めます。0バイト config の扱いも揃えるなら、`atomaton/issue-841` の木に対して `write-tools-file.ts` の「マッピングでない config は破損」へ変える別 PR が必要です。\n\nLinked pull requests:\n- #885 config.yaml: one read boundary, and \"missing\" and \"broken\" mean one thing each (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-02T14:10:25Z",
+        "event_type": "issue_comment",
+        "id": 7348107966,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #851). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-02T14:10:28Z",
+        "event_type": "issue_comment",
+        "id": 7348109060,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "子の #851 が終わったので、親としての再集計に入ります。子が merged head で測定できなかった点を、まず私が埋めます。",
+      "tool_calls": [
+        {
+          "id": "call_b391073b24334b6992e4c0ed",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\":885}"
+          }
+        },
+        {
+          "id": "call_4f3c256ba5b746f4964a3752",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\":\"0e79f93\"}"
+          }
+        },
+        {
+          "id": "call_85171eccc01f429f80105229",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git branch --show-current && git log --oneline -3 && git status --porcelain | head -20\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Let me work out where I am. I'm the parent agent for #841, re-invoked for aggregation. My child #851 has completed: its PR #885 merged into `atomaton/issue-841` (this issue's own branch). The child judged the content satisfies the four close conditions on the pushed tree, but could not re-measure at the merged head 0e79f93 (check runs empty, couldn't fetch the branch). It also surfaced one behavioural difference: a 0-byte config.yaml now writes the default tools file and exits 0 (previously TypeError → exit 1), which is neither \"missing\" nor \"broken\" per the issue's vocabulary.\n\nMy job on re-entry (aggregation):\n\n1. Verify the child's work satisfies the parent outcome — #841 asked: validation once at the load boundary; direct parses shape like getBaseBranch (missing vs broken distinguished).\n2. Deliver: the branch `atomaton/issue-841` now holds the work; call `create_pr` for this issue's branch (the base branch) — that's how this issue delivers to the parent of the tree... wait, #841 is a top-level issue (no parent listed — issued by yuma-seno directly, `/atomaton`). So `create_pr` targets the configured base branch (main presumably).\n3. Then post-merge outcomes follow, but first I must open the PR and get it reviewed.\n\nBut before creating the PR: the child reported it could NOT re-measure at merged head 0e79f93; the 4th close condition (lint + test green) was measured before push, not at merged head. Before opening a PR to main, I should verify the state of the branch: fetch the merged head, run the suite, and check the 0-byte difference case. Also `merge_base_into_branch`? Wait — the deliverable: \"Every child is done and their work needs delivering → `create_pr` for this issue's branch, or `/engineer` when it needs work first.\"\n\nSo steps:\n\n1. Get PR #885 state and head SHA; check local checkout — I'm on `atomaton/issue-841` presumably (this run's checkout retains the branch?). The child said \"この run のチェックアウトは `main` にあり `atomaton/issue-841` を持っていないうえ、`git fetch` は shell guard に拒否されたため\" — that was the child's run checkout. My checkout as parent: the machinery cut `atomaton/issue-841` from main when I created the sub-issue. Let me check current branch and whether 0e79f93 is present locally. `merge_base_into_branch` would bring the base (main) into this branch, not the other way. For local verification I need the branch's head in my worktree. `sync_branch` synchronizes the checked-out branch with its remote counterpart — fast-forward local to remote. If my checkout is on `atomaton/issue-841` at the pre-merge commit, sync_branch would fast-forward to 0e79f93. Then bun test / bun run lint can be measured at the merged head. That resolves the child's unverified claim — the right thing to do before delivering to main.\n\n2. Decide on the 0-byte config difference. Is it a defect to fix before delivery? Analysis: a 0-byte (or any non-mapping) YAML config parses to null. Old behaviour: TypeError exit 1 (accidental, not deliberate — the \"error\" was `null.tools` dereference, an accident not a choice). New behaviour: `?.tools` → undefined → `toolsFileFrom(undefined, ...)` writes the default tools file, exit 0. The direct-parse settlement said: \"missing\" = absent file → not-found answer; \"broken\" = parse failure → exit 1. A file that exists but parses to a non-mapping is neither. The vocabulary in `configProblems` covers this: `if (!isRecord(config)) return [\"config.yaml must be a YAML mapping.\"]`. Interesting — so configProblems reports an emptiness as a problem. So at the new boundary, a 0-byte config IS reported by the validation (not silently swallowed). The run continues (problems don't throw). For `write-tools-file.ts`: writing the default tools file from an empty config continues a run whose config is broken-but-parseable. Hmm, but is that wrong? The machinery's stance: validation reports, readers default. But write-tools-file deliberately fails loudly on config damage (its comment: \"Every server an agent uses is in this file, so a run started without it is a run with no tools\"). Actually wait — a 0-byte config means NO tools.servers → default servers get written. That's the same as a config without the tools key: the ordinary case (\"a project that adds no server of its own has none\"). So is null config equivalent to \"no settings\"? For a deliberate empty `tools:` section, yes. A 0-byte file is a broken file though (config.yaml must be a YAML mapping — canonical message). The child's reviewer already flagged three boundary cases; only the 0-byte one was real and it's a behaviour *change* (was exit 1 crash-on-TypeError, now graceful).\n\nDecision needed: does the parent close #841 with this known asymmetry, or fix it before delivery? Let me think about what's right per the repo's own doctrine. The issue says: failure manners should distinguish 欠落(missing) and 破損(broken). A 0-byte file is most sensibly classed as 破損 (it is a file that exists and says nothing — YAML null). Under the settle, \"broken\" for config-reading readers = exit 1 with parse error wording. But for `write-tools-file.ts`, `null.tools` → undefined is indistinguishable from \"no tools section declared\". Hmm, actually is YAML null a *parse failure*? No — it parses fine. It's a valid YAML document that isn't the shape the file must have. configProblems has the exact precedent: \"must be a YAML mapping\". So the shape check lives in validation, which now RUNS at the boundary. So: loadConfig on this tree reports the problem (console error) and continues; each reader defaults. write-tools-file gets `undefined` tools → writes defaults → run proceeds with defaults, and the boundary's report already said the config is not a mapping.\n\nIs that acceptable? The run carries the warning. write-tools-file's own comment says config unserviceability must fail loudly because a tools-less run \"looks like a confused agent\". But with the boundary reporting, the silence is removed — the report IS the loud failure signal, in the log. Hmm, but exit 0 with default tools when config says null... for the machinery runner job, a 0-byte config.yaml would mean the runner proceeds with all defaults. That's exactly the \"reads as missing where broken should stop\" hazard, now shaped: boundary reports; readers read defaults. But readers that previously treated only-parse-failure as fatal now have one fewer fatal case. The child's decision kept the fatal cases: parse error → exit 1. null → not fatal.\n\nI could either (a) accept and deliver, recording the difference; (b) dispatch a small follow-up to classify non-mapping configs as broken at the common core. Given the settle's core promise — \"欠落 and 破損 mean one thing each\" — a null mapping is the clearest case of 破損 that isn't a parse error. The common-core parse function is ONE place (that's the shape the child built); adding a \"must be a YAML mapping\" check there would make every direct-parse route treat it uniformly. Actually wait — would that break getBaseBranch? An empty config historically... let me check: getBaseBranch catches ENOENT → fallback; a null parse previously threw at reader use? `loadConfig().base_branch?.trim()` on null → TypeError (uncatchable by ENOENT check) → thrown. So old behaviour for getBaseBranch with 0-byte config: TypeError thrown. New behaviour with null accepted: `undefined?.trim()` → undefined → fallback \"\". Changes getBaseBranch's answer from throw to default. Hmm. That's a reader-behaviour change on a malformed file. Which one is right per the settlement? \"欠落\" means file absent — 0-byte is not 欠落. Under old behaviour, every reader threw on it (each in its own accidental way). Under the settle, the boundary reports \"not a mapping\" and readers... continue defaulting?\n\nThe issue's own sentence: 「ある経路は欠落として続行し、別の経路は例外になる」— that inconsistency is the defect. The fix aligns manners. For a non-mapping config: the consistent, derivable answer is classifying it as 破損 (broken), because the file exists and does not say what it must. The repo already has the precedent line: configProblems' \"must be a YAML mapping\". So the common core's parse should refuse non-mappings with the same distinction as parse failure. That makes zero-byte uniform: exit 1 at write-tools-file, \"declaration none\" stays at read-secret-names? No — read-secret-names boundaries: missing file → declaration none (continue); parse failure → exit 1 (new). Non-mapping → this would be a parse-level failure at the core → exit 1. Uniform.\n\nI think (b) is right and it's small: it's one Leonin check in the one common parse place plus test cases. This is a small, mechanical follow-up — but it changes reader behaviour on a malformed file, which is code that changes behaviour → engineer. My role: \"Code that changes behaviour is not yours to write, though — an engineer writes it\". Hmm, but \"the change is small and mechanical\" exception... This is a behavioural edge case judgment + test additions; not purely mechanical. Also PR #885 is already merged into the branch, so the follow-up would be a new commit on `atomaton/issue-841` — I can dispatch /engineer to continue on this branch... wait, can engineer resume the branch? The re-entry rules: \"if the work is still needed, the branch the pull request came from still exists and is yours to resume — the next pull request is opened from it\". For my own delivery PR: I open MY PR from `atomaton/issue-841` after the molecule lands. If I dispatch a follow-up first, then deliver, one fewer round trip. But is the 0-byte case worth gating delivery? Let me weigh.\n\nSeverity: 0-byte config.yaml is rare and transient; the machinery writes its own config.yaml. When would a 0-byte config exist? Update machinery mid-write? Conflict markers (that's parse failure — handled). Someone truncating the file by accident. Low probability. But the settlement's vocabulary exists precisely so \"nothing is undefined\". The child itself said: \"parent が閉じる前に知っておくべき差ではあります\" — flagged for me.\n\nHold on — I should also re-check: does getBaseBranch's change actually happen? If the common core accepts null, then yes. If the core refuses non-mappings, getBaseBranch sees... what? The core throws on non-mapping (like parse failure), and getBaseBranch catches only ENOENT → rethrows → getBaseBranch throws. Under OLD behaviour getBaseBranch also threw (TypeError). So uniform: broken → throw at the boundary-reading readers. Consistent with \"欠落 means absent file; 破損 throws\". Good — the fix restores getBaseBranch's old throw for this case and keeps everything uniform. For write-metrics-report: parse failure → exit 1 (new behaviour) — non-mapping would also exit 1. Uniform across all five routes.\n\nSo the follow-up: at the common core, a YAML document that is not a mapping is refused with the same fate as a parse error (\"broken\"), matching configProblems' \"must be a YAML mapping\" precedent. Tests: 0-byte file per route. This is ONE leaf, engineer-ready: concrete outcome, observable criteria, known constraints, no architecture decision, one independent PR. Dispatch /engineer on the branch.\n\nHmm wait, one more consideration — the machinery's own repo config: is `Bun.YAML.parse` of a mapping guaranteed for our shipped config? Yes. And \"config.yaml with comments only\"? That's also YAML null! Comments in a config that... no wait — comment-only YAML parses as null. Could an adopter have a config with ONLY comments (no settings)? That's plausible for a minimal adoption (\"all settings commented out with explanations\"). Under fix: exit 1 everywhere?! Hmm, that would flip \"all commented-out config\" from \"defaults everywhere\" to \"broken\". Is that right? A config.yaml holding only comments is a legitimate shape meaning \"no settings\" — arguably 欠落-of-content, not broken. But configProblems itself calls a non-mapping a problem (\"must be a YAML mapping\") — and validation \"reports, continues\". At validation level it's reported but not fatal. At reader level... if we make non-mapping fatal at the core, a comment-only config kills every run. That seems wrong actually.\n\nHmm. Let me reconsider. Distinguish two shapes:\n- Config with comments AND at least one key → fine.\n- Config entirely comments / whitespace → YAML null → \"no settings declared\". This is semantically the same as an empty mapping `{}`. An empty mapping parses to {} which IS a mapping → fine everywhere. So the difference between {} and null is an accident of YAML. The consistent treatment: null ≡ {} (both mean \"nothing declared\"). That said, a 0-byte config.yaml likely indicates truncation/mis-generation... but tolerance of `{}` argues for treating null the same.\n\nSo maybe the child's behaviour (null → undefined readers → defaults) is actually the RIGHT semantics: treat as empty mapping. But then write-tools-file exit 0 with defaults — fine; getBaseBranch: fallback — is that a change from old TypeError? Old was accidental TypeError. Under the vocabulary: a file exists, parses, just declares nothing → that's 欠落-equivalent at the content level? Hmm, \"欠落\" in the issue means the file doesn't exist though. The issue's vocabulary is about FILE missing vs FILE broken. A null document is neither. The child named it as outside the two senses. \n\nOK here's my judgement: normalize null/null-shape documents to \"nothing declared\" (= {}) at the common core, i.e. accept the child's behaviour and PIN it with tests so it's a chosen semantic rather than an accident of `?.` chaining. Write it down at the core: \"a document that is not a mapping reads as nothing declared — the same answer as an empty mapping; reported by the boundary check\" — wait but should the boundary report it? configProblems already reports \"must be a YAML mapping\" as a problem (non-fatal). Let me verify that's actually reached for null: facts.config = null → `!isRecord(null)` → true → returns the problem. Yes — so the boundary already tells the operator. Readers: defaults. That is coherent with the whole design! Validation reports; readers default; nothing throws. The only REAL inconsistency left: old getBaseBranch threw TypeError on it, now it returns fallback. That's the designed direction of the settle (broken throws, everything else proceeds; this is neither, and it's reported).\n\nHmm, so is there anything to fix at all? The child's three reviewer flag cases: child said \"reviewer が挙げた3つの境界事例はどれも私が再現していません。うち1つは私の変更が入れた差です\" — so reviewer's other two cases didn't reproduce; only the 0-byte case is real. The 0-byte case: new behaviour = defaults + boundary warning. Old = accidental TypeError. Is the new behaviour wrong? By the doctrine — \"報告はする、読者は既定値\" — no, it's right. But it's currently UNCHOSEN semantics (result of `?.` stitching). The durability principle: \"a failure shaped so nothing is undefined\" — pinning null ≡ empty-mapping in the common core with a test is a small, worthwhile hardening... but wait, I was told to check the work's shape: \"既存 reader 関数の挙動と署名は保ちます\" was my constraint to the child. getBaseBranch behaviour CHANGED for 0-byte config (TypeError → fallback). Nobody pinned that change; nobody marked it deliberate. If left, the next reader sees the test suite does not say what a null config means.\n\nNow: do I harden now, or close and record? The issue's outcome — think about what the person wanted: 壊れた config の意味が経路ごとに違う state is a defect; the wanted state: one boundary, one validation, missing/broken distinguished. Has #851 delivered that? YES — parse sites one place, validation once, missing/broken distinguished per route. The 0-byte case is a third shape the issue doesn't name. The child opted not to include it and flagged it for me. My aggregation decision: the issue's own scope is met; the null-document semantic is a small naming/hardening worth ONE tight change while the branch is still warm — pinning \"null document ≡ nothing declared, reported by the boundary\" in the common core with a test. Actually... hmm, is it worth a run? Cost: one engineer PR. Benefit: the vocabulary becomes total (missing / broken / empty), the source code says what null means rather than it happening by `?.`. I judge yes — small, bounded, prevents the next reader from rediscovering it. And it keeps getBaseBranch's new answer deliberate rather than accidental.\n\nAlternatively, I could deliver my PR first, then dispatch the hardening as child on the same branch (parent PR already open... merging more into the branch while my PR to main is open would leave the PR not including it unless I fast-forward the branch — the machinery supports branch updates before merge; the PR head tracks the branch). Order matters: better to settle the hardening FIRST, then create_my_pr once, delivering everything. The branch is `atomaton/issue-841`; PR from it was already opened as #885 to the branch? NO — #885 targeted `atomaton/issue-841` from the CHILD's branch (child PR base is parent's branch per tree rules) and it's MERGED. MY delivery PR will be cut from `atomaton/issue-841` to main. So: dispatch engineer for the hardening (child sub-issue → PR into `atomaton/issue-841`), then on re-entry create my delivery PR.\n\nWait — first let me also verify the merged head state myself before dispatching: sync the branch, run tests at head, confirm the child's claims (my re-entry duty: \"inspect completed results and verify they satisfy the parent outcome\"). The child measured before push; I should re-measure at 0e79f93. If green, dispatch hardening; if red, fix first.\n\nAlso: check runs at 0e79f93 — child said get_check_runs returned []. CI validation may have been dispatched on merge; check now (some time has passed).\n\nPlan for this turn:\n1. `get_pr(885)` for merged SHA + `get_check_runs(0e79f93)` — see if CI ran/merged state.\n2. `sync_branch` local branch to head... then run `bun run lint` + targeted tests. Careful: pretest runs synth which rewrites generated files — should be fine (they should be identical).\n\nActually wait — which branch is my checkout on right now? Parent runs on issue #841: machinery checked out `atomaton/issue-841` (cut from main when I created the sub-issue... actually the branch was cut at issue start). The child PR merged INTO `atomaton/issue-841` on the remote. My local checkout might be at the branch's pre-merge state OR main. `sync_branch` on my branch fast-forwards if safe. Let me do: bash `git status`/`git log -1` + `get_pr(885)` + `get_check_runs(0e79f93)` in one turn. Then sync_branch, then measure.\n\nLet me also think: after hardening lands, I create the delivery PR titled something like \"config: 読み込み境界で一度だけ検証する\" with body summarizing. Then the machinery dispatches validation → reviewer. My run ends at create_pr if validation_dispatched=true (session ends, re-invoked after merge).\n\nSo this turn: verify. Let me batch: get_pr(885), get_check_runs(0e79f93), bash git current state.\n\nOne more thing to check in the hardening scope: the child's `config-parse-sites.test.ts` whitelist includes `entrypoints/tools/mcp/delegate.ts` and `check-live-tools.ts` for non-config YAML — fine.\n\nFor the engineer dispatch, the hardening task: in the common core parse (the single config-parse place in `src/adapters/runner/config.ts`), a YAML document that parses but is not a mapping is read as \"nothing declared\" (≡ {}), and the boundary's validation still reports it via configProblems (\"must be a YAML mapping\" — wait, does it? configProblems returns that problem only when config is not a record — yes). Hmm — but hold on: if the common core normalizes null → {}, then what does loadConfig hand to configProblems — {} (normalized) or the raw null? If normalized to {}, configProblems would NOT report ({} is a record)! Then a 0-byte config would silently be treated as completely clean — no warning at all. That loses the boundary report. So normalize for READERS but pass the RAW value (or a flag) to validation. Design: parse returns raw; `loadConfig` uses a normalization for AtomatonConfig reading... hmm, this is getting into implementation details — that's the engineer's job with the constraint named: \"the boundary's report must reach a person; readers read nothing-declared\". I'll state outcome + constraints, not the shape. Actually careful: dispatching engineer with \"decide the shape\" is fine; leaf conditions say no material architecture decision remains — this is a small behavioural decision, derivable: report at boundary + defaults at readers. Fine as a leaf.\n\nAlso should the hardening cover getBaseBranch explicitly? It's a reader; its new fallback answer on null gets pinned by the core test. Fine — one test enumerating readers' answer for a null document? Keep it small: core-level test (loadConfig cached value on 0-byte fixture = {} + problem reported) plus maybe getBaseBranch answer test. Engineer will place them.\n\nAlso verify: is there an existing test pinning 0-byte? Child's config-failure-modes.test.ts covers 5 routes × missing/broken — not null. So pin goes there or in config.test.ts.\n\nNow execute: batch of verification calls.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"atomaton/issue-841\",\"createdAt\":\"2026-12-02T13:53:23Z\",\"headRefName\":\"atomaton/issue-851\",\"number\":885,\"state\":\"MERGED\",\"title\":\"config.yaml: one read boundary, and \\\"missing\\\" and \\\"broken\\\" mean one thing each\",\"body\":\"/reviewer\\n\\nPart of #851\\n## What changed\\n\\n**One parser, one meaning each.** `readConfigFile` in `src/adapters/runner/config.ts` is now\\nthe only place that parses a config.yaml. It answers a union of three states — `read`,\\n`missing`, `broken` — so \\\"the file is not there\\\" and \\\"the file is there and will not\\nparse\\\" can no longer arrive as the same answer, which is what each caller had invented\\nfor itself.\\n\\n**Validation at the boundary, once per process.** `loadConfig` runs `configProblems` on\\nthe first successful read and prints each problem as `::warning::` on stderr (a CI\\nannotation in a step, a log line in a server — the treatment `merge-tool-packages.ts`\\nalready gave). Problems are reported, never thrown: the readers' defaults stay, as\\n`getNewReleaseMode`'s comment argues. `configProblemsFound()` is the testable exit.\\n\\n**Absence is an answer, corruption is not** — applied per path:\\n\\n| path | missing | broken |\\n| --- | --- | --- |\\n| `loadConfig` (readers) | `ConfigMissing`, which `getBaseBranch`/`getDocsBranch` answer with their fallback | throws |\\n| `merge-tool-packages.ts` | `{}` and exit 0, unchanged | `::error::` + exit 1 |\\n| `read-secret-names.ts` | declares nothing, exit 0, unchanged | `::error::` + exit 1 |\\n| `write-tools-file.ts` | `::error::` + exit 1, its own sentence | `::error::` + exit 1, a different sentence |\\n| `write-metrics-report.ts` | logs and continues, unchanged | `::error::` + exit 1 |\\n| `validate-deliverable.ts` | one problem line, unchanged | one problem line, unchanged |\\n\\n**The facts helpers moved.** `agentNames`/`workflowFiles` left `validate-deliverable.ts`\\nfor `src/adapters/runner/deliverable-facts.ts`; both callers use them. They take a\\n*directory* rather than a root, and the boundary resolves its own two from\\n`machineryPath` — `validate-deliverable.ts` deliberately spells its paths from `--root`\\nand must not start taking them from the deployed layout, which its header says.\\n\\n`write-metrics-report.ts` now reads its declaration before the history walk, so a broken\\nconfig fails at once rather than after a fetch and hundreds of `git show`s — that move is\\nalso what makes its failure reachable in a test.\\n\\n**Ruled out:** `ATOMA_CONFIG_FINDING` (it greps logs and dispatches agents — out of\\nscope, and this issue does not ask for more automatic dispatch); logging at the boundary\\nas a warning that also fails the run (that is the switch in `loadConfig`'s comment, and it\\nstays reporting-only); `get-config-value.ts`, `agents.on_config_finding`, `merge.policy`,\\n`machineryPath` (other issues' areas); `.github/atomaton-runtime/` (generated — untouched,\\n`src/` only).\\n\\n## Verification\\n\\n- `bun run lint` (typecheck + synth): green.\\n- `bun run test`: **2860 pass, 0 fail, 221 files**.\\n- The #638 regression keeps passing: `update-atomaton.test.ts` → \\\"an update whose own\\n  config.yaml collided > the pull request is opened and a person is told, instead of the\\n  run dying on the parse\\\".\\n- New `src/adapters/runner/config.test.ts`: `readConfigFile`'s three states; the boundary\\n  reports once and a second reader reuses the same array (`sameArray` identity, warning\\n  count unchanged); an unknown key plus a broken `merge.gates` reports without throwing\\n  (exit 0); a missing config leaves `getBaseBranch` on its fallback; a broken one still\\n  throws.\\n- New `src/entrypoints/machinery/config-failure-modes.test.ts`: the ten missing/broken\\n  cases across the five scripts, with conflict markers as the fixture.\\n- New `tests/contract/config-parse-sites.test.ts`: the set of files in `src/` that call\\n  `Bun.YAML.parse` is exactly the boundary plus the four readers of YAML that is not\\n  config.yaml; the boundary holds one call.\\n- This repository's own config yields no problems — `loadConfig(); configProblemsFound()`\\n  at the repo root prints `[]` — so ordinary runs stay quiet.\\n- The secrets needed to run a real update or a real server path are not available before a\\n  merge; the shape (exit codes, annotations, output files) is what was checked, against\\n  spawns of each script.\\n\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/46892262099)_\\n\"}",
+      "tool_call_id": "call_b391073b24334b6992e4c0ed"
+    },
+    {
+      "role": "tool",
+      "content": "[]",
+      "tool_call_id": "call_4f3c256ba5b746f4964a3752"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"atomaton/issue-841\\n0e79f93 Merge pull request #885 from yuma-seno/atomaton/issue-851\\n9349b02 config.yaml: one read boundary, and \\\"missing\\\" and \\\"broken\\\" mean one thing each\\na234fe4 Merge pull request #880 from yuma-seno/atomaton/issue-878\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":953}",
+      "tool_call_id": "call_85171eccc01f429f80105229"
+    },
+    {
+      "role": "assistant",
+      "content": "親のチェックアウトはすでに merged head 0e79f93 に立っています。子が測れなかった「merged head での再測定」をここで行います。",
+      "tool_calls": [
+        {
+          "id": "call_6a79dbd4d0074381b854718f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun run lint && bun run test 2>&1 | tail -15\",\"timeout_seconds\":900}"
+          }
+        }
+      ],
+      "reasoning_content": "I'm already at merged head 0e79f93 locally (parent checkout on `atomaton/issue-841` already holds the merge). Check runs are empty at 0e79f93 — so CI did NOT run there (validations dispatch on PRs, not branch merges; the child PR's validation was on ITS head 9349b02... actually check runs at 9349b02 would have run during review). So re-measure at the merged head myself now: `bun run lint` and `bun test`.\n\nThe measure: `bun run test` runs `pretest` (synth) automatically. `bun run lint` also runs synth. Run lint first, then test. These take a while; batch them in one call with a longer timeout — no, two separate outcomes wanted. `bun run lint && bun run test` in one command is one wait and gives both verdicts. Use timeout 900.\n\nNote: worktree clean (status empty). Good.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"[github-actions-workflow-ts] wac.config.ts config file found in root dir\\n[github-actions-workflow-ts] dist/.github/workflows directory not found. Creating it.\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-check.yml:\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-deploy-entry.yml:\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-deploy.yml:\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-entry.yml:\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-manual-comment.yml:\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-new-release.yml:\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-pr-closed.yml:\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-pr-entry.yml:\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-run-watch.yml:\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-runner.yml:\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-sub-issue-closed.yml:\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-update.yml:\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-validate-pr.yml:\\nsynth-workflows: generated 13 workflow file(s) from 13 source(s) in src/workflows/\\nbuild-dist: bundled 76 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/machinery -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/scripts\\nbuild-dist: bundled 13 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/tools -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/tools\\nbuild-dist: copied static content: /home/runner/work/atomaton/atomaton/src/content -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton\\nbuild-dist: wrote .github/atomaton-release.json for v0.33.0 (138 files)\\n(pass) shell-guard.ts > raw Git mutations > the write spellings of those same subcommands stay refused [82.82ms]\\n(pass) shell-guard.ts > raw Git mutations > a mutating git command inside a substitution is refused [32.55ms]\\n(pass) shell-guard.ts > raw Git mutations > read-only Git inspection stays allowed [45.74ms]\\n(pass) shell-guard.ts > reading another process's environment > is refused whatever reads it [52.39ms]\\n(pass) shell-guard.ts > reading another process's environment > leaves the rest of /proc alone [33.81ms]\\n(pass) shell-guard.ts > reading another process's environment > does not catch the word environment [11.56ms]\\n(pass) shell-guard.ts > working_directory > outside the repository is refused [10.22ms]\\n(pass) shell-guard.ts > working_directory > inside the repository is fine [11.37ms]\\n(pass) shell-guard.ts > the arguments the guard no longer inspects > declared variables and stdin text are passed through [33.88ms]\\n(pass) shell-guard.ts > unparseable input is refused [9.93ms]\\n\\n 2860 pass\\n 0 fail\\n 9124 expect() calls\\nRan 2860 tests across 221 files. [259.01s]\\n\",\"stderr\":\"$ bun run typecheck && bun run synth\\n$ tsc --noEmit\\n$ bun run src/synth-workflows.ts && bun run src/build-dist.ts\\n\",\"output_truncated\":false,\"execution_time_ms\":267444}",
+      "tool_call_id": "call_6a79dbd4d0074381b854718f"
+    },
+    {
+      "role": "assistant",
+      "content": "Merged head での再測定は完了です。lint green、テスト 2860 pass / 0 fail。次に子が逸出した 0 バイト config の差を自分で確認します。",
+      "tool_calls": [
+        {
+          "id": "call_3fd19141e22d4df9b341a1d5",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun -e 'const x = Bun.YAML.parse(\\\"\\\"); console.log(JSON.stringify(x), typeof x); console.log(JSON.stringify(Bun.YAML.parse(\\\"# comment only\\\\n\\\")))'\"}"
+          }
+        },
+        {
+          "id": "call_71c4c9d7783d429281df9de0",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"context\":6,\"path\":\"src/adapters/runner/config.ts\",\"pattern\":\"readConfigFile\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Merged head verified: `bun run lint` green (typecheck + synth), `bun run test` 2860 pass / 0 fail / 221 files. The child's fourth condition now holds **at the merged head**, measured by me.\n\nNow the 0-byte question — verify the child's measurement myself before judging it. Test: create 0-byte config fixture? Quick check: is the child's claim right that `Bun.YAML.parse(\"\")` → null? Let me verify quickly with a bun one-liner, plus how `readConfigFile` classifies it. Actually — read the new common core first, since I haven't seen the child's code. Batch: bun one-liner + read the new core function.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"null object\\nnull\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":216}",
+      "tool_call_id": "call_3fd19141e22d4df9b341a1d5"
+    },
+    {
+      "role": "tool",
+      "content": "27 line(s), match and context, under src/adapters/runner/config.ts:\n\nsrc/adapters/runner/config.ts-68- * The one place in the tree that parses a config.yaml. It takes a path rather than\nsrc/adapters/runner/config.ts-69- * resolving one, because three of its callers are handed the file they must read --\nsrc/adapters/runner/config.ts-70- * `read-secret-names.ts` gets the default branch's copy, `write-tools-file.ts` the\nsrc/adapters/runner/config.ts-71- * machinery checkout's, `merge-tool-packages.ts` a path from its own command line --\nsrc/adapters/runner/config.ts-72- * and which file may be believed is a property of the job, not of the reader.\nsrc/adapters/runner/config.ts-73- */\nsrc/adapters/runner/config.ts:74:export function readConfigFile(path: string): ConfigRead {\nsrc/adapters/runner/config.ts-75-  let text: string;\nsrc/adapters/runner/config.ts-76-  try {\nsrc/adapters/runner/config.ts-77-    text = readFileSync(path, \"utf8\");\nsrc/adapters/runner/config.ts-78-  } catch (error) {\nsrc/adapters/runner/config.ts-79-    // Only ENOENT is `missing`. A file that is there and cannot be read is not an\nsrc/adapters/runner/config.ts-80-    // absence, and calling it one is how a permission mistake goes unnoticed.\n--\nsrc/adapters/runner/config.ts-144- * `console.error` rather than stdout: it is a CI annotation in a step and a line in\nsrc/adapters/runner/config.ts-145- * the run log in a server, which is the same treatment `merge-tool-packages.ts` gives\nsrc/adapters/runner/config.ts-146- * a config it cannot read.\nsrc/adapters/runner/config.ts-147- */\nsrc/adapters/runner/config.ts-148-export function loadConfig(): AtomatonConfig {\nsrc/adapters/runner/config.ts-149-  if (loaded) return loaded.config;\nsrc/adapters/runner/config.ts:150:  const read = readConfigFile(configPath());\nsrc/adapters/runner/config.ts-151-  if (read.status === \"missing\") throw new ConfigMissing(read.path);\nsrc/adapters/runner/config.ts-152-  // A file that will not parse is not an absence to guess around: every reader that\nsrc/adapters/runner/config.ts-153-  // can answer without a config asks for a key it does not have, and this is the one\nsrc/adapters/runner/config.ts-154-  // case where the honest answer is that there is nothing to read.\nsrc/adapters/runner/config.ts-155-  if (read.status === \"broken\") throw new Error(`${read.path}: ${read.reason}`);\nsrc/adapters/runner/config.ts-156-  loaded = { config: read.config as AtomatonConfig };",
+      "tool_call_id": "call_71c4c9d7783d429281df9de0"
+    },
+    {
+      "role": "assistant",
+      "content": "`readConfigFile` は parse 成功の文書 null を `read` に分類しています。境界での報告と読者の答えを 0 バイト fixture で確かめます。",
+      "tool_calls": [
+        {
+          "id": "call_996ce9447fe546309e31103f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"mkdir -p /tmp/atomaton-workspace/probe/.github/atomaton && : > /tmp/atomaton-workspace/probe/.github/atomaton/config.yaml && grep -o 'CONFIG_FILE = .*' src/domain/machinery/machinery-layout.ts | head -2\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Confirmed: `Bun.YAML.parse(\"\")` → `null` (a valid parse, not a failure), so `readConfigFile` classifies a 0-byte file as `read` with config = null. Then at readers: `null as AtomatonConfig`, optional chaining gives undefined → defaults everywhere. And validation: `configProblems({config: null, ...})` → `!isRecord(null)` → \"must be a YAML mapping\" reported as `::warning::` — so the boundary DOES tell. Let me actually confirm that the null reaches validation and reports; run a quick probe: in repo root, temp... I can't overwrite the repo's config — use a fixture in /tmp with machineryPath override? MACHINERY_ROOT only affects path resolution. Quick probe with a fixture directory: create /tmp/atomaton-workspace/probe/.github/atomaton/config.yaml (0-byte) → set ATOMATON_MACHINERY_ROOT=/tmp/atomaton-workspace/probe/.github/atomaton ... wait, machineryPath resolves CONFIG_FILE relative path \"adapters/...\"? CONFIG_FILE from machinery-layout — check value. Simpler: call readConfigFile directly on a fixture path from the workspace:\n\nbun -e 'import {readConfigFile} from \"./src/adapters/runner/config.ts\"; const r = readConfigFile(\"/tmp/atomaton-workspace/probe.yaml\"); console.log(JSON.stringify(r))'\n\nAnd a loadConfig probe with the boundary: write fixture then run loadConfig with MACHINERY_ROOT pointing at fixture dir. CONFIG_FILE is probably \".github/atomaton/config.yaml\". Let me check quickly and run the probe. Also probe write-tools-file with the 0-byte fixture to confirm exit 0 + no error message.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"CONFIG_FILE = `${USER_ROOT}/config.yaml`;\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":214}",
+      "tool_call_id": "call_996ce9447fe546309e31103f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_4124aaf5ca464429bfad076c",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n 'USER_ROOT' src/domain/machinery/machinery-layout.ts | head -3 && ATOMATON_MACHINERY_ROOT=/tmp/atomaton-workspace/probe/.github/atomaton bun -e 'import {loadConfig, configProblemsFound} from \\\"./src/adapters/runner/config.ts\\\"; const c = loadConfig(); console.log(\\\"config:\\\", JSON.stringify(c)); console.log(\\\"problems:\\\", JSON.stringify(configProblemsFound()))' 2>&1\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"failed\",\"exit_code\":1,\"stdout\":\"62:export const USER_ROOT = \\\".github/atomaton\\\";\\n68: * workflows invoke. Separate from [`USER_ROOT`] so that \\\"everything outside\\n86:export const CONFIG_FILE = `${USER_ROOT}/config.yaml`;\\n146 |  * a config it cannot read.\\n147 |  */\\n148 | export function loadConfig(): AtomatonConfig {\\n149 |   if (loaded) return loaded.config;\\n150 |   const read = readConfigFile(configPath());\\n151 |   if (read.status === \\\"missing\\\") throw new ConfigMissing(read.path);\\n                                             ^\\nerror: /tmp/atomaton-workspace/probe/.github/atomaton/.github/atomaton/config.yaml is not there, so there is no configuration to read\\n      at loadConfig (/home/runner/work/atomaton/atomaton/src/adapters/runner/config.ts:151:40)\\n      at /home/runner/work/atomaton/atomaton/[eval]:1:92\\n\\nBun v1.4.2 (Linux x64)\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":226}",
+      "tool_call_id": "call_4124aaf5ca464429bfad076c"
+    },
+    {
+      "role": "assistant",
+      "content": "fixture のルート設定を間違えました。machinery root がツリーのルートです。",
+      "tool_calls": [
+        {
+          "id": "call_823e7dc5f3bf4d839823d364",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"ATOMATON_MACHINERY_ROOT=/tmp/atomaton-workspace/probe bun -e 'import {loadConfig, configProblemsFound} from \\\"./src/adapters/runner/config.ts\\\"; const c = loadConfig(); console.log(\\\"config:\\\", JSON.stringify(c)); console.log(\\\"problems:\\\", JSON.stringify(configProblemsFound()))'\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The machinery root is the tree root, not the `.github/atomaton` dir — path is `${root}/.github/atomaton/config.yaml`. My fixture nesting is one level deep. Use probe root directly: `ATOMATON_MACHINERY_ROOT=/tmp/atomaton-workspace/probe` with config at `/tmp/atomaton-workspace/probe/.github/atomaton/config.yaml`. That's exactly what I created. Retry.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"config: null\\nproblems: [\\\"`config.yaml` must be a YAML mapping.\\\"]\\n\",\"stderr\":\"::warning::/tmp/atomaton-workspace/probe/.github/atomaton/config.yaml: `config.yaml` must be a YAML mapping.\\n\",\"output_truncated\":false,\"execution_time_ms\":215}",
+      "tool_call_id": "call_823e7dc5f3bf4d839823d364"
+    },
+    {
+      "role": "assistant",
+      "content": "子の逸出した 0 バイト case の意味が確定しました。境界は「`config.yaml` must be a YAML mapping.」と報告し、読者は何も宣言されていない答えを読み、例外はありません。挙動は設計どおりですが、この状態を定める文言もテストもなく、`?.` の連鎖の偶然として残っています。草刈りの前にこの意味を 1 か所に釘付けする小さな作業を出します。決定済みのことは codize であるので pin (pin) するのは行為です。",
+      "tool_calls": [
+        {
+          "id": "call_a55acb83330f4d40aab36e9c",
+          "type": "function",
+          "function": {
+            "name": "create_sub_issue",
+            "arguments": "{\"body\":\"#851（PR #885 で merge済み）が確立した読み込み境界に、後 1 つの状態の意味を書き込んで釘付けします。#841 の子として残った断片です。\\n\\n## 状態の現在地\\n\\nYAML として parse が成功するが mapping でない config.yaml（0 バイト、コメントのみ）は `Bun.YAML.parse` が `null` を返す「第 3 の状態」で、欠落（ファイルなし）でも破損（parse 失敗）でもありません。この状態の現行の答えは parent が merged head で測定したものです：`loadConfig()` は `null` を返し（読者は optional chaining で既定値を読む）、境界は問題を報告します：\\n\\n```\\n::warning::…/config.yaml: `config.yaml` must be a YAML mapping.\\nproblems: [\\\"`config.yaml` must be a YAML mapping.\\\"]\\n```\\n\\n報告される一方で読者は続行する、という挙動自体は本末の方向です（境界は報告し、読者は既定値を持つ。例外を送出しないのは PR #885 の設計）。ただしこの意味はどこにも書かれておらず、テストもありません。読み込む形の偶然（`?.` の連鎖）で成り立っていて、次にこの周辺を触る読者は 0 バイトの意味をもう一度発見から始めます。#885 の reviewer が挙げた 3 つの境界事例のうち、再現したのはこの case（書き手基準で）だけです。\\n\\n## やること（挙動変更なし、文言とテストのみ）\\n\\n1. `readConfigFile` または `loadConfig` の contract（`src/adapters/runner/config.ts:68` 周辺）に、この第 3 の状態の答えを 1 文で書き込む。内容は「parse が成功するが mapping でない文書は、何も宣言されていない残りと同じ読み方をする。境界の `configProblems` が `must be a YAML mapping` と報告するので、読者の既定値 そして その報告の 2 つの出口がある」。`null` を `{}` に formalize して边界の報告を消す方向にはしないこと（報告が消えると 0 バイト config は無言の成功になり、那是 #885 が壊した一つの状態の再現になる）。\\n2. テストを 2 箇所足す。\\n   - `src/adapters/runner/config.test.ts`: 0 バイト fixture で `loadConfig()` が `null` を返すこと、`configProblemsFound()` が mapping の問題を 1 件報告すること、`getBaseBranch()` が fallback を返すこと。\\n   - `src/entrypoints/machinery/config-failure-modes.test.ts`: 0 バイト（または null に parse される）fixture で `write-tools-file.ts` が既定の tools ファイルを書いて exit 0 になること。script 側の comments に、この case が自分の破損ではなく境界の報告に任せる state である一文を足す。\\n\\n## やらないこと\\n\\n`ATOMA_CONFIG_FINDING`、`get-config-value.ts`、`merge.policy`、`machineryPath`、生成物（`.github/atomaton-runtime/`）は #851 の body と同じ理由で触りません。挙動の変更（例外の様子、exit code の変更、`null` の `{}` 化）は行いません。\\n\\n## 検証\\n\\n`bun run lint` と `bun test` が green であること。`pretest` で synth が先に走ります。新規テストは上の 2 箇所で、既存の 10 case が変化しないこと。\\n\\n## 完了条件\\n\\nこの sub-issue の pull request が merge され、merged head で次が観測できるとき閉じます：1) 第 3 の状態の意味が src の 1 か所に文言として存在すること。2) 上の 2 箇所のテストが green であること。3) `bun run lint` と `bun test` が green であること。閉じる判断は parent（#841）に留めます。\",\"labels\":[\"atomaton/sub-issue\"],\"title\":\"null として parse される config.yaml（0バイト・コメントのみ）の意味を境界の 1 か所に釘付けする\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Confirmed at the merged head:\n- 0-byte config → `loadConfig()` returns null as config (readers default via optional chaining), and the boundary reports `\\`config.yaml\\` must be a YAML mapping.` as `::warning::`. So the boundary TELLS, nothing throws, readers read nothing-declared.\n\nSo the child's description was accurate: the boundary reports, write-tools-file gets undefined tools → default tools file, exit 0. Old behaviour was an accidental TypeError exit 1.\n\nNow the judgment on the 0-byte case. Under the settlement as designed:\n- 欠落 (file absent) → \"absence\" answers per route\n- 破損 (parse failure) → exit 1 everywhere\n- A document that parses but is not a mapping → a third state, currently flowing through `read` as null and defaulting everywhere, with the boundary reporting \"must be a YAML mapping\" as a warning.\n\nIs this a defect the issue names, or a semantics to pin? The issue's vocabulary has two senses (欠落/破損). The null document is neither a missing file nor a parse failure. Its NEW answer — \"nothing declared, reported\" — is coherent with the repo's deeper doctrine (report at the boundary, readers default; `configProblems` already treats a non-mapping as a problem rather than an exception). What's missing is only that this state is unpinned: no test says what a null document means, so the next reader rediscovers it — exactly how the old inconsistency was built. My aggregate judgment: the issue's outcome is delivered; the null-document state deserves a one-line pin in the core (with a test) so it is a chosen semantic, not a `?.` accident — and that note is bounded work worth doing so the state is a decision. The behaviour itself is right (not a defect. The gatekeeping is by checking analyse).\n\nWait — one nuance: my constraint to the child said \"既存 reader 関数の挙動と署名は保ちます\". getBaseBranch's answer for a 0-byte config changed from accidental-TypeError to fallback. That change is incidental. Pinning the null state in the core makes it deliberate and documented at the one place it lives. That's the fix — not to write-tools-file.\n\nDecision: hand ONE small follow-up leaf to engineer: pin \"a YAML document that parses but is not a mapping reads as nothing declared, with the boundary's report as the signal\" — a minimal core touch (a sentence in the readConfigFile/loadConfig contract comment + making it a named branch if needed, e.g. normalize null → {} for readers? No — normalizing would erase the report. Keep raw null; the test pins it) + tests: core test (0-byte fixture: config null, problem reported once, getBaseBranch answers fallback), and route-level: write-tools-file exit 0 default tools (the case the reviewer flagged). Hmm — should write-tools-file exit 0 be pinned as deliberate? Its sentence \"欠落でも破損でも ::error::\" — a null file is neither; tools default is acceptable since the boundary warned. Pin with a test and a sentence at the site: \"a parsed, non-mapping config is not this script's breakage; the load boundary has already said `must be a YAML mapping`, and default servers are the honest answer for nothing declared\". Keep it two files of tests + comments, no behaviour change. That's small and mechanical enough for /engineer.\n\nThen, after it merges into `atomaton/issue-841` (child PR), on re-entry I create MY delivery PR (#841 → main) with everything.\n\nWait — should I instead close and record? Consider cost/benefit once more. The machinery's own doctrine commits hard to \"written reasons outlive decisions; unstated semantics rediscovered is the defect class this repo fights\". The child flagged it to the parent explicitly. A run spent pinning two comments + tests is cheap insurance on exactly the seam where behaviour drifts. Do it.\n\nOne more check before dispatching — look at how the reviewer's other two cases were resolved; child said they didn't reproduce. Not blocking. Also 0-byte: is there an existing test in config-failure-modes.test.ts? Child listed 10 cases missing/broken only. Confirm quickly not needed; the boy explicitly said \"完了条件には含めていません\".\n\nDispatch engineer on a new sub-issue. Create sub-issue #852 with the narrow scope. Note: the tree branch for this child = `atomaton/issue-841` (parent's branch). The new child PR will target `atomaton/issue-841` — good, keeps the delivery single.\n\nThen launch_sub_agent. Batch: create_sub_issue then launch (dependent — must be serial).",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":886,\"url\":\"https://github.com/yuma-seno/atomaton/issues/886\",\"parent\":841}",
+      "tool_call_id": "call_a55acb83330f4d40aab36e9c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_09b2eae13277424eb8ca5dfd",
+          "type": "function",
+          "function": {
+            "name": "launch_sub_agent",
+            "arguments": "{\"tasks\":[{\"agent\":\"engineer\",\"issue\":886}]}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"dispatched\":[\"#886→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
+      "tool_call_id": "call_09b2eae13277424eb8ca5dfd"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 2,
-      "snapshot_hash": "c6e6bc1a1f118e9712bc6dcaad1ce6757f08b00886412ff42f39b5f50adb0866",
+      "event_count": 4,
+      "snapshot_hash": "8473f6af2db59621b347ffd7a6dc50bec4dd0ed8cd720df9845acbe860b73c17",
       "version": 1
     }
   },
@@ -635,6 +866,32 @@
         }
       },
       "started": "2026-12-02T11:48:55Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-02T14:19:25Z",
+      "ended_because": "completed",
+      "iterations": 8,
+      "loop_recoveries": 0,
+      "messages": 76,
+      "seconds": 463,
+      "server_calls": {
+        "atomaton": {
+          "launch_sub_agent": 1
+        },
+        "files": {
+          "grep": 1
+        },
+        "github": {
+          "create_sub_issue": 1,
+          "get_check_runs": 1,
+          "get_pr": 1
+        },
+        "shell": {
+          "bash": 6
+        }
+      },
+      "started": "2026-12-02T14:11:42Z"
     }
   ]
 }
