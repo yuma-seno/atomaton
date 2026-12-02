@@ -5591,3 +5591,93 @@ describe("mcp/search.ts", () => {
     expect(names).toContain("search_issues");
   });
 });
+
+describe("mcp/attachments.ts", () => {
+  /**
+   * #878. GitHub refuses a push for what it touches — a credential without `workflows`
+   * permission (#799) — on a `! [remote rejected]` line, which is the shape every refusal
+   * takes. Reading any "rejected" as a concurrent-write race sent #878's caller through
+   * three retries against a branch whose tip had not moved, and threw away the words
+   * naming the path and the permission.
+   *
+   * The remote hook refuses every push here, so the tip cannot have moved: whatever the
+   * error says, git's own answer must be what it says, and it must not say "race".
+   */
+  test("a GitHub refusal is quoted, and is not reported as a race", async () => {
+    const { root, work } = makeRemoteBranchFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-publish-refusal-"));
+    try {
+      refusePushesAsGitHub(root);
+      const draft = join(dir, "release.yml");
+      writeFileSync(draft, "name: publish-probe\n");
+
+      const refused = await sendRequest(
+        "attachments.ts",
+        {
+          jsonrpc: "2.0",
+          id: 86,
+          method: "tools/call",
+          params: {
+            name: "publish_draft",
+            arguments: { files: [{ path: draft, target: ".github/workflows/release.yml" }], message: "probe" },
+          },
+        },
+        {},
+        work,
+      );
+
+      expect(refused.result.isError).toBe(true);
+      const why = refused.result.content[0].text as string;
+      // The refusal's own words: which credential lacked which permission over which path.
+      expect(why).toContain(GITHUB_WORKFLOWS_REFUSAL);
+      // Not the race sentence: nothing else pushed, and "run it again" is how three
+      // identical calls burned on #878 before anyone read the refusal.
+      expect(why).not.toContain("something else pushed");
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
+
+  /**
+   * The other side of the boundary the fix drew: fast-forward evidence is still classified
+   * as a race, with git's words attached now. The hook is a stand-in for the remote — only
+   * the classifier's two tokens and the quoting are under test, not git's wording.
+   */
+  test("a fast-forward refusal is still reported as a race, with git's words quoted", async () => {
+    const { root, work } = makeRemoteBranchFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-publish-race-"));
+    try {
+      const hooks = join(root, "remote.git", "hooks");
+      mkdirSync(hooks, { recursive: true });
+      writeFileSync(join(hooks, "pre-receive"), `#!/bin/sh\necho "! [rejected] tip -> business-docs (non-fast-forward)" >&2\nexit 1\n`);
+      chmodSync(join(hooks, "pre-receive"), 0o755);
+      const draft = join(dir, "draft.md");
+      writeFileSync(draft, "a draft\n");
+
+      const raced = await sendRequest(
+        "attachments.ts",
+        {
+          jsonrpc: "2.0",
+          id: 87,
+          method: "tools/call",
+          params: {
+            name: "publish_draft",
+            arguments: { files: [{ path: draft, target: "notes/race-probe.md" }], message: "probe" },
+          },
+        },
+        {},
+        work,
+      );
+
+      expect(raced.result.isError).toBe(true);
+      const why = raced.result.content[0].text as string;
+      expect(why).toContain("something else pushed");
+      // git's account rides along, so a caller can tell the real thing from the guess.
+      expect(why).toContain("non-fast-forward");
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
+});
