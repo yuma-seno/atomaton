@@ -66,17 +66,18 @@ interface Answer {
   verdict?: string;
   evidence?: { mergeStateStatus: string; state: string };
   isOpen?: boolean;
+  /** The standing verdicts, one per name the commit carries a run of. */
   checks?: {
     name: string;
-    outcome: string;
+    standing: string;
     evidence: { status: string; conclusion: string | null };
     detailsUrl?: string;
+    stale: boolean;
   }[];
   governanceUnknown?: string;
   stackedMerge?: boolean;
   activeRuns?: { name: string; evidence: { status: string } }[];
   gateProblems?: string[];
-  staleMirrorChecks?: string[];
 }
 
 function gather(rules: unknown[], env: Record<string, string>): Answer {
@@ -496,13 +497,13 @@ describe("translating GitHub's words into what the decision reads", () => {
         ],
         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
       );
-      expect(answer.checks).toEqual([
-        { name: "green", outcome: "passing", evidence: { status: "completed", conclusion: "success" } },
-        { name: "n-a", outcome: "passing", evidence: { status: "completed", conclusion: "SKIPPED" } },
-        { name: "red", outcome: "failing", evidence: { status: "completed", conclusion: "cancelled" } },
-        { name: "empty", outcome: "failing", evidence: { status: "completed", conclusion: null } },
-        { name: "slow", outcome: "pending", evidence: { status: "in_progress", conclusion: null } },
-        { name: "queued", outcome: "pending", evidence: { status: "queued", conclusion: "success" } },
+      expect(answer.checks?.map((verdict) => [verdict.name, verdict.standing, verdict.evidence])).toEqual([
+        ["green", "passing", { status: "completed", conclusion: "success" }],
+        ["n-a", "passing", { status: "completed", conclusion: "SKIPPED" }],
+        ["red", "failing", { status: "completed", conclusion: "cancelled" }],
+        ["empty", "failing", { status: "completed", conclusion: null }],
+        ["slow", "pending", { status: "in_progress", conclusion: null }],
+        ["queued", "pending", { status: "queued", conclusion: "success" }],
       ]);
     } finally {
       cleanUp();
@@ -552,14 +553,14 @@ describe("translating GitHub's words into what the decision reads", () => {
       expect(answer.checks).toEqual([
         {
           name: "atomaton-check",
-          outcome: "failing",
+          standing: "failing",
           evidence: { status: "completed", conclusion: "failure" },
           detailsUrl: "https://github.com/o/r/runs/142613649123",
+          // The job's own run passed afterwards, so the mirror is behind CI rather
+          // than right: that is what the caller dispatches a validation for.
+          stale: true,
         },
       ]);
-      // The job's own run passed afterwards, so the mirror is behind CI rather than
-      // right: that is what the caller dispatches a validation for.
-      expect(answer.staleMirrorChecks).toEqual(["atomaton-check"]);
     } finally {
       cleanUp();
     }
@@ -598,8 +599,8 @@ describe("translating GitHub's words into what the decision reads", () => {
         ],
         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
       );
-      expect(answer.checks?.[0]?.outcome).toBe("passing");
-      expect(answer.staleMirrorChecks).toEqual([]);
+      expect(answer.checks?.[0]?.standing).toBe("passing");
+      expect(answer.checks?.[0]?.stale).toBe(false);
     } finally {
       cleanUp();
     }
@@ -626,9 +627,9 @@ describe("translating GitHub's words into what the decision reads", () => {
         ],
         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
       );
-      expect(answer.checks?.[0]?.outcome).toBe("failing");
+      expect(answer.checks?.[0]?.standing).toBe("failing");
       // No run of the name that is not a mirror, so nothing says CI has moved on.
-      expect(answer.staleMirrorChecks).toEqual([]);
+      expect(answer.checks?.[0]?.stale).toBe(false);
     } finally {
       cleanUp();
     }

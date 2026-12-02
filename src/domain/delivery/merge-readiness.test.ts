@@ -4,9 +4,33 @@ import {
   decideMergeReadiness,
   formatBlockers,
   governedPathsIn,
-  type CheckRun,
   type MergeSignals,
 } from "./merge-readiness.ts";
+import type { CheckVerdict } from "./standing-verdict.ts";
+
+/**
+ * One context's standing verdict, as `gatherMergeSignals` hands it over.
+ *
+ * Which run speaks for a name, and which word means which answer, are
+ * `standing-verdict.test.ts`'s; what this file decides is what a verdict makes of a
+ * merge.
+ */
+function standing(
+  name: string,
+  what: CheckVerdict["standing"],
+  words: { status?: string; conclusion?: string | null; detailsUrl?: string; stale?: boolean } = {},
+): CheckVerdict {
+  return {
+    name,
+    standing: what,
+    evidence: {
+      status: words.status ?? (what === "pending" ? "in_progress" : "completed"),
+      conclusion: words.conclusion ?? (what === "passing" ? "success" : what === "failing" ? "failure" : null),
+    },
+    ...(words.detailsUrl ? { detailsUrl: words.detailsUrl } : {}),
+    stale: words.stale ?? false,
+  };
+}
 
 function signals(overrides: Partial<MergeSignals> = {}): MergeSignals {
   return {
@@ -19,12 +43,11 @@ function signals(overrides: Partial<MergeSignals> = {}): MergeSignals {
     // The agent path is what most of these cases are about, so it is the default
     // here. The human case is its own test below.
     authoredByAgent: true,
-    checks: [{ name: "check", outcome: "passing", evidence: { status: "completed", conclusion: "success" } }],
+    checks: [standing("check", "passing")],
     // Nothing is running on the head commit unless a test says so: the ordinary case is
     // a commit whose runs have all finished.
     activeRuns: [],
     requiredChecks: ["check"],
-    staleMirrorChecks: [],
     // The ordinary repository: GitHub can and does refuse a merge itself. The case
     // where it cannot is a paid feature a free private repository lacks, and it has
     // its own tests rather than being the default here.
@@ -60,8 +83,8 @@ describe("decideMergeReadiness", () => {
       signals({
         verdict: "unrequired-failure",
         checks: [
-          { name: "check", outcome: "passing", evidence: { status: "completed", conclusion: "success" } },
-          { name: "optional-lint", outcome: "failing", evidence: { status: "completed", conclusion: "failure" } },
+          standing("check", "passing"),
+          standing("optional-lint", "failing"),
         ],
       }),
     );
@@ -73,7 +96,7 @@ describe("decideMergeReadiness", () => {
       signals({
         verdict: "blocked",
         checks: [
-          { name: "check", outcome: "failing", evidence: { status: "completed", conclusion: "failure" }, detailsUrl: "https://example/run/1" },
+          standing("check", "failing", { detailsUrl: "https://example/run/1" }),
         ],
       }),
     );
@@ -93,7 +116,7 @@ describe("decideMergeReadiness", () => {
     const result = decideMergeReadiness(
       signals({
         verdict: "blocked",
-        checks: [{ name: "check", outcome: "pending", evidence: { status: "in_progress", conclusion: null } }],
+        checks: [standing("check", "pending")],
       }),
     );
     expect(result.blockers.map((b) => b.kind)).toEqual(["checks-pending"]);
@@ -113,7 +136,7 @@ describe("decideMergeReadiness", () => {
     const result = decideMergeReadiness(
       signals({
         verdict: "blocked",
-        checks: [{ name: "plan-pull-request-checks", outcome: "passing", evidence: { status: "completed", conclusion: "success" } }],
+        checks: [standing("plan-pull-request-checks", "passing")],
         activeRuns: [{ name: "pull-request-checks", evidence: { status: "in_progress" } }],
       }),
     );
@@ -165,7 +188,7 @@ describe("decideMergeReadiness", () => {
       signals({
         verdict: "blocked",
         requiredChecks: [],
-        checks: [{ name: "check", outcome: "failing", evidence: { status: "completed", conclusion: "failure" } }],
+        checks: [standing("check", "failing")],
       }),
     );
     expect(result.blockers.map((b) => b.kind)).toEqual(["blocked"]);
@@ -230,11 +253,7 @@ describe("decideMergeReadiness", () => {
       signals({
         verdict: "blocked",
         checks: [
-          {
-            name: "check",
-            outcome: "failing",
-            evidence: { status: "completed", conclusion: "cancelled" },
-          },
+          standing("check", "failing", { conclusion: "cancelled" }),
         ],
       }),
     );
@@ -247,11 +266,7 @@ describe("decideMergeReadiness", () => {
       signals({
         verdict: "blocked",
         checks: [
-          {
-            name: "check",
-            outcome: "passing",
-            evidence: { status: "completed", conclusion: "skipped" },
-          },
+          standing("check", "passing", { conclusion: "skipped" }),
         ],
       }),
     );
@@ -295,10 +310,7 @@ describe("decideMergeReadiness", () => {
       signals({
         verdict: "clear",
         requiredChecks: ["atomaton-check"],
-        checks: [
-          { name: "atomaton-check", outcome: "failing", evidence: { status: "completed", conclusion: "failure" } },
-        ],
-        staleMirrorChecks: ["atomaton-check"],
+        checks: [standing("atomaton-check", "failing", { stale: true })],
       }),
     );
     expect(result.ready).toBe(false);
@@ -319,10 +331,7 @@ describe("decideMergeReadiness", () => {
       signals({
         verdict: "blocked",
         requiredChecks: ["atomaton-check"],
-        checks: [
-          { name: "atomaton-check", outcome: "failing", evidence: { status: "completed", conclusion: "failure" } },
-        ],
-        staleMirrorChecks: ["atomaton-check"],
+        checks: [standing("atomaton-check", "failing", { stale: true })],
       }),
     );
     expect(result.blockers.map((b) => b.kind)).toEqual(
@@ -339,10 +348,7 @@ describe("decideMergeReadiness", () => {
       signals({
         verdict: "conflicting",
         requiredChecks: ["atomaton-check"],
-        checks: [
-          { name: "atomaton-check", outcome: "failing", evidence: { status: "completed", conclusion: "failure" } },
-        ],
-        staleMirrorChecks: ["atomaton-check"],
+        checks: [standing("atomaton-check", "failing", { stale: true })],
       }),
     );
     expect(result.blockers.map((b) => b.kind)).toContain("checks-stale");
@@ -356,10 +362,7 @@ describe("decideMergeReadiness", () => {
       signals({
         verdict: "clear",
         requiredChecks: ["atomaton-check"],
-        checks: [
-          { name: "atomaton-check", outcome: "passing", evidence: { status: "completed", conclusion: "success" } },
-        ],
-        staleMirrorChecks: ["some-other-check"],
+        checks: [standing("atomaton-check", "passing"), standing("some-other-check", "failing", { stale: true })],
       }),
     );
     expect(result.ready).toBe(true);
@@ -381,7 +384,7 @@ describe("decideMergeReadiness", () => {
       signals({
         verdict: "blocked",
         requiredChecks: ["check", "lint"],
-        checks: [{ name: "check", outcome: "pending", evidence: { status: "in_progress", conclusion: null } }],
+        checks: [standing("check", "pending")],
       }),
     );
     expect(result.blockers.map((b) => b.kind)).toEqual(
@@ -678,13 +681,7 @@ describe("declared merge gates", () => {
  * nothing in front of it, so Atomaton refuses in GitHub's place.
  */
 describe("a repository that cannot have branch rules", () => {
-  const failing: CheckRun[] = [
-    {
-      name: "atomaton-check",
-      outcome: "failing",
-      evidence: { status: "completed", conclusion: "failure" },
-    },
-  ];
+  const failing: CheckVerdict[] = [standing("atomaton-check", "failing")];
 
   test("a failing check blocks the merge even though GitHub calls it mergeable", () => {
     const out = decideMergeReadiness(
@@ -716,7 +713,7 @@ describe("a repository that cannot have branch rules", () => {
         verdict: "unrequired-failure",
         requiredChecksEnforceable: false,
         requiredChecks: [],
-        checks: [{ name: "atomaton-check", outcome: "passing", evidence: { status: "completed", conclusion: "success" } }],
+        checks: [standing("atomaton-check", "passing")],
       }),
     );
     expect(out.ready).toBe(true);
@@ -733,7 +730,7 @@ describe("a repository that cannot have branch rules", () => {
         verdict: "unrequired-failure",
         requiredChecksEnforceable: false,
         requiredChecks: [],
-        checks: [{ name: "atomaton-check", outcome: "pending", evidence: { status: "in_progress", conclusion: null } }],
+        checks: [standing("atomaton-check", "pending")],
       }),
     );
     expect(out.blockers.map((b) => b.kind)).not.toContain("checks-failing");

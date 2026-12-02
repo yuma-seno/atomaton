@@ -13,7 +13,6 @@
  * server's tool registry.
  */
 import { ghRead } from "./gh.ts";
-import { isMirrorCheckRun } from "./mirror-checks.ts";
 import { actorOfIsBot } from "./actor.ts";
 import { readPullRequest } from "./pull-request.ts";
 import { readBranchRules } from "./branch-rules.ts";
@@ -23,11 +22,13 @@ import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts"
 import {
   governedPathsIn,
   type ActiveRun,
-  type CheckOutcome,
-  type CheckRun,
   type MergeSignals,
   type MergeVerdict,
 } from "../../domain/delivery/merge-readiness.ts";
+import {
+  standingVerdicts,
+  type ReportedCheckRun,
+} from "../../domain/delivery/standing-verdict.ts";
 import { pathPatternListProblem, pathPatternProblem } from "../../domain/delivery/path-patterns.ts";
 import {
   matchMergeGates,
@@ -60,23 +61,8 @@ interface PullRequestView {
   labels?: { name?: string }[];
 }
 
-/**
- * A check run as the listing reports it, cut to what a verdict reads.
- *
- * `external_id` is which kind of run it is and `completed_at` is when it last spoke —
- * both needed only because one name can carry several runs. See `reduceCheckRuns`.
- */
-interface RawCheckRun {
-  name: string;
-  status: string;
-  conclusion: string | null;
-  external_id?: string | null;
-  completed_at?: string | null;
-  details_url?: string;
-}
-
 interface CheckRunsResponse {
-  check_runs?: RawCheckRun[];
+  check_runs?: ReportedCheckRun[];
 }
 
 interface WorkflowRunsResponse {
@@ -133,94 +119,6 @@ const STATUS_MAP: Record<string, FileStatus> = {
  * base. Mapping it to `modified` would fire a gate over a file nobody touched.
  */
 const NOT_A_CHANGE = new Set(["unchanged"]);
-
-/**
- * GitHub's conclusions that satisfy a check.
- *
- * `skipped` and `neutral` are not failures — GitHub's own reading, and the reason
- * this is a list rather than a comparison with `success`. A finished check whose
- * conclusion is not here FAILED: one that ends `cancelled` did not pass, and reading
- * an unlisted conclusion as anything else would let it through.
- */
-const PASSING_CONCLUSIONS = new Set(["success", "neutral", "skipped"]);
-
-/** The one check-run status that has a conclusion to read. */
-const COMPLETED = "completed";
-
-/**
- * What a check came to, from the two words GitHub reports it with.
- *
- * The single place either word is compared, so the decision reads `outcome` and
- * nothing else. A check that has not finished has no conclusion, whatever the field
- * holds.
- */
-function checkOutcome(status: string, conclusion: string | null): CheckOutcome {
-  if (status !== COMPLETED) return "pending";
-  return PASSING_CONCLUSIONS.has((conclusion ?? "").toLowerCase()) ? "passing" : "failing";
-}
-
-/** How the three outcomes rank when one name carries several runs: the worst speaks. */
-const OUTCOME_RANK: Record<CheckOutcome, number> = { passing: 0, pending: 1, failing: 2 };
-
-const outcomeOf = (run: RawCheckRun): CheckOutcome => checkOutcome(run.status, run.conclusion);
-
-/**
- * One check run per name, plus the names whose mirror holds an older verdict than CI's.
- *
- * A commit carries a run per validation, per re-run of a job and per check suite, all
- * possibly under one name — and the required context they answer is asked once. The
- * listing's own default (`filter=latest`) folds them to one per name, which is how
- * #807's failing mirror was invisible to this read: the newest run of `atomaton-check`
- * was a green job re-run while the mirror the ruleset reads still said failure.
- *
- * So the run allowed to speak for a name is the MIRROR's when there is one, and the
- * worst of them when there are several — a name whose verdict depends on which run is
- * read is not a verdict. A name Atomaton never mirrors has only GitHub's own runs, and
- * those speak instead; that is the fallback for a required context this repository does
- * not write, not a second reading of `atomaton-check`.
- *
- * `staleMirrors` is the other half: a name whose mirror is not passing while a run of
- * that name which is NOT a mirror concluded passing afterwards. That is a verdict CI has
- * already reached and the mirror has not caught up with, and it is the state #807's
- * merge was refused in. The caller dispatches the validation that rewrites the mirror.
- */
-function reduceCheckRuns(runs: readonly RawCheckRun[]): { checks: CheckRun[]; staleMirrors: string[] } {
-  const byName = new Map<string, RawCheckRun[]>();
-  for (const run of runs) {
-    const list = byName.get(run.name);
-    if (list) list.push(run);
-    else byName.set(run.name, [run]);
-  }
-
-  const checks: CheckRun[] = [];
-  const staleMirrors: string[] = [];
-  for (const [name, list] of byName) {
-    const mirrors = list.filter((run) => isMirrorCheckRun(run));
-    const candidates = mirrors.length > 0 ? mirrors : list;
-    const spoken = candidates.reduce((a, b) => (OUTCOME_RANK[outcomeOf(b)] > OUTCOME_RANK[outcomeOf(a)] ? b : a));
-    const outcome = outcomeOf(spoken);
-
-    checks.push({
-      name,
-      outcome,
-      // Quoted by a blocker; which word means which outcome was decided above.
-      evidence: { status: spoken.status, conclusion: spoken.conclusion },
-      ...(spoken.details_url ? { detailsUrl: spoken.details_url } : {}),
-    });
-
-    if (mirrors.length === 0 || outcome === "passing") continue;
-    const caughtUp = list.some(
-      (run) =>
-        !isMirrorCheckRun(run) &&
-        outcomeOf(run) === "passing" &&
-        // Both are `Z`-suffixed and fixed-width, so this is a time comparison. A mirror
-        // with no completion time has not concluded, and any concluded run is later.
-        (run.completed_at ?? "") > (spoken.completed_at ?? ""),
-    );
-    if (caughtUp) staleMirrors.push(name);
-  }
-  return { checks, staleMirrors };
-}
 
 /**
  * GitHub's `mergeStateStatus`, translated to the verdict it means.
@@ -499,11 +397,11 @@ export function gatherMergeSignals(
   // validation writes, and a project's own `pull_request` CI.
   const sha = view.headRefOid ?? "";
   // `filter=all`, not the endpoint's default: the run a merge is blocked on is the one
-  // a one-per-name answer leaves out. `reduceCheckRuns` is where the many become one.
+  // a one-per-name answer leaves out. `standingVerdicts` is where the many become one.
   const runs = sha
     ? json<CheckRunsResponse>("api", `repos/${repo}/commits/${sha}/check-runs?filter=all&per_page=100`)
     : null;
-  const reduced = reduceCheckRuns(runs?.check_runs ?? []);
+  const checks = standingVerdicts(runs?.check_runs ?? []);
   // Read every time, not only when a required context is absent: the question it
   // answers — is anything still running on this commit — is the one that turns an
   // absence into `checks-pending`, and a conditional read would put the condition in
@@ -550,8 +448,7 @@ export function gatherMergeSignals(
       // from standing in for GitHub on a repository where GitHub is in fact blocking,
       // and so from reporting one refusal twice.
       requiredChecksEnforceable: required.known ? required.enforceable : true,
-      checks: reduced.checks,
-      staleMirrorChecks: reduced.staleMirrors,
+      checks,
       activeRuns,
       // An unreadable rule list only costs specificity here: `mergeStateStatus`
       // is still GitHub's verdict, and `decideMergeReadiness` falls back to its
