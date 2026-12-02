@@ -37,7 +37,7 @@ export const resolveIssueBranchStep = new TypedOutputsStep(
       issue: "${{ inputs.number }}",
     })}\n`,
   },
-  ["branch"] as const,
+  ["branch", "base"] as const,
 );
 
 /**

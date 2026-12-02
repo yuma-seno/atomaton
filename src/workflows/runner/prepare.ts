@@ -7,11 +7,7 @@ import { TypedOutputsStep } from "../actions/base.ts";
 import { installAtomaCliStep } from "../actions/atoma-cli.ts";
 import { TOOL_USER } from "../../domain/machinery/machinery-layout.ts";
 import { EXPORTED_MACHINERY, scriptCommand, scriptCommandWithArgs } from "../actions/script-call.ts";
-import {
-  buildArgv as configValueArgv,
-  ref as getConfigValueRef,
-} from "../../entrypoints/machinery/get-config-value.ts";
-import { DEFAULT_RERANKER } from "../../adapters/runner/config.ts";
+import { ref as resolveRerankerRef } from "../../entrypoints/machinery/resolve-reranker.ts";
 import { runCredentialEnv, secretNamesStep, secretSlotEnv } from "../actions/secret-slots.ts";
 import { ref as claimTurnRef } from "../../entrypoints/machinery/claim-turn.ts";
 import { ref as writeCredentialsFileRef } from "../../entrypoints/machinery/write-credentials-file.ts";
@@ -21,23 +17,17 @@ import { CREDENTIALS_FILE } from "./paths.ts";
 /**
  * Which reranker to key the model cache on.
  *
- * Read from `config.yaml` with the server's own default as the fallback, imported
- * rather than repeated: a fallback of its own would key the cache on one name while
- * the server loaded another, and the cache would simply never hit. Nothing would
- * fail, which is the kind of miss nobody finds.
- *
- * The name is sanitised because it contains a `/` -- `onnx-community/...` -- and a
- * cache key is not a path.
+ * Read by `resolve-reranker.ts`, which goes through the typed reader for the model
+ * name and therefore through the server's own default: a fallback of its own here
+ * would key the cache on one name while the server loaded another, and the cache
+ * would simply never hit. Nothing would fail, which is the kind of miss nobody finds.
  */
 export const rerankerModelStep = new TypedOutputsStep(
   {
     name: "Read which reranker to cache",
     id: "reranker",
     shell: "bash",
-    run: `MODEL=$(${scriptCommand(EXPORTED_MACHINERY, getConfigValueRef, configValueArgv("tools.servers.search.settings.reranker_model", DEFAULT_RERANKER))})
-echo "reranker: \${MODEL}"
-echo "cache_key=atomaton-reranker-$(echo "\${MODEL}" | tr '/:' '--')" >> "$GITHUB_OUTPUT"
-`,
+    run: `${scriptCommand(EXPORTED_MACHINERY, resolveRerankerRef)}\n`,
   },
   ["cache_key"] as const,
 );

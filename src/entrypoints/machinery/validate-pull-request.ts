@@ -96,7 +96,7 @@
  *
  * Usage:
  *   validate-pull-request.ts --repo owner/name --number N --branch atomaton/issue-N
- *     --workflow ci.yml --def-dir DIR --deliverable-report FILE --head-tree DIR
+ *     --def-dir DIR --deliverable-report FILE --head-tree DIR
  *     [--asked-by-person true] [--ask ID] [--timeout-seconds 1800]
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -114,6 +114,8 @@ import { latestRequestOn } from "../../adapters/github/thread.ts";
 import { takeDownPersonCommand } from "../../adapters/github/removed-comment.ts";
 import { findConflictMarkers } from "./lib/conflict-markers.ts";
 import { hasAgentDefinition } from "../../adapters/runner/agent-definitions.ts";
+import { getWorkflowName } from "../../adapters/runner/config.ts";
+import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
@@ -123,7 +125,6 @@ export interface ValidatePullRequestArgs {
   repo: string;
   number: string;
   branch: string;
-  workflow: string;
   /**
    * Directory holding `agent-definitions/*.md`, for resolving the `/<agent>` line
    * the pull request's body carries.
@@ -759,7 +760,6 @@ function main(): void {
       repo: { type: "string" },
       number: { type: "string" },
       branch: { type: "string" },
-      workflow: { type: "string" },
       "def-dir": { type: "string" },
       "deliverable-report": { type: "string" },
       "head-tree": { type: "string" },
@@ -771,15 +771,19 @@ function main(): void {
 
   const repo = values.repo ?? "";
   const branch = values.branch ?? "";
-  const workflow = values.workflow ?? "";
   const defDir = values["def-dir"] ?? "";
-  if (!repo || !branch || !workflow || !defDir) {
+  if (!repo || !branch || !defDir) {
     console.error(
-      "usage: validate-pull-request.ts --repo owner/name --number N --branch B --workflow W " +
+      "usage: validate-pull-request.ts --repo owner/name --number N --branch B " +
         "--def-dir DIR --deliverable-report FILE --head-tree DIR",
     );
     process.exit(1);
   }
+  // The workflow this project calls CI. Read here, through the typed reader, rather
+  // than handed in by the step that runs this: a name that arrives as a string is a
+  // second answer to a question `checks.your_workflow` already answers, and the
+  // fallback used to be written on both sides with nothing keeping them equal.
+  const workflow = getWorkflowName("ci", DEFAULT_CI_WORKFLOW);
 
   // Read before anything is decided, and an absent file stops the run. The step
   // that writes it writes it unconditionally, including empty, so absence means the

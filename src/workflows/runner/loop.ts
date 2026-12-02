@@ -4,11 +4,7 @@
  */
 
 import { TypedOutputsStep } from "../actions/base.ts";
-import { EXPORTED_MACHINERY, scriptCommand, scriptCommandWithArgs } from "../actions/script-call.ts";
-import {
-  buildArgv as configValueArgv,
-  ref as getConfigValueRef,
-} from "../../entrypoints/machinery/get-config-value.ts";
+import { EXPORTED_MACHINERY, scriptCommandWithArgs } from "../actions/script-call.ts";
 import { ref as manageTurnLabelsRef } from "../../entrypoints/machinery/manage-turn-labels.ts";
 import { ref as manageDispatchLoopRef } from "../../entrypoints/machinery/manage-dispatch-loop.ts";
 import { ref as decideTurnEndingRef } from "../../entrypoints/machinery/decide-turn-ending.ts";
@@ -51,7 +47,8 @@ fi
  * The agent comes from `agents.on_config_finding`, which is required -- a workflow
  * reacting to a condition has no thread to read a name from, so there is nothing to
  * fall back to. `configProblems` reports a missing key on the pull request that
- * would ship it.
+ * would ship it, and the script reads the name itself so an empty one stops it before
+ * an issue is opened with nobody on it.
  */
 export const configFindingsStep = new TypedOutputsStep({
   name: "Report configuration findings atoma made",
@@ -61,13 +58,10 @@ export const configFindingsStep = new TypedOutputsStep({
     GH_TOKEN: "${{ github.token }}",
     REPO: "${{ github.repository }}",
   },
-  run: `AGENT=$(${scriptCommand(EXPORTED_MACHINERY, getConfigValueRef, configValueArgv("agents.on_config_finding", ""))})
-${scriptCommandWithArgs(EXPORTED_MACHINERY, reportConfigFindingsRef, {
-  repo: "\${REPO}",
-  "logs-file": `${RUN_DIR}/atomaton_logs.txt`,
-  agent: "\${AGENT}",
-})}
-`,
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, reportConfigFindingsRef, {
+    repo: "\${REPO}",
+    "logs-file": `${RUN_DIR}/atomaton_logs.txt`,
+  })}\n`,
 });
 
 export const loopControlStep = new TypedOutputsStep(

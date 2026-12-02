@@ -4,7 +4,14 @@ import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { FAKE_GH_IMPL } from "./testing/fake-gh-env.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
-import { parseGithubOutput, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import {
+  makeConfigDir,
+  parseGithubOutput,
+  removeTemp,
+  runWithFakeGh,
+  scriptPath,
+  type FakeGhRule,
+} from "./testing/harness.ts";
 import { findReusableCiRun, pickDispatchedRun } from "./validate-pull-request.ts";
 
 type Run = Parameters<typeof pickDispatchedRun>[0][number];
@@ -344,6 +351,9 @@ describe("notifyCiWaiting, through the whole script", () => {
       { match: ["workflow", "run", "ci.yml", "--repo"], stdout: "" },
     ];
     const dir = mkdtempSync(join(tmpdir(), "atomaton-validate-"));
+    // The workflow this project calls CI. The script reads `checks.your_workflow`
+    // itself, so the fixture says which workflow the fake `gh` will be asked about.
+    const configDir = makeConfigDir({ checks: { your_workflow: "ci.yml" } });
     try {
       const report = join(dir, "deliverable-report");
       writeFileSync(report, "");
@@ -368,7 +378,6 @@ describe("notifyCiWaiting, through the whole script", () => {
           "--repo", "o/r",
           "--number", "7",
           "--branch", "atomaton/issue-7",
-          "--workflow", "ci.yml",
           "--def-dir", defDir,
           "--deliverable-report", report,
           "--head-tree", headTreeDir,
@@ -376,7 +385,7 @@ describe("notifyCiWaiting, through the whole script", () => {
           ...(options.ask === undefined ? [] : ["--ask", String(options.ask)]),
           "--timeout-seconds", "1",
         ],
-        { rules, env: { GITHUB_OUTPUT: outputFile } },
+        { rules, env: { GITHUB_OUTPUT: outputFile, ATOMATON_MACHINERY_ROOT: configDir } },
       );
       if (result.status !== 0) throw new Error(`script failed: ${result.stderr}`);
       const comments = result.ghCalls
@@ -391,6 +400,7 @@ describe("notifyCiWaiting, through the whole script", () => {
       };
     } finally {
       removeTemp(dir);
+      removeTemp(configDir);
     }
   }
 
