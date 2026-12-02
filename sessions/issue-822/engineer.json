@@ -3078,13 +3078,98 @@
       "role": "tool",
       "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"d4966e2 Take a person's dead command off the thread, and tell its author why\\n2db7345 Merge pull request #817 from yuma-seno/atomaton/update-v0.33.0\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":144}",
       "tool_call_id": "chatcmpl-tool-ba38118a32e36c64"
+    },
+    {
+      "role": "user",
+      "content": "Issue #822: 取り込まれなかった人のコマンドコメントが削除されずに残る\n**Labels:** atomaton/waiting-for-person\n\nhisho の PR #20 で、人のコマンドコメントが処理されないまま残りました。経緯は次のとおりです。\n\n2026-12-02 09:29:58 UTC にモカが /reviewer コメント（7340991502）を投稿しました。Manual Comment の run 46851595477 がこれを処理し、Validate PR 46851630905 も走りましたが、reviewer の run は起動しませんでした。その15秒後の 09:30:13 UTC に本人が /engineer コメント（7340998619）を投稿し、こちらは run 46851764113 に ask として取り込まれました。結果として /reviewer コメントは、取り込まれも削除もされず、今も PR #20 に残っています。\n\n人のコメントは、機械が取り込まなかったものは削除されるのが本来の仕様のはずです。後続のコマンドに差し替わった、あるいは dispatch が発火しなかったコマンドコメントが、宙ぶらりんのままスレッドに残るのはおかしいと思います。取り込まれなかった人のコメントが確実に削除されるようにしてください。再現条件として、短い間隔で2つのコマンドコメントが続いたケースを挙げておきます。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-02T09:37:10Z",
+        "event_type": "issue_opened",
+        "id": "issue-822",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-02T09:37:14Z",
+        "event_type": "issue_comment",
+        "id": 7341216095,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "# 結論\n\n残った `/reviewer` の原因は、仕組みに「人のコマンドを消す場所」が PR 経由の経路に一つも無かったことです。消す役割は進行中ランのガードと `/stop` の2つにしかなく、検証が「誰も走らせない」と決めても誰も消していない。直し方の設計は固まったので、実装を `/engineer` に渡します。\n\n## なぜ残ったか\n\nPR 上の `/reviewer` は、コマンドのコメント ID を `ask` として検証ワークフローに渡され、CI 待ちの間 `showed` `ask` を誰も主張しません (`src/workflows/atomaton-manual-comment.wac.ts:371`)。CI 待ちが終わってから、次の三つの道のどれでも、コメントは宙ぶらりんになります。\n\n<details>\n<summary>三つの道と根拠</summary>\n\n1. 判定時にボールが他にある（走り中ランや返答済みなど）、または指名なし → 誰も dispatch せず、緑判定では何も投稿しない (`src/domain/work/pr-validation.ts:254-272`、空の `next_agent` では dispatch ステップごと省略、`src/workflows/atomaton-validate-pr.wac.ts:225-226`)。\n2. dispatch を試みたが `ask` が最新のリクエストに取って代わられていた → 静かに断り、何も投稿しない (`src/adapters/actions/dispatch.ts:617-626`「A refused dispatch posts nothing」、688-694)。\n3. 新しいコマンドの検証が並行グループで旧検証を取り消す (`src/workflows/atomaton-validate-pr.wac.ts:187-190`、`cancel-in-progress: true`) → 取り消された側は判定も報告も書かない。\n\n今回の 15 秒差の再現は、CI 待ちの長さから 3 が可能性が高いものの、どれでも同じ結果になります。hisho 側のログをこちらでは読めないため、実際にどれだったかは確定していません。直しは三つをまとめて消す設計にしてあります。\n</details>\n\n## 直しの設計\n\nルールは一つです。「機械がもう誰も取り上げないと確定した人のコマンドコメントは、進行中ガードと同じ体裁（本文の引用保持、`atomaton:quotes` と `llm-context=exclude` のタグ）で削除し、本人に理由を伝える」。決定の核は `askSuperseded` の読みを共有する純粋関数として `src/domain/work` に置き、削除と投稿を一つの共通の受け皿にまとめ、検証の判定ステップと dispatch 回収と `claim-turn` の三か所から呼びます。検証ワークフローに `ask` 入力を渡す細い配線（`src/workflows/atomaton-validate-pr.wac.ts:112-137` に現状無い）だけ足ります。\n\n## 確かめられなかったこと\n\nhisho の PR #20 の実行ログにアクセスできないため、三つの道のうち実際にどれだったかを検証できていません。また、この環境から GitHub Actions の挙動をそのまま確かめる再現は行わず、仕様域はテストで固定します。\n\n次のステップは以下の指定で engineer に渡ます。\n\n/engineer\nPerson command comments the machinery will never act on must be removed and their author told, on every path that resolves a request without starting a run for it.\nKeep each removal and its notice to one shared definition, and leave every claimed or answered command untouched.\n\n<details>\n<summary>定義、前提、置く場所、受け入れ基準</summary>\n\n## The rule\n\nWhen the machinery has definitively resolved that no run will ever claim (and no ending ever answers) a person's command comment, the comment comes down and the author is told why — the same removal shape the in-progress guard already uses: delete, then a notice tagged `llm-context=exclude` AND `atomaton:quotes=<comment id>` (see `src/entrypoints/machinery/guard-comment-during-run.ts:112-160` for the pattern, and `preservedCommentBlock` in `src/entrypoints/machinery/lib/removed-comment.ts` for the quoted text). The quotes tag is load-bearing: without it, the thread readers parse the quoted `/reviewer` inside the notice back as a live request.\n\n## The decision (pure, one definition)\n\nOne exported function in `src/domain/work` (own a good name; extend or sit beside `askSuperseded` at `src/domain/work/thread.ts:374` and reuse the same shaped facts: claims, answers, asks):\n\nInput: the shaped read plus an ask comment id. Output: leave it, or the reason the ask is dead —\n- leave when a claim names it (`atomaton:took=<ask>`), when an ending answers it, or when it is still a live newest ask;\n- otherwise dead (a newer open ask took the turn, or the thread moved past it).\n\nThe scripts apply two further guards themselves (I/O, not pure): the ask comment's author must be a person (`user.type != \"Bot\"` — machinery markers, endings, claims are never touched), and its body must carry at least one command line the machinery would read (`commandsIn(proseOnly(body))`, `src/domain/work/comment-command.ts:150`). Re-read the thread fresh at the moment of deletion: a claim appearing between decision and delete silences the removal. A comment already gone, or an unreadable read, is a quiet no-op.\n\n## Sites\n\n1. **Validation verdict with nobody to dispatch** — `src/entrypoints/machinery/validate-pull-request.ts`: after `decideValidationOutcome` returns `next === undefined` and this validation is `asked_by_person` with a non-empty `ask` input, read the ask; if it qualifies, post the failure brief first (red / no-conclusion / deliverable arms keep `reportFailure`), then take the command down, with the reason = the verdict's own arm (`outcome.summary` for red; the `because[hold.kind]` line already computed for the green-no-dispatch arm). This requires threading `ask` into the validate step: a new `ask` workflow input in `src/workflows/atomaton-validate-pr.wac.ts` (the input already exists for the dispatch step at line 234; validation's script simply does not receive it today) and a `--ask` argument.\n2. **Refused dispatch on a dead ask** — `src/adapters/actions/dispatch.ts` `refuseSupersededAsk`: on a trustworthy read (probe visible), when the supersession reason is `newer-open-ask` (not `run-coming` / `handed-off` / `waiting` / `own-verdict`, and not an untrusted stand-down), and the ask qualifies, take it down (notice first per the guard's order — read body+author before the DELETE) and then return `\"superseded\"`. Amend the doc comment at lines 617-626 (\"A refused dispatch posts nothing\") to record that the take-down notice is the one thing a refused person-ask posts. Also cover `refuseClosedTarget` for a qualifying person ask (the closed-target notice posts first).\n3. **Claim time sweep** — `src/entrypoints/machinery/claim-turn.ts`: after a successful claim, walk the thread's older strictly-smaller-id person command comments and take down every one that is unclaimed and unanswered. This is what heals a validation cancelled by `cancel-in-progress` (nothing listens for the cancellation) and every superseded leftover. One notice per removed comment. The ask being claimed is never removed.\n\nScope note (deliberately left out): the issue path already reaches `claim-turn` within seconds and needs no site of its own; `refuseUnconfirmed` and other untrusted-read stand-downs keep everything as it is today because they did not establish anything; machinery-ask refusals (hand-offs, markers) are untouched.\n\n## Notice voice\n\nEnglish, matching the existing notices' voice; mention the author (`mentionPrefix`); one sentence naming why no run will start (and, where the site knows it, say a newer command took the turn), then the quoted original inside `<details>`; instruct that they may comment again. It is machinery speech about a removal, not a turn ending, and carries no `atomaton:ended`.\n\n## Validation\n\n- Pure-decision tests alongside the function (kept / taken cases: claim, answer, newest-live, superseded; bot-authored and malformed-body guards).\n- Notice composer tests: tags present, quote preserved, quiet no-op on an already-deleted comment, abort on a failed read or a claim that appeared.\n- `dispatch.test.ts`: superseded refusal with a qualifying person ask now deletes the ask and posts the notice; `run-coming` / answered / untrusted arms changed nothing.\n- `validate-pull-request` tests: person ask with `next === undefined` is taken down per arm, red posts the brief before the removal, machinery ask (`asked_by_person=false`) untouched.\n- claim-turn tests: an older unclaimed person command taken down at claim, the claimed ask and any answered/claimed comments kept.\n- `bun run lint` and the scoped suite (`bun test ./src/domain ./src/shared ./src/adapters ./src/workflows ./src/entrypoints/machinery ./tests/contract ./src/entrypoints/tools/mcp ./src/entrypoints/tools/hooks`). No dispatch site is added, so `tests/contract/dispatch-sites.test.ts` should pass unchanged.\n\n## Constraints\n\n- Do not touch `version` in `package.json`; `dist/` is build output, change `src/` only and let `bun run synth` produce the rest.\n- No deletion anywhere without the author/type and body checks above; machinery comments are never candidates.\n- The reuse question (\"why not delete a superseded ask at the moment the newer command is accepted\") was considered and rejected: the machinery can only say \"will never claim\" at the moments listed here; acceptance time in the manual-comment workflow cannot know what the still-running earlier validation will resolve, and the guard's own ordering already carries \"newest wins\".\n</details>\n\n\n---\n_Tokens: 3627295 total (3581151 prompt + 46144 completion, 2976768 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/46852834063) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-02T09:53:46Z",
+        "event_type": "issue_comment",
+        "id": 7341649844,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n保存されたセッションから続けてください。中断した実装の作業を再開し、完了まで進めてください。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-02T10:30:57Z",
+        "event_type": "issue_comment",
+        "id": 7342582282,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8d092ed853142d8a",
+          "type": "function",
+          "function": {
+            "name": "create_pr",
+            "arguments": "{\"reviewer\": \"reviewer\", \"title\": \"取り込まれない人のコマンドコメントを削除し、書いた人に理由を伝える\", \"body\": \"人のコマンドコメントのうち、機械がもう誰も取り上げないと確定したものを削除し、書いた人に理由を伝えるようにしました。判定は `askStanding` 一か所、削除と通知は `takeDownPersonCommand` 一か所にまとめ、判断が確定する三つの経路から呼びます。\\n\\n## 変わること\\n\\n検証ワークフローの判定が誰も dispatch しないと決めたとき、その ask が人のコマンドなら削除して通知します。赤判定では失敗の要約を先に投稿し、そのあとに削除します。`next_agent` が空の緑判定も同じ扱いです。\\n\\n理由には判定自身の要約 `outcome.summary` を使いました。緑で誰も dispatch しない経路では、この要約が `because[hold.kind]` の一文を含んでいます。同じ一文を domain から別途書き出すと複製になるためです。\\n\\ndispatch が `newer-open-ask` で断ったときも、ask が人のコマンドなら削除して通知します。`run-coming`、`handed-off`、`waiting`、`own-verdict` の断りと、読みを信頼できないときの stand-down は何も変えません。閉じた対象への dispatch でも、拒否の通知のあとに削除します。\\n\\n`claim-turn` が claim に成功したとき、それより古い人のコマンドのうち、claim も回答もされていないものを削除します。`cancel-in-progress` で取り消された検証は判定も報告も書かないので、この経路だけがその残りを癒やします。\\n\\n削除するのは、書いた人が person で、本文に機械が読むコマンド行がある場合だけです。DELETE の直前にスレッドを読み直し、claim や回答が現れていれば取りやめます。既に消えている場合と読めない場合は何もしません。claimed と answered のコマンドには触れません。\\n\\n## 形\\n\\n`preservedCommentBlock` を `entrypoints/machinery/lib/removed-comment.ts` から `adapters/github/removed-comment.ts` へ移しました。dispatch は adapters 層から呼ぶので、層の向き（`tests/contract/layering.test.ts`）に合わせるためです。進行中ガードと停止受領の import も同じ場所に変え、定義は一つになりました。\\n\\n通知の体裁は進行中ガードと同じです。`llm-context=exclude` と `atomaton:quotes=<コメント id>` を付け、引用は `<details>` に畳みます。`atomaton:ended` は付けません。DELETE が拒否されたときは引用を付けず、削除できなかったことをそのまま書きます。\\n\\n## 検証\\n\\n`bun run lint`（`tsc --noEmit` と `bun run synth`）は終了コード 0 です。スコープ付きのスイートは 2812 件すべて通っています。\\n\\n<details>\\n<summary>追加したテストと実行結果</summary>\\n\\n- `src/domain/work/thread.test.ts`: `askStanding` の claimed / answered / newest / newer-ask / moved-past と、引用された通知を読まないこと。\\n- `src/adapters/github/removed-comment.test.ts`: タグと引用、claim が現れたときの中止、削除済み、機械のコメント、コマンドのない本文、フェンス内のコマンド、newest を残すこと、理由を渡したとき、DELETE 失敗、スレッドが読めないとき、`repo` なしの呼び出し。\\n- `src/adapters/actions/dispatch.test.ts`: `newer-open-ask` で人のコマンドが消えること、marker と回答済みの ask は残ること、閉じた対象で拒否通知のあとに消えること、信頼できない読みでは何も消えないこと。\\n- `src/entrypoints/machinery/validate-pull-request.test.ts`: 緑で誰も dispatch しないときの削除、赤で要約が先・削除があと、claim 済みは残ること、`asked_by_person=false` は触らないこと。\\n- `src/entrypoints/machinery/claim-turn.test.ts`: 古い未 claim のコマンドが消えること、claim した ask と claim 済みの古いコマンドが残ること、コマンドのない古い発言は読まれもしないこと。\\n\\n`bun test ./src/domain ./src/shared ./src/adapters ./src/workflows ./src/entrypoints/machinery ./tests/contract ./src/entrypoints/tools/mcp ./src/entrypoints/tools/hooks` の結果は 2812 pass、0 fail です。dispatch の呼び出し口は増やしていないので、`tests/contract/dispatch-sites.test.ts` は変更なしで通っています。\\n</details>\\n\\n## 確かめていないこと\\n\\nhisho の PR #20 で実際にどの経路だったかは、この環境から実行ログを読めないため確定していません。三つの経路すべてをテストで固定してあります。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "I've already committed. Now I need to open the PR with `create_pr`, naming the reviewer. Let me write the PR body in Japanese.\n\nWait — the label says `atomaton/waiting-for-person`, and this is a re-invocation continuing the same session (the compaction happened). The commit `d4966e2` exists. Next step: `create_pr`.\n\nLet me write the PR body carefully following the japanese skill.\n\nBody content:\n\n結論: 取り込まれなかった人のコマンドコメントを削除し、書いた人に理由を伝えるようにしました。\n\nThen: 何が変わるか（3経路）、共通の判定と削除、形（タグ・引用）、検証。\n\nAvoid bold-label-colon. Use `<details>` for verification evidence.\n\nDraft:\n\n---\n人（person）のコマンドコメントのうち、機械がもう誰も取り上げないと確定したものを削除し、書いた人に理由を伝えるようにしました。判定は `askStanding` 一か所、削除と通知は `takeDownPersonCommand` 一か所にまとめ、判断が確定する三つの経路から呼びます。\n\n## 変わること\n\n検証ワークフローの判定が誰も dispatch しないと決めたとき、その ask が人のコマンドなら削除して通知します。赤判定では失敗の要約を先に投稿し、そのあとに削除します。`next_agent` が空の緑判定も同じ扱いです。理由には判定自身の要約 `outcome.summary` を使いました。緑で誰も dispatch しない経路では、要約が `because[hold.kind]` の一文を含んでいるためです。\n\ndispatch が `newer-open-ask` で断ったときも、ask が人のコマンドなら削除して通知します。`run-coming`、`handed-off`、`waiting`、`own-verdict` の断りと、読みを信頼できないときの stand-down は何も変えません。閉じた対象への dispatch でも、拒否の通知のあとに削除します。\n\n`claim-turn` が claim に成功したとき、それより古い人のコマンドのうち、claim も回答もされていないものを削除します。`cancel-in-progress` で取り消された検証は判定も報告も書かないため、この経路だけがその残りを癒やします。\n\n削除するのは、書いた人が person で、本文に機械が読むコマンド行がある場合だけです。DELETE の直前にスレッドを読み直し、claim や回答が現れていれば取りやめます。既に消えている場合と読めない場合は何もしません。claimed と answered のコマンドには触れません。\n\n## 形\n\n`preservedCommentBlock` を `entrypoints/machinery/lib/removed-comment.ts` から `adapters/github/removed-comment.ts` へ移しました。dispatch は adapters 層から呼ぶので、層の向き（`tests/contract/layering.test.ts`）に合わせるためです。進行中ガードと停止受領の import も同じ場所に変え、定義は一つになりました。\n\n通知の体裁は進行中ガードと同じです。`llm-context=exclude` と `atomaton:quotes=<コメント id>` のタグを付け、引用は `<details>` に畳みます。`atomaton:ended` は付けません。DELETE が拒否されたときは、引用を付けず、削除できなかったことをそのまま書きます。\n\n## 検証\n\n`bun run lint`（`tsc --noEmit` と `bun run synth`）��終了コード 0 です。スコープ付きのスイートは 2812 件すべて通っています。\n\n<details>\n<summary>追加したテストと実行結果</summary>\n\n- `src/domain/work/thread.test.ts`: `askStanding` の claimed / answered / newest / newer-ask / moved-past、引用された通知を読まないこと。\n- `src/adapters/github/removed-comment.test.ts`: タグと引用、claim が現れたときの中止、既に削除済み、機械のコメント、コマンドのない本文、フェンス内のコマンド、newest を残すこと、理由を渡したとき、DELETE 失敗、スレッドが読めないとき、`repo` なしの呼び出し。\n- `src/adapters/actions/dispatch.test.ts`: `newer-open-ask` で人のコマンドが消えること、marker と回答済みの ask は残ること、閉じた対象で拒否通知のあとに消えること、trust できない読みでは何も消えないこと。\n- `src/entrypoints/machinery/validate-pull-request.test.ts`: 緑で誰も dispatch しないときの削除、赤で要約が先・削除があと、claim 済みは残る、`asked_by_person=false` は触らない。\n- `src/entrypoints/machinery/claim-turn.test.ts`: 古い未 claim のコマンドが消えること、claim した ask と claim 済みの古いコマンドが残ること、コマンドのない古い発言は読まれもしないこと。\n\n`bun test ./src/domain ./src/shared ./src/adapters ./src/workflows ./src/entrypoints/machinery ./tests/contract ./src/entrypoints/tools/mcp ./src/entrypoints/tools/hooks` → 2812 pass, 0 fail。\n</details>\n\n## 確かめていないこと\n\nhisho の PR #20 で実際にどの経路だったかは、この環境から実行ログを読めないため確定していません。3経路すべてをテストで固定してあります。\n---\n\nHmm, the \"確かめていないこと\" section in a PR body — is it needed? It's honest. Fine, one short paragraph.\n\nAlso maybe mention the version package untouched — the conventions require flagging a version change; not needed.\n\nNote the skill: 一文30〜45字, 読点0〜2. My sentences are a bit long in places. Let me tighten a few.\n\nAlso \"一か所\" vs \"一箇所\" — I'll use \"一か所\" (kana, consistent with 補助動詞のかな rule? \"一か所\" fine).\n\nLet me finalize and call create_pr with reviewer \"reviewer\".\n\nAlso `create_pr` requires clean worktree and local/remote HEAD equality ✓ (committed and pushed).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_3ea5db07-1834-4e8c-82ae-b9d271428f73",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":825,\"url\":\"https://github.com/yuma-seno/atomaton/pull/825\",\"base\":\"\",\"validation_dispatched\":true}",
+      "tool_call_id": "chatcmpl-tool-8d092ed853142d8a"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 3,
-      "snapshot_hash": "68d18faeedc1a189f7d299f73549fb73fc1bcf8cb373465f6b70582d11763320",
+      "event_count": 4,
+      "snapshot_hash": "dcb7c9a25bf5db51c16f1972811458f7c6e3276a6e35bc38ce51b85e00217074",
       "version": 1
     }
   },
@@ -3114,6 +3199,21 @@
         }
       },
       "started": "2026-12-02T09:55:20Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-02T10:33:05Z",
+      "ended_because": "completed",
+      "iterations": 1,
+      "loop_recoveries": 0,
+      "messages": 238,
+      "seconds": 37,
+      "server_calls": {
+        "github": {
+          "create_pr": 1
+        }
+      },
+      "started": "2026-12-02T10:32:28Z"
     }
   ]
 }
