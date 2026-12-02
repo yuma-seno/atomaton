@@ -293,6 +293,8 @@ describe("notifyCiWaiting, through the whole script", () => {
     existing?: Record<string, unknown>;
     poll?: Record<string, unknown>;
     asked?: boolean;
+    /** The ask comment id the workflow passes as `--ask`: what comes down when nobody is dispatched. */
+    ask?: number;
     thread?: unknown[];
     agents?: string[];
     extraRules?: FakeGhRule[];
@@ -371,6 +373,7 @@ describe("notifyCiWaiting, through the whole script", () => {
           "--deliverable-report", report,
           "--head-tree", headTreeDir,
           "--asked-by-person", asked ? "true" : "false",
+          ...(options.ask === undefined ? [] : ["--ask", String(options.ask)]),
           "--timeout-seconds", "1",
         ],
         { rules, env: { GITHUB_OUTPUT: outputFile } },
@@ -522,6 +525,82 @@ describe("notifyCiWaiting, through the whole script", () => {
     expect(v.out.next_agent).toBe("");
     expect(v.comments).toEqual([]);
   }, WAIT);
+
+  /**
+   * The command a verdict dispatches nobody for (#822).
+   *
+   * A person's `/<agent>` on a pull request reaches no runner: this validation is the
+   * only thing that would ever have turned it into one — the dispatch step is gated on
+   * `next_agent`, and nothing else listens for that comment. Where the verdict
+   * dispatches nobody, the command is left behind looking exactly like a request still
+   * waiting for its turn, which is what the reporter of #822 found: a `/reviewer` whose
+   * turn a `/engineer` fifteen seconds later had already taken.
+   *
+   * So the last thing the script does with the ask is take it down, with the verdict's
+   * own summary as the reason. The brief a red verdict posts goes first — it is what
+   * whoever reads the pull request next needs — and only a person's ask is touched:
+   * the take-down checks the author, the body and the thread itself.
+   */
+  describe("the ask a verdict dispatches nobody for", () => {
+    const COMMAND = (id: number) => ({ id, body: "/reviewer", user: { type: "User" } });
+
+    /** The ask's own comment as the API answers one by id, and the DELETE that follows. */
+    const askRules = (id: number): FakeGhRule[] => [
+      // First: the fake is first-match-wins on substrings, and a rule for the comment's
+      // path answers a DELETE on that path as well.
+      { match: ["api", "--method", "DELETE"], stdout: "" },
+      { match: ["api", `repos/o/r/issues/comments/${id}`], stdout: JSON.stringify({ body: "/reviewer", login: "mocha", type: "User" }) },
+    ];
+
+    const removed = (calls: string[][]): boolean => calls.some((call) => call.includes("DELETE"));
+
+    test("a green verdict with nothing to dispatch removes it, and says why", () => {
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        thread: [COMMAND(9)],
+        ask: 9,
+        extraRules: askRules(9),
+      });
+      expect(v.out.next_agent).toBe("");
+      expect(removed(v.ghCalls)).toBe(true);
+      const notice = v.comments.find((body) => body.includes("/reviewer")) ?? "";
+      expect(notice).toContain("atomaton:quotes=9");
+      expect(notice).toContain("@mocha");
+      expect(notice).toContain("nothing was dispatched");
+    }, WAIT);
+
+    test("a red verdict posts its brief first and the take-down after", () => {
+      const v = runValidation({ ...redVerdict, thread: [COMMAND(9)], ask: 9, extraRules: askRules(9) });
+      expect(v.out.next_agent).toBe("");
+      expect(removed(v.ghCalls)).toBe(true);
+      expect(v.comments[0]).toContain("CI concluded failure");
+      expect(v.comments[1]).toContain("atomaton:quotes=9");
+    }, WAIT);
+
+    test("an ask a run took up in the meantime is kept", () => {
+      // The claim is the record of work that started: the comment it answers stays.
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        thread: [COMMAND(9), { id: 10, body: "<!-- atomaton:took=9 run=4 -->", user: { type: "Bot" } }],
+        ask: 9,
+        extraRules: askRules(9),
+      });
+      expect(removed(v.ghCalls)).toBe(false);
+    }, WAIT);
+
+    test("a validation no person asked for removes nothing", () => {
+      // The ask is a `waiting` ending `create_pr` left, or a push's comment: machinery,
+      // and the author check would refuse it anyway. This is the cheap narrowing.
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        thread: [COMMAND(9)],
+        ask: 9,
+        asked: false,
+        extraRules: askRules(9),
+      });
+      expect(removed(v.ghCalls)).toBe(false);
+    }, WAIT);
+  });
 
   /**
    * A red verdict posts its brief -- what CI concluded, and the failing run's URL --

@@ -126,6 +126,11 @@ const validateStep = new TypedOutputsStep(
       // agent in its own tree has not renamed it here yet.
       "def-dir": `${MACHINERY_ROOT}/${AGENT_DEFINITIONS_DIR}`,
       "asked-by-person": "${{ inputs.asked_by_person }}",
+      // The ask this validation was started for (#822). The dispatch step below has
+      // carried it since #285; the validation itself did not receive it, so a verdict
+      // that dispatched nobody had no way to take the person's command down — and the
+      // command stayed on the thread as a request nobody would answer.
+      ask: "${{ inputs.ask }}",
       "deliverable-report": DELIVERABLE_REPORT,
       // The pull request's own tree, read here for conflict markers. A tree carrying
       // them is waiting for somebody to resolve it rather than failing at the work, and

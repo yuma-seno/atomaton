@@ -36,6 +36,7 @@ import { readTargetState } from "../../adapters/github/target-state.ts";
 import { checkDispatchMarker, isAskSuperseded, type MarkerCheck } from "../../adapters/github/thread.ts";
 import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { dispatchFailedNotice, dispatchRefusedNotice, dispatchUnconfirmedNotice, mayStartWorkOn, type TargetState } from "../../domain/work/closed-target.ts";
+import { takeDownPersonCommand } from "../github/removed-comment.ts";
 
 /** The reusable workflow every agent run enters through. */
 function runnerWorkflow(): string {
@@ -366,7 +367,40 @@ function refuseClosedTarget(d: RunnerDispatch, state: TargetState): "refused-clo
   } else {
     log(`${d.context}: refused to dispatch onto #${d.number} (not open); notice posted`);
   }
+  // And the request itself comes down (#822). Nothing will be dispatched onto a closed
+  // node, so the command that asked for this run is a request nobody will answer: it
+  // would sit on the thread looking exactly like a live one, and the next reader —
+  // `latestRequestedAgent`, a guard, a person — would read it as one. After the
+  // refusal notice, so the notice explaining the refusal is the one above it.
+  takeDownAsk(d, "Nothing is started on a closed issue or pull request, so this command was never going to run.");
   return "refused-closed";
+}
+
+/**
+ * Take down the person's command this dispatch named as its ask, when it will never be
+ * acted on (#822).
+ *
+ * Shared by the two refusals that establish it — a closed target, and an ask the thread
+ * has already moved past — so the removal shape is one definition
+ * (`adapters/github/removed-comment.ts`) and not two. Every guard lives there: the
+ * author must be a person, the body must carry a command, and the thread is read again
+ * before the delete. An ask that is a machinery comment — a marker, a hand-off, the
+ * `waiting` ending that opened a pull request — is kept by those checks, which is what
+ * makes this safe to call on every dispatch's ask.
+ *
+ * `reason` is the caller's sentence for a fact the thread does not carry; omitted, the
+ * thread's own standing is the reason and only an ask it has moved past comes down.
+ */
+function takeDownAsk(d: RunnerDispatch, reason?: string): void {
+  const askId = Number(d.ask);
+  if (!Number.isInteger(askId) || askId <= 0) return;
+  takeDownPersonCommand({
+    ...(d.repo === undefined ? {} : { repo: d.repo }),
+    number: d.number,
+    askId,
+    ...(reason === undefined ? {} : { reason }),
+    log: d.log ?? ((message: string) => console.error(message)),
+  });
 }
 
 /**
@@ -616,7 +650,11 @@ function refuseUnconfirmed(d: RunnerDispatch, why: string): "unconfirmed" {
  *
  * A refused dispatch posts nothing: the person already holds the judgement, and a
  * notice restating it is the confusion #283 reports rather than a cure. One log line
- * is the account.
+ * is the account. The exception is a person's command that will never be run — the
+ * `newer-open-ask` refusal, and a closed target — where the take-down notice
+ * (`adapters/github/removed-comment.ts`) is the one thing posted: what the person
+ * holds is a command nobody will act on, and leaving it on the thread is what made a
+ * `/reviewer` sit unanswerable after a newer `/engineer` took the turn (#822).
  *
  * ## Why the read is probed before it is trusted
  *
@@ -690,6 +728,13 @@ function refuseSupersededAsk(d: RunnerDispatch): "superseded" | undefined {
     `${d.context}: the ask this dispatch answers on #${d.number} is no longer waiting ` +
       `(${why}), so ${d.agent} was not started`,
   );
+  // `newer-open-ask` is the one reason that settles the ask's own fate: a newer request
+  // took the turn, so nothing will ever be dispatched for this one (#822), and it would
+  // otherwise stay on the thread as a live-looking request. The other reasons are the
+  // thread having done something WITH this ask — a hand-off, a `waiting` park, the
+  // dispatched agent's own verdict — and there the comment is the record of work that
+  // started, which stays.
+  if (why === "newer-open-ask") takeDownAsk(d);
   return "superseded";
 }
 

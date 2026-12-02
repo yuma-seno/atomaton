@@ -1,0 +1,203 @@
+import { describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { importable, runWithFakeGh, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
+
+/**
+ * removed-comment.test.ts — taking a person's command off the thread (#822).
+ *
+ * What is pinned here is the whole removal, not the pieces: the author and body checks
+ * that decide whether the DELETE may happen at all, the fresh thread read that lets a
+ * claim appearing in the meantime win, the notice's tags (which are what stop the
+ * quoted `/reviewer` inside it being read back as a live request), and the quiet arms —
+ * a comment already gone, a failed read, a thread that cannot be read.
+ *
+ * Run through a subprocess like `dispatch.test.ts`: a test that mutates `gh` in the
+ * long-lived bun:test process has produced wrong answers before.
+ */
+
+const LIB_DIR = import.meta.dir;
+
+interface TakeDown {
+  status: number | null;
+  outcome: string;
+  stderr: string;
+  ghCalls: string[][];
+}
+
+function takeDown(opts: {
+  rules: FakeGhRule[];
+  ask?: number;
+  reason?: string;
+  repo?: boolean;
+}): TakeDown {
+  const dir = mkdtempSync(join(tmpdir(), "atomaton-takedown-"));
+  const shim = join(dir, "shim.ts");
+  writeFileSync(
+    shim,
+    `import { takeDownPersonCommand } from "${importable(join(LIB_DIR, "removed-comment.ts"))}";
+const outcome = takeDownPersonCommand({
+  ${opts.repo === false ? "" : 'repo: "owner/repo",'}
+  number: 7,
+  askId: ${opts.ask ?? 9},
+  ${opts.reason === undefined ? "" : `reason: ${JSON.stringify(opts.reason)},`}
+  log: (message) => console.error(message),
+});
+console.log(outcome);
+`,
+  );
+  try {
+    const r = runWithFakeGh(shim, [], { rules: opts.rules });
+    return { status: r.status, outcome: r.stdout.trim(), stderr: r.stderr, ghCalls: r.ghCalls };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** The comment as the API answers one by id. */
+function commentRule(body: string, type = "User", login = "mocha"): FakeGhRule {
+  return {
+    match: ["api", "repos/owner/repo/issues/comments/9"],
+    stdout: JSON.stringify({ body, login, type }),
+  };
+}
+
+/** The thread listing, shaped by the adapters' own readers. */
+function threadRule(comments: unknown[]): FakeGhRule {
+  return { match: ["api", "repos/owner/repo/issues/7/comments"], stdout: JSON.stringify(comments) };
+}
+
+const DELETE_RULE: FakeGhRule = { match: ["api", "--method", "DELETE", "issues/comments/9"], stdout: "" };
+
+const deleted = (call: string[][]): boolean => call.some((c) => c.includes("DELETE"));
+
+const notice = (calls: string[][]): string | undefined =>
+  calls.filter((c) => c[0] === "issue" && c[1] === "comment").map((c) => c[c.indexOf("--body") + 1] ?? "")[0];
+
+/** A newer command on the same node: the shape #822 was reported in. */
+const NEWER = { id: 12, body: "/engineer", user: { type: "User" } };
+
+describe("takeDownPersonCommand", () => {
+  test("deletes the command and tells its author why, quoting what they wrote", () => {
+    const r = takeDown({
+      rules: [commentRule("/reviewer please look"), threadRule([NEWER]), DELETE_RULE],
+      ask: 9,
+    });
+    expect(r.outcome).toBe("removed");
+    expect(deleted(r.ghCalls)).toBe(true);
+    const body = notice(r.ghCalls);
+    expect(body, "a removal a person learns nothing about is a comment that vanished").toBeDefined();
+    // The tags are the whole point: `llm-context=exclude` keeps the notice out of a
+    // run's context, and `quotes=9` is what makes the thread read the `/reviewer`
+    // inside it as a quotation rather than as a live command.
+    expect(body).toContain("atomaton:llm-context=exclude");
+    expect(body).toContain("atomaton:quotes=9");
+    expect(body).toContain("@mocha");
+    expect(body).toContain("/reviewer please look");
+    expect(body).toContain("A newer command on this issue/PR");
+    expect(body).toContain("Comment again if you still want that run.");
+    // No ending: this is machinery speech about a removal, not a turn ending.
+    expect(body).not.toContain("atomaton:ended");
+  });
+
+  test("a claim that appeared since the caller decided keeps the comment", () => {
+    // The race the fresh read exists for: the run that owns this ask took it between
+    // the caller's decision and the delete. Deleting a claimed request would take the
+    // thread's record of work that started.
+    const r = takeDown({
+      rules: [
+        commentRule("/reviewer"),
+        threadRule([{ id: 9, body: "/reviewer", user: { type: "User" } }, { id: 11, body: "<!-- atomaton:took=9 run=5 -->", user: { type: "Bot" } }]),
+        DELETE_RULE,
+      ],
+    });
+    expect(r.outcome).toBe("kept");
+    expect(deleted(r.ghCalls)).toBe(false);
+    expect(notice(r.ghCalls)).toBeUndefined();
+    expect(r.stderr).toContain("has been claimed");
+  });
+
+  test("a comment that is already gone is a quiet no-op", () => {
+    // Three sites can reach one ask, so the second arrival finds nothing. It must not
+    // post a second notice about a comment nobody can see.
+    const r = takeDown({ rules: [], ask: 9 });
+    expect(r.outcome).toBe("gone");
+    expect(notice(r.ghCalls)).toBeUndefined();
+    expect(deleted(r.ghCalls)).toBe(false);
+  });
+
+  test("the machinery's own comment is never a candidate", () => {
+    const r = takeDown({
+      rules: [commentRule("<!-- atomaton:dispatch=reviewer -->", "Bot", "github-actions[bot]"), threadRule([NEWER]), DELETE_RULE],
+    });
+    expect(r.outcome).toBe("kept");
+    expect(deleted(r.ghCalls)).toBe(false);
+  });
+
+  test("an ordinary remark with no command in it is never a candidate", () => {
+    const r = takeDown({ rules: [commentRule("thanks, that looks right"), threadRule([NEWER]), DELETE_RULE] });
+    expect(r.outcome).toBe("kept");
+    expect(deleted(r.ghCalls)).toBe(false);
+  });
+
+  test("a command inside a fenced sample is not a command", () => {
+    const r = takeDown({ rules: [commentRule("the format is:\n```\n/reviewer\n```"), threadRule([NEWER]), DELETE_RULE] });
+    expect(r.outcome).toBe("kept");
+    expect(deleted(r.ghCalls)).toBe(false);
+  });
+
+  test("the newest request without a caller's own reason is kept — a run may still come", () => {
+    const r = takeDown({ rules: [commentRule("/reviewer"), threadRule([{ id: 9, body: "/reviewer", user: { type: "User" } }]), DELETE_RULE] });
+    expect(r.outcome).toBe("kept");
+    expect(deleted(r.ghCalls)).toBe(false);
+    expect(r.stderr).toContain("still the newest request");
+  });
+
+  test("a caller that knows nothing will run says so, and takes the newest one down", () => {
+    // A validation that concluded without dispatching, or a closed target: the fact is
+    // not on the thread, so the caller supplies it and its sentence is the notice's
+    // reason.
+    const r = takeDown({
+      rules: [commentRule("/reviewer"), threadRule([{ id: 9, body: "/reviewer", user: { type: "User" } }]), DELETE_RULE],
+      reason: "CI concluded success, and nothing was dispatched.",
+    });
+    expect(r.outcome).toBe("removed");
+    expect(notice(r.ghCalls)).toContain("CI concluded success, and nothing was dispatched.");
+  });
+
+  test("a refused DELETE is told truthfully, and quotes nothing", () => {
+    // The comment is still on the page: quoting it would show it twice, and saying it
+    // was removed would leave the author waiting with the evidence in front of them.
+    const r = takeDown({
+      // The DELETE rule first: the fake is first-match-wins on substrings, and a
+      // `repos/.../comments/9` rule answers a DELETE on that path as well.
+      rules: [{ match: ["api", "--method", "DELETE"], code: 1, stdout: "HTTP 403" }, commentRule("/reviewer"), threadRule([NEWER])],
+    });
+    expect(r.outcome).toBe("failed");
+    const body = notice(r.ghCalls);
+    expect(body).toContain("could not be removed");
+    expect(body).not.toContain("atomaton:quotes=");
+  });
+
+  test("a thread that cannot be read keeps the comment", () => {
+    const r = takeDown({ rules: [commentRule("/reviewer"), DELETE_RULE] });
+    expect(r.outcome).toBe("kept");
+    expect(deleted(r.ghCalls)).toBe(false);
+  });
+
+  test("a caller with no repository still reads and posts through the checkout's own", () => {
+    const r = takeDown({
+      repo: false,
+      rules: [
+        { match: ["api", "{owner}/{repo}/issues/comments/9"], stdout: JSON.stringify({ body: "/reviewer", login: "mocha", type: "User" }) },
+        // The fake sees the argv, so the placeholder is what it matches: the real `gh`
+        // is what fills it in from the checkout.
+        { match: ["api", "{owner}/{repo}/issues/7/comments"], stdout: JSON.stringify([NEWER]) },
+        DELETE_RULE,
+      ],
+    });
+    expect(r.outcome).toBe("removed");
+    expect(r.ghCalls.some((c) => c[0] === "issue" && c[1] === "comment" && !c.includes("--repo"))).toBe(true);
+  });
+});

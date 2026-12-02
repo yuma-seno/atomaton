@@ -97,7 +97,7 @@
  * Usage:
  *   validate-pull-request.ts --repo owner/name --number N --branch atomaton/issue-N
  *     --workflow ci.yml --def-dir DIR --deliverable-report FILE --head-tree DIR
- *     [--timeout-seconds 1800]
+ *     [--asked-by-person true] [--ask ID] [--timeout-seconds 1800]
  */
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
@@ -111,6 +111,7 @@ import { ORIGIN_AGENT_TAG, withLLMContext } from "../../adapters/github/tags.ts"
 import type { ThreadHold } from "../../domain/work/thread.ts";
 import type { ThreadRequest } from "../../adapters/github/thread.ts";
 import { latestRequestOn } from "../../adapters/github/thread.ts";
+import { takeDownPersonCommand } from "../../adapters/github/removed-comment.ts";
 import { findConflictMarkers } from "./lib/conflict-markers.ts";
 import { hasAgentDefinition } from "../../adapters/runner/agent-definitions.ts";
 import { isTrue } from "./lib/flags.ts";
@@ -163,6 +164,15 @@ export interface ValidatePullRequestArgs {
    * See `notifyCiWaiting`.
    */
   "asked-by-person"?: string;
+  /**
+   * The ask this validation was started for: the person's command comment, or the
+   * `waiting` ending `create_pr` left (#285).
+   *
+   * It is what the dispatch step verifies the CI wait against, and it is what comes
+   * down when the verdict dispatches nobody and the ask is a person's command: after
+   * this run concludes, nothing is left that would ever act on that comment (#822).
+   */
+  ask?: string;
   /** Defaults to 1800. The job's own `timeout-minutes` is deliberately longer,
    *  so a stall is reported as "no conclusion" here rather than killed there
    *  with nothing written. */
@@ -754,6 +764,7 @@ function main(): void {
       "deliverable-report": { type: "string" },
       "head-tree": { type: "string" },
       "asked-by-person": { type: "string" },
+      ask: { type: "string" },
       "timeout-seconds": { type: "string" },
     },
   });
@@ -937,6 +948,30 @@ function main(): void {
     );
   } else if (outcome.verdict !== "passed") {
     reportFailure(repo, values.number ?? "", runUrl, outcome.summary, deliverableProblems);
+  }
+
+  // The last thing this run does with the ask it was started for (#822).
+  //
+  // An ask is a person's command comment, and this validation was the only thing that
+  // would ever have turned it into a run: the dispatch step below is gated on
+  // `next_agent`, and nothing else listens for that comment. Where the verdict
+  // dispatches nobody, the comment is therefore left on the thread as a request
+  // nobody is answering — the residue the reporter of #822 found on a pull request
+  // where a `/reviewer` and an `/engineer` arrived fifteen seconds apart, the newer
+  // one having taken the turn.
+  //
+  // After the brief, not before: what CI concluded is the record whoever reads the
+  // pull request next needs, and a take-down notice above it would bury it. Red,
+  // no-conclusion and deliverable-invalid all reach here; a green verdict that
+  // dispatches nobody is the same residue with a nicer verdict.
+  //
+  // Only a person's ask, and only the narrow reading that can delete: the take-down
+  // checks the author and the body itself, and keeps anything claimed or answered in
+  // the meantime. An agent-asked validation names a machinery comment as its ask, and
+  // does not get here at all.
+  const askId = Number((values.ask ?? "").trim());
+  if (outcome.next === undefined && isTrue(values["asked-by-person"]) && Number.isInteger(askId) && askId > 0) {
+    takeDownPersonCommand({ repo, number: values.number ?? "", askId, reason: outcome.summary, log });
   }
 
   writeStepOutput({
