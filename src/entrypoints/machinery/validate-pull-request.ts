@@ -105,6 +105,7 @@ import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { conclusionPassed, contextsPassed, decideValidationOutcome } from "../../domain/work/pr-validation.ts";
 import { dispatchWorkflow, gh, ghRead } from "../../adapters/github/gh.ts";
 import { ciDispatchArgs } from "../../adapters/actions/dispatch-targets.ts";
+import { dispatchableWorkflow, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 import { readBranchRules } from "../../adapters/github/branch-rules.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { ORIGIN_AGENT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
@@ -123,6 +124,15 @@ export interface ValidatePullRequestArgs {
   repo: string;
   number: string;
   branch: string;
+  /**
+   * The CI workflow to run, as argv carries it: a string.
+   *
+   * `main` is the boundary where it becomes a `DispatchableWorkflow`, because that is
+   * where it stops being text handed over by a workflow step and starts being a
+   * workflow Atomaton will start. The step reads `checks.your_workflow` and falls back
+   * to `DEFAULT_CI_WORKFLOW` — the constant, not a second copy of the name, which is
+   * what keeps the two sides of the pipeline dispatching the same file.
+   */
   workflow: string;
   /**
    * Directory holding `agent-definitions/*.md`, for resolving the `/<agent>` line
@@ -646,7 +656,7 @@ function notifyCiWaiting(repo: string, number: string, askedByPerson: boolean, r
 function runCiAndWait(
   repo: string,
   number: string,
-  workflow: string,
+  workflow: DispatchableWorkflow,
   branch: string,
   headSha: string,
   timeoutSeconds: number,
@@ -771,15 +781,21 @@ function main(): void {
 
   const repo = values.repo ?? "";
   const branch = values.branch ?? "";
-  const workflow = values.workflow ?? "";
+  const namedWorkflow = values.workflow ?? "";
   const defDir = values["def-dir"] ?? "";
-  if (!repo || !branch || !workflow || !defDir) {
+  if (!repo || !branch || !namedWorkflow || !defDir) {
     console.error(
       "usage: validate-pull-request.ts --repo owner/name --number N --branch B --workflow W " +
         "--def-dir DIR --deliverable-report FILE --head-tree DIR",
     );
     process.exit(1);
   }
+  // The name was chosen in config.yaml and travelled here as argv. This is the
+  // boundary where it becomes a name Atomaton may start — one of the three places a
+  // dispatchable name comes from, and the only one where it arrives as text. The
+  // step's own fallback is `DEFAULT_CI_WORKFLOW`, a `DispatchableWorkflow` already,
+  // so a repository that names nothing re-declares nothing.
+  const workflow = dispatchableWorkflow(namedWorkflow);
 
   // Read before anything is decided, and an absent file stops the run. The step
   // that writes it writes it unconditionally, including empty, so absence means the

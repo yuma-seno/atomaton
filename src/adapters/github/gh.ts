@@ -4,7 +4,18 @@
  * `src/entrypoints/machinery/**` and Atomaton-tool-invoked `src/entrypoints/tools/**`
  * alike) -- see build-dist.ts for how this stays true in the deployed
  * output despite living in one shared place at dev time.
+ *
+ * ## The one argv this module refuses to run
+ *
+ * Starting a workflow run is `dispatchWorkflow`'s, and nothing else in the
+ * repository may build that command: GitHub starts no run for an event its own
+ * token triggered, so every dispatch has to stand in for an event, refuse a closed
+ * target and write an ops-log entry, and a dispatch written elsewhere does none of
+ * the three. A test cannot hold that — it reads what was typed, and `gh api
+ * .../actions/workflows/<file>/dispatches` starts the same run without the words the
+ * test matches on — so the refusal is here, on the argv, where every shape arrives.
  */
+import type { DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 
 export interface RunResult {
   code: number;
@@ -12,11 +23,12 @@ export interface RunResult {
   stderr: string;
 }
 
-function run(cmd: string[]): RunResult {
+function run(cmd: string[], env?: Record<string, string | undefined>): RunResult {
   const proc = Bun.spawnSync({
     cmd,
     stdout: "pipe",
     stderr: "pipe",
+    ...(env === undefined ? {} : { env }),
   });
   return {
     code: proc.exitCode ?? 1,
@@ -54,9 +66,72 @@ function ghCommand(): string[] {
   return fake ? [process.execPath, fake] : ["gh"];
 }
 
-/** Run the `gh` CLI. Inherits GH_TOKEN from the parent environment. */
+/** Run the `gh` CLI. Refuses an argv that starts a workflow run — see `refuseDispatch`. */
 export function gh(...args: string[]): RunResult {
-  return run([...ghCommand(), ...args]);
+  return runGh(args);
+}
+
+/**
+ * The REST path that starts a `workflow_dispatch` without saying `workflow run`.
+ *
+ * `gh api repos/{owner}/{repo}/actions/workflows/<file>/dispatches` is the documented
+ * way to do what `gh workflow run` does, and it is the shape a scan for the two words
+ * misses. Matched with its trailing boundary so a READ of the same workflows — `...
+ * /actions/workflows/<file>/runs`, which `merge-signals.ts` and
+ * `validate-pull-request.ts` both make — is not caught by it.
+ */
+const REST_DISPATCH = /(?:^|\/)actions\/workflows\/[^/]+\/dispatches(?:[?#]|$)/;
+
+/**
+ * Throw when an argv handed to a generic `gh` wrapper would start a workflow run.
+ *
+ * The interface this backs: `dispatchWorkflow` is the one way to dispatch, its
+ * workflow argument is a `DispatchableWorkflow` (so a name cannot be typed into the
+ * call), and this is what catches the argv that reaches `gh` another way — a REST
+ * path, or a subcommand assembled from parts. Without it the rule would be a test
+ * over source text, which is a rule the next caller satisfies by writing the same
+ * thing in a form the test does not match.
+ *
+ * Only the shapes that DISPATCH are refused. `gh workflow view`, `gh workflow list`,
+ * `gh run list` and `gh api .../workflows/<file>/runs` all run: reading what a
+ * workflow is and what it did is not starting one.
+ */
+function refuseDispatch(args: readonly string[]): void {
+  const runs = args[0] === "workflow" && args[1] === "run";
+  const rest = args.find((arg) => REST_DISPATCH.test(arg));
+  if (!runs && rest === undefined) return;
+  const shape = runs ? "`gh workflow run`" : `\`gh api ${rest}\``;
+  throw new Error(
+    `${shape} would start a workflow run behind dispatchWorkflow's back. Dispatch through ` +
+      "`dispatchWorkflow` (adapters/github/gh.ts). Its callers are the stand-ins in " +
+      "`adapters/actions/dispatch-targets.ts`, `dispatch.ts` for an agent hand-off and " +
+      "`entrypoints/machinery/validate-pull-request.ts` for CI, and they are what refuse a " +
+      "closed target, write the ops-log entry and stand in for the event GitHub did not deliver. " +
+      "An argv built here does none of that.",
+  );
+}
+
+/**
+ * Run one `gh` argv that may not be a dispatch, decoding what it said.
+ *
+ * Every exported wrapper but `ghBytes` comes through here — `ghRead`, `ghJson`,
+ * `ghPaginated` and both GraphQL entry points all call `gh` — so the refusal above
+ * reaches every path that starts a process.
+ */
+function runGh(args: string[], env?: Record<string, string | undefined>): RunResult {
+  refuseDispatch(args);
+  return run([...ghCommand(), ...args], env);
+}
+
+/**
+ * Run the one argv `dispatchWorkflow` builds.
+ *
+ * Deliberately not `runGh`: `refuseDispatch` refuses exactly this argv, and that is
+ * the design — the check exists to catch a dispatch written anywhere else, and the
+ * dispatch itself arrives here.
+ */
+function runDispatch(argv: string[]): RunResult {
+  return run([...ghCommand(), ...argv]);
 }
 
 /**
@@ -75,17 +150,7 @@ export function gh(...args: string[]): RunResult {
  * makes per call or not at all.
  */
 export function ghAs(token: string, ...args: string[]): RunResult {
-  const proc = Bun.spawnSync({
-    cmd: [...ghCommand(), ...args],
-    stdout: "pipe",
-    stderr: "pipe",
-    env: { ...process.env, GH_TOKEN: token },
-  });
-  return {
-    code: proc.exitCode ?? 1,
-    stdout: proc.stdout ? proc.stdout.toString("utf8").trim() : "",
-    stderr: proc.stderr ? proc.stderr.toString("utf8").trim() : "",
-  };
+  return runGh(args, { ...process.env, GH_TOKEN: token });
 }
 
 /**
@@ -142,6 +207,7 @@ export function looksTransient(result: RunResult): boolean {
  * downloaded asset — has to come through here instead.
  */
 export function ghBytes(...args: string[]): { code: number; bytes: Uint8Array } {
+  refuseDispatch(args);
   const proc = Bun.spawnSync({ cmd: [...ghCommand(), ...args], stdout: "pipe", stderr: "pipe" });
   return { code: proc.exitCode ?? 1, bytes: proc.stdout ?? new Uint8Array() };
 }
@@ -380,15 +446,23 @@ export function ghPaginated<T = unknown>(...args: string[]): T[] {
  * `permissions` block rather than in a PAT threaded through here — a PAT reaches a
  * call site and the permission reaches the job, and only the second is visible to
  * whoever reads the workflow.
+ *
+ * ## The name is a type, not a string
+ *
+ * `workflow` is a `DispatchableWorkflow`, obtainable only from
+ * `dispatchableWorkflow` at one of the four places a name is chosen, so
+ * `dispatchWorkflow(ctx, "something.yml")` does not compile. That is the interface;
+ * `refuseDispatch` above is the backstop for the argv that reaches `gh` some other
+ * way, and `tests/contract/dispatch-sites.test.ts` is the review-time half.
  */
 export function dispatchWorkflow(
   context: string,
-  workflow: string,
+  workflow: DispatchableWorkflow,
   args: string[] = [],
   log: (message: string) => void = (m) => console.error(m),
 ): boolean {
   const argv = ["workflow", "run", workflow, ...args];
-  const { code, stdout, stderr } = gh(...argv);
+  const { code, stdout, stderr } = runDispatch(argv);
   if (code) {
     log(`${context}: WARN failed to dispatch ${workflow}: ${stderr || stdout}`);
     return false;
