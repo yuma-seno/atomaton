@@ -1,10 +1,10 @@
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import type { IssueCommentCreatedEvent } from "@octokit/webhooks-types";
-import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { Condition, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
 import { githubEvent, githubEventRaw, isRepositoryMember } from "./actions/github-context.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
-import { scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
+import { WORKTREE_MACHINERY, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
+import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { dispatchToAtomaRunner } from "./atomaton-runner.wac.ts";
 import { ref as parseCommentCommandRef } from "../entrypoints/machinery/parse-comment-command.ts";
@@ -66,7 +66,7 @@ const parseCommandStep = new TypedOutputsStep(
     env: {
       ATOMATON_COMMENT_BODY: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.body),
     },
-    run: `${scriptCommand(parseCommentCommandRef)}\n`,
+    run: `${scriptCommand(WORKTREE_MACHINERY, parseCommentCommandRef)}\n`,
   },
   ["parsed", "matched", "agent", "control", "session_mode", "error"] as const,
 );
@@ -98,7 +98,7 @@ const guardStep = new TypedOutputsStep(
       PARSED: parseCommandStep.outputs.parsed,
       STATE: githubEvent<IssueCommentCreatedEvent>((e) => e.issue.state),
     },
-    run: `${scriptCommandWithArgs(guardCommentRef, { number: "\${NUMBER}", "comment-id": "\${COMMENT_ID}", commenter: "\${COMMENTER}", parsed: "\${PARSED}", state: "\${STATE}" })}\n`,
+    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, guardCommentRef, { number: "\${NUMBER}", "comment-id": "\${COMMENT_ID}", commenter: "\${COMMENTER}", parsed: "\${PARSED}", state: "\${STATE}" })}\n`,
   },
   ["blocked"] as const,
 );
@@ -132,7 +132,7 @@ const closedGuardStep = new TypedOutputsStep(
       FROM_CONTROL: parseCommandStep.outputs.control,
     },
     run: `if [ -n "$FROM_COMMAND" ]; then COMMAND="/$FROM_COMMAND"; else COMMAND="!$FROM_CONTROL"; fi
-${scriptCommandWithArgs(guardCommandOnClosedRef, {
+${scriptCommandWithArgs(WORKTREE_MACHINERY, guardCommandOnClosedRef, {
   number: "\${NUMBER}",
   commenter: "\${COMMENTER}",
   command: "\${COMMAND}",
@@ -166,7 +166,7 @@ const upgradeStep = new TypedOutputsStep({
   // keeps every such call in one module — the closed-target guard and the ops-log
   // entry travel with it. `NUMBER` is the thread that asked, so the update
   // answers where the request was made.
-  run: `${scriptCommandWithArgs(dispatchUpdateRef, { repo: "\${REPO}", source: "\${NUMBER}" })}\n`,
+  run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchUpdateRef, { repo: "\${REPO}", source: "\${NUMBER}" })}\n`,
 });
 
 const targetStep = new TypedOutputsStep(
@@ -211,7 +211,7 @@ const stopStep = new TypedOutputsStep({
     // receipt names the commands after the `/stop` and preserves the rest (#297).
     ATOMATON_COMMENT_BODY: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.body),
   },
-  run: `${scriptCommandWithArgs(requestStopRef, {
+  run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, requestStopRef, {
     number: "\${NUMBER}",
     "comment-id": "\${COMMENT_ID}",
     commenter: "\${COMMENTER}",
@@ -234,7 +234,7 @@ const resumeStep = new TypedOutputsStep(
       GH_TOKEN: "${{ github.token }}",
       NUMBER: githubEvent<IssueCommentCreatedEvent>((e) => e.issue.number),
     },
-    run: `${scriptCommandWithArgs(resolveResumeAgentRef, { number: "\${NUMBER}" })}\n`,
+    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, resolveResumeAgentRef, { number: "\${NUMBER}" })}\n`,
   },
   ["agent"] as const,
 );
@@ -260,7 +260,7 @@ const resumeSubtreeStep = new TypedOutputsStep({
     NUMBER: githubEvent<IssueCommentCreatedEvent>((e) => e.issue.number),
     NOTIFY: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.user.login),
   },
-  run: `${scriptCommandWithArgs(resumeSubtreeRef, { number: "\${NUMBER}", notify: "\${NOTIFY}" })}
+  run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, resumeSubtreeRef, { number: "\${NUMBER}", notify: "\${NOTIFY}" })}
 `,
 });
 
@@ -370,7 +370,7 @@ const prValidationStep = new TypedOutputsStep({
     // CI wait against it.
     ASK: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.id),
   },
-  run: `${scriptCommandWithArgs(dispatchPrValidationRef, {
+  run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchPrValidationRef, {
     repo: "\${REPO}",
     number: "\${NUMBER}",
     commenter: "\${COMMENTER}",
@@ -428,7 +428,7 @@ export const atomatonManualComment = new Workflow("atomaton-manual-comment", {
       },
     },
     [
-      new ActionsCheckoutV4({}),
+      defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
       new SetupBunAction({ name: "Setup Bun" }),
       // Parse first: the guard below has to know whether this is the one command it
       // must let through.

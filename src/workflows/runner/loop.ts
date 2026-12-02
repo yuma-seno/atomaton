@@ -4,7 +4,7 @@
  */
 
 import { TypedOutputsStep } from "../actions/base.ts";
-import { scriptCommand, scriptCommandWithArgs } from "../actions/script-call.ts";
+import { EXPORTED_MACHINERY, scriptCommand, scriptCommandWithArgs } from "../actions/script-call.ts";
 import {
   buildArgv as configValueArgv,
   ref as getConfigValueRef,
@@ -61,8 +61,8 @@ export const configFindingsStep = new TypedOutputsStep({
     GH_TOKEN: "${{ github.token }}",
     REPO: "${{ github.repository }}",
   },
-  run: `AGENT=$(${scriptCommand(getConfigValueRef, configValueArgv("agents.on_config_finding", ""))})
-${scriptCommandWithArgs(reportConfigFindingsRef, {
+  run: `AGENT=$(${scriptCommand(EXPORTED_MACHINERY, getConfigValueRef, configValueArgv("agents.on_config_finding", ""))})
+${scriptCommandWithArgs(EXPORTED_MACHINERY, reportConfigFindingsRef, {
   repo: "\${REPO}",
   "logs-file": `${RUN_DIR}/atomaton_logs.txt`,
   agent: "\${AGENT}",
@@ -84,7 +84,7 @@ export const loopControlStep = new TypedOutputsStep(
     //
     // This must stay AFTER `postResultCommentStep`: the tally includes this run's
     // own result comment, so counting before it is posted is counting one short.
-    run: `${scriptCommandWithArgs(manageDispatchLoopRef, {
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageDispatchLoopRef, {
       number: "${{ inputs.number }}",
     })}\n`,
   },
@@ -111,7 +111,7 @@ export const turnEndingStep = new TypedOutputsStep(
     id: "turn-ending",
     if: "always()",
     shell: "bash",
-    run: `${scriptCommandWithArgs(decideTurnEndingRef, {
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, decideTurnEndingRef, {
       outcome: finishStep.outcome,
       "ended-because": finishStep.outputs.ended_because,
       "loop-limit-reached": loopControlStep.outputs.loop_limit_reached,
@@ -141,7 +141,7 @@ export const removeLabelStep = new TypedOutputsStep({
   // comes off and the waiting-for-person label goes on (#223). The exceptions that
   // also release — a failure, a run that said nothing — end with a person being
   // mentioned, so the person-ball label is true in every case this step runs for.
-  run: `${scriptCommandWithArgs(manageTurnLabelsRef, { phase: "with-person", number: "\${NUMBER}" })
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { phase: "with-person", number: "\${NUMBER}" })
 }`,
 });
 
@@ -164,7 +164,7 @@ export const stripClosedLabelsStep = new TypedOutputsStep({
     GH_TOKEN: "${{ github.token }}",
     NUMBER: "${{ inputs.number }}",
   },
-  run: `${scriptCommandWithArgs(manageTurnLabelsRef, { phase: "closed", number: "\${NUMBER}" })
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { phase: "closed", number: "\${NUMBER}" })
 }`,
 });
 
@@ -201,7 +201,7 @@ export const dispatchNextAgentStep = new TypedOutputsStep({
     TYPE: "${{ inputs.type }}",
     NOTIFY: notifyStep.outputs.notify,
   },
-  run: `${scriptCommandWithArgs(dispatchAgentRef, {
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, dispatchAgentRef, {
     agent: "\${DIRECTIVE}",
     number: "\${NUMBER}",
     type: "\${TYPE}",

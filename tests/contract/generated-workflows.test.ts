@@ -611,7 +611,7 @@ describe("generated workflows", () => {
   test("every validation run checks the deliverable the pull request would merge", () => {
     const steps = stepsIn("atomaton-validate-pr.yml", "validate");
     const head = steps.find(
-      (candidate) => candidate.uses?.startsWith("actions/checkout@") && candidate.with?.ref !== undefined,
+      (candidate) => candidate.uses?.startsWith("actions/checkout@") && candidate.with?.path !== undefined,
     );
     expect(head, "the pull request's own tree is checked out as data").toBeDefined();
     expect(String(head?.with?.ref), "and it is the branch the command named").toContain("inputs.branch");
@@ -1332,9 +1332,11 @@ describe("generated workflows", () => {
     try {
       const r = spawnSync("bash", ["-e", "-o", "pipefail", "-c", step?.run ?? ""], {
         encoding: "utf8",
-        // The step's own `env:` is a workflow expression, so the only variable the guard
-        // reads is the machinery root -- pointed at a directory with nothing in it.
-        env: { PATH: process.env.PATH ?? "", ATOMATON_MACHINERY_ROOT: root },
+        // The path is relative to the checkout, which the job pins to the default
+        // branch; so the tree that lacks the script is the working directory, not a
+        // variable. An empty one is exactly what that push has.
+        cwd: root,
+        env: { PATH: process.env.PATH ?? "" },
       });
       expect(r.status, "the update pull request's checks must not go red for this").toBe(0);
       expect(r.stdout).toContain("::warning::");
@@ -1771,7 +1773,7 @@ describe("atomaton-check reads the machinery, never the pull request", () => {
     );
     expect(
       carrier.env?.ATOMATON_MACHINERY_ROOT,
-      "and the machinery root is unset, so `.` is the default branch",
+      "and no root is exported: this job's own checkout IS the default branch",
     ).toBeUndefined();
   });
 
@@ -1859,13 +1861,15 @@ describe("a person's pull request reaches the checks without its own files being
       .flatMap((candidate) => scriptsOf(candidate));
     expect(scripts, "it runs the machinery's validation hand-off").toContain("dispatch-pr-validation.ts");
     for (const candidate of Object.values(entry.jobs ?? {}).flatMap((job) => job.steps ?? [])) {
-      // The checkout IS the default branch, so `.` is the machinery -- the same
-      // resolution `script-call.ts` gives every workflow that does not set the variable.
+      // The checkout IS the default branch — asserted above, on the checkout — so the
+      // machine this step runs is the one it checked out, spelled `./`. That is
+      // `WORKTREE_MACHINERY`: a tree named at the call site rather than a shell default
+      // that would have resolved anywhere the variable happened to be unset.
       if (scriptsOf(candidate).length === 0) continue;
       expect(
         executed(candidate),
-        `${candidate.name} must resolve the machinery through the root, not through a relative guess`,
-      ).toContain("${ATOMATON_MACHINERY_ROOT:-.}");
+        `${candidate.name} must run the machinery it checked out, not a path it guessed`,
+      ).toContain(`"./${SCRIPTS_DIR}/`);
     }
     for (const candidate of Object.values(entry.jobs ?? {}).flatMap((job) => job.steps ?? [])) {
       expect(

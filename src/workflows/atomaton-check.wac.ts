@@ -2,13 +2,13 @@ import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-wo
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { DefinedJob, JobCondition, TypedOutputsStep } from "./actions/base.ts";
 import { COMMANDS_VAR, matrixJob, matrixSecretEnv, RUN_DECLARED_COMMANDS } from "./actions/declared-job.ts";
-import { MACHINERY_ROOT, scriptFile } from "./actions/script-call.ts";
+import { EXPORTED_MACHINERY, WORKTREE_MACHINERY, scriptFile } from "./actions/script-call.ts";
+import { dataCheckout, defaultBranchCheckout, machinerySteps } from "./actions/machinery-checkout.ts";
 import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.ts";
 import { renameSecretSlots } from "./actions/secret-slots.ts";
 import { PR_TREE_VAR } from "../domain/delivery/declared-secrets.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { environmentSetupStep } from "./actions/environment-setup.ts";
-import { MACHINERY_ROOT_VAR } from "../domain/machinery/machinery-layout.ts";
 import { ref as checkLiveToolsRef } from "../entrypoints/machinery/check-live-tools.ts";
 import { ref as planChecksRef } from "../entrypoints/machinery/plan-checks.ts";
 
@@ -102,12 +102,8 @@ const SPLIT_STEP_ID = "split";
  */
 const PR_HEAD_REF = "${{ inputs.pr_head }}";
 
-/** Where the machinery is checked out, before it is moved out of the work tree. */
-const MACHINERY_DIR = "atomaton-machinery";
 /** Where the pull request is put for a credentialed check's commands to read. */
 const PR_TREE_DIR = ".atomaton-pull-request";
-/** Where it ends up: outside the work tree, so a project's own commands cannot see it. */
-const MACHINERY_ABS = "\${RUNNER_TEMP}/atomaton-machinery";
 
 /**
  * Read `checks` from the default branch and publish it as a step output.
@@ -123,7 +119,7 @@ const planStep = new TypedOutputsStep<"jobs">(
     id: PLAN_STEP_ID,
     shell: "bash",
     run: [
-      `SCRIPT=${scriptFile(planChecksRef)}`,
+      `SCRIPT=${scriptFile(WORKTREE_MACHINERY, planChecksRef)}`,
       // A default branch that predates this script says so rather than answering as
       // though it had looked. It happens once, in the repository that builds the
       // deliverable: the workflow and the script arrive in one release for everyone
@@ -183,45 +179,12 @@ const planChecksJob = new DefinedJob<{ uncredentialled: string; credentialled: s
     },
   },
   [
-    new ActionsCheckoutV4({
-      name: "Checkout the default branch, which decides what runs",
-      with: { ref: "${{ github.event.repository.default_branch }}" },
-    }),
+    defaultBranchCheckout("Checkout the default branch, which decides what runs"),
     new SetupBunAction({ name: "Setup Bun" }),
     planStep,
     splitStep,
   ],
 );
-
-/**
- * The machinery, for a job whose working tree is the pull request.
- *
- * Two checkouts, because the two trees play two parts: the pull request's is where the
- * project's commands run, and the default branch's — the machinery — is what
- * `environment.setup_commands` are read from and where the tool servers' own files
- * live. This is the shape `atomaton-runner` already had for the same reason.
- *
- * It is not used by `credentialled-checks`, which needs no second checkout: there the
- * default branch IS the working tree, and an unset `ATOMATON_MACHINERY_ROOT` resolves
- * to it.
- *
- * Straight back out of the work tree, as the runner does: `actions/checkout` cannot
- * write outside `GITHUB_WORKSPACE`, and a project's own commands (`git status`, a
- * linter run over `.`) must see the repository and nothing else.
- */
-function machinerySteps() {
-  return [
-    new ActionsCheckoutV4({
-      name: "Checkout the delivery machinery from the default branch",
-      with: { ref: "${{ github.event.repository.default_branch }}", path: MACHINERY_DIR },
-    }),
-    new TypedOutputsStep({
-      name: "Move the machinery out of the work tree",
-      shell: "bash",
-      run: `rm -rf "${MACHINERY_ABS}"\nmv "${MACHINERY_DIR}" "${MACHINERY_ABS}"\necho "${MACHINERY_ROOT_VAR}=${MACHINERY_ABS}" >> "\$GITHUB_ENV"\n`,
-    }),
-  ];
-}
 
 /**
  * Checks routinely need a token: `gh` for anything, a package manager reaching a
@@ -291,9 +254,14 @@ const checksJob = matrixJob(
   { ...CHECK_MATRIX, output: "uncredentialled" },
   [
     new ActionsCheckoutV4({ name: "Checkout the pull request", with: { ref: PR_HEAD_REF } }),
+    // Two trees, because the two play two parts: the pull request's is where the
+    // project's commands run, and the default branch's -- the machinery -- is what
+    // `environment.setup_commands` are read from and where the tool servers' own files
+    // live. Which of the two every script below comes from is an argument at its call
+    // site, so this job cannot read a script out of the tree it is judging.
     ...machinerySteps(),
     new SetupBunAction({ name: "Setup Bun" }),
-    environmentSetupStep(),
+    environmentSetupStep(EXPORTED_MACHINERY),
     runWithoutCredentials(),
   ],
 );
@@ -312,13 +280,10 @@ const credentialledChecksJob = matrixJob(
   planChecksJob,
   { ...CHECK_MATRIX, output: "credentialled" },
   [
-    new ActionsCheckoutV4({
-      name: "Checkout the default branch, whose commands these are",
-      with: { ref: "${{ github.event.repository.default_branch }}" },
-    }),
-    new ActionsCheckoutV4({ name: "Checkout the pull request, as data", with: { ref: PR_HEAD_REF, path: PR_TREE_DIR } }),
+    defaultBranchCheckout("Checkout the default branch, whose commands these are"),
+    dataCheckout("Checkout the pull request, as data", { ref: PR_HEAD_REF, path: PR_TREE_DIR }),
     new SetupBunAction({ name: "Setup Bun" }),
-    environmentSetupStep(),
+    environmentSetupStep(WORKTREE_MACHINERY),
     runCredentialledChecks(),
   ],
 );
@@ -351,7 +316,7 @@ const toolsJob = new DefinedJob(
     new ActionsCheckoutV4({ name: "Checkout the pull request, as the tree under test", with: { ref: PR_HEAD_REF } }),
     ...machinerySteps(),
     new SetupBunAction({ name: "Setup Bun" }),
-    environmentSetupStep(),
+    environmentSetupStep(EXPORTED_MACHINERY),
     installAtomaCliStep(ATOMA_DEFAULT_VERSION),
     new TypedOutputsStep({
       name: "Check the tool servers against their guards",
@@ -361,7 +326,7 @@ const toolsJob = new DefinedJob(
       // what covers that.
       run:
         [
-          `SCRIPT=${scriptFile(checkLiveToolsRef)}`,
+          `SCRIPT=${scriptFile(EXPORTED_MACHINERY, checkLiveToolsRef)}`,
           'if [ ! -f "$SCRIPT" ]; then',
           `  echo "::warning::no check-live-tools.ts at $SCRIPT, so the tool-server guard could not run. Expected once, on the change that adds it."`,
           "  exit 0",

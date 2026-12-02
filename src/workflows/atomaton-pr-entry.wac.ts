@@ -1,11 +1,11 @@
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import type { PullRequestEvent } from "@octokit/webhooks-types";
-import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
 import { githubEvent } from "./actions/github-context.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
-import { scriptCommandWithArgs } from "./actions/script-call.ts";
+import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
+import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { ref as dispatchPrValidationRef } from "../entrypoints/machinery/dispatch-pr-validation.ts";
 
@@ -75,7 +75,7 @@ const handOffStep = new TypedOutputsStep({
   // somebody who typed a command and is owed an answer. What a person now gets that
   // they did not is the failure brief on a red verdict, which is a comment about the
   // work rather than about the wait.
-  run: `${scriptCommandWithArgs(dispatchPrValidationRef, {
+  run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchPrValidationRef, {
     repo: "\${REPO}",
     number: "\${NUMBER}",
     commenter: "\${COMMENTER}",
@@ -113,10 +113,7 @@ export const atomatonPrEntry = new Workflow("atomaton-pr-entry", {
       // the base out: this job exists because the default branch is the only tree whose
       // scripts may run, and saying so here is what stops a later edit from making the
       // job's meaning depend on a trigger's default.
-      new ActionsCheckoutV4({
-        name: "Checkout the default branch, whose machinery this is",
-        with: { ref: "${{ github.event.repository.default_branch }}" },
-      }),
+      defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
       new SetupBunAction({ name: "Setup Bun" }),
       handOffStep,
     ],

@@ -12,7 +12,7 @@ import {
   UNTRUSTED_USER,
 } from "../domain/machinery/machinery-layout.ts";
 import { defineCallableWorkflow } from "./actions/reusable-workflow.ts";
-import { scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
+import { EXPORTED_MACHINERY, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { CacheAction } from "./actions/cache.ts";
 import { environmentSetupStep } from "./actions/environment-setup.ts";
@@ -57,14 +57,13 @@ import {
 import {
   CREDENTIALS_DIR,
   MACHINERY,
-  MACHINERY_ABS,
-  MACHINERY_DIR,
   RUN_DIR,
   TOOL_CACHE,
   TOOL_CACHE_INPUT,
   TOOL_HOOKS_DIR,
   WORKSPACE_DIR,
 } from "./runner/paths.ts";
+import { MACHINERY_DIR, machineryMovedStep, machineryCheckout } from "./actions/machinery-checkout.ts";
 import { fetchEventsStep, notifyStep, validateInputsStep } from "./runner/preflight.ts";
 import {
   JOB_TIMEOUT_MINUTES,
@@ -174,27 +173,13 @@ echo "this run's files: ${RUN_DIR}"
       ref: "${{ inputs.type == 'pr' && format('refs/pull/{0}/head', inputs.number) || '' }}",
     },
   }),
-  new ActionsCheckoutV4({
-    name: "Checkout the delivery machinery from the default branch",
-    with: { ref: "${{ github.event.repository.default_branch }}", path: MACHINERY_DIR },
-  }),
+  machineryCheckout(),
   // Straight out again, before any step reads it. `actions/checkout` cannot write
   // outside `GITHUB_WORKSPACE`, so this is the only way for the machinery to end up
   // somewhere `git status` does not see -- and `git status` seeing it was the whole
-  // problem. See MACHINERY_ABS.
-  //
-  // Rewriting the variable rather than the paths that use it: every step reads
-  // `${ATOMATON_MACHINERY_ROOT}`, including the agent step, which passes it through to
-  // the tool servers. One assignment moves all of them.
-  new TypedOutputsStep({
-    name: "Move the machinery out of the work tree",
-    shell: "bash",
-    run: `rm -rf "${MACHINERY_ABS}"
-mv "${MACHINERY_DIR}" "${MACHINERY_ABS}"
-echo "${MACHINERY_ROOT_VAR}=${MACHINERY_ABS}" >> "$GITHUB_ENV"
-echo "machinery moved to ${MACHINERY_ABS}; the work tree holds only the repository"
-`,
-  }),
+  // problem. The step also exports the root, which every later step's
+  // `EXPORTED_MACHINERY` resolves against; see `actions/machinery-checkout.ts`.
+  machineryMovedStep(),
   // Required for every subsequent step / the "Run agent" step itself
   // (tools.yaml spawns the atoma MCP servers via `bun run ...`) --
   // GitHub-hosted runners do not ship Bun preinstalled.
@@ -221,7 +206,7 @@ echo "machinery moved to ${MACHINERY_ABS}; the work tree holds only the reposito
     // would open a pull request from the base onto itself. With it unset, the
     // branch `commit_and_push` creates is read back from HEAD.
     run: `if [ -z "\${BRANCH_NAME}" ]; then
-  BRANCH_NAME=$(${scriptCommand(getConfigValueRef, configValueArgv("base_branch", ""))})
+  BRANCH_NAME=$(${scriptCommand(EXPORTED_MACHINERY, getConfigValueRef, configValueArgv("base_branch", ""))})
   [ -n "\${BRANCH_NAME}" ] || exit 0
 else
   echo "BRANCH=\${BRANCH_NAME}" >> $GITHUB_ENV
@@ -321,7 +306,7 @@ fi
 
 # Merged here rather than in a script, so the jq below reads one shape.
 MERGED_PKGS="${RUN_DIR}/packages.json"
-${scriptCommandWithArgs(mergeToolPackagesRef, {
+${scriptCommandWithArgs(EXPORTED_MACHINERY, mergeToolPackagesRef, {
   shipped: "$MCP_PKGS_FILE",
   config: "$PROJECT_CONFIG",
   out: "$MERGED_PKGS",
@@ -461,8 +446,8 @@ fi
   // Before the setup, and before anything a run's provider would be needed by.
   // The one thing this costs when it is wrong is a dispatch, and the one it costs
   // when it is absent is a whole runner: see the module comment.
-  providerCredentialCheckStep(),
-  environmentSetupStep(),
+  providerCredentialCheckStep(EXPORTED_MACHINERY),
+  environmentSetupStep(EXPORTED_MACHINERY),
   new TypedOutputsStep({
     name: "Configure git identity",
     shell: "bash",
@@ -501,7 +486,7 @@ git config user.email "atomaton-\${{ inputs.agent }}@users.noreply.github.com"
     // One call moves both labels, because they are complements: the
     // waiting-for-person label comes off (the person's turn ended) and the
     // in-progress guard goes on (#223).
-    run: `${scriptCommandWithArgs(manageTurnLabelsRef, { phase: "running", number: "\${NUMBER}" })}
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { phase: "running", number: "\${NUMBER}" })}
 `,
   }),
   // Put every tool server on one OS user that cannot become root.
@@ -759,7 +744,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
     name: "Save the agent's workspace",
     if: `${finishStep.rawOutcome} == 'success'`,
     shell: "bash",
-    run: `${scriptCommandWithArgs(saveWorkspaceRef, {
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, saveWorkspaceRef, {
       "root-issue": restoreWorkspaceStep.outputs.root_issue,
       source: WORKSPACE_DIR,
       agent: "${{ inputs.agent }}",
@@ -774,7 +759,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
     if: "always()",
     shell: "bash",
     env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}" },
-    run: `${scriptCommand(writeMetricsReportRef)}\n`,
+    run: `${scriptCommand(EXPORTED_MACHINERY, writeMetricsReportRef)}\n`,
   }),
   dirtyStep,
   configFindingsStep,
@@ -787,7 +772,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
     // the repository root, and becomes a hazard once it does not: an adopter whose
     // project has a `session.json` of its own would get this notice appended to
     // THEIR file.
-    run: `${scriptCommandWithArgs(injectUncommittedNoticeRef, { session: `${RUN_DIR}/session.json` })}\n`,
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, injectUncommittedNoticeRef, { session: `${RUN_DIR}/session.json` })}\n`,
   }),
   new TypedOutputsStep({
     name: "Notify that the run reached its limit",
@@ -816,7 +801,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
       NOTIFY: notifyStep.outputs.notify,
       AGENT: "${{ inputs.agent }}",
     },
-    run: `${scriptCommandWithArgs(notifyLimitReachedRef, {
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, notifyLimitReachedRef, {
       number: "\${NUMBER}",
       agent: "\${AGENT}",
       notify: "\${NOTIFY}",

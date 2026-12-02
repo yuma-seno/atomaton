@@ -6,7 +6,7 @@
 import { TypedOutputsStep } from "../actions/base.ts";
 import { installAtomaCliStep } from "../actions/atoma-cli.ts";
 import { TOOL_USER } from "../../domain/machinery/machinery-layout.ts";
-import { scriptCommand, scriptCommandWithArgs } from "../actions/script-call.ts";
+import { EXPORTED_MACHINERY, scriptCommand, scriptCommandWithArgs } from "../actions/script-call.ts";
 import {
   buildArgv as configValueArgv,
   ref as getConfigValueRef,
@@ -34,7 +34,7 @@ export const rerankerModelStep = new TypedOutputsStep(
     name: "Read which reranker to cache",
     id: "reranker",
     shell: "bash",
-    run: `MODEL=$(${scriptCommand(getConfigValueRef, configValueArgv("tools.servers.search.settings.reranker_model", DEFAULT_RERANKER))})
+    run: `MODEL=$(${scriptCommand(EXPORTED_MACHINERY, getConfigValueRef, configValueArgv("tools.servers.search.settings.reranker_model", DEFAULT_RERANKER))})
 echo "reranker: \${MODEL}"
 echo "cache_key=atomaton-reranker-$(echo "\${MODEL}" | tr '/:' '--')" >> "$GITHUB_OUTPUT"
 `,
@@ -158,7 +158,7 @@ export const claimTurnStep = new TypedOutputsStep(
       AGENT: "${{ inputs.agent }}",
       TYPE: "${{ inputs.type }}",
     },
-    run: `${scriptCommandWithArgs(claimTurnRef, {
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, claimTurnRef, {
       number: "\${NUMBER}",
       ask: "\${ASK}",
       "run-id": "\${RUN_ID}",
@@ -169,7 +169,7 @@ export const claimTurnStep = new TypedOutputsStep(
   ["claimed", "ask"] as const,
 );
 
-export const toolSecretsStep = secretNamesStep();
+export const toolSecretsStep = secretNamesStep(EXPORTED_MACHINERY);
 
 export const installAtomaCli = installAtomaCliStep("${{ inputs.atoma_version }}");
 
@@ -208,7 +208,7 @@ export const writeCredentialsStep = new TypedOutputsStep({
     // Plus whatever `tools.secrets` declared. See `actions/secret-slots.ts`.
     ...secretSlotEnv(),
   },
-  run: `${scriptCommandWithArgs(writeCredentialsFileRef, { out: CREDENTIALS_FILE })}
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, writeCredentialsFileRef, { out: CREDENTIALS_FILE })}
 # Handed to the user atoma runs as, which reads it and deletes it before starting
 # any server. Handed over rather than opened up: it holds every credential the run
 # supplies, and this step's own user keeps none of them afterwards.
