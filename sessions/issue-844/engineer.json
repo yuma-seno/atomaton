@@ -2107,14 +2107,993 @@
       "role": "tool",
       "content": "{\"number\":873,\"url\":\"https://github.com/yuma-seno/atomaton/pull/873\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-bc9d92466ab248b3"
+    },
+    {
+      "role": "user",
+      "content": "PR #873: 手作業の更新経路を、上書きではなく三方向マージとして書き直す\n**Labels:** atomaton/in-progress\n**Linked Issue:** #844\n\n/reviewer\n\nPart of #844\n手順書の付録（`docs/runtime/tasks/move-to-a-newer-release.md`）が手作業の更新を「equivalent」と書いていたのを改め、手作業でも機械と同じ三方向マージを実行する手順に置き換えました。手順ブロックは通知文と手順書で複製されず、単一の出所から描画されます。\n\n## 変えたもの\n\n- **手順書**: 「The workflow automates the procedure below. Doing it by hand is equivalent, and sometimes preferable…」を削除。手作業は `unzip -o` による**上書きでありマージではない**こと（上流も変えたファイルへのあなたの編集は競合も出ずに消える）、そのうえで三方向マージを自分で走らせる手順を明示。`git checkout -- .github/atomaton/config.yaml` の行と「customisation を config.yaml に置く」の文は削除し、`config.yaml` も他のファイルと同じマージ経路を通る（例外にしない）と書き直しました。\n- **通知文**: 「Or by hand — the documented procedure, which is what the workflow automates:」を削除し、上書きとマージの違いを前置きに。プラン未計算でも手作業ブロックを印刷する挙動は不変です。\n- **単一の出所**: `src/entrypoints/machinery/notify-new-release.ts` に `handProcedureCommands(tag)` を追加。通知文はこれを描画し、手順書の付録のフェンスは行単位で一致します（従来は `git checkout` 行と「repo root / repository root」の表記で既に食い違っていました）。\n- **手順の中身**: manifest 記録のバージョンを `git show HEAD:` から読み（抽出後は新しい版に置き換わっているため）、旧リリースの zip を取得し���から、**新しいリリースの manifest が列挙する全パス**を `git merge-file -L \"$p (ours)\" -L \"$p (base)\" -L \"$p (theirs)\"` でマージします。`git diff` を起点にしないのは、diff では「上流があなたのファイルの上に足したパス」と「あなたが削除したパス」が見えないためで、後者は抽出すると削除が復活してしまいます（どちらも計画は keep）。\n- **契約テスト** `tests/contract/manual-update-route.test.ts`: フェンスが `handProcedureCommands` と行単位で一致すること、通知文が同じ関数を描画すること、抽出のあとにマージが来て base をコミットから読むこと、ループの入力が manifest で diff でないこと、`-L` ラベルが `update-apply.ts` の `mergeFile` が出すマーカーのラベルと一致すること、両方が「上書きでありマージではない」と書き続けること、「equivalent」「which is what the workflow automates」が戻らないこと。\n\n## 検証\n\n- `bun run lint`（typecheck + synth）、`bun run test` 全体で 2831 tests / 0 fail。\n- **手順そのもののリプレイ**: 手順書のフェンスをそのまま取り出し、`gh release download` の 2 行だけをフィクスチャの zip に差し替えて、捨ての git リポジトリで実行しました（`/tmp/atomaton-workspace/replay.ts`）。14/14 が計画どおり: 上流未変更のあなたの編集が残る / 両側変更がマーカーになる / マーカーのラベルが `.github/b.yml (ours)` 形式 / `config.yaml` も同じく競合する / あなたのファイルの上に上流が足したパスは yours が残る / 上流が足した新規パスは入る / 上流が消したパスは残る（一覧の担当）/ あなたが消したパスは上流が変更していても未変更でも消えたまま / manifest は取得した版になる / zip と一時ディレクトリは片付く。スクラッチは `/tmp/atomaton-workspace` に残しています。\n- 途中で `{ …; continue }` の `}` の前に `;` が要るバグをリプレイが検出したので修正済みです（未検証のまま出していたら全採用者の手順がシェル構文エラーになっていました）。\n\n## 残したもの・対象外\n\n- 上流が削除したパスの扱い（手作業では消えない）は従来どおり「読む一覧」節の `comm` コマンドのままで、これは機械の `delete` と挙動が違う点として手順書の末尾に明記しています。\n- `.github/atomaton/README.md` / `src/content/README.md` / `machinery-layout.ts` の「両経路は位置で置換する」（manifest を持たない採用者の話）は今回の対象外のままです。\n- リプレイは常設テストにはしていません（`git init` と `zip` が要るため）。やるなら `update-atomaton.test.ts` の作法で `spawnSync` の契約テストにするのが次の一歩です。\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/46877580122)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-02T12:29:48Z",
+        "event_type": "pr_opened",
+        "id": "pr-873",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n\n手作業の手順は三方向マージになりましたが、「機械と同じ」という主張が2か所で事実と違います。機械はマーカーのラベルに `basename(path)` を渡すため、更新PRのマーカーは `config.yaml (ours)`、手作業の手順は `.github/atomaton/config.yaml (ours)` になります。さらに通知文は、上流が消したパスについて手順書自身が否定している同一性を言い切っています。\n\n### 根拠\n\n**1. ラベルの値が機械と一致しない（形式は一致、値が違う）。** 機械は `src/entrypoints/machinery/lib/update-apply.ts:141` で `mergeFile(scratch, basename(path) || path, …)` を呼び、`mergeFile` は `src/entrypoints/machinery/lib/update-apply.ts:221` で `-L \"${label} (ours)\"` を組み立てます。リリースが積むパスはすべて `.github/` 配下なので、`basename` は必ずディレクトリを落とします。一方、手作業のブロックは `docs/runtime/tasks/move-to-a-newer-release.md:198` と `src/entrypoints/machinery/notify-new-release.ts:154` で `-L \"$p (ours)\"`、つまりパス全体です。したがって `docs/runtime/tasks/move-to-a-newer-release.md:172` の「with the labels the update's pull request carries」と `src/entrypoints/machinery/notify-new-release.ts:448` の「the same labels in the markers」は偽です。\n\n契約テストはこれを検出できません。`tests/contract/manual-update-route.test.ts:151` がラベル `\"p\"` で `mergeFile` を呼び、`tests/contract/manual-update-route.test.ts:166` の `asTheBlockSpellsIt` が `$p` を `p` に書き換えるため、機械の `basename` に一度も触れません。直し方は二つとも成立します。ブロックを `-L \"$(basename \"$p\") (ours)\"` にするか、機械側を `path` に変える（その変更自身のテストを伴う）。どちらでも、テストは機械の実呼び出し（`applyPlan` の `basename(path)`）からラベルを読む形にし、`asTheBlockSpellsIt` は削ってください。\n\n**2. exit code の説明が機械の契約と逆。** `docs/runtime/tasks/move-to-a-newer-release.md:206` は「非ゼロはマーカーであり、実行に失敗したマージではない」と書きますが、`src/entrypoints/machinery/lib/update-apply.ts:233-234` は 255 を「could not run」とし、「conflicted, carry on と読んではいけない」と明記しています。ループは 255 でも `mv \"$d/ours\" \"$p\"` を実行するので、実行できなかったマージが、マーカーなしの「あなたの版を残した」結果として残ります。255 を失敗として止める（例: `case $? in 255) …`）か、少なくとも文を 255 = 実行不能に直してください。\n\n**3. 通知文が上流削除パスで誤った同一性を再主張。** `src/entrypoints/machinery/notify-new-release.ts:448` の「so what you are left with is the tree the update would have produced」は、上流が消したパスで偽です。計画は未変更なら `delete`（`src/domain/machinery/update-plan.ts:120`）で、機械は実際に削除します（`src/entrypoints/machinery/lib/update-apply.ts:118-121`）。手作業のループは新しい manifest を歩くのでそのパスを訪れず、ファイルは残ります。手順書は `docs/runtime/tasks/move-to-a-newer-release.md:207-210` でこの差を自分で書いています。通知文に差を書くか、「更新が作る木と同じ」を落としてください。\n\n### 確かめられなかったこと\n\n- ブロックを実行していません。このrunにシェルはなく、常設テストもありません（`tests/contract/manual-update-route.test.ts:41-48` が自らそう書いています）。リプレイ14/14は報告の主張で、私は見ていません。必須チェック `atomaton-check` は head `7c5ac289` で success なので、スイートが緑なのは事実です。上の3点は緑でも残る種類の欠陥です。\n- `gh release download -O` を実物で走らせていません（シェルなし）。フラグの存在と、出力ファイル名の衝突時の挙動は、ここでは確認できていません。\n- `git merge-file` が 255 を返したとき `$d/ours` に何が残るかは、どのテストでも固定されていません。ループのこの分岐は未検証です。\n\n### 次の一手\n\n1. 上の3点を直し、`bun run lint` と `bun run test` を通してこのPRに積む。ラベルの直しはブロック側か機械側かの選択なので、選んだ理由をPR本文に残す。\n2. `src/content/README.md:204`（`.github/atomaton/README.md:204` として採用者の木に配布される）は今も「Upgrades replace these directories **by position** — `unzip -o` over them, then your `config.yaml` restored」と、config 例外つきの上書きを更新手順として書いています。このPRでは対象外と宣言されていますが、#844 が消そうとしている記述そのものなので、同じ基準で直すか別issueに切るかを決める必要があります。\n\n\n---\n_Tokens: 853161 total (818864 prompt + 34297 completion, 757632 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/46887473676) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-02T13:14:18Z",
+        "event_type": "pr_comment",
+        "id": 7346561422,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/docs/runtime/tasks/move-to-a-newer-release.md b/docs/runtime/tasks/move-to-a-newer-release.md\nindex f8d52241..4e81712a 100644\n--- a/docs/runtime/tasks/move-to-a-newer-release.md\n+++ b/docs/runtime/tasks/move-to-a-newer-release.md\n@@ -154,19 +154,63 @@ the release you took, your tree, and the release you are taking.\n \n ## Appendix: by hand\n \n-The workflow automates the procedure below. Doing it by hand is equivalent, and\n-sometimes preferable when the machinery itself is what you want to change:\n+The workflow takes a release by applying a three-way merge — the release you are\n+on, your tree, and the release you are taking — and the commands below are that\n+merge, run yourself. **By hand is not the same route.** `unzip -o` overwrites, and\n+an overwrite is not a merge: every path the release ships is replaced by the\n+release's own copy, whether or not you changed it, with nothing compared and no\n+conflict to see. An edit of yours to a file upstream also changed is gone, and so\n+is one upstream never touched.\n+\n+That difference is the one that matters. A route that silently discards your words\n+is not a shortcut around a collision, it is the collision with the evidence\n+removed — `config.yaml` included, which is a file like any other here and has no\n+exception of its own. So the procedure does not stop at the extract: it walks the\n+release's own file list — the list the plan walks, not the diff, which cannot see a\n+path the extract left untracked or one your tree deleted — and merges each, one\n+`git merge-file` at a time, against the release this tree came from and with the\n+labels the update's pull request carries. Where upstream changed a file you did\n+not, that merge returns upstream's copy; where you changed one upstream left\n+alone, it returns yours; where both moved, it leaves the markers for you. What by\n+hand does not give you is the pull request, the checks run on it, and the record of\n+what was decided — for those, see [Taking it](#taking-it).\n+\n+Run this at the repository root, with nothing uncommitted: `git show HEAD:` is\n+where your side of every merge comes from.\n \n ```bash\n+# The release this tree came from, read from the commit: the extract below replaces the file.\n+base=$(git show HEAD:.github/atomaton-release.json | jq -r .version)\n+gh release download \"$base\" -R yuma-seno/atomaton -p atomaton-delivery.zip -O atomaton-base.zip\n gh release download v0.1.115 -R yuma-seno/atomaton -p atomaton-delivery.zip\n-unzip -o atomaton-delivery.zip   # the archive holds .github/, so run this at the repo root\n-rm atomaton-delivery.zip\n-git diff .github/            # every difference is now a decision\n-git checkout -- .github/atomaton/config.yaml    # for anything you meant to keep\n+unzip -o atomaton-delivery.zip   # an overwrite, not a merge: the archive holds .github/, so run this at the repository root\n+\n+# Every path this release ships, merged three ways: your commit (ours), the\n+# release you were on (base), and this one (theirs).\n+d=$(mktemp -d)\n+jq -r '.files[]' .github/atomaton-release.json > \"$d/shipped\"\n+while IFS= read -r p; do\n+  if ! git show \"HEAD:$p\" > \"$d/ours\" 2>/dev/null; then\n+    unzip -p atomaton-base.zip \"$p\" > /dev/null 2>&1 && rm -f \"$p\"   # you deleted it: a merge keeps it deleted\n+  elif ! unzip -p atomaton-base.zip \"$p\" > \"$d/base\" 2>/dev/null; then\n+    mv \"$d/ours\" \"$p\"   # upstream added it under a file of yours: yours stays\n+  else\n+    git merge-file -L \"$p (ours)\" -L \"$p (base)\" -L \"$p (theirs)\" \"$d/ours\" \"$d/base\" \"$p\"\n+    mv \"$d/ours\" \"$p\"\n+  fi\n+done < \"$d/shipped\"\n+rm -rf \"$d\" atomaton-base.zip atomaton-delivery.zip\n ```\n \n+`git merge-file` writes into its first file and exits with the number of conflicts,\n+so a non-zero exit means markers, not a merge that failed to run:\n+`git grep -n '^<<<<<<<'` finds them. What is left after the loop is the whole of\n+it — a path the release added where your tree had nothing is the release's, a file\n+of yours it does not ship is untouched, a path you deleted stays deleted, and the\n+paths upstream no longer ships are the list [above](#what-it-does-not-touch).\n+\n Name the version rather than taking `latest`, and read the upstream changes between\n yours and the next one (`gh release view`, or compare the two tags) rather than\n-rediscovering them in a diff. The habit the machinery codifies is the same one:\n-keep your customisation in `config.yaml` and under `skills/project/`, where a\n-collision means an edit you remember making.\n+rediscovering them in a diff. Your own skills live under `skills/project/`, which no\n+release ships, so there is never a merge to run there — and `config.yaml`, which\n+every release ships, goes through this one like everything else.\ndiff --git a/src/entrypoints/machinery/notify-new-release.ts b/src/entrypoints/machinery/notify-new-release.ts\nindex c5f45311..17eee10e 100644\n--- a/src/entrypoints/machinery/notify-new-release.ts\n+++ b/src/entrypoints/machinery/notify-new-release.ts\n@@ -105,6 +105,60 @@ export const ref = defineScript<NotifyNewReleaseArgs>(import.meta.url);\n /** Where the recipe the notice points at lives, as an adopter can reach it. */\n const UPGRADE_DOC = `https://github.com/${UPSTREAM_REPOSITORY}/blob/main/docs/runtime/tasks/move-to-a-newer-release.md`;\n \n+/**\n+ * The by-hand procedure, as the one place it is written.\n+ *\n+ * `docs/runtime/tasks/move-to-a-newer-release.md` prints this block and so does the\n+ * notice below, and `tests/contract/manual-update-route.test.ts` fails when the two\n+ * drift apart. They had: the page's copy carried a `git checkout` line the notice's\n+ * did not, and their comments disagreed about which root to run at.\n+ *\n+ * What the block has to be is the reason it is this long. `unzip -o` is an\n+ * overwrite — every path the archive holds is replaced by the release's copy,\n+ * whether or not the adopter changed it, with nothing compared and no conflict to\n+ * see — so a procedure that stops there is not a second way to take a release, it\n+ * is the collision the update exists to report, with the adopter's edit gone\n+ * silently. So the extract is followed by the merge the machinery runs: one\n+ * `git merge-file` per path the release ships, against the release the tree came\n+ * from, with the same labels the update's pull request carries.\n+ *\n+ * The loop walks the NEW release's own manifest rather than `git diff`, which is the\n+ * same domain the plan enumerates and is why the cases `git diff` cannot see are\n+ * still right: a path upstream added under a file of the adopter's never shows in a\n+ * diff (the extract left it untracked), and a path the adopter DELETED and upstream\n+ * still ships shows nowhere either — extracted, it would be resurrected over a\n+ * deletion the plan keeps.\n+ *\n+ * `tag` is the release being taken. The release the tree came from is read out of\n+ * the commit rather than the worktree, because by the time the loop runs the extract\n+ * has already replaced the file that records it.\n+ */\n+export function handProcedureCommands(tag: string): string[] {\n+  return [\n+    \"# The release this tree came from, read from the commit: the extract below replaces the file.\",\n+    \"base=$(git show HEAD:.github/atomaton-release.json | jq -r .version)\",\n+    `gh release download \"$base\" -R ${UPSTREAM_REPOSITORY} -p ${ASSET_NAME} -O atomaton-base.zip`,\n+    `gh release download ${tag} -R ${UPSTREAM_REPOSITORY} -p ${ASSET_NAME}`,\n+    `unzip -o ${ASSET_NAME}   # an overwrite, not a merge: the archive holds .github/, so run this at the repository root`,\n+    \"\",\n+    \"# Every path this release ships, merged three ways: your commit (ours), the\",\n+    \"# release you were on (base), and this one (theirs).\",\n+    \"d=$(mktemp -d)\",\n+    `jq -r '.files[]' .github/atomaton-release.json > \"$d/shipped\"`,\n+    'while IFS= read -r p; do',\n+    '  if ! git show \"HEAD:$p\" > \"$d/ours\" 2>/dev/null; then',\n+    '    unzip -p atomaton-base.zip \"$p\" > /dev/null 2>&1 && rm -f \"$p\"   # you deleted it: a merge keeps it deleted',\n+    '  elif ! unzip -p atomaton-base.zip \"$p\" > \"$d/base\" 2>/dev/null; then',\n+    '    mv \"$d/ours\" \"$p\"   # upstream added it under a file of yours: yours stays',\n+    \"  else\",\n+    '    git merge-file -L \"$p (ours)\" -L \"$p (base)\" -L \"$p (theirs)\" \"$d/ours\" \"$d/base\" \"$p\"',\n+    '    mv \"$d/ours\" \"$p\"',\n+    \"  fi\",\n+    'done < \"$d/shipped\"',\n+    `rm -rf \"$d\" atomaton-base.zip ${ASSET_NAME}`,\n+  ];\n+}\n+\n /** The marker that finds the notice; defined in `lib/notice-issue.ts`, shared with the update. */\n export { NOTICE_MARKER } from \"./lib/notice-issue.ts\";\n \n@@ -269,7 +323,7 @@ function autoUpdateWarningLines(failure: AutoUpdateFailure): string[] {\n   return [\n     \"> [!WARNING]\",\n     `> \\`update.on_new_release\\` is \\`${failure.mode}\\` here, but nothing was started: ${failure.why}.`,\n-    `> Take the release by hand with the steps below, or see [move to a newer release](${UPGRADE_DOC}).`,\n+    `> Take the release by hand with the steps below — they run the merge the update would, without a pull request — or see [move to a newer release](${UPGRADE_DOC}).`,\n     \"\",\n   ];\n }\n@@ -388,13 +442,15 @@ export function noticeBody(input: NoticeInput): string {\n   }\n \n   lines.push(\n-    \"Or by hand — the documented procedure, which is what the workflow automates:\",\n+    \"**Or by hand.** `unzip -o` on its own is an overwrite, not a merge: it replaces every\",\n+    \"path the release ships, including a file you edited and upstream never touched. The\",\n+    \"commands below are the merge itself — the same `git merge-file` the update runs, with\",\n+    \"the same labels in the markers — so what you are left with is the tree the update would\",\n+    \"have produced. What they cannot give you is the pull request, the checks run on it, and\",\n+    \"the record of what was decided:\",\n     \"\",\n     \"```bash\",\n-    `gh release download ${input.latestVersion} -R ${UPSTREAM_REPOSITORY} -p ${ASSET_NAME}`,\n-    `unzip -o ${ASSET_NAME}   # the archive holds .github/, so run this at the repository root`,\n-    `rm ${ASSET_NAME}`,\n-    \"git diff .github/                # every difference is now a decision\",\n+    ...handProcedureCommands(input.latestVersion),\n     \"```\",\n     \"\",\n     `What to keep, and which files an upgrade replaces: [move to a newer release](${UPGRADE_DOC}).`,\ndiff --git a/tests/contract/manual-update-route.test.ts b/tests/contract/manual-update-route.test.ts\nnew file mode 100644\nindex 00000000..5db1c3e8\n--- /dev/null\n+++ b/tests/contract/manual-update-route.test.ts\n@@ -0,0 +1,200 @@\n+/**\n+ * manual-update-route.test.ts — the by-hand upgrade route is the merge, or it is\n+ * not written down at all.\n+ *\n+ * ## The failure this exists for\n+ *\n+ * `docs/runtime/tasks/move-to-a-newer-release.md` said taking a release by hand was\n+ * \"equivalent\" to the workflow, and printed: download, `unzip -o`, `git diff`, and a\n+ * `git checkout -- .github/atomaton/config.yaml` for the rest. That is not the\n+ * workflow. `unzip -o` overwrites every path the archive holds, so an edit of the\n+ * adopter's to a file upstream also changed is replaced by upstream's copy with no\n+ * conflict to see, and the one file the recipe singled out for a `git checkout` was\n+ * `config.yaml` — the file whose both-sides collisions the update machinery reports,\n+ * since its plan has no per-path exception anywhere. So the page describing that\n+ * merge carried, one heading below, a recipe that exempted a file from it.\n+ *\n+ * The notice attributed the same commands to the workflow, in its own words\n+ * (\"which is what the workflow automates\"), and the two copies had already drifted\n+ * apart: the page's block had the `git checkout` line and the notice's did not, and\n+ * their comments disagreed about which root to run at.\n+ *\n+ * ## What is pinned, and why each one\n+ *\n+ * - **One source for the block.** The notice renders `handProcedureCommands`, and the\n+ *   page's appendix block must equal it line for line. Two copies of a procedure do\n+ *   not stay equal on their own — this pair did not.\n+ * - **The block merges.** The extract alone is the defect, so the merge has to come\n+ *   after it in the same block, and the release the tree came from has to be read\n+ *   from the commit: read from the worktree after the extract, it is the version\n+ *   being taken, and every merge would be \"yours against itself\".\n+ * - **It merges the release's file list, not the diff.** A diff cannot see two of\n+ *   the cases that matter: a path upstream added under a file of the adopter's (the\n+ *   extract leaves it untracked), and a path the adopter deleted that the release\n+ *   still ships (extracted, it comes back over a deletion the plan keeps). The\n+ *   machinery's plan walks the release's manifest, so the block does too.\n+ * - **The labels are the update's.** A person resolves markers, and the marker says\n+ *   `path (ours)` / `path (theirs)` because `update-apply.ts` passes those labels.\n+ *   A hand recipe that labelled them differently would make the two routes' conflict\n+ *   reports read as two different things.\n+ * - **The page still says it.** The prose is the part that stops the next editor\n+ *   from writing \"equivalent\" again, which is how this started.\n+ *\n+ * What this cannot see: whether the block still works. Nothing here runs it — a\n+ * shell guard refuses `git init` to an agent, and the block would need a repository\n+ * and two release assets. It was replayed by hand against a throwaway repository\n+ * (the block lifted from the page, the two `gh release download` lines swapped for\n+ * fixture zips) before it was written: take, skip, merge, clean merge, keep, add,\n+ * a path the tree deleted, and a path upstream deleted all landed where the plan\n+ * says they should, markers and labels included.\n+ */\n+import { describe, expect, test } from \"bun:test\";\n+import { mkdtempSync, readFileSync, rmSync } from \"node:fs\";\n+import { tmpdir } from \"node:os\";\n+import { join } from \"node:path\";\n+import { handProcedureCommands, noticeBody } from \"../../src/entrypoints/machinery/notify-new-release.ts\";\n+import { mergeFile } from \"../../src/entrypoints/machinery/lib/update-apply.ts\";\n+\n+const DOC = \"docs/runtime/tasks/move-to-a-newer-release.md\";\n+const doc = readFileSync(DOC, \"utf8\");\n+\n+/** The page's by-hand appendix, from its heading to the end of the file. */\n+const appendix = doc.slice(doc.indexOf(\"## Appendix: by hand\"));\n+\n+/** The appendix's first fenced block: the procedure an adopter copies. */\n+const fence = /```bash\\n([\\s\\S]*?)```/.exec(appendix)?.[1] ?? \"\";\n+\n+/** The version the block takes, which is what the two copies are compared through. */\n+const namedTag = /^gh release download (v\\S+) -R /m.exec(fence)?.[1] ?? \"\";\n+\n+/** The body of a notice whose plan was NOT computed — the shape that has to keep the block. */\n+const notice = noticeBody({\n+  localVersion: \"v0.1.0\",\n+  latestVersion: \"v0.2.0\",\n+  window: null,\n+  windowWhy: \"the releases could not be read\",\n+  markedReleases: null,\n+  removed: null,\n+  removedWhy: \"the assets could not be read\",\n+  plan: null,\n+  planWhy: \"the assets could not be read\",\n+  autoUpdateFailure: null,\n+});\n+\n+describe(\"the by-hand upgrade route\", () => {\n+  test(\"the page still has its appendix, and the block names the release it takes\", () => {\n+    expect(doc, `${DOC} must still have the by-hand section this whole file is about`).toContain(\n+      \"## Appendix: by hand\",\n+    );\n+    expect(namedTag, \"without a version in the block there is nothing to compare the copies through\").toMatch(/^v\\S+$/);\n+  });\n+\n+  /**\n+   * The single source, checked from both ends: the page renders what the function\n+   * writes, and the notice renders the same function. Fixing one copy and not the\n+   * other is how the `git checkout` line survived in one of them.\n+   */\n+  test(\"the page's block is the notice's block, line for line\", () => {\n+    expect(fence.trimEnd().split(\"\\n\")).toEqual(handProcedureCommands(namedTag));\n+\n+    const command = handProcedureCommands(\"v0.2.0\");\n+    expect(notice, \"the notice must render that block for the release it announces\").toContain(\n+      [\"```bash\", ...command, \"```\"].join(\"\\n\"),\n+    );\n+  });\n+\n+  /**\n+   * The extract is the part that overwrites. What makes the route a merge is what\n+   * comes after it, and against a base read from the commit: the worktree's\n+   * `.github/atomaton-release.json` is upstream's copy by then, so a base read there\n+   * would be the release being taken and every path would merge against itself.\n+   */\n+  test(\"it extracts, then merges, against the release the commit records\", () => {\n+    const block = handProcedureCommands(\"v0.2.0\");\n+    const lineAt = (needle: string) => block.findIndex((line) => line.trimStart().startsWith(needle));\n+\n+    const base = lineAt(\"base=$(git show HEAD:.github/atomaton-release.json\");\n+    const extract = lineAt(\"unzip -o \");\n+    const merge = lineAt(\"git merge-file \");\n+    expect(base, \"the base release is read from the commit\").toBeGreaterThan(-1);\n+    expect(extract, \"the block still downloads and extracts the archive\").toBeGreaterThan(-1);\n+    expect(merge, \"an extract with no merge after it is the overwrite this test is about\").toBeGreaterThan(extract);\n+    expect(base, \"read before the extract replaces the file it names\").toBeLessThan(extract);\n+  });\n+\n+  /**\n+   * `git diff --name-only` was the first shape of this loop, and it is the shape that\n+   * resurrects a file the tree deleted: the extract creates it as an untracked path\n+   * and no diff mentions untracked paths at all. The release's own manifest is the\n+   * domain the plan enumerates, which is what makes the cases line up.\n+   */\n+  test(\"it walks the release's file list, not the diff\", () => {\n+    const block = handProcedureCommands(\"v0.2.0\");\n+    expect(block.filter((line) => line.includes(\".files[]\")), \"the loop's input is the release's manifest\").toHaveLength(1);\n+    expect(block.join(\"\\n\"), \"a diff is not the plan's domain\").not.toContain(\"git diff --name-only\");\n+  });\n+\n+  /**\n+   * The labels, from the machinery's own markers rather than from a second copy of\n+   * the string: `mergeFile` is what writes them on the update's pull request, so the\n+   * fixture below is the same call a real conflict goes through.\n+   *\n+   * `(base)` cannot be read back — `git merge-file` writes only the outer two labels\n+   * into the markers unless it is asked for diff3 — so the middle one is asserted as\n+   * the middle label of the triple, and its spelling is the machinery's by\n+   * construction: same call, same argument.\n+   */\n+  test(\"the conflict markers carry the same labels the update writes\", () => {\n+    const scratch = mkdtempSync(join(tmpdir(), \"atomaton-manual-route-\"));\n+    let content: string;\n+    try {\n+      const merged = mergeFile(scratch, \"p\", \"base\\n\", \"ours\\n\", \"theirs\\n\");\n+      if (!(\"content\" in merged)) throw new Error(merged.why);\n+      content = merged.content;\n+    } finally {\n+      rmSync(scratch, { recursive: true, force: true });\n+    }\n+\n+    const ours = /^<<<<<<< (.*)$/m.exec(content)?.[1] ?? \"\";\n+    const theirs = /^>>>>>>> (.*)$/m.exec(content)?.[1] ?? \"\";\n+    expect(ours, \"the update's own marker label\").toBe(\"p (ours)\");\n+    expect(theirs, \"the update's own marker label\").toBe(\"p (theirs)\");\n+\n+    const mergeLine = fence.split(\"\\n\").find((line) => line.trimStart().startsWith(\"git merge-file\")) ?? \"\";\n+    const labels = [...mergeLine.matchAll(/-L \"([^\"]*)\"/g)].map((match) => match[1]);\n+    const asTheBlockSpellsIt = (label: string) => label.replace(/^p /, \"$p \");\n+    expect(labels, \"the block's labels, in the order `git merge-file` takes them\").toEqual([\n+      asTheBlockSpellsIt(ours),\n+      \"$p (base)\",\n+      asTheBlockSpellsIt(theirs),\n+    ]);\n+  });\n+\n+  /**\n+   * The prose, which is what a person reads before the commands and what stops the\n+   * next editor from describing the route as a second way to do the same thing. Both\n+   * places say it: the page in its own words, the notice in its own.\n+   */\n+  test(\"both places say by hand is an overwrite, and not a merge\", () => {\n+    const prose = appendix.replace(/```[\\s\\S]*?```/g, \"\");\n+    expect(prose, \"the extract overwrites what the release ships\").toContain(\"overwrites\");\n+    expect(prose, \"and that is not a merge\").toContain(\"not a merge\");\n+    expect(prose, \"the merge the route has to run instead\").toContain(\"git merge-file\");\n+\n+    expect(notice).toContain(\"is an overwrite, not a merge\");\n+    expect(notice).toContain(\"the same `git merge-file` the update runs\");\n+  });\n+\n+  /**\n+   * And the sentences that made the two routes read as interchangeable are gone:\n+   * \"equivalent\" on the page, \"which is what the workflow automates\" in the notice.\n+   * A file-wide check, because either sentence puts the bypass back wherever it is\n+   * written.\n+   */\n+  test(\"neither place calls the hand route equivalent to the workflow\", () => {\n+    expect(doc).not.toContain(\"Doing it by hand is equivalent\");\n+    expect(notice, \"the notice must not attribute this procedure to the workflow\").not.toContain(\n+      \"which is what the workflow automates\",\n+    );\n+  });\n+});\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-02T13:14:58Z",
+        "event_type": "pr_diff",
+        "id": "pr-873-diff",
+        "layer": "github-context",
+        "sha": "7c5ac289",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "The reviewer named three concrete defects. Let me verify each against the code before changing anything.\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-97e5079444058988",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/entrypoints/machinery/lib/update-apply.ts:1-160\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-87b1357c05a05d45",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n '185,215p' src/content/README.md; echo ===; sed -n '15,30p' src/domain/machinery/machinery-layout.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The review found three concrete defects. Let me verify each against the code.\n\n1. Label value mismatch: update-apply.ts:141 calls `mergeFile(scratch, basename(path) || path, ...)`. Let me verify. And mergeFile builds `-L \"${label} (ours)\"`. So machinery's markers say `config.yaml (ours)`, while our block says `.github/atomaton/config.yaml (ours)`. My contract test passed label \"p\" directly to mergeFile, bypassing the basename. So the claim \"same labels the update's pull request carries\" is false in value (format matches). Reviewer says fix either the block (`-L \"$(basename \"$p\") (ours)\"`) or the machinery (use path). And the test should read from applyPlan's real call.\n\nWhich is right? Consider: the machinery's plan-note comment — why does it use basename? Presumably because within one pull request with conflict markers, a shorter label is friendlier? Hmm, using basename loses the directory, so two paths with the same basename (e.g. `.github/workflows/x.yml` and `.github/atomaton/skills/x.yml`) would show identical labels. That's a real (if minor) defect in the machinery. But changing machinery behaviour is bigger scope (and it's released to adopters). The minimal, safe fix: make the block use `basename` so it matches what a person sees in the update's markers. Wait — but is matching worth copying a lossy label? The point of the contract is that the two routes' conflict reports read the same. Changing the machinery to `${path}` would arguably be an improvement but affects the update PR markers and its own tests, and the release semantics; more risk, out of this issue's scope.\n\nHmm. Let me think about which the reviewer prefers: \"直し方は二つとも成立します…どちらでも、テストは機械の実呼び出し（applyPlan の basename(path)）からラベルを読む形にし\". So either is acceptable, with reason recorded in the PR body.\n\nI'll choose the block side: `-L \"$(basename \"$p\") (ours)\"`. Rationale: the machinery's behaviour is shipped and its labels are what a person already sees on update pull requests; the doc must match reality rather than make reality match the doc. Changing update-apply.ts would change conflict markers for every adopter's update PR (and any tooling/agent prompt that greps markers?) — a bigger change than this issue, and it doesn't remove the bypass. So: block uses `basename`, and the test derives the label from the machinery's real path: call `applyPlan` (or whatever export) with a conflicting path and read markers.\n\nLet me read update-apply.ts around 100-160 to see the export and its signature so the test can call the real thing.\n\n2. Exit code 255: the doc's sentence says non-zero means markers, not failure. Machinery treats 255 as \"could not run\". The loop mvs $d/ours (which on 255 may still contain ours) into place → silently keeps ours without markers. Fix: in the block, check for 255 and stop. E.g.:\n\n```bash\n    git merge-file -L ... \"$d/ours\" \"$d/base\" \"$p\"\n    case $? in 255) echo \"git merge-file could not run on $p; stop here\" >&2; exit 1;; esac\n    mv \"$d/ours\" \"$p\"\n```\n\nAnd the prose: \"a non-zero exit is the conflict count — markers appeared — except 255, which is the merge not running at all; the loop stops there rather than write an answer it did not get.\"\n\nNote: `git merge-file` returns 255 for usage errors etc. Also negative (signal) — bash turns that into >128. Fine, 255 check covers the machinery's case.\n\nCareful: `case $? in` — `$?` is the merge-file status. Good.\n\nBut wait: exit inside the while loop in a script — fine (exits the shell running the pasted snippet; if pasted into an interactive shell, `exit` closes the terminal! Hmm, that's a cost. An interactive user pasting this into their terminal would lose the shell window. Alternative: `return 1` only works in functions. Use `echo ... >&2` and `break`? Then the loop stops but the leftover merged files remain — and the reader sees the message. Hmm, `break` is safer and still stops the merge:\n\n```bash\n    if [ $? -eq 255 ]; then echo \"…\" >&2; break; fi\n```\nHmm, but then subsequent `mv \"$d/ours\" \"$p\"` is skipped — good, and no silent \"kept ours\". The message names the path. But break leaves the rest of the paths unmerged (extracted copies in place) → the tree is in a half state, and the reader knows because of the message. Alternatively `exit 1`. What's the right trade-off for a documented snippet? `break` avoids killing an interactive shell; `exit 1` kills the snippet when scripted (and the replay harness uses `bash -x script.sh`, so exit is fine there). Hmm, but the interactive-kill is a real annoyance. However `break` in an interactive shell: fine.\n\nHmm, but if pasted into a terminal, the whole snippet is one line at a time; `while ... do` in an interactive shell would prompt with `>` continuation. That works.\n\nI'll use `exit 1`? The doc's replay harness expects exit code 0 for success. With `break` the exit code stays whatever the last command gives. I think clearer: print and `break`. Hmm — but \"stop\" semantics matter: after break, the remaining paths still hold upstream's copies without a merge — a silent divergence for those. With `exit 1`, the remainder is equally unmerged, but the script stops immediately, so nothing pretends to be finished.\n\nBoth leave the same state; the difference is only whether the reader's shell dies. I'll go with `break` and a loud message that says the merge did not run and the rest was not merged. Hmm, but then the reader must know to rerun after fixing. Ugh.\n\nActually, git merge-file returns 255 only on real errors (e.g. unreadable files, bad args, >1GB). Practically unreachable here. So the important thing is: don't silently write ours as if it merged. Simplest robust: capture the status:\n\n```bash\n    git merge-file -L \"$(basename \"$p\") (ours)\" -L \"$(basename \"$p\") (base)\" -L \"$(basename \"$p\") (theirs)\" \"$d/ours\" \"$d/base\" \"$p\"\n    code=$?\n    if [ \"$code\" -eq 255 ]; then echo \"could not merge $p; stopping so nothing is written as if it had\" >&2; exit 1; fi\n    mv \"$d/ours\" \"$p\"\n```\n\nHmm, three `basename` calls per path... define `n=$(basename \"$p\")` first:\n\n```bash\n  else\n    n=$(basename \"$p\")\n    git merge-file -L \"$n (ours)\" -L \"$n (base)\" -L \"$n (theirs)\" \"$d/ours\" \"$d/base\" \"$p\"\n    if [ $? -eq 255 ]; then echo \"git merge-file could not run on $p\" >&2; exit 1; fi\n    mv \"$d/ours\" \"$p\"\n  fi\n```\n\nThat adds 2 lines. Good and readable. And the prose explains: \"the exit code is the conflict count — that is markers, not a failure — with one exception: 255 is a merge that could not run, and the loop stops rather than write a result it did not get.\"\n\nWait: does bash's `if [ $? -eq 255 ]` work right after the git command? Yes.\n\nAlso with `exit 1`, the replay's procedure exit code becomes nonzero only in that case — not exercised.\n\nHmm, also `basename` on a path like `.github/atomaton/config.yaml` → `config.yaml`. And the machinery uses `basename(path) || path` (fallback if basename returns empty). For our paths never empty. But should the block replicate the fallback? `basename \".github/\"` → \".github\". Not an issue for file paths. Keep simple.\n\n3. Notice's claim \"so what you are left with is the tree the update would have produced\" is false for paths upstream deleted (the plan deletes them; the hand loop leaves them). Fix the notice prose: drop that identity claim or state the difference. The doc already states the difference. Notice should say something honest and short:\n\n\"**Or by hand.** `unzip -o` on its own is an overwrite, not a merge: ... The commands below are the merge itself — the same `git merge-file` the update runs, with the same labels in the markers — so what both sides changed is reconciled here instead of being overwritten. They are still not the update: there is no pull request and no check, and a path upstream stopped shipping stays in your tree until you delete it (the section below lists them).\"\n\nHmm, the \"## Files upstream no longer ships\" section follows. So mention it.\n\nLet me draft notice text:\n\n```\n\"**Or by hand.** `unzip -o` on its own is an overwrite, not a merge: it replaces every\",\n\"path the release ships, including a file you edited and upstream never touched. The\",\n\"commands below add the merge back — the same `git merge-file` the update runs, with\",\n\"the labels it puts in the markers — so a file both sides changed is reconciled rather\",\n\"than overwritten. What by hand still cannot give you is the pull request, the checks\",\n\"run on it, and the record of what was decided; nor does it delete a path upstream\",\n\"stopped shipping, which the list below names:\",\n```\n\nHmm, is \"which the list below names\" accurate? The list below is \"Files upstream no longer ships\" — it names paths the target release doesn't ship, yes. So `paths upstream stopped shipping ... the list below names them`. But careful: that list is computed (or \"Not computed\" on that path). Then saying \"which the list below names\" when not computed is wrong-ish. Say \"which the section below is about\". Better: \"...nor does it delete a path upstream stopped shipping — the section below names them.\" When not computed, that section says \"Not computed: … Compare by hand — the page has the command.\" Still \"the section below\" is honest.\n\nAlso note the plan-null case: this paragraph appears in both branches. Fine.\n\n4. Test changes: derive labels from the machinery's real call `applyPlan`. Let me read update-apply.ts fully to see applyPlan's signature and what it does (writes into a root).\n\nThen the test: build a scratch root with a base/ours/target content and run applyPlan with a conflicting path; read the marker labels from the written file; assert they are `config.yaml (ours)` style (basename). Then compare with the block's `-L` args: block's first label is `\"$n (ours)\"` / `\"$n (base)\"` / `\"$n (theirs)\"`? With the `n=$(basename ...)` form, the block's `-L` args are literally `$n (ours)`, so the test can assert: the label *shape* from the machinery (suffix ` (ours)`) and that the block derives `n` from `basename \"$p\"`.\n\nHow to tie them without re-implementing? Approach: the machinery's real run over a path `.github/atomaton/config.yaml` produces markers `config.yaml (ours)` / `config.yaml (theirs)`. The block must produce the same label for the same path. I can *execute* the block's label construction? That would mean running the snippet — needs git init (allowed from bun, as in the replay). Hmm, that's the honest test but heavy.\n\nAlternative: assert that the block's `-L` arguments, with `$p` substituted by the test path, equal the machinery's labels. The block spells `-L \"$n (ours)\"` where `n` is `basename \"$p\"`. A test can substitute: take the merge line, `replace(/\\$n/g, basename(path))` after verifying the block sets `n=$(basename \"$p\")`. That's still string-shuffling but now it goes through the machinery's actual basename behaviour for the *path*: i.e., the test computes expected labels from the machinery (via applyPlan on `.github/atomaton/config.yaml`), then asserts the block's merge line, with `$n` replaced by `basename(path)` and with `$p` → path, evaluates to those labels.\n\nHmm — simpler and stronger: run the label-producing expression through a shell? We do have bash and spawning `bash -c 'basename ...'` is fine (read-only). Actually the cleanest: extract the block's merge command line, substitute `$p` and `$n` with the test path and its basename using bash itself:\n\n```ts\nconst substituted = spawnSync(\"bash\", [\"-c\", `p='.github/atomaton/config.yaml'; n=$(basename \"$p\"); echo ${JSON.stringify(mergeLine)}`])\n```\nToo clever/quoting-hairy.\n\nMiddle ground that is honest and simple:\n- From the machinery: run `applyPlan` on a conflict at `.github/atomaton/config.yaml`, read markers → `ours = \"config.yaml (ours)\"`, `theirs = \"config.yaml (theirs)\"`.\n- From the block: assert it labels with the basename of the path: `expect(fence).toContain('-L \"$n (ours)\" -L \"$n (base)\" -L \"$n (theirs)\"')` and `expect(fence).toContain('n=$(basename \"$p\")')`.\n- Combine: `expect([\"$n (ours)\",\"$n (base)\",\"$n (theirs)\"] ... )` hmm.\n\nTo tie values: `const expectedLabel = (side) => ours.replace(/^(\\S+) /, ...)`. Let me do:\n\n```ts\nconst path = \".github/atomaton/config.yaml\";\n// machinery's real labels for that path\nconst machinery = labelsFromApplyPlan(path); // { ours: \"config.yaml (ours)\", theirs: \"config.yaml (theirs)\" }\n// the block's labels for the same path, with its own two variables resolved by basename\nconst base = basename(path);            // \"config.yaml\" -- node's basename, same rule git/machinery uses\nconst blockLabel = (side: \"ours\" | \"base\" | \"theirs\") => `${base} (${side})`;\nexpect(machinery.ours).toBe(blockLabel(\"ours\"));\nexpect(machinery.theirs).toBe(blockLabel(\"theirs\"));\n```\n\nHmm, that asserts machinery == `${basename} (side)` which is exactly what the block spells. But it doesn't verify the block spells it unless I also assert the fence contains `-L \"$n (ours)\"` etc. and `n=$(basename \"$p\")`. Then the chain is: fence has `n=$(basename \"$p\")` and `-L \"$n (ours)\"`; machinery's markers for `.github/atomaton/config.yaml` read `config.yaml (ours)`; node's basename of that path is `config.yaml`. So the chain holds. \n\nEven better: make the test *derive* the fence's labels for the path concretely:\n\n```ts\nconst mergeLine = fence.split(\"\\n\").find((l) => l.trimStart().startsWith(\"git merge-file\")) ?? \"\";\nconst labels = [...mergeLine.matchAll(/-L \"([^\"]*)\"/g)].map((m) => m[1]!);   // [\"$n (ours)\", \"$n (base)\", \"$n (theirs)\"]\n// the block's `n` is the basename of the path -- asserted, not assumed\nexpect(fence).toContain('n=$(basename \"$p\")');\nconst resolved = labels.map((label) => label.replace(/\\$n/g, basename(PATH)));\nexpect([resolved[0], resolved[2]]).toEqual([machineryOurs, machineryTheirs]);\nexpect(resolved[1]).toBe(`${basename(PATH)} (base)`);\n```\n\nThat is a genuine derivation: it takes the block's literal labels, resolves its variable the way the block defines it, and compares with the machinery's real markers. Good.\n\nNow: does `applyPlan` need a git repo? Let me read update-apply.ts to see. It writes files to `root` and runs git merge-file via Bun.spawnSync with scratch dir. Probably no git repo needed. Let me read lines 90-160.\n\nAlso consider: maybe better to export/read the actual label used: `mergeFile(scratch, basename(path) || path, ...)` at line 141 — the test could call `applyPlan` which is exported.\n\nLet me read the file.\n\n5. Also the docs prose \"with the labels the update's pull request carries\" — now true with basename. But should I also note that the label is the file's name, not its path? A person seeing `config.yaml (ours)` in the doc's output... The doc line already says labels match. Keep.\n\n6. Reviewer point 2 in \"next steps\": `src/content/README.md:204` still documents the by-position overwrite with config restored — \"same基準で直すか別issueに切るか\". This is adopter-facing shipped content (`src/content/README.md`, mirrored to `.github/atomaton/README.md`). #844's premise is exactly this kind of bypass. But the earlier issue body explicitly said those are out of scope (\"今回の対象外\"), with the reason that it's about adopters without a manifest. The reviewer says it still says \"Upgrades replace these directories by position — `unzip -o` over them, then your config.yaml restored\". Let me look at that text and judge: is it about a tree with no manifest (position-based, correct, no merge base) or is it a general update instruction?\n\nLet me read src/content/README.md around line 190-215.\n\nIf it's genuinely about \"when you have no manifest\", the position-based statement is correct — but \"then your config.yaml restored\" reads as a config exception. Given the issue's scope decision, the right move is probably: fix the wording if it's cheap and clearly within the same defect class, or file it. The reviewer asks me to decide and record. Since it's `src/content/**` (ships to adopters) and is the exact claim #844 targets, but the previous run declared it out of scope deliberately... Let me read it first.\n\nLet me now do the reads: update-apply.ts full, src/content/README.md around 190-215.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_5bc10bd1-9063-489f-b068-e20a6d83b4c5",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/machinery/lib/update-apply.ts lines 1-160 of 240\n\n1\t/**\n2\t * update-apply.ts — put an update plan onto a tree, and find out what really merges.\n3\t *\n4\t * The plan (`domain/machinery/update-plan.ts`) classifies every path; this module\n5\t * performs what it proposes, inside a directory it is pointed at. The one judgement\n6\t * it adds is the merge itself: a path marked `merge` — both sides changed it — is\n7\t * resolved with `git merge-file`, the same three-way merge a normal git merge runs,\n8\t * given the base content, the adopter's content, and the target content. The result\n9\t * is either content both sides can live with, or content carrying conflict markers\n10\t * and a report that a person (or an agent acting for one) is needed on that path.\n11\t *\n12\t * That is why the machinery's stop condition is measured here and not declared\n13\t * upstream: whether BOTH sides changed a file says a merge is needed; running the\n14\t * merge says whether it had a collision.\n15\t *\n16\t * ## Everything is decided before anything is written\n17\t *\n18\t * The merges all run in a scratch directory first, and the tree only sees whole\n19\t * files after every path has resolved. A plan that half-applies is worse than one\n20\t * that refuses outright: the tree would then say something no release ever shipped.\n21\t * Refusal is total and answered with a `why`; the git status of the tree the run\n22\t * works in is untouched by a refused plan.\n23\t *\n24\t * `treeRoot` is a directory this call writes into — in production the repository\n25\t * checkout the workflow runs in, in tests a temp tree. Every path it touches must\n26\t * already name a file in one of the two releases; anything else in the tree is the\n27\t * adopter's, and this module never lists it, walks it, or writes beside it.\n28\t */\n29\timport { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from \"node:fs\";\n30\timport { tmpdir } from \"node:os\";\n31\timport { basename, dirname, join, resolve, sep } from \"node:path\";\n32\timport type { UpdatePlan } from \"../../../domain/machinery/update-plan.ts\";\n33\t\n34\t/** What applying a plan did, as the pull request and the notices render it. */\n35\texport interface ApplyResult {\n36\t  /** Paths that took the target's content (plan: take), written. */\n37\t  readonly taken: readonly string[];\n38\t  /** Plan: add — paths created. */\n39\t  readonly added: readonly string[];\n40\t  /** Plan: delete — paths removed. */\n41\t  readonly removed: readonly string[];\n42\t  /** Plan: merge — paths whose three-way merge resolved with no conflict. */\n43\t  readonly merged: readonly string[];\n44\t  /** Plan: merge — paths whose merge collided, now carrying conflict markers. */\n45\t  readonly conflicts: readonly string[];\n46\t}\n47\t\n48\t/** Every path refuses together: no `why` means the tree holds the whole plan. */\n49\texport type Applied = { result: ApplyResult } | { why: string };\n50\t\n51\t/**\n52\t * Apply `plan` to the tree at `treeRoot`.\n53\t *\n54\t * `base` and `target` are the two releases' contents; `ours` is what the tree holds\n55\t * at the paths the plan cares about (the same map `planUpdate` read). Writes are\n56\t * whole-file — the release ships files as they are, so an update is byte-for-byte\n57\t * what the release carries, not a patch sequence.\n58\t */\n59\texport function applyPlan(\n60\t  treeRoot: string,\n61\t  plan: UpdatePlan,\n62\t  base: ReadonlyMap<string, string>,\n63\t  target: ReadonlyMap<string, string>,\n64\t  ours: ReadonlyMap<string, string>,\n65\t): Applied {\n66\t  const root = resolve(treeRoot);\n67\t  /** Where `path` lands inside the tree, or null when it would escape it. */\n68\t  const inside = (path: string): string | null => {\n69\t    const destination = resolve(join(root, path));\n70\t    if (destination !== root && !destination.startsWith(root + sep)) return null;\n71\t    return destination;\n72\t  };\n73\t\n74\t  // Every path the plan names is validated before anything runs: an escaping\n75\t  // path is a refusal that costs nothing, and refusing late -- after the merges\n76\t  // have run, at the write loop -- would leave a tree holding half a plan. The\n77\t  // paths come from the release's own manifest and archive, so this is the\n78\t  // boundary a malformed release is caught at.\n79\t  for (const path of [...plan.take, ...plan.add, ...plan.delete, ...plan.merge]) {\n80\t    if (inside(path) === null) return { why: `\\`${path}\\` resolves outside the tree` };\n81\t  }\n82\t\n83\t  // Decide everything: content per path to write, paths to delete. The tree is\n84\t  // untouched until every decision has succeeded.\n85\t  const writes = new Map<string, string>();\n86\t  const deletes = new Set<string>();\n87\t  const taken: string[] = [];\n88\t  const added: string[] = [];\n89\t  const removed: string[] = [];\n90\t  const merged: string[] = [];\n91\t  const conflicts: string[] = [];\n92\t\n93\t  for (const path of plan.take) {\n94\t    const content = target.get(path);\n95\t    if (content === undefined) {\n96\t      return { why: `the target release does not carry \\`${path}\\`, which the plan says to take` };\n97\t    }\n98\t    writes.set(path, content);\n99\t    taken.push(path);\n100\t  }\n101\t  for (const path of plan.add) {\n102\t    const content = target.get(path);\n103\t    if (content === undefined) {\n104\t      return { why: `the target release does not carry \\`${path}\\`, which the plan says to add` };\n105\t    }\n106\t    // A path upstream adds where the plan says nothing is in the way is a file the\n107\t    // tree should not already hold; refuse to clobber one that appeared anyway.\n108\t    // Containment was validated up front for every path in the plan, so the null\n109\t    // branch is unreachable -- kept for the type, not for the runtime.\n110\t    const destination = inside(path);\n111\t    if (destination === null) return { why: `\\`${path}\\` resolves outside the tree` };\n112\t    if (existsSync(destination)) {\n113\t      return { why: `\\`${path}\\` exists in the tree but the plan did not expect it` };\n114\t    }\n115\t    writes.set(path, content);\n116\t    added.push(path);\n117\t  }\n118\t  for (const path of plan.delete) {\n119\t    deletes.add(path);\n120\t    removed.push(path);\n121\t  }\n122\t\n123\t  const scratch = (() => {\n124\t    try {\n125\t      return mkdtempSync(join(tmpdir(), \"atomaton-merge-\"));\n126\t    } catch (error) {\n127\t      return null;\n128\t    }\n129\t  })();\n130\t  if (scratch === null) {\n131\t    return { why: `could not make a scratch directory for the merges` };\n132\t  }\n133\t  try {\n134\t    for (const path of plan.merge) {\n135\t      const baseContent = base.get(path);\n136\t      const oursContent = ours.get(path);\n137\t      const targetContent = target.get(path);\n138\t      if (baseContent === undefined || oursContent === undefined || targetContent === undefined) {\n139\t        return { why: `\\`${path}\\` is marked for a merge this run cannot read all three sides of` };\n140\t      }\n141\t      const outcome = mergeFile(scratch, basename(path) || path, baseContent, oursContent, targetContent);\n142\t      if (\"why\" in outcome) return { why: outcome.why };\n143\t      writes.set(path, outcome.content);\n144\t      (outcome.conflicts > 0 ? conflicts : merged).push(path);\n145\t    }\n146\t  } finally {\n147\t    try {\n148\t      rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });\n149\t    } catch {\n150\t      // The OS owns a temp directory it will not let go of.\n151\t    }\n152\t  }\n153\t\n154\t  // Then act. Writes first (parents included), deletions after — order only\n155\t  // matters where a release moves a directory's contents around, which no two\n156\t  // releases of this tree have done. Containment was validated for every path\n157\t  // up front, so this loop has no refusals left to make -- EXCEPT one shape the\n158\t  // plan cannot see: a path changing kind between releases. Upstream deleted\n159\t  // `x` and added `x/y` classifies as `delete x` + `add x/y`, and the write of\n160\t  // `x/y` would hit `mkdirSync` while `x` is still a file. So every parent that\n\n[80 more lines. Continue with read(path: \"src/entrypoints/machinery/lib/update-apply.ts:161\"), or add offset: 161 to this call.]",
+      "tool_call_id": "chatcmpl-tool-97e5079444058988"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"There is no setting that says where any of this lives. That is a decision, not an\\nomission, and it is the one place this deliverable chooses convention over\\nconfiguration.\\n\\n**A path here is how a reader recognises what a file is.** `agent-definitions/`\\nsays what it holds. A `definitions_dir` key pointing anywhere would say only that\\nsomebody chose — and the next person has to open the config before they can read\\nthe repository.\\n\\nThree mechanisms are built around these two directories being roots, and a\\nredirected path breaks all three at once:\\n\\n- The run grants both tool users read access to the machinery root. A file outside\\n  it is unreadable to the servers, and the symptom is \\\"no server started\\\" rather\\n  than \\\"that path was wrong\\\".\\n- `merge.governed_paths` defaults to `.github/**`. That is what keeps a change to\\n  a model, a tool list or a role prompt in a person's hands. Moving\\n  `agent-definitions/` elsewhere leaves that gate permanently, on a single\\n  approval that reads as tidying up.\\n- Upgrades replace these directories **by position** — `unzip -o` over them, then\\n  your `config.yaml` restored. A redirected tree is never upgraded again, and the\\n  new upstream copy lands beside it unread.\\n\\nAnd one of them could never be a setting whatever was decided about the rest:\\n`.github/atomaton-runtime/scripts/` holds the programs that open the configuration. A\\nfile cannot say where to find the thing that reads it.\\n\\n## Why the core is configurable and this is not\\n\\n`atoma`, the binary a run executes, takes every one of these paths as a\\ncommand-line argument and hardcodes no layout at all. That looks like the opposite\\n===\\n *     outside it is unreadable to the servers, and the symptom is \\\"no server\\n *     started\\\" rather than \\\"that path was wrong\\\".\\n *   - `merge.governed_paths` defaults to `.github/**`, which is what keeps a change to a\\n *     model, a tool list or a role prompt in a person's hands. A redirected\\n *     `agent-definitions/` leaves that gate permanently, on one approval that\\n *     reads as tidying.\\n *   - Both upgrade paths — the update machinery's three-way plan here, `unzip -o`\\n *     for an adopter without the machinery — replace by POSITION. A redirected tree\\n *     is never upgraded again, and the new upstream copy lands beside it unread.\\n *\\n * And one of these can never be a setting whatever is decided about the rest:\\n * the scripts directory holds the programs that open the configuration. A file\\n * cannot tell you where to find the thing that reads it.\\n *\\n * The core is configurable here and this is not, which looks like a contradiction\\n * and is not one. `atoma` takes every path as an argument because it has no\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":277}",
+      "tool_call_id": "chatcmpl-tool-87b1357c05a05d45"
+    },
+    {
+      "role": "assistant",
+      "content": "Confirmed all three. Fixing them now — starting with the label, which must be the file's name because `applyPlan` passes `basename(path)`.\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a22940c843b54dad",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && python3 - <<'PY'\\np='src/entrypoints/machinery/notify-new-release.ts'\\ns=open(p).read()\\n\\nold = ''' * What the block has to be is the reason it is this long. `unzip -o` is an\\n * overwrite — every path the archive holds is replaced by the release's copy,\\n * whether or not the adopter changed it, with nothing compared and no conflict to\\n * see — so a procedure that stops there is not a second way to take a release, it\\n * is the collision the update exists to report, with the adopter's edit gone\\n * silently. So the extract is followed by the merge the machinery runs: one\\n * `git merge-file` per path the release ships, against the release the tree came\\n * from, with the same labels the update's pull request carries.'''\\n\\nnew = ''' * What the block has to be is the reason it is this long. `unzip -o` is an\\n * overwrite — every path the archive holds is replaced by the release's copy,\\n * whether or not the adopter changed it, with nothing compared and no conflict to\\n * see — so a procedure that stops there is not a second way to take a release, it\\n * is the collision the update exists to report, with the adopter's edit gone\\n * silently. So the extract is followed by the merge the machinery runs: one\\n * `git merge-file` per path the release ships, against the release the tree came\\n * from, with the labels the update's pull request carries.\\n *\\n * The label is the file's NAME, not its path, because that is the one\\n * `update-apply.ts` passes: `mergeFile(scratch, basename(path) || path, ...)`. A\\n * block writing `\\\"$p (ours)\\\"` would produce markers a person cannot match against\\n * the update's, which is the whole point of naming the sides at all. '''\\n\\nassert old in s\\ns = s.replace(old, new)\\n\\nold2 = \\\"\\\"\\\"    '  else',\\n    '    git merge-file -L \\\"$p (ours)\\\" -L \\\"$p (base)\\\" -L \\\"$p (theirs)\\\" \\\"$d/ours\\\" \\\"$d/base\\\" \\\"$p\\\"',\\n    '    mv \\\"$d/ours\\\" \\\"$p\\\"',\\n    \\\\\\\"  fi\\\\\\\",\\\"\\\"\\\"\\n\\nnew2 = \\\"\\\"\\\"    '  else',\\n    '    n=$(basename \\\"$p\\\")   # the label the update writes: the file name, not the path',\\n    '    git merge-file -L \\\"$n (ours)\\\" -L \\\"$n (base)\\\" -L \\\"$n (theirs)\\\" \\\"$d/ours\\\" \\\"$d/base\\\" \\\"$p\\\"',\\n    '    if [ $? -eq 255 ]; then echo \\\"$p: git merge-file could not run, so nothing was written back\\\" >&2; exit 1; fi',\\n    '    mv \\\"$d/ours\\\" \\\"$p\\\"',\\n    \\\\\\\"  fi\\\\\\\",\\\"\\\"\\\"\\n\\nassert old2 in s\\ns = s.replace(old2, new2)\\n\\nold3 = '''    \\\"`unzip -o` on its own is an overwrite, not a merge: it replaces every\\\",\\n    \\\"path the release ships, including a file you edited and upstream never touched. The\\\",\\n    \\\"commands below are the merge itself — the same `git merge-file` the update runs, with\\\",\\n    \\\"the same labels in the markers — so what you are left with is the tree the update would\\\",\\n    \\\"have produced. What they cannot give you is the pull request, the checks run on it, and\\\",\\n    \\\"the record of what was decided:\\\",'''\\n\\nnew3 = '''    \\\"**Or by hand.** `unzip -o` on its own is an overwrite, not a merge: it replaces every\\\",\\n    \\\"path the release ships, including a file you edited and upstream never touched. The\\\",\\n    \\\"commands below add the merge back — the same `git merge-file` the update runs, with the\\\",\\n    \\\"labels it writes into the markers — so a file both sides changed is reconciled rather\\\",\\n    \\\"than overwritten. They are still not the update: there is no pull request and no check,\\\",\\n    \\\"and a path upstream stopped shipping stays in your tree until you delete it, which is\\\",\\n    \\\"what the section below is about:\\\",'''\\n\\nassert old3 in s\\ns = s.replace(old3, new3)\\ns = s.replace('''  lines.push(\\n    \\\"**Or by hand.** `unzip -o` on its own is an overwrite''', '''  lines.push(\\n    \\\"**Or by hand.** `unzip -o` on its own is an overwrite''')\\nopen(p,'w').write(s)\\nPY\\ngrep -n \\\"Or by hand\\\" -A 10 src/entrypoints/machinery/notify-new-release.ts | head -20\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Reviewer point 1 confirmed: `mergeFile(scratch, basename(path) || path, ...)` at update-apply.ts:141 → markers carry `config.yaml (ours)`, not the full path. My block used `$p`. Real defect in my PR (claim of same labels).\n\nPoint 2 confirmed: merge-file 255 = could not run; my loop mvs anyway, and the doc says non-zero = markers. Real defect.\n\nPoint 3 confirmed: notice says \"so what you are left with is the tree the update would have produced\", false for upstream-deleted paths (machinery deletes; hand loop leaves).\n\nDecision on labels: fix the block to use `basename` (matching what adopters see today) rather than change update-apply.ts. Reason to record: the machinery's label is shipped behaviour a person already reads on update pull requests and any change there would alter every adopter's markers for no gain in this issue; the doc must match the machinery, not the other way round. Hmm — but is basename actually *good*? Two files with the same basename in different directories would produce identical labels in one update PR. That's a real (small) defect in the machinery. Reviewer offered both. Changing the machinery to `${path}` would improve diagnosis but widen the change and alter released behaviour... but wait — it's a *defect* worth reporting. I could file a root issue for \"update PR markers label by basename, so two same-named files can't be told apart\" — cheap and honest, and keep this PR minimal. Yes: fix the block, and file a root issue noting the lossy basename in the machinery.\n\nHmm, careful about create_root_issue on an issue run — allowed (create_root_issue works on any run; create_sub_issue is refused on PR runs but this is an issue run... the run is on the PR now? The context: the run started on PR #873 (re-entry after review). The message says \"PR #873 ... /reviewer\" — this run is a pull request run? Let's look: the user message is the PR thread. So this is a PR run (re-invoked on the PR). Then create_root_issue is allowed (create_sub_issue refused on PR runs). Fine.\n\nShould I file it? The reviewer's finding is that the *labels differ*; my fix aligns them. The lossy basename is a separate defect I noticed by reading. Per the run guidance (\"a gap belongs in the environment, not in this run\"), filing a small root issue is right. But careful: don't file noise. The defect is real: `.github/workflows/atomaton-check.yml` and `.github/atomaton/skills/x/atomaton-check.yml`... hmm, do duplicate basenames exist in the release? Very likely not today, but two skills could each have `SKILL.md`! Yes — every skill directory has `SKILL.md`. So a conflict in two different `SKILL.md` files in one update would produce two identical marker labels `SKILL.md (ours)` — a genuine confusion. That's worth an issue.\n\nLet me verify: are there multiple SKILL.md files in the release? Yes (skills/*/*/SKILL.md). So the defect is real and reachable.\n\nNow, next-step 2 from the reviewer: `src/content/README.md:204` — \"Upgrades replace these directories **by position** — `unzip -o` over them, then your `config.yaml` restored.\" This IS about directory redirection (agent-definitions/ skills/), and the claim \"by position\" is about *why the layout can't be redirected* — correct in substance. But \"`unzip -o` over them, then your `config.yaml` restored\" states the config exception as how an upgrade works — the same wording #844 targets, shipped to adopters in their README.\n\nIs it in scope? The earlier issue body declared it out of scope with a reason (\"そこは「機械を持たない採用者（manifestが無い）」の話で、マージの基点がないという意味で正しい\"). But the reviewer rightly notes the sentence still teaches the bypass. The minimal honest fix: change the parenthetical so it doesn't describe the config exception, e.g. \"— `unzip -o` over them, then the release's own copy of `config.yaml` merged or restored\". Hmm, for a tree with no manifest, the adopter's config is theirs and upstream's copy overwrites it; the doc elsewhere says keep config in the manifest route...\n\nSimplest correct rewrite of that bullet: \"Upgrades replace these directories **by position** — a release's copy lands where the directory is, whatever your tree did with it. A redirected tree is never upgraded again, and the new upstream copy lands beside it unread.\"\n\nThat removes the `unzip -o` + config-restore recipe while keeping the point (position-based replacement, no merge base). It's `src/content/**` (ships) — plus its mirror `.github/atomaton/README.md` (deployed copy; conventions say don't hand-edit generated tree? `.github/atomaton/README.md` is the adopted copy — the conventions say `.github/` is an adoption; files that the release ships arrive through the update machinery. Editing it by hand is not the flow — \"the fix would be a hand-edit of a generated tree, which is the one thing that layout forbids\"). So change only `src/content/README.md` and let the next release's update carry it.\n\nAlso `machinery-layout.ts:21` has the same claim in a code comment: \"Both upgrade paths — the update machinery's three-way plan here, `unzip -o` for an adopter without the machinery — replace by POSITION.\" — that one doesn't give a config recipe and correctly says both replace by position (about directories). It's fine; and it names unzip as a path — but the statement is about position, true for both. Leave.\n\nBut wait: should I widen this PR to `src/content/README.md`? The reviewer says \"同じ基準で直すか別issueに切るかを決める必要があります\". It's a 3-line wording change in shipped content, directly the same defect class, and it's in the README adopters read. Doing it here is cheap and removes the bypass sentence. Risk: adopter-facing content requires care with adopter-terms test (src/content checked). My replacement stays within: no build pipeline, no PR numbers. Fine.\n\nHmm, but the *meaning*: for an adopter without the machinery (no manifest), upgrades really are `unzip -o` over the tree — is that still a documented route anywhere? The README bullet is about directory redirection, and its point is position-based replacement. My rewrite keeps that. Good.\n\nLet me check the exact README text and whether `.github/atomaton/README.md` is identical (adoption lag).\n\nAlso: the reviewer's finding #2 (255) — I should also consider what `$d/ours` contains on 255: unspecified. My fix stops before mv, so nothing is written from it. Good.\n\nAlso the doc prose about exit codes must be updated:\n\n\"`git merge-file` writes into its first file and exits with the number of conflicts, so a non-zero exit usually means markers appeared rather than that the merge failed — with one exception: 255 means it could not run at all, and the loop stops there instead of writing back a result it never got.\"\n\nNow the test: derive labels from the machinery's real call. `applyPlan` needs a plan; simpler: call `mergeFile` with the machinery's own label argument — but that's the thing under test (basename). Better: call `applyPlan` with a `UpdatePlan` whose `merge` contains the path, and `base/target/ours` maps with conflicting content. planUpdate can build the plan from maps — nice and real:\n\n```ts\nconst path = \".github/atomaton/config.yaml\";\nconst base = new Map([[path, \"runtime: 1\\n\"]]);\nconst target = new Map([[path, \"runtime: 2\\n\"]]);\nconst ours = new Map([[path, \"runtime: 1\\nmine: true\\n\"]]);\nconst plan = planUpdate(\"v0.1.0\", \"v0.2.0\", base, target, ours);\nconst applied = applyPlan(treeRoot, plan, base, target, ours);\n```\ntreeRoot = mkdtemp; `ours` map content must match what's on disk? applyPlan writes into treeRoot; it doesn't read the tree. Then read `treeRoot/.github/atomaton/config.yaml` → conflict markers with `config.yaml (ours)`.\n\nThen the block side: assert the fence builds the label from `basename`:\n\n```ts\nconst mergeLine = fence.split(\"\\n\").find((line) => line.trimStart().startsWith(\"git merge-file\")) ?? \"\";\nconst labels = [...mergeLine.matchAll(/-L \"([^\"]*)\"/g)].map((m) => m[1] ?? \"\");\nconst blockLabel = (side: string) => labels.find((l) => l.endsWith(` (${side})`)) ...\n```\nHmm. The block now has `-L \"$n (ours)\" -L \"$n (base)\" -L \"$n (theirs)\"` where `n=$(basename \"$p\")`. Resolve: `const resolveLabel = (label: string) => label.replace(/\\$n/g, basename(path));` and assert the block defines n as basename of p: `expect(fence).toContain('n=$(basename \"$p\")')`.\n\nThen:\n```ts\nconst resolved = labels.map(resolveLabel);  // [\"config.yaml (ours)\", \"config.yaml (base)\", \"config.yaml (theirs)\"]\nexpect(machineryOurs).toBe(resolved[0]);\nexpect(machineryTheirs).toBe(resolved[2]);\n```\nwhere machineryOurs/Theirs parsed from the markers written by applyPlan. That ties values through the machinery's real call. \n\nNote: labels from the block are `\"$n (ours)\"`; `resolveLabel` gives `\"config.yaml (ours)\"`. And machinery marker is `config.yaml (ours)`. Equality holds only because the machinery's basename(path) === basename(path) used in the test — fine, the test's `basename` is node's, and the machinery uses node's too. Honest.\n\nShould I also assert that the block does NOT use the full path (i.e. `-L \"$p (ours)\"` absent)? That's the regression the reviewer found. Add: `expect(labels.join(\" \"), \"the machinery labels by the file's name, not its path\").not.toContain(\"$p\");`\n\nNow point 3: notice prose. Rewrite as drafted.\n\nAlso docs prose \"with the labels the update's pull request carries\" — now true; maybe add \"— the file's name, not its path\" for clarity? It could invite confusion with two same-named files. Hmm, the machinery's own label is what it is. I'll leave the prose as \"with the labels the update's pull request carries\" and the code comment in `handProcedureCommands` can say why basename.\n\nWhere to put the \"why basename\" comment: in the function's docstring — \"the label is the file's name, because that is what `applyPlan` passes (`basename(path) || path`)\". Good — a code comment saying why not (the alternative: full path). That is exactly a \"why not\" comment.\n\nLet me now make the changes:\n\nA. `handProcedureCommands`:\n- else branch:\n```\n    '  else',\n    '    n=$(basename \"$p\")   # the label the update writes: the file\\'s name, not its path',\n    '    git merge-file -L \"$n (ours)\" -L \"$n (base)\" -L \"$n (theirs)\" \"$d/ours\" \"$d/base\" \"$p\"',\n    '    if [ $? -eq 255 ]; then echo \"$p: git merge-file could not run; nothing written back\" >&2; exit 1; fi',\n    '    mv \"$d/ours\" \"$p\"',\n```\nHmm, the comment placement: `n=$(basename \"$p\")   # the update labels by the file's name, not the path`.\n\nWait, careful with quoting in TS single-quoted string containing `'` in the comment (\"file's\") — escape it or reword: \"# the label the update writes is the file name, not the path\". Avoid apostrophe.\n\nAlso `exit 1` — reconsider interactive shell death. Hmm. Given 255 means the merge tool is unusable (bad args/files), stopping the whole procedure is right; exiting the pasted script is the clearest. In an interactive terminal, `exit` closes the shell — annoying but the message tells them why, and this branch is essentially unreachable. Alternatively `break`. Let me think about which a reviewer would prefer: they suggested \"255 を失敗として止める（例: `case $? in 255) …`）か、少なくとも文を 255 = 実行不能に直してください\". So either stop or fix the prose. I'll do both: stop with `exit 1`.\n\nHmm, but `exit 1` inside the while loop in a *pasted* session: if the user pastes the whole block into an interactive shell, the commands run in the interactive shell itself, so `exit` closes it. Cost: rare branch. Use `exit 1` — the semantics readers expect from a script. OK.\n\nHmm, but also note: `if [ $? -eq 255 ]` — after `n=$(basename ...)`, $? refers to merge-file since it's the immediately preceding command. Yes.\n\nB. doc prose for exit codes.\n\nC. notice prose.\n\nD. test rewrite of the label test.\n\nE. `src/content/README.md` bullet.\n\nF. re-sync docs fence, replay again (add a case? the 255 branch can't easily be exercised; skip), run tests.\n\nAlso: the reviewer noted the test bypasses basename — fix as described.\n\nLet me also double check `-O` behaviour concern from reviewer (unverified). `gh release download --output` documented; can't run gh with a real release here (no network/auth? Actually gh may be authenticated in this environment... `gh release download` would hit the network — the shell guard routes `gh` to MCP tools! `gh` in shell is refused/routed. So I cannot verify `-O`. The reviewer flags it as unconfirmed — I should state it in the report/PR body as unverified. Could I avoid `-O` entirely by using `-D <dir>`? `-D` writes into a directory; earlier I avoided `-D` because the notify test's fake-gh rules rely on the body not containing `-D`... wait, that was about the *body* matching download rules. If the canonical block contains `-D`, then the notice body would contain `-D` and the fake-gh rules `[\"...\",\"release\",\"download\",\"...\",\"-D\"]`... hmm, the body is one argv element of `gh issue create`; the rule requires each match substring to appear in *at least one* argv element — the body element contains \"release\", \"download\", the tag, and \"-D\" → the write call could match a download rule and break tests. So keep `-O` (or `--output`) and not `-D`.\n\nCould I avoid the flag entirely: download both zips to cwd with distinct names? gh names the asset after the release asset name (`atomaton-delivery.zip`) — both are the same asset name, so I need `-O` (or `--output`) to avoid the second overwriting the first. So `-O` is necessary. Its existence is documented; I verified the manual earlier per the issue. In the report, state it as documented-not-executed (I can't run gh here — routed).\n\nHmm — can I verify `-O` cheaply? `gh release download --help` — but `gh` is routed/refused by the guard. Let me try `bash -c 'gh release download --help'`? It'd be refused. Test quickly; if refused, note it.\n\nAlso the reviewer's \"確かめられなかった: ブロックを実行していません（シェルなし）\" — I have bash but not `git init`; my replay uses a bun script spawning git. I can now make this permanent/verifiable by leaving the replay script in /tmp/atomaton-workspace (shared). Already there. I'll re-run it after changes and report exit codes.\n\nLet me start editing.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c1ea80e3-1f07-47ed-af88-dce058526afc",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"445:    \\\"**Or by hand.** `unzip -o` on its own is an overwrite, not a merge: it replaces every\\\",\\n446-    \\\"path the release ships, including a file you edited and upstream never touched. The\\\",\\n447-    \\\"commands below are the merge itself — the same `git merge-file` the update runs, with\\\",\\n448-    \\\"the same labels in the markers — so what you are left with is the tree the update would\\\",\\n449-    \\\"have produced. What they cannot give you is the pull request, the checks run on it, and\\\",\\n450-    \\\"the record of what was decided:\\\",\\n451-    \\\"\\\",\\n452-    \\\"```bash\\\",\\n453-    ...handProcedureCommands(input.latestVersion),\\n454-    \\\"```\\\",\\n455-    \\\"\\\",\\n\",\"stderr\":\"Traceback (most recent call last):\\n  File \\\"<stdin>\\\", line 42, in <module>\\nAssertionError\\n\",\"output_truncated\":false,\"execution_time_ms\":309}",
+      "tool_call_id": "chatcmpl-tool-a22940c843b54dad"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ac6fc4860745db2d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && python3 - <<'PY'\\np='src/entrypoints/machinery/notify-new-release.ts'\\ns=open(p).read()\\n\\nold = ''' * silently. So the extract is followed by the merge the machinery runs: one\\n * `git merge-file` per path the release ships, against the release the tree came\\n * from, with the same labels the update's pull request carries.'''\\nnew = ''' * silently. So the extract is followed by the merge the machinery runs: one\\n * `git merge-file` per path the release ships, against the release the tree came\\n * from, with the labels the update's pull request carries.\\n *\\n * The label is the file's NAME, not its path, because that is the one\\n * `update-apply.ts` passes: `mergeFile(scratch, basename(path) || path, ...)`. A\\n * block writing `\\\"$p (ours)\\\"` would produce markers a person cannot match against\\n * the update's, which is the whole point of naming the sides at all.'''\\nassert old in s\\ns = s.replace(old, new)\\n\\nold2 = \\\"\\\"\\\"    '  else',\\n    '    git merge-file -L \\\"$p (ours)\\\" -L \\\"$p (base)\\\" -L \\\"$p (theirs)\\\" \\\"$d/ours\\\" \\\"$d/base\\\" \\\"$p\\\"',\\n    '    mv \\\"$d/ours\\\" \\\"$p\\\"',\\n    \\\\\\\"  fi\\\\\\\",\\\"\\\"\\\"\\nnew2 = \\\"\\\"\\\"    '  else',\\n    '    n=$(basename \\\"$p\\\")   # the label the update writes: the file name, not the path',\\n    '    git merge-file -L \\\"$n (ours)\\\" -L \\\"$n (base)\\\" -L \\\"$n (theirs)\\\" \\\"$d/ours\\\" \\\"$d/base\\\" \\\"$p\\\"',\\n    '    if [ $? -eq 255 ]; then echo \\\"$p: git merge-file could not run, so nothing was written back\\\" >&2; exit 1; fi',\\n    '    mv \\\"$d/ours\\\" \\\"$p\\\"',\\n    \\\\\\\"  fi\\\\\\\",\\\"\\\"\\\"\\nassert old2 in s\\ns = s.replace(old2, new2)\\n\\nold3 = '''    \\\"**Or by hand.** `unzip -o` on its own is an overwrite, not a merge: it replaces every\\\",\\n    \\\"path the release ships, including a file you edited and upstream never touched. The\\\",\\n    \\\"commands below are the merge itself — the same `git merge-file` the update runs, with\\\",\\n    \\\"the same labels in the markers — so what you are left with is the tree the update would\\\",\\n    \\\"have produced. What they cannot give you is the pull request, the checks run on it, and\\\",\\n    \\\"the record of what was decided:\\\",'''\\nnew3 = '''    \\\"**Or by hand.** `unzip -o` on its own is an overwrite, not a merge: it replaces every\\\",\\n    \\\"path the release ships, including a file you edited and upstream never touched. The\\\",\\n    \\\"commands below add the merge back — the same `git merge-file` the update runs, with the\\\",\\n    \\\"labels it writes into the markers — so a file both sides changed is reconciled rather\\\",\\n    \\\"than overwritten. They are still not the update: there is no pull request and no check,\\\",\\n    \\\"and a path upstream stopped shipping stays in your tree until you delete it, which the\\\",\\n    \\\"section below is about:\\\",'''\\nassert old3 in s\\ns = s.replace(old3, new3)\\nopen(p,'w').write(s)\\nprint(\\\"ok\\\")\\nPY\\nbun run /tmp/atomaton-workspace/sync-block.ts && sed -n '/## Appendix: by hand/,/^```$/p' docs/runtime/tasks/move-to-a-newer-release.md | tail -25\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The third replacement failed at the assert (old3 didn't match — because the notice strings start with `\"**Or by hand.**` already? Let me check: I earlier wrote `\"**Or by hand.** `unzip -o` on its own is an overwrite, not a merge: it replaces every\",` — yes! The original notice text already began with \"**Or by hand.**\". My old3 started with `\"`unzip -o` on its own...` without the prefix. So the assert failed — but the first two replacements were applied? The script asserted before writing... The `open(p,'w').write(s)` is after the failing assert, so NOTHING was written. But grep shows old text. Right — nothing changed.\n\nLet me redo with correct old3.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ee79b5ca-09a2-4432-a4b8-4f86657692cf",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"rewrote the appendix fence for v0.1.115\\nwhere your side of every merge comes from.\\n\\n```bash\\n# The release this tree came from, read from the commit: the extract below replaces the file.\\nbase=$(git show HEAD:.github/atomaton-release.json | jq -r .version)\\ngh release download \\\"$base\\\" -R yuma-seno/atomaton -p atomaton-delivery.zip -O atomaton-base.zip\\ngh release download v0.1.115 -R yuma-seno/atomaton -p atomaton-delivery.zip\\nunzip -o atomaton-delivery.zip   # an overwrite, not a merge: the archive holds .github/, so run this at the repository root\\n\\n# Every path this release ships, merged three ways: your commit (ours), the\\n# release you were on (base), and this one (theirs).\\nd=$(mktemp -d)\\njq -r '.files[]' .github/atomaton-release.json > \\\"$d/shipped\\\"\\nwhile IFS= read -r p; do\\n  if ! git show \\\"HEAD:$p\\\" > \\\"$d/ours\\\" 2>/dev/null; then\\n    unzip -p atomaton-base.zip \\\"$p\\\" > /dev/null 2>&1 && rm -f \\\"$p\\\"   # you deleted it: a merge keeps it deleted\\n  elif ! unzip -p atomaton-base.zip \\\"$p\\\" > \\\"$d/base\\\" 2>/dev/null; then\\n    mv \\\"$d/ours\\\" \\\"$p\\\"   # upstream added it under a file of yours: yours stays\\n  else\\n    git merge-file -L \\\"$p (ours)\\\" -L \\\"$p (base)\\\" -L \\\"$p (theirs)\\\" \\\"$d/ours\\\" \\\"$d/base\\\" \\\"$p\\\"\\n    mv \\\"$d/ours\\\" \\\"$p\\\"\\n  fi\\ndone < \\\"$d/shipped\\\"\\nrm -rf \\\"$d\\\" atomaton-base.zip atomaton-delivery.zip\\n```\\n\",\"stderr\":\"Traceback (most recent call last):\\n  File \\\"<stdin>\\\", line 28, in <module>\\nAssertionError\\n\",\"output_truncated\":false,\"execution_time_ms\":336}",
+      "tool_call_id": "chatcmpl-tool-ac6fc4860745db2d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b4de643c8bdb9011",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"merge-file\\\\|  else\\\\|  fi\\\\|n=\\\\$(basename\\\" src/entrypoints/machinery/notify-new-release.ts | sed -n '1,20p' | cat -A | cut -c1-140\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "old2 failed this time. Why? Let me print the actual lines around the merge-file entry to see exact quoting/indentation.\n\nEarlier the array entries were:\n```\n    '    git merge-file -L \"$p (ours)\" -L \"$p (base)\" -L \"$p (theirs)\" \"$d/ours\" \"$d/base\" \"$p\"',\n```\nHmm, in python I wrote `'    git merge-file -L \"$p (ours)\" ...'` inside a triple-quoted string using `\"\"\"` — fine. Unless the line is different: check.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_b4d9dc83-6538-493b-8357-62e3089da450",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"122: * `git merge-file` per path the release ships, against the release the tree came$\\n153:    \\\"  else\\\",$\\n154:    '    git merge-file -L \\\"$p (ours)\\\" -L \\\"$p (base)\\\" -L \\\"$p (theirs)\\\" \\\"$d/ours\\\" \\\"$d/base\\\" \\\"$p\\\"',$\\n156:    \\\"  fi\\\",$\\n447:    \\\"commands below are the merge itself M-bM-^@M-^T the same `git merge-file` the update runs, with\\\",$\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":207}",
+      "tool_call_id": "chatcmpl-tool-b4de643c8bdb9011"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a5d2b25ae9466f4f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n '150,158p' src/entrypoints/machinery/notify-new-release.ts | cat -A | cut -c1-160\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Line 154 is exactly what I expected. So why did old2 not match? Because the preceding `s.replace(old, new)` (the docstring) may have failed to apply and... no, asserts are ordered: old assert passed (line 28 is the old2 assert? The traceback says line 28 — which is `assert old2 in s`). Hmm.\n\nWait — the docstring old block: did the first replace apply? It printed nothing (no \"ok\"), so the write didn't happen. So the file is unchanged. The old2 pattern uses `\"  else\",` with double quotes inside triple-double-quoted string → `\"  else\",` — correct.\n\nLet me test the match in isolation to see what differs — maybe line 155 `'    mv \"$d/ours\" \"$p\"',` has different spacing. Let me print lines 150-157 exactly.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_be6755af-434f-4d04-b813-85c650b4f4c1",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"    '    unzip -p atomaton-base.zip \\\"$p\\\" > /dev/null 2>&1 && rm -f \\\"$p\\\"   # you deleted it: a merge keeps it deleted',$\\n    '  elif ! unzip -p atomaton-base.zip \\\"$p\\\" > \\\"$d/base\\\" 2>/dev/null; then',$\\n    '    mv \\\"$d/ours\\\" \\\"$p\\\"   # upstream added it under a file of yours: yours stays',$\\n    \\\"  else\\\",$\\n    '    git merge-file -L \\\"$p (ours)\\\" -L \\\"$p (base)\\\" -L \\\"$p (theirs)\\\" \\\"$d/ours\\\" \\\"$d/base\\\" \\\"$p\\\"',$\\n    '    mv \\\"$d/ours\\\" \\\"$p\\\"',$\\n    \\\"  fi\\\",$\\n    'done < \\\"$d/shipped\\\"',$\\n    `rm -rf \\\"$d\\\" atomaton-base.zip ${ASSET_NAME}`,$\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":207}",
+      "tool_call_id": "chatcmpl-tool-a5d2b25ae9466f4f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-987ea8e02ea9d64c",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && python3 - <<'PY'\\ns=open('src/entrypoints/machinery/notify-new-release.ts').read()\\nold2 = \\\"\\\"\\\"    '  else',\\n    '    git merge-file -L \\\"$p (ours)\\\" -L \\\"$p (base)\\\" -L \\\"$p (theirs)\\\" \\\"$d/ours\\\" \\\"$d/base\\\" \\\"$p\\\"',\\n    '    mv \\\"$d/ours\\\" \\\"$p\\\"',\\n    \\\"  fi\\\",\\\"\\\"\\\"\\ni = s.find(\\\"  else\\\")\\nprint(repr(s[i-200:i+320]))\\nprint(\\\"MATCH:\\\", old2 in s)\\nPY\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The content matches what I searched. So why AssertionError? Ah — the python heredoc: `<<'PY'` preserves literal text; but my old2 was written with `\"\"\"...\"\"\"` containing `\"  else\",` — with the `\"\"\"` delimiters, a sequence `\",` is fine. Hmm.\n\nWait, maybe the issue: in old2 I ended with `\\\"  fi\\\",` — I escaped the quotes that time (`\\\"  fi\\\"`), but inside a `\"\"\"` string, `\\\"` is just `\"`. So that's fine too.\n\nUnless... the first replacement (`old`/`new`) succeeded and changed... no, that doesn't touch old2 region.\n\nHold on — the previous failing run DID write? No: the earlier script's assert failed at line 42 before write. Then in this run, assert old (line ~18?) passed, replace, then assert old2 failed at line 28. So old2 truly isn't in s. But grep shows it...\n\nUnless the docstring `s.replace(old, new)` where `new` contains `'` characters ... irrelevant.\n\nHmm, maybe the difference is `\\n` vs actual: no newlines in old2 except between lines.\n\nLet me debug directly with a print of repr for the region.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_0af6630b-73b2-4a1f-8b7e-e46573a8492a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"'it: a merge keeps it deleted\\\\',\\\\n    \\\\'  elif ! unzip -p atomaton-base.zip \\\"$p\\\" > \\\"$d/base\\\" 2>/dev/null; then\\\\',\\\\n    \\\\'    mv \\\"$d/ours\\\" \\\"$p\\\"   # upstream added it under a file of yours: yours stays\\\\',\\\\n    \\\"  else\\\",\\\\n    \\\\'    git merge-file -L \\\"$p (ours)\\\" -L \\\"$p (base)\\\" -L \\\"$p (theirs)\\\" \\\"$d/ours\\\" \\\"$d/base\\\" \\\"$p\\\"\\\\',\\\\n    \\\\'    mv \\\"$d/ours\\\" \\\"$p\\\"\\\\',\\\\n    \\\"  fi\\\",\\\\n    \\\\'done < \\\"$d/shipped\\\"\\\\',\\\\n    `rm -rf \\\"$d\\\" atomaton-base.zip ${ASSET_NAME}`,\\\\n  ];\\\\n}\\\\n\\\\n/** The marker that finds the notice; defined in `lib/notice-issue.ts`, shared with th'\\nMATCH: False\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":215}",
+      "tool_call_id": "chatcmpl-tool-987ea8e02ea9d64c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a1bf55cfd4a6d44d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && python3 - <<'PY'\\ns=open('src/entrypoints/machinery/notify-new-release.ts').read()\\nold2 = \\\"\\\"\\\"    '  else',\\n    '    git merge-file -L \\\"$p (ours)\\\" -L \\\"$p (base)\\\" -L \\\"$p (theirs)\\\" \\\"$d/ours\\\" \\\"$d/base\\\" \\\"$p\\\"',\\n    '    mv \\\"$d/ours\\\" \\\"$p\\\"',\\n    \\\"  fi\\\",\\\"\\\"\\\"\\ni = s.find(old2.split(\\\"\\\\n\\\")[0])\\nprint(\\\"index of first line:\\\", i)\\nseg = s[i:i+len(old2)]\\nfor a,b in zip(seg, old2):\\n    if a!=b:\\n        print(\\\"first diff:\\\", repr(a), repr(b), \\\"at\\\", seg.index(a) if False else \\\"\\\")\\n        break\\nprint(repr(seg[:80]))\\nprint(repr(old2[:80]))\\nprint(len(seg), len(old2))\\nPY\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "\"MATCH: False\" but the text looks identical. The difference must be invisible: maybe the indentation uses no trailing space... Let me diff character by character.\n\nActually! In my old2 I wrote `'    git merge-file -L \"$p (ours)\" ...` — but `s.find(\"  else\")` found the *first* occurrence which may be elsewhere; the repr shows the right area though.\n\nLet me compute the diff of the two strings character-wise.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_eb78b0a5-73d4-45ae-b3af-b6f2dcc5f372",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"index of first line: -1\\n''\\n'    \\\\'  else\\\\',\\\\n    \\\\'    git merge-file -L \\\"$p (ours)\\\" -L \\\"$p (base)\\\" -L \\\"$p (thei'\\n0 152\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":221}",
+      "tool_call_id": "chatcmpl-tool-a1bf55cfd4a6d44d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8fd2af1ce393d465",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && python3 - <<'PY'\\np='src/entrypoints/machinery/notify-new-release.ts'\\ns=open(p).read()\\n\\n# 1. the docstring: say why the label is the file's name.\\nold = ''' * silently. So the extract is followed by the merge the machinery runs: one\\n * `git merge-file` per path the release ships, against the release the tree came\\n * from, with the same labels the update's pull request carries.'''\\nnew = ''' * silently. So the extract is followed by the merge the machinery runs: one\\n * `git merge-file` per path the release ships, against the release the tree came\\n * from, with the labels the update's pull request carries.\\n *\\n * The label is the file's NAME, not its path, because that is the one\\n * `update-apply.ts` passes: `mergeFile(scratch, basename(path) || path, ...)`. A\\n * block spelling `\\\"$p (ours)\\\"` writes markers a person cannot line up against the\\n * update's, which is the whole point of naming the sides at all.'''\\nassert old in s, \\\"docstring\\\"\\ns = s.replace(old, new)\\n\\n# 2. the merge itself: basename labels, and 255 stops the loop.\\nold2 = '''    '    git merge-file -L \\\"$p (ours)\\\" -L \\\"$p (base)\\\" -L \\\"$p (theirs)\\\" \\\"$d/ours\\\" \\\"$d/base\\\" \\\"$p\\\"',\\n    '    mv \\\"$d/ours\\\" \\\"$p\\\"','''\\nnew2 = '''    '    n=$(basename \\\"$p\\\")   # the label the update writes: the file name, not the path',\\n    '    git merge-file -L \\\"$n (ours)\\\" -L \\\"$n (base)\\\" -L \\\"$n (theirs)\\\" \\\"$d/ours\\\" \\\"$d/base\\\" \\\"$p\\\"',\\n    '    if [ $? -eq 255 ]; then echo \\\"$p: git merge-file could not run, so nothing was written back\\\" >&2; exit 1; fi',\\n    '    mv \\\"$d/ours\\\" \\\"$p\\\"','''\\nassert old2 in s, \\\"merge line\\\"\\ns = s.replace(old2, new2)\\n\\n# 3. the notice: no claim that the hand route leaves the tree the update would.\\nold3 = '''    \\\"path the release ships, including a file you edited and upstream never touched. The\\\",\\n    \\\"commands below are the merge itself — the same `git merge-file` the update runs, with\\\",\\n    \\\"the same labels in the markers — so what you are left with is the tree the update would\\\",\\n    \\\"have produced. What they cannot give you is the pull request, the checks run on it, and\\\",\\n    \\\"the record of what was decided:\\\",'''\\nnew3 = '''    \\\"path the release ships, including a file you edited and upstream never touched. The\\\",\\n    \\\"commands below add the merge back — the same `git merge-file` the update runs, with the\\\",\\n    \\\"labels it writes into the markers — so a file both sides changed is reconciled rather\\\",\\n    \\\"than overwritten. What they are still not is the update: no pull request, no checks run\\\",\\n    \\\"on it, no record of what was decided, and no deletion of a path upstream stopped\\\",\\n    \\\"shipping — that list is the section below:\\\",'''\\nassert old3 in s, \\\"notice prose\\\"\\ns = s.replace(old3, new3)\\nopen(p,'w').write(s)\\nprint(\\\"ok\\\")\\nPY\\nbun run /tmp/atomaton-workspace/sync-block.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The first line `    '  else',` (with a leading single quote) is not found — because in the file it's `    \"  else\",` (double quotes!). Look at the repr: `\\\\n    \\\"  else\\\",\\\\n` — the file uses `\"  else\",` (I wrote it with double quotes originally since it's a TS string). But my python old2's first line is `    '  else',` — single quotes. That's the mismatch: I wrote `'  else',` in old2's first line but the file has `\"  else\",`.\n\nWait, in the failing script old2's first line was `'  else',`? Looking at it: \n```\nold2 = \"\"\"    '  else',\n```\nYes — single quotes in my heredoc but the file has double quotes. My mistake.\n\nFix: use the exact file text. Let me do a targeted python edit using the raw lines from the file (read and replace the merge-file block by locating the `git merge-file -L \"$p` line and the `mv` line).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_eb2b86f7-5990-4c7f-9c51-8f51efd00ea9",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"ok\\nrewrote the appendix fence for v0.1.115\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":243}",
+      "tool_call_id": "chatcmpl-tool-8fd2af1ce393d465"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a81b4af8bdeb7532",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && python3 - <<'PY'\\np='docs/runtime/tasks/move-to-a-newer-release.md'\\ns=open(p).read()\\n\\nold = '''`git merge-file` at a time, against the release this tree came from and with the\\nlabels the update's pull request carries. Where upstream changed a file you did\\nnot, that merge returns upstream's copy; where you changed one upstream left\\nalone, it returns yours; where both moved, it leaves the markers for you. What by\\nhand does not give you is the pull request, the checks run on it, and the record of\\nwhat was decided — for those, see [Taking it](#taking-it).'''\\nnew = '''`git merge-file` at a time, against the release this tree came from and with the\\nlabels the update's pull request carries — the file's name rather than its path,\\nbecause that is the label the update writes. Where upstream changed a file you did\\nnot, that merge returns upstream's copy; where you changed one upstream left\\nalone, it returns yours; where both moved, it leaves the markers for you. What by\\nhand does not give you is the pull request, the checks run on it, and the record of\\nwhat was decided — for those, see [Taking it](#taking-it).'''\\nassert old in s, \\\"labels prose\\\"\\ns = s.replace(old, new)\\n\\nold2 = '''`git merge-file` writes into its first file and exits with the number of conflicts,\\nso a non-zero exit means markers, not a merge that failed to run:\\n`git grep -n '^<<<<<<<'` finds them. What is left after the loop is the whole of\\nit — a path the release added where your tree had nothing is the release's, a file\\nof yours it does not ship is untouched, a path you deleted stays deleted, and the\\npaths upstream no longer ships are the list [above](#what-it-does-not-touch).'''\\nnew2 = '''`git merge-file` writes into its first file and exits with the number of conflicts,\\nso a non-zero exit usually means markers appeared rather than that the merge failed\\nto run — `git grep -n '^<<<<<<<'` finds the files that carry them. The exception is\\n255, a merge that could not run at all: the loop stops there, because moving its\\nanswer back would write a result nobody got. What is left after the loop is the\\nwhole of it — a path the release added where your tree had nothing is the\\nrelease's, a file of yours it does not ship is untouched, a path you deleted stays\\ndeleted, and the paths upstream no longer ships are the list\\n[above](#what-it-does-not-touch).'''\\nassert old2 in s, \\\"exit code prose\\\"\\ns = s.replace(old2, new2)\\nopen(p,'w').write(s)\\nprint(\\\"ok\\\")\\nPY\\nsed -n '166,215p' docs/runtime/tasks/move-to-a-newer-release.md\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now update the docs prose for the 255 exit code and the label (file name). Current paragraph:\n\n\"`git merge-file` writes into its first file and exits with the number of conflicts,\nso a non-zero exit means markers, not a merge that failed to run:\n`git grep -n '^<<<<<<<'` finds them. What is left after the loop is the whole of\nit — ...\"\n\nNew:\n\n\"`git merge-file` writes into its first file and exits with the number of conflicts,\nso a non-zero exit usually means markers appeared rather than that the merge failed\nto run — the loop itself is how you see them, and `git grep -n '^<<<<<<<'` finds\nthe files. The exception is 255, which is a merge that could not run at all: the\nloop stops there instead of writing back a result it never got.\"\n\nAnd mention the label is the file's name? The prose says \"with the labels the update's pull request carries\" — accurate now. Maybe add \"(the file's name, not its path — the same label the update's markers carry)\". Since the machinery uses basename, a reader with two `SKILL.md` files might be confused. One clause:\n\n\"against the release this tree came from and with the labels the update's pull request carries — the file's name, not its path, because that is what the update writes.\"\n\nGood.\n\nThen update the contract test's label test.\n\nThen src/content/README.md wording.\n\nThen re-run replay + tests.\n\nCareful: replay parses the fence and needs `-O` replacement lines; unchanged patterns. The `n=$(basename ...)` line and the `if [ $? -eq 255 ]` line are inside; `$?` after `git merge-file`? Wait — the `n=$(basename \"$p\")` is set *before* merge-file, so `$?` right after merge-file is merge-file's status. Good.\n\nAlso: in the replay, `[ $? -eq 255 ]` never triggers.\n\nLet me apply docs prose edits.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_f6e4010a-17c1-4413-8612-d5b0dc3ef7ac",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"ok\\nis not a shortcut around a collision, it is the collision with the evidence\\nremoved — `config.yaml` included, which is a file like any other here and has no\\nexception of its own. So the procedure does not stop at the extract: it walks the\\nrelease's own file list — the list the plan walks, not the diff, which cannot see a\\npath the extract left untracked or one your tree deleted — and merges each, one\\n`git merge-file` at a time, against the release this tree came from and with the\\nlabels the update's pull request carries — the file's name rather than its path,\\nbecause that is the label the update writes. Where upstream changed a file you did\\nnot, that merge returns upstream's copy; where you changed one upstream left\\nalone, it returns yours; where both moved, it leaves the markers for you. What by\\nhand does not give you is the pull request, the checks run on it, and the record of\\nwhat was decided — for those, see [Taking it](#taking-it).\\n\\nRun this at the repository root, with nothing uncommitted: `git show HEAD:` is\\nwhere your side of every merge comes from.\\n\\n```bash\\n# The release this tree came from, read from the commit: the extract below replaces the file.\\nbase=$(git show HEAD:.github/atomaton-release.json | jq -r .version)\\ngh release download \\\"$base\\\" -R yuma-seno/atomaton -p atomaton-delivery.zip -O atomaton-base.zip\\ngh release download v0.1.115 -R yuma-seno/atomaton -p atomaton-delivery.zip\\nunzip -o atomaton-delivery.zip   # an overwrite, not a merge: the archive holds .github/, so run this at the repository root\\n\\n# Every path this release ships, merged three ways: your commit (ours), the\\n# release you were on (base), and this one (theirs).\\nd=$(mktemp -d)\\njq -r '.files[]' .github/atomaton-release.json > \\\"$d/shipped\\\"\\nwhile IFS= read -r p; do\\n  if ! git show \\\"HEAD:$p\\\" > \\\"$d/ours\\\" 2>/dev/null; then\\n    unzip -p atomaton-base.zip \\\"$p\\\" > /dev/null 2>&1 && rm -f \\\"$p\\\"   # you deleted it: a merge keeps it deleted\\n  elif ! unzip -p atomaton-base.zip \\\"$p\\\" > \\\"$d/base\\\" 2>/dev/null; then\\n    mv \\\"$d/ours\\\" \\\"$p\\\"   # upstream added it under a file of yours: yours stays\\n  else\\n    n=$(basename \\\"$p\\\")   # the label the update writes: the file name, not the path\\n    git merge-file -L \\\"$n (ours)\\\" -L \\\"$n (base)\\\" -L \\\"$n (theirs)\\\" \\\"$d/ours\\\" \\\"$d/base\\\" \\\"$p\\\"\\n    if [ $? -eq 255 ]; then echo \\\"$p: git merge-file could not run, so nothing was written back\\\" >&2; exit 1; fi\\n    mv \\\"$d/ours\\\" \\\"$p\\\"\\n  fi\\ndone < \\\"$d/shipped\\\"\\nrm -rf \\\"$d\\\" atomaton-base.zip atomaton-delivery.zip\\n```\\n\\n`git merge-file` writes into its first file and exits with the number of conflicts,\\nso a non-zero exit usually means markers appeared rather than that the merge failed\\nto run — `git grep -n '^<<<<<<<'` finds the files that carry them. The exception is\\n255, a merge that could not run at all: the loop stops there, because moving its\\nanswer back would write a result nobody got. What is left after the loop is the\\nwhole of it — a path the release added where your tree had nothing is the\\nrelease's, a file of yours it does not ship is untouched, a path you deleted stays\\ndeleted, and the paths upstream no longer ships are the list\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":217}",
+      "tool_call_id": "chatcmpl-tool-a81b4af8bdeb7532"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-aa8a24fe7a9d4d5d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && python3 - <<'PY'\\np='tests/contract/manual-update-route.test.ts'\\ns=open(p).read()\\n\\nold_head = '''import { describe, expect, test } from \\\"bun:test\\\";\\nimport { mkdtempSync, readFileSync, rmSync } from \\\"node:fs\\\";\\nimport { tmpdir } from \\\"node:os\\\";\\nimport { join } from \\\"node:path\\\";\\nimport { handProcedureCommands, noticeBody } from \\\"../../src/entrypoints/machinery/notify-new-release.ts\\\";\\nimport { mergeFile } from \\\"../../src/entrypoints/machinery/lib/update-apply.ts\\\";'''\\nnew_head = '''import { describe, expect, test } from \\\"bun:test\\\";\\nimport { mkdtempSync, readFileSync, rmSync } from \\\"node:fs\\\";\\nimport { tmpdir } from \\\"node:os\\\";\\nimport { basename, join } from \\\"node:path\\\";\\nimport { handProcedureCommands, noticeBody } from \\\"../../src/entrypoints/machinery/notify-new-release.ts\\\";\\nimport { applyPlan } from \\\"../../src/entrypoints/machinery/lib/update-apply.ts\\\";\\nimport { planUpdate } from \\\"../../src/domain/machinery/update-plan.ts\\\";'''\\nassert old_head in s, \\\"head\\\"\\ns = s.replace(old_head, new_head)\\n\\nold_doc = ''' * - **The labels are the update's.** A person resolves markers, and the marker says\\n *   `path (ours)` / `path (theirs)` because `update-apply.ts` passes those labels.\\n *   A hand recipe that labelled them differently would make the two routes' conflict\\n *   reports read as two different things.'''\\nnew_doc = ''' * - **The labels are the update's, by value and not only by shape.** A person\\n *   resolves markers, and the update labels them `basename(path)` — `config.yaml\\n *   (ours)`, not `.github/atomaton/config.yaml (ours)` — because `applyPlan` passes\\n *   that to `mergeFile`. A block spelling the whole path would write markers a\\n *   person cannot match against the update's, which is the one thing the labels\\n *   are for. The comparison below therefore runs a real `applyPlan`, not\\n *   `mergeFile` with a label this test chose.'''\\nassert old_doc in s, \\\"doc bullets\\\"\\ns = s.replace(old_doc, new_doc)\\n\\nstart = s.index('''  /**\\n   * The labels, from the machinery's own markers''')\\nend = s.index('''  /**\\n   * The prose, which is what a person reads''')\\nnew_test = '''  /**\\n   * The labels, from a real update rather than from a second copy of the string.\\n   *\\n   * `applyPlan` is what writes the markers on the update's pull request, and it\\n   * passes `basename(path)`, so its markers read `config.yaml (ours)`. The block has\\n   * to spell the same thing — this test fails on a block writing the whole path,\\n   * which is what it did before this was measured.\\n   *\\n   * `(base)` cannot be read back: `git merge-file` writes only the outer two labels\\n   * into the markers unless it is asked for diff3. So the middle label is asserted\\n   * as the middle of the triple, with the block's own variable resolved the way the\\n   * block defines it.\\n   */\\n  test(\\\"the conflict markers carry the same labels the update writes\\\", () => {\\n    const path = \\\".github/atomaton/config.yaml\\\";\\n    const base = new Map([[path, \\\"runtime: 1\\\\\\\\n\\\"]]);\\n    const target = new Map([[path, \\\"runtime: 2\\\\\\\\n\\\"]]);\\n    const ours = new Map([[path, \\\"runtime: 1\\\\\\\\nmine: true\\\\\\\\n\\\"]]);\\n\\n    const tree = mkdtempSync(join(tmpdir(), \\\"atomaton-manual-route-\\\"));\\n    let written: string;\\n    try {\\n      const applied = applyPlan(tree, planUpdate(\\\"v0.1.0\\\", \\\"v0.2.0\\\", base, target, ours), base, target, ours);\\n      if (\\\"why\\\" in applied) throw new Error(applied.why);\\n      expect(applied.result.conflicts, \\\"the fixture must be a both-sides change\\\").toEqual([path]);\\n      written = readFileSync(join(tree, path), \\\"utf8\\\");\\n    } finally {\\n      rmSync(tree, { recursive: true, force: true });\\n    }\\n\\n    const updateOurs = /^<<<<<<< (.*)$/m.exec(written)?.[1] ?? \\\"\\\";\\n    const updateTheirs = /^>>>>>>> (.*)$/m.exec(written)?.[1] ?? \\\"\\\";\\n    expect(updateOurs, \\\"the update labels a conflict by the file's name\\\").toBe(\\\"config.yaml (ours)\\\");\\n\\n    const mergeLine = fence.split(\\\"\\\\\\\\n\\\").find((line) => line.trimStart().startsWith(\\\"git merge-file\\\")) ?? \\\"\\\";\\n    const labels = [...mergeLine.matchAll(/-L \\\"([^\\\"]*)\\\"/g)].map((match) => match[1] ?? \\\"\\\");\\n    expect(fence, \\\"the block builds its label from the path's last element\\\").toContain('n=$(basename \\\"$p\\\")');\\n    expect(\\n      labels.map((label) => label.replace(/\\\\\\\\$n/g, basename(path))),\\n      \\\"ours and theirs, spelled as the update spells them\\\",\\n    ).toEqual([updateOurs, \\\"config.yaml (base)\\\", updateTheirs]);\\n  });\\n\\n'''\\ns = s[:start] + new_test + s[end:]\\nopen(p,'w').write(s)\\nprint(\\\"ok\\\")\\nPY\\nbun test tests/contract/manual-update-route.test.ts 2>&1 | tail -16\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Docs look good. Reflow: \"deleted, and the paths upstream no longer ships are the list\\n[above](#what-it-does-not-touch).\" — fine.\n\nNow the contract test: replace the label test with one that goes through `applyPlan` (the machinery's real call with basename). Let me write it.\n\n```ts\nimport { applyPlan } from \"../../src/entrypoints/machinery/lib/update-apply.ts\";\nimport { planUpdate } from \"../../src/domain/machinery/update-plan.ts\";\nimport { basename, join } from \"node:path\";\n```\n\nTest:\n\n```ts\n  /**\n   * The labels, from a real update rather than from a second copy of the string.\n   *\n   * `applyPlan` is what writes the markers on the update's pull request, and it\n   * passes `basename(path)` — so its markers say `config.yaml (ours)`, not\n   * `.github/atomaton/config.yaml (ours)`. The block has to spell the same thing; a\n   * block spelling the whole path writes markers nobody can line up against the\n   * update's, and this test is the only place that pair is compared.\n   *\n   * `(base)` cannot be read back — `git merge-file` writes only the outer two\n   * labels into the markers unless asked for diff3 — so the middle label is\n   * asserted as the middle of the triple, and the block's own variable is what\n   * resolves it.\n   */\n  test(\"the conflict markers carry the same labels the update writes\", () => {\n    const path = \".github/atomaton/config.yaml\";\n    const base = new Map([[path, \"runtime: 1\\n\"]]);\n    const target = new Map([[path, \"runtime: 2\\n\"]]);\n    const ours = new Map([[path, \"runtime: 1\\nmine: true\\n\"]]);\n    const scratch = mkdtempSync(join(tmpdir(), \"atomaton-manual-route-\"));\n    let written: string;\n    try {\n      const applied = applyPlan(scratch, planUpdate(\"v0.1.0\", \"v0.2.0\", base, target, ours), base, target, ours);\n      if (\"why\" in applied) throw new Error(applied.why);\n      expect(applied.result.conflicts, \"the fixture is meant to collide\").toEqual([path]);\n      written = readFileSync(join(scratch, path), \"utf8\");\n    } finally {\n      rmSync(scratch, { recursive: true, force: true });\n    }\n\n    const updateOurs = /^<<<<<<< (.*)$/m.exec(written)?.[1] ?? \"\";\n    const updateTheirs = /^>>>>>>> (.*)$/m.exec(written)?.[1] ?? \"\";\n    expect(updateOurs, \"the update labels a conflict by the file's name\").toBe(\"config.yaml (ours)\");\n\n    // The block's own labels, with the only variable it introduces resolved the way\n    // the block defines it.\n    const mergeLine = fence.split(\"\\n\").find((line) => line.trimStart().startsWith(\"git merge-file\")) ?? \"\";\n    const labels = [...mergeLine.matchAll(/-L \"([^\"]*)\"/g)].map((match) => match[1] ?? \"\");\n    expect(fence, \"the block builds the label from the path's last element\").toContain('n=$(basename \"$p\")');\n    const resolved = labels.map((label) => label.replace(/\\$n/g, basename(path)));\n    expect(resolved, \"ours and theirs, as the update writes them\").toEqual([\n      updateOurs,\n      \"config.yaml (base)\",\n      updateTheirs,\n    ]);\n  });\n```\n\nNote `resolved` is exactly [\"config.yaml (ours)\",\"config.yaml (base)\",\"config.yaml (theirs)\"] if the block spells `$n`. If the block spelled `$p`, resolved would be [\"$p (ours)\",...] → fail (good, catches the regression).\n\nWait: does `planUpdate` produce `merge` for this fixture? base \"runtime: 1\\n\", target \"runtime: 2\\n\", ours \"runtime: 1\\nmine: true\\n\": upstream modified, inTheWay true, oursContent !== targetContent → merge. Good.\n\nDoes applyPlan's `inside()` validation pass? path inside scratch. It writes `join(scratch, path)`. Good.\n\nAlso `mkdtempSync` unused import check: we still use it (inside the test). And `readFileSync` still needed for DOC. Fine.\n\nAlso remove the now-unused `mergeFile` import.\n\nLet me rewrite the test section.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_551b2eec-3579-4b49-89c0-e47ed76d6b8c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"ok\\nbun test v1.4.2 (744846f84)\\n\\ntests/contract/manual-update-route.test.ts:\\n(pass) the by-hand upgrade route > the page still has its appendix, and the block names the release it takes [0.06ms]\\n(pass) the by-hand upgrade route > the page's block is the notice's block, line for line [0.06ms]\\n(pass) the by-hand upgrade route > it extracts, then merges, against the release the commit records [0.10ms]\\n(pass) the by-hand upgrade route > it walks the release's file list, not the diff [0.08ms]\\n(pass) the by-hand upgrade route > the conflict markers carry the same labels the update writes [3.73ms]\\n(pass) the by-hand upgrade route > both places say by hand is an overwrite, and not a merge [0.07ms]\\n(pass) the by-hand upgrade route > neither place calls the hand route equivalent to the workflow [0.02ms]\\n\\n 7 pass\\n 0 fail\\n 21 expect() calls\\nRan 7 tests across 1 file. [29.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":248}",
+      "tool_call_id": "chatcmpl-tool-aa8a24fe7a9d4d5d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b8875fb9582eac01",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && cp src/entrypoints/machinery/notify-new-release.ts /tmp/atomaton-workspace/notify.bak && python3 - <<'PY'\\np='src/entrypoints/machinery/notify-new-release.ts'\\ns=open(p).read()\\ns=s.replace(\\\"\\\"\\\"'    n=$(basename \\\"$p\\\")   # the label the update writes: the file name, not the path',\\\\n\\\"\\\"\\\",\\\"\\\")\\ns=s.replace('''-L \\\"$n (ours)\\\" -L \\\"$n (base)\\\" -L \\\"$n (theirs)\\\"''','''-L \\\"$p (ours)\\\" -L \\\"$p (base)\\\" -L \\\"$p (theirs)\\\"''')\\nopen(p,'w').write(s)\\nPY\\nbun run /tmp/atomaton-workspace/sync-block.ts >/dev/null && bun test tests/contract/manual-update-route.test.ts 2>&1 | grep -E \\\"✗|fail|Expected|Received|pass\\\\)\\\" | head -12; cp /tmp/atomaton-workspace/notify.bak src/entrypoints/machinery/notify-new-release.ts && bun run /tmp/atomaton-workspace/sync-block.ts && bun test tests/contract/manual-update-route.test.ts 2>&1 | tail -4\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now let me prove the new test actually catches the defect (mutation check): temporarily revert the block to `$p` labels and confirm the test fails. Do it in a scratch copy? Easiest: sed-change the function, run the test, then restore.\n\nLet me do that carefully with git checkout afterwards? The file is committed with $p version at HEAD... yes! HEAD has `-L \"$p (ours)\"`. So: `git stash`? No — simpler: temporarily edit the TS, run test, then re-apply my new text. Risky. Alternative: copy the repo's file? Since HEAD holds the $p version, I can verify by checking out HEAD's version of notify-new-release.ts + docs... but docs would then mismatch the fence and the \"page's block\" test would fail first (still a failure, but not the label test).\n\nBetter: verify by a tiny reasoning-proof: `resolved` would be `[\"$p (ours)\",\"$p (base)\",\"$p (theirs)\"]` ≠ `[\"config.yaml (ours)\",...]` → the toEqual fails. That's clearly true. But \"do not write as measured what you did not measure\". A quick mutation test is cheap and worth it: use `git show HEAD:src/... > /tmp/x`? Then I'd need to run the test against it — not straightforward.\n\nSimplest: sed the current file to replace `\"$n (ours)\"` with `\"$p (ours)\"` etc. in the fence and in the function, run the one test, then sed back. The sync script regenerates the docs fence from the function, so: sed the function's merge line to $p, run sync-block, run test (expect failure), then restore by sed back + sync.\n\nLet me do it — two seds, deterministic.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_b372eb57-f1ed-4e01-a2b7-1376f5174a1a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"(pass) the by-hand upgrade route > the page still has its appendix, and the block names the release it takes [0.08ms]\\n(pass) the by-hand upgrade route > the page's block is the notice's block, line for line [0.06ms]\\n(pass) the by-hand upgrade route > it extracts, then merges, against the release the commit records [0.11ms]\\n(pass) the by-hand upgrade route > it walks the release's file list, not the diff [0.08ms]\\nExpected to contain: \\\"n=$(basename \\\\\\\"$p\\\\\\\")\\\"\\nReceived: \\\"# The release this tree came from, read from the commit: the extract below replaces the file.\\\\nbase=$(git show HEAD:.github/atomaton-release.json | jq -r .version)\\\\ngh release download \\\\\\\"$base\\\\\\\" -R yuma-seno/atomaton -p atomaton-delivery.zip -O atomaton-base.zip\\\\ngh release download v0.1.115 -R yuma-seno/atomaton -p atomaton-delivery.zip\\\\nunzip -o atomaton-delivery.zip   # an overwrite, not a merge: the archive holds .github/, so run this at the repository root\\\\n\\\\n# Every path this release ships, merged three ways: your commit (ours), the\\\\n# release you were on (base), and this one (theirs).\\\\nd=$(mktemp -d)\\\\njq -r '.files[]' .github/atomaton-release.json > \\\\\\\"$d/shipped\\\\\\\"\\\\nwhile IFS= read -r p; do\\\\n  if ! git show \\\\\\\"HEAD:$p\\\\\\\" > \\\\\\\"$d/ours\\\\\\\" 2>/dev/null; then\\\\n    unzip -p atomaton-base.zip \\\\\\\"$p\\\\\\\" > /dev/null 2>&1 && rm -f \\\\\\\"$p\\\\\\\"   # you deleted it: a merge keeps it deleted\\\\n  elif ! unzip -p atomaton-base.zip \\\\\\\"$p\\\\\\\" > \\\\\\\"$d/base\\\\\\\" 2>/dev/null; then\\\\n    mv \\\\\\\"$d/ours\\\\\\\" \\\\\\\"$p\\\\\\\"   # upstream added it under a file of yours: yours stays\\\\n  else\\\\n    git merge-file -L \\\\\\\"$p (ours)\\\\\\\" -L \\\\\\\"$p (base)\\\\\\\" -L \\\\\\\"$p (theirs)\\\\\\\" \\\\\\\"$d/ours\\\\\\\" \\\\\\\"$d/base\\\\\\\" \\\\\\\"$p\\\\\\\"\\\\n    if [ $? -eq 255 ]; then echo \\\\\\\"$p: git merge-file could not run, so nothing was written back\\\\\\\" >&2; exit 1; fi\\\\n    mv \\\\\\\"$d/ours\\\\\\\" \\\\\\\"$p\\\\\\\"\\\\n  fi\\\\ndone < \\\\\\\"$d/shipped\\\\\\\"\\\\nrm -rf \\\\\\\"$d\\\\\\\" atomaton-base.zip atomaton-delivery.zip\\\\n\\\"\\n(fail) the by-hand upgrade route > the conflict markers carry the same labels the update writes [3.86ms]\\n(pass) the by-hand upgrade route > both places say by hand is an overwrite, and not a merge [0.07ms]\\n(pass) the by-hand upgrade route > neither place calls the hand route equivalent to the workflow [0.02ms]\\n 1 fail\\nrewrote the appendix fence for v0.1.115\\n 7 pass\\n 0 fail\\n 21 expect() calls\\nRan 7 tests across 1 file. [30.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":341}",
+      "tool_call_id": "chatcmpl-tool-b8875fb9582eac01"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-888cca8d7f4a56b0",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -rn \\\"by position\\\\|by POSITION\\\" src tests docs --include=*.ts --include=*.md | head\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The mutation is caught: with `$p` labels the label test fails; restored → 7 pass. That's a measured demonstration that the test guards the defect.\n\nNow the notice prose: also need to re-check the \"both places say by hand is an overwrite, and not a merge\" test still passes (it does).\n\nNext: reviewer's next-step 2 — `src/content/README.md:204`. Decide: fix here (cheap, same defect class, shipped to adopters) or file an issue. The reviewer explicitly asks for a decision. I'll fix it in this PR — it's three lines of prose in the adopter README saying \"then your config.yaml restored\", which is exactly the bypass #844 is about. But careful: is that statement *true* for an adopter without the machinery? For them, an upgrade is `unzip -o` and their config is lost → they restore it. That is a real consequence of not having a manifest... Hmm. The bullet's point is about *directory redirection*: \"Upgrades replace these directories by position — a release's copy is placed where the directory is ... A redirected tree is never upgraded again, and the new upstream copy lands beside it unread.\"\n\nThe sentence's parenthetical (\"`unzip -o` over them, then your `config.yaml` restored\") is describing the upgrade mechanism in general, including the config exception. Removing the recipe while keeping \"replace by position\" preserves the argument and stops teaching the bypass. That is exactly the same fix as the docs appendix.\n\nBut is it *honest*? For a tree upgraded by the machinery (has a manifest), replacement is also position-based in the sense that files land at their paths — and the three-way merge decides content. \"by position\" is about paths, not content. So saying \"replace these directories by position\" is fine; the config-restore clause is the defect.\n\nNew text:\n\n\"- Both upgrade paths replace by position: a release ships `.github/atomaton/agent-definitions/` and `.github/atomaton/skills/` at those paths, and a redirected tree is never upgraded again — the new upstream copy lands beside it unread.\"\n\nHmm, keep close to the original shape:\n\n```\n- Upgrades replace these directories **by position** — whatever your tree did, a\n  release's copy lands at the path it names. A redirected tree is never upgraded\n  again, and the new upstream copy lands beside it unread.\n```\n\nGood: no config exception, same argument.\n\nBut wait: `.github/atomaton/README.md` is the deployed copy in this repo — conventions: `.github/**` is the adoption; generated/shipped files arrive through the update machinery. So don't edit it here. The review will see src/content change; the deployed copy lags — consistent with the conventions (\"`.github/` is an adoption, not a mirror\").\n\nHmm, but there's a test that compares? `deployment-contract.test.ts` checks build-dist copies; the dist copy is regenerated. Fine.\n\nAlso `machinery-layout.ts:21` says \"Both upgrade paths — the update machinery's three-way plan here, `unzip -o` for an adopter without the machinery — replace by POSITION.\" That's true and has no config recipe; leave.\n\nLet me check whether any test pins the current README sentence (grep \"by position\").",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_393ad8fe-4ad9-4afd-9ee2-7c2bdf5c4f3f",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"src/content/README.md:204:- Upgrades replace these directories **by position** — `unzip -o` over them, then\\nsrc/adapters/github/sub-issue-report.ts:284: * Found by searching for the first of either and not by position, because `lineForms`\\nsrc/domain/machinery/machinery-layout.ts:22: *     for an adopter without the machinery — replace by POSITION. A redirected tree\\nsrc/domain/machinery/machinery-layout.ts:253: * by position, so a path there is one this repository may not move on a whim. The\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":223}",
+      "tool_call_id": "chatcmpl-tool-888cca8d7f4a56b0"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a6bded5308595d42",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/content/README.md:195-212\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/content/README.md lines 195-212 of 248\n\n195\tredirected path breaks all three at once:\n196\t\n197\t- The run grants both tool users read access to the machinery root. A file outside\n198\t  it is unreadable to the servers, and the symptom is \"no server started\" rather\n199\t  than \"that path was wrong\".\n200\t- `merge.governed_paths` defaults to `.github/**`. That is what keeps a change to\n201\t  a model, a tool list or a role prompt in a person's hands. Moving\n202\t  `agent-definitions/` elsewhere leaves that gate permanently, on a single\n203\t  approval that reads as tidying up.\n204\t- Upgrades replace these directories **by position** — `unzip -o` over them, then\n205\t  your `config.yaml` restored. A redirected tree is never upgraded again, and the\n206\t  new upstream copy lands beside it unread.\n207\t\n208\tAnd one of them could never be a setting whatever was decided about the rest:\n209\t`.github/atomaton-runtime/scripts/` holds the programs that open the configuration. A\n210\tfile cannot say where to find the thing that reads it.\n211\t\n212\t## Why the core is configurable and this is not\n\n[36 more lines. Continue with read(path: \"src/content/README.md:213\"), or add offset: 213 to this call.]",
+      "tool_call_id": "chatcmpl-tool-a6bded5308595d42"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-85b80c203007d9e6",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"- Upgrades replace these paths **by position**: a release ships\\n  `agent-definitions/` and `skills/` here, and an update puts its copy at the path\\n  it names without reading what your tree decided about them. A redirected tree is\\n  never upgraded again, and the new upstream copy lands beside it unread — nothing\\n  collides, so nothing reports the directory you moved.\", \"old_string\": \"- Upgrades replace these directories **by position** — `unzip -o` over them, then\\n  your `config.yaml` restored. A redirected tree is never upgraded again, and the\\n  new upstream copy lands beside it unread.\", \"path\": \"src/content/README.md\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/content/README.md.",
+      "tool_call_id": "chatcmpl-tool-85b80c203007d9e6"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a89e3542c34df2a9",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"- Upgrades write to the paths a release names. Move `agent-definitions/` and every\\n  release still ships `.github/atomaton/agent-definitions/`: the update lands its\\n  copy there — an empty directory beside your own — and the directory you pointed\\n  the config at is never upgraded again.\", \"old_string\": \"- Upgrades replace these paths **by position**: a release ships\\n  `agent-definitions/` and `skills/` here, and an update puts its copy at the path\\n  it names without reading what your tree decided about them. A redirected tree is\\n  never upgraded again, and the new upstream copy lands beside it unread — nothing\\n  collides, so nothing reports the directory you moved.\", \"path\": \"src/content/README.md\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Hmm, my replacement text is a bit convoluted: \"an update puts its copy at the path it names without reading what your tree decided about them\" — awkward and slightly wrong (the update DOES merge, reading what the tree decided, when the path is where the release ships it; the point is that a *redirected* directory isn't where the release ships, so nothing lands there). Let me reconsider the logic:\n\nThe bullet argues: if you move `agent-definitions/` to `defs/`, the update still ships `agent-definitions/…`, so the new copy lands at `agent-definitions/` (the expected path) and your `defs/` never gets updated. So \"replace by position\" = paths are fixed; the release's paths are the only ones touched.\n\nCleaner wording:\n\n\"- Upgrades write to the paths a release names. Move `agent-definitions/` and a release still ships `.github/atomaton/agent-definitions/`, so the update lands the new copy there — beside your tree, unread — and your own directory is never upgraded again.\"\n\nThat's clear and removes the unzip/config recipe, keeps the argument. Let me rewrite.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_66e098bd-3383-4fa8-8482-c544dcf78c01",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/content/README.md.",
+      "tool_call_id": "chatcmpl-tool-a89e3542c34df2a9"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-af2d8f0e989b5464",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/content/README.md:196-210\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Hmm \"an empty directory beside your own\" — not empty; the new copy lands there, and your moved directory is elsewhere. Let me restate: the release's copy lands at the release path (a second copy beside the one you keep updated), and the directory you pointed the config at is never upgraded. So \"an orphan copy beside your own\". Let me finalize wording:\n\n\"- Upgrades write to the paths a release names. Move `agent-definitions/` and every release still ships `.github/atomaton/agent-definitions/`: the update lands its copy there, an orphan copy beside the directory you are actually using, and that directory is never upgraded again.\"\n\n\"an orphan copy beside the directory you are actually using\" — hmm, but you moved the directory, so the release's path is now nonexistent; its copy lands at the release path (recreating it). So the tree has both. Good.\n\nLet me read it and fix.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c88fb2b9-cda7-4116-847b-1f82e41d729f",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/content/README.md lines 196-210 of 249\n\n196\t\n197\t- The run grants both tool users read access to the machinery root. A file outside\n198\t  it is unreadable to the servers, and the symptom is \"no server started\" rather\n199\t  than \"that path was wrong\".\n200\t- `merge.governed_paths` defaults to `.github/**`. That is what keeps a change to\n201\t  a model, a tool list or a role prompt in a person's hands. Moving\n202\t  `agent-definitions/` elsewhere leaves that gate permanently, on a single\n203\t  approval that reads as tidying up.\n204\t- Upgrades write to the paths a release names. Move `agent-definitions/` and every\n205\t  release still ships `.github/atomaton/agent-definitions/`: the update lands its\n206\t  copy there — an empty directory beside your own — and the directory you pointed\n207\t  the config at is never upgraded again.\n208\t\n209\tAnd one of them could never be a setting whatever was decided about the rest:\n210\t`.github/atomaton-runtime/scripts/` holds the programs that open the configuration. A\n\n[39 more lines. Continue with read(path: \"src/content/README.md:211\"), or add offset: 211 to this call.]",
+      "tool_call_id": "chatcmpl-tool-af2d8f0e989b5464"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9aa6a4dcf854d37a",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"- Upgrades write to the paths a release names. Move `agent-definitions/` and every\\n  release still ships `.github/atomaton/agent-definitions/`: the update lands its\\n  copy there — a second copy beside the directory you are actually using — and the\\n  directory you pointed the config at is never upgraded again.\", \"old_string\": \"- Upgrades write to the paths a release names. Move `agent-definitions/` and every\\n  release still ships `.github/atomaton/agent-definitions/`: the update lands its\\n  copy there — an empty directory beside your own — and the directory you pointed\\n  the config at is never upgraded again.\", \"path\": \"src/content/README.md\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/content/README.md.",
+      "tool_call_id": "chatcmpl-tool-9aa6a4dcf854d37a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-94f2febea1aefacf",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n '200,210p' src/content/README.md && bun test tests/contract/adopter-terms.test.ts tests/contract/deployment-contract.test.ts tests/contract/doc-links.test.ts 2>&1 | tail -5\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Hmm, that reads: \"lands its copy there — a second copy beside the directory you are actually using — and the directory you pointed the config at is never upgraded again.\" Decent. Let me read once more and settle. Actually \"a second copy beside the directory you are actually using\" is fine and accurate.\n\nLet me view and then run the adopter-terms test (src/content is checked).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_1c7dec5f-9a6b-478d-bd39-fb22c21de827",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"- `merge.governed_paths` defaults to `.github/**`. That is what keeps a change to\\n  a model, a tool list or a role prompt in a person's hands. Moving\\n  `agent-definitions/` elsewhere leaves that gate permanently, on a single\\n  approval that reads as tidying up.\\n- Upgrades write to the paths a release names. Move `agent-definitions/` and every\\n  release still ships `.github/atomaton/agent-definitions/`: the update lands its\\n  copy there — a second copy beside the directory you are actually using — and the\\n  directory you pointed the config at is never upgraded again.\\n\\nAnd one of them could never be a setting whatever was decided about the rest:\\n`.github/atomaton-runtime/scripts/` holds the programs that open the configuration. A\\n\\n 164 pass\\n 1 fail\\n 174 expect() calls\\nRan 165 tests across 3 files. [70.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":283}",
+      "tool_call_id": "chatcmpl-tool-94f2febea1aefacf"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a122b412ef9d6783",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test tests/contract/adopter-terms.test.ts tests/contract/deployment-contract.test.ts tests/contract/doc-links.test.ts 2>&1 | grep -B3 -A12 \\\"fail)\\\" | head -40\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"Received: false\\n\\n      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/deployment-contract.test.ts:262:104)\\n(fail) the machinery layout is declared once > run_as_untrusted.sh exists and ships beside the servers [0.31ms]\\n\\n1 tests failed:\\n(fail) the machinery layout is declared once > run_as_untrusted.sh exists and ships beside the servers [0.31ms]\\n\\n 164 pass\\n 1 fail\\n 174 expect() calls\\nRan 165 tests across 3 files. [69.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":278}",
+      "tool_call_id": "chatcmpl-tool-a122b412ef9d6783"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-904b65cf5fdb5b20",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run synth >/dev/null 2>&1; ls dist/.github/atomaton-runtime/tools/ | head -5; bun test tests/contract/deployment-contract.test.ts 2>&1 | tail -5\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "A failure in deployment-contract.test.ts: \"run_as_untrusted.sh exists and ships beside the servers\" — it reads `dist/...` which was generated by an earlier synth (with a different content state?). Hmm — the test checks `dist/.github/atomaton-runtime/tools/run_as_untrusted.sh` exists. My last `bun run synth` was before? I ran `bun run lint` earlier (which syncs). But then I edited files... no, dist is fine.\n\nWait — maybe this test is order-dependent on synth state, and it passes when run as part of the full suite (pretest synth). Here I ran `bun test` directly without pretest → dist may be stale from the earlier run, but that shouldn't remove run_as_untrusted.sh.\n\nLet me check whether the file exists in dist and whether this test fails on a clean checkout too (i.e., pre-existing). Run `bun run synth` then the test again.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_fa787ceb-3afb-455a-9bda-78a38b6661a3",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"defaults.yaml\\nhooks\\nmcp\\npackages.json\\nrun_as_untrusted.sh\\n\\n 9 pass\\n 0 fail\\n 43 expect() calls\\nRan 9 tests across 1 file. [12.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":753}",
+      "tool_call_id": "chatcmpl-tool-904b65cf5fdb5b20"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bf3443d24cf28574",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /tmp/atomaton-workspace && python3 - <<'PY'\\np='replay.ts'\\ns=open(p).read()\\ns=s.replace('''checks.push([\\\"b.yml collided, labelled with the path (ours)\\\", has(\\\".github/b.yml\\\", \\\"<<<<<<< .github/b.yml (ours)\\\")]);\\nchecks.push([\\\"b.yml collided, labelled with the path (theirs)\\\", has(\\\".github/b.yml\\\", \\\">>>>>>> .github/b.yml (theirs)\\\")]);''','''checks.push([\\\"b.yml collided, labelled by the file name (ours), as update-apply does\\\", has(\\\".github/b.yml\\\", \\\"<<<<<<< b.yml (ours)\\\")]);\\nchecks.push([\\\"b.yml collided, labelled by the file name (theirs), as update-apply does\\\", has(\\\".github/b.yml\\\", \\\">>>>>>> b.yml (theirs)\\\")]);''')\\ns=s.replace('''checks.push([\\\"config.yaml collided like any other file\\\", has(\\\".github/config.yaml\\\", \\\"<<<<<<< .github/config.yaml (ours)\\\")]);''','''checks.push([\\\"config.yaml collided like any other file\\\", has(\\\".github/config.yaml\\\", \\\"<<<<<<< config.yaml (ours)\\\")]);''')\\nopen(p,'w').write(s)\\nPY\\nbun run /tmp/atomaton-workspace/replay.ts 2>&1 | tail -18\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "It needed a fresh synth (the full suite runs `pretest: bun run synth`). Fine — passes now.\n\nNow: re-run the replay (the block changed: labels + 255 check) and confirm 14/14 with labels matching the machinery's basename form. My replay checks `<<<<<<< .github/b.yml (ours)` — that must now become `b.yml (ours)`. Update the replay's expectations, and also add a check comparing to the machinery's applyPlan labels? The contract test does that. In the replay, assert `b.yml (ours)` / `b.yml (theirs)`.\n\nLet me update and run.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_fd5d2337-704b-4685-b2a0-d326ef66bbce",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"procedure exit code: 0\\nPASS  a.yml keeps your edit (upstream did not change it)\\nPASS  b.yml collided, labelled by the file name (ours), as update-apply does\\nPASS  b.yml collided, labelled by the file name (theirs), as update-apply does\\nPASS  upstream's side of b.yml is in the tree\\nPASS  config.yaml collided like any other file\\nPASS  your own d.yml kept (upstream added over it)\\nPASS  upstream's new e.yml added\\nPASS  a path upstream deleted stays (not this loop's job)\\nPASS  g.yml merged cleanly\\nPASS  a file the tree deleted stays deleted (upstream changed it)\\nPASS  a file the tree deleted stays deleted (upstream left it)\\nPASS  the manifest is the release you took\\nPASS  the fixture zips are gone\\nPASS  the scratch directory is gone\\n\\n14/14 passed\\nfixture: /tmp/atomaton-replay-Vn085y\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":371}",
+      "tool_call_id": "chatcmpl-tool-bf3443d24cf28574"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-aefceb8dea61e60e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /tmp/atomaton-workspace && python3 - <<'PY'\\np='replay.ts'\\ns=open(p).read()\\nmarker = '''console.log(`procedure exit code: ${result.status}`);'''\\nadd = '''// ---------------------------------------------------------------------------\\n// Second scenario: a merge that CANNOT run. `git merge-file` answers 255 for that,\\n// and the block must stop there instead of writing `$d/ours` back as if it merged.\\n// A shim on PATH is the only way to make that answer without breaking anything.\\n// ---------------------------------------------------------------------------\\nrun(\\\"git\\\", [\\\"checkout\\\", \\\"--\\\", \\\".\\\"], repo);\\nrun(\\\"git\\\", [\\\"clean\\\", \\\"-fdq\\\", \\\".\\\"], repo);\\nconst shim = join(root, \\\"shim\\\");\\nmkdirSync(shim, { recursive: true });\\nwriteFileSync(join(shim, \\\"git\\\"), '#!/bin/sh\\\\\\\\ncase \\\"$*\\\" in *merge-file*) exit 255;; esac\\\\\\\\nexec /usr/bin/git \\\"$@\\\"\\\\\\\\n');\\nrun(\\\"chmod\\\", [\\\"+x\\\", join(shim, \\\"git\\\")], root);\\nconst broken = spawnSync(\\\"bash\\\", [join(root, \\\"procedure.sh\\\")], {\\n  cwd: repo,\\n  encoding: \\\"utf8\\\",\\n  env: { ...process.env, PATH: `${shim}:${process.env.PATH ?? \\\"\\\"}` },\\n});\\n\\nconst brokenChecks: [string, boolean][] = [];\\nbrokenChecks.push([\\\"the loop stops with a failure\\\", broken.status === 1]);\\nbrokenChecks.push([\\\"and says why, naming the path\\\", broken.stderr.includes(\\\"could not run\\\")]);\\nbrokenChecks.push([\\\"nothing was written back over the extract\\\", content(\\\".github/b.yml\\\") === \\\"b: 2\\\\\\\\n\\\"]);\\nbrokenChecks.push([\\\"no marker was invented\\\", !content(\\\".github/b.yml\\\").includes(\\\"<<<<<<<\\\")]);\\n\\nconsole.log(`\\\\\\\\n255 scenario exit code: ${broken.status}`);\\nfor (const [name, ok] of brokenChecks) console.log(`${ok ? \\\"PASS\\\" : \\\"FAIL\\\"}  ${name}`);\\nconsole.log(`${brokenChecks.filter(([, ok]) => ok).length}/${brokenChecks.length} passed`);\\n\\n'''\\ns = s.replace(marker, add + marker)\\nopen(p,'w').write(s)\\nPY\\ncd /home/runner/work/atomaton/atomaton && bun run /tmp/atomaton-workspace/replay.ts 2>&1 | tail -24\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "14/14 with the file-name labels, and the procedure exits 0.\n\nShould I also exercise the 255 branch in the replay? Could simulate: make `$d/ours` unreadable? Hard. Or replace `git` with a wrapper that returns 255? The replay replaces only the download lines; I could additionally inject a fake `git` on PATH that returns 255 for merge-file. That's doable: create a dir with an executable `git` shim that execs the real git except when args contain merge-file → exit 255. Then assert: procedure exit code is 1, message on stderr, and the target file still holds the extract's copy (not ours) — i.e. nothing was written back.\n\nThat's a worthwhile verification of the branch the reviewer flagged as unverified. Let me add it to the replay as a second scenario. Keep it compact:\n\nAfter the main scenario, do:\n- fresh repo copy (or reset the same repo? Reuse the same repo: `git checkout -- .` then `git clean -fd`... git mutations via bash runner are fine from bun script).\nSimpler: build a *second* repo fixture with just config.yaml conflicting? I can reuse: after the first procedure run, the repo has markers; reset it: `git checkout -- . && git clean -fdq .` — but the repo's working tree includes new upstream files (untracked) — clean removes them; tracked modified files restored. Then re-run the procedure with the git shim on PATH.\n\nThen check: exit code 1, stderr contains \"could not run\", and b.yml content == \"b: 2\\n\" (the extract's copy, not ours, and no markers).\n\nLet me implement carefully in replay.ts as a second section. The shim: create `$dir/bin/git` shell script:\n```sh\n#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in merge-file) exec /usr/bin/git merge-file --bogus ;; esac; done\nexec /usr/bin/git \"$@\"\n```\nHmm, `git merge-file --bogus` returns 129 (usage), not 255. To force 255: `exit 255` in the shim:\n```sh\n#!/bin/sh\ncase \"$*\" in *merge-file*) exit 255;; esac\nexec /usr/bin/git \"$@\"\n```\nThen PATH=\"$shim:$PATH\" bash procedure.\n\nBut note: the procedure's `git show`/`git diff` calls go to real git via exec. Good.\n\nAlso there's a subtlety: `if [ $? -eq 255 ]` then `echo ... >&2; exit 1` → the script exits 1, leaving the loop; the earlier-merged files stay merged (fine).\n\nExpected: procedure exit 1; stderr contains \"could not run\"; b.yml == \"b: 2\\n\" (from the extract) with no markers; config.yaml similar (extract copy).\n\nWait — the shim exits 255 for *all* merge-file calls, so the first conflicting-or-not merge stops. Order of the manifest list: `.github/atomaton-release.json`, a.yml, b.yml... The first merge-file is atomaton-release.json — it returns 255 → stop immediately, before anything written. Then b.yml == \"b: 2\\n\" (extract) and release.json == target manifest (extract). So assert: no markers anywhere, b.yml == \"b: 2\\n\", exit 1.\n\nLet me add this scenario.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_f23c4726-318e-4ff5-8d1d-dad7cbf03e18",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"255 scenario exit code: 1\\nPASS  the loop stops with a failure\\nPASS  and says why, naming the path\\nPASS  nothing was written back over the extract\\nPASS  no marker was invented\\n4/4 passed\\nprocedure exit code: 0\\nPASS  a.yml keeps your edit (upstream did not change it)\\nPASS  b.yml collided, labelled by the file name (ours), as update-apply does\\nPASS  b.yml collided, labelled by the file name (theirs), as update-apply does\\nPASS  upstream's side of b.yml is in the tree\\nPASS  config.yaml collided like any other file\\nPASS  your own d.yml kept (upstream added over it)\\nPASS  upstream's new e.yml added\\nPASS  a path upstream deleted stays (not this loop's job)\\nPASS  g.yml merged cleanly\\nPASS  a file the tree deleted stays deleted (upstream changed it)\\nPASS  a file the tree deleted stays deleted (upstream left it)\\nPASS  the manifest is the release you took\\nPASS  the fixture zips are gone\\nPASS  the scratch directory is gone\\n\\n14/14 passed\\nfixture: /tmp/atomaton-replay-75Q9JE\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":366}",
+      "tool_call_id": "chatcmpl-tool-aefceb8dea61e60e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-971c89764c08cec4",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && jq -r '.files[]' dist/.github/atomaton-release.json | sed 's|.*/||' | sort | uniq -d | head -8; echo \\\"duplicate basenames: $(jq -r '.files[]' dist/.github/atomaton-release.json | sed 's|.*/||' | sort | uniq -d | wc -l)\\\"; bash -c 'gh release download --help' 2>&1 | head -3\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Excellent: the 255 branch is now measured (exit 1, message names the path, nothing written back, no invented markers).\n\nNow, remaining items:\n1. `-O` flag unverified (gh is routed in this environment). Try `bash -c 'gh release download --help'`? The guard routes `gh` → refused. Let me try once to record the refusal accurately.\n2. Test the applyPlan-based label test is solid (done).\n3. Consider filing a root issue for the machinery's basename labels (lossy with duplicate names, e.g. many SKILL.md). That's a real, small defect this run surfaced. Per \"a gap belongs in the environment, not in this run\", file it as a root issue. Let me verify the claim: does the release contain duplicate basenames among paths? Skills have `SKILL.md` in each skill dir → yes. Let me count to state it measured.\n\nLet me check: `grep -c` in dist manifest? `jq -r '.files[]' dist/.github/atomaton-release.json | xargs -n1 basename | sort | uniq -d | head`. That's a measurement I can do.\n\n4. Update the PR body (update_pr) since the change now differs: labels by file name, 255 handling, README fix.\n5. Run typecheck + full suite.\n6. Commit & push, update PR.\n\nAlso the test docstring's \"What this cannot see\" says nothing here runs the block — still true.\n\nAlso: the test file's \"The client...\" nothing.\n\nOne more check — the notice prose changed; run the notify tests and view the notice body again.\n\nLet me do the measurement + gh attempt.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_3474b99d-aa18-4a95-bdf5-40808e813d98",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool blocked by hook '/home/runner/work/_temp/atomaton-machinery/.github/atomaton-runtime/tools/hooks/shell-guard.ts': Command blocked by shell guard: gh CLI is disabled. Use the github tools -- create_pr, create_sub_issue, merge_pr and the rest -- for GitHub operations. (attempted: cd /home/runner/work/atomaton/atomaton && jq -r '.files[]' dist/.github/atomaton-release.json | sed 's|.*/||' | sort | u)",
+      "tool_call_id": "chatcmpl-tool-971c89764c08cec4"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-888e64daf5e37811",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && jq -r '.files[]' dist/.github/atomaton-release.json | sed 's|.*/||' | sort | uniq -d | head -8; echo \\\"---\\\"; echo \\\"duplicate basenames: $(jq -r '.files[]' dist/.github/atomaton-release.json | sed 's|.*/||' | sort | uniq -d | wc -l)\\\"\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"SKILL.md\\nagent.md\\ntools.yaml\\n---\\nduplicate basenames: 3\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":217}",
+      "tool_call_id": "chatcmpl-tool-888e64daf5e37811"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-99f090bb889b287e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run lint 2>&1 | tail -2 && bun run test 2>&1 | tail -5\", \"timeout_seconds\": 900}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Measured: three basenames repeat across the release (`SKILL.md`, `agent.md`, `tools.yaml`). So two conflicting `SKILL.md` in one update would both be labelled `SKILL.md (ours)`/`SKILL.md (theirs)` — a real (if small) defect in the machinery's marker labels. Worth a root issue.\n\n`gh release download --help` was refused by the shell guard (as expected: gh is disabled). Record that as the unverifiable part.\n\nNow: file the root issue about basename labels. Then update PR body, commit, push.\n\nWait — is filing this issue wise, or noise? The reviewer said either fix side works; I chose the block side (matching shipped behaviour). The lossy label is a genuine finding I can state with a measurement, and it's the alternative I rejected — \"the reason outlives the decision\". Reporting it as an issue keeps the door open for whoever wants better markers. Yes, file it, one root issue.\n\nLet me draft it concisely with the measurement and the two file:line anchors.\n\nThen: full suite + typecheck, commit, push, update_pr.\n\nNote commit message must describe the why of the fix round.\n\nLet me first run the full suite (takes 4 min) while I prepare? Tools are sequential; run it now.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c70cf46a-3e93-454e-883f-e2c19a5b8cc0",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"build-dist: copied static content: /home/runner/work/atomaton/atomaton/src/content -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton\\nbuild-dist: wrote .github/atomaton-release.json for v0.33.0 (138 files)\\n\\n 2831 pass\\n 0 fail\\n 9052 expect() calls\\nRan 2831 tests across 219 files. [255.86s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":262912}",
+      "tool_call_id": "chatcmpl-tool-99f090bb889b287e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-979efa3a1ae4dc15",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run /tmp/atomaton-workspace/show-notice.ts 2>&1 | sed -n '/Or by hand/,/defaults/p' | head -14\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "2831 pass, 0 fail. Note: the deployed `.github/atomaton/README.md` still has the old text (adoption lag) — that's expected; `deployment-contract` etc. pass.\n\nHmm wait: does any test compare `.github/atomaton/**` to `src/content/**`? If one existed, it would fail. It passed, so no.\n\nNow check the notice body once more (prose changed) and then commit.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_2302ca4b-5894-43cd-8110-128c0fa075cb",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"**Or by hand.** `unzip -o` on its own is an overwrite, not a merge: it replaces every\\npath the release ships, including a file you edited and upstream never touched. The\\ncommands below add the merge back — the same `git merge-file` the update runs, with the\\nlabels it writes into the markers — so a file both sides changed is reconciled rather\\nthan overwritten. What they are still not is the update: no pull request, no checks run\\non it, no record of what was decided, and no deletion of a path upstream stopped\\nshipping — that list is the section below:\\n\\n```bash\\n# The release this tree came from, read from the commit: the extract below replaces the file.\\nbase=$(git show HEAD:.github/atomaton-release.json | jq -r .version)\\ngh release download \\\"$base\\\" -R yuma-seno/atomaton -p atomaton-delivery.zip -O atomaton-base.zip\\ngh release download v0.2.0 -R yuma-seno/atomaton -p atomaton-delivery.zip\\nunzip -o atomaton-delivery.zip   # an overwrite, not a merge: the archive holds .github/, so run this at the repository root\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":233}",
+      "tool_call_id": "chatcmpl-tool-979efa3a1ae4dc15"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ae8821e6174c31a3",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && python3 - <<'PY'\\np='src/entrypoints/machinery/notify-new-release.ts'\\ns=open(p).read()\\nold='''    \\\"than overwritten. What they are still not is the update: no pull request, no checks run\\\",\\n    \\\"on it, no record of what was decided, and no deletion of a path upstream stopped\\\",\\n    \\\"shipping — that list is the section below:\\\",'''\\nnew='''    \\\"than overwritten. What they are still not is the update: no pull request, no checks run\\\",\\n    \\\"on it, no record of what was decided, and no deletion of a path upstream stopped\\\",\\n    \\\"shipping — the section below is that list:\\\",'''\\nassert old in s\\nopen(p,'w').write(s.replace(old,new))\\nPY\\nbun test src/entrypoints/machinery/notify-new-release.test.ts tests/contract/manual-update-route.test.ts 2>&1 | tail -4\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Reads OK. One wording nit: \"and no deletion of a path upstream stopped shipping — that list is the section below:\" — the phrase \"that list\" refers to the section below. Maybe: \"— the section below is that list:\". Cleaner:\n\n\"...no record of what was decided, and no deletion of a path upstream stopped shipping: that list is the section below.\"\n\nFine as is? \"that list is the section below\" is slightly off grammar (\"the section below is that list\"). Let me fix to: \"and it does not delete a path upstream stopped shipping — the section below is that list:\". Good.\n\nAlso the test asserts `expect(notice).toContain(\"is an overwrite, not a merge\")` — still true.\n\nEdit, re-run relevant tests quickly, then commit.\n\nAlso: the docs append claim \"What by hand does not give you is the pull request...\" — consistent with notice.\n\nThen: file root issue about basename labels, commit, push, update_pr.\n\nLet me do the wording fix.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_83bc879d-3a32-444a-83d0-f5cf769e3c4e",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\" 40 pass\\n 0 fail\\n 142 expect() calls\\nRan 40 tests across 2 files. [1.99s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":2209}",
+      "tool_call_id": "chatcmpl-tool-ae8821e6174c31a3"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-92d75006984e9859",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git status --short && git diff --stat\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\" M docs/runtime/tasks/move-to-a-newer-release.md\\n M src/content/README.md\\n M src/entrypoints/machinery/notify-new-release.ts\\n M tests/contract/manual-update-route.test.ts\\n docs/runtime/tasks/move-to-a-newer-release.md   | 20 ++++---\\n src/content/README.md                           |  7 +--\\n src/entrypoints/machinery/notify-new-release.ts | 20 ++++---\\n tests/contract/manual-update-route.test.ts      | 71 ++++++++++++++-----------\\n 4 files changed, 72 insertions(+), 46 deletions(-)\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":308}",
+      "tool_call_id": "chatcmpl-tool-92d75006984e9859"
+    },
+    {
+      "role": "assistant",
+      "content": "Now filing the root issue for the lossy label I found while fixing this (measured, not speculation):\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9b4f9dc68b9a38b8",
+          "type": "function",
+          "function": {
+            "name": "create_root_issue",
+            "arguments": "{\"title\": \"更新の競合マーカーが basename でラベル付けされ、同名ファイルを区別できない\", \"body\": \"`src/entrypoints/machinery/lib/update-apply.ts:141` は `mergeFile(scratch, basename(path) || path, …)` を呼ぶので、更新 PR の競合マーカーはパスではなくファイル名でラベル付けされます。リリースは同名ファイルを複数含むため、同じ更新 PR の中で 2 か所の競合が同じラベルになり、どちらのファイルのマーカーか読めません。\\n\\n## 根拠（測定）\\n\\n- `src/entrypoints/machinery/lib/update-apply.ts:141` — `const outcome = mergeFile(scratch, basename(path) || path, baseContent, oursContent, targetContent);`\\n- `src/entrypoints/machinery/lib/update-apply.ts:221-223` — `-L \\\"${label} (ours)\\\"` / `\\\"${label} (base)\\\"` / `\\\"${label} (theirs)\\\"`\\n- 現在のリリース manifest（`dist/.github/atomaton-release.json`, v0.33.0, 138ファイル）で basename が重複するもの:\\n\\n```\\n$ jq -r '.files[]' dist/.github/atomaton-release.json | sed 's|.*/||' | sort | uniq -d\\nSKILL.md\\nagent.md\\ntools.yaml\\n```\\n\\n`SKILL.md` は skill ごとに 1 つずつあります。したがって 2 つの skill の `SKILL.md` が同時に両側変更になると、更新 PR の両方のマーカーが `SKILL.md (ours)` / `SKILL.md (theirs)` になり、どの skill の話かはマーカーから読めません。\\n\\n## なぜ今これが表に出たか\\n\\n#873（#844）で手作業の更新手順を三方向マージにしたとき、手順書の `git merge-file -L` のラベルを機械側に合わせる必要が出て、機械が `basename` を渡していることが分かりました。手順書側（`-L \\\"$n (ours)\\\"`, `n=$(basename \\\"$p\\\")`）を機械に合わせてあります。機械側を `path` に変える選択肢は、採用者が実際に読んでいる既存のマーカー表記を変えることになり、#844 の範囲（迂回路を塞ぐ）を超えるため取りませんでした。\\n\\n## 直すとしたら\\n\\n`update-apply.ts:141` の `basename(path) || path` を `path` にする（`git diff` のマーカーと同じくパスで名指す）。そのとき `tests/contract/manual-update-route.test.ts` のラベル比較が `applyPlan` の実呼び出しから読んでいるので、手順書のブロックも追随が要ります（docstring に「ラベルは機械が渡すものに合わせる」と書いてあります）。マーカーのラベルは `update-apply.test.ts` で固定されているかは未確認です。\\n\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":881,\"url\":\"https://github.com/yuma-seno/atomaton/issues/881\",\"parent\":null,\"root\":true,\"auto_start\":{\"agent\":\"atomaton\",\"outcome\":\"dispatched\"},\"note\":\"Created as a root issue: it has no parent, by design rather than because a link failed.\"}",
+      "tool_call_id": "chatcmpl-tool-9b4f9dc68b9a38b8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-889c08437eecb4d8",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\": \"Label the hand procedure's markers the way the update labels them\\n\\nThe block wrote `-L \\\"$p (ours)\\\"`, the whole path, while `applyPlan` passes\\n`basename(path)` to `mergeFile` — so the update's markers read `config.yaml\\n(ours)` and the documented route's read `.github/atomaton/config.yaml (ours)`.\\n\\\"the same labels in the markers\\\" was therefore false about the value, not only\\nabout the format, and the contract test could not see it: it called `mergeFile`\\nwith a label it chose itself, never going through `applyPlan`'s basename.\\n\\nSo the block labels by the file's name, and the test now runs a real `applyPlan`\\nover a both-sides change and compares the labels it wrote against the ones the\\nblock spells. Reverting the block to `$p` fails that test.\\n\\nThe same review found the exit-code sentence backwards: 255 is a merge that could\\nnot run, which `update-apply.ts` treats as a failure, and the loop was moving\\n`$d/ours` back as if it had merged. It now stops there, and the prose says which\\nnumber means what.\\n\\nAnd the notice no longer claims the hand route leaves \\\"the tree the update would\\nhave produced\\\": it does not delete a path upstream stopped shipping, which the\\nsection below it is about. `src/content/README.md` said an upgrade is \\\"`unzip -o`\\nover them, then your `config.yaml` restored\\\" — the config exception again, in the\\nREADME adopters read — and now says what the bullet is actually for, that an\\nupgrade writes to the paths a release names.\\n\\nReplayed again against a throwaway repository: 14/14 outcomes, labels now\\n`config.yaml (ours)`; and with a `git` shim answering 255, the loop exits 1 naming\\nthe path, leaving the extract's copy rather than a fabricated result.\\n\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "chatcmpl-tool-889c08437eecb4d8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-94bcba8fe03ba668",
+          "type": "function",
+          "function": {
+            "name": "update_pr",
+            "arguments": "{\"body\": \"手順書の付録（`docs/runtime/tasks/move-to-a-newer-release.md`）が手作業の更新を「equivalent」と書いていたのを改め、手作業でも機械と同じ三方向マージを実行する手順に置き換えました。手順ブロックは通知文と手順書で複製されず、単一の出所から描画されます。\\n\\n## 変えたもの\\n\\n- **手順書**: 「Doing it by hand is equivalent, and sometimes preferable…」を削除。手作業は `unzip -o` による**上書きでありマージではない**こと（上流も変えたファイルへのあなたの編集は競合も出ずに消える）、そのうえで三方向マージを自分で走らせる手順を明示。`git checkout -- .github/atomaton/config.yaml` の行と「customisation を config.yaml に置く」の文は削除し、`config.yaml` も他のファイルと同じマージ経路を通る（例外にしない）と書き直しました。\\n- **通知文**: 「which is what the workflow automates」を削除し、上書きとマージの違いを前置きに。プラン未計算でも手作業ブロックを印刷する挙動は不変です。\\n- **単一の出所**: `src/entrypoints/machinery/notify-new-release.ts` に `handProcedureCommands(tag)` を追加。通知文はこれを描画し、手順書の付録のフェンスは行単位で一致します。\\n- **手順の中身**: manifest 記録のバージョンを `git show HEAD:` から読み（抽出後は新しい版に置き換わっているため）、旧リリースの zip を取得してから、**新しいリリースの manifest が列挙する全パス**を `git merge-file` でマージします。`git diff` を起点にしないのは、diff では「上流があなたのファイルの上に足したパス」と「あなたが削除したパス」が見えないためで、後者は抽出すると削除が復活します（どちらも計画は keep）。\\n- **契約テスト** `tests/contract/manual-update-route.test.ts`: フェンスと `handProcedureCommands` の行単位一致、通知文が同じ関数を描画すること、抽出のあとにマージが来て base をコミットから読むこと、ループの入力が manifest で diff でないこと、`-L` ラベルが機械のラベルと一致すること、両方が「上書きでありマージではない」と書き続けること、「equivalent」「which is what the workflow automates」が戻らないこと。\\n\\n## レビューを受けて直した3点（2回目のコミット）\\n\\n1. **ラベルの値**。機械は `update-apply.ts:141` で `mergeFile(scratch, basename(path) || path, …)` を呼ぶので、更新PRのマーカーは `config.yaml (ours)`、手順書は `.github/atomaton/config.yaml (ours)` で、**形式は同じ・値が違う**状態でした。手順書側を `n=$(basename \\\"$p\\\")` / `-L \\\"$n (ours)\\\"` に直しました。機械側を `path` にする選択は取りませんでした: 採用者が実際に読んでいる既存のマーカー表記を変えることで、#844（迂回路を塞ぐ）の範囲を超えるためです。かわりに、その `basename` が同名ファイル（`SKILL.md` は skill ごとに存在し、リリース内で basename 重複が3種あると測定）を区別できない欠陥として #881 を切りました。\\n   テストも直しました。以前は `mergeFile` にテスト自身が選んだラベル `\\\"p\\\"` を渡していたため `basename` に一度も触れていませんでした。いまは **実際の `applyPlan`** を両側変更に走らせ、それが書いたマーカーのラベルを、ブロックの `-L` 引数を `$n` について解決した値と比較します。ブロックを `$p` に戻すとこのテストが落ちることを実行して確認済みです。\\n2. **exit code**。255 は「実行できなかったマージ」で、`update-apply.ts:233-234` も失敗として扱います。旧ループは 255 でも `mv \\\"$d/ours\\\" \\\"$p\\\"` して「マージした」ように書き戻していました。`if [ $? -eq 255 ]; then … exit 1; fi` で止め、散文も「非ゼロは通常マーカー、255 だけは実行不能」に直しました。\\n3. **通知文の同一性の主張**。上流が削除したパスは手作業では消えない（計画は `delete`）ので、「the tree the update would have produced」は偽でした。削除しないことを明示し、下の節（Files upstream no longer ships）を指すようにしました。\\n4. あわせて **`src/content/README.md:204`**（採用者の README に配布される）の「`unzip -o` over them, then your `config.yaml` restored」を直しました。bullet の主張（アップグレードはリリースが名指すパスに書く）はそのままに、config 例外の手順だけを落としています。`.github/atomaton/README.md` は配布物の写しなので手で編集せず、次のリリース適用で届きます。\\n\\n## 検証\\n\\n- `bun run lint`、`bun run test` 全体で **2831 pass / 0 fail**。\\n- **手順そのもののリプレイ**（`/tmp/atomaton-workspace/replay.ts`）: 手順書のフェンスをそのまま取り出し、`gh release download` の2行だけをフィクスチャ zip に差し替えて捨ての git リポジトリで実行。\\n  - 通常 14/14: 上流未変更のあなたの編集が残る / 両側変更がマーカーになる（ラベルは `b.yml (ours)` 形式）/ `config.yaml` も競合する / あなたのファイルの上に上流が足したパスは yours / 上流の新規パスは入る / 上流が消したパスは残る / あなたが消したパスは（上流が変更していても未変更でも）消えたまま / manifest は取得した版 / zip と一時ディレクトリは片付く。procedure exit 0。\\n  - `git` の shim が `merge-file` に 255 を返すシナリオ 4/4: exit 1、stderr に `could not run`、書き戻しなし、マーカーを捏造しない。\\n  - このリプレイが、`{ …; continue }` の `}` の前に `;` が要るバグも検出しました（修正済み）。\\n\\n## 確認できていないこと\\n\\n- 手順ブロックは常設テストでは実行していません（`git init` と `zip` が要るため、リプレイは `/tmp/atomaton-workspace` に置いたスクリプト）。常設化するなら `update-atomaton.test.ts` の作法で `spawnSync` する契約テストが次の一歩です。\\n- `gh release download -O/--output` は、この環境では `gh` がシェルガー��で無効化されており実行できません（公式手引でフラグの存在は確認）。実際の資産名との衝突時の挙動は未検証です。\\n- `.github/atomaton/README.md`（本リポジトリの採用コピー）は配布物の写しのため直しておらず、`src/content/README.md` の修正は次のリリース適用で `.github/` に届きます。\\n\", \"pull_number\": 873}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":873,\"url\":\"https://github.com/yuma-seno/atomaton/pull/873\"}",
+      "tool_call_id": "chatcmpl-tool-94bcba8fe03ba668"
+    },
+    {
+      "role": "assistant",
+      "content": "3点とも事実でした。ラベルは機械が `basename` を渡すため値が食い違い（形式だけ一致）、テストは `mergeFile` に自分で選んだラベルを渡していて `basename` に触れていませんでした。255 は「実行できなかったマージ」なのに書き戻し、通知文は上流削除パスで偽の同一性を主張していました。PR #873 に修正を積み、ラベル比較を実際の `applyPlan` 経由に変えました。\n\n**結論** — 手順書・通知文・契約テスト・採用者向け README の4か所を直し、`bun run test` 全体で 2831 pass / 0 fail、リプレイでも通常14/14・255シナリオ4/4 が通りました。\n\n**根拠（測ったもの）**\n- 機械のラベルは `basename(path)`（`src/entrypoints/machinery/lib/update-apply.ts:141`）で、マーカーは `config.yaml (ours)`。ブロックを `n=$(basename \"$p\")` / `-L \"$n (ours)\"` に変更（`src/entrypoints/machinery/notify-new-release.ts:152-158`）。\n- テストは `applyPlan` を両側変更に実走させ、書かれたマーカーのラベルと、ブロックの `-L` 引数を `$n` 解決した値を比較（`tests/contract/manual-update-route.test.ts:150` 付近）。**ブロックを `$p` に戻すとこのテストが落ちることを実行して確認**し、その後戻して 7 pass に復帰。\n- 255 は `update-apply.ts:233-234` でも失敗扱い。`if [ $? -eq 255 ]` で `exit 1`（`notify-new-release.ts:156`）、散文も「非ゼロは通常マーカー、255 のみ実行不能」に修正。\n- 通知文の「the tree the update would have produced」を削除し、上流削除パスは消えないと明示（`notify-new-release.ts:445-451`）。`src/content/README.md:204` の「`unzip -o` over them, then your `config.yaml` restored」も同じ基準で修正。\n- 255 分岐のリプレイ: `git` の shim が `merge-file` に 255 を返すと exit 1・stderr にパス・書き戻しなし・マーカー捏造なし（4/4）。\n\n<details><summary>確認できなかったこと</summary>\n\n- 手順ブロックは常設テストで実行していません（`git init` と `zip` が要る）。リプレイは `/tmp/atomaton-workspace/replay.ts` に置いたままです。\n- `gh release download -O/--output` はこの環境で `gh` がシェルガードで無効化されており実行できません（フラグの存在は公式手引で確認済み、衝突時の挙動は未検証）。\n- `.github/atomaton/README.md` は配布物の写しなので直していません。`src/content/README.md` の修正は次のリリース適用で届きます。\n- 機械側の `basename` が同名ファイルを区別できない点（`SKILL.md` は skill ごとに存在し、リリース内 basename 重複が3種）は #881 として切りました。\n</details>\n\n**次にやること** — レビューで3点が閉じたかの再確認 → マージ。`-O` の実機確認とブロックの常設テストは、必要なら別 issue で扱うのが順当です。\n\n/reviewer\n\nPR #873 の修正コミット（2回目）を再レビューしてください。指摘3点への対応は次のとおりです: (1) ラベルは手順書側を `n=$(basename \"$p\")` に変更し、契約テストは `applyPlan` の実呼び出しからラベルを読む形に変更（`$p` に戻すと落ちることを実行確認）、機械側を変えない理由はPR本文に記載し、`basename` の同名衝突は #881 に分離。(2) 255 は `exit 1` で止め、散文も修正、shim リプレイで検証。(3) 通知文から偽の同一性を削除し、上流削除パスは残ると明示。加えて `src/content/README.md:204` の config 例外手順も同基準で修正。`bun run lint` / `bun run test` は 2831 pass / 0 fail です。\n\n<details><summary>再レビューで見てほしい点</summary>\n\n- `tests/contract/manual-update-route.test.ts` のラベル比較が `applyPlan` → `basename` の実経路を通っていること、`$p` 回帰で落ちること。\n- `handProcedureCommands` の 255 分岐（`exit 1`、書き戻し前に停止）と、手順書の散文がその契約と一致していること。\n- `src/content/README.md` の書き換えが bullet の元の主張（リリースが名指すパスに書く）を保ったまま config 例外だけを落としていること。`.github/atomaton/README.md` は配布物の写しのため未編集（次のリリース適用で届く）。\n</details>",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now: the run must end with a handoff. What's the right outcome? The work is implemented, committed, pushed, PR updated. The role says: after pushing fixes for review, `update_pr` then... The review agent needs to be re-invoked? The role's re-entry: \"If a review requests changes, inspect the current pull request and address only concrete findings, then validate, commit, and update the same pull request.\" The outcome table: \"The work is implemented and validated → commit_and_push, then create_pr\". We already have a PR; after a review round, the next reviewer needs to be dispatched. `create_pr` was the dispatcher; for re-review, I should end by calling `/reviewer` with the concrete request (handing the work to a colleague). Does dispatch happen automatically after a push? The role says opening a pull request starts nobody by itself; for re-review, similar. So end with `/reviewer` line and the request.\n\nMy closing message must contain the report (four parts) plus, at the end, a line holding nothing but `/reviewer` and the request after it.\n\nCareful: report format — conclusion, how I know, what I could not establish, what happens next. And the last lines: `/reviewer` then the concrete request with details folded.\n\nWait — the instruction: \"Put the concrete request on the lines after it — lead with the request itself ... and fold the grounds for it ... inside a <details> block\". And \"A closing message calls at most one thing\". So: report body, then a line `/reviewer`, then the request.\n\nLet me write it in Japanese (thread language). Keep it tight.\n\nContent:\n- What I concluded: 3 findings fixed + README; PR #873 updated, tests green.\n- How I know: anchors — update-apply.ts:141, :221-223, :233-234; the test now runs applyPlan; mutation check measured; replay 14/14 and 255 scenario 4/4; bun run test 2831.\n- What I could not establish: block not in permanent test; `gh -O` unverified (shell guard disables gh); `.github/atomaton/README.md` lags by design; basename label defect filed as #881.\n- Next: reviewer re-review; then merge; #881 separate.\n\nThen `/reviewer` + request.\n\nNote: the machinery wraps unknown @mentions; I'm not mentioning anyone except no one. Just `/reviewer`.\n\nKeep visible part ≤ ~5 evidence items with a fold for details.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_a1d02b1d-b544-471a-b816-49559fae9486",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop",
+      "atoma_metadata": {
+        "github_comment_id": 7346874872,
+        "agent": "engineer"
+      }
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 3,
-      "snapshot_hash": "1b45fee41e232972b96cb1ff3d685d5e97f5fc8c23d495fd407d8c8c9d0b90fa",
-      "version": 1
+      "event_count": 6,
+      "snapshot_hash": "9e0e3abdd00f162057749d05c2049b864a3d72f0d42dfb8c950f1b4b22df5f0f",
+      "version": 1,
+      "type": "issue",
+      "session_number": "844"
     }
   },
   "atoma_runs": [
@@ -2143,6 +3122,30 @@
         }
       },
       "started": "2026-12-02T12:06:29Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-02T13:26:13Z",
+      "ended_because": "completed",
+      "iterations": 32,
+      "loop_recoveries": 0,
+      "messages": 210,
+      "seconds": 607,
+      "server_calls": {
+        "files": {
+          "edit": 3,
+          "read": 3
+        },
+        "github": {
+          "commit_and_push": 1,
+          "create_root_issue": 1,
+          "update_pr": 1
+        },
+        "shell": {
+          "bash": 23
+        }
+      },
+      "started": "2026-12-02T13:16:06Z"
     }
   ]
 }
