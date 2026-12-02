@@ -47,8 +47,10 @@ import { resolveMergeGates } from "./merge-gates.ts";
 import type { AtomatonConfig } from "./declared-config.ts";
 import {
   CHAIN_LABELS,
+  MERGE_POLICIES,
   NEW_RELEASE_MODES,
   NEW_RELEASE_SCOPES,
+  isMergePolicy,
   isNewReleaseMode,
   isNewReleaseScope,
 } from "./declared-config.ts";
@@ -68,7 +70,7 @@ interface Section {
   /**
    * Present when any name is legal at this level, and the shape each one takes.
    *
-   * `chain.labels` is the case that needs it: three names with meanings, and an
+   * `chain.labels` is the case that needs it: four names with meanings, and an
    * index signature for a project's own.
    */
   readonly anyName?: Section | null;
@@ -79,7 +81,7 @@ interface Section {
  *
  * Two things make one: `Record<string, …>`, whose keys are `string` rather than a
  * list a mapped type can walk, and `chain.labels`, whose index signature puts a
- * project's own names beside the three that mean something. What may be inside them
+ * project's own names beside the four that mean something. What may be inside them
  * is written by hand rather than derived, so each carries a comment saying what it
  * holds.
  */
@@ -173,6 +175,8 @@ const CONFIG_SCHEMA: ConfigSchema = {
         your_workflow: null,
       },
     },
+    // `policy`'s two values are enumerated by `configProblems` below, for the reason
+    // given under `update`: a rule about the value, not about the key's name.
     merge: { children: { policy: null, governed_paths: null, gates: null } },
     // One value, enumerated by `configProblems` below rather than by this tree:
     // `null` says only that a level this file does not describe decides what may be
@@ -183,10 +187,10 @@ const CONFIG_SCHEMA: ConfigSchema = {
       children: {
         after_handoffs: null,
         after_runs_without_change: null,
-        // The three names come from `CHAIN_LABELS`, which is also what
+        // The four names come from `CHAIN_LABELS`, which is also what
         // `AtomatonConfig.chain.labels` names: `labels`'s index signature lets a
         // project add its own, which is why this level is one the compiler cannot
-        // see inside and why the three have to come from one list.
+        // see inside and why the four have to come from one list.
         labels: { children: Object.fromEntries(CHAIN_LABELS.map((name) => [name, null])), anyName: null },
       },
     },
@@ -426,6 +430,17 @@ export function configProblems(facts: DeliverableFacts): string[] {
     problems.push(
       `\`update.detection_scope\` is '${String(scope)}', which is not a scope. ` +
         `Set ${NEW_RELEASE_SCOPES.map((name) => `\`${name}\``).join(" or ")} (the first is the default).`,
+    );
+  }
+  // And here the same silence lands on the side that asks a person: the reader answers
+  // a value it does not recognise with `manual`, so a project that meant `auto` and
+  // wrote something else would have every delivery merge stop for a person and no
+  // sentence anywhere saying why.
+  const policy = merge.policy;
+  if (policy !== undefined && !isMergePolicy(policy)) {
+    problems.push(
+      `\`merge.policy\` is '${String(policy)}', which is not a policy. ` +
+        `Set ${MERGE_POLICIES.map((name) => `\`${name}\``).join(" or ")} (the first is the default).`,
     );
   }
   // The one conditional requirement in this file, and the reason both names are in

@@ -19,6 +19,7 @@
  * has no GitHub equivalent.
  */
 
+import type { MergePolicy } from "./declared-config.ts";
 import type { MergeGateMatch } from "./merge-gates.ts";
 import { pathClaimedBy } from "./path-patterns.ts";
 
@@ -218,7 +219,7 @@ export interface MergeSignals {
    */
   stackedMerge: boolean;
   /** `merge.policy` from config.yaml. Atomaton's own gate, not GitHub's. */
-  mergePolicy: string;
+  mergePolicy: MergePolicy;
   /**
    * Paths this pull request changes that govern how agents run — workflows,
    * agent definitions, tool configuration, rulesets.

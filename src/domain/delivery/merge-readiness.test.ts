@@ -451,7 +451,7 @@ describe("decideMergeReadiness", () => {
    * whole aggregate. Judging it here too was the same change decided twice, and the
    * first decision was made on something not in effect.
    */
-  const everythingTheThreeChecksReport = {
+  const everythingTheThreeChecksReport: Partial<MergeSignals> = {
     mergePolicy: "manual",
     governanceUnknown: "gh pr view failed: 502",
     governancePaths: [".github/workflows/ci.yml"],

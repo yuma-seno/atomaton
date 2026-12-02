@@ -157,6 +157,7 @@ chain:
   # State one run leaves for the next. Change only on a name collision.
   labels:
     in_progress: atomaton/in-progress
+    waiting_for_person: atomaton/waiting-for-person
     sub_issue: atomaton/sub-issue
     launched: atomaton/launched
 

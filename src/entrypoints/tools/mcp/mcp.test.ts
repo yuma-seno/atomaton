@@ -2785,8 +2785,9 @@ describe("mcp/github.ts", () => {
           stacked_merge: boolean;
           stacked_merge_note?: string;
         };
-        // No config sets `merge.policy`, so it is `manual`: the delivery merge this
-        // fixture describes would stop here, and the stacked one does not.
+        // The fixture sets no `merge.policy`, so the reader takes the default `auto`;
+        // and this merge is stacked, so the policy would not be applied to it even
+        // under `manual` -- it applies to the delivery merge instead.
         expect(answer.blockers).toEqual([]);
         expect(answer.ready).toBe(true);
         expect(answer.stacked_merge).toBe(true);
@@ -2794,6 +2795,54 @@ describe("mcp/github.ts", () => {
       } finally {
         removeTemp(configDir);
       }
+    });
+
+    /**
+     * `merge.policy` reads through the closed set, and the closed set is what makes an
+     * unrecognised spelling safe: an absent key is `auto` and blocks nothing, and a
+     * value the set does not hold is a person's merge rather than the default. The
+     * pull request's own check reports the spelling --
+     * `deliverable-integrity.test.ts` holds that half; this is the merge that stops.
+     */
+    test("check_merge_readiness reads an unrecognised merge.policy as manual", async () => {
+      const deliveryMerge = [
+        {
+          match: ["pr", "view", "802", "isDraft,author"],
+          stdout: JSON.stringify({
+            isDraft: false,
+            author: { is_bot: true },
+            state: "OPEN",
+            headRefOid: "abc123",
+            headRefName: "atomaton/issue-300",
+            baseRefName: "main",
+            title: "Deliver #300",
+            labels: [],
+          }),
+        },
+        { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+        { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
+        { match: ["rules/branches/main"], stdout: "[]" },
+        { match: ["pulls/802/files"], stdout: "" },
+      ];
+      const blockersFor = async (config: Record<string, unknown>) => {
+        const configDir = makeConfigDir(config);
+        try {
+          const r = await call("check_merge_readiness", {}, deliveryMerge, {
+            TYPE: "pr",
+            NUMBER: "802",
+            ATOMATON_MACHINERY_ROOT: configDir,
+          });
+          const answer = JSON.parse(r.result.content[0].text) as { blockers: { kind: string; detail: string }[] };
+          return answer.blockers;
+        } finally {
+          removeTemp(configDir);
+        }
+      };
+
+      expect(await blockersFor({}), "an unset key is `auto`").toEqual([]);
+      const blocked = await blockersFor({ merge: { policy: "Manual" } });
+      expect(blocked.map((b) => b.kind)).toEqual(["merge-policy"]);
+      expect(blocked[0]?.detail).toContain("'manual'");
     });
 
     /**
