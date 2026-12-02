@@ -18,19 +18,40 @@ without starting an agent: that notice repeated what the run which pushed had
 already said, and on a release pull request it pinged a person after every run
 that was about to merge itself.
 
+A fourth starts nobody and is not silent: a green verdict on a pull request that
+named nobody (`reviewer: ""`) hands the turn to a person and moves the turn
+labels, so the pull request is visibly theirs — see
+[below](#when-nobody-is-named-to-look-at-it).
+
 ## When nobody is named to look at it
 
-Asking explicitly means it can be forgotten. An agent that opens a pull request with
-no `reviewer` and mentions nobody leaves work that nothing is scheduled to look at —
-CI runs, the check goes green, and it waits.
+Asking is a choice the caller makes, and it has exactly two answers. `create_pr`
+takes `reviewer`, and it is required: an existing agent's name — that agent runs
+once CI passes — or `""`, which hands the pull request to a person and dispatches
+nobody. Leaving the argument out is refused, because "nobody was named" and
+"somebody was meant and forgotten" are different states and only the caller knows
+which one it is.
 
-So the machinery checks and says so, on the pull request:
+`""` is the state that used to go quiet. CI runs, the check goes green, and the
+work waits for someone who was never told:
 
-> This pull request was opened by `engineer` with no reviewer named and nobody
-> mentioned, so nothing is scheduled to look at it. CI still runs and its result
-> stands. Comment `/reviewer` to have it reviewed, or take it from here.
+- the machinery says so on the pull request, addressed to whoever the run
+  resolves as the person to notify:
 
-Addressed to whoever the run resolves as the person to notify.
+  > This pull request was opened by `engineer` with no reviewer named and nobody
+  > mentioned, so nothing is scheduled to look at it. CI still runs and its result
+  > stands. Comment `/reviewer` to have it reviewed, or take it from here.
+
+- and when CI *passes*, the validation moves the turn labels:
+  `atomaton/in-progress` comes off and `atomaton/waiting-for-person` goes on. The
+  label is the same fact where a board or a filter reads it, and it is written
+  only on green: a hand-over also checks the head commit is left mergeable, and a
+  red verdict would make that check dispatch another validation for the failing
+  head, whose verdict lands on the same step again.
+
+A notice alone is easy to scroll past. A pull request waiting for review, with
+every filter in the repository showing it as belonging to nobody, is what made
+the label the missing half.
 
 ## When the check on the deliverable fails
 
