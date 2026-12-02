@@ -38,6 +38,18 @@
  * caller's answer is already "nothing runs for this", and the take-down repeating
  * itself — three sites can reach one ask — must not post two notices.
  *
+ * ## The closing record
+ *
+ * The claim that supersedes an older command is the one caller whose reason IS the
+ * thread's own future (#827): it passes `supersededBy`, and the notice then carries
+ * `atomaton:supersede=<ask> by=<ask> run=<run>` — the ask that came down, and the
+ * claim that replaced it. That is what turns "superseded" from a read-time
+ * re-derivation into a record: `askStanding` reads it back as `superseded`, and the
+ * other take-down sites read it too instead of arriving at the same dead ask again.
+ * It is written only when the DELETE landed, by `takenDownNotice` below, because a
+ * record of closing an ask whose comment is still on the page would be a closing that
+ * did not happen.
+ *
  * ## Why the notice carries the quoted text
  *
  * Same as the guard's: somebody's command is deleted, and what they wrote is what
@@ -50,7 +62,7 @@
 import { gh, ghRead } from "./gh.ts";
 import { commentOn } from "./comments.ts";
 import { actorOfUserType } from "./actor.ts";
-import { LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly } from "./tags.ts";
+import { LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly, SUPERSEDE_TAG } from "./tags.ts";
 import { readers, readAskState } from "./thread.ts";
 import { askStanding, type AskStanding } from "../../domain/work/thread.ts";
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
@@ -128,6 +140,10 @@ function standingReason(standing: "newer-ask" | "moved-past"): string {
  * `reason` is a sentence, not a clause: the callers that supply one own a sentence
  * already (`ValidationOutcome.summary`, the closed-target rule), and slicing one into
  * a subordinate clause is how a notice starts reading like a machine.
+ *
+ * `supersededBy` is the claim that took the turn from this ask. It rides on the notice
+ * only when the DELETE landed, for the reason the whole record exists: the tag says an
+ * ask was closed, and an ask whose command is still on the page was not.
  */
 function takenDownNotice(opts: {
   mention: string;
@@ -139,13 +155,20 @@ function takenDownNotice(opts: {
   /** The body as it was read before the DELETE; quoted only when the delete landed. */
   original: string;
   commentId: number;
+  /** The claim that replaced this ask, when the removal IS that replacement (#827). */
+  supersededBy?: { ask: number; run: number };
 }): string {
   const what = opts.deleted
     ? `Your \`${opts.command}\` command will never be run, so the comment carrying it was removed.`
     : `Your \`${opts.command}\` command will never be run, and the comment carrying it could not be removed.`;
+  const record =
+    opts.deleted && opts.supersededBy !== undefined
+      ? SUPERSEDE_TAG.write({ supersede: opts.commentId, by: opts.supersededBy.ask, run: opts.supersededBy.run })
+      : undefined;
   const lines = [
     LLM_CONTEXT_TAG.write("exclude"),
     ...(opts.deleted ? [QUOTES_TAG.write(opts.commentId)] : []),
+    ...(record === undefined ? [] : [record]),
     `${opts.mention}${what}`,
     opts.reason,
     "",
@@ -187,6 +210,11 @@ interface CommentRead {
  * then the reads go through `{owner}/{repo}`, which `gh api` fills in from the
  * checkout, and the notice is posted without `--repo`, the same way
  * `dispatch.ts`'s own notices are.
+ *
+ * `supersededBy` is the claim-turn sweep's alone: the claim it just wrote is what
+ * replaced this ask, and the notice records that (see "The closing record"). Every
+ * other caller's reason is not a replacement — a closed target, a verdict that
+ * dispatched nobody — and passes nothing, so those notices carry no record.
  */
 export function takeDownPersonCommand(opts: {
   repo?: string;
@@ -195,6 +223,8 @@ export function takeDownPersonCommand(opts: {
   askId: number;
   /** Why nothing will run for it, in the caller's words. Omitted, the thread's standing decides. */
   reason?: string;
+  /** The claim that replaced this ask, when a claim is what closed it (#827). */
+  supersededBy?: { ask: number; run: number };
   log?: (message: string) => void;
 }): TakeDownOutcome {
   const log = opts.log ?? ((message: string) => console.error(message));
@@ -237,12 +267,14 @@ export function takeDownPersonCommand(opts: {
     log(`the thread on #${opts.number} could not be read, so comment #${opts.askId} was kept: ${e}`);
     return "kept";
   }
-  if (standing === "claimed" || standing === "answered") {
+  if (standing === "claimed" || standing === "answered" || standing === "superseded") {
     log(`comment #${opts.askId} on #${opts.number} has been ${standing}; nothing removed`);
     return "kept";
   }
-  // The two dead standings are the ones the thread itself decided; a live newest
-  // request is only dead when the caller says why, and that sentence is the reason.
+  // The two derived dead standings are the ones the thread itself decided; a live
+  // newest request is only dead when the caller says why, and that sentence is the
+  // reason. (`superseded` returned above: a notice already records the closing, and a
+  // second one would say the same thing twice.)
   const reason = opts.reason ?? (standing === "newest" ? undefined : standingReason(standing));
   if (reason === undefined) {
     log(`comment #${opts.askId} on #${opts.number} is still the newest request; nothing removed`);
@@ -257,6 +289,7 @@ export function takeDownPersonCommand(opts: {
     deleted,
     original,
     commentId: opts.askId,
+    supersededBy: opts.supersededBy,
   });
   if (repo !== "") {
     if (!commentOn(repo, opts.number, notice)) log(`could not post the take-down notice on #${opts.number}`);
