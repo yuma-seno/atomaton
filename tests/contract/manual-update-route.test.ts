@@ -33,10 +33,13 @@
  *   extract leaves it untracked), and a path the adopter deleted that the release
  *   still ships (extracted, it comes back over a deletion the plan keeps). The
  *   machinery's plan walks the release's manifest, so the block does too.
- * - **The labels are the update's.** A person resolves markers, and the marker says
- *   `path (ours)` / `path (theirs)` because `update-apply.ts` passes those labels.
- *   A hand recipe that labelled them differently would make the two routes' conflict
- *   reports read as two different things.
+ * - **The labels are the update's, by value and not only by shape.** A person
+ *   resolves markers, and the update labels them `basename(path)` — `config.yaml
+ *   (ours)`, not `.github/atomaton/config.yaml (ours)` — because `applyPlan` passes
+ *   that to `mergeFile`. A block spelling the whole path would write markers a
+ *   person cannot match against the update's, which is the one thing the labels
+ *   are for. The comparison below therefore runs a real `applyPlan`, not
+ *   `mergeFile` with a label this test chose.
  * - **The page still says it.** The prose is the part that stops the next editor
  *   from writing "equivalent" again, which is how this started.
  *
@@ -51,9 +54,10 @@
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { handProcedureCommands, noticeBody } from "../../src/entrypoints/machinery/notify-new-release.ts";
-import { mergeFile } from "../../src/entrypoints/machinery/lib/update-apply.ts";
+import { applyPlan } from "../../src/entrypoints/machinery/lib/update-apply.ts";
+import { planUpdate } from "../../src/domain/machinery/update-plan.ts";
 
 const DOC = "docs/runtime/tasks/move-to-a-newer-release.md";
 const doc = readFileSync(DOC, "utf8");
@@ -135,39 +139,46 @@ describe("the by-hand upgrade route", () => {
   });
 
   /**
-   * The labels, from the machinery's own markers rather than from a second copy of
-   * the string: `mergeFile` is what writes them on the update's pull request, so the
-   * fixture below is the same call a real conflict goes through.
+   * The labels, from a real update rather than from a second copy of the string.
    *
-   * `(base)` cannot be read back — `git merge-file` writes only the outer two labels
-   * into the markers unless it is asked for diff3 — so the middle one is asserted as
-   * the middle label of the triple, and its spelling is the machinery's by
-   * construction: same call, same argument.
+   * `applyPlan` is what writes the markers on the update's pull request, and it
+   * passes `basename(path)`, so its markers read `config.yaml (ours)`. The block has
+   * to spell the same thing — this test fails on a block writing the whole path,
+   * which is what it did before this was measured.
+   *
+   * `(base)` cannot be read back: `git merge-file` writes only the outer two labels
+   * into the markers unless it is asked for diff3. So the middle label is asserted
+   * as the middle of the triple, with the block's own variable resolved the way the
+   * block defines it.
    */
   test("the conflict markers carry the same labels the update writes", () => {
-    const scratch = mkdtempSync(join(tmpdir(), "atomaton-manual-route-"));
-    let content: string;
+    const path = ".github/atomaton/config.yaml";
+    const base = new Map([[path, "runtime: 1\n"]]);
+    const target = new Map([[path, "runtime: 2\n"]]);
+    const ours = new Map([[path, "runtime: 1\nmine: true\n"]]);
+
+    const tree = mkdtempSync(join(tmpdir(), "atomaton-manual-route-"));
+    let written: string;
     try {
-      const merged = mergeFile(scratch, "p", "base\n", "ours\n", "theirs\n");
-      if (!("content" in merged)) throw new Error(merged.why);
-      content = merged.content;
+      const applied = applyPlan(tree, planUpdate("v0.1.0", "v0.2.0", base, target, ours), base, target, ours);
+      if ("why" in applied) throw new Error(applied.why);
+      expect(applied.result.conflicts, "the fixture must be a both-sides change").toEqual([path]);
+      written = readFileSync(join(tree, path), "utf8");
     } finally {
-      rmSync(scratch, { recursive: true, force: true });
+      rmSync(tree, { recursive: true, force: true });
     }
 
-    const ours = /^<<<<<<< (.*)$/m.exec(content)?.[1] ?? "";
-    const theirs = /^>>>>>>> (.*)$/m.exec(content)?.[1] ?? "";
-    expect(ours, "the update's own marker label").toBe("p (ours)");
-    expect(theirs, "the update's own marker label").toBe("p (theirs)");
+    const updateOurs = /^<<<<<<< (.*)$/m.exec(written)?.[1] ?? "";
+    const updateTheirs = /^>>>>>>> (.*)$/m.exec(written)?.[1] ?? "";
+    expect(updateOurs, "the update labels a conflict by the file's name").toBe("config.yaml (ours)");
 
     const mergeLine = fence.split("\n").find((line) => line.trimStart().startsWith("git merge-file")) ?? "";
-    const labels = [...mergeLine.matchAll(/-L "([^"]*)"/g)].map((match) => match[1]);
-    const asTheBlockSpellsIt = (label: string) => label.replace(/^p /, "$p ");
-    expect(labels, "the block's labels, in the order `git merge-file` takes them").toEqual([
-      asTheBlockSpellsIt(ours),
-      "$p (base)",
-      asTheBlockSpellsIt(theirs),
-    ]);
+    const labels = [...mergeLine.matchAll(/-L "([^"]*)"/g)].map((match) => match[1] ?? "");
+    expect(fence, "the block builds its label from the path's last element").toContain('n=$(basename "$p")');
+    expect(
+      labels.map((label) => label.replace(/\$n/g, basename(path))),
+      "ours and theirs, spelled as the update spells them",
+    ).toEqual([updateOurs, "config.yaml (base)", updateTheirs]);
   });
 
   /**

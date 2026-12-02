@@ -120,7 +120,12 @@ const UPGRADE_DOC = `https://github.com/${UPSTREAM_REPOSITORY}/blob/main/docs/ru
  * is the collision the update exists to report, with the adopter's edit gone
  * silently. So the extract is followed by the merge the machinery runs: one
  * `git merge-file` per path the release ships, against the release the tree came
- * from, with the same labels the update's pull request carries.
+ * from, with the labels the update's pull request carries.
+ *
+ * The label is the file's NAME, not its path, because that is the one
+ * `update-apply.ts` passes: `mergeFile(scratch, basename(path) || path, ...)`. A
+ * block spelling `"$p (ours)"` writes markers a person cannot line up against the
+ * update's, which is the whole point of naming the sides at all.
  *
  * The loop walks the NEW release's own manifest rather than `git diff`, which is the
  * same domain the plan enumerates and is why the cases `git diff` cannot see are
@@ -151,7 +156,9 @@ export function handProcedureCommands(tag: string): string[] {
     '  elif ! unzip -p atomaton-base.zip "$p" > "$d/base" 2>/dev/null; then',
     '    mv "$d/ours" "$p"   # upstream added it under a file of yours: yours stays',
     "  else",
-    '    git merge-file -L "$p (ours)" -L "$p (base)" -L "$p (theirs)" "$d/ours" "$d/base" "$p"',
+    '    n=$(basename "$p")   # the label the update writes: the file name, not the path',
+    '    git merge-file -L "$n (ours)" -L "$n (base)" -L "$n (theirs)" "$d/ours" "$d/base" "$p"',
+    '    if [ $? -eq 255 ]; then echo "$p: git merge-file could not run, so nothing was written back" >&2; exit 1; fi',
     '    mv "$d/ours" "$p"',
     "  fi",
     'done < "$d/shipped"',
@@ -444,10 +451,11 @@ export function noticeBody(input: NoticeInput): string {
   lines.push(
     "**Or by hand.** `unzip -o` on its own is an overwrite, not a merge: it replaces every",
     "path the release ships, including a file you edited and upstream never touched. The",
-    "commands below are the merge itself — the same `git merge-file` the update runs, with",
-    "the same labels in the markers — so what you are left with is the tree the update would",
-    "have produced. What they cannot give you is the pull request, the checks run on it, and",
-    "the record of what was decided:",
+    "commands below add the merge back — the same `git merge-file` the update runs, with the",
+    "labels it writes into the markers — so a file both sides changed is reconciled rather",
+    "than overwritten. What they are still not is the update: no pull request, no checks run",
+    "on it, no record of what was decided, and no deletion of a path upstream stopped",
+    "shipping — the section below is that list:",
     "",
     "```bash",
     ...handProcedureCommands(input.latestVersion),
