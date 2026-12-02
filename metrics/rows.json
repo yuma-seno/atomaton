@@ -42377,8 +42377,8 @@
   {
     "path": "sessions/issue-822/engineer.json",
     "agent": "engineer",
-    "messages": 231,
-    "calls": 115,
+    "messages": 238,
+    "calls": 116,
     "failed": 3,
     "refused": 0,
     "skills": [
@@ -42394,7 +42394,8 @@
       "get_issue": 1,
       "get_issue_comments": 3,
       "load_skill": 2,
-      "commit_and_push": 1
+      "commit_and_push": 1,
+      "create_pr": 1
     },
     "acts": {
       "other": 45,
@@ -42428,6 +42429,21 @@
           }
         },
         "started": "2026-12-02T09:55:20Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-02T10:33:05Z",
+        "ended_because": "completed",
+        "iterations": 1,
+        "loop_recoveries": 0,
+        "messages": 238,
+        "seconds": 37,
+        "server_calls": {
+          "github": {
+            "create_pr": 1
+          }
+        },
+        "started": "2026-12-02T10:32:28Z"
       }
     ]
   },
@@ -47543,6 +47559,56 @@
           }
         },
         "started": "2026-12-02T06:42:32Z"
+      }
+    ]
+  },
+  {
+    "path": "sessions/pr-824/archive/engineer-1.json",
+    "agent": "engineer",
+    "messages": 291,
+    "calls": 152,
+    "failed": 0,
+    "refused": 1,
+    "skills": [
+      "conventions"
+    ],
+    "reported": false,
+    "tools": {
+      "bash": 91,
+      "read": 22,
+      "edit": 35,
+      "get_issue": 1,
+      "load_skill": 1,
+      "commit_and_push": 1,
+      "create_pr": 1
+    },
+    "acts": {
+      "other": 91
+    },
+    "runs": [
+      {
+        "compactions": 0,
+        "ended": "2026-12-02T10:12:51Z",
+        "ended_because": "completed",
+        "iterations": 130,
+        "loop_recoveries": 0,
+        "messages": 287,
+        "seconds": 1556,
+        "server_calls": {
+          "files": {
+            "edit": 35,
+            "read": 22
+          },
+          "github": {
+            "commit_and_push": 1,
+            "create_pr": 1,
+            "get_issue": 1
+          },
+          "shell": {
+            "bash": 91
+          }
+        },
+        "started": "2026-12-02T09:46:55Z"
       }
     ]
   }
