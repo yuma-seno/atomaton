@@ -117,6 +117,31 @@ describe("runInFlight", () => {
   });
 
   /**
+   * A handover that never completed ends the flight too, on a node that can still host a
+   * run (#847). An entry run cancelled before it claimed leaves the record and no claim,
+   * and every reader that asks "is a run working or coming" — the stop poll above all —
+   * must read the thread's newest word rather than the request nobody took up. Before
+   * the record, the newest word was the person's command, and the machinery's own
+   * comments on a node with no run behind them are what it kept deleting.
+   */
+  test("a wrapped-up handover record leaves no run in flight", () => {
+    const asked = [comment(10, "2026-10-24T09:00:00Z", "/engineer", "User")];
+    expect(inFlight(asked)).toBe(true);
+    const settled = [
+      ...asked,
+      comment(
+        11,
+        "2026-10-24T09:05:00Z",
+        "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:handover=wrapped-up ask=10 run=5 -->\nAtomaton: this run stopped before it took the turn.",
+      ),
+    ];
+    expect(inFlight(settled)).toBe(false);
+    // The narrowing a merged pull request applies is not what did it: this node can
+    // still host a run, and the thread's own word is the whole reason.
+    expect(inFlight(settled, { merged: true })).toBe(false);
+  });
+
+  /**
    * The data the old shape left behind, and the reason a reader had to change (#449).
    *
    * A merged pull request re-invoked the issue it delivers, and the runner wrote that

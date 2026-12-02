@@ -58,6 +58,18 @@ export type TurnEvent =
    * refuse the parent it exists to wake.
    */
   | "waiting"
+  /**
+   * A handover that never completed: no run took the ask, and the machinery said so
+   * (`domain/work/handover.ts`, `atomaton:handover=wrapped-up`).
+   *
+   * The ball is a PERSON's — no turn was taken, so nothing is in flight and nothing is
+   * coming — and that is the whole of what this event says to the readers below. It is
+   * its own event rather than a `returned` because `returned` means an agent finished,
+   * which is the one thing that did not happen: a reader that needs to tell "a run
+   * handed back" from "no run ever took it" has the difference here rather than in a
+   * guess.
+   */
+  | "wrapped-up"
   /** An agent finished and gave the node back to a person. */
   | "returned";
 
@@ -94,6 +106,17 @@ export interface TurnReaders {
    * has the tag does not have to guess which event it implies.
    */
   ending: (body: string) => "returned" | "handed-off" | "waiting" | "";
+  /**
+   * Whether a body is a handover that never completed (#847) — `atomaton:handover`.
+   *
+   * This is not an ending and is read as its own event (`wrapped-up`): the run that was
+   * to claim the ask is over and claimed nothing, so no turn ended — but the ball is a
+   * person's all the same. Folding it as `returned` would say an agent finished, and
+   * leaving it out would leave the newest word on the thread the `asked` the dead run
+   * was dispatched for, which every reader that honours an open request reads as "a run
+   * is coming" — forever, because no run is.
+   */
+  wrappedUp: (body: string) => boolean;
   /**
    * The agent a body asks for, or "" when it asks for none.
    *
@@ -231,6 +254,11 @@ function eventOf(entry: Pick<ThreadEntry, "body" | "quoted">, readers: TurnReade
   if (entry.quoted) return undefined;
   const ending = readers.ending(entry.body);
   if (ending !== "") return ending;
+  // A handover that never completed moves the ball to a person without a turn ending:
+  // see `TurnReaders.wrappedUp`. Read after the ending, because an ending is the
+  // stronger claim about what a body is, and before the request, because the record
+  // spends the request it names.
+  if (readers.wrappedUp(entry.body)) return "wrapped-up";
   if (readers.requestedAgent(entry.body) !== "") return "asked";
   return undefined;
 }
@@ -301,6 +329,11 @@ export function newestEventBody(
  * machinery until the aggregation re-invokes the node — so a person's comment made
  * during the wait is an interruption the guard removes, with a notice saying when to
  * come back, rather than a turn the person holds.
+ *
+ * `wrapped-up` is a person's, and it is the one event here that no run produced: a
+ * handover that never completed took no turn, so nothing is working and nothing is
+ * coming (#847). It falls through beside `returned` deliberately — the two differ in
+ * what they say about a run, not about whose the ball is.
  */
 export function whoseTurn(events: readonly TurnEvent[]): TurnHolder {
   const last = events[events.length - 1];
@@ -660,6 +693,9 @@ export type ThreadHold =
    * an ordinary finish as much as a stop or a limit. The handback IS the decision:
    * the run said its piece and gave the turn away, and machinery reviving the
    * standing request behind the run's back is what deciding for the person means.
+   *
+   * `wrapped-up` — a handover that never completed (#847) — lands here too: no run
+   * took the turn, so nothing is in flight and nothing is coming.
    */
   | { kind: "with-person" }
   /**
