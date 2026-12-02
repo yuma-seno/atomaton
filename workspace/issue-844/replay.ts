@@ -129,10 +129,10 @@ const content = (p: string) => readFileSync(join(repo, p), "utf8");
 const has = (p: string, needle: string) => content(p).includes(needle);
 
 checks.push(["a.yml keeps your edit (upstream did not change it)", content(".github/a.yml") === "a: 1\nmine: a\n"]);
-checks.push(["b.yml collided, labelled with the path (ours)", has(".github/b.yml", "<<<<<<< .github/b.yml (ours)")]);
-checks.push(["b.yml collided, labelled with the path (theirs)", has(".github/b.yml", ">>>>>>> .github/b.yml (theirs)")]);
+checks.push(["b.yml collided, labelled by the file name (ours), as update-apply does", has(".github/b.yml", "<<<<<<< b.yml (ours)")]);
+checks.push(["b.yml collided, labelled by the file name (theirs), as update-apply does", has(".github/b.yml", ">>>>>>> b.yml (theirs)")]);
 checks.push(["upstream's side of b.yml is in the tree", has(".github/b.yml", "b: 2\n")]);
-checks.push(["config.yaml collided like any other file", has(".github/config.yaml", "<<<<<<< .github/config.yaml (ours)")]);
+checks.push(["config.yaml collided like any other file", has(".github/config.yaml", "<<<<<<< config.yaml (ours)")]);
 checks.push(["your own d.yml kept (upstream added over it)", content(".github/d.yml") === "d: mine\n"]);
 checks.push(["upstream's new e.yml added", content(".github/e.yml") === "e: 1\n"]);
 checks.push(["a path upstream deleted stays (not this loop's job)", content(".github/c.yml") === "c: 1\n"]);
@@ -142,6 +142,33 @@ checks.push(["a file the tree deleted stays deleted (upstream left it)", !exists
 checks.push(["the manifest is the release you took", (JSON.parse(content(".github/atomaton-release.json")) as { version: string }).version === "v0.2.0"]);
 checks.push(["the fixture zips are gone", !existsSync(join(repo, "atomaton-base.zip")) && !existsSync(join(repo, "atomaton-delivery.zip"))]);
 checks.push(["the scratch directory is gone", !/atomaton-replay-[^/]+\/repo\/tmp/i.test(content(".github/g.yml"))]);
+
+// ---------------------------------------------------------------------------
+// Second scenario: a merge that CANNOT run. `git merge-file` answers 255 for that,
+// and the block must stop there instead of writing `$d/ours` back as if it merged.
+// A shim on PATH is the only way to make that answer without breaking anything.
+// ---------------------------------------------------------------------------
+run("git", ["checkout", "--", "."], repo);
+run("git", ["clean", "-fdq", "."], repo);
+const shim = join(root, "shim");
+mkdirSync(shim, { recursive: true });
+writeFileSync(join(shim, "git"), '#!/bin/sh\ncase "$*" in *merge-file*) exit 255;; esac\nexec /usr/bin/git "$@"\n');
+run("chmod", ["+x", join(shim, "git")], root);
+const broken = spawnSync("bash", [join(root, "procedure.sh")], {
+  cwd: repo,
+  encoding: "utf8",
+  env: { ...process.env, PATH: `${shim}:${process.env.PATH ?? ""}` },
+});
+
+const brokenChecks: [string, boolean][] = [];
+brokenChecks.push(["the loop stops with a failure", broken.status === 1]);
+brokenChecks.push(["and says why, naming the path", broken.stderr.includes("could not run")]);
+brokenChecks.push(["nothing was written back over the extract", content(".github/b.yml") === "b: 2\n"]);
+brokenChecks.push(["no marker was invented", !content(".github/b.yml").includes("<<<<<<<")]);
+
+console.log(`\n255 scenario exit code: ${broken.status}`);
+for (const [name, ok] of brokenChecks) console.log(`${ok ? "PASS" : "FAIL"}  ${name}`);
+console.log(`${brokenChecks.filter(([, ok]) => ok).length}/${brokenChecks.length} passed`);
 
 console.log(`procedure exit code: ${result.status}`);
 if (result.status !== 0) console.log(result.stderr.split("\n").slice(-20).join("\n"));
