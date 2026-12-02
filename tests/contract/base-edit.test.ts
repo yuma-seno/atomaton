@@ -89,6 +89,11 @@ function makeFixture(): Fixture {
   put(seed, ".github/atomaton/skills/project/conventions.md", "line one\nline two\n");
   put(seed, ".github/atomaton/prompt-template.md", "you are an agent\n");
   put(seed, ".github/atomaton/scripts/run.sh", "#!/usr/bin/env bash\necho hi\n");
+  // The agents `open_base_edit_pr` defaults its reviewer to, and the refuse-side check
+  // reads them: the tool resolves the roster through `ATOMATON_MACHINERY_ROOT`, which is
+  // unset here, so it reads this clone's own `.github/atomaton/agent-definitions`.
+  put(seed, ".github/atomaton/agent-definitions/reviewer.md", "---\nname: reviewer\n---\n");
+  put(seed, ".github/atomaton/agent-definitions/engineer.md", "---\nname: engineer\n---\n");
   git(seed, "add", ".");
   git(seed, "update-index", "--chmod=+x", ".github/atomaton/scripts/run.sh");
   git(seed, "commit", "--quiet", "-m", "initial");

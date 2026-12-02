@@ -25,7 +25,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { endingCallProblem, endingCalls } from "../../domain/work/ending-calls.ts";
-import { hasAgentDefinition } from "./extract-directive.ts";
+import { hasAgentDefinition } from "../../adapters/runner/agent-definitions.ts";
 import { readCalleesFile } from "./lib/callees.ts";
 import { defineScript } from "./lib/script-ref.ts";
 

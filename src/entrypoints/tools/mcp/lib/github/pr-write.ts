@@ -22,6 +22,7 @@ import { resolveBranch, stackedPrBase } from "../../../../../adapters/github/bra
 import { readOriginBranch } from "../../../../../adapters/github/branch-reads.ts";
 import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
 import { isPrRun, nodeNumber, refusePrRun } from "../../../../../adapters/runner/run-node.ts";
+import { unknownAgentRefusal } from "../../../../../adapters/runner/agent-definitions.ts";
 import { dispatchPrValidation } from "../../../../../adapters/actions/dispatch-targets.ts";
 import { amendBranchName, amendPathProblem, baseEditPrBody, editedText } from "../../../../../domain/machinery/base-edit.ts";
 import { buildCommitOnBase, fetchBaseTip, pushCommit, readBaseFile, type StagedFile } from "../../../../../adapters/github/base-edit.ts";
@@ -249,6 +250,16 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
     );
   }
 
+  const reviewer = (a.reviewer ?? "").trim();
+  // Before a single `gh` call: a name nobody can start is refused here, where the
+  // caller can still fix it. Accepted, it went into the body as `/<name>`, validation
+  // found no agent to hand the pull request to, and the pull request stopped with its
+  // checks green and nothing dispatched — the failure was invisible (#820).
+  const unknown = unknownAgentRefusal(reviewer);
+  if (unknown) {
+    mcpFail(`${unknown} Pass one of those as \`reviewer\`, or omit it to leave the review to a person.`);
+  }
+
   // Where this pull request aims is part of the tree, not a choice. A sub-issue's
   // pull request targets its parent's branch, so the parent's work accumulates in
   // one place and reaches the base as a single reviewed change; anything else
@@ -256,7 +267,6 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   // lands, since a repo that develops on `develop` cannot have every agent PR aimed
   // at the default branch. With none set, `gh` targets the default branch.
   const base = stackedPrBase(REPO) ?? getBaseBranch();
-  const reviewer = (a.reviewer ?? "").trim();
   body = injectParentIssue(body, reviewer);
   log(`createPr: title=${JSON.stringify(title)}, base=${JSON.stringify(base)}, REPO=${JSON.stringify(REPO)}`);
 
@@ -554,6 +564,12 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
   refuseClosingKeywords(a.message, "commit message");
 
   const reviewer = (a.reviewer ?? "reviewer").trim();
+  // The same refusal `create_pr` makes, for the same reason: this name is written into
+  // the body as `/<name>`, and validation starts nobody it has no definition for (#820).
+  const unknown = unknownAgentRefusal(reviewer);
+  if (unknown) {
+    mcpFail(`${unknown} Pass one of those as \`reviewer\`, or pass an empty name to leave the review to a person.`);
+  }
   const tip = fetchBaseTip();
 
   const reads = a.files.map((file) => ({ file, current: readBaseFile(tip.sha, file.path) }));
