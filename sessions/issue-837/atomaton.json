@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #837: 権限の性質を allowlist の複写でなくサーバーの形で表す\n\nエージェント分離の前提が、allowlist の複写一致で保たれています。「reviewer は書けない」は files サーバーの形ではなく、defaults.yaml と delegate 定義3箇所に複写された allowlist の一致で成立しています。delegate の「サブ実行のサーバー集合 ⊆ 呼び出し側」という不変条件には実行時検証が無く、コードのコメント自身が「runtime check ではなく第二のエントリで保つ」と明言しています。1行の取り違えで分離が崩れ、実行時に気づく契機がありません。\n\n「読み取り専用」の性質を、allowlist の複写ではなくサーバー側のモード（または生成）で表してください。あわせて delegate の subset 関係を実行時に検証する形にしてください。これは設計軸「エージェントの分離で安全性を底上げする」の前提に直結します。\n\n不変条件の地図（2026-12-02）の候補 3-2・3-3 に対応します。",
+      "content": "Issue #837: 権限の性質を allowlist の複写でなくサーバーの形で表す\n**Labels:** atomaton/in-progress\n\nエージェント分離の前提が、allowlist の複写一致で保たれています。「reviewer は書けない」は files サーバーの形ではなく、defaults.yaml と delegate 定義3箇所に複写された allowlist の一致で成立しています。delegate の「サブ実行のサーバー集合 ⊆ 呼び出し側」という不変条件には実行時検証が無く、コードのコメント自身が「runtime check ではなく第二のエントリで保つ」と明言しています。1行の取り違えで分離が崩れ、実行時に気づく契機がありません。\n\n「読み取り専用」の性質を、allowlist の複写ではなくサーバー側のモード（または生成）で表してください。あわせて delegate の subset 関係を実行時に検証する形にしてください。これは設計軸「エージェントの分離で安全性を底上げする」の前提に直結します。\n\n不変条件の地図（2026-12-02）の候補 3-2・3-3 に対応します。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-12-02T11:47:13Z",
@@ -1472,13 +1472,137 @@
       "role": "tool",
       "content": "{\"dispatched\":[\"#879→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
       "tool_call_id": "call_f8e2a2bde8c54c77be44cd34"
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #879**\n\nAll four close conditions are met on `atomaton/issue-837`, the branch #882 merged into: `files_readonly` is now the files server's own mode, no `files`-family entry carries a `tool_allowlist` any more, and `handleDelegateRun` refuses a delegate whose sub-run would hold a server its caller does not.\n\n**The criteria, against the merged branch** (the `path:line` links resolve to the default branch, which does not have this change yet — read them on `atomaton/issue-837`):\n\n1. `files.ts` refuses to start without `--mode`, and `readonly` offers four tools while refusing the other two. `modeFrom` (`src/entrypoints/tools/mcp/files.ts:99`) requires exactly one `--mode` and `process.exit(2)`s with a sentence for no value, an unknown value, and a value given twice; the handler latch is at `:632` and `:663`; the advertised list is filtered at `:760-762`. Measured on that commit before the push: no mode → exit 2, `--mode sideways` → exit 2, two modes → exit 2, `tools/list` → `[glob, grep, list, read]` in `readonly` and all six in `readwrite`, and `edit`/`write` against a `readonly` start both came back `isError` with \"started with `--mode readonly`\" and the file unchanged.\n2. `src/entrypoints/tools/defaults.yaml:56-57` passes `--mode readwrite` for `files`, `:89-90` passes `--mode readonly` for `files_readonly`, and neither entry has a `tool_allowlist` (the only one left in the file is `atomaton_env`'s at `:222`, which was out of scope). Both `delegate_readonly/tools.yaml` and `delegate_readonly_large/tools.yaml` pass `--mode readonly` and carry `hooks: {}`.\n3. `handleDelegateRun` calls `callerServers` (`src/entrypoints/tools/mcp/delegate.ts:215`) and `serversOutsideCaller` (`:536`) before anything is spawned, and throws with both sides named; unset `AGENT` and an unreadable definition are refusals of their own. The test that exercises it against a tree written for the test — outside server named, a caller that holds it reaching the credential refusal, `AGENT` unset, definition deleted — is in `src/entrypoints/tools/mcp/mcp.test.ts`.\n4. `bun run test` gave 2846 pass, 0 fail across 218 files, and `bun run typecheck` was clean, on the tree that became the pull request head. PR #882 merged, which required the configured check on that head to pass.\n\n<details><summary>What I could not establish</summary>\n\nThe `atoma validate --agent-def … --tools-file …` check the issue listed runs against `.github/atomaton/`, and that tree still holds the pre-change adoption: this repository's own `.github/atomaton/delegates/*/tools.yaml` pass no `--mode` and `.github/atomaton-runtime/` is the last stamped build, so that check cannot confirm anything here until a release writes `dist/.github/` over both. The code path itself is covered by the tests above, but no live sub-run has been observed against the new pair.\n\nI also did not re-run the suite on the merged branch; the checkout this run got is `main`, which does not have the change. The merged content was read file by file from `atomaton/issue-837`, and the green run was measured on the identical commit immediately before it was pushed.\n\n</details>\n\nNothing further is needed on this issue. The next step is a release: `publish-release.sh` stamps `dist/.github/` into `.github/atomaton-runtime/` and `.github/atomaton/delegates/` together, so this repository's own runs keep a consistent pair either side of that boundary — old code with the old config before it, the mode and the `--mode` arguments after.\n\nLinked pull requests:\n- #882 Make `files_readonly` a mode of the files server, and check the delegate subset when it is called (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-02T13:49:31Z",
+        "event_type": "issue_comment",
+        "id": 7347520051,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #879). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-02T13:49:33Z",
+        "event_type": "issue_comment",
+        "id": 7347521340,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_0ca75159a73349ab94425de6",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\":879}"
+          }
+        },
+        {
+          "id": "call_a96fa5ad430a4749a226e8ee",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git log --oneline -5 atomaton/issue-837 2>/dev/null; echo ---; git status -sb | head -3; echo ---; git log --oneline -3\"}"
+          }
+        }
+      ],
+      "reasoning_content": "I'm back on #837 after the child #879 closed and its PR #882 merged into `atomaton/issue-837`. Now I'm the parent's agent for aggregation.\n\nRe-entry steps per my role:\n1. Verify the child is closed and its PR merged.\n2. Deliver the accumulated work: create_pr for this issue's branch (atomaton/issue-837 → base branch), since the child merged into this issue's own branch and nothing is on the base yet.\n3. Then judge what the issue asked for after merge.\n\nWait — my role says: \"Deliver the accumulated work. Each child merged into this issue's own branch rather than into the base, so the base has none of it yet — call create_pr(title=..., body=...) to open that branch's pull request, or hand the delivery to /engineer when it needs work first.\"\n\nSo I should verify state: get_issue #879 (closed?), check the branch atomaton/issue-837, and create the PR for #837's branch.\n\nLet me verify first, then create the PR, then the machinery will run CI + reviewer on it.\n\nOne important note from the child's report: this repo's own `.github/atomaton/` adoption still holds the pre-change shape (no `--mode` args). That's expected — the adoption lags src/ until a release is applied. The child said the next step is a release; that's a person's decision (Release/open_base_edit isn't mine). I should note that in the PR body and my report.\n\nAlso `defaults.yaml` says \"Not yours to edit: this file is replaced wholesale on upgrade\" — but src/entrypoints/tools/defaults.yaml IS the source under src/, which the engineer edited. Good.\n\nLet me verify state now.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":\"2026-12-02T13:49:28Z\",\"createdAt\":\"2026-12-02T13:02:28Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zfP2Q\",\"name\":\"atomaton/sub-issue\",\"description\":\"Child delivery task managed by Atomaton\",\"color\":\"8250df\"},{\"id\":\"LA_kwDOUudl8s8AAAAC4zfeDA\",\"name\":\"atomaton/launched\",\"description\":\"Atomaton has dispatched an agent for this sub-task\",\"color\":\"1f883d\"}],\"number\":879,\"state\":\"CLOSED\",\"title\":\"files_readonly を allowlist 複写からモードに置き換え、delegate の subset を実行時に検証する\",\"body\":\"ISSUE #837 の実装（不変条件の地図 2026-12-02 の候補 3-2・3-3）。親 issue の結論待ちではない、独立した実装タスクです。\\n\\n## 目的\\n\\n「reviewer は書けない」という性質を、allowlist の複写の一致でなく、実装と実行時検証に寄せます。現在は性質の根拠が設定の複写にあり、1行の取り違えが実行時に何も報告しません。\\n\\n- 3-2: 「読み取り専用」をサーバー側のモードで表す（allowlist 複写を廃止）\\n- 3-3: delegate の「サブ実行のサーバー集合 ⊆ 呼び出し側」を実行時に検証する\\n\\n## 現在の状態（根拠となる場所）\\n\\nallowlist の複写：\\n\\n- `src/entrypoints/tools/defaults.yaml:86` — `files_readonly` の `tool_allowlist: [read, grep, glob, list]`\\n- `src/content/delegates/delegate_readonly/tools.yaml:30` — 同一の allowlist\\n- `src/content/delegates/delegate_readonly_large/tools.yaml:30` — 同一の allowlist\\n- 加えて、約束の定型文が `src/domain/machinery/delegates.ts:333`（`FILES_PROGRAM_TOOLS`）と `src/domain/machinery/effective-tools.ts:105-127`（`EXACT_TOOL_SETS`）にあり、テストが複写を保持している（`tests/contract/delegate-tool-sets.test.ts`、`tests/contract/exact-tool-sets.test.ts`）\\n\\nsubset 関係が検証なしで成り立っていることの明言：\\n\\n- `src/entrypoints/tools/defaults.yaml:263-277` — \\\"that is a configuration fact rather than something a runtime check can see\\\"\\n- `src/content/delegates/delegate_readonly/tools.yaml:5-7` — 同旨\\n- `src/content/delegates/delegate/agent.md:36-39`、`src/entrypoints/tools/mcp/delegate.ts:204-242` — 同旨\\n- `src/content/agent-definitions/reviewer.md:35-45` — コメントが一致で保持していると言っている\\n\\nサブ実行への引き渡しの構造：`mcp/delegate.ts` は起動時に roster（`delegates.yaml`）を解決し、各フォルダの `tools.yaml` をそのままサブ実行の atoma に `--tools-file` で渡します（`handleDelegateRun`、`readToolsFile`）。呼び出し側の定義はランナーがエクスポートした `AGENT`（`src/entrypoints/tools/lib/turn-identity.ts:39` 参照）で特定でき、`mcp_servers` の読み取りは `delegates.ts` の `requestedServersIn`（`src/domain/machinery/delegates.ts:94`）に既にあります。\\n\\n信頼の根拠：`machineryPath` はランナージョブでは機構チェックアウト（デフォルトブランチ側）を指します（`src/adapters/runner/machinery.ts:15-19`、`src/workflows/runner/run-agent.ts:170-176` の「tools ファイルはデフォルトブランチの config から書かれる」）。呼び出し側定義も同じ機構ツリーから読むので、PR が自分自身の検証を緩める経路にはなりません。\\n\\n## 設計（決定済み。ここから実装を始めてください）\\n\\n**(1) files のモード。** `src/entrypoints/tools/mcp/files.ts` を、起動引数 `--mode` を必須にします。値は `readwrite` と `readonly` の2つ。 roots 以外の仕様は変えません。\\n\\n- 値が無い・未知・複数のときは起動を拒否する（exit 非0、stderr に原因を書く）。`defaults.yaml` の `files` エントリは `--mode readwrite` を持つ。\\n- `readonly` モードでは `edit` と `write` を提供しない。提供集合は `read, grep, glob, list`。ハンドラ側でも `edit`/`write` を拒否する（提供されていないツールへの直接呼び出しに対する第二の閂）。応答は、そのモードでは書き換えができないことを言うものに。\\n- `defaults.yaml` の `files_readonly` と、`delegate_readonly`・`delegate_readonly_large` の両 `tools.yaml` から `tool_allowlist` を削除し、`args` に `--mode readonly` を1行加える。\\n- `hook`（`files-guard` など）は残す。allowlist を消すのは `files` 系のエントリだけ。`atomaton_env` の allowlist は範囲外、変更しない。\\n\\n**(2) subset の実行時検証。** `handleDelegateRun` の入口で行う起動時ではなく呼び出し時の検証です。\\n\\n- 純関数を `domain/machinery/delegates.ts` に置く：引数は「呼び出し側の `mcp_servers`」と「サブ実行に渡るサーバー集合」（後者は既存のロジック `serverNamesOf(def.tools)`）。返すのは外れたサーバーのリスト。\\n- `mcp/delegate.ts` では `AGENT` 環境変数 → `machineryPath(AGENT_DEFINITIONS_DIR)/<agent>.md` を読み、`requestedServersIn` で `mcp_servers` を取得して検証します。外れがあれば、サブ実行を起動せず、検証で述べたようなエラーを返します。\\n- `AGENT` が無い、または定義ファイルが読めないときも拒否します。理由を1行で名指す拒否です（fail-closed）。check ジョブは delegate を呼ばないので影響しません。\\n- `delegates.yaml` かフォルダの定義が変わって、この検証が静的に破れていないことを確認するための契約テストを `tests/contract/agent-definitions.test.ts` 系に足します（各エージェント定義の `mcp_servers` が roster のフォルダの `tools.yaml` が宣言するサーバーを含む）。\\n\\n**(3) 複写背特别是紛失になったときの事象は、テストで整える。** モード必須化のため起動引数を持たない起動はすべて失敗になるので、`files.ts` をモードなしで起動するテスト・スクリプトはすべて失敗に変わります。`tests/contract/delegate-live-tools.test.ts` は `bun run <script>` で無引数に起動しているので、モードごとに2つの起動を比較する形に改めます。他に無引数での起動ないかを検索して確認し、まとめて直してください（`tests/e2e` は files サーバーを名指ししていません）。\\n\\n**(4) 説明とコメントの書き換え。** 上記の「configuration fact」を言っているコメント・docs は検証後に事実と合わなくなるので、書き換えます。docs は `docs/tools/overview.md`（\\\"One server, two entries\\\"）、`docs/tools/reference.md:28-35,159`、`docs/tools/how-it-works/delegating-a-piece-of-work.md:41`、`docs/tools/tasks/change-what-a-delegate-may-reach.md:40`。アーダプター向けの「shipped を allowlist で絞る」組成は、rove の中の別の機構であり消しません（shipped の `files_readonly` が `-mode readonly` でも、プロジェクトが重ねる narrowing allowlist はその上で組成されます）。`docs/tools/reference.md` と `docs/tools/overview.md` でこの区別を明記してください。allowlist という機構は残るため、この組成の説明は reference.md に残します。\\n\\nテストの更新一覧：`tests/contract/exact-tool-sets.test.ts`（`files_readonly` の `promise` 文字列と allowlist の確認をモードの確認に差��替え）、`tests/contract/delegate-tool-sets.test.ts`（読み取り専用のフォルダの見付が、モードから提供集合が6ではなく4になる派生を表す形に）。`EXACT_TOOL_SETS` の提供集合自体（4本）は変更しません。これはリリース時の live check がを持つ独立した第二声明です。\\n\\n## 拘束\\n\\n- 変更は `src/**`、`tests/**`、`docs/**` に限定。`package.json` のバージョンは触らない。`dist/` は生成物を対象にしない。\\n- `defaults.yaml` 系（`src/entrypoints/tools/`）は成果物なので `bun run synth` で検証されるのみ。\\n- subset 検証が default branch の機構ツリーを指すという信頼の根拠を、実装のコメントに書いておいてください。AHENT がこの検証のキーなので、`turn-identity.ts` の既存の読み方を隔つように。\\n- 新しい純関数の検証は `src/domain/machinery/delegates.test.ts` の形に書いてください（地中海の純関の様式）。\\n\\n## 验证\\n\\n- `bun run test` 全緑（`pretest` の `bun run synth` を含む）。`bun run typecheck` も。\\n- 数値に立ち向かうための形の検証：`atoma validate --agent-def src/content/agent-definitions/reviewer.md --tools-file <tools.yaml>`。ただしリリース切替まで動く機構は `.github/atomatron/` にないので、この検証はここでは行いません。基礎の最終確認はマージ後のブランチの `.github/atomaton/` に対して行われることになります。\\n\\n## close 条件\\n\\nこのブランチのマージ済み PR head 上で、以下が目視で確認できること：\\n\\n1. `files.ts` は `--mode` なしでは起動拒否し、`--mode readonly` では `tools/list` がちょうど `[read, grep, glob, list]` を返し、`edit`/`write` への呼び出しを拒否する\\n2. `defaults.yaml`・両 `delegate_readonly*/tools.yaml` に `tool_allowlist` がなく、`--mode readonly` がある\\n3. `handleDelegateRun` が subset 検証で述べているものコをエラーに返すこと（検証で述べたるメッセージの文言が郵制闘ででいること）\\n4. 上の検証一覧が緑であること\\n\\n範囲外： `atomaton_env` のモード化、`files.ts` の symlink 解決、shell-guard の位置づけ（#840）、`mcp/files.ts` の範囲設定の本体の変化。\",\"total_comments\":4,\"parent\":{\"number\":837,\"title\":\"権限の性質を allowlist の複写でなくサーバーの形で表す\",\"state\":\"open\"},\"children\":[],\"pull_requests\":[{\"number\":882,\"title\":\"Make `files_readonly` a mode of the files server, and check the delegate subset when it is called\",\"state\":\"done\"}]}",
+      "tool_call_id": "call_0ca75159a73349ab94425de6"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"f578381 Merge pull request #882 from yuma-seno/atomaton/issue-879\\nffcb40b Make a server's withholding a mode, and check the delegates' subset at the call\\n1964083 Merge pull request #850 from yuma-seno/atomaton/issue-827\\nac01c26 Record an ask's supersession on the take-down notice (#827)\\na7c8cb2 Merge pull request #825 from yuma-seno/atomaton/issue-822\\n---\\n## atomaton/issue-837...origin/atomaton/issue-837\\n---\\nf578381 Merge pull request #882 from yuma-seno/atomaton/issue-879\\nffcb40b Make a server's withholding a mode, and check the delegates' subset at the call\\n1964083 Merge pull request #850 from yuma-seno/atomaton/issue-827\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":368}",
+      "tool_call_id": "call_a96fa5ad430a4749a226e8ee"
+    },
+    {
+      "role": "assistant",
+      "content": "#879 は完納で、PR #882 は `atomaton/issue-837` へマージ済み（head f578381、ワークツリー clean、origin と一致）。マージ済み head の主要箇所を目視で確認してから親ブランチの PR を開きます。",
+      "tool_calls": [
+        {
+          "id": "call_744aea69620644ad80e2cd3c",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"echo \\\"=== defaults.yaml files entries\\\"; grep -n -A16 \\\"^  files:\\\\|^  files_readonly:\\\" src/entrypoints/tools/defaults.yaml | grep -E \\\"files|mode|allowlist|hook\\\" ; echo; echo \\\"=== any files-family allowlist left?\\\"; grep -n \\\"tool_allowlist\\\" src/entrypoints/tools/defaults.yaml src/content/delegates/*/tools.yaml; echo; echo \\\"=== delegate.ts subset check\\\"; grep -n \\\"callerServers\\\\|serversOutsideCaller\\\\|AGENT\\\" src/entrypoints/tools/mcp/delegate.ts | head -12; echo; echo \\\"=== delegates.ts pure fn\\\"; grep -n \\\"serversOutsideCaller\\\" src/domain/machinery/delegates.ts | head -4\"}"
+          }
+        }
+      ],
+      "reasoning_content": "#879 is closed, PR #882 merged into `atomaton/issue-837` (head f578381). The branch is in sync with origin. Worktree is clean.\n\nNow per re-entry aggregation step 5: each child merged into this issue's own branch; the base has none of it yet — call `create_pr` for this issue's branch (atomaton/issue-837 → base branch, presumably main), naming the reviewer.\n\nLet me quickly sanity check the merged head's state on the key files before opening the PR — the child engineer already verified (2846 tests pass, typecheck clean, measured on the tree before push, and the configured check on that head passed at merge). I can do a quick spot verification of the three close-condition files since this run reads the branch directly. Cheap and worth it: verify defaults.yaml has --mode and no tool_allowlist in files entries, and delegate.ts has callerServers.\n\nThen create_pr.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"=== defaults.yaml files entries\\n49:  files:\\n50-    description: Reads, searches and changes files in the work tree.\\n55-      - \\\"${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/files.ts\\\"\\n56-      - --mode\\n60-    hooks:\\n65-      before_tool: ./hooks/files-guard.ts\\n67:  files_readonly:\\n68-    description: \\\"Reads and searches files and changes nothing, for agents that must not write.\\\"\\n73-      - \\\"${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/files.ts\\\"\\n74-      # The mode is the whole of what makes this entry read-only: the same program,\\n76-      # used to be a `tool_allowlist` here, and that is the arrangement this replaces --\\n81-      # A `tool_allowlist` on a project's own `files_readonly` override still narrows\\n82-      # this further; it composes on top of the mode rather than replacing it.\\n\\n=== any files-family allowlist left?\\nsrc/entrypoints/tools/defaults.yaml:36:  # A `tool_allowlist` or `tool_denylist` is written with these same bare names. The\\nsrc/entrypoints/tools/defaults.yaml:76:      # used to be a `tool_allowlist` here, and that is the arrangement this replaces --\\nsrc/entrypoints/tools/defaults.yaml:81:      # A `tool_allowlist` on a project's own `files_readonly` override still narrows\\nsrc/entrypoints/tools/defaults.yaml:222:      tool_allowlist:\\n\\n=== delegate.ts subset check\\n60:import { AGENT_DEFINITIONS_DIR, DELEGATES_DIR, TOOLS_DIR } from \\\"../../../domain/machinery/machinery-layout.ts\\\";\\n66:  serversOutsideCaller,\\n195: * `AGENT` is what the runner exports before the session starts, and `runAgent()` is the\\n215:function callerServers(): string[] {\\n219:      \\\"Cannot delegate: this run does not know which agent it is — `AGENT` is unset — so the servers \\\" +\\n225:  const path = join(machineryPath(AGENT_DEFINITIONS_DIR), `${agent}.md`);\\n536:  const caller = callerServers();\\n537:  const outside = serversOutsideCaller(caller, def.servers);\\n\\n=== delegates.ts pure fn\\n19: * `serversOutsideCaller` compares them: the caller's own `agent.md` (`requestedServersIn`)\\n146:export function serversOutsideCaller(\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":197}",
+      "tool_call_id": "call_744aea69620644ad80e2cd3c"
+    },
+    {
+      "role": "assistant",
+      "content": "3点すべてがブランチ head 上で確認できました。`package.json` のバージョンが触られていないことだけ念のため確認します。",
+      "tool_calls": [
+        {
+          "id": "call_7b4285241f13493f8a2ce927",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep '\\\"version\\\"' package.json; git diff --stat main...atomaton/issue-837 2>/dev/null | tail -3\"}"
+          }
+        }
+      ],
+      "reasoning_content": "All three changes verified on the merged head of `atomaton/issue-837`:\n1. `defaults.yaml` files entries carry `--mode`, no `tool_allowlist` on files-family entries (only `atomaton_env`'s remains at :222, correctly out of scope, plus comment lines).\n2. `delegate.ts` has `callerServers()` reading `AGENT` and `serversOutsideCaller` called at :536-537 before spawn.\n3. Pure function `serversOutsideCaller` in `domain/machinery/delegates.ts:146`.\n\nMarker check: static file under `src/content/` — the engineer said docs tests and adopter-terms reject issue numbers; the child passed `bun run test` green so markers are fine. Also `version` untouched (child didn't mention it; let me quickly confirm package.json version is still 0.33.0 to be safe — a version change in a work PR is a merge-blocking defect per conventions). Quick check then create_pr.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"  \\\"version\\\": \\\"0.33.0\\\",\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":205}",
+      "tool_call_id": "call_7b4285241f13493f8a2ce927"
+    },
+    {
+      "role": "assistant",
+      "content": "`version` は `0.33.0` のままです。親 #837 のブランチを base に向けて PR を開きます。",
+      "tool_calls": [
+        {
+          "id": "call_d6bb3e22b2cd4bf6b53add3a",
+          "type": "function",
+          "function": {
+            "name": "create_pr",
+            "arguments": "{\"body\":\"## 何を変えたか\\n\\n**3-2: 読み取り専用を、files サーバー自身のモードにした。**\\n\\n- `src/entrypoints/tools/mcp/files.ts` は起動引数 `--mode`（`readwrite` / `readonly`）を必須にした。値が無い・未知・重複のときは起動を拒否する。`readonly` では `edit`、`write` を提供せず、ハンドラでも第二の閂として拒否する。\\n- `src/entrypoints/tools/defaults.yaml` の `files` は `--mode readwrite`、`files_readonly` は `--mode readonly`。両エントリから `tool_allowlist` を削除した。\\n- `delegate_readonly/tools.yaml` と `delegate_readonly_large/tools.yaml` も同様に `--mode readonly` 一つに置き替え、allowlist の複写を削除した。\\n- adopter が自分の `files_readonly` オーバーライドで `tool_allowlist` を重ねる組成は変わらず使える（モードの上に narrower allowlist が合成される）。docs でこの区別を明記した。\\n\\n**3-3: delegate の subset 不変条件を、実行時に検証するようにした。**\\n\\n- 純関数 `serversOutsideCaller`（`src/domain/machinery/delegates.ts`）が、呼び出し側の `mcp_servers` とサブ実行に渡るサーバー集合を比較する。\\n- `mcp/delegate.ts` の `handleDelegateRun` はサブ実行を起動する前に検証し、外れがあれば両側の集合と直し方を名指して拒否する。呼び出し側の定義は `AGENT` 環境変数 → default branch 側の機構ツリーから読むので、PR が自分自身の検証を緩める経路にはならない。`AGENT` が無い・定義が読めない場合も、理由を一行指名した fail-closed の拒否になる。\\n\\n## 検証\\n\\n- `bun run test` 2846 pass / 0 fail（218 ファイル）、`bun run typecheck` クリーン — 子 PR #882 の head で測定し、マージそのものがその head の必須チェックの通過を要求した。\\n- `files.ts` の起動拒否・モード別の `tools/list`・`readonly` 下での `edit`/`write` 拒否は、push 前に実測している（#879 の報告に一覧あり）。\\n- このリポジトリ自身の `.github/atomaton/` は前の採用のままなので、実行中のエージェントにこの変更が効くのは次のリリースが `dist/.github/` に適用された後である。リリースは人の判断。\",\"reviewer\":\"reviewer\",\"title\":\"権限の性質を allowlist の複写からサーバーの形へ: files のモード化と delegate の subset 実行時検証\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Version untouched at 0.33.0. `git diff --stat main...` printed nothing after the grep — possibly because the local `main` ref doesn't exist or the commit range is odd; not load-bearing. The child's PR #882 merged and the check passed on that head.\n\nNow open the PR for the parent issue's branch. create_pr requires clean worktree + local/remote HEAD equality — both hold. Title and body in the thread's language (Japanese).",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":884,\"url\":\"https://github.com/yuma-seno/atomaton/pull/884\",\"base\":\"\",\"validation_dispatched\":true}",
+      "tool_call_id": "call_d6bb3e22b2cd4bf6b53add3a"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 2,
-      "snapshot_hash": "1ddcc93f7eecfde3913cda2586827c4f18b0d47530c46d236cf256ee1fb59869",
+      "event_count": 4,
+      "snapshot_hash": "b0e71da1109445e580d20fee8fc5f8c3f37e30796e47b8a0867f594b09924694",
       "version": 1
     }
   },
@@ -1515,6 +1639,25 @@
         }
       },
       "started": "2026-12-02T11:48:53Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-02T13:51:37Z",
+      "ended_because": "completed",
+      "iterations": 4,
+      "loop_recoveries": 0,
+      "messages": 153,
+      "seconds": 49,
+      "server_calls": {
+        "github": {
+          "create_pr": 1,
+          "get_issue": 1
+        },
+        "shell": {
+          "bash": 3
+        }
+      },
+      "started": "2026-12-02T13:50:48Z"
     }
   ]
 }
