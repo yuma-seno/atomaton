@@ -179,6 +179,35 @@ function rules(
     options.noPrEntry
       ? { match: [`contents/.github/workflows/${PR_ENTRY_WORKFLOW}`], code: 1, stdout: JSON.stringify({ message: "Not Found" }) }
       : { match: [`contents/.github/workflows/${PR_ENTRY_WORKFLOW}`], stdout: JSON.stringify({ type: "file" }) },
+    // The merge gate's own reads, which `executeMerge` gathers on the way to the same
+    // `gh pr merge` this script used to call. Listed before the generic
+    // `repos/owner/repo` rule below, which every one of these URLs also contains —
+    // answering that with a branch name is what a `check-runs` read chokes on — and
+    // before the rollup poll, whose needle would answer them all.
+    //
+    // A bot-authored pull request, which is the release's shape and one of the two
+    // the machinery may merge. The update's own is authored by the token's owner; the
+    // identity read answers that case, and it is not reached here.
+    {
+      match: ["pr", "view", "isDraft,author"],
+      stdout: JSON.stringify({
+        isDraft: false,
+        author: { is_bot: true, login: "github-actions[bot]" },
+        state: "OPEN",
+        headRefOid: "abc123",
+        headRefName: "atomaton/update-v0.2.0",
+        baseRefName: "main",
+        title: "Update to v0.2.0",
+        labels: [],
+        body: "",
+      }),
+    },
+    { match: ["pr", "view", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+    { match: ["check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
+    { match: ["actions/runs?head_sha="], stdout: JSON.stringify({ workflow_runs: [] }) },
+    { match: ["rules/branches/"], stdout: "[]" },
+    { match: ["/files"], stdout: "" },
+    { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
     { match: [`repos/owner/repo`], stdout: options.defaultBranch ?? "main" },
     { match: ["pr", "list"], stdout: JSON.stringify(options.openPr ? [{ number: options.openPr }] : []) },
     { match: ["pr", "create"], stdout: `https://example.test/owner/repo/pull/9` },

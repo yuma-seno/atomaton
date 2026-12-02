@@ -2766,16 +2766,23 @@ describe("mcp/github.ts", () => {
                 state: "OPEN",
                 headRefOid: "abc123",
                 headRefName: "atomaton/issue-300",
-                baseRefName: "atomaton/issue-300",
+                // #300 is #299's child, and this merge targets #299's branch: the three
+                // facts the exemption is read from, from the tree.
+                baseRefName: "atomaton/issue-299",
                 title: "Deliver #300",
                 labels: [],
+                body: "<!-- atomaton:parent-issue=300 -->\nPart of #300\n",
               }),
             },
             { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
             { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
             { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
-            { match: ["rules/branches/atomaton/issue-300"], stdout: "[]" },
+            { match: ["rules/branches/atomaton/issue-299"], stdout: "[]" },
             { match: ["pulls/802/files"], stdout: "" },
+            {
+              match: ["graphql", "num=300"],
+              stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 299 } } } } }),
+            },
           ],
           { TYPE: "pr", NUMBER: "802", ATOMATON_MACHINERY_ROOT: configDir },
         );
@@ -2785,12 +2792,14 @@ describe("mcp/github.ts", () => {
           stacked_merge: boolean;
           stacked_merge_note?: string;
         };
-        // No config sets `merge.policy`, so it is `manual`: the delivery merge this
-        // fixture describes would stop here, and the stacked one does not.
         expect(answer.blockers).toEqual([]);
         expect(answer.ready).toBe(true);
         expect(answer.stacked_merge).toBe(true);
-        expect(answer.stacked_merge_note).toContain("atomaton/issue-300");
+        // The note cites the tree, not the shape of a branch name: what this delivers,
+        // whose child that is, and the branch that parent owns.
+        expect(answer.stacked_merge_note).toContain("#300");
+        expect(answer.stacked_merge_note).toContain("#299");
+        expect(answer.stacked_merge_note).toContain("atomaton/issue-299");
       } finally {
         removeTemp(configDir);
       }
@@ -3227,9 +3236,12 @@ describe("mcp/github.ts", () => {
                   state: "OPEN",
                   headRefOid: "abc123",
                   headRefName: "atomaton/issue-300",
-                  baseRefName: "atomaton/issue-300",
+                  // #300 is #299's child, and the merge targets #299's branch — which is
+                  // what makes this a checkpoint inside the tree rather than a delivery.
+                  baseRefName: "atomaton/issue-299",
                   title: "Deliver #300",
                   labels: [],
+                  body: "<!-- atomaton:parent-issue=300 -->\nPart of #300\n",
                 }),
               },
               { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
@@ -3238,8 +3250,12 @@ describe("mcp/github.ts", () => {
                 stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }] }),
               },
               { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
-              { match: ["rules/branches/atomaton/issue-300"], stdout: "[]" },
+              { match: ["rules/branches/atomaton/issue-299"], stdout: "[]" },
               { match: ["pulls/802/files"], stdout: "" },
+              {
+                match: ["graphql", "num=300"],
+                stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 299 } } } } }),
+              },
               // The merge, the branch deletion, and the body read for the handoff.
               { match: ["pr", "merge", "802"], stdout: "" },
               { match: ["git/refs/heads/atomaton/issue-300"], stdout: "" },
