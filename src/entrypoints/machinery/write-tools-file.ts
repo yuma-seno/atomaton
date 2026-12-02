@@ -41,9 +41,10 @@
  * `tools/` directory of the tree the hook scripts live in. See `domain/machinery/tools-file.ts`
  * for why the output carries absolute paths.
  */
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { parseArgs } from "node:util";
+import { readConfigFile } from "../../adapters/runner/config.ts";
 import { reservedServerNames, toolsFileFrom, type ToolsSection } from "../../domain/machinery/tools-file.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
@@ -76,17 +77,24 @@ function main(): void {
     process.exit(2);
   }
 
-  let tools: ToolsSection | undefined;
-  try {
-    const config = Bun.YAML.parse(readFileSync(values.config, "utf8")) as { tools?: ToolsSection };
-    tools = config.tools;
-  } catch (error) {
-    // Fail loudly. Every server an agent uses is in this file, so a run started
-    // without it is a run with no tools -- which looks like a confused agent rather
-    // than a broken configuration, and costs somebody an afternoon to tell apart.
-    console.error(`::error::${values.config}: could not read the tool servers: ${(error as Error).message}`);
+  // Both failures fail loudly. Every server an agent uses is in this file, so a run
+  // started without it is a run with no tools -- which looks like a confused agent
+  // rather than a broken configuration, and costs somebody an afternoon to tell apart.
+  // The two say which they are: the caller of this script is handed a config path by a
+  // workflow, and "the file is not there" (a checkout that did not materialise it) and
+  // "the file is broken" (a merge that left markers in it) are different people's to fix.
+  const config = readConfigFile(values.config);
+  if (config.status === "missing") {
+    console.error(
+      `::error::${values.config} is missing: every agent's tool servers come from \`tools.servers\` in it, so the run would start with no tools.`,
+    );
     process.exit(1);
   }
+  if (config.status === "broken") {
+    console.error(`::error::${values.config} is not valid YAML, so the tool servers could not be read: ${config.reason}`);
+    process.exit(1);
+  }
+  const tools = (config.config as { tools?: ToolsSection } | undefined)?.tools;
 
   const collisions = reservedServerNames(tools);
   if (collisions.length > 0) {

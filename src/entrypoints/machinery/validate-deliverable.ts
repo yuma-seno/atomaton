@@ -54,10 +54,12 @@
  * that passed. Run by hand — `bun run .github/scripts/validate-deliverable.ts` —
  * it is the same check the pull request is judged by.
  */
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { readConfigFile } from "../../adapters/runner/config.ts";
+import { agentNamesIn, workflowFilesIn } from "../../adapters/runner/deliverable-facts.ts";
 import { configProblems } from "../../domain/delivery/deliverable-integrity.ts";
 import { withEditableSource } from "../../domain/machinery/generated-file-hint.ts";
 import { reservedServerNames, toolsFileFrom, type ToolsSection } from "../../domain/machinery/tools-file.ts";
@@ -139,10 +141,14 @@ function writeToolsFileFor(root: string): string {
   const atomaDir = join(root, ".github", "atomaton");
   const runtimeTools = join(root, ".github", "atomaton-runtime", "tools");
 
-  const config = Bun.YAML.parse(readFileSync(join(atomaDir, "config.yaml"), "utf8")) as {
-    tools?: ToolsSection;
-  };
-  const collisions = reservedServerNames(config.tools);
+  const config = readConfigFile(join(atomaDir, "config.yaml"));
+  if (config.status !== "read") {
+    throw new Error(
+      config.status === "missing" ? `${config.path} is missing` : `${config.path} is not valid YAML: ${config.reason}`,
+    );
+  }
+  const tools = (config.config as { tools?: ToolsSection }).tools;
+  const collisions = reservedServerNames(tools);
   if (collisions.length > 0) {
     throw new Error(`\`tools.servers\` may not be named ${collisions.join(", ")} — reserved by the core`);
   }
@@ -150,26 +156,12 @@ function writeToolsFileFor(root: string): string {
   writeFileSync(
     out,
     Bun.YAML.stringify(
-      toolsFileFrom(config.tools, runtimeTools, join(runtimeTools, "defaults.yaml")),
+      toolsFileFrom(tools, runtimeTools, join(runtimeTools, "defaults.yaml")),
       null,
       2,
     ),
   );
   return out;
-}
-
-/** Agent names in a deployed tree, one per `agent-definitions/<name>.md`. */
-function agentNames(agentDir: string): string[] {
-  if (!existsSync(agentDir)) return [];
-  return readdirSync(agentDir)
-    .filter((file) => file.endsWith(".md"))
-    .map((file) => file.slice(0, -".md".length))
-    .sort();
-}
-
-function workflowFiles(workflowDir: string): string[] {
-  if (!existsSync(workflowDir)) return [];
-  return readdirSync(workflowDir).filter((file) => file.endsWith(".yml") || file.endsWith(".yaml"));
 }
 
 function collect(root: string, atoma: string): string[] {
@@ -179,26 +171,28 @@ function collect(root: string, atoma: string): string[] {
   const agentDir = join(atomaDir, "agent-definitions");
   const configFile = join(atomaDir, "config.yaml");
 
-  const names = agentNames(agentDir);
+  const names = agentNamesIn(agentDir);
   const problems: string[] = [];
 
   // The config first: it is the file every workflow reads, and a tree without one
   // is a tree where nothing else is worth reporting in detail.
+  //
+  // Parsed through the same reader a run uses, so "not there" and "will not parse"
+  // mean here exactly what they mean everywhere else. What this reports about either
+  // is unchanged: one line, in the pull request's own problem list.
   if (!existsSync(configFile)) {
     problems.push(`${configFile} is missing. Every workflow reads it.`);
   } else {
-    let config: unknown;
-    try {
-      config = Bun.YAML.parse(readFileSync(configFile, "utf8"));
-    } catch (error) {
-      problems.push(`${configFile} is not valid YAML: ${(error as Error).message}`);
+    const config = readConfigFile(configFile);
+    if (config.status === "broken") {
+      problems.push(`${configFile} is not valid YAML: ${config.reason}`);
     }
-    if (config !== undefined) {
+    if (config.status === "read" && config.config !== undefined) {
       problems.push(
         ...configProblems({
-          config,
+          config: config.config,
           agentNames: names,
-          workflowFiles: workflowFiles(join(root, ".github", "workflows")),
+          workflowFiles: workflowFilesIn(join(root, ".github", "workflows")),
         }),
       );
     }
