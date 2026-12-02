@@ -53,9 +53,13 @@ Contexts that come from somewhere else — a coverage service, a scanner, a
 workflow written for `pull_request` alone — cannot be filled on an agent's pull
 request at all. Drop those from the ruleset's required list.
 
-Keep the two names in step. `.github/atomaton/rulesets/main.json` ships requiring
-the context `atomaton-check`, which is the job name in `atomaton-check.yml`;
-renaming one side without the other does not fail a pull request — it leaves it
+The shipped `.github/atomaton/rulesets/main.json` names only one context,
+`atomaton-check`, and it is not written by hand: the build writes the file from
+the same constant the aggregate job in `atomaton-check.yml` is named from, so the
+two cannot drift apart. That is what the two files being separate used to cost —
+renaming one side without the other does not fail a pull request, it leaves it
 waiting forever on a check that will never report, and re-running nothing fixes
-it. That is [a required check that never
-fills](../when-it-breaks.md).
+it. That is [a required check that never fills](../when-it-breaks.md).
+
+A ruleset you write yourself is yours to keep in step: its `context` must equal
+the job name that produces it.
