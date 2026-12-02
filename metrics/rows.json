@@ -46969,20 +46969,21 @@
   {
     "path": "sessions/issue-894/atomaton.json",
     "agent": "atomaton",
-    "messages": 86,
-    "calls": 48,
+    "messages": 97,
+    "calls": 52,
     "failed": 1,
     "refused": 1,
     "skills": [
       "conventions",
-      "pipeline-setup"
+      "pipeline-setup",
+      "japanese"
     ],
     "reported": true,
     "tools": {
-      "load_skill": 2,
+      "load_skill": 3,
       "list": 3,
-      "read": 19,
-      "grep": 3,
+      "read": 20,
+      "grep": 5,
       "glob": 2,
       "bash": 4,
       "get_issue": 2,
@@ -47028,6 +47029,22 @@
           }
         },
         "started": "2026-12-02T16:33:35Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-02T17:09:23Z",
+        "ended_because": "completed",
+        "iterations": 4,
+        "loop_recoveries": 0,
+        "messages": 97,
+        "seconds": 384,
+        "server_calls": {
+          "files": {
+            "grep": 2,
+            "read": 1
+          }
+        },
+        "started": "2026-12-02T17:02:59Z"
       }
     ]
   },
