@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #886: null として parse される config.yaml（0バイト・コメントのみ）の意味を境界の 1 か所に釘付けする\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #841\n\n#851（PR #885 で merge済み）が確立した読み込み境界に、後 1 つの状態の意味を書き込んで釘付けします。#841 の子として残った断片です。\n\n## 状態の現在地\n\nYAML として parse が成功するが mapping でない config.yaml（0 バイト、コメントのみ）は `Bun.YAML.parse` が `null` を返す「第 3 の状態」で、欠落（ファイルなし）でも破損（parse 失敗）でもありません。この状態の現行の答えは parent が merged head で測定したものです：`loadConfig()` は `null` を返し（読者は optional chaining で既定値を読む）、境界は問題を報告します：\n\n```\n::warning::…/config.yaml: `config.yaml` must be a YAML mapping.\nproblems: [\"`config.yaml` must be a YAML mapping.\"]\n```\n\n報告される一方で読者は続行する、という挙動自体は本末の方向です（境界は報告し、読者は既定値を持つ。例外を送出しないのは PR #885 の設計）。ただしこの意味はどこにも書かれておらず、テストもありません。読み込む形の偶然（`?.` の連鎖）で成り立っていて、次にこの周辺を触る読者は 0 バイトの意味をもう一度発見から始めます。#885 の reviewer が挙げた 3 つの境界事例のうち、再現したのはこの case（書き手基準で）だけです。\n\n## やること（挙動変更なし、文言とテストのみ）\n\n1. `readConfigFile` または `loadConfig` の contract（`src/adapters/runner/config.ts:68` 周辺）に、この第 3 の状態の答えを 1 文で書き込む。内容は「parse が成功するが mapping でない文書は、何も宣言されていない残りと同じ読み方をする。境界の `configProblems` が `must be a YAML mapping` と報告するので、読者の既定値 そして その報告の 2 つの出口がある」。`null` を `{}` に formalize して边界の報告を消す方向にはしないこと（報告が消えると 0 バイト config は無言の成功になり、那是 #885 が壊した一つの状態の再現になる）。\n2. テストを 2 箇所足す。\n   - `src/adapters/runner/config.test.ts`: 0 バイト fixture で `loadConfig()` が `null` を返すこと、`configProblemsFound()` が mapping の問題を 1 件報告すること、`getBaseBranch()` が fallback を返すこと。\n   - `src/entrypoints/machinery/config-failure-modes.test.ts`: 0 バイト（または null に parse される）fixture で `write-tools-file.ts` が既定の tools ファイルを書いて exit 0 になること。script 側の comments に、この case が自分の破損ではなく境界の報告に任せる state である一文を足す。\n\n## やらないこと\n\n`ATOMA_CONFIG_FINDING`、`get-config-value.ts`、`merge.policy`、`machineryPath`、生成物（`.github/atomaton-runtime/`）は #851 の body と同じ理由で触りません。挙動の変更（例外の様子、exit code の変更、`null` の `{}` 化）は行いません。\n\n## 検証\n\n`bun run lint` と `bun test` が green であること。`pretest` で synth が先に走ります。新規テストは上の 2 箇所で、既存の 10 case が変化しないこと。\n\n## 完了条件\n\nこの sub-issue の pull request が merge され、merged head で次が観測できるとき閉じます：1) 第 3 の状態の意味が src の 1 か所に文言として存在すること。2) 上の 2 箇所のテストが green であること。3) `bun run lint` と `bun test` が green であること。閉じる判断は parent（#841）に留めます。",
+      "content": "Issue #886: null として parse される config.yaml（0バイト・コメントのみ）の意味を境界の 1 か所に釘付けする\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #841\n\n#851（PR #885 で merge済み）が確立した読み込み境界に、後 1 つの状態の意味を書き込んで釘付けします。#841 の子として残った断片です。\n\n## 状態の現在地\n\nYAML として parse が成功するが mapping でない config.yaml（0 バイト、コメントのみ）は `Bun.YAML.parse` が `null` を返す「第 3 の状態」で、欠落（ファイルなし）でも破損（parse 失敗）でもありません。この状態の現行の答えは parent が merged head で測定したものです：`loadConfig()` は `null` を返し（読者は optional chaining で既定値を読む）、境界は問題を報告します：\n\n```\n::warning::…/config.yaml: `config.yaml` must be a YAML mapping.\nproblems: [\"`config.yaml` must be a YAML mapping.\"]\n```\n\n報告される一方で読者は続行する、という挙動自体は本末の方向です（境界は報告し、読者は既定値を持つ。例外を送出しないのは PR #885 の設計）。ただしこの意味はどこにも書かれておらず、テストもありません。読み込む形の偶然（`?.` の連鎖）で成り立っていて、次にこの周辺を触る読者は 0 バイトの意味をもう一度発見から始めます。#885 の reviewer が挙げた 3 つの境界事例のうち、再現したのはこの case（書き手基準で）だけです。\n\n## やること（挙動変更なし、文言とテストのみ）\n\n1. `readConfigFile` または `loadConfig` の contract（`src/adapters/runner/config.ts:68` 周辺）に、この第 3 の状態の答えを 1 文で書き込む。内容は「parse が成功するが mapping でない文書は、何も宣言されていない残りと同じ読み方をする。境界の `configProblems` が `must be a YAML mapping` と報告するので、読者の既定値 そして その報告の 2 つの出口がある」。`null` を `{}` に formalize して边界の報告を消す方向にはしないこと（報告が消えると 0 バイト config は無言の成功になり、那是 #885 が壊した一つの状態の再現になる）。\n2. テストを 2 箇所足す。\n   - `src/adapters/runner/config.test.ts`: 0 バイト fixture で `loadConfig()` が `null` を返すこと、`configProblemsFound()` が mapping の問題を 1 件報告すること、`getBaseBranch()` が fallback を返すこと。\n   - `src/entrypoints/machinery/config-failure-modes.test.ts`: 0 バイト（または null に parse される）fixture で `write-tools-file.ts` が既定の tools ファイルを書いて exit 0 になること。script 側の comments に、この case が自分の破損ではなく境界の報告に任せる state である一文を足す。\n\n## やらないこと\n\n`ATOMA_CONFIG_FINDING`、`get-config-value.ts`、`merge.policy`、`machineryPath`、生成物（`.github/atomaton-runtime/`）は #851 の body と同じ理由で触りません。挙動の変更（例外の様子、exit code の変更、`null` の `{}` 化）は行いません。\n\n## 検証\n\n`bun run lint` と `bun test` が green であること。`pretest` で synth が先に走ります。新規テストは上の 2 箇所で、既存の 10 case が変化しないこと。\n\n## 完了条件\n\nこの sub-issue の pull request が merge され、merged head で次が観測できるとき閉じます：1) 第 3 の状態の意味が src の 1 か所に文言として存在すること。2) 上の 2 箇所のテストが green であること。3) `bun run lint` と `bun test` が green であること。閉じる判断は parent（#841）に留めます。",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-02T14:19:13Z",
@@ -1085,6 +1085,10 @@
     {
       "role": "assistant",
       "content": "I have what I need: the issue's premise is measurable, and it does not hold. Nothing was changed in the tree, so the report is the deliverable.\n\n### 結論\n\n0 バイト（コメントのみ）の config.yaml は「読者の既定値 + 境界の報告」では終わりません。`loadConfig()` は実際に `null` を返し境界も 1 件報告しますが、その直後に `loadConfig()` の読者が `TypeError` で落ちるので、指定された 3 つのテストのうち 3 番目は現行コードでは green にできません。実装せず、判断を返します。\n\n### 根拠\n\n`loadConfig()` は parse 結果をそのまま `AtomatonConfig` として読み手に渡しています（`src/adapters/runner/config.ts:156`）。`null` は型の上では通りますが、読者の `?.` は `loadConfig().chain` より後ろにあり、根の `null` を守りません（`src/adapters/runner/config.ts:194`、同 `:307`）。境界の報告自体は正しく出ます（`src/domain/delivery/deliverable-integrity.ts:298`）。\n\n測定値は 3 つです。`loadConfig()` は `null` を返し、`configProblemsFound()` は `` [\"`config.yaml` must be a YAML mapping.\"] `` の 1 件を返しました。同じプロセスで `getBaseBranch(\"main\")` は `TypeError: null is not an object (evaluating 'loadConfig().base_branch')`、`getMergePolicy(\"auto\")` と `getLabel(\"sub_issue\")` も同種の TypeError になり、fallback は返りません。\n\n一方、`readConfigFile` を直接使うスクリプト側は Issue の記述どおりでした。`write-tools-file.ts` は 0 バイトでもコメントのみでも既定の tools ファイルを 12 件書いて exit 0（`src/entrypoints/machinery/write-tools-file.ts:97` の `?.` が効いています）。`merge-tool-packages.ts` は exit 0 で空のパッケージ一覧、`read-secret-names.ts` は exit 0 で `names=[]`、`validate-deliverable.ts` は `1 problem(s)` として mapping の問題を出しました。つまり「既定値 + 報告」はスクリプト側だけの答えで、`loadConfig` を通る実行経路は落ちます。\n\n<details><summary>測定に使ったコマンドと生の出力</summary>\n\n```\n$ ATOMATON_MACHINERY_ROOT=/tmp/probe-root bun run /tmp/probe2.ts\n{\n  \"loaded\": null,\n  \"problems\": [\"`config.yaml` must be a YAML mapping.\"],\n  \"branchError\": \"TypeError: null is not an object (evaluating 'loadConfig().base_branch')\",\n  \"policyError\": \"TypeError: null is not an object (evaluating 'loadConfig().merge')\",\n  \"labelError\": \"TypeError: null is not an object (evaluating 'loadConfig().chain')\"\n}\nstderr: ::warning::/tmp/probe-root/.github/atomaton/config.yaml: `config.yaml` must be a YAML mapping.\n\n$ bun run src/entrypoints/machinery/write-tools-file.ts --config <0-byte> --defaults ... --out ... --hook-base ...\nstderr: write-tools-file: 12 entries -> /tmp/zero-Bw07/tools.yaml\nexit=0   （コメントのみの fixture でも exit=0、12 entries）\n\n$ bun run src/entrypoints/machinery/merge-tool-packages.ts --config <0-byte> ...\nexit=0  {\"npm\": [], \"bun\": [], \"pip\": []}\n\n$ bun run src/entrypoints/machinery/read-secret-names.ts --config <0-byte>\nexit=0  names=[]\n\n$ bun run src/entrypoints/machinery/validate-deliverable.ts --root <0-byte tree>\n1 problem(s) in /tmp/zero2-kTVF:\n  - `config.yaml` must be a YAML mapping.\n```\n\n`Bun.YAML.parse(\"\")`、`Bun.YAML.parse(\"# only a comment\\n\")`、`Bun.YAML.parse(\"\\n\\n\")` はいずれも `null` でした。\n\n</details>\n\n### 確かめられなかったこと\n\n実 run で最初に落ちる読者がどれかは特定していません。probe は 3 つの読者を順に呼んだだけで、runner が config から最初に何を読むかは測っていません。そこが分かると、0 バイト config が「run の開始前」に落ちるのか「作業の途中」で落ちるのかまで言えます。\n\n`bun test` と `bun run lint` は回していません。worktree を変更していないためです。ブランチ `atomaton/issue-886` は parent の tip `0e79f93` を指したまま存在し、コミットも PR もありません。\n\n### 次の一手\n\n1. この leaf の意味をどちらにするか決めてください。推奨は「読者には `{}` を渡し、報告は残す」です。`src/adapters/runner/config.ts:156` で mapping でない parse 結果を `{}` に落とし、`configProblems` には生の `read.config` を渡し続ければ、`deliverable-integrity.ts:298` の報告は消えません。Issue が `{}` 化を禁じた理由（報告が消える）は、この形なら当たりません。\n2. 決めた意味に合わせて leaf を切り直してください。文言 1 か所と config.test.ts の 3 assertion だけで、`config-failure-modes.test.ts` の `write-tools-file.ts` case（既定 tools + exit 0）はどちらの決定でもそのまま使えます。\n\n/atomaton\n同じ leaf（#886）を、境界の意味を決めたうえで切り直してください。私は「mapping でない parse 結果は読者に `{}` として渡し、`configProblems` は生の値を受け取って `must be a YAML mapping` を報告し続ける」を推奨します。それが承認なら、その契約で文言 1 か所とテスト 2 箇所を実装します。現行の TypeError を答えとして固定する判断なら、その文言とテストで実装します。どちらかを一行で返してください。",
+      "atoma_metadata": {
+        "agent": "engineer",
+        "github_comment_id": 7348482730
+      },
       "provider_items": [
         {
           "content": [
@@ -1099,21 +1103,724 @@
           "type": "reasoning"
         }
       ],
-      "finish_reason": "stop",
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "A（`{}` で渡し、報告は残す）を承認します。mapping でない parse 結果は `loadConfig()` から `{}` として読者に渡し、`configProblems` は生の parse 値を受け取って `` `config.yaml` must be a YAML mapping `` を報告し続ける — この契約で #886 を切り直します。\n\n判断を上げない理由は一つです。この設計は既に記録されていて、変更はその記録の実現だからです。#841 の依頼文は「loadConfig の境界で configProblems 相当の検証を一度だけ行う形に寄せてください」と示し、`loadConfig()` 自身の契約コメントは「問題は報告され、throw されず、読めない値の読者は既定値を取る」ことを宣言しています（#851／PR #885 の設計の引き継ぎ）。第三の状態の現在の答えは、この自己宣言に反する crash です。これを `{}` で揃えるのは goal の変更ではなく、既に決まっていた方向の実現です。\n\n根拠となった確認は次の通りです。\n\n- エンジニアの測定（前段の報告、probe 出力付き）では0バイト config で `loadConfig()` は `null` を返し、境界の報告は 1 件出ますが `getBaseBranch(\"main\")` は `TypeError: 'loadConfig().base_branch'` で fallback に届きません。issue の「読者は `?.` の連鎖で既定値を読む」という前提自体が壊れていました。\n- コード読解で機構は一致します。`loadConfig` は parse 結果を生のまま cache して読者に返し、報告には別に生の値を渡しているので、読者側だけ coerce すれば報告は消えません。読者の `?.` は根の直後から始まるため、根が `null` のとき `getLabel`（`src/adapters/runner/config.ts:194`）と `getMergePolicy`（同 `:199`）は fallback 部に届きません。`getBaseBranch` も同じ形です（`src/adapters/runner/config.ts:293`）。\n- issue 自身の矛盾の解き方をその制約に合わせて解決します。やらないことが禁じた「null の {} 化」の理由は「報告が消えると 0 バイトが無言の成功になる」ことであり、A は報告を残すため消えません。一方で #886 の完了条件は fallback テストを要求し、そちらは A がなければ達成できません。矛盾は完了条件の側に従って解きます。\n- open な siblings を確認しました（list_issues）。現在この読子の crash を追う issue は他になく、A は #886 内で完結します。missing（throw）と broken（throw）の経路は今回触りません。\n\n<details><summary>#886 再切りの契約（scope・検収・制約・検証）</summary>\n\n**承認された契約**： mapping でない parse 結果は読者に `{}` として渡し、`configProblems` は生の値を受け取って `` `config.yaml` must be a YAML mapping `` を報告し続ける。\n\n**scope**（既存枝 `atomaton/issue-886`、parent tip `0e79f93` から未着手のまま）\n\n1. `src/adapters/runner/config.ts` の `loadConfig()`（`:148` 付近）で読者に渡す config を `{}` に coerce します。報告（`:157` の `configProblems` 呼び出し）は生の `read.config` のままにします。coerce で raw 値を上書きする実装は採らないこと — 報告が消えるのは #885 が直した状態の再現です。\n2. mapping 判定の述語は 1 つに揃えます。`src/domain/delivery/deliverable-integrity.ts:241` の `isRecord` と同じ判定が読者と報告の両方で使われるのが望ましく、そのための export は許します。二つの述語に分けて報告と読者の見え方が食い違う形にはしないこと。\n3. 文言は 1 か所。`loadConfig()` の契約コメント（「The one validation」の節、`src/adapters/runner/config.ts:131` 付近）に第 3 の状態の答えを追記します：「parse が成功するが mapping でない文書（0 バイト・コメントのみを含む）は、何も宣言されていない残りと同じ読み方をする。読者には `{}` が渡り既定値が読まれ、境界の `configProblems` が `` `config.yaml` must be a YAML mapping `` を報告する」。`{}` で続行できるのはこの報告が上がるからで、無言の成功にはしない、という理由の一文を含めてください。\n4. テスト 1（`src/adapters/runner/config.test.ts`、0 バイト fixture）: `loadConfig()` が `{}` を返す（issue 元の「`null` を返す」期待はこの契約への置換です）; `configProblemsFound()` が mapping 問題 1 件を返す; `getBaseBranch(\"main\")` が fallback を返す。\n5. テスト 2（`src/entrypoints/machinery/config-failure-modes.test.ts`、0 バイトまたは null に parse される fixture）: `write-tools-file.ts` が既定の tools ファイルを書いて exit 0 になる。script 側の comments に「この case は script 自身の破損ではなく、境界の報告に答えを任せる状態」の一文。\n6. 既存 10 case を変化させない。\n\n**制約**（#886 の やらないこと を引き継ぐ。ただし上記 1 の読子側 coerce を除く）\n\n- 挙動の変更は「非 mapping parse の読者見え方： raw（`null` を含む）→ `{}`」の 1 点のみ。missing（`config.ts:151` の `ConfigMissing` throw）と broken（同 `:155` の Error throw）は現在のまま。読者実装（`:194`、`:199`、`:293`）と `readConfigFile`、scripts の null 直扱いは手を入れない。\n- `::warning::` の出力（`src/adapters/runner/config.ts:162`）と報告文言を出さない形にしない。\n- `ATOMA_CONFIG_FINDING`、`get-config-value.ts`、`merge.policy`、`machineryPath`、`.github/atomaton-runtime/` は触らない。\n\n**検証**： `bun run lint` と `bun test` が green であること（pretest で synth が先に走ります）。新規テストは上の 2 箇所で、既存 10 case に変化がないこと。\n\n**完了条件**（#886 のものを引き継ぐ）: parent branch（#841 の枝）へ merge した後の merged head で、1) 第 3 の状態の意味が src の 1 か所に文言として存在する、2) 上の 2 箇所のテストが green、3) `bun run lint` と `bun test` が green。閉じる判断は parent #841 に留めます。\n\n</details>\n\n/engineer\n\n上の契約で #886 を実装し、PR を parent branch に向けてください。scope と検収基準は details の通り、読子側 coerce は `loadConfig()` 内の 1 か所で済む形にしてください。\n\n\n---\n_Tokens: 167075 total (139407 prompt + 27668 completion, 46080 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/46902323565) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
       "atoma_metadata": {
-        "github_comment_id": 7348482730,
-        "agent": "engineer"
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-02T14:39:38Z",
+        "event_type": "issue_comment",
+        "id": 7348922852,
+        "layer": "github-context",
+        "source": "github"
       }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-af565bc61a8dee88",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git branch --show-current && git log --oneline -1 && git status --short && grep -n \\\"function isRecord\\\" src/domain/delivery/deliverable-integrity.ts src/adapters/runner/*.ts src/domain/**/*.ts 2>/dev/null | head\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The contract is approved. Now implement:\n\n1. `loadConfig()` — coerce non-mapping parse result to `{}` for readers; `configProblems` keeps raw `read.config`.\n2. One mapping predicate — reuse `isRecord` from `deliverable-integrity.ts`. Check whether it's exported at line 241 there; export it if needed.\n3. Prose in `loadConfig`'s \"The one validation\" section.\n4. Test 1 in `src/adapters/runner/config.test.ts`.\n5. Test 2 in `src/entrypoints/machinery/config-failure-modes.test.ts` + comment in `write-tools-file.ts`.\n6. Keep existing tests green.\n\nLet me first read the current state of the worktree files. Note: the previous run cut the branch `atomaton/issue-886` at parent tip `0e79f93`. Am I on it? The new run may have checked out... let me check.\n\nAlso check `isRecord` in deliverable-integrity.ts around line 241.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_163f4f54-7884-4497-9074-7ffea4fd633a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"atomaton/issue-886\\n0e79f93 Merge pull request #885 from yuma-seno/atomaton/issue-851\\nsrc/domain/delivery/deliverable-integrity.ts:241:function isRecord(value: unknown): value is Record<string, unknown> {\\nsrc/domain/delivery/declared-jobs.ts:95:function isRecord(value: unknown): value is Record<string, unknown> {\\nsrc/domain/delivery/deliverable-integrity.ts:241:function isRecord(value: unknown): value is Record<string, unknown> {\\nsrc/domain/delivery/deploy-jobs.ts:207:function isRecord(value: unknown): value is Record<string, unknown> {\\nsrc/domain/delivery/merge-gates.ts:128:function isRecord(value: unknown): value is Record<string, unknown> {\\nsrc/domain/machinery/tools-file.ts:172:function isRecord(value: unknown): value is Record<string, unknown> {\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":2163}",
+      "tool_call_id": "chatcmpl-tool-af565bc61a8dee88"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bd6abc8e06765673",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/domain/delivery/deliverable-integrity.ts:225-265\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-8ae8af32000f6de4",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/adapters/runner/config.ts:123-170\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/domain/delivery/deliverable-integrity.ts lines 225-265 of 493\n\n225\t  const walk = (section: Section, prefix: string): void => {\n226\t    for (const [name, child] of Object.entries(section.children ?? {})) {\n227\t      const path = `${prefix}${name}`;\n228\t      paths.push(path);\n229\t      if (child) walk(child, `${path}.`);\n230\t    }\n231\t    if (section.anyName !== undefined) {\n232\t      const path = `${prefix}*`;\n233\t      paths.push(path);\n234\t      if (section.anyName) walk(section.anyName, `${path}.`);\n235\t    }\n236\t  };\n237\t  walk(CONFIG_SCHEMA, \"\");\n238\t  return paths.sort();\n239\t}\n240\t\n241\tfunction isRecord(value: unknown): value is Record<string, unknown> {\n242\t  return typeof value === \"object\" && value !== null && !Array.isArray(value);\n243\t}\n244\t\n245\t/** Keys present in `value` that the schema does not recognise, as dotted paths. */\n246\tfunction unknownKeys(value: unknown, section: Section, prefix: string): string[] {\n247\t  if (!isRecord(value)) return [];\n248\t  const unknown: string[] = [];\n249\t  for (const [name, child] of Object.entries(value)) {\n250\t    const path = `${prefix}${name}`;\n251\t    const declared = section.children?.[name];\n252\t    if (declared !== undefined) {\n253\t      if (declared) unknown.push(...unknownKeys(child, declared, `${path}.`));\n254\t      continue;\n255\t    }\n256\t    if (section.anyName !== undefined) {\n257\t      if (section.anyName) unknown.push(...unknownKeys(child, section.anyName, `${path}.`));\n258\t      continue;\n259\t    }\n260\t    unknown.push(path);\n261\t  }\n262\t  return unknown;\n263\t}\n264\t\n265\t/**\n\n[228 more lines. Continue with read(path: \"src/domain/delivery/deliverable-integrity.ts:266\"), or add offset: 266 to this call.]",
+      "tool_call_id": "chatcmpl-tool-bd6abc8e06765673"
+    },
+    {
+      "role": "tool",
+      "content": "src/adapters/runner/config.ts lines 123-170 of 516\n\n123\t/**\n124\t * Load and parse the configuration, cached after the first read in a process.\n125\t *\n126\t * YAML rather than JSON so a setting can carry its reason beside it. `Bun.YAML`\n127\t * follows YAML 1.2, where `no`, `on` and `y` are strings and only `true`/`false`\n128\t * are booleans -- the coercion trap that makes YAML risky for a file full of branch\n129\t * and label names is not present here. Measured, not assumed.\n130\t *\n131\t * ## The one validation\n132\t *\n133\t * `configProblems` used to run only on a pull request, from `validate-deliverable.ts`,\n134\t * so a config changed without one -- by hand, or by the update machinery -- met no\n135\t * check at all, and the readers below went on with whatever they could find. It runs\n136\t * here, once per process, against the tree this process is actually reading.\n137\t *\n138\t * The problems are REPORTED, not thrown, and `getNewReleaseMode`'s comment is the\n139\t * reason: a reader that cannot read a value takes its default on purpose, and a run\n140\t * that refused to start over a misspelled key would be a worse machine than one that\n141\t * starts and says so. What this buys is that the sentence exists at all in a run that\n142\t * passed no pull request. The one switch that reverses this decision is here.\n143\t *\n144\t * `console.error` rather than stdout: it is a CI annotation in a step and a line in\n145\t * the run log in a server, which is the same treatment `merge-tool-packages.ts` gives\n146\t * a config it cannot read.\n147\t */\n148\texport function loadConfig(): AtomatonConfig {\n149\t  if (loaded) return loaded.config;\n150\t  const read = readConfigFile(configPath());\n151\t  if (read.status === \"missing\") throw new ConfigMissing(read.path);\n152\t  // A file that will not parse is not an absence to guess around: every reader that\n153\t  // can answer without a config asks for a key it does not have, and this is the one\n154\t  // case where the honest answer is that there is nothing to read.\n155\t  if (read.status === \"broken\") throw new Error(`${read.path}: ${read.reason}`);\n156\t  loaded = { config: read.config as AtomatonConfig };\n157\t  found = configProblems({\n158\t    config: read.config,\n159\t    agentNames: agentNamesIn(machineryPath(AGENT_DEFINITIONS_DIR)),\n160\t    workflowFiles: workflowFilesIn(machineryPath(WORKFLOWS_DIR)),\n161\t  });\n162\t  for (const problem of found) console.error(`::warning::${read.path}: ${problem}`);\n163\t  return loaded.config;\n164\t}\n165\t\n166\t/**\n167\t * The label each key means when `config.yaml` does not say.\n168\t *\n169\t * One place, because a default written at the call site is written at every call site: the\n170\t * sub-issue label's fallback appeared in `sibling-check.ts` and in `mcp/github.ts`, the\n\n[346 more lines. Continue with read(path: \"src/adapters/runner/config.ts:171\"), or add offset: 171 to this call.]",
+      "tool_call_id": "chatcmpl-tool-8ae8af32000f6de4"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-aaf44dad78e16c33",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/domain/machinery/shipped-servers.ts\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-b5dad7926feb04a1",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"interface AtomatonConfig\\\" -A 40 src/domain/delivery/declared-config.ts | head -60\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now implement.\n\nStep 1: Export a shared mapping predicate. The contract says: \"mapping 判定の述語は 1 つに揃えます。`deliverable-integrity.ts:241` の `isRecord` と同じ判定が読者と報告の両方で使われるのが望ましく、そのための export は許します。\"\n\nSo export `isRecord` from `deliverable-integrity.ts` and import in config.ts. Is `isRecord` also defined in several other modules (declared-jobs, deploy-jobs, merge-gates, tools-file)? Those are separate concerns — I won't touch them (contract says don't touch readers). Only the config boundary + configProblems share one.\n\nExporting `isRecord` from deliverable-integrity.ts: naming? Perhaps export it as `isRecord` with a doc comment explaining why it is exported (the config boundary asks the same question). Let me write:\n\n```ts\n/**\n * Whether a parsed YAML document is a mapping.\n *\n * Exported for the config boundary, which has to ask this question twice about the same\n * document -- once to decide what the readers see, once (here) to report it -- and two\n * copies of the test would be two chances for the answer to disagree.\n */\nexport function isRecord(value: unknown): value is Record<string, unknown> {\n  return typeof value === \"object\" && value !== null && !Array.isArray(value);\n}\n```\n\nWait — is `isRecord` in deliverable-integrity.ts used elsewhere in that file (unknownKeys, configProblems)? Yes. Export is harmless.\n\nStep 2: `loadConfig`:\n\n```ts\nexport function loadConfig(): AtomatonConfig {\n  if (loaded) return loaded.config;\n  const read = readConfigFile(configPath());\n  if (read.status === \"missing\") throw new ConfigMissing(read.path);\n  // A file that will not parse is not an absence to guess around: ...\n  if (read.status === \"broken\") throw new Error(`${read.path}: ${read.reason}`);\n  // A document that parses but is not a mapping -- 0 bytes, comments only -- is the\n  // third state: the file is there and it is not wrong, it declares nothing. The\n  // readers get `{}`, so a key they ask for is absent rather than a `TypeError` on\n  // `null`; `configProblems` below gets the raw value, so this is not a silent\n  // success either.\n  loaded = { config: (isRecord(read.config) ? read.config : {}) as AtomatonConfig };\n  found = configProblems({\n    config: read.config,\n    ...\n  });\n```\n\nHmm — the prose should live in the contract comment per the contract (\"loadConfig() の契約コメント（「The one validation」の節、:131 付近）に第 3 の状態の答えを追記します\"). So add a paragraph there, and keep the inline code comment short. Two places saying the same thing would violate \"同じ結論を二箇所に書かない\"... but the code comment is the \"why not\" at the decision point. The contract explicitly asks for the prose in the doc comment. I'll put the full prose in the doc comment and keep a one-line inline comment at the coercion naming why the raw value goes to configProblems (that's the trap: someone \"simplifying\" by using the coerced value would delete the report). Actually the inline comment IS the \"why not\" — that's legitimate per the role's \"A comment says why not\". Keep it to two lines.\n\nAlso the type: `AtomatonConfig` is an interface. `{}` cast: `{} as AtomatonConfig` — TS: casting `{}` to AtomatonConfig requires... AtomatonConfig presumably all-optional fields, so `{}` may be assignable directly. Let me check AtomatonConfig definition. If all properties optional, `{}` is assignable, no cast needed. Let me look.\n\nAlso need `isRecord` import in config.ts.\n\nStep 3: test 1 in config.test.ts:\n\n```ts\n  // The third state, which is neither `missing` nor `broken`: a file that is there and\n  // parses, holding nothing. It reads as a config that declares nothing -- and it is\n  // still reported, so \"nothing declared\" is not a silent success.\n  test(\"a file that parses to nothing is read as declaring nothing, and is reported\", () => {\n    const root = tree(\"\");\n    try {\n      const r = inChild(root, `...`);\n```\n\nThe test needs: loadConfig() returns `{}`, configProblemsFound() has the mapping problem, getBaseBranch(\"main\") returns \"main\". Use inChild with a snippet:\n\n```js\nconfig.loadConfig();\nconst problems = config.configProblemsFound();\nconsole.log(JSON.stringify({ loaded: config.loadConfig(), problems, branch: config.getBaseBranch(\"main\") }));\n```\n\nCareful: `config.loadConfig()` second call returns cached. `JSON.stringify({loaded: {}})` → `{\"loaded\":{},\"problems\":[\"`config.yaml` must be a YAML mapping.\"],\"branch\":\"main\"}`.\n\nassert:\n```ts\nexpect(r.status, r.stderr).toBe(0);\nconst out = JSON.parse(r.stdout) as {...};\nexpect(out.loaded).toEqual({});\nexpect(out.problems).toEqual([\"`config.yaml` must be a YAML mapping.\"]);\nexpect(out.branch).toBe(\"main\");\n```\n\nHmm — \"problems が mapping の問題を 1 件報告すること\" → `toEqual([...])` exactly one. Good.\n\nAlso should I assert the warning was printed? The existing tests check `::warning::`. The contract for test 1 lists three assertions; adding stderr check is fine but keep minimal. I'll keep the three. Actually the \"報告が消えない\" property is exactly what guards against a future `{}`-for-both edit... no, the problems array assertion covers it.\n\nWhere to place: inside `describe(\"the boundary\")` after the missing/broken tests? Or a separate describe \"the third state\". The existing describes: `readConfigFile` (3 states), `the boundary`. I'll add a new `describe(\"a document that parses to nothing\")` after `readConfigFile`'s tests or at the end. Cleanest: add to `describe(\"the boundary\")` as its own test with a clear comment — it is about the boundary. Hmm, it covers loadConfig + configProblemsFound + getBaseBranch, i.e. boundary + reader. Put it in `describe(\"the boundary\")` at the end.\n\nAlso: the fixture `tree(\"\")` writes an empty file — `writeFileSync(path, \"\")`. Good. Maybe also test comment-only? The contract says 0 byte fixture. Adding comment-only would be a second state of the same code path (both parse to null). The contract says one test. I'll use the comment-only text? \"0 バイト fixture\" — use empty. Keep one.\n\nStep 4: test 2 in config-failure-modes.test.ts, in `describe(\"write-tools-file.ts\")`:\n\n```ts\n  // The third state, and the one this script does not own: a config that parses to\n  // nothing (0 bytes, comments only) is not this script's corruption to report -- it\n  // writes the shipped defaults and the boundary's `configProblems` is where the\n  // missing mapping is reported.\n  test(\"a config that parses to nothing writes the shipped tools and exits 0\", () => {\n    const { dir, config } = withConfig(\"\");\n    try {\n      const r = toolsRun(config, dir);\n      expect(r.status, r.stderr).toBe(0);\n      const written = readFileSync(join(dir, \"tools.yaml\"), \"utf8\");\n      expect(written).toContain(\"hooks:\");\n      expect(r.stderr).not.toContain(\"::error::\");\n    } finally {\n      removeTemp(dir);\n    }\n  });\n```\n\nBut wait: `toolsRun` passes `--defaults join(dir, \"defaults.yaml\")` and the dir is a bare temp dir with no defaults.yaml written. For the existing missing/broken cases the script exits before reading defaults. For my 0-byte case, it proceeds to `toolDefaults(defaultsPath)` — reading `$dir/defaults.yaml` which doesn't exist. What does `toolDefaults` do with a missing file? Let me check shipped-servers.ts. Possibly throws or returns empty. Need to write a defaults fixture.\n\nLet me check toolDefaults.\n\nAlso `--hook-base dir`. And output path `join(dir,\"tools.yaml\")`.\n\nLet me read shipped-servers.ts.\n\nStep 5: comment in write-tools-file.ts — the contract: \"script 側の comments に、この case が自分の破損ではなく境界の報告に任せる state である一文を足す\". Add to the comment block at lines 80-85 (the \"Both failures fail loudly\" block).\n\nLet me read toolDefaults now.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_1a6a6b78-3678-4727-b053-2ad475ce0366",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/domain/machinery/shipped-servers.ts lines 1-109 of 109\n\n1\t/**\n2\t * shipped-servers.ts — reading the tool servers every run starts with.\n3\t *\n4\t * # Why they are a file rather than a constant\n5\t *\n6\t * They were a constant here for one release, and that was worse in three ways a\n7\t * reader feels. The only way to see what `github`'s `env` actually held was to grep a\n8\t * bundled script, because `src/domain/**` is inlined into whatever imports it — and\n9\t * the same definition ended up inside two of them. Overriding a shipped server in\n10\t * `config.yaml` meant overriding something you could not read. And a TypeScript\n11\t * object literal is a second spelling of a thing the config already spells in YAML.\n12\t *\n13\t * `tools/defaults.yaml` ships instead, in the same schema as `tools.servers`. One\n14\t * shape to learn, one merge to understand, and the thing you are overriding is in\n15\t * front of you.\n16\t *\n17\t * # Why it is safe to ship something editable\n18\t *\n19\t * The rule is not \"an adopter must be unable to break this\" — they can delete\n20\t * `mcp/github.ts` too. It is that `.github/atomaton/` is theirs and everything else is\n21\t * not, which `.github/atomaton-runtime/` says by being a different directory. And a\n22\t * broken defaults file is caught: `validate-deliverable.ts` writes the tools file\n23\t * from it on every pull request and hands it to `atoma validate`, so the failure is a\n24\t * red check rather than a dead run.\n25\t *\n26\t * # Why `description` is here at all\n27\t *\n28\t * The config used to show a reader what these are, badly — as\n29\t * `bun run ${ATOMATON_MACHINERY_ROOT}/...`, which is how a server starts rather than\n30\t * what it is for. The description now sits beside the definition, which is what YAML\n31\t * was chosen for, and the generator strips it exactly as it strips `settings`.\n32\t */\n33\timport { readFileSync } from \"node:fs\";\n34\timport { basename, dirname, join } from \"node:path\";\n35\timport { fileURLToPath } from \"node:url\";\n36\timport { sourceOf, TOOL_DEFAULTS_FILE, TOOLS_DIR } from \"./machinery-layout.ts\";\n37\t// The shapes live in `tool-server.ts`, which is what broke the cycle these two\n38\t// modules were in: this one reads the defaults and that one merges them, and each\n39\t// needed a type the other declared.\n40\texport type { ShippedServer, ToolDefaults } from \"./tool-server.ts\";\n41\timport type { ToolDefaults } from \"./tool-server.ts\";\n42\t\n43\t/**\n44\t * Where the defaults are read from when the caller does not say.\n45\t *\n46\t * Relative to this module, because the readers run from three places: `bun test` at\n47\t * the repository root, `build-dist` against `src/`, and the bundled\n48\t * `write-tools-file.ts` inside a deployed tree. A path relative to the working\n49\t * directory would be right for one of them.\n50\t *\n51\t * **This default is correct in `src/` only.** The earlier version of this comment\n52\t * claimed the two layouts happened to agree -- that `<runtime>/scripts/` to\n53\t * `<runtime>/tools/` was the same step as `src/domain/` to `src/entrypoints/tools/`\n54\t * -- and they do not. Bundling flattens `src/domain/` into the script that imports\n55\t * it, so `import.meta.url` in a deployed tree is the SCRIPT's location, and `..`\n56\t * from `<runtime>/scripts/` is `<runtime>`, which already ends in `atomaton-runtime`.\n57\t * The path came out as `atomaton-runtime/atomaton-runtime/tools/defaults.yaml` and every\n58\t * agent run died on it.\n59\t *\n60\t * So a caller that knows where it is running passes the path, and\n61\t * `write-tools-file.ts` is given one by the workflow. This default serves the tests\n62\t * and the build, which do run from `src/`.\n63\t */\n64\tfunction defaultPath(): string {\n65\t  // Two steps up, because this module sits at `src/domain/machinery/` and the tree it\n66\t  // reaches for hangs off `src/`. A count that moves when the file does — and it has:\n67\t  // splitting `domain/` into contexts put another directory between the two, and the\n68\t  // tests for the shipped servers are what said so rather than a run in production.\n69\t  //\n70\t  // The rest is `BUILT_FROM` rather than a slice of the deployed constant. Those\n71\t  // agreed for as long as `src/atomaton-runtime/tools/` deployed to\n72\t  // `.github/atomaton-runtime/tools/`, and slicing was how this reached the source\n73\t  // tree. The source is sorted by layer now — `entrypoints/tools/` — and the two names\n74\t  // have nothing in common, so the one table that knows both answers it. Still not\n75\t  // rebuilt from segments: a name broken into `join(..., \"tools\", ...)` is the one form\n76\t  // of duplicate a search for the path cannot find.\n77\t  const belowSrc = sourceOf(TOOLS_DIR).split(\"/\");\n78\t  return join(dirname(fileURLToPath(import.meta.url)), \"..\", \"..\", ...belowSrc, basename(TOOL_DEFAULTS_FILE));\n79\t}\n80\t\n81\tlet cached: ToolDefaults | undefined;\n82\t\n83\t/**\n84\t * The shipped servers and file-wide hooks.\n85\t *\n86\t * Cached, because the generator asks for them once per server and a run reads the\n87\t * same file every time. `path` is for the callers that know better — the deployed\n88\t * bundle, and a test working against a fixture.\n89\t */\n90\texport function toolDefaults(path = defaultPath()): ToolDefaults {\n91\t  if (cached) return cached;\n92\t  const parsed = Bun.YAML.parse(readFileSync(path, \"utf8\")) as Partial<ToolDefaults>;\n93\t  cached = { watch: parsed.watch ?? {}, servers: parsed.servers ?? {} };\n94\t  return cached;\n95\t}\n96\t\n97\t/** Forget the cache. For tests that swap the file underneath. */\n98\texport function forgetToolDefaults(): void {\n99\t  cached = undefined;\n100\t}\n101\t\n102\t/** One line per shipped server, for the pages that list them. */\n103\texport function whatEachIsFor(defaults = toolDefaults()): Record<string, string> {\n104\t  const out: Record<string, string> = {};\n105\t  for (const [name, server] of Object.entries(defaults.servers)) {\n106\t    if (typeof server.description === \"string\") out[name] = server.description;\n107\t  }\n108\t  return out;\n109\t}",
+      "tool_call_id": "chatcmpl-tool-aaf44dad78e16c33"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"88:export interface AtomatonConfig {\\n89-  /** Where work branches from and merges back to. Empty means the default branch. */\\n90-  base_branch?: string;\\n91-\\n92-  /** What has to be installed before checks, deployments and agent runs. */\\n93-  environment?: {\\n94-    setup_commands?: string[];\\n95-    /** Bounds environment rebuilds. The refusal goes to the agent, which carries on. */\\n96-    max_reloads?: unknown;\\n97-  };\\n98-\\n99-  /**\\n100-   * How a change is verified: one list of checks, or a workflow of your own.\\n101-   * Declaring both is a configuration error.\\n102-   *\\n103-   * Every check runs commands read from the DEFAULT BRANCH, against the pull request's\\n104-   * tree. So an entry may name its own `secrets` — a pull request cannot add a check,\\n105-   * rename one, or widen one, because the list it could edit is not the list that runs.\\n106-   */\\n107-  checks?: {\\n108-    /**\\n109-     * The checks, each entry its own job.\\n110-     *\\n111-     * Validated by `resolveChecks`, which owns what a malformed entry means, what a\\n112-     * duplicate name means, and which names an entry may not use because its job\\n113-     * environment already holds them.\\n114-     */\\n115-    jobs?: unknown;\\n116-    your_workflow?: string;\\n117-  };\\n118-\\n119-  /**\\n120-   * How a merged change ships: one list per event that ships it, or a workflow of\\n121-   * your own. Declaring both is a configuration error.\\n122-   *\\n123-   * Three lists rather than one with an `on:` key, because the entries are not the\\n124-   * same shape — a merge deployment is selected by branch and a tag deployment by\\n125-   * tag pattern. `resolveDeployJobs` owns their interior, including which of\\n126-   * `branches:` and `tags:` each list has; see `domain/delivery/deploy-jobs.ts` for why the\\n127-   * combination nobody should write has no spelling.\\n128-   */\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":137}",
+      "tool_call_id": "chatcmpl-tool-b5dad7926feb04a1"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8e607179ed182c5c",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"tests/contract/config-parse-sites.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "`AtomatonConfig` fields are all optional → `{}` is assignable. So:\n\n```ts\nloaded = { config: isRecord(read.config) ? (read.config as AtomatonConfig) : {} };\n```\n\nTS: `read.config` is `unknown`; `isRecord` narrows to `Record<string, unknown>`, which is NOT assignable to AtomatonConfig directly (index signature vs known props) — need a cast: `read.config as AtomatonConfig`. Fine, the existing code already does a cast.\n\nSimpler: \n```ts\nconst config = isRecord(read.config) ? (read.config as AtomatonConfig) : {};\nloaded = { config };\nfound = configProblems({ config: read.config, ... });\n```\n\nNow `toolDefaults` reads the defaults path — in the test, `$dir/defaults.yaml` doesn't exist → readFileSync throws ENOENT → script crashes. So my test must write a defaults fixture. Write `join(dir, \"defaults.yaml\")` with a minimal defaults: `servers: { github: { command: \"x\" } }`? Let's check what `toolsFileFrom` needs: `mergedServers(tools?.servers, defaults)` → defaults.servers. Minimal: `servers:\\n  shell:\\n    command: [\"true\"]\\n`. Then output has `shell` entry. Note `isUntrustedServer(name, shippedNames)` — for shipped names not in untrusted list, returns the entry as is. Fine.\n\nWait, `mergedWatch(tools?.watch, defaults)` — defaults.watch {}. Fine.\n\nSo the test writes defaults.yaml with one server and asserts the output file contains that server. Let's see what the generated YAML looks like: `Bun.YAML.stringify(file, null, 2)` of `{ shell: { command: [\"true\"] } }` → \n```\nshell:\n  command:\n    - \"true\"\n```\nHmm, depends. Simpler assertion: read the file and `expect(written).toContain(\"shell:\")`, plus check exit 0 and no `::error::`. Or parse the written YAML with Bun.YAML.parse and check keys. In a test file, `Bun.YAML.parse` is available. But there's a contract test `tests/contract/config-parse-sites.test.ts` that asserts the set of files in `src/` calling `Bun.YAML.parse` is exactly the boundary plus four readers! Adding `Bun.YAML.parse` in a test file under `src/entrypoints/machinery/` would break it. Let me check what that contract test allows (maybe it excludes *.test.ts... unlikely). Safer: assert on text content.\n\nLet me check the contract test quickly to be safe.\n\nAlso `readFileSync(join(dir, \"tools.yaml\"), \"utf8\")` — already imported in the test file.\n\nLet me look at the config-parse-sites contract test.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_647878d9-423f-4905-9a57-1d7cdefc2b72",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "tests/contract/config-parse-sites.test.ts lines 1-96 of 96\n\n1\t/**\n2\t * config-parse-sites.test.ts — one place in `src/` turns a config.yaml into values.\n3\t *\n4\t * ## The failure\n5\t *\n6\t * Five scripts parsed a config.yaml of their own, and each had invented its own answer\n7\t * for a file that is not there and one that is there and broken — one continued as if\n8\t * nothing were declared, one threw, one warned and continued, one said \"could not\n9\t * check\". Two of those answers were wrong in the direction that matters: a config that\n10\t * would not parse was treated as an absent one, so the credentials and the packages a\n11\t * project declared were silently not the ones that ran.\n12\t *\n13\t * The repair was one reader — `readConfigFile` in `adapters/runner/config.ts`, which\n14\t * tells `missing` from `broken` — and this is its ratchet. A sixth script that parses\n15\t * config.yaml by hand would work, and would be a sixth answer.\n16\t *\n17\t * ## What this can see, and what it cannot\n18\t *\n19\t * It sees `Bun.YAML.parse` in the tree. It cannot see a config read some other way —\n20\t * `JSON.parse` of a file that is not YAML, a regex, a `.get()`. Nothing here does any\n21\t * of that, and the point is that nothing new starts to: the list below is the whole\n22\t * set of files allowed to parse YAML at all, so the next one has to come here and say\n23\t * why it is not the boundary.\n24\t */\n25\timport { describe, expect, test } from \"bun:test\";\n26\timport { readFileSync, readdirSync } from \"node:fs\";\n27\timport { join, relative, sep } from \"node:path\";\n28\t\n29\tconst SRC = join(process.cwd(), \"src\");\n30\t\n31\t/**\n32\t * Every file in `src/` that parses YAML, and what it parses.\n33\t *\n34\t * Only the first is a config.yaml. The rest are the files that were never in scope:\n35\t * the shipped server defaults, the delegates roster, and the generated tools files —\n36\t * formats the core owns, each read by the module that owns it.\n37\t */\n38\tconst PARSES_YAML: Readonly<Record<string, string>> = {\n39\t  \"adapters/runner/config.ts\": \"config.yaml, through the boundary every other reader goes through\",\n40\t  \"domain/machinery/shipped-servers.ts\": \"the shipped tools/defaults.yaml\",\n41\t  \"domain/machinery/delegates.ts\": \"the delegates roster, and the tools file it resolves against\",\n42\t  \"entrypoints/machinery/check-live-tools.ts\": \"the generated tools file\",\n43\t  \"entrypoints/tools/mcp/delegate.ts\": \"the generated tools file\",\n44\t};\n45\t\n46\tfunction sources(dir: string, out: string[] = []): string[] {\n47\t  for (const entry of readdirSync(dir, { withFileTypes: true })) {\n48\t    const path = join(dir, entry.name);\n49\t    if (entry.isDirectory()) sources(path, out);\n50\t    else if (entry.name.endsWith(\".ts\") && !entry.name.endsWith(\".test.ts\")) out.push(path);\n51\t  }\n52\t  return out;\n53\t}\n54\t\n55\tconst FILES = sources(SRC).map((file) => relative(SRC, file).split(sep).join(\"/\"));\n56\t\n57\tdescribe(\"parsing a config.yaml\", () => {\n58\t  test(\"there are sources to walk, so an empty tree cannot pass as a clean one\", () => {\n59\t    expect(FILES.length).toBeGreaterThan(100);\n60\t  });\n61\t\n62\t  test(\"no file outside the list parses YAML at all\", () => {\n63\t    const parses = FILES.filter((file) => readFileSync(join(SRC, file), \"utf8\").includes(\"Bun.YAML.parse\"));\n64\t    expect(parses.sort(), `a new YAML parse is a new answer to \"what does this file mean\". If it reads config.yaml, ` +\n65\t      `it belongs at the boundary in adapters/runner/config.ts; if it reads something else, say so here.`).toEqual(\n66\t      Object.keys(PARSES_YAML).sort(),\n67\t    );\n68\t  });\n69\t\n70\t  // The list going stale in this direction is the one that would let the boundary grow\n71\t  // a second parse of its own: the file set above would not change.\n72\t  test(\"the boundary parses config.yaml in exactly one place\", () => {\n73\t    const text = readFileSync(join(SRC, \"adapters/runner/config.ts\"), \"utf8\");\n74\t    expect(text.match(/Bun\\.YAML\\.parse/g) ?? []).toHaveLength(1);\n75\t  });\n76\t\n77\t  // The five scripts that used to parse it themselves -- the pull-request checker among\n78\t  // them, which parsed the tree under `--root`. Named rather than discovered, because\n79\t  // the point is that these five go through the boundary and a sixth has to be added here.\n80\t  const BOUNDARY_CALLERS = [\n81\t    \"entrypoints/machinery/merge-tool-packages.ts\",\n82\t    \"entrypoints/machinery/read-secret-names.ts\",\n83\t    \"entrypoints/machinery/validate-deliverable.ts\",\n84\t    \"entrypoints/machinery/write-metrics-report.ts\",\n85\t    \"entrypoints/machinery/write-tools-file.ts\",\n86\t  ];\n87\t\n88\t  test(\"every script that reads a config.yaml reads it through the boundary\", () => {\n89\t    for (const file of BOUNDARY_CALLERS) {\n90\t      expect(FILES, `${file} moved or was renamed`).toContain(file);\n91\t      expect(readFileSync(join(SRC, file), \"utf8\"), `${file} does not go through readConfigFile`).toContain(\n92\t        \"readConfigFile\",\n93\t      );\n94\t    }\n95\t  });\n96\t});",
+      "tool_call_id": "chatcmpl-tool-8e607179ed182c5c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-87a4506e0c2a951f",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/adapters/runner/config.ts:1-20\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Good: `.test.ts` files are excluded from the YAML-parse ratchet. So I could use `Bun.YAML.parse` in the test. But simpler text assertion is fine and equally meaningful. I'll parse the written file with `Bun.YAML.parse` — it's more behavioural (\"writes the default tools file\"), and allowed. Hmm, but \"default\" means the shipped defaults; my fixture supplies my own defaults.yaml, so it writes *those*. The test's claim: with a config that parses to nothing, the script falls back to the shipped defaults file and exits 0. So the assertion should be: the output contains the server from the defaults fixture. Let me use `Bun.YAML.parse` to compare structure: `expect(Bun.YAML.parse(written)).toEqual({ shell: { command: [...] } })` — hmm, `toolDefaults`/`mergedServers` may inject `max_output_chars` when the name is in the shipped defaults — my fixture's defaults are the fixture's own set, so `shell` is in `defaults.servers` → `forTheCore.max_output_chars = TOOL_OUTPUT_BACKSTOP` will be added if undefined! And `isUntrustedServer(\"shell\", shippedNames)` — shipped names = my fixture's set = {shell} → is `shell` an untrusted server by *name*? Let me check untrusted-servers.ts: probably a fixed list including \"shell\" and any non-shipped name. If \"shell\" is untrusted, it gets wrapped with `asUntrustedServer` (command rewritten to run_as_untrusted.sh). Messy for an equality assertion.\n\nSimplest robust assertion: the file exists and mentions the server name. Use `expect(written).toContain(\"shell\")`? Weak but let me instead name the fixture server something that is clearly a project server... that would be untrusted too (wrapped). Wrapping is fine as long as I only assert the name appears.\n\nBetter shape: assert exit 0, no `::error::`, and that the written file names the defaults file's server. Use `expect(written).toContain(\"shell\")`. Hmm, `# Generated from <config path>` header contains \"shell\" only if path contains it (no).\n\nAlternatively assert the stderr line `write-tools-file: 1 entries -> ...`. That is the script telling us it wrote the defaults. `expect(r.stderr).toContain(\"write-tools-file: 1 entries\")`. Plus a check the file exists and is non-empty. I think the most behaviour-shaped: the tools file has the defaults' server. I'll do:\n\n```ts\nconst written = Bun.YAML.parse(readFileSync(join(dir, \"tools.yaml\"), \"utf8\")) as Record<string, unknown>;\nexpect(Object.keys(written)).toContain(\"shell\");\n```\n\nHmm, but note `write-tools-file.ts` writes `hooks` too when watch non-empty; minimal fixture → no hooks.\n\nWait — do I even need a defaults fixture? What if I pass the real `src/entrypoints/tools/defaults.yaml`? The existing helper passes `join(dir, \"defaults.yaml\")` for both other cases. For my case I can write a minimal defaults file into `dir` with one server. Let's do:\n\n```ts\nwriteFileSync(join(dir, \"defaults.yaml\"), \"servers:\\n  shell:\\n    command: ['true']\\n\");\n```\n\nThen `mergedServers` → { shell: {command: ['true']} } + max_output_chars (since hasOwn(defaults.servers,'shell')). Then `isUntrustedServer(\"shell\", shippedNames={shell})` → likely true → `asUntrustedServer` rewrites command to `[\"bash\", run_as_untrusted.sh, ...]`? Let me check asUntrustedServer to know whether the key stays \"shell\". It stays a key named shell regardless. So `Object.keys(written)).toContain(\"shell\")` works.\n\nActually simpler and less brittle: assert the file exists and the stderr says entries written. Let me do both keys-contain and status.\n\nHmm, the contract says: \"`write-tools-file.ts` が既定の tools ファイルを書いて exit 0 になること\". So assert exit 0 + written file present with the defaults' server. Good.\n\nNow — one important consideration for the prose in write-tools-file.ts. The script does NOT run the boundary's configProblems. So the sentence must be accurate: \"a document that parses to nothing is not this script's corruption to report: it writes the shipped tools and the boundary's `configProblems` is where the missing mapping is reported\" — but careful: for `write-tools-file.ts`, the config it reads is the machinery checkout's, and the boundary's `configProblems` for that tree runs when an agent run calls `loadConfig()` (the runner) and on pull requests via `validate-deliverable.ts`. So the sentence: \"この case は script 自身の破損として失敗させる状態ではなく、境界の報告（`configProblems` の `must be a YAML mapping`）に答えを任せる状態\" — accurate enough: the *report* comes from validate-deliverable/loadConfig, not from here.\n\nWord it carefully in English:\n\n```\n  // A config that parses to nothing -- 0 bytes, or only comments -- is neither of these.\n  // It is not this script's failure to report: nothing is declared, so the shipped\n  // defaults are the tools, and the missing mapping is `configProblems`' to report at\n  // the boundary (and on a pull request, where a person can act on it).\n```\n\nGood.\n\nNow the doc prose in config.ts. Contract item 3 requires: \"parse が成功するが mapping でない文書（0 バイト・コメントのみを含む）は、何も宣言されていない残りと同じ読み方をする。読者には `{}` が渡り既定値が読まれ、境界の `configProblems` が `config.yaml` must be a YAML mapping を報告する。\" + \"`{}` で続行できるのはこの報告が上がるからで、無言の成功にはしない、という理由の一文\".\n\nEnglish version, in the \"The one validation\" section, as its own paragraph:\n\n```\n * ## A document that parses to nothing\n *\n * 0 bytes, or only comments, parses to `null` -- a third state beside `missing` and\n * `broken`, and like the second it is there and it is not wrong, it declares nothing.\n * The readers are handed `{}` so a key they ask for is absent, which is the same\n * answer as a config that does not set it; `configProblems` is handed the document as\n * it parsed, so this is not a silent success either -- it reports `` `config.yaml` must\n * be a YAML mapping. `` Continuing on `{}` is safe only because that report goes up.\n```\n\nHmm: \"like the second it is there and it is not wrong\" is convoluted. Rewrite:\n\n```\n * ## A document that parses to nothing\n *\n * A 0-byte file, or one holding only comments, parses to `null`. That is a third state,\n * neither `missing` nor `broken`: the file is there and it is not wrong, it declares\n * nothing. The readers are handed `{}`, so a key they ask for is absent and their\n * default is the answer -- the alternative, passing `null` through, is a `TypeError`\n * on the first reader rather than a fallback. `configProblems` is handed the document\n * as it parsed, so the missing mapping is reported as well: continuing on `{}` is\n * defensible only because that report goes up, and a reader that made it `{}` here\n * would leave a 0-byte config a silent success.\n```\n\nWait \"a reader that made it { } here would leave...\" — meaning if `configProblems` also received `{}`... Actually if configProblems received `{}` it WOULD still report? `configProblems({config: {}})` — `isRecord({})` is true → no mapping problem, and no keys → `unknownKeys` empty → then other checks on empty config... might report \"checks must declare...\"? Let me check: with `{}`, configProblems may report other things (e.g. missing checks?) — the contract's constraint says \"報告が消えるのは #885 が直した状態の再現\". Let's verify: `configProblems({config: {}, agentNames: [], workflowFiles: []})` — probably returns [] or something about checks. I should measure to keep the prose accurate: does `{}` produce the mapping problem? No, `isRecord({})` → true, so no mapping problem. Good, the prose claim holds: coercing before configProblems loses the mapping report.\n\nBetter final sentence: \"Coercing before `configProblems` as well would delete that report and leave a 0-byte config a silent success.\"\n\nKeep it ~6 lines. Fine.\n\nNow, where exactly? After the \"The problems are REPORTED, not thrown...\" paragraph in the `## The one validation` section. Good.\n\nAlso should `readConfigFile`'s or `ConfigRead`'s doc mention? The contract says 1 place, config.ts. Only loadConfig. OK.\n\nLet me now write the code.\n\nEdit 1: deliverable-integrity.ts — export isRecord with a short comment about why exported. Careful: `isRecord` is used in that file a lot; exporting is a one-word change plus comment. But conventions: does the project avoid needless exports? Fine, contract allows.\n\nHmm, actually: is importing `isRecord` from `domain/delivery/deliverable-integrity.ts` into `adapters/runner/config.ts` acceptable layering? config.ts already imports `configProblems` from there (line 13 in parent version: `import { configProblems } from \"../../domain/delivery/deliverable-integrity.ts\";`). So same module, fine.\n\nLet me check current import line in config.ts at parent tip.\n\nThen edit config.ts:\n1. import { configProblems, isRecord } from ...\n2. doc paragraph\n3. coercion + inline why-not comment\n\nEdit 3: config.test.ts new test.\nEdit 4: config-failure-modes.test.ts new test.\nEdit 5: write-tools-file.ts comment.\n\nLet me start editing. First read the import block of config.ts (lines 1-20).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_231ba2f3-556d-42b5-ba74-5ded81105e6a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/adapters/runner/config.ts lines 1-20 of 516\n\n1\t/**\n2\t * config.ts — shared helper for reading .github/atomaton/config.yaml. The one\n3\t * canonical copy used by every script and MCP server in this repo.\n4\t *\n5\t * Resolved through `adapters/runner/machinery.ts`, which is the one place that knows which tree\n6\t * the machinery is in -- and `MACHINERY_ROOT_VAR`'s comment is the one place that\n7\t * says which job sets it, and why the three jobs differ.\n8\t */\n9\timport { readFileSync } from \"node:fs\";\n10\timport { DEFAULT_GOVERNED_PATHS } from \"../../domain/delivery/merge-readiness.ts\";\n11\timport { resolveChecks } from \"../../domain/delivery/check-jobs.ts\";\n12\timport { type DeclaredJobsResolution, resolveDeclaredJobs } from \"../../domain/delivery/declared-jobs.ts\";\n13\timport { configProblems } from \"../../domain/delivery/deliverable-integrity.ts\";\n14\timport { resolveMergeGates, type MergeGatesResolution } from \"../../domain/delivery/merge-gates.ts\";\n15\timport type { AtomatonConfig, NewReleaseMode, NewReleaseScope } from \"../../domain/delivery/declared-config.ts\";\n16\timport { isNewReleaseMode, isNewReleaseScope } from \"../../domain/delivery/declared-config.ts\";\n17\timport { resolveAgentIssueLauncher, type AgentIssueSetting } from \"../../domain/work/filed-issue.ts\";\n18\timport { AGENT_DEFINITIONS_DIR, CONFIG_FILE } from \"../../domain/machinery/machinery-layout.ts\";\n19\timport { agentNamesIn, workflowFilesIn } from \"./deliverable-facts.ts\";\n20\timport { machineryPath } from \"./machinery.ts\";\n\n[496 more lines. Continue with read(path: \"src/adapters/runner/config.ts:21\"), or add offset: 21 to this call.]",
+      "tool_call_id": "chatcmpl-tool-87a4506e0c2a951f"
+    },
+    {
+      "role": "assistant",
+      "content": "Now the changes. First, one mapping predicate shared by the readers and the report:\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b3244bfc471474cd",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"/**\\n * Whether a parsed document is a mapping.\\n *\\n * Exported for the config boundary, which asks this of the same document twice — once to\\n * decide what the readers are handed, once here to report it — and two copies of the test\\n * would be two chances for those two answers to disagree.\\n */\\nexport function isRecord(value: unknown): value is Record<string, unknown> {\\n  return typeof value === \\\"object\\\" && value !== null && !Array.isArray(value);\\n}\", \"old_string\": \"function isRecord(value: unknown): value is Record<string, unknown> {\\n  return typeof value === \\\"object\\\" && value !== null && !Array.isArray(value);\\n}\", \"path\": \"src/domain/delivery/deliverable-integrity.ts\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-8d86fa097589d781",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"import { configProblems, isRecord } from \\\"../../domain/delivery/deliverable-integrity.ts\\\";\", \"old_string\": \"import { configProblems } from \\\"../../domain/delivery/deliverable-integrity.ts\\\";\", \"path\": \"src/adapters/runner/config.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/domain/delivery/deliverable-integrity.ts.",
+      "tool_call_id": "chatcmpl-tool-b3244bfc471474cd"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/adapters/runner/config.ts.",
+      "tool_call_id": "chatcmpl-tool-8d86fa097589d781"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-95d8ecac7236e849",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \" * The problems are REPORTED, not thrown, and `getNewReleaseMode`'s comment is the\\n * reason: a reader that cannot read a value takes its default on purpose, and a run\\n * that refused to start over a misspelled key would be a worse machine than one that\\n * starts and says so. What this buys is that the sentence exists at all in a run that\\n * passed no pull request. The one switch that reverses this decision is here.\\n *\\n * ## A document that parses to nothing\\n *\\n * A 0-byte config.yaml, or one holding only comments, parses to `null`. That is a third\\n * state, neither `missing` nor `broken`: the file is there and it is not wrong, it\\n * declares nothing. The readers are handed `{}`, so a key they ask for is absent and\\n * their own default is the answer; passing the `null` through instead is a `TypeError`\\n * on the first reader, which is a fallback reached by nobody. `configProblems` is handed\\n * the document as it parsed, so it reports the missing mapping as well. Continuing on\\n * `{}` is defensible only because that report goes up: coercing before `configProblems`\\n * too would delete it and leave an empty config a silent success.\\n *\\n\", \"old_string\": \" * The problems are REPORTED, not thrown, and `getNewReleaseMode`'s comment is the\\n * reason: a reader that cannot read a value takes its default on purpose, and a run\\n * that refused to start over a misspelled key would be a worse machine than one that\\n * starts and says so. What this buys is that the sentence exists at all in a run that\\n * passed no pull request. The one switch that reverses this decision is here.\\n *\\n\", \"path\": \"src/adapters/runner/config.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now the doc paragraph in loadConfig and the coercion.\n\nThe doc: insert after the \"The problems are REPORTED...\" paragraph.\n\nAlso is `configProblems`' doc in deliverable-integrity.ts worth a line? No, keep one place.\n\nWrite the edit.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_bce81807-f9a0-4a2d-859a-7f369a2cffa2",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/adapters/runner/config.ts.",
+      "tool_call_id": "chatcmpl-tool-95d8ecac7236e849"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bde48c6eb4df9c89",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  if (read.status === \\\"broken\\\") throw new Error(`${read.path}: ${read.reason}`);\\n  // `{}` for a document that is not a mapping, and the raw value to `configProblems`\\n  // below: two different questions about the same bytes. Passing the coerced object to\\n  // both would answer \\\"must be a YAML mapping\\\" with \\\"it is one\\\" and make an empty config\\n  // a silent success.\\n  loaded = { config: isRecord(read.config) ? (read.config as AtomatonConfig) : {} };\\n  found = configProblems({\\n    config: read.config,\", \"old_string\": \"  if (read.status === \\\"broken\\\") throw new Error(`${read.path}: ${read.reason}`);\\n  loaded = { config: read.config as AtomatonConfig };\\n  found = configProblems({\\n    config: read.config,\", \"path\": \"src/adapters/runner/config.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Wait, I wrote \"`configProblems` is handed the document as it parsed\" after saying \"The readers are handed `{}`\" — good, and the last sentence carries the why. \n\nNow the code change in loadConfig.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ae7564e6-0df5-4688-b0f1-7e2cb026e4c3",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/adapters/runner/config.ts.",
+      "tool_call_id": "chatcmpl-tool-bde48c6eb4df9c89"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a0910fe615a3add0",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  // Two questions about the same bytes: the readers want a mapping to ask keys of, and\\n  // `configProblems` below wants what actually parsed — hand it the coerced object and an\\n  // empty config reports nothing.\\n  loaded = { config: isRecord(read.config) ? (read.config as AtomatonConfig) : {} };\", \"old_string\": \"  // `{}` for a document that is not a mapping, and the raw value to `configProblems`\\n  // below: two different questions about the same bytes. Passing the coerced object to\\n  // both would answer \\\"must be a YAML mapping\\\" with \\\"it is one\\\" and make an empty config\\n  // a silent success.\\n  loaded = { config: isRecord(read.config) ? (read.config as AtomatonConfig) : {} };\", \"path\": \"src/adapters/runner/config.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Hmm, my inline comment duplicates the doc paragraph's last sentence somewhat. The doc says the reason; the inline says the same. Duplication cost. But the inline is at the decision point in code where someone might \"simplify\" — role says a comment says why not. Perhaps shorten the inline to one line pointing at the trap:\n\n```ts\n  // Two questions about the same bytes: the readers want a mapping to ask keys of, and\n  // `configProblems` below wants what actually parsed, or an empty config reports nothing.\n```\n\nThat's tighter and not a restatement of the whole doctrine. Let me revise.\n\nAlso `{}` typed as AtomatonConfig — is `{}` assignable? All props optional → yes. But the union expression `isRecord(read.config) ? (read.config as AtomatonConfig) : {}` yields `AtomatonConfig | {}` — assignable to AtomatonConfig? `{}` is assignable to AtomatonConfig (all optional) yes. TS might complain about the conditional type; likely fine.\n\nLet me fix the comment then run typecheck.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d9809873-66e0-44aa-a9e9-ac71587037c6",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/adapters/runner/config.ts.",
+      "tool_call_id": "chatcmpl-tool-a0910fe615a3add0"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-83f533cd4a0e5b73",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/adapters/runner/config.ts:130-190\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/adapters/runner/config.ts lines 130-190 of 530\n\n130\t *\n131\t * ## The one validation\n132\t *\n133\t * `configProblems` used to run only on a pull request, from `validate-deliverable.ts`,\n134\t * so a config changed without one -- by hand, or by the update machinery -- met no\n135\t * check at all, and the readers below went on with whatever they could find. It runs\n136\t * here, once per process, against the tree this process is actually reading.\n137\t *\n138\t * The problems are REPORTED, not thrown, and `getNewReleaseMode`'s comment is the\n139\t * reason: a reader that cannot read a value takes its default on purpose, and a run\n140\t * that refused to start over a misspelled key would be a worse machine than one that\n141\t * starts and says so. What this buys is that the sentence exists at all in a run that\n142\t * passed no pull request. The one switch that reverses this decision is here.\n143\t *\n144\t * ## A document that parses to nothing\n145\t *\n146\t * A 0-byte config.yaml, or one holding only comments, parses to `null`. That is a third\n147\t * state, neither `missing` nor `broken`: the file is there and it is not wrong, it\n148\t * declares nothing. The readers are handed `{}`, so a key they ask for is absent and\n149\t * their own default is the answer; passing the `null` through instead is a `TypeError`\n150\t * on the first reader, which is a fallback reached by nobody. `configProblems` is handed\n151\t * the document as it parsed, so it reports the missing mapping as well. Continuing on\n152\t * `{}` is defensible only because that report goes up: coercing before `configProblems`\n153\t * too would delete it and leave an empty config a silent success.\n154\t *\n155\t * `console.error` rather than stdout: it is a CI annotation in a step and a line in\n156\t * the run log in a server, which is the same treatment `merge-tool-packages.ts` gives\n157\t * a config it cannot read.\n158\t */\n159\texport function loadConfig(): AtomatonConfig {\n160\t  if (loaded) return loaded.config;\n161\t  const read = readConfigFile(configPath());\n162\t  if (read.status === \"missing\") throw new ConfigMissing(read.path);\n163\t  // A file that will not parse is not an absence to guess around: every reader that\n164\t  // can answer without a config asks for a key it does not have, and this is the one\n165\t  // case where the honest answer is that there is nothing to read.\n166\t  if (read.status === \"broken\") throw new Error(`${read.path}: ${read.reason}`);\n167\t  // Two questions about the same bytes: the readers want a mapping to ask keys of, and\n168\t  // `configProblems` below wants what actually parsed — hand it the coerced object and an\n169\t  // empty config reports nothing.\n170\t  loaded = { config: isRecord(read.config) ? (read.config as AtomatonConfig) : {} };\n171\t  found = configProblems({\n172\t    config: read.config,\n173\t    agentNames: agentNamesIn(machineryPath(AGENT_DEFINITIONS_DIR)),\n174\t    workflowFiles: workflowFilesIn(machineryPath(WORKFLOWS_DIR)),\n175\t  });\n176\t  for (const problem of found) console.error(`::warning::${read.path}: ${problem}`);\n177\t  return loaded.config;\n178\t}\n179\t\n180\t/**\n181\t * The label each key means when `config.yaml` does not say.\n182\t *\n183\t * One place, because a default written at the call site is written at every call site: the\n184\t * sub-issue label's fallback appeared in `sibling-check.ts` and in `mcp/github.ts`, the\n185\t * launched one in `sibling-check.ts` and `dispatch-sub-agent.ts`, the in-progress one in\n186\t * two scripts. Change the writer's and not the reader's and `countOpenSiblings` filters on\n187\t * a label nothing applies, so the sibling count never reaches zero and the parent is never\n188\t * dispatched — with every run green.\n189\t */\n190\texport const DEFAULT_LABELS = {\n\n[340 more lines. Continue with read(path: \"src/adapters/runner/config.ts:191\"), or add offset: 191 to this call.]",
+      "tool_call_id": "chatcmpl-tool-83f533cd4a0e5b73"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-85fb6065b18fbac4",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  // Two questions about the same bytes: the readers want a mapping to ask keys of, and\\n  // `configProblems` below wants what actually parsed -- hand it the coerced object and an\\n  // empty config reports nothing.\", \"old_string\": \"  // Two questions about the same bytes: the readers want a mapping to ask keys of, and\\n  // `configProblems` below wants what actually parsed — hand it the coerced object and an\\n  // empty config reports nothing.\", \"path\": \"src/adapters/runner/config.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "One issue: I used an em dash \"—\" in the inline comment at line 168, while the file style uses \"--\" throughout. Match the file: use \"--\". Let me fix.\n\nAlso the doc paragraph reads well. Small point: \"which is a fallback reached by nobody\" — accurate (the readers that tolerate absence never reach their fallback because the TypeError propagates; actually getBaseBranch's catch would catch the TypeError but rethrow since no ENOENT — so \"reached by nobody\" is right).\n\nNow fix the dash.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_5ffe8fb9-7e9f-4d00-aeed-9b8603da3e7b",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/adapters/runner/config.ts.",
+      "tool_call_id": "chatcmpl-tool-85fb6065b18fbac4"
+    },
+    {
+      "role": "assistant",
+      "content": "Now the two tests and the script-side comment:\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8879aa12ebb68cab",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  // The other half of the model, and the reason the two are different facts: a config\\n  // that is there and broken is not an absence to guess around, even for a reader\\n  // whose answer to a missing file is a fallback.\\n  test(\\\"a broken config still throws, even for a reader that tolerates absence\\\", () => {\\n    const root = tree(MARKERS);\\n    try {\\n      const r = inChild(root, \\\"config.getBaseBranch('main'); console.log('no');\\\");\\n      expect(r.status).not.toBe(0);\\n      expect(r.stdout).not.toContain(\\\"no\\\");\\n    } finally {\\n      removeTemp(root);\\n    }\\n  });\\n\\n  /**\\n   * The third state: a file that is there, parses, and declares nothing.\\n   *\\n   * Both halves are one case because they hold each other up. The readers reach their\\n   * fallbacks BECAUSE the document was handed to them as `{}`, and that is not a silent\\n   * success only because the boundary reported the document as it parsed. A test of\\n   * either half alone would stay green after an edit that deleted the other.\\n   */\\n  test(\\\"a document that parses to nothing declares nothing, and is still reported\\\", () => {\\n    const root = tree(\\\"\\\");\\n    try {\\n      const r = inChild(\\n        root,\\n        `\\nconfig.loadConfig();\\nconsole.log(JSON.stringify({\\n  loaded: config.loadConfig(),\\n  problems: config.configProblemsFound(),\\n  branch: config.getBaseBranch(\\\"main\\\"),\\n}));\\n`,\\n      );\\n      expect(r.status, r.stderr).toBe(0);\\n      const out = JSON.parse(r.stdout) as { loaded: unknown; problems: string[]; branch: string };\\n      expect(out.loaded).toEqual({});\\n      expect(out.problems).toEqual([\\\"`config.yaml` must be a YAML mapping.\\\"]);\\n      expect(out.branch).toBe(\\\"main\\\");\\n      expect(r.stderr).toContain(\\\"::warning::\\\");\\n    } finally {\\n      removeTemp(root);\\n    }\\n  });\\n});\", \"old_string\": \"  // The other half of the model, and the reason the two are different facts: a config\\n  // that is there and broken is not an absence to guess around, even for a reader\\n  // whose answer to a missing file is a fallback.\\n  test(\\\"a broken config still throws, even for a reader that tolerates absence\\\", () => {\\n    const root = tree(MARKERS);\\n    try {\\n      const r = inChild(root, \\\"config.getBaseBranch('main'); console.log('no');\\\");\\n      expect(r.status).not.toBe(0);\\n      expect(r.stdout).not.toContain(\\\"no\\\");\\n    } finally {\\n      removeTemp(root);\\n    }\\n  });\\n});\", \"path\": \"src/adapters/runner/config.test.ts\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-9e89dd54b17a067f",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  test(\\\"a broken config fails with a different sentence\\\", () => {\\n    const { dir, config } = withConfig(MARKERS);\\n    try {\\n      const r = toolsRun(config, dir);\\n      expect(r.status).toBe(1);\\n      expect(r.stderr).toContain(\\\"::error::\\\");\\n      expect(r.stderr).toContain(\\\"is not valid YAML\\\");\\n      expect(r.stderr).not.toContain(\\\"is missing\\\");\\n    } finally {\\n      removeTemp(dir);\\n    }\\n  });\\n\\n  // The state that is neither of the two above: the file is there, it parses, and it\\n  // declares no servers. The shipped defaults are the answer here, and the document that\\n  // is not a mapping is the boundary's to report rather than this script's to fail on.\\n  test(\\\"a config that parses to nothing writes the shipped tools and exits 0\\\", () => {\\n    const { dir, config } = withConfig(\\\"\\\");\\n    try {\\n      writeFileSync(join(dir, \\\"defaults.yaml\\\"), \\\"servers:\\\\n  shell:\\\\n    command: ['true']\\\\n\\\");\\n      const r = toolsRun(config, dir);\\n      expect(r.status, r.stderr).toBe(0);\\n      expect(r.stderr).not.toContain(\\\"::error::\\\");\\n      const written = Bun.YAML.parse(readFileSync(join(dir, \\\"tools.yaml\\\"), \\\"utf8\\\")) as Record<string, unknown>;\\n      expect(Object.keys(written)).toContain(\\\"shell\\\");\\n    } finally {\\n      removeTemp(dir);\\n    }\\n  });\\n});\", \"old_string\": \"  test(\\\"a broken config fails with a different sentence\\\", () => {\\n    const { dir, config } = withConfig(MARKERS);\\n    try {\\n      const r = toolsRun(config, dir);\\n      expect(r.status).toBe(1);\\n      expect(r.stderr).toContain(\\\"::error::\\\");\\n      expect(r.stderr).toContain(\\\"is not valid YAML\\\");\\n      expect(r.stderr).not.toContain(\\\"is missing\\\");\\n    } finally {\\n      removeTemp(dir);\\n    }\\n  });\\n});\", \"path\": \"src/entrypoints/machinery/config-failure-modes.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now the tests. Test 1 in `src/adapters/runner/config.test.ts`, in `describe(\"the boundary\")`, appended after the \"reports an unknown key...\" test and before the missing-config test? Order in file: \"judges the config once\", \"reports an unknown key and a resolver problem without throwing\", then \"a missing config leaves the readers...\", \"a broken config still throws\". \n\nThe natural place: after \"reports an unknown key and a resolver problem without throwing\", add the third-state test — it belongs with the boundary. Actually it pairs with the type `readConfigFile`'s three states — the first describe covers `read()/missing/broken`; the third state is a `read` whose document isn't a mapping. Maybe add it as the 4th test in `describe(\"readConfigFile\")`? No — it's about loadConfig + configProblemsFound + getBaseBranch, i.e. the boundary. Put it in `describe(\"the boundary\")` at the end (after the broken test), so it reads as: once, unknown keys, missing, broken, nothing. Hmm, ending with the third state is fine and it is the newest.\n\nI'll append at the end of the file inside the describe block.\n\nTest content:\n\n```ts\n  /**\n   * The third state: a file that is there, parses, and declares nothing.\n   *\n   * Both halves have to hold in the same process, which is why they are one case: the\n   * readers fall back BECAUSE the document became `{}`, and the fallback is not a silent\n   * success only because the boundary reported what parsed. A test of either alone would\n   * pass after an edit that deleted the other.\n   */\n  test(\"a document that parses to nothing reads as declaring nothing, and is still reported\", () => {\n    const root = tree(\"\");\n    try {\n      const r = inChild(\n        root,\n        `\nconfig.loadConfig();\nconsole.log(JSON.stringify({\n  loaded: config.loadConfig(),\n  problems: config.configProblemsFound(),\n  branch: config.getBaseBranch(\"main\"),\n}));\n`,\n      );\n      expect(r.status, r.stderr).toBe(0);\n      const out = JSON.parse(r.stdout) as { loaded: unknown; problems: string[]; branch: string };\n      expect(out.loaded).toEqual({});\n      expect(out.problems).toEqual([\"`config.yaml` must be a YAML mapping.\"]);\n      expect(out.branch).toBe(\"main\");\n      expect(r.stderr).toContain(\"::warning::\");\n    } finally {\n      removeTemp(root);\n    }\n  });\n```\n\nWait — does `JSON.stringify({loaded: config.loadConfig()})` on `{}` give `{}` → parsed `{}` ✓.\n\nCareful with `inChild`'s snippet indentation and template literal — the existing style uses a raw string starting with a newline. Fine.\n\nTest 2 in config-failure-modes.test.ts. Add inside `describe(\"write-tools-file.ts\")` after the broken test:\n\n```ts\n  // The third state, which is neither of the two above: the file is there and parses, and\n  // declares no tools. The shipped defaults are the answer -- the missing mapping is the\n  // boundary's to report (`configProblems`), not this script's to fail on.\n  test(\"a config that parses to nothing writes the shipped tools and exits 0\", () => {\n    const { dir, config } = withConfig(\"\");\n    writeFileSync(join(dir, \"defaults.yaml\"), \"servers:\\n  shell:\\n    command: ['true']\\n\");\n    try {\n      const r = toolsRun(config, dir);\n      expect(r.status, r.stderr).toBe(0);\n      expect(r.stderr).not.toContain(\"::error::\");\n      const written = Bun.YAML.parse(readFileSync(join(dir, \"tools.yaml\"), \"utf8\")) as Record<string, unknown>;\n      expect(Object.keys(written)).toContain(\"shell\");\n    } finally {\n      removeTemp(dir);\n    }\n  });\n```\n\nHmm, `writeFileSync` before try — if it throws, dir leaks; move inside try. Existing style puts fixture setup before try sometimes (see merge-tool-packages test: writes shipped before try). Fine either way; put inside try for cleanliness? Existing precedent writes before try. I'll write inside try after `withConfig`.\n\nDoes `Bun.YAML.parse` in this test trip any contract? Test files are excluded from the parse-sites ratchet (only `.ts` non-test). ✓.\n\nAlso is `Bun` available in bun test files — yes.\n\nOne consideration: `withConfig(\"\")` creates the config at `.github/atomaton/config.yaml` inside dir; `toolsRun` passes `--hook-base dir` and `--defaults join(dir,\"defaults.yaml\")`, `--out join(dir,\"tools.yaml\")`. Good.\n\nWhat does the generated YAML look like for shell? `asUntrustedServer` might change command. Key stays \"shell\". ✓\n\nNow also the write-tools-file.ts comment.\n\nCurrent comment (lines 80-85):\n```\n  // Both failures fail loudly. Every server an agent uses is in this file, so a run\n  // started without it is a run with no tools -- which looks like a confused agent\n  // rather than a broken configuration, and costs somebody an afternoon to tell apart.\n  // The two say which they are: the caller of this script is handed a config path by a\n  // workflow, and \"the file is not there\" (a checkout that did not materialise it) and\n  // \"the file is broken\" (a merge that left markers in it) are different people's to fix.\n```\n\nAppend:\n```\n  //\n  // A third state is neither: a config that parses to nothing (0 bytes, only comments)\n  // declares no servers. It is not this script's failure to report -- the shipped\n  // defaults are the answer here, and the missing mapping is `configProblems`' to report\n  // at the boundary, which `validate-deliverable.ts` runs on every pull request.\n```\n\nGood — accurate: validate-deliverable runs configProblems over the tree's config? Let me check that validate-deliverable reads config.yaml of the PR tree with configProblems — yes (`configProblems({...})` at :198). But careful: for write-tools-file, the config it reads is the *machinery checkout's* (default branch). Would validate-deliverable report the default branch's config? It validates the pull request's tree (--root). So the report of the *default branch's* empty config would come from... `loadConfig()` in an agent run (which reports) — that covers it. So the sentence \"the missing mapping is `configProblems`' to report at the boundary\" is right; adding \"which validate-deliverable runs on every pull request\" is a slight mismatch (different tree). Drop that clause, say: \"...is `configProblems`' to report at the boundary — in this run's own `loadConfig`, and on a pull request in `validate-deliverable.ts`.\" Hmm, for the default-branch copy of the config, the pull-request checker doesn't see it. Keep it simple:\n\n```\n  // A third state is neither: a config that parses to nothing -- 0 bytes, or only\n  // comments -- declares no servers. That is not this script's failure to report. The\n  // shipped defaults are the answer here, and the document that is not a mapping is\n  // `configProblems`' to report at the config boundary, which is where a run says so.\n```\n\nGood.\n\nLet me apply both edits.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_87761374-b6ab-434a-a531-dc62e376ecbe",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/adapters/runner/config.test.ts.",
+      "tool_call_id": "chatcmpl-tool-8879aa12ebb68cab"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/config-failure-modes.test.ts.",
+      "tool_call_id": "chatcmpl-tool-9e89dd54b17a067f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b0d52904c54660f2",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  // Both failures fail loudly. Every server an agent uses is in this file, so a run\\n  // started without it is a run with no tools -- which looks like a confused agent\\n  // rather than a broken configuration, and costs somebody an afternoon to tell apart.\\n  // The two say which they are: the caller of this script is handed a config path by a\\n  // workflow, and \\\"the file is not there\\\" (a checkout that did not materialise it) and\\n  // \\\"the file is broken\\\" (a merge that left markers in it) are different people's to fix.\\n  //\\n  // A third state is neither. A config that parses to nothing -- 0 bytes, or only\\n  // comments -- declares no servers, and that is not this script's failure to report: the\\n  // shipped defaults are the answer here, and the document that is not a mapping is\\n  // `configProblems`' to report at the config boundary, which is where a run says so.\\n  const config = readConfigFile(values.config);\", \"old_string\": \"  // Both failures fail loudly. Every server an agent uses is in this file, so a run\\n  // started without it is a run with no tools -- which looks like a confused agent\\n  // rather than a broken configuration, and costs somebody an afternoon to tell apart.\\n  // The two say which they are: the caller of this script is handed a config path by a\\n  // workflow, and \\\"the file is not there\\\" (a checkout that did not materialise it) and\\n  // \\\"the file is broken\\\" (a merge that left markers in it) are different people's to fix.\\n  const config = readConfigFile(values.config);\", \"path\": \"src/entrypoints/machinery/write-tools-file.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/write-tools-file.ts.",
+      "tool_call_id": "chatcmpl-tool-b0d52904c54660f2"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a9275d12351bc179",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/entrypoints/machinery/write-tools-file.ts:78-104\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Oops — that edit's `new_string` was mangled (I accidentally included broken text \"A third state is neither. A config that parses to nothing -- 0 bytes, or only / comments -- declares no servers, and that is not this script's failure to report: the / shipped defaults are the answer here, and the document that is not a mapping is / `configProblems`' to report at the config boundary, which is where a run says so.\" — actually that reads OK, but let me re-read the file to check the result is coherent).\n\nLet me read that region.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_e9f33379-8854-46cc-9846-e7dc2737c0d0",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/machinery/write-tools-file.ts lines 78-104 of 126\n\n78\t  }\n79\t\n80\t  // Both failures fail loudly. Every server an agent uses is in this file, so a run\n81\t  // started without it is a run with no tools -- which looks like a confused agent\n82\t  // rather than a broken configuration, and costs somebody an afternoon to tell apart.\n83\t  // The two say which they are: the caller of this script is handed a config path by a\n84\t  // workflow, and \"the file is not there\" (a checkout that did not materialise it) and\n85\t  // \"the file is broken\" (a merge that left markers in it) are different people's to fix.\n86\t  //\n87\t  // A third state is neither. A config that parses to nothing -- 0 bytes, or only\n88\t  // comments -- declares no servers, and that is not this script's failure to report: the\n89\t  // shipped defaults are the answer here, and the document that is not a mapping is\n90\t  // `configProblems`' to report at the config boundary, which is where a run says so.\n91\t  const config = readConfigFile(values.config);\n92\t  if (config.status === \"missing\") {\n93\t    console.error(\n94\t      `::error::${values.config} is missing: every agent's tool servers come from \\`tools.servers\\` in it, so the run would start with no tools.`,\n95\t    );\n96\t    process.exit(1);\n97\t  }\n98\t  if (config.status === \"broken\") {\n99\t    console.error(`::error::${values.config} is not valid YAML, so the tool servers could not be read: ${config.reason}`);\n100\t    process.exit(1);\n101\t  }\n102\t  const tools = (config.config as { tools?: ToolsSection } | undefined)?.tools;\n103\t\n104\t  const collisions = reservedServerNames(tools);\n\n[22 more lines. Continue with read(path: \"src/entrypoints/machinery/write-tools-file.ts:105\"), or add offset: 105 to this call.]",
+      "tool_call_id": "chatcmpl-tool-a9275d12351bc179"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9aab6ed8d5ee91fd",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test src/adapters/runner/config.test.ts src/entrypoints/machinery/config-failure-modes.test.ts 2>&1 | tail -30\", \"timeout_seconds\": 300}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The comment is coherent. Good.\n\nNow run the two focused test files, then lint + full test.\n\nNote: config.test.ts's `tree(\"\")` — `writeFileSync(join(root, CONFIG_FILE), \"\")` writes empty file. Good.\n\nRun focused tests.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_08145ba0-ce8f-4c4a-93b0-53bac649ab03",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"bun test v1.4.2 (744846f84)\\n\\nsrc/adapters/runner/config.test.ts:\\n(pass) readConfigFile > reads a config that is there [0.60ms]\\n(pass) readConfigFile > a file that is not there is `missing`, not an exception [0.09ms]\\n(pass) readConfigFile > a file that will not parse is `broken`, with the reason [0.17ms]\\n(pass) the boundary > judges the config once, and the next reader reads the same answer [9.62ms]\\n(pass) the boundary > reports an unknown key and a resolver problem without throwing [8.36ms]\\n(pass) the boundary > a missing config leaves the readers that tolerate absence on their fallback [7.59ms]\\n(pass) the boundary > a broken config still throws, even for a reader that tolerates absence [7.85ms]\\n(pass) the boundary > a document that parses to nothing declares nothing, and is still reported [7.91ms]\\n\\nsrc/entrypoints/machinery/config-failure-modes.test.ts:\\n(pass) merge-tool-packages.ts > a missing config installs the shipped packages and says nothing [9.76ms]\\n(pass) merge-tool-packages.ts > a broken config fails the step, naming the file and the parse error [9.40ms]\\n(pass) read-secret-names.ts > a config that is not there declares nothing and does not fail [9.63ms]\\n(pass) read-secret-names.ts > a broken config fails the step instead of declaring nothing [9.72ms]\\n(pass) write-tools-file.ts > a missing config fails with its own sentence [9.35ms]\\n(pass) write-tools-file.ts > a broken config fails with a different sentence [9.49ms]\\n(pass) write-tools-file.ts > a config that parses to nothing writes the shipped tools and exits 0 [10.44ms]\\n(pass) write-metrics-report.ts > a missing config does not fail the report [11.84ms]\\n(pass) write-metrics-report.ts > a broken config fails the step [11.21ms]\\n(pass) validate-deliverable.ts > reports a tree with no config.yaml as missing it [9.93ms]\\n(pass) validate-deliverable.ts > reports a broken config.yaml as invalid YAML [9.69ms]\\n\\n 19 pass\\n 0 fail\\n 56 expect() calls\\nRan 19 tests across 2 files. [163.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":305}",
+      "tool_call_id": "chatcmpl-tool-9aab6ed8d5ee91fd"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-aa0f285aff381a37",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run lint 2>&1 | tail -25\", \"timeout_seconds\": 600}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "19 pass — the existing 17 + 2 new. Wait: \"既存の 10 case が変化しないこと\" refers to config-failure-modes' 10 cases: I count 10 existing (2+2+2+2+2) → now 11 with mine. ✓ And config.test.ts had 7, now 8.\n\nNow run lint and full test. `bun run lint` includes typecheck + synth. Let me run both.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_83b34cce-3c41-4190-b8b6-cbcaa8f2e12c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"$ bun run typecheck && bun run synth\\n$ tsc --noEmit\\n$ bun run src/synth-workflows.ts && bun run src/build-dist.ts\\n[github-actions-workflow-ts] wac.config.ts config file found in root dir\\n[github-actions-workflow-ts] dist/.github/workflows directory not found. Creating it.\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-check.yml:\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-deploy-entry.yml:\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-deploy.yml:\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-entry.yml:\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-manual-comment.yml:\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-new-release.yml:\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-pr-closed.yml:\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-pr-entry.yml:\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-run-watch.yml:\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-runner.yml:\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-sub-issue-closed.yml:\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-update.yml:\\n[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-validate-pr.yml:\\nsynth-workflows: generated 13 workflow file(s) from 13 source(s) in src/workflows/\\nbuild-dist: bundled 76 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/machinery -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/scripts\\nbuild-dist: bundled 13 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/tools -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/tools\\nbuild-dist: copied static content: /home/runner/work/atomaton/atomaton/src/content -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton\\nbuild-dist: wrote .github/atomaton-release.json for v0.33.0 (138 files)\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":6780}",
+      "tool_call_id": "chatcmpl-tool-aa0f285aff381a37"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-be8c65a07e0df7af",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git status --short && echo \\\"---\\\" && bun test 2>&1 | tail -12\", \"timeout_seconds\": 1800}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Lint green (typecheck + synth). Note synth wrote `.github/atomaton-release.json` — is that tracked? It says \"wrote .github/atomaton-release.json\". In the parent's repo this might be a tracked generated file. Let me check git status after: if it changed, I must not commit generated artifacts. The conventions say `dist/**` is gitignored; `.github/atomaton-release.json` might be tracked. Let me check git status.\n\nThen run full `bun test`.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c1e65d1e-f7ba-4cad-b2d8-86c021f90ca7",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\" M src/adapters/runner/config.test.ts\\n M src/adapters/runner/config.ts\\n M src/domain/delivery/deliverable-integrity.ts\\n M src/entrypoints/machinery/config-failure-modes.test.ts\\n M src/entrypoints/machinery/write-tools-file.ts\\n---\\n(skip) E2E: real atoma binary + real mcp/github.ts > agent executes a command through the real shell MCP server\\n(skip) E2E: real atoma binary + real mcp/github.ts > agent calls get_issue through the real MCP server\\n(skip) E2E: real atoma binary + real mcp/github.ts > agent dynamically loads a built-in skill into ordinary tool history\\n(skip) E2E: real atoma binary + real mcp/atomaton.ts > agent calls launch_sub_agent through the real MCP server\\n(skip) E2E: the aggregation branch of request_close_issue > a bot-authored close walks the aggregation gate, and writes its marker the way gh accepts\\n(skip) E2E: real atoma binary + real mcp/atomaton.ts > agent calls request_close_issue for a human-authored issue\\n\\n 2867 pass\\n 6 skip\\n 0 fail\\n 9158 expect() calls\\nRan 2873 tests across 227 files. [228.73s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":228876}",
+      "tool_call_id": "chatcmpl-tool-be8c65a07e0df7af"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-898e04f22767350f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git diff\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Full suite: 2867 pass, 0 fail, 6 skip. Parent's baseline was 2860 pass (221 files) per #885's body; now 227 files (the branch has more from other merges? Actually #885 said 221 files, 2860 pass — my branch base is PR #885's merge, and #884 was also merged earlier). Anyway green.\n\nGit status: only the 5 source files modified — no generated artifacts (`.github/atomaton-release.json` apparently unchanged or gitignored).\n\nNow review the final diff before committing.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_f2e0be23-d908-4218-9122-76ed64298981",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"diff --git a/src/adapters/runner/config.test.ts b/src/adapters/runner/config.test.ts\\nindex 4351fb9..12c5678 100644\\n--- a/src/adapters/runner/config.test.ts\\n+++ b/src/adapters/runner/config.test.ts\\n@@ -203,4 +203,37 @@ console.log(JSON.stringify({\\n       removeTemp(root);\\n     }\\n   });\\n+\\n+  /**\\n+   * The third state: a file that is there, parses, and declares nothing.\\n+   *\\n+   * Both halves are one case because they hold each other up. The readers reach their\\n+   * fallbacks BECAUSE the document was handed to them as `{}`, and that is not a silent\\n+   * success only because the boundary reported the document as it parsed. A test of\\n+   * either half alone would stay green after an edit that deleted the other.\\n+   */\\n+  test(\\\"a document that parses to nothing declares nothing, and is still reported\\\", () => {\\n+    const root = tree(\\\"\\\");\\n+    try {\\n+      const r = inChild(\\n+        root,\\n+        `\\n+config.loadConfig();\\n+console.log(JSON.stringify({\\n+  loaded: config.loadConfig(),\\n+  problems: config.configProblemsFound(),\\n+  branch: config.getBaseBranch(\\\"main\\\"),\\n+}));\\n+`,\\n+      );\\n+      expect(r.status, r.stderr).toBe(0);\\n+      const out = JSON.parse(r.stdout) as { loaded: unknown; problems: string[]; branch: string };\\n+      expect(out.loaded).toEqual({});\\n+      expect(out.problems).toEqual([\\\"`config.yaml` must be a YAML mapping.\\\"]);\\n+      expect(out.branch).toBe(\\\"main\\\");\\n+      expect(r.stderr).toContain(\\\"::warning::\\\");\\n+    } finally {\\n+      removeTemp(\\n\\n[1714 characters dropped from the middle; 6000 shown]\\n\\nnobody. `configProblems` is handed\\n+ * the document as it parsed, so it reports the missing mapping as well. Continuing on\\n+ * `{}` is defensible only because that report goes up: coercing before `configProblems`\\n+ * too would delete it and leave an empty config a silent success.\\n+ *\\n  * `console.error` rather than stdout: it is a CI annotation in a step and a line in\\n  * the run log in a server, which is the same treatment `merge-tool-packages.ts` gives\\n  * a config it cannot read.\\n@@ -153,7 +164,10 @@ export function loadConfig(): AtomatonConfig {\\n   // can answer without a config asks for a key it does not have, and this is the one\\n   // case where the honest answer is that there is nothing to read.\\n   if (read.status === \\\"broken\\\") throw new Error(`${read.path}: ${read.reason}`);\\n-  loaded = { config: read.config as AtomatonConfig };\\n+  // Two questions about the same bytes: the readers want a mapping to ask keys of, and\\n+  // `configProblems` below wants what actually parsed -- hand it the coerced object and an\\n+  // empty config reports nothing.\\n+  loaded = { config: isRecord(read.config) ? (read.config as AtomatonConfig) : {} };\\n   found = configProblems({\\n     config: read.config,\\n     agentNames: agentNamesIn(machineryPath(AGENT_DEFINITIONS_DIR)),\\ndiff --git a/src/domain/delivery/deliverable-integrity.ts b/src/domain/delivery/deliverable-integrity.ts\\nindex 18e0de7..1719558 100644\\n--- a/src/domain/delivery/deliverable-integrity.ts\\n+++ b/src/domain/delivery/deliverable-integrity.ts\\n@@ -238,7 +238,14 @@ export function knownConfigKeys(): string[] {\\n   return paths.sort();\\n }\\n \\n-function isRecord(value: unknown): value is Record<string, unknown> {\\n+/**\\n+ * Whether a parsed document is a mapping.\\n+ *\\n+ * Exported for the config boundary, which asks this of the same document twice — once to\\n+ * decide what the readers are handed, once here to report it — and two copies of the test\\n+ * would be two chances for those two answers to disagree.\\n+ */\\n+export function isRecord(value: unknown): value is Record<string, unknown> {\\n   return typeof value === \\\"object\\\" && value !== null && !Array.isArray(value);\\n }\\n \\ndiff --git a/src/entrypoints/machinery/config-failure-modes.test.ts b/src/entrypoints/machinery/config-failure-modes.test.ts\\nindex eb2d1fb..07bc07e 100644\\n--- a/src/entrypoints/machinery/config-failure-modes.test.ts\\n+++ b/src/entrypoints/machinery/config-failure-modes.test.ts\\n@@ -194,6 +194,23 @@ describe(\\\"write-tools-file.ts\\\", () => {\\n       removeTemp(dir);\\n     }\\n   });\\n+\\n+  // The state that is neither of the two above: the file is there, it parses, and it\\n+  // declares no servers. The shipped defaults are the answer here, and the document that\\n+  // is not a mapping is the boundary's to report rather than this script's to fail on.\\n+  test(\\\"a config that parses to nothing writes the shipped tools and exits 0\\\", () => {\\n+    const { dir, config } = withConfig(\\\"\\\");\\n+    try {\\n+      writeFileSync(join(dir, \\\"defaults.yaml\\\"), \\\"servers:\\\\n  shell:\\\\n    command: ['true']\\\\n\\\");\\n+      const r = toolsRun(config, dir);\\n+      expect(r.status, r.stderr).toBe(0);\\n+      expect(r.stderr).not.toContain(\\\"::error::\\\");\\n+      const written = Bun.YAML.parse(readFileSync(join(dir, \\\"tools.yaml\\\"), \\\"utf8\\\")) as Record<string, unknown>;\\n+      expect(Object.keys(written)).toContain(\\\"shell\\\");\\n+    } finally {\\n+      removeTemp(dir);\\n+    }\\n+  });\\n });\\n \\n describe(\\\"write-metrics-report.ts\\\", () => {\\ndiff --git a/src/entrypoints/machinery/write-tools-file.ts b/src/entrypoints/machinery/write-tools-file.ts\\nindex 6044f47..47bf10e 100644\\n--- a/src/entrypoints/machinery/write-tools-file.ts\\n+++ b/src/entrypoints/machinery/write-tools-file.ts\\n@@ -83,6 +83,11 @@ function main(): void {\\n   // The two say which they are: the caller of this script is handed a config path by a\\n   // workflow, and \\\"the file is not there\\\" (a checkout that did not materialise it) and\\n   // \\\"the file is broken\\\" (a merge that left markers in it) are different people's to fix.\\n+  //\\n+  // A third state is neither. A config that parses to nothing -- 0 bytes, or only\\n+  // comments -- declares no servers, and that is not this script's failure to report: the\\n+  // shipped defaults are the answer here, and the document that is not a mapping is\\n+  // `configProblems`' to report at the config boundary, which is where a run says so.\\n   const config = readConfigFile(values.config);\\n   if (config.status === \\\"missing\\\") {\\n     console.error(\\n\",\"stderr\":\"\",\"output_truncated\":true,\"execution_time_ms\":144}",
+      "tool_call_id": "chatcmpl-tool-898e04f22767350f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8eba3ba446c12f78",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -c \\\"—\\\" src/domain/delivery/deliverable-integrity.ts; grep -c -- \\\" -- \\\" src/domain/delivery/deliverable-integrity.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The diff is clean and scoped. Two notes:\n\n1. In deliverable-integrity.ts I used em dashes \"—\" in the comment. Does that file use \"--\"? Let me check the file's style; earlier reads showed \"—\" is used liberally in that file (e.g. \"the failure this catches is total silence\" ... earlier text used \"—\"? Let me look: in config.ts, the file uses \"--\". In deliverable-integrity.ts line 303-305: \"is not an error anywhere: the reader asks for ... gets undefined, takes the default\". Let me grep for \"—\" vs \"--\" in that file to match style.\n\n2. The config.test.ts diff was truncated in the middle; I saw the new test. Fine.\n\nLet me check dash style in deliverable-integrity.ts.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_a0a005d8-6eba-44d6-bb5d-76822acd201d",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"10\\n8\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":143}",
+      "tool_call_id": "chatcmpl-tool-8eba3ba446c12f78"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-aed21f3d8adba4f8",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\": \"config: a document that parses to nothing declares nothing\\n\\nA 0-byte or comments-only config.yaml parses to `null`, and `loadConfig` handed that\\nstraight to the readers. Every reader dereferences `loadConfig().key`, so the third\\nstate was a `TypeError: null is not an object` on the first reader -- after the\\nboundary had already reported the missing mapping. The contract \\\"problems are\\nreported, not thrown, and a reader that cannot read a value takes its default\\\" was\\nfalse for exactly this state.\\n\\nThe readers now get `{}`, so a key they ask for is absent and their own default is\\nthe answer. `configProblems` still receives the document as it parsed, so\\n`must be a YAML mapping` still goes up: two questions about the same bytes, and\\ncoercing before the report too would have made an empty config a silent success.\\n\\nThe mapping predicate is `isRecord` from `domain/delivery/deliverable-integrity.ts`,\\nexported for this, so the reader side and the report side cannot start disagreeing\\nabout what a mapping is.\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Both styles present in that file; em dash is used. Fine, leave it.\n\nNow commit and push, then create the PR.\n\nCommit message: says why (not what). Something like:\n\n\"config: a document that parses to nothing reads as declaring nothing\n\nA 0-byte (or comments-only) config.yaml parses to `null`, and `loadConfig` handed\nthat straight to the readers. Every reader dereferences `loadConfig().key`, so the\nthird state was a `TypeError` on the first reader rather than the fallback the\nboundary's contract promises -- the report went up and then the run died.\n\nThe readers now get `{}` and `configProblems` still gets the document as it parsed,\nso both exits exist: defaults for the readers, `must be a YAML mapping` for the\nreport. Coercing before the report as well would have made an empty config a silent\nsuccess.\"\n\nThen create_pr with body describing behaviour + verification. Body should mention: part of #841? The sub-issue's PR targets parent branch. Body: what changed, verification, and what the reviewer should check. Reviewer: \"reviewer\".\n\nAlso mention the issue's premise correction briefly.\n\nLet me commit.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_397cc76d-1b92-41de-8a1b-420076e45a6a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "chatcmpl-tool-aed21f3d8adba4f8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-aaf04f1c872d7f43",
+          "type": "function",
+          "function": {
+            "name": "create_pr",
+            "arguments": "{\"title\": \"config: pin what a config.yaml that parses to nothing means\", \"body\": \"Part of #841, from #886. Base is `atomaton/issue-841` because this is a sub-issue's delivery.\\n\\n## The state this pins\\n\\nA 0-byte `config.yaml`, or one holding only comments, parses to `null`. That is a third state beside `missing` and `broken` — the file is there and it is not wrong, it declares nothing — and until now its answer was accidental. #886 asked for it to be written down and tested, on the premise that readers reached their defaults through `?.` chaining.\\n\\nMeasured on the parent's head, that premise was wrong: `getBaseBranch(\\\"main\\\")`, `getMergePolicy(\\\"auto\\\")` and `getLabel(\\\"sub_issue\\\")` all threw `TypeError: null is not an object (evaluating 'loadConfig().base_branch')`. The `?.` in every reader starts *after* the root the config is dereferenced from, so the boundary reported the missing mapping and then the first reader died. The two exits the boundary's contract promises — readers' defaults, and the report — did not both exist.\\n\\n## What changed\\n\\n`loadConfig()` now hands the readers `{}` when the parsed document is not a mapping, and hands `configProblems` the document as it parsed. So both exits exist: a key a reader asks for is absent and its default is the answer, and `` `config.yaml` must be a YAML mapping. `` still goes up as a `::warning::`. Coercing before `configProblems` as well would have deleted that report and left the empty config a silent success, which is the state PR #885 exists to prevent — the prose in `loadConfig`'s contract says so at the one place.\\n\\nThe mapping test is `isRecord` from `domain/delivery/deliverable-integrity.ts`, exported for this and used by both sides, so the reader's answer and the report's answer cannot drift apart. That is the only edit outside `adapters/runner/`.\\n\\n`write-tools-file.ts` already answered this state correctly (`?.` on the parsed value → the shipped defaults, exit 0); its comment now says that this is deliberate, and that the missing mapping is the boundary's to report rather than the script's to fail on.\\n\\n## Ruled out\\n\\nMaking `loadConfig()` throw here, like `missing` and `broken` do. The file is not absent and it is not corrupt, and the boundary's own contract is that problems are reported rather than thrown — a run refusing to start over an empty config would reverse a decision #851 took deliberately.\\n\\nLeaving the `null` to flow and documenting the crash instead. That pins a `TypeError` as the intended meaning of a state that is trivially reachable (an emptied file, a writer that truncated it), and nothing in the tree wants it.\\n\\n## Verification\\n\\n- `bun run lint` — green (`tsc --noEmit` + `synth`, 13 workflows, 76 + 13 scripts bundled).\\n- `bun test` — **2867 pass, 6 skip, 0 fail, 227 files**.\\n- New, `src/adapters/runner/config.test.ts` (0-byte fixture, in a child process because the cache is per process): `loadConfig()` returns `{}`; `configProblemsFound()` is exactly `` [\\\"`config.yaml` must be a YAML mapping.\\\"] ``; `getBaseBranch(\\\"main\\\")` returns `\\\"main\\\"`; a `::warning::` was written. The three assertions are one test on purpose — each holds the other up, and either alone would stay green after an edit that deleted the other.\\n- New, `src/entrypoints/machinery/config-failure-modes.test.ts`: `write-tools-file.ts` against a 0-byte config writes the tools file from the defaults fixture and exits 0, with no `::error::`.\\n- The other 10 cases in `config-failure-modes.test.ts` and the pre-existing 7 in `config.test.ts` are unchanged and still pass.\\n\\nNothing here needs a credential. The end-to-end path — a real run against an emptied config and the `::warning::` it now survives — is a person's to look at after the merge, since a run's own config is read from the default branch.\\n\", \"reviewer\": \"reviewer\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now create the PR. Body should carry behaviour + verification, plus note the premise correction and what a person should know. Also mention the branch was cut from the parent branch.\n\nVerification numbers: focused tests 19 pass (2 files) — of which config-failure-modes has 11 (10 existing + 1 new) and config.test.ts 8 (7 + 1). Full suite: 2867 pass, 6 skip, 0 fail, 227 files. `bun run lint` green (typecheck + synth).\n\nBody draft:\n\n## What changed\n\nThree states became four in practice... let me write it clean.\n\nInclude:\n- The measured premise correction (link to the report in #886).\n- What changed: 5 files.\n- What a reviewer should check: that `configProblems` still gets the raw value (the test asserts the exact problems array), and that no other reader behaviour moved.\n- Verification commands/results.\n- Note about the `{}` for a non-mapping document being the only behaviour change.\n\nThen `reviewer=\"reviewer\"`.\n\nAlso: does create_pr body need no closing keywords and no `/reviewer` line written manually (the tool adds it from the reviewer argument). Right — pass reviewer=\"reviewer\" and don't write a slash line.\n\nLet me write the body.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_eeee57e8-30d0-4b17-a902-08c5f4d85f5a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":887,\"url\":\"https://github.com/yuma-seno/atomaton/pull/887\",\"base\":\"atomaton/issue-841\",\"validation_dispatched\":true}",
+      "tool_call_id": "chatcmpl-tool-aaf04f1c872d7f43"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 1,
-      "snapshot_hash": "02c72d37a69d0f02fd5d7ed72aee5f5f79a76f32d9955e855e8a52b1479bcf24",
-      "version": 1,
+      "event_count": 2,
+      "session_number": "886",
+      "snapshot_hash": "a834deff1a0e3f5071fca23563d9e0561137840812c43d4ddf4bd3ecf376746a",
       "type": "issue",
-      "session_number": "886"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -1144,6 +1851,29 @@
         }
       },
       "started": "2026-12-02T14:20:31Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-02T14:47:08Z",
+      "ended_because": "completed",
+      "iterations": 21,
+      "loop_recoveries": 0,
+      "messages": 126,
+      "seconds": 317,
+      "server_calls": {
+        "files": {
+          "edit": 9,
+          "read": 7
+        },
+        "github": {
+          "commit_and_push": 1,
+          "create_pr": 1
+        },
+        "shell": {
+          "bash": 7
+        }
+      },
+      "started": "2026-12-02T14:41:51Z"
     }
   ]
 }
