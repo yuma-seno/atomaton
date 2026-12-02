@@ -165,7 +165,27 @@ export function dispatchPostMergeAgent(repo: string, subIssueNum: number, agent:
 }
 
 /**
- * The `gh workflow run` arguments that turn a pull request head into a check run.
+ * The dispatch forms a check workflow can be started in -- or the reason none is.
+ *
+ * Three answers, because the caller has to act on all three differently, and two of
+ * them used to be one: a probe that could not answer fell back into the branch form
+ * and said nothing (#832). `head` is the shipped shape, `branch` is the one a project
+ * DECLARED by naming its own workflow, and `refused` carries why there is no safe
+ * form plus whose fault that is -- `workflow` is a declaration that cannot be used
+ * (the pull request's verdict is decided by it), `machinery` is this side failing to
+ * answer (no verdict may be invented).
+ *
+ * A returned value rather than a throw: `None of them throws` is this module's
+ * contract, and a caller that has to catch is a caller that decides by accident.
+ */
+export type CiDispatchForm =
+  | { readonly form: "head"; readonly args: string[] }
+  | { readonly form: "branch"; readonly args: string[] }
+  | { readonly form: "refused"; readonly kind: "workflow" | "machinery"; readonly reason: string };
+
+/**
+ * Which `gh workflow run` starts a pull request's head as a check run -- and which do
+ * not, and why.
  *
  * ## The dispatch names the head; it does not run the pull request's workflow
  *
@@ -176,51 +196,103 @@ export function dispatchPostMergeAgent(repo: string, subIssueNum: number, agent:
  * the default branch and hands the head commit in as `pr_head`, which the workflow
  * checks out as data (`atomaton-check.wac.ts` states the whole rule).
  *
- * ## When the default branch cannot answer that way
+ * ## The branch form is a DECLARATION, never a fallback
  *
- * The workflow file that has to accept `pr_head` is the default branch's copy, and
- * there are two cases where it does not declare it. A repository that named its own CI
- * (`checks.your_workflow`) wrote a workflow that knows nothing about `pr_head` and
- * never will, and it has to keep being dispatched at the branch. And the pull request
- * that introduces the input -- including every update pull request applying the release
- * that carries it -- is validated by the default branch that predates it, which
- * dispatches the pull request's branch; a wrong answer there would leave the release
- * that carries the fix unable to arrive.
+ * A repository that named its own CI (`checks.your_workflow`) wrote a workflow that
+ * knows nothing about `pr_head` and never will, so `--ref` at the branch is the form
+ * its file was written for. A `workflow` that is not the shipped one IS that setting
+ * -- the caller resolved it from config -- so this function reads no declaration for
+ * it and probes nothing: their file is not a copy of ours to ask about our inputs.
  *
- * So the declaration is read from the file `gh workflow run` would take -- `gh workflow
- * view`, which resolves the same identifier against the default branch -- and the old
- * form is used when it is absent. The read is of the default branch and never of the
- * pull request: asking the thing under test is the failure this change is about.
+ * The branch form used to be reached from the shipped workflow too: the declaration
+ * read below could answer "not there", and the dispatch then quietly went to the pull
+ * request's branch -- the judging-itself dispatch, chosen by a read that failed. The
+ * read now answers three ways and every answer other than "declares" is a refusal, so
+ * no path from the shipped workflow reaches `--ref` at the branch, probe or no probe.
+ *
+ * What that costs is the window the fallback existed for: a default branch older than
+ * `pr_head` can no longer validate the pull request that carries the release adding it.
+ * That pull request is refused with the reason spelled out, and the reason says what a
+ * person does instead -- so the release still arrives, by a decision rather than by a
+ * dispatch nobody was told about.
  */
-export function ciDispatchArgs(repo: string, workflow: string, prHead: string, branch: string): string[] {
+export function ciDispatchArgs(repo: string, workflow: string, prHead: string, branch: string): CiDispatchForm {
   const target = ["--repo", repo];
-  return prHead && defaultBranchDeclaresInput(repo, workflow, "pr_head")
-    ? [...target, "-f", `pr_head=${prHead}`]
-    : [...target, "--ref", branch];
+
+  if (workflow !== DEFAULT_CI_WORKFLOW) {
+    return branch.trim()
+      ? { form: "branch", args: [...target, "--ref", branch] }
+      : {
+          form: "refused",
+          kind: "machinery",
+          reason: `no branch was given for ${workflow}, and \`--ref\` with nothing after it starts nothing.`,
+        };
+  }
+
+  if (!prHead.trim()) {
+    return {
+      form: "refused",
+      kind: "machinery",
+      reason:
+        "no head commit was given. `-f pr_head=` with an empty value would check out the ref the run " +
+        "was dispatched at -- the default branch -- and report a verdict on a tree nobody asked about.",
+    };
+  }
+
+  const declaration = defaultBranchInputDeclaration(repo, workflow, "pr_head");
+  if (declaration === "declares") {
+    return { form: "head", args: [...target, "-f", `pr_head=${prHead}`] };
+  }
+  if (declaration === "absent") {
+    return {
+      form: "refused",
+      kind: "workflow",
+      reason:
+        `the default branch's ${workflow} does not declare the pr_head input, so nothing can check ` +
+        `${prHead} out: a dispatch at ${branch} would run this pull request's own copy of the workflow ` +
+        "and judge itself. Merge this pull request by hand, or bring the release that declares pr_head " +
+        "onto the default branch, and re-run validation.",
+    };
+  }
+  return {
+    form: "refused",
+    kind: "machinery",
+    reason:
+      `could not read ${workflow} at the default branch, so whether it accepts pr_head is unknown. ` +
+      "Nothing was dispatched -- this read used to fall back to the pull request's own branch silently.",
+  };
 }
 
 /**
- * Whether the workflow on the default branch declares `input`.
+ * What the default branch's copy of a workflow says about an input.
  *
  * A read of the file GitHub would actually run, never of the pull request's or the
  * branch's copy: the answer decides which dispatch form is valid, and asking the thing
- * under test would be the failure both callers exist to avoid. An unreadable file
- * answers "no", which is the old form -- the one every repository had before the input
- * existed.
+ * under test would be the failure both callers exist to avoid.
  *
- * Two callers, one question, and the same two reasons it can be answered "no": a
- * project naming its own workflow never declares Atomaton's inputs, and the release
- * that ADDS an input is merged and acted on by a default branch that predates it.
+ * Three answers rather than two, because "it is not there" and "I could not look" are
+ * different facts and used to be the same one. The second was the dangerous one: it
+ * meant the dispatch went at the pull request's branch, and nothing said a failed read
+ * had chosen the form. "absent" is a declaration this caller can act on only by
+ * refusing; "unreadable" belongs to whichever side failed to answer.
+ *
+ * Two callers, and the reasons it can be "absent": a project naming its own workflow
+ * never declares Atomaton's inputs (that arm is answered above, without a read), and a
+ * default branch older than the input predates it.
  */
-function defaultBranchDeclaresInput(repo: string, workflow: string, input: string): boolean {
+function defaultBranchInputDeclaration(
+  repo: string,
+  workflow: string,
+  input: string,
+): "declares" | "absent" | "unreadable" {
   const viewed = ghRead("workflow", "view", workflow, ...(repo ? ["--repo", repo] : []), "--yaml");
   if (viewed.code) {
     log(
-      `defaultBranchDeclaresInput: could not read ${workflow} at the default branch: ${viewed.stderr || viewed.stdout}`,
+      `defaultBranchInputDeclaration: could not read ${workflow} at the default branch: ${viewed.stderr || viewed.stdout}`,
     );
-    return false;
+    return "unreadable";
   }
-  return new RegExp(`^\\s+${input}:\\s*$`, "m").test(viewed.stdout);
+  return new RegExp(`^\\s+${input}:\\s*$`, "m").test(viewed.stdout) ? "declares" : "absent";
 }
 
 /**
@@ -231,10 +303,19 @@ function defaultBranchDeclaresInput(repo: string, workflow: string, input: strin
  * `workflow_dispatch` run does not (`release.yml` carries the measurement). So anything
  * recovering a missing context starts `dispatchPrValidation`, not this -- and the only
  * caller left is `dispatch-ci.ts`.
+ *
+ * A refused form is logged and nothing is started. This returns a boolean like every
+ * other bridge here, and the refusal has no third state: whether a pull request without
+ * its checks is fatal is the caller's to decide, and `dispatch-ci.ts` decides it is.
  */
 export function dispatchCi(repo: string, prHead: string, branch: string): boolean {
   const workflow = getWorkflowName("ci", DEFAULT_CI_WORKFLOW);
-  return dispatchWorkflow("dispatchCi", workflow, ciDispatchArgs(repo, workflow, prHead, branch), log);
+  const dispatch = ciDispatchArgs(repo, workflow, prHead, branch);
+  if (dispatch.form === "refused") {
+    log(`dispatchCi: ${dispatch.reason}`);
+    return false;
+  }
+  return dispatchWorkflow("dispatchCi", workflow, dispatch.args, log);
 }
 
 /**
@@ -454,8 +535,14 @@ function dispatchDeploy(context: string, trigger: DeployTrigger, ref: string, re
  * trees: `merge.ts` runs from the machinery the default branch deployed, and
  * `release.yml` runs `dispatch-cd.ts` out of the SOURCE tree -- which is one release
  * ahead of `.github/` until the update pull request lands, minutes later in the same
- * release run. That is the window the probe exists for, and the same question
- * `ciDispatchArgs` asks for the same reason.
+ * release run. That is the window the probe exists for.
+ *
+ * The same read as `ciDispatchArgs`'s, answered the other way round on purpose: a
+ * deployment the probe cannot confirm keeps the old form, and that is safe HERE because
+ * the ref it runs at is the one being deployed -- a merge's branch or a tag -- where
+ * CI's equivalent would hand the pull request its own workflow to judge itself. So CD
+ * folds "absent" and "unreadable" back together, as it did before the read had three
+ * answers; only CI separates them, because only CI has a wrong form to fall into.
  */
 type DeployForm = "inputs" | "probe";
 
@@ -491,8 +578,11 @@ function deployDispatch(
   // Unless the default branch's copy is the one BEFORE that input existed: GitHub
   // refuses a dispatch that names an input the workflow does not declare, and that
   // refusal is a release that cannot deploy. `DeployForm` says which caller may assume
-  // it and which has to ask.
-  const withInputs = options.form === "inputs" || defaultBranchDeclaresInput(repo ?? "", DEFAULT_CD_WORKFLOW, "ref");
+  // it and which has to ask -- and here "absent" and "unreadable" both take the old
+  // form, which is the one decision CI does not copy (see `DeployForm`).
+  const declaration =
+    options.form === "inputs" ? "declares" : defaultBranchInputDeclaration(repo ?? "", DEFAULT_CD_WORKFLOW, "ref");
+  const withInputs = declaration === "declares";
   return {
     workflow: DEFAULT_CD_WORKFLOW,
     args: withInputs

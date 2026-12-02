@@ -82,6 +82,16 @@
  * checks and hands it back WITHOUT dispatching CI — there is nothing to learn from
  * running a pipeline against a deliverable that cannot be loaded.
  *
+ * ## A dispatch form that cannot be used is a third answer, and it is said out loud
+ *
+ * The check workflow is dispatched by `adapters/actions/dispatch-targets.ts`, whose
+ * `ciDispatchArgs` answers with a form or with a reason there is none. Two kinds, two
+ * outcomes: a READ that failed ends this run with exit 2 and nothing written on the
+ * pull request (no run exists, so there is no verdict to report), and a default branch
+ * whose workflow cannot check this commit out is reported as a problem — failing checks
+ * and a brief that names it. Neither falls back to dispatching at the pull request's
+ * branch, which is what the old form did without telling anybody (#832).
+ *
  * ## A tree carrying conflict markers is waiting, not failing
  *
  * `--head-tree` — the pull request's own checkout — is scanned for git's
@@ -642,6 +652,21 @@ function notifyCiWaiting(repo: string, number: string, askedByPerson: boolean, r
  * An empty `conclusion` means the run timed out, was cancelled, or was never
  * found. That is deliberately not an error here: `decideValidationOutcome` has a
  * verdict for it that dispatches nobody.
+ *
+ * ## A refused dispatch form is not a conclusion either
+ *
+ * `ciDispatchArgs` can answer that there is no form to start CI in, and the two kinds
+ * of refusal are this script's to answer differently (`CiDispatchForm` says why):
+ *
+ * - `machinery` -- this side could not answer, so no run exists and none may be
+ *   invented. The check did not happen, which is what exit 2 is for in
+ *   `atomaton-validate-pr.wac.ts` (`1` is a verdict; anything above it means no
+ *   verdict was reached). Nothing is written on the pull request.
+ * - `workflow` -- the default branch's copy of the check workflow cannot check this
+ *   commit out. The pull request's own verdict is still decided, so it comes back as
+ *   a problem rather than an exit: failing checks, and a brief naming the reason.
+ *   A pull request refused this way is one whose checks never ran, and that has to
+ *   block a merge and reach whoever reads it.
  */
 function runCiAndWait(
   repo: string,
@@ -651,7 +676,7 @@ function runCiAndWait(
   headSha: string,
   timeoutSeconds: number,
   askedByPerson: boolean,
-): { conclusion: string; runUrl: string } {
+): { conclusion: string; runUrl: string; refused: string } {
   const runUrlFor = (id: number): string => `https://github.com/${repo}/actions/runs/${id}`;
 
   // ONE read, scoped server-side to this workflow, because both callers below want only
@@ -684,7 +709,7 @@ function runCiAndWait(
   const existing = findReusableCiRun(listRuns(), workflow, headSha);
   if (existing?.status === "completed") {
     log(`reusing CI run ${existing.id} for ${headSha.slice(0, 7)}: ${existing.conclusion}`);
-    return { conclusion: existing.conclusion ?? "", runUrl: runUrlFor(existing.id) };
+    return { conclusion: existing.conclusion ?? "", runUrl: runUrlFor(existing.id), refused: "" };
   }
 
   // A run already going for this commit is waited for rather than duplicated. It is
@@ -706,20 +731,24 @@ function runCiAndWait(
     // because it has to RECOGNISE the run it started (see `pickDispatchedRun`: `gh
     // workflow run` returns nothing identifying, so the wait below matches on the head
     // commit and start time). What it shares is the call AND the arguments:
-    // `ciDispatchArgs` is the one statement of which dispatch form the default branch's
-    // workflow accepts -- the head commit as `pr_head`, or the branch, on a default
-    // branch that predates the input.
-    //
+    // `ciDispatchArgs` is the one statement of which dispatch form is valid -- the head
+    // commit as `pr_head`, the branch only where the project declared its own workflow,
+    // and a refusal with a reason everywhere else.
+    const dispatch = ciDispatchArgs(repo, workflow, headSha, branch);
+    if (dispatch.form === "refused") {
+      log(`::error::${dispatch.reason}`);
+      if (dispatch.kind === "machinery") {
+        // No form to start CI in, and no run to wait for: the check did not happen.
+        // Exit 2 rather than a verdict, so the workflow's steps never read this as one
+        // (see this function's doc). Nothing is written on the pull request, which is
+        // the half that keeps a failed read from looking like a red verdict.
+        process.exit(2);
+      }
+      return { conclusion: "", runUrl: "", refused: dispatch.reason };
+    }
     // Fatal here, unlike everywhere else that dispatch is best-effort: this function's
     // whole purpose is the verdict CI gives, and there is none without a run.
-    if (
-      !dispatchWorkflow(
-        `validate-pull-request: CI for ${branch}`,
-        workflow,
-        ciDispatchArgs(repo, workflow, headSha, branch),
-        log,
-      )
-    ) {
+    if (!dispatchWorkflow(`validate-pull-request: CI for ${branch}`, workflow, dispatch.args, log)) {
       process.exit(1);
     }
   }
@@ -745,11 +774,11 @@ function runCiAndWait(
     if (run.status !== "completed") continue;
     const conclusion = run.conclusion ?? "";
     log(`CI run ${run.id} concluded ${conclusion}`);
-    return { conclusion, runUrl: runUrlFor(run.id) };
+    return { conclusion, runUrl: runUrlFor(run.id), refused: "" };
   }
 
   log(`no conclusion within ${timeoutSeconds}s`);
-  return { conclusion: "", runUrl: "" };
+  return { conclusion: "", runUrl: "", refused: "" };
 }
 
 function main(): void {
@@ -869,9 +898,9 @@ function main(): void {
   // either fail for an unrelated-looking reason or pass and say nothing, and the
   // verdict is decided either way: `decideValidationOutcome` reads the problems
   // first and never looks at a conclusion.
-  const { conclusion, runUrl } =
+  const ci =
     deliverableProblems.length > 0
-      ? { conclusion: "", runUrl: "" }
+      ? { conclusion: "", runUrl: "", refused: "" }
       : runCiAndWait(
           repo,
           values.number ?? "",
@@ -881,6 +910,15 @@ function main(): void {
           Number(values["timeout-seconds"] ?? "1800"),
           isTrue(values["asked-by-person"]),
         );
+  const { conclusion, runUrl } = ci;
+
+  // A dispatch the default branch's own declaration refused is judged the way a broken
+  // deliverable is: no run exists to conclude anything, so the reason IS the problem
+  // list, and the machinery below turns it into failing checks and a brief that names
+  // it. The other kind of refusal never reaches here -- it ends the run in
+  // `runCiAndWait`, because a read that failed must not become the pull request's
+  // verdict. See `CiDispatchForm` for which is which.
+  const problems = ci.refused ? [...deliverableProblems, ci.refused] : deliverableProblems;
 
   // Read after the wait, so the thread's answer is for the moment the verdict is
   // decided, not the moment the push landed. One read answers both questions the
@@ -912,7 +950,7 @@ function main(): void {
     reviewerAgent: threadRequest?.newestRequestedAgent ?? "",
     engineerAgent,
     hold,
-    deliverableProblems,
+    deliverableProblems: problems,
   });
 
   // One check run per required context, all carrying the same conclusion. The list
@@ -947,7 +985,7 @@ function main(): void {
       outcome.verdict !== "passed" ? runUrl : "",
     );
   } else if (outcome.verdict !== "passed") {
-    reportFailure(repo, values.number ?? "", runUrl, outcome.summary, deliverableProblems);
+    reportFailure(repo, values.number ?? "", runUrl, outcome.summary, problems);
   }
 
   // The last thing this run does with the ask it was started for (#822).
