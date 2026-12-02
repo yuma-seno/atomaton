@@ -58,6 +58,7 @@ import { buildMcpTools, defineMcpTool, serveMcpServer, z, type BuiltMcpTool, typ
 import { hardenCredentialHolder } from "../lib/harden.ts";
 import { machineryPath } from "../../../adapters/runner/machinery.ts";
 import { DELEGATES_DIR, TOOLS_DIR } from "../../../domain/machinery/machinery-layout.ts";
+import { absoluteHooks } from "../../../domain/machinery/tools-file.ts";
 import { asUntrustedServer } from "../../../domain/machinery/untrusted-servers.ts";
 import { requestedServersIn, resolveRoster, serverNamesOf, type DelegateDef } from "../../../domain/machinery/delegates.ts";
 import { reportFrom } from "../../../domain/machinery/delegates.ts";
@@ -179,6 +180,19 @@ function rolePrompt(text: string): string {
  * definitions below declare no `env`. So there is nothing a trusted uid would buy
  * here, and a project that edits its own `delegates/<folder>/tools.yaml` to add a
  * server gets the untrusted class without that server needing to be known here.
+ *
+ * ## Why the hook paths are made absolute here
+ *
+ * The file this returns is written into a `mkdtemp` directory, and `atoma` resolves a
+ * hook path against the directory the tools file is in — so `./hooks/x.ts` as written
+ * in `delegates/` would name a file in the temp directory. The declarations are
+ * therefore resolved against the tools directory the machinery ships, which is the
+ * rule `absoluteHooks` applies and the same one a run's own generated file follows.
+ *
+ * A hook that was resolved to a path with nothing at it is not checked for here. The
+ * deployed machinery carries its hooks, and the core refuses to start a hook it cannot
+ * find — `before_tool` is fail-closed, so the failure arrives as a tool call denied
+ * with a path in the message rather than as a guard that quietly stops applying.
  */
 function readToolsFile(path: string, toolsDir: string): Record<string, unknown> {
   let parsed: { watch?: Record<string, unknown>; servers?: Record<string, unknown> };
@@ -192,12 +206,20 @@ function readToolsFile(path: string, toolsDir: string): Record<string, unknown> 
 
   const out: Record<string, unknown> = {};
   const watch = parsed.watch ?? {};
-  if (Object.keys(watch).length > 0) out.hooks = watch;
+  if (Object.keys(watch).length > 0) out.hooks = absoluteHooks(watch, toolsDir);
   for (const [name, server] of Object.entries(parsed.servers ?? {})) {
-    const entry = { max_output_chars: TOOL_OUTPUT_BACKSTOP, ...(server as Record<string, unknown>) };
+    const entry: Record<string, unknown> = {
+      max_output_chars: TOOL_OUTPUT_BACKSTOP,
+      ...(server as Record<string, unknown>),
+    };
+    if (isRecord(entry.hooks)) entry.hooks = absoluteHooks(entry.hooks, toolsDir);
     out[name] = asUntrustedServer(entry, toolsDir);
   }
   return out;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**
@@ -744,10 +766,32 @@ function definitionTool(def: ResolvedDelegate): BuiltMcpTool {
 
 const { tools, dispatch } = buildMcpTools(DEFAULTS.map(definitionTool));
 
+/**
+ * The hooks each definition's tools file resolved to, for the startup log.
+ *
+ * Nothing reads a hook path between `readToolsFile` and the core spawning one, so a
+ * path resolved somewhere other than the shipped tools directory is a guard that never
+ * runs and says nothing about it. The log line already names the servers a sub-run gets;
+ * naming the hooks beside them is the same fact from the same file, and it is the only
+ * place the resolution can be observed without a sub-run — which needs an `atoma`
+ * binary and a provider key, neither of which a `bun test` run has.
+ */
+function hookSummary(tools: Record<string, unknown>): string {
+  const found: string[] = [];
+  for (const [server, entry] of Object.entries(tools)) {
+    if (server === "hooks" || !isRecord(entry) || !isRecord(entry.hooks)) continue;
+    const declared = entry.hooks.before_tool;
+    for (const script of Array.isArray(declared) ? declared : [declared]) {
+      if (typeof script === "string") found.push(`${server}:${script}`);
+    }
+  }
+  return found.length > 0 ? ` (before_tool ${found.join(", ")})` : "";
+}
+
 async function main(): Promise<void> {
   log(
     `Starting atomaton-delegate-mcp-server (stdio transport): ` +
-      DEFAULTS.map((def) => `${def.name}=${def.servers.join("+")}`).join(", "),
+      DEFAULTS.map((def) => `${def.name}=${def.servers.join("+")}${hookSummary(def.tools)}`).join(", "),
   );
   await serveMcpServer({ name: "atomaton-delegate-mcp", version: "1.0.0", tools, dispatch, log });
 }

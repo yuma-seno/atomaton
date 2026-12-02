@@ -55,15 +55,17 @@ const CORE_HOOK_KEYS = new Set(["before_tool", "after_tool", "tool_allowlist", "
 
 /**
  * The only hooks a delegate's tools file may declare, and it is narrower than the
- * core's list on purpose. `before_tool` and `after_tool` are run-level guards —
- * `shell-guard` routes `gh` to a server this sub-run does not have, `files-guard`
- * counts a search streak a ten-minute sub-run does not keep — and the headers of
- * these files explain why none of them may appear here: a sub-run whose servers were
- * selected out of `tools/defaults.yaml` would inherit whatever hooks that file
- * gained. The allowlists are the exception, because a list inside one server's entry
- * says what THAT server may offer and nothing about the run around it.
+ * core's list on purpose. `before_tool` is allowed because a `shell` runs here as it
+ * runs for an agent, and the rules about running a command hold either way — the
+ * script named is `delegate-shell-guard.ts`, whose refusals name the tools this
+ * sub-run actually has. `after_tool` is not allowed: the one `after_tool` this project
+ * ships is `workspace-guard`, a file-wide report on a workspace a sub-run is not asked
+ * to manage. `files-guard` is absent for the reason the file headers give — a search
+ * streak counts an agent's run, not a sub-run's. The allowlists are the remaining
+ * exception, because a list inside one server's entry says what THAT server may offer
+ * and nothing about the run around it.
  */
-const DELEGATE_HOOK_KEYS = new Set(["tool_allowlist", "tool_denylist"]);
+const DELEGATE_HOOK_KEYS = new Set(["before_tool", "tool_allowlist", "tool_denylist"]);
 
 /** How a server entry's `args` name the deployed program, wherever the machinery is rooted. */
 const ROOT_PREFIX = "${ATOMATON_MACHINERY_ROOT:-.}/";
@@ -99,6 +101,20 @@ function sourceScriptOf(args: unknown): string | undefined {
   return undefined;
 }
 
+/**
+ * The source file a declared hook path names.
+ *
+ * A hook path in these files is relative to the tools directory the machinery ships —
+ * that is where `mcp/delegate.ts` resolves it, because the copy the sub-run is handed
+ * lives in a temp directory — so the correspondence to the source tree goes through
+ * the layout table exactly as a server's `args` entry does.
+ */
+function sourceHookOf(declared: unknown): string | undefined {
+  if (typeof declared !== "string" || declared.length === 0) return undefined;
+  if (declared.startsWith("/")) return undefined;
+  return join("src", sourceOf(TOOLS_DIR), declared.replace(/^\.\//, ""));
+}
+
 describe("the delegate tools files", () => {
   for (const folder of FOLDERS) {
     describe(folder, () => {
@@ -115,11 +131,12 @@ describe("the delegate tools files", () => {
       });
 
       /**
-       * Empty, and that is the design rather than an omission: the file declares no
-       * hooks of its own, so a sub-run inherits none of the parent's guards. A hook
-       * here would be a routing rule naming a server the sub-run does not have.
+       * Empty, and that is the design rather than an omission: a file-wide hook applies
+       * to every server here, and the one guard a sub-run needs is the `shell`'s own.
+       * `workspace-guard` is the other file-wide hook, and a sub-run is not asked to
+       * manage the workspace it was handed.
        */
-      test("declares no hooks of its own", () => {
+      test("declares no file-wide hooks", () => {
         expect(parsed.watch ?? {}, `${path}: the file-wide hooks must stay empty`).toEqual({});
       });
 
@@ -138,6 +155,40 @@ describe("the delegate tools files", () => {
           `${path}: atoma refuses a tools file with a key it does not know, and the symptom is ` +
             "that no sub-run server starts at all",
         ).toEqual([]);
+      });
+
+      test("every declared before_tool names a hook script that exists", () => {
+        for (const [name, entry] of Object.entries(parsed.servers ?? {})) {
+          const declared = entry.hooks?.before_tool;
+          if (declared === undefined) continue;
+          for (const script of Array.isArray(declared) ? declared : [declared]) {
+            const source = sourceHookOf(script);
+            expect(
+              source,
+              `${path}: ${name}.hooks.before_tool must name a script under the shipped tools ` +
+                "directory, resolved through the layout table",
+            ).toBeDefined();
+            expect(
+              existsSync(source!),
+              `${path}: ${name}.hooks.before_tool starts ${source}, which does not exist in the source tree`,
+            ).toBe(true);
+          }
+        }
+      });
+
+      /**
+       * A sub-run's shell is what these files exist to guard — raw git changes and the
+       * network routes are refused there — and a shell that declares no guard is that
+       * whole set of rules missing from a run nobody is watching.
+       */
+      test("a shell is guarded", () => {
+        const shell = parsed.servers?.shell;
+        // The read-only files have no shell at all: a shell is a way to write.
+        if (shell === undefined) return;
+        expect(
+          shell.hooks?.before_tool,
+          `${path}: shell.hooks.before_tool must name the delegated shell guard`,
+        ).toBeDefined();
       });
 
       test("every server starts a bundled program that exists", () => {
