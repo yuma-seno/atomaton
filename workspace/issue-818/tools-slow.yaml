@@ -1,0 +1,9 @@
+slow:
+  command: bun
+  args:
+    - run
+    - /tmp/atomaton-workspace/slow-mcp.ts
+  env:
+    SLOW_MCP_DELAY_MS: "8000"
+  request_timeout_secs: 300
+  hooks: {}
