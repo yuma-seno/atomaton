@@ -28,7 +28,7 @@
  */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve, sep } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import type { UpdatePlan } from "../../../domain/machinery/update-plan.ts";
 
 /** What applying a plan did, as the pull request and the notices render it. */
@@ -138,7 +138,10 @@ export function applyPlan(
       if (baseContent === undefined || oursContent === undefined || targetContent === undefined) {
         return { why: `\`${path}\` is marked for a merge this run cannot read all three sides of` };
       }
-      const outcome = mergeFile(scratch, basename(path) || path, baseContent, oursContent, targetContent);
+      // The label is the path, not the basename: a release carries three names
+      // more than once (`SKILL.md` per skill), and markers labelled by basename
+      // are then indistinguishable between their own conflicts.
+      const outcome = mergeFile(scratch, path, baseContent, oursContent, targetContent);
       if ("why" in outcome) return { why: outcome.why };
       writes.set(path, outcome.content);
       (outcome.conflicts > 0 ? conflicts : merged).push(path);
