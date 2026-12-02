@@ -385,3 +385,108 @@ describe("claim-turn.ts with no ask comment (a body-started run mints its ask)",
     expect(r.ghCalls.some((c) => c.includes("PATCH"))).toBe(false);
   }, 20_000);
 });
+
+/**
+ * The sweep a claim performs (#822).
+ *
+ * A claim is the moment the machinery knows which request the turn went to, and it is
+ * the only moment that heals one kind of residue: a command whose validation was
+ * cancelled by `cancel-in-progress` (a second command seconds later) writes no verdict
+ * and reports nothing, so no other path ever runs for it. What proves it was left
+ * behind is the run that DID start.
+ */
+describe("claim-turn.ts sweeps the commands this claim was not for", () => {
+  const MARKER = [
+    LLM_CONTEXT_TAG.write("exclude"),
+    DISPATCH_TAG.write("engineer"),
+    "Atomaton: `engineer` starting on this issue.",
+  ].join("\n");
+
+  /** The person's command, older than the ask this run claims. */
+  const OLDER = { id: 40, body: "/reviewer please look", user: { type: "User" } };
+
+  const listing = (comments: unknown[]) => JSON.stringify(comments);
+
+  function run(rules: FakeGhRule[]) {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-claim-"));
+    const outputFile = join(dir, "github_output");
+    try {
+      const result = runWithFakeGh(scriptPath("claim-turn.ts"), ["--number", "5", "--ask", "55", "--run-id", "7"], {
+        rules,
+        env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: outputFile },
+      });
+      return { ...result, output: readFileSync(outputFile, "utf8") };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  /** The marker claimed, as the read-back and the race check see it. */
+  const claimedMarker = { id: 55, body: claimOnMarkerBody(MARKER, { ask: 55, run: 7 }), user: { type: "Bot" } };
+
+  const deletes = (calls: string[][]): string[][] => calls.filter((call) => call.includes("DELETE"));
+
+  const notices = (calls: string[][]): string[] =>
+    calls.filter((call) => call[0] === "issue" && call[1] === "comment").map((call) => call[call.indexOf("--body") + 1] ?? "");
+
+  const base = (thread: unknown[]): FakeGhRule[] => [
+    // The DELETE first: a rule for the comment's own path answers a DELETE on that
+    // path as well, and the fake is first-match-wins.
+    { match: ["api", "--method", "DELETE"], stdout: "" },
+    { match: ["api", "issues/comments/40"], stdout: JSON.stringify({ body: OLDER.body, login: "mocha", type: "User" }) },
+    { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: listing([OLDER, { id: 55, body: MARKER, user: { type: "Bot" } }]) },
+    { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
+    { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(thread) },
+    { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing(thread) },
+    // The take-down's own fresh read of the thread: a claim appearing in THIS one
+    // silences the removal, which is the guard the listing it was handed cannot be.
+    { match: ["api", "issues/5/comments", "--paginate"], attempt: 4, stdout: listing(thread) },
+    { match: ["issue", "comment"], stdout: "" },
+  ];
+
+  test("an older command this claim proves nobody will take up is removed, with a notice", () => {
+    const r = run(base([OLDER, claimedMarker]));
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("claimed=true");
+    const removed = deletes(r.ghCalls);
+    expect(removed.map((call) => call[call.length - 1])).toEqual(["repos/owner/repo/issues/comments/40"]);
+    const posted = notices(r.ghCalls);
+    expect(posted).toHaveLength(1);
+    expect(posted[0]).toContain("atomaton:quotes=40");
+    expect(posted[0]).toContain("@mocha");
+    expect(posted[0]).toContain("A newer command on this issue/PR");
+  });
+
+  test("the ask being claimed is never removed, whoever wrote it", () => {
+    // The run claims a person's command directly (no marker): its own ask is the
+    // newest comment, and the sweep stops at it.
+    const ask = { id: 55, body: "/engineer", user: { type: "User" } };
+    const withClaim = [ask, { id: 77, body: claimCommentBody({ ask: 55, run: 7 }), user: { type: "Bot" } }];
+    const r = run([
+      { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: listing([ask]) },
+      { match: ["api", "issues/5/comments", "--method", "POST"], stdout: "77" },
+      { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(withClaim) },
+      { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing(withClaim) },
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("claimed=true");
+    expect(deletes(r.ghCalls)).toEqual([]);
+  });
+
+  test("an older command another run already took up stays — it is the record of that run", () => {
+    const thread = [OLDER, { id: 41, body: claimCommentBody({ ask: 40, run: 6 }), user: { type: "Bot" } }, claimedMarker];
+    const r = run(base(thread));
+    expect(r.status).toBe(0);
+    expect(deletes(r.ghCalls)).toEqual([]);
+    expect(notices(r.ghCalls)).toEqual([]);
+  });
+
+  test("an older remark with no command in it is left alone", () => {
+    const remark = { id: 40, body: "thanks, that looks right", user: { type: "User" } };
+    const r = run(base([remark, claimedMarker]));
+    expect(r.status).toBe(0);
+    expect(deletes(r.ghCalls)).toEqual([]);
+    // Not even read: the listing the race check already has settles it.
+    expect(r.ghCalls.some((call) => call.some((arg) => arg.includes("issues/comments/40")))).toBe(false);
+  });
+});

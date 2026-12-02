@@ -72,7 +72,7 @@ import { commentWouldBeRemoved, type ThreadLock } from "../../adapters/github/th
 import { lockAbandoned } from "../../adapters/github/node-lock.ts";
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
 import { mentionPrefix } from "../../domain/work/mention.ts";
-import { preservedCommentBlock } from "./lib/removed-comment.ts";
+import { preservedCommentBlock } from "../../adapters/github/removed-comment.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 
