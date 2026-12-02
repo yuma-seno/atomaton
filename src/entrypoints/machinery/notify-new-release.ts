@@ -105,6 +105,60 @@ export const ref = defineScript<NotifyNewReleaseArgs>(import.meta.url);
 /** Where the recipe the notice points at lives, as an adopter can reach it. */
 const UPGRADE_DOC = `https://github.com/${UPSTREAM_REPOSITORY}/blob/main/docs/runtime/tasks/move-to-a-newer-release.md`;
 
+/**
+ * The by-hand procedure, as the one place it is written.
+ *
+ * `docs/runtime/tasks/move-to-a-newer-release.md` prints this block and so does the
+ * notice below, and `tests/contract/manual-update-route.test.ts` fails when the two
+ * drift apart. They had: the page's copy carried a `git checkout` line the notice's
+ * did not, and their comments disagreed about which root to run at.
+ *
+ * What the block has to be is the reason it is this long. `unzip -o` is an
+ * overwrite — every path the archive holds is replaced by the release's copy,
+ * whether or not the adopter changed it, with nothing compared and no conflict to
+ * see — so a procedure that stops there is not a second way to take a release, it
+ * is the collision the update exists to report, with the adopter's edit gone
+ * silently. So the extract is followed by the merge the machinery runs: one
+ * `git merge-file` per path the release ships, against the release the tree came
+ * from, with the same labels the update's pull request carries.
+ *
+ * The loop walks the NEW release's own manifest rather than `git diff`, which is the
+ * same domain the plan enumerates and is why the cases `git diff` cannot see are
+ * still right: a path upstream added under a file of the adopter's never shows in a
+ * diff (the extract left it untracked), and a path the adopter DELETED and upstream
+ * still ships shows nowhere either — extracted, it would be resurrected over a
+ * deletion the plan keeps.
+ *
+ * `tag` is the release being taken. The release the tree came from is read out of
+ * the commit rather than the worktree, because by the time the loop runs the extract
+ * has already replaced the file that records it.
+ */
+export function handProcedureCommands(tag: string): string[] {
+  return [
+    "# The release this tree came from, read from the commit: the extract below replaces the file.",
+    "base=$(git show HEAD:.github/atomaton-release.json | jq -r .version)",
+    `gh release download "$base" -R ${UPSTREAM_REPOSITORY} -p ${ASSET_NAME} -O atomaton-base.zip`,
+    `gh release download ${tag} -R ${UPSTREAM_REPOSITORY} -p ${ASSET_NAME}`,
+    `unzip -o ${ASSET_NAME}   # an overwrite, not a merge: the archive holds .github/, so run this at the repository root`,
+    "",
+    "# Every path this release ships, merged three ways: your commit (ours), the",
+    "# release you were on (base), and this one (theirs).",
+    "d=$(mktemp -d)",
+    `jq -r '.files[]' .github/atomaton-release.json > "$d/shipped"`,
+    'while IFS= read -r p; do',
+    '  if ! git show "HEAD:$p" > "$d/ours" 2>/dev/null; then',
+    '    unzip -p atomaton-base.zip "$p" > /dev/null 2>&1 && rm -f "$p"   # you deleted it: a merge keeps it deleted',
+    '  elif ! unzip -p atomaton-base.zip "$p" > "$d/base" 2>/dev/null; then',
+    '    mv "$d/ours" "$p"   # upstream added it under a file of yours: yours stays',
+    "  else",
+    '    git merge-file -L "$p (ours)" -L "$p (base)" -L "$p (theirs)" "$d/ours" "$d/base" "$p"',
+    '    mv "$d/ours" "$p"',
+    "  fi",
+    'done < "$d/shipped"',
+    `rm -rf "$d" atomaton-base.zip ${ASSET_NAME}`,
+  ];
+}
+
 /** The marker that finds the notice; defined in `lib/notice-issue.ts`, shared with the update. */
 export { NOTICE_MARKER } from "./lib/notice-issue.ts";
 
@@ -269,7 +323,7 @@ function autoUpdateWarningLines(failure: AutoUpdateFailure): string[] {
   return [
     "> [!WARNING]",
     `> \`update.on_new_release\` is \`${failure.mode}\` here, but nothing was started: ${failure.why}.`,
-    `> Take the release by hand with the steps below, or see [move to a newer release](${UPGRADE_DOC}).`,
+    `> Take the release by hand with the steps below — they run the merge the update would, without a pull request — or see [move to a newer release](${UPGRADE_DOC}).`,
     "",
   ];
 }
@@ -388,13 +442,15 @@ export function noticeBody(input: NoticeInput): string {
   }
 
   lines.push(
-    "Or by hand — the documented procedure, which is what the workflow automates:",
+    "**Or by hand.** `unzip -o` on its own is an overwrite, not a merge: it replaces every",
+    "path the release ships, including a file you edited and upstream never touched. The",
+    "commands below are the merge itself — the same `git merge-file` the update runs, with",
+    "the same labels in the markers — so what you are left with is the tree the update would",
+    "have produced. What they cannot give you is the pull request, the checks run on it, and",
+    "the record of what was decided:",
     "",
     "```bash",
-    `gh release download ${input.latestVersion} -R ${UPSTREAM_REPOSITORY} -p ${ASSET_NAME}`,
-    `unzip -o ${ASSET_NAME}   # the archive holds .github/, so run this at the repository root`,
-    `rm ${ASSET_NAME}`,
-    "git diff .github/                # every difference is now a decision",
+    ...handProcedureCommands(input.latestVersion),
     "```",
     "",
     `What to keep, and which files an upgrade replaces: [move to a newer release](${UPGRADE_DOC}).`,
