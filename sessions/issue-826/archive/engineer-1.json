@@ -1,0 +1,52 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #826: 宛先は解決を通った値だけがなれるようにする\n**Labels:** atomaton/in-progress\n\nターンの宛先（次に誰が走るか）が、ドメインの中では無解釈の文字列として流れています。名前の存在確認は境界ごとに行われ、失敗の様式も境界ごとに違います。書き手は拒否する（#820 の修正で入った形）、directive の読み手は黙って落とす、validation は黙って素通りする。同じ事実に対して3つの失敗様式があるのは、宛先という概念に形が無いからです。\n\n宛先を、エージェント定義の名簿への「解決」を通してしか作れない値にしてください。書き手は解決を通った宛先だけを書け、読み手は再検証しません。大事なのは、抽象化したインターフェイス自体が迂回を禁じる形にすることです。未解決の名前をそのまま渡す手段がそもそも表現できないようにしてください。作法や規約で寄せる形にはしないでください。\n\nこれはターンと引き継ぎのメンタルモデル診断（2026-12-02）の §3.1 に対応します。#823 の境界の拒否を、概念側に引き上げる作業です。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-826",
+        "author": "yuma-seno",
+        "created_at": "2026-12-02T11:33:00Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7344077373,
+        "author": "yuma-seno",
+        "created_at": "2026-12-02T11:33:08Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "宛先（次に誰が走るか）はドメインを素の文字列のまま流れており、#820/#823 が入れた書き手境界の拒否が唯一の形でした。実測を合わせると、残る非解決経路は「.reading time時に黙って落とす」readers（extract-directive, ending-calls, latestRequestOn の既知名 downgrade）と「validation が値をstringで受ける」経路の残骸です。宛先を opaque 値（解決のみが constructor）にする作業として `/engineer` に1枚の leaf として投げます（分解なしで、単一PRの責務です）。\n\nこれだけで1つの leaf です。以下、エンジニアが最初から裏の裏まで読まなくて済む形で要求します：\n\n- 未解決の宛先が型の上で「表現できない」形に制約すること（規約・作法頼みではない）。\n- 各境界で今日のエラーモダリティを壊さない（書き手=拒否、readers=無言skip、validation=常の fallback）— これは体系的な整備であって挙動の変更ではない。\n- 間接認証サイトと `AGENT_NAME_PATTERN` の合成場所を動かさない。\n- 目に見えるときは明示的にログへ出す（#823 頃の empty roster 運用の維持）。\n\n`/engineer`\n\n#826 を1枚のPRで在来動作そのままに上げてください：ターンの宛先を「常に .github/atomaton/agent-definitions/ 名簿で解決済みしかあり得ない」opaque 値にし、writer sites と read sites の間に配置する開発として。\n\n<details>\n<summary>範囲・受入条件・制約・検証（詳細）</summary>\n\n**目的（issue #826 の言葉で）**\n- 「宛先」= 解決を通った値しかなれない。解していない（rosterに無い）名前を flow させる方法を、ルールや規約ではなく、domain/adapter/entrpoint のインターフェイス自体で不可能にすること。\n- 各境界が名前の存在確認を welche 半分も持たないこと。取れないのは読み手側のrevalidationではなくBirth-site resolution（TEXT/ARG が値に変わる時に解決する）。\n\n**範囲（実測した生の文字列 の流れ）**\n- DATA birth sites（string → 宛先、写す前におこなう）:\n  - `src/entrypoints/tools/mcp/lib/github/pr-write.ts:258` (`reviewer`), `:569` (reviewer) — #823拒否が resolver へなる。\n  - `src/entrypoints/tools/lib/dispatch-sub-agent.ts:47` (launch_sub_agent; `src/entrypoints/tools/mcp/atomaton.ts:174`)- 未解決タスクを拒否しつつbatchの残りを受理する動作の維持。\n  - `src/entrypoints/machinery/extract-directive.ts:48` — 文章の false-positive protection（例えば `/agent reviewer` の skip）を KEEPしたまま文字列行 → resolver。\n  - `src/entrypoints/machinery/check-ending.ts:64` / `should-continue-stalled.ts:72` → `src/domain/work/ending-calls.ts:44` `CallableSet.knowsAgent` を `resolve` 注入に変更し、`agents` を `Addressee[]` で返す。\n  - `src/adapters/github/thread.ts:779-797` latestRequestOn（known downgrade抑止）→ `src/entrypoints/machinery/validate-pull-request.ts:898` から `resolver` を注入して、`newestRequestedAgent` を `Addressee|undefined` として返す。verdict は「本日通りの動作」を維持。\n\n- DATA 中流（解決後は domain 内で宛先として型される）:\n  - `src/domain/work/turn.ts:41-43` `NextTurn.agent: string` → `Addressee`。\n  - `ValidationInput.reviewerAgent/engineerAgent` (`src/domain/work/pr-validation.ts:120-126`)、`PostMergeHandoff`/`RejectionHandoff` の origin の agent（`src/domain/work/handoff.ts:31,40` は post-merge re-invoke dispatch に接続）→ 宛先となる。`originAgent` tag (`tags.ts`) の readはBirth site。\n  - `src/entrypoints/machinery/validate-pull-request.ts:978` (`next_agent` 出力) は serial state として workflow step に渡る点が含まれる。\n\n- 1つのルールの定義を共有し続ける:\n  - `src/domain/work/agent-name.ts` の `AGENT_NAME_PATTERN` / bash生成 (atomaton-runner.wac.ts) は「syntax」のままで、一切は動かさない。\n  - roster 読み込みは `src/adapters/runner/agent-definitions.ts` `definedAgents()` が1つ対応をとる。\n\n**受入条件**\n1. `Addressee` 型 (e.g. `src/domain/work/addressee.ts`) は「resolver外で raw string → 宛先を作る」assertion が typecheck の下で不可能。追加 `bun run typecheck` が通る。\n2. #820/#823 の挙動テストは全部維持（PR/launch_sub_agent/mixed-batch の refusal など）。各境界の error message は残す。\n\n3. `extract-directive` / `check-ending` / `should-continue-stalled` / `latestRequestOn` に `hasAgentDefinition` は残らない（resolverへ）、その位置のinput/output/検証は同期待で維持。\n4. 名簿上にない名前の動作（パースエッジの skip-silently、無い名がある validation の fallback）は変えない。\n\n**制約**\n- `version` in package.json に触れない。`dist/**` に触れない、`.github/**` に手を入れない（ruleset/設定はここでは不可）。src/**、tsconfig、src/workflows/**（bash生成含む）のみ。\n- `NextTurn`/`display` serial 格納では文字列であっても「一律の string 濫用」にしない。InnerTexts（mention等)で入るところはそのまま記述。\n\n**検証**\n- `bun run typecheck`、`bun run synth`、`bun run test` 全額。\n- `hasAgentDefinition`/`unknownAgentRefusal` 追 граждани lost sites の grepalite。\n\n</details>\n\n\n---\n_Tokens: 1948430 total (1916464 prompt + 31966 completion, 1612800 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/46872333605) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 1 problem a server reported about itself (`search`)._",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7344397617,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-02T11:46:55Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "b9f72a74dbe27cf0fc955d113e14ae2ae3cfd49c578c2ae7e4a12ab7e37d68cf",
+      "event_count": 3,
+      "agent": "engineer"
+    }
+  }
+}
