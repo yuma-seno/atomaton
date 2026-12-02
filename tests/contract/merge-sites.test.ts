@@ -52,12 +52,7 @@ const MAY_BUILD_THE_CALL = "src/adapters/github/merge-execution.ts";
  * stopped merging — the second is how the entry comes out, rather than being
  * remembered by somebody who was here.
  */
-const DECLARED_BYPASS = new Map<string, string>([
-  [
-    ".github/workflows/release.yml",
-    "the release merges in bash: an agent cannot push a workflow file, so the merge cannot be moved into merge-pr.ts from a run (#875)",
-  ],
-]);
+const DECLARED_BYPASS = new Map<string, string>([]);
 
 /** Every `.ts` under `src/`, excluding tests. */
 function sourceFiles(): string[] {
