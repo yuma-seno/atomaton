@@ -17,7 +17,6 @@ import { SetupBunAction } from "./actions/third-party.ts";
 import { CacheAction } from "./actions/cache.ts";
 import { environmentSetupStep } from "./actions/environment-setup.ts";
 import { providerCredentialCheckStep } from "./actions/provider-credential-check.ts";
-import { buildArgv as configValueArgv, ref as getConfigValueRef } from "../entrypoints/machinery/get-config-value.ts";
 import { MODEL_CACHE_DIR } from "../domain/machinery/model-cache.ts";
 import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
 import { ref as notifyLimitReachedRef } from "../entrypoints/machinery/notify-limit-reached.ts";
@@ -200,13 +199,20 @@ echo "this run's files: ${RUN_DIR}"
     name: "Check out the branch this run starts from",
     if: "inputs.type == 'issue'",
     shell: "bash",
-    env: { BRANCH_NAME: resolveIssueBranchStep.outputs.branch },
+    // `base` is read by `resolve-issue-branch.ts` through the typed reader, so this
+    // step names no config path: it checks out the branch the run starts from, and
+    // the branch it would start from instead came from the same step that resolved
+    // whether there was one to resume.
+    env: {
+      BRANCH_NAME: resolveIssueBranchStep.outputs.branch,
+      BASE_BRANCH: resolveIssueBranchStep.outputs.base,
+    },
     // Resuming sets BRANCH; starting from the base deliberately does not. BRANCH
     // is what `create_pr` reads as the head branch, and naming the base there
     // would open a pull request from the base onto itself. With it unset, the
     // branch `commit_and_push` creates is read back from HEAD.
     run: `if [ -z "\${BRANCH_NAME}" ]; then
-  BRANCH_NAME=$(${scriptCommand(EXPORTED_MACHINERY, getConfigValueRef, configValueArgv("base_branch", ""))})
+  BRANCH_NAME="\${BASE_BRANCH}"
   [ -n "\${BRANCH_NAME}" ] || exit 0
 else
   echo "BRANCH=\${BRANCH_NAME}" >> $GITHUB_ENV

@@ -559,6 +559,34 @@ describe("a stopped update", () => {
     expect(toNotice).toContain("has been started");
   });
 
+  /**
+   * The validation-bypass state: `pr-agent` asks for a run and no agent is named.
+   *
+   * `configProblems` refuses the pair, so reaching a run with it means the config was
+   * changed outside a pull request. What matters here is that it cannot be read as
+   * "there is nothing configured, so carry on": the pull request stands, nobody is
+   * started, and the thread that asked is told nothing merges until someone acts. That
+   * is the same stop `pr` mode leaves -- said to a person rather than left as a branch
+   * carrying markers with no account of who is coming.
+   */
+  test("`pr-agent` with no agent named stops at the pull request for a person", () => {
+    const UNSET = "base_branch: main\ndeploy: {}\nupdate:\n  on_new_release: pr-agent\nagents:\n  on_config_finding: engineer\n  on_agent_issue: atomaton\n";
+    const { dir } = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised by the adopter\n" }, "v0.1.0", UNSET);
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 }, dispatchRules());
+    expect(r.status).toBe(0);
+
+    // Nothing merges itself, and no agent was started for the collision.
+    expect(r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "merge")).toEqual([]);
+    expect(r.ghCalls.filter((call) => call[0] === "workflow")).toEqual([]);
+
+    // The thread that asked is told where the decision is, and that nothing happens
+    // without somebody acting on it.
+    const comments = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment");
+    const comment = (comments[0] ?? [])[(comments[0] ?? []).indexOf("--body") + 1] ?? "";
+    expect(comment).toContain("#9");
+    expect(comment).toContain("nothing merges until someone does");
+  });
+
   /** The pull request body says an agent is coming, so a reader there is not told to go find one. */
   test("`pr-agent` writes the resolution into the pull request body as well", () => {
     const { dir } = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised\n" }, "v0.1.0", PR_AGENT);

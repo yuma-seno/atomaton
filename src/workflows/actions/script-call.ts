@@ -96,19 +96,17 @@ export function scriptFile(tree: MachineryTree, ref: { readonly runtimePath: str
 }
 
 /**
- * Build a `bun run <deployed-path> [argv...]` command for a script that
- * takes no CLI flags at all (env-driven, or none) -- or whose CLI shape
- * doesn't fit a flat named-args object (e.g. `get-config-value.ts`'s
- * positional `<path> [default]`, built with its own `buildArgv()`). Pass a
- * pre-built argv array for that second case.
+ * Build a `bun run <deployed-path>` command for a script driven by env vars or by
+ * nothing at all.
+ *
+ * There is no positional-argv form, on purpose. The one script that took a dotted
+ * config path and a default as bare argv had every call site spell its own copy of
+ * the key and the fallback, so the typed readers were not the only source of what a
+ * setting meant. Named flags (`scriptCommandWithArgs`) or a script that reads what it
+ * needs itself are the two shapes left.
  */
-export function scriptCommand(
-  tree: MachineryTree,
-  ref: ScriptRef<void>,
-  argv: readonly string[] = [],
-): string {
-  const path = scriptFile(tree, ref);
-  return argv.length > 0 ? `bun run ${path} ${argv.join(" ")}` : `bun run ${path}`;
+export function scriptCommand(tree: MachineryTree, ref: ScriptRef<void>): string {
+  return `bun run ${scriptFile(tree, ref)}`;
 }
 
 /**
@@ -127,9 +125,6 @@ export function scriptCommandWithArgs<TArgs extends object>(
   ref: ScriptRef<TArgs>,
   args: TArgs,
 ): string {
-  return scriptCommand(
-    tree,
-    { runtimePath: ref.runtimePath },
-    toArgv(args as Record<string, string | number | boolean | undefined>),
-  );
+  const argv = toArgv(args as Record<string, string | number | boolean | undefined>);
+  return `${scriptCommand(tree, { runtimePath: ref.runtimePath })} ${argv.join(" ")}`;
 }

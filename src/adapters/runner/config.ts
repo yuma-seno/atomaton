@@ -253,13 +253,26 @@ export function getNewReleaseMode(fallback: NewReleaseMode = "issue"): NewReleas
  *
  * Resolved here rather than at the tool, for the reason every reader in this file
  * exists: two callers asking what the setting means cannot disagree about it.
- * `off`, an absent key and a value that is not an agent name all answer "nobody" --
- * `resolveAgentIssueLauncher` owns that decision, and the caller passes its `problem`
- * on to the ops log, which is the only place somebody would look for why no run
- * started on the issue they filed.
+ * `off` answers "nobody" and nothing more: it is the written decision to file the
+ * issue and start no run. An absent, empty or unusable value answers "nobody" WITH a
+ * problem, because the key is required -- reaching the runtime without it means the
+ * config never passed its own check, and the caller writes the problem to the ops log
+ * rather than letting the silence look like `off`.
  */
 export function getAgentIssueLauncher(): AgentIssueSetting {
   return resolveAgentIssueLauncher(loadConfig().agents?.on_agent_issue);
+}
+
+/**
+ * The agent `agents.on_config_finding` names, or "" when the repository names none.
+ *
+ * Empty rather than a default, for the reason `AtomatonConfig.agents` gives: a default
+ * would be this file naming an agent. The key is required, so an empty answer is a tree
+ * that never passed its own check -- and the reader that needs a name to start a run
+ * says so and stops rather than opening an issue nobody is put on.
+ */
+export function getConfigFindingAgent(): string {
+  return (loadConfig().agents?.on_config_finding ?? "").trim();
 }
 
 /**
