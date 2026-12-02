@@ -1878,4 +1878,21 @@ describe("a person's pull request reaches the checks without its own files being
       ).not.toMatch(/pr_head|pull_request\.head/);
     }
   });
+
+  /**
+   * The hand-off is also the only thing that tells the person something is happening.
+   * `asked-by-person` is the one bit validation reads before it posts "CI is running"
+   * (`notifyCiWaiting`), and nothing else on this path sets it: lose the flag and the
+   * run is still correct, still green when the checks pass, and silent for the minutes
+   * in between -- which is the failure nobody reports.
+   *
+   * `--ask` must stay absent. It names the comment the take-down may delete when a
+   * verdict dispatches nobody, and an opened pull request has no such comment; passing
+   * an id here would make the take-down gate reachable on a thread that never asked.
+   */
+  test("it tells validation that a person is the one waiting", () => {
+    const handOff = step(stepsIn("atomaton-pr-entry.yml", "hand-off"), "Hand the pull request to validation");
+    expect(argument(handOff, "--asked-by-person"), "the wait is worth a comment on this thread").toBe("true");
+    expect(argument(handOff, "--ask"), "no comment asked for this run, so none may be taken down").toBeUndefined();
+  });
 });
