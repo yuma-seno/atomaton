@@ -6,9 +6,10 @@ rather than how much it covers.
 ## Do: hold a behaviour
 
 A test that fails when the thing it names stops working is one a change cannot pass over.
-`"the read-only server withholds the tools that write"` is that: `files_readonly` is the
-same program `files` runs, so its allowlist is the whole of what stops a read-only agent
-from writing, and the test fails the moment the allowlist stops withholding.
+`"its mode is the one that withholds the tools that write"` is that: `files_readonly` is
+the same program `files` runs started `--mode readonly`, so that flag is the whole of what
+stops a read-only agent from writing, and the test fails the moment the entry stops
+passing it.
 
 Such a test survives changes that break nothing — adding a read tool to that program needs
 no edit here — and fails on the change that does. Write that shape.

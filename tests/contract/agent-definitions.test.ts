@@ -27,6 +27,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { toolDefaults } from "../../src/domain/machinery/shipped-servers.ts";
+import { serversOutsideCaller } from "../../src/domain/machinery/delegates.ts";
 
 const AGENT_DIR = join(process.cwd(), "src/content/agent-definitions");
 const CONFIG = join(process.cwd(), "src/content/config.yaml");
@@ -246,6 +247,62 @@ describe("the delegate's definitions are not in the agent namespace", () => {
           "falling back, which is not the choice it was offered.",
       ).toEqual(servers(plain));
     }
+  });
+});
+
+/**
+ * Every agent's delegate stays inside what the agent itself holds.
+ *
+ * `mcp/delegate.ts` refuses a delegate whose sub-run would be handed a server the
+ * calling agent does not have — at CALL time, in a run nobody is watching, as a tool
+ * result the caller has to read. That refusal is right and it is late: what breaks it
+ * is a line in `delegates.yaml` or in a folder's `tools.yaml`, made in a pull request
+ * where a test can see it. So the same question is asked of the tree here, and the
+ * pull request that would make every delegate call of an agent fail is red before it
+ * merges.
+ *
+ * The two readers are the server's own: a definition's `mcp_servers` and a folder's
+ * `tools.yaml`, compared by `serversOutsideCaller`. Introducing a second reading of
+ * either here would be a second statement of the rule, and the one that drifts.
+ */
+describe("every agent's delegate stays inside what the agent itself holds", () => {
+  const DELEGATES_DIR = join(process.cwd(), "src/content/delegates");
+  const ROSTER = join(DELEGATES_DIR, "delegates.yaml");
+
+  test("each delegate server an agent names offers only servers that agent holds", () => {
+    const roster = Bun.YAML.parse(readFileSync(ROSTER, "utf8")) as Record<string, string[]>;
+    let delegating = 0;
+
+    for (const agentFile of agentFiles) {
+      const holds = requestedServers(agentFile);
+      for (const named of holds) {
+        const folders = roster[named];
+        // Not a delegate server: the roster is what says which names are, so an agent
+        // naming `files` and `shell` is not a case of this test.
+        if (!Array.isArray(folders)) continue;
+        delegating += 1;
+        for (const folder of folders) {
+          const tools = Bun.YAML.parse(
+            readFileSync(join(DELEGATES_DIR, folder, "tools.yaml"), "utf8"),
+          ) as { servers?: Record<string, unknown> };
+          const offered = Object.keys(tools.servers ?? {});
+          const outside = serversOutsideCaller(holds, offered);
+          expect(
+            outside,
+            `${agentFile} names \`${named}\`, and its folder \`${folder}\` hands the sub-run ` +
+              `[${outside.join(", ")}], which ${agentFile} itself does not hold. A sub-run's servers ` +
+              "must be a subset of its caller's: mcp/delegate.ts refuses that call at run time, and " +
+              "the caller is told the delegate could not start.",
+          ).toEqual([]);
+        }
+      }
+    }
+
+    // A walk that found no delegating agent would pass everything above.
+    expect(
+      delegating,
+      "no agent definition names a roster server; check the roster's path or the walk",
+    ).toBeGreaterThan(0);
   });
 });
 
