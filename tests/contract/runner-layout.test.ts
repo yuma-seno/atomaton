@@ -39,7 +39,7 @@ import { readFileSync } from "node:fs";
 
 const RUNNER_WAC = "src/workflows/atomaton-runner.wac.ts";
 
-const RUNNER_PATHS = "src/workflows/runner/paths.ts";
+const MACHINERY_CHECKOUT = "src/workflows/actions/machinery-checkout.ts";
 
 /**
  * The two facts, each as the text the runner writes them with, and the file that
@@ -52,7 +52,7 @@ const RUNNER_PATHS = "src/workflows/runner/paths.ts";
 const LAYOUT: readonly [name: string, file: string, needle: string, breaks: string][] = [
   [
     "machinery_out_of_the_work_tree",
-    RUNNER_PATHS,
+    MACHINERY_CHECKOUT,
     "RUNNER_TEMP}/atomaton-machinery",
     "the machinery would sit inside the work tree, where a run's own checkout can overwrite it",
   ],

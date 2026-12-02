@@ -1,8 +1,8 @@
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
-import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
-import { MACHINERY_ROOT, scriptCommandWithArgs } from "./actions/script-call.ts";
+import { WORKTREE_MACHINERY, scriptCommandWithArgs, scriptFile } from "./actions/script-call.ts";
+import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { ref as dispatchDeployEntryRef } from "../entrypoints/machinery/dispatch-deploy-entry.ts";
 
@@ -79,12 +79,12 @@ const handOffStep = new TypedOutputsStep({
   // meant to run. Nothing is dispatched, which is the same answer as "no entry wanted
   // this push" -- and the warning is what keeps the two apart afterwards.
   run: [
-    `SCRIPT="${MACHINERY_ROOT}/${dispatchDeployEntryRef.runtimePath}"`,
+    `SCRIPT=${scriptFile(WORKTREE_MACHINERY, dispatchDeployEntryRef)}`,
     'if [ ! -f "$SCRIPT" ]; then',
     '  echo "::warning::$SCRIPT is not on the default branch yet, so nothing was dispatched and nothing was deployed. This is expected once, on the upgrade that adds it."',
     "  exit 0",
     "fi",
-    scriptCommandWithArgs(dispatchDeployEntryRef, { repo: "${ATOMATON_REPO}" }),
+    scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchDeployEntryRef, { repo: "${ATOMATON_REPO}" }),
     "",
   ].join("\n"),
 });
@@ -115,10 +115,7 @@ export const atomatonDeployEntry = new Workflow("atomaton-deploy-entry", {
       "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
     },
     [
-      new ActionsCheckoutV4({
-        name: "Checkout the default branch, whose machinery this is",
-        with: { ref: "${{ github.event.repository.default_branch }}" },
-      }),
+      defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
       new SetupBunAction({ name: "Setup Bun" }),
       handOffStep,
     ],

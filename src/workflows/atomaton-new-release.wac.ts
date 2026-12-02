@@ -1,8 +1,8 @@
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
-import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
-import { scriptCommandWithArgs } from "./actions/script-call.ts";
+import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
+import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { ref as notifyNewReleaseRef } from "../entrypoints/machinery/notify-new-release.ts";
 
@@ -86,7 +86,7 @@ export const atomatonNewRelease = new Workflow("atomaton-new-release", {
       // The adopted tree, which is where the version to compare FROM lives. The
       // default branch's: a schedule has no other ref, and this repository's own
       // `.github/` is the deployment it should be judging.
-      new ActionsCheckoutV4({}),
+      defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
       new SetupBunAction({ name: "Setup Bun" }),
       new TypedOutputsStep({
         name: "Announce a newer release, if there is one",
@@ -106,7 +106,7 @@ export const atomatonNewRelease = new Workflow("atomaton-new-release", {
           // script checks it and says so in the notice rather than failing the run.
           ATOMATON_UPDATE_TOKEN: "${{ secrets.ATOMATON_UPDATE_TOKEN }}",
         },
-        run: `${scriptCommandWithArgs(notifyNewReleaseRef, { repo: "\${REPO}" })}\n`,
+        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, notifyNewReleaseRef, { repo: "\${REPO}" })}\n`,
       }),
     ],
   ).jobs(),
