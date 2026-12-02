@@ -1,0 +1,52 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #839: governed 判定をマージの単一経路にする\n**Labels:** atomaton/in-progress\n\ngoverned paths の「人がマージする」という制約は、merge_pr の1経路の中の実行時判定でのみ強制されています。新しいマージ経路が増えると、その判定を迂回できてしまいます。stacked merge の免除が名前テストに依存している点も同じ形です。\n\nマージ操作の入り口を、decideMergeReadiness を必ず通る形に寄せてください。新しいマージ経路が判定を迂回できない構造にし、stacked merge の免除の根拠も合わせて扱ってください。\n\n不変条件の地図（2026-12-02）の候補 3-5 に対応します。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-839",
+        "author": "yuma-seno",
+        "created_at": "2026-12-02T11:47:18Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7344416998,
+        "author": "yuma-seno",
+        "created_at": "2026-12-02T11:47:45Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "I have the full picture now and the remaining decisions are made, grounded in what the repository already declares. The work satisfies all the leaf conditions: one coherent responsibility, observable criteria, constraints known. This hands to the engineer.\n\n**設計を確定した根拠(要約したもの):**\n- 経路の全実: `merge_pr`ツール(`src/entrypoints/tools/mcp/lib/github/merge.ts:116`)はすでに判定を通る。通っていないのは2点: 更新機械`src/entrypoints/machinery/update-atomaton.ts:646`(`ghAs(token,...,\"pr\",\"merge\")`, 独自のチェック待ちのみ)と、`release.yml:532`のbash直マージ。後者2つが事実上の第二・第三経路。\n- 免除の根拠は`merge-signals.ts:571`の`isIssueBranch(baseRefName)`(前方一致の名前テスト)。機械自身がスタックを切るときに使う根拠は`parentIssueOf`+`branchOfIssue`(`branch-placement.ts:112-155`)で、それを判定側に持ってくるのが一貫。\n- 「subscriptions機械マージがgoverned_pathsを迂回してよい」は`config.yaml:86-97`に**設計として明記済み**(\"governed_paths is a rule about AGENT merges\")。この例外を散文ではなく判定関数の中にactor引数として移す。\n- `tests/contract/dispatch-sites.test.ts`(dispatch-targets.ts:34-40のヘッダー)が「contract testで全経路を1モジュールに閉じる」というこのリポジトリの既存作法。同じ形をマージに使う。\n\n`/engineer`\n\nIssue #839(governed 判定をマージの単一経路にする)を1本のPRで実装してください。現在、マージAPIを書く箇所が3つあり、1つだけが決定関数`decideMergeReadiness`を通っており、残る2つが返避経路になっています。また、stacked mergeの免除がブランチ名の前方一致で決まっています。これを、**マージAPIの発火を1つのモジュールに閉じ、その中で必ず`decideMergeReadiness`を呼ぶ**形に寄せ、stacked免除をissue-treeに根拠をおき直してください。\n\n<details><summary>現状のアンカー(すべて実測)</summary>\n\n経路1: `merge_pr`ツール — `src/entrypoints/tools/mcp/lib/github/merge.ts:76`で`gatherMergeSignals`→`:78`で`decideMergeReadiness`→`:83-104`で拒否とCI dispatch→`:116`の`gh(\"pr\", \"merge\", ...)`. 判定を通る、正しい基準. この形は壊さず、呼び出しを共通経路に差し替えるだけにしてください。\n\n経路2: 更新機械 — `src/entrypoints/machinery/update-atomaton.ts:646`の`ghAs(token, \"pr\", \"merge\", ...)`. 実行前のゲートは`:621-627`(required checkのrollup存在待ち)と`:635`(`gh pr checks --watch`)、merge条件は`:606`(conflicts 0かつkept 0)。判定関数は通っていない。\n\n経路3: リリースworkflow — `.github/workflows/release.yml:532`のbash `gh pr merge \"$PR\" --repo \"$REPO\" --merge`。実行前ゲートは`:513-518`(rollup存在待ち)と`:527`(checks watch)。判定関数は通っていない。\n\nstacked免除: `src/adapters/github/merge-signals.ts:571`が`stackedMerge: isIssueBranch(baseRefName)`(前方一致)。これがtrueだと`decideMergeReadiness`(`src/domain/delivery/merge-readiness.ts:597-694`)のうちperson-mergerの4種(`merge-policy`、`governance-unknown`+`governance-change`、`merge-gate`+`gate-config-invalid`)だけが飛ばされます。`human-authored`(`:590-595`)はstackedでも停止します。\n\n判定機関: `decideMergeReadiness`は純粋関数で、シグナルは`gatherMergeSignals`(`src/adapters/github/merge-signals.ts:430-591`)が作ります。現行シグナルには`stackedMerge`は入っていますが、`baseRefName`そのものはsignalsに含まれず、refs側で返されています。\n\n</details>\n\n<details><summary>設計として確定したこと(そのまま実装)</summary>\n\n1. **共通エントリを1つ作り、マージAPIをそこに閉じる**。新規`src/adapters/github/merge-execution.ts`(名前は適宜)。関数は: (a)`gatherMergeSignals`でシグナル収集(ambient readのまま)→(b)`decideMergeReadiness`を**この中で必ず**呼ぶ→(c)`ready===false`ならblockersを返してマージしない→(d)`ready===true`ならマージAPIを発火する→(e)マージ後のブランチ削除(`merge.ts:38-49`の`deleteMergedBranch`を移住)→(f)actorがagentのときだけ`dispatchCd(baseRefName)`(機械actorは`ghAs`/PATマージで`push`が自然に走り、bridgeを二重に踏むから)。\n2. **`decideMergeReadiness`にactor引数を追加**。型は閉集合の`\"agent\" | \"machinery\"`。machine actorは「人に開く4種」を解除する: `human-authored`、`merge-policy`、`governance-unknown`+`governance-change`、`merge-gate`+`gate-config-invalid`。これは現行の`update-atomaton.ts`の振る舞いを判定関数へエスカレートしたもので、config.yaml:86-97の定義そのもの(governed_pathsはagentのmergeに対するルールと明記)。\n3. **machine actorは、マージ対象PRのauthorがマージに使うトークン自身(identity)と一致しているときだけcontext remove承認**。エントリ内で`ghAs(token,\"api\",\"user\")`(release.yml免ではambient token)でloginを読みPRのauthorと照合し、不一致なら拒否する(機械actorは自分が開いたPRのみ マージ、とpackage真実検証する)。PR自体の再認証ではない、単純なauthor比較で足りる。待ち時間等はロールscopeにより本来 machineryの責務.\n4. **stacked免除の根拠をtreeに置く**。現行の`stackedMerge: isIssueBranch(baseRefName)`は判定が名前に依存している。新しい判定は**ドメイン側で**2つの独立した事実が一致することを következten: (a)PR本文が配信対象issue(M)を宣言している(`PARENT_ISSUE_TAG.readProse(body)`; `pr-write.ts:175-231`によると、スタック条件なしに全PR共通で書かれるので、PRから配信対象issueが確かに取れる); (b)そのissue Mの親issueが存在する(`parentIssueOf(repo, M)`; `adapters/github/parent-issue.ts:61-80`。known:falseはfail closed); (c)ベースbranch名が、その親の正典branch名(`branchOfIssue(P)`)と**等しい**。1つでも取れないなら、stacked免疫≠を打たず、delivery-checksを適用する(fail closed)。3つの合成の前に`baseRefName`はMergeSignalsに加える(domain/ref分離をそんなに動かす必要はなく、signalsが現在のサイズiazrin-shape追加)。\n5. **呼び出し方の交換**。経路1(`merge.ts`)と経路2(`update-atomaton.ts`)は共通エントリに差し替え。経路3(`release.yml:532`)はエントリを呼ぶ小さなmachinery script(`src/entrypoints/machinery/`配下)に置換。待ち(rollup-watys/checks)とmerge commit-poll(`:534-544`)はbashにそのまま残してエントリの外に置き、マージAPIを含む一文だけを置換。\n6. **契約テスト**。新しく`tests/contract/merge-sites.test.ts`を作る。`tests/contract/dispatch-sites.test.ts`(既存スタイル)を書く。内容： (i)src/**領域が`\"pr\", \"merge\"`というマージAPI発火を持つのはentryモジュールだけ; (ii)`mergePullRequest`となるGraphQL mutationはsrc/**どこにも書けない; (iii)生成exp workflows(`dist/.github/workflows/`)と`.github/workflows/`(release.yml含む)のbashに`gh pr merge`が現れないこと。このテストの存在が「新しい経路が判定を只安静に举行できない」構造の実体。エ海南省では「dispatch-sites.test」を書き方とコメントの格で踏襲してください。\n\n</details>\n\n<details><summary>できないこと/守るべき挙動</summary>\n\n- `config.yaml`、`package.json`のversion、`.github/atomaton-runtime/**`、`src/content/**`以外で手を触れない(config.yamlのコメントは更新してもよい。`merge.governed_paths`のコメントがmerge_refect Ftの mechanics とても機械のをbareされているスタイルと同期する).\n- `merge_pr`ツールの応答の形(merged/closed_issue/parent_outcome/loader欄)、`check_merge_readiness`の応答形、`stacked_merge`+`stacked_merge_note`の存在は維持。後者は、treeに根を張った理が証拠として読めるよう、noteの文言を「親は #N で、baseは #N のbranch」とtreeの根拠に引き直してください。\n- `decidePostMergeHandoff`の返り先、`deleteMergedBranch`の失敗=警告ルール(`merge.ts:41-45`)、機械の`selfMerging===false`走行の停止(`:655`)は現行のまま。`update-atomaton`のwait市etとrelease.ymlのwaitもそのまま被困。\n- failure shapeはfail closed: parent read fail / body unreadable / author coase UNREADABLE → 免除なし(delivery-checks適用). (していないとき、`merge-readiness.test.ts:462-500`相当の「stackedは3種を飛ばす、それ以外では停止する」のテストデータは新しい根拠で正しく測れることを絶対に)\n- merge_pr自身のPRがmerge-prを呼ぶ(`:58-65`のrefuse)という配置は維持。\n- 経路2のPRをマージする時のfresh status(classification/governance)読みは、ambient tokenで回して機械とは別の読みstepがないように。機械actorのmerged ID検証(項3)だけをトークン/ambient切り替えで。\n- `update-atomaton.test.ts:145`に`pr create` before `pr merge`の納得(機械内満 in 🙂\n\n</details>\n\n<details><summary>検証</summary>\n\n- `bun test` 全件(grepが上記の項目で全赤クリーンになり、テスト追加は`merge-readiness.test.ts`(machine actor case + tree-based stacked fixtures)、`merge-signals.test.ts`、`update-atomaton.test.ts`、`mcp.test.ts:2746-2801`/`:3282`(stacked fixtureはtree根拠で)、新規`tests/contract/merge-sites.test.ts`に隣り合わせで重いない).\n- 契約テストを回して、経路3を1点打ってred→実装→greenの動作確認まで、中電子が経路間プロセスをものを言える状態で terminate。\n- PRに、(merge-readiness.ts / merge-signals.tsをchangesするので)`merge.gates`がキーアクションは `config.yaml:129-134`ではなく、**merge.gatesがfireする**(`config.yaml:129-136`)ので、このPRは人によるmerge になります。reviewerはblockerをレポートして`merge_pr`を叩かないでください。repositoryの.policyは問題なし。\n\n</details>\n\n---\n\n**進め方(親からとは異なり、これ以降の私側の介入は論点を含めない)**: 実装からの検証完了後、PRを開く→reviewerを立てる→`atomaton:issue-839`に`Part of`を `enable...`\n\n一つのPRで、上記1(共通エントリ+contract test)、2(まらないengineered actorホテル)、3(tree根拠のstacked免除)、4(machinery/release.ymlの経路置換)、5(comment/prBodyの整流)を、**同一モジュール群の中で**すべて閉じてください。分割するなら「common entry+contract test」「tree根拠のstacked分と machinery+releaseの置換」の2本のPR、で良い。\n\n経路2と称3は**maturity would have to wait**...ではなく、同一PR内の順序修正内では fully. PR一覧本数で言うと隣がとも、delivery-treeは 1本で完成でよい。\n\n\n---\n_Tokens: 1608038 total (1564111 prompt + 43927 completion, 1188864 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/46874741140) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 1 refused or errored tool call._",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7344784466,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-02T12:03:38Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "9ea1c918dd80e0268372dc552be5f8f1202bf8b235348c3a2cc1cd460502b088",
+      "event_count": 3,
+      "agent": "engineer"
+    }
+  }
+}
