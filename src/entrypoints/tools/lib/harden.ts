@@ -41,6 +41,32 @@
  * delivered. A world-writable directory is writable by the untrusted user too, so
  * the second uid does not close this and the narrowing still does.
  *
+ * ## Both are required, and something checks
+ *
+ * These were a line each entry file was trusted to write, which made "does this
+ * server protect itself while holding a credential" a property of every entry file
+ * rather than of the way a server is started. The call now leaves a record in
+ * `adapters/mcp/hardening.ts`, and `serveMcpServer` refuses every `tools/call` from a
+ * process with no record — so a forgotten line is a refusal naming this file rather
+ * than a silent fail-open. The entries still call it where they always did: `github`
+ * resolves its repository against the narrowed PATH, so the narrowing has to happen
+ * before that, not after the transport opens.
+ *
+ * ## What a failure does, and the two fall opposite ways
+ *
+ * - **Could not become unreadable** (no FFI, or `prctl` refused): reported, and the
+ *   server serves. What stays open is this process's environment block to the other
+ *   servers on its own uid; the cross-uid read — the shell, every third-party server
+ *   — is closed by the uid split whether or not this ran. A non-Linux development box
+ *   or an FFI quirk on a runner would otherwise take every tool of every agent down
+ *   for the length of a run, which is the larger cost by far.
+ * - **Nothing left to narrow PATH to**: refused. This is the branch where a
+ *   world-writable directory is still on PATH while the process holds a credential,
+ *   and where `gh` or `git` would be resolved to a binary a peer planted — the
+ *   delivery path the narrowing exists to close. The fall is a refusal the agent can
+ *   read, the same bargain as `docs/tools/boundaries.md`'s "an error an agent can
+ *   read beats a success it cannot trust".
+ *
  * ## What this does not close
  *
  * A child process. `gh` is a statically linked Go binary, so `LD_PRELOAD` cannot
@@ -58,6 +84,7 @@
  */
 import { statSync } from "node:fs";
 import { classifyPathEntries, pathWithoutWorldWritable } from "../../../domain/machinery/tool-hardening.ts";
+import { noteHardened, refuseHardening } from "../../../adapters/mcp/hardening.ts";
 import { report } from "../../../adapters/mcp/mcp-report.ts";
 
 const PR_SET_DUMPABLE = 4;
@@ -87,12 +114,17 @@ function inspect(directory: string): "writable" | "safe" | "unreadable" {
  * Make this process unreadable to its peers and remove writable directories from
  * its PATH.
  *
- * Failures are logged and tolerated. Neither of these is what protects the
- * provider API key — atoma holds that and hardens itself — so a server that
- * cannot harden should still start and do its job rather than take the run down.
- * The log line is what makes the difference visible.
+ * The first failure is reported and tolerated; the second refuses to serve. Both
+ * leave a record in `adapters/mcp/hardening.ts` for `serveMcpServer` to read, so a
+ * process that has run this is distinguishable from one that forgot — the header
+ * argues why the two fall opposite ways.
  */
 export function hardenCredentialHolder(log: (message: string) => void): void {
+  // Recorded first, because it is true from here on whatever the branches below make
+  // of it: this process ran the startup hardening, and the serve boundary can stop
+  // refusing its calls. The PATH branch overwrites this with a refusal.
+  noteHardened();
+
   // The three failures below are reported rather than logged, and they are the
   // clearest case of what `adapters/mcp/mcp-report.ts` is for: each one means the
   // environment did not give this process a property it was supposed to have, and
@@ -122,13 +154,20 @@ export function hardenCredentialHolder(log: (message: string) => void): void {
   if (writable.length === 0 && unreadable.length === 0) return;
 
   const after = pathWithoutWorldWritable(before, (entry) => inspect(entry) !== "safe");
-  // Never leave this server without a PATH. `isWorldWritable` answers "yes" for a
-  // directory it cannot stat, which is right for one entry and catastrophic for
-  // every entry: an empty PATH makes every `gh` and `git` call in this process
-  // fail with ENOENT, and the only sign would be one line in a log. Dropping
-  // everything is not a narrowing, it is a broken stat.
+  // Dropping everything is not a narrowing, it is a broken stat — `inspect` answers
+  // "writable" for a directory it cannot stat, which is right for one entry and
+  // catastrophic for every one. So this used to leave PATH alone and serve, which was
+  // the one branch that kept a world-writable directory on the PATH of a process
+  // holding a credential: `gh` or `git` resolved out of a directory a peer writes is
+  // the delivery path the narrowing exists to close. Fail closed instead, and say why
+  // in the reason the caller gets back.
   if (after === "") {
-    report("warning", "every PATH entry looked writable, which cannot be right; PATH was left alone");
+    const reason =
+      "every PATH entry looked world-writable, which cannot be right, so there was no safe PATH " +
+      "to narrow to: `gh` or `git` would be resolved from a directory a peer can write to.";
+    log(reason);
+    report("warning", reason);
+    refuseHardening(reason);
     return;
   }
 

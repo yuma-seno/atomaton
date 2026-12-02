@@ -42,6 +42,7 @@ import { z } from "zod/v3";
 import { zodToJsonSchema } from "zod-to-json-schema";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { attachReportChannel } from "./mcp-report.ts";
+import { hardeningRefusal } from "./hardening.ts";
 import { withoutTags } from "../../adapters/github/tags.ts";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema, type Tool } from "@modelcontextprotocol/sdk/types.js";
@@ -311,6 +312,20 @@ export function unknownToolMessage(name: string, available: readonly string[]): 
  * `sendLoggingMessage`. atoma asks for `warning`, which is everything `report`
  * sends, so nothing is filtered in practice -- but a client that asked for
  * `error` would get only errors without a line of code here.
+ *
+ * ## The hardening check
+ *
+ * A server here holds a credential or implements something the shell must not
+ * reach, and it makes itself unreadable to its peers and narrows its PATH at
+ * startup (`entrypoints/tools/lib/harden.ts`). That call used to be a line each
+ * entry file wrote, and a forgotten one was invisible. `serveMcpServer` is where
+ * every shipped server ends up, so the record the call leaves
+ * (`./hardening.ts`) is read here, per call: a process that cannot show it
+ * hardened answers every `tools/call` with a refusal that names the file to call.
+ * Per call rather than once, because the PATH branch of the hardening refuses
+ * after this point.
+ *
+ * `hardening: "exempt"` is the one way out, and `shell` is its only user.
  */
 export async function serveMcpServer(options: {
   /** Server name reported in the MCP handshake, e.g. `atomaton-web-mcp`. */
@@ -320,6 +335,17 @@ export async function serveMcpServer(options: {
   dispatch: McpDispatch;
   /** Where this server's diagnostics go. Never stdout: that is the transport. */
   log: (message: string) => void;
+  /**
+   * Whether this process must have hardened itself before its calls are answered.
+   *
+   * `"required"` unless a server says otherwise, and saying otherwise is a claim
+   * about the class the server runs in rather than a convenience: `shell` is the only
+   * program here that holds no credential and runs as the untrusted user, and the
+   * PATH narrowing would remove the very tool lookups an arbitrary-command server
+   * exists to perform. `domain/machinery/untrusted-servers.ts` owns which shipped
+   * servers are on that side; `shell.ts`'s serve call is the one place that uses it.
+   */
+  hardening?: "required" | "exempt";
 }): Promise<void> {
   const server = new Server(
     { name: options.name, version: options.version },
@@ -330,6 +356,11 @@ export async function serveMcpServer(options: {
 
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args = {} } = request.params;
+    const refusal = options.hardening === "exempt" ? undefined : hardeningRefusal();
+    if (refusal !== undefined) {
+      options.log(`Refusing ${name}: ${refusal}`);
+      return { content: [{ type: "text", text: `Error: ${refusal}` }], isError: true };
+    }
     try {
       const { text, meta, images } = await options.dispatch(name, args);
       return {

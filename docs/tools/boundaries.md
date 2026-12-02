@@ -61,9 +61,16 @@ makes itself unreadable to processes of the same user, so no tool can reach it.
 `search`, `atomaton`, `attachments`, `delegate`. They run as `atomaton-tools`; the
 shell and third-party servers run as `atomaton-untrusted` and cannot read their
 environment blocks or the 0700 credentials directory. Within the trusted class,
-each server still makes itself unreadable at startup and removes world-writable
+every server makes itself unreadable at startup and removes world-writable
 directories from its own PATH, so neither reading its environment nor planting a
-binary it would run works from a peer there either.
+binary it would run works from a peer there either. That is a condition of serving
+rather than a habit of each entry file: the call records itself, and the boundary a
+server is served from refuses every tool call from a process that cannot show it
+made the call — and from one whose PATH had nothing safe left to narrow to. A
+server that could not become unreadable is reported and keeps serving, because what
+that leaves open is the peers of its own user. The shell is the one program here
+that serves without the hardening at all: it holds no credential, and its serve call
+is the single place that exemption is written.
 
 **The provider key in a delegated sub-run.** `delegate` holds the provider keys,
 because a tool server receives a credential only through its `env:` block. It

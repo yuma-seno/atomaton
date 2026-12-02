@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
+import { pathToFileURL } from "node:url";
 // The servers are spawned with the ambient environment, and inside an Atomaton run that
 // includes the run's own `TYPE` and `NUMBER`. See `hermeticEnv`.
 import { hermeticEnv, makeConfigDir } from "../../../entrypoints/machinery/testing/harness.ts";
@@ -47,7 +48,10 @@ function sendRequest(
   timeoutMs = 5000,
 ): Promise<any> {
   return new Promise((resolve, reject) => {
-    const child = spawn("bun", ["run", `${SCRIPTS_DIR}/${script}`, ...extraArgs], {
+    // An absolute path is a script the test wrote rather than one under `src/` —
+    // the entry that deliberately does NOT harden itself, which no shipped program is.
+    const path = isAbsolute(script) ? script : `${SCRIPTS_DIR}/${script}`;
+    const child = spawn("bun", ["run", path, ...extraArgs], {
       env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", ...env },
       cwd,
     });
@@ -360,6 +364,79 @@ function opsLog(dir: string): Record<string, unknown>[] {
     .filter(Boolean)
     .map((line) => JSON.parse(line) as Record<string, unknown>);
 }
+
+describe("the serve boundary and the hardening record", () => {
+  /**
+   * A server whose source the test wrote, because every program under `src/` calls
+   * `hardenCredentialHolder` at startup — the one that does not is `shell`, and it is
+   * exempt at its serve call rather than an entry that forgot.
+   *
+   * `hardens: false` is therefore the case the record exists for, and `hardens: true`
+   * is the control that makes the refusal a statement about the missing call rather
+   * than about the fixture.
+   */
+  function fixtureServer(hardens: boolean): string {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-serve-"));
+    const url = (from: string) => pathToFileURL(join(process.cwd(), from)).href;
+    writeFileSync(
+      join(dir, "server.ts"),
+      `import { buildMcpTools, defineMcpTool, serveMcpServer, z } from ${JSON.stringify(url("src/adapters/mcp/mcp-tool.ts"))};
+import { hardenCredentialHolder } from ${JSON.stringify(url("src/entrypoints/tools/lib/harden.ts"))};
+
+function log(message: string): void {
+  console.error(\`[fixture] \${message}\`);
+}
+
+${hardens ? "hardenCredentialHolder(log);" : "// Deliberately not hardened: this fixture is the entry that forgot."}
+
+const { tools, dispatch } = buildMcpTools([
+  defineMcpTool({
+    name: "echo",
+    description: "Return the text it was given.",
+    schema: z.object({ text: z.string() }),
+    handler: (args) => args.text,
+  }),
+]);
+
+await serveMcpServer({ name: "fixture-mcp", version: "1.0.0", tools, dispatch, log });
+`,
+    );
+    return dir;
+  }
+
+  function call(dir: string): Promise<any> {
+    return sendRequest(join(dir, "server.ts"), {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "echo", arguments: { text: "hello" } },
+    });
+  }
+
+  test("a server that never hardened itself answers nothing, and names the call it owes", async () => {
+    const dir = fixtureServer(false);
+    try {
+      const response = await call(dir);
+      expect(response.result.isError).toBe(true);
+      const text = response.result.content[0].text as string;
+      expect(text).toContain("tools/lib/harden.ts");
+      expect(text, "and when it should have been called").toContain("at startup");
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  test("the same server answers once it has hardened itself", async () => {
+    const dir = fixtureServer(true);
+    try {
+      const response = await call(dir);
+      expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
+      expect(response.result.content[0].text).toBe("hello");
+    } finally {
+      removeTemp(dir);
+    }
+  });
+});
 
 describe("mcp/github.ts", () => {
   test("initialize returns server info", async () => {
@@ -3879,6 +3956,11 @@ describe("mcp/github.ts", () => {
 });
 
 describe("mcp/shell.ts", () => {
+  // It calls no `hardenCredentialHolder` and still serves, which is the one
+  // exemption `serveMcpServer` takes (`hardening: "exempt"`). Every test in this
+  // block would be an `isError` refusal if the exemption were removed, so this one
+  // is what holds it: no credential, the untrusted class, and the tool lookups an
+  // arbitrary-command server exists for.
   test("executes a foreground command and returns its output", async () => {
     const response = await sendRequest("shell.ts", {
       jsonrpc: "2.0", id: 1, method: "tools/call",
