@@ -362,6 +362,24 @@ export const AGGREGATED_TAG = numericTag("aggregated");
 export const SUB_RESULT_TAG = numericTag("sub-result");
 
 /**
+ * The notice saying a pull request edits `.github/workflows/`, and so that those edits
+ * are not in effect yet (#896).
+ *
+ * A pull request's checks run the workflow definitions the BASE branch holds — that is
+ * the whole reason the entry point is `pull_request_target` rather than `pull_request`
+ * (`src/workflows/atomaton-pr-entry.wac.ts`). Somebody who fixed a workflow and saw the
+ * same failure again has nothing on the page telling them which definitions ran, so
+ * `adapters/actions/workflow-change-notice.ts` says it there.
+ *
+ * It doubles as the record that the notice was posted. A pull request enters validation
+ * more than once — a push, a person's command, a re-validation after a token blip — and
+ * each entrance is a separate process, so "has this been said" has to live somewhere
+ * that outlasts one. A comment on the thread is the only such place. The MARKER is read
+ * rather than the prose, so rewording the notice does not post a second copy.
+ */
+export const WORKFLOW_NOTICE_TAG = stringTag("workflow-notice", "posted");
+
+/**
  * The machinery's notice that preserves a removed person's comment, and the id of the
  * comment it quotes.
  *
