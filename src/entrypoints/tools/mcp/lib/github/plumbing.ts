@@ -272,7 +272,9 @@ export const CREATE_PR_SCHEMA = z.object({
         "name (for example 'reviewer') and it is dispatched when CI passes; pass \"\" to hand the pull " +
         "request to a person, which dispatches nobody, leaves a notice on the pull request and puts " +
         "atomaton/waiting-for-person on it once CI is green. Leaving the argument out is refused: " +
-        "'nobody was named' and 'somebody was meant to be' are different states and only you know which.",
+        "'nobody was named' and 'somebody was meant to be' are different states and only you know which. " +
+        "A name with no agent definition under `.github/atomaton/agent-definitions` is refused, and the " +
+        "error lists the agents that have one.",
     ),
 });
 
@@ -363,7 +365,8 @@ export const OPEN_BASE_EDIT_PR_SCHEMA = z.object({
     .optional()
     .describe(
       "Which agent reviews this pull request once CI passes. Defaults to 'reviewer'; an empty name writes no " +
-        "reviewer line, and a person is then told the pull request is waiting.",
+        "reviewer line, and a person is then told the pull request is waiting. A name with no agent definition " +
+        "is refused, and the error lists the agents that have one.",
     ),
 });
 

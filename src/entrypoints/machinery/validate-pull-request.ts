@@ -117,7 +117,7 @@ import type { ThreadHold } from "../../domain/work/thread.ts";
 import type { ThreadRequest } from "../../adapters/github/thread.ts";
 import { latestRequestOn } from "../../adapters/github/thread.ts";
 import { findConflictMarkers } from "./lib/conflict-markers.ts";
-import { hasAgentDefinition } from "./extract-directive.ts";
+import { hasAgentDefinition } from "../../adapters/runner/agent-definitions.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";

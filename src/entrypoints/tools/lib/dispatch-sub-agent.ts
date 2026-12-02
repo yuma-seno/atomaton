@@ -2,6 +2,7 @@ import { gh } from "../../../adapters/github/gh.ts";
 import { isAgentName } from "../../../domain/work/agent-name.ts";
 import { getLabel } from "../../../adapters/runner/config.ts";
 import { dispatchRunner } from "../../../adapters/actions/dispatch.ts";
+import { unknownAgentRefusal } from "../../../adapters/runner/agent-definitions.ts";
 
 export interface DispatchSubAgentResult {
   issue: number;
@@ -39,6 +40,13 @@ export function dispatchSubAgent(issue: number, agent: string, notify = "", disp
   }
   if (!isAgentName(agent)) {
     throw new Error(`agent must be a valid lowercase agent name, got: ${agent}`);
+  }
+  // Checked here, before the dispatch comment and the `gh workflow run`: a name with no
+  // definition would post a comment saying an agent is on the issue, start nothing, and
+  // leave the parent waiting on a child nobody is working (#820).
+  const unknown = unknownAgentRefusal(agent);
+  if (unknown) {
+    throw new Error(`${unknown} Pass one of those as \`agent\`.`);
   }
 
   // Throws rather than returning quietly: `launch_sub_agent` reports each task's

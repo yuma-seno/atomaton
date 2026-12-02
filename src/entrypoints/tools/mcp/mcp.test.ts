@@ -127,6 +127,25 @@ function advanceRemote(seed: string): string {
   return git(seed, "rev-parse", "HEAD");
 }
 
+/**
+ * A machinery root whose agent definitions are exactly `names`.
+ *
+ * The tool servers resolve the definitions through `ATOMATON_MACHINERY_ROOT`, which the
+ * runner sets to the moved machinery tree. The tests that check a name point it at one
+ * of these instead, so the roster is the test's rather than whatever this checkout holds
+ * — a name accepted because the repository happens to define it proves nothing.
+ *
+ * The root carries a `config.yaml` too: a dispatch reads its labels and its base branch
+ * from it, and that read is not what these tests are about.
+ */
+function machineryRootWithAgents(names: string[]): string {
+  const root = makeConfigDir({});
+  const dir = join(root, ".github/atomaton/agent-definitions");
+  mkdirSync(dir, { recursive: true });
+  for (const name of names) writeFileSync(join(dir, `${name}.md`), `---\nname: ${name}\n---\n`);
+  return root;
+}
+
 /** GitHub's own answer to a credential without `workflows` permission (#799). */
 const GITHUB_WORKFLOWS_REFUSAL =
   "refusing to allow a GitHub App to create or update workflow '.github/workflows/x.yml' without 'workflows' permission";
@@ -957,6 +976,107 @@ describe("mcp/github.ts", () => {
       expect(response.result.content[0].text).toContain("reviewer` argument");
     } finally {
       removeTemp(root);
+    }
+  });
+
+  /**
+   * A reviewer name is not a comment: it is written into the pull request body as
+   * `/<name>`, and validation reads that line to decide who reviews. A name with no
+   * agent definition is a handoff nobody can start — the checks finish, validation
+   * finds no agent to dispatch, and the pull request stops with nothing said (#820).
+   * Refused at the argument, before `gh` runs, with the roster in the error so the
+   * caller's next turn can name one.
+   */
+  test("create_pr refuses a reviewer with no agent definition", async () => {
+    const machinery = machineryRootWithAgents(["engineer", "reviewer"]);
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-unknown-reviewer-"));
+    const log = join(dir, "gh.log");
+    try {
+      const response = await sendRequest(
+        "github.ts",
+        {
+          jsonrpc: "2.0",
+          id: 47,
+          method: "tools/call",
+          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "yuma-seno" } },
+        },
+        { ATOMATON_MACHINERY_ROOT: machinery, ...fakeGhSeam(), FAKE_GH_LOG: log },
+        machinery,
+      );
+      expect(response.result.isError).toBe(true);
+      const text = response.result.content[0].text as string;
+      expect(text).toContain("`yuma-seno`");
+      expect(text).toContain("engineer, reviewer");
+      expect(existsSync(log) ? readFileSync(log, "utf8") : "", "gh is never reached").toBe("");
+    } finally {
+      removeTemp(machinery);
+      removeTemp(dir);
+    }
+  });
+
+  /**
+   * The other half: a name that does have a definition goes through. The call then stops
+   * on the detached checkout this test runs it in, which is the NEXT refusal — reaching
+   * it is what says the reviewer name was not the reason.
+   */
+  test("create_pr accepts a reviewer that has an agent definition", async () => {
+    const machinery = machineryRootWithAgents(["engineer", "reviewer"]);
+    try {
+      const response = await sendRequest(
+        "github.ts",
+        {
+          jsonrpc: "2.0",
+          id: 48,
+          method: "tools/call",
+          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer" } },
+        },
+        { ATOMATON_MACHINERY_ROOT: machinery, ...fakeGhSeam() },
+        machinery,
+      );
+      expect(response.result.content[0].text).not.toContain("agent definition");
+      expect(response.result.content[0].text).toContain("detached checkout");
+    } finally {
+      removeTemp(machinery);
+    }
+  });
+
+  /**
+   * The same refusal for the other tool that writes a `/<name>` reviewer line. This one
+   * defaults to `reviewer`, so a run amending the machinery has a defined name unless it
+   * says otherwise — and a name it does say has to be one the machinery can start (#820).
+   */
+  test("open_base_edit_pr refuses a reviewer with no agent definition", async () => {
+    const machinery = machineryRootWithAgents(["engineer", "reviewer"]);
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-unknown-amend-reviewer-"));
+    const log = join(dir, "gh.log");
+    try {
+      const response = await sendRequest(
+        "github.ts",
+        {
+          jsonrpc: "2.0",
+          id: 49,
+          method: "tools/call",
+          params: {
+            name: "open_base_edit_pr",
+            arguments: {
+              title: "Sharpen one line",
+              message: "sharpens one line",
+              files: [{ path: ".github/atomaton/prompt-template.md", content: "you are an agent\n" }],
+              reviewer: "yuma-seno",
+            },
+          },
+        },
+        { ATOMATON_MACHINERY_ROOT: machinery, ...fakeGhSeam(), FAKE_GH_LOG: log },
+        machinery,
+      );
+      expect(response.result.isError).toBe(true);
+      const text = response.result.content[0].text as string;
+      expect(text).toContain("`yuma-seno`");
+      expect(text).toContain("engineer, reviewer");
+      expect(existsSync(log) ? readFileSync(log, "utf8") : "", "gh is never reached").toBe("");
+    } finally {
+      removeTemp(machinery);
+      removeTemp(dir);
     }
   });
 
@@ -4103,6 +4223,105 @@ describe("mcp/atomaton.ts", () => {
       const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
       expect(calls.some((c) => c[0] === "workflow" && c[1] === "run")).toBe(true);
     } finally {
+      removeTemp(dir);
+    }
+  });
+
+  /**
+   * `launch_sub_agent` names the agent that will run on the sub-issue, and the dispatch
+   * comment says so — so a name nobody can start is a comment claiming work that never
+   * begins, and the parent waits on a child forever (#820). Refused before the dispatch
+   * comment and before `gh workflow run`, with the roster in the error.
+   */
+  test("launch_sub_agent refuses an agent with no agent definition", async () => {
+    const machinery = machineryRootWithAgents(["engineer", "reviewer"]);
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-launch-unknown-"));
+    const log = join(dir, "gh.log");
+    try {
+      const r = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 42, method: "tools/call",
+          params: { name: "launch_sub_agent", arguments: { tasks: [{ issue: 7, agent: "yuma-seno" }] } },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "3",
+          ATOMATON_MACHINERY_ROOT: machinery,
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            // #7 is a genuine child of #3, so the name is the only thing wrong here.
+            { match: ["api", "graphql", "num=7"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }) },
+          ]),
+        },
+      );
+      expect(r.result.isError).toBe(true);
+      const text = r.result.content[0].text as string;
+      expect(text).toContain("`yuma-seno`");
+      expect(text).toContain("engineer, reviewer");
+      const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+      expect(calls.some((c) => c[0] === "workflow" && c[1] === "run")).toBe(false);
+      expect(calls.some((c) => c.join(" ").includes("issues/7/comments")), "no dispatch marker").toBe(false);
+    } finally {
+      removeTemp(machinery);
+      removeTemp(dir);
+    }
+  });
+
+  /**
+   * The partial dispatch keeps its old shape: the agents that were dispatched really are
+   * running, the one refused is reported by number and name, and `complete: false` keeps
+   * the session open so the atomaton can fix that one task instead of waiting on a child
+   * nobody is on.
+   */
+  test("launch_sub_agent dispatches the names it has and refuses the rest", async () => {
+    const machinery = machineryRootWithAgents(["engineer", "reviewer"]);
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-launch-mixed-"));
+    const log = join(dir, "gh.log");
+    try {
+      const r = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 43, method: "tools/call",
+          params: {
+            name: "launch_sub_agent",
+            arguments: {
+              tasks: [
+                { issue: 7, agent: "engineer" },
+                { issue: 8, agent: "yuma-seno" },
+              ],
+            },
+          },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "3",
+          ATOMATON_MACHINERY_ROOT: machinery,
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            { match: ["api", "graphql", "num=7"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }) },
+            { match: ["api", "graphql", "num=8"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }) },
+            { match: ["api", "issues/7/comments", "POST"], stdout: "555" },
+            { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->" }]) },
+            { match: ["api", "issues/7", "--jq"], stdout: "" },
+            { match: ["issue", "edit"] },
+            { match: ["workflow", "run"] },
+            { match: ["api", "issues"], stdout: JSON.stringify({ state: "open" }) },
+            { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/3#issuecomment-900" },
+          ]),
+        },
+      );
+      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+      const payload = JSON.parse(r.result.content[0].text);
+      expect(payload.dispatched).toEqual(["#7→engineer"]);
+      expect(payload.failed.join(" ")).toContain("#8/yuma-seno");
+      expect(payload.complete).toBe(false);
+      const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+      // The one that was dispatched started; the one that was refused left no marker.
+      expect(calls.some((c) => c[0] === "workflow" && c[1] === "run")).toBe(true);
+      expect(calls.some((c) => c.join(" ").includes("issues/8/comments"))).toBe(false);
+    } finally {
+      removeTemp(machinery);
       removeTemp(dir);
     }
   });
