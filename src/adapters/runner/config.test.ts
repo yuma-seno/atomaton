@@ -52,6 +52,15 @@ function tree(config: string): string {
   return root;
 }
 
+/** `tree()`, with a regular file where the agent definitions directory belongs. */
+function treeWithFileAtAgentDefinitions(config: string): string {
+  const root = mkdtempSync(join(tmpdir(), "atomaton-boundary-file-"));
+  mkdirSync(join(root, dirname(CONFIG_FILE)), { recursive: true });
+  writeFileSync(join(root, CONFIG_FILE), config);
+  writeFileSync(join(root, ".github", "atomaton", "agent-definitions"), "not a directory\n");
+  return root;
+}
+
 /** Run a snippet that imports this module, against `root` as the machinery tree. */
 function inChild(root: string, body: string): { status: number | null; stdout: string; stderr: string } {
   const dir = mkdtempSync(join(tmpdir(), "atomaton-boundary-child-"));
@@ -171,6 +180,42 @@ console.log(JSON.stringify({
       expect(problems).toContain("`merge.governed_path` in config.yaml is not a setting Atomaton reads. Check the spelling.");
       expect(problems.length).toBeGreaterThan(1);
       expect(r.stderr).toContain("::warning::");
+    } finally {
+      removeTemp(root);
+    }
+  });
+
+  /**
+   * The reachable one-throw failure the boundary used to hide.
+   *
+   * `agent-definitions` is a file, so the listing `configProblems` judges names against
+   * cannot be read. The boundary cached the parsed config before validating, so this one
+   * throw left the process holding a config nothing had judged and `configProblemsFound`
+   * answering an empty list. Asserted together because one repair covers all three: the
+   * failure names the path instead of an errno, the next reader retries the read rather
+   * than reusing the cache, and the unfinished read is not reportable as a clean one.
+   */
+  test("a facts source that is a file fails the read, and nothing is cached", () => {
+    const root = treeWithFileAtAgentDefinitions("base_branch: next\n");
+    try {
+      const r = inChild(
+        root,
+        `
+const messageOf = (call) => { try { call(); return null; } catch (error) { return error.message; } };
+const first = messageOf(() => config.loadConfig());
+const problems = config.configProblemsFound();
+const second = messageOf(() => config.getLabel("sub_issue"));
+console.log(JSON.stringify({ first, second, problems: problems ?? null }));
+`,
+      );
+      expect(r.status, r.stderr).toBe(0);
+      const out = JSON.parse(r.stdout) as { first: string; second: string; problems: string[] | null };
+      const agentDir = join(root, ".github", "atomaton", "agent-definitions");
+      expect(out.first).toContain(agentDir);
+      expect(out.first).toContain("is not a directory");
+      expect(out.first).not.toContain("ENOTDIR");
+      expect(out.second).toBe(out.first);
+      expect(out.problems).toBeNull();
     } finally {
       removeTemp(root);
     }

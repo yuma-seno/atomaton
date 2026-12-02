@@ -106,18 +106,30 @@ export class ConfigMissing extends Error {
 /** Set by the first `loadConfig`, and the answer every later reader in this process reuses. */
 let loaded: { readonly config: AtomatonConfig } | undefined;
 
-/** What that first read found, so "reported once" is observable rather than claimed. */
+/**
+ * What that first read found, so "reported once" is observable rather than claimed.
+ *
+ * Set only by a read that reached `configProblems`, and before `loaded` — so `loaded`
+ * being set implies this is set, and no reader can hold a cache this does not describe.
+ */
 let found: readonly string[] | undefined;
 
 /**
- * The problems the config boundary found, which is the same list every time it is asked.
+ * The problems the config boundary found, or `undefined` when no read has finished.
  *
  * Exported because a report written to `console.error` cannot be counted from inside
  * the process that wrote it, and "validated once, not once per reader" is the whole
- * claim the boundary makes. Empty until `loadConfig` has read a config.
+ * claim the boundary makes.
+ *
+ * `undefined` rather than an empty list for "not read yet", because an empty list is
+ * the answer of a validation that ran and found nothing. The two used to be one value,
+ * and a read that threw after parsing left this answering `[]` — a caller asking
+ * whether the config was judged got "judged, clean" from a boundary that had not
+ * reached `configProblems` at all. This returns `found` itself and nothing else, so
+ * what is cached and what is answered here are always the same completed read.
  */
-export function configProblemsFound(): readonly string[] {
-  return found ?? [];
+export function configProblemsFound(): readonly string[] | undefined {
+  return found;
 }
 
 /**
@@ -167,14 +179,21 @@ export function loadConfig(): AtomatonConfig {
   // Two questions about the same bytes: the readers want a mapping to ask keys of, and
   // `configProblems` below wants what actually parsed -- hand it the coerced object and an
   // empty config reports nothing.
-  loaded = { config: isRecord(read.config) ? (read.config as AtomatonConfig) : {} };
-  found = configProblems({
+  const config = isRecord(read.config) ? (read.config as AtomatonConfig) : {};
+  // The validation runs BEFORE the cache is set. `agentNamesIn` and `workflowFilesIn`
+  // throw when the tree holds a file where a directory belongs, and caching first is
+  // how that one throw left this process with a config no validation ever judged: every
+  // later reader took the cache, and `configProblemsFound` answered an empty list. A
+  // failed read is not remembered, so the next reader retries it and throws again.
+  const problems = configProblems({
     config: read.config,
     agentNames: agentNamesIn(machineryPath(AGENT_DEFINITIONS_DIR)),
     workflowFiles: workflowFilesIn(machineryPath(WORKFLOWS_DIR)),
   });
-  for (const problem of found) console.error(`::warning::${read.path}: ${problem}`);
-  return loaded.config;
+  for (const problem of problems) console.error(`::warning::${read.path}: ${problem}`);
+  found = problems;
+  loaded = { config };
+  return config;
 }
 
 /**
