@@ -842,7 +842,7 @@
     },
     {
       "role": "user",
-      "content": "Atomaton: All sub-tasks completed (last: #886). Re-invoking the parent's agent for aggregation.",
+      "content": "Atomaton: All sub-tasks completed (last: #886). Re-invoking the parent's agent for aggregation.\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-02T15:04:08Z",
@@ -1073,13 +1073,125 @@
       "role": "tool",
       "content": "{\"dispatched\":[\"#889→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
       "tool_call_id": "call_e6b068ab98e94c4aa9dc9b5d"
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #889**\n\nAll three completion conditions are met at the merged head of `atomaton/issue-841` (`5f058e5`). What merged is tree `7726d94`, byte-identical to the commit I validated, so the branch carries exactly the behaviour and the test result below.\n\n1. **The abnormal tree fails the read, and the next reader retries it.** `agentNamesIn`/`workflowFilesIn` now throw one sentence naming the path and what cannot be read (`src/adapters/runner/deliverable-facts.ts:33`), and `loadConfig` sets `found` then `loaded` only after `configProblems` returns (`src/adapters/runner/config.ts:194`). The regression test (`src/adapters/runner/config.test.ts`) runs two readers in one process: the first `loadConfig()` throws `` `…/agent-definitions` exists but is not a directory, so agent definitions cannot be read `` (path present, no `ENOTDIR`), and a second `getLabel(\"sub_issue\")` throws the same sentence instead of returning the cached config.\n2. **An unfinished read is not reported as clean.** `configProblemsFound()` (`src/adapters/runner/config.ts:131`) returns `found` itself: `undefined` until a read completes, an empty list only when validation ran and found nothing. The same test asserts no list is answered after the failed read.\n3. **`bun run lint` and the full suite are green.** On tree `7726d94`: `bun run lint` exited 0, and `bun run test` reported 2868 pass, 0 fail across 222 files.\n\nAlso met, though not in the completion list: `validate-deliverable --root` on the same tree exits 2 with `cannot check: … exists but is not a directory …` (`src/entrypoints/machinery/validate-deliverable.ts:186`) rather than leaking `ENOTDIR`, and its existing `--root` cases are unchanged and green.\n\n<details><summary>How the merged tree was checked, and what could not be established</summary>\n\n- `api.github.com/.../pulls/891` reports `merged_at` set and `merge_commit_sha = 5f058e5…`, which is the current head of `atomaton/issue-841`.\n- `api.github.com/.../compare/ee8390b4…5f058e5…` shows the merge commit's tree is `7726d94db624…`, the same tree as the commit I validated; the merge changed no content.\n- `get_check_runs` returned `[]` for both the PR head `ee8390b4` and the merge `5f058e5`, so no CI record was readable; green-at-merged-head rests on the identical-tree comparison plus the local run above, not on a check-run log.\n- This re-invocation's checkout is `main`, not the parent branch (the same placement the implementation run started from), so the merged content was verified through the GitHub API and the tree comparison rather than by re-running the suite against a local checkout of `atomaton/issue-841`.\n- The existing 10 config-failure-mode cases, the 7 boundary cases and the 0-byte document case ran unchanged inside the green full suite.\n\n</details>\n\nNext: #841 decides closure and aggregation; per this issue, the decision to close #841 stays with the parent.\n\nLinked pull requests:\n- #891 config: a directory that is a file is broken, and a failed read is never cached (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-02T15:33:06Z",
+        "event_type": "issue_comment",
+        "id": 7350517096,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #889). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-02T15:33:08Z",
+        "event_type": "issue_comment",
+        "id": 7350518223,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "親での集約に入ります。3子の PR（#885、#887、#891）はすべて `atomaton/issue-841` に merge済みで、新しい tip は `5f058e5` です。まず checkout の状態を確かめ、tip に合わせます。",
+      "tool_calls": [
+        {
+          "id": "call_05e291c6c58147fcbdf2c07b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git branch --show-current && git log --oneline -2 && git status --porcelain | head -5 && git rev-parse HEAD\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Re-entry on parent #841. Three children delivered: #851 (PR #885 merged), #886 (PR #887 merged), #889 (PR #891 merged, new parent tip `5f058e5`, tree `7726d94`).\n\nNow my aggregation duties per my role:\n1. Verify the children's work at the parent branch (aggregation re-entry): The child measured at `5f058e5` through GitHub API + local tree run, but not at a local parent checkout. I ran the full suite at the *previous* merged head (fc0d357) — before #891. I should re-verify at the new merged head 5f058e5. My checkout is on `atomaton/issue-841` at fc0d357 (from the last run)... actually the run before this one left the checkout at fc0d357? Let me check: last time I confirmed `git rev-parse HEAD` = fc0d357 and it equals `atomaton/issue-841`. The child said this re-invocation's checkout is `main`. Mechanism may have re-checked-out. I need to check state first.\n\n2. Then deliver: create_pr for this issue's branch — `atomaton/issue-841` → base branch (configured base, presumably `main`). That is step 5 of Re-entry: \"Deliver the accumulated work... call create_pr(title=..., body=...)\". No child left code needs... all children merged into the issue branch; now the aggregate PR carries it to main.\n\n3. After that PR merges, judge what merged against what the issue asked for, then request_close_issue or continue.\n\nSo this run: check git state (is my checkout on atomaton/issue-841?), pull/update to tip 5f058e5 (sync_branch? The branch is my remote counterpart — my local HEAD should be at the tip; if the checkout is on main, I need to get onto the branch. Hmm — can I check out? Git mutations via shell are refused except... The shell guard refuses raw Git mutations (checkout is a mutation). How do I get the checkout onto atomaton/issue-841 at 5f058e5? sync_branch synchronizes the checked-out branch with its remote counterpart — if I'm on main, that would sync main, not the issue branch. Hmm.\n\nWait — in the previous re-entry, my checkout was already on `atomaton/issue-841` at the merged head (fc0d357). The child reports this re-invocation's checkout is `main` (\"the same placement the implementation run started from\"). So each run's checkout placement varies. Tool `sync_branch` takes a branch argument and fast-forwards... but if my worktree is on main, syncing atomaton/issue-841 wouldn't repoint my worktree. Actually \"Synchronize the checked-out branch with its remote counterpart\" — with branch argument it may use that branch. But the checkout working tree would still be on main.\n\nHmm, but wait: in the previous two re-entries, my checkout was already on the issue branch at the merged head. The child's claim \"This re-invocation's checkout is main\" was about *their* run ('the implementation run started from' main). For my parent re-entry, I should just check: `git branch --show-current && git log --oneline -2`.\n\nIf I'm on main, how do I verify locally? Previous run I was on fc0d357. The machinery probably keeps the worktree wherever the last push left it — actually last run I did no pushes; the two re-entries before left it on the branch.\n\nOptions if on main: `sync_branch(branch: \"atomaton/issue-841\")` — description says \"Synchronize the checked-out branch with its remote counterpart and report ahead/behind status\" — \"checked-out branch\" is the default; passing a branch parameter might switch... unclear. Alternatively `merge_base_into_branch`? That brings the base into my branch. Not applicable.\n\nAlternative: verify through measurement like the child did: the tree at 5f058e5 is 7726d94, byte-identical to the tree the engineer validated with a green suite. The child already did the API-based verification. For my aggregation, I can:\n- git fetch? Refused by shell guard (\"git fetch is shell guard refused\" per child #851 report).\n- If my local repo has the objects? `git log` of a SHA I don't have locally fails.\n\nPractical route: `sync_branch(branch: \"atomaton/issue-841\")`. If it works (the tool is the sanctioned Git-mutation path), it may also update my checkout if my checked-out branch IS atomaton/issue-841. Let me just check state first with bash (read-only).\n\nThen: run lint+test at the new merged head (2868 pass), and do the acceptance read for the leaf PR into main: draft create_pr body.\n\nWait, actually there's a subtlety: is it create_pr now? Re-entry step 5: \"Deliver the accumulated work. Each child merged into this issue's own branch rather than into the base... call create_pr(title=..., body=...)\". Yes — the aggregate PR from atomaton/issue-841 to the base (main). The children's PRs were stacked on atomaton/issue-841; now the top delivery is mine.\n\nBut before create_pr: \"Call commit_and_push first: this tool requires a clean worktree and exact local/remote HEAD equality\". My worktree is clean (check). If my local HEAD is fc0d357 but remote tip is 5f058e5, HEADs aren't equal → need sync_branch first (fast-forward if safe).\n\nAlso should I check the new head locally with the suite? The child validated tree 7726d94 with 2868 pass / 0 fail. If the tree is byte-identical to what merged, re-running the suite locally adds little; but my own conclusion of \"the aggregate satisfies #841\" Benefits from my own measurement at the head I am about to open a PR from. The previous cycle I did run the suite at fc0d357 myself. For 5f058e5 I could rerun; it cost ~4.5 min. Given three changes to the same module landed serially, a full-suite run at the final tip is the one number the PR body cites. The child measured it ($7726d94 = merged tree). I trust but verify — my role says deliver; I'll run lint+test at tip as my own verification (it also catches any drift between what the child measured and what my checkout has after sync).\n\nAlso: the #838 (formerly described as scope labels)... no, unrelated. Keep focus.\n\nNow — this run ends with outcome = create_pr (delivery). Note the run mechanics: after create_pr, \"CI validation dispatches... Read validation_dispatched: when true the session ends here and you are re-invoked later\". So the flow: sync → lint/test → commit_and_push (maybe not needed if clean and HEADs equal — only if I made changes; I won't make changes; but create_pr requires exact local/remote HEAD equality — after sync that holds) → create_pr with body and reviewer.\n\nLet me also think about the PR body: it's the aggregate of three child deliveries to the base. Content: what lands on the base from #841. The body should summarize the three changes:\n1. #851/#885: one read boundary `readConfigFile` (union missing/broken/read), `loadConfig` validates once per process reporting `::warning::`, five direct paths' failure manners aligned to missing-vs-broken (per-path table), facts helpers extracted to `deliverable-facts.ts`, config-parse-sites contract test.\n2. #886/#887: null-parsing (0-byte/comments-only) config pinned: readers get `{}`, `configProblems` gets the document; both exits exist; `isRecord` exported/shared.\n3. #889/#891: facts helpers name the broken case (dir-is-file → throws one sentence naming path; no raw errno), `loadConfig` sets cache only after validation completes, `configProblemsFound()` returns undefined-before/read-result-after, `validate-deliverable` reports `cannot check` instead of leaking.\n\nVerification: lint + full suite green at merged head (I'll cite my own measurement at 5f058e5: expect 2868 pass / 0 fail / 222 files).\n\nAlso include mention: the delivery still needs the stacked base branch check? PR from atomaton/issue-841 to main; CI on aggregated head.\n\nPart of #841 — the machinery writes \"Part of #N\" automatically. I shouldn't include that line? create_pr body rules: for update_pr there are restrictions; for create_pr, \"Atomaton adds issue traceability metadata automatically\". So I write body prose without the metadata/`/reviewer` line — wait, #885's body had `/reviewer` written by the engineer. The machinery \"replaces\" the reviewer line on update, but for create_pr I can include a reviewer param. I'll pass reviewer: \"reviewer\". Hmm — default is 'reviewer' per tool description (\"Which agent should review this once CI passes, for example 'reviewer'.\"). Actually omitting it means \"a person is told the PR is waiting\"? No — re-read: \"Omit it only when a review is genuinely not wanted — a person is then told the pull request is waiting\". Default IS reviewer per first sentence. To be explicit, pass reviewer: \"reviewer\".\n\nBase branch: resolved from the tree — configured base (main). Not mine to choose.\n\nSequence now:\n1. bash: git state (branch, HEAD, clean).\n2. If on atomaton/issue-841 at fc0d357: sync_branch(\"atomaton/issue-841\") to fast-forward to 5f058e5. If on main: harder — need checkout on the branch. Let me look: sync_branch(branch) — \"Synchronize the checked-out branch with its remote counterpart\" — suggests it operates on the checked-out branch, with branch param maybe syncing any branch's remote counterpart. If my checked-out branch is main, fast-forwarding main to the issue branch remote? That would be wrong (main ≠ issue branch). Let me just check the actual state first.\n\nAlso likely: the machinery places the parent's checkout on the parent branch. The child's claim about main was about their own run placement. Previous parent re-entries were on the branch at merged head. I'll verify.\n\n3. Then lint+test at tip.\n4. create_pr.\n\nOne more thing: the probe directories in /tmp — irrelevant to repo.\n\nAlso confirm no unpushed/uncommitted state.\n\nLet me start: bash git status + branch + rev-parse; and in parallel get_check_runs for 5f058e5 (to know CI state on the parent branch head — useful for PR body/no, but check_merge_readiness will tell me at PR time; skip).\n\nAfter sync, run `bun run lint 2>&1 | tail -2 && bun run test 2>&1 | tail -4` (~5 min timeout 900).\n\nThen create_pr.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"atomaton/issue-841\\n5f058e5 Merge pull request #891 from yuma-seno/atomaton/issue-889\\nee8390b config: a facts source that is a file is broken, and a failed read is never cached\\n5f058e5191f1cd6a875d32baf211be80884ce30d\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":1480}",
+      "tool_call_id": "call_05e291c6c58147fcbdf2c07b"
+    },
+    {
+      "role": "assistant",
+      "content": "Checkout は tip `5f058e5` で clean です。この head で私自身の測定（lint + 全テスト）を行い、PR 本文の検証欄に載せます。",
+      "tool_calls": [
+        {
+          "id": "call_2f26060afdc44ee2873d91da",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun run lint 2>&1 | tail -3 && bun run test 2>&1 | tail -5\",\"timeout_seconds\":900}"
+          }
+        }
+      ],
+      "reasoning_content": "Already on `atomaton/issue-841` at tip 5f058e5, clean. Local HEAD == remote tip (5f058e5). Now run the full measurement at this head myself: lint + test.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"build-dist: bundled 13 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/tools -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/tools\\nbuild-dist: copied static content: /home/runner/work/atomaton/atomaton/src/content -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton\\nbuild-dist: wrote .github/atomaton-release.json for v0.33.0 (138 files)\\n\\n 2868 pass\\n 0 fail\\n 9149 expect() calls\\nRan 2868 tests across 222 files. [226.41s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":232348}",
+      "tool_call_id": "call_2f26060afdc44ee2873d91da"
+    },
+    {
+      "role": "assistant",
+      "content": "Tip `5f058e5` での測定は緑です（lint 経過なし、テスト 2868 pass / 0 fail / 222 files）。3つの子の納品（#885、#887、#891）がすべて親の枝に載り、現地での再測定も済んだので、この issue の集約 pull request を開いて leave（base）へ配します。\n\n**現状態**： `atomaton/issue-841` の tip `5f058e5` には 3 子の merge がすべて入り、worktree は clean、local/remote HEAD が一致しています。子の報告が GitHub API 経由の一致比較で終えていた末尾1点（merged head での実測）は、今回この checkout で補いました。未確定の残りは、実 run が空・破損 config を踏んだ際の warning 表示の実視察（run の config は default branch から読まれるため、merge 後の人・実 run の領分）です。",
+      "tool_calls": [
+        {
+          "id": "call_1ab72a79bee24af0bb2aa65d",
+          "type": "function",
+          "function": {
+            "name": "create_pr",
+            "arguments": "{\"body\":\"## この PR の内容\\n\\n#841（不変条件の地圖 4-1・4-5）の delivery です。config.yaml を読む経路を 1 つの reading boundary に寄せ、読み込み側で検証を 1 回だけ行い、「壊れた config」の意味を経路によらず「欠落」と「破損」の 2 つにします。3 つの step に分かれて、いずれも `atomaton/issue-841` に merge 済みです。\\n\\n**1. 1 つの parser、経路ごとの答え（#851 / PR #885）**\\n\\n`readConfigFile`（`src/adapters/runner/config.ts`）が src 内で唯一の config.yaml parser になり、`read` / `missing` / `broken` の 3 状態を返します。`loadConfig` は初回読み込み時に `configProblems` を検証し、問題は例外ではなく `::warning::` で報告します。runtimes の既定値を置き換えない（`getNewReleaseMode` のコメントにある意図的選択の維持）。5 つの直接読み取り経路の failure を揃えました:\\n\\n| path | 欠落（missing） | 破損（broken） |\\n| --- | --- | --- |\\n| `loadConfig`（readers） | `ConfigMissing` → `getBaseBranch`/`getDocsBranch` は fallback | throws |\\n| `merge-tool-packages.ts` | `{}` と exit 0（変化なし） | `::error::` + exit 1 |\\n| `read-secret-names.ts` | 宣言なしで続行（変化なし） | `::error::` + exit 1 |\\n| `write-tools-file.ts` | `::error::` + exit 1（欠落の文言） | `::error::` + exit 1（別文言） |\\n| `write-metrics-report.ts` | log して続行（変化なし） | `::error::` + exit 1 |\\n| `validate-deliverable.ts` | 問題行 1 件（変化なし） | 問題行 1 件（変化なし） |\\n\\n`agentNames` / `workflowFiles` は `src/adapters/runner/deliverable-facts.ts` に抽出し、boundary と validate-deliverable の両方が使います。\\n\\n**2. mapping でない config（0 バイト・コメントのみ）の釘付け（#886 / PR #887）**\\n\\nYAML parse は成功するが mapping でない文書は第 3 の状態です。読者には `{}` が渡り（既定値の出口）、`configProblems` には parse 結果がそのまま渡る（`config.yaml` must be a YAML mapping. の報告の出口）。両出口は contract として `src/adapters/runner/config.ts` に文言が書かれ、両側が同じ `isRecord` を使います。例外にする・報告を消す（無言の成功にする）方向は、PR #885 の設計を守るため行っていません。\\n\\n**3. facts の破損と、未完了 read のキャッシュ���#889 / PR #891）**\\n\\n親ランの実測で見つかった 2 つの穴を塞ぎました。`agent-definitions` / `.github/workflows` が**ファイルとして**存在する木では、helper は生の `ENOTDIR` ではなく path を含む 1 文で送出します（破損側）。`loadConfig` は `configProblems` が返ってから cache するので、失敗 read のあとに未検証 config を読者が返されることがありません。`configProblemsFound()` は read が完走するまでリストを返さず（完走前の `[]` = 「問題ゼロ」を削除）、`validate-deliverable --root` は同じ木で `cannot check` を報告します。\\n\\n## 検証\\n\\n- merged head `5f058e5`（この PR の head ）で `bun run lint`（tsc + synth）: green。`bun run test`: **2868 pass / 0 fail / 222 files**。（parent 自身が現地で測定した数値です。）\\n- 新しいテスト: `src/adapters/runner/config.test.ts`（3 状態、1 プロセス 1 回の報告、0 バイト、dir-is-file、失敗 read の非キャッシュ）、`src/entrypoints/machinery/config-failure-modes.test.ts`（5 経路 × 欠落/破損/0 バイト）、`tests/contract/config-parse-sites.test.ts`（src 内の parse site が boundary を含む固定集合）。\\n- #638 の regression（更新 PR の config.yaml 競合で run が落ちない）は green を維持しています。\\n- config を実際の run が読む実視察（空/破損 config で `::warning::` が出て run が走り切ること）は、run の config が default branch から読まれるため merge 後の領分です。\\n\\n## 対象外\\n\\n`merge.policy` / ラベル列挙は #842、`get-config-value.ts` / 必須 agents キーの実行時保証は #843、`machineryPath` の解決は #831、`.github/atomaton-runtime/` は生成物なので触れていません。\",\"pull_number\":\"885\",\"reviewer\":\"reviewer\",\"title\":\"config: one read boundary — validate once, and missing vs broken mean one thing each\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Green at merged head 5f058e5: lint exit 0, 2868 pass / 0 fail / 222 files. My own measurement now, matching the child's.\n\nNow deliver: create_pr from `atomaton/issue-841` to the base. Worktree clean, local/remote HEAD equal → allowed.\n\nPR body: aggregate of the three child deliveries. Write in the thread's language — the issue is Japanese; children wrote PR bodies in English. The machinery/head engineer wrote bodies in English. My sub-issue bodies were Japanese; final PR body — I'll write it in Japanese (the person's language), keeping code identifiers. Actually — consistency of PR bodies in this repo: #885/#887/#891 bodies are English. The person writes issues in Japanese. For the aggregate PR to the person-facing base, Japanese is the thread's language. I'll write Japanese prose.\n\nBody structure:\n- What this delivers: #841's boundary work in three steps (one read boundary; meaning of nothing-declaring config pinned; broken facts source + cache).\n- Shaped per path table (missing vs broken) — keep concise.\n- Verification: lint green; bun test 2868 pass / 0 fail / 222 files at merged head 5f058e5 (my own run). Also note new contract test pinning the single parse site, the 0-byte test, the dir-is-file test; #638 regression keeps passing.\n- Out of scope: #842 (merge.policy/labels), #843 (get-config-value.ts / required keys), #831 (machineryPath), .github/atomaton-runtime/ generated.\n\nDon't include \"Part of #841\" (added automatically), no closing keywords, no command on its own line, no /reviewer line (pass reviewer param instead — actually should the reviewer line be in body? The machinery writes it; I pass reviewer: \"reviewer\").\n\nTitle: \"config: one read boundary; missing and broken mean one thing each\" — hmm it's the aggregate; title like \"config.yaml の読み込み境界を一か所に寄せる（欠落と破損の一意化）\"? PR titles in repo are English mostly (\"config: ...\"). I'll use English: \"config: read at one boundary — validation once, missing and broken distinct\". Simpler: \"config: one read boundary, validation once, missing and broken distinct\".\n\nThen create_pr. If validation_dispatched true → session ends here, re-invoked later. Write the report in the closing message before the call? No — create_pr ends the session only when validation_dispatched is true. The report: my closing message must contain the call. The instructions: for outcomes that end inside a tool call, the report goes in the tool's argument. create_pr's body is the PR body, not the report. If validation_dispatched true, my message ends after the call... Actually the turn after create_pr returns a result — if validation_dispatched true \"the session ends here and you are re-invoked later\". The result comes back as a tool result, and then I'd write a final message? \"So when the call returns, nothing more for me to do — the report must be written in the message containing the call\"? Hmm, the guidance says: \"A report you meant to write afterwards is never written.\" So put the summary before the create_pr call in the same message, then make the call. The machinery's post comment captures my message text.\n\nSo this message: text (aggregation summary) + create_pr call in one turn. That text becomes the report.\n\nLet me write the report text compactly (conclusion, evidence, not-established, next), then the call.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool 'create_pr' on MCP server 'github' reported an error: Error: Invalid arguments for create_pr: (root): Unrecognized key(s) in object: 'pull_number'",
+      "tool_call_id": "call_1ab72a79bee24af0bb2aa65d"
+    },
+    {
+      "role": "assistant",
+      "content": "引数に `pull_number` は不要でした。正しい引数で再試行します。",
+      "tool_calls": [
+        {
+          "id": "call_76ffcf409a7a43df9230a70b",
+          "type": "function",
+          "function": {
+            "name": "create_pr",
+            "arguments": "{\"body\":\"## この PR の内容\\n\\n#841（不変条件の地圖 4-1・4-5）の delivery です。config.yaml を読む経路を 1 つの reading boundary に寄せ、読み込み側で検証を 1 回だけ行い、「壊れた config」の意味を経路によらず「欠落」と「破損」の 2 つにします。3 つの step に分かれて、いずれも `atomaton/issue-841` に merge 済みです。\\n\\n**1. 1 つの parser、経路ごとの答え（#851 / PR #885）**\\n\\n`readConfigFile`（`src/adapters/runner/config.ts`）が src 内で唯一の config.yaml parser になり、`read` / `missing` / `broken` の 3 状態を返します。`loadConfig` は初回読み込み時に `configProblems` を検証し、問題は例外ではなく `::warning::` で報告します。runtimes の既定値を置き換えない（`getNewReleaseMode` のコメントにある意図的選択の維持）。5 つの直接読み取り経路の failure を揃えました:\\n\\n| path | 欠落（missing） | 破損（broken） |\\n| --- | --- | --- |\\n| `loadConfig`（readers） | `ConfigMissing` → `getBaseBranch`/`getDocsBranch` は fallback | throws |\\n| `merge-tool-packages.ts` | `{}` と exit 0（変化なし） | `::error::` + exit 1 |\\n| `read-secret-names.ts` | 宣言なしで続行（変化なし） | `::error::` + exit 1 |\\n| `write-tools-file.ts` | `::error::` + exit 1（欠落の文言） | `::error::` + exit 1（別文言） |\\n| `write-metrics-report.ts` | log して続行（変化なし） | `::error::` + exit 1 |\\n| `validate-deliverable.ts` | 問題行 1 件（変化なし） | 問題行 1 件（変化なし） |\\n\\n`agentNames` / `workflowFiles` は `src/adapters/runner/deliverable-facts.ts` に抽出し、boundary と validate-deliverable の両方が使います。\\n\\n**2. mapping でない config（0 バイト・コメントのみ）の釘付け（#886 / PR #887）**\\n\\nYAML parse は成功するが mapping でない文書は第 3 の状態です。読者には `{}` が渡り（既定値の出口）、`configProblems` には parse 結果がそのまま渡る（`config.yaml` must be a YAML mapping. の報告の出口）。両出口は contract として `src/adapters/runner/config.ts` に文言が書かれ、両側が同じ `isRecord` を使います。例外にする・報告を消す（無言の成功にする）方向は、PR #885 の設計を守るため行っていません。\\n\\n**3. facts の破損と、未完了 read のキャッシュ（#889 / PR #891）**\\n\\n親ランの実測で見つかった 2 つの穴を塞ぎました。`agent-definitions` / `.github/workflows` が**ファイルとして**存在する木では、helper は生の `ENOTDIR` ではなく path を含む 1 文で送出します（破損側）。`loadConfig` は `configProblems` が返ってから cache するので、失敗 read のあとに未検証 config を読者が返されることがありません。`configProblemsFound()` は read が完走するまでリストを返さず（完走前の `[]` = 「問題ゼロ」を削除）、`validate-deliverable --root` は同じ木で `cannot check` を報告します。\\n\\n## 検証\\n\\n- merged head `5f058e5`（この PR の head ）で `bun run lint`（tsc + synth）: green。`bun run test`: **2868 pass / 0 fail / 222 files**。（parent 自身が現地で測定した数値です。）\\n- 新しいテスト: `src/adapters/runner/config.test.ts`（3 状態、1 プロセス 1 回の報告、0 バイト、dir-is-file、失敗 read の非キャッシュ）、`src/entrypoints/machinery/config-failure-modes.test.ts`（5 経路 × 欠落/破損/0 バイト）、`tests/contract/config-parse-sites.test.ts`（src 内の parse site が boundary を含む固定集合）。\\n- #638 の regression（更新 PR の config.yaml 競合で run が落ちない）は green を維持しています。\\n- config を実際の run が読む実視察（空/破損 config で `::warning::` が出て run が走り切ること）は、run の config が default branch から読まれるため merge 後の領分です。\\n\\n## 対象外\\n\\n`merge.policy` / ラベル列挙は #842、`get-config-value.ts` / 必須 agents キーの実行時保証は #843、`machineryPath` の解決は #831、`.github/atomaton-runtime/` は生成物なので触れていません。\",\"reviewer\":\"reviewer\",\"title\":\"config: one read boundary — validate once, and missing vs broken mean one thing each\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Wrong schema: create_pr takes body, reviewer, title — no pull_number. Retry with correct args (this isn't the third identical failure — the args changed).",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":892,\"url\":\"https://github.com/yuma-seno/atomaton/pull/892\",\"base\":\"\",\"validation_dispatched\":true}",
+      "tool_call_id": "call_76ffcf409a7a43df9230a70b"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 6,
-      "snapshot_hash": "0b4486109154ba4cd72afbac02e2ce887c6617293ba873d5c805d497c5db2537",
+      "event_count": 8,
+      "snapshot_hash": "82b85436bcadf2bf052630554066395c6a7bbdbd029b72091f083e177d0906e6",
       "version": 1
     }
   },
@@ -1167,6 +1279,24 @@
         }
       },
       "started": "2026-12-02T15:05:27Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-02T15:39:53Z",
+      "ended_because": "completed",
+      "iterations": 4,
+      "loop_recoveries": 0,
+      "messages": 110,
+      "seconds": 339,
+      "server_calls": {
+        "github": {
+          "create_pr": 2
+        },
+        "shell": {
+          "bash": 2
+        }
+      },
+      "started": "2026-12-02T15:34:14Z"
     }
   ]
 }
