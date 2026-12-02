@@ -23,10 +23,10 @@
  * Writes `directive=<name-or-empty>` to $GITHUB_OUTPUT.
  */
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { AGENT_NAME_PATTERN } from "../../domain/work/agent-name.ts";
 import { lineForms } from "../../domain/work/comment-command.ts";
+import { hasAgentDefinition } from "../../adapters/runner/agent-definitions.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 
@@ -38,19 +38,6 @@ export interface ExtractDirectiveArgs {
 export const ref = defineScript<ExtractDirectiveArgs>(import.meta.url);
 
 const COMMAND_RE = new RegExp(`^\\/(${AGENT_NAME_PATTERN})$`);
-
-/**
- * Whether a definition exists for `name`, which is what makes a name dispatchable.
- *
- * The same check `extractDirective` makes before accepting a line, exposed because
- * a name can arrive as a bare value rather than as text to be read -- a person's
- * command carries the name it typed, and it has to clear the same bar a line does.
- * A name with no definition would fail at `gh workflow run`, which is the moment
- * there is nowhere left to report it.
- */
-export function hasAgentDefinition(name: string, defDir: string): boolean {
-  return name !== "" && existsSync(join(defDir, `${name}.md`));
-}
 
 export function extractDirective(output: string, defDir: string): string {
   for (const rawLine of output.split("\n")) {

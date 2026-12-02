@@ -268,7 +268,8 @@ export const CREATE_PR_SCHEMA = z.object({
         "unless you ask: opening one no longer starts anyone by itself. Omit it only when a review is genuinely " +
         "not wanted -- a person is then told the pull request is waiting, by name, so it does not sit unnoticed. " +
         "That a person will merge it is not a reason to omit it: the review is what tells them whether it may " +
-        "be merged at all.",
+        "be merged at all. A name with no agent definition under `.github/atomaton/agent-definitions` is " +
+        "refused, and the error lists the agents that have one.",
     ),
 });
 
@@ -359,7 +360,8 @@ export const OPEN_BASE_EDIT_PR_SCHEMA = z.object({
     .optional()
     .describe(
       "Which agent reviews this pull request once CI passes. Defaults to 'reviewer'; an empty name writes no " +
-        "reviewer line, and a person is then told the pull request is waiting.",
+        "reviewer line, and a person is then told the pull request is waiting. A name with no agent definition " +
+        "is refused, and the error lists the agents that have one.",
     ),
 });
 

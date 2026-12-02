@@ -61,7 +61,13 @@ const LAUNCH_SUB_AGENT_SCHEMA = z.object({
         // 185. Once per atomaton run is where an avoidable rejection costs
         // the most, since the whole plan is in that one call.
         issue: positiveInt("The sub-issue number."),
-        agent: z.string().min(1).describe("The agent to dispatch (e.g., 'engineer')."),
+        agent: z
+          .string()
+          .min(1)
+          .describe(
+            "The agent to dispatch (e.g., 'engineer'). A name with no agent definition is refused, and the " +
+              "error lists the agents that have one.",
+          ),
       }),
     )
     .min(1, "tasks must be a non-empty list of {issue, agent} objects")

@@ -29,7 +29,7 @@ import { parseArgs } from "node:util";
 import { lastTurnCalledTools } from "../../domain/record/closing-report.ts";
 import { endingCalls } from "../../domain/work/ending-calls.ts";
 import { shouldAskToContinue } from "../../domain/work/stalled-continuation.ts";
-import { hasAgentDefinition } from "./extract-directive.ts";
+import { hasAgentDefinition } from "../../adapters/runner/agent-definitions.ts";
 import { readCalleesFile } from "./lib/callees.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { endingFromSession, parseSession } from "./read-run-ending.ts";
