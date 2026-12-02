@@ -117,7 +117,12 @@ import { hasAgentDefinition } from "../../adapters/runner/agent-definitions.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
-import { isMirrorCheckRun, MIRROR_EXTERNAL_ID, type IdentifiedCheckRun } from "../../adapters/github/mirror-checks.ts";
+import {
+  isMirrorCheckRun,
+  mirrorCheckRunBody,
+  type CheckRunFields,
+  type IdentifiedCheckRun,
+} from "../../adapters/github/mirror-checks.ts";
 
 export interface ValidatePullRequestArgs {
   repo: string;
@@ -487,6 +492,9 @@ function listMirrors(repo: string, headSha: string, name: string): ListedCheckRu
  * Send one check-run write — a `POST` that creates it or a `PATCH` that moves the one
  * already there — retrying a failed write once.
  *
+ * Transport only: what goes in the body is the caller's, and a creation's body is built
+ * by `mirrorCheckRunBody` so the marker identifying it cannot be left out.
+ *
  * A failed write used to be a `WARN` and nothing else — the run went on to exit green,
  * the required context was absent from the commit, and a pull request could be handed
  * to a person who then could not merge it (#632). The `::error::` puts the failure
@@ -506,9 +514,10 @@ function sendCheckRun(
   conclusion: string,
   verb: "POST" | "PATCH",
   path: string,
-  fields: string[],
+  fields: CheckRunFields,
 ): void {
-  const send = () => gh("api", "--method", verb, path, ...fields.flatMap((field) => ["-f", field]));
+  const send = () =>
+    gh("api", "--method", verb, path, ...Object.entries(fields).flatMap(([key, value]) => ["-f", `${key}=${value}`]));
 
   let written = send();
   if (written.code) {
@@ -560,21 +569,24 @@ function writeCheckRun(repo: string, headSha: string, name: string, conclusion: 
       return;
     }
     for (const run of stale) {
-      sendCheckRun(repo, headSha, name, conclusion, "PATCH", `repos/${repo}/check-runs/${run.id}`, [
-        `conclusion=${conclusion}`,
-      ]);
+      sendCheckRun(repo, headSha, name, conclusion, "PATCH", `repos/${repo}/check-runs/${run.id}`, {
+        conclusion,
+      });
     }
     return;
   }
 
-  sendCheckRun(repo, headSha, name, conclusion, "POST", `repos/${repo}/check-runs`, [
-    `name=${name}`,
-    `head_sha=${headSha}`,
-    "status=completed",
-    `conclusion=${conclusion}`,
-    // What a later validation recognises its own earlier run by. See `mirror-checks.ts`.
-    `external_id=${MIRROR_EXTERNAL_ID}`,
-  ]);
+  sendCheckRun(
+    repo,
+    headSha,
+    name,
+    conclusion,
+    "POST",
+    `repos/${repo}/check-runs`,
+    // Carries what a later validation recognises its own earlier run by, as a field of
+    // the body rather than an argument. See `mirror-checks.ts`.
+    mirrorCheckRunBody(name, headSha, "completed", conclusion),
+  );
 }
 
 /**
