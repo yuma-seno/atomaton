@@ -5057,6 +5057,102 @@ describe("mcp/delegate.ts", () => {
     const deployed = await start(["--roster", "delegate_readonly"], { ATOMATON_MACHINERY_ROOT: "dist" });
     expect(deployed).toContain("delegate_readonly=files_readonly");
   }, 20_000);
+
+  /**
+   * The subset rule, refused at the call rather than described in a file.
+   *
+   * `delegate_readonly` exists so an agent holding `files_readonly` cannot reach a
+   * writing server by delegating; that is worth nothing unless something checks it, and
+   * the check has to run where the two sides are both known — the calling agent's own
+   * definition beside the folder's tools file. It is asked here against a tree written
+   * for the test, so the answer is the rule's rather than this repository's current
+   * definitions.
+   *
+   * The refusals all come before the provider-credential check and before any sub-run
+   * is spawned, which is why this needs neither: a run that cannot say what it holds
+   * starts nothing. The pass case then stops at the credential, which is the proof that
+   * it got past the subset.
+   */
+  test("a sub-run's servers must be a subset of the caller's, checked when it is called", async () => {
+    const root = mkdtempSync(join(tmpdir(), "atomaton-subset-"));
+    const agentDir = join(root, ".github/atomaton/agent-definitions");
+    const delegatesDir = join(root, ".github/atomaton/delegates");
+    mkdirSync(agentDir, { recursive: true });
+    mkdirSync(join(delegatesDir, "one"), { recursive: true });
+
+    writeFileSync(
+      join(delegatesDir, "delegates.yaml"),
+      "delegate_readonly:\n  - one\n",
+    );
+    writeFileSync(
+      join(delegatesDir, "one/agent.md"),
+      "---\nname: one\nmodel: orcarouter/free\nmcp_servers:\n  - files_readonly\n---\n\nRead and report.\n",
+    );
+    writeFileSync(
+      join(delegatesDir, "one/tools.yaml"),
+      [
+        "watch: {}",
+        "servers:",
+        "  files_readonly:",
+        "    unprefixed: true",
+        "    command: bun",
+        '    args: ["run", "files.ts", "--mode", "readonly"]',
+        "    env: {}",
+        "    hooks: {}",
+        "",
+      ].join("\n"),
+    );
+
+    /** A caller that holds `files` and not `files_readonly`. */
+    const definition = (servers: string[]) =>
+      ["---", "name: caller", "mcp_servers:", ...servers.map((s) => `  - ${s}`), "---", "", "body", ""].join("\n");
+    const CALLER = join(agentDir, "caller.md");
+    writeFileSync(CALLER, definition(["files", "shell", "delegate_readonly"]));
+
+    const ask = async (env: Record<string, string> = {}) =>
+      sendRequest(
+        "delegate.ts",
+        {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "one", arguments: { task: "read something" } },
+        },
+        { ATOMATON_MACHINERY_ROOT: root, AGENT: "caller", ...env },
+        process.cwd(),
+        ["--roster", "delegate_readonly", "--delegates-dir", ".github/atomaton/delegates"],
+      );
+
+    try {
+      const refused = await ask();
+      expect(refused.result.isError, "a sub-run holding more than its caller must not start").toBe(true);
+      expect(refused.result.content[0].text).toContain("files_readonly");
+      expect(refused.result.content[0].text).toContain("subset of its caller's");
+
+      // A caller that holds it passes, and stops at the next thing it lacks — the
+      // provider key this test does not have. That order is the point: the subset is
+      // settled before anything is spawned.
+      writeFileSync(CALLER, definition(["files_readonly", "delegate_readonly"]));
+      const allowed = await ask();
+      expect(allowed.result.isError).toBe(true);
+      expect(allowed.result.content[0].text).toContain("no provider credential");
+
+      // Fail closed: no `AGENT`, or a definition that cannot be read, is not a pass.
+      const anonymous = await ask({ AGENT: "" });
+      expect(anonymous.result.isError).toBe(true);
+      expect(anonymous.result.content[0].text).toContain("does not know which agent it is");
+
+      // The definition it would have read is gone, which is a refusal too: a check
+      // that passed when it could not read its own input would pass in exactly the
+      // case it exists for.
+      rmSync(CALLER);
+      const unreadable = await ask();
+      expect(unreadable.result.isError).toBe(true);
+      expect(unreadable.result.content[0].text).toContain("could not be read");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 30_000);
 });
 
 // The two servers that had no round-trip test at all.
@@ -5137,16 +5233,104 @@ describe("mcp/files.ts", () => {
     return root;
   }
 
-  function call(root: string, name: string, args: Record<string, unknown>) {
+  /**
+   * One tool call, against a server started in `mode`.
+   *
+   * `readwrite` unless a test says otherwise: the mode is required and has no default,
+   * so every start here passes one, and the tests that are about the mode itself pass
+   * `readonly` or a broken value.
+   */
+  function call(
+    root: string,
+    name: string,
+    args: Record<string, unknown>,
+    mode = "readwrite",
+  ) {
     return sendRequest(
       "files.ts",
       { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } },
       {},
       root,
+      mode === "" ? [] : ["--mode", mode],
+    );
+  }
+
+  /** The tools a start in `mode` advertises, and how it answered. */
+  async function advertised(mode: string | undefined, root = process.cwd()): Promise<any> {
+    return sendRequest(
+      "files.ts",
+      { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} },
+      {},
+      root,
+      mode === undefined ? [] : ["--mode", mode],
     );
   }
 
   const NUMBERED = Array.from({ length: 40 }, (_, i) => `line ${i + 1}`).join("\n");
+
+  /**
+   * The mode, which is the whole of what a read-only agent's confinement rests on.
+   *
+   * `files` and `files_readonly` are this one program, and the mode is what decides
+   * whether the tools that write exist at all. It has no default: the entry that starts
+   * the server is the only thing that knows which of the two it is meant to be, so a
+   * start that does not say refuses to start rather than guessing — a `files_readonly`
+   * that guessed `readwrite` is the reviewer editing the tree.
+   */
+  test("a start that does not name a mode refuses to start", () => {
+    const r = Bun.spawnSync(["bun", "run", join(SCRIPTS_DIR, "files.ts")], {
+      env: hermeticEnv(),
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(r.exitCode, "a start with no --mode must not serve anything").not.toBe(0);
+    expect(r.stderr.toString()).toContain("--mode must be given exactly once");
+  });
+
+  test("a mode it does not have, and a mode given twice, both refuse", () => {
+    const unknown = Bun.spawnSync(["bun", "run", join(SCRIPTS_DIR, "files.ts"), "--mode", "sideways"], {
+      env: hermeticEnv(),
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(unknown.exitCode).not.toBe(0);
+    expect(unknown.stderr.toString()).toContain("is not a mode this server has");
+
+    const twice = Bun.spawnSync(
+      ["bun", "run", join(SCRIPTS_DIR, "files.ts"), "--mode", "readwrite", "--mode", "readonly"],
+      { env: hermeticEnv(), stdin: "ignore", stdout: "pipe", stderr: "pipe" },
+    );
+    expect(twice.exitCode).not.toBe(0);
+    expect(twice.stderr.toString()).toContain("gave it 2 time(s)");
+  });
+
+  test("readwrite offers all six, and readonly the four that read", async () => {
+    const names = async (mode: string) =>
+      ((await advertised(mode)).result.tools as { name: string }[]).map((tool) => tool.name).sort();
+    expect(await names("readwrite")).toEqual(["edit", "glob", "grep", "list", "read", "write"]);
+    expect(await names("readonly")).toEqual(["glob", "grep", "list", "read"]);
+  });
+
+  /**
+   * The second latch: a call to `edit` or `write` on a read-only server is refused by the
+   * handler as well as left out of the list, and the answer says which mode it is rather
+   * than that no such tool exists — "unknown tool" is true of the advertised list and
+   * false about the program, and it invites `write` as the next attempt.
+   */
+  test("a write is refused in readonly mode, and nothing is written", async () => {
+    const root = fixture({ "a.txt": "one\n" });
+    for (const attempt of [
+      { name: "edit", args: { path: "a.txt", old_string: "one", new_string: "two" } },
+      { name: "write", args: { path: "a.txt", content: "two\n" } },
+    ]) {
+      const r = await call(root, attempt.name, attempt.args, "readonly");
+      expect(r.result.isError, attempt.name).toBe(true);
+      expect(r.result.content[0].text).toContain("--mode readonly");
+    }
+    expect(readFileSync(join(root, "a.txt"), "utf8"), "a refused write still wrote").toBe("one\n");
+  });
 
   /**
    * The whole reason this server exists.
