@@ -43,14 +43,19 @@ interface ShippedServer {
 const DEFAULTS = "src/entrypoints/tools/defaults.yaml";
 const CHECK = "src/entrypoints/machinery/check-live-tools.ts";
 
-/**
- * The tools `mcp/files.ts` offers that change a file.
- *
- * A fact about the program, not a copy of any configuration: every server named
- * `files_readonly` starts that program, and these two are the whole of what it can do
- * that a read-only agent must not.
- */
-const WRITES = ["edit", "write"];
+/** The value that follows `--mode` in an entry's `args`, or undefined. */
+function modeOf(server: ShippedServer | undefined): string | undefined {
+  const args = server?.args ?? [];
+  const at = args.indexOf("--mode");
+  return at === -1 ? undefined : args[at + 1];
+}
+
+/** An entry's `args` with the mode removed, so two modes of one program compare equal. */
+function withoutMode(server: ShippedServer | undefined): string[] {
+  const args = server?.args ?? [];
+  const at = args.indexOf("--mode");
+  return at === -1 ? [...args] : [...args.slice(0, at), ...args.slice(at + 2)];
+}
 
 const servers = (
   Bun.YAML.parse(readFileSync(DEFAULTS, "utf8").replaceAll("\r\n", "\n")) as {
@@ -60,14 +65,19 @@ const servers = (
 
 describe("the read-only server", () => {
   /**
-   * `files_readonly` is `mcp/files.ts` — the same program `files` runs, whose `edit`
-   * and `write` are the tools that change a file. If the two ever stop being the same
-   * command, the allowlist stops being the thing that makes one of them safe, and the
-   * reasoning in `effective-tools.ts` needs rewriting rather than adjusting.
+   * `files_readonly` is `mcp/files.ts` — the same program `files` runs, started in the
+   * other mode. The argv is what says so: identical apart from the `--mode` value. If
+   * the two ever stop being the same command, the mode stops being what makes one of
+   * them safe, and the reasoning in `effective-tools.ts` needs rewriting rather than
+   * adjusting.
    */
   test("files_readonly is the same program as files", () => {
+    expect(
+      servers.files_readonly,
+      `${DEFAULTS} no longer ships files_readonly, which is the server this promise is about`,
+    ).toBeDefined();
     expect(servers.files_readonly?.command).toBe(servers.files?.command as string);
-    expect(servers.files_readonly?.args).toEqual(servers.files?.args as string[]);
+    expect(withoutMode(servers.files_readonly)).toEqual(withoutMode(servers.files));
     // And `unprefixed`, which is the shape atoma's hook dispatch was measured failing
     // on: tool names carry no server prefix, so nothing in a name says which server
     // declared the hooks that apply to it.
@@ -75,29 +85,33 @@ describe("the read-only server", () => {
   });
 
   /**
-   * The allowlist withholds the tools that write, and that is the whole promise.
+   * The mode withholds the tools that write, and the mode is the whole promise.
    *
-   * It is not a dead-pattern check: `edit` in this list names a tool the program
-   * provides, so it applies, and what it does is hand a writing tool to every agent
-   * that holds this server because it was told it cannot write. Nothing static reads it
-   * but this test — the release-time live check does, one release later, and only for
-   * the servers `EXACT_TOOL_SETS` names.
+   * `readonly` is what makes the program offer four tools instead of six: it is the
+   * program's own answer rather than a list beside it that a person keeps in step, so
+   * the only way this can be wrong is the flag itself. It said `tool_allowlist` once,
+   * and this is the test that fails if one is put back — a second statement of the same
+   * promise is a second thing to drift, and the drift is silent: the list matches what
+   * it matches whether or not it is the truth.
    */
-  test("its allowlist withholds the tools that write", () => {
+  test("its mode is the one that withholds the tools that write", () => {
     expect(
-      servers.files_readonly,
-      `${DEFAULTS} no longer ships files_readonly, which is the server this promise is about`,
-    ).toBeDefined();
-    const allowlist = servers.files_readonly?.hooks?.tool_allowlist;
+      modeOf(servers.files_readonly),
+      `${DEFAULTS}: files_readonly must be started \`--mode readonly\`; that flag is what makes the ` +
+        "server offer four tools instead of six, and a server started without it refuses to start " +
+        "rather than guessing.",
+    ).toBe("readonly");
     expect(
-      allowlist,
-      `${DEFAULTS}: files_readonly with no tool_allowlist withholds nothing at all`,
-    ).toBeDefined();
+      modeOf(servers.files),
+      `${DEFAULTS}: files is the entry that may change the tree, so it must be started ` +
+        "`--mode readwrite`.",
+    ).toBe("readwrite");
     expect(
-      (allowlist ?? []).filter((tool) => WRITES.includes(tool)),
-      `${DEFAULTS}: files_readonly is the same program as files, so a writing tool in its allowlist ` +
-        "is a server described as changing nothing that can change a file.",
-    ).toEqual([]);
+      servers.files_readonly?.hooks?.tool_allowlist,
+      `${DEFAULTS}: files_readonly carries a tool_allowlist as well as its mode. The mode is where ` +
+        "this promise lives now; a list beside it is a second statement of the same thing, and the " +
+        "one that drifts silently.",
+    ).toBeUndefined();
   });
 });
 

@@ -2,44 +2,50 @@
  * effective-tools.ts — the tool sets that are a promise, written out as SETS rather
  * than as the patterns that are supposed to produce them.
  *
- * ## What `files_readonly` rests on, and what nothing was checking
+ * ## What `files_readonly` rests on, and what nothing else checks
  *
- * `files_readonly` is the same program as `files` — one `mcp/files.ts`, six tools,
- * three of which write. What makes the read-only one read-only is a single
- * `tool_allowlist` in `tools/defaults.yaml`. `files-guard.ts` counts search misses
- * and stops nothing; no second mechanism withholds `edit` or `write`. The allowlist
- * is the whole of it.
+ * `files_readonly` is the same program as `files`, started `--mode readonly`: one
+ * `mcp/files.ts`, which in that mode offers `read, grep, glob, list` and does not have
+ * `edit` or `write` in it at all. `files-guard.ts` counts search misses and stops
+ * nothing, so the mode is the whole of it — and it is the program's own answer rather
+ * than a list beside it, which is what it used to be. A `tool_allowlist` in the entry
+ * was a statement about the registry, kept in step with the program by whoever edited
+ * either; one line written wrong left a server described as changing nothing that could
+ * change a file, and nothing reported it.
  *
- * Two ways that can stop holding, and neither leaves a dead pattern behind, so
- * neither is visible to the check that looks for one:
+ * Two ways a promise like this can stop holding, and neither leaves a dead pattern
+ * behind, so neither is visible to the check that looks for one:
  *
- *   1. **The list mechanism stops being applied at registration.** Not measured --
- *      said plainly, because this file is read as a record of what went wrong.
- *      atoma filters the advertised set per CONFIG, not by name
- *      (`McpRegistry::from_configs` walks `configs.iter().zip(offered)` and asks
- *      `access_denial_reason` with that config's own hooks), so the one measured
- *      defect of this shape did NOT widen any server: `unprefixed: true` broke
- *      `"read".split("__")` at CALL time, silently skipping that server's hooks
- *      there, while the advertised set stayed right. This phase would have been
- *      green throughout it, and is blind to that class by construction, since it
- *      calls no tool. What it holds is the registration filter, which nothing else
- *      here holds.
- *   2. **An entry is deleted.** A pattern that is not there matches nothing and is
- *      reported as nothing. Removing `read` narrows the server: one tool the agent
- *      was handed is gone, and only a comparison written over full sets reports
- *      the missing side of it.
+ *   1. **The narrowing stops being applied at registration.** Not measured -- said
+ *      plainly, because this file is read as a record of what went wrong. atoma filters
+ *      the advertised set per CONFIG, not by name (`McpRegistry::from_configs` walks
+ *      `configs.iter().zip(offered)` and asks `access_denial_reason` with that config's
+ *      own hooks), so the one measured defect of this shape did NOT widen any server:
+ *      `unprefixed: true` broke `"read".split("__")` at CALL time, silently skipping
+ *      that server's hooks there, while the advertised set stayed right. This phase
+ *      would have been green throughout it, and is blind to that class by construction,
+ *      since it calls no tool. What it holds is the registration filter, which nothing
+ *      else here holds — and that filter is what `atomaton_env` still rests on, so the
+ *      case is not history.
+ *   2. **A tool is dropped.** A tool deleted from the program narrows the server: one
+ *      tool the agent was handed is gone, and only a comparison written over full sets
+ *      reports the missing side of it. `edit` or `write` appearing in the advertised set
+ *      is the same comparison in the other direction, and it is the direction a guard
+ *      failing open takes.
  *
- * A check that reads patterns cannot see either. Only the set of tools the agent is
+ * A check that reads configuration cannot see either. Only the set of tools the agent is
  * actually handed can, which is why what is written below is that set.
  *
  * ## Why these names are typed out rather than read from the configuration
  *
- * Deriving the expectation from `defaults.yaml`'s own `tool_allowlist` is the obvious
- * saving and it destroys the check: case 2 above edits that list, so the expectation
- * would move with the defect and the comparison would pass. The expectation has to be
- * a second, independent statement of the same promise — which is exactly what makes
- * it fail when the first one changes. Two spellings that must agree is the mechanism,
- * not a duplication to remove.
+ * Deriving the expectation from the entry it is checking is the obvious saving and it
+ * destroys the check: case 2 above edits that entry, so the expectation would move with
+ * the defect and the comparison would pass. For `files_readonly` the entry now says
+ * `--mode readonly` and the set lives in the program, so a table read out of the
+ * configuration could not state the set at all — which is the same point arriving one
+ * step earlier. The expectation has to be a second, independent statement of the same
+ * promise, which is exactly what makes it fail when the first one changes. Two spellings
+ * that must agree is the mechanism, not a duplication to remove.
  *
  * ## Whose promise this is, and where it is held
  *
@@ -47,19 +53,19 @@
  * of these servers in its `config.yaml` until it advertises something else is making a
  * different promise.
  *
- * Where the check runs comes in two shapes, by whose tree is changing. For an
- * adopter, `check-live-tools.ts` runs on their pull requests: their `.github/` is
- * the thing being edited, and `tools-file.ts` documents narrowing a shipped
- * server's `tool_allowlist` as a feature, so the check fails the change that made
- * it. For Atomaton, the comparison is the live one in the release script, before
- * anything publishes: the static item-for-item check beside it was dropped as
- * state-freezing (issue #737) -- it built its expectation from a second table, so
- * every allowlist edit was a second edit teaching the table. What that costs is
- * where a widened allowlist is found: at the release, not at the pull request.
+ * Where the check runs comes in two shapes, by whose tree is changing. For an adopter,
+ * `check-live-tools.ts` runs on their pull requests: their `.github/` is the thing being
+ * edited, and `tools-file.ts` documents narrowing a shipped server — an allowlist, or a
+ * `files` entry moved to `--mode readonly` — as a feature, so the check fails the change
+ * that made it. For Atomaton, the comparison is the live one in the release script,
+ * before anything publishes: the static item-for-item check beside it was dropped as
+ * state-freezing (issue #737) -- it built its expectation from a second table, so every
+ * allowlist edit was a second edit teaching the table. What that costs is where a widened
+ * server is found: at the release, not at the pull request.
  *
- * Gating the expectation on the allowlist is still no fix, on either side: a
- * comparison that derives its expectation from what it compares agrees with
- * whatever that has become, and the deleted-entry case disappears with it.
+ * Gating the expectation on the configuration is no fix, on either side: a comparison
+ * that derives its expectation from what it compares agrees with whatever that has
+ * become, and the dropped-tool case disappears with it.
  */
 
 /**
@@ -105,13 +111,15 @@ export interface ExactToolSet {
 export const EXACT_TOOL_SETS: readonly ExactToolSet[] = [
   {
     server: "files_readonly",
-    // `mcp/files.ts` offers `read, grep, glob, edit, write, list`. These are the three
-    // that write, left out — so `edit` or `write` appearing here is the allowlist
-    // having stopped applying, whatever the reason.
+    // `mcp/files.ts --mode readwrite` offers `read, grep, glob, edit, write, list`; in
+    // `--mode readonly` it offers these four and does not have the two that write. So
+    // `edit` or `write` appearing here is the mode having stopped deciding, whatever
+    // the reason.
     tools: ["read", "grep", "glob", "list"],
     promise:
-      "files_readonly is the same program as files, and only its tool_allowlist keeps edit and write " +
-      "away from the agents that must not change the tree — the reviewer.",
+      "files_readonly is the same program as files, started `--mode readonly`, and that mode is the " +
+      "only thing keeping edit and write away from the agents that must not change the tree — the " +
+      "reviewer.",
   },
   {
     server: "atomaton_env",
