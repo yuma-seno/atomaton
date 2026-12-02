@@ -1,15 +1,25 @@
 /**
- * zip-read.ts — the release asset's entries as UTF-8 text, without a zip binary.
+ * zip-read.ts — the release asset's entries, as bytes and as text, without a zip binary.
  *
- * The delivery asset is produced by `publish-release.sh` and read back here. The
- * reader is in this tree rather than delegated to `unzip` because the reader is
- * load-bearing in both directions at once now: the notice and the update both
- * answer "what does this release actually hold", and an environment without the
- * binary would silently degrade every one of those answers into "not computed".
- * Bun ships `zlib`, so the archive's two methods — STORED (0) and DEFLATE (8) —
- * cover every zip `zip` and `publish-release.sh` write, on every platform this
- * runs on. One definition of "read this archive", no dependency on what a runner
- * image happens to have installed.
+ * The delivery asset is produced by `publish-release.sh` and read back here — in two
+ * shapes, because two different questions are asked of it and only one of them is
+ * about text.
+ *
+ * `zipEntries` is the consumer's: the notice and the update both answer "what does
+ * this release actually hold", and they read a member as a string. `zipRawEntries` is
+ * the verifier's: `src/verify-release-archive.ts` asserts before the asset is
+ * published that every member is UTF-8 text and that the member set is the
+ * manifest's, and the string reader cannot answer the first — it replaces an invalid
+ * sequence with U+FFFD, so a binary arrives as text with one odd character in it.
+ *
+ * The reader is in this tree rather than delegated to `unzip` because it is
+ * load-bearing in both directions at once: the notice and the update both answer "what
+ * does this release actually hold", and an environment without the binary would
+ * silently degrade every one of those answers into "not computed". Bun ships `zlib`,
+ * so the archive's two methods — STORED (0) and DEFLATE (8) — cover every zip `zip`
+ * and `publish-release.sh` write, on every platform this runs on. One definition of
+ * "read this archive", no dependency on what a runner image happens to have
+ * installed.
  *
  * The zip format here is only what such a file can contain: local file headers,
  * one central directory, and an end record. Encrypted and multi-disk archives are
@@ -33,15 +43,19 @@ interface ZipEntry {
 }
 
 /**
- * Every text entry of the zip at `path`, name → content.
+ * Every FILE entry of the zip at `path`, still compressed — the one walk both readers
+ * below take.
  *
- * Directories are not entries here even when the archive carries them — a
- * directory member is a zero-byte entry with a trailing slash, and the update
- * machinery only answers questions about files. Repeated names keep the first
- * (the format allows duplicates; archives in the wild practically never carry
+ * Directories are not entries here even when the archive carries them: a directory
+ * member is a zero-byte entry with a trailing slash, and both questions asked of an
+ * archive are about files. Every entry's headers are validated first, directory
+ * members included, so a malformed archive is refused rather than partly read.
+ *
+ * Repeated names come back in the order the archive holds them; each reader keeps the
+ * first (the format allows duplicates; archives in the wild practically never carry
  * them, and if one turns up it means the producer was rerun over itself).
  */
-export function zipEntries(path: string): { entries: Map<string, string> } | { why: string } {
+function readFileEntries(path: string): { entries: ZipEntry[] } | { why: string } {
   let buf: Buffer;
   try {
     buf = readFileSync(path);
@@ -66,7 +80,7 @@ export function zipEntries(path: string): { entries: Map<string, string> } | { w
   const entryCount = buf.readUInt16LE(eocd + 10);
   const centralOffset = buf.readUInt32LE(eocd + 16);
 
-  const raw: ZipEntry[] = [];
+  const entries: ZipEntry[] = [];
   let at = centralOffset;
   for (let index = 0; index < entryCount; index++) {
     if (at + 46 > buf.length || buf.readUInt32LE(at) !== CENTRAL_SIG) {
@@ -98,22 +112,66 @@ export function zipEntries(path: string): { entries: Map<string, string> } | { w
       return { why: `${path}'s entry ${name} claims more bytes than the archive holds` };
     }
 
-    raw.push({ name, method, compressed: buf.subarray(dataAt, dataAt + compressedSize) });
+    entries.push({ name, method, compressed: buf.subarray(dataAt, dataAt + compressedSize) });
     at += 46 + nameLength + extraLength + commentLength;
   }
 
-  const entries = new Map<string, string>();
-  for (const entry of raw) {
-    if (entry.name.endsWith("/")) continue; // a directory member
-    let content: string;
+  return { entries: entries.filter((entry) => !entry.name.endsWith("/")) };
+}
+
+/** One entry's bytes, decompressed. Throws when the archive's method is not one of the two. */
+function expand(entry: ZipEntry): Buffer {
+  return entry.method === 0 ? Buffer.from(entry.compressed) : inflateRawSync(entry.compressed);
+}
+
+/** Every file entry expanded and converted, keeping the first of a repeated name. */
+function expanded<T>(
+  path: string,
+  entries: ZipEntry[],
+  convert: (bytes: Buffer) => T,
+): { entries: Map<string, T> } | { why: string } {
+  const out = new Map<string, T>();
+  for (const entry of entries) {
+    let value: T;
     try {
-      content = entry.method === 0
-        ? Buffer.from(entry.compressed).toString("utf8")
-        : inflateRawSync(entry.compressed).toString("utf8");
+      value = convert(expand(entry));
     } catch (error) {
       return { why: `${path}'s entry ${entry.name} could not be expanded: ${(error as Error).message}` };
     }
-    if (!entries.has(entry.name)) entries.set(entry.name, content);
+    if (!out.has(entry.name)) out.set(entry.name, value);
   }
-  return { entries };
+  return { entries: out };
+}
+
+/**
+ * Every file entry of the zip at `path`, decoded as UTF-8 text, name → content.
+ *
+ * The decoding is deliberately lossy: an invalid sequence becomes U+FFFD rather than
+ * a failure, because this reader's callers read OLD releases too and must keep
+ * reading whatever they shipped. What is a failure is an entry that cannot be
+ * expanded at all.
+ *
+ * Whether the asset is text is not this reader's question. Set equality with the
+ * manifest, and that every member is UTF-8 text, are asserted on the producing side at
+ * publish time by `src/verify-release-archive.ts`; the tolerance here is what older
+ * releases, published before that check existed, are still read with.
+ */
+export function zipEntries(path: string): { entries: Map<string, string> } | { why: string } {
+  const read = readFileEntries(path);
+  if ("why" in read) return read;
+  return expanded(path, read.entries, (bytes) => bytes.toString("utf8"));
+}
+
+/**
+ * Every file entry of the zip at `path`, undecoded, name → bytes.
+ *
+ * The same walk, stopped before any conversion: a question about the asset's bytes
+ * cannot be answered from `zipEntries`, which is exactly what the release verification
+ * needs — an entry that is not UTF-8, and an entry that carries a NUL, are both
+ * readable through the lossy decoder and invisible in its output.
+ */
+export function zipRawEntries(path: string): { entries: Map<string, Uint8Array> } | { why: string } {
+  const read = readFileEntries(path);
+  if ("why" in read) return read;
+  return expanded(path, read.entries, (bytes) => bytes);
 }
