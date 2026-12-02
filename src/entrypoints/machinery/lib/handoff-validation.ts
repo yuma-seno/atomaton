@@ -267,11 +267,11 @@ function ensure(kind: NodeType, repoArg: string, number: string): void {
  *
  * A read that fails answers with no runs, which the decision above reads as "not
  * satisfied" and dispatches validation for. That is the opposite direction from the
- * rest of this codebase on purpose: a duplicate validation costs one waiting job and
- * is reused by `validate-pull-request.ts` (`findExistingCiRun`), while the other
- * direction hands a person the #632 merge again with nothing running that would fix
- * it. The read is retried by `ghRead` before it gets here, so only a real outage
- * reaches this.
+ * rest of this codebase on purpose: a duplicate validation costs one waiting job, and
+ * `validate-pull-request.ts` (`findReusableCiRun`) adopts the CI run it already has
+ * rather than dispatching another, while the other direction hands a person the #632
+ * merge again with nothing running that would fix it. The read is retried by `ghRead`
+ * before it gets here, so only a real outage reaches this.
  */
 function readChecks(repo: string, sha: string): HandoffCheckRun[] {
   const { code, stdout, stderr } = ghRead("api", `repos/${repo}/commits/${sha}/check-runs?filter=all&per_page=100`);

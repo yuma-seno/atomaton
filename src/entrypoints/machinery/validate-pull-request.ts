@@ -102,7 +102,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
-import { contextsPassed, decideValidationOutcome } from "../../domain/work/pr-validation.ts";
+import { conclusionPassed, contextsPassed, decideValidationOutcome } from "../../domain/work/pr-validation.ts";
 import { dispatchWorkflow, gh, ghRead } from "../../adapters/github/gh.ts";
 import { ciDispatchArgs } from "../../adapters/actions/dispatch-targets.ts";
 import { readBranchRules } from "../../adapters/github/branch-rules.ts";
@@ -263,7 +263,7 @@ interface CiRun {
  *
  * - **For an agent's pull request -- the case this script exists for -- it cannot
  *   arise.** GitHub holds the `pull_request` run a bot's pull request triggered at
- *   `action_required`, so it never executes, and `hasVerdict` excludes that
+ *   `action_required`, so it never executes, and `reusableVerdict` excludes that
  *   conclusion by name. Nothing here changes what an agent's validation runs against.
  * - **For a person's pull request, the merge tree is the one a merge produces.** That
  *   run is not held, it executes, and it is the green the person is looking at on the
@@ -275,16 +275,16 @@ interface CiRun {
 const VERDICT_EVENTS = new Set(["workflow_dispatch", "pull_request"]);
 
 /**
- * Whether a run has concluded and concluded something.
+ * Whether a run concluded a pass, and so may be adopted instead of asking CI again.
  *
- * `cancelled` was superseded rather than judged, and `action_required` never ran at
- * all -- that is the hold GitHub puts on a bot's pull request. Adopting either would
- * report a verdict for a commit CI has not judged.
+ * A pass and nothing else. `findReusableCiRun` says why a failure is not adopted; the
+ * other two conclusions excluded here never judged the commit at all:
+ *
+ * - `cancelled` was superseded rather than judged.
+ * - `action_required` never ran -- that is the hold GitHub puts on a bot's pull request.
  */
-function hasVerdict(run: CiRun): boolean {
-  if (run.status !== "completed") return false;
-  const conclusion = (run.conclusion ?? "").trim();
-  return conclusion !== "" && conclusion !== "cancelled" && conclusion !== "action_required";
+function reusableVerdict(run: CiRun): boolean {
+  return run.status === "completed" && conclusionPassed(run.conclusion ?? "");
 }
 
 /**
@@ -296,7 +296,8 @@ function hasVerdict(run: CiRun): boolean {
  *
  * A `pull_request` run of an agent's pull request is GitHub's hold, and its listed
  * shape is `completed`/`action_required` -- measured on `cd27fe3` of #469, run
- * 42333586737. `hasVerdict` rejects that conclusion, so it is never read as a verdict.
+ * 42333586737. `reusableVerdict` rejects that conclusion, so it is never read as a
+ * verdict.
  * Waiting on it would be right only while that shape holds; if the hold is ever listed
  * as running instead, every agent validation would sit out the full timeout and write a
  * failing check for a commit nothing was wrong with. So a `pull_request` run
@@ -311,31 +312,46 @@ function waitable(run: CiRun): boolean {
 }
 
 /**
- * A CI run that already exists for this pull request head, if one does.
+ * A CI run this validation may adopt instead of asking CI again, if one does.
  *
  * CI is dispatched more than once for the same head. `create_pr` starts a
  * validation, `commit_and_push` starts another, and a person's `/agent` comment
- * starts a third -- and each of those used to run CI again from scratch. The commit
- * has not changed between them, so the verdict cannot have, and the second and third
- * runs bought nothing but runner time.
+ * starts a third -- and each of those used to run CI again from scratch. Where the
+ * commit already carries a PASS, the second and third runs bought nothing but runner
+ * time.
+ *
+ * ## Only a pass, because a red run may be about something else
+ *
+ * What CI checks is not this pull request's tree alone: the machinery it runs includes
+ * the default branch's own state, so a red run stays red after the default branch is
+ * fixed -- and the head does not move when the default branch does, so nothing ever
+ * asks the question again. #811 is that shape (a preceding deployment merged after the
+ * pull request, validation re-asked, the old failure returned, a person re-ran the job
+ * by hand); the pull request it was measured on is in the issue. Adopting a failure is
+ * what made it permanent. So a failure is re-asked: the same commit, dispatched again,
+ * is a run of a tree that has changed underneath it, and it is the only way a fixed
+ * default branch reaches a head that has not moved.
+ *
+ * ## Which runs are about this head at all
  *
  * "For this head" is `aboutHead`'s question, not a `head_sha` comparison: the runs
  * this script dispatches now run on the default branch and name the commit in their
  * title. Both forms are candidates, because either one is a verdict on this commit.
  *
- * Anything that has concluded comes before anything still going, whatever their
- * times: the commit already has a verdict, and a second run of the same workflow on
- * the same commit would not change it. Among equals the newest wins, because a re-run
- * is the one somebody just asked for.
+ * A run still going is worth waiting for rather than duplicating: it is counting down
+ * to an answer about this commit, and the wait costs less than a second dispatch. It
+ * comes second, so a commit that already passed is not made to wait for a run somebody
+ * started afterwards. Among equals the newest wins, because a re-run is the one
+ * somebody just asked for.
  */
-export function findExistingCiRun(runs: CiRun[], workflow: string, headSha: string): RunRef | undefined {
+export function findReusableCiRun(runs: CiRun[], workflow: string, headSha: string): RunRef | undefined {
   const onThisCommit = runs
     .filter((run) => VERDICT_EVENTS.has(run.event))
     .filter((run) => aboutHead(run, headSha))
     .filter((run) => run.path.endsWith(`/${workflow}`));
   const newest = (candidates: CiRun[]): CiRun | undefined =>
     [...candidates].sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0];
-  const run = newest(onThisCommit.filter(hasVerdict)) ?? newest(onThisCommit.filter(waitable));
+  const run = newest(onThisCommit.filter(reusableVerdict)) ?? newest(onThisCommit.filter(waitable));
   return run ? { id: run.id, status: run.status, conclusion: run.conclusion } : undefined;
 }
 
@@ -574,7 +590,7 @@ function writeCheckRun(repo: string, headSha: string, name: string, conclusion: 
  * it starts seconds later. There is no wait left to describe.
  *
  * #471 is why the reused case has to include GitHub's own `pull_request` run: with
- * that run out of `findExistingCiRun`'s candidates, a green pull request went on to be
+ * that run out of `findReusableCiRun`'s candidates, a green pull request went on to be
  * dispatched a second time and this comment appeared under a page of green checks.
  * Fixing the reader is what keeps this comment off that thread at all.
  */
@@ -589,14 +605,15 @@ function notifyCiWaiting(repo: string, number: string, askedByPerson: boolean, r
 }
 
 /**
- * Dispatch CI and wait for it, or reuse a run that already exists, returning what
+ * Dispatch CI and wait for it, or reuse a run that already passed, returning what
  * it concluded.
  *
- * A run that already exists for this commit is reused rather than duplicated. CI is
+ * A run that already passed on this commit is reused rather than duplicated. CI is
  * dispatched more than once for the same commit -- `create_pr`, `commit_and_push`,
  * and a person's `/agent` comment each start a validation -- and each used to run CI
- * again from scratch. The commit has not changed between them, so the verdict cannot
- * have. See `findExistingCiRun`.
+ * again from scratch. A pass is the one answer that cannot have changed between them; a
+ * failure is re-asked, because what it says may be about the default branch rather than
+ * about this tree. See `findReusableCiRun`.
  *
  * When there is something to wait for -- a run already going, or one this call
  * dispatched -- it says so through `notifyCiWaiting`, which holds the rules for when
@@ -604,7 +621,8 @@ function notifyCiWaiting(repo: string, number: string, askedByPerson: boolean, r
  *
  * The wait itself only ever follows a `workflow_dispatch` run, which is what
  * `waitable` decides and why: a `pull_request` run of an agent's pull request is a
- * hold that never counts down. Its concluded shape is a verdict and is reused.
+ * hold that never counts down. Its concluded shape is a verdict and is reused, where it
+ * passed.
  *
  * A function rather than the body of `main`, so the one caller that must NOT run it
  * — a pull request whose own `.github/atomaton/` is broken — can skip it by not
@@ -639,7 +657,7 @@ function runCiAndWait(
   // No event filter, because the answer spans events: `pull_request` is where a
   // project's own CI reports on the commit, and asking only for `workflow_dispatch` is
   // what made this script unable to see a green PR (#471). Which events count is
-  // `findExistingCiRun`'s decision, and putting it there keeps this call one read.
+  // `findReusableCiRun`'s decision, and putting it there keeps this call one read.
   const listRuns = (): CiRun[] => {
     // `ghRead`, because this is a read: a blip here would otherwise parse as "no runs
     // for this commit", which is the answer that dispatches a duplicate.
@@ -648,12 +666,12 @@ function runCiAndWait(
     return workflow_runs;
   };
 
-  // Reuse a CI run that already exists for this commit rather than starting a
-  // second one. `findExistingCiRun` has already excluded the runs that are not a
-  // verdict -- cancelled, held at `action_required` -- so a completed one here
-  // concluded something. That includes GitHub's own `pull_request` run, which is what
-  // keeps a pull request already showing green from being run a second time (#471).
-  const existing = findExistingCiRun(listRuns(), workflow, headSha);
+  // Adopt a run already answering for this head only where it passed. `findReusableCiRun`
+  // has excluded the runs that concluded anything else -- a failure may have been decided
+  // by the default branch rather than by this tree, and reusing it is what kept such a
+  // commit red forever (#811). That leaves GitHub's own `pull_request` run too, which is
+  // what keeps a pull request already showing green from being run a second time (#471).
+  const existing = findReusableCiRun(listRuns(), workflow, headSha);
   if (existing?.status === "completed") {
     log(`reusing CI run ${existing.id} for ${headSha.slice(0, 7)}: ${existing.conclusion}`);
     return { conclusion: existing.conclusion ?? "", runUrl: runUrlFor(existing.id) };

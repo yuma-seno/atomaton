@@ -720,7 +720,7 @@ function main(): void {
  * Read from `contents`, which answers the default branch's tree -- the same file
  * `pull_request_target` would run. A failed read answers "no", which dispatches a
  * validation that may be redundant: a redundant validation reuses the CI run already
- * going for the commit (`findExistingCiRun`), while the other direction leaves a
+ * going for the commit (`findReusableCiRun`), while the other direction leaves a
  * release with no check at all and nothing able to merge it.
  */
 function defaultBranchHasPullRequestEntry(repo: string): boolean {
