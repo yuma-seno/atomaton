@@ -203,4 +203,37 @@ console.log(JSON.stringify({
       removeTemp(root);
     }
   });
+
+  /**
+   * The third state: a file that is there, parses, and declares nothing.
+   *
+   * Both halves are one case because they hold each other up. The readers reach their
+   * fallbacks BECAUSE the document was handed to them as `{}`, and that is not a silent
+   * success only because the boundary reported the document as it parsed. A test of
+   * either half alone would stay green after an edit that deleted the other.
+   */
+  test("a document that parses to nothing declares nothing, and is still reported", () => {
+    const root = tree("");
+    try {
+      const r = inChild(
+        root,
+        `
+config.loadConfig();
+console.log(JSON.stringify({
+  loaded: config.loadConfig(),
+  problems: config.configProblemsFound(),
+  branch: config.getBaseBranch("main"),
+}));
+`,
+      );
+      expect(r.status, r.stderr).toBe(0);
+      const out = JSON.parse(r.stdout) as { loaded: unknown; problems: string[]; branch: string };
+      expect(out.loaded).toEqual({});
+      expect(out.problems).toEqual(["`config.yaml` must be a YAML mapping."]);
+      expect(out.branch).toBe("main");
+      expect(r.stderr).toContain("::warning::");
+    } finally {
+      removeTemp(root);
+    }
+  });
 });

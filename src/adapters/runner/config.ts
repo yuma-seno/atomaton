@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { DEFAULT_GOVERNED_PATHS } from "../../domain/delivery/merge-readiness.ts";
 import { resolveChecks } from "../../domain/delivery/check-jobs.ts";
 import { type DeclaredJobsResolution, resolveDeclaredJobs } from "../../domain/delivery/declared-jobs.ts";
-import { configProblems } from "../../domain/delivery/deliverable-integrity.ts";
+import { configProblems, isRecord } from "../../domain/delivery/deliverable-integrity.ts";
 import { resolveMergeGates, type MergeGatesResolution } from "../../domain/delivery/merge-gates.ts";
 import type { AtomatonConfig, NewReleaseMode, NewReleaseScope } from "../../domain/delivery/declared-config.ts";
 import { isNewReleaseMode, isNewReleaseScope } from "../../domain/delivery/declared-config.ts";
@@ -141,6 +141,17 @@ export function configProblemsFound(): readonly string[] {
  * starts and says so. What this buys is that the sentence exists at all in a run that
  * passed no pull request. The one switch that reverses this decision is here.
  *
+ * ## A document that parses to nothing
+ *
+ * A 0-byte config.yaml, or one holding only comments, parses to `null`. That is a third
+ * state, neither `missing` nor `broken`: the file is there and it is not wrong, it
+ * declares nothing. The readers are handed `{}`, so a key they ask for is absent and
+ * their own default is the answer; passing the `null` through instead is a `TypeError`
+ * on the first reader, which is a fallback reached by nobody. `configProblems` is handed
+ * the document as it parsed, so it reports the missing mapping as well. Continuing on
+ * `{}` is defensible only because that report goes up: coercing before `configProblems`
+ * too would delete it and leave an empty config a silent success.
+ *
  * `console.error` rather than stdout: it is a CI annotation in a step and a line in
  * the run log in a server, which is the same treatment `merge-tool-packages.ts` gives
  * a config it cannot read.
@@ -153,7 +164,10 @@ export function loadConfig(): AtomatonConfig {
   // can answer without a config asks for a key it does not have, and this is the one
   // case where the honest answer is that there is nothing to read.
   if (read.status === "broken") throw new Error(`${read.path}: ${read.reason}`);
-  loaded = { config: read.config as AtomatonConfig };
+  // Two questions about the same bytes: the readers want a mapping to ask keys of, and
+  // `configProblems` below wants what actually parsed -- hand it the coerced object and an
+  // empty config reports nothing.
+  loaded = { config: isRecord(read.config) ? (read.config as AtomatonConfig) : {} };
   found = configProblems({
     config: read.config,
     agentNames: agentNamesIn(machineryPath(AGENT_DEFINITIONS_DIR)),
