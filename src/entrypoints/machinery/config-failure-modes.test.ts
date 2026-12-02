@@ -271,4 +271,24 @@ describe("validate-deliverable.ts", () => {
       removeTemp(dir);
     }
   });
+
+  // The same tree the read boundary refuses: a file where the agent definitions belong.
+  // There is no listing to judge config.yaml against, so the answer is the exit that says
+  // the check did not happen — not a problem line about the config, and not a raw ENOTDIR
+  // escaping from the helper past `collect`.
+  test("reports a tree whose agent definitions are not a directory as one it cannot check", () => {
+    const { dir } = withConfig("base_branch: main\n");
+    const agentDir = join(dir, ".github", "atomaton", "agent-definitions");
+    writeFileSync(agentDir, "not a directory\n");
+    try {
+      const r = run("validate-deliverable.ts", ["--root", dir]);
+      expect(r.status).toBe(2);
+      expect(r.stderr).toContain("cannot check:");
+      expect(r.stderr).toContain(agentDir);
+      expect(r.stderr).toContain("is not a directory");
+      expect(r.stderr).not.toContain("ENOTDIR");
+    } finally {
+      removeTemp(dir);
+    }
+  });
 });

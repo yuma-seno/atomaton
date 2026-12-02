@@ -171,7 +171,20 @@ function collect(root: string, atoma: string): string[] {
   const agentDir = join(atomaDir, "agent-definitions");
   const configFile = join(atomaDir, "config.yaml");
 
-  const names = agentNamesIn(agentDir);
+  // The two listings `configProblems` judges the config against, read first: a path that
+  // is there and is not a directory cannot be listed, and a config judged against a
+  // listing that does not exist is a verdict this script has no business giving. That is
+  // the "could not check" exit, naming the helper's sentence -- not a problem line,
+  // which would read as something wrong with the tree rather than with the check.
+  let names: string[];
+  let workflowFiles: string[];
+  try {
+    names = agentNamesIn(agentDir);
+    workflowFiles = workflowFilesIn(join(root, ".github", "workflows"));
+  } catch (error) {
+    throw new CannotCheck((error as Error).message);
+  }
+
   const problems: string[] = [];
 
   // The config first: it is the file every workflow reads, and a tree without one
@@ -192,7 +205,7 @@ function collect(root: string, atoma: string): string[] {
         ...configProblems({
           config: config.config,
           agentNames: names,
-          workflowFiles: workflowFilesIn(join(root, ".github", "workflows")),
+          workflowFiles,
         }),
       );
     }
