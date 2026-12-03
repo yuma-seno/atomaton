@@ -40,11 +40,14 @@
  * ## What this module does not read
  *
  * A *sub-resource* of a pull request is a different question with its own endpoint and
- * its own paging, so each stays where it is asked and says why: the changed-files list
- * (`merge-signals.ts`), the reviews and the inline review comments
- * (`fetch-events.ts`, `mcp/github.ts`). The review comments are the closest call, and
- * they are still a list — `pulls/<n>/comments`, paged — read in one place for a reviewer
- * and in another for the model's context, with a different projection at each.
+ * its own paging, so each stays where it is asked and says why: the reviews and the
+ * inline review comments (`fetch-events.ts`, `mcp/github.ts`). The changed-files list is
+ * read here as well as in `merge-signals.ts`, for a different question and with a
+ * different failure policy — that one asks which paths a change touches and fails
+ * closed, this one asks for the patches of a diff GitHub will not render whole and
+ * degrades to a refusal like every other read here. The review comments are the closest
+ * call, and they are still a list — `pulls/<n>/comments`, paged — read in one place for a
+ * reviewer and in another for the model's context, with a different projection at each.
  */
 import { ghRead, type RunResult } from "./gh.ts";
 
@@ -154,6 +157,55 @@ export function readPullRequestObject<T>(repo: string, number: number): PullRequ
   }
 }
 
+/** One entry of `pulls/<n>/files`, as far as a diff is concerned. */
+interface ChangedFile {
+  filename: string;
+  /** Present only on a rename: the path the file had before it. */
+  previous_filename?: string;
+  /** Absent for a binary, and for a file too large for GitHub to render. */
+  patch?: string;
+}
+
+/** Said in place of a patch GitHub did not send, so the file is named and not dropped. */
+const NO_PATCH =
+  "[diff not shown: GitHub sent no patch for this file, which it does for a binary " +
+  "and for a diff too large to render]";
+
+/** Said where an entry could not be read at all, whose name is therefore unknown. */
+const UNREADABLE_ENTRY =
+  "[diff not shown: an entry of the file list could not be read, so at least one " +
+  "file is missing from this diff]";
+
+/**
+ * GitHub's per-file patches, joined back into the one `diff --git` text the callers
+ * above were promised.
+ *
+ * `--jq '.[] | @json'` writes one entry per line, so a filename holding a newline stays
+ * inside its own line rather than splitting the list — the same reading of the same
+ * endpoint `merge-signals.ts` does, for the same reason.
+ *
+ * A file with no `patch` is named and then said to be absent rather than left out: a
+ * diff that does not mention the file reads as "not touched", which is the failure
+ * `capText`'s truncation marker exists to prevent, one level down.
+ */
+function diffFromFiles(stdout: string): string {
+  const sections: string[] = [];
+  for (const line of stdout.split("\n")) {
+    if (!line.trim()) continue;
+    let file: ChangedFile;
+    try {
+      file = JSON.parse(line) as ChangedFile;
+    } catch {
+      sections.push(UNREADABLE_ENTRY);
+      continue;
+    }
+    // `a/` is the old path, so a rename reads the way every other diff reads it.
+    const header = `diff --git a/${file.previous_filename ?? file.filename} b/${file.filename}`;
+    sections.push(`${header}\n${file.patch ?? NO_PATCH}`);
+  }
+  return sections.join("\n");
+}
+
 /**
  * The pull request's diff, as the text a reader reviews.
  *
@@ -161,7 +213,11 @@ export function readPullRequestObject<T>(repo: string, number: number): PullRequ
  * diff is not JSON: it is the patch, and this is the spelling of the request that both
  * callers already made — one of them with a measured reason to keep it.
  *
- * Not paginated, and not a list: GitHub answers the whole patch or refuses.
+ * Past 20,000 lines GitHub renders no diff at all and refuses the request with HTTP 406,
+ * so there is nothing here for `capText` to truncate: the marker its callers rely on is
+ * reached only if some text comes back. The per-file endpoint is not under that ceiling,
+ * so that one refusal — and only that one — is answered from it, each entry's `patch`
+ * rejoined into the whole diff. Every other failure stays the refusal it was.
  */
 export function readPullRequestDiff(repo: string, number: number): PullRequestDiffRead {
   const what = `gh api repos/${repo}/pulls/${number} (diff)`;
@@ -171,6 +227,24 @@ export function readPullRequestDiff(repo: string, number: number): PullRequestDi
     "-H",
     "Accept: application/vnd.github.v3.diff",
   );
-  if (result.code !== 0) return { known: false, why: whyNot(what, result) };
-  return { known: true, diff: result.stdout };
+  if (result.code === 0) return { known: true, diff: result.stdout };
+
+  const refusal = `${result.stderr} ${result.stdout}`;
+  if (!/HTTP 406|exceeded the maximum number of lines/i.test(refusal)) {
+    return { known: false, why: whyNot(what, result) };
+  }
+
+  // Named as the read a caller could act on, and that is this one: the 406 above is why
+  // it was tried, not something the caller can do anything about — `whyNot` names the
+  // read that failed, and the one that failed here is the fallback.
+  const filesWhat = `gh api repos/${repo}/pulls/${number}/files`;
+  const files = ghRead(
+    "api",
+    `repos/${repo}/pulls/${number}/files?per_page=100`,
+    "--paginate",
+    "--jq",
+    ".[] | @json",
+  );
+  if (files.code !== 0) return { known: false, why: whyNot(filesWhat, files) };
+  return { known: true, diff: diffFromFiles(files.stdout) };
 }
