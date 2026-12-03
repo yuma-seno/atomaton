@@ -69,7 +69,7 @@ export const EXPORTED_MACHINERY: MachineryTree = "exported";
 const NOT_EXPORTED = "the machinery checkout step has not run";
 
 /** The root of a tree, as shell that resolves when the step runs. */
-function machineryRoot(tree: MachineryTree): string {
+export function machineryRoot(tree: MachineryTree): string {
   switch (tree) {
     case "worktree":
       return ".";
