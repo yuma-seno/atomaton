@@ -39,7 +39,9 @@
  *     [--chain-continues true] [--directive AGENT_NAME] [--reported true]
  */
 import { parseArgs } from "node:util";
+import { addresseeName, addresseeOf } from "../../domain/work/addressee.ts";
 import { endingOf, nextToDispatch, refusedByChainLimit, shouldReleaseGuard } from "../../domain/work/turn.ts";
+import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
@@ -86,21 +88,31 @@ function main(): void {
     console.error("decide-turn-ending: --outcome missing/empty -- treating as a failed turn (releases the guard)");
   }
 
+  // `--directive` is the name `extract-directive.ts` resolved and wrote to a step
+  // output: a process boundary cannot carry an `Addressee`, so the value is born again
+  // here, against the same roster. This is not the reader re-checking what a writer
+  // checked -- it is the one place this process turns a name into a destination, and
+  // it cannot drop a hand-off: the step that produced the name only emits one that
+  // resolved against the same definitions directory.
+  const directive = addresseeOf(agentResolver()(values.directive ?? ""));
+
   const ending = endingOf({
     succeeded: values.outcome === "success",
     endedBecause: values["ended-because"] ?? "",
     loopLimitReached: isTrue(values["loop-limit-reached"]),
     chainContinues: isTrue(values["chain-continues"]),
     parked: isTrue(values.parked),
-    directive: values.directive ?? "",
+    directive,
     reported: isTrue(values.reported),
   });
 
+  const dispatched = nextToDispatch(ending);
+  const refused = refusedByChainLimit(ending);
   const published = {
     ended: ending.ended,
     should_release: String(shouldReleaseGuard(ending)),
-    dispatch_to: nextToDispatch(ending)?.agent ?? "",
-    chain_over_to: refusedByChainLimit(ending)?.agent ?? "",
+    dispatch_to: dispatched === undefined ? "" : addresseeName(dispatched.agent),
+    chain_over_to: refused === undefined ? "" : addresseeName(refused.agent),
   };
 
   writeStepOutput(published);

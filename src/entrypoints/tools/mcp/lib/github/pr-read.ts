@@ -8,6 +8,7 @@ import { gh } from "../../../../../adapters/github/gh.ts";
 import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { capText, fitItems } from "../../../../../shared/tool-output.ts";
 import { readPullRequestDiff, readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
+import { savePrDiff } from "./pr-diff.ts";
 import { dispatchPrValidation } from "../../../../../adapters/actions/dispatch-targets.ts";
 import { decideMergeReadiness, formatBlockers, type MergeSignals } from "../../../../../domain/delivery/merge-readiness.ts";
 import { gatherMergeSignals } from "../../../../../adapters/github/merge-signals.ts";
@@ -30,12 +31,14 @@ export function getPr(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): string {
 }
 
 export function getPrDiff(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): string {
-  const read = readPullRequestDiff(REPO, prContextNumber(a));
+  const number = prContextNumber(a);
+  const read = readPullRequestDiff(REPO, number);
   if (!read.known) mcpFail(read.why);
-  // `head`: a diff's first files are the subject of the change. And the cut is now
-  // announced in the text rather than being a silent `slice` -- a truncated read
-  // that looks complete is how a reviewer concludes a file was not touched.
-  return capText(read.diff).text;
+  // The diff goes to a file and only its path and shape come back: a result is resent on
+  // every later turn of the session, and the caller reads a few files of a diff rather
+  // than all of it. `pr-diff.ts` says where the file goes, why there, and why nothing
+  // falls back to the text when the write fails.
+  return JSON.stringify(savePrDiff(REPO, number, read.diff));
 }
 
 export function listPrs(a: z.infer<typeof LIST_PRS_SCHEMA>): string {

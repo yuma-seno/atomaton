@@ -38,6 +38,8 @@ import { ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG } from "../../adapters/github/tags.t
 import { readTargetState } from "../../adapters/github/target-state.ts";
 import { decidePostMergeHandoff } from "../../domain/work/handoff.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { acceptedAddressee, addresseeName } from "../../domain/work/addressee.ts";
+import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 
 export const ref = defineScript(import.meta.url);
@@ -52,7 +54,15 @@ function main(): void {
   // Both read out of the prose: a pull request body quoting either tag in a fenced
   // sample is not carrying it (#304).
   const parentIssue = PARENT_ISSUE_TAG.readProse(body);
-  const originAgent = ORIGIN_AGENT_TAG.readProse(body);
+  // The tag is a NAME; the destination is what the roster answers for it. Resolved
+  // here, where the body is read, so the decision below can only ever re-invoke an
+  // agent a run could actually start -- and a tag naming a deleted agent falls through
+  // to the aggregation the same way an absent one does.
+  //
+  // `acceptedAddressee`, not `addresseeOf`: this route STARTS a run, so it takes #823's
+  // writer answer -- when the roster cannot be read it re-invokes what the tag names,
+  // as it did before there was any check at all.
+  const originAgent = acceptedAddressee(agentResolver()(ORIGIN_AGENT_TAG.readProse(body) ?? ""));
   // Read, not assumed. A pull request body names its parent only when it was opened
   // from an issue run; a root pull request has none, and there is nobody to re-invoke.
   //
@@ -80,14 +90,14 @@ function main(): void {
       writeStepOutput({ reinvoked: false });
       return;
     case "reinvoke-origin-agent": {
-      const dispatched = dispatchPostMergeAgent(repo, handoff.parentIssue, handoff.agent);
+      const dispatched = dispatchPostMergeAgent(repo, handoff.parentIssue, addresseeName(handoff.agent));
       if (dispatched) {
-        say(`Re-invoked ${handoff.agent} on #${handoff.parentIssue} to judge the merge.`);
+        say(`Re-invoked ${addresseeName(handoff.agent)} on #${handoff.parentIssue} to judge the merge.`);
         writeStepOutput({ reinvoked: true });
       } else {
         // The intended hand-off failed. Aggregate as the fallback, the same choice
         // `mergePr` makes when its dispatch returns false -- better than a silent wait.
-        say(`Could not re-invoke ${handoff.agent} on #${handoff.parentIssue}; the parent will be aggregated.`);
+        say(`Could not re-invoke ${addresseeName(handoff.agent)} on #${handoff.parentIssue}; the parent will be aggregated.`);
         writeStepOutput({ reinvoked: false });
       }
       return;

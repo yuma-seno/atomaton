@@ -15,6 +15,7 @@ import { describe, expect, test } from "bun:test";
 import type { BranchRules } from "../../../adapters/github/branch-rules.ts";
 import { MIRROR_EXTERNAL_ID } from "../../../domain/delivery/standing-verdict.ts";
 import { decideValidationOutcome } from "../../../domain/work/pr-validation.ts";
+import { addressed } from "../../../domain/work/testing/addressee.ts";
 import { handoffValidationNeeded, type HandoffSignals } from "./handoff-validation.ts";
 
 const CHECK = "atomaton-check";
@@ -217,8 +218,8 @@ describe("the validation started at a handoff", () => {
     for (const conclusion of ["success", "failure"]) {
       const outcome = decideValidationOutcome({
         conclusion,
-        reviewerAgent: "reviewer",
-        engineerAgent: "engineer",
+        reviewerAgent: addressed("reviewer"),
+        engineerAgent: addressed("engineer"),
         hold: { kind: "with-person" },
       });
       expect(outcome.next, conclusion).toBeUndefined();

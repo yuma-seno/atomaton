@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 // The servers are spawned with the ambient environment, and inside an Atomaton run that
 // includes the run's own `TYPE` and `NUMBER`. See `hermeticEnv`.
 import { hermeticEnv, makeConfigDir } from "../../../entrypoints/machinery/testing/harness.ts";
+import { WORKSPACE_PATH } from "../../../domain/work/workspace.ts";
 
 const SCRIPTS_DIR = join(process.cwd(), "src/entrypoints/tools/mcp");
 import { FAKE_GH_IMPL } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
@@ -455,6 +456,125 @@ describe("mcp/github.ts", () => {
     for (const tool of ["create_sub_issue", "create_root_issue", "create_pr", "update_pr", "get_issue", "search_remote_code", "get_pr_diff", "sync_branch", "merge_base_into_branch"]) {
       expect(names).toContain(tool);
     }
+  });
+
+  /**
+   * `get_pr_diff` answers with where the diff was saved and what it comes to, not with the
+   * diff: a result is resent on every later turn of a session, and the caller reads a few
+   * files of a diff rather than all of it. Driven through the real server against the
+   * per-file fallback — the shape a diff past GitHub's 20,000-line ceiling arrives in —
+   * because that reassembly is what a summary could silently count wrongly.
+   */
+  describe("get_pr_diff saves the diff and answers with its path", () => {
+    const PR = 771923;
+    const SAVED = join(WORKSPACE_PATH, "pr-diffs", `owner-repo-pr-${PR}.diff`);
+
+    /** The 406 for the diff read, then the per-file patches it is assembled from. */
+    const ASSEMBLED = [
+      {
+        match: ["api", "pulls/771923", "Accept: application/vnd.github.v3.diff"],
+        code: 1,
+        stdout: "gh: Sorry, the diff exceeded the maximum number of lines (20000) (HTTP 406)",
+      },
+      {
+        match: ["api", "pulls/771923/files"],
+        stdout: [
+          JSON.stringify({ filename: "src/a.ts", patch: "@@ -1 +1 @@\n-old\n+new" }),
+          // A rename: `a/` is the path the file had, `b/` the one it has.
+          JSON.stringify({ filename: "src/b.ts", previous_filename: "src/old-b.ts", patch: "@@ -1 +1 @@\n-x\n+y" }),
+        ].join("\n"),
+      },
+    ];
+
+    function callDiff(rules: unknown[], id = 900): Promise<any> {
+      return sendRequest(
+        "github.ts",
+        { jsonrpc: "2.0", id, method: "tools/call", params: { name: "get_pr_diff", arguments: { pull_number: PR } } },
+        { ...fakeGhSeam(), FAKE_GH_RESPONSES: JSON.stringify(rules) },
+      );
+    }
+
+    test("the result is the path and the counts, and the diff is on disk", async () => {
+      try {
+        const response = await callDiff(ASSEMBLED);
+        expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
+        const text = response.result.content[0].text as string;
+        expect(JSON.parse(text)).toEqual({
+          saved_to: SAVED,
+          files_changed: 2,
+          insertions: 2,
+          deletions: 2,
+          truncated: false,
+          dropped: 0,
+        });
+        // Neither the diff nor a truncation marker is in the result: what used to fill the
+        // session is gone from it, and the file is where the whole of it lives.
+        expect(text).not.toContain("@@ -1 +1 @@");
+        expect(text).not.toContain("+new");
+        expect(text).not.toContain("dropped from the end");
+        const file = readFileSync(SAVED, "utf8");
+        expect(file).toContain("diff --git a/src/a.ts b/src/a.ts");
+        expect(file).toContain("diff --git a/src/old-b.ts b/src/b.ts");
+
+        // And the premise of saving it there: `read` — the tool the caller does have —
+        // opens the workspace, so what this wrote is a file its own reader can open.
+        const read = await sendRequest(
+          "files.ts",
+          { jsonrpc: "2.0", id: 905, method: "tools/call", params: { name: "read", arguments: { path: SAVED } } },
+          {},
+          process.cwd(),
+          ["--mode", "readonly"],
+        );
+        expect(read.result.isError, read.result.content?.[0]?.text).toBeFalsy();
+        expect(read.result.content[0].text).toContain("diff --git a/src/a.ts b/src/a.ts");
+      } finally {
+        rmSync(SAVED, { force: true });
+      }
+    }, 30_000);
+
+    test("a second call overwrites the file with the diff as it is then", async () => {
+      try {
+        await callDiff(ASSEMBLED, 901);
+        const later = [{ match: ["api", "pulls/771923"], stdout: "diff --git a/only.ts b/only.ts\n+one" }];
+        const second = await callDiff(later, 902);
+        expect(JSON.parse(second.result.content[0].text).files_changed).toBe(1);
+        expect(readFileSync(SAVED, "utf8")).toBe("diff --git a/only.ts b/only.ts\n+one");
+      } finally {
+        rmSync(SAVED, { force: true });
+      }
+    }, 30_000);
+
+    test("a pull request with no change is an empty file and zeroes", async () => {
+      try {
+        const response = await callDiff([{ match: ["api", "pulls/771923"], stdout: "" }], 903);
+        expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
+        expect(JSON.parse(response.result.content[0].text)).toEqual({
+          saved_to: SAVED,
+          files_changed: 0,
+          insertions: 0,
+          deletions: 0,
+          truncated: false,
+          dropped: 0,
+        });
+        expect(readFileSync(SAVED, "utf8")).toBe("");
+      } finally {
+        rmSync(SAVED, { force: true });
+      }
+    }, 30_000);
+
+    test("a refusal that is not the size ceiling is the tool error it always was", async () => {
+      const refusal = [
+        { match: ["api", "pulls/771923", "Accept: application/vnd.github.v3.diff"], code: 1, stdout: "gh: Not Found (HTTP 404)" },
+      ];
+      const response = await callDiff(refusal, 904);
+      expect(response.result.isError).toBe(true);
+      const why = response.result.content[0].text as string;
+      // The read named, then GitHub's own words — the same `mcpFail(read.why)` as before.
+      expect(why).toContain("gh api repos/owner/repo/pulls/771923 (diff)");
+      expect(why).toContain("HTTP 404");
+      // And a read that did not happen leaves no file behind it.
+      expect(existsSync(SAVED)).toBe(false);
+    }, 30_000);
   });
 
   test("sync_branch fast-forwards a clean branch from origin", async () => {
@@ -1518,6 +1638,209 @@ describe("mcp/github.ts", () => {
       expect(git(work, "rev-parse", "HEAD")).not.toBe(before);
       expect(git(work, "status", "--porcelain")).toBe("");
       expect(opsLog(dir).some((entry) => entry.op === "push_rollback")).toBe(false);
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
+
+  /**
+   * #917. `pushBranch` decides, after the push, whether GitHub has anything running for
+   * this branch's required check — a decision GitHub cannot help with (a push carrying
+   * `GITHUB_TOKEN` fires no event) — and both of the decisions it can fail to make
+   * skipped silently before: `gh pr list` non-zero returned without a word, and a
+   * dispatch that was not accepted returned the same. The push happens either way, so
+   * the caller's result stays `pushed: true` and the only place the skip can reach the
+   * pushing run is the report channel.
+   *
+   * Both scenarios keep the push real: a bare remote the commit reaches, so the warning
+   * says what happened to a push that happened — not a stand-in for one.
+   */
+
+  /**
+   * One MCP exchange over stdio, keeping every frame: `sendRequest` resolves the first
+   * response line, which would mistake the report for the answer. Reports leave the
+   * server as `notifications/message` frames beside the result (their channel is the
+   * agent's, not a log's), and settle waits for the child to close so a report written
+   * just after the result is not dropped by the kill.
+   */
+  function sendRequestKeepingFrames(
+    tool: string,
+    args: Record<string, unknown>,
+    env: Record<string, string> = {},
+    cwd = process.cwd(),
+    id = 90,
+    timeoutMs = 30_000,
+  ): Promise<{ frames: any[]; stderr: string }> {
+    return new Promise((resolve, reject) => {
+      const child = spawn("bun", ["run", `${SCRIPTS_DIR}/github.ts`], {
+        env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", ...env },
+        cwd,
+      });
+      let out = "";
+      let err = "";
+      child.stdout.on("data", (d) => (out += d.toString()));
+      child.stderr.on("data", (d) => (err += d.toString()));
+      const frames = () =>
+        out.split("\n").filter((l) => l.trim()).map((line) => {
+          try {
+            return JSON.parse(line) as any;
+          } catch {
+            return undefined;
+          }
+        }).filter(Boolean);
+      const timer = setTimeout(() => {
+        child.kill();
+        reject(new Error(`timed out waiting for the ${tool} result\nstdout: ${out}\nstderr: ${err}`));
+      }, timeoutMs);
+      let settled = false;
+      const settle = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve({ frames: frames(), stderr: err });
+      };
+      child.on("close", () => {
+        if (frames().some((f) => f.id === id)) settle();
+      });
+      child.stdout.on("data", () => {
+        if (!frames().some((f) => f.id === id)) return;
+        // The result is in. A frame written beside it is joined by closing stdin or the
+        // grace whichever comes first, so neither is held for the paragraph of settle.
+        child.stdin.end();
+        setTimeout(() => {
+          child.kill();
+          settle();
+        }, 1500);
+      });
+      child.stdin.write(JSON.stringify(INIT_REQUEST) + "\n");
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
+      child.stdin.write(
+        JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name: tool, arguments: args } }) + "\n",
+      );
+    });
+  }
+
+  /** The report frames the response carried, as `level: message`. */
+  function reportsOf(frames: any[]): string[] {
+    return frames
+      .filter((f) => f.method === "notifications/message" && typeof f.params?.data === "string")
+      .map((f) => `${f.params.level}: ${f.params.data}`);
+  }
+
+  test("a failed `gh pr list` after the push is reported, not skipped (#917)", async () => {
+    const { root, work } = makeRemoteBranchFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-pr-list-fails-"));
+    const log = join(dir, "gh.log");
+    try {
+      git(work, "config", "user.name", "Atomaton Test");
+      git(work, "config", "user.email", "atomaton@example.com");
+      writeFileSync(join(work, "the-work.txt"), "the work\n");
+
+      const { frames } = await sendRequestKeepingFrames(
+        "commit_and_push",
+        { message: "the work" },
+        {
+          ...mergeBaseEnv(dir),
+          FAKE_GH_RESPONSES: JSON.stringify([
+            // The failure under test: the read that decides whether a dispatch belongs
+            // to this push answers nothing.
+            { match: ["pr", "list"], code: 1 },
+          ]),
+        },
+        work,
+      );
+      const result = frames.find((f) => f.id === 90);
+      // The push happened, and the tool still says so: the skip it reports about is
+      // downstream of it, not a substitute for it.
+      expect(result.result.isError, result.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(result.result.content[0].text)).toMatchObject({ committed: true, pushed: true });
+
+      const reports = reportsOf(frames);
+      expect(
+        reports.some((line) => line.includes("gh pr list failed after the push") && line.includes("CI validation was NOT dispatched")),
+        reports.join("\n"),
+      ).toBe(true);
+      // The review correction (#917): the run CAN restart the required check itself —
+      // `check_merge_readiness` dispatches the same validation for exactly this state —
+      // so the message must name that recovery and must never claim no tool can start
+      // the dispatch. It may not name an ask: the comment that would have been one was
+      // never posted, and the message must not pretend the hand-off comes back with it.
+      const failedList = reports.find((line) => line.includes("gh pr list failed after the push"));
+      expect(failedList).toContain("check_merge_readiness");
+      expect(failedList).toContain("list_prs");
+      expect(failedList).not.toContain("No tool in this run");
+      expect(failedList).toContain("no ask");
+      // On the level the agent reads, not only the words: severity is the field, and a
+      // message that only said the words would be unread as one.
+      const notice = frames.find((f) => f.method === "notifications/message" && `${f.params?.data}`.includes("gh pr list failed"));
+      expect(notice.params.level).toBe("warning");
+
+      // And the dispatch really never happened: `pr list` was asked, `workflow run` never.
+      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      expect(calls.some((argv) => argv[0] === "pr" && argv[1] === "list")).toBe(true);
+      expect(calls.some((argv) => argv[0] === "workflow"), "nothing started").toBe(false);
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
+
+  test("a refused validation dispatch after the push is reported, not accepted silently (#917)", async () => {
+    const { root, work } = makeRemoteBranchFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-dispatch-refused-"));
+    const log = join(dir, "gh.log");
+    try {
+      git(work, "config", "user.name", "Atomaton Test");
+      git(work, "config", "user.email", "atomaton@example.com");
+      writeFileSync(join(work, "the-work.txt"), "the work\n");
+
+      const { frames } = await sendRequestKeepingFrames(
+        "commit_and_push",
+        { message: "the work" },
+        {
+          ...mergeBaseEnv(dir),
+          FAKE_GH_RESPONSES: JSON.stringify([
+            // The read that decides the push belongs to a pull request is fine...
+            { match: ["pr", "list"], stdout: JSON.stringify([{ number: 123 }]) },
+            // ...the push comment it posts is fine (the id the dispatch quotes #285)...
+            { match: ["issues/123/comments"], stdout: "555" },
+            // ...and the dispatch itself is what GitHub refuses.
+            { match: ["workflow", "run"], code: 1 },
+          ]),
+        },
+        work,
+      );
+      const result = frames.find((f) => f.id === 90);
+      expect(result.result.isError, result.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(result.result.content[0].text)).toMatchObject({ committed: true, pushed: true });
+
+      const reports = reportsOf(frames);
+      // Report channel is only the push comment failing? No: no message about that one,
+      // because that one did not happen. The one that happened is the dispatch.
+      expect(reports.join("\n")).not.toContain("could not post the push comment");
+      expect(
+        reports.some((line) => line.includes("was NOT dispatched after this push") && line.includes("atomaton-validate-pr.yml")),
+        reports.join("\n"),
+      ).toBe(true);
+      // The review corrections (#917): the message points the run at its own recovery
+      // for the required check (`check_merge_readiness`), and the person's fallback
+      // command carries the ask id — a manual run without one is refused before it
+      // dispatches any agent, so this is the difference between the check coming back
+      // and the hand-off coming back.
+      const refusedReport = reports.find((line) => line.includes("was NOT dispatched after this push"));
+      expect(refusedReport).toContain("check_merge_readiness");
+      expect(refusedReport).toContain("-f ask=555");
+      expect(refusedReport).not.toContain("No tool in this run");
+      const notice = frames.find((f) => f.method === "notifications/message" && `${f.params?.data}`.includes("NOT dispatched after this push"));
+      expect(notice.params.level).toBe("warning");
+
+      // The cycle the warning describes: the comment was posted, the dispatch tried.
+      // The same read the fake itself does: substring per argv element, because the
+      // element holds the full path, not the needle.
+      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      expect(calls.some((argv) => argv.some((a) => a.includes("issues/123/comments")) && argv.includes("POST"))).toBe(true);
+      expect(calls.some((argv) => argv[0] === "workflow" && argv[1] === "run")).toBe(true);
     } finally {
       removeTemp(root);
       removeTemp(dir);
@@ -5758,6 +6081,71 @@ describe("mcp/files.ts", () => {
     // reports a missing file rather than searching something the caller did not name.
     const literal = (await call(root, "grep", { pattern: "wanted", path: "src/nope" })).result;
     expect(literal.isError).toBe(true);
+  });
+
+  /**
+   * #919: an operand held by another operand was searched twice over -- once as the
+   * file it is, once when the recursion of the one holding it reached it -- so the
+   * count quietly said more than the tree agreed to, and one match came back under
+   * both spellings (`src/one.ts:1` from its own operand, `./src/one.ts:1` from the
+   * recursion). The question the count answers is what the named places resolve to,
+   * so each file is searched once and the count agrees with shell grep over the same
+   * resolution.
+   */
+  test("an operand contained in another operand is searched once, not twice over", async () => {
+    const root = fixture({
+      "src/one.ts": "wanted\nalso wanted\n",
+      "src/deep/two.ts": "wanted\n",
+      "top.ts": "wanted\n",
+    });
+    // File beside the directory holding it: every match exactly one line, under the
+    // spelling the recursion produces, whichever operand named it.
+    const text = (await call(root, "grep", { pattern: "wanted", path: ["src/one.ts", "."] })).result
+      .content[0].text;
+    expect(text.startsWith("4 matching line(s) under")).toBe(true);
+    for (const line of ["src/one.ts:1:", "src/one.ts:2:", "src/deep/two.ts:1:", "top.ts:1:"]) {
+      expect(text.split("\n").filter((row: string) => row.includes(line)), line).toHaveLength(1);
+    }
+
+    // The count is the count the same resolution reaches when handed to shell grep:
+    // the operands name one union of places, and that union holds four lines.
+    const shelled = Bun.spawnSync(
+      ["grep", "-E", "-n", "-H", "-I", "-r", "-e", "wanted", "--", "."],
+      { cwd: root, stdout: "pipe", stderr: "pipe" },
+    );
+    const shellLines = shelled.stdout.toString().split("\n").filter((row) => row.length > 0);
+    expect(shellLines, shellLines.join("\n")).toHaveLength(4);
+
+    // A directory held by another directory is the same double, and here both
+    // spellings agree (the recursion from `src` spells the file as the operand
+    // did, `src/deep/two.ts:` twice over): the subtree is searched once.
+    const held = (await call(root, "grep", { pattern: "wanted", path: ["src/deep", "src"] })).result
+      .content[0].text;
+    expect(held.startsWith("3 matching line(s) under")).toBe(true);
+    expect(held.split("\n").filter((row: string) => row.includes("src/deep/two.ts:1:"))).toHaveLength(1);
+
+    // A miss the drop would have hidden stays an error naming the miss: the drop is
+    // for operands the traversal reaches, not for places that are not there, and
+    // the single-path error shape below stays for this one (#922 review).
+    const absent = await call(root, "grep", { pattern: "wanted", path: ["src/nope", "."] });
+    expect(absent.result.isError).toBe(true);
+    expect(absent.result.content[0].text).toContain("src/nope");
+
+    // A file named directly from inside a directory the skip flags carve out stays
+    // searched: --exclude-dir stops the descent at that name, and --exclude tests
+    // the file's own, so the hold did not reach it and the operand is what does.
+    const carved = fixture({
+      "node_modules/pkg/index.js": "wanted\n",
+      "top.ts": "wanted\n",
+    });
+    const guarded = (await call(carved, "grep", {
+      pattern: "wanted",
+      path: ["node_modules/pkg/index.js", "."],
+      exclude: ["node_modules"],
+    })).result.content[0].text;
+    expect(guarded.startsWith("2 matching line(s) under")).toBe(true);
+    expect(guarded).toContain("node_modules/pkg/index.js:1:");
+    expect(guarded).toContain("top.ts:1:");
   });
 
   test("glob finds files by path and grep finds them by content", async () => {

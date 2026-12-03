@@ -1,8 +1,8 @@
 import { gh } from "../../../adapters/github/gh.ts";
+import { addresseeName, type Addressee } from "../../../domain/work/addressee.ts";
 import { isAgentName } from "../../../domain/work/agent-name.ts";
 import { getLabel } from "../../../adapters/runner/config.ts";
 import { dispatchRunner } from "../../../adapters/actions/dispatch.ts";
-import { unknownAgentRefusal } from "../../../adapters/runner/agent-definitions.ts";
 
 export interface DispatchSubAgentResult {
   issue: number;
@@ -34,27 +34,31 @@ export interface DispatchSubAgentResult {
  * the check is the same question for a sub-issue, a pull request and a parent issue.
  * A guard that each caller has to remember is one the next caller will not have.
  */
-export function dispatchSubAgent(issue: number, agent: string, notify = "", dispatchedBy = (process.env.AGENT ?? "").trim()): DispatchSubAgentResult {
+export function dispatchSubAgent(
+  issue: number,
+  agent: Addressee,
+  notify = "",
+  dispatchedBy = (process.env.AGENT ?? "").trim(),
+): DispatchSubAgentResult {
   if (!Number.isInteger(issue) || issue <= 0) {
     throw new Error(`issue must be a positive integer, got: ${issue}`);
   }
-  if (!isAgentName(agent)) {
-    throw new Error(`agent must be a valid lowercase agent name, got: ${agent}`);
-  }
-  // Checked here, before the dispatch comment and the `gh workflow run`: a name with no
-  // definition would post a comment saying an agent is on the issue, start nothing, and
-  // leave the parent waiting on a child nobody is working (#820).
-  const unknown = unknownAgentRefusal(agent);
-  if (unknown) {
-    throw new Error(`${unknown} Pass one of those as \`agent\`.`);
+  // A destination, not a name: the caller resolved the argument against the roster
+  // before this call could post a dispatch comment or run `gh workflow run` for an
+  // agent nothing can start (#820). What is checked here is the syntax the roster does
+  // not speak for -- a definition file whose name would not survive being spliced into
+  // a path, a shell word and a comment tag.
+  const name = addresseeName(agent);
+  if (!isAgentName(name)) {
+    throw new Error(`agent must be a valid lowercase agent name, got: ${name}`);
   }
 
   // Throws rather than returning quietly: `launch_sub_agent` reports each task's
   // outcome to the atomaton individually, and a swallowed failure would leave a
   // sub-issue that says an agent is working on it while nothing is.
   const outcome = dispatchRunner({
-    context: `${agent} was to be started on sub-issue #${issue}`,
-    agent,
+    context: `${name} was to be started on sub-issue #${issue}`,
+    agent: name,
     type: "issue",
     number: issue,
     notify,
@@ -64,13 +68,13 @@ export function dispatchSubAgent(issue: number, agent: string, notify = "", disp
     // A sub-issue this run created a moment ago, already closed. Rare, and named
     // separately because "see the workflow log for the gh error" would send the
     // atomaton looking for a failure that did not happen.
-    throw new Error(`#${issue} is not open, so ${agent} was not started on it; the issue says so.`);
+    throw new Error(`#${issue} is not open, so ${name} was not started on it; the issue says so.`);
   }
   if (outcome === "refused-outstanding") {
     // Somebody asked for an agent on this sub-issue before this dispatch reached it.
     // The dispatch marker was removed, and the request that came first stands.
     throw new Error(
-      `#${issue} already has an agent asked for on it, so ${agent} was not started. ` +
+      `#${issue} already has an agent asked for on it, so ${name} was not started. ` +
         "Wait for that run, or comment on the issue yourself.",
     );
   }
@@ -80,12 +84,12 @@ export function dispatchSubAgent(issue: number, agent: string, notify = "", disp
     // the thread cannot account for. Retrying is the fix, so it is said rather than
     // pointing at the log for an error that is not there.
     throw new Error(
-      `nothing on #${issue} records a dispatch to ${agent}, so ${agent} was not started. ` +
+      `nothing on #${issue} records a dispatch to ${name}, so ${name} was not started. ` +
         "This is usually transient — try the launch again.",
     );
   }
   if (outcome !== "dispatched") {
-    throw new Error(`could not dispatch ${agent} on sub-issue #${issue}; see the workflow log for the gh error`);
+    throw new Error(`could not dispatch ${name} on sub-issue #${issue}; see the workflow log for the gh error`);
   }
 
   // Only now, with the run actually started. Create the label first, as the
@@ -98,5 +102,5 @@ export function dispatchSubAgent(issue: number, agent: string, notify = "", disp
     console.error(`Warning: failed to add '${launchedLabel}' label to #${issue}`);
   }
 
-  return { issue, agent };
+  return { issue, agent: name };
 }

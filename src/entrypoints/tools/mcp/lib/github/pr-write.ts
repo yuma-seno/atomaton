@@ -22,7 +22,8 @@ import { resolveBranch, stackedPrBase } from "../../../../../adapters/github/bra
 import { readOriginBranch } from "../../../../../adapters/github/branch-reads.ts";
 import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
 import { isPrRun, nodeNumber, refusePrRun } from "../../../../../adapters/runner/run-node.ts";
-import { unknownAgentRefusal } from "../../../../../adapters/runner/agent-definitions.ts";
+import { agentResolver, unresolvedAddresseeRefusal } from "../../../../../adapters/runner/agent-definitions.ts";
+import { acceptedAddressee, writtenName } from "../../../../../domain/work/addressee.ts";
 import { dispatchPrValidation } from "../../../../../adapters/actions/dispatch-targets.ts";
 import { amendBranchName, amendPathProblem, baseEditPrBody, editedText } from "../../../../../domain/machinery/base-edit.ts";
 import { buildCommitOnBase, fetchBaseTip, pushCommit, readBaseFile, type StagedFile } from "../../../../../adapters/github/base-edit.ts";
@@ -267,19 +268,29 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
     );
   }
 
-  // Trimmed, not defaulted: `""` is the caller's deliberate "a person takes this"
-  // (#821), and a name that was only whitespace is the same choice spelled badly. The
-  // empty string is NOT an unknown agent and must not be existence-checked (#820) —
-  // there is nothing to look up, which is the point: nobody is named.
-  const reviewer = a.reviewer.trim();
   // Before a single `gh` call: a name nobody can start is refused here, where the
   // caller can still fix it. Accepted, it went into the body as `/<name>`, validation
   // found no agent to hand the pull request to, and the pull request stopped with its
   // checks green and nothing dispatched — the failure was invisible (#820).
-  const unknown = unknownAgentRefusal(reviewer);
-  if (unknown) {
-    mcpFail(`${unknown} Pass one of those as \`reviewer\`, or pass \`""\` to leave the review to a person.`);
+  //
+  // The resolution is also where the argument becomes a destination: `reviewer` is the
+  // name this call writes, and `reviewerAgent` the destination itself. The one case
+  // where the name was not checked is a roster nothing could be read from (#823), and
+  // `unresolvedAddresseeRefusal` has already said so in the log.
+  //
+  // `""` is not an unknown name and is never held against the roster (#821): the
+  // resolver answers `nobody` for it before the roster is read, so the deliberate
+  // hand-over cannot be refused by a check with nothing to look up. Whitespace is the
+  // same choice spelled badly -- the resolver trims before it decides.
+  const resolution = agentResolver()(a.reviewer ?? "");
+  const refusal = unresolvedAddresseeRefusal(resolution);
+  if (refusal) {
+    mcpFail(`${refusal} Pass one of those as \`reviewer\`, or pass \`""\` to leave the review to a person.`);
   }
+  const reviewer = writtenName(resolution);
+  // What a WRITER may use: the resolved destination, or the name it accepted because
+  // the roster could not be read (#823).
+  const reviewerAgent = acceptedAddressee(resolution);
 
   // Where this pull request aims is part of the tree, not a choice. A sub-issue's
   // pull request targets its parent's branch, so the parent's work accumulates in
@@ -443,7 +454,13 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   // Not tagged `llm-context=exclude`, unlike the confirmation above: this one is a
   // fact about the pull request that a later agent reading the thread should see.
   // The confirmation is bookkeeping; this is "nobody is coming".
-  if (!isAttended({ ...(reviewer ? { next: { agent: reviewer } } : {}), body: body ?? "" })) {
+  //
+  // `reviewerAgent` is absent only when nobody was named. A name accepted unchecked
+  // because the roster could not be read (#823) is still a `/<name>` line in the body,
+  // so it counts here: the line is what a reader of the pull request finds, and the
+  // notice below is about whether anything was asked for, not about what this process
+  // could verify.
+  if (!isAttended({ ...(reviewerAgent ? { next: { agent: reviewerAgent } } : {}), body: body ?? "" })) {
     const openedBy = (process.env.AGENT ?? "").trim() || "an agent";
     const notify = resolveNotify(REPO, num);
     log(`createPr: PR #${num} has no reviewer and mentions nobody; leaving a notice for ${notify || "(nobody resolved)"}`);
@@ -589,13 +606,17 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
   }
   refuseClosingKeywords(a.message, "commit message");
 
-  const reviewer = (a.reviewer ?? "reviewer").trim();
   // The same refusal `create_pr` makes, for the same reason: this name is written into
   // the body as `/<name>`, and validation starts nobody it has no definition for (#820).
-  const unknown = unknownAgentRefusal(reviewer);
-  if (unknown) {
-    mcpFail(`${unknown} Pass one of those as \`reviewer\`, or pass an empty name to leave the review to a person.`);
+  const resolution = agentResolver()(a.reviewer ?? "reviewer");
+  const refusal = unresolvedAddresseeRefusal(resolution);
+  if (refusal) {
+    mcpFail(`${refusal} Pass one of those as \`reviewer\`, or pass an empty name to leave the review to a person.`);
   }
+  const reviewer = writtenName(resolution);
+  // What a WRITER may use: the resolved destination, or the name it accepted because
+  // the roster could not be read (#823).
+  const reviewerAgent = acceptedAddressee(resolution);
   const tip = fetchBaseTip();
 
   const reads = a.files.map((file) => ({ file, current: readBaseFile(tip.sha, file.path) }));
@@ -661,7 +682,7 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
   // Nobody coming, said out loud. The same silent failure `create_pr` guards against: a
   // pull request with no reviewer and nobody mentioned goes green and waits for somebody
   // who was never told.
-  if (!isAttended({ ...(reviewer === "" ? {} : { next: { agent: reviewer } }), body: fullBody })) {
+  if (!isAttended({ ...(reviewerAgent ? { next: { agent: reviewerAgent } } : {}), body: fullBody })) {
     const openedBy = originAgent || "an agent";
     const notify = resolveNotify(REPO, number);
     log(`openBaseEditPr: PR #${number} names no reviewer and mentions nobody; leaving a notice for ${notify || "(nobody resolved)"}`);

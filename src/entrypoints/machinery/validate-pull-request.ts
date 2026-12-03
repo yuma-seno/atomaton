@@ -96,6 +96,17 @@
  * checks and hands it back WITHOUT dispatching CI — there is nothing to learn from
  * running a pipeline against a deliverable that cannot be loaded.
  *
+ * ## A dispatch form that cannot be used is a third answer, and it is said out loud
+ *
+ * The check workflow is dispatched by `adapters/actions/dispatch-targets.ts`, whose
+ * `ciDispatchArgs` answers with a form or with a reason there is none. Two kinds, two
+ * outcomes: a READ that failed ends this run with exit 2 and nothing written on the
+ * pull request (no run exists, so there is no verdict to report), and a default branch
+ * whose workflow cannot check this commit out comes back as `dispatch-refused` — failing
+ * checks, and a brief whose sentence is the reason. The shipped workflow never falls back
+ * to being dispatched at the pull request's branch, which is what it used to do without
+ * telling anybody (#832).
+ *
  * ## A tree carrying conflict markers is waiting, not failing
  *
  * `--head-tree` — the pull request's own checkout — is scanned for git's
@@ -116,6 +127,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
+import { addresseeName, addresseeOf } from "../../domain/work/addressee.ts";
 import {
   contextsPassed,
   decideValidationOutcome,
@@ -131,7 +143,7 @@ import type { ThreadRequest } from "../../adapters/github/thread.ts";
 import { latestRequestOn } from "../../adapters/github/thread.ts";
 import { takeDownPersonCommand } from "../../adapters/github/removed-comment.ts";
 import { findConflictMarkers } from "./lib/conflict-markers.ts";
-import { hasAgentDefinition } from "../../adapters/runner/agent-definitions.ts";
+import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 import { getWorkflowName } from "../../adapters/runner/config.ts";
 import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
@@ -720,6 +732,21 @@ function notifyCiWaiting(repo: string, number: string, askedByPerson: boolean, r
  * An empty `conclusion` means the run timed out, was cancelled, or was never
  * found. That is deliberately not an error here: `decideValidationOutcome` has a
  * verdict for it that dispatches nobody.
+ *
+ * ## A refused dispatch form is not a conclusion either
+ *
+ * `ciDispatchArgs` can answer that there is no form to start CI in, and the two kinds
+ * of refusal are this script's to answer differently (`CiDispatchForm` says why):
+ *
+ * - `machinery` -- this side could not answer, so no run exists and none may be
+ *   invented. The check did not happen, which is what exit 2 is for in
+ *   `atomaton-validate-pr.wac.ts` (`1` is a verdict; anything above it means no
+ *   verdict was reached). Nothing is written on the pull request.
+ * - `workflow` -- the default branch's copy of the check workflow cannot check this
+ *   commit out. The pull request's verdict is still decided, so it comes back as
+ *   `dispatch-refused` rather than an exit: failing checks, and a brief whose sentence
+ *   is the reason. A pull request refused this way is one whose checks never ran, and
+ *   that has to block a merge and reach whoever reads it.
  */
 function runCiAndWait(
   repo: string,
@@ -729,7 +756,7 @@ function runCiAndWait(
   headSha: string,
   timeoutSeconds: number,
   askedByPerson: boolean,
-): { conclusion: string; runUrl: string; runStillInFlight?: boolean } {
+): { conclusion: string; runUrl: string; refused: string; runStillInFlight?: boolean } {
   const runUrlFor = (id: number): string => `https://github.com/${repo}/actions/runs/${id}`;
 
   // ONE read, scoped server-side to this workflow, because both callers below want only
@@ -762,7 +789,7 @@ function runCiAndWait(
   const existing = findReusableCiRun(listRuns(), workflow, headSha);
   if (existing?.status === "completed") {
     log(`reusing CI run ${existing.id} for ${headSha.slice(0, 7)}: ${existing.conclusion}`);
-    return { conclusion: existing.conclusion ?? "", runUrl: runUrlFor(existing.id) };
+    return { conclusion: existing.conclusion ?? "", runUrl: runUrlFor(existing.id), refused: "" };
   }
 
   // A run already going for this commit is waited for rather than duplicated. It is
@@ -784,20 +811,24 @@ function runCiAndWait(
     // because it has to RECOGNISE the run it started (see `pickDispatchedRun`: `gh
     // workflow run` returns nothing identifying, so the wait below matches on the head
     // commit and start time). What it shares is the call AND the arguments:
-    // `ciDispatchArgs` is the one statement of which dispatch form the default branch's
-    // workflow accepts -- the head commit as `pr_head`, or the branch, on a default
-    // branch that predates the input.
-    //
+    // `ciDispatchArgs` is the one statement of which dispatch form is valid -- the head
+    // commit as `pr_head`, the branch only where the project declared its own workflow,
+    // and a refusal with a reason everywhere else.
+    const dispatch = ciDispatchArgs(repo, workflow, headSha, branch);
+    if (dispatch.form === "refused") {
+      log(`::error::${dispatch.reason}`);
+      if (dispatch.kind === "machinery") {
+        // No form to start CI in, and no run to wait for: the check did not happen.
+        // Exit 2 rather than a verdict, so the workflow's steps never read this as one
+        // (see this function's doc). Nothing is written on the pull request, which is
+        // the half that keeps a failed read from looking like a red verdict.
+        process.exit(2);
+      }
+      return { conclusion: "", runUrl: "", refused: dispatch.reason };
+    }
     // Fatal here, unlike everywhere else that dispatch is best-effort: this function's
     // whole purpose is the verdict CI gives, and there is none without a run.
-    if (
-      !dispatchWorkflow(
-        `validate-pull-request: CI for ${branch}`,
-        workflow,
-        ciDispatchArgs(repo, workflow, headSha, branch),
-        log,
-      )
-    ) {
+    if (!dispatchWorkflow(`validate-pull-request: CI for ${branch}`, workflow, dispatch.args, log)) {
       process.exit(1);
     }
   }
@@ -823,7 +854,7 @@ function runCiAndWait(
     if (run.status !== "completed") continue;
     const conclusion = run.conclusion ?? "";
     log(`CI run ${run.id} concluded ${conclusion}`);
-    return { conclusion, runUrl: runUrlFor(run.id) };
+    return { conclusion, runUrl: runUrlFor(run.id), refused: "" };
   }
 
   // The read the last poll can miss: the loop above may end 10s short of a completion
@@ -843,13 +874,13 @@ function runCiAndWait(
   if (finishedLate) {
     if (finishedLate.status === "completed") {
       log(`CI run ${finishedLate.id} concluded ${finishedLate.conclusion}, found after the wait had ended`);
-      return { conclusion: finishedLate.conclusion ?? "", runUrl: runUrlFor(finishedLate.id) };
+      return { conclusion: finishedLate.conclusion ?? "", runUrl: runUrlFor(finishedLate.id), refused: "" };
     }
     log(`no conclusion within ${timeoutSeconds}s; run ${finishedLate.id} is still ${finishedLate.status}`);
-    return { conclusion: "", runUrl: runUrlFor(finishedLate.id), runStillInFlight: true };
+    return { conclusion: "", runUrl: runUrlFor(finishedLate.id), runStillInFlight: true, refused: "" };
   }
   log(`no conclusion within ${timeoutSeconds}s, and the run this dispatch started was not found`);
-  return { conclusion: "", runUrl: "" };
+  return { conclusion: "", runUrl: "", refused: "" };
 }
 
 function main(): void {
@@ -883,6 +914,11 @@ function main(): void {
   // second answer to a question `checks.your_workflow` already answers, and the
   // fallback used to be written on both sides with nothing keeping them equal.
   const workflow = getWorkflowName("ci", DEFAULT_CI_WORKFLOW);
+
+  // One roster for the whole verdict: the thread's routing and the pull request's
+  // origin tag are resolved against the same definitions directory, and it is read
+  // once however many names the thread turns out to carry.
+  const resolver = agentResolver(defDir);
 
   // Read before anything is decided, and an absent file stops the run. The step
   // that writes it writes it unconditionally, including empty, so absence means the
@@ -972,9 +1008,9 @@ function main(): void {
   // either fail for an unrelated-looking reason or pass and say nothing, and the
   // verdict is decided either way: `decideValidationOutcome` reads the problems
   // first and never looks at a conclusion.
-  const { conclusion, runUrl, runStillInFlight } =
+  const ci =
     deliverableProblems.length > 0
-      ? { conclusion: "", runUrl: "", runStillInFlight: false }
+      ? { conclusion: "", runUrl: "", refused: "", runStillInFlight: false }
       : runCiAndWait(
           repo,
           values.number ?? "",
@@ -984,6 +1020,8 @@ function main(): void {
           Number(values["timeout-seconds"] ?? "2400"),
           isTrue(values["asked-by-person"]),
         );
+  const { conclusion, runUrl, runStillInFlight } = ci;
+
   // A no-conclusion with a URL to name is the wait that ran out against a run still
   // counting down, which is a different sentence addressed at a different reader than
   // the failed run's brief is.
@@ -1002,7 +1040,7 @@ function main(): void {
   let hold: ThreadHold;
   let threadRequest: ThreadRequest | undefined;
   try {
-    threadRequest = latestRequestOn(repo, values.number ?? "", (name) => hasAgentDefinition(name, defDir));
+    threadRequest = latestRequestOn(repo, values.number ?? "", resolver);
     hold = threadRequest.hold;
   } catch (e) {
     log(`could not read the thread for the routing gate: ${(e as Error).message}`);
@@ -1012,14 +1050,22 @@ function main(): void {
   // verdict is mostly decided, and an empty body only means the origin agent is unknown.
   const bodyRead = readPullRequest<{ body?: string }>(repo, Number(values.number), "body");
   const prBody = bodyRead.known ? (bodyRead.value.body ?? "") : "";
-  const engineerAgent = ORIGIN_AGENT_TAG.readProse(prBody) ?? "";
+  // A tag naming an agent with no definition is the same answer as no tag: a person
+  // cannot ask for it, and the summary must not offer a name nothing can start.
+  const engineerAgent = addresseeOf(resolver(ORIGIN_AGENT_TAG.readProse(prBody) ?? ""));
 
+  // A refused dispatch form rides as its own field rather than joining the deliverable
+  // problems: both mean "CI was not run", and the verdict they produce differs only in
+  // what it says about why. The other kind of refusal never reaches here -- it ends the
+  // run in `runCiAndWait`, because a read that failed must not become a verdict. See
+  // `CiDispatchForm` for which is which.
   const outcome = decideValidationOutcome({
     conclusion,
-    reviewerAgent: threadRequest?.newestRequestedAgent ?? "",
+    reviewerAgent: threadRequest?.newestRequestedAgent,
     engineerAgent,
     hold,
     deliverableProblems,
+    dispatchRefused: ci.refused,
   });
 
   // One check run per required context, all carrying the same conclusion. The list
@@ -1088,7 +1134,7 @@ function main(): void {
   }
 
   writeStepOutput({
-    next_agent: outcome.next?.agent ?? "",
+    next_agent: outcome.next === undefined ? "" : addresseeName(outcome.next.agent),
     conclusion,
     // Whether the verdict this run judged the work `passed`, passed to the dispatch as
     // `--verdict-passed`. The answers-request check reads it when the thread's last

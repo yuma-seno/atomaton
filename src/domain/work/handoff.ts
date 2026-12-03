@@ -25,10 +25,13 @@
  * readable only by tracing through a single large imperative function.
  */
 
+import type { Addressee } from "./addressee.ts";
+
 export type PostMergeHandoff =
   | { kind: "no-parent" }
   | { kind: "already-closed"; parentIssue: number }
-  | { kind: "reinvoke-origin-agent"; parentIssue: number; agent: string }
+  /** `agent` is the destination itself, resolved where the tag was read. */
+  | { kind: "reinvoke-origin-agent"; parentIssue: number; agent: Addressee }
   | { kind: "close-directly"; parentIssue: number };
 
 export interface PostMergeSignals {
@@ -36,8 +39,17 @@ export interface PostMergeSignals {
   parentIssue: number | undefined;
   /** Is the parent already closed (e.g. GitHub's native "Closes #N" auto-close already succeeded)? */
   parentAlreadyClosed: boolean;
-  /** The agent that originally created this PR, if tagged (from ORIGIN_AGENT_TAG). */
-  originAgent: string | undefined;
+  /**
+   * The agent that originally created this PR, if tagged (from ORIGIN_AGENT_TAG) and
+   * resolved against the roster.
+   *
+   * `undefined` covers both "the tag is not there" and "the name it carries has no
+   * definition": a destination that cannot be started is not an origin agent, and the
+   * decision below treats the two the same way for the same reason. Resolving it here
+   * rather than at the dispatch is what keeps `dispatchPostMergeAgent` from being
+   * handed a name it would only discover is missing after posting the trigger comment.
+   */
+  originAgent: Addressee | undefined;
 }
 
 /**
@@ -74,7 +86,7 @@ export function decidePostMergeHandoff(signals: PostMergeSignals): PostMergeHand
  */
 export type RejectionHandoff =
   | { kind: "nothing"; why: "no-parent" | "already-closed" | "no-origin-agent" }
-  | { kind: "notify-person"; parentIssue: number; agent: string };
+  | { kind: "notify-person"; parentIssue: number; agent: Addressee };
 
 /**
  * Decides what should happen when a pull request is closed without merging --
