@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #937: reviewer が必須チェック待ちでターンを終えたとき、機械がボールを持ち、チェック完了で再判定する — ターン語彙の決定\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #933\n\n**Sub-issue of:** #933\n\n## 背景（実測）\n\n2026-12-03、PR #861 と #871 で同じ継ぎ目が実測された。reviewer はレビューで欠陥を見つけず、`check_merge_readiness` が `checks-pending` / `checks-missing` を返すと、`src/content/agent-definitions/reviewer.md:174` の「report which one and end — you cannot wait for it」に従ってターンを終える。ターンは `endingOf`（`src/domain/work/turn.ts:244-273`）で `finished` になり、ラベルが外れ、ボールは人のものになる。その後必須チェックが緑になっても再判定する者はいない。`workflow_dispatch` 由来の run の完了は `workflow_run` を発火しないので（`src/entrypoints/machinery/validate-pull-request.ts:46-55` に記載）、チェック完了を拾う者は最初から存在しない。\n\n#861 ではさらに、reviewer が `returned` 判定を書いたあとに engineer が push し（07:39）、その再 validation の緑判定が reviewer を再 dispatch しなかった。#282 の own-verdict 拒否（`src/adapters/actions/dispatch.ts:200-211`：緑は reviewer 自身の判定を「確認」するので再配達として拒否）が効いたと推定する。validation run のログは読んでいないので推定に留めるが、07:40 以降 08:33 の人の `/reviewer` まで reviewer が走っていないことはスレッドから読める。\n\n## 決まっていること（親が決定済み）\n\n- 解く形は「終わった時点で機械が再判定する」。reviewer のターンの中で待つ形は却下済み — `src/workflows/atomaton-validate-pr.wac.ts:14-20` に、待ちを agent のターンから validation に移した理由（runner は `atomaton/in-progress` ラベルと per-issue concurrency group を握るため、待ちの間キュー全体が止まる）が書いてある。agent に sleep もない。\n- #829 の形（受け渡しは claim で完了し、完了までは機械がボールを持つ）が思想的な土台。ただし今回の継ぎ目では受け渡しが一度も作られていない — ターンが `finished` で終わりボールが手放されていること自体が欠陥。\n\n## 決めてほしいこと\n\n「merge 判定が必須チェックの完了に保留されたままターンが終わる」状態を、ターン/handover の語彙で名前をつけてください。既存の語のどれにも収まらないことを確認済みです:\n\n- `finished` はボールを手放す（今回の欠陥）。\n- `parked` は子を起動する tool call の中で書かれ、回収は sub-issue 完了時の aggregation re-invocation。回収の引き金が「チェックの完了」である形が無い。\n- handover レコード（#847、`src/domain/work/handover.ts`）の `unclaimed` は「claim に至らない死」を run watch（#848、`reconcile-run-ending.ts`）に拾われる。意図的な保留と死による未回収を区別する必要がある。\n\n決定は、次の既存機構と衝突しないことを明示してください:\n\n1. **#282 の own-verdict 拒否**（`src/adapters/actions/dispatch.ts:200-211`）：回収時の緑判定が「reviewer 自身の判定の再配達」と読まれて拒否されないこと。pending で終えたターンは判定を配達していない、という語彙上の根拠が要る。\n2. **`handsToPerson` とラベル**（`src/domain/work/pr-validation.ts:360`）：緑かつ回収先がある間は `atomaton/waiting-for-person` を書かないこと。\n3. **run watch**（`src/domain/work/run-report.ts` の `endingLeftBy`、`reconcile-run-ending.ts`）：意図的な保留を「claim に至らない死」として始末しに来ないこと。\n4. **#822 の ask take-down**：回収が約束されている間は人のコマンドを取り下げないこと。\n5. **赤の経路を変えない**：チェックが赤で着地したら通常の赤判定として engineer が動くこと。着地しない（cancel/timeout）場合は no-conclusion の今日の挙動（人に返る）を維持すること。\n6. **reviewer 契約**（`src/content/agent-definitions/reviewer.md` の Outcome 表と blockers 表）：「report and end」の行が新しい語彙の下でどう書き換わるか。\n7. **回収の引き金**：チェック完了を拾う場所。`src/entrypoints/machinery/lib/handoff-validation.ts` の必須チェック不在/失敗時に validation を起こす既存経路（#632、ラベル移動の側で走る）を再利用できるか、別の拾い手が要るか。\n\n## 決めなくてよいこと（親が決めた）\n\n- 赤なら engineer に返り、緑なら reviewer が再走して merge 判定する、という振る舞いの目標。\n- 待ちを agent ターンに入れないこと。\n\n## 成果物\n\n決定をこの issue のコメントに書く。コードは書かない。決定から engineer-ready leaf が追加の決定なしに書ける状態で完了です。\n\n## close 条件\n\nこの issue のコメントとして決定が書かれ、(a) 語彙の名前、(b) 上記 7 機構それぞれとの整合の明示、(c) 回収の引き金と回収時の routing が確定していること。確認は親（#933 の atomaton）がこのコメントを読んで engineer leaf を起票できることで行います。",
+      "content": "Issue #937: reviewer が必須チェック待ちでターンを終えたとき、機械がボールを持ち、チェック完了で再判定する — ターン語彙の決定\n**Labels:** atomaton/sub-issue, atomaton/launched, atomaton/waiting-for-person\n**Sub-issue of:** #933\n\n**Sub-issue of:** #933\n\n## 背景（実測）\n\n2026-12-03、PR #861 と #871 で同じ継ぎ目が実測された。reviewer はレビューで欠陥を見つけず、`check_merge_readiness` が `checks-pending` / `checks-missing` を返すと、`src/content/agent-definitions/reviewer.md:174` の「report which one and end — you cannot wait for it」に従ってターンを終える。ターンは `endingOf`（`src/domain/work/turn.ts:244-273`）で `finished` になり、ラベルが外れ、ボールは人のものになる。その後必須チェックが緑になっても再判定する者はいない。`workflow_dispatch` 由来の run の完了は `workflow_run` を発火しないので（`src/entrypoints/machinery/validate-pull-request.ts:46-55` に記載）、チェック完了を拾う者は最初から存在しない。\n\n#861 ではさらに、reviewer が `returned` 判定を書いたあとに engineer が push し（07:39）、その再 validation の緑判定が reviewer を再 dispatch しなかった。#282 の own-verdict 拒否（`src/adapters/actions/dispatch.ts:200-211`：緑は reviewer 自身の判定を「確認」するので再配達として拒否）が効いたと推定する。validation run のログは読んでいないので推定に留めるが、07:40 以降 08:33 の人の `/reviewer` まで reviewer が走っていないことはスレッドから読める。\n\n## 決まっていること（親が決定済み）\n\n- 解く形は「終わった時点で機械が再判定する」。reviewer のターンの中で待つ形は却下済み — `src/workflows/atomaton-validate-pr.wac.ts:14-20` に、待ちを agent のターンから validation に移した理由（runner は `atomaton/in-progress` ラベルと per-issue concurrency group を握るため、待ちの間キュー全体が止まる）が書いてある。agent に sleep もない。\n- #829 の形（受け渡しは claim で完了し、完了までは機械がボールを持つ）が思想的な土台。ただし今回の継ぎ目では受け渡しが一度も作られていない — ターンが `finished` で終わりボールが手放されていること自体が欠陥。\n\n## 決めてほしいこと\n\n「merge 判定が必須チェックの完了に保留されたままターンが終わる」状態を、ターン/handover の語彙で名前をつけてください。既存の語のどれにも収まらないことを確認済みです:\n\n- `finished` はボールを手放す（今回の欠陥）。\n- `parked` は子を起動する tool call の中で書かれ、回収は sub-issue 完了時の aggregation re-invocation。回収の引き金が「チェックの完了」である形が無い。\n- handover レコード（#847、`src/domain/work/handover.ts`）の `unclaimed` は「claim に至らない死」を run watch（#848、`reconcile-run-ending.ts`）に拾われる。意図的な保留と死による未回収を区別する必要がある。\n\n決定は、次の既存機構と衝突しないことを明示してください:\n\n1. **#282 の own-verdict 拒否**（`src/adapters/actions/dispatch.ts:200-211`）：回収時の緑判定が「reviewer 自身の判定の再配達」と読まれて拒否されないこと。pending で終えたターンは判定を配達していない、という語彙上の根拠が要る。\n2. **`handsToPerson` とラベル**（`src/domain/work/pr-validation.ts:360`）：緑かつ回収先がある間は `atomaton/waiting-for-person` を書かないこと。\n3. **run watch**（`src/domain/work/run-report.ts` の `endingLeftBy`、`reconcile-run-ending.ts`）：意図的な保留を「claim に至らない死」として始末しに来ないこと。\n4. **#822 の ask take-down**：回収が約束されている間は人のコマンドを取り下げないこと。\n5. **赤の経路を変えない**：チェックが赤で着地したら通常の赤判定として engineer が動くこと。着地しない（cancel/timeout）場合は no-conclusion の今日の挙動（人に返る）を維持すること。\n6. **reviewer 契約**（`src/content/agent-definitions/reviewer.md` の Outcome 表と blockers 表）：「report and end」の行が新しい語彙の下でどう書き換わるか。\n7. **回収の引き金**：チェック完了を拾う場所。`src/entrypoints/machinery/lib/handoff-validation.ts` の必須チェック不在/失敗時に validation を起こす既存経路（#632、ラベル移動の側で走る）を再利用できるか、別の拾い手が要るか。\n\n## 決めなくてよいこと（親が決めた）\n\n- 赤なら engineer に返り、緑なら reviewer が再走して merge 判定する、という振る舞いの目標。\n- 待ちを agent ターンに入れないこと。\n\n## 成果物\n\n決定をこの issue のコメントに書く。コードは書かない。決定から engineer-ready leaf が追加の決定なしに書ける状態で完了です。\n\n## close 条件\n\nこの issue のコメントとして決定が書かれ、(a) 語彙の名前、(b) 上記 7 機構それぞれとの整合の明示、(c) 回収の引き金と回収時の routing が確定していること。確認は親（#933 の atomaton）がこのコメントを読んで engineer leaf を起票できることで行います。",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-03T12:57:09Z",
@@ -23,13 +23,29 @@
     {
       "role": "user",
       "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    },
+    {
+      "role": "user",
+      "content": "/architect",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-03T15:22:27Z",
+        "event_type": "issue_comment",
+        "id": 7383032307,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "architect",
-      "event_count": 1,
-      "snapshot_hash": "8b0b383acc473ad7831cda34e3429a007ea94d8e7e00412c8633b18af0b58075",
+      "event_count": 2,
+      "snapshot_hash": "70764e51de1088d1dc30e677a9c758c01fe0d90d8e05e752f2ff586d7edd21d1",
       "version": 1
     }
   },
@@ -44,6 +60,17 @@
       "seconds": 8,
       "server_calls": {},
       "started": "2026-12-03T12:58:37Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-03T15:24:15Z",
+      "ended_because": "failed",
+      "iterations": 0,
+      "loop_recoveries": 0,
+      "messages": 6,
+      "seconds": 8,
+      "server_calls": {},
+      "started": "2026-12-03T15:24:07Z"
     }
   ]
 }
