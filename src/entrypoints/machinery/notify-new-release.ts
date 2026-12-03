@@ -123,10 +123,11 @@ const UPGRADE_DOC = `https://github.com/${UPSTREAM_REPOSITORY}/blob/main/docs/ru
  * `git merge-file` per path the release ships, against the release the tree came
  * from, with the labels the update's pull request carries.
  *
- * The label is the file's NAME, not its path, because that is the one
- * `update-apply.ts` passes: `mergeFile(scratch, basename(path) || path, ...)`. A
- * block spelling `"$p (ours)"` writes markers a person cannot line up against the
- * update's, which is the whole point of naming the sides at all.
+ * The label is the whole path, because that is the one `update-apply.ts` passes:
+ * `mergeFile(scratch, path, ...)`. A file name alone does not say which file —
+ * `SKILL.md` is one per skill — so a block spelling `basename` would write markers
+ * a person cannot line up against the update's, which is the whole point of naming
+ * the sides at all.
  *
  * The loop walks the NEW release's own manifest rather than `git diff`, which is the
  * same domain the plan enumerates and is why the cases `git diff` cannot see are
@@ -157,8 +158,7 @@ export function handProcedureCommands(tag: string): string[] {
     '  elif ! unzip -p atomaton-base.zip "$p" > "$d/base" 2>/dev/null; then',
     '    mv "$d/ours" "$p"   # upstream added it under a file of yours: yours stays',
     "  else",
-    '    n=$(basename "$p")   # the label the update writes: the file name, not the path',
-    '    git merge-file -L "$n (ours)" -L "$n (base)" -L "$n (theirs)" "$d/ours" "$d/base" "$p"',
+    '    git merge-file -L "$p (ours)" -L "$p (base)" -L "$p (theirs)" "$d/ours" "$d/base" "$p"',
     '    if [ $? -eq 255 ]; then echo "$p: git merge-file could not run, so nothing was written back" >&2; exit 1; fi',
     '    mv "$d/ours" "$p"',
     "  fi",

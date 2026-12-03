@@ -171,10 +171,11 @@ exception of its own. So the procedure does not stop at the extract: it walks th
 release's own file list — the list the plan walks, not the diff, which cannot see a
 path the extract left untracked or one your tree deleted — and merges each, one
 `git merge-file` at a time, against the release this tree came from and with the
-labels the update's pull request carries — the file's name rather than its path,
-because that is the label the update writes. Where upstream changed a file you did
-not, that merge returns upstream's copy; where you changed one upstream left
-alone, it returns yours; where both moved, it leaves the markers for you. What by
+labels the update's pull request carries — the whole path, because a file name
+alone would not say which file (`SKILL.md` is one per skill). Where upstream
+changed a file you did not, that merge returns upstream's copy; where you changed
+one upstream left alone, it returns yours; where both moved, it leaves the markers
+for you. What by
 hand does not give you is the pull request, the checks run on it, and the record of
 what was decided — for those, see [Taking it](#taking-it).
 
@@ -198,8 +199,7 @@ while IFS= read -r p; do
   elif ! unzip -p atomaton-base.zip "$p" > "$d/base" 2>/dev/null; then
     mv "$d/ours" "$p"   # upstream added it under a file of yours: yours stays
   else
-    n=$(basename "$p")   # the label the update writes: the file name, not the path
-    git merge-file -L "$n (ours)" -L "$n (base)" -L "$n (theirs)" "$d/ours" "$d/base" "$p"
+    git merge-file -L "$p (ours)" -L "$p (base)" -L "$p (theirs)" "$d/ours" "$d/base" "$p"
     if [ $? -eq 255 ]; then echo "$p: git merge-file could not run, so nothing was written back" >&2; exit 1; fi
     mv "$d/ours" "$p"
   fi

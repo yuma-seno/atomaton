@@ -34,12 +34,14 @@
  *   still ships (extracted, it comes back over a deletion the plan keeps). The
  *   machinery's plan walks the release's manifest, so the block does too.
  * - **The labels are the update's, by value and not only by shape.** A person
- *   resolves markers, and the update labels them `basename(path)` — `config.yaml
- *   (ours)`, not `.github/atomaton/config.yaml (ours)` — because `applyPlan` passes
- *   that to `mergeFile`. A block spelling the whole path would write markers a
- *   person cannot match against the update's, which is the one thing the labels
- *   are for. The comparison below therefore runs a real `applyPlan`, not
- *   `mergeFile` with a label this test chose.
+ *   resolves markers, and the update labels them by the whole path —
+ *   `.github/atomaton/config.yaml (ours)` — because `applyPlan` passes `path` to
+ *   `mergeFile`. It passed `basename(path)` until #881: `SKILL.md` is one per
+ *   skill, so a name alone did not say which file a marker was in. A block
+ *   spelling a different label writes markers a person cannot match against the
+ *   update's, which is the one thing the labels are for. The comparison below
+ *   therefore runs a real `applyPlan`, not `mergeFile` with a label this test
+ *   chose.
  * - **The page still says it.** The prose is the part that stops the next editor
  *   from writing "equivalent" again, which is how this started.
  *
@@ -54,7 +56,7 @@
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { handProcedureCommands, noticeBody } from "../../src/entrypoints/machinery/notify-new-release.ts";
 import { applyPlan } from "../../src/entrypoints/machinery/lib/update-apply.ts";
 import { planUpdate } from "../../src/domain/machinery/update-plan.ts";
@@ -142,9 +144,9 @@ describe("the by-hand upgrade route", () => {
    * The labels, from a real update rather than from a second copy of the string.
    *
    * `applyPlan` is what writes the markers on the update's pull request, and it
-   * passes `basename(path)`, so its markers read `config.yaml (ours)`. The block has
-   * to spell the same thing — this test fails on a block writing the whole path,
-   * which is what it did before this was measured.
+   * passes `path`, so its markers read `.github/atomaton/config.yaml (ours)`. The
+   * block has to spell the same thing; this test fails on a block spelling
+   * `basename`, which is what it did while #881 was open.
    *
    * `(base)` cannot be read back: `git merge-file` writes only the outer two labels
    * into the markers unless it is asked for diff3. So the middle label is asserted
@@ -170,15 +172,15 @@ describe("the by-hand upgrade route", () => {
 
     const updateOurs = /^<<<<<<< (.*)$/m.exec(written)?.[1] ?? "";
     const updateTheirs = /^>>>>>>> (.*)$/m.exec(written)?.[1] ?? "";
-    expect(updateOurs, "the update labels a conflict by the file's name").toBe("config.yaml (ours)");
+    expect(updateOurs, "the update labels a conflict by the whole path").toBe(`${path} (ours)`);
 
     const mergeLine = fence.split("\n").find((line) => line.trimStart().startsWith("git merge-file")) ?? "";
     const labels = [...mergeLine.matchAll(/-L "([^"]*)"/g)].map((match) => match[1] ?? "");
-    expect(fence, "the block builds its label from the path's last element").toContain('n=$(basename "$p")');
+    expect(fence, "the block labels by the path, as the update does").not.toContain("n=$(basename");
     expect(
-      labels.map((label) => label.replace(/\$n/g, basename(path))),
+      labels.map((label) => label.replace(/\$p/g, path)),
       "ours and theirs, spelled as the update spells them",
-    ).toEqual([updateOurs, "config.yaml (base)", updateTheirs]);
+    ).toEqual([updateOurs, `${path} (base)`, updateTheirs]);
   });
 
   /**
