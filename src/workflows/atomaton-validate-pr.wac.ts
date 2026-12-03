@@ -1,15 +1,13 @@
 import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
-import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { startJob, TypedOutputsStep } from "./actions/base.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
-import { DEFAULT_CI_WORKFLOW } from "../domain/delivery/shipped-workflows.ts";
 import { AGENT_DEFINITIONS_DIR } from "../domain/machinery/machinery-layout.ts";
-import { MACHINERY_ROOT, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
+import { WORKTREE_MACHINERY, machineryPath, scriptCommandWithArgs } from "./actions/script-call.ts";
+import { dataCheckout, defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.ts";
 import { ref as validatePullRequestRef } from "../entrypoints/machinery/validate-pull-request.ts";
 import { ref as validateDeliverableRef } from "../entrypoints/machinery/validate-deliverable.ts";
-import { buildArgv as configValueArgv, ref as getConfigValueRef } from "../entrypoints/machinery/get-config-value.ts";
 import { ref as dispatchAgentRef } from "../entrypoints/machinery/dispatch-agent.ts";
 
 // Runs CI against an agent's pull request and decides who works next.
@@ -86,7 +84,7 @@ const deliverableStep = new TypedOutputsStep({
   name: "Validate the deliverable this pull request would merge",
   shell: "bash",
   run: `STATUS=0
-${scriptCommandWithArgs(validateDeliverableRef, { root: PR_HEAD_DIR, report: DELIVERABLE_REPORT })} || STATUS=\$?
+${scriptCommandWithArgs(WORKTREE_MACHINERY, validateDeliverableRef, { root: PR_HEAD_DIR, report: DELIVERABLE_REPORT })} || STATUS=\$?
 if [ "\$STATUS" -gt 1 ]; then
   echo "::error::the deliverable could not be validated; see the log above"
   exit 1
@@ -94,37 +92,21 @@ fi
 `,
 });
 
-const configStep = new TypedOutputsStep(
-  {
-    name: "Read the CI workflow name from config",
-    id: "cfg",
-    shell: "bash",
-    // The same fallback as the tool side, by importing it rather than by matching it:
-    // a repository that never set `checks.your_workflow` validates against the workflow that
-    // certainly exists, and there is one name to change if that ever moves.
-    run: `WORKFLOW=$(${scriptCommand(getConfigValueRef, configValueArgv("checks.your_workflow", DEFAULT_CI_WORKFLOW))})
-echo "workflow=\${WORKFLOW}" >> "$GITHUB_OUTPUT"
-`,
-  },
-  ["workflow"] as const,
-);
-
 const validateStep = new TypedOutputsStep(
   {
     name: "Run CI and write its result where the ruleset looks",
     id: "validate",
     shell: "bash",
     env: { GH_TOKEN: "${{ github.token }}" },
-    run: `${scriptCommandWithArgs(validatePullRequestRef, {
+    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, validatePullRequestRef, {
       repo: "${{ github.repository }}",
       number: "${{ inputs.number }}",
       branch: "${{ inputs.branch }}",
-      workflow: configStep.outputs.workflow,
       // The definitions the pull request's own `/<agent>` line is resolved against.
       // The machinery's, not the pull request's: a name is checked against what
       // this repository can actually dispatch, and a pull request that renamed an
       // agent in its own tree has not renamed it here yet.
-      "def-dir": `${MACHINERY_ROOT}/${AGENT_DEFINITIONS_DIR}`,
+      "def-dir": machineryPath(WORKTREE_MACHINERY, AGENT_DEFINITIONS_DIR),
       "asked-by-person": "${{ inputs.asked_by_person }}",
       // The ask this validation was started for (#822). The dispatch step below has
       // carried it since #285; the validation itself did not receive it, so a verdict
@@ -196,10 +178,10 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
       permissions: { ...ATOMATON_WORKFLOW_PERMISSIONS, checks: "write" },
     },
     [
-      new ActionsCheckoutV4({ name: "Checkout repository" }),
-      new ActionsCheckoutV4({
-        name: "Checkout the pull request's own tree, as data",
-        with: { ref: "${{ inputs.branch }}", path: PR_HEAD_DIR },
+      defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
+      dataCheckout("Checkout the pull request's own tree, as data", {
+        ref: "${{ inputs.branch }}",
+        path: PR_HEAD_DIR,
       }),
       new SetupBunAction({ name: "Setup Bun" }),
       // The version the runner would install by default. A dispatch that overrides
@@ -208,7 +190,6 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
       // that never overrides it gets, and what an adopter's next run will use.
       installAtomaCliStep(ATOMA_DEFAULT_VERSION),
       deliverableStep,
-      configStep,
       validateStep,
       // Through `scripts/dispatch-agent.ts`, and so through `adapters/actions/dispatch.ts`, rather
       // than the `gh workflow run atomaton-runner.yml` written here before. That copy
@@ -238,7 +219,7 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
           REPO: "${{ github.repository }}",
           ASK: "${{ inputs.ask }}",
         },
-        run: `${scriptCommandWithArgs(dispatchAgentRef, {
+        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
           agent: "\${AGENT}",
           number: "\${NUMBER}",
           type: "pr",

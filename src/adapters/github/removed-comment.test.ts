@@ -31,6 +31,7 @@ function takeDown(opts: {
   ask?: number;
   reason?: string;
   repo?: boolean;
+  supersededBy?: { ask: number; run: number };
 }): TakeDown {
   const dir = mkdtempSync(join(tmpdir(), "atomaton-takedown-"));
   const shim = join(dir, "shim.ts");
@@ -42,6 +43,7 @@ const outcome = takeDownPersonCommand({
   number: 7,
   askId: ${opts.ask ?? 9},
   ${opts.reason === undefined ? "" : `reason: ${JSON.stringify(opts.reason)},`}
+  ${opts.supersededBy === undefined ? "" : `supersededBy: ${JSON.stringify(opts.supersededBy)},`}
   log: (message) => console.error(message),
 });
 console.log(outcome);
@@ -99,6 +101,29 @@ describe("takeDownPersonCommand", () => {
     expect(body).toContain("Comment again if you still want that run.");
     // No ending: this is machinery speech about a removal, not a turn ending.
     expect(body).not.toContain("atomaton:ended");
+    // And no supersession record: this was not a replacement (a validation, a closed
+    // target), so the ask's closing is not this notice's to write (#827).
+    expect(body).not.toContain("atomaton:supersede");
+  });
+
+  /**
+   * #827: the claim that takes the turn is the one take-down whose reason IS the
+   * thread's own replacement. It passes the claim's ask and run, and the notice records
+   * them — so the closed ask reads back as `superseded` instead of being re-derived
+   * from a comment that is no longer there.
+   */
+  test("the claim that replaced the ask records the replacement on the notice", () => {
+    const r = takeDown({
+      rules: [commentRule("/reviewer please look"), threadRule([NEWER]), DELETE_RULE],
+      supersededBy: { ask: 12, run: 7 },
+    });
+    expect(r.outcome).toBe("removed");
+    const body = notice(r.ghCalls);
+    expect(body).toContain("atomaton:supersede=9 by=12 run=7");
+    // The record and the quotation coexist: the tag closes the ask, and the block
+    // still keeps what the person wrote.
+    expect(body).toContain("atomaton:quotes=9");
+    expect(body).toContain("/reviewer please look");
   });
 
   test("a claim that appeared since the caller decided keeps the comment", () => {
@@ -178,6 +203,42 @@ describe("takeDownPersonCommand", () => {
     const body = notice(r.ghCalls);
     expect(body).toContain("could not be removed");
     expect(body).not.toContain("atomaton:quotes=");
+  });
+
+  test("a refused DELETE records no replacement either — the ask was not closed", () => {
+    const r = takeDown({
+      rules: [{ match: ["api", "--method", "DELETE"], code: 1, stdout: "HTTP 403" }, commentRule("/reviewer"), threadRule([NEWER])],
+      supersededBy: { ask: 12, run: 7 },
+    });
+    expect(r.outcome).toBe("failed");
+    expect(notice(r.ghCalls)).not.toContain("atomaton:supersede=");
+  });
+
+  test("an ask a notice already recorded as superseded is kept, and no second notice is posted", () => {
+    // The record is what makes this decidable after the command itself is gone: the
+    // ask's closing survives on the notice, so a later site reaching the same ask reads
+    // `superseded` instead of re-deriving it from a thread the command has left.
+    const record = [
+      "<!-- atomaton:llm-context=exclude -->",
+      "<!-- atomaton:quotes=9 -->",
+      "<!-- atomaton:supersede=9 by=11 run=5 -->",
+      "@mocha Your `/reviewer` command will never be run.",
+    ].join("\n");
+    const r = takeDown({
+      rules: [
+        commentRule("/reviewer"),
+        threadRule([
+          { id: 11, body: "/engineer", user: { type: "User" } },
+          { id: 12, body: record, user: { type: "Bot" } },
+        ]),
+        DELETE_RULE,
+      ],
+      supersededBy: { ask: 11, run: 5 },
+    });
+    expect(r.outcome).toBe("kept");
+    expect(deleted(r.ghCalls)).toBe(false);
+    expect(notice(r.ghCalls)).toBeUndefined();
+    expect(r.stderr).toContain("has been superseded");
   });
 
   test("a thread that cannot be read keeps the comment", () => {

@@ -52,7 +52,7 @@
 import { RUN_CREDENTIALS } from "../../domain/delivery/declared-secrets.ts";
 import { AGENT_DEFINITIONS_DIR } from "../../domain/machinery/machinery-layout.ts";
 import { TypedOutputsStep } from "./base.ts";
-import { MACHINERY_ROOT } from "./script-call.ts";
+import { machineryPath, type MachineryTree } from "./script-call.ts";
 
 /**
  * The credentials this step asks about.
@@ -90,7 +90,7 @@ const NAMES = PROVIDER_CREDENTIALS.join(" ");
  * duplicate is the whole runner. Saying so here rather than leaving the absence to
  * be read as an oversight.
  */
-export function providerCredentialCheckStep(): TypedOutputsStep {
+export function providerCredentialCheckStep(tree: MachineryTree): TypedOutputsStep {
   return new TypedOutputsStep({
     name: "Check the resolved provider has a credential",
     shell: "bash",
@@ -132,7 +132,7 @@ fi
 # The machinery's copy of the definition, not the checkout's: on a pull request
 # run the checkout IS the pull request, and the file that decides the provider must
 # not be one it supplied. See \`script-call.ts\`.
-AGENT_DEF="${MACHINERY_ROOT}/${AGENT_DEFINITIONS_DIR}/\${AGENT}.md"
+AGENT_DEF="${machineryPath(tree, `${AGENT_DEFINITIONS_DIR}/\${AGENT}.md`)}"
 
 # The core resolves the provider and writes the message; this reads an exit code
 # and repeats none of the reasoning. The flag is passed even when PRESENT is empty

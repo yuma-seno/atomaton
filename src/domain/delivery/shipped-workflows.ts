@@ -32,9 +32,8 @@
  * satisfy by writing the same thing differently.
  *
  * So a name that may be started is `DispatchableWorkflow`, and it can only be
- * obtained from `dispatchableWorkflow` below — at the four places a workflow name is
- * chosen (this module's constants, config.yaml, the runner's env seam, the validator's
- * CLI seam). `dispatchWorkflow` takes the type, so writing a name of one's own is a
+ * obtained from `dispatchableWorkflow` below — at the three places a workflow name is
+ * chosen (this module's constants, config.yaml, the runner's env seam). `dispatchWorkflow` takes the type, so writing a name of one's own is a
  * type error rather than a review comment, and `adapters/github/gh.ts` refuses the
  * argv at the spawn as a second line rather than a first one.
  */
@@ -50,7 +49,7 @@ declare const dispatchable: unique symbol;
  *
  * Not every workflow name is one of these, and that is the point. A project's own
  * workflow becomes startable only by naming it in config.yaml, which is one of the
- * four places below — and `PR_ENTRY_WORKFLOW` is not startable at all: one caller
+ * three places below — and `PR_ENTRY_WORKFLOW` is not startable at all: one caller
  * only asks whether the file exists, so it stays a plain string.
  */
 export type DispatchableWorkflow = string & { readonly [dispatchable]: true };
@@ -78,12 +77,13 @@ export function dispatchableWorkflow(name: string): DispatchableWorkflow {
  * Put a required check on a pull request's head commit before merging.
  *
  * Imported rather than repeated: `validate-pull-request.ts` reads `checks.your_workflow`
- * through a workflow step, and that step's fallback used to be written out with a
- * comment saying it matched this value — which is the admission that nothing
- * checked. Rename the shipped check workflow and the tool side would dispatch the
- * new name while the validation side dispatched the old one, `gh workflow run`
- * would fail, and every agent pull request would lose its required check with no
- * agent scheduled after it.
+ * through `getWorkflowName` and passes this constant as the fallback, and
+ * `dispatch-targets.ts` does the same on the dispatch side. The fallback used to be
+ * written out at both places with a comment saying it matched this value — which is
+ * the admission that nothing checked. Rename the shipped check workflow and the tool
+ * side would dispatch the new name while the validation side dispatched the old one,
+ * `gh workflow run` would fail, and every agent pull request would lose its required
+ * check with no agent scheduled after it.
  */
 export const DEFAULT_CI_WORKFLOW = dispatchableWorkflow("atomaton-check.yml");
 

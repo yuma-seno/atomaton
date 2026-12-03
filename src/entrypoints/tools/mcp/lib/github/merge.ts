@@ -1,52 +1,25 @@
 /**
- * merge.ts — the merge itself: the gate, the merge commit, the branch it leaves behind,
- * and the handoff that follows (`closeParentAndReport`, in `issues.ts`).
+ * merge.ts — `merge_pr`'s own half of a merge: which pull request this run may merge,
+ * and the handoff that follows it (`closeParentAndReport`, in `issues.ts`).
+ *
+ * The merge itself is not here. One module makes every merge in this repository —
+ * `adapters/github/merge-execution.ts` — because the gate against an agent merging a
+ * change to its own machinery lived in this file and was skipped by the two paths that
+ * did not go through it. What is left here is the part that is this tool's alone: the
+ * node rule, the recovery dispatch, and which issue hears about it afterwards.
  */
 
-import { gh } from "../../../../../adapters/github/gh.ts";
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
-import { report } from "../../../../../adapters/mcp/mcp-report.ts";
 import { ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG } from "../../../../../adapters/github/tags.ts";
 import { decidePostMergeHandoff } from "../../../../../domain/work/handoff.ts";
 import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
 import { isIssueRun, isPrRun, nodeNumber } from "../../../../../adapters/runner/run-node.ts";
-import { dispatchCd, dispatchPostMergeAgent, dispatchPrValidation } from "../../../../../adapters/actions/dispatch-targets.ts";
-import { decideMergeReadiness, formatBlockers } from "../../../../../domain/delivery/merge-readiness.ts";
-import { gatherMergeSignals } from "../../../../../adapters/github/merge-signals.ts";
+import { dispatchPostMergeAgent, dispatchPrValidation } from "../../../../../adapters/actions/dispatch-targets.ts";
+import { formatBlockers } from "../../../../../domain/delivery/merge-readiness.ts";
+import { executeMerge } from "../../../../../adapters/github/merge-execution.ts";
 import { log, REPO, mcpFail } from "./plumbing.ts";
 import { closeParentAndReport } from "./issues.ts";
 import { isIssueClosed, stackedMergeFields } from "./pr-read.ts";
-
-/**
- * Deletes the branch a merged pull request came from.
- *
- * A branch now appears only when a run commits, but an implemented issue still
- * leaves one behind for good, and they accumulate one per issue. Every CHANGE the
- * branch introduced is in the base by the time this runs -- not in the form of the
- * branch's own commits, because the merge commits them under `--merge` and the merge
- * commit's tree is what the base holds, but nothing the branch carried is left out
- * of it.
- *
- * Deleting it is also what lets the next piece of work on the same issue take
- * the plain `atomaton/issue-N` name again: with the merged branch gone, nothing is
- * left to count up from, and the new branch is cut from the base rather than
- * from released history — the same outcome the suffix exists to produce.
- *
- * Never fails the merge. The merge is the outcome the agent was asked for, and a
- * branch that outlives it is untidy, not broken.
- */
-function deleteMergedBranch(branch: string): void {
-  if (!branch) return;
-  const { code, stderr, stdout } = gh("api", "-X", "DELETE", `repos/${REPO}/git/refs/heads/${branch}`);
-  if (code) {
-    // The merge is done and this does not undo it, but a token that cannot delete
-    // a ref is an environment fault -- and this repository accumulated 72 stray
-    // branches once already.
-    report("warning", `merged, but could not delete the branch ${branch}: ${stderr || stdout}`);
-    return;
-  }
-  log(`mergePr: deleted merged branch ${branch}`);
-}
 
 export async function mergePr(): Promise<string> {
   // The pull request this run sits on, and nothing else. There is no number
@@ -68,19 +41,19 @@ export async function mergePr(): Promise<string> {
     mcpFail("merge_pr could not read this run's own pull request number (the environment's NUMBER is unset or not a positive integer).");
   }
 
-  // The gate, applied on the path every agent merge takes. The verdict itself is
-  // the repository's own branch protection, re-read here rather than restated —
-  // see domain/delivery/merge-readiness.ts. It is applied at this call site because an
-  // agent merge is made with GITHUB_TOKEN, which the ruleset must exempt in order
-  // to let the deployment job publish, so protection alone would not stop it.
-  const { signals, refs } = gatherMergeSignals(REPO, num, mcpFail);
-  const { headRefName, baseRefName } = refs;
-  const readiness = decideMergeReadiness(signals);
+  // The gate and the merge are `merge-execution.ts`'s: it gathers these signals, asks
+  // `decideMergeReadiness` for a verdict, and cannot reach the merge API without one.
+  // This call site supplies the actor (an agent), and nothing here builds a merge
+  // command — which is what `tests/contract/merge-sites.test.ts` holds.
+  const execution = executeMerge({ repo: REPO, number: num, actor: "agent", throwOnFailure: mcpFail });
+  const { signals, refs } = execution;
+  const { headRefName } = refs;
+  const readiness = execution.readiness;
   // On every answer, refusal and merge alike: a stacked merge skipped the three
   // checks that ask whether an agent may merge at all, and an answer that says
   // "merged" in one word is the one nobody can audit afterwards.
-  const stackedMerge = stackedMergeFields(signals, refs);
-  if (!readiness.ready) {
+  const stackedMerge = stackedMergeFields(signals);
+  if (execution.stage === "not-ready") {
     log(`mergePr: refusing PR #${num} — ${readiness.blockers.map((b) => b.kind).join(", ")}`);
     // Validation, not the check workflow directly: only the mirror it writes satisfies a
     // required context. See `dispatchPrValidation`. Two reasons ask for one, and a single
@@ -102,26 +75,11 @@ export async function mergePr(): Promise<string> {
       reason: `Not mergeable:\n${formatBlockers(readiness.blockers)}`,
     });
   }
-
-  // A merge commit, so the commit that is released is the commit that was
-  // reviewed. Squashing and rebasing both write a NEW commit: the branch's own
-  // SHAs never become reachable from the base, which is why a tag on one of them
-  // would not deploy (docs/pipeline/how-it-works.md) and why the approval recorded
-  // on the pull request is attached to a commit that is not in the tree that ships.
-  // The repository is configured to permit only this method -- the ruleset pins it
-  // (`allowed_merge_methods`) and the squash and rebase switches are off -- so this
-  // flag and that configuration say the same thing and either one alone would be
-  // enough. It is passed explicitly because this is the only merge site; a person
-  // merging from the web UI is constrained by the ruleset instead.
-  const { code, stdout, stderr } = gh("pr", "merge", String(num), "--repo", REPO, "--merge");
-  log(`mergePr: gh pr merge rc=${code}, out=${JSON.stringify(stdout)}, err=${JSON.stringify(stderr)}`);
-  if (code) mcpFail(`gh pr merge failed (rc=${code}): ${stderr || stdout}`);
+  // Allowed, and it did not happen anyway — the API refused it. That is not a verdict
+  // for an agent to read and act on, so it fails the tool, as it did when the call was
+  // made here.
+  if (execution.stage === "refused") mcpFail(execution.detail);
   logOp("merge_pr", { number: num });
-  deleteMergedBranch(headRefName);
-
-  // Nothing else will: this merge produced no `push` event, because GitHub starts
-  // no workflow run for events GITHUB_TOKEN triggers.
-  dispatchCd(baseRefName);
 
   const d = readPullRequestOrThrow<{ body?: string }>(REPO, num, "body");
   const body = d.body ?? "";

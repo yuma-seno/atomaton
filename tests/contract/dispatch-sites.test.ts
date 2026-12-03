@@ -62,7 +62,7 @@ describe("the interface: who may write a dispatch", () => {
   /** A name is declared once, where it is chosen, and reaches the call as a type. */
   test("no workflow name is written into a dispatch, or declared outside the places a name is chosen", () => {
     expect(breaks("dispatch-literal"), "these name the workflow where they dispatch it").toEqual([]);
-    expect(breaks("name-declaration"), "these declare a dispatchable name outside the four places a name is chosen").toEqual([]);
+    expect(breaks("name-declaration"), "these declare a dispatchable name outside the places a name is chosen").toEqual([]);
     expect(breaks("assertion"), "these assert the type instead of taking it from `dispatchableWorkflow`").toEqual([]);
   });
 
@@ -232,7 +232,7 @@ dispatchWorkflow("ctx", SOME_WORKFLOW);`,
 dispatchWorkflow("ctx", "atomaton-runner.yml");`,
     },
     {
-      what: "a name declared dispatchable outside the four places one is chosen",
+      what: "a name declared dispatchable outside the places one is chosen",
       rule: "name-declaration",
       source: `import { dispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 const MINE = dispatchableWorkflow("my-deploy.yml");`,

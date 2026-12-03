@@ -462,13 +462,22 @@ export async function publishDraft(a: z.infer<typeof PUBLISH_DRAFT_SCHEMA>): Pro
     const pushed = gitRun("push", "origin", `${commitSha}:refs/heads/${branch}`);
     // Not `mustSucceed`: only the fallback is "could not", and the race has its own
     // sentence — a caller told "could not push" would retry into the same refusal.
+    //
+    // The race is git's fast-forward evidence alone — `non-fast-forward`, `fetch first` —
+    // and not every line that says "rejected": GitHub's own refusals for what a push
+    // touches (`refusing to allow … without 'workflows' permission`, recorded at #799)
+    // travel on `! [remote rejected]` lines too, so the bare word reported #878's caller
+    // three times a race on a branch whose tip had not moved, and threw away the words
+    // that named the path and the permission. Either answer is refused loudly; the push
+    // output is quoted in both, so the refusal names itself.
     if (pushed.code !== 0) {
-      const raced = /non-fast-forward|fetch first|rejected/i.test(`${pushed.stderr} ${pushed.stdout}`);
+      const output = `${pushed.stderr || pushed.stdout}`;
+      const raced = /non-fast-forward|fetch first/i.test(output);
       throw new Error(
         raced
           ? `something else pushed to '${branch}' between the read and the write, so this commit was refused ` +
-              `rather than dropping theirs. Run it again; the drafts are still on disk.`
-          : `could not push '${branch}': ${pushed.stderr || pushed.stdout}`,
+              `rather than dropping theirs — git said: "${output}". Run it again; the drafts are still on disk.`
+          : `could not push '${branch}': ${output}`,
       );
     }
 

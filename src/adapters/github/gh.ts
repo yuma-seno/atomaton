@@ -452,7 +452,7 @@ export function ghPaginated<T = unknown>(...args: string[]): T[] {
  * ## The name is a type, not a string
  *
  * `workflow` is a `DispatchableWorkflow`, obtainable only from
- * `dispatchableWorkflow` at one of the four places a name is chosen, so
+ * `dispatchableWorkflow` at one of the three places a name is chosen, so
  * `dispatchWorkflow(ctx, "something.yml")` does not compile. That is the interface;
  * `refuseDispatch` above is the backstop for the argv that reaches `gh` some other
  * way, and `tests/contract/dispatch-sites.test.ts` is the review-time half.

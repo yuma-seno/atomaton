@@ -263,6 +263,49 @@ export const TOOK_TAG = makeCompoundTag<{ ask: number; run: number }>(
   ({ ask }) => `atomaton:took=${ask}`,
 );
 
+/**
+ * The record that a take-down CLOSED an ask because a newer claim replaced it (#827).
+ *
+ * `supersede` is the ask comment that came down, `by` is the ask of the claim that
+ * replaced it, and `run` is that claim's run — the same identity `TOOK_TAG` carries,
+ * so a reader can tell which run closed the older ask and which request it closed it
+ * in favour of.
+ *
+ * ## Why this is a write, and why on the notice
+ *
+ * `took` and `answers` are the two records an ask's life used to leave; both are
+ * written by the run that owned the ask. An ask a run never took up had no such
+ * writer, so "a newer request took the turn" lived only in the read-time re-derivation
+ * (`askStanding`'s `newer-ask`/`moved-past`) — and a re-derivation cannot tell the
+ * next reader whether anything was ever done about it. The claim that supersedes an
+ * older command is the moment something can be: the run taking the turn removes the
+ * dead command and writes this tag on the notice that replaces it.
+ *
+ * The notice, not a comment of its own: the tag's job is to close an ask whose comment
+ * is being deleted, so it is written only where the DELETE landed (`removed-comment.ts`
+ * pairs the two). A tag on a notice about a comment still on the page would claim a
+ * closing that did not happen, which is the divergence the pairing exists to prevent.
+ *
+ * Read by `askStanding`, which returns `superseded` for it — before the re-derivation,
+ * because this is a record rather than a guess. It rides on a body that also carries
+ * `QUOTES_TAG` (the preserved text of the removed command), so a reader collecting it
+ * must do so before it skips quotations; the preserved text sits in a fence, so
+ * `readProse` keeps a tag quoted inside it from counting.
+ */
+export const SUPERSEDE_TAG = makeCompoundTag<{ supersede: number; by: number; run: number }>(
+  "supersede",
+  String.raw`(\d+) by=(\d+) run=(\d+)`,
+  (match) => {
+    const supersede = match[1];
+    const by = match[2];
+    const run = match[3];
+    if (supersede === undefined || by === undefined || run === undefined) return undefined;
+    return { supersede: Number(supersede), by: Number(by), run: Number(run) };
+  },
+  ({ supersede, by, run }) => `${supersede} by=${by} run=${run}`,
+  ({ supersede }) => `atomaton:supersede=${supersede}`,
+);
+
 // `PARENT_TAG` (`atomaton:parent`, sub-issue -> parent issue) was here. GitHub's own
 // sub-issue link answers the same question and a person can change it, while this was
 // written once at creation and never rewritten -- so re-parenting in the web UI left
@@ -317,6 +360,24 @@ export const LLM_CONTEXT_TAG = stringTag("llm-context", "include|exclude");
 export const AGGREGATED_TAG = numericTag("aggregated");
 /** Progress marker: which sub-issue's completion a progress comment reports on. Write-only (nothing parses it back); written as plain `N`. */
 export const SUB_RESULT_TAG = numericTag("sub-result");
+
+/**
+ * The notice saying a pull request edits `.github/workflows/`, and so that those edits
+ * are not in effect yet (#896).
+ *
+ * A pull request's checks run the workflow definitions the BASE branch holds — that is
+ * the whole reason the entry point is `pull_request_target` rather than `pull_request`
+ * (`src/workflows/atomaton-pr-entry.wac.ts`). Somebody who fixed a workflow and saw the
+ * same failure again has nothing on the page telling them which definitions ran, so
+ * `adapters/actions/workflow-change-notice.ts` says it there.
+ *
+ * It doubles as the record that the notice was posted. A pull request enters validation
+ * more than once — a push, a person's command, a re-validation after a token blip — and
+ * each entrance is a separate process, so "has this been said" has to live somewhere
+ * that outlasts one. A comment on the thread is the only such place. The MARKER is read
+ * rather than the prose, so rewording the notice does not post a second copy.
+ */
+export const WORKFLOW_NOTICE_TAG = stringTag("workflow-notice", "posted");
 
 /**
  * The machinery's notice that preserves a removed person's comment, and the id of the

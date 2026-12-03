@@ -17,6 +17,18 @@
  *
  * The remaining local input is `merge.policy`, which is Atomaton's own concept and
  * has no GitHub equivalent.
+ *
+ * ## Who is merging
+ *
+ * That is a parameter here rather than a property of the signals, because the same
+ * pull request can be a different question for a different asker: the machinery
+ * merges the update and the release pull requests, which change governed paths on
+ * purpose, and an agent merges everything else (`MergeActor`).
+ *
+ * What keeps the two from being a choice any caller can make on its own is that one
+ * module makes every merge — `adapters/github/merge-execution.ts` — and this verdict
+ * is reached inside it. Every path to the merge API goes through that module, which
+ * `tests/contract/merge-sites.test.ts` holds.
  */
 
 import type { MergeGateMatch } from "./merge-gates.ts";
@@ -102,6 +114,34 @@ export type MergeVerdict =
   | "behind"
   | "blocked"
   | "unknown";
+
+/**
+ * A stacked merge, in the terms the issue tree is written in.
+ *
+ * Three facts, from three different places, and the exemption below is granted only
+ * when all three were read and agree:
+ *
+ *   - `deliveryIssue` — the issue this pull request delivers, from the
+ *     `atomaton:parent-issue` line in its own body. Every pull request `create_pr`
+ *     makes carries it, stacked or not, so its absence is not "not stacked" but
+ *     "nobody wrote down which issue this is for".
+ *   - `parentIssue` — that issue's parent, from GitHub's own sub-issue link. A root
+ *     issue has none, and a lookup that could not be answered is not a root.
+ *   - `baseRefName` — the branch the pull request merges into, which has to be the
+ *     branch that parent owns. This is the fact that used to be the whole test.
+ *
+ * The same three reads decide where a child's work is CUT (`stackedBaseFor` in
+ * `adapters/github/branch-placement.ts`): cut from the parent's branch, merged back
+ * into it. One rule, read here from the same tree it acts on.
+ */
+export interface StackedMerge {
+  /** The issue this pull request delivers. */
+  deliveryIssue: number;
+  /** That issue's parent, whose branch is the base. */
+  parentIssue: number;
+  /** The base branch, named so a refusal or an answer can quote it. */
+  baseRefName: string;
+}
 
 export interface MergeSignals {
   /**
@@ -193,9 +233,14 @@ export interface MergeSignals {
    */
   requiredChecksEnforceable: boolean;
   /**
-   * Whether this pull request merges into a work branch rather than the branch the
-   * work is delivered to — a sub-issue's merge into its parent issue's branch, which
-   * is the normal shape of a tree's delivery.
+   * The issue-tree fact that makes this a stacked merge — a sub-issue's pull request
+   * into its parent issue's branch, which is the normal shape of a tree's delivery —
+   * or `null` when the tree does not say so.
+   *
+   * Read from the tree, not from the base branch's name. It was
+   * `isIssueBranch(baseRefName)`, a prefix test, and that exempted a pull request
+   * aimed at any branch spelled `atomaton/issue-<n>` whether or not a parent owned
+   * it: a string somebody can type, deciding which of the checks below are asked.
    *
    * Everything from `mergePolicy` down describes ONE merge: the one that carries the
    * work to the base branch, where a change ships, becomes what every later run
@@ -206,17 +251,11 @@ export interface MergeSignals {
    * every pull request anyway: the required check, the reviewer, and the delivery
    * merge itself.
    *
-   * Read from the base branch's NAME, which is why the adapter answers it and this
-   * file does not: an Atomaton work branch is `atomaton/issue-<n>`. Comparing the
-   * base against the configured one instead would be wrong three ways — a base that
-   * could not be read arrives as `""`, and `""` is not the configured base, so the
-   * exemption would fire exactly when nobody knows the target, while a name test
-   * leaves the checks on; resolving the configured base is a network read inside the
-   * merge path; and a release branch or a person's branch is not the base branch
-   * either, while a merge into one of THOSE deploys, so it is the merge these checks
-   * least want to skip.
+   * `null` leaves every one of them ON, which is the direction a failure takes: see
+   * `StackedMerge` for the three reads that have to agree, and
+   * `adapters/github/merge-signals.ts` for what each unreadable one answers.
    */
-  stackedMerge: boolean;
+  stackedMerge: StackedMerge | null;
   /** `merge.policy` from config.yaml. Atomaton's own gate, not GitHub's. */
   mergePolicy: string;
   /**
@@ -480,7 +519,19 @@ function explainRequiredChecks(signals: MergeSignals): Blocker[] {
   return blockers;
 }
 
-export function decideMergeReadiness(signals: MergeSignals): MergeReadiness {
+/**
+ * Who is asking to merge.
+ *
+ * `agent` is a run — a reviewer, an engineer — merging with the run's own token.
+ * `machinery` is Atomaton itself: the update machinery applying a release, and the
+ * release workflow declaring one. Two actors and no third, because the difference
+ * between them is exactly the set of questions the verdict asks (see
+ * `decideMergeReadiness`), and a name that is not one of these is a caller that has
+ * not decided who it is.
+ */
+export type MergeActor = "agent" | "machinery";
+
+export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor): MergeReadiness {
   const blockers: Blocker[] = [];
 
   if (!signals.isOpen) {
@@ -587,7 +638,22 @@ export function decideMergeReadiness(signals: MergeSignals): MergeReadiness {
   // A person's pull request is theirs to merge, whatever the policy says. They
   // opened it to hear what a reviewer makes of it, and merging it for them ends
   // that before they have read the answer.
-  if (!signals.authoredByAgent) {
+  //
+  // `actor` is who is merging, and the four groups from here down are the questions
+  // only an AGENT's merge is asked. They are all of one kind: is this merge the
+  // agent's to make. The checks, the conflicts, the draft, the stale mirror above
+  // are a different kind — what the merge itself would do — and they are asked
+  // whoever is asking.
+  //
+  // The machinery actor is the update machinery applying a released version onto
+  // `.github/**`, and the release workflow declaring that version in `package.json`.
+  // Both are governed paths and both are the design rather than a hole, which
+  // `config.yaml`'s `merge` comment says in as many words; this parameter is that
+  // paragraph, in the one place it is enforced. What bounds it is not a path list
+  // but the pull request it is allowed to touch: the machinery merges only what it
+  // opened itself, and `adapters/github/merge-execution.ts` refuses anything else
+  // before this function is called.
+  if (actor === "agent" && !signals.authoredByAgent) {
     blockers.push({
       kind: "human-authored",
       detail: "a person opened this pull request; review it and report, but leave the merge to them",
@@ -605,7 +671,10 @@ export function decideMergeReadiness(signals: MergeSignals): MergeReadiness {
   // The exemption is the pull request's BASE, not its diff: the change itself is
   // read at both levels by the reviewer, and the delivery merge is where all of
   // this is decided for real.
-  if (!signals.stackedMerge) {
+  //
+  // `actor === "agent"` and not the tree: everything inside is about what an agent
+  // may merge, and the machinery's merges are the delivery merges themselves.
+  if (actor === "agent" && !signals.stackedMerge) {
     if (signals.mergePolicy !== "auto") {
       blockers.push({
         kind: "merge-policy",

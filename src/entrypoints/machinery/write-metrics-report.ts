@@ -19,12 +19,13 @@
  * may hold the agent's own uncommitted work, which nothing here may disturb.
  */
 import { parseArgs } from "node:util";
-import { readFileSync, readdirSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { ghPaginated, gitRun } from "../../adapters/github/gh.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { saveSession } from "./lib/atomaton-data.ts";
 import { classifyShellAct } from "../../domain/work/search-streak.ts";
 import { CONFIG_FILE, SKILLS_DIR } from "../../domain/machinery/machinery-layout.ts";
+import { readConfigFile } from "../../adapters/runner/config.ts";
 import { machineryPath } from "../../adapters/runner/machinery.ts";
 import {
   metricsOf,
@@ -324,25 +325,33 @@ export function skillsUnder(dir: string): string[] | undefined {
  */
 function declared(): { tools: DeclaredServer[] | undefined; skills: string[] | undefined } {
   let tools: DeclaredServer[] | undefined;
-  try {
-    // From the config, not from the generated tools file: that file is written per
-    // run into the runner's temp directory and is gone by the time anything reads a
-    // report. `tools.servers` is also where a person would go to act on being told a
-    // server is unused, which is the only reason this list is in the report.
-    const config = Bun.YAML.parse(readFileSync(machineryPath(CONFIG_FILE), "utf8")) as {
-      tools?: { servers?: Record<string, unknown> };
-    };
+  // From the config, not from the generated tools file: that file is written per run
+  // into the runner's temp directory and is gone by the time anything reads a report.
+  // `tools.servers` is also where a person would go to act on being told a server is
+  // unused, which is the only reason this list is in the report.
+  //
+  // A config that is there and will not parse fails the run. It used to be read as an
+  // absence, and the report then said it "could not check" -- a sentence about a
+  // broken file that reads as a missing one, on a report that is the only record
+  // anybody reads afterwards.
+  const config = readConfigFile(machineryPath(CONFIG_FILE));
+  if (config.status === "broken") {
+    console.error(`::error::${config.path}: could not be read, so the report cannot name unused tools: ${config.reason}`);
+    process.exit(1);
+  }
+  if (config.status === "read") {
+    const servers = (config.config as { tools?: { servers?: Record<string, unknown> } } | undefined)?.tools?.servers;
     // An empty `tools.servers` is ordinary -- a project that adds no server of its own
-    // has none -- so this stays a list. Only the read failing above leaves it unknown.
+    // has none -- so this stays a list. Only a config that is not there leaves it unknown.
     //
     // Just the names. It carried `unprefixed` too, because that flag decided whether a
     // server could be recognised in a call at all -- and the report then had to say
     // "could not check" for every server that set it, which was all of them. A run
     // records the server for every call now (`server_calls`, atoma v0.4.0), so the
     // declaration is a name and the flag has nothing left to decide.
-    tools = Object.keys(config.tools?.servers ?? {}).map((name) => ({ name }));
-  } catch {
-    log("could not read the tool servers from config.yaml; the report will not name unused tools");
+    tools = Object.keys(servers ?? {}).map((name) => ({ name }));
+  } else {
+    log("there is no config.yaml here; the report will not name unused tools");
   }
   const skillsDir = machineryPath(SKILLS_DIR);
   const skills = skillsUnder(skillsDir);
@@ -389,6 +398,10 @@ function main(): void {
   });
   const repo = values.repo ?? process.env.GITHUB_REPOSITORY ?? "";
 
+  // Before the history walk, so a config that will not parse fails here rather than
+  // after a fetch and a few hundred `git show`s: the answer to it is a file, not a report.
+  const { tools, skills } = declared();
+
   if (gitRun("fetch", "origin", BRANCH).code !== 0) {
     log(`${BRANCH} does not exist yet; nothing to report on`);
     return;
@@ -417,7 +430,6 @@ function main(): void {
     }
   }
 
-  const { tools, skills } = declared();
   const now = new Date();
   // One window is the same aggregation over fewer sessions. Placing a session by its
   // last run is what lets a tool that no longer exists fall out of the recent windows

@@ -195,11 +195,18 @@ export function buildCommitOnBase(baseSha: string, files: readonly StagedFile[],
 export function pushCommit(commit: string, branch: string): void {
   const pushed = gitRun("push", "origin", `${commit}:refs/heads/${branch}`);
   if (pushed.code === 0) return;
-  const refused = /non-fast-forward|fetch first|rejected/i.test(`${pushed.stderr} ${pushed.stdout}`);
+  // The race is git's fast-forward evidence alone — `non-fast-forward`, `fetch first` —
+  // and not every line that says "rejected": GitHub's own refusals for what a push
+  // touches (`refusing to allow … without 'workflows' permission`, recorded at #799)
+  // travel on `! [remote rejected]` lines too, and this call named one a race the way
+  // `publish_draft` named #878's. Either answer quotes the push, so the refusal names
+  // itself instead of being guessed at.
+  const output = `${pushed.stderr || pushed.stdout}`;
+  const refused = /non-fast-forward|fetch first/i.test(output);
   throw new Error(
     refused
       ? `\`${branch}\` moved on origin while this call was building its commit, so the push was refused rather than ` +
-          "replacing somebody else's. Nothing was pushed; retry, which names a new branch."
-      : `could not push \`${branch}\`: ${pushed.stderr || pushed.stdout}`,
+          `replacing somebody else's — git said: "${output}". Nothing was pushed; retry, which names a new branch.`
+      : `could not push \`${branch}\`: ${output}`,
   );
 }

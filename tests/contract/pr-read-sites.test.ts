@@ -45,6 +45,8 @@ const THE_READER = "src/adapters/github/pull-request.ts";
 const NOT_A_READ: Record<string, string> = {
   "src/adapters/github/merge-signals.ts":
     "reads the changed-FILES list (`pulls/<n>/files`) — a paginated list, and it fails closed, neither of which a field of the pull request does",
+  "src/adapters/actions/workflow-change-notice.ts":
+    "reads the changed-FILES list (`pulls/<n>/files`) for the same sub-resource and the opposite failure policy — a notice nobody asked for fails open, where the merge gate's read must fail closed",
   "src/entrypoints/machinery/fetch-events.ts":
     "reads the reviews and the inline review comments (`pulls/<n>/reviews`, `pulls/<n>/comments`) — lists of review objects, not the pull request",
   "src/entrypoints/tools/mcp/lib/github/pr-read.ts":

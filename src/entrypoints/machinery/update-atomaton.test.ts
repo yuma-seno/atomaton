@@ -179,6 +179,35 @@ function rules(
     options.noPrEntry
       ? { match: [`contents/.github/workflows/${PR_ENTRY_WORKFLOW}`], code: 1, stdout: JSON.stringify({ message: "Not Found" }) }
       : { match: [`contents/.github/workflows/${PR_ENTRY_WORKFLOW}`], stdout: JSON.stringify({ type: "file" }) },
+    // The merge gate's own reads, which `executeMerge` gathers on the way to the same
+    // `gh pr merge` this script used to call. Listed before the generic
+    // `repos/owner/repo` rule below, which every one of these URLs also contains —
+    // answering that with a branch name is what a `check-runs` read chokes on — and
+    // before the rollup poll, whose needle would answer them all.
+    //
+    // A bot-authored pull request, which is the release's shape and one of the two
+    // the machinery may merge. The update's own is authored by the token's owner; the
+    // identity read answers that case, and it is not reached here.
+    {
+      match: ["pr", "view", "isDraft,author"],
+      stdout: JSON.stringify({
+        isDraft: false,
+        author: { is_bot: true, login: "github-actions[bot]" },
+        state: "OPEN",
+        headRefOid: "abc123",
+        headRefName: "atomaton/update-v0.2.0",
+        baseRefName: "main",
+        title: "Update to v0.2.0",
+        labels: [],
+        body: "",
+      }),
+    },
+    { match: ["pr", "view", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+    { match: ["check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
+    { match: ["actions/runs?head_sha="], stdout: JSON.stringify({ workflow_runs: [] }) },
+    { match: ["rules/branches/"], stdout: "[]" },
+    { match: ["/files"], stdout: "" },
+    { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
     { match: [`repos/owner/repo`], stdout: options.defaultBranch ?? "main" },
     { match: ["pr", "list"], stdout: JSON.stringify(options.openPr ? [{ number: options.openPr }] : []) },
     { match: ["pr", "create"], stdout: `https://example.test/owner/repo/pull/9` },
@@ -186,7 +215,8 @@ function rules(
     // The rollup poll: the required check exists, so the wait ends on its first
     // attempt. The answer is the projection `readPullRequest` returns, not a
     // jq'd count -- the read goes through the one module that reads a pull
-    // request, and the filter is this script's.
+    // request, and the filter is `lib/wait-for-required-check.ts`'s, the one
+    // `release.yml`'s own merge waits with too.
     { match: ["pr", "view"], stdout: JSON.stringify({ statusCheckRollup: [{ name: "atomaton-check" }] }) },
     { match: ["pr", "checks"], stdout: "" },
     { match: ["pr", "merge"], stdout: "" },
@@ -528,6 +558,34 @@ describe("a stopped update", () => {
     const toNotice = (comments[0] ?? [])[(comments[0] ?? []).indexOf("--body") + 1] ?? "";
     expect(toNotice).toContain("engineer");
     expect(toNotice).toContain("has been started");
+  });
+
+  /**
+   * The validation-bypass state: `pr-agent` asks for a run and no agent is named.
+   *
+   * `configProblems` refuses the pair, so reaching a run with it means the config was
+   * changed outside a pull request. What matters here is that it cannot be read as
+   * "there is nothing configured, so carry on": the pull request stands, nobody is
+   * started, and the thread that asked is told nothing merges until someone acts. That
+   * is the same stop `pr` mode leaves -- said to a person rather than left as a branch
+   * carrying markers with no account of who is coming.
+   */
+  test("`pr-agent` with no agent named stops at the pull request for a person", () => {
+    const UNSET = "base_branch: main\ndeploy: {}\nupdate:\n  on_new_release: pr-agent\nagents:\n  on_config_finding: engineer\n  on_agent_issue: atomaton\n";
+    const { dir } = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised by the adopter\n" }, "v0.1.0", UNSET);
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 }, dispatchRules());
+    expect(r.status).toBe(0);
+
+    // Nothing merges itself, and no agent was started for the collision.
+    expect(r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "merge")).toEqual([]);
+    expect(r.ghCalls.filter((call) => call[0] === "workflow")).toEqual([]);
+
+    // The thread that asked is told where the decision is, and that nothing happens
+    // without somebody acting on it.
+    const comments = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment");
+    const comment = (comments[0] ?? [])[(comments[0] ?? []).indexOf("--body") + 1] ?? "";
+    expect(comment).toContain("#9");
+    expect(comment).toContain("nothing merges until someone does");
   });
 
   /** The pull request body says an agent is coming, so a reader there is not told to go find one. */

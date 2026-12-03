@@ -78,15 +78,14 @@ export const STAND_INS: readonly string[] = [
  * The modules that may turn a string into a `DispatchableWorkflow`.
  *
  * Exactly the places a workflow name is CHOSEN: the shipped constants, a project's
- * `checks.your_workflow` / `deploy.your_workflow` as config.yaml is read, the
- * runner's env seam and the validator's argv seam. Everywhere else a name comes from
- * one of those four already, so a fifth caller is a name chosen without saying so.
+ * `checks.your_workflow` / `deploy.your_workflow` as config.yaml is read, and the
+ * runner's env seam. Everywhere else a name comes from one of those three already,
+ * so a fourth caller is a name chosen without saying so.
  */
 export const NAMERS: readonly string[] = [
   "src/domain/delivery/shipped-workflows.ts",
   "src/adapters/runner/config.ts",
   "src/adapters/actions/dispatch.ts",
-  "src/entrypoints/machinery/validate-pull-request.ts",
 ];
 
 /** `import { … } from "…/gh.ts"` — the module that holds the wrappers. */
@@ -216,8 +215,8 @@ export function scanSource(file: string, text: string): Finding[] {
           node,
           "name-declaration",
           "declares a workflow name dispatchable outside the places a name is chosen: " +
-            "`shipped-workflows.ts` (the constants), `runner/config.ts` (config.yaml), " +
-            "`dispatch.ts` (the env seam) and `validate-pull-request.ts` (its argv)",
+            "`shipped-workflows.ts` (the constants), `runner/config.ts` (config.yaml) and " +
+            "`dispatch.ts` (the env seam)",
         );
       }
       return;

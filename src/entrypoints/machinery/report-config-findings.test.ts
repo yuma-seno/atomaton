@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { makeConfigDir, removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
 
 /**
  * The half of `report-config-findings.ts` that starts the agent.
@@ -32,8 +32,27 @@ function directiveIn(calls: string[][]): string {
   return posted[posted.indexOf("-f") + 1] ?? "";
 }
 
-function run(path: string, rules: { match: string[]; stdout?: string; code?: number }[]) {
-  return runWithFakeGh(SCRIPT, ["--repo", "o/r", "--logs-file", path, "--agent", "engineer"], { rules });
+/**
+ * Run the script against a config that names `engineer`.
+ *
+ * The agent name is read by the script, not passed to it -- so what a test has to
+ * supply is the tree the typed reader reads, and the fixture says what the config
+ * says.
+ */
+function run(
+  path: string,
+  rules: { match: string[]; stdout?: string; code?: number }[],
+  config: Record<string, unknown> = { agents: { on_config_finding: "engineer" } },
+) {
+  const configDir = makeConfigDir(config);
+  try {
+    return runWithFakeGh(SCRIPT, ["--repo", "o/r", "--logs-file", path], {
+      rules,
+      env: { ATOMATON_MACHINERY_ROOT: configDir },
+    });
+  } finally {
+    removeTemp(configDir);
+  }
 }
 
 describe("report-config-findings starting the agent", () => {
@@ -61,6 +80,23 @@ describe("report-config-findings starting the agent", () => {
 
       // Nothing posts a slash command any more: it was the half that never worked.
       expect(r.ghCalls.some((argv) => argv[0] === "issue" && argv[1] === "comment")).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // Required, and the runtime's own half of that: a config changed outside a pull
+  // request never reaches this with a name, and an issue nobody is put on is the one
+  // outcome this whole path exists to avoid. So it stops, and the annotation names the
+  // key rather than leaving an empty argument to be read as "the feature is off".
+  test("a config naming no agent stops the run and names the key", () => {
+    const { dir, path } = logFile();
+    try {
+      const r = run(path, [{ match: ["issue", "list"], stdout: "" }], { agents: {} });
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain("::error::");
+      expect(r.stderr).toContain("`agents.on_config_finding` is unset");
+      expect(r.ghCalls.some((argv) => argv[0] === "issue" && argv[1] === "create")).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

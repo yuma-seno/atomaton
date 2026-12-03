@@ -56,6 +56,7 @@ import { DISPATCH_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { commentOnWithId } from "../../adapters/github/comments.ts";
 import { getDeploySection, getWorkflowName } from "../../adapters/runner/config.ts";
 import { dispatchRunner, type DispatchOutcome } from "./dispatch.ts";
+import { notifyWorkflowChanges } from "./workflow-change-notice.ts";
 import { reportedFromLine, type ReportingRun } from "../../domain/work/filed-issue.ts";
 import { mentionPrefix } from "../../domain/work/mention.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
@@ -111,6 +112,12 @@ export function dispatchPrValidation(
   branch: string,
   options: { askedByPerson?: boolean; /** The ask comment id the dispatched run claims (#285) — see `RunnerDispatch.ask`. */ ask?: string | number } = {},
 ): boolean {
+  // Before the dispatch, and inside a function whose verdict it cannot move: a pull
+  // request that edits a workflow is checked against the base branch's definitions, and
+  // this is the one entrance every such pull request passes through — a person's and an
+  // agent's alike. See `workflow-change-notice.ts`, which never throws and never returns
+  // anything for this to read.
+  notifyWorkflowChanges(repo, prNumber);
   return dispatchWorkflow(
     `dispatchPrValidation: validating PR #${prNumber}`,
     PR_VALIDATION_WORKFLOW,

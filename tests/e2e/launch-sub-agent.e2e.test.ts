@@ -119,9 +119,9 @@ You are a test orchestrator agent.
 
       // Prove the REAL dispatch chain actually ran: a comment was posted
       // mentioning the dispatched agent, the sub-issue got labeled
-      // "launched" (proving get-config-value.ts's own real config.yaml
-      // lookup ran), and the runner workflow was dispatched for the right
-      // agent/issue -- none of this is hardcoded by this test.
+      // "launched" (proving the real config.yaml lookup behind `getLabel` ran),
+      // and the runner workflow was dispatched for the right agent/issue --
+      // none of this is hardcoded by this test.
       const calls = fakeGh.calls();
       // Substring, not `Array.includes`: the argv element carrying this is the whole
       // URL (`repos/{owner}/{repo}/issues/7/comments`), so an exact-element test for
