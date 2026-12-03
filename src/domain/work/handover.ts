@@ -131,9 +131,10 @@ export interface HandoverReaders {
  * one ask — a state no writer produces (`wrapUpHandover` refuses to record an ask a run
  * has claimed) and which is therefore read rather than resolved.
  *
- * `ask` of `0` is `unclaimed` by definition: there is no ask on the thread for a claim
- * or a record to name. A run with no ask is settled by its own run id instead — see
- * `wrapUpHandover`.
+ * `ask` of `0` names no handover on the thread: the machinery put no identifiable request
+ * down, so there is nothing for a claim or a record to name. A record posted in that shape
+ * is not this function's to read — `unclaimed` would say the machinery still holds a ball
+ * the record says is a person's — and it is read by its run id instead: `handoverOfRun`.
  */
 export function handoverOf(bodies: readonly string[], readers: HandoverReaders, ask: number): HandoverSettlement {
   if (ask <= 0) return { state: "unclaimed", ask: 0, run: 0 };
@@ -149,6 +150,35 @@ export function handoverOf(bodies: readonly string[], readers: HandoverReaders, 
     if (record !== undefined && record.ask === ask) {
       settled = { state: "wrapped-up", ask, run: record.run };
     }
+  }
+  return settled;
+}
+
+/**
+ * A handover that never completed, read back by the run that recorded it — the read for
+ * the run that could name no ask.
+ *
+ * A run started by a node's body mints its ask only at the claim it never wrote (#636), so
+ * its record carries `ask=0` and the run id alone. `handoverOf` reads by ask and cannot see
+ * that record: an ask of `0` names no handover there, and `unclaimed` — the machinery still
+ * holding the ball — is the one answer that is wrong about a record saying the run is over.
+ * The run id is the key the record does carry, and the one every writer already compares
+ * when it asks "has this run said its piece" (`wrapUpHandover`, `endingLeftBy`).
+ *
+ * `undefined` when this run left no record. That is not a settlement: whether one is owed
+ * is `wrapUpHandover`'s question, and a run that settled nothing is one it may still settle.
+ */
+export function handoverOfRun(
+  bodies: readonly string[],
+  readers: HandoverReaders,
+  run: number,
+): WrappedUpHandover | undefined {
+  if (run <= 0) return undefined;
+  let settled: WrappedUpHandover | undefined;
+  for (const body of bodies) {
+    if (readers.quoted(body)) continue;
+    const record = readers.handover(body);
+    if (record !== undefined && record.run === run) settled = record;
   }
   return settled;
 }
@@ -192,6 +222,10 @@ export type WrapUp =
  *
  * The one thing it never answers is "nobody has the ball": `write: false` means the
  * thread's own records already say whose it is, and `write: true` hands it to a person.
+ *
+ * The read is the two domain folds, not a third walk of its own — `handoverOf` by the ask,
+ * `handoverOfRun` by the run for the record that could name no ask — so a writer cannot
+ * come to a different conclusion about a thread than the readers that will act on it.
  */
 export function wrapUpHandover(args: {
   /** The thread's comment bodies, oldest first — the same list `turnEvents` folds. */
@@ -205,21 +239,12 @@ export function wrapUpHandover(args: {
   readonly taker: RunStatusRead;
 }): WrapUp {
   const { ask, run, readers } = args;
-  let claimed = false;
-  let answered = false;
-  let recorded = false;
-  for (const body of args.bodies) {
-    if (readers.quoted(body)) continue;
-    const claim = readers.claim(body);
-    if (claim !== undefined && ask > 0 && claim.ask === ask) claimed = true;
-    const ended = readers.ended(body);
-    if (ended !== undefined && ask > 0 && ended.answers === ask) answered = true;
-    const record = readers.handover(body);
-    if (record === undefined) continue;
-    if ((ask > 0 && record.ask === ask) || (run > 0 && record.run === run)) recorded = true;
-  }
+  const asked = ask > 0 ? handoverOf(args.bodies, readers, ask) : undefined;
+  const recorded = asked?.state === "wrapped-up" || handoverOfRun(args.bodies, readers, run) !== undefined;
+  const answered =
+    ask > 0 && args.bodies.some((body) => !readers.quoted(body) && readers.ended(body)?.answers === ask);
   if (recorded) return { write: false, why: "already-recorded" };
-  if (claimed) return { write: false, why: "taken" };
+  if (asked?.state === "claimed") return { write: false, why: "taken" };
   if (answered) return { write: false, why: "answered" };
   if (!args.taker.read) return { write: false, why: "unreadable" };
   if (!args.taker.finished) return { write: false, why: "taker-still-live" };

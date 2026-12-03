@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   handoverFailureNotice,
   handoverOf,
+  handoverOfRun,
   holderOf,
   wrapUpHandover,
   type HandoverReaders,
@@ -111,10 +112,43 @@ describe("handoverOf", () => {
   /**
    * A run started by a node's body has no ask until it claims one (#636). With no ask
    * there is no handover this fold can name, so it says exactly that rather than
-   * borrowing somebody else's claim.
+   * borrowing somebody else's claim — and a RECORD posted in that shape is not read here
+   * either, because `unclaimed` would say the machinery still holds a ball the record
+   * says is a person's. That record is read by its run id, in `handoverOfRun`.
    */
-  test("no identifiable ask is not a claim on somebody else's", () => {
+  test("no identifiable ask is not a claim on somebody else's, nor a record to read", () => {
     expect(handoverOf([claim(7, 42)], readers, 0)).toEqual({ state: "unclaimed", ask: 0, run: 0 });
+    expect(handoverOf([record(0, 42)], readers, 0)).toEqual({ state: "unclaimed", ask: 0, run: 0 });
+  });
+});
+
+/**
+ * The read for the run that could name no ask.
+ *
+ * A run started by a node's body mints an ask only at the claim (#636) — the step that
+ * never ran — so its record carries `ask=0` and the run id alone. Reading that record by
+ * ask would answer "the machinery is still holding it", which is the jam #829 is about in
+ * another spelling: the record says the run is over and the ball is a person's. The run id
+ * is the key the record does carry, and the one both writers already compare.
+ */
+describe("handoverOfRun", () => {
+  test("a record that named no ask reads back by the run that posted it, with a person holding the ball", () => {
+    const settled = handoverOfRun([record(0, 42)], readers, 42);
+    expect(settled).toEqual({ state: "wrapped-up", ask: 0, run: 42 });
+    expect(holderOf(settled!.state)).toBe("person");
+  });
+
+  test("a record naming an ask is read the same way, by the same key", () => {
+    expect(handoverOfRun(["/engineer", record(7, 42)], readers, 42)).toEqual({ state: "wrapped-up", ask: 7, run: 42 });
+  });
+
+  test("another run's record is not this run's settlement", () => {
+    expect(handoverOfRun([record(0, 41)], readers, 42)).toBeUndefined();
+  });
+
+  test("a quotation is not the machinery speaking, and a run id that names nothing is no key", () => {
+    expect(handoverOfRun([`<!-- atomaton:quotes=9 -->\n${record(0, 42)}`], readers, 42)).toBeUndefined();
+    expect(handoverOfRun([record(0, 42)], readers, 0)).toBeUndefined();
   });
 });
 

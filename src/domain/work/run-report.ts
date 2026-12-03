@@ -48,7 +48,7 @@
  * so this module folds over what they return and names none of it.
  */
 import { shapedThread, whoseTurn, type IdentifiedComment, type ThreadEntry, type TurnReaders } from "./thread.ts";
-import type { WrappedUpHandover } from "./handover.ts";
+import { handoverOfRun, type WrappedUpHandover } from "./handover.ts";
 
 /** How a body is read for this module's questions. */
 export interface EndingWalkReaders extends Pick<TurnReaders, "ending"> {
@@ -205,11 +205,13 @@ export function endingLeftBy(
   runId: number,
   readers: EndingWalkReaders,
 ): boolean {
-  return comments.some((comment) => {
-    if (readers.quoted(comment.body)) return false;
-    if (readers.ended(comment.body)?.run === runId) return true;
-    return readers.handover(comment.body)?.run === runId;
-  });
+  const ended = comments.some(
+    (comment) => !readers.quoted(comment.body) && readers.ended(comment.body)?.run === runId,
+  );
+  // The same fact in the other vocabulary (#847): a settlement naming this run. Read by
+  // `handoverOfRun`, which is also the read for the record a body-started run posts with
+  // no ask to name — `ask=0` there is the run id being the only key it has.
+  return ended || handoverOfRun(comments.map((comment) => comment.body), readers, runId) !== undefined;
 }
 
 /**

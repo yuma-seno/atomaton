@@ -34,6 +34,7 @@
  * `parse-comment-command.ts`; both reach here as readers, so this module is a fold
  * over strings and nothing else.
  */
+import { holderOf, type HandoverState } from "./handover.ts";
 
 /** One thing that happened on a node, as far as this question is concerned. */
 export type TurnEvent =
@@ -226,6 +227,9 @@ export interface ShapedThread<T extends ThreadEntry = ThreadEntry> {
    * turn on the agents working under this node (#208), so the claim it answers
    * stays open across the park and the holder stays the agent until the
    * aggregation re-invokes the node or a `/stop` ends the park.
+   *
+   * Read from `holderOf` over the handover the walk leaves (#829): the three states
+   * `domain/work/handover.ts` names are what answers it here, not a mapping of its own.
    */
   holder: TurnHolder;
   /**
@@ -312,6 +316,32 @@ export function newestEventBody(
 }
 
 /**
+ * The handover an event leaves standing, or nothing when the event leaves none.
+ *
+ * `asked` and `handed-off` put a request down that nobody has claimed yet — the machinery
+ * holds the ball until a run takes it (`unclaimed`); `waiting` is a claim still open,
+ * parked on work under the node (`claimed`); and `wrapped-up` is the settlement itself
+ * (`domain/work/handover.ts`). `returned` leaves none: the handover it completed has been
+ * answered, and a thread with no event on it never had one.
+ *
+ * This is the one place a turn event is said in the handover's terms, so that the question
+ * below asks `holderOf` for the holder instead of mapping the events itself.
+ */
+function handoverAfter(event: TurnEvent | undefined): HandoverState | undefined {
+  switch (event) {
+    case "asked":
+    case "handed-off":
+      return "unclaimed";
+    case "waiting":
+      return "claimed";
+    case "wrapped-up":
+      return "wrapped-up";
+    default:
+      return undefined;
+  }
+}
+
+/**
  * Whose turn the events leave a node in — the EVENT rule, kept for the two questions
  * that are not the guard's (#285).
  *
@@ -333,11 +363,16 @@ export function newestEventBody(
  * `wrapped-up` is a person's, and it is the one event here that no run produced: a
  * handover that never completed took no turn, so nothing is working and nothing is
  * coming (#847). It falls through beside `returned` deliberately — the two differ in
- * what they say about a run, not about whose the ball is.
+ * what they say about a run, not about whose the ball is, and whose it is comes from
+ * `holderOf` rather than from a second mapping written here.
  */
 export function whoseTurn(events: readonly TurnEvent[]): TurnHolder {
-  const last = events[events.length - 1];
-  return last === "asked" || last === "handed-off" || last === "waiting" ? "agent" : "person";
+  const handover = handoverAfter(events[events.length - 1]);
+  // No handover standing is a person's turn. A standing one is whoever `holderOf` names —
+  // and for THIS question the machinery counts as the agent, because an ask nobody has
+  // claimed yet is a run on its way.
+  if (handover === undefined) return "person";
+  return holderOf(handover) === "person" ? "person" : "agent";
 }
 
 /**
@@ -620,10 +655,18 @@ export function shapedThread<T extends ThreadEntry>(comments: readonly T[], read
       if (event !== undefined) events.push(event);
     }
   }
+  // The handover this walk leaves standing (#829): a claim still open is `claimed`; with
+  // none open the ball is not an agent's, and the newest word decides only between the two
+  // ways that can be — a settlement is `wrapped-up`, and everything else is an ask the
+  // machinery is still holding. `holderOf` is what says whose ball each of those is, and a
+  // guard deciding whether a person may write reads only the agent's half: the machinery's
+  // ball is a run that has not started, and a person's comment in that window must reach it.
+  const handover: HandoverState =
+    openClaim !== undefined ? "claimed" : events[events.length - 1] === "wrapped-up" ? "wrapped-up" : "unclaimed";
   return {
     comments: kept,
     events,
-    holder: openClaim !== undefined ? "agent" : "person",
+    holder: holderOf(handover) === "agent" ? "agent" : "person",
     ...(openClaim !== undefined ? { openClaim: { ask: openClaim, run: openClaimRun ?? 0 } } : {}),
   };
 }
@@ -725,6 +768,9 @@ export function threadHold(events: readonly TurnEvent[], openClaim: { ask: numbe
   if (newest === undefined || newest === "asked") return { kind: "free" };
   if (newest === "waiting") return { kind: "parked" };
   if (newest === "handed-off") return { kind: "chain" };
+  // `returned` and `wrapped-up`: the ball is a person's. The ending says so for a run that
+  // finished, and `holderOf` says so for a settlement (#847) — no run took the turn, so
+  // nothing is in flight and machinery reviving the node would decide for the person.
   return { kind: "with-person" };
 }
 

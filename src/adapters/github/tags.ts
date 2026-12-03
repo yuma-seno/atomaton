@@ -290,7 +290,9 @@ export const TOOK_TAG = makeCompoundTag<{ ask: number; run: number }>(
  * Written by the run that died before claiming, as its job comes down
  * (`report_pre_claim_failure.ts`), and read by every writer and reader that must not say
  * the same thing twice: `endingLeftBy` (the run watch's "this run already settled" gate),
- * `handoverOf` and `wrapUpHandover` (the settlement itself), and `TurnReaders.wrappedUp`
+ * `handoverOf` and the `handoverOfRun` beside it (the settlement itself — by ask, and, for
+ * the `ask=0` record a body-started run posts, by the only key that record has),
+ * `wrapUpHandover` (the writers' gate, through those two), and `TurnReaders.wrappedUp`
  * (the thread's event fold).
  */
 export const HANDOVER_TAG = makeCompoundTag<WrappedUpHandover>(
