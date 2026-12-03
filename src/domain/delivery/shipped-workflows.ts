@@ -26,12 +26,13 @@
  * Put a required check on a pull request's head commit before merging.
  *
  * Imported rather than repeated: `validate-pull-request.ts` reads `checks.your_workflow`
- * through a workflow step, and that step's fallback used to be written out with a
- * comment saying it matched this value — which is the admission that nothing
- * checked. Rename the shipped check workflow and the tool side would dispatch the
- * new name while the validation side dispatched the old one, `gh workflow run`
- * would fail, and every agent pull request would lose its required check with no
- * agent scheduled after it.
+ * through `getWorkflowName` and passes this constant as the fallback, and
+ * `dispatch-targets.ts` does the same on the dispatch side. The fallback used to be
+ * written out at both places with a comment saying it matched this value — which is
+ * the admission that nothing checked. Rename the shipped check workflow and the tool
+ * side would dispatch the new name while the validation side dispatched the old one,
+ * `gh workflow run` would fail, and every agent pull request would lose its required
+ * check with no agent scheduled after it.
  */
 export const DEFAULT_CI_WORKFLOW = "atomaton-check.yml";
 

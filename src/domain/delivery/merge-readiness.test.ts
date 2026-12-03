@@ -31,8 +31,8 @@ function signals(overrides: Partial<MergeSignals> = {}): MergeSignals {
     requiredChecksEnforceable: true,
     // The delivery merge — the one into `main` — is what almost every case below is
     // about, so it is the default. A stacked merge (into a parent issue's branch) is
-    // its own test.
-    stackedMerge: false,
+    // its own test, and its facts are spelled out there.
+    stackedMerge: null,
     mergePolicy: "auto",
     governancePaths: [],
     gateMatches: [],
@@ -41,11 +41,20 @@ function signals(overrides: Partial<MergeSignals> = {}): MergeSignals {
   };
 }
 
-const kinds = (s: MergeSignals) => decideMergeReadiness(s).blockers.map((b) => b.kind);
+/**
+ * The verdict, as an agent asked for it.
+ *
+ * `decideMergeReadiness` takes the actor on purpose — a caller that has not decided
+ * who it is has not decided what to ask — and almost every case here is the agent
+ * path. The machinery's own cases pass the actor explicitly.
+ */
+const decide = (s: MergeSignals) => decideMergeReadiness(s, "agent");
+
+const kinds = (s: MergeSignals) => decide(s).blockers.map((b) => b.kind);
 
 describe("decideMergeReadiness", () => {
   test("a clear verdict with an auto policy is ready", () => {
-    const result = decideMergeReadiness(signals());
+    const result = decide(signals());
     expect(result.ready).toBe(true);
     expect(result.blockers).toEqual([]);
     expect(result.needsCiDispatch).toBe(false);
@@ -56,7 +65,7 @@ describe("decideMergeReadiness", () => {
   // does not require must not block. That is the `unrequired-failure` verdict, and
   // which reported word it comes from is the adapter's table.
   test("a failure no rule requires is ready — that is the ruleset's call", () => {
-    const result = decideMergeReadiness(
+    const result = decide(
       signals({
         verdict: "unrequired-failure",
         checks: [
@@ -69,7 +78,7 @@ describe("decideMergeReadiness", () => {
   });
 
   test("a blocked verdict names the required check that is failing", () => {
-    const result = decideMergeReadiness(
+    const result = decide(
       signals({
         verdict: "blocked",
         checks: [
@@ -84,13 +93,13 @@ describe("decideMergeReadiness", () => {
   });
 
   test("a blocked verdict with a required check that never ran asks for a dispatch", () => {
-    const result = decideMergeReadiness(signals({ verdict: "blocked", checks: [] }));
+    const result = decide(signals({ verdict: "blocked", checks: [] }));
     expect(result.blockers.map((b) => b.kind)).toEqual(["checks-missing"]);
     expect(result.needsCiDispatch).toBe(true);
   });
 
   test("a blocked verdict with a required check still running reports pending, not a dispatch", () => {
-    const result = decideMergeReadiness(
+    const result = decide(
       signals({
         verdict: "blocked",
         checks: [{ name: "check", outcome: "pending", evidence: { status: "in_progress", conclusion: null } }],
@@ -110,7 +119,7 @@ describe("decideMergeReadiness", () => {
    * of which was pure waste.
    */
   test("a required check that has not registered while a run is in flight is pending", () => {
-    const result = decideMergeReadiness(
+    const result = decide(
       signals({
         verdict: "blocked",
         checks: [{ name: "plan-pull-request-checks", outcome: "passing", evidence: { status: "completed", conclusion: "success" } }],
@@ -124,7 +133,7 @@ describe("decideMergeReadiness", () => {
   });
 
   test("a queued run on the head counts the same as a running one", () => {
-    const result = decideMergeReadiness(
+    const result = decide(
       signals({
         verdict: "blocked",
         checks: [],
@@ -136,7 +145,7 @@ describe("decideMergeReadiness", () => {
   });
 
   test("several runs in flight are named without growing a line per run", () => {
-    const { blockers } = decideMergeReadiness(
+    const { blockers } = decide(
       signals({
         verdict: "blocked",
         checks: [],
@@ -153,7 +162,7 @@ describe("decideMergeReadiness", () => {
 
   test("a blocked verdict with no check to name says so instead of guessing", () => {
     // e.g. the ruleset requires an approving review, which no check run explains.
-    const result = decideMergeReadiness(signals({ verdict: "blocked" }));
+    const result = decide(signals({ verdict: "blocked" }));
     expect(result.blockers.map((b) => b.kind)).toEqual(["blocked"]);
     expect(result.blockers[0]?.detail).toContain("outside the required checks");
   });
@@ -161,7 +170,7 @@ describe("decideMergeReadiness", () => {
   test("a required check absent from the ruleset is not invented", () => {
     // No required checks declared: a failing run cannot be the blocker, so the
     // raw verdict is reported rather than a check name.
-    const result = decideMergeReadiness(
+    const result = decide(
       signals({
         verdict: "blocked",
         requiredChecks: [],
@@ -182,7 +191,7 @@ describe("decideMergeReadiness", () => {
   // so the verdict alone said ready and the refusal only arrived from the merge call,
   // as `Pull Request is still a draft` -- an error no blocker kind described.
   test("a draft blocks even when the verdict is clear", () => {
-    const result = decideMergeReadiness(signals({ isDraft: true }));
+    const result = decide(signals({ isDraft: true }));
     expect(result.ready).toBe(false);
     expect(result.blockers.map((b) => b.kind)).toEqual(["draft"]);
   });
@@ -196,25 +205,25 @@ describe("decideMergeReadiness", () => {
   // takes the decision away, and does it before they have read the review.
   describe("a person's pull request", () => {
     test("blocks the merge even when everything else is clean", () => {
-      const result = decideMergeReadiness(signals({ authoredByAgent: false }));
+      const result = decide(signals({ authoredByAgent: false }));
       expect(result.ready).toBe(false);
       expect(result.blockers.map((b) => b.kind)).toEqual(["human-authored"]);
     });
 
     test("says to review and report rather than naming a defect", () => {
-      const [blocker] = decideMergeReadiness(signals({ authoredByAgent: false })).blockers;
+      const [blocker] = decide(signals({ authoredByAgent: false })).blockers;
       expect(blocker?.detail).toContain("leave the merge to them");
     });
 
     // The reviewer still has to see the real blockers, or it would report "this
     // is yours to merge" on a pull request that cannot merge yet.
     test("is reported alongside whatever else blocks", () => {
-      const result = decideMergeReadiness(signals({ authoredByAgent: false, verdict: "conflicting" }));
+      const result = decide(signals({ authoredByAgent: false, verdict: "conflicting" }));
       expect(result.blockers.map((b) => b.kind)).toEqual(["conflicting", "human-authored"]);
     });
 
     test("an agent's own pull request is unaffected", () => {
-      expect(decideMergeReadiness(signals({ authoredByAgent: true })).ready).toBe(true);
+      expect(decide(signals({ authoredByAgent: true })).ready).toBe(true);
     });
   });
 
@@ -226,7 +235,7 @@ describe("decideMergeReadiness", () => {
   // `merge-signals.test.ts` pins it raw-in/translated-out. What this decides is that
   // a failure blocks — whatever the word behind it — and that the blocker quotes it.
   test("a failing required check blocks, naming what it concluded", () => {
-    const result = decideMergeReadiness(
+    const result = decide(
       signals({
         verdict: "blocked",
         checks: [
@@ -243,7 +252,7 @@ describe("decideMergeReadiness", () => {
   });
 
   test("a passing required check does not explain the block, so the verdict stands", () => {
-    const result = decideMergeReadiness(
+    const result = decide(
       signals({
         verdict: "blocked",
         checks: [
@@ -260,7 +269,7 @@ describe("decideMergeReadiness", () => {
   });
 
   test("a non-auto merge policy blocks even when GitHub is happy", () => {
-    const result = decideMergeReadiness(signals({ mergePolicy: "manual" }));
+    const result = decide(signals({ mergePolicy: "manual" }));
     expect(result.ready).toBe(false);
     expect(result.blockers.map((b) => b.kind)).toEqual(["merge-policy"]);
     expect(result.needsCiDispatch).toBe(false);
@@ -273,7 +282,7 @@ describe("decideMergeReadiness", () => {
   // "manual" and adds a blocker to every pull request, the recovery path could
   // never fire on a default-configured project at all.
   test("a dispatch is still requested when the other blockers leave the commit alone", () => {
-    const result = decideMergeReadiness(
+    const result = decide(
       signals({ verdict: "blocked", checks: [], mergePolicy: "manual" }),
     );
     expect(result.needsCiDispatch).toBe(true);
@@ -291,7 +300,7 @@ describe("decideMergeReadiness", () => {
    * validation — the only holder of `checks: write` — not another CI run.
    */
   test("a stale mirror refuses the merge even when GitHub reports it clear", () => {
-    const result = decideMergeReadiness(
+    const result = decide(
       signals({
         verdict: "clear",
         requiredChecks: ["atomaton-check"],
@@ -315,7 +324,7 @@ describe("decideMergeReadiness", () => {
   // was written for. Not starting a second CI run is a reason about CI, not a reason to
   // leave the mirror behind CI.
   test("a stale mirror dispatches validation while GitHub reports the merge blocked", () => {
-    const result = decideMergeReadiness(
+    const result = decide(
       signals({
         verdict: "blocked",
         requiredChecks: ["atomaton-check"],
@@ -335,7 +344,7 @@ describe("decideMergeReadiness", () => {
   // A commit that is about to change would have the rewritten mirror land on the wrong
   // commit, so that is the one thing that still stops the dispatch.
   test("a stale mirror dispatches nothing when the head commit is going to change", () => {
-    const result = decideMergeReadiness(
+    const result = decide(
       signals({
         verdict: "conflicting",
         requiredChecks: ["atomaton-check"],
@@ -352,7 +361,7 @@ describe("decideMergeReadiness", () => {
   // A name nothing requires is not a reason to refuse: the read reports every check on
   // the commit, and only the ruleset's list decides which ones matter.
   test("a stale mirror of a name nothing requires is not a blocker", () => {
-    const result = decideMergeReadiness(
+    const result = decide(
       signals({
         verdict: "clear",
         requiredChecks: ["atomaton-check"],
@@ -369,7 +378,7 @@ describe("decideMergeReadiness", () => {
   // The other side of the same rule: a draft's commit is going to change, so a
   // run started against it is thrown away.
   test("a dispatch is not requested when the commit has to change first", () => {
-    const result = decideMergeReadiness(signals({ verdict: "blocked", checks: [], isDraft: true }));
+    const result = decide(signals({ verdict: "blocked", checks: [], isDraft: true }));
     expect(result.blockers.map((b) => b.kind)).toContain("checks-missing");
     expect(result.needsCiDispatch).toBe(false);
   });
@@ -377,7 +386,7 @@ describe("decideMergeReadiness", () => {
   // Nothing to recover: a run for this commit already exists, so starting a
   // second one just duplicates it.
   test("a dispatch is not requested while another required check is still running", () => {
-    const result = decideMergeReadiness(
+    const result = decide(
       signals({
         verdict: "blocked",
         requiredChecks: ["check", "lint"],
@@ -393,7 +402,7 @@ describe("decideMergeReadiness", () => {
   // The one gate an agent cannot satisfy and then merge past: the change would
   // alter the gates themselves.
   test("a change to the machinery agents run on is a person's merge", () => {
-    const result = decideMergeReadiness(signals({ governancePaths: [".github/workflows/ci.yml"] }));
+    const result = decide(signals({ governancePaths: [".github/workflows/ci.yml"] }));
     expect(result.ready).toBe(false);
     expect(kinds(signals({ governancePaths: [".github/workflows/ci.yml"] }))).toEqual(["governance-change"]);
     expect(result.blockers[0]?.detail).toContain(".github/workflows/ci.yml");
@@ -405,7 +414,7 @@ describe("decideMergeReadiness", () => {
   // request changes how agents run -- which it may not. What is true is that
   // nobody knows, and that is its own answer.
   test("an unreadable file list blocks without claiming what the change touches", () => {
-    const result = decideMergeReadiness(signals({ governanceUnknown: "gh pr view failed: 502" }));
+    const result = decide(signals({ governanceUnknown: "gh pr view failed: 502" }));
     expect(result.ready).toBe(false);
     expect(result.blockers.map((b) => b.kind)).toEqual(["governance-unknown"]);
     expect(result.blockers[0]?.detail).toContain("could not be determined");
@@ -418,24 +427,24 @@ describe("decideMergeReadiness", () => {
   // a generated workflow is to change what CI does, and under Atomaton that is
   // configuration.
   test("touching a generated workflow says where CI actually gets configured", () => {
-    const { blockers } = decideMergeReadiness(signals({ governancePaths: [".github/workflows/atomaton-check.yml"] }));
+    const { blockers } = decide(signals({ governancePaths: [".github/workflows/atomaton-check.yml"] }));
     expect(blockers[0]?.detail).toContain("checks.jobs");
     expect(blockers[0]?.detail).toContain("config.yaml");
   });
 
   test("a governed change elsewhere gets no advice about CI", () => {
-    const { blockers } = decideMergeReadiness(signals({ governancePaths: [".github/atomaton/agent-definitions/x.md"] }));
+    const { blockers } = decide(signals({ governancePaths: [".github/atomaton/agent-definitions/x.md"] }));
     expect(blockers[0]?.detail).not.toContain("checks.jobs");
   });
 
   test("the blocker names a few paths rather than every one", () => {
     const many = Array.from({ length: 8 }, (_, i) => `.github/workflows/w${i}.yml`);
-    const { blockers } = decideMergeReadiness(signals({ governancePaths: many }));
+    const { blockers } = decide(signals({ governancePaths: many }));
     expect(blockers[0]?.detail).toContain("+3 more");
   });
 
   test("blockers render as a numbered, kind-tagged list", () => {
-    const { blockers } = decideMergeReadiness(
+    const { blockers } = decide(
       signals({ verdict: "conflicting", mergePolicy: "manual" }),
     );
     const text = formatBlockers(blockers);
@@ -451,6 +460,9 @@ describe("decideMergeReadiness", () => {
    * whole aggregate. Judging it here too was the same change decided twice, and the
    * first decision was made on something not in effect.
    */
+  /** A stacked merge's facts, as `merge-signals.ts` reads them from the tree. */
+  const stackedIntoParent = { deliveryIssue: 301, parentIssue: 300, baseRefName: "atomaton/issue-300" };
+
   const everythingTheThreeChecksReport = {
     mergePolicy: "manual",
     governanceUnknown: "gh pr view failed: 502",
@@ -460,8 +472,8 @@ describe("decideMergeReadiness", () => {
   };
 
   test("a stacked merge is not stopped by merge.policy, governed paths or a gate", () => {
-    const result = decideMergeReadiness(
-      signals({ ...everythingTheThreeChecksReport, stackedMerge: true }),
+    const result = decide(
+      signals({ ...everythingTheThreeChecksReport, stackedMerge: stackedIntoParent }),
     );
     expect(result.blockers.map((b) => b.kind)).toEqual([]);
     expect(result.ready).toBe(true);
@@ -470,8 +482,8 @@ describe("decideMergeReadiness", () => {
   // The other direction, so the exemption is a condition and not a deletion: the
   // same signals stop a merge into the base branch exactly as before.
   test("the delivery merge still fires all of them", () => {
-    const kinds = decideMergeReadiness(
-      signals({ ...everythingTheThreeChecksReport, stackedMerge: false }),
+    const kinds = decide(
+      signals({ ...everythingTheThreeChecksReport, stackedMerge: null }),
     ).blockers.map((b) => b.kind);
     expect(kinds).toEqual(
       expect.arrayContaining([
@@ -488,16 +500,56 @@ describe("decideMergeReadiness", () => {
   // be open, undrafted, conflict-free, its checks green and its author an agent —
   // and a person's stacked pull request is still theirs.
   test("a stacked merge is still refused for every reason that is not one of the three", () => {
-    const kinds = decideMergeReadiness(
+    const kinds = decide(
       signals({
         ...everythingTheThreeChecksReport,
-        stackedMerge: true,
+        stackedMerge: stackedIntoParent,
         isDraft: true,
         verdict: "conflicting",
         authoredByAgent: false,
       }),
     ).blockers.map((b) => b.kind);
     expect(kinds).toEqual(["draft", "conflicting", "human-authored"]);
+  });
+
+  /**
+   * The other actor.
+   *
+   * The machinery merges the update pull request and the release pull request, and
+   * both change governed paths on purpose — `config.yaml`'s `merge` paragraph says so
+   * in as many words: `governed_paths` is a rule about AGENT merges. This is that
+   * paragraph becoming a parameter, and the parameter is what keeps the exemption from
+   * being a comment two files away from the code that has to honour it.
+   *
+   * The pull request, not the path list, is what bounds it: the machinery merges only
+   * what it opened itself — `merge-execution.ts` refuses anything else before this is
+   * called — and the update pull request is authored by a person, because the token
+   * that opens it is somebody's personal access token. So `authoredByAgent: false`
+   * here is the ordinary machinery merge, not an exception.
+   */
+  test("the machinery's merge is not stopped by the four questions an agent's merge is asked", () => {
+    const result = decideMergeReadiness(
+      signals({ ...everythingTheThreeChecksReport, authoredByAgent: false }),
+      "machinery",
+    );
+    expect(result.blockers).toEqual([]);
+    expect(result.ready).toBe(true);
+  });
+
+  // The other direction: what a merge would DO is asked whoever is asking. A conflict,
+  // a draft, a check that has not passed and a stale mirror describe the merge, not the
+  // merger, and nothing in the actor's name makes them go away.
+  test("the machinery's merge is still stopped by everything the merge itself would do", () => {
+    const kinds = decideMergeReadiness(
+      signals({
+        verdict: "conflicting",
+        isDraft: true,
+        authoredByAgent: false,
+        staleMirrorChecks: ["check"],
+      }),
+      "machinery",
+    ).blockers.map((b) => b.kind);
+    expect(kinds).toEqual(["draft", "conflicting", "checks-stale"]);
   });
 });
 
@@ -581,7 +633,7 @@ describe("governedPathsIn", () => {
 // nothing here could have guessed.
 describe("declared merge gates", () => {
   test("a matched gate blocks and relays the project's reason verbatim", () => {
-    const { ready, blockers } = decideMergeReadiness(
+    const { ready, blockers } = decide(
       signals({
         gateMatches: [
           {
@@ -613,7 +665,7 @@ describe("declared merge gates", () => {
 
   test("long evidence is summarised rather than dumped", () => {
     const evidence = Array.from({ length: 9 }, (_, i) => `db/migrations/${i}.sql`);
-    const { blockers } = decideMergeReadiness(signals({ gateMatches: [{ reason: "many", evidence }] }));
+    const { blockers } = decide(signals({ gateMatches: [{ reason: "many", evidence }] }));
     expect(blockers[0]?.detail).toContain("+4 more");
   });
 
@@ -621,7 +673,7 @@ describe("declared merge gates", () => {
   // would be to break it — and the diff that breaks it is one the agent the gate
   // exists to stop would be merging.
   test("a gate that cannot be evaluated blocks", () => {
-    const { ready, blockers } = decideMergeReadiness(
+    const { ready, blockers } = decide(
       signals({ gateProblems: ["`merge.gates[0]`: unknown condition `file_added`."] }),
     );
     expect(ready).toBe(false);
@@ -630,7 +682,7 @@ describe("declared merge gates", () => {
   });
 
   test("no gates declared changes nothing", () => {
-    expect(decideMergeReadiness(signals()).ready).toBe(true);
+    expect(decide(signals()).ready).toBe(true);
   });
 
   // A gate is a reason to stop, never a reason to proceed. It must not be able to
@@ -653,7 +705,7 @@ describe("declared merge gates", () => {
   // ask for it. The run is not wasted, because the commit it validates is the one
   // that gets merged.
   test("a gate still leaves a missing check worth dispatching", () => {
-    const result = decideMergeReadiness(
+    const result = decide(
       signals({
         verdict: "blocked",
         checks: [],
@@ -687,7 +739,7 @@ describe("a repository that cannot have branch rules", () => {
   ];
 
   test("a failing check blocks the merge even though GitHub calls it mergeable", () => {
-    const out = decideMergeReadiness(
+    const out = decide(
       signals({
         verdict: "unrequired-failure",
         requiredChecksEnforceable: false,
@@ -704,14 +756,14 @@ describe("a repository that cannot have branch rules", () => {
    * is to go looking for the branch rule that did it.
    */
   test("the refusal says that Atomaton is standing in for GitHub", () => {
-    const out = decideMergeReadiness(
+    const out = decide(
       signals({ verdict: "unrequired-failure", requiredChecksEnforceable: false, requiredChecks: [], checks: failing }),
     );
     expect(formatBlockers(out.blockers)).toContain("Atomaton does");
   });
 
   test("a passing check still merges", () => {
-    const out = decideMergeReadiness(
+    const out = decide(
       signals({
         verdict: "unrequired-failure",
         requiredChecksEnforceable: false,
@@ -728,7 +780,7 @@ describe("a repository that cannot have branch rules", () => {
    * may be merged.
    */
   test("a check still running is not treated as a failure", () => {
-    const out = decideMergeReadiness(
+    const out = decide(
       signals({
         verdict: "unrequired-failure",
         requiredChecksEnforceable: false,
@@ -745,7 +797,7 @@ describe("a repository that cannot have branch rules", () => {
    * change must not disturb.
    */
   test("on a repository with rules, an unrequired failing check still merges", () => {
-    const out = decideMergeReadiness(
+    const out = decide(
       signals({
         verdict: "unrequired-failure",
         requiredChecksEnforceable: true,
@@ -765,14 +817,14 @@ describe("a repository that cannot have branch rules", () => {
  */
 describe("when GitHub will not say whether a pull request is mergeable", () => {
   test("an absent merge state refuses the merge rather than allowing it", () => {
-    const out = decideMergeReadiness(signals({ verdict: "unknown" }));
+    const out = decide(signals({ verdict: "unknown" }));
     expect(out.ready).toBe(false);
     expect(out.blockers.map((b) => b.kind)).toContain("mergeability-unknown");
   });
 
   /** The checks that do not depend on it still run, which is the point of keeping going. */
   test("the blockers that need no merge state are still reported", () => {
-    const out = decideMergeReadiness(signals({ verdict: "unknown", isDraft: true }));
+    const out = decide(signals({ verdict: "unknown", isDraft: true }));
     expect(out.blockers.map((b) => b.kind)).toContain("draft");
   });
 });

@@ -1,10 +1,10 @@
 import { Workflow, Step } from "@github-actions-workflow-ts/lib";
 import type { IssuesOpenedEvent } from "@octokit/webhooks-types";
-import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
 import { githubEvent, githubEventRaw, isRepositoryMember } from "./actions/github-context.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
-import { scriptCommand } from "./actions/script-call.ts";
+import { WORKTREE_MACHINERY, scriptCommand } from "./actions/script-call.ts";
+import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { dispatchToAtomaRunner } from "./atomaton-runner.wac.ts";
 import { ref as resolveEntryAgentRef } from "../entrypoints/machinery/resolve-entry-agent.ts";
@@ -25,7 +25,7 @@ const resolveStep = new TypedOutputsStep(
       NUMBER: githubEvent<IssuesOpenedEvent>((e) => e.issue.number),
       SENDER: githubEvent<IssuesOpenedEvent>((e) => e.sender.login),
     },
-    run: `${scriptCommand(resolveEntryAgentRef)}\n`,
+    run: `${scriptCommand(WORKTREE_MACHINERY, resolveEntryAgentRef)}\n`,
   },
   ["agent", "number", "type", "notify"] as const,
 );
@@ -64,7 +64,7 @@ export const atomatonEntry = new Workflow("atomaton-entry", {
       },
     },
     [
-      new ActionsCheckoutV4({}),
+      defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
       // Required by the "Resolve agent and context" step below, which runs
       // resolve-entry-agent.ts via `bun run` -- not preinstalled on
       // GitHub-hosted runners.

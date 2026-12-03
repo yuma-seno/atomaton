@@ -28,7 +28,7 @@
  */
 import { basename } from "node:path";
 import type { ScriptRef } from "../../entrypoints/machinery/lib/script-ref.ts";
-import { MACHINERY_ROOT } from "./script-call.ts";
+import { type MachineryTree, machineryRoot } from "./script-call.ts";
 
 /**
  * What a missing script means for the step, and where the degrade is recorded.
@@ -57,14 +57,24 @@ export interface ScriptArrivalPolicy {
 }
 
 /**
- * The `run:` body of a step that runs `ref`, whose absence is measured rather than
- * assumed away.
+ * The `run:` body of a step that runs `ref` out of `tree`, whose absence is measured
+ * rather than assumed away.
+ *
+ * `tree` is the same `MachineryTree` argument every script caller takes (see
+ * `script-call.ts`): the step says out loud which tree it runs its script from, and the
+ * root here is that tree's, never a shell default — `worktree` reads the job's own
+ * checkout, `exported` reads what `machinerySteps()` exported, and a step that runs
+ * before the export fails at the variable rather than silently measuring the work tree.
  *
  * Three failures and one permission, each one line: what is missing, what that means,
  * and the step that puts it back. A step that cannot say how it is repaired is a step
  * whose failure ends in somebody reading the workflow file.
  */
-export function scriptArrivalRun<TArgs>(ref: ScriptRef<TArgs>, policy: ScriptArrivalPolicy): string {
+export function scriptArrivalRun<TArgs>(
+  tree: MachineryTree,
+  ref: ScriptRef<TArgs>,
+  policy: ScriptArrivalPolicy,
+): string {
   const path = ref.runtimePath;
   const name = basename(path);
   const missing = `no ${name} on the machinery root`;
@@ -74,7 +84,7 @@ export function scriptArrivalRun<TArgs>(ref: ScriptRef<TArgs>, policy: ScriptArr
     // The root itself, because the measurement is made in the machinery's own clone:
     // that clone is the one with credentials on its origin, and in the jobs whose
     // working tree is the pull request it is the only one that is the machinery.
-    `MACHINERY=${MACHINERY_ROOT}`,
+    `MACHINERY="${machineryRoot(tree)}"`,
     `SCRIPT="$MACHINERY/${path}"`,
     // A git pathspec is relative to the repository, and this is that path: the script's
     // own, with the machinery root taken off. The workflow never spells it a second

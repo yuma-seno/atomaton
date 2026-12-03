@@ -25,6 +25,33 @@
  * sets `unprefixed: true`; see `ToolDef::unprefixed` in the core for why two servers
  * cannot both claim a name and what happens when they try.
  *
+ * ## Two modes, and the entry that starts this server says which
+ *
+ * `--mode readwrite` offers all six; `--mode readonly` offers `read`, `grep`, `glob`
+ * and `list`, and refuses `edit` and `write` in the handler as well as leaving them
+ * out of the list. `files` and `files_readonly` in `tools/defaults.yaml` are this one
+ * program in those two modes.
+ *
+ * It used to be a `tool_allowlist` on the read-only entry, and the mode replaces it
+ * because of where the promise lived. An allowlist says which of the tools a registry
+ * advertises; the promise was "this program cannot write", and a list is a statement
+ * about a registry that a person has to keep in step with the program. One entry
+ * written a line wrong left a server advertised as changing nothing that could change
+ * a file, and nothing reported it: the list matched what it matched. A mode is the
+ * program's own answer, so the two spellings that had to agree — the entry's list and
+ * the program's tool table — are now one, and a start that does not say which mode it
+ * is refuses to start (below).
+ *
+ * The mode is required and has no default. Half the starts of this program are meant
+ * to write, so a default would be right for one of them and silently wrong for the
+ * other; a start that cannot say which server it is, is not the server its entry
+ * describes.
+ *
+ * A project may still put a `tool_allowlist` on a `files` entry in its own config and
+ * narrow it further. That composes on top of the mode rather than replacing it: the
+ * mode decides what a read-only server cannot do at all, and a project's list decides
+ * what one deployment keeps back.
+ *
  * ## The rule every result here follows
  *
  * A result that left something out says what to ask for to get the rest. A truncation
@@ -46,6 +73,67 @@ function log(message: string): void {
 }
 
 hardenCredentialHolder(log);
+
+/** What this program can be started as, and the only two values `--mode` has. */
+type Mode = "readwrite" | "readonly";
+
+/**
+ * Stop before serving anything, saying why on stderr.
+ *
+ * Exit 2 rather than 1, the same as every other server here that refuses its own
+ * arguments: 1 is a tool call that failed, and this is a server that never started.
+ */
+function refuseStart(reason: string): never {
+  console.error(`[atomaton-files] ${reason}`);
+  process.exit(2);
+}
+
+/**
+ * The mode from the command line, which is required and must be exactly one value.
+ *
+ * Read by hand rather than with `parseArgs`, because the three failures worth
+ * distinguishing — no `--mode`, more than one, a value that is not a mode — each get a
+ * sentence naming what to pass, and a thrown parse error names the argv position
+ * instead.
+ */
+function modeFrom(argv: readonly string[]): Mode {
+  const spelled = argv.filter((arg) => arg === "--mode" || arg.startsWith("--mode="));
+  if (spelled.length !== 1) {
+    refuseStart(
+      `--mode must be given exactly once, and this start gave it ${spelled.length} time(s). ` +
+        "Pass `--mode readwrite` or `--mode readonly`: which tools this server offers is what the " +
+        "mode decides, so a start that does not name one would be a server guessing at which of the " +
+        "two entries started it — and a read-only entry that guessed wrong can change files.",
+    );
+  }
+  const given = spelled[0] as string;
+  const value = given.includes("=")
+    ? given.slice(given.indexOf("=") + 1)
+    : (argv[argv.indexOf(given) + 1] ?? "");
+  if (value !== "readwrite" && value !== "readonly") {
+    refuseStart(
+      `--mode '${value}' is not a mode this server has. It has two: 'readwrite', which offers ` +
+        "read, grep, glob, edit, write and list, and 'readonly', which offers the four that read.",
+    );
+  }
+  return value;
+}
+
+/** The mode this process was started in, decided once at startup. */
+const MODE: Mode = modeFrom(Bun.argv.slice(2));
+
+/**
+ * What a write attempt is answered with in `readonly` mode.
+ *
+ * Leaving `edit` and `write` out of the tool list is the first latch; this is the
+ * second, in the handler that would otherwise write. A call that reaches it is a call
+ * the advertised list did not offer, and the answer says what this server is rather
+ * than reporting a change it did not make.
+ */
+const READONLY_REFUSAL =
+  "This server was started with `--mode readonly`, so it cannot change a file: `edit` and `write` " +
+  "are not offered here and neither is performed. An agent that may change the tree, or one started " +
+  "as `files`, is the one to make this change.";
 
 /**
  * Where this server will look.
@@ -541,6 +629,7 @@ const EDIT_SCHEMA = z.object({
  * literal.
  */
 function editFile(a: z.infer<typeof EDIT_SCHEMA>): McpToolResult {
+  if (MODE === "readonly") throw new Error(READONLY_REFUSAL);
   const full = within(a.path);
   if (!existsSync(full)) throw new Error(`'${a.path}' does not exist. Use write to create it.`);
   const before = readFileSync(full, "utf8");
@@ -571,6 +660,7 @@ const WRITE_SCHEMA = z.object({
 
 /** Write a file whole, creating the directories above it. */
 function writeWholeFile(a: z.infer<typeof WRITE_SCHEMA>): McpToolResult {
+  if (MODE === "readonly") throw new Error(READONLY_REFUSAL);
   const full = within(a.path);
   mkdirSync(dirname(full), { recursive: true });
   const existed = existsSync(full);
@@ -609,7 +699,8 @@ function listDirectory(a: z.infer<typeof LIST_SCHEMA>): McpToolResult {
   return { text: `${shown(full)}:\n\n${rows.join("\n") || "(empty)"}` };
 }
 
-const { tools, dispatch } = buildMcpTools([
+/** Every tool this program has, whether or not the mode it was started in offers it. */
+const ALL_TOOLS = [
   defineMcpTool({
     name: "read",
     description:
@@ -652,9 +743,26 @@ const { tools, dispatch } = buildMcpTools([
     schema: LIST_SCHEMA,
     handler: listDirectory,
   }),
-]);
+];
+
+/** The names `readonly` withholds — the pair that changes a file. */
+const WRITING_TOOLS: ReadonlySet<string> = new Set(["edit", "write"]);
+
+/**
+ * Every handler, and the tools this mode advertises.
+ *
+ * The dispatch is built from all six even in `readonly`, where the list is four: a
+ * call to a name that is not advertised then reaches the handler that answers for it,
+ * and the answer says this server cannot write rather than that no such tool exists.
+ * "Unknown tool: edit" is true of the advertised list and false about the program,
+ * and it invites a caller to try `write` instead.
+ */
+const { tools: ADVERTISED, dispatch } = buildMcpTools(ALL_TOOLS);
+const tools =
+  MODE === "readonly" ? ADVERTISED.filter((tool) => !WRITING_TOOLS.has(tool.name)) : ADVERTISED;
 
 async function main(): Promise<void> {
+  log(`started --mode ${MODE}: offering ${tools.map((tool) => tool.name).join(", ")}`);
   await serveMcpServer({ name: "atomaton-files-mcp", version: "1.0.0", tools, dispatch, log });
 }
 if (import.meta.main) void main();

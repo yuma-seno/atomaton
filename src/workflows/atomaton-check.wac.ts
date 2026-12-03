@@ -2,13 +2,15 @@ import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-wo
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { DefinedJob, JobCondition, TypedOutputsStep } from "./actions/base.ts";
 import { COMMANDS_VAR, matrixJob, matrixSecretEnv, RUN_DECLARED_COMMANDS } from "./actions/declared-job.ts";
+import { EXPORTED_MACHINERY, WORKTREE_MACHINERY } from "./actions/script-call.ts";
+import { dataCheckout, defaultBranchCheckout, machinerySteps } from "./actions/machinery-checkout.ts";
 import { scriptArrivalRun } from "./actions/script-arrival.ts";
 import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.ts";
 import { renameSecretSlots } from "./actions/secret-slots.ts";
 import { PR_TREE_VAR } from "../domain/delivery/declared-secrets.ts";
+import { CHECK_JOB_NAME } from "../domain/delivery/required-check.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { environmentSetupStep } from "./actions/environment-setup.ts";
-import { MACHINERY_ROOT_VAR } from "../domain/machinery/machinery-layout.ts";
 import { ref as checkLiveToolsRef } from "../entrypoints/machinery/check-live-tools.ts";
 import { ref as planChecksRef } from "../entrypoints/machinery/plan-checks.ts";
 
@@ -76,9 +78,6 @@ import { ref as planChecksRef } from "../entrypoints/machinery/plan-checks.ts";
 // default branch, for both kinds of pull request. Nothing here needs to tell them
 // apart.
 
-/** The name a required status check refers to. Pinned to the shipped ruleset by a contract test. */
-export const CHECK_JOB_NAME = "atomaton-check";
-
 /** One matrix entry per `checks` entry that names no secret. */
 const CHECKS_JOB_NAME = "checks";
 /** One matrix entry per `checks` entry that named its own secrets. */
@@ -117,12 +116,8 @@ const PR_HEAD_REF = "${{ inputs.pr_head }}";
  */
 const PR_HEAD_VAR = "PR_HEAD";
 
-/** Where the machinery is checked out, before it is moved out of the work tree. */
-const MACHINERY_DIR = "atomaton-machinery";
 /** Where the pull request is put for a credentialed check's commands to read. */
 const PR_TREE_DIR = ".atomaton-pull-request";
-/** Where it ends up: outside the work tree, so a project's own commands cannot see it. */
-const MACHINERY_ABS = "\${RUNNER_TEMP}/atomaton-machinery";
 
 /**
  * Read `checks` from the default branch and publish it as a step output.
@@ -147,7 +142,7 @@ const planStep = new TypedOutputsStep<"jobs" | "degraded">(
     id: PLAN_STEP_ID,
     shell: "bash",
     env: { [PR_HEAD_VAR]: PR_HEAD_REF },
-    run: scriptArrivalRun(planChecksRef, {
+    run: scriptArrivalRun(WORKTREE_MACHINERY, planChecksRef, {
       prHeadVar: PR_HEAD_VAR,
       blocked: "no check could be planned",
       reason: "this change carries it",
@@ -198,45 +193,12 @@ const planChecksJob = new DefinedJob<{ uncredentialled: string; credentialled: s
     },
   },
   [
-    new ActionsCheckoutV4({
-      name: "Checkout the default branch, which decides what runs",
-      with: { ref: "${{ github.event.repository.default_branch }}" },
-    }),
+    defaultBranchCheckout("Checkout the default branch, which decides what runs"),
     new SetupBunAction({ name: "Setup Bun" }),
     planStep,
     splitStep,
   ],
 );
-
-/**
- * The machinery, for a job whose working tree is the pull request.
- *
- * Two checkouts, because the two trees play two parts: the pull request's is where the
- * project's commands run, and the default branch's — the machinery — is what
- * `environment.setup_commands` are read from and where the tool servers' own files
- * live. This is the shape `atomaton-runner` already had for the same reason.
- *
- * It is not used by `credentialled-checks`, which needs no second checkout: there the
- * default branch IS the working tree, and an unset `ATOMATON_MACHINERY_ROOT` resolves
- * to it.
- *
- * Straight back out of the work tree, as the runner does: `actions/checkout` cannot
- * write outside `GITHUB_WORKSPACE`, and a project's own commands (`git status`, a
- * linter run over `.`) must see the repository and nothing else.
- */
-function machinerySteps() {
-  return [
-    new ActionsCheckoutV4({
-      name: "Checkout the delivery machinery from the default branch",
-      with: { ref: "${{ github.event.repository.default_branch }}", path: MACHINERY_DIR },
-    }),
-    new TypedOutputsStep({
-      name: "Move the machinery out of the work tree",
-      shell: "bash",
-      run: `rm -rf "${MACHINERY_ABS}"\nmv "${MACHINERY_DIR}" "${MACHINERY_ABS}"\necho "${MACHINERY_ROOT_VAR}=${MACHINERY_ABS}" >> "\$GITHUB_ENV"\n`,
-    }),
-  ];
-}
 
 /**
  * Checks routinely need a token: `gh` for anything, a package manager reaching a
@@ -306,9 +268,14 @@ const checksJob = matrixJob(
   { ...CHECK_MATRIX, output: "uncredentialled" },
   [
     new ActionsCheckoutV4({ name: "Checkout the pull request", with: { ref: PR_HEAD_REF } }),
+    // Two trees, because the two play two parts: the pull request's is where the
+    // project's commands run, and the default branch's -- the machinery -- is what
+    // `environment.setup_commands` are read from and where the tool servers' own files
+    // live. Which of the two every script below comes from is an argument at its call
+    // site, so this job cannot read a script out of the tree it is judging.
     ...machinerySteps(),
     new SetupBunAction({ name: "Setup Bun" }),
-    environmentSetupStep(),
+    environmentSetupStep(EXPORTED_MACHINERY),
     runWithoutCredentials(),
   ],
 );
@@ -327,13 +294,10 @@ const credentialledChecksJob = matrixJob(
   planChecksJob,
   { ...CHECK_MATRIX, output: "credentialled" },
   [
-    new ActionsCheckoutV4({
-      name: "Checkout the default branch, whose commands these are",
-      with: { ref: "${{ github.event.repository.default_branch }}" },
-    }),
-    new ActionsCheckoutV4({ name: "Checkout the pull request, as data", with: { ref: PR_HEAD_REF, path: PR_TREE_DIR } }),
+    defaultBranchCheckout("Checkout the default branch, whose commands these are"),
+    dataCheckout("Checkout the pull request, as data", { ref: PR_HEAD_REF, path: PR_TREE_DIR }),
     new SetupBunAction({ name: "Setup Bun" }),
-    environmentSetupStep(),
+    environmentSetupStep(WORKTREE_MACHINERY),
     runCredentialledChecks(),
   ],
 );
@@ -371,7 +335,7 @@ const toolsJob = new DefinedJob<{ degraded: string }>(
     new ActionsCheckoutV4({ name: "Checkout the pull request, as the tree under test", with: { ref: PR_HEAD_REF } }),
     ...machinerySteps(),
     new SetupBunAction({ name: "Setup Bun" }),
-    environmentSetupStep(),
+    environmentSetupStep(EXPORTED_MACHINERY),
     installAtomaCliStep(ATOMA_DEFAULT_VERSION),
     new TypedOutputsStep<"degraded">(
       {
@@ -380,9 +344,11 @@ const toolsJob = new DefinedJob<{ degraded: string }>(
         shell: "bash",
         env: { [PR_HEAD_VAR]: PR_HEAD_REF },
         // The same one-release disagreement the plan step resolves, measured the same
-        // way: the machinery root is the default branch, which may predate this script
-        // entirely, and the pull request is where it arrives.
-        run: scriptArrivalRun(checkLiveToolsRef, {
+        // way. Here the machinery is the moved checkout: `machinerySteps()` above put
+        // its path in `ATOMATON_MACHINERY_ROOT`, and `scriptArrivalRun` measures against
+        // that tree, which may predate this script entirely, with the pull request
+        // being where the script arrives.
+        run: scriptArrivalRun(EXPORTED_MACHINERY, checkLiveToolsRef, {
           prHeadVar: PR_HEAD_VAR,
           blocked: "the tool-server guard could not run",
           reason: "this change carries it",
@@ -449,7 +415,8 @@ const toolsJob = new DefinedJob<{ degraded: string }>(
  * a matrix entry is reported as `credentialled-checks (cloud-names)`. A required
  * context that stops existing is not a check that fails — it is every pull request
  * waiting on a name nothing reports, and an administrator is needed to undo it. So
- * the name lives here, where nothing can rename it.
+ * the name is a constant this job is keyed by, and the shipped ruleset is written
+ * from the same one (`domain/delivery/required-check.ts`).
  *
  * `if: always()`, because a job skipped by a failed dependency reports nothing, which
  * a required check cannot distinguish from success that has not arrived yet. The

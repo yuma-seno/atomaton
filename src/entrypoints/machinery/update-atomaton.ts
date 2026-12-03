@@ -66,8 +66,8 @@
  */
 import { parseArgs } from "node:util";
 import { gh, ghRead, ghAs } from "../../adapters/github/gh.ts";
+import { executeMerge, type MergeExecution } from "../../adapters/github/merge-execution.ts";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
-import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { machineryPath } from "../../adapters/runner/machinery.ts";
 import { leftoversOf, planUpdate, verdictSentence, type UpdatePlan } from "../../domain/machinery/update-plan.ts";
@@ -79,6 +79,7 @@ import { tryGetUpdateConflictPolicy } from "../../adapters/runner/config.ts";
 import { updateBranchFor } from "./lib/update-branch.ts";
 import { findOpenNotice, NOTICE_MARKER } from "./lib/notice-issue.ts";
 import { applyPlan } from "./lib/update-apply.ts";
+import { waitForRequiredCheck } from "./lib/wait-for-required-check.ts";
 import {
   UPSTREAM_REPOSITORY,
   latestReleaseTag,
@@ -616,17 +617,11 @@ function main(): void {
     // jobs first, so a merge fired while the visible checks are green races the
     // dispatch and loses.
     // The measured failure was a merge the base branch policy refused in
-    // exactly that state, every check on screen green.
-    let seen = "";
-    for (let attempt = 0; attempt < 90; attempt++) {
-      const rollup = readPullRequest<{ statusCheckRollup?: Array<{ name?: string }>}>(repo, prNumber, "statusCheckRollup");
-      seen = rollup.known
-        ? String((rollup.value.statusCheckRollup ?? []).filter((check) => check.name === "atomaton-check").length)
-        : "0";
-      if (seen !== "0") break;
-      Bun.sleepSync(10_000);
-    }
-    if (seen === "0" || seen === "") {
+    // exactly that state, every check on screen green. The wait is
+    // `lib/wait-for-required-check.ts`, the function `release.yml`'s merge is to
+    // call through its CLI once that workflow edit lands (#866).
+    const wait = waitForRequiredCheck(repo, prNumber);
+    if (!wait.found) {
       log(
         `WARN the required check never registered on #${prNumber} in fifteen minutes — the pull request stands, ` +
           "and merges when a person or a run asks again.",
@@ -643,13 +638,32 @@ function main(): void {
       // a push starts. The token's merge IS the push, so the repository's
       // ordinary deploy chain runs with no bridge at all -- the same shape as a
       // person pressing merge.
-      const requested = ghAs(token, "pr", "merge", String(prNumber), "--repo", repo, "--merge");
-      merging = requested.code === 0;
-      if (!merging) {
-        log(
-          `WARN the merge could not be made on #${prNumber}: ${requested.stderr.trim() || `gh exited ${requested.code}`}`,
-        );
+      //
+      // Through `executeMerge`, like every other merge in this repository: the same
+      // gate an agent merge is held to, asked as the machinery. `governed_paths` is a
+      // rule about AGENT merges and this path is exempt by design (the `merge`
+      // paragraph in `.github/atomaton/config.yaml` says so); that exemption is the
+      // actor argument now, instead of being the reason this call was written here.
+      // What bounds it is the pull request rather than a path list: the machinery
+      // merges only one it opened itself, and this run opened this one above.
+      let execution: MergeExecution | null = null;
+      try {
+        execution = executeMerge({
+          repo,
+          number: prNumber,
+          actor: "machinery",
+          token,
+          throwOnFailure: (message) => {
+            throw new Error(message);
+          },
+        });
+      } catch (error) {
+        // A read that fails hard is not a merge. The pull request stands, exactly as
+        // it did when this was a bare `gh` call that exited non-zero.
+        log(`WARN the merge on #${prNumber} could not be judged: ${(error as Error).message}`);
       }
+      merging = execution?.stage === "merged";
+      if (execution !== null && !merging) log(`WARN the merge on #${prNumber} was refused: ${execution.detail}`);
     }
   }
   // A kept update stops like a conflicted one, and for the same reason in the

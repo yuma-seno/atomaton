@@ -1,10 +1,10 @@
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import type { IssuesClosedEvent } from "@octokit/webhooks-types";
-import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { DefinedJob, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
 import { githubEvent, githubEventRaw } from "./actions/github-context.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
-import { scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
+import { WORKTREE_MACHINERY, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
+import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { ref as dispatchIfSiblingsDoneRef } from "../entrypoints/machinery/dispatch-if-siblings-done.ts";
 import { ref as checkSubIssueClosureRef } from "../entrypoints/machinery/check-sub-issue-closure.ts";
@@ -43,7 +43,7 @@ const pruneStep = new TypedOutputsStep(
       GH_TOKEN: "${{ github.token }}",
       GITHUB_REPOSITORY: "${{ github.repository }}",
     },
-    run: `${scriptCommand(pruneAtomaDataRef)}\n`,
+    run: `${scriptCommand(WORKTREE_MACHINERY, pruneAtomaDataRef)}\n`,
   },
   [] as const,
 );
@@ -68,7 +68,7 @@ const stopOnCloseStep = new TypedOutputsStep(
       CLOSER: githubEvent<IssuesClosedEvent>((e) => e.sender.login),
       CLOSER_TYPE: githubEvent<IssuesClosedEvent>((e) => e.sender.type),
     },
-    run: `${scriptCommandWithArgs(stopOnCloseRef, {
+    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, stopOnCloseRef, {
       number: "\${NUMBER}",
       closer: "\${CLOSER}",
       "closer-type": "\${CLOSER_TYPE}",
@@ -89,7 +89,7 @@ const checkStep = new TypedOutputsStep(
       OWNER: "${{ github.repository_owner }}",
       REPO: githubEvent<IssuesClosedEvent>((e) => e.repository.name),
     },
-    run: `${scriptCommand(checkSubIssueClosureRef)}\n`,
+    run: `${scriptCommand(WORKTREE_MACHINERY, checkSubIssueClosureRef)}\n`,
   },
   ["is_sub_issue", "parent_number"] as const,
 );
@@ -113,7 +113,7 @@ const stripTurnLabelsStep = new TypedOutputsStep(
       GH_TOKEN: "${{ github.token }}",
       NUMBER: githubEvent<IssuesClosedEvent>((e) => e.issue.number),
     },
-    run: `${scriptCommandWithArgs(manageTurnLabelsRef, { phase: "closed", number: "\${NUMBER}" })}
+    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, manageTurnLabelsRef, { phase: "closed", number: "\${NUMBER}" })}
 `,
   },
   [] as const,
@@ -148,7 +148,7 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", 
         parent_number: checkStep.outputs.parent_number,
       },
     },
-    [new ActionsCheckoutV4({}), new SetupBunAction({ name: "Setup Bun" }), checkStep],
+    [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), new SetupBunAction({ name: "Setup Bun" }), checkStep],
   )
     .then(
       (checkJob) =>
@@ -161,7 +161,7 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", 
             needs: [checkJob],
           },
           [
-            new ActionsCheckoutV4({}),
+            defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
             new SetupBunAction({ name: "Setup Bun" }),
             new TypedOutputsStep({
               name: "Check siblings and re-trigger atomaton",
@@ -173,7 +173,7 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", 
                 PARENT: checkJob.outputs.parent_number,
                 CLOSED_NUM: githubEvent<IssuesClosedEvent>((e) => e.issue.number),
               },
-              run: `${scriptCommandWithArgs(dispatchIfSiblingsDoneRef, { repo: "\${OWNER}/\${REPO}", parent: "\${PARENT}", "closed-num": "\${CLOSED_NUM}" })}
+              run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchIfSiblingsDoneRef, { repo: "\${OWNER}/\${REPO}", parent: "\${PARENT}", "closed-num": "\${CLOSED_NUM}" })}
 `,
             }),
           ],
@@ -188,7 +188,7 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", 
           "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
           if: JobCondition.isNot(githubEventRaw<IssuesClosedEvent>((e) => e.sender.type), "Bot"),
         },
-        [new ActionsCheckoutV4({}), new SetupBunAction({ name: "Setup Bun" }), stopOnCloseStep],
+        [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), new SetupBunAction({ name: "Setup Bun" }), stopOnCloseStep],
       ),
       new DefinedJob(
         "strip-turn-labels",
@@ -196,10 +196,10 @@ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", 
           "runs-on": "ubuntu-latest",
           "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
         },
-        [new ActionsCheckoutV4({}), new SetupBunAction({ name: "Setup Bun" }), stripTurnLabelsStep],
+        [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), new SetupBunAction({ name: "Setup Bun" }), stripTurnLabelsStep],
       ),
       new DefinedJob("prune", { "runs-on": "ubuntu-latest", "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES }, [
-        new ActionsCheckoutV4({}),
+        defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
         new SetupBunAction({ name: "Setup Bun" }),
         pruneStep,
       ]),

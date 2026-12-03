@@ -101,6 +101,10 @@ describe("what a shipped tool server says about itself", () => {
           // The failure itself, and the line that says the answer is worse.
           "could not preload the reranker",
           "first-stage ordered, not reranked",
+          // The save failing is one search slower next time; the reason rides in the
+          // report, so the next occurrence of this is diagnosable from the thread
+          // rather than from the run log (issue #849).
+          "could not save the search index; every search from here rebuilds it",
         ],
       ],
       [

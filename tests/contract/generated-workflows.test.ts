@@ -13,7 +13,8 @@ import { MODEL_CACHE_DIR } from "../../src/domain/machinery/model-cache.ts";
 import { toolDefaults } from "../../src/domain/machinery/shipped-servers.ts";
 import { buildAgentEnv } from "../../src/entrypoints/machinery/lib/agent-env.ts";
 import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
-import { CHECK_JOB_NAME } from "../../src/workflows/atomaton-check.wac.ts";
+import { CHECK_JOB_NAME } from "../../src/domain/delivery/required-check.ts";
+import { mainRuleset } from "../../src/domain/delivery/main-ruleset.ts";
 
 /**
  * These tests read the workflows `bun run synth` writes, PARSE them, and check
@@ -612,7 +613,7 @@ describe("generated workflows", () => {
   test("every validation run checks the deliverable the pull request would merge", () => {
     const steps = stepsIn("atomaton-validate-pr.yml", "validate");
     const head = steps.find(
-      (candidate) => candidate.uses?.startsWith("actions/checkout@") && candidate.with?.ref !== undefined,
+      (candidate) => candidate.uses?.startsWith("actions/checkout@") && candidate.with?.path !== undefined,
     );
     expect(head, "the pull request's own tree is checked out as data").toBeDefined();
     expect(String(head?.with?.ref), "and it is the branch the command named").toContain("inputs.branch");
@@ -1333,9 +1334,11 @@ describe("generated workflows", () => {
     try {
       const r = spawnSync("bash", ["-e", "-o", "pipefail", "-c", step?.run ?? ""], {
         encoding: "utf8",
-        // The step's own `env:` is a workflow expression, so the only variable the guard
-        // reads is the machinery root -- pointed at a directory with nothing in it.
-        env: { PATH: process.env.PATH ?? "", ATOMATON_MACHINERY_ROOT: root },
+        // The path is relative to the checkout, which the job pins to the default
+        // branch; so the tree that lacks the script is the working directory, not a
+        // variable. An empty one is exactly what that push has.
+        cwd: root,
+        env: { PATH: process.env.PATH ?? "" },
       });
       expect(r.status, "the update pull request's checks must not go red for this").toBe(0);
       expect(r.stdout).toContain("::warning::");
@@ -1397,6 +1400,20 @@ describe("generated workflows", () => {
         }
       }
     }
+  });
+
+  /**
+   * The shipped ruleset is WRITTEN now, not copied, and this is what keeps the write
+   * in place.
+   *
+   * `dist/` is gitignored, so a build that stopped writing the file would not delete
+   * anything: an earlier build's copy would sit in `dist/.github/atomaton/rulesets/`
+   * and ship, describing whatever the required check was called then. The orphan sweep
+   * in `build-dist.ts` cannot catch it either — it walks the files directly under
+   * `.github/atomaton/`, and this one is inside a subdirectory.
+   */
+  test("the shipped ruleset is the build's output, written from the required check's name", () => {
+    expect(readFileSync("dist/.github/atomaton/rulesets/main.json", "utf8")).toBe(mainRuleset());
   });
 
   /**
@@ -1772,7 +1789,7 @@ describe("atomaton-check reads the machinery, never the pull request", () => {
     );
     expect(
       carrier.env?.ATOMATON_MACHINERY_ROOT,
-      "and the machinery root is unset, so `.` is the default branch",
+      "and no root is exported: this job's own checkout IS the default branch",
     ).toBeUndefined();
   });
 
@@ -1843,15 +1860,16 @@ function outputsOf(file: string): Record<string, string> {
  * fetchable and carries the path", "it does not carry it", and "it cannot be fetched at
  * all". `bun` is the stub because a degrade means, precisely, that it was never called.
  *
- * The machinery root is the working directory, which is the plan job's own arrangement:
- * there the default branch IS `.`. `absoluteRoot` puts it in `ATOMATON_MACHINERY_ROOT`
- * instead, which is the tools job's moved checkout, so the one pathspec the body derives
- * is measured out of both.
+ * Which tree the machinery is, is the carrier's call — `WORKTREE_MACHINERY` for the plan
+ * job (its checkout IS the default branch, so the root is `.`) and `EXPORTED_MACHINERY`
+ * for the tools job (the moved checkout, named in `ATOMATON_MACHINERY_ROOT`). The
+ * pathspec the body derives has to come out as the same repository-relative one in both
+ * arrangements, which is what the stub answers.
  */
 function runArrival(
   body: string,
   deployed: string,
-  scenario: { prHead: string; present?: boolean; carried?: boolean; fetchable?: boolean; absoluteRoot?: boolean },
+  scenario: { prHead: string; present?: boolean; carried?: boolean; fetchable?: boolean; exportedRoot?: boolean },
 ): { status: number | null; stdout: string; outputs: Record<string, string>; bun: boolean } {
   const root = mkdtempSync(join(tmpdir(), "script-arrival-"));
   const bin = join(root, "bin");
@@ -1888,9 +1906,9 @@ function runArrival(
         PATH: `${bin}:${process.env.PATH ?? ""}`,
         PR_HEAD: scenario.prHead,
         GITHUB_OUTPUT: output,
-        // The plan job's root is `.` and the tools job's is the moved checkout: the two
-        // arrangements a pathspec has to come out of correctly.
-        ...(scenario.absoluteRoot ? { ATOMATON_MACHINERY_ROOT: root } : {}),
+        // The plan job's root is `.` and the tools job's is the moved checkout: each
+        // carrier is run in its own, which is the one arrangement it has at runtime.
+        ...(scenario.exportedRoot ? { ATOMATON_MACHINERY_ROOT: root } : {}),
       },
     });
     const bun = (r.stdout ?? "").includes("bun ");
@@ -1923,12 +1941,18 @@ describe("a script the machinery is missing is measured against the pull request
       deployed: ".github/atomaton-runtime/scripts/plan-checks.ts",
       // What the plan step owes the matrices it publishes for.
       publishesEmptyList: true,
+      // The plan job's working tree IS the machinery: `WORKTREE_MACHINERY`.
+      exportedRoot: false,
     },
     {
       job: "atomaton-tools",
       name: "Check the tool servers against their guards",
       deployed: ".github/atomaton-runtime/scripts/check-live-tools.ts",
       publishesEmptyList: false,
+      // The tools job names the moved checkout every script step reads, so the body
+      // resolves its root from `ATOMATON_MACHINERY_ROOT` — an export `machinerySteps()`
+      // guarantees before this step can run.
+      exportedRoot: true,
     },
   ] as const;
 
@@ -1968,7 +1992,11 @@ describe("a script the machinery is missing is measured against the pull request
 
   test("a machinery root that has the script runs it, and measures nothing", () => {
     for (const carrier of carriers) {
-      const run = runArrival(bodyOf(carrier), carrier.deployed, { prHead: "abc1234", present: true });
+      const run = runArrival(bodyOf(carrier), carrier.deployed, {
+        prHead: "abc1234",
+        present: true,
+        ...(carrier.exportedRoot ? { exportedRoot: true } : {}),
+      });
       expect(run.status, `${carrier.job}: the ordinary path is untouched`).toBe(0);
       expect(run.bun, `${carrier.job}: the script itself ran`).toBe(true);
       expect(run.outputs, `${carrier.job}: and nothing was degraded`).not.toHaveProperty("degraded");
@@ -1977,7 +2005,11 @@ describe("a script the machinery is missing is measured against the pull request
 
   test("a pull request that does not carry the script fails with what did not run", () => {
     for (const carrier of carriers) {
-      const run = runArrival(bodyOf(carrier), carrier.deployed, { prHead: "abc1234", carried: false });
+      const run = runArrival(bodyOf(carrier), carrier.deployed, {
+        prHead: "abc1234",
+        carried: false,
+        ...(carrier.exportedRoot ? { exportedRoot: true } : {}),
+      });
       expect(run.status, `${carrier.job}: an unrelated pull request must not pass with nothing run`).toBe(1);
       expect(run.bun, `${carrier.job}: and the script was not run`).toBe(false);
       expect(run.stdout).toContain("::error::");
@@ -1989,28 +2021,32 @@ describe("a script the machinery is missing is measured against the pull request
 
   test("a pull request that carries the script skips, and says so where the verdict can count it", () => {
     for (const carrier of carriers) {
-      // Both roots: `.`, which is the plan job's, and the moved checkout the tools job
-      // names in `ATOMATON_MACHINERY_ROOT`. The pathspec is derived from the script's
-      // own path, so both have to come out as the same repository-relative one.
-      for (const absoluteRoot of [false, true]) {
-        const run = runArrival(bodyOf(carrier), carrier.deployed, { prHead: "abc1234", carried: true, absoluteRoot });
-        expect(run.status, `${carrier.job} (root ${absoluteRoot ? "moved" : "."}): this is the change that adds it`).toBe(0);
-        expect(run.bun, `${carrier.job}: the script is still not run`).toBe(false);
-        expect(run.stdout).toContain("::warning::");
-        expect(run.outputs.degraded, `${carrier.job}: the degrade is a value, not only a warning`).toContain(
-          `no ${basename(carrier.deployed)} on the machinery root`,
-        );
-        if (carrier.publishesEmptyList) {
-          expect(run.outputs.jobs, "and the matrices are published empty").toBe("[]");
-        }
+      // Each job resolves its own tree — the plan job's `.` or the moved checkout the
+      // tools job names in `ATOMATON_MACHINERY_ROOT` — and the pathspec has to be the
+      // same repository-relative one out of either. The stub only answers for the
+      // deployed path, so a wrongly derived one fails this scenario.
+      const run = runArrival(bodyOf(carrier), carrier.deployed, {
+        prHead: "abc1234",
+        carried: true,
+        ...(carrier.exportedRoot ? { exportedRoot: true } : {}),
+      });
+      expect(run.status, `${carrier.job}: this is the change that adds it`).toBe(0);
+      expect(run.bun, `${carrier.job}: the script is still not run`).toBe(false);
+      expect(run.stdout).toContain("::warning::");
+      expect(run.outputs.degraded, `${carrier.job}: the degrade is a value, not only a warning`).toContain(
+        `no ${basename(carrier.deployed)} on the machinery root`,
+      );
+      if (carrier.publishesEmptyList) {
+        expect(run.outputs.jobs, "and the matrices are published empty").toBe("[]");
       }
     }
   });
 
   test("a run that cannot be measured fails closed", () => {
     for (const carrier of carriers) {
+      const at = carrier.exportedRoot ? { exportedRoot: true } : {};
       // The old-form dispatch: there is no head commit to ask any question about.
-      const unmeasurable = runArrival(bodyOf(carrier), carrier.deployed, { prHead: "" });
+      const unmeasurable = runArrival(bodyOf(carrier), carrier.deployed, { prHead: "", ...at });
       expect(unmeasurable.status, `${carrier.job}: no pr_head is not a reason to pass`).toBe(1);
       expect(unmeasurable.stdout).toContain("::error::");
       expect(unmeasurable.outputs).not.toHaveProperty("degraded");
@@ -2021,6 +2057,7 @@ describe("a script the machinery is missing is measured against the pull request
         prHead: "abc1234",
         carried: true,
         fetchable: false,
+        ...at,
       });
       expect(unfetchable.status, `${carrier.job}: a failed measurement is a failure`).toBe(1);
       expect(unfetchable.stdout).toContain("::error::");
@@ -2106,13 +2143,15 @@ describe("a person's pull request reaches the checks without its own files being
       .flatMap((candidate) => scriptsOf(candidate));
     expect(scripts, "it runs the machinery's validation hand-off").toContain("dispatch-pr-validation.ts");
     for (const candidate of Object.values(entry.jobs ?? {}).flatMap((job) => job.steps ?? [])) {
-      // The checkout IS the default branch, so `.` is the machinery -- the same
-      // resolution `script-call.ts` gives every workflow that does not set the variable.
+      // The checkout IS the default branch — asserted above, on the checkout — so the
+      // machine this step runs is the one it checked out, spelled `./`. That is
+      // `WORKTREE_MACHINERY`: a tree named at the call site rather than a shell default
+      // that would have resolved anywhere the variable happened to be unset.
       if (scriptsOf(candidate).length === 0) continue;
       expect(
         executed(candidate),
-        `${candidate.name} must resolve the machinery through the root, not through a relative guess`,
-      ).toContain("${ATOMATON_MACHINERY_ROOT:-.}");
+        `${candidate.name} must run the machinery it checked out, not a path it guessed`,
+      ).toContain(`"./${SCRIPTS_DIR}/`);
     }
     for (const candidate of Object.values(entry.jobs ?? {}).flatMap((job) => job.steps ?? [])) {
       expect(
@@ -2120,5 +2159,22 @@ describe("a person's pull request reaches the checks without its own files being
         `${candidate.name} must not reach into a pull request checkout`,
       ).not.toMatch(/pr_head|pull_request\.head/);
     }
+  });
+
+  /**
+   * The hand-off is also the only thing that tells the person something is happening.
+   * `asked-by-person` is the one bit validation reads before it posts "CI is running"
+   * (`notifyCiWaiting`), and nothing else on this path sets it: lose the flag and the
+   * run is still correct, still green when the checks pass, and silent for the minutes
+   * in between -- which is the failure nobody reports.
+   *
+   * `--ask` must stay absent. It names the comment the take-down may delete when a
+   * verdict dispatches nobody, and an opened pull request has no such comment; passing
+   * an id here would make the take-down gate reachable on a thread that never asked.
+   */
+  test("it tells validation that a person is the one waiting", () => {
+    const handOff = step(stepsIn("atomaton-pr-entry.yml", "hand-off"), "Hand the pull request to validation");
+    expect(argument(handOff, "--asked-by-person"), "the wait is worth a comment on this thread").toBe("true");
+    expect(argument(handOff, "--ask"), "no comment asked for this run, so none may be taken down").toBeUndefined();
   });
 });

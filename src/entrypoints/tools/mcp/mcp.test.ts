@@ -2,13 +2,15 @@ import { describe, expect, test } from "bun:test";
 import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
+import { pathToFileURL } from "node:url";
 // The servers are spawned with the ambient environment, and inside an Atomaton run that
 // includes the run's own `TYPE` and `NUMBER`. See `hermeticEnv`.
 import { hermeticEnv, makeConfigDir } from "../../../entrypoints/machinery/testing/harness.ts";
 
 const SCRIPTS_DIR = join(process.cwd(), "src/entrypoints/tools/mcp");
 import { FAKE_GH_IMPL } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
+import { fakeGhEnv } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
 import { removeTemp } from "../../../entrypoints/machinery/testing/harness.ts";
 import { readers } from "../../../adapters/github/thread.ts";
 import { turnEvents, whoseTurn } from "../../../domain/work/thread.ts";
@@ -47,7 +49,10 @@ function sendRequest(
   timeoutMs = 5000,
 ): Promise<any> {
   return new Promise((resolve, reject) => {
-    const child = spawn("bun", ["run", `${SCRIPTS_DIR}/${script}`, ...extraArgs], {
+    // An absolute path is a script the test wrote rather than one under `src/` —
+    // the entry that deliberately does NOT harden itself, which no shipped program is.
+    const path = isAbsolute(script) ? script : `${SCRIPTS_DIR}/${script}`;
+    const child = spawn("bun", ["run", path, ...extraArgs], {
       env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", ...env },
       cwd,
     });
@@ -360,6 +365,79 @@ function opsLog(dir: string): Record<string, unknown>[] {
     .filter(Boolean)
     .map((line) => JSON.parse(line) as Record<string, unknown>);
 }
+
+describe("the serve boundary and the hardening record", () => {
+  /**
+   * A server whose source the test wrote, because every program under `src/` calls
+   * `hardenCredentialHolder` at startup — the one that does not is `shell`, and it is
+   * exempt at its serve call rather than an entry that forgot.
+   *
+   * `hardens: false` is therefore the case the record exists for, and `hardens: true`
+   * is the control that makes the refusal a statement about the missing call rather
+   * than about the fixture.
+   */
+  function fixtureServer(hardens: boolean): string {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-serve-"));
+    const url = (from: string) => pathToFileURL(join(process.cwd(), from)).href;
+    writeFileSync(
+      join(dir, "server.ts"),
+      `import { buildMcpTools, defineMcpTool, serveMcpServer, z } from ${JSON.stringify(url("src/adapters/mcp/mcp-tool.ts"))};
+import { hardenCredentialHolder } from ${JSON.stringify(url("src/entrypoints/tools/lib/harden.ts"))};
+
+function log(message: string): void {
+  console.error(\`[fixture] \${message}\`);
+}
+
+${hardens ? "hardenCredentialHolder(log);" : "// Deliberately not hardened: this fixture is the entry that forgot."}
+
+const { tools, dispatch } = buildMcpTools([
+  defineMcpTool({
+    name: "echo",
+    description: "Return the text it was given.",
+    schema: z.object({ text: z.string() }),
+    handler: (args) => args.text,
+  }),
+]);
+
+await serveMcpServer({ name: "fixture-mcp", version: "1.0.0", tools, dispatch, log });
+`,
+    );
+    return dir;
+  }
+
+  function call(dir: string): Promise<any> {
+    return sendRequest(join(dir, "server.ts"), {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "echo", arguments: { text: "hello" } },
+    });
+  }
+
+  test("a server that never hardened itself answers nothing, and names the call it owes", async () => {
+    const dir = fixtureServer(false);
+    try {
+      const response = await call(dir);
+      expect(response.result.isError).toBe(true);
+      const text = response.result.content[0].text as string;
+      expect(text).toContain("tools/lib/harden.ts");
+      expect(text, "and when it should have been called").toContain("at startup");
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  test("the same server answers once it has hardened itself", async () => {
+    const dir = fixtureServer(true);
+    try {
+      const response = await call(dir);
+      expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
+      expect(response.result.content[0].text).toBe("hello");
+    } finally {
+      removeTemp(dir);
+    }
+  });
+});
 
 describe("mcp/github.ts", () => {
   test("initialize returns server info", async () => {
@@ -2766,16 +2844,23 @@ describe("mcp/github.ts", () => {
                 state: "OPEN",
                 headRefOid: "abc123",
                 headRefName: "atomaton/issue-300",
-                baseRefName: "atomaton/issue-300",
+                // #300 is #299's child, and this merge targets #299's branch: the three
+                // facts the exemption is read from, from the tree.
+                baseRefName: "atomaton/issue-299",
                 title: "Deliver #300",
                 labels: [],
+                body: "<!-- atomaton:parent-issue=300 -->\nPart of #300\n",
               }),
             },
             { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
             { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
             { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
-            { match: ["rules/branches/atomaton/issue-300"], stdout: "[]" },
+            { match: ["rules/branches/atomaton/issue-299"], stdout: "[]" },
             { match: ["pulls/802/files"], stdout: "" },
+            {
+              match: ["graphql", "num=300"],
+              stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 299 } } } } }),
+            },
           ],
           { TYPE: "pr", NUMBER: "802", ATOMATON_MACHINERY_ROOT: configDir },
         );
@@ -2785,12 +2870,14 @@ describe("mcp/github.ts", () => {
           stacked_merge: boolean;
           stacked_merge_note?: string;
         };
-        // No config sets `merge.policy`, so it is `manual`: the delivery merge this
-        // fixture describes would stop here, and the stacked one does not.
         expect(answer.blockers).toEqual([]);
         expect(answer.ready).toBe(true);
         expect(answer.stacked_merge).toBe(true);
-        expect(answer.stacked_merge_note).toContain("atomaton/issue-300");
+        // The note cites the tree, not the shape of a branch name: what this delivers,
+        // whose child that is, and the branch that parent owns.
+        expect(answer.stacked_merge_note).toContain("#300");
+        expect(answer.stacked_merge_note).toContain("#299");
+        expect(answer.stacked_merge_note).toContain("atomaton/issue-299");
       } finally {
         removeTemp(configDir);
       }
@@ -2972,7 +3059,7 @@ describe("mcp/github.ts", () => {
                     name: "atomaton-check",
                     status: "completed",
                     conclusion: "failure",
-                    external_id: "",
+                    external_id: "atomaton-mirror",
                     completed_at: "2026-12-01T11:43:38Z",
                   },
                   {
@@ -3227,9 +3314,12 @@ describe("mcp/github.ts", () => {
                   state: "OPEN",
                   headRefOid: "abc123",
                   headRefName: "atomaton/issue-300",
-                  baseRefName: "atomaton/issue-300",
+                  // #300 is #299's child, and the merge targets #299's branch — which is
+                  // what makes this a checkpoint inside the tree rather than a delivery.
+                  baseRefName: "atomaton/issue-299",
                   title: "Deliver #300",
                   labels: [],
+                  body: "<!-- atomaton:parent-issue=300 -->\nPart of #300\n",
                 }),
               },
               { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
@@ -3238,8 +3328,12 @@ describe("mcp/github.ts", () => {
                 stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }] }),
               },
               { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
-              { match: ["rules/branches/atomaton/issue-300"], stdout: "[]" },
+              { match: ["rules/branches/atomaton/issue-299"], stdout: "[]" },
               { match: ["pulls/802/files"], stdout: "" },
+              {
+                match: ["graphql", "num=300"],
+                stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 299 } } } } }),
+              },
               // The merge, the branch deletion, and the body read for the handoff.
               { match: ["pr", "merge", "802"], stdout: "" },
               { match: ["git/refs/heads/atomaton/issue-300"], stdout: "" },
@@ -3879,6 +3973,11 @@ describe("mcp/github.ts", () => {
 });
 
 describe("mcp/shell.ts", () => {
+  // It calls no `hardenCredentialHolder` and still serves, which is the one
+  // exemption `serveMcpServer` takes (`hardening: "exempt"`). Every test in this
+  // block would be an `isError` refusal if the exemption were removed, so this one
+  // is what holds it: no credential, the untrusted class, and the tool lookups an
+  // arbitrary-command server exists for.
   test("executes a foreground command and returns its output", async () => {
     const response = await sendRequest("shell.ts", {
       jsonrpc: "2.0", id: 1, method: "tools/call",
@@ -5057,6 +5156,102 @@ describe("mcp/delegate.ts", () => {
     const deployed = await start(["--roster", "delegate_readonly"], { ATOMATON_MACHINERY_ROOT: "dist" });
     expect(deployed).toContain("delegate_readonly=files_readonly");
   }, 20_000);
+
+  /**
+   * The subset rule, refused at the call rather than described in a file.
+   *
+   * `delegate_readonly` exists so an agent holding `files_readonly` cannot reach a
+   * writing server by delegating; that is worth nothing unless something checks it, and
+   * the check has to run where the two sides are both known — the calling agent's own
+   * definition beside the folder's tools file. It is asked here against a tree written
+   * for the test, so the answer is the rule's rather than this repository's current
+   * definitions.
+   *
+   * The refusals all come before the provider-credential check and before any sub-run
+   * is spawned, which is why this needs neither: a run that cannot say what it holds
+   * starts nothing. The pass case then stops at the credential, which is the proof that
+   * it got past the subset.
+   */
+  test("a sub-run's servers must be a subset of the caller's, checked when it is called", async () => {
+    const root = mkdtempSync(join(tmpdir(), "atomaton-subset-"));
+    const agentDir = join(root, ".github/atomaton/agent-definitions");
+    const delegatesDir = join(root, ".github/atomaton/delegates");
+    mkdirSync(agentDir, { recursive: true });
+    mkdirSync(join(delegatesDir, "one"), { recursive: true });
+
+    writeFileSync(
+      join(delegatesDir, "delegates.yaml"),
+      "delegate_readonly:\n  - one\n",
+    );
+    writeFileSync(
+      join(delegatesDir, "one/agent.md"),
+      "---\nname: one\nmodel: orcarouter/free\nmcp_servers:\n  - files_readonly\n---\n\nRead and report.\n",
+    );
+    writeFileSync(
+      join(delegatesDir, "one/tools.yaml"),
+      [
+        "watch: {}",
+        "servers:",
+        "  files_readonly:",
+        "    unprefixed: true",
+        "    command: bun",
+        '    args: ["run", "files.ts", "--mode", "readonly"]',
+        "    env: {}",
+        "    hooks: {}",
+        "",
+      ].join("\n"),
+    );
+
+    /** A caller that holds `files` and not `files_readonly`. */
+    const definition = (servers: string[]) =>
+      ["---", "name: caller", "mcp_servers:", ...servers.map((s) => `  - ${s}`), "---", "", "body", ""].join("\n");
+    const CALLER = join(agentDir, "caller.md");
+    writeFileSync(CALLER, definition(["files", "shell", "delegate_readonly"]));
+
+    const ask = async (env: Record<string, string> = {}) =>
+      sendRequest(
+        "delegate.ts",
+        {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "one", arguments: { task: "read something" } },
+        },
+        { ATOMATON_MACHINERY_ROOT: root, AGENT: "caller", ...env },
+        process.cwd(),
+        ["--roster", "delegate_readonly", "--delegates-dir", ".github/atomaton/delegates"],
+      );
+
+    try {
+      const refused = await ask();
+      expect(refused.result.isError, "a sub-run holding more than its caller must not start").toBe(true);
+      expect(refused.result.content[0].text).toContain("files_readonly");
+      expect(refused.result.content[0].text).toContain("subset of its caller's");
+
+      // A caller that holds it passes, and stops at the next thing it lacks — the
+      // provider key this test does not have. That order is the point: the subset is
+      // settled before anything is spawned.
+      writeFileSync(CALLER, definition(["files_readonly", "delegate_readonly"]));
+      const allowed = await ask();
+      expect(allowed.result.isError).toBe(true);
+      expect(allowed.result.content[0].text).toContain("no provider credential");
+
+      // Fail closed: no `AGENT`, or a definition that cannot be read, is not a pass.
+      const anonymous = await ask({ AGENT: "" });
+      expect(anonymous.result.isError).toBe(true);
+      expect(anonymous.result.content[0].text).toContain("does not know which agent it is");
+
+      // The definition it would have read is gone, which is a refusal too: a check
+      // that passed when it could not read its own input would pass in exactly the
+      // case it exists for.
+      rmSync(CALLER);
+      const unreadable = await ask();
+      expect(unreadable.result.isError).toBe(true);
+      expect(unreadable.result.content[0].text).toContain("could not be read");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 30_000);
 });
 
 // The two servers that had no round-trip test at all.
@@ -5137,16 +5332,104 @@ describe("mcp/files.ts", () => {
     return root;
   }
 
-  function call(root: string, name: string, args: Record<string, unknown>) {
+  /**
+   * One tool call, against a server started in `mode`.
+   *
+   * `readwrite` unless a test says otherwise: the mode is required and has no default,
+   * so every start here passes one, and the tests that are about the mode itself pass
+   * `readonly` or a broken value.
+   */
+  function call(
+    root: string,
+    name: string,
+    args: Record<string, unknown>,
+    mode = "readwrite",
+  ) {
     return sendRequest(
       "files.ts",
       { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } },
       {},
       root,
+      mode === "" ? [] : ["--mode", mode],
+    );
+  }
+
+  /** The tools a start in `mode` advertises, and how it answered. */
+  async function advertised(mode: string | undefined, root = process.cwd()): Promise<any> {
+    return sendRequest(
+      "files.ts",
+      { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} },
+      {},
+      root,
+      mode === undefined ? [] : ["--mode", mode],
     );
   }
 
   const NUMBERED = Array.from({ length: 40 }, (_, i) => `line ${i + 1}`).join("\n");
+
+  /**
+   * The mode, which is the whole of what a read-only agent's confinement rests on.
+   *
+   * `files` and `files_readonly` are this one program, and the mode is what decides
+   * whether the tools that write exist at all. It has no default: the entry that starts
+   * the server is the only thing that knows which of the two it is meant to be, so a
+   * start that does not say refuses to start rather than guessing — a `files_readonly`
+   * that guessed `readwrite` is the reviewer editing the tree.
+   */
+  test("a start that does not name a mode refuses to start", () => {
+    const r = Bun.spawnSync(["bun", "run", join(SCRIPTS_DIR, "files.ts")], {
+      env: hermeticEnv(),
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(r.exitCode, "a start with no --mode must not serve anything").not.toBe(0);
+    expect(r.stderr.toString()).toContain("--mode must be given exactly once");
+  });
+
+  test("a mode it does not have, and a mode given twice, both refuse", () => {
+    const unknown = Bun.spawnSync(["bun", "run", join(SCRIPTS_DIR, "files.ts"), "--mode", "sideways"], {
+      env: hermeticEnv(),
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(unknown.exitCode).not.toBe(0);
+    expect(unknown.stderr.toString()).toContain("is not a mode this server has");
+
+    const twice = Bun.spawnSync(
+      ["bun", "run", join(SCRIPTS_DIR, "files.ts"), "--mode", "readwrite", "--mode", "readonly"],
+      { env: hermeticEnv(), stdin: "ignore", stdout: "pipe", stderr: "pipe" },
+    );
+    expect(twice.exitCode).not.toBe(0);
+    expect(twice.stderr.toString()).toContain("gave it 2 time(s)");
+  });
+
+  test("readwrite offers all six, and readonly the four that read", async () => {
+    const names = async (mode: string) =>
+      ((await advertised(mode)).result.tools as { name: string }[]).map((tool) => tool.name).sort();
+    expect(await names("readwrite")).toEqual(["edit", "glob", "grep", "list", "read", "write"]);
+    expect(await names("readonly")).toEqual(["glob", "grep", "list", "read"]);
+  });
+
+  /**
+   * The second latch: a call to `edit` or `write` on a read-only server is refused by the
+   * handler as well as left out of the list, and the answer says which mode it is rather
+   * than that no such tool exists — "unknown tool" is true of the advertised list and
+   * false about the program, and it invites `write` as the next attempt.
+   */
+  test("a write is refused in readonly mode, and nothing is written", async () => {
+    const root = fixture({ "a.txt": "one\n" });
+    for (const attempt of [
+      { name: "edit", args: { path: "a.txt", old_string: "one", new_string: "two" } },
+      { name: "write", args: { path: "a.txt", content: "two\n" } },
+    ]) {
+      const r = await call(root, attempt.name, attempt.args, "readonly");
+      expect(r.result.isError, attempt.name).toBe(true);
+      expect(r.result.content[0].text).toContain("--mode readonly");
+    }
+    expect(readFileSync(join(root, "a.txt"), "utf8"), "a refused write still wrote").toBe("one\n");
+  });
 
   /**
    * The whole reason this server exists.
@@ -5590,4 +5873,257 @@ describe("mcp/search.ts", () => {
     expect(names).toContain("search_code");
     expect(names).toContain("search_issues");
   });
+
+  /**
+   * The index's end to end: a fetched issue, a save to a real git remote, and the
+   * report that runs when the save fails.
+   *
+   * Nothing of `loadIndex` is tested above this, and the failure that reached the
+   * issue (#849) lived exactly here: a save that answered a boolean and threw the
+   * git output away, so a search could say "could not save" with no cause behind it,
+   * repeatedly, and nothing anywhere to read. These tests hold the two halves of
+   * that: a failing save's report carries the git reason, and a working save says
+   * nothing -- with the index actually on the branch, so a report is not a stand-in
+   * for a write.
+   */
+  const RUNS_AS_ROOT = process.getuid?.() === 0;
+
+  function searchIndexFixture(): { root: string; remote: string; work: string } {
+    const root = mkdtempSync(join(tmpdir(), "atomaton-search-index-"));
+    const remote = join(root, "remote.git");
+    const work = join(root, "work");
+    git(root, "init", "--quiet", "--bare", "--initial-branch=main", remote);
+    git(root, "clone", "--quiet", `file://${remote}`, work);
+    git(work, "config", "user.email", "test@example.com");
+    git(work, "config", "user.name", "Test");
+    return { root, remote, work };
+  }
+
+  /** This server's GitHub only: one issue with no conversation, one empty comment page. */
+  function fakeIssueEnv(): { env: Record<string, string>; remove: () => void } {
+    const rules = [
+      {
+        match: ["repos/owner/repo/issues?state"],
+        stdout: JSON.stringify([
+          {
+            number: 1,
+            title: "search index fixture",
+            body: "a body about saving",
+            state: "open",
+            updated_at: "2026-12-01T00:00:00Z",
+          },
+        ]),
+      },
+      { match: ["repos/owner/repo/issues/comments"], stdout: JSON.stringify([]) },
+    ];
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-search-gh-"));
+    return { env: fakeGhEnv(dir, rules, join(dir, "gh.log")), remove: () => rmSync(dir, { recursive: true, force: true }) };
+  }
+
+  /**
+   * One `search_issues` call against a real search server, with every line both
+   * channels produce kept: reports arrive as their own `notifications/message`
+   * frames, and the restore side of the save reaches stderr as log lines.
+   *
+   * `notifications/initialized` is part of the protocol every run speaks and no
+   * other test sends so far: without it the server holds every report, so the
+   * thing this test asks for never reaches the wire.
+   */
+  function searchIssuesCall(
+    cwd: string,
+    env: Record<string, string>,
+    timeoutMs = 15000,
+  ): Promise<{ stdout: string; stderr: string }> {
+    return new Promise((resolve, reject) => {
+      const child = spawn(
+        "bun",
+        ["run", `${SCRIPTS_DIR}/search.ts`],
+        { env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", ...env }, cwd },
+      );
+      let stdout = "";
+      let stderr = "";
+      child.stdout.on("data", (d) => (stdout += d.toString()));
+      child.stderr.on("data", (d) => (stderr += d.toString()));
+      const resultArrived = () =>
+        stdout
+          .split("\n")
+          .some((line) => {
+            try {
+              const frame = JSON.parse(line) as { id?: number; result?: unknown };
+              return frame.id === 2 && frame.result !== undefined;
+            } catch {
+              return false;
+            }
+          });
+      const timer = setTimeout(() => {
+        child.kill();
+        reject(new Error(`search server timed out after ${timeoutMs}ms\nstdout: ${stdout}\nstderr: ${stderr}`));
+      }, timeoutMs);
+      child.stdout.on("data", () => {
+        if (resultArrived()) {
+          clearTimeout(timer);
+          child.kill();
+          resolve({ stdout, stderr });
+        }
+      });
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: INIT_PARAMS }) + "\n");
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
+      child.stdin.write(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tools/call",
+          params: { name: "search_issues", arguments: { query: "what does the fixture issue say", limit: 3 } },
+        }) + "\n",
+      );
+    });
+  }
+
+  /** The directories a bare remote's push writes into, each a dir-unwritable target. */
+  function writeLockedDirectories(remote: string): string[] {
+    return [remote, join(remote, "objects"), join(remote, "objects", "pack"), join(remote, "refs"), join(remote, "refs", "heads")];
+  }
+
+  test.skipIf(RUNS_AS_ROOT)(
+    "saves the index when the remote takes it, and reports nothing",
+    async () => {
+      const { root, remote, work } = searchIndexFixture();
+      const gh = fakeIssueEnv();
+      try {
+        const { stdout, stderr } = await searchIssuesCall(work, gh.env);
+
+        expect(stdout, "a save that worked is not a report the run should read past").not.toContain(
+          "could not save the search index",
+        );
+        expect(stderr, "the first save happens into a branch that is not on origin yet; logged, not reported").toContain(
+          "no stored index",
+        );
+        git(work, "fetch", "--quiet", "origin", "atomaton-index");
+        expect(
+          git(remote, "ls-tree", "-r", "atomaton-index"),
+          "the index is on its own branch as one file",
+        ).toContain("issue-index.json");
+        expect(
+          git(work, "log", "--format=%cE:%s", "-1", "origin/atomaton-index"),
+          "the index commit is written the way the machinery writes every commit",
+        ).toBe("action@github.com:atomaton: issue search index (1 issues)");
+      } finally {
+        gh.remove();
+        removeTemp(root);
+      }
+    },
+  );
+
+  test.skipIf(RUNS_AS_ROOT)(
+    "names the git call that failed when the index cannot be pushed",
+    async () => {
+      const { root, remote, work } = searchIndexFixture();
+      const gh = fakeIssueEnv();
+      // A remote that answers reads but refuses writes -- one of the several cases
+      // the boolean return could not tell apart from the others.
+      const locked = writeLockedDirectories(remote);
+      try {
+        for (const dir of locked) chmodSync(dir, 0o555);
+        const { stdout } = await searchIssuesCall(work, gh.env);
+
+        expect(stdout, "the report carries the git reason, so the cause is readable from the thread").toContain(
+          "could not save the search index; every search from here rebuilds it (could not push",
+        );
+      } finally {
+        for (const dir of locked) chmodSync(dir, 0o755);
+        gh.remove();
+        removeTemp(root);
+      }
+    },
+  );
+});
+
+describe("mcp/attachments.ts", () => {
+  /**
+   * #878. GitHub refuses a push for what it touches — a credential without `workflows`
+   * permission (#799) — on a `! [remote rejected]` line, which is the shape every refusal
+   * takes. Reading any "rejected" as a concurrent-write race sent #878's caller through
+   * three retries against a branch whose tip had not moved, and threw away the words
+   * naming the path and the permission.
+   *
+   * The remote hook refuses every push here, so the tip cannot have moved: whatever the
+   * error says, git's own answer must be what it says, and it must not say "race".
+   */
+  test("a GitHub refusal is quoted, and is not reported as a race", async () => {
+    const { root, work } = makeRemoteBranchFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-publish-refusal-"));
+    try {
+      refusePushesAsGitHub(root);
+      const draft = join(dir, "release.yml");
+      writeFileSync(draft, "name: publish-probe\n");
+
+      const refused = await sendRequest(
+        "attachments.ts",
+        {
+          jsonrpc: "2.0",
+          id: 86,
+          method: "tools/call",
+          params: {
+            name: "publish_draft",
+            arguments: { files: [{ path: draft, target: ".github/workflows/release.yml" }], message: "probe" },
+          },
+        },
+        {},
+        work,
+      );
+
+      expect(refused.result.isError).toBe(true);
+      const why = refused.result.content[0].text as string;
+      // The refusal's own words: which credential lacked which permission over which path.
+      expect(why).toContain(GITHUB_WORKFLOWS_REFUSAL);
+      // Not the race sentence: nothing else pushed, and "run it again" is how three
+      // identical calls burned on #878 before anyone read the refusal.
+      expect(why).not.toContain("something else pushed");
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
+
+  /**
+   * The other side of the boundary the fix drew: fast-forward evidence is still classified
+   * as a race, with git's words attached now. The hook is a stand-in for the remote — only
+   * the classifier's two tokens and the quoting are under test, not git's wording.
+   */
+  test("a fast-forward refusal is still reported as a race, with git's words quoted", async () => {
+    const { root, work } = makeRemoteBranchFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-publish-race-"));
+    try {
+      const hooks = join(root, "remote.git", "hooks");
+      mkdirSync(hooks, { recursive: true });
+      writeFileSync(join(hooks, "pre-receive"), `#!/bin/sh\necho "! [rejected] tip -> business-docs (non-fast-forward)" >&2\nexit 1\n`);
+      chmodSync(join(hooks, "pre-receive"), 0o755);
+      const draft = join(dir, "draft.md");
+      writeFileSync(draft, "a draft\n");
+
+      const raced = await sendRequest(
+        "attachments.ts",
+        {
+          jsonrpc: "2.0",
+          id: 87,
+          method: "tools/call",
+          params: {
+            name: "publish_draft",
+            arguments: { files: [{ path: draft, target: "notes/race-probe.md" }], message: "probe" },
+          },
+        },
+        {},
+        work,
+      );
+
+      expect(raced.result.isError).toBe(true);
+      const why = raced.result.content[0].text as string;
+      expect(why).toContain("something else pushed");
+      // git's account rides along, so a caller can tell the real thing from the guess.
+      expect(why).toContain("non-fast-forward");
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
 });

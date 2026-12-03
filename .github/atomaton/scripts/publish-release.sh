@@ -28,11 +28,23 @@
 #
 # It stops before building when the release already exists, so a re-run that was not
 # needed costs a few seconds and changes nothing.
+#
+# ## Which tag, and why it is not `GITHUB_REF_NAME`
+#
+# The tag is the TREE this deployment checked out, and git is what says which one.
+# The run's own ref is not it: `atomaton-deploy.yml` is always started at the default
+# branch, with the branch or tag being deployed travelling as an input rather than as
+# `--ref` — a dispatch AT a ref would run that ref's copy of the workflow file and of
+# every script it calls, so the tree being deployed would decide what deploying means.
+# Inside a tag deployment `GITHUB_REF_NAME` is therefore the default branch, and a tag
+# name is nowhere in the environment: reading it here failed a release with "'main' is
+# not a release tag" (#900). The recovery dispatch above checks the same tag out, so it
+# answers the same way.
 set -euo pipefail
 
-TAG="${GITHUB_REF_NAME:-}"
+TAG=$(git describe --tags --exact-match 2>/dev/null || true)
 if [ -z "$TAG" ]; then
-  echo "::error::No tag in GITHUB_REF_NAME; this runs from a tag."
+  echo "::error::the tree this deployment checked out is not at a tag, so there is no release to publish."
   exit 1
 fi
 if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then

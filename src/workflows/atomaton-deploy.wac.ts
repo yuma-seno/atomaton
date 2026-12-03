@@ -2,7 +2,8 @@ import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-wo
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { DefinedJob, JobCondition, TypedOutputsStep } from "./actions/base.ts";
 import { COMMANDS_VAR, matrixJob, matrixSecretEnv, RUN_DECLARED_COMMANDS } from "./actions/declared-job.ts";
-import { MACHINERY_ROOT, scriptCommandWithArgs } from "./actions/script-call.ts";
+import { WORKTREE_MACHINERY, scriptCommandWithArgs, scriptFile } from "./actions/script-call.ts";
+import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { renameSecretSlots } from "./actions/secret-slots.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { environmentSetupStep } from "./actions/environment-setup.ts";
@@ -104,10 +105,7 @@ const planJob = new DefinedJob<{ jobs: string; tags_before: string }>(
     },
   },
   [
-    new ActionsCheckoutV4({
-      name: "Checkout the default branch, which decides what may be deployed",
-      with: { ref: "${{ github.event.repository.default_branch }}" },
-    }),
+    defaultBranchCheckout("Checkout the default branch, which decides what may be deployed"),
     new SetupBunAction({ name: "Setup Bun" }),
     new TypedOutputsStep({
       name: "Read `deploy` and select what this run is for",
@@ -147,13 +145,13 @@ const planJob = new DefinedJob<{ jobs: string; tags_before: string }>(
       // question could not be asked" look identical afterwards, and only one of them
       // is a repository that deploys nothing here.
       run: [
-        `PLANNER="${MACHINERY_ROOT}/${planDeployRef.runtimePath}"`,
+        `PLANNER=${scriptFile(WORKTREE_MACHINERY, planDeployRef)}`,
         'if [ ! -f "$PLANNER" ]; then',
         '  echo "::warning::$PLANNER is not on the default branch yet, so nothing could be planned and nothing was deployed. This is expected once, on the upgrade that adds it."',
         `  echo "jobs=[]" >> "\$GITHUB_OUTPUT"`,
         "  exit 0",
         "fi",
-        scriptCommandWithArgs(planDeployRef, {
+        scriptCommandWithArgs(WORKTREE_MACHINERY, planDeployRef, {
           ref: "${ATOMATON_DEPLOY_REF}",
           "default-branch": "${ATOMATON_DEFAULT_BRANCH}",
           trigger: "${ATOMATON_DEPLOY_TRIGGER}",
@@ -226,7 +224,7 @@ const deployJob = matrixJob(
       with: { ref: "${{ matrix.ref }}" },
     }),
     new SetupBunAction({ name: "Setup Bun" }),
-    environmentSetupStep(),
+    environmentSetupStep(WORKTREE_MACHINERY),
     runStep,
   ],
 );
@@ -272,10 +270,7 @@ const dispatchNewTagsJob = new DefinedJob(
     permissions: { contents: "read", actions: "write" },
   },
   [
-    new ActionsCheckoutV4({
-      name: "Checkout the default branch, for the script",
-      with: { ref: "${{ github.event.repository.default_branch }}" },
-    }),
+    defaultBranchCheckout("Checkout the default branch, for the script"),
     new SetupBunAction({ name: "Setup Bun" }),
     new TypedOutputsStep({
       name: "Deploy any tag these deployments created",
@@ -288,7 +283,7 @@ const dispatchNewTagsJob = new DefinedJob(
         // element argv. See the script.
         [TAGS_BEFORE_VAR]: `\${{ needs.${PLAN_JOB}.outputs.tags_before }}`,
       },
-      run: `${scriptCommandWithArgs(dispatchNewTagsRef, { repo: "${ATOMATON_REPO}" })}\n`,
+      run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchNewTagsRef, { repo: "${ATOMATON_REPO}" })}\n`,
     }),
   ],
 );

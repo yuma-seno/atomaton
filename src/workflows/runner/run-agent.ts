@@ -8,7 +8,7 @@
 
 import { TypedOutputsStep } from "../actions/base.ts";
 import { CONFIG_FILE as CONFIG_FILE_PATH, TOOL_USER, UNTRUSTED_USER } from "../../domain/machinery/machinery-layout.ts";
-import { scriptCommandWithArgs } from "../actions/script-call.ts";
+import { EXPORTED_MACHINERY, scriptCommandWithArgs } from "../actions/script-call.ts";
 import { ref as writeToolsFileRef } from "../../entrypoints/machinery/write-tools-file.ts";
 import { ref as launchAtomaRef } from "../../entrypoints/machinery/launch-atoma.ts";
 import { ref as decideReaskRef } from "../../entrypoints/machinery/decide-reask.ts";
@@ -46,7 +46,7 @@ export const startStopWatcherStep = new TypedOutputsStep({
   shell: "bash",
   env: { GH_TOKEN: "${{ github.token }}", NUMBER: "${{ inputs.number }}" },
   run: `SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-nohup ${scriptCommandWithArgs(watchForStopRef, {
+nohup ${scriptCommandWithArgs(EXPORTED_MACHINERY, watchForStopRef, {
   number: "\${NUMBER}",
   "stop-file": STOP_FILE,
   since: "\${SINCE}",
@@ -183,7 +183,7 @@ export GITHUB_RUN_ID NUMBER NOTIFY TYPE ATOMATON_OPS_LOG ATOMATON_DISPATCHED_BY 
 # say it, and it stops the step here, before the failure branch below can write the
 # boundary flag. A failure here is the MACHINERY's, and "Post result comment" reads
 # from \`atoma_failed\` staying unset.
-${scriptCommandWithArgs(writeToolsFileRef, {
+${scriptCommandWithArgs(EXPORTED_MACHINERY, writeToolsFileRef, {
   config: `${MACHINERY}/${CONFIG_FILE_PATH}`,
   defaults: `${MACHINERY}/${TOOL_DEFAULTS_PATH}`,
   out: `${RUN_DIR}/tools.yaml`,
@@ -249,7 +249,7 @@ EXIT_CODE=0
 # and the result comment said "ended without writing a report" over a report it
 # was displaying, with the chain dead. The '||' arm is the only writer after the
 # initial 0.
-${scriptCommandWithArgs(launchAtomaRef, {
+${scriptCommandWithArgs(EXPORTED_MACHINERY, launchAtomaRef, {
   "run-dir": `${RUN_DIR}`,
   "tool-cache": `${TOOL_CACHE}`,
   "tools-file": `${RUN_DIR}/tools.yaml`,
@@ -280,7 +280,7 @@ cat "${RUN_DIR}/atomaton_logs.txt" >&2
 # Nothing here exits on atoma's failure: the exit code the run ends on is the one
 # the second turn leaves, and a first-turn failure that a second turn repairs must
 # not colour this step.
-REASK_RESULT=$(${scriptCommandWithArgs(decideReaskRef, {
+REASK_RESULT=$(${scriptCommandWithArgs(EXPORTED_MACHINERY, decideReaskRef, {
   "run-dir": `${RUN_DIR}`,
   "stop-file": `${STOP_FILE}`,
   "deadline-at": deadlineStep.outputs.at,
