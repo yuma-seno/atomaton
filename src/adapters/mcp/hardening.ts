@@ -31,9 +31,10 @@
  *   - it could not become unreadable (no FFI, or `prctl` refused). Both sides
  *     continue: what is exposed then is the peers of one uid, and stopping every
  *     tool for a whole run is the larger cost. `noteHardened()`.
- *   - every PATH entry looked world-writable, so nothing safe was left to narrow
- *     to. Refused: `gh` and `git` would be resolved in a directory a peer writes,
- *     which is the path the narrowing exists to close. `refuseHardening()`.
+ *   - nothing safe was left to narrow PATH to — every entry world-writable, every one
+ *     unreadable, or both. Refused: `gh` and `git` would be resolved from a directory
+ *     this process cannot vouch for, which is the path the narrowing exists to close.
+ *     `refuseHardening()`.
  */
 export type HardeningState =
   | { kind: "not-run" }

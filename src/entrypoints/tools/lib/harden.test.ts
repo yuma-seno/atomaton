@@ -94,12 +94,36 @@ describe("what a failure of the startup hardening does", () => {
 
     expect(hardeningState().kind).toBe("refused");
     expect(lines, "one line, and it is the reason").toHaveLength(1);
-    expect(lines[0]).toContain("every PATH entry looked world-writable");
+    expect(lines[0]).toContain("1 world-writable");
+    expect(lines[0]).toContain("0 that could not be inspected");
     expect(heldReports().map((one) => one.message), "and reported as well as logged").toContain(lines[0]!);
     const refusal = hardeningRefusal();
-    expect(refusal).toContain("every PATH entry looked world-writable");
+    expect(refusal).toContain("nothing on PATH was safe to keep");
     expect(refusal, "and the agent is told no call will be answered").toContain("No tool call is answered");
     expect(process.env.PATH, "PATH is not emptied: this is a refusal, not a stat").toBe(worldWritable);
+  });
+
+  /**
+   * The other input the same branch takes, and the reason the reason names the two
+   * lists: an entry that only failed to `stat` is not a security finding, and a
+   * refusal that called it world-writable would be one in front of every agent that
+   * reads the call. The branch still refuses -- a process with no PATH it can vouch
+   * for has nowhere to resolve `gh` or `git` from -- and it says which way it got here.
+   */
+  test("a PATH nothing can be inspected from refuses, and does not call it writable", () => {
+    const gone = join(directory(0o700), "does-not-exist");
+    process.env.PATH = `${gone}:/nonexistent/atomaton-harden-test`;
+    const { lines, log } = recorder();
+
+    hardenCredentialHolder(log);
+
+    expect(hardeningState().kind).toBe("refused");
+    expect(lines, "one line, and it is the reason").toHaveLength(1);
+    expect(lines[0]).toContain("0 world-writable");
+    expect(lines[0]).toContain("2 that could not be inspected");
+    expect(lines[0], "nothing here was ever writable, and the line does not say it was").not.toContain(
+      "every PATH entry looked world-writable",
+    );
   });
 
   test("a PATH with something safe left is narrowed and serves", () => {

@@ -60,12 +60,14 @@
  *   — is closed by the uid split whether or not this ran. A non-Linux development box
  *   or an FFI quirk on a runner would otherwise take every tool of every agent down
  *   for the length of a run, which is the larger cost by far.
- * - **Nothing left to narrow PATH to**: refused. This is the branch where a
- *   world-writable directory is still on PATH while the process holds a credential,
- *   and where `gh` or `git` would be resolved to a binary a peer planted — the
- *   delivery path the narrowing exists to close. The fall is a refusal the agent can
- *   read, the same bargain as `docs/tools/boundaries.md`'s "an error an agent can
- *   read beats a success it cannot trust".
+ * - **Nothing safe left to narrow PATH to** (every entry world-writable, every entry
+ *   unreadable, or both): refused. This is the branch where a directory a peer may
+ *   write to is still on PATH while the process holds a credential, and where `gh` or
+ *   `git` would be resolved out of it — the delivery path the narrowing exists to
+ *   close. Where the entries were merely unreadable there is nothing to resolve either,
+ *   so the refusal is also the honest answer to a server with no usable PATH. The fall
+ *   is a refusal an agent can read, the same bargain as `docs/tools/boundaries.md`'s
+ *   "an error an agent can read beats a success it cannot trust".
  *
  * ## What this does not close
  *
@@ -154,17 +156,19 @@ export function hardenCredentialHolder(log: (message: string) => void): void {
   if (writable.length === 0 && unreadable.length === 0) return;
 
   const after = pathWithoutWorldWritable(before, (entry) => inspect(entry) !== "safe");
-  // Dropping everything is not a narrowing, it is a broken stat — `inspect` answers
-  // "writable" for a directory it cannot stat, which is right for one entry and
-  // catastrophic for every one. So this used to leave PATH alone and serve, which was
-  // the one branch that kept a world-writable directory on the PATH of a process
-  // holding a credential: `gh` or `git` resolved out of a directory a peer writes is
-  // the delivery path the narrowing exists to close. Fail closed instead, and say why
-  // in the reason the caller gets back.
+  // The predicate there is "not safe", not "writable": one directory this process
+  // cannot stat is right to drop, and every directory failing to stat is not a
+  // narrowing but a broken measurement — an empty PATH makes every `gh` and `git` call
+  // fail with ENOENT. Leaving PATH alone and serving on that was the one branch that
+  // kept a writable directory on the PATH of a process holding a credential, so it
+  // fails closed now — and the reason names which list emptied, because "writable" for
+  // something that was only unreadable is a security finding about a directory that
+  // was never writable, in the text every refused call returns.
   if (after === "") {
     const reason =
-      "every PATH entry looked world-writable, which cannot be right, so there was no safe PATH " +
-      "to narrow to: `gh` or `git` would be resolved from a directory a peer can write to.";
+      `nothing on PATH was safe to keep (${writable.length} world-writable, ${unreadable.length} ` +
+      "that could not be inspected), so there was no narrowing left that gives this process a " +
+      "directory to resolve `gh` or `git` from.";
     log(reason);
     report("warning", reason);
     refuseHardening(reason);
