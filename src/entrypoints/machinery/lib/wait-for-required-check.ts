@@ -17,10 +17,10 @@
  * to one of those copies was invisible to the other two. `update-atomaton.ts` calls
  * this function now, and the name comes from `CHECK_JOB_NAME`.
  *
- * `release.yml` still runs its own loop: the step that replaces it with
- * `wait-for-required-check.ts` needs a credential allowed to write
- * `.github/workflows/`, which no agent run has. #866 holds the block that replaces
- * it, so the loop is known drift rather than one to tidy away.
+ * `release.yml`'s merge step runs the CLI over this function, so the loop that
+ * workflow used to carry is gone. The step edit needed a credential allowed to
+ * write `.github/workflows/`, which no agent run has, and landed as a person's
+ * change on top of #866.
  *
  * ## Why the bounds come from the environment
  *

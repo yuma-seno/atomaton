@@ -89,7 +89,7 @@ describe("Release", () => {
 
   test("the merge waits for the required check to exist, then watches, and never bypasses the ruleset", () => {
     const merged = script(jobs["merge-release"]);
-    const wait = merged.indexOf("wait-for-required-check.ts");
+    const wait = merged.indexOf("bun src/entrypoints/machinery/wait-for-required-check.ts");
     const checks = merged.indexOf("gh pr checks");
     const merge = merged.indexOf("merge-pr.ts");
     expect(wait, "the merge waits for the REQUIRED check to be registered, not for the visible checks to finish")

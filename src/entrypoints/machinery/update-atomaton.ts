@@ -618,8 +618,8 @@ function main(): void {
     // dispatch and loses.
     // The measured failure was a merge the base branch policy refused in
     // exactly that state, every check on screen green. The wait is
-    // `lib/wait-for-required-check.ts`, the function `release.yml`'s merge is to
-    // call through its CLI once that workflow edit lands (#866).
+    // `lib/wait-for-required-check.ts`, the function `release.yml`'s merge calls
+    // through its CLI.
     const wait = waitForRequiredCheck(repo, prNumber);
     if (!wait.found) {
       log(

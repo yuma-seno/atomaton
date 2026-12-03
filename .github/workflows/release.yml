@@ -512,8 +512,9 @@ jobs:
           # maybe.
           #
           # The wait and the name it waits for live in one place: this runs
-          # `lib/wait-for-required-check.ts` from the source this job checked out,
-          # which is the same function the update machinery's own merge calls.
+          # `src/entrypoints/machinery/wait-for-required-check.ts` from the source
+          # this job checked out, the CLI over the same function the update
+          # machinery's own merge calls.
           bun src/entrypoints/machinery/wait-for-required-check.ts --repo "$REPO" --pr "$PR"
 
           # Now that the deciding check exists, watch everything on the pull
