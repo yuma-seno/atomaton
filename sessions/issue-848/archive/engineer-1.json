@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #848: run watch を claim に至らない死の拾い手に外側で足す（#847 のレコードを契約に）\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #829\n\n## 背景（親 #829 から・姉 #847 の続き）\n\n#791 の形（dispatch から claim までの間に死んだ run）のうち、機械に dispatch された runner run は GitHub が `workflow_run` を発火しないため外側の run watch は見えず、姉 #847 が内側の書き手（`report_pre_claim_failure.ts`）を新しい記録に寄せ替えます。残る漏れは二つ、どちらも外側が拾うべきものです：\n\n1. **entry run（人のコマンドで開始する run）が claim 前に cancel されたり runner が消えたとき**。内側のステップは `failure()` しかゲートに持たず（`src/workflows/runner/report.ts:422`）、cancel では動きません。watch は claimed かつ unreported の形だけ拾う（`src/entrypoints/machinery/reconcile-run-ending.ts:239-247`）ので、この死は誰にも始末されません。\n2. **機械に dispatch された runner run が claim 前に消えたときの外側の補助**。姉 #847 がゲートに cancel を足しても、runner の消失（ジョブごと無くなる死）は内側のどのステップにも届きません。ただしこの種の run は `workflow_run` を発火しないため、entry run の #636 形でのみ外側は拾えます（#636: body から始まる run は claim 時に自前の ask を mint する）。拾える範囲と拾えない範囲の線を docs に明示してください。\n\n## やること\n\n1. **姉 #847 が定義した不成立レコードを契約に外側を拾わせる**：`reconcile-run-ending.ts` に「watch した run が claim していないのに、その run が担当する引き継ぎが置かれた形」を拾うブランチを足す。姉が並べる wire 形（新しいタグ）を読みの入りに使う。ゲートの設計は既存の二つのゲート（claim あり／すでに答え済み）と同格の比較にすること。\n2. **誤検知の線を決めて置く**：`new_event_count == 0` で green に終わる no-op entry run（`src/workflows/atomaton-run-watch.wac.ts` の頭書き 14-17 行にある形）は claim を書かない正常な run です。これを不成立と誤検知してはいけない。区別の材料はスレッドに既にあるものだけから採る（dispatch marker の有無・姉のレコード・run id の一致）。推定のための label 列挙を戻さないこと。\n3. **一つの始末、一度だけ**：拾ったら姉と同じ書き手の言葉（同じ関数・同じタグ）で投稿し、ラベルを with-person に動かす（`src/entrypoints/machinery/lib/turn-labels.ts:47-53` の既存の位相）。再実行の watch が同じ run を二度拾わないこと：レコードに run id が載ることがその保証です。\n4. **拾えない死を正直に「拾えない」と書く**：機械 dispatch の runner run の消失は外側から不可視のままです（`src/workflows/atomaton-run-watch.wac.ts:107-113`）。docs `docs/work/how-it-works/how-a-run-ends.md:196-215` の既存の段落に、#847 で内側の拾う範囲が広がったことと、それでも外側は拾えない形を追記してください。scheduled sweep（#462 で撤去済み）を戻す拡張はしません。\n\n## 受け入れ基準\n\n- entry run が claim 前に cancel／timeout された形：watch が姉の言葉で始末を一つ投稿し、label が in-progress → waiting-for-person になる。テストで pin する（machinery スクリプトのテストは `src/entrypoints/machinery/reconcile-run-ending.test.ts` と `fake-gh-env` ハーネスの前例に倣う）。\n- no-op entry run（events 無し green）では watch が沈黙する。\n- すでに姉の内側書き手がレコードを置いた thread では watch が沈黙する。\n- claim あり・unreported という既存の拾いは変わりない。\n- `bun test` が緑。docs の該当段落が更新される。\n\n## 制約\n\n- 変えるのは `src/**` のみ。docs は root の `docs/`。`package.json` の version と `dist/` には触れない。\n- 姉 #847 の merge 後に走る子です（その wire 形が契約）。先行実装はしない。\n- #462 の決定を巻き戻さない（sweep の復活、label からの列挙読み）。\n- 並行兄弟 #826/#827/#828 と `tags.ts`／`thread.ts` を共有するので、追加を基本にする。\n\n## Close condition\n\nこの子の PR の merge 先（`atomaton/issue-829`、#829 のブランチ）の head で上の受け入れ基準がテストとして緑であること。default branch は #829 自体が delivering したときに初めて載ります。\n\nPart of #829.",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-848",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-02T11:51:19Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "01466f2c258ad58c7db2ebb61c62f3a6344ce82e86d5aea322851d78c181cf1e",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
