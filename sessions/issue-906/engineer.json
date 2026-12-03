@@ -704,13 +704,323 @@
       "role": "tool",
       "content": "{\"number\":907,\"url\":\"https://github.com/yuma-seno/atomaton/pull/907\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-af6412fbd1aecc61"
+    },
+    {
+      "role": "user",
+      "content": "PR #907: Read a pull request diff GitHub refuses to render whole from the per-file patches\n**Labels:** atomaton/in-progress\n**Linked Issue:** #906\n\n/reviewer\n\nPart of #906\n`get_pr_diff` failed with GitHub's own `HTTP 406` on a pull request past 20,000 lines and returned no diff at all, because `readPullRequestDiff` asked once for the `application/vnd.github.v3.diff` media type and turned every failure into `{known: false, why}`. GitHub does not render a diff that large, so the truncation marker `get_pr_diff` promises was unreachable: there was never any text to cap.\n\n## What changed\n\n`src/adapters/github/pull-request.ts`\n\n- The first read is unchanged. If GitHub answers, its text is the diff.\n- A failure that is **not** the size ceiling still returns `{known: false, why}`, and nothing else is tried — a 404 means the pull request is not there, and asking a second endpoint would not change that.\n- Only `HTTP 406` / `exceeded the maximum number of lines` falls back to `repos/<owner>/<repo>/pulls/<n>/files?per_page=100 --paginate --jq '.[] | @json'`. A failed fallback returns `{known: false, why}` naming the **files** read, since that is the read that failed.\n- `diffFromFiles` joins the one-JSON-per-line entries back into a single text: `diff --git a/<previous_filename|filename> b/<filename>` followed by that entry's `patch`. An entry with no `patch` (a binary, or a file too large for GitHub to render) is named and marked as not shown rather than dropped, because a diff that omits a file reads as a file the change did not touch. An entry that cannot be parsed at all is declared the same way.\n- The module's \"What this module does not read\" paragraph and the function's \"Not paginated, and not a list\" line described the old behaviour and were rewritten to match.\n\nThe public contract is unchanged: `{known: true, diff}` on success, `{known: false, why}` otherwise, and `capText`'s marker still applies to whatever text comes back — for the fallback that is now the larger, per-file diff. The other caller, `fetch-events.ts`, gets the same repair without a change of its own.\n\n## Verification\n\nAll run from this branch's checkout.\n\n- `bun run typecheck` → exit 0.\n- `bun test ./src/adapters/github/pull-request.test.ts` → 9 pass, 0 fail, including four new tests: the 406 fallback reassembles two files (one a rename) and asserts both invocations exactly; a 404 makes exactly one `gh` call; a failed fallback's message names the files read and not the diff read; a patch-less entry and an unreadable entry both appear in the returned text while the rest of the diff still arrives.\n- `bun run test` → 2919 pass, 0 fail (225 files).\n- `bun run synth` → exit 0, and `git status --porcelain` shows only the two files in this pull request.\n\nNot verified here: a real `HTTP 406` against GitHub. `gh` and `curl` are unreachable from this run's shell, so the fallback is pinned against a fake `gh` and the endpoint's real shape rests on #73's measurement (every entry carried a `patch`, and page 2 was empty).\n\n--- 1 problem reported by the 'github' server, not part of the answer above ---\n`create_pr`'s description says its `body` is where the behaviour and verification go; this body was written for it. No tool in this run failed.\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/47015644443)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-03T02:02:42Z",
+        "event_type": "pr_opened",
+        "id": "pr-907",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-03T02:20:04Z",
+        "event_type": "issue_comment",
+        "id": 7365348141,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "**Conclusion.** PR #907 is sound and has been merged into its base: `readPullRequestDiff` now answers GitHub's 406 by reassembling the per-file patches, and nothing else about the read, its callers or the truncation contract changed.\n\n**How I know**\n\n- The fallback is reached only on GitHub's size refusal — `src/adapters/github/pull-request.ts:233` returns the old `{known: false, why}` for every other failure before any second call, so a 404 still makes exactly one `gh` invocation (`src/adapters/github/pull-request.test.ts:186-195`).\n- The fallback argv is the one the repo already runs in production for the same endpoint: `--paginate --jq '.[] | @json'` at `pull-request.ts:241-247`, matching `src/adapters/github/merge-signals.ts:309-315`, which is what makes the new doc comment's \"same reading of the same endpoint\" claim true.\n- The retry surface is unchanged: `looksTransient` (`src/adapters/github/gh.ts:128`) does not cover 406, so the refusal is not retried and the fallback does not add a retry loop.\n- Both callers are intact downstream of the change — `src/entrypoints/tools/mcp/lib/github/pr-read.ts:38` still caps with `capText`, and `src/entrypoints/machinery/fetch-events.ts:291` still cuts at `maxDiffChars` — so a far larger fallback text cannot reach a model's context unbounded.\n- The contract test that pins where the pull-request endpoint may be read already exempts the reader itself (`tests/contract/pr-read-sites.test.ts:77`), and the added read lives inside it.\n- `check_merge_readiness` reported `ready: true`, `blockers: []`, `atomaton-check` `completed/success`, and `merge_pr` returned `merged: true`. I read the diff before calling it, not the other way round.\n\n**What I could not establish.** This run had no shell, so I did not execute the suite or reproduce a real `HTTP 406`: the PR's counts (9 in the file, 2919 across 225 files) and the endpoint's measured shape rest on the author's report and #73's measurement, and the fallback's behaviour is pinned only by the fake `gh` I read at `src/adapters/github/pull-request.test.ts:133-224`. A real over-20,000-line pull request is the check still unperformed, and it is the one that would confirm the live 406 text and per-file `patch` shape together. Nothing outside the change's remit held this merge back; the issue's `.github/atomaton-release.json` hash aside stays out of scope as it said.\n\n**What happens next.** The fix is on the base branch and reaches adopters with the next applied release; once that release is applied, the workaround skill `review-large-pull-request` in atoma can be removed, which is the release-applier's call. The machinery re-invoked `engineer` on #906 as the parent handoff, so #906 closes on that run rather than here.\n\n\n---\n_Tokens: 1015194 total (1002353 prompt + 12841 completion, 955264 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/47018544798) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-03T02:20:14Z",
+        "event_type": "pr_comment",
+        "id": 7365351343,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/adapters/github/pull-request.test.ts b/src/adapters/github/pull-request.test.ts\nindex cf9f2ffd..a4f3dd02 100644\n--- a/src/adapters/github/pull-request.test.ts\n+++ b/src/adapters/github/pull-request.test.ts\n@@ -117,4 +117,109 @@ describe(\"reading a pull request by number\", () => {\n       [\"api\", \"repos/o/r/pulls/7\", \"-H\", \"Accept: application/vnd.github.v3.diff\"],\n     ]);\n   }, 30_000);\n+\n+  /**\n+   * The refused diff is the one failure with a second spelling, and the tests below pin\n+   * which failures get it. The fake matches on argv substrings, so the two reads of one\n+   * pull request are told apart by the media type on the first and `files` on the second\n+   * — `pulls/7` alone is a prefix of both.\n+   */\n+  const REFUSED_FOR_SIZE = {\n+    match: [\"api\", \"repos/o/r/pulls/7\", \"Accept: application/vnd.github.v3.diff\"],\n+    code: 1,\n+    stdout: \"gh: Sorry, the diff exceeded the maximum number of lines (20000) (HTTP 406)\",\n+  };\n+\n+  test(\"a diff refused for its size is reassembled from the per-file patches\", () => {\n+    const { value, ghCalls } = run<{ diff: { known: boolean; diff?: string } }>(\n+      `const diff = reads.readPullRequestDiff(\"o/r\", 7);\n+       process.stdout.write(JSON.stringify({ diff }));`,\n+      [\n+        REFUSED_FOR_SIZE,\n+        {\n+          match: [\"api\", \"repos/o/r/pulls/7/files\"],\n+          stdout: [\n+            JSON.stringify({ filename: \"src/a.ts\", patch: \"@@ -1 +1 @@\\n-old\\n+new\" }),\n+            // A rename: `a/` is the path the file had, `b/` the one it has.\n+            JSON.stringify({ filename: \"src/b.ts\", previous_filename: \"src/old-b.ts\", patch: \"@@ -1 +1 @@\\n-x\\n+y\" }),\n+          ].join(\"\\n\"),\n+        },\n+      ],\n+    );\n+    expect(value.diff).toEqual({\n+      known: true,\n+      diff: [\n+        \"diff --git a/src/a.ts b/src/a.ts\",\n+        \"@@ -1 +1 @@\",\n+        \"-old\",\n+        \"+new\",\n+        \"diff --git a/src/old-b.ts b/src/b.ts\",\n+        \"@@ -1 +1 @@\",\n+        \"-x\",\n+        \"+y\",\n+      ].join(\"\\n\"),\n+    });\n+    // The fallback is paged and per-line JSON, because past one page `gh` writes one\n+    // array per page and a `JSON.parse` of the whole stream would be reading the wrong\n+    // thing; one line per file is also what a filename holding a newline cannot break.\n+    expect(ghCalls).toEqual([\n+      [\"api\", \"repos/o/r/pulls/7\", \"-H\", \"Accept: application/vnd.github.v3.diff\"],\n+      [\"api\", \"repos/o/r/pulls/7/files?per_page=100\", \"--paginate\", \"--jq\", \".[] | @json\"],\n+    ]);\n+  }, 30_000);\n+\n+  test(\"a failure that is not the size ceiling is not chased to the file list\", () => {\n+    const { value, ghCalls } = run<{ diff: { known: boolean; why?: string } }>(\n+      `const diff = reads.readPullRequestDiff(\"o/r\", 7);\n+       process.stdout.write(JSON.stringify({ diff }));`,\n+      [{ match: [\"api\", \"repos/o/r/pulls/7\"], code: 1, stdout: \"gh: Not Found (HTTP 404)\" }],\n+    );\n+    expect(value.diff.known).toBe(false);\n+    // A 404 is a real answer about a pull request that is not there: falling back would\n+    // ask a second endpoint a question that has already been answered.\n+    expect(value.diff.why).toContain(\"gh api repos/o/r/pulls/7 (diff)\");\n+    expect(ghCalls).toHaveLength(1);\n+  }, 30_000);\n+\n+  test(\"a failed fallback names the read that failed, not the one that sent it there\", () => {\n+    const { value } = run<{ diff: { known: boolean; why?: string } }>(\n+      `const diff = reads.readPullRequestDiff(\"o/r\", 7);\n+       process.stdout.write(JSON.stringify({ diff }));`,\n+      [\n+        REFUSED_FOR_SIZE,\n+        { match: [\"api\", \"repos/o/r/pulls/7/files\"], code: 1, stdout: \"gh: Not Found (HTTP 404)\" },\n+      ],\n+    );\n+    expect(value.diff.known).toBe(false);\n+    expect(value.diff.why).toContain(\"gh api repos/o/r/pulls/7/files\");\n+    expect(value.diff.why).toContain(\"HTTP 404\");\n+  }, 30_000);\n+\n+  test(\"a file GitHub sent no patch for is named rather than dropped\", () => {\n+    const { value } = run<{ diff: { known: boolean; diff?: string } }>(\n+      `const diff = reads.readPullRequestDiff(\"o/r\", 7);\n+       process.stdout.write(JSON.stringify({ diff }));`,\n+      [\n+        REFUSED_FOR_SIZE,\n+        {\n+          match: [\"api\", \"repos/o/r/pulls/7/files\"],\n+          stdout: [\n+            JSON.stringify({ filename: \"assets/logo.png\" }),\n+            JSON.stringify({ filename: \"src/a.ts\", patch: \"@@ -1 +1 @@\\n-old\\n+new\" }),\n+            \"[not json\",\n+          ].join(\"\\n\"),\n+        },\n+      ],\n+    );\n+    const text = value.diff.diff ?? \"\";\n+    // Named, because a file the diff does not mention reads as a file the change did not\n+    // touch — the same conclusion `capText`'s marker exists to prevent.\n+    expect(text).toContain(\"diff --git a/assets/logo.png b/assets/logo.png\");\n+    expect(text).toContain(\"no patch\");\n+    // And an entry that could not be read at all is declared too, since its name is\n+    // exactly what is missing.\n+    expect(text).toContain(\"could not be read\");\n+    // The rest of the diff still arrives, which is the whole point of not failing here.\n+    expect(text).toContain(\"+new\");\n+  }, 30_000);\n });\ndiff --git a/src/adapters/github/pull-request.ts b/src/adapters/github/pull-request.ts\nindex 04bb9179..d506a523 100644\n--- a/src/adapters/github/pull-request.ts\n+++ b/src/adapters/github/pull-request.ts\n@@ -40,11 +40,14 @@\n  * ## What this module does not read\n  *\n  * A *sub-resource* of a pull request is a different question with its own endpoint and\n- * its own paging, so each stays where it is asked and says why: the changed-files list\n- * (`merge-signals.ts`), the reviews and the inline review comments\n- * (`fetch-events.ts`, `mcp/github.ts`). The review comments are the closest call, and\n- * they are still a list — `pulls/<n>/comments`, paged — read in one place for a reviewer\n- * and in another for the model's context, with a different projection at each.\n+ * its own paging, so each stays where it is asked and says why: the reviews and the\n+ * inline review comments (`fetch-events.ts`, `mcp/github.ts`). The changed-files list is\n+ * read here as well as in `merge-signals.ts`, for a different question and with a\n+ * different failure policy — that one asks which paths a change touches and fails\n+ * closed, this one asks for the patches of a diff GitHub will not render whole and\n+ * degrades to a refusal like every other read here. The review comments are the closest\n+ * call, and they are still a list — `pulls/<n>/comments`, paged — read in one place for a\n+ * reviewer and in another for the model's context, with a different projection at each.\n  */\n import { ghRead, type RunResult } from \"./gh.ts\";\n \n@@ -154,6 +157,55 @@ export function readPullRequestObject<T>(repo: string, number: number): PullRequ\n   }\n }\n \n+/** One entry of `pulls/<n>/files`, as far as a diff is concerned. */\n+interface ChangedFile {\n+  filename: string;\n+  /** Present only on a rename: the path the file had before it. */\n+  previous_filename?: string;\n+  /** Absent for a binary, and for a file too large for GitHub to render. */\n+  patch?: string;\n+}\n+\n+/** Said in place of a patch GitHub did not send, so the file is named and not dropped. */\n+const NO_PATCH =\n+  \"[diff not shown: GitHub sent no patch for this file, which it does for a binary \" +\n+  \"and for a diff too large to render]\";\n+\n+/** Said where an entry could not be read at all, whose name is therefore unknown. */\n+const UNREADABLE_ENTRY =\n+  \"[diff not shown: an entry of the file list could not be read, so at least one \" +\n+  \"file is missing from this diff]\";\n+\n+/**\n+ * GitHub's per-file patches, joined back into the one `diff --git` text the callers\n+ * above were promised.\n+ *\n+ * `--jq '.[] | @json'` writes one entry per line, so a filename holding a newline stays\n+ * inside its own line rather than splitting the list — the same reading of the same\n+ * endpoint `merge-signals.ts` does, for the same reason.\n+ *\n+ * A file with no `patch` is named and then said to be absent rather than left out: a\n+ * diff that does not mention the file reads as \"not touched\", which is the failure\n+ * `capText`'s truncation marker exists to prevent, one level down.\n+ */\n+function diffFromFiles(stdout: string): string {\n+  const sections: string[] = [];\n+  for (const line of stdout.split(\"\\n\")) {\n+    if (!line.trim()) continue;\n+    let file: ChangedFile;\n+    try {\n+      file = JSON.parse(line) as ChangedFile;\n+    } catch {\n+      sections.push(UNREADABLE_ENTRY);\n+      continue;\n+    }\n+    // `a/` is the old path, so a rename reads the way every other diff reads it.\n+    const header = `diff --git a/${file.previous_filename ?? file.filename} b/${file.filename}`;\n+    sections.push(`${header}\\n${file.patch ?? NO_PATCH}`);\n+  }\n+  return sections.join(\"\\n\");\n+}\n+\n /**\n  * The pull request's diff, as the text a reader reviews.\n  *\n@@ -161,7 +213,11 @@ export function readPullRequestObject<T>(repo: string, number: number): PullRequ\n  * diff is not JSON: it is the patch, and this is the spelling of the request that both\n  * callers already made — one of them with a measured reason to keep it.\n  *\n- * Not paginated, and not a list: GitHub answers the whole patch or refuses.\n+ * Past 20,000 lines GitHub renders no diff at all and refuses the request with HTTP 406,\n+ * so there is nothing here for `capText` to truncate: the marker its callers rely on is\n+ * reached only if some text comes back. The per-file endpoint is not under that ceiling,\n+ * so that one refusal — and only that one — is answered from it, each entry's `patch`\n+ * rejoined into the whole diff. Every other failure stays the refusal it was.\n  */\n export function readPullRequestDiff(repo: string, number: number): PullRequestDiffRead {\n   const what = `gh api repos/${repo}/pulls/${number} (diff)`;\n@@ -171,6 +227,24 @@ export function readPullRequestDiff(repo: string, number: number): PullRequestDi\n     \"-H\",\n     \"Accept: application/vnd.github.v3.diff\",\n   );\n-  if (result.code !== 0) return { known: false, why: whyNot(what, result) };\n-  return { known: true, diff: result.stdout };\n+  if (result.code === 0) return { known: true, diff: result.stdout };\n+\n+  const refusal = `${result.stderr} ${result.stdout}`;\n+  if (!/HTTP 406|exceeded the maximum number of lines/i.test(refusal)) {\n+    return { known: false, why: whyNot(what, result) };\n+  }\n+\n+  // Named as the read a caller could act on, and that is this one: the 406 above is why\n+  // it was tried, not something the caller can do anything about — `whyNot` names the\n+  // read that failed, and the one that failed here is the fallback.\n+  const filesWhat = `gh api repos/${repo}/pulls/${number}/files`;\n+  const files = ghRead(\n+    \"api\",\n+    `repos/${repo}/pulls/${number}/files?per_page=100`,\n+    \"--paginate\",\n+    \"--jq\",\n+    \".[] | @json\",\n+  );\n+  if (files.code !== 0) return { known: false, why: whyNot(filesWhat, files) };\n+  return { known: true, diff: diffFromFiles(files.stdout) };\n }\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-03T02:20:15Z",
+        "event_type": "pr_diff",
+        "id": "pr-907-diff",
+        "layer": "github-context",
+        "sha": "85f93f11",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-839b78350c8185d7",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -5 && echo --- && git status --porcelain | head && echo --- && grep -n \\\"diffFromFiles\\\\|HTTP 406\\\" src/adapters/github/pull-request.ts | head\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-a10afab7dd212ca6",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 907}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR merged. Now I'm re-invoked on issue #906. My role: post-merge outcome — judge whether what merged satisfies the issue, and if so call `request_close_issue`.\n\nThe reviewer already verified the merged diff and merged it. Let me check the merged state on the base branch to confirm the code is there, per instruction \"Read the issue's acceptance criteria against what is now on the branch.\"\n\nThe base branch: this issue is a leaf under... let me check. PR #907 base was \"\" in the result (empty?) — hmm, `\"base\":\"\"`. The merge was into its base. Let me check whether the merged code is on the current branch in this checkout (this run's checkout may be the base branch or the issue branch). Let me look at issue #906 and PR #907 state.\n\nLet me check git state and whether the file on the current checkout holds the change.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_783f4eed-37fc-42b6-94ce-b888aa3e0b6e",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"72e2292 Merge pull request #907 from yuma-seno/atomaton/issue-906\\n---\\n---\\n191:function diffFromFiles(stdout: string): string {\\n216: * Past 20,000 lines GitHub renders no diff at all and refuses the request with HTTP 406,\\n233:  if (!/HTTP 406|exceeded the maximum number of lines/i.test(refusal)) {\\n249:  return { known: true, diff: diffFromFiles(files.stdout) };\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":1844}",
+      "tool_call_id": "chatcmpl-tool-839b78350c8185d7"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"main\",\"createdAt\":\"2026-12-03T02:02:42Z\",\"headRefName\":\"atomaton/issue-906\",\"number\":907,\"state\":\"MERGED\",\"title\":\"Read a pull request diff GitHub refuses to render whole from the per-file patches\",\"body\":\"/reviewer\\n\\nPart of #906\\n`get_pr_diff` failed with GitHub's own `HTTP 406` on a pull request past 20,000 lines and returned no diff at all, because `readPullRequestDiff` asked once for the `application/vnd.github.v3.diff` media type and turned every failure into `{known: false, why}`. GitHub does not render a diff that large, so the truncation marker `get_pr_diff` promises was unreachable: there was never any text to cap.\\n\\n## What changed\\n\\n`src/adapters/github/pull-request.ts`\\n\\n- The first read is unchanged. If GitHub answers, its text is the diff.\\n- A failure that is **not** the size ceiling still returns `{known: false, why}`, and nothing else is tried — a 404 means the pull request is not there, and asking a second endpoint would not change that.\\n- Only `HTTP 406` / `exceeded the maximum number of lines` falls back to `repos/<owner>/<repo>/pulls/<n>/files?per_page=100 --paginate --jq '.[] | @json'`. A failed fallback returns `{known: false, why}` naming the **files** read, since that is the read that failed.\\n- `diffFromFiles` joins the one-JSON-per-line entries back into a single text: `diff --git a/<previous_filename|filename> b/<filename>` followed by that entry's `patch`. An entry with no `patch` (a binary, or a file too large for GitHub to render) is named and marked as not shown rather than dropped, because a diff that omits a file reads as a file the change did not touch. An entry that cannot be parsed at all is declared the same way.\\n- The module's \\\"What this module does not read\\\" paragraph and the function's \\\"Not paginated, and not a list\\\" line described the old behaviour and were rewritten to match.\\n\\nThe public contract is unchanged: `{known: true, diff}` on success, `{known: false, why}` otherwise, and `capText`'s marker still applies to whatever text comes back — for the fallback that is now the larger, per-file diff. The other caller, `fetch-events.ts`, gets the same repair without a change of its own.\\n\\n## Verification\\n\\nAll run from this branch's checkout.\\n\\n- `bun run typecheck` → exit 0.\\n- `bun test ./src/adapters/github/pull-request.test.ts` → 9 pass, 0 fail, including four new tests: the 406 fallback reassembles two files (one a rename) and asserts both invocations exactly; a 404 makes exactly one `gh` call; a failed fallback's message names the files read and not the diff read; a patch-less entry and an unreadable entry both appear in the returned text while the rest of the diff still arrives.\\n- `bun run test` → 2919 pass, 0 fail (225 files).\\n- `bun run synth` → exit 0, and `git status --porcelain` shows only the two files in this pull request.\\n\\nNot verified here: a real `HTTP 406` against GitHub. `gh` and `curl` are unreachable from this run's shell, so the fallback is pinned against a fake `gh` and the endpoint's real shape rests on #73's measurement (every entry carried a `patch`, and page 2 was empty).\\n\\n--- 1 problem reported by the 'github' server, not part of the answer above ---\\n`create_pr`'s description says its `body` is where the behaviour and verification go; this body was written for it. No tool in this run failed.\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/47015644443)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-a10afab7dd212ca6"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8d90241990765ee2",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git show --stat --oneline HEAD | head -10 && echo --- && git show HEAD^1..HEAD --name-status --format=\\\"\\\" | head\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-81b8d6afc04db0a1",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run typecheck; echo \\\"TYPECHECK_EXIT=$?\\\"; bun test ./src/adapters/github/pull-request.test.ts 2>&1 | tail -15\", \"timeout_seconds\": 900}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The merge commit is HEAD (72e2292 \"Merge pull request #907 from yuma-seno/atomaton/issue-906\"), base is main. The change is present in the checkout.\n\nNow judge against the issue's acceptance criteria. The issue asked:\n1. On HTTP 406 only, fall back to REST files endpoint (per_page=100, paging), joining each file's patch into diff --git form.\n2. Return contract unchanged: `{known:true, diff}` / `{known:false, why}`, truncation marker behavior unchanged.\n3. Non-406 failures must not fallback.\n4. Docs updated to match code.\n5. Tests added.\n6. Only the two files changed (no package.json, no .github/**).\n\nLet me verify quickly: what files did the merge touch? `git show --stat HEAD` or diff of the merge. And run the focused test on the merged tree to confirm it passes on main (a real check I can do — I have a shell). Let's do that: `bun run typecheck` and the focused test file. That gives me a measured claim for the merged state.\n\nAlso confirm files changed count.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_271d063a-3369-46c5-aa34-2c7e25dd198a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"72e2292 Merge pull request #907 from yuma-seno/atomaton/issue-906\\n .gitattributes                                     |    31 +\\n .github/atomaton-release.json                      |   145 +\\n .../scripts/aggregate-sub-issues.ts                |  2294 ++\\n .github/atomaton-runtime/scripts/ask-again.ts      |   237 +\\n .github/atomaton-runtime/scripts/check-ending.ts   |   339 +\\n .../atomaton-runtime/scripts/check-live-tools.ts   |   391 +\\n .../scripts/check-sub-issue-closure.ts             |   158 +\\n .github/atomaton-runtime/scripts/claim-turn.ts     |   916 +\\n .github/atomaton-runtime/scripts/decide-reask.ts   |   195 +\\n---\\n\",\"stderr\":\"fatal: ambiguous argument 'HEAD^1..HEAD': unknown revision or path not in the working tree.\\nUse '--' to separate paths from revisions, like this:\\n'git <command> [<revision>...] -- [<file>...]'\\n\",\"output_truncated\":false,\"execution_time_ms\":186}",
+      "tool_call_id": "chatcmpl-tool-8d90241990765ee2"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"TYPECHECK_EXIT=0\\nsrc/adapters/github/pull-request.test.ts:\\n(pass) reading a pull request by number > the projection is the argument, and it is the only thing that varies [18.01ms]\\n(pass) reading a pull request by number > a transient failure is retried, not handed to the caller [2023.76ms]\\n(pass) reading a pull request by number > a refusal is not an answer, and it names the read [16.95ms]\\n(pass) reading a pull request by number > an answer that is not JSON is an unknown read, not an exception [16.64ms]\\n(pass) reading a pull request by number > the whole object and the diff are the other two projections, each read once [21.14ms]\\n(pass) reading a pull request by number > a diff refused for its size is reassembled from the per-file patches [20.76ms]\\n(pass) reading a pull request by number > a failure that is not the size ceiling is not chased to the file list [16.05ms]\\n(pass) reading a pull request by number > a failed fallback names the read that failed, not the one that sent it there [21.16ms]\\n(pass) reading a pull request by number > a file GitHub sent no patch for is named rather than dropped [21.12ms]\\n\\n 9 pass\\n 0 fail\\n 24 expect() calls\\nRan 9 tests across 1 file. [2.18s]\\n\",\"stderr\":\"$ tsc --noEmit\\n\",\"output_truncated\":false,\"execution_time_ms\":7767}",
+      "tool_call_id": "chatcmpl-tool-81b8d6afc04db0a1"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8b3de6f52375e587",
+          "type": "function",
+          "function": {
+            "name": "get_pr_diff",
+            "arguments": "{\"pull_number\": 907}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The merge commit stat looks like the whole tree (odd — the merge diff against parent shows everything? because HEAD^1 is unknown... the history is shallow/single commit? `git log --oneline -5` returned only one commit, so the checkout has depth 1 with a merge-looking commit). So I can't diff. But the file content is present in the checkout (grep confirmed) and tests pass.\n\nLet's confirm which files changed in the merge by checking `git log --stat` with depth... probably not available. Instead confirm via GitHub: PR #907's diff. `get_pr_diff` for 907 — that's a nice dogfood, small diff.\n\nActually the reviewer already confirmed. Let me just fetch the PR diff to confirm only two files changed — quick and also exercises the tool.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ea2ae846-e6cd-458a-9c0c-4410cde2d97c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "diff --git a/src/adapters/github/pull-request.test.ts b/src/adapters/github/pull-request.test.ts\nindex cf9f2ffd..a4f3dd02 100644\n--- a/src/adapters/github/pull-request.test.ts\n+++ b/src/adapters/github/pull-request.test.ts\n@@ -117,4 +117,109 @@ describe(\"reading a pull request by number\", () => {\n       [\"api\", \"repos/o/r/pulls/7\", \"-H\", \"Accept: application/vnd.github.v3.diff\"],\n     ]);\n   }, 30_000);\n+\n+  /**\n+   * The refused diff is the one failure with a second spelling, and the tests below pin\n+   * which failures get it. The fake matches on argv substrings, so the two reads of one\n+   * pull request are told apart by the media type on the first and `files` on the second\n+   * — `pulls/7` alone is a prefix of both.\n+   */\n+  const REFUSED_FOR_SIZE = {\n+    match: [\"api\", \"repos/o/r/pulls/7\", \"Accept: application/vnd.github.v3.diff\"],\n+    code: 1,\n+    stdout: \"gh: Sorry, the diff exceeded the maximum number of lines (20000) (HTTP 406)\",\n+  };\n+\n+  test(\"a diff refused for its size is reassembled from the per-file patches\", () => {\n+    const { value, ghCalls } = run<{ diff: { known: boolean; diff?: string } }>(\n+      `const diff = reads.readPullRequestDiff(\"o/r\", 7);\n+       process.stdout.write(JSON.stringify({ diff }));`,\n+      [\n+        REFUSED_FOR_SIZE,\n+        {\n+          match: [\"api\", \"repos/o/r/pulls/7/files\"],\n+          stdout: [\n+            JSON.stringify({ filename: \"src/a.ts\", patch: \"@@ -1 +1 @@\\n-old\\n+new\" }),\n+            // A rename: `a/` is the path the file had, `b/` the one it has.\n+            JSON.stringify({ filename: \"src/b.ts\", previous_filename: \"src/old-b.ts\", patch: \"@@ -1 +1 @@\\n-x\\n+y\" }),\n+          ].join(\"\\n\"),\n+        },\n+      ],\n+    );\n+    expect(value.diff).toEqual({\n+      known: true,\n+      diff: [\n+        \"diff --git a/src/a.ts b/src/a.ts\",\n+        \"@@ -1 +1 @@\",\n+        \"-old\",\n+        \"+new\",\n+        \"diff --git a/src/old-b.ts b/src/b.ts\",\n+        \"@@ -1 +1 @@\",\n+        \"-x\",\n+        \"+y\",\n+      ].join(\"\\n\"),\n+    });\n+    // The fallback is paged and per-line JSON, because past one page `gh` writes one\n+    // array per page and a `JSON.parse` of the whole stream would be reading the wrong\n+    // thing; one line per file is also what a filename holding a newline cannot break.\n+    expect(ghCalls).toEqual([\n+      [\"api\", \"repos/o/r/pulls/7\", \"-H\", \"Accept: application/vnd.github.v3.diff\"],\n+      [\"api\", \"repos/o/r/pulls/7/files?per_page=100\", \"--paginate\", \"--jq\", \".[] | @json\"],\n+    ]);\n+  }, 30_000);\n+\n+  test(\"a failure that is not the size ceiling is not chased to the file list\", () => {\n+    const { value, ghCalls } = run<{ diff: { known: boolean; why?: string } }>(\n+      `const diff = reads.readPullRequestDiff(\"o/r\", 7);\n+       process.stdout.write(JSON.stringify({ diff }));`,\n+      [{ match: [\"api\", \"repos/o/r/pulls/7\"], code: 1, stdout: \"gh: Not Found (HTTP 404)\" }],\n+    );\n+    expect(value.diff.known).toBe(false);\n+    // A 404 is a real answer about a pull request that is not there: falling back would\n+    // ask a second endpoint a question that has already been answered.\n+    expect(value.diff.why).toContain(\"gh api repos/o/r/pulls/7 (diff)\");\n+    expect(ghCalls).toHaveLength(1);\n+  }, 30_000);\n+\n+  test(\"a failed fallback names the read that failed, not the one that sent it there\", () => {\n+    const { value } = run<{ diff: { known: boolean; why?: string } }>(\n+      `const diff = reads.readPullRequestDiff(\"o/r\", 7);\n+       process.stdout.write(JSON.stringify({ diff }));`,\n+      [\n+        REFUSED_FOR_SIZE,\n+        { match: [\"api\", \"repos/o/r/pulls/7/files\"], code: 1, stdout: \"gh: Not Found (HTTP 404)\" },\n+      ],\n+    );\n+    expect(value.diff.known).toBe(false);\n+    expect(value.diff.why).toContain(\"gh api repos/o/r/pulls/7/files\");\n+    expect(value.diff.why).toContain(\"HTTP 404\");\n+  }, 30_000);\n+\n+  test(\"a file GitHub sent no patch for is named rather than dropped\", () => {\n+    const { value } = run<{ diff: { known: boolean; diff?: string } }>(\n+      `const diff = reads.readPullRequestDiff(\"o/r\", 7);\n+       process.stdout.write(JSON.stringify({ diff }));`,\n+      [\n+        REFUSED_FOR_SIZE,\n+        {\n+          match: [\"api\", \"repos/o/r/pulls/7/files\"],\n+          stdout: [\n+            JSON.stringify({ filename: \"assets/logo.png\" }),\n+            JSON.stringify({ filename: \"src/a.ts\", patch: \"@@ -1 +1 @@\\n-old\\n+new\" }),\n+            \"[not json\",\n+          ].join(\"\\n\"),\n+        },\n+      ],\n+    );\n+    const text = value.diff.diff ?? \"\";\n+    // Named, because a file the diff does not mention reads as a file the change did not\n+    // touch — the same conclusion `capText`'s marker exists to prevent.\n+    expect(text).toContain(\"diff --git a/assets/logo.png b/assets/logo.png\");\n+    expect(text).toContain(\"no patch\");\n+    // And an entry that could not be read at all is declared too, since its name is\n+    // exactly what is missing.\n+    expect(text).toContain(\"could not be read\");\n+    // The rest of the diff still arrives, which is the whole point of not failing here.\n+    expect(text).toContain(\"+new\");\n+  }, 30_000);\n });\ndiff --git a/src/adapters/github/pull-request.ts b/src/adapters/github/pull-request.ts\nindex 04bb9179..d506a523 100644\n--- a/src/adapters/github/pull-request.ts\n+++ b/src/adapters/github/pull-request.ts\n@@ -40,11 +40,14 @@\n  * ## What this module does not read\n  *\n  * A *sub-resource* of a pull request is a different question with its own endpoint and\n- * its own paging, so each stays where it is asked and says why: the changed-files list\n- * (`merge-signals.ts`), the reviews and the inline review comments\n- * (`fetch-events.ts`, `mcp/github.ts`). The review comments are the closest call, and\n- * they are still a list — `pulls/<n>/comments`, paged — read in one place for a reviewer\n- * and in another for the model's context, with a different projection at each.\n+ * its own paging, so each stays where it is asked and says why: the reviews and the\n+ * inline review comments (`fetch-events.ts`, `mcp/github.ts`). The changed-files list is\n+ * read here as well as in `merge-signals.ts`, for a different question and with a\n+ * different failure policy — that one asks which paths a change touches and fails\n+ * closed, this one asks for the patches of a diff GitHub will not render whole and\n+ * degrades to a refusal like every other read here. The review comments are the closest\n+ * call, and they are still a list — `pulls/<n>/comments`, paged — read in one place for a\n+ * reviewer and in another for the model's context, with a different projection at each.\n  */\n import { ghRead, type RunResult } from \"./gh.ts\";\n \n@@ -154,6 +157,55 @@ export function readPullRequestObject<T>(repo: string, number: number): PullRequ\n   }\n }\n \n+/** One entry of `pulls/<n>/files`, as far as a diff is concerned. */\n+interface ChangedFile {\n+  filename: string;\n+  /** Present only on a rename: the path the file had before it. */\n+  previous_filename?: string;\n+  /** Absent for a binary, and for a file too large for GitHub to render. */\n+  patch?: string;\n+}\n+\n+/** Said in place of a patch GitHub did not send, so the file is named and not dropped. */\n+const NO_PATCH =\n+  \"[diff not shown: GitHub sent no patch for this file, which it does for a binary \" +\n+  \"and for a diff too large to render]\";\n+\n+/** Said where an entry could not be read at all, whose name is therefore unknown. */\n+const UNREADABLE_ENTRY =\n+  \"[diff not shown: an entry of the file list could not be read, so at least one \" +\n+  \"file is missing from this diff]\";\n+\n+/**\n+ * GitHub's per-file patches, joined back into the one `diff --git` text the callers\n+ * above were promised.\n+ *\n+ * `--jq '.[] | @json'` writes one entry per line, so a filename holding a newline stays\n+ * inside its own line rather than splitting the list — the same reading of the same\n+ * endpoint `merge-signals.ts` does, for the same reason.\n+ *\n+ * A\n\n[3033 characters dropped from the end; 8000 shown]",
+      "tool_call_id": "chatcmpl-tool-8b3de6f52375e587"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-96e1850beb4cef0b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run test 2>&1 | tail -6\", \"timeout_seconds\": 2400}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Two files, as required. Everything in the issue's acceptance criteria is met on the merged branch, and `bun run typecheck` + the focused test pass on this checkout (which is the merge commit).\n\nLet me also confirm the full suite? The reviewer merged after CI green (`atomaton-check`). I ran typecheck and the focused file; the full suite was 2919 pass before merge on the same tree. Do I need to rerun the full suite here to conclude? The acceptance criteria are met; CI ran on the head commit. I could run the full suite for a measured claim but it costs ~4 minutes. It's the kind of claim worth being actual rather than inferred. Since the merge is already done and nothing changes as a result, the extra evidence is of limited value... but my report will rest on \"the merged tree passes\". Let me run the full suite to be able to state it as measured. It's 4 minutes; acceptable.\n\nActually — consideration: is this run's checkout the merge commit on main with the full tree? Yes, HEAD is the merge commit. Running `bun run test` there gives a real measurement of the merged state. Let's do it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_99d2eb9e-7af4-4b05-8d29-7cbab926c791",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"(pass) shell-guard.ts > unparseable input is refused [5.62ms]\\n\\n 2919 pass\\n 0 fail\\n 9328 expect() calls\\nRan 2919 tests across 225 files. [228.84s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":229347}",
+      "tool_call_id": "chatcmpl-tool-96e1850beb4cef0b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a781eac1ce4572a8",
+          "type": "function",
+          "function": {
+            "name": "load_skill",
+            "arguments": "{\"skill_name\": \"japanese\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Merged tree: 2919 pass, 0 fail; typecheck exit 0; the diff is exactly the two files.\n\nAcceptance criteria from #906:\n1. 406 のみで files エンドポイントにフォールバック、patch を diff --git 形式に結合 → met (pull-request.ts:222-250, test 1).\n2. 戻り値契約と切り詰めマーカー挙動を変えない → met (contract unchanged; capText untouched in pr-read.ts:38).\n3. 非406は従来どおり known:false → met (test 2 asserts one call).\n4. patch のないエントリは「表示されていない」扱い → met (test 4).\n5. ドキュメント整合 → met (module header + function doc rewritten).\n6. 変更は2ファイルのみ → met (PR diff).\n\nNot established: real 406 against GitHub; also the live atoma PR #73 end-to-end. And the workaround skill removal in atoma is a separate act by whoever applies the release.\n\nNow conclude with `request_close_issue`. The summary is the comment body — my report goes there. Per instructions, the summary carries what I concluded and why the issue's work is complete. I should write my report in Japanese (the thread's language is Japanese — the issue body is Japanese). The catalog has a `japanese` skill for writing for a person in Japanese. The report is for a person in the thread's language. I should load the japanese skill before writing.\n\nLet me load it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_9ca9d885-d069-47b3-b91f-c5cd320ebb2b",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "# Skill: japanese\n\n# 人に向けて日本語で書く\n\n## 何に効き、何が優先するか\n\nこのrunが**人に向けて書く日本語**すべてが対象になる — 報告コメント、質問、相談、プルリクエストの本文、サブIssueの本文、次の担当への引き継ぎ。\n\n対象外は、コード、コミットメッセージ、機構が固定で持っている英文、報告契約そのものの見出し語。\n\n**報告の契約が優先する。** システムプロンプトの報告は四つの部からなり、そのうち三つに上限がある。残る「確かめられなかったこと」には上限がなく、切り詰めてはいけない。このスキルはその枠の中で文を整えるだけで、枠を変えない。衝突したら契約に従う。\n\n**投稿する前に、一度だけ読み直す。** 下書きをこの原則で通し、直してから出す。報告はrunの最後に一度しか書かれないので、読み直しの機会はここしかない。\n\n以下は [yomiyasu](https://github.com/nanaism/yomiyasu) v2.5.0（MIT）の変換原則を、推敲ではなく**生成向け**に組み直したもの。上流は追わない。\n\n## 一文\n\n**主語と述語を離さない。** 一読で「誰が何をしたか」が追えること。修飾を主述の間に長く挟むと、読み手は述語を探して戻る。挟むなら文を分ける。\n\n> ✗ この変更は、前回の議論で保留にされていた点を踏まえたうえで、今回の判断として取り込むことにしました。\n> ○ 前回はこの点を保留にしていました。今回は取り込みます。\n\n**指示語の先を確定させる。** 「これ」「その方針」「前者」は、直前の一文だけを読んで指す先が決まる位置に置く。決まらないなら名詞に戻す。\n\n**長さの目安は一文30〜45字、読点は0〜2個。** 超えたら、読点を足すのではなく文を割る。間を作るためだけの読点は外す。並んだ語句を区切る読点、外すと係り先が変わる読点は残す。\n\n## 文末\n\n**終わったことを「〜します」と書かない。** 報告で最も多い病。直したなら「修正しました」、いま直しているなら「修正しています」、これからなら「修正します」。この三つを文末で書き分ける。\n\n**言い切りの強さを変えない。** 確かめたことは「〜です」、推測は「〜と考えられます」。弱めるのは事実でないときだけ。\n\n**文末を散らすこと自体を目的にしない。** 同じ文末が続いて単調なら、語順と文のまとめ方で整える。文の働き（説明・依頼・報告）は変えない。\n\n## 語彙\n\n**比喩を平易な動詞に戻す。** 次の語は上流の書き直し例で言い換えられたもの。同じ語を機械的に置き換えるのではなく、この種の語を書いたら一度立ち止まる。\n\n| 書いてしまいがち | 言い換え |\n| --- | --- |\n| 静かに壊れます | 気づかないうちに損なわれます |\n| 解像度が一段上がります | 理解が一段深まります |\n| 地味に効いてきます | 目立たないながらも役立ちます |\n| 時間を溶かす | 時間を無駄にする |\n| 原因を潰す | 原因を取り除く |\n| 共通側に倒す | 共通のものに統一する |\n| 黙ってスキップする | 表に出さずにスキップする |\n| 手触り感 | 操作感 |\n\n**道具に意志を貸さない。** 「テストが叫ぶ」「設定が怒る」は、何がどうなるかに書き直す。道具の客観的な動作を述べる文（「この関数は例外を返す」）はそのまま残す。\n\n**大げさな名前にしない。** 仕組みを「OS」「契約」「正本」と呼ぶのは、役割に合う語があるときは避ける。意思決定OS → 意思決定の枠組み。\n\n**「単なるXではなくY」を減らす。** 対比が読み手の判断を変えるときだけ残し、それ以外はYを直接述べる。\n\n## 構成\n\n**結論を最初に置く。** 前置き、経緯、免責を先に並べない。\n\n**予告だけの文を書かない。** 「以下の3点が挙げられます」は、中身を書いてからその文が要るか決める。要るなら中身と同じ一文にまとめる。宣言した数は項目数と一致させる — 一致しないなら数を書かない。\n\n**一段落に一つの話題。** 話題が変わったら段落を変える。段落の最初の文で何の話かが分かるようにする。\n\n**接続詞は、何と何をつないでいるか確かめてから置く。** 「しかし」「そのため」「また」は、前の文との関係が実際にその関係であるときだけ。\n\n**余談は末尾に一文だけ。** 本題の途中に差し込まない。\n\n## 箇条書きと折りたたみ\n\n**太字ラベルとコロンの形を避ける。** 「**検証**: 済み」ではなく、ラベルを説明の文に溶かす — 「検証は済んでいます」。\n\n**箇条書きは、並列が明確なときだけ。** 手順、選択肢、対比する項目。文章で書けるものを項目に割らない。\n\n**`<details>` は検証のためのものを畳む。** 根拠の一覧、再現手順、測定値、引用、棄てた選択肢。summaryは中身を名指しする — 「検証: テスト全件pass」「棄てた選択肢」。中身のないsummaryは、畳んだことが情報を隠しただけになる。\n\n**結論、質問、次の一手は畳まない。** 読み手が行動するために開かずに済むこと。折りたたみは入れ子にしない。\n\n**太字は契約が構造を示すために使う。** 本文の強調には使わない。\n\n## 削る基準\n\n**読み手の次の行動が変わらない情報は、削るか折りたたむ。** 判断材料にならない過程は書かない。\n\n**過程の羅列を結果の一文に置き換える。** 「〜を確認しました。〜も確認しました」は「確認した結果、〜でした」になる。\n\n**同じ結論を二箇所に書かない。** 結論、根拠、次の一手のどれか一箇所に置く。\n\n**測っていないことを、測ったように書かない。** 資料、原文、会話にない数値・原因・感情を足さない。確かめていないことは「確かめていない」と書く。\n\n## 表記\n\n**補助動詞と形式名詞はかなにする。** 出来ます → できます、する事が → することが、〜して下さい → 〜してください。\n\n**それ以外の表記の揺れは直さない。** 送り仮名や英字の大小を整える作業は、読みやすさを上げない。\n\n**英数字の前後の空白は、周囲の書式に合わせる。** 文中で全角と半角を混ぜない。\n\n---\n\n出典: yomiyasu v2.5.0（MIT、https://github.com/nanaism/yomiyasu ）。推敲用の手順（原文との照合、書き手への確認事項の報告）は含めず、生成向けに再構成している。",
+      "tool_call_id": "chatcmpl-tool-a781eac1ce4572a8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bae73669bd89265a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n 'test(\\\"' src/adapters/github/pull-request.test.ts && echo --- && sed -n '230,250p' src/adapters/github/pull-request.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now write the closing summary in Japanese for `request_close_issue`, following the four-part report structure: conclusion, how I know (anchors), what I couldn't establish, what happens next. The report is the comment body posted by the tool.\n\nStructure per contract:\n- **結論** (1-2 sentences) — visible.\n- **根拠** folded in `<details>`.\n- **確かめられなかったこと** — not folded (contract says the part with no ceiling; but the skill says fold evidence, not conclusions/questions/next steps). This part is not a conclusion or next step... The contract says \"This is the one part with no ceiling, because it is the one that goes missing.\" It's about establishing what's unknown — it should be readable. I'll keep it visible to be safe.\n- **次にどうなるか** — visible.\n\nAnchor format `path:line`.\n\nAnchors:\n- `src/adapters/github/pull-request.ts:233` — non-406 returns `{known:false}` before any second call.\n- `src/adapters/github/pull-request.ts:240-247` — fallback argv.\n- `src/adapters/github/pull-request.ts:191-207` — diffFromFiles.\n- `src/adapters/github/pull-request.test.ts` tests: fallback test around line 134; 404 test line 173-183; failed fallback line 187-199; patch-less 201-226.\n\nLet me get exact line numbers in the merged file for the test names.\n\nAlso measurements: `bun run typecheck` exit 0; focused 9 pass 0 fail; `bun run test` 2919 pass 0 fail across 225 files; PR diff = 2 files.\n\nLet me get test line numbers.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c17968ba-f4fe-43a3-9a42-96993ae72c94",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"52:  test(\\\"the projection is the argument, and it is the only thing that varies\\\", () => {\\n64:  test(\\\"a transient failure is retried, not handed to the caller\\\", () => {\\n78:  test(\\\"a refusal is not an answer, and it names the read\\\", () => {\\n91:  test(\\\"an answer that is not JSON is an unknown read, not an exception\\\", () => {\\n101:  test(\\\"the whole object and the diff are the other two projections, each read once\\\", () => {\\n133:  test(\\\"a diff refused for its size is reassembled from the per-file patches\\\", () => {\\n171:  test(\\\"a failure that is not the size ceiling is not chased to the file list\\\", () => {\\n184:  test(\\\"a failed fallback names the read that failed, not the one that sent it there\\\", () => {\\n198:  test(\\\"a file GitHub sent no patch for is named rather than dropped\\\", () => {\\n---\\n  if (result.code === 0) return { known: true, diff: result.stdout };\\n\\n  const refusal = `${result.stderr} ${result.stdout}`;\\n  if (!/HTTP 406|exceeded the maximum number of lines/i.test(refusal)) {\\n    return { known: false, why: whyNot(what, result) };\\n  }\\n\\n  // Named as the read a caller could act on, and that is this one: the 406 above is why\\n  // it was tried, not something the caller can do anything about — `whyNot` names the\\n  // read that failed, and the one that failed here is the fallback.\\n  const filesWhat = `gh api repos/${repo}/pulls/${number}/files`;\\n  const files = ghRead(\\n    \\\"api\\\",\\n    `repos/${repo}/pulls/${number}/files?per_page=100`,\\n    \\\"--paginate\\\",\\n    \\\"--jq\\\",\\n    \\\".[] | @json\\\",\\n  );\\n  if (files.code !== 0) return { known: false, why: whyNot(filesWhat, files) };\\n  return { known: true, diff: diffFromFiles(files.stdout) };\\n}\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":138}",
+      "tool_call_id": "chatcmpl-tool-bae73669bd89265a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b066987879301606",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"**結論**\\nPR #907 は main にマージされ、#906 が求めた修正は満たされています。`get_pr_diff` は GitHub が 20000 行超で返す 406 のときだけ files エンドポイントから各ファイルの patch を組み立て、それ以外の失敗は従来どおり拒否として返します。\\n\\n**根拠**\\n\\n<details><summary>マージ後の main での実行結果と、各受入条件に対応する箇所</summary>\\n\\n- マージ後のチェックアウトで `bun run typecheck` は exit 0、`bun test ./src/adapters/github/pull-request.test.ts` は 9 pass / 0 fail、`bun run test` は 2919 pass / 0 fail（225ファイル）。\\n- 406 以外は2回目の読みに進みません。`src/adapters/github/pull-request.ts:234` が最初の読みの失敗をそのまま返し、404 で gh 呼び出しが1回きりであることを `src/adapters/github/pull-request.test.ts:171` が固定しています。\\n- フォールバックの argv は `--paginate --jq '.[] | @json'`（`src/adapters/github/pull-request.ts:240`）。同じエンドポイントを本番ですでに読んでいる `src/adapters/github/merge-signals.ts:309` と同じ形です。\\n- `diffFromFiles` は `previous_filename` を `a/` 側に置いて `diff --git` を組み、patch のないエントリはファイル名を残したうえで「表示されていない」と書きます（`src/adapters/github/pull-request.ts:191`、テストは `src/adapters/github/pull-request.test.ts:198`）。\\n- 戻り値の契約と切り詰めは変わっていません。ツール層の `capText` �� `src/entrypoints/tools/mcp/lib/github/pr-read.ts:38` のまま、`fetch-events.ts` の `maxDiffChars` の切り詰めもそのままです。\\n- PR #907 の差分は2ファイルだけです。`src/adapters/github/pull-request.ts` と同ディレクトリのテストで、`package.json` と `.github/**` には触れていません。\\n- モジュール冒頭の「What this module does not read」と関数の「Not paginated, and not a list」は、いまのコードに合わせて書き換わっています（`src/adapters/github/pull-request.ts:40`）。\\n\\n</details>\\n\\n**確かめられなかったこと**\\n実 API の 406 はこの run でも再現していません。`gh` と `curl` がシェルから使えないため、フォールバックの挙動は fake gh のテストで固定した範囲までです。実際に 20000 行を超える PR で 406 の文言が判定に一致し、各エントリに patch が付くかは、リリース適用後に atoma の #73 で通しで確認する必要があります。あわせて Issue 本文に挙がっていた `.github/atomaton-release.json` のハッシュ欠如は、この Issue の範囲外として未着手のままです。\\n\\n**次にどうなるか**\\n修正は main にあり、次にリリースを適用した時点で adopters に届きます。atoma 側の回避スキル `review-large-pull-request` を削除できるかどうかは、そのリリースを適用する人の判断です。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now write the summary in Japanese. Keep it tight, four parts, evidence folded.\n\nShould the summary begin with a heading? The contract says: first line is the conclusion. I'll use `**結論**` label? The skill says avoid bold label + colon form (\"**検証**: 済み\"), but the thread's own convention (reviewer's comment, atomaton's earlier comment) uses `**結論**` headings — that's the report contract's shape. I'll use plain bold headings on their own line, without colon. That matches the established thread shape.\n\nContent:\n\n**結論**\nPR #907 が main にマージされ、#906 が求めた修正は満たされています。`get_pr_diff` は GitHub が 20000 行超で返す 406 のときだけ files エンドポイントから各ファイルの patch を組み立て、それ以外の失敗は従来どおり拒否として返します。\n\n**根拠** (details, summary: 確認したこと — マージ後の main での実行結果と該当箇所)\n- マージ後の checkout で `bun run typecheck` は exit 0、`bun test ./src/adapters/github/pull-request.test.ts` は 9 pass / 0 fail、`bun run test` は 2919 pass / 0 fail (225ファイル)。\n- 406 以外は2回目の読みに進みません: `src/adapters/github/pull-request.ts:234`。404 で gh 呼び出しが1回であることを `src/adapters/github/pull-request.test.ts:171` が固定しています。\n- フォールバックの argv は `--paginate --jq '.[] | @json'` で、同じエンドポイントを本番で読んでいる `src/adapters/github/merge-signals.ts:309` と同じ形です (`pull-request.ts:241`)。\n- patch のないエントリはファイル名を header に残したうえで「表示されていない」と書きます (`pull-request.ts:191` の `diffFromFiles`、テストは `pull-request.test.ts:198`)。\n- 戻り値の契約と切り詰めは変わっていません。`capText` は `src/entrypoints/tools/mcp/lib/github/pr-read.ts:38` のまま、`fetch-events.ts` の `maxDiffChars` の切り詰めもそのままです。\n- PR #907 の差分は2ファイル (`src/adapters/github/pull-request.ts` と同ディレクトリのテスト) のみで、`package.json` と `.github/**` には触れていません。\n\n**確かめられなかったこと**\n実 API の 406 をこの run では再現していません。`gh` と `curl` はシェルから使えないため、フォールバックの挙動は fake gh のテストで固定した範囲までです。したがって、実際に 20000 行を超える PR で 406 の文言がこの正規表現に一致し、各エントリに patch が付くことは、リリース適用後に atoma の #73 で通しで確認する必要があります。あわせて Issue 本文に挙がっていた `.github/atomaton-release.json` のハッシュ欠如は、この Issue の範囲外として未着手のままです。\n\n**次にどうなるか**\n修正は main にあり、次にリリースを適用した時点で adopters に届きます。atoma 側の回避スキル `review-large-pull-request` の削除は、そのリリースを適用する人の判断です。\n\nThen call request_close_issue with this as summary. No `/atomaton` line needed? The role table says \"A pull request you opened has merged and what merged satisfies the issue → request_close_issue\". The tool call ends the session and posts the summary. So the summary is the comment body — it should be the report. Good.\n\nWait — careful: the summary is what gets posted; and the machinery will also record the run. So write it as the report, no dispatch line.\n\nOne more check on wording: \"PR #907 が main にマージされ\" — base was main per get_pr. ✓\n\nAlso avoid overclaiming \"9 pass\" — measured just now on the merge commit ✓.\n\nLet me double-check line 234 is indeed the non-406 return: from sed output starting at 230: 230 `if (result.code === 0)`, 231 blank, 232 const refusal, 233 if (!/HTTP 406…/, 234 return { known:false …}. ✓ And fallback ghRead at 240-247 (`const files = ghRead(` at 240). And filesWhat at 239. ✓ diffFromFiles defined at 191. ✓\n\npr-read.ts:38 capText ✓ (read earlier). merge-signals.ts:309 ✓.\n\nCompose and call.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_0b17dbe8-e7cf-48ab-a13e-e466d50e493a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #906 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-b066987879301606"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 3,
-      "snapshot_hash": "4c9b7517c0ba1ed9c37728464790e4eb1de2ab3a078fef04bbe05d33b29b6ab0",
+      "event_count": 7,
+      "snapshot_hash": "c6a57c59efb39300b0886113a75e0d527f8f2e5a52990fae55d0d8778519a53a",
       "version": 1
     }
   },
@@ -738,6 +1048,28 @@
         }
       },
       "started": "2026-12-03T01:57:25Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-03T02:25:44Z",
+      "ended_because": "completed",
+      "iterations": 7,
+      "loop_recoveries": 0,
+      "messages": 74,
+      "seconds": 260,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_pr": 1,
+          "get_pr_diff": 1
+        },
+        "shell": {
+          "bash": 5
+        }
+      },
+      "started": "2026-12-03T02:21:24Z"
     }
   ]
 }
