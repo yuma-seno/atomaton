@@ -193,11 +193,18 @@ function readComments(repo: string, number: number): { id: number; body: string;
  * The ask being claimed is never touched (the walk stops at it), and the take-down
  * keeps anything claimed or answered itself, which is what stops a command another run
  * is working from being deleted under it.
+ *
+ * This is also the one site that RECORDS the replacement (#827): it passes the ask it
+ * just claimed and this run's id, and the take-down's notice then carries
+ * `atomaton:supersede=<removed ask> by=<claimed ask> run=<run>`. That tag is how the
+ * closing survives past the comment: `askStanding` reads it back as `superseded`
+ * instead of deriving the same thing from what came after the (now deleted) command.
  */
 function takeDownOlderCommands(
   repo: string,
   number: number,
   ask: number,
+  run: number,
   comments: readonly { id: number; body: string; human: boolean }[],
   log: (message: string) => void,
 ): void {
@@ -208,7 +215,7 @@ function takeDownOlderCommands(
     // them on a fresh read, because this listing is already seconds old.
     if (!comment.human || commandsIn(proseOnly(comment.body)).length === 0) continue;
     try {
-      takeDownPersonCommand({ repo, number, askId: comment.id, log });
+      takeDownPersonCommand({ repo, number, askId: comment.id, supersededBy: { ask, run }, log });
     } catch (e) {
       // The claim is the turn's identity and the sweep is housekeeping: a removal that
       // threw must not cost the run its claim, which would leave a claim no ending ever
@@ -357,7 +364,7 @@ async function main(): Promise<void> {
    * same question, on the path a run takes before it does any work.
    */
   const claimHeld = (thread: readonly { id: number; body: string; human: boolean }[]): void => {
-    takeDownOlderCommands(repo, number, ask, thread, (message) => console.error(`claim-turn: ${message}`));
+    takeDownOlderCommands(repo, number, ask, runId, thread, (message) => console.error(`claim-turn: ${message}`));
     record(true, ask);
   };
 

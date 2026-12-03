@@ -4,15 +4,25 @@ import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { FAKE_GH_IMPL } from "./testing/fake-gh-env.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
-import { parseGithubOutput, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import {
+  makeConfigDir,
+  parseGithubOutput,
+  removeTemp,
+  runWithFakeGh,
+  scriptPath,
+  type FakeGhRule,
+} from "./testing/harness.ts";
 import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { findReusableCiRun, pickDispatchedRun } from "./validate-pull-request.ts";
 
 /**
- * The workflow name a real run passes: the workflow step reads `checks.your_workflow`
- * with the shipped name as its fallback. The fixture used a made-up `ci.yml`, which no
- * run ever passes -- and `ciDispatchArgs` reads the name to tell a project's own workflow
- * (the declared `--ref` form) from the shipped one, so the stand-in chose the wrong arm.
+ * The workflow this fixture's config resolves to: the script reads `checks.your_workflow`
+ * with the shipped name as its fallback, and the fixture declares no own workflow.
+ *
+ * It was a made-up `ci.yml` until #836 moved the name out of the step and into the
+ * script. That was harmless while nothing compared it -- `ciDispatchArgs` reads the name
+ * to tell a project's own workflow from the shipped one, and the stand-in chose the wrong
+ * arm the moment that landed.
  */
 const CI = DEFAULT_CI_WORKFLOW;
 
@@ -355,6 +365,11 @@ describe("notifyCiWaiting, through the whole script", () => {
       { match: ["workflow", "run", CI, "--repo"], stdout: "" },
     ];
     const dir = mkdtempSync(join(tmpdir(), "atomaton-validate-"));
+    // No `checks.your_workflow`: the SHIPPED check workflow, which is the arm #832
+    // changed -- every dispatch form it can reach is decided by the declaration read
+    // below. A project's own workflow has its own pair of shapes, and
+    // `dispatch-targets.test.ts` is where those are asserted.
+    const configDir = makeConfigDir({});
     try {
       const report = join(dir, "deliverable-report");
       writeFileSync(report, "");
@@ -379,7 +394,6 @@ describe("notifyCiWaiting, through the whole script", () => {
           "--repo", "o/r",
           "--number", "7",
           "--branch", "atomaton/issue-7",
-          "--workflow", CI,
           "--def-dir", defDir,
           "--deliverable-report", report,
           "--head-tree", headTreeDir,
@@ -387,7 +401,7 @@ describe("notifyCiWaiting, through the whole script", () => {
           ...(options.ask === undefined ? [] : ["--ask", String(options.ask)]),
           "--timeout-seconds", "1",
         ],
-        { rules, env: { GITHUB_OUTPUT: outputFile } },
+        { rules, env: { GITHUB_OUTPUT: outputFile, ATOMATON_MACHINERY_ROOT: configDir } },
       );
       if (result.status !== (options.exit ?? 0)) throw new Error(`script failed: ${result.stderr}`);
       const comments = result.ghCalls
@@ -402,6 +416,7 @@ describe("notifyCiWaiting, through the whole script", () => {
       };
     } finally {
       removeTemp(dir);
+      removeTemp(configDir);
     }
   }
 
@@ -830,8 +845,8 @@ describe("notifyCiWaiting, through the whole script", () => {
       stdout: JSON.stringify({ total_count: runs.length, check_runs: runs }),
     });
 
-    /** A check run as the list read reports one. `externalId` empty means a mirror. */
-    const listedRun = (id: number, conclusion: string, externalId = "") => ({
+    /** A check run as the list read reports one. The marker is what makes it a mirror. */
+    const listedRun = (id: number, conclusion: string, externalId = "atomaton-mirror") => ({
       id,
       name: "atomaton-check",
       status: "completed",

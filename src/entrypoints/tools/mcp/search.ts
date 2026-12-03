@@ -211,11 +211,15 @@ function loadIndex(): IssueIndex {
   });
 
   // Saving is best-effort. A failure costs the next search a full fetch; it
-  // must not cost this one its answer.
-  if (!saveAsOnlyCommit(INDEX_BRANCH, INDEX_PATH, JSON.stringify(index), `atomaton: issue search index (${issues.length} issues)`)) {
+  // must not cost this one its answer. The reason travels with the report: "could
+  // not save" twice in one run with no cause behind it is not diagnosable from the
+  // outside, and the report -- not the log -- is where the run that pays the cost
+  // reads what is wrong.
+  const reason = saveAsOnlyCommit(INDEX_BRANCH, INDEX_PATH, JSON.stringify(index), `atomaton: issue search index (${issues.length} issues)`);
+  if (reason) {
     // Reported, not just logged: the next search rebuilds, and so does the one
     // after it. A cost that repeats is one somebody can fix.
-    report("warning", "could not save the search index; every search from here rebuilds it");
+    report("warning", `could not save the search index; every search from here rebuilds it (${reason})`);
   }
   return index;
 }

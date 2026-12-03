@@ -16,7 +16,7 @@ The template ships it empty on purpose: it is language- and framework-agnostic,
 and only you know what your project needs. Agents are told to treat the runner as
 already provisioned and never to spend iterations installing or configuring
 tooling themselves, so anything they need at run time belongs here. Filling it in
-is [step 4 of setup](../setup.md).
+is [step 5 of setup](../setup.md).
 
 **Why here rather than at the front of a check's `commands`.** That works, and it
 drifts: the agent's shell and CI then install their dependencies from two places,

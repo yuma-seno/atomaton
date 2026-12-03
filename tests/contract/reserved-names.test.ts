@@ -8,7 +8,7 @@ import {
   SECRET_SLOT_PREFIX,
   TOOL_SECRETS,
 } from "../../src/domain/delivery/declared-secrets.ts";
-import { CHECK_JOB_NAME } from "../../src/workflows/atomaton-check.wac.ts";
+import { CHECK_JOB_NAME } from "../../src/domain/delivery/required-check.ts";
 
 /**
  * A reserved set is a claim about a generated workflow: these are the names that

@@ -42,6 +42,12 @@ const readers: TurnReaders = {
     const m = /ANSWERS (\d+)/.exec(body);
     return m ? Number(m[1]) : undefined;
   },
+  // `SUPERSEDE <ask>` simulates the take-down notice's closing record (#827), read the
+  // way the real reader reads `atomaton:supersede=<ask> by=... run=...` off its prose.
+  supersededAsk: (body) => {
+    const m = /^SUPERSEDE (\d+)/.exec(body);
+    return m ? Number(m[1]) : undefined;
+  },
   endingAgent: (body) => /BY (\S+)/.exec(body)?.[1] ?? "",
 };
 
@@ -484,6 +490,10 @@ describe("quoted entries", () => {
       const m = /atomaton:ended=\S+ answers=(\d+)/.exec(body);
       return m ? Number(m[1]) : undefined;
     },
+    supersededAsk: (body) => {
+      const m = /atomaton:supersede=(\d+) by=/.exec(body);
+      return m ? Number(m[1]) : undefined;
+    },
     endingAgent: (body) => /atomaton:agent=(\S+)/.exec(body)?.[1] ?? "",
   };
 
@@ -638,6 +648,41 @@ describe("askStanding", () => {
   test("an ending that names the ask leaves it answered", () => {
     const thread = [at(A, human("/reviewer")), at(102, machine(`RESULT done ANSWERS ${A}`))];
     expect(askStanding(thread, readers, A)).toBe("answered");
+  });
+
+  // #827: the claim that takes the turn closes the older command and says so on the
+  // notice it posts in its place. The closing is a record, not a guess about what the
+  // thread did afterwards -- which matters because the command it closed is gone.
+  test("a take-down notice's record supersedes the ask it closed", () => {
+    const thread = [at(A, human("/reviewer")), at(102, machine(`SUPERSEDE ${A}`))];
+    expect(askStanding(thread, readers, A)).toBe("superseded");
+  });
+
+  test("the record is read even though the notice carrying it is a quotation", () => {
+    // The notice is itself `quoted` (it preserves the removed command inside a fence),
+    // so a reader that skipped quotations before collecting would lose the record.
+    const notice: IdentifiedComment = { id: 102, body: `SUPERSEDE ${A}`, isHuman: false, quoted: true };
+    expect(askStanding([at(A, human("/reviewer")), notice], readers, A)).toBe("superseded");
+  });
+
+  test("the record outranks the derived 'a newer command took the turn'", () => {
+    const thread = [at(A, human("/reviewer")), at(102, human("/engineer")), at(103, machine(`SUPERSEDE ${A}`))];
+    expect(askStanding(thread, readers, A)).toBe("superseded");
+  });
+
+  test("a claim on the ask is still the stronger record", () => {
+    const thread = [at(A, human("/reviewer")), at(102, machine(`SUPERSEDE ${A}`)), at(103, machine(`CLAIM ${A} RUN 8`))];
+    expect(askStanding(thread, readers, A)).toBe("claimed");
+  });
+
+  test("an ending on the ask is stronger than the supersession record too", () => {
+    const thread = [at(A, human("/reviewer")), at(102, machine(`SUPERSEDE ${A}`)), at(103, machine(`RESULT done ANSWERS ${A}`))];
+    expect(askStanding(thread, readers, A)).toBe("answered");
+  });
+
+  test("a record naming another ask leaves this one alone", () => {
+    const thread = [at(A, human("/reviewer")), at(102, machine("SUPERSEDE 55"))];
+    expect(askStanding(thread, readers, A)).toBe("newest");
   });
 
   test("a newer command on the same node is the reason the older one is behind", () => {
