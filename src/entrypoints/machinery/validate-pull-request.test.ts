@@ -4,7 +4,14 @@ import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { FAKE_GH_IMPL } from "./testing/fake-gh-env.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
-import { parseGithubOutput, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import {
+  makeConfigDir,
+  parseGithubOutput,
+  removeTemp,
+  runWithFakeGh,
+  scriptPath,
+  type FakeGhRule,
+} from "./testing/harness.ts";
 import { findReusableCiRun, pickDispatchedRun } from "./validate-pull-request.ts";
 
 type Run = Parameters<typeof pickDispatchedRun>[0][number];
@@ -293,6 +300,8 @@ describe("notifyCiWaiting, through the whole script", () => {
     existing?: Record<string, unknown>;
     poll?: Record<string, unknown>;
     asked?: boolean;
+    /** The ask comment id the workflow passes as `--ask`: what comes down when nobody is dispatched. */
+    ask?: number;
     thread?: unknown[];
     agents?: string[];
     extraRules?: FakeGhRule[];
@@ -317,7 +326,11 @@ describe("notifyCiWaiting, through the whole script", () => {
       // both `workflow` and `run`.
       { ...runsRule, stdout: runs(existing ? [existing] : []), attempt: 1 },
       { ...runsRule, stdout: runs([poll]), attempt: 2 },
-      { ...runsRule, stdout: runs([ciActionRun("completed", "success")]), attempt: 3 },
+      // The read past the wait: the sweep that adopts a verdict the last poll slept
+      // through. A run still going is the truthful default — the run this validation
+      // dispatched is real but not finished — and a test that wants the sweep to find
+      // a conclusion overrides this rule ahead of it.
+      { ...runsRule, stdout: runs([ciActionRun("in_progress", null)]), attempt: 3 },
       { match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(thread) },
       { match: ["repos/o/r/issues/7"], stdout: "just a body" },
       // Two projections of one pull request, so two rules: the commit and base branch
@@ -342,6 +355,9 @@ describe("notifyCiWaiting, through the whole script", () => {
       { match: ["workflow", "run", "ci.yml", "--repo"], stdout: "" },
     ];
     const dir = mkdtempSync(join(tmpdir(), "atomaton-validate-"));
+    // The workflow this project calls CI. The script reads `checks.your_workflow`
+    // itself, so the fixture says which workflow the fake `gh` will be asked about.
+    const configDir = makeConfigDir({ checks: { your_workflow: "ci.yml" } });
     try {
       const report = join(dir, "deliverable-report");
       writeFileSync(report, "");
@@ -366,14 +382,14 @@ describe("notifyCiWaiting, through the whole script", () => {
           "--repo", "o/r",
           "--number", "7",
           "--branch", "atomaton/issue-7",
-          "--workflow", "ci.yml",
           "--def-dir", defDir,
           "--deliverable-report", report,
           "--head-tree", headTreeDir,
           "--asked-by-person", asked ? "true" : "false",
+          ...(options.ask === undefined ? [] : ["--ask", String(options.ask)]),
           "--timeout-seconds", "1",
         ],
-        { rules, env: { GITHUB_OUTPUT: outputFile } },
+        { rules, env: { GITHUB_OUTPUT: outputFile, ATOMATON_MACHINERY_ROOT: configDir } },
       );
       if (result.status !== 0) throw new Error(`script failed: ${result.stderr}`);
       const comments = result.ghCalls
@@ -388,6 +404,7 @@ describe("notifyCiWaiting, through the whole script", () => {
       };
     } finally {
       removeTemp(dir);
+      removeTemp(configDir);
     }
   }
 
@@ -525,10 +542,94 @@ describe("notifyCiWaiting, through the whole script", () => {
   test("the same run asked for by an agent posts no waiting comment", () => {
     const v = runValidation({ asked: false });
     expect(waiting(v.comments)).toBeUndefined();
-    // What is suppressed is the waiting comment only -- the no-conclusion verdict
-    // still reports.
+    // What is suppressed is the waiting comment only -- the verdict still reports.
+    // With the sweep, the read past the wait finds the dispatched run still going, so
+    // the verdict is no-conclusion and the one comment here says that.
     expect(v.comments.length).toBe(1);
     expect(v.comments[0]).toContain("CI never reported a conclusion");
+  }, WAIT);
+
+  // The empty conclusion still has facts attached: the run it dispatched is real and
+  // visible, so the comment names it instead of the old bare "a human should look",
+  // which read as if nothing was running when in fact the run had just gone quiet.
+  test("a no-conclusion brief names the run that is still going", () => {
+    const v = runValidation({ asked: false });
+    expect(v.comments[0]).toContain("Run still in progress");
+    expect(v.comments[0]).toContain(`https://github.com/o/r/actions/runs/${RUN_ID}`);
+    expect(v.comments[0]).not.toContain("Failing run:");
+  }, WAIT);
+
+  // The measured shape behind the sweep: run 46879864483 on PR #859's first head
+  // took 34m18s against the 1800s its validation waited, expired at ~12:47, and
+  // finished green four minutes after its machinery had posted "a human should look"
+  // -- a failing check was written on a commit that did pass, and nothing ever read
+  // the late verdict. One more read past the wait turns the timing into the verdict.
+  test("a conclusion that arrived after the wait ended is adopted", () => {
+    const v = runValidation({
+      asked: false,
+      extraRules: [
+        // The run, as the sweep past the timeout finds it: same run, finished, green.
+        { match: ["actions/workflows/ci.yml/runs"], stdout: JSON.stringify({ total_count: 1, workflow_runs: [ciActionRun("completed", "success")] }), attempt: 3 },
+      ],
+    });
+    expect(v.out.conclusion).toBe("success");
+    expect(v.comments.some((body) => body.includes("CI never reported a conclusion"))).toBe(false);
+  }, WAIT);
+
+  /**
+   * The head carries the verdict whatever the base branch requires (#910).
+   *
+   * The dispatched check run's jobs post their own check runs on the commit the
+   * workflow ran at -- the default branch's -- so the head the pull request holds
+   * never sees them. Where the base branch's ruleset requires nothing,
+   * `requiredContexts` is empty and the mirror loop used to write nothing at all: a
+   * stacked pull request's round could pass CI entirely and leave the head with an
+   * empty list, which every reader that convened on it (`get_check_runs` from a run,
+   * the merge machinery, a person) then reported as "no check ever ran".
+   *
+   * The fixture is the incident's own shape: `rules/branches/main` answers `[]`, the
+   * commit carries no mirror yet, and the write answers OK.
+   */
+  test("the verdict is mirrored on the head even where the base requires no checks", () => {
+    const v = runValidation({
+      existing: ciActionRun("completed", "success"),
+      asked: false,
+      extraRules: [
+        { match: ["repos/o/r/commits/", "filter=all"], stdout: JSON.stringify({ total_count: 0, check_runs: [] }) },
+        { match: ["POST", "check-runs"], stdout: "{}" },
+      ],
+    });
+    expect(v.out.conclusion).toBe("success");
+    const written = v.ghCalls.filter((call) => call.includes("POST") && call.join(" ").includes("check-runs"));
+    expect(written.length).toBe(1);
+    expect(written[0]?.join(" ")).toContain("name=atomaton-check");
+    expect(written[0]?.join(" ")).toContain(`head_sha=${HEAD}`);
+    expect(written[0]?.join(" ")).toContain("external_id=atomaton-mirror");
+    expect(written[0]?.join(" ")).toContain("conclusion=success");
+  }, WAIT);
+
+  // A base branch whose ruleset names a context of its own: that requirement is
+  // mirrored first, and CHECK_JOB_NAME goes beside it, so the machinery's own
+  // verdict is on the head too.
+  test("a base that requires its own context gets that name and the machinery's name mirrored", () => {
+    const v = runValidation({
+      existing: ciActionRun("completed", "success"),
+      asked: false,
+      extraRules: [
+        {
+          match: ["repos/o/r/rules/branches/main"],
+          stdout: JSON.stringify([
+            { type: "required_status_checks", parameters: { required_status_checks: [{ context: "their-ci" }] } },
+          ]),
+        },
+        { match: ["repos/o/r/commits/", "filter=all"], stdout: JSON.stringify({ total_count: 0, check_runs: [] }) },
+        { match: ["POST", "check-runs"], stdout: "{}" },
+      ],
+    });
+    const written = v.ghCalls.filter((call) => call.includes("POST") && call.join(" ").includes("check-runs"));
+    expect(written.length).toBe(2);
+    expect(written.some((call) => call.join(" ").includes("name=their-ci"))).toBe(true);
+    expect(written.some((call) => call.join(" ").includes("name=atomaton-check"))).toBe(true);
   }, WAIT);
 
   /**
@@ -553,6 +654,82 @@ describe("notifyCiWaiting, through the whole script", () => {
     expect(v.out.hand_to_person).toBe("false");
     expect(v.comments).toEqual([]);
   }, WAIT);
+
+  /**
+   * The command a verdict dispatches nobody for (#822).
+   *
+   * A person's `/<agent>` on a pull request reaches no runner: this validation is the
+   * only thing that would ever have turned it into one — the dispatch step is gated on
+   * `next_agent`, and nothing else listens for that comment. Where the verdict
+   * dispatches nobody, the command is left behind looking exactly like a request still
+   * waiting for its turn, which is what the reporter of #822 found: a `/reviewer` whose
+   * turn a `/engineer` fifteen seconds later had already taken.
+   *
+   * So the last thing the script does with the ask is take it down, with the verdict's
+   * own summary as the reason. The brief a red verdict posts goes first — it is what
+   * whoever reads the pull request next needs — and only a person's ask is touched:
+   * the take-down checks the author, the body and the thread itself.
+   */
+  describe("the ask a verdict dispatches nobody for", () => {
+    const COMMAND = (id: number) => ({ id, body: "/reviewer", user: { type: "User" } });
+
+    /** The ask's own comment as the API answers one by id, and the DELETE that follows. */
+    const askRules = (id: number): FakeGhRule[] => [
+      // First: the fake is first-match-wins on substrings, and a rule for the comment's
+      // path answers a DELETE on that path as well.
+      { match: ["api", "--method", "DELETE"], stdout: "" },
+      { match: ["api", `repos/o/r/issues/comments/${id}`], stdout: JSON.stringify({ body: "/reviewer", login: "mocha", type: "User" }) },
+    ];
+
+    const removed = (calls: string[][]): boolean => calls.some((call) => call.includes("DELETE"));
+
+    test("a green verdict with nothing to dispatch removes it, and says why", () => {
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        thread: [COMMAND(9)],
+        ask: 9,
+        extraRules: askRules(9),
+      });
+      expect(v.out.next_agent).toBe("");
+      expect(removed(v.ghCalls)).toBe(true);
+      const notice = v.comments.find((body) => body.includes("/reviewer")) ?? "";
+      expect(notice).toContain("atomaton:quotes=9");
+      expect(notice).toContain("@mocha");
+      expect(notice).toContain("nothing was dispatched");
+    }, WAIT);
+
+    test("a red verdict posts its brief first and the take-down after", () => {
+      const v = runValidation({ ...redVerdict, thread: [COMMAND(9)], ask: 9, extraRules: askRules(9) });
+      expect(v.out.next_agent).toBe("");
+      expect(removed(v.ghCalls)).toBe(true);
+      expect(v.comments[0]).toContain("CI concluded failure");
+      expect(v.comments[1]).toContain("atomaton:quotes=9");
+    }, WAIT);
+
+    test("an ask a run took up in the meantime is kept", () => {
+      // The claim is the record of work that started: the comment it answers stays.
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        thread: [COMMAND(9), { id: 10, body: "<!-- atomaton:took=9 run=4 -->", user: { type: "Bot" } }],
+        ask: 9,
+        extraRules: askRules(9),
+      });
+      expect(removed(v.ghCalls)).toBe(false);
+    }, WAIT);
+
+    test("a validation no person asked for removes nothing", () => {
+      // The ask is a `waiting` ending `create_pr` left, or a push's comment: machinery,
+      // and the author check would refuse it anyway. This is the cheap narrowing.
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        thread: [COMMAND(9)],
+        ask: 9,
+        asked: false,
+        extraRules: askRules(9),
+      });
+      expect(removed(v.ghCalls)).toBe(false);
+    }, WAIT);
+  });
 
   /**
    * A red verdict posts its brief -- what CI concluded, and the failing run's URL --
@@ -723,8 +900,8 @@ describe("notifyCiWaiting, through the whole script", () => {
       stdout: JSON.stringify({ total_count: runs.length, check_runs: runs }),
     });
 
-    /** A check run as the list read reports one. `externalId` empty means a mirror. */
-    const listedRun = (id: number, conclusion: string, externalId = "") => ({
+    /** A check run as the list read reports one. The marker is what makes it a mirror. */
+    const listedRun = (id: number, conclusion: string, externalId = "atomaton-mirror") => ({
       id,
       name: "atomaton-check",
       status: "completed",

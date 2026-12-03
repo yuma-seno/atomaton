@@ -341,6 +341,27 @@ describe("names that have to resolve to a file", () => {
   });
 });
 
+/**
+ * `merge.policy` is the same silence as an unknown mode, landing on the other side:
+ * the reader answers a value it does not recognise with `manual`, so a project that
+ * meant `auto` would have every delivery merge stop for a person and no sentence
+ * anywhere saying why.
+ */
+describe("merge.policy", () => {
+  test("a policy that is not one of the two is reported", () => {
+    const problems = problemsFor({ ...SOUND, merge: { policy: "Manual" } });
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("`merge.policy`");
+    expect(problems[0], "and says what a policy can be").toContain("`manual`");
+  });
+
+  test("both policies are sound, and so is naming neither", () => {
+    expect(problemsFor({ ...SOUND, merge: { policy: "auto" } })).toEqual([]);
+    expect(problemsFor({ ...SOUND, merge: { policy: "manual" } })).toEqual([]);
+    expect(problemsFor({ ...SOUND, merge: {} })).toEqual([]);
+  });
+});
+
 describe("the workflows a dispatch names", () => {
   test("a configured workflow that is not a file is reported", () => {
     const problems = problemsFor({ ...SOUND, checks: { your_workflow: "ci.yml" } });

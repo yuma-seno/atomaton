@@ -11,8 +11,10 @@
  *   - `src/entrypoints/tools/**` (the MCP servers and hooks `atoma` starts)
  *     -> `dist/.github/atomaton-runtime/tools/`, with `defaults.yaml` and
  *     `packages.json` copied beside them.
- *   - `src/content/**` (config, prompt template, agent definitions, skills,
- *     rulesets) -> `dist/.github/atomaton/`, copied verbatim.
+ *   - `src/content/**` (config, prompt template, agent definitions, skills)
+ *     -> `dist/.github/atomaton/`, copied verbatim -- except the shipped ruleset,
+ *     which is written from `domain/delivery/main-ruleset.ts` so that the context it
+ *     requires and the job that reports it cannot be two strings.
  *
  * The tools file the core reads is NOT built here and does not ship: it is
  * written per run by `scripts/write-tools-file.ts`, from the config. A generated
@@ -40,6 +42,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { RELEASE_MANIFEST, SCRIPTS_DIR, sourceOf, TOOLS_DIR, USER_ROOT } from "./domain/machinery/machinery-layout.ts";
 import { buildManifest } from "./domain/machinery/release-manifest.ts";
+import { mainRuleset } from "./domain/delivery/main-ruleset.ts";
 
 /**
  * Packages left out of the bundle and installed on the runner instead.
@@ -169,10 +172,16 @@ function copyStaticAtomatonContent(): void {
   copyDirectoryFresh(join(srcAtomatonDir, "agent-definitions"), join(distAtomatonDir, "agent-definitions"));
   copyDirectoryFresh(join(srcAtomatonDir, "skills"), join(distAtomatonDir, "skills"));
   // Not read by anything at runtime -- an adopter applies it once with `gh api`.
-  // It ships because the required check it names is produced by a workflow that
-  // also ships, and a ruleset written by hand against a remembered job name is
-  // the failure `generated-workflows.test.ts` exists to prevent.
-  copyDirectoryFresh(join(srcAtomatonDir, "rulesets"), join(distAtomatonDir, "rulesets"));
+  // WRITTEN rather than copied, because the context it requires is the job
+  // `atomaton-check.wac.ts` reports under: the ruleset used to be a JSON file written
+  // by hand beside that workflow, and the most a contract test could do about a drift
+  // was to report it. Both now read `CHECK_JOB_NAME`. The directory is replaced rather
+  // than written over, so a ruleset removed from the source cannot keep shipping out
+  // of an earlier build -- the file sweep above stops at this level, not inside it.
+  const distRulesets = join(distAtomatonDir, "rulesets");
+  rmSync(distRulesets, { recursive: true, force: true });
+  mkdirSync(distRulesets, { recursive: true });
+  writeFileSync(join(distRulesets, "main.json"), mainRuleset());
 
   // The runtime's own data, beside the scripts that read it and outside the directory
   // an adopter edits. `defaults.yaml` is read by `write-tools-file.ts` at the start of

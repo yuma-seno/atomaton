@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { planUpdate } from "../../../domain/machinery/update-plan.ts";
 import { applyPlan } from "./update-apply.ts";
@@ -128,6 +128,39 @@ describe("the merge bucket", () => {
       expect(content).toContain("(ours)");
       expect(content).toContain("(theirs)");
       expect(content).toContain(">>>>>>>");
+    } finally {
+      cleanup(dir);
+    }
+  });
+
+  /**
+   * A release carries some names once per directory (`SKILL.md` exists per skill,
+   * `agent.md` per agent), so one update PR can collide on two files with the same
+   * basename. The marker is what a person reads to tell them apart, which is why
+   * the label is the path -- the basename would label both hunks identically
+   * (#881).
+   */
+  test("two files sharing a basename carry their own paths in the markers", () => {
+    const dir = tree();
+    try {
+      const base = "one\ntwo\n";
+      const ours = "one\nours\n";
+      const theirs = "one\ntheirs\n";
+      const paths = ["skills/one/SKILL.md", "skills/two/SKILL.md"];
+      const side = (content: string): Map<string, string> => new Map(paths.map((p) => [p, content]));
+      for (const p of paths) {
+        mkdirSync(join(dir, dirname(p)), { recursive: true });
+        writeFileSync(join(dir, p), ours);
+      }
+      const plan = planUpdate("v1", "v2", side(base), side(theirs), side(ours));
+      const applied = applyPlan(dir, plan, side(base), side(theirs), side(ours));
+      if (!("result" in applied)) throw new Error(applied.why);
+      expect(applied.result.conflicts).toEqual(paths);
+      for (const p of paths) {
+        const content = onDisk(dir, p) ?? "";
+        expect(content).toContain(`<<<<<<< ${p} (ours)`);
+        expect(content).toContain(`>>>>>>> ${p} (theirs)`);
+      }
     } finally {
       cleanup(dir);
     }

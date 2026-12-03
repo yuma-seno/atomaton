@@ -130,6 +130,21 @@ export interface TurnReaders {
    */
   answeredAsk: (body: string) => number | undefined;
   /**
+   * The ask a body records as SUPERSEDED, when it is the take-down notice that closed
+   * it (#827).
+   *
+   * `claim` and `answeredAsk` are the two records an ask's life can leave while a run
+   * owns it. This is the third: the machinery removed a person's command because a
+   * newer claim took the turn, and the notice replacing that command names the ask it
+   * closed. `undefined` for a body that records no supersession.
+   *
+   * The record rides on a body that is ALSO a quotation (`QUOTES_TAG`, the preserved
+   * text of the removed command), so a reader collecting it does so before the
+   * `quoted` skip — and reads it through `readProse`, which keeps a tag quoted inside
+   * the preserved text from counting.
+   */
+  supersededAsk: (body: string) => number | undefined;
+  /**
    * The agent an ending's result tag names, or "" when it names none (#285).
    *
    * The attribution one comparison needs: an answers-request dispatch asking "has the
@@ -424,6 +439,108 @@ export function askSuperseded(
     if (!answeredAsks.has(ask.id)) return "newer-open-ask";
   }
   return undefined;
+}
+
+/**
+ * Whether a request was taken up, answered, or left standing where nobody will claim
+ * it — the question the machinery asks when it takes a person's command off the
+ * thread (#822).
+ *
+ * ## The residue this answers
+ *
+ * Two commands seconds apart: the older one's validation is cancelled by the newer
+ * one's (`cancel-in-progress` on one pull request), or runs to a verdict that
+ * dispatches nobody, or finds the thread already moved on by the time it dispatches.
+ * Three paths, one outcome — nothing took that comment up and nothing ever will, and
+ * it sits on the thread looking exactly like a request still waiting for its turn.
+ * Every reader then reads it as one: `latestRequestedAgent` routes to it, and a
+ * later dispatch refuses itself because an "open" request is in front of it.
+ *
+ * So the comment comes down, and what decides is the thread's own record of what
+ * happened to that ask:
+ *
+ *   - `claimed` — a run said `atomaton:took=<ask>`. It took the request; whatever it
+ *     did next is on the thread, and removing the comment would delete the record of
+ *     work that happened.
+ *   - `answered` — an ending names the ask as the one it answers. Same.
+ *   - `superseded` — the machinery's take-down notice records that a newer claim
+ *     replaced this ask, and the comment carrying it came down (#827). This is a
+ *     WRITE, not the re-derivation below: the claim that took the turn closed the
+ *     older command and said so on the notice. It outranks `newer-ask`/`moved-past`
+ *     for that reason, and loses to `claimed`/`answered` because those name work that
+ *     actually happened to this ask.
+ *   - `newest` — nothing in the thread came after it, so it is still the live
+ *     request and a run may yet claim it. Whether one will is not a fact about the
+ *     thread; a caller that knows otherwise (a validation that concluded without
+ *     dispatching, a closed target) says so itself.
+ *   - `newer-ask` — a newer request on the same node is the one the machinery is
+ *     working with, and this one is behind it.
+ *   - `moved-past` — no newer request, but the machinery acted on something else
+ *     afterwards: a claim, an answer, an ending. The turn went by without it.
+ *
+ * `newer-ask` and `moved-past` are the two DERIVED dead answers, and the difference is
+ * only what the notice tells the author: that a newer command took the turn, or that
+ * the thread had moved on by the time this one could have been acted on. A command
+ * closed by a claim reads `superseded` instead, because that claim wrote the closing
+ * down.
+ *
+ * Read from the SHAPED comments, like `askSuperseded` and for the same reason: a
+ * quotation carries the removed author's tags verbatim, so the notice preserving a
+ * deleted `/reviewer` would otherwise read as a live request (see
+ * `ThreadEntry.quoted`). Pure: comments in, one answer out.
+ */
+export type AskStanding = "claimed" | "answered" | "superseded" | "newest" | "newer-ask" | "moved-past";
+
+export function askStanding(
+  comments: readonly IdentifiedComment[],
+  readers: TurnReaders,
+  /** The ask comment id whose fate is being read. */
+  askId: number,
+): AskStanding {
+  // Claims and answers are collected first: an ask is claimed by a comment that
+  // necessarily comes after it, so deciding in one pass would call a claimed ask
+  // unclaimed for as long as the walk had not reached its claim.
+  const claimedAsks = new Set<number>();
+  const answeredAsks = new Set<number>();
+  const supersededAsks = new Set<number>();
+  for (const entry of comments) {
+    // BEFORE the quotation skip below: the supersession record rides on the take-down
+    // notice, and that notice is itself a quotation of the removed command. The
+    // reader reads prose only, so a tag inside the preserved text (a fence) is not
+    // taken for the machinery speaking.
+    const superseded = readers.supersededAsk(entry.body);
+    if (superseded !== undefined) supersededAsks.add(superseded);
+    if (entry.quoted) continue;
+    const claim = readers.claim(entry.body);
+    if (claim !== undefined) claimedAsks.add(claim.ask);
+    const answer = readers.answeredAsk(entry.body);
+    if (answer !== undefined && answer > 0) answeredAsks.add(answer);
+  }
+  if (claimedAsks.has(askId)) return "claimed";
+  if (answeredAsks.has(askId)) return "answered";
+  if (supersededAsks.has(askId)) return "superseded";
+
+  let newerAsk = false;
+  let actedOnSomethingElse = false;
+  for (const entry of comments) {
+    if (entry.quoted || entry.id <= askId) continue;
+    // A request the machinery would read: a person's `/<agent>` command, or a
+    // dispatch marker. Both are the same event to this question — somebody asked, and
+    // that asking is what the machinery has been working with since.
+    if (readers.requestedAgent(entry.body) !== "" || readers.isDispatchMarker(entry.body)) {
+      newerAsk = true;
+      continue;
+    }
+    if (
+      readers.claim(entry.body) !== undefined ||
+      readers.answeredAsk(entry.body) !== undefined ||
+      readers.ending(entry.body) !== ""
+    ) {
+      actedOnSomethingElse = true;
+    }
+  }
+  if (newerAsk) return "newer-ask";
+  return actedOnSomethingElse ? "moved-past" : "newest";
 }
 
 /**

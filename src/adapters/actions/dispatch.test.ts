@@ -422,10 +422,109 @@ describe("the answers-request check (#285)", () => {
       });
       expect(outcome).toBe("superseded");
       expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+      // A read this run could not trust decides nothing, and that includes the
+      // take-down: the ask may well be live and the read is what is wrong (#822).
+      expect(ghCalls.some((call) => call.includes("DELETE"))).toBe(false);
       expect(stderr).toContain("could not be established");
     },
     15_000,
   );
+});
+
+/**
+ * The command the machinery will never run (#822).
+ *
+ * A refused dispatch posts nothing, with one exception: where the ask it answers is a
+ * person's COMMAND that nothing will ever take up, the comment comes down and its
+ * author is told why. Left alone it sits on the thread looking like a request still
+ * waiting for its turn — the `/reviewer` of #822, which a newer `/engineer` had already
+ * taken the turn from, and which nothing on the machinery's paths could resolve.
+ */
+describe("the dead ask a refusal proves nothing will run (#822)", () => {
+  /** The person's command as the API answers one by id, and the DELETE that follows. */
+  const askRules = (id: number, agent = "reviewer"): FakeGhRule[] => [
+    // First, because the fake is first-match-wins on substrings and a rule for the
+    // comment's path answers a DELETE on that path too.
+    { match: ["api", "--method", "DELETE", `issues/comments/${id}`], stdout: "" },
+    { match: ["api", `repos/owner/repo/issues/comments/${id}`], stdout: JSON.stringify({ body: `/${agent}`, login: "mocha", type: "User" }) },
+  ];
+
+  const removed = (calls: string[][]): boolean => calls.some((call) => call.includes("DELETE"));
+
+  const notice = (calls: string[][]): string =>
+    calls
+      .filter((call) => call[0] === "issue" && call[1] === "comment")
+      .map((call) => call[call.indexOf("--body") + 1] ?? "")
+      .join("\n");
+
+  test("a person's command the newer one superseded is taken down, and its author told", () => {
+    // #822's repro: `/reviewer` at 09:29:58 and `/engineer` at 09:30:13 on one pull
+    // request. The validation for the reviewer's ask lands, finds a newer request on
+    // the thread, and dispatches nobody — so nothing was ever going to act on it.
+    const comments = [COMMAND(1, "reviewer"), COMMAND(3, "engineer")];
+    const { outcome, ghCalls } = runAnswers({
+      target: 300,
+      ask: 1,
+      thread: [{ match: ["api", "repos/owner/repo/issues/300/comments"], stdout: JSON.stringify(comments) }, ...askRules(1)],
+    });
+    expect(outcome).toBe("superseded");
+    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+    expect(removed(ghCalls)).toBe(true);
+    const body = notice(ghCalls);
+    expect(body).toContain("atomaton:llm-context=exclude");
+    expect(body).toContain("atomaton:quotes=1");
+    expect(body).toContain("@mocha");
+    expect(body).toContain("/reviewer");
+    expect(body).toContain("A newer command on this issue/PR");
+  });
+
+  test("a marker ask is machinery, so nothing is removed", () => {
+    // The refused marker: `run-coming`, and the comment is the machinery saying a run
+    // is on its way. Removing it would take the only record that one is.
+    const marker = [{ id: 1, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }];
+    const { outcome, ghCalls } = runAnswers({
+      target: 300,
+      ask: 1,
+      thread: [{ match: ["api", "repos/owner/repo/issues/300/comments"], stdout: JSON.stringify(marker) }, ...askRules(1)],
+    });
+    expect(outcome).toBe("superseded");
+    expect(removed(ghCalls)).toBe(false);
+    expect(notice(ghCalls)).toBe("");
+  });
+
+  test("an ask the thread answered stays: the comment is the record of work that started", () => {
+    const comments = [COMMAND(1, "reviewer"), CLAIM(2, 1, 9), RESULT(3, { agent: "reviewer", verb: "done", answers: 1, run: 9 })];
+    const { outcome, ghCalls } = runAnswers({
+      target: 300,
+      ask: 1,
+      thread: [{ match: ["api", "repos/owner/repo/issues/300/comments"], stdout: JSON.stringify(comments) }, ...askRules(1)],
+      verdictPassed: true,
+    });
+    expect(outcome).toBe("superseded");
+    expect(removed(ghCalls)).toBe(false);
+    expect(notice(ghCalls)).toBe("");
+  });
+
+  test("a dispatch onto a closed target takes the command down after its refusal notice", () => {
+    // Nothing is ever dispatched onto a closed node, so the command that asked for
+    // this run is a request nobody will answer. The refusal notice goes first: it is
+    // the explanation, and the take-down says the other half.
+    const state = { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "closed" }) };
+    const { outcome, ghCalls } = runAnswers({
+      target: 300,
+      ask: 1,
+      thread: [
+        { match: ["api", "repos/owner/repo/issues/300/comments"], stdout: JSON.stringify([COMMAND(1, "reviewer")]) },
+        state,
+        ...askRules(1),
+      ],
+    });
+    expect(outcome).toBe("refused-closed");
+    expect(removed(ghCalls)).toBe(true);
+    const bodies = ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment").map((call) => call[call.indexOf("--body") + 1] ?? "");
+    expect(bodies[0], "the refusal is what a person reads first").toContain("is closed");
+    expect(bodies.join("\n")).toContain("comment carrying it was removed");
+  });
 });
 
 /**

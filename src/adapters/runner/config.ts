@@ -10,11 +10,19 @@ import { readFileSync } from "node:fs";
 import { DEFAULT_GOVERNED_PATHS } from "../../domain/delivery/merge-readiness.ts";
 import { resolveChecks } from "../../domain/delivery/check-jobs.ts";
 import { type DeclaredJobsResolution, resolveDeclaredJobs } from "../../domain/delivery/declared-jobs.ts";
+import { configProblems, isRecord } from "../../domain/delivery/deliverable-integrity.ts";
 import { resolveMergeGates, type MergeGatesResolution } from "../../domain/delivery/merge-gates.ts";
-import type { AtomatonConfig, NewReleaseMode, NewReleaseScope } from "../../domain/delivery/declared-config.ts";
-import { isNewReleaseMode, isNewReleaseScope } from "../../domain/delivery/declared-config.ts";
+import type {
+  AtomatonConfig,
+  ChainLabelName,
+  MergePolicy,
+  NewReleaseMode,
+  NewReleaseScope,
+} from "../../domain/delivery/declared-config.ts";
+import { isMergePolicy, isNewReleaseMode, isNewReleaseScope } from "../../domain/delivery/declared-config.ts";
 import { resolveAgentIssueLauncher, type AgentIssueSetting } from "../../domain/work/filed-issue.ts";
-import { CONFIG_FILE } from "../../domain/machinery/machinery-layout.ts";
+import { AGENT_DEFINITIONS_DIR, CONFIG_FILE } from "../../domain/machinery/machinery-layout.ts";
+import { agentNamesIn, workflowFilesIn } from "./deliverable-facts.ts";
 import { machineryPath } from "./machinery.ts";
 
 /**
@@ -29,7 +37,106 @@ function configPath(): string {
   return machineryPath(CONFIG_FILE);
 }
 
-let cached: AtomatonConfig | undefined;
+/**
+ * The directory `configProblems` resolves `checks.your_workflow` against.
+ *
+ * GitHub's directory rather than the deliverable's layout, which is why it is not in
+ * `machinery-layout.ts` beside `AGENT_DEFINITIONS_DIR`: nothing here gets to decide
+ * where workflows live, and the layout module is about what a project owns.
+ */
+const WORKFLOWS_DIR = ".github/workflows";
+
+/**
+ * What reading a config.yaml produced.
+ *
+ * A config has exactly two ways of not being readable, and every reader in the tree
+ * now answers them the same way: `missing` is a file that is not there — the ordinary
+ * state of a project that configures nothing, and an answer rather than a failure —
+ * and `broken` is a file that is there and cannot be turned into a config. They used
+ * to be one `catch` per caller and each caller answered it differently: one continued
+ * as though nothing were declared, another threw, a third warned and continued.
+ * `getBaseBranch` and `getDocsBranch` had the shape worth copying: absence is an
+ * answer, corruption is not.
+ */
+export type ConfigRead =
+  | { readonly status: "read"; readonly path: string; readonly config: unknown }
+  | { readonly status: "missing"; readonly path: string }
+  | { readonly status: "broken"; readonly path: string; readonly reason: string };
+
+/** config.yaml's text, parsed. `unknown`, because what a file claims is not yet the interface. */
+function parseConfig(text: string): unknown {
+  return Bun.YAML.parse(text);
+}
+
+/**
+ * Read one config.yaml, telling a file that is not there from one that will not parse.
+ *
+ * The one place in the tree that parses a config.yaml. It takes a path rather than
+ * resolving one, because three of its callers are handed the file they must read --
+ * `read-secret-names.ts` gets the default branch's copy, `write-tools-file.ts` the
+ * machinery checkout's, `merge-tool-packages.ts` a path from its own command line --
+ * and which file may be believed is a property of the job, not of the reader.
+ */
+export function readConfigFile(path: string): ConfigRead {
+  let text: string;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch (error) {
+    // Only ENOENT is `missing`. A file that is there and cannot be read is not an
+    // absence, and calling it one is how a permission mistake goes unnoticed.
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { status: "missing", path };
+    return { status: "broken", path, reason: (error as Error).message };
+  }
+  try {
+    return { status: "read", path, config: parseConfig(text) };
+  } catch (error) {
+    return { status: "broken", path, reason: (error as Error).message };
+  }
+}
+
+/**
+ * "There is no config.yaml here", as distinct from one that will not parse.
+ *
+ * `loadConfig` throws this when the file is absent, because a reader asking for a key
+ * has nothing to answer with and no business inventing one. The callers that CAN
+ * answer — `getBaseBranch`, `getDocsBranch` — narrow on this type rather than on an
+ * errno string: the whole point is that "the file is not there" and "the file is
+ * broken" are different facts, and only the first is ordinary.
+ */
+export class ConfigMissing extends Error {
+  constructor(path: string) {
+    super(`${path} is not there, so there is no configuration to read`);
+  }
+}
+
+/** Set by the first `loadConfig`, and the answer every later reader in this process reuses. */
+let loaded: { readonly config: AtomatonConfig } | undefined;
+
+/**
+ * What that first read found, so "reported once" is observable rather than claimed.
+ *
+ * Set only by a read that reached `configProblems`, and before `loaded` — so `loaded`
+ * being set implies this is set, and no reader can hold a cache this does not describe.
+ */
+let found: readonly string[] | undefined;
+
+/**
+ * The problems the config boundary found, or `undefined` when no read has finished.
+ *
+ * Exported because a report written to `console.error` cannot be counted from inside
+ * the process that wrote it, and "validated once, not once per reader" is the whole
+ * claim the boundary makes.
+ *
+ * `undefined` rather than an empty list for "not read yet", because an empty list is
+ * the answer of a validation that ran and found nothing. The two used to be one value,
+ * and a read that threw after parsing left this answering `[]` — a caller asking
+ * whether the config was judged got "judged, clean" from a boundary that had not
+ * reached `configProblems` at all. This returns `found` itself and nothing else, so
+ * what is cached and what is answered here are always the same completed read.
+ */
+export function configProblemsFound(): readonly string[] | undefined {
+  return found;
+}
 
 /**
  * Load and parse the configuration, cached after the first read in a process.
@@ -38,12 +145,61 @@ let cached: AtomatonConfig | undefined;
  * follows YAML 1.2, where `no`, `on` and `y` are strings and only `true`/`false`
  * are booleans -- the coercion trap that makes YAML risky for a file full of branch
  * and label names is not present here. Measured, not assumed.
+ *
+ * ## The one validation
+ *
+ * `configProblems` used to run only on a pull request, from `validate-deliverable.ts`,
+ * so a config changed without one -- by hand, or by the update machinery -- met no
+ * check at all, and the readers below went on with whatever they could find. It runs
+ * here, once per process, against the tree this process is actually reading.
+ *
+ * The problems are REPORTED, not thrown, and `getNewReleaseMode`'s comment is the
+ * reason: a reader that cannot read a value takes its default on purpose, and a run
+ * that refused to start over a misspelled key would be a worse machine than one that
+ * starts and says so. What this buys is that the sentence exists at all in a run that
+ * passed no pull request. The one switch that reverses this decision is here.
+ *
+ * ## A document that parses to nothing
+ *
+ * A 0-byte config.yaml, or one holding only comments, parses to `null`. That is a third
+ * state, neither `missing` nor `broken`: the file is there and it is not wrong, it
+ * declares nothing. The readers are handed `{}`, so a key they ask for is absent and
+ * their own default is the answer; passing the `null` through instead is a `TypeError`
+ * on the first reader, which is a fallback reached by nobody. `configProblems` is handed
+ * the document as it parsed, so it reports the missing mapping as well. Continuing on
+ * `{}` is defensible only because that report goes up: coercing before `configProblems`
+ * too would delete it and leave an empty config a silent success.
+ *
+ * `console.error` rather than stdout: it is a CI annotation in a step and a line in
+ * the run log in a server, which is the same treatment `merge-tool-packages.ts` gives
+ * a config it cannot read.
  */
 export function loadConfig(): AtomatonConfig {
-  if (!cached) {
-    cached = Bun.YAML.parse(readFileSync(configPath(), "utf8")) as AtomatonConfig;
-  }
-  return cached;
+  if (loaded) return loaded.config;
+  const read = readConfigFile(configPath());
+  if (read.status === "missing") throw new ConfigMissing(read.path);
+  // A file that will not parse is not an absence to guess around: every reader that
+  // can answer without a config asks for a key it does not have, and this is the one
+  // case where the honest answer is that there is nothing to read.
+  if (read.status === "broken") throw new Error(`${read.path}: ${read.reason}`);
+  // Two questions about the same bytes: the readers want a mapping to ask keys of, and
+  // `configProblems` below wants what actually parsed -- hand it the coerced object and an
+  // empty config reports nothing.
+  const config = isRecord(read.config) ? (read.config as AtomatonConfig) : {};
+  // The validation runs BEFORE the cache is set. `agentNamesIn` and `workflowFilesIn`
+  // throw when the tree holds a file where a directory belongs, and caching first is
+  // how that one throw left this process with a config no validation ever judged: every
+  // later reader took the cache, and `configProblemsFound` answered an empty list. A
+  // failed read is not remembered, so the next reader retries it and throws again.
+  const problems = configProblems({
+    config: read.config,
+    agentNames: agentNamesIn(machineryPath(AGENT_DEFINITIONS_DIR)),
+    workflowFiles: workflowFilesIn(machineryPath(WORKFLOWS_DIR)),
+  });
+  for (const problem of problems) console.error(`::warning::${read.path}: ${problem}`);
+  found = problems;
+  loaded = { config };
+  return config;
 }
 
 /**
@@ -55,17 +211,18 @@ export function loadConfig(): AtomatonConfig {
  * two scripts. Change the writer's and not the reader's and `countOpenSiblings` filters on
  * a label nothing applies, so the sibling count never reaches zero and the parent is never
  * dispatched — with every run green.
+ *
+ * Keyed by [`ChainLabelName`] rather than declared as a set of its own, so the keys are
+ * [`CHAIN_LABELS`]' and nothing else: a name added to the list without a default here, or
+ * a default for a name the list does not carry, does not compile.
  */
-export const DEFAULT_LABELS = {
-  sub_issue: "atomaton/sub-issue",
-  launched: "atomaton/launched",
+export const DEFAULT_LABELS: Record<ChainLabelName, string> = {
   in_progress: "atomaton/in-progress",
   /** The complement of `in_progress`: the turn came back and a person holds it (#223). */
   waiting_for_person: "atomaton/waiting-for-person",
-} as const;
-
-/** A label key that has a default. */
-export type LabelKey = keyof typeof DEFAULT_LABELS;
+  sub_issue: "atomaton/sub-issue",
+  launched: "atomaton/launched",
+};
 
 /**
  * Look up a label from the `chain.labels` section of config.yaml.
@@ -73,13 +230,24 @@ export type LabelKey = keyof typeof DEFAULT_LABELS;
  * The fallback comes from [`DEFAULT_LABELS`] rather than from the caller, so two callers
  * asking for the same label cannot disagree about what it is called.
  */
-export function getLabel(key: LabelKey): string {
+export function getLabel(key: ChainLabelName): string {
   return loadConfig().chain?.labels?.[key] ?? DEFAULT_LABELS[key];
 }
 
-/** Look up `merge.policy` from config.yaml. The fallback is the shipped default. */
-export function getMergePolicy(fallback = "auto"): string {
-  return loadConfig().merge?.policy ?? fallback;
+/**
+ * `merge.policy` from config.yaml, as one of [`MERGE_POLICIES`].
+ *
+ * An absent key answers `fallback`, which is `auto`. A value that is not one of the two
+ * answers `manual` rather than the fallback: this is the setting that decides whether an
+ * agent may merge into the base branch, and a spelling this list cannot hear must not be
+ * the one that lets it — the direction the old "anything but `auto` is a person's merge"
+ * reading already had. `configProblems` reports it on the pull request that wrote it, so
+ * the misspelling is learned about there rather than from a merge that stopped.
+ */
+export function getMergePolicy(fallback: MergePolicy = "auto"): MergePolicy {
+  const policy = loadConfig().merge?.policy;
+  if (policy === undefined) return fallback;
+  return isMergePolicy(policy) ? policy : "manual";
 }
 
 /**
@@ -103,13 +271,26 @@ export function getNewReleaseMode(fallback: NewReleaseMode = "issue"): NewReleas
  *
  * Resolved here rather than at the tool, for the reason every reader in this file
  * exists: two callers asking what the setting means cannot disagree about it.
- * `off`, an absent key and a value that is not an agent name all answer "nobody" --
- * `resolveAgentIssueLauncher` owns that decision, and the caller passes its `problem`
- * on to the ops log, which is the only place somebody would look for why no run
- * started on the issue they filed.
+ * `off` answers "nobody" and nothing more: it is the written decision to file the
+ * issue and start no run. An absent, empty or unusable value answers "nobody" WITH a
+ * problem, because the key is required -- reaching the runtime without it means the
+ * config never passed its own check, and the caller writes the problem to the ops log
+ * rather than letting the silence look like `off`.
  */
 export function getAgentIssueLauncher(): AgentIssueSetting {
   return resolveAgentIssueLauncher(loadConfig().agents?.on_agent_issue);
+}
+
+/**
+ * The agent `agents.on_config_finding` names, or "" when the repository names none.
+ *
+ * Empty rather than a default, for the reason `AtomatonConfig.agents` gives: a default
+ * would be this file naming an agent. The key is required, so an empty answer is a tree
+ * that never passed its own check -- and the reader that needs a name to start a run
+ * says so and stops rather than opening an issue nobody is put on.
+ */
+export function getConfigFindingAgent(): string {
+  return (loadConfig().agents?.on_config_finding ?? "").trim();
 }
 
 /**
@@ -174,21 +355,22 @@ export function tryGetUpdateConflictPolicy(): { agent: string; readable: boolean
  * that never sets this needs no special case anywhere.
  */
 export function getBaseBranch(fallback = ""): string {
-  // The one reader here that tolerates a MISSING config.yaml. No config means no
-  // base branch, which is the same answer as a config without the key, so
-  // `create_pr` should not start failing over a setting whose absence is the
-  // normal case. The others deliberately still throw: defaulting a merge policy
-  // or a label because a file could not be read would act on a guess.
+  // One of the two readers here that tolerates a MISSING config.yaml. No config means
+  // no base branch, which is the same answer as a config without the key, so
+  // `create_pr` should not start failing over a setting whose absence is the normal
+  // case. The others deliberately still throw: defaulting a merge policy or a label
+  // because a file could not be read would act on a guess.
   //
-  // Narrowed to ENOENT, having been a bare `catch`. That caught a config.yaml
-  // that exists and will not parse as well — the one case where every other
-  // reader in this file throws, and where this one quietly aimed `create_pr` at
-  // the default branch instead. "The file is not there" and "the file is broken"
-  // are different facts and only the first is ordinary.
+  // Narrowed to the boundary's own `ConfigMissing`, having been a bare `catch` and
+  // then an errno check. A bare `catch` also swallowed a config.yaml that exists and
+  // will not parse -- the one case where every other reader here throws, and where
+  // this one quietly aimed `create_pr` at the default branch instead. "The file is
+  // not there" and "the file is broken" are different facts and only the first is
+  // ordinary.
   try {
     return loadConfig().base_branch?.trim() || fallback;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return fallback;
+    if (error instanceof ConfigMissing) return fallback;
     throw error;
   }
 }
@@ -251,7 +433,7 @@ export function getDocsBranch(): string {
     const settings = loadConfig().tools?.servers?.attachments?.settings as { branch?: string } | undefined;
     branch = settings?.branch;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    if (!(error instanceof ConfigMissing)) throw error;
   }
   // `refs/heads/x` and `x` are the same branch, and the push below adds the prefix
   // itself — normalised rather than refused, because it is the spelling somebody

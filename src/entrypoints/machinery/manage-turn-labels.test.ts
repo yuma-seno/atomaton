@@ -241,7 +241,9 @@ describe("manage-turn-labels.ts", () => {
         prOpenNoMirror,
         prView(),
         requiresAtomatonCheck,
-        checksOnHead([{ name: "atomaton-check", status: "completed", conclusion: "success" }]),
+        checksOnHead([
+          { name: "atomaton-check", status: "completed", conclusion: "success", external_id: "atomaton-mirror" },
+        ]),
         ...labelRulesOnly,
       ],
       { GITHUB_REPOSITORY: "o/r" },

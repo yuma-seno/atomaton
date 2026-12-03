@@ -18,60 +18,14 @@ import {
 } from "../../domain/machinery/machinery-layout.ts";
 import { WORKSPACE_PATH } from "../../domain/work/workspace.ts";
 
-// Deployed-repo-relative paths into the `.github/atomaton/` content tree (see
-// src/content/ -- config.yaml and agent-definitions/; tools/tools.yaml is written
-// into the deployed tree from config.yaml's `tools.servers` at build time).
-// Referenced from three separate steps (prepare/run/dispatch-next);
-// centralized here so they can't drift from each other by typo.
 /**
- * Where the default branch is checked out, alongside the workspace.
+ * The machinery root, as shell — the job exports it so every step agrees.
  *
- * A pull request run checks out the pull request, and every script and setting
- * this job reads used to come from there -- so a pull request could decide how
- * the agent reviewing it behaves: which agent, which
- * commands, which credentials. That was closed for the credential declaration
- * alone; this closes it for the rest.
- *
- * The split is between the work and the machinery. The workspace stays the pull
- * request, because that is what is under review and what the agent writes to;
- * the scripts, configuration, agent definitions, prompt and tools file come from
- * here.
- *
- * A change to the machinery is therefore not exercised by its own review. That
- * is the intent rather than a loss: `.github/**` is governed, so a person reads
- * that diff, and CI still runs the pull request's own checks.
+ * Where the machinery is checked out and moved to is
+ * `workflows/actions/machinery-checkout.ts`; this is the variable's name resolving,
+ * for the runner's own steps, which name paths under it directly rather than through
+ * a script call.
  */
-export const MACHINERY_DIR = "atomaton-machinery";
-
-/**
- * Where the machinery ends up, once it is out of the work tree.
- *
- * `actions/checkout` can only write under `GITHUB_WORKSPACE` -- that is its rule,
- * not a choice here -- so the checkout lands in the work tree and is moved out
- * immediately afterwards.
- *
- * It has to leave, because while it was there `git status` was never clean:
- *
- *     ?? atomaton-machinery/
- *
- * Which meant `git add -A` committing it as a dangling gitlink with no
- * `.gitmodules`, and `create_pr` refusing for a dirty worktree. `.gitignore` in
- * this repository already carries `atoma-src/` with a comment describing exactly
- * that failure -- the same shape, found once, and `atomaton-machinery/` was never
- * added beside it. An adopter has neither, so it happened to all of them.
- *
- * The alternative was `.git/info/exclude`, which needs nothing from an adopter and
- * is two lines. It was rejected: the directory would still be visible to `ls`, so
- * the invariant this exists to state --
- *
- *     Everything in the work tree is a deliverable.
- *
- * -- would need "except that one" appended, which is the sentence this was all
- * meant to avoid.
- */
-export const MACHINERY_ABS = "\${RUNNER_TEMP}/atomaton-machinery";
-
-/** The same directory, as shell -- the job exports it so every step agrees. */
 export const MACHINERY = `\${${MACHINERY_ROOT_VAR}}`;
 
 // Six literals used to sit here, and five other files spelled the same strings
