@@ -31,6 +31,7 @@
  * `tests/contract/merge-sites.test.ts` holds.
  */
 
+import type { MergePolicy } from "./declared-config.ts";
 import type { MergeGateMatch } from "./merge-gates.ts";
 import { pathClaimedBy } from "./path-patterns.ts";
 import { standingFor, type CheckVerdict } from "./standing-verdict.ts";
@@ -226,7 +227,7 @@ export interface MergeSignals {
    */
   stackedMerge: StackedMerge | null;
   /** `merge.policy` from config.yaml. Atomaton's own gate, not GitHub's. */
-  mergePolicy: string;
+  mergePolicy: MergePolicy;
   /**
    * Paths this pull request changes that govern how agents run — workflows,
    * agent definitions, tool configuration, rulesets.
