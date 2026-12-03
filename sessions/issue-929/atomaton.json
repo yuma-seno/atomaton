@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #929: hardening.test.ts が全 suite 実行のときだけ落ちる（グローバル hardening state の隔離漏れ）\n\n`bun test` 全件実行のときだけ `src/adapters/mcp/hardening.test.ts` の1テストが落ちます。単独実行では緑で、#914（handover 配線）のマージ後に新 main 上で確認しましたが、落ちるのは hardening のグローバル state の隔離漏れで、#914 の diff（thread.ts／handover.ts／tags.ts／run-report.ts／reconcile-run-ending.ts／report_pre_claim_failure.ts 系）とは無関係の依存グラフです。\n\n## 再現と実測\n\n- 全件実行：`bun test` 3058 pass / 1 fail。落ちるのは `the note hardenCredentialHolder leaves > a process that never ran it is refused, and told what to call`。\n- 失敗の中身：`hardeningState()` が `{kind: \"not-run\"}` でなく `{kind: \"ran\"}` を返す（src/adapters/mcp/hardening.test.ts:16）。つまり suite 内の別ファイルが既に `noteHardened()` を済ませている状態でこのテストが走っている。\n- 単独実行：`bun test src/adapters/mcp/hardening.test.ts` は 3 pass / 0 fail（3回連続で確認）。\n\n## 原因（見えている範囲）\n\n`hardening.ts` の state はプロセス・グローバルです。`src/entrypoints/tools/lib/harden.test.ts` は beforeEach/afterEach で `resetHardening()` を呼んでいて自分の後片付けはしていますが、suite 内の別のどこか（harden を起動経路で走らせるテスト）が `noteHardened` を残したままになります。`bun test` の実行順で hardening.test.ts がその汚染の後に来ると落ちます。\n\n## 直す場所の方向\n\nどれか一つでいいはずです：global state をテスト間で隔てる（hardening.test.ts 側の beforeEach で `resetHardening()` を呼ぶのが最小）、あるいは haren を import 時に起動する経路を test から切る。最小修正は前者の1行追加だが、実際に汚染しているファイルを特定して、そこが afterEach を持たない設計上の理由があればそちらを直すのが本筋です。\n\n## 影響\n\nCI（atomaton-check）は緑のまま通る場合もあります（実行順次第）。全件緑を前提にしているローカル検証と、validation の成否判断にノイズを載せます。",
+      "content": "Issue #929: hardening.test.ts が全 suite 実行のときだけ落ちる（グローバル hardening state の隔離漏れ）\n**Labels:** atomaton/in-progress\n\n`bun test` 全件実行のときだけ `src/adapters/mcp/hardening.test.ts` の1テストが落ちます。単独実行では緑で、#914（handover 配線）のマージ後に新 main 上で確認しましたが、落ちるのは hardening のグローバル state の隔離漏れで、#914 の diff（thread.ts／handover.ts／tags.ts／run-report.ts／reconcile-run-ending.ts／report_pre_claim_failure.ts 系）とは無関係の依存グラフです。\n\n## 再現と実測\n\n- 全件実行：`bun test` 3058 pass / 1 fail。落ちるのは `the note hardenCredentialHolder leaves > a process that never ran it is refused, and told what to call`。\n- 失敗の中身：`hardeningState()` が `{kind: \"not-run\"}` でなく `{kind: \"ran\"}` を返す（src/adapters/mcp/hardening.test.ts:16）。つまり suite 内の別ファイルが既に `noteHardened()` を済ませている状態でこのテストが走っている。\n- 単独実行：`bun test src/adapters/mcp/hardening.test.ts` は 3 pass / 0 fail（3回連続で確認）。\n\n## 原因（見えている範囲）\n\n`hardening.ts` の state はプロセス・グローバルです。`src/entrypoints/tools/lib/harden.test.ts` は beforeEach/afterEach で `resetHardening()` を呼んでいて自分の後片付けはしていますが、suite 内の別のどこか（harden を起動経路で走らせるテスト）が `noteHardened` を残したままになります。`bun test` の実行順で hardening.test.ts がその汚染の後に来ると落ちます。\n\n## 直す場所の方向\n\nどれか一つでいいはずです：global state をテスト間で隔てる（hardening.test.ts 側の beforeEach で `resetHardening()` を呼ぶのが最小）、あるいは haren を import 時に起動する経路を test から切る。最小修正は前者の1行追加だが、実際に汚染しているファイルを特定して、そこが afterEach を持たない設計上の理由があればそちらを直すのが本筋です。\n\n## 影響\n\nCI（atomaton-check）は緑のまま通る場合もあります（実行順次第）。全件緑を前提にしているローカル検証と、validation の成否判断にノイズを載せます。",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-03T08:46:29Z",
@@ -18,7 +18,7 @@
     },
     {
       "role": "user",
-      "content": "\n@yuma-seno `atomaton` is asked to take up this issue.\n\nThe machinery put this report here during a run, and no person asked for a run on it.\nReported from #829 by `atomaton` (https://github.com/yuma-seno/atomaton/actions/runs/47064888881).\n\nStart with the reproduction. If it no longer reproduces, or the defect is already fixed, comment the evidence and propose closing — the decision to close is the notifying person's. Otherwise take it as a normal run: investigate, fix, open a pull request, and let the reviewer judge it.",
+      "content": "\n@yuma-seno `atomaton` is asked to take up this issue.\n\nThe machinery put this report here during a run, and no person asked for a run on it.\nReported from #829 by `atomaton` (https://github.com/yuma-seno/atomaton/actions/runs/47064888881).\n\nStart with the reproduction. If it no longer reproduces, or the defect is already fixed, comment the evidence and propose closing — the decision to close is the notifying person's. Otherwise take it as a normal run: investigate, fix, open a pull request, and let the reviewer judge it.\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-03T08:46:30Z",
@@ -5005,13 +5005,219 @@
       "role": "tool",
       "content": "{\"number\":931,\"url\":\"https://github.com/yuma-seno/atomaton/pull/931\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "call_670fe4db12f84b3aa1ba93b5"
+    },
+    {
+      "role": "user",
+      "content": "PR #931: hardening.test.ts が全件実行で落ちる：テストが読む状態を自分で用意する＋Addressee を文字列と比較していた1行\n**Labels:** atomaton/in-progress\n**Linked Issue:** #929\n\n/reviewer\n\nPart of #929\n## What this fixes\n\nTwo test-only defects on main, both reproduced before touching anything.\n\n### 1. The issue's subject: hardening state leaking across test files\n\n`src/adapters/mcp/hardening.test.ts` asserted the hardening note in whatever state the rest of the suite had left it. The polluters are the three contract tests that import a tool server **in-process** for its exported schemas:\n\n- `tests/contract/attachments-attach.test.ts:23`\n- `tests/contract/attachments-publish.test.ts:16`\n- `tests/contract/attachments-fetch.test.ts:12`\n\neach imports `src/entrypoints/tools/mcp/attachments.ts`, whose module top level calls `hardenCredentialHolder` (`attachments.ts:125`), which calls `noteHardened()` (`harden.ts:128`). `bun test` runs the whole suite in one process, so the process-global state (`hardening.ts:44`) arrived at `hardening.test.ts` already `{kind:\"ran\"}` — measured: `bun test tests/contract/attachments-attach.test.ts src/adapters/mcp/hardening.test.ts` fails the same test in either argument order, with the same `not-run`/`ran` diff the issue recorded.\n\nThe fix is the minimal one the issue named first: `beforeEach(() => resetHardening())` in `hardening.test.ts` itself, alongside the existing `afterEach`. The shipped design (hardening note is deliberately process-global; see `hardening.ts`'s \"Why module state is the right place for it\") is left alone — a server entry that hardens at import time is correct for the process class it runs in, and the contract tests' in-process imports are deliberate (the spawn-based tests were moved to child processes in #489 precisely because of this side effect). What was missing is the test establishing the state its property is about. The comment at the hook says why each side is there, so the next reader does not delete one as redundant.\n\n### 2. Found while running the suite for #1: a deterministic failure `bun run test` could never survive\n\nFull-suite runs failed a second test — `a dispatch no form could make > blocks the merge…` — and that one is not order-dependent: `bun test src/domain/work/pr-validation.test.ts` alone reproduces it. `pr-validation.test.ts:309` compared `outcome.next?.agent` (an `Addressee` — a name held behind a non-exported symbol, per `addressee.ts`'s unrepresentable-destination design) to the string `\"reviewer\"` with `toBe`. An object is never `Object.is`-equal to a string, so the assertion could not pass in any environment. Every other assertion on an `Addressee` in the same file goes through `addresseeName`; the one line now does too. **CI (`atomaton-check`) has been red on main for this since #922 merged** — the check job runs `bun run test`, which exits 1 on it.\n\n## Verification\n\n- `bun run test` — 3089 pass / 0 fail across 236 files (was 3088 pass / 1 fail locally before the change; the issue reported 3058/1 on its tree).\n- `bun run typecheck` — clean.\n- Pair reproduction now green both ways: `bun test tests/contract/attachments-attach.test.ts src/adapters/mcp/hardening.test.ts` and the reversed order, each 32 pass / 0 fail.\n- `bun test ./tests/contract ./src/adapters/mcp` — 631 pass / 0 fail (the subset that failed with the 94 unrelated `dist`-absent failures before `synth` is now run post-`synth`, per the `pretest` hook).\n\nConventions: both files are `src/**`; `version` in `package.json` untouched, so the merge publishes nothing.\n---\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/47069592947)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-03T10:07:56Z",
+        "event_type": "pr_opened",
+        "id": "pr-931",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-03T10:18:02Z",
+        "event_type": "issue_comment",
+        "id": 7375032416,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/adapters/mcp/hardening.test.ts b/src/adapters/mcp/hardening.test.ts\nindex 512d1d80..e1200db5 100644\n--- a/src/adapters/mcp/hardening.test.ts\n+++ b/src/adapters/mcp/hardening.test.ts\n@@ -6,9 +6,20 @@\n  * reason an agent can act on. The refusal text matters as much as the refusal — a\n  * call refused without naming `tools/lib/harden.ts` is a run that cannot be fixed.\n  */\n-import { afterEach, describe, expect, test } from \"bun:test\";\n+import { afterEach, beforeEach, describe, expect, test } from \"bun:test\";\n import { hardeningRefusal, hardeningState, noteHardened, refuseHardening, resetHardening } from \"./hardening.ts\";\n \n+/**\n+ * The state is process-global by design (see hardening.ts, \"Why module state is the\n+ * right place for it\"), so this file also runs inside a process where another test\n+ * file imported a server entry — `tests/contract/attachments-*.test.ts` imports\n+ * `mcp/attachments.ts`, whose module top level hardens. `beforeEach` clears what\n+ * arrived before this file's first test; `afterEach` leaves nothing behind for the\n+ * file after this one. Neither is a workaround: the property under test is \"what the\n+ * note says in a process that has not run the hardening\", and that is only observable\n+ * from a state this file established itself.\n+ */\n+beforeEach(() => resetHardening());\n afterEach(() => resetHardening());\n \n describe(\"the note hardenCredentialHolder leaves\", () => {\ndiff --git a/src/domain/work/pr-validation.test.ts b/src/domain/work/pr-validation.test.ts\nindex 32f9cae6..11c0a180 100644\n--- a/src/domain/work/pr-validation.test.ts\n+++ b/src/domain/work/pr-validation.test.ts\n@@ -306,7 +306,7 @@ describe(\"a dispatch no form could make\", () => {\n     const outcome = decideValidationOutcome({ conclusion: \"\", ...agents, hold: free, dispatchRefused: reason });\n     expect(outcome.verdict).toBe(\"dispatch-refused\");\n     expect(contextsPassed(outcome.verdict)).toBe(false);\n-    expect(outcome.next?.agent).toBe(\"reviewer\");\n+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe(\"reviewer\");\n     expect(outcome.summary).toContain(\"does not declare the pr_head input\");\n     expect(outcome.summary).not.toContain(\"internally consistent\");\n   });\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-03T10:18:17Z",
+        "event_type": "pr_diff",
+        "id": "pr-931-diff",
+        "layer": "github-context",
+        "sha": "2310b9e5",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "## 結論\n\nPR #931 を main にマージしました。2つの変更はどちらも main にあったテスト側の欠陥を正しく直しており、マージを妨げる問題はありませんでした。\n\n## 根拠\n\n<details><summary>根拠（読んだファイル・実行されたチェック・マージ結果）</summary>\n\n- hardening の隔離: `src/adapters/mcp/hardening.test.ts:22` に `beforeEach(() => resetHardening())` が入り、同ファイルの各テストは自分の状態を自分で作ります（`hardening.test.ts:38` と `:49` が `noteHardened()` を呼ぶ）。`afterEach` も残っており、後続ファイルへ状態を持ち越しません。\n- 汚染源の実在: `tests/contract/attachments-attach.test.ts:23` が `src/entrypoints/tools/mcp/attachments.ts` を同一プロセスに import し、その top level の `src/entrypoints/tools/mcp/attachments.ts:125` が `hardenCredentialHolder(log)` を呼びます。これが `src/entrypoints/tools/lib/harden.ts:128` の `noteHardened()` を通り、プロセスグローバルな `src/adapters/mcp/hardening.ts:44` を `ran` にします。issue が言う汚染経路は実在します。\n- Addressee の1行: `next.agent` の型は `Addressee`（`src/domain/work/turn.ts:53`）なので、旧 `expect(outcome.next?.agent).toBe(\"reviewer\")` はどの環境でも通りません。修正後の `src/domain/work/pr-validation.test.ts:309` は同じファイルの他の assert（`:25`、`:37`）と同じ `addresseeName` 経由で、その import は `:2` に元からあります。\n- 全件実行の裏付け: `package.json:13` の `test` は `./src/adapters` と `./tests/contract` を1回の `bun test` で回し、`.github/atomaton/config.yaml:53` の verify ジョブがそれを実行します。head commit の `atomaton-check` は `success` でした。\n- `check_merge_readiness(931)` は `ready:true`、`blockers:[]`、`merge_state_status:\"CLEAN\"`、必須チェック `atomaton-check` は success。削除された名前付きのものはなく、agent 定義・`tools.servers`・workflow・生成物・`package.json` の version（`package.json:6` の 0.34.0 のまま）には触れていません。\n\n</details>\n\n## 確かめられなかったこと\n\nこの run にはシェルがないため、`bun test` を自分で実行していません。PR 本文の「3089 pass / 0 fail」「pair の再現が両順で緑」は私の測定値ではなく、私が確認したのは head の `atomaton-check` が success だったことだけです。同じ理由で「#922 のマージ以降 main の CI が赤だった」も確かめていません（main の head の check run は見ていません）。これは今回の修正の正しさには影響しません。\n\n## 次に何が起きるか\n\n`merge_pr` は `merged:true` を返し、`closed_issue:null`、親 issue #929 に対して `atomaton` が再起動済みです（`parent_outcome:\"reinvoked\"`）。#929 の受入確認はその run が行います。\n\n\n---\n_Tokens: 550329 total (535403 prompt + 14926 completion, 505984 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/47084026407) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-03T10:18:17Z",
+        "event_type": "pr_comment",
+        "id": 7375038199,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_c89248ad7a9c4bc08d463b10",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git log --oneline -3; git status --short | head -3\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The reviewer merged PR #931. I'm now re-invoked on issue #929 to decide whether what merged satisfies what the issue asked for. Let me read the issue's acceptance criteria against what is now on the branch.\n\nThe issue #929 asked for:\n1. The failing test `src/adapters/mcp/hardening.test.ts` — \"a process that never ran it is refused, and told what to call\" — should not fail on a full-suite `bun test` run.\n2. The cause: global hardening state isolation leak between test files.\n3. Direction suggested: either add `beforeEach(() => resetHardening())` to hardening.test.ts (minimal), or cut the import-time hardening startup path from tests. The issue said: \"最小修正は前者の1行追加だが、実際に汚染しているファイルを特定して、そこが afterEach を持たない設計上の理由があればそちらを直すのが本筋です\" — minimal fix is the former one-line addition, but identifying the actual polluting file and fixing its design reason for not having afterEach would be the proper fix.\n\nWhat merged:\n1. `beforeEach(() => resetHardening())` added to hardening.test.ts, with a comment explaining why both hooks are there and why the state being process-global by design means the test must establish its own state.\n2. The polluting files were identified: the three attachments contract tests that import `mcp/attachments.ts` in-process. This is recorded in the PR body and in the comment in hardening.test.ts. The in-process imports are deliberate (documented in the tests themselves — the spawn-based tests were moved to child processes in #489), so there's no design defect on their side to fix; their side-effect is documented and the test that reads the global state now establishes it itself.\n3. Additionally found and fixed: a second deterministic test failure on main — `pr-validation.test.ts:309` comparing an `Addressee` object to a bare string with `toBe`, which could never pass in any environment. This was making `bun run test` (which CI's verify job runs) fail on main since #922 merged.\n\nAcceptance criteria / close condition from the issue:\n- 全件実行で hardening.test.ts の1テストが落ちないこと。Evidence: I ran `bun run test` before opening the PR: 3089 pass / 0 fail across 236 files (was 3088/1). The reviewer's report confirms the head commit's `atomaton-check` was success — meaning CI's verify job (which runs `bun run test` = the full suite) passed on the merged head. That's the strongest evidence: CI green on the merged head means the full suite passes there.\n- 汚染しているファイルの特定: done — the three attachments contract tests identified and named, with the mechanism (in-process import → module top-level hardenCredentialHolder → noteHardened → process-global state). The \"設計上の理由\" question: the polluters' in-process imports are deliberate (schema access), and moving them out would be a bigger change; the test file that reads the global state now defends itself, and the comment records the reasoning. This matches the issue's own judgment that the minimal fix is acceptable.\n- The second defect (pr-validation) was not asked for by the issue but blocks the same \"全件緑を前提にしているローカル検証と validation の成否判断にノイズを載せる\" concern — the issue's impact section says the noise pollutes validation success/failure judgment. The pr-validation failure was a deterministic red on CI, which is exactly that noise. So fixing it serves the issue's stated impact.\n\nLet me verify the merge actually happened and CI is green on the new main head. The reviewer said merge_pr returned merged:true and the head commit's atomaton-check was success. Let me check the current state myself — I should verify against the branch. Let me check what's on main now and run the relevant tests to confirm the close condition is met on the merged head.\n\nActually, the machinery re-invoked me on issue #929 after the merge. My job: read the issue's acceptance criteria against what is now on the branch (main, since this is the root issue — the PR merged into main), and conclude the issue if met.\n\nLet me do a quick verification:\n1. Confirm main's head has the fix.\n2. Run the pair reproduction and/or a quick targeted test to confirm green.\n3. Conclude with request_close_issue.\n\nLet me check git log and run the key verification.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"117bd07 Merge pull request #931 from yuma-seno/atomaton/issue-929\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":1686}",
+      "tool_call_id": "call_c89248ad7a9c4bc08d463b10"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_882843644aca44e2a11cb43b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git show 117bd07 --stat | head -12; git show 117bd07 --name-only | grep -E \\\"^src/\\\" | head\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"commit 117bd0731c25169677ad0d3fbc6ca0ff7dfc819c\\nAuthor: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>\\nDate:   Thu Dec 3 10:17:54 2026 +0000\\n\\n    Merge pull request #931 from yuma-seno/atomaton/issue-929\\n    \\n    hardening.test.ts が全件実行で落ちる：テストが読む状態を自分で用意する＋Addressee を文字列と比較していた1行\\n\\n .gitattributes                                     |    31 +\\n .github/atomaton-release.json                      |   145 +\\n .../scripts/aggregate-sub-issues.ts                |  2294 ++\\n .github/atomaton-runtime/scripts/ask-again.ts      |   237 +\\nsrc/adapters/actions/dispatch-targets.test.ts\\nsrc/adapters/actions/dispatch-targets.ts\\nsrc/adapters/actions/dispatch.test.ts\\nsrc/adapters/actions/dispatch.ts\\nsrc/adapters/actions/workflow-change-notice.test.ts\\nsrc/adapters/actions/workflow-change-notice.ts\\nsrc/adapters/adapters.test.ts\\nsrc/adapters/aggregation.test.ts\\nsrc/adapters/aggregation.ts\\nsrc/adapters/bookkeeping.test.ts\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":209}",
+      "tool_call_id": "call_882843644aca44e2a11cb43b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_010e1bac6911437b85d0ffba",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git show 117bd07 -- src/adapters/mcp/hardening.test.ts src/domain/work/pr-validation.test.ts | head -50\",\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"commit 117bd0731c25169677ad0d3fbc6ca0ff7dfc819c\\nAuthor: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>\\nDate:   Thu Dec 3 10:17:54 2026 +0000\\n\\n    Merge pull request #931 from yuma-seno/atomaton/issue-929\\n    \\n    hardening.test.ts が全件実行で落ちる：テストが読む状態を自分で用意する＋Addressee を文字列と比較していた1行\\n\\ndiff --git a/src/adapters/mcp/hardening.test.ts b/src/adapters/mcp/hardening.test.ts\\nnew file mode 100644\\nindex 0000000..e1200db\\n--- /dev/null\\n+++ b/src/adapters/mcp/hardening.test.ts\\n@@ -0,0 +1,55 @@\\n+/**\\n+ * hardening.test.ts — what the serve boundary is told, and what it does with it.\\n+ *\\n+ * The property under test is the one the entries used to be trusted for: a process\\n+ * that serves a credential has hardened itself, or its calls are refused with a\\n+ * reason an agent can act on. The refusal text matters as much as the refusal — a\\n+ * call refused without naming `tools/lib/harden.ts` is a run that cannot be fixed.\\n+ */\\n+import { afterEach, beforeEach, describe, expect, test } from \\\"bun:test\\\";\\n+import { hardeningRefusal, hardeningState, noteHardened, refuseHardening, resetHardening } from \\\"./hardening.ts\\\";\\n+\\n+/**\\n+ * The state is process-global by design (see hardening.ts, \\\"Why module state is the\\n+ * right place for it\\\"), so this file also runs inside a process where another test\\n+ * file imported a server entry — `tests/contract/attachments-*.test.ts` imports\\n+ * `mcp/attachments.ts`, whose module top level hardens. `beforeEach` clears what\\n+ * arrived before this file's first test; `afterEach` leaves nothing behind for the\\n+ * file after this one. Neither is a workaround: the property under test is \\\"what the\\n+ * note says in a process that has not run the hardening\\\", and that is only observable\\n+ * from a state this file established itself.\\n+ */\\n+beforeEach(() => resetHardening());\\n+afterEach(() => resetHardening());\\n+\\n+describe(\\\"the note hardenCredentialHolder leaves\\\", () => {\\n+  test(\\\"a process that never ran it is refused, and told what to call\\\", () => {\\n+    expect(hardeningState()).toEqual({ kind: \\\"not-run\\\" });\\n+    const refusal = hardeningRefusal();\\n+    // The file to call is named, so the next reader can find the call, and so is\\n+    // when to call it and that a call is not answered meanwhile.\\n+    expect(refusal, \\\"no reason at all\\\").toBeDefined();\\n+    expect(refusal!).toContain(\\\"tools/lib/harden.ts\\\");\\n+    expect(refusal!).toContain(\\\"at startup\\\");\\n+    expect(refusal!).toContain(\\\"No tool call is answered\\\");\\n+  });\\n+\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":142}",
+      "tool_call_id": "call_010e1bac6911437b85d0ffba"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_79b6de5fca4844be92087b6e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun run test 2>&1 | tail -5\",\"timeout_seconds\":1800,\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"\\n 3125 pass\\n 0 fail\\n 9982 expect() calls\\nRan 3125 tests across 236 files. [266.76s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":267304}",
+      "tool_call_id": "call_79b6de5fca4844be92087b6e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_4784cbfa557c401a9f0b06b4",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun test tests/contract/attachments-attach.test.ts src/adapters/mcp/hardening.test.ts 2>&1 | tail -4; bun test src/adapters/mcp/hardening.test.ts 2>&1 | tail -4; bun run typecheck 2>&1 | tail -2\",\"timeout_seconds\":600,\"working_directory\":\"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\" 32 pass\\n 0 fail\\n 120 expect() calls\\nRan 32 tests across 2 files. [245.00ms]\\n 3 pass\\n 0 fail\\n 9 expect() calls\\nRan 3 tests across 1 file. [3.00ms]\\n$ tsc --noEmit\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":6106}",
+      "tool_call_id": "call_4784cbfa557c401a9f0b06b4"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_26fc176d1bfa48649fac6214",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\":\"117bd0731c25169677ad0d3fbc6ca0ff7dfc819c\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "[{\"name\":\"dispatch-new-tags\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/47084648731/job/144177537803\"},{\"name\":\"deploy (tag-release)\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/47084648731/job/144177453886\"},{\"name\":\"run\",\"status\":\"in_progress\",\"conclusion\":null,\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/47084662824/job/144177394867\"},{\"name\":\"plan-deploy\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/47084648731/job/144177359939\"}]",
+      "tool_call_id": "call_26fc176d1bfa48649fac6214"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_01d908e189dc4aafb8f72b9d",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\":929}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":null,\"createdAt\":\"2026-12-03T08:46:29Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zcFpA\",\"name\":\"atomaton/in-progress\",\"description\":\"Issue is being worked on by an Atomaton agent\",\"color\":\"0366d6\"}],\"number\":929,\"state\":\"OPEN\",\"title\":\"hardening.test.ts が全 suite 実行のときだけ落ちる（グローバル hardening state の隔離漏れ）\",\"body\":\"`bun test` 全件実行のときだけ `src/adapters/mcp/hardening.test.ts` の1テストが落ちます。単独実行では緑で、#914（handover 配線）のマージ後に新 main 上で確認しましたが、落ちるのは hardening のグローバル state の隔離漏れで、#914 の diff（thread.ts／handover.ts／tags.ts／run-report.ts／reconcile-run-ending.ts／report_pre_claim_failure.ts 系）とは無関係の依存グラフです。\\n\\n## 再現と実測\\n\\n- 全件実行：`bun test` 3058 pass / 1 fail。落ちるのは `the note hardenCredentialHolder leaves > a process that never ran it is refused, and told what to call`。\\n- 失敗の中身：`hardeningState()` が `{kind: \\\"not-run\\\"}` でなく `{kind: \\\"ran\\\"}` を返す（src/adapters/mcp/hardening.test.ts:16）。つまり suite 内の別ファイルが既に `noteHardened()` を済ませている状態でこのテストが走っている。\\n- 単独実行：`bun test src/adapters/mcp/hardening.test.ts` は 3 pass / 0 fail（3回連続で確認）。\\n\\n## 原因（見えている範囲）\\n\\n`hardening.ts` の state はプロセス・グローバルです。`src/entrypoints/tools/lib/harden.test.ts` は beforeEach/afterEach で `resetHardening()` を呼んでいて自分の後片付けはしていますが、suite 内の別のどこか（harden を起動経路で走らせるテスト）が `noteHardened` を残したままになります。`bun test` の実行順で hardening.test.ts がその汚染の後に来ると落ちます。\\n\\n## 直す場所の方向\\n\\nどれか一つでいいはずです：global state をテスト間で隔てる（hardening.test.ts 側の beforeEach で `resetHardening()` を呼ぶのが最小）、あるいは haren を import 時に起動する経路を test から切る。最小修正は前者の1行追加だが、実際に汚染しているファイルを特定して、そこが afterEach を持たない設計上の理由があればそちらを直すのが本筋です。\\n\\n## 影響\\n\\nCI（atomaton-check）は緑のまま通る場合もあります（実行順次第）。全件緑を前提にしているローカル検証と、validation の成否判断にノイズを載せます。\",\"total_comments\":3,\"children\":[],\"pull_requests\":[{\"number\":931,\"title\":\"hardening.test.ts が全件実行で落ちる：テストが読む状態を自分で用意する＋Addressee を文字列と比較していた1行\",\"state\":\"done\"}]}",
+      "tool_call_id": "call_01d908e189dc4aafb8f72b9d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_e139808e42a3459782e93436",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\":\"PR #931（117bd07 で main にマージ済み）が、この issue の要件を満たしています。\\n\\n## 受入基準の判定\\n\\n1. **「全件実行でだけ落ちる 1 テストの解消」— 満たす。** マージ後の main ヘッドで `bun run test` を実行し、3125 pass / 0 fail（236 ファイル）。issue が記録した `the note hardenCredentialHolder leaves > a process that never ran it is refused` の失敗は消えました。2 ファイルだけの組再現（`bun test tests/contract/attachments-attach.test.ts src/adapters/mcp/hardening.test.ts`、引数順を逆にしても）も 32 pass / 0 fail で、単独実行も 3 pass / 0 fail。\\n2. **「汚染源の特定と、設計上の理由があるならそちらを直す」— 満たす（調査側）。** 汚染源は特定済み: `tests/contract/attachments-{attach,publish,fetch}.test.ts` が `mcp/attachments.ts` をスキーマ取得のため同一プロセスに import し、そのモジュール top level（`attachments.ts:125`）の `hardenCredentialHolder` → `harden.ts:128` の `noteHardened()` がプロセスグローバル state（`hardening.ts:44`）を `ran` にします。サーバー側の設計（state をプロセスグローバルにする、import 時に harden する）は本番プロセスの性格として正しいので直さず、テストが自分の読む状態を `beforeEach(() => resetHardening())` で用意する最小修正を採用 — issue が第一案として挙げた通り。理由はフック上のコメントに書いてあり、後続の読者がどちらかを冗長と誤って削除しないようになっています。\\n3. **「CI のノイズ除去」— 満たす。** マージされた head の `atomaton-check` は success。副次的発見として、全件実行を阻んでいたもう一つの決定的な失敗（`pr-validation.test.ts:309` が `Addressee` オブジェクトを文字列 `\\\"reviewer\\\"` と `toBe` で比較��ており、実行順に関係なく絶対に通らない）も同一 PR で修正済み。これにより #922 のマージ以降、CI の verify ジョブは `bun run test` が常に exit 1 という状態でした。`bun run typecheck` もクリーン。\\n\\n変更は 2 ファイルともテストコードのみ、`package.json` の version は 0.34.0 のまま（マージは何も publish しません）。\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #929 is concluded: your conclusion is on the issue. #929 is not a tracked sub-issue; nothing to aggregate. Nothing else is yours to do here.",
+      "tool_call_id": "call_e139808e42a3459782e93436"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 2,
-      "snapshot_hash": "c727e9c92fee4c7e464c3539960641f1cee192f1e8d6a9bca6305abb4937c758",
+      "event_count": 6,
+      "snapshot_hash": "6adf5536d882e70c85fccf1aa1e486ae73b4b74251310bb12f8be0d08a1ef653",
       "version": 1
     }
   },
@@ -5051,6 +5257,28 @@
         }
       },
       "started": "2026-12-03T08:47:33Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-03T10:25:52Z",
+      "ended_because": "completed",
+      "iterations": 8,
+      "loop_recoveries": 0,
+      "messages": 543,
+      "seconds": 397,
+      "server_calls": {
+        "atomaton": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_check_runs": 1,
+          "get_issue": 1
+        },
+        "shell": {
+          "bash": 5
+        }
+      },
+      "started": "2026-12-03T10:19:15Z"
     }
   ]
 }
