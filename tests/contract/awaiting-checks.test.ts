@@ -273,13 +273,36 @@ describe("the wiring in the generated workflows (#937)", () => {
     expect(step?.run).not.toContain("asked-by-person");
   });
 
-  /** Criterion 2's other half: the two facts come from the ops log, not from prose. */
+  /**
+   * The arm is not stood down by a dispatch that already happened (#937 review).
+   *
+   * `check_merge_readiness` starts a validation itself for a required check that has
+   * never run, and that dispatch names no ask — so on a green verdict the run it would
+   * start is refused for naming no ask comment, and the pull request keeps the hold with
+   * nothing running. There is therefore no "already watched" suppression anywhere: the
+   * arm step's only gate is the ending's own output, and it always carries an ask.
+   */
+  test("the arm is not suppressed by the tool's own mid-turn dispatch, and always carries an ask", () => {
+    const decide = runners.find((step) => step.name === "Decide how this turn ended");
+    expect(decide?.run).not.toContain("--checks-watched");
+    const arming = runners.find((step) => (step.run ?? "").includes("dispatch-pr-validation.ts"));
+    expect(arming?.if, "the ending's own output is the whole gate").not.toContain("checks_watched");
+    // The two runs would be in one concurrency group, so arming over the earlier one
+    // cancels it rather than racing it.
+    const validate = Bun.YAML.parse(readFileSync("dist/.github/workflows/atomaton-validate-pr.yml", "utf8")) as {
+      jobs?: Record<string, { concurrency?: { group?: string; "cancel-in-progress"?: boolean } }>;
+    };
+    const groups = Object.values(validate.jobs ?? {}).map((job) => job.concurrency);
+    expect(groups.some((c) => c?.group?.includes("inputs.number") && c["cancel-in-progress"] === true)).toBe(true);
+  });
+
+  /**
+   * Criterion 2's other half: the two facts come from the ops log, not from prose. */
   test("the ending decision reads the readiness answer and what it armed", () => {
     const decide = runners.find((step) => step.name === "Decide how this turn ended");
     expect(decide).toBeDefined();
     expect(decide?.run).toContain("--readiness-blockers");
     expect(decide?.run).toContain("--merged");
-    expect(decide?.run).toContain("--checks-watched");
 
     const postResult = runners.find((step) => (step.run ?? "").includes("post-result-comment.ts"));
     expect(postResult?.run, "the comment writes the ending, so it needs the same facts").toContain("--readiness-blockers");
@@ -294,6 +317,27 @@ describe("the wiring in the generated workflows (#937)", () => {
     const label = runners.find((step) => step.name === "Move the turn labels: the work hands back to a person");
     expect(label).toBeDefined();
     expect(label?.if).toContain("should_release == 'true'");
+  });
+
+  /**
+   * Criterion 3's other outcome, and the state #937's decision says must not survive:
+   * a wait that could not be armed, or could not conclude, hands the node back.
+   *
+   * Both writers go to one script, and the gate on each is the case it is for: the
+   * runner's step fires on the arm step's own failure, and the validation's on a verdict
+   * with no conclusion — and not for a person's command, where #822's take-down already
+   * names them.
+   */
+  test("a wait that cannot be armed, or cannot conclude, hands the node to a person", () => {
+    const runnerExpiry = runners.find((step) => step.run?.includes("expire-checks-wait.ts") && step.run.includes("not-armed"));
+    expect(runnerExpiry).toBeDefined();
+    expect(runnerExpiry?.if).toContain("steps.arm-checks-wait.outcome == 'failure'");
+    expect(runnerExpiry?.if, "a skipped arm is not a failed one").toContain("always()");
+
+    const validationExpiry = validator.find((step) => step.run?.includes("expire-checks-wait.ts") && step.run.includes("no-conclusion"));
+    expect(validationExpiry).toBeDefined();
+    expect(validationExpiry?.if).toContain("steps.validate.outputs.conclusion == ''");
+    expect(validationExpiry?.if).toContain("asked_by_person");
   });
 
   /**

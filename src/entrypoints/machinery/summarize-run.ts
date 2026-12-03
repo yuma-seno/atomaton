@@ -37,12 +37,6 @@ export interface SummarizeRunArgs {
 
 export const ref = defineScript<SummarizeRunArgs>(import.meta.url);
 
-/** One `merge-readiness` op as `check_merge_readiness` writes it. */
-interface ReadinessRecord {
-  readonly blockers: readonly string[];
-  readonly dispatched: boolean;
-}
-
 /**
  * The newest merge-readiness answer in the log, or nothing when the run never asked.
  *
@@ -55,14 +49,13 @@ interface ReadinessRecord {
  * a process that may have been killed mid-write, and one torn line must not cost the
  * run its ending.
  */
-function lastReadiness(opsContent: string): ReadinessRecord | undefined {
-  let found: ReadinessRecord | undefined;
+function lastReadiness(opsContent: string): readonly string[] | undefined {
+  let found: readonly string[] | undefined;
   for (const line of opsContent.split("\n")) {
     if (!line.includes('"op":"merge-readiness"')) continue;
     try {
-      const entry = JSON.parse(line) as { blockers?: unknown; dispatched?: unknown };
-      const blockers = Array.isArray(entry.blockers) ? entry.blockers.filter((b): b is string => typeof b === "string") : [];
-      found = { blockers, dispatched: entry.dispatched === true };
+      const entry = JSON.parse(line) as { blockers?: unknown };
+      found = Array.isArray(entry.blockers) ? entry.blockers.filter((b): b is string => typeof b === "string") : [];
     } catch {
       console.error(`summarize-run: ignoring an unreadable merge-readiness line: ${line.slice(0, 200)}`);
     }
@@ -130,8 +123,7 @@ function main(): void {
   const parked = opsContent.includes('"op":"dispatch-elsewhere"');
   writeStepOutput({ parked });
 
-  // What the run's last `check_merge_readiness` answer was waiting for, and whether
-  // that answer started a validation itself (#937).
+  // What the run's last `check_merge_readiness` answer was waiting for (#937).
   //
   // A merge decision is the one fact about a turn that is not on the thread: the
   // reviewer asks, is told a required check has not landed, and reports that and
@@ -139,11 +131,7 @@ function main(): void {
   // check or gave the node back, so the tool records its verdict as a structured op
   // and this reads the last one — the state at the moment the turn ended, not an
   // earlier ask the turn has since acted on.
-  const readiness = lastReadiness(opsContent);
-  writeStepOutput({ readiness_blockers: readiness?.blockers.join(",") ?? "" });
-  // Whether a validation is already on its way for this head, so the release step does
-  // not arm a second one and cancel it on the per-pull-request concurrency group.
-  writeStepOutput({ checks_watched: readiness?.dispatched === true });
+  writeStepOutput({ readiness_blockers: lastReadiness(opsContent)?.join(",") ?? "" });
   // Whether the turn merged. A merge is a delivered judgement, and it wins over an
   // earlier answer that said a check had not landed yet.
   writeStepOutput({ merged: opsContent.includes('"op":"merge_pr"') });

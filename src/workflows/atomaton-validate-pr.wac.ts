@@ -7,6 +7,7 @@ import { dataCheckout, defaultBranchCheckout } from "./actions/machinery-checkou
 import { SetupBunAction } from "./actions/third-party.ts";
 import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.ts";
 import { RUN_DIR_EXPR } from "./runner/paths.ts";
+import { ref as expireChecksWaitRef } from "../entrypoints/machinery/expire-checks-wait.ts";
 import { ref as validatePullRequestRef } from "../entrypoints/machinery/validate-pull-request.ts";
 import { ref as validateDeliverableRef } from "../entrypoints/machinery/validate-deliverable.ts";
 import { ref as dispatchAgentRef } from "../entrypoints/machinery/dispatch-agent.ts";
@@ -289,6 +290,38 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
           NUMBER: "${{ inputs.number }}",
         },
         run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, manageTurnLabelsRef, { phase: "with-person", number: "\${NUMBER}" })}\n`,
+      }),
+      // The other outcome that dispatches nobody, and the one the green step above is
+      // deliberately not: a validation whose CI never concluded (#937). A
+      // machinery-asked validation is holding a node that ended `awaiting-checks` — the
+      // guard is on and the thread's newest word is `waiting` — so "nothing was
+      // dispatched" here means the wait expires, and the turn is a person's.
+      //
+      // `no-conclusion` only: `decideValidationOutcome` answers it with no next agent
+      // and a brief saying a human should look, and `handsToPerson` is `passed`-only on
+      // purpose (red dispatches the fix, and the hand-off check would loop — see above).
+      // So this step is where that rule's other side lives, and `expire-checks-wait.ts`
+      // hands back with `handoffCheck: false` for the same reason red is excluded there.
+      //
+      // Not for a person's command: `asked_by_person` means somebody typed `/<agent>`,
+      // and #822's take-down already names them — a second notice would be the same fact
+      // told twice, with the labels moved under a run that person just asked for.
+      new TypedOutputsStep({
+        name: "Hand the node back: the checks this wait was for never concluded",
+        if:
+          `${validateStep.rawOutputs.conclusion} == '' && ` +
+          `\${{ inputs.asked_by_person }} != 'true'`,
+        shell: "bash",
+        env: {
+          GH_TOKEN: "${{ github.token }}",
+          REPO: "${{ github.repository }}",
+          NUMBER: "${{ inputs.number }}",
+        },
+        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, expireChecksWaitRef, {
+          repo: "\${REPO}",
+          number: "\${NUMBER}",
+          why: "no-conclusion",
+        })}\n`,
       }),
     ],
   ).jobs(),

@@ -40,7 +40,6 @@
  *     [--ended-because runtime] [--loop-limit-reached true]
  *     [--chain-continues true] [--directive AGENT_NAME] [--reported true]
  *     [--parked true] [--readiness-blockers checks-pending] [--merged true]
- *     [--checks-watched true]
  */
 import { parseArgs } from "node:util";
 import { addresseeName, addresseeOf } from "../../domain/work/addressee.ts";
@@ -87,12 +86,6 @@ export interface DecideTurnEndingArgs {
   "readiness-blockers"?: string;
   /** Whether the run merged — a judgement delivered, whatever an earlier answer said. */
   merged?: string;
-  /**
-   * Whether the merge-readiness call already started a validation for this head, so
-   * no second one may be armed: a second dispatch on one pull request cancels the
-   * first on its concurrency group.
-   */
-  "checks-watched"?: string;
 }
 
 export const ref = defineScript<DecideTurnEndingArgs>(import.meta.url);
@@ -108,7 +101,6 @@ function main(): void {
       parked: { type: "string" },
       "readiness-blockers": { type: "string" },
       merged: { type: "string" },
-      "checks-watched": { type: "string" },
       directive: { type: "string" },
       reported: { type: "string" },
     },
@@ -144,7 +136,7 @@ function main(): void {
     should_release: String(shouldReleaseGuard(ending)),
     dispatch_to: dispatched === undefined ? "" : addresseeName(dispatched.agent),
     chain_over_to: refused === undefined ? "" : addresseeName(refused.agent),
-    arm_checks: String(armsChecksWait(ending, isTrue(values["checks-watched"]))),
+    arm_checks: String(armsChecksWait(ending)),
   };
 
   writeStepOutput(published);

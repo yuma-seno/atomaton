@@ -25,17 +25,25 @@
  * Best-effort: never fails the calling step, only logs a warning (matching the
  * previous `2>/dev/null || true` bash behavior).
  *
+ * `--skip-handoff-check` is for one caller only: the hand-back that a validation owes
+ * when the wait it was dispatched for could not conclude (#937). That validation wrote
+ * the head's failing mirror itself, and the check would dispatch a validation for the
+ * check it just failed — see `applyTurnLabels`.
+ *
  * Usage:
- *   manage-turn-labels.ts --phase running|with-person|closed --number N [--repo OWNER/REPO]
+ *   manage-turn-labels.ts --phase running|with-person|closed --number N
+ *     [--repo OWNER/REPO] [--skip-handoff-check]
  */
 import { parseArgs } from "node:util";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
+import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 export interface ManageTurnLabelsArgs {
   phase: "running" | "with-person" | "closed";
   number: string | number;
   repo?: string;
+  "skip-handoff-check"?: string;
 }
 
 export const ref = defineScript<ManageTurnLabelsArgs>(import.meta.url);
@@ -49,6 +57,7 @@ function main(): void {
       phase: { type: "string" },
       number: { type: "string" },
       repo: { type: "string" },
+      "skip-handoff-check": { type: "string" },
     },
   });
 
@@ -61,7 +70,9 @@ function main(): void {
     process.exit(2);
   }
 
-  applyTurnLabels(values.phase as (typeof PHASES)[number], values.repo ?? "", String(values.number));
+  applyTurnLabels(values.phase as (typeof PHASES)[number], values.repo ?? "", String(values.number), {
+    handoffCheck: !isTrue(values["skip-handoff-check"]),
+  });
 }
 
 if (import.meta.main) main();

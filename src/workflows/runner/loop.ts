@@ -10,6 +10,7 @@ import { ref as manageDispatchLoopRef } from "../../entrypoints/machinery/manage
 import { ref as decideTurnEndingRef } from "../../entrypoints/machinery/decide-turn-ending.ts";
 import { ref as dispatchAgentRef } from "../../entrypoints/machinery/dispatch-agent.ts";
 import { ref as dispatchPrValidationRef } from "../../entrypoints/machinery/dispatch-pr-validation.ts";
+import { ref as expireChecksWaitRef } from "../../entrypoints/machinery/expire-checks-wait.ts";
 import { ref as reportConfigFindingsRef } from "../../entrypoints/machinery/report-config-findings.ts";
 import { ENDED_TAG, LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import { RUN_DIR, RUN_DIR_EXPR } from "./paths.ts";
@@ -115,12 +116,10 @@ export const turnEndingStep = new TypedOutputsStep(
       parked: finishStep.outputs.parked,
       directive: finishStep.outputs.directive,
       reported: finishStep.outputs.reported,
-      // Whether this turn ended waiting for a required check (#937), and whether the
-      // readiness call that found out already armed the wait — in which case the step
-      // below must not arm a second one.
+      // Whether this turn ended waiting for a required check (#937). The step below is
+      // the one that arms the wait for it.
       "readiness-blockers": finishStep.outputs.readiness_blockers,
       merged: finishStep.outputs.merged,
-      "checks-watched": finishStep.outputs.checks_watched,
     })}\n`,
   },
   ["ended", "should_release", "dispatch_to", "chain_over_to", "arm_checks"] as const,
@@ -251,6 +250,7 @@ export const dispatchNextAgentStep = new TypedOutputsStep({
  */
 export const armChecksWaitStep = new TypedOutputsStep({
   name: "Arm the wait for the required checks",
+  id: "arm-checks-wait",
   if: `${turnEndingStep.rawOutputs.arm_checks} == 'true'`,
   shell: "bash",
   env: {
@@ -270,6 +270,35 @@ export const armChecksWaitStep = new TypedOutputsStep({
     number: "\${NUMBER}",
     branch: "\${BRANCH}",
     ask: "\${ASK}",
+  })}\n`,
+});
+
+/**
+ * Hand the node back when the wait could not be armed (#937).
+ *
+ * `dispatch-pr-validation.ts` exits non-zero when its dispatch failed, and the ending
+ * has already written `waiting` and held the guard: no validation is coming, so nothing
+ * will ever conclude the wait. Left alone the node wears `atomaton/in-progress` for a
+ * run that does not exist, which is the shape this ending was added to remove rather
+ * than to create.
+ *
+ * `expire-checks-wait.ts` is where that hand-back lives, because the validation's own
+ * `no-conclusion` path needs the same one (see `atomaton-validate-pr.wac.ts`): the
+ * notice naming a person, and the two labels moved together.
+ */
+export const expireChecksWaitStep = new TypedOutputsStep({
+  name: "Hand the node back: the wait for the required checks could not be armed",
+  if: `always() && steps.arm-checks-wait.outcome == 'failure'`,
+  shell: "bash",
+  env: {
+    GH_TOKEN: "${{ github.token }}",
+    REPO: "${{ github.repository }}",
+    NUMBER: "${{ inputs.number }}",
+  },
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, expireChecksWaitRef, {
+    repo: "\${REPO}",
+    number: "\${NUMBER}",
+    why: "not-armed",
   })}\n`,
 });
 

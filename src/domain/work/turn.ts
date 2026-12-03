@@ -370,14 +370,21 @@ export function shouldReleaseGuard(ending: TurnEnding): boolean {
  * Whether the machinery still has to arm the wait for this turn.
  *
  * The ending does not dispatch the recovery itself: the runner's release step
- * dispatches one Validate PR for it, and the wait lives in that run. `watched` says a
- * validation is already on its way for this head — the merge-readiness call that
- * reported the blocker starts one itself for a check that has never run
- * (`needsCiDispatch`) — and arming a second would cancel the first on the
- * per-pull-request concurrency group. One ending, one armed wait.
+ * dispatches one Validate PR for it, and the wait lives in that run. One arm per
+ * ending, which is this predicate's whole content — a step runs once per run, so
+ * "armed once" is a property of the shape rather than of a flag.
+ *
+ * It is deliberately NOT suppressed by an earlier dispatch. `check_merge_readiness`
+ * starts a validation itself for a required check that has never run
+ * (`needsCiDispatch`), and that dispatch carries no ask — so when its verdict is green
+ * the run it would start is refused for naming no ask comment (`adapters/actions/
+ * dispatch.ts`'s `refuseSupersededAsk`), and the pull request keeps the hold with
+ * nothing running. Two runs in `atomaton-validate-<number>` cancel each other on that
+ * group, so arming over it costs a cancelled start and is the only way the wait ends
+ * with a dispatch that can actually deliver (#937 review).
  */
-export function armsChecksWait(ending: TurnEnding, watched: boolean): boolean {
-  return ending.ended === "awaiting-checks" && !watched;
+export function armsChecksWait(ending: TurnEnding): boolean {
+  return ending.ended === "awaiting-checks";
 }
 
 /** Who to start now, when this turn handed off to somebody and the chain may continue. */

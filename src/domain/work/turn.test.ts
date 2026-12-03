@@ -318,24 +318,24 @@ describe("who runs next", () => {
 });
 
 /**
- * When the machinery has to arm the wait, and when it must not (#937).
+ * When the machinery has to arm the wait (#937).
  *
- * One dispatch per ending: the readiness call that found the blocker starts a
- * validation itself when a required check has never run (`needsCiDispatch`), and a
- * second dispatch on one pull request cancels the first on its concurrency group.
+ * One arm per ending, and it is not suppressed by a dispatch that already happened:
+ * the readiness call's own dispatch names no ask, so a green verdict would start
+ * nobody — the wait has to end in a dispatch that can deliver, and the two runs cancel
+ * each other on `atomaton-validate-<number>`.
  */
 describe("armsChecksWait", () => {
-  test("arms the wait for a turn that ended needing checks", () => {
-    const ending = endingFor({ readinessBlockers: ["checks-pending"] });
-    expect(armsChecksWait(ending, false)).toBe(true);
-    expect(armsChecksWait(ending, true), "a wait already armed is not armed again").toBe(false);
+  test("arms the wait for a turn that ended needing checks, both kinds", () => {
+    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-pending"] }))).toBe(true);
+    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-missing"] }))).toBe(true);
   });
 
   test("arms nothing for any turn that delivered something", () => {
-    expect(armsChecksWait(endingFor({}), false)).toBe(false);
-    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-pending"], merged: true }), false)).toBe(false);
-    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-pending"], directive: addressed("engineer") }), false)).toBe(false);
-    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-failing"] }), false)).toBe(false);
+    expect(armsChecksWait(endingFor({}))).toBe(false);
+    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-pending"], merged: true }))).toBe(false);
+    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-pending"], directive: addressed("engineer") }))).toBe(false);
+    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-failing"] }))).toBe(false);
   });
 });
 

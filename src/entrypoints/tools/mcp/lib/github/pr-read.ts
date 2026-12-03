@@ -224,12 +224,12 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
 
   // The answer, recorded where the runner can read it (#937).
   //
-  // A reviewer that is told a required check has not landed reports that and stops,
-  // and neither fact is on the thread: the blockers are this answer's, and whether
-  // this call already started a validation is the difference between a wait that is
-  // armed and one the machinery still has to arm. `summarize-run.ts` reads the last
-  // entry of this op to decide the turn's ending, and the runner's release step reads
-  // the same entry so it does not cancel this dispatch by starting a second one.
+  // A reviewer that is told a required check has not landed reports that and stops, and
+  // that fact is nowhere on the thread: `summarize-run.ts` reads the last entry of this
+  // op to decide whether the turn ended waiting for a check rather than handing the node
+  // back. `dispatched` is recorded beside it for the reader of the log — the dispatch
+  // above names no ask, so the recovery arms its own and this record is how a later
+  // investigation tells the two dispatches apart.
   //
   // The kinds only, not the details: the reader compares kinds, and the details are
   // already in this result for whoever asked.

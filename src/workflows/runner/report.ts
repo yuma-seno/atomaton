@@ -212,7 +212,6 @@ ${scriptCommandWithArgs(EXPORTED_MACHINERY, summarizeRunRef, {
     // facts the ending needs and the thread does not carry (#937). See
     // `summarize-run.ts`'s `lastReadiness`.
     "readiness_blockers",
-    "checks_watched",
     "merged",
     "changed",
     "atoma_failed",

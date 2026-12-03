@@ -115,14 +115,18 @@ describe("decide-turn-ending.ts", () => {
       expect(out.arm_checks).toBe("true");
     });
 
-    test("a readiness answer that already dispatched a validation is not armed again", () => {
-      const { out } = run([
-        "--outcome", "success",
-        "--readiness-blockers", "checks-missing",
-        "--checks-watched", "true",
-      ]);
-      expect(out.ended).toBe("awaiting-checks");
-      expect(out.arm_checks, "one dispatch per ending: a second cancels the first").toBe("false");
+    /**
+     * Both landing kinds arm, `checks-missing` included — and it is the one that
+     * matters most: the readiness call dispatches a validation itself for a check that
+     * has never run, and that dispatch names no ask, so a green verdict from it starts
+     * nobody. Arming over it is what leaves the wait with a dispatch that can deliver.
+     */
+    test("both landing kinds arm, and the readiness call's own dispatch does not stand the arm down", () => {
+      for (const blockers of ["checks-missing", "checks-pending", "checks-missing,checks-pending"]) {
+        const { out } = run(["--outcome", "success", "--readiness-blockers", blockers, "--reported", "true"]);
+        expect(out.ended, blockers).toBe("awaiting-checks");
+        expect(out.arm_checks, blockers).toBe("true");
+      }
     });
 
     test("a judgement delivered is not a wait, so nothing is armed", () => {

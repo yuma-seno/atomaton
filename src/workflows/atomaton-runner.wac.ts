@@ -48,6 +48,7 @@ import {
   configFindingsStep,
   dirtyStep,
   dispatchNextAgentStep,
+  expireChecksWaitStep,
   loopControlStep,
   loopLimitCommentStep,
   removeLabelStep,
@@ -840,6 +841,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
   stripClosedLabelsStep,
   dispatchNextAgentStep,
   armChecksWaitStep,
+  expireChecksWaitStep,
   loopLimitCommentStep,
   // Last, and after every writer that decides a turn, because these two report a run
   // that never owned one: the comment is the settlement a failed or cancelled setup owes
