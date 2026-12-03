@@ -1350,7 +1350,7 @@
     },
     {
       "role": "user",
-      "content": "PR #861: 宛先を、名簿で解決済みの値にする（未解決の名前を型で表せなくする）\n**Labels:** atomaton/in-progress\n**Linked Issue:** #826\n\n/reviewer\n\nPart of #826\n## 何が変わったか\n\n`/engineer` の行、`create_pr` の `reviewer`、`atomaton:origin-agent` のタグ — 宛先はどれも生の文字列で、境界ごとに「その名前は存在するか」を別々に判定していました。書き手はツールエラーで拒否し、読み手は黙って飛ばし、routing の既定値は何も言わずに落としていました。同じ事実に三つの答えがありました。\n\n`src/domain/work/addressee.ts` を追加し、宛先を一つの型にしました。`Addressee` は名簿が答えた名前で、名前は非公開のシンボルの下にあります。文字列も、`name` を持つ似た形のオブジェクトも、`resolver` 以外から `Addressee` にはなりません。`bun run typecheck` がその境界を検査します（`addressee.test.ts` の `@ts-expect-error` 2 行が型の入口を固定しています）。\n\n解決の答えは四つです。`resolved` は名簿が持っている名前、`unverified` は名簿が読めなかった名前、`nobody` は誰も名指ししていない、`unknown` は定義がない名前です。読み手は `addresseeOf` で `resolved` だけを行動に使い、書き手は `acceptedAddressee` で `unverified` も受けます。#823 の「名簿が見えない環境で全部拒否しない」をそのまま残すためで、受け入れたことは `agent-definitions.ts` がログに出します。\n\n`NextTurn.agent`、`TurnSignals.directive`、`ValidationInput` の `reviewerAgent`/`engineerAgent`、`EndingCalls.agents`、`ThreadRequest.newestRequestedAgent`、`PostMergeHandoff`/`RejectionHandoff` の agent、`PostMergeSignals.originAgent` が `Addressee` になりました。工程をまたぐ所（step output、コメントのタグ、ツール引数）は今も文字列です。値になる地点で解決し、下流で判定し直しません。\n\n## レビュー後の変更\n\nmain を 2 回取り込みました。1 回目は `6b02f4b`、2 回目は `2166170` です。\n\n衝突はいずれも `src/entrypoints/machinery/validate-pull-request.ts` の import ブロック 1 箇所でした。1 回目は main の `getWorkflowName` / `DEFAULT_CI_WORKFLOW` と branch の `agentResolver` を併存させ、`hasAgentDefinition` を落としました。2 回目は main が `conclusionPassed` を最後の呼び出し元ごと消していたので import から落とし、branch の `addresseeName` / `addresseeOf` と main の `contextsPassed` / `decideValidationOutcome` を残しました。main 側の `--workflow` 引数の廃止、`CheckRunFields` 化、再実行と check 読み取りの書き換えは自動で取り込まれています。\n\n指摘のあった `pr-write.ts` のコメントも直しました。`create_pr` の attendance 判定は `acceptedAddressee` を使うので、`unverified` の名前でも `reviewerAgent` は入ります。コメントはそう書きました。\n\n## 検証\n\nマージ後の木で `bun run typecheck`、`bun run synth`（`src/` 以外に差分なし）、`bun run test`（3004 件、失敗 0）が通っています。\n\n<details><summary>確かめたこと</summary>\n\n- `hasAgentDefinition` / `knowsAgent` / `unknownAgentRefusal` は `src` から消えています（`extract-directive.ts`、`check-ending.ts`、`should-continue-stalled.ts`、`latestRequestOn` から resolver へ）。`.github/atomaton-runtime/scripts/` に残るのは release で置き換わる配布コピーです。\n- 拒否文と `accepting it unchecked` のログは文言を変えていません。`agent-definitions.test.ts` が両方を固定しています。\n- `AGENT_NAME_PATTERN` とその bash 生成は動かしていません。`package.json`、`dist/**`、`.github/**` は触っていません。\n- 追加したテスト: `addressee.test.ts`（解決の四つの答え、名簿を 1 回だけ読むこと、型の入口が閉じていること）、`agent-definitions.test.ts` の書き換え（`unverified` を受けるのは書き手だけ）、`ending-calls.test.ts` に「名簿が読めない環境では `/engineer` は call にならない」を追加。\n- `--directive` は工程をまたぐので、生産側（`extract-directive.ts`）と消費側（`decide-turn-ending.ts`、`post-result-comment.ts`）が同じ名簿に対して解決します。型を運べない境界のための再解決で、二重チェックではありません（生産側は解決した名前しか出力しない）。\n\n</details>\n\n## マージ後に人が確かめること\n\nありません。設定も生成物も変わらず、確認に資格情報も要りません。\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/46874689034)_\n",
+      "content": "PR #861: 宛先を、名簿で解決済みの値にする（未解決の名前を型で表せなくする）\n**Linked Issue:** #826\n\n/reviewer\n\nPart of #826\n## 何が変わったか\n\n`/engineer` の行、`create_pr` の `reviewer`、`atomaton:origin-agent` のタグ — 宛先はどれも生の文字列で、境界ごとに「その名前は存在するか」を別々に判定していました。書き手はツールエラーで拒否し、読み手は黙って飛ばし、routing の既定値は何も言わずに落としていました。同じ事実に三つの答えがありました。\n\n`src/domain/work/addressee.ts` を追加し、宛先を一つの型にしました。`Addressee` は名簿が答えた名前で、名前は非公開のシンボルの下にあります。文字列も、`name` を持つ似た形のオブジェクトも、`resolver` 以外から `Addressee` にはなりません。`bun run typecheck` がその境界を検査します（`addressee.test.ts` の `@ts-expect-error` 2 行が型の入口を固定しています）。\n\n解決の答えは四つです。`resolved` は名簿が持っている名前、`unverified` は名簿が読めなかった名前、`nobody` は誰も名指ししていない、`unknown` は定義がない名前です。読み手は `addresseeOf` で `resolved` だけを行動に使い、書き手は `acceptedAddressee` で `unverified` も受けます。#823 の「名簿が見えない環境で全部拒否しない」をそのまま残すためで、受け入れたことは `agent-definitions.ts` がログに出します。\n\n`NextTurn.agent`、`TurnSignals.directive`、`ValidationInput` の `reviewerAgent`/`engineerAgent`、`EndingCalls.agents`、`ThreadRequest.newestRequestedAgent`、`PostMergeHandoff`/`RejectionHandoff` の agent、`PostMergeSignals.originAgent` が `Addressee` になりました。工程をまたぐ所（step output、コメントのタグ、ツール引数）は今も文字列です。値になる地点で解決し、下流で判定し直しません。\n\n## レビュー後の変更\n\nmain を 2 回取り込みました。1 回目は `6b02f4b`、2 回目は `2166170` です。\n\n衝突はいずれも `src/entrypoints/machinery/validate-pull-request.ts` の import ブロック 1 箇所でした。1 回目は main の `getWorkflowName` / `DEFAULT_CI_WORKFLOW` と branch の `agentResolver` を併存させ、`hasAgentDefinition` を落としました。2 回目は main が `conclusionPassed` を最後の呼び出し元ごと消していたので import から落とし、branch の `addresseeName` / `addresseeOf` と main の `contextsPassed` / `decideValidationOutcome` を残しました。main 側の `--workflow` 引数の廃止、`CheckRunFields` 化、再実行と check 読み取りの書き換えは自動で取り込まれています。\n\n指摘のあった `pr-write.ts` のコメントも直しました。`create_pr` の attendance 判定は `acceptedAddressee` を使うので、`unverified` の名前でも `reviewerAgent` は入ります。コメントはそう書きました。\n\n## 検証\n\nマージ後の木で `bun run typecheck`、`bun run synth`（`src/` 以外に差分なし）、`bun run test`（3004 件、失敗 0）が通っています。\n\n<details><summary>確かめたこと</summary>\n\n- `hasAgentDefinition` / `knowsAgent` / `unknownAgentRefusal` は `src` から消えています（`extract-directive.ts`、`check-ending.ts`、`should-continue-stalled.ts`、`latestRequestOn` から resolver へ）。`.github/atomaton-runtime/scripts/` に残るのは release で置き換わる配布コピーです。\n- 拒否文と `accepting it unchecked` のログは文言を変えていません。`agent-definitions.test.ts` が両方を固定しています。\n- `AGENT_NAME_PATTERN` とその bash 生成は動かしていません。`package.json`、`dist/**`、`.github/**` は触っていません。\n- 追加したテスト: `addressee.test.ts`（解決の四つの答え、名簿を 1 回だけ読むこと、型の入口が閉じていること）、`agent-definitions.test.ts` の書き換え（`unverified` を受けるのは書き手だけ）、`ending-calls.test.ts` に「名簿が読めない環境では `/engineer` は call にならない」を追加。\n- `--directive` は工程をまたぐので、生産側（`extract-directive.ts`）と消費側（`decide-turn-ending.ts`、`post-result-comment.ts`）が同じ名簿に対して解決します。型を運べない境界のための再解決で、二重チェックではありません（生産側は解決した名前しか出力しない）。\n\n</details>\n\n## マージ後に人が確かめること\n\nありません。設定も生成物も変わらず、確認に資格情報も要りません。\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/46874689034)_\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-02T12:19:26Z",
@@ -1401,7 +1401,7 @@
       "content": "```diff\ndiff --git a/src/adapters/github/thread.test.ts b/src/adapters/github/thread.test.ts\nindex ab1ca988..4499cb76 100644\n--- a/src/adapters/github/thread.test.ts\n+++ b/src/adapters/github/thread.test.ts\n@@ -26,13 +26,21 @@ import { FAKE_GH_IMPL } from \"../../entrypoints/machinery/testing/fake-gh-env.ts\n  * reach their fake.\n  */\n const SRC = join(import.meta.dir, \"thread.ts\");\n+const ADDRESSEE = join(import.meta.dir, \"../../domain/work/addressee.ts\");\n \n /** Read one thread through the real adapter, with the fake `gh` answering it. */\n function latestRequest(body: string, comments: unknown[]): unknown {\n+  // The roster is the two names these threads use, handed in as the resolver the\n+  // adapter now takes; the answer travels out as a NAME, because the destination is an\n+  // opaque value a child process cannot serialise.\n   const script = `\n     const { latestRequestOn } = await import(${JSON.stringify(SRC)});\n-    const answered = latestRequestOn(\"o/r\", 7, (name) => name === \"engineer\" || name === \"reviewer\");\n-    process.stdout.write(JSON.stringify(answered));\n+    const { addresseeName, resolver } = await import(${JSON.stringify(ADDRESSEE)});\n+    const answered = latestRequestOn(\"o/r\", 7, resolver(() => [\"engineer\", \"reviewer\"]));\n+    const agent = answered.newestRequestedAgent;\n+    process.stdout.write(\n+      JSON.stringify({ ...answered, newestRequestedAgent: agent === undefined ? \"\" : addresseeName(agent) }),\n+    );\n   `;\n   const proc = Bun.spawnSync({\n     cmd: [process.execPath, \"-e\", script],\ndiff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts\nindex 92a6f581..745749af 100644\n--- a/src/adapters/github/thread.ts\n+++ b/src/adapters/github/thread.ts\n@@ -37,6 +37,7 @@ import { gh, ghRead, mustSucceed, splitConcatenatedJson } from \"./gh.ts\";\n import { AGENT_TAG, DISPATCH_TAG, ENDED_TAG, isQuotation, proseOnly, QUOTES_TAG, STOP_TAG, SUPERSEDE_TAG, TOOK_TAG } from \"./tags.ts\";\n import { readRunStatus } from \"./run-status.ts\";\n import { openUnderOf } from \"./issue-links.ts\";\n+import { addresseeName, addresseeOf, type Addressee, type AddresseeResolver } from \"../../domain/work/addressee.ts\";\n import { lockVerdict } from \"../../domain/work/stale-lock.ts\";\n import { parseCommentCommand } from \"../../domain/work/comment-command.ts\";\n import { actorOfUserType } from \"./actor.ts\";\n@@ -756,9 +757,10 @@ export interface ThreadRequest {\n   /**\n    * The agent the thread's newest request names — a dispatch marker included — with\n    * the body's own `/<agent>` line as the fallback. This is the routing default: who\n-   * works next when nothing has answered the request yet.\n+   * works next when nothing has answered the request yet. Absent when the thread names\n+   * nobody the roster can resolve, which is the same answer as naming nobody.\n    */\n-  newestRequestedAgent: string;\n+  newestRequestedAgent: Addressee | undefined;\n   /**\n    * Where the ball sits when the verdict lands — `threadHold`, from the same walk.\n    * This is what decides whether the verdict's dispatch may start at all: a call\n@@ -776,26 +778,31 @@ export interface ThreadRequest {\n  * argument `checkDispatchMarker` makes, and for the same reason: the API has a rate\n  * limit, and a validation runs on every push to every agent pull request.\n  *\n- * `isKnownAgent` filters the name each answer routes by: a name with no definition is\n- * skipped rather than returned, so a typo falls back to the next request instead of\n- * dispatching nobody.\n+ * `resolve` is the roster, and it filters the name each answer routes by: a name with\n+ * no definition is skipped rather than returned, so a typo falls back to the next\n+ * request instead of dispatching nobody. What comes back is the destination itself, so\n+ * the caller's routing has no name left to check.\n  */\n export function latestRequestOn(\n   repo: string,\n   number: string | number,\n-  isKnownAgent: (name: string) => boolean,\n+  resolve: AddresseeResolver,\n ): ThreadRequest {\n   const { body, shaped } = readThread(repo, number);\n   // A name with no definition cannot be dispatched, so each answer routes by the\n   // nearest name that can.\n-  const known = (name: string): string => (isKnownAgent(name) ? name : \"\");\n+  const known = (name: string): string => {\n+    const agent = addresseeOf(resolve(name));\n+    return agent === undefined ? \"\" : addresseeName(agent);\n+  };\n+  // The standing request keeps the strict read: it is what a dispatch will act on, and\n+  // one name for it means the dispatch acts on what was actually asked.\n+  const newest = latestRequestedAgent(body, shaped.comments, {\n+    ...readers,\n+    requestedAgent: (text) => known(readers.requestedAgent(text)),\n+  });\n   return {\n-    // The standing request keeps the strict read: it is what a dispatch will act on,\n-    // and one name for it means the dispatch acts on what was actually asked.\n-    newestRequestedAgent: latestRequestedAgent(body, shaped.comments, {\n-      ...readers,\n-      requestedAgent: (text) => known(readers.requestedAgent(text)),\n-    }),\n+    newestRequestedAgent: addresseeOf(resolve(newest)),\n     hold: holdHealed(repo, number, shaped),\n   };\n }\ndiff --git a/src/adapters/runner/agent-definitions.test.ts b/src/adapters/runner/agent-definitions.test.ts\nindex 2255c324..60525e0f 100644\n--- a/src/adapters/runner/agent-definitions.test.ts\n+++ b/src/adapters/runner/agent-definitions.test.ts\n@@ -2,11 +2,12 @@\n  * agent-definitions.test.ts — the roster a name has to be on, and what it answers when\n  * there is no roster to read.\n  *\n- * `hasAgentDefinition` was tested beside `extract-directive.ts`, which was the only\n- * caller; it moved here with the function, and `unknownAgentRefusal` is tested for the\n- * one thing a boundary depends on: a directory that cannot be read is an EMPTY roster,\n- * never an error and never a made-up name — that emptiness is what makes the boundary\n- * accept a name unchecked rather than refusing every handoff.\n+ * The boundaries no longer ask this adapter a yes/no question: it hands them a\n+ * `Resolution` (`domain/work/addressee.ts`), and the two things every caller depends on\n+ * are tested here — a name the roster holds resolves, and a directory that cannot be\n+ * read is an EMPTY roster rather than an error or a made-up name. That emptiness is what\n+ * lets a writer accept a name unchecked instead of refusing every hand-off, and it is\n+ * the one case where the resolution carries an `Addressee` nothing verified.\n  *\n  * The roster is the deployed one, resolved through `ATOMATON_MACHINERY_ROOT`, so these\n  * tests point that variable at a directory they made instead of taking it apart.\n@@ -15,7 +16,8 @@ import { describe, expect, test } from \"bun:test\";\n import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from \"node:fs\";\n import { tmpdir } from \"node:os\";\n import { join } from \"node:path\";\n-import { definedAgents, hasAgentDefinition, unknownAgentRefusal } from \"./agent-definitions.ts\";\n+import { addresseeName, addresseeOf, acceptedAddressee } from \"../../domain/work/addressee.ts\";\n+import { agentResolver, definedAgents, unresolvedAddresseeRefusal } from \"./agent-definitions.ts\";\n \n /** A machinery root holding `files` as `.github/atomaton/agent-definitions/<file>`. */\n function machineryRootOf(files: string[]): string {\n@@ -30,7 +32,7 @@ function defDirOf(files: string[]): string {\n   return join(machineryRootOf(files), \".github/atomaton/agent-definitions\");\n }\n \n-/** Run `body` with `ATOMATON_MACHINERY_ROOT` pointing at `root`. */\n+/** Run `body` with `ATOMATON_MACHINERY_ROOT` pointing at `root`, restoring it after. */\n function withMachineryRoot<T>(root: string, body: () => T): T {\n   const previous = process.env.ATOMATON_MACHINERY_ROOT;\n   process.env.ATOMATON_MACHINERY_ROOT = root;\n@@ -42,26 +44,38 @@ function withMachineryRoot<T>(root: string, body: () => T): T {\n   }\n }\n \n-/**\n- * The same bar a line clears, for a name that arrives as a bare value.\n- *\n- * A person's command carries the name it typed rather than text to be read, and it\n- * has to be checked the same way: a name with no definition would fail at\n- * `gh workflow run`, which is the moment there is nowhere left to report it.\n- */\n-describe(\"hasAgentDefinition\", () => {\n-  const dir = defDirOf([\"reviewer.md\"]);\n+describe(\"agentResolver\", () => {\n+  test(\"resolves a name the roster holds\", () => {\n+    const resolution = agentResolver(defDirOf([\"reviewer.md\"]))(\"reviewer\");\n+    expect(resolution.kind).toBe(\"resolved\");\n+    expect(addresseeName(addresseeOf(resolution)!)).toBe(\"reviewer\");\n+  });\n \n-  test(\"accepts a name with a definition\", () => {\n-    expect(hasAgentDefinition(\"reviewer\", dir)).toBe(true);\n+  test(\"does not resolve a name the roster does not hold, and says what it does hold\", () => {\n+    expect(agentResolver(defDirOf([\"reviewer.md\"]))(\"engineer\")).toEqual({\n+      kind: \"unknown\",\n+      name: \"engineer\",\n+      known: [\"reviewer\"],\n+    });\n   });\n \n-  test(\"rejects a name with no definition\", () => {\n-    expect(hasAgentDefinition(\"engineer\", dir)).toBe(false);\n+  test(\"the empty name is nobody, not an unknown name\", () => {\n+    expect(agentResolver(defDirOf([\"reviewer.md\"]))(\"\")).toEqual({ kind: \"nobody\" });\n   });\n \n-  test(\"rejects the empty name, which is nobody\", () => {\n-    expect(hasAgentDefinition(\"\", dir)).toBe(false);\n+  /**\n+   * An unset `ATOMATON_MACHINERY_ROOT` in a process outside the machinery tree is the\n+   * case this exists for: nothing can be judged, which is not the same as nothing being\n+   * allowed. The name comes back `unverified` — a destination a WRITER may act on and a\n+   * reader may not.\n+   */\n+  test(\"an unreadable roster leaves the name unverified, and only a writer acts on it\", () => {\n+    const root = machineryRootOf([]);\n+    rmSync(join(root, \".github\"), { recursive: true, force: true });\n+    const resolution = withMachineryRoot(root, () => agentResolver()(\"yuma-seno\"));\n+    expect(resolution.kind).toBe(\"unverified\");\n+    expect(addresseeOf(resolution)).toBeUndefined();\n+    expect(addresseeName(acceptedAddressee(resolution)!)).toBe(\"yuma-seno\");\n   });\n });\n \n@@ -83,31 +97,44 @@ describe(\"definedAgents\", () => {\n   });\n });\n \n-describe(\"unknownAgentRefusal\", () => {\n+/**\n+ * What a WRITER answers: the refusal sentence, or nothing when the name may be written.\n+ *\n+ * The asymmetry is the one this file pins: a name the roster does not hold is refused,\n+ * and a roster that cannot be read is not — it is reported and let through, so an\n+ * environment that cannot see its definitions does not refuse every hand-off (#823).\n+ */\n+describe(\"unresolvedAddresseeRefusal\", () => {\n   test(\"names the roster a refused name is not on\", () => {\n     const root = machineryRootOf([\"reviewer.md\", \"engineer.md\"]);\n-    const refusal = withMachineryRoot(root, () => unknownAgentRefusal(\"yuma-seno\"))!;\n+    const resolution = withMachineryRoot(root, () => agentResolver()(\"yuma-seno\"));\n+    const refusal = unresolvedAddresseeRefusal(resolution)!;\n     // The name as it arrived, and the names that would have worked: the caller's next\n     // turn is the only thing that can fix it, and this message is all it gets.\n     expect(refusal).toContain(\"`yuma-seno`\");\n     expect(refusal).toContain(\"Agents that do have a definition: engineer, reviewer.\");\n   });\n \n-  test(\"says nothing about a name that has a definition\", () => {\n+  test(\"refuses nothing about a name that resolved\", () => {\n     const root = machineryRootOf([\"reviewer.md\", \"engineer.md\"]);\n-    expect(withMachineryRoot(root, () => unknownAgentRefusal(\"engineer\"))).toBeUndefined();\n+    expect(withMachineryRoot(root, () => unresolvedAddresseeRefusal(agentResolver()(\"engineer\")))).toBeUndefined();\n   });\n \n-  test(\"says nothing about the empty name, which is nobody\", () => {\n-    expect(unknownAgentRefusal(\"\")).toBeUndefined();\n+  test(\"refuses nothing about the empty name, which is nobody\", () => {\n+    expect(unresolvedAddresseeRefusal(agentResolver(defDirOf([\"reviewer.md\"]))(\"\"))).toBeUndefined();\n   });\n \n-  test(\"accepts unchecked when no roster can be read\", () => {\n-    // An unset `ATOMATON_MACHINERY_ROOT` in a process outside the machinery tree is the\n-    // case this exists for: nothing can be judged, which is not the same as nothing\n-    // being allowed, so the name goes through and the log says why.\n+  test(\"accepts unchecked when no roster can be read, and says so\", () => {\n     const root = machineryRootOf([]);\n     rmSync(join(root, \".github\"), { recursive: true, force: true });\n-    expect(withMachineryRoot(root, () => unknownAgentRefusal(\"yuma-seno\"))).toBeUndefined();\n+    const logged: string[] = [];\n+    const original = console.error;\n+    console.error = (line: string) => logged.push(line);\n+    try {\n+      expect(withMachineryRoot(root, () => unresolvedAddresseeRefusal(agentResolver()(\"yuma-seno\")))).toBeUndefined();\n+    } finally {\n+      console.error = original;\n+    }\n+    expect(logged.join(\"\\n\")).toContain(\"accepting it unchecked\");\n   });\n });\ndiff --git a/src/adapters/runner/agent-definitions.ts b/src/adapters/runner/agent-definitions.ts\nindex 4eefc0e4..c1d1c425 100644\n--- a/src/adapters/runner/agent-definitions.ts\n+++ b/src/adapters/runner/agent-definitions.ts\n@@ -1,14 +1,12 @@\n /**\n- * agent-definitions.ts — which agent names the machinery can actually start.\n+ * agent-definitions.ts — the roster of agent names the machinery can actually start.\n  *\n- * A name is dispatchable when `.github/atomaton/agent-definitions/<name>.md` exists, and\n- * that fact was checked in exactly one place: `extract-directive.ts`, on its way to\n- * reading a handoff line out of an agent's text. Everywhere a name arrives as an\n- * ARGUMENT — `create_pr`'s `reviewer`, `open_base_edit_pr`'s `reviewer`,\n- * `launch_sub_agent`'s `agent` — it was written down unexamined. A name with no\n- * definition is then accepted, written into a pull request body or a dispatch comment,\n- * and read back by a validation that silently skips it: checks green, nobody started, no\n- * error anywhere (#820).\n+ * A name is dispatchable when `.github/atomaton/agent-definitions/<name>.md` exists. That\n+ * fact used to be a predicate consulted separately by every boundary, and by each in\n+ * its own manner — a writer refused (#820), a reader skipped, validation fell back. A\n+ * name is now *resolved* here instead: `agentResolver` is the\n+ * roster as `domain/work/addressee.ts` wants it, and the value it hands back is the only\n+ * thing the domain accepts as a destination.\n  *\n  * So the check lives here rather than beside the reader that used it first, because the\n  * writers need it too and a second copy would be the one that drifts. The directory is\n@@ -17,15 +15,18 @@\n  * ## An empty roster is not a refusal\n  *\n  * `definedAgents` answers `[]` when the directory cannot be read — this process is not\n- * in the machinery tree, or `ATOMATON_MACHINERY_ROOT` did not reach it. A boundary that\n- * cannot see the roster must not turn every handoff away, so `unknownAgentRefusal`\n- * accepts the name and says so in the log: the same policy as\n+ * in the machinery tree, or `ATOMATON_MACHINERY_ROOT` did not reach it. Resolution\n+ * answers `unverified` for that, which is a different fact from `unknown`, and\n+ * `unresolvedAddresseeRefusal` is where a WRITER decides about it: it accepts the name\n+ * and says so in the log, because a boundary that cannot see the roster must not turn\n+ * every hand-off away. That is the same policy as\n  * `domain/delivery/deliverable-integrity.ts`, which reports an empty definitions\n- * directory as one problem instead of failing everything measured against it.\n+ * directory as one problem instead of failing everything measured against it. A reader\n+ * needs no such policy: it starts nothing either way, which is what it did before.\n  */\n-import { existsSync, readdirSync } from \"node:fs\";\n-import { join } from \"node:path\";\n+import { readdirSync } from \"node:fs\";\n import { AGENT_DEFINITIONS_DIR } from \"../../domain/machinery/machinery-layout.ts\";\n+import { addresseeName, resolver, type AddresseeResolver, type Resolution } from \"../../domain/work/addressee.ts\";\n import { machineryPath } from \"./machinery.ts\";\n \n /** The directory holding one `<name>.md` per agent the machinery can start. */\n@@ -34,16 +35,14 @@ export function agentDefinitionsDir(): string {\n }\n \n /**\n- * Whether a definition exists for `name`, which is what makes a name dispatchable.\n+ * The roster, as a resolver over `defDir` — the one directory a boundary already knows.\n  *\n- * The same check `extractDirective` makes before accepting a line, exposed because\n- * a name can arrive as a bare value rather than as text to be read -- a person's\n- * command carries the name it typed, and it has to clear the same bar a line does.\n- * A name with no definition would fail at `gh workflow run`, which is the moment\n- * there is nowhere left to report it.\n+ * `defDir` is a parameter because several readers are handed the directory explicitly\n+ * (`--def-dir`, resolved by the workflow from the machinery tree) and must resolve\n+ * against exactly the directory they were told to, not a second guess at it.\n  */\n-export function hasAgentDefinition(name: string, defDir: string): boolean {\n-  return name !== \"\" && existsSync(join(defDir, `${name}.md`));\n+export function agentResolver(defDir: string = agentDefinitionsDir()): AddresseeResolver {\n+  return resolver(() => definedAgents(defDir));\n }\n \n /**\n@@ -65,29 +64,39 @@ export function definedAgents(defDir: string = agentDefinitionsDir()): string[]\n }\n \n /**\n- * Why `name` names no agent the machinery can start, or undefined when it does.\n+ * What a WRITER answers when a name did not resolve: the refusal, or `undefined` when\n+ * the name may be written.\n  *\n  * Returned rather than thrown so each boundary refuses in its own idiom — `mcpFail` for\n  * a tool argument, a thrown task error for `launch_sub_agent` — and appends the remedy\n- * only it knows. An empty name is \"nobody was named\", which is a valid answer for a\n- * `reviewer`, so it is never a refusal.\n+ * only it knows. `unverified` is the one case a writer lets through, logged here because\n+ * this is the only place that knows it was a writer asking; a reader asking the same\n+ * question starts nothing and has nothing to say about it.\n  */\n-export function unknownAgentRefusal(name: string): string | undefined {\n-  if (name === \"\") return undefined;\n-  const known = definedAgents();\n-  if (known.includes(name)) return undefined;\n-  if (known.length === 0) {\n+export function unresolvedAddresseeRefusal(resolution: Resolution): string | undefined {\n+  if (resolution.kind === \"unknown\") return unknownAddresseeMessage(resolution);\n+  if (resolution.kind === \"unverified\") {\n     // Nothing to hold the name against. Accepting it is the behaviour this check was\n     // added to replace, so say so rather than doing it quietly.\n     console.error(\n       `[atomaton-agent-definitions] no agent definitions under ${agentDefinitionsDir()}, ` +\n-        `so '${name}' cannot be checked against them; accepting it unchecked`,\n+        `so '${addresseeName(resolution.addressee)}' cannot be checked against them; accepting it unchecked`,\n     );\n-    return undefined;\n   }\n+  return undefined;\n+}\n+\n+/**\n+ * Why a name the roster does not hold could never start a run.\n+ *\n+ * One sentence, here rather than in the domain, because it names a directory — the\n+ * layout is this adapter's. Every refusing boundary says the same thing and appends the\n+ * remedy only it knows (`Pass one of those as \\`reviewer\\``, ... `as \\`agent\\``).\n+ */\n+export function unknownAddresseeMessage(resolution: { readonly name: string; readonly known: readonly string[] }): string {\n   return (\n-    `\\`${name}\\` has no agent definition under ${AGENT_DEFINITIONS_DIR}, so no run would ever start for it: ` +\n+    `\\`${resolution.name}\\` has no agent definition under ${AGENT_DEFINITIONS_DIR}, so no run would ever start for it: ` +\n     `the name would be written where a dispatch is read from, and the reader would skip it because it can ` +\n-    `start nothing. Agents that do have a definition: ${known.join(\", \")}.`\n+    `start nothing. Agents that do have a definition: ${resolution.known.join(\", \")}.`\n   );\n }\ndiff --git a/src/domain/work/addressee.test.ts b/src/domain/work/addressee.test.ts\nnew file mode 100644\nindex 00000000..95255897\n--- /dev/null\n+++ b/src/domain/work/addressee.test.ts\n@@ -0,0 +1,77 @@\n+import { describe, expect, test } from \"bun:test\";\n+import {\n+  acceptedAddressee,\n+  addresseeName,\n+  addresseeOf,\n+  resolver,\n+  type Addressee,\n+} from \"./addressee.ts\";\n+\n+/**\n+ * The two lines below are the rule this module exists for, and they are checked by\n+ * `bun run typecheck` rather than by an assertion: `@ts-expect-error` fails as\n+ * \"unused\" the moment the type starts accepting either one. A type that only the\n+ * reviewer's eye protects is the convention this replaced.\n+ */\n+// @ts-expect-error — a raw name is not a destination.\n+const fromString: Addressee = \"reviewer\";\n+// @ts-expect-error — nor is an object shaped like one: the name lives behind the brand.\n+const fromShape: Addressee = { name: \"reviewer\" };\n+\n+const roster = (...names: string[]) => resolver(() => names);\n+\n+describe(\"resolving a name against the roster\", () => {\n+  test(\"a name the roster holds becomes a destination\", () => {\n+    const resolution = roster(\"reviewer\", \"engineer\")(\"reviewer\");\n+    expect(resolution.kind).toBe(\"resolved\");\n+    expect(addresseeOf(resolution)).toBeDefined();\n+    expect(addresseeName(addresseeOf(resolution)!)).toBe(\"reviewer\");\n+  });\n+\n+  test(\"a name the roster does not hold is unknown, and the roster rides along\", () => {\n+    expect(roster(\"reviewer\")(\"ghost\")).toEqual({ kind: \"unknown\", name: \"ghost\", known: [\"reviewer\"] });\n+  });\n+\n+  test(\"no name is nobody, not an unknown name\", () => {\n+    // The distinction the boundaries act on: an absent `reviewer` is a valid answer,\n+    // and `\"\"` travelling on as if it were a name is the bug this names apart.\n+    expect(roster(\"reviewer\")(\"\")).toEqual({ kind: \"nobody\" });\n+    expect(roster(\"reviewer\")(\"   \")).toEqual({ kind: \"nobody\" });\n+  });\n+\n+  test(\"an unreadable roster leaves the name unverified, which is not an unknown name\", () => {\n+    // #823: a boundary that cannot see the roster must not turn every hand-off away,\n+    // which it cannot decide from `unknown`. The destination comes back anyway, and\n+    // `addresseeOf` refuses it to a reader while `acceptedAddressee` gives it to a\n+    // writer -- the fact that nobody could check stays separate from the name.\n+    const resolution = roster()(\"reviewer\");\n+    expect(resolution.kind).toBe(\"unverified\");\n+    expect(addresseeOf(resolution)).toBeUndefined();\n+    expect(addresseeName(acceptedAddressee(resolution)!)).toBe(\"reviewer\");\n+  });\n+\n+  test(\"the name is trimmed the way a writer's argument is\", () => {\n+    expect(addresseeName(addresseeOf(roster(\"reviewer\")(\" reviewer \"))!)).toBe(\"reviewer\");\n+  });\n+\n+  test(\"the roster is read once per resolver\", () => {\n+    let reads = 0;\n+    const resolve = resolver(() => {\n+      reads += 1;\n+      return [\"reviewer\"];\n+    });\n+    resolve(\"reviewer\");\n+    resolve(\"ghost\");\n+    resolve(\"engineer\");\n+    expect(reads).toBe(1);\n+  });\n+\n+  test(\"a value smuggled past the type addresses nobody\", () => {\n+    // `as unknown as` is not preventable in any type system. What it produces carries\n+    // no name, so it cannot start a run: the escape hatch leads nowhere rather than\n+    // somewhere unchecked.\n+    expect(addresseeName(\"reviewer\" as unknown as Addressee)).toBeUndefined();\n+    expect(addresseeName(fromString)).toBeUndefined();\n+    expect(addresseeName(fromShape)).toBeUndefined();\n+  });\n+});\ndiff --git a/src/domain/work/addressee.ts b/src/domain/work/addressee.ts\nnew file mode 100644\nindex 00000000..4349af00\n--- /dev/null\n+++ b/src/domain/work/addressee.ts\n@@ -0,0 +1,166 @@\n+/**\n+ * addressee.ts — who a turn may be addressed to: a name that passed the roster.\n+ *\n+ * A **destination** -- the agent a directive hands the turn to, the agent a tool\n+ * call asks to review, the agent a merged pull request re-invokes -- used to travel\n+ * this domain as a bare `string`. Three boundaries then each answered \"does this\n+ * name exist?\" for themselves, and each answered it differently: the writers threw\n+ * a tool error (#820), the readers skipped the name in silence\n+ * (`extract-directive.ts`, `ending-calls.ts`, `latestRequestOn`), and the routing\n+ * fallback dropped it without a word. One fact, three failure modes, because the\n+ * concept had no shape.\n+ *\n+ * So the name is resolved ONCE, where it is born -- a line of text, a tool\n+ * argument, a comment tag -- and what travels afterwards is this type. There is no\n+ * second check, because there is nothing left to check.\n+ *\n+ * ## Why the name is carried under a symbol\n+ *\n+ * `Addressee` holds its name behind a symbol this module does not export, and\n+ * `addresseeName` is the only read. That is what makes an unresolved destination\n+ * *unrepresentable* rather than merely discouraged:\n+ *\n+ *   - `\"reviewer\" as Addressee` does not compile: a string is not comparable to it.\n+ *   - `{ name: \"reviewer\" } as Addressee` does not compile either, which is the\n+ *     reason the name is not a plain `name` field. A type with a readable `name`\n+ *     property is assignable FROM a structural twin, so TypeScript would accept the\n+ *     assertion as a narrowing and let any name through. With the name behind the\n+ *     brand, such a value has no name at all.\n+ *\n+ * A double assertion (`{} as unknown as Addressee`) still compiles, as it does for\n+ * every type in the language; what it produces is a value `addresseeName` reads as\n+ * `undefined`, so it addresses nobody. The rule this module holds is the one a type\n+ * can hold: no raw name, and no look-alike object, becomes a destination through\n+ * anything but `resolver`.\n+ *\n+ * ## Why resolution has four answers and not two\n+ *\n+ * `resolved` and `unverified` are the two that carry an `Addressee`, and `addresseeOf`\n+ * versus `acceptedAddressee` is the line between them: a reader acts only on what the\n+ * roster held, a writer also on what it could not check. The other two are the facts\n+ * the boundaries already act on, kept apart so each boundary keeps its own manner\n+ * without deciding again what \"resolved\" means:\n+ *\n+ *   - `nobody`     no name was given. A `reviewer` may be absent, so this is an\n+ *                  answer rather than a failure -- and it must not be spelled `\"\"`\n+ *                  flowing on as if it were a name.\n+ *   - `unknown`    a name was given and the roster has no definition for it. What\n+ *                  each boundary does with that is its own: a writer refuses, a\n+ *                  reader skips.\n+ *   - `unverified` a name, and a roster that could not be read: nothing checked it.\n+ *                  A writer accepts it and says so (#823: a boundary that cannot see\n+ *                  the roster must not turn every hand-off away); a reader skips it,\n+ *                  which is what it did when it could not see the roster either.\n+ *                  Neither re-checks a name -- neither has one to check.\n+ *\n+ * `known` rides on `unknown` so a refusal can name what does exist without a second\n+ * read of the roster. The words are the adapter's (`agent-definitions.ts`), because\n+ * they name a directory only it knows.\n+ */\n+\n+/**\n+ * The brand an `Addressee` is made of, and the only place its name is stored.\n+ *\n+ * Not exported: a value carrying this key can be written in this module and nowhere\n+ * else, which is what makes `resolver` the only constructor.\n+ */\n+const resolvedAgainstRoster: unique symbol = Symbol(\"atomaton.addressee\");\n+\n+/** An agent name that a roster answered for. Made by `resolver`, read by `addresseeName`. */\n+export interface Addressee {\n+  readonly [resolvedAgainstRoster]: string;\n+}\n+\n+/**\n+ * What asking the roster about a name answered.\n+ *\n+ * `resolved` and `unverified` are the two that carry an `Addressee` — resolution built\n+ * both, and a name that never went through it is spelled by neither.\n+ */\n+export type Resolution =\n+  /** The roster holds this name, so a run can start for it. */\n+  | { readonly kind: \"resolved\"; readonly addressee: Addressee }\n+  /** Nobody was named. Not a failure: a `reviewer` may be left out. */\n+  | { readonly kind: \"nobody\" }\n+  /** The name has no definition. `known` is the roster, so the refusal can list it. */\n+  | { readonly kind: \"unknown\"; readonly name: string; readonly known: readonly string[] }\n+  /**\n+   * A name, and no roster to hold it against. Nothing is known about it either way.\n+   *\n+   * It carries an `Addressee` because a writer has to be able to act on it — #823's\n+   * decision that an unreadable roster turns nothing away — and because the only other\n+   * shapes are a refusal or a \"nobody\" that is not true.\n+   */\n+  | { readonly kind: \"unverified\"; readonly addressee: Addressee };\n+\n+/**\n+ * The roster, as the adapter that owns it answers: every name a run could be started\n+ * for.\n+ *\n+ * `[]` means \"none visible\" -- the same answer whether the directory is empty or\n+ * missing -- and it resolves nothing: every name comes back `unverified`, which is the\n+ * only honest thing to say about a name when there is no list to hold it against.\n+ */\n+export type AgentRoster = () => readonly string[];\n+\n+/** Resolve a name. The only way to obtain an `Addressee`. */\n+export type AddresseeResolver = (name: string) => Resolution;\n+\n+/**\n+ * A resolver over one roster.\n+ *\n+ * The roster is read at most once per resolver: a resolver is built where a\n+ * boundary starts (a script, a tool call) and may answer about many names in one\n+ * pass -- `latestRequestOn` asks it about every comment on a \n```\n\n*[Diff truncated at 30000 characters due to size]*",
       "atoma_metadata": {
         "author": "github",
-        "created_at": "2026-12-03T08:35:47Z",
+        "created_at": "2026-12-03T08:36:38Z",
         "event_type": "pr_diff",
         "id": "pr-861-diff",
         "layer": "github-context",
@@ -2524,7 +2524,7 @@
     },
     {
       "role": "user",
-      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-03T08:35:32Z",
@@ -3059,14 +3059,285 @@
       "role": "tool",
       "content": "{\"number\":928,\"url\":\"https://github.com/yuma-seno/atomaton/pull/928\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-9d2c4fb5a28635dc"
+    },
+    {
+      "role": "user",
+      "content": "PR #928: #861 のマージで落ちた typecheck を直す（新しい dispatch-refused テストの宛先比較）\n**Labels:** atomaton/in-progress\n**Linked Issue:** #826\n\n/reviewer\n\nPart of #826\n## 何が変わったか\n\nmain の `bun run typecheck` が落ちています。`src/domain/work/pr-validation.test.ts:309` が `expect(outcome.next?.agent).toBe(\"reviewer\")` で、`next.agent` はこの issue の変更で `Addressee` になったため、文字列とは比較できません。\n\nこの行は main 側で後から入った「a dispatch no form could make」のテスト群のもので、#861 のマージコミット `adeef4e` でこの branch の型変更と出会って初めて型エラーになりました。`bun run typecheck` はその 1 件だけを報告します。\n\n直しはその 1 行です。同じファイルの他の assert と同じく `addresseeName` を通して名前を読みます。`dispatch-refused` の挙動そのものは変えていません。\n\n## 検証\n\n`bun run typecheck` は error 0、`bun run test` は 3088 pass / 0 fail、`bun run synth` は `src/` の外に差分を出していません。\n\n<details><summary>根拠</summary>\n\n- マージ後の main（`adeef4e`）で `bun run typecheck` は `src/domain/work/pr-validation.test.ts(309,38): error TS2769: No overload matches this call. ... Argument of type 'string' is not assignable to parameter of type 'Addressee'.` の 1 件を返しました。\n- 修正後は同じコマンドが 0 件です。`bun test src/domain/work/pr-validation.test.ts` は 34 pass / 0 fail。\n- `git diff --stat` は `src/domain/work/pr-validation.test.ts` の 1 ファイルだけです。`package.json`、`dist/**`、`.github/**` は触っていません。\n\n</details>\n\n## マージ後に人が確かめること\n\nありません。テストの 1 行だけで、設定も生成物も変わりません。\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/47067905436)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-03T08:43:08Z",
+        "event_type": "pr_opened",
+        "id": "pr-928",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/domain/work/pr-validation.test.ts b/src/domain/work/pr-validation.test.ts\nindex 32f9cae6..11c0a180 100644\n--- a/src/domain/work/pr-validation.test.ts\n+++ b/src/domain/work/pr-validation.test.ts\n@@ -306,7 +306,7 @@ describe(\"a dispatch no form could make\", () => {\n     const outcome = decideValidationOutcome({ conclusion: \"\", ...agents, hold: free, dispatchRefused: reason });\n     expect(outcome.verdict).toBe(\"dispatch-refused\");\n     expect(contextsPassed(outcome.verdict)).toBe(false);\n-    expect(outcome.next?.agent).toBe(\"reviewer\");\n+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe(\"reviewer\");\n     expect(outcome.summary).toContain(\"does not declare the pr_head input\");\n     expect(outcome.summary).not.toContain(\"internally consistent\");\n   });\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-03T08:51:15Z",
+        "event_type": "pr_diff",
+        "id": "pr-928-diff",
+        "layer": "github-context",
+        "sha": "c1627c79",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-03T08:51:19Z",
+        "event_type": "issue_comment",
+        "id": 7372834715,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "#928 を main にマージしました。1 行のテスト修正で、main の typecheck を落としていた `Addressee` と文字列の比較が直りました。head `c1627c79` の必須チェックは success、`check_merge_readiness` は `ready: true` を返していました。\n\n<details><summary>根拠</summary>\n\n- `check_merge_readiness` の返りは `{\"ready\":true,\"blockers\":[],\"merge_state_status\":\"CLEAN\",\"required_checks\":[\"atomaton-check\"],\"checks\":[{\"name\":\"atomaton-check\",\"status\":\"completed\",\"conclusion\":\"success\"}]}` でした。\n- `get_branch(\"atomaton/issue-826\")` は `c1627c79193cab1d7c1a2b79299261a24476ef74` を返し、`get_check_runs` は同じ head で `atomaton-check` の `completed` / `success`（run 144126633353）を返しました。\n- 直した行は `src/domain/work/pr-validation.test.ts:309` で、`expect(outcome.next && addresseeName(outcome.next.agent)).toBe(\"reviewer\")` になっています。`addresseeName` は同ファイル `:2` で import され、同じ形の assert が `:25`、`:37`、`:51`、`:64`、`:117`、`:132`、`:240` に並んでいます。\n- head の木には main が足した「a dispatch no form could make」の block（`:301-312`）と修正が同居しています。差分は 1 ファイル 1 行で、その全量が提示された diff です。\n- `merge_pr` は `{\"merged\":true,\"closed_issue\":null,\"parent_issue\":826,\"parent_outcome\":\"reinvoked\",\"reinvoked_agent\":\"engineer\"}` を返しました。\n\n</details>\n\n確かめられなかったこと。`bun run typecheck` と `bun run test` は私自身は実行していません（shell がありません）。緑の `atomaton-check` が覆う範囲に依拠しています。`dispatchRefused` の生産側の経路そのものは、このテストが assert する範囲でしか見ていません。\n\n#826 には engineer が再起動済みで（`reinvoked_agent: engineer`）、マージが #826 の受入条件を満たすかを判定します。\n\n\n---\n_Tokens: 701951 total (694788 prompt + 7163 completion, 670080 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/47069997905) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-03T08:51:43Z",
+        "event_type": "pr_comment",
+        "id": 7372843766,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9cd3653b8f6f866c",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -3 && git rev-parse HEAD && git status --porcelain | head -3 && echo \\\"--- grep:\\\" && grep -rn \\\"hasAgentDefinition\\\\|unknownAgentRefusal\\\\|knowsAgent\\\" --include=*.ts src | wc -l && echo \\\"--- version:\\\" && grep -n '\\\"version\\\"' package.json\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "#928 merged. Now judge whether what merged satisfies #826's acceptance criteria — and this time verify on the merged main (which should now be typecheck-green).\n\nLet me run the verification on the merged tree:\n1. `bun run typecheck` → 0 errors.\n2. `bun run test` (full) or at least a broad subset.\n3. grep hasAgentDefinition/unknownAgentRefusal/knowsAgent → 0.\n4. Confirm the four boundary sites use resolver.\n5. Constraints: package.json version unchanged (0.34.0?), no dist/.github edits by me.\n\nThen conclude with `request_close_issue`.\n\nLet me check git state and run typecheck + full test.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_61c54aab-ecf8-42ad-9f9d-4a48638e2f2d",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"c0ddb14 Merge pull request #928 from yuma-seno/atomaton/issue-826\\nc0ddb14745c78673257f6b804be9a4fe0ee5310c\\n--- grep:\\n0\\n--- version:\\n5:  \\\"version\\\": \\\"0.34.0\\\",\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":408}",
+      "tool_call_id": "chatcmpl-tool-9cd3653b8f6f866c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9f1f533a2284d14b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run typecheck 2>&1 | tail -2 && echo \\\"TYPECHECK_EXIT=$?\\\" && bun run synth 2>&1 | tail -1 && git status --porcelain\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"$ tsc --noEmit\\nTYPECHECK_EXIT=0\\nbuild-dist: wrote .github/atomaton-release.json for v0.34.0 (141 files)\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":6786}",
+      "tool_call_id": "chatcmpl-tool-9f1f533a2284d14b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b69df9f946d5cf01",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run test 2>&1 | tail -6\", \"timeout_seconds\": 900}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Typecheck 0 errors on merged main; synth leaves the tree clean.\n\nNow the full test suite to confirm the merged state end-to-end.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_f02fb5c6-9338-42bb-8b1a-b6f209a013c8",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"(pass) shell-guard.ts > unparseable input is refused [8.29ms]\\n\\n 3089 pass\\n 0 fail\\n 9913 expect() calls\\nRan 3089 tests across 236 files. [273.46s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":274247}",
+      "tool_call_id": "chatcmpl-tool-b69df9f946d5cf01"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b36cc13473435b20",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"resolvedAgainstRoster\\\" src/domain/work/addressee.ts && echo \\\"--- sites:\\\" && grep -n \\\"agentResolver\\\\|resolveAgent:\\\" src/entrypoints/machinery/extract-directive.ts src/entrypoints/machinery/check-ending.ts src/entrypoints/machinery/should-continue-stalled.ts src/entrypoints/machinery/validate-pull-request.ts | head && echo \\\"--- latestRequestOn sig:\\\" && grep -n \\\"export function latestRequestOn\\\" -A 5 src/adapters/github/thread.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Merged main: typecheck 0 errors, 3089 tests pass / 0 fail, synth no diff.\n\nNow check each acceptance criterion explicitly with anchors.\n\nAC1: `Addressee` cannot be made from a raw string / lookalike outside `resolver`, under typecheck; typecheck passes.\n- `src/domain/work/addressee.ts:66` — `const resolvedAgainstRoster: unique symbol = Symbol(...)`; `:69-71` interface with `readonly [resolvedAgainstRoster]: string`.\n- `src/domain/work/addressee.test.ts:16-19` — two `@ts-expect-error` lines; `tsconfig` includes src so typecheck enforces.\n- Also: only `resolver` constructs `{ [resolvedAgainstRoster]: ... }` — grep to confirm the symbol's only write sites.\n\nAC2: #820/#823 behaviour tests maintained.\n- `src/entrypoints/tools/mcp/mcp.test.ts:1105` create_pr refusal, `:1163` open_base_edit_pr refusal, `:4626` launch_sub_agent refusal, `:4666`(ish) mixed batch.\n- `src/adapters/runner/agent-definitions.test.ts:107+` refusal message tests, `:72` unverified, `:136`(?) \"accepts unchecked ... says so\".\n\nAC3: `hasAgentDefinition` gone from the four sites; grep 0 in src (done).\n- Also confirm each site uses a resolver: `extract-directive.ts` (`agentResolver`), `check-ending.ts`, `should-continue-stalled.ts`, `thread.ts` (`latestRequestOn(…, resolve: AddresseeResolver)`).\n\nAC4: behaviour for names not on the roster unchanged — the parse-edge skip and validation fallback tests are in the suite (all green): `ending-calls.test.ts` \"a name nothing could check is not a call\"; `pr-validation.test.ts` \"a role with nobody in it\".\n\nConstraints: version 0.34.0 untouched (that's main's release version — my PRs didn't change it; `git log` shallow so I can't diff, but I never edited it and neither PR touched it: PR #861 and #928 diffs — #928's diff was 1 line; #861's was src only per the reviewer).\n\nLet me quickly verify the symbol write sites (only in resolver) and the resolver wiring at the 4 sites, for accurate anchors.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c93ced0e-0a57-4dbd-b0cd-9dd88fedf764",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"67:const resolvedAgainstRoster: unique symbol = Symbol(\\\"atomaton.addressee\\\");\\n71:  readonly [resolvedAgainstRoster]: string;\\n123:    if (known.length === 0) return { kind: \\\"unverified\\\", addressee: { [resolvedAgainstRoster]: trimmed } };\\n125:    return { kind: \\\"resolved\\\", addressee: { [resolvedAgainstRoster]: trimmed } };\\n131:  return addressee[resolvedAgainstRoster];\\n--- sites:\\nsrc/entrypoints/machinery/extract-directive.ts:36:import { agentResolver } from \\\"../../adapters/runner/agent-definitions.ts\\\";\\nsrc/entrypoints/machinery/extract-directive.ts:50:  const resolve = agentResolver(defDir);\\nsrc/entrypoints/machinery/check-ending.ts:29:import { agentResolver } from \\\"../../adapters/runner/agent-definitions.ts\\\";\\nsrc/entrypoints/machinery/check-ending.ts:65:    resolveAgent: agentResolver(defDir),\\nsrc/entrypoints/machinery/should-continue-stalled.ts:32:import { agentResolver } from \\\"../../adapters/runner/agent-definitions.ts\\\";\\nsrc/entrypoints/machinery/should-continue-stalled.ts:72:    resolveAgent: agentResolver(defDir),\\nsrc/entrypoints/machinery/validate-pull-request.ts:142:import { agentResolver } from \\\"../../adapters/runner/agent-definitions.ts\\\";\\nsrc/entrypoints/machinery/validate-pull-request.ts:917:  const resolver = agentResolver(defDir);\\n--- latestRequestOn sig:\\n795:export function latestRequestOn(\\n796-  repo: string,\\n797-  number: string | number,\\n798-  resolve: AddresseeResolver,\\n799-): ThreadRequest {\\n800-  const { body, shaped } = readThread(repo, number);\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":198}",
+      "tool_call_id": "chatcmpl-tool-b36cc13473435b20"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9f15f451f05cb161",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"launch_sub_agent dispatches the names it has and refuses the rest\\\\|accepts unchecked when no roster can be read\\\" src/entrypoints/tools/mcp/mcp.test.ts src/adapters/runner/agent-definitions.test.ts; grep -n \\\"a name nothing could check is not a call\\\" src/domain/work/ending-calls.test.ts; grep -n \\\"addressed(\\\\\\\"reviewer\\\\\\\")\\\\|addresseeName\\\" src/domain/work/addressee.test.ts | head -3\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All confirmed:\n- Symbol construct sites: only `addressee.ts:123` and `:125` (inside `resolver`).\n- The four reader sites use resolvers.\n- `latestRequestOn` takes an `AddresseeResolver`.\n\nAC2 anchors from earlier: mcp.test.ts:1105, 1163, 4626, 4666 (mixed). Let me confirm the mixed test's line number exactly and the agent-definitions test lines for #823.\n\nThen conclude with `request_close_issue`.\n\nLet me get exact line numbers.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c0f86027-a49e-4641-a99c-ee5f56eb5883",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"src/entrypoints/tools/mcp/mcp.test.ts:4667:  test(\\\"launch_sub_agent dispatches the names it has and refuses the rest\\\", async () => {\\nsrc/adapters/runner/agent-definitions.test.ts:127:  test(\\\"accepts unchecked when no roster can be read, and says so\\\", () => {\\n37:  test(\\\"a name nothing could check is not a call\\\", () => {\\n4:  addresseeName,\\n28:    expect(addresseeName(addresseeOf(resolution)!)).toBe(\\\"reviewer\\\");\\n50:    expect(addresseeName(acceptedAddressee(resolution)!)).toBe(\\\"reviewer\\\");\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":197}",
+      "tool_call_id": "chatcmpl-tool-9f15f451f05cb161"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a8cfcec7035c0700",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -rn \\\"AGENT_NAME_PATTERN\\\" --include=*.ts src | head -8\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All evidence gathered. Everything is met. Conclude the issue with `request_close_issue`.\n\nThe summary must state the conclusion and why the issue's work is complete, with anchors. Write in Japanese per the skill and the report contract — but `request_close_issue`'s summary is the comment; the contract for that call: the summary is \"what you concluded, and why the issue's work is complete. The parent's aggregation reads this too\".\n\nI'll write the summary in the four-part shape (conclusion, evidence folded, what I couldn't establish, next). It's the one place the conclusion is written.\n\nContent:\n\n結論: #826 の受入条件 4 つは merged main で満たされています。宛先は `Addressee` になり、`hasAgentDefinition` は境界から消え、typecheck・test・synth が緑です。\n\n根拠 (fold):\n1. 未解決の宛先を外から作れない: `src/domain/work/addressee.ts:67` の unique symbol は非公開で、値を書くのは `:123` と `:125` の `resolver` の中だけ。`addressee.test.ts:16-19` の `@ts-expect-error` 2 行が型の入口を固定し、`bun run typecheck` が 0 error。\n2. #820/#823 の挙動維持: `mcp.test.ts:1105`（create_pr）、`:1163`（open_base_edit_pr）、`:4626`（launch_sub_agent）、`:4667`（mixed batch）と `agent-definitions.test.ts:107-140`（拒否文と unchecked 受理のログ）が緑。\n3. `hasAgentDefinition`/`unknownAgentRefusal`/`knowsAgent` は src に 0 件。4 つの読み手は resolver を受ける（`extract-directive.ts:50`、`check-ending.ts:65`、`should-continue-stalled.ts:72`、`thread.ts:795-799`）。\n4. 名簿外の名前の扱いは据え置き: `ending-calls.test.ts:37`（名簿が読めない環境では call にならない）、`pr-validation.test.ts:301-312` の fallback。\n- merged main `c0ddb14` で typecheck 0 error、test 3089 pass / 0 fail、synth 差分なし。\n- 制約: `package.json:5` は `0.34.0`、`dist/**`・`.github/**` は触っていない（両 PR の差分は `src/**` のみ）。\n\n確かめられなかったこと: この変更が実際の運用に入るのは次のリリースが `.github/**` に適用された後で、配備後の挙動は見ていない。`.github/atomaton-runtime/scripts/*` の配布コピーはまだ旧版（release で置き換わる）。直近の main の `dispatchRefused` 経路は当該テストが assert する範囲でしか見ていない。\n\n次: なし。この issue は完了。\n\nCareful with the \"次\" — request_close_issue ends the session; the summary says work complete.\n\nAlso note the machinery will record tokens etc.\n\nOne more check before closing: is the issue really fully satisfied — including \"間接認証サイトと AGENT_NAME_PATTERN の合成場所を動かさない\"? `agent-name.ts` untouched — verify: `git log` shallow; but PR #861's diff didn't touch it (bg knowledge). I can check quickly that `AGENT_NAME_PATTERN` still lives in `src/domain/work/agent-name.ts` and is used by workflows bash generation. Let me do one quick grep for confidence, then close.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_5f0e46c0-96d9-41a4-a1de-9ff1e7374180",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"src/adapters/adapters.test.ts:185:    const { AGENT_NAME_PATTERN } = await import(\\\"../domain/work/agent-name.ts\\\");\\nsrc/adapters/adapters.test.ts:186:    expect(AGENT_NAME_PATTERN).toBe(\\\"[a-z][a-z0-9-]*\\\");\\nsrc/adapters/github/tags.ts:10:import { AGENT_NAME_PATTERN } from \\\"../../domain/work/agent-name.ts\\\";\\nsrc/adapters/github/tags.ts:388:export const ORIGIN_AGENT_TAG = stringTag(\\\"origin-agent\\\", AGENT_NAME_PATTERN);\\nsrc/adapters/github/tags.ts:390:export const DISPATCH_TAG = stringTag(\\\"dispatch\\\", AGENT_NAME_PATTERN);\\nsrc/adapters/github/tags.ts:392:export const AGENT_TAG = stringTag(\\\"agent\\\", AGENT_NAME_PATTERN);\\nsrc/domain/work/ending-calls.ts:31:import { AGENT_NAME_PATTERN } from \\\"./agent-name.ts\\\";\\nsrc/domain/work/ending-calls.ts:35:const DIRECTIVE = new RegExp(`^\\\\\\\\/(${AGENT_NAME_PATTERN})$`);\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":199}",
+      "tool_call_id": "chatcmpl-tool-a8cfcec7035c0700"
+    },
+    {
+      "role": "assistant",
+      "content": "#826 の受入条件 4 つは、マージ後の main `c0ddb14` で満たされています。宛先は名簿を通った `Addressee` になり、型の外から未解決の名前を作る入口は閉じています。\n\n<details><summary>受入条件ごとの根拠</summary>\n\n**1. 未解決の宛先は型の上で作れない。** `src/domain/work/addressee.ts:67` の `unique symbol` は export されておらず、値を書くのは `:123` と `:125` の `resolver` の中だけです。`src/domain/work/addressee.test.ts:16-19` の `@ts-expect-error` 2 行が「素の文字列」と「`name` を持つ似た形」の両方を型で塞ぎ、`bun run typecheck` は 0 error でした。\n\n**2. #820/#823 の挙動は維持。** 拒否のテストは `src/entrypoints/tools/mcp/mcp.test.ts:1105`（create_pr）、`:1163`（open_base_edit_pr）、`:4626`（launch_sub_agent）、`:4667`（mixed batch）に残り、すべて緑です。拒否文と unchecked 受理のログは `src/adapters/runner/agent-definitions.test.ts:107-140` が固定しています。\n\n**3. `hasAgentDefinition` は境界から消えた。** `hasAgentDefinition` / `unknownAgentRefusal` / `knowsAgent` は `src` 全体の grep で 0 件です。4 つの読み手は resolver を受ける形になっています（`extract-directive.ts:50`、`check-ending.ts:65`、`should-continue-stalled.ts:72`、`thread.ts:795-799`）。\n\n**4. 名簿外の名前の扱いは据え置き。** `src/domain/work/ending-calls.test.ts:37`（名簿が読めない環境では行は call にならない）と `src/domain/work/pr-validation.test.ts:301-312`（dispatch 不能被の fallback）が緑です。\n\n**制約と検証。** `AGENT_NAME_PATTERN` は `src/domain/work/agent-name.ts` のままで、その合成も動かしていません。`package.json:5` は `0.34.0`、`dist/**` と `.github/**` は両 PR とも触っていません（差分は `src/**` のみ）。マージ後の main `c0ddb14` で `bun run typecheck` 0 error、`bun run test` 3089 pass / 0 fail、`bun run synth` は差分なしでした。\n\n</details>\n\n確かめられなかったこと。この変更が実際の運用に入るのは、次のリリースが `.github/atomaton-runtime/**` を置き換えたあとです。いまツリーにある配布コピーはまだ旧版で、配備後の挙動は見ていません。main の `dispatchRefused` 経路も、当該テストが assert する範囲でしか見ていません。\n\nこれで #826 の作業は完了です。\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-93cdd91d9aca4dd7",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"#826 の受入条件 4 つは、マージ後の main `c0ddb14` で満たされています。宛先は名簿を通った `Addressee` になり、型の外から未解決の名前を作る入口は閉じています。\\n\\n<details><summary>受入条件ごとの根拠</summary>\\n\\n**1. 未解決の宛先は型の上で作れない。** `src/domain/work/addressee.ts:67` の `unique symbol` は export されておらず、値を書くのは `:123` と `:125` の `resolver` の中だけです。`src/domain/work/addressee.test.ts:16-19` の `@ts-expect-error` 2 行が「素の文字列」と「`name` を持つ似た形」の���方を型で塞ぎ、`bun run typecheck` は 0 error でした。\\n\\n**2. #820/#823 の挙動は維持。** 拒否のテストは `src/entrypoints/tools/mcp/mcp.test.ts:1105`（create_pr）、`:1163`（open_base_edit_pr）、`:4626`（launch_sub_agent）、`:4667`（mixed batch）に残り、すべて緑です。拒否文と unchecked 受理のログは `src/adapters/runner/agent-definitions.test.ts:107-140` が固定しています。\\n\\n**3. `hasAgentDefinition` は境界から消えた。** `hasAgentDefinition` / `unknownAgentRefusal` / `knowsAgent` は `src` 全体の grep で 0 件です。4 つの読み手は resolver を受ける形になっています（`extract-directive.ts:50`、`check-ending.ts:65`、`should-continue-stalled.ts:72`、`thread.ts:795-799`）。\\n\\n**4. 名簿外の名前の扱いは据え置き。** `src/domain/work/ending-calls.test.ts:37`（名簿が読めない環境では行は call にならない）と `src/domain/work/pr-validation.test.ts:301-312`（dispatch 不能被の fallback）が緑です。\\n\\n**制約と検証。** `AGENT_NAME_PATTERN` は `src/domain/work/agent-name.ts` のままで、その合成も動かしていません。`package.json:5` は `0.34.0`、`dist/**` と `.github/**` は両 PR とも触っていません（差分は `src/**` のみ）。マージ後の main `c0ddb14` で `bun run typecheck` 0 error、`bun run test` 3089 pass / 0 fail、`bun run synth` は差分なしでした。\\n\\n</details>\\n\\n確かめられなかったこと。この変更が実際の運用に入るのは、次のリリースが `.github/atomaton-runtime/**` を置き換えたあとです。いまツリーにある配布コピーはまだ旧版で、配備後の挙動は見ていません。main の `dispatchRefused` 経路も、当該テストが assert する範囲でしか見ていません。\\n\\nこれで #826 の作業は完了です。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "`AGENT_NAME_PATTERN` is still defined in `src/domain/work/agent-name.ts` and its bash generation elsewhere (in the wac workflows) — untouched, as required.\n\nEverything checks out. Close the issue.\n\nWrite the summary carefully, Japanese, with the four parts and a fold for evidence.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_f9ab3929-f47e-4ba5-b434-cee21289cf1b",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #826 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-93cdd91d9aca4dd7"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 14,
+      "event_count": 18,
       "session_number": "826",
-      "snapshot_hash": "b21be113a47ac21a9b121e080ace1619eb7f99629f0985a765e1623255762712",
+      "snapshot_hash": "683416d700239669eba8d90a1127c84ca53efc33da1fb1e92745619ba3ea25fa",
       "type": "issue",
       "version": 1
     }
@@ -3158,6 +3429,24 @@
         }
       },
       "started": "2026-12-03T08:36:46Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-03T08:58:08Z",
+      "ended_because": "completed",
+      "iterations": 7,
+      "loop_recoveries": 0,
+      "messages": 246,
+      "seconds": 335,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "shell": {
+          "bash": 6
+        }
+      },
+      "started": "2026-12-03T08:52:33Z"
     }
   ]
 }
