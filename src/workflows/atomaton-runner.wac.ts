@@ -594,6 +594,24 @@ sudo setfacl -R -d -m "u:$(id -un):rwX" "$GITHUB_WORKSPACE"
 # Somewhere real for the caches, since $HOME is not writable by either tool user.
 sudo install -d -o "${TOOL_USER}" -m 0700 "${TOOL_CACHE}"
 
+# gh's configuration tree, created here rather than by whichever process gets there
+# first. The agent step points XDG_CONFIG_HOME at "${TOOL_CACHE}/config", and gh
+# reads gh/config.yml under it -- so left alone the tree keeps whatever mode the
+# creating process's umask gives it, and whether a tool server can read it depends
+# on which user happened to create it. Created as the tool user here, the creator is
+# the setup and no longer a race between the two users.
+#
+# One line per directory, not one line with a deeper path: install -d applies its
+# mode to the LAST component only, so "${TOOL_CACHE}/config/gh" alone would leave
+# config at 0755.
+#
+# Before the recursive setfacl below, deliberately: a default ACL on the parent plus
+# a restrictive mode here leaves mask::---, so every named-user entry is present but
+# ineffective. The ACL pass after this is what widens the mask; no setfacl is added
+# here of its own.
+sudo install -d -o "${TOOL_USER}" -m 0700 "${TOOL_CACHE}/config"
+sudo install -d -o "${TOOL_USER}" -m 0700 "${TOOL_CACHE}/config/gh"
+
 # And both ways round, recursively, for the same reason the run directory below
 # needs it.
 #
