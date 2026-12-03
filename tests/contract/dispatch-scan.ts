@@ -16,9 +16,11 @@
  *
  * ## What it can and cannot see
  *
- * It follows a value one to three hops through `const` declarations in the same file:
- * a literal, a template with no substitutions, an array (including spreads, `as
- * const` and conditional branches), and the argv of a call assembled from those. It
+ * It resolves a call through the named import, a namespace import (`import * as gh`)
+ * and a local alias (`const dispatch = dispatchWorkflow`), and follows a value one to
+ * three hops through `const` declarations in the same file: a literal, a template
+ * with no substitutions, an array (including spreads, `as const` and conditional
+ * branches), and the argv of a call assembled from those. It
  * does NOT follow a value across functions or files, and it does not run anything, so
  * an argv built by a helper it cannot read is `undefined` here — reported only when
  * the rest of the argv is the dispatch shape (`?`, `"run"`).
@@ -141,6 +143,7 @@ export function scanSource(file: string, text: string): Finding[] {
     source,
     fromGh: new Map(),
     fromShipped: new Map(),
+    namespaces: new Map(),
     constants: new Map(),
   };
   const findings: Finding[] = [];
@@ -176,13 +179,16 @@ export function scanSource(file: string, text: string): Finding[] {
       }
       return;
     }
-    if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression)) return;
+    if (!ts.isCallExpression(node)) return;
 
-    const local = node.expression.text;
-    const ghName = facts.fromGh.get(local);
-    const shippedName = facts.fromShipped.get(local);
+    // A call names the function three ways and all three dispatch: the named import,
+    // a property of a namespace import (`import * as machinery`), and a local alias
+    // (`const dispatch = dispatchWorkflow`). Reading only the first is a rule with two
+    // documented ways around it.
+    const called = resolveCallee(node.expression, facts);
+    if (called === undefined) return;
 
-    if (ghName === "dispatchWorkflow") {
+    if (called.from === "gh" && called.name === "dispatchWorkflow") {
       if (!STAND_INS.includes(file)) {
         report(
           node,
@@ -204,7 +210,7 @@ export function scanSource(file: string, text: string): Finding[] {
       return;
     }
 
-    if (shippedName === "dispatchableWorkflow") {
+    if (called.from === "shipped" && called.name === "dispatchableWorkflow") {
       if (!NAMERS.includes(file)) {
         report(
           node,
@@ -217,7 +223,7 @@ export function scanSource(file: string, text: string): Finding[] {
       return;
     }
 
-    const offset = ghName === undefined ? undefined : GH_FAMILY[ghName];
+    const offset = called.from === "gh" ? GH_FAMILY[called.name] : undefined;
     if (offset === undefined) return;
     const shape = dispatchShape(argvOfCall(node, offset, facts));
     if (shape) {
@@ -239,6 +245,8 @@ interface Facts {
   fromGh: Map<string, string>;
   /** Local name → the name it was imported as, for `…/shipped-workflows.ts`. */
   fromShipped: Map<string, string>;
+  /** The local name of an `import * as ns` → the module it names everything in. */
+  namespaces: Map<string, "gh" | "shipped">;
   /** File-level `const x = …`, by name, for the one-hop value reading below. */
   constants: Map<string, ts.Expression>;
 }
@@ -246,9 +254,15 @@ interface Facts {
 function readImport(statement: ts.Statement, facts: Facts): void {
   if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) return;
   const module = statement.moduleSpecifier.text;
-  const into = GH_MODULE.test(module) ? facts.fromGh : SHIPPED_MODULE.test(module) ? facts.fromShipped : undefined;
+  const from = GH_MODULE.test(module) ? "gh" : SHIPPED_MODULE.test(module) ? "shipped" : undefined;
   const bindings = statement.importClause?.namedBindings;
-  if (!into || !bindings || !ts.isNamedImports(bindings)) return;
+  if (!from || !bindings) return;
+  if (ts.isNamespaceImport(bindings)) {
+    facts.namespaces.set(bindings.name.text, from);
+    return;
+  }
+  if (!ts.isNamedImports(bindings)) return;
+  const into = from === "gh" ? facts.fromGh : facts.fromShipped;
   for (const element of bindings.elements) {
     into.set(element.name.text, (element.propertyName ?? element.name).text);
   }
@@ -281,6 +295,42 @@ function readReExport(statement: ts.Statement, report: (node: ts.Node, rule: Rul
       );
     }
   }
+}
+
+/** Which exported name a call names, following what the file imports and renames. */
+function resolveCallee(
+  expression: ts.Expression,
+  facts: Facts,
+  seen: Set<string> = new Set(),
+): { from: "gh" | "shipped"; name: string } | undefined {
+  if (ts.isIdentifier(expression)) return importedBy(expression.text, facts, seen);
+  if (ts.isPropertyAccessExpression(expression) && ts.isIdentifier(expression.expression)) {
+    const from = facts.namespaces.get(expression.expression.text);
+    return from === undefined ? undefined : { from, name: expression.name.text };
+  }
+  return undefined;
+}
+
+/**
+ * The export a local name stands for, through `import { x }`, `import { x as y }`,
+ * `const alias = x` and `const alias = ns.x`.
+ *
+ * `seen` bounds the walk: an alias of itself is a compile error, not a reason for a
+ * scan to loop.
+ */
+function importedBy(
+  name: string,
+  facts: Facts,
+  seen: Set<string>,
+): { from: "gh" | "shipped"; name: string } | undefined {
+  if (seen.has(name)) return undefined;
+  seen.add(name);
+  const fromGh = facts.fromGh.get(name);
+  if (fromGh !== undefined) return { from: "gh", name: fromGh };
+  const fromShipped = facts.fromShipped.get(name);
+  if (fromShipped !== undefined) return { from: "shipped", name: fromShipped };
+  const initializer = facts.constants.get(name);
+  return initializer === undefined ? undefined : resolveCallee(unwrap(initializer), facts, seen);
 }
 
 function walk(node: ts.Node, visit: (node: ts.Node) => void): void {
@@ -384,17 +434,17 @@ function textOf(node: ts.Expression, facts: Facts, seen: Set<ts.Node>, depth: nu
  *
  * Three shapes, in the order they were written:
  *
- * - `gh workflow run …` — the subcommand.
+ * - `workflow` then `run` — the subcommand, wherever it sits: `gh --repo o/r workflow
+ *   run …` is the same command with a persistent flag in front of it.
  * - an argument naming `…/dispatches` — REST, the same run without the two words.
  * - a verb this scan cannot read, then `run` — the assembled argv, which is what a
  *   scan for adjacent literals could not see and a runtime refusal cannot warn about.
  */
 function dispatchShape(argv: readonly (string | undefined)[]): string | undefined {
-  const [verb, subcommand] = argv;
-  if (verb === "workflow" && subcommand === "run") return "`gh workflow run …`";
+  if (argv.some((value, index) => value === "workflow" && argv[index + 1] === "run")) return "`gh workflow run …`";
   const rest = argv.find((value) => value !== undefined && /\bdispatches\b/.test(value));
   if (rest !== undefined) return `\`gh api ${rest}\``;
-  if (verb === undefined && subcommand === "run") {
+  if (argv[0] === undefined && argv[1] === "run") {
     return "a dispatch whose verb this scan cannot read (`gh ? run …`)";
   }
   return undefined;

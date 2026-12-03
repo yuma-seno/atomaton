@@ -97,7 +97,9 @@ const REST_DISPATCH = /(?:^|\/)actions\/workflows\/[^/]+\/dispatches(?:[?#]|$)/;
  * workflow is and what it did is not starting one.
  */
 function refuseDispatch(args: readonly string[]): void {
-  const runs = args[0] === "workflow" && args[1] === "run";
+  // Anywhere in the argv rather than at positions 0 and 1: `gh --repo o/r workflow
+  // run …` is the same command with a flag in front of the subcommand.
+  const runs = args.some((arg, index) => arg === "workflow" && args[index + 1] === "run");
   const rest = args.find((arg) => REST_DISPATCH.test(arg));
   if (!runs && rest === undefined) return;
   const shape = runs ? "`gh workflow run`" : `\`gh api ${rest}\``;

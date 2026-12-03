@@ -139,6 +139,13 @@ describe("a dispatch written outside dispatchWorkflow", () => {
     expect(() => withNoGh(() => ghAs("a-token", "workflow", "run", "atomaton-runner.yml"))).toThrow(/dispatchWorkflow/);
   });
 
+  /** A persistent flag in front of the subcommand is the same command. */
+  test("a flag before the subcommand does not hide it", () => {
+    expect(() => withNoGh(() => gh("--repo", "o/r", "workflow", "run", "atomaton-runner.yml"))).toThrow(
+      /dispatchWorkflow/,
+    );
+  });
+
   /** Reading a workflow's runs is not starting one, and is not refused. */
   test("a read of the same workflow is not a dispatch", () => {
     const result = withNoGh(() => ghRead("api", "repos/o/r/actions/workflows/atomaton-check.yml/runs"));

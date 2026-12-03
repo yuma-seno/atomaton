@@ -198,6 +198,27 @@ const verb = process.argv[2] ?? "";
 gh(verb, "run", "atomaton-runner.yml");`,
     },
     {
+      what: "a dispatch called through a namespace import",
+      rule: "dispatch-caller",
+      source: `import * as machinery from "../../adapters/github/gh.ts";
+import { RUNNER_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
+machinery.dispatchWorkflow("ctx", RUNNER_WORKFLOW);`,
+    },
+    {
+      what: "a dispatch called through a local alias",
+      rule: "dispatch-caller",
+      source: `import { dispatchWorkflow } from "../../adapters/github/gh.ts";
+import { RUNNER_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
+const dispatch = dispatchWorkflow;
+dispatch("ctx", RUNNER_WORKFLOW);`,
+    },
+    {
+      what: "a dispatch with a flag in front of the subcommand",
+      rule: "dispatch-argv",
+      source: `${GH}
+gh("--repo", "o/r", "workflow", "run", "atomaton-runner.yml");`,
+    },
+    {
       what: "a dispatch called from a module that is not a stand-in",
       rule: "dispatch-caller",
       source: `import { dispatchWorkflow } from "../../adapters/github/gh.ts";
