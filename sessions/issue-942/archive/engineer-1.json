@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #942: awaiting-checks を実装する — チェック待ちで終わった reviewer のターンを機械が保持し、validation の再判定で回収する\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #933\n\n**Sub-issue of:** #933\n\n## 背景\n\n#937 の決定（この issue の comment 9、2026-12-03）で語彙・整合・回収経路が確定しました。#938 の作業（dispatch 拒否の bounded retry、PR #941）は既に `atomaton/issue-933` に載っています（merged tip `7233c985`）。この leaf はその上に積みます。\n\n## 決定の要点（#937 comment 9 から。実装はこの決定に従う）\n\n- **新しい ending `awaiting-checks`**：reviewer が判定を配達しておらず（merge 実行も `returned` 判定もなし）、終わりの報告が blocker として `checks-missing` / `checks-pending` を名指しているとき、ターンは `finished` ではなく `awaiting-checks` で終わる。意味は「判定は配達されていない。merge 判定は必須チェックの着地に保留されており、ボールは機械が持つ。着地したら機械が同じエージェントを呼び直す」。`parked` の兄弟で、per-node guard は `parked` / `handed-off` と同様に保持する。`atomaton/waiting-for-person` は書かない。\n- **回収の引き金**：新しい監視役は作らない。`awaiting-checks` で終わるとき、終わりを書く側（runner の release step）がその PR へ Validate PR を **1回だけ** dispatch する。待ちは validation の run の中にある（validation が CI を dispatch して待つ既存の形）。`handoff-validation.ts`（#632）は触らない。一つの ending につき回収は1回武装し、再武装のループを作らない。\n- **回収時の routing**：緑 → reviewer を同じ PR への新しいターンとして dispatch する。#282 の own-verdict 拒否は発火しない（`awaiting-checks` は定義上判定を配達していないので、スレッドに再配達される判定が存在しない）。赤 → validation の standing verdict が今日どおり捌く。no-conclusion（cancel / timeout）→ 今日どおり人に返り、`awaiting-checks` は失効する。\n- **非干渉**：run watch（`reconcile-run-ending.ts`）は `awaiting-checks` を「claim に至らない死」として拾わない（この run は claim し、名前のある ending を書く）。#822 の ask take-down は、ノードが `awaiting-checks` の間は人のコマンドを取り下げない（`parked` と同じ扱い）。\n- **reviewer 契約**（`src/content/agent-definitions/reviewer.md` の blockers 表）：`checks-missing` / `checks-pending` の行を「report and end」から「報告して終わる。ターンの中で待たない。機械がこの PR を保持し、チェックが着地したら呼び直す」の意味に書き換える（文面はこの leaf で詰める）。\n- **範囲の境界**：reviewer が判定を配達したあとに engineer が push するケース（#861 後半）は対象外。そこでは判定が立っており #282 の規律がそのまま効く（緑が判定を確認し、PR はラベル付きで人の番になる）。この leaf はその経路を変えない。\n\n## 実装上の一点（決定が配線を指定しなかったところ）\n\n決定の記録条件 (1)(2) を機械がどう検出するかは、この leaf が決めてよい「手段」です。prose の走査より構造化シグナルを推奨します — 例えば `check_merge_readiness` の結果を ops log に構造化記録し、release step がそれを読む。条件 (2)「判定を配達していない」は既存シグナル（directive 空かつ merge / hand-off の dispatch op が無い）から導けます。どの配線でも、両条件が揃ったときだけ `awaiting-checks` になることをテストで pin してください。\n\n## スコープ\n\n- `src/domain/work/turn.ts`：ending `awaiting-checks` の追加、`shouldReleaseGuard`（保持）、`nextToDispatch`（回収は dispatch しない — 引き金は release step 側）。\n- `src/entrypoints/machinery/decide-turn-ending.ts` と runner の release step 周り（`src/workflows/runner/` 配下）：ending の読み取り条件、Validate PR への1回の dispatch と #285 整合の ask 配線。\n- `src/domain/work/pr-validation.ts` / ラベル側：`awaiting-checks` が立っている間 `waiting-for-person` を書かない読み。\n- run watch の非干渉、#822 take-down の非干渉。\n- `src/content/agent-definitions/reviewer.md` の blockers 表 2 行。\n- **折り込み（#938 の残渣）**：validation の dispatch step で `ATOMATON_OPS_LOG` が未設定のため `dispatch-attempt` が ops log の既定パスに書かれる問題。同ファイル（`src/workflows/atomaton-validate-pr.wac.ts`）を触るので、この leaf で runner 側と同じ値を設定して直す。\n\n## スコープ外\n\n- #861 後半（緑 confirm 後の挙動）、#282 の拒否機構そのもの、`handoff-validation.ts`、scheduled sweep の復活、CI dispatch の拒否機構（#832 / #938 済み）。\n\n## 受け入れ基準（`atomaton/issue-933` の merged head で観測できる形）\n\n1. blocker が `checks-missing` / `checks-pending` だけで判定未配達の reviewer ターンは、ending が `awaiting-checks` になり、guard が保持され、`waiting-for-person` が書かれない。\n2. その ending に対し Validate PR がちょうど1回 dispatch され、ask / `answers-request` が #285 の整合で渡る。二重武装は起きない。\n3. 回収が緑で着地すると reviewer が新しい ask で dispatch され、#282 の own-verdict 拒否は発火しない。赤の着地は今日の赤経路、no-conclusion は人に返る。\n4. 判定を配達した run（merge 実行、`returned` 判定、hand-off）は `awaiting-checks` にならない — 条件 (2) の否定側。\n5. run watch は `awaiting-checks` の ending を始末対象にしない。\n6. `reviewer.md` の blockers 表の 2 行が決定の意味に書き換わっている。\n7. `bun run test` と `bun run typecheck` が緑。既存テストは編集せずに済むことが望ましい（PR #914 の作法）。\n\n## close 条件\n\nこの leaf の PR が `atomaton/issue-933` に merge され、merged head で上記の受け入れ基準がテストとして pin されていること。確認者はこの issue を担当する engineer 自身で、merge 後 head の実測報告をもって確認とします。\n\n## 依存\n\nなし。#938 の作業は既に `atomaton/issue-933` に載っており、この leaf はその先頭に積む。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-942",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-03T16:05:28Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "8cc660205d2543ce55c5b7ec114d6cf4fea92a16b708e35724ad380b2eea3802",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
