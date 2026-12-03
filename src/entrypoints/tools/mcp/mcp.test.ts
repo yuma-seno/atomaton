@@ -6053,6 +6053,13 @@ describe("mcp/files.ts", () => {
    * A cut of that line is what the budget can hold, and the count is what the search
    * found rather than what survived the budget: shown lines plus the lines the note
    * says were left out add up to the count line, every time.
+   *
+   * Which matches survive the budget depends on the order the search reaches them in,
+   * and a whole-tree search's visit order is the filesystem's readdir order — on #944
+   * that flipped between CI runs on unchanged code and reddened pull requests that did
+   * not touch this tool. So the orders are named as `path` operands, which grep visits
+   * in argv order, and both are asserted: wide line first exercises the cut, small
+   * lines first exercise the note. The count line is the same number under both.
    */
   test("a first match wider than the budget is shown cut, and the count counts the matches", async () => {
     const giant = `wanted=${"x".repeat(9000)}`;
@@ -6061,19 +6068,35 @@ describe("mcp/files.ts", () => {
       "small.txt": "wanted here\nwanted there\n",
     });
 
-    const text = (await call(root, "grep", { pattern: "wanted" })).result.content[0].text;
+    // Wide line first: the budget can still afford the cut, so the over-long line is
+    // shown truncated and the three small matches behind it reach the caller.
+    const wideFirst = (await call(root, "grep", { pattern: "wanted", path: ["big.txt", "small.txt"] }))
+      .result.content[0].text;
     // The four matching lines are in the tree, so four is what the count says -- not the
     // one budget-sized line the search could show.
-    expect(text.startsWith("4 matching line(s) under")).toBe(true);
-    // The over-long line is shown, cut, with how much of it is missing; the three small
-    // matches behind it still reach the caller.
-    expect(text).toContain("big.txt:1:wanted=");
-    expect(text).toMatch(/\[line truncated for display: showing first 2000 of \d+ chars\]/);
-    expect(text).toContain("big.txt:2:plain wanted line");
-    expect(text).toContain("small.txt:1:wanted here");
-    expect(text).toContain("small.txt:2:wanted there");
+    expect(wideFirst.startsWith("4 matching line(s) under")).toBe(true);
+    expect(wideFirst).toContain("big.txt:1:wanted=");
+    expect(wideFirst).toMatch(/\[line truncated for display: showing first 2000 of \d+ chars\]/);
+    expect(wideFirst).toContain("big.txt:2:plain wanted line");
+    expect(wideFirst).toContain("small.txt:1:wanted here");
+    expect(wideFirst).toContain("small.txt:2:wanted there");
     // Nothing was left out, so there is nothing to warn about -- and no empty body.
-    expect(text).not.toContain("further lines");
+    expect(wideFirst).not.toContain("further lines");
+
+    // Small lines first: the budget is spent by the time the wide line arrives, so it
+    // is dropped rather than cut, and the note is what carries it -- two shown, two in
+    // the note, four in the count. The dropped line is never shown and no cut marker
+    // appears: this is the shape the flipped walk order produced on CI (#944).
+    const smallFirst = (await call(root, "grep", { pattern: "wanted", path: ["small.txt", "big.txt"] }))
+      .result.content[0].text;
+    expect(smallFirst.startsWith("4 matching line(s) under")).toBe(true);
+    expect(smallFirst).toContain("small.txt:1:wanted here");
+    expect(smallFirst).toContain("small.txt:2:wanted there");
+    expect(smallFirst).toContain("[2 or more further lines.");
+    expect(smallFirst).not.toContain("big.txt:1");
+    expect(smallFirst).not.toMatch(/\[line truncated for display/);
+    const droppedBody = smallFirst.slice(smallFirst.indexOf("\n\n") + 2, smallFirst.indexOf("\n\n["));
+    expect(droppedBody.split("\n")).toHaveLength(2);
 
     // `max_matches` bounds what is shown; the count and the note still agree with each
     // other about the two lines the search found in this one file.
@@ -6086,7 +6109,7 @@ describe("mcp/files.ts", () => {
     expect(body.split("\n")).toHaveLength(1);
 
     // Which is the whole of it: "0" is a thing only the no-match answer says.
-    for (const answer of [text, capped]) expect(answer).not.toContain("0 matching line(s)");
+    for (const answer of [wideFirst, smallFirst, capped]) expect(answer).not.toContain("0 matching line(s)");
   });
 
   /**
