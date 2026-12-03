@@ -11,6 +11,7 @@
  *   post-result-comment.ts --number N --agent NAME [--notify LOGIN]
  *     [--directive NAME] [--chain-continues true|false]
  *     [--ended-because completed|runtime|iterations|stopped|loop|failed]
+ *     [--readiness-blockers checks-pending] [--merged true]
  *     [--outcome success|failure] [--atoma-failed true]
  *     --run-url URL [--ending-comment PATH]
  * Writes `comment_id=<id>` to $GITHUB_OUTPUT when a comment is posted.
@@ -99,6 +100,18 @@ export interface PostResultCommentArgs {
    * session says which of the two happened; this carries that answer.
    */
   reported?: string;
+  /**
+   * The blockers this run's own merge-readiness answer reported, comma-separated, and
+   * whether it merged — the two facts that make the ending `awaiting-checks` (#937).
+   *
+   * Read from the ops log by `summarize-run.ts` and passed through here because the
+   * comment is where the ending is WRITTEN: its tag has to say `waiting` so the
+   * thread's ball reads as the machinery's, and the mention it would otherwise carry
+   * ("no agent will be executed next") would be false — a validation is armed and the
+   * verdict it brings back starts this agent again.
+   */
+  "readiness-blockers"?: string;
+  merged?: string;
   "messages-before"?: string | number;
   /** "true" when this run pushed a commit, opened a pull request, or merged one. */
   changed?: string;
@@ -215,6 +228,8 @@ function main(): void {
       "chain-continues": { type: "string" },
       "ended-because": { type: "string" },
       reported: { type: "string" },
+      "readiness-blockers": { type: "string" },
+      merged: { type: "string" },
       "messages-before": { type: "string" },
       "run-url": { type: "string" },
       changed: { type: "string" },
@@ -430,6 +445,8 @@ function main(): void {
     // file the failure with the runs that finished.
     endedBecause,
     reported: isTrue(values.reported),
+    readinessBlockers: (values["readiness-blockers"] ?? "").split(",").map((kind) => kind.trim()).filter(Boolean),
+    merged: isTrue(values.merged),
     agentCalledHuman: called.length === 1,
     isSubIssue: facts.isSubIssue,
     issueClosed: facts.issueClosed,

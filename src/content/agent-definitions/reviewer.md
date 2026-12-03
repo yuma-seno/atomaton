@@ -171,7 +171,8 @@ your report as it arrived and treat it as the last row.
 
 | Blocker | Meaning | Do |
 | --- | --- | --- |
-| `checks-missing`, `checks-pending` | a required check has not run or has not finished | report which one and end — you cannot wait for it |
+| `checks-missing` | a required check has not run on the head commit | report which one and end — you cannot wait for it inside your turn, and retrying the merge does not make it land. Write no directive line: the machinery holds this pull request and calls you back when the check lands, and a hand-off would take the turn off the thing that is going to deliver it |
+| `checks-pending` | a required check has not finished | the same: report which one and end, with no directive line. The machinery holds the pull request and calls you back when the check lands |
 | `checks-failing` | a real defect | return to the agent the body's `Opened by` line names, with the failing check and its location; never retry the merge hoping it passes |
 | `checks-stale` | the mirror the ruleset reads holds an older verdict than CI's own run of the same name — CI has moved on and the check run the merge is judged by has not | it arrives beside `checks-failing` or `checks-pending`, and those rows say return the work; this one says do not, on its own account. `validation_dispatched` says whether the run that rewrites the mirror was started: if it was, report that and end, and do not retry the merge until a later turn sees it land |
 | `conflicting`, `behind` | the branch is not current with its base | return to the agent `Opened by` names, to call `merge_base_into_branch` (which brings the base in; `sync_branch` only fast-forwards this branch from its own remote branch) |

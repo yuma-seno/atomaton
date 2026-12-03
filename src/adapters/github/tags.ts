@@ -505,11 +505,28 @@ export function isQuotation(body: string): boolean {
  * withheld with a message about an agent loop that was not happening.
  *
  * A quotation is not a result comment either, for the reason `isQuotation` gives.
+ *
+ * ## The one `waiting` ending that is a result (#937)
+ *
+ * A turn that ends `awaiting-checks` holds the node for the checks its merge needed,
+ * and its own result comment says `waiting` — the same word a park uses, because it is
+ * the same fact for every other reader. Excluded here, it is a run no hand-off count
+ * and no no-progress count ever sees: a wait that keeps re-arming itself would spin
+ * past every ceiling the chain has. What tells the two apart is the writer, not a
+ * second vocabulary: `post-result-comment` writes `atomaton:changed` beside the agent
+ * tag and the park's turn comment does not.
  */
 export function isResultComment(body: string): boolean {
   if (isQuotation(body)) return false;
   if (!AGENT_TAG.hasProse(body)) return false;
-  return ENDED_TAG.readProse(body)?.verb !== "waiting";
+  const verb = ENDED_TAG.readProse(body)?.verb;
+  // A `waiting` ending is a park on work under the node — unless `post-result-comment`
+  // wrote it, which is the one writer that also writes `atomaton:changed` beside the
+  // agent tag. That is the shape of a turn that ended holding the node for a check it
+  // armed a wait for (#937), and it IS a result: the run reported, and the tallies that
+  // bound a chain have to see it, or a wait nothing ends never reaches their ceiling.
+  // The park's own comment carries no `changed` tag, so nothing #354 excluded changes.
+  return verb !== "waiting" || CHANGED_TAG.hasProse(body);
 }
 
 /**

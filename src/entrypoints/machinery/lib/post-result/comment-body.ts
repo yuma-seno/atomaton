@@ -144,6 +144,8 @@ function endingHere(args: {
   chainContinues?: string;
   endedBecause?: string;
   reported?: boolean;
+  readinessBlockers?: readonly string[];
+  merged?: boolean;
 }): TurnEnding {
   return endingOf({
     succeeded: true,
@@ -152,6 +154,8 @@ function endingHere(args: {
     chainContinues: isTrue(args.chainContinues),
     directive: args.directive,
     reported: args.reported === true,
+    readinessBlockers: args.readinessBlockers,
+    merged: args.merged === true,
   });
 }
 
@@ -170,6 +174,8 @@ export function makesCompletionMention(signals: {
   chainContinues?: string;
   endedBecause?: string;
   reported?: boolean;
+  readinessBlockers?: readonly string[];
+  merged?: boolean;
   agentCalledHuman?: boolean;
   isSubIssue?: boolean;
   issueClosed?: boolean;
@@ -198,6 +204,13 @@ export function buildCommentBody(args: {
    * too many rather than a silent run filed as a success.
    */
   reported?: boolean;
+  /**
+   * What the run's own merge-readiness answer said it was waiting for, and whether the
+   * run merged anyway — how the ending knows this turn is `awaiting-checks` (#937).
+   * Read from the ops log; see `domain/work/turn.ts`.
+   */
+  readinessBlockers?: readonly string[];
+  merged?: boolean;
   runUrl: string;
   /**
    * The ask this run claimed and its own run id (#285), written onto the ending tag.

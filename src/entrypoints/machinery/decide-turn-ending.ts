@@ -3,12 +3,14 @@
  * decide-turn-ending.ts — reads the signals a finished run left behind into the one
  * name for how the turn ended, and publishes what each following step needs of it.
  *
- * Three outputs, and each is exactly one step's condition:
+ * Four outputs, and each is exactly one step's condition:
  *
  *   should_release   the at-most-one-turn guard comes off this node
  *   dispatch_to      the agent to start now, or empty
  *   chain_over_to    the agent that WOULD have started, but the chain's limit
  *                    stopped it, or empty
+ *   arm_checks       the machinery arms a wait for the checks this turn needed, and
+ *                    nothing else in the run did
  *
  * They are published rather than derived in the workflow because the workflow is
  * where the previous version of `dispatch_to` lived — `DISPATCH_NEXT_GUARD`, a
@@ -37,10 +39,17 @@
  *   decide-turn-ending.ts --outcome success
  *     [--ended-because runtime] [--loop-limit-reached true]
  *     [--chain-continues true] [--directive AGENT_NAME] [--reported true]
+ *     [--parked true] [--readiness-blockers checks-pending] [--merged true]
  */
 import { parseArgs } from "node:util";
 import { addresseeName, addresseeOf } from "../../domain/work/addressee.ts";
-import { endingOf, nextToDispatch, refusedByChainLimit, shouldReleaseGuard } from "../../domain/work/turn.ts";
+import {
+  armsChecksWait,
+  endingOf,
+  nextToDispatch,
+  refusedByChainLimit,
+  shouldReleaseGuard,
+} from "../../domain/work/turn.ts";
 import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -67,6 +76,16 @@ export interface DecideTurnEndingArgs {
    * means not parked — the honest answer for every caller that predates the park.
    */
   parked?: string;
+  /**
+   * The blockers the run's own merge-readiness answer reported, comma-separated, as
+   * `summarize-run.ts` read them off the ops log (#937).
+   *
+   * The kinds, not prose: whether a turn ended waiting for a required check is a
+   * comparison of kinds, and `domain/work/turn.ts` owns it.
+   */
+  "readiness-blockers"?: string;
+  /** Whether the run merged — a judgement delivered, whatever an earlier answer said. */
+  merged?: string;
 }
 
 export const ref = defineScript<DecideTurnEndingArgs>(import.meta.url);
@@ -80,6 +99,8 @@ function main(): void {
       "loop-limit-reached": { type: "string" },
       "chain-continues": { type: "string" },
       parked: { type: "string" },
+      "readiness-blockers": { type: "string" },
+      merged: { type: "string" },
       directive: { type: "string" },
       reported: { type: "string" },
     },
@@ -104,6 +125,8 @@ function main(): void {
     parked: isTrue(values.parked),
     directive,
     reported: isTrue(values.reported),
+    readinessBlockers: (values["readiness-blockers"] ?? "").split(",").map((kind) => kind.trim()).filter(Boolean),
+    merged: isTrue(values.merged),
   });
 
   const dispatched = nextToDispatch(ending);
@@ -113,6 +136,7 @@ function main(): void {
     should_release: String(shouldReleaseGuard(ending)),
     dispatch_to: dispatched === undefined ? "" : addresseeName(dispatched.agent),
     chain_over_to: refused === undefined ? "" : addresseeName(refused.agent),
+    arm_checks: String(armsChecksWait(ending)),
   };
 
   writeStepOutput(published);
