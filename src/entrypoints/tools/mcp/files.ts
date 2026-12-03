@@ -40,6 +40,8 @@ import {
   statSync,
   existsSync,
   realpathSync,
+  lstatSync,
+  readlinkSync,
 } from "node:fs";
 import { isAbsolute, resolve, relative, sep, dirname, basename } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -56,14 +58,27 @@ function log(message: string): void {
 hardenCredentialHolder(log);
 
 /**
+ * How many links one path may be resolved through, which is the depth the kernel stops
+ * following them at. Past it the path is refused rather than answered: a loop that
+ * `realpathSync` will not resolve is not a path anything here can safely bound.
+ */
+const MAX_LINK_HOPS = 40;
+
+/**
  * A path with every symlink in it resolved, whether or not the path itself exists.
  *
- * `realpathSync` answers for a path that is there. For one that is not -- a file
- * `write` is about to create -- the deepest ancestor that does exist is resolved and
- * the tail above it is appended lexically. Nothing on that tail can be a link: it is
- * the part that is not there, so no component of it can be a symlink, and a write
- * under a parent that cannot be opened fails at the IO rather than reaching anything
- * through it.
+ * `realpathSync` answers for a path that is there. It refuses one that is not — and
+ * that refusal covers two different shapes which have to be told apart, because only
+ * one of them is safe to append lexically. A shape that is a symlink with no file
+ * behind it (a dangling link) is the one a write follows out of the tree: the link is
+ * in the tree and the file it creates is not. So a component `realpathSync` refuses is
+ * `lstat`ed, and when it is a link its target is resolved against the link's own
+ * directory and the same question asked of the result, bounded at the depth the kernel
+ * itself stops following links.
+ *
+ * Only a component that is not there at all is appended lexically, and that tail cannot
+ * hide a link: no component of it exists, so none of it is a symbolic link, and a write
+ * under a parent that cannot be opened fails at the IO rather than reaching through it.
  *
  * What this does not cover is an ancestor the kernel refuses to read -- a directory
  * without execute permission, EACCES -- because nothing can be resolved through it.
@@ -73,18 +88,37 @@ hardenCredentialHolder(log);
  * A second uncovered case is the tree changing between this call and the IO that
  * follows it (TOCTOU), which is deliberately out of scope here.
  */
-function canonize(path: string): string {
+function canonize(path: string, hops = 0): string {
   const tail: string[] = [];
   let at = path;
   for (;;) {
     try {
       return resolve(realpathSync(at), ...tail);
     } catch {
-      const above = dirname(at);
-      if (above === at) return resolve(at, ...tail);
-      tail.unshift(basename(at));
-      at = above;
+      // Not resolvable as a whole. Whether that is "a link to nothing" or "not there"
+      // decides the answer, and only the component itself can say which.
     }
+    const link = linkTarget(at);
+    if (link !== null) {
+      if (hops >= MAX_LINK_HOPS) {
+        throw new Error(`'${path}' cannot be resolved: too many levels of symbolic links.`);
+      }
+      const target = isAbsolute(link) ? link : resolve(dirname(at), link);
+      return canonize(resolve(target, ...tail), hops + 1);
+    }
+    const above = dirname(at);
+    if (above === at) return resolve(at, ...tail);
+    tail.unshift(basename(at));
+    at = above;
+  }
+}
+
+/** What the symlink at `path` points at, or null when what is there is not a link. */
+function linkTarget(path: string): string | null {
+  try {
+    return lstatSync(path).isSymbolicLink() ? readlinkSync(path) : null;
+  } catch {
+    return null;
   }
 }
 
