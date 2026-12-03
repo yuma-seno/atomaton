@@ -1,14 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import {
+  askAwaitingRun,
   askUnanswered,
   endingLeftBy,
   lastEndingComment,
   parseRunTitle,
   releasesLabel,
+  runDied,
   turnClaimedBy,
   type DatedComment,
 } from "./run-report.ts";
 import { endingWalkReaders, readers } from "../../adapters/github/thread.ts";
+import type { IdentifiedComment } from "./thread.ts";
 
 /**
  * The run watch's judgement, asked of strings alone. The readers are the REAL
@@ -187,5 +190,76 @@ describe("releasesLabel", () => {
   test("holds when the thread names no ending this rule can read", () => {
     expect(releasesLabel(undefined, endingWalkReaders)).toBe(false);
     expect(releasesLabel(comment("just a remark", at), endingWalkReaders)).toBe(false);
+  });
+});
+
+/**
+ * The pre-claim death's two comparisons (#848).
+ *
+ * `report_pre_claim_failure.ts` settles a handover nobody took from inside, and it
+ * reaches only a job that failed under a step of its own. A cancelled job and one whose
+ * runner vanished reach nothing, so the watch asks the thread the same question from
+ * outside — and the two functions here are what keep it from answering for a run that
+ * claimed nothing because it had nothing to do.
+ */
+describe("runDied", () => {
+  test("reads GitHub's words for a run that did not finish its work", () => {
+    for (const conclusion of ["failure", "cancelled", "timed_out", "startup_failure", "stale"]) {
+      expect(runDied(conclusion), conclusion).toBe(true);
+    }
+  });
+
+  test("a green run — and one this file has not seen — did not die", () => {
+    // `success` is the no-op that claims nothing by design; `neutral`, an
+    // `action_required` and anything new are not deaths either, because naming a death
+    // is the only thing that lets the watch speak.
+    for (const conclusion of ["success", "neutral", "action_required", "", "weird", undefined]) {
+      expect(runDied(conclusion), String(conclusion)).toBe(false);
+    }
+    expect(runDied(" cancelled ")).toBe(true);
+  });
+});
+
+describe("askAwaitingRun", () => {
+  const STARTED = "2026-12-03T05:00:00Z";
+  const BEFORE = "2026-12-03T04:59:00Z";
+  const AFTER = "2026-12-03T05:01:00Z";
+  const entry = (body: string, id: number, createdAt = BEFORE, isHuman = true): IdentifiedComment & { createdAt: string } => ({
+    body,
+    id,
+    createdAt,
+    isHuman,
+  });
+  const marker = (agent = "engineer") =>
+    `<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=${agent} -->\nAtomaton: \`${agent}\` starting on this issue.`;
+
+  test("names a person's command placed before the run started", () => {
+    expect(askAwaitingRun([entry("/engineer\nfix the flake", 55)], readers, STARTED)).toEqual({ id: 55, marker: false });
+  });
+
+  test("the newest request is the one this run was started for", () => {
+    const entries = [entry("/engineer\none", 41), entry("/reviewer\ntwo", 55), entry("just a remark", 56)];
+    expect(askAwaitingRun(entries, readers, STARTED)).toEqual({ id: 55, marker: false });
+  });
+
+  test("says which kind of ask it is — a marker is the machinery's own", () => {
+    expect(askAwaitingRun([entry(marker(), 77, BEFORE, false)], readers, STARTED)).toEqual({ id: 77, marker: true });
+  });
+
+  test("a request placed after the run started belongs to a later turn", () => {
+    expect(askAwaitingRun([entry("/engineer\nlate", 55, AFTER)], readers, STARTED)).toBeUndefined();
+  });
+
+  test("nothing asked, or nothing to compare against, is no ask at all", () => {
+    expect(askAwaitingRun([entry("just a remark", 55)], readers, STARTED)).toBeUndefined();
+    expect(askAwaitingRun([entry("/engineer\nfix", 55)], readers, "")).toBeUndefined();
+    expect(askAwaitingRun([entry("/engineer\nfix", 55)], readers, undefined)).toBeUndefined();
+    expect(askAwaitingRun([], readers, STARTED)).toBeUndefined();
+  });
+
+  test("a quotation's command is the deleted author's words, and an untimed comment is not ordered at all", () => {
+    const quoted = { ...entry("```\n/engineer quoted\n```", 55), quoted: true };
+    expect(askAwaitingRun([quoted], readers, STARTED)).toBeUndefined();
+    expect(askAwaitingRun([entry("/engineer\nuntimed", 55, "")], readers, STARTED)).toBeUndefined();
   });
 });
