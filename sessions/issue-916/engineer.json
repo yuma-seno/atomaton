@@ -629,13 +629,259 @@
       "role": "tool",
       "content": "{\"number\":920,\"url\":\"https://github.com/yuma-seno/atomaton/pull/920\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-b8f9e4864cb02962"
+    },
+    {
+      "role": "user",
+      "content": "PR #920: Create gh's config tree in the runner setup, owned by the tool user\n**Labels:** atomaton/in-progress\n**Linked Issue:** #916\n\n/reviewer\n\nPart of #916\n## What changes\n\nThe agent step points `XDG_CONFIG_HOME` at `${TOOL_CACHE}/config`, and gh reads `gh/config.yml` under it. Nothing created that tree up front, so its mode — and therefore whether the *other* UID can read through it — was decided by whichever process happened to get there first and that process's umask. In hisho runs #22 and #28 that showed up as every gh-backed tool dead mid-run with `failed to read configuration: open …/config/gh/config.yml: permission denied`.\n\nThe \"Put the tool servers on users without sudo\" step now creates both levels itself, owned by the tool user:\n\n```bash\nsudo install -d -o \"${TOOL_USER}\" -m 0700 \"${TOOL_CACHE}/config\"\nsudo install -d -o \"${TOOL_USER}\" -m 0700 \"${TOOL_CACHE}/config/gh\"\n```\n\nThe creator is the setup, so the outcome no longer depends on the order the two users arrive in.\n\nTwo details the change is built on, both in a comment at the site:\n\n- **One line per directory.** `install -d -m` applies its mode to the last path component only, so a single line naming `.../config/gh` would leave `config` at 0755.\n- **Both lines before the existing recursive `setfacl` on the cache**, and no new `setfacl`. Under a default-ACL parent, a restrictive-mode creation leaves `mask::---`, so the named-user entries are present but ineffective; the existing `setfacl -R -m` / `-R -d -m` pass is what widens the mask, and it runs after these directories exist.\n\n## Verification\n\n- `bun run pretest` — synth of 13 workflows plus the dist build, exit 0.\n- `bun test ./src/workflows` — 16 pass, 0 fail.\n- `bun run typecheck` — exit 0.\n- Generated output checked: `dist/.github/workflows/atomaton-runner.yml` carries both lines, in order, before the cache's ACL pass.\n- New test in `src/workflows/atomaton-runner.test.ts` asserts, against the shell the generator emits, that both directories are each the last component of their own `install -d`, and that both appear before the first `setfacl` targeting the tool cache.\n- Measured on this runner (`/tmp`, discarded): `install -d -m 0700` under a default-ACL parent yields `mask::---`, and a following `setfacl -R -m \"u:<user>:rwX\"` widens it to `mask::rwx` with the named-user entry effective; `install -d -m 0700 a/b/c` gives `755 755 700`.\n\nNot covered here: a full runner execution of the step, and the mode of `config.yml` / `hosts.yml` themselves if gh were ever to write them (gh normally runs off `GH_TOKEN` and writes nothing). Only the directory creation is in scope.\n\n`package.json` version is untouched; `.github/` and generated output are untouched. This reaches adopters with the next release and this repository through the update machinery.\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/47053334732)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-03T06:55:04Z",
+        "event_type": "pr_opened",
+        "id": "pr-920",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/workflows/atomaton-runner.test.ts b/src/workflows/atomaton-runner.test.ts\nindex de4d10a5..53e44ac7 100644\n--- a/src/workflows/atomaton-runner.test.ts\n+++ b/src/workflows/atomaton-runner.test.ts\n@@ -115,6 +115,31 @@ describe(\"the runner's two users and the one privilege between them\", () => {\n     }\n   });\n \n+  test(\"gh's configuration tree is created here, one install per directory and before the ACL pass\", () => {\n+    const run = runOf(\"Put the tool servers on users without sudo\");\n+    const cache = '\"${RUNNER_TEMP}/atomaton-tool-cache\"';\n+    const config = '\"${RUNNER_TEMP}/atomaton-tool-cache/config\"';\n+    const ghConfig = '\"${RUNNER_TEMP}/atomaton-tool-cache/config/gh\"';\n+    // The agent step sets XDG_CONFIG_HOME to this cache's config directory and gh\n+    // reads gh/config.yml under it. Created by the setup as the tool user, the tree\n+    // no longer takes the umask of whichever process would have made it first, which\n+    // is what made reading it depend on the order of two users.\n+    const configAt = run.indexOf(`sudo install -d -o \"${TOOL_USER}\" -m 0700 ${config}`);\n+    const ghAt = run.indexOf(`sudo install -d -o \"${TOOL_USER}\" -m 0700 ${ghConfig}`);\n+    expect(configAt, \"config is its own install, so the mode reaches it\").toBeGreaterThan(-1);\n+    expect(ghAt, \"and config/gh is its own install, not a deeper path on the first\").toBeGreaterThan(-1);\n+\n+    // install -d -m applies the mode to the last component only, so a single line\n+    // naming config/gh would leave config at the umask's 0755. And a default ACL on\n+    // the parent narrows the mask of a restrictive mode here, leaving named-user\n+    // entries ineffective -- the recursive pass below is what widens it, and it must\n+    // therefore come after both directories exist.\n+    const firstAclAt = run.indexOf(`sudo setfacl -R -m \"u:${TOOL_USER}:rwX\" ${cache}`);\n+    expect(firstAclAt, \"the tool cache's recursive ACL pass\").toBeGreaterThan(-1);\n+    expect(configAt, \"config exists before the ACL pass that widens its mask\").toBeLessThan(firstAclAt);\n+    expect(ghAt, \"and so does config/gh\").toBeLessThan(firstAclAt);\n+  });\n+\n   test(\"both drops are preflighted, so a missing rule is named rather than surfacing as a dead server\", () => {\n     const run = runOf(\"Run agent\");\n     expect(run, \"the first drop\").toContain(`sudo -n -u \"${TOOL_USER}\" true`);\ndiff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts\nindex ed9d688b..93db7178 100644\n--- a/src/workflows/atomaton-runner.wac.ts\n+++ b/src/workflows/atomaton-runner.wac.ts\n@@ -594,6 +594,24 @@ sudo setfacl -R -d -m \"u:$(id -un):rwX\" \"$GITHUB_WORKSPACE\"\n # Somewhere real for the caches, since $HOME is not writable by either tool user.\n sudo install -d -o \"${TOOL_USER}\" -m 0700 \"${TOOL_CACHE}\"\n \n+# gh's configuration tree, created here rather than by whichever process gets there\n+# first. The agent step points XDG_CONFIG_HOME at \"${TOOL_CACHE}/config\", and gh\n+# reads gh/config.yml under it -- so left alone the tree keeps whatever mode the\n+# creating process's umask gives it, and whether a tool server can read it depends\n+# on which user happened to create it. Created as the tool user here, the creator is\n+# the setup and no longer a race between the two users.\n+#\n+# One line per directory, not one line with a deeper path: install -d applies its\n+# mode to the LAST component only, so \"${TOOL_CACHE}/config/gh\" alone would leave\n+# config at 0755.\n+#\n+# Before the recursive setfacl below, deliberately: a default ACL on the parent plus\n+# a restrictive mode here leaves mask::---, so every named-user entry is present but\n+# ineffective. The ACL pass after this is what widens the mask; no setfacl is added\n+# here of its own.\n+sudo install -d -o \"${TOOL_USER}\" -m 0700 \"${TOOL_CACHE}/config\"\n+sudo install -d -o \"${TOOL_USER}\" -m 0700 \"${TOOL_CACHE}/config/gh\"\n+\n # And both ways round, recursively, for the same reason the run directory below\n # needs it.\n #\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-03T07:06:06Z",
+        "event_type": "pr_diff",
+        "id": "pr-920-diff",
+        "layer": "github-context",
+        "sha": "3d76245e",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-03T07:06:11Z",
+        "event_type": "issue_comment",
+        "id": 7370595785,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-88f47a45d1ead44b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -3 && git status --porcelain && echo === && grep -n \\\"config/gh\\\\|install -d -o \\\\\\\"\\\\${TOOL_USER}\\\\\\\" -m 0700 \\\\\\\"\\\\${TOOL_CACHE}/config\\\" src/workflows/atomaton-runner.wac.ts && echo === && sed -n '118,142p' src/workflows/atomaton-runner.test.ts\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-bdff24b1b4124198",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 920}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR merged. I need to verify the merged state against the acceptance criteria, then conclude the issue with request_close_issue.\n\nLet me check the current state of the branch/file on the base branch (this is issue #916, not a sub-issue, so base is default branch main presumably). Let me read the merged file at the lines and the test, and check the PR merge state.\n\nLet me check git log/current checkout — the working tree may be checked out at the merged head or base. Let me inspect.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_306f4fc7-62c0-4f29-9770-f2f190fd7109",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"d88f062 Merge pull request #920 from yuma-seno/atomaton/issue-916\\n===\\n605:# mode to the LAST component only, so \\\"${TOOL_CACHE}/config/gh\\\" alone would leave\\n612:sudo install -d -o \\\"${TOOL_USER}\\\" -m 0700 \\\"${TOOL_CACHE}/config\\\"\\n613:sudo install -d -o \\\"${TOOL_USER}\\\" -m 0700 \\\"${TOOL_CACHE}/config/gh\\\"\\n===\\n  test(\\\"gh's configuration tree is created here, one install per directory and before the ACL pass\\\", () => {\\n    const run = runOf(\\\"Put the tool servers on users without sudo\\\");\\n    const cache = '\\\"${RUNNER_TEMP}/atomaton-tool-cache\\\"';\\n    const config = '\\\"${RUNNER_TEMP}/atomaton-tool-cache/config\\\"';\\n    const ghConfig = '\\\"${RUNNER_TEMP}/atomaton-tool-cache/config/gh\\\"';\\n    // The agent step sets XDG_CONFIG_HOME to this cache's config directory and gh\\n    // reads gh/config.yml under it. Created by the setup as the tool user, the tree\\n    // no longer takes the umask of whichever process would have made it first, which\\n    // is what made reading it depend on the order of two users.\\n    const configAt = run.indexOf(`sudo install -d -o \\\"${TOOL_USER}\\\" -m 0700 ${config}`);\\n    const ghAt = run.indexOf(`sudo install -d -o \\\"${TOOL_USER}\\\" -m 0700 ${ghConfig}`);\\n    expect(configAt, \\\"config is its own install, so the mode reaches it\\\").toBeGreaterThan(-1);\\n    expect(ghAt, \\\"and config/gh is its own install, not a deeper path on the first\\\").toBeGreaterThan(-1);\\n\\n    // install -d -m applies the mode to the last component only, so a single line\\n    // naming config/gh would leave config at the umask's 0755. And a default ACL on\\n    // the parent narrows the mask of a restrictive mode here, leaving named-user\\n    // entries ineffective -- the recursive pass below is what widens it, and it must\\n    // therefore come after both directories exist.\\n    const firstAclAt = run.indexOf(`sudo setfacl -R -m \\\"u:${TOOL_USER}:rwX\\\" ${cache}`);\\n    expect(firstAclAt, \\\"the tool cache's recursive ACL pass\\\").toBeGreaterThan(-1);\\n    expect(configAt, \\\"config exists before the ACL pass that widens its mask\\\").toBeLessThan(firstAclAt);\\n    expect(ghAt, \\\"and so does config/gh\\\").toBeLessThan(firstAclAt);\\n  });\\n\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":331}",
+      "tool_call_id": "chatcmpl-tool-88f47a45d1ead44b"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"main\",\"createdAt\":\"2026-12-03T06:55:04Z\",\"headRefName\":\"atomaton/issue-916\",\"number\":920,\"state\":\"MERGED\",\"title\":\"Create gh's config tree in the runner setup, owned by the tool user\",\"body\":\"/reviewer\\n\\nPart of #916\\n## What changes\\n\\nThe agent step points `XDG_CONFIG_HOME` at `${TOOL_CACHE}/config`, and gh reads `gh/config.yml` under it. Nothing created that tree up front, so its mode — and therefore whether the *other* UID can read through it — was decided by whichever process happened to get there first and that process's umask. In hisho runs #22 and #28 that showed up as every gh-backed tool dead mid-run with `failed to read configuration: open …/config/gh/config.yml: permission denied`.\\n\\nThe \\\"Put the tool servers on users without sudo\\\" step now creates both levels itself, owned by the tool user:\\n\\n```bash\\nsudo install -d -o \\\"${TOOL_USER}\\\" -m 0700 \\\"${TOOL_CACHE}/config\\\"\\nsudo install -d -o \\\"${TOOL_USER}\\\" -m 0700 \\\"${TOOL_CACHE}/config/gh\\\"\\n```\\n\\nThe creator is the setup, so the outcome no longer depends on the order the two users arrive in.\\n\\nTwo details the change is built on, both in a comment at the site:\\n\\n- **One line per directory.** `install -d -m` applies its mode to the last path component only, so a single line naming `.../config/gh` would leave `config` at 0755.\\n- **Both lines before the existing recursive `setfacl` on the cache**, and no new `setfacl`. Under a default-ACL parent, a restrictive-mode creation leaves `mask::---`, so the named-user entries are present but ineffective; the existing `setfacl -R -m` / `-R -d -m` pass is what widens the mask, and it runs after these directories exist.\\n\\n## Verification\\n\\n- `bun run pretest` — synth of 13 workflows plus the dist build, exit 0.\\n- `bun test ./src/workflows` — 16 pass, 0 fail.\\n- `bun run typecheck` — exit 0.\\n- Generated output checked: `dist/.github/workflows/atomaton-runner.yml` carries both lines, in order, before the cache's ACL pass.\\n- New test in `src/workflows/atomaton-runner.test.ts` asserts, against the shell the generator emits, that both directories are each the last component of their own `install -d`, and that both appear before the first `setfacl` targeting the tool cache.\\n- Measured on this runner (`/tmp`, discarded): `install -d -m 0700` under a default-ACL parent yields `mask::---`, and a following `setfacl -R -m \\\"u:<user>:rwX\\\"` widens it to `mask::rwx` with the named-user entry effective; `install -d -m 0700 a/b/c` gives `755 755 700`.\\n\\nNot covered here: a full runner execution of the step, and the mode of `config.yml` / `hosts.yml` themselves if gh were ever to write them (gh normally runs off `GH_TOKEN` and writes nothing). Only the directory creation is in scope.\\n\\n`package.json` version is untouched; `.github/` and generated output are untouched. This reaches adopters with the next release and this repository through the update machinery.\\n\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/47053334732)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-bdff24b1b4124198"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a94ad6d052504d8f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n '594,628p' src/workflows/atomaton-runner.wac.ts && echo === && git show --stat --oneline d88f062 | head -10\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-9fa50092ad42ed62",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test ./src/workflows/atomaton-runner.test.ts 2>&1 | tail -8 && git show d88f062 --stat | grep -c \\\"package.json\\\" ; grep -n '\\\"version\\\"' package.json\", \"timeout_seconds\": 300}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The merge commit is on the checked-out branch (base main). Both lines present, test present, order relative to the setfacl pass — let me verify lines around 612 and the setfacl ordering on the merged head, and that package.json version unchanged relative to before.\n\nLet me check the merged head's ordering and also confirm version file untouched by the PR (the diff shows only 2 files).\n\nLet me run the focused test on the merged head to confirm it passes there (cheap, and makes the conclusion measured).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_95d5f6d8-8d87-432a-b0a5-aa8726ff9a3e",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"# Somewhere real for the caches, since $HOME is not writable by either tool user.\\nsudo install -d -o \\\"${TOOL_USER}\\\" -m 0700 \\\"${TOOL_CACHE}\\\"\\n\\n# gh's configuration tree, created here rather than by whichever process gets there\\n# first. The agent step points XDG_CONFIG_HOME at \\\"${TOOL_CACHE}/config\\\", and gh\\n# reads gh/config.yml under it -- so left alone the tree keeps whatever mode the\\n# creating process's umask gives it, and whether a tool server can read it depends\\n# on which user happened to create it. Created as the tool user here, the creator is\\n# the setup and no longer a race between the two users.\\n#\\n# One line per directory, not one line with a deeper path: install -d applies its\\n# mode to the LAST component only, so \\\"${TOOL_CACHE}/config/gh\\\" alone would leave\\n# config at 0755.\\n#\\n# Before the recursive setfacl below, deliberately: a default ACL on the parent plus\\n# a restrictive mode here leaves mask::---, so every named-user entry is present but\\n# ineffective. The ACL pass after this is what widens the mask; no setfacl is added\\n# here of its own.\\nsudo install -d -o \\\"${TOOL_USER}\\\" -m 0700 \\\"${TOOL_CACHE}/config\\\"\\nsudo install -d -o \\\"${TOOL_USER}\\\" -m 0700 \\\"${TOOL_CACHE}/config/gh\\\"\\n\\n# And both ways round, recursively, for the same reason the run directory below\\n# needs it.\\n#\\n# This directory is no longer only the tool user's: actions/cache restored the\\n# reranker into it as the RUNNER, moments ago, and will read it back as the runner\\n# after the agent has finished. Without these the two users have half of it each --\\n# the restored weights unwritable by the server that loads them, which is the\\n# exactly, and the downloaded weights unreadable by the save that should keep them.\\n#\\n# The untrusted user is here as well: the shell's package managers write these\\n# caches, and the trusted servers read them when they run the same toolchain.\\n#\\n# -R as well as -d: a default ACL only reaches files created after it is set, and\\n# the restore already wrote several hundred of them.\\n===\\nd88f062 Merge pull request #920 from yuma-seno/atomaton/issue-916\\n .gitattributes                                     |    31 +\\n .github/atomaton-release.json                      |   145 +\\n .../scripts/aggregate-sub-issues.ts                |  2294 ++\\n .github/atomaton-runtime/scripts/ask-again.ts      |   237 +\\n .github/atomaton-runtime/scripts/check-ending.ts   |   339 +\\n .../atomaton-runtime/scripts/check-live-tools.ts   |   391 +\\n .../scripts/check-sub-issue-closure.ts             |   158 +\\n .github/atomaton-runtime/scripts/claim-turn.ts     |   916 +\\n .github/atomaton-runtime/scripts/decide-reask.ts   |   195 +\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":224}",
+      "tool_call_id": "chatcmpl-tool-a94ad6d052504d8f"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"(pass) the runner's two users and the one privilege between them > both drops are preflighted, so a missing rule is named rather than surfacing as a dead server [0.06ms]\\n(pass) the agent step's exit, and the flag that says whose failure it was > the agent's exit is carried off the invocation with ||, not accepted from a stdout capture [0.08ms]\\n(pass) the agent step's exit, and the flag that says whose failure it was > atoma_failed is written only in the arm that rules success and the soft stop out [0.05ms]\\n\\n 9 pass\\n 0 fail\\n 42 expect() calls\\nRan 9 tests across 1 file. [30.00ms]\\n1\\n5:  \\\"version\\\": \\\"0.34.0\\\",\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":265}",
+      "tool_call_id": "chatcmpl-tool-9fa50092ad42ed62"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b87e266fb92c7702",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -3 d88f062 && echo === && git diff --name-only d88f062^1 d88f062 | head -20 && echo === && git diff d88f062^1 d88f062 -- package.json | head -20 && echo \\\"(end)\\\" && git diff d88f062^1 d88f062 -- src/ | head -5\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Note the `git show --stat` of the merge commit shows lots of files because it's a merge against the previous commit history? Actually showing a merge commit's stat vs first parent shows the whole branch diff... but the branch was cut from main and the merge brought a lot of files? That's odd — 145 files in release json etc. Hmm, that suggests the merge commit took the branch's tree which included files not in main? Wait, no: `git show` on a merge by default shows combined diff, which for a merge with no conflicts shows nothing... Actually the stat there lists many files, probably because `git show` on a merge shows diff against first parent only when `--first-parent`? By default `git show` on a merge displays combined diff (only files changed in both parents relative to merge)... The list includes files seemingly unrelated. \n\nHmm, this matters for the \"package.json version untouched\" criterion: my grep `git show d88f062 --stat | grep -c \"package.json\"` returned 1 — meaning package.json appears in the merge's stat, which may just be because the merge diff shows it changed? That would be a concern. But the earlier PR diff (get_pr_diff showed only 2 files) mattered. Let me check whether package.json's version differs from before the PR: `git diff d88f062^1 d88f062 -- package.json`.\n\nActually the merge stats with the many files are suspicious — maybe the checked-out repo has more; the merge commit's first parent is main before merge, and the branch atomaton/issue-916 was cut from main... showing 145 files means the branch's base was older than main's tip, and the merge brought main's changes? No — a merge's change vs first parent includes everything the second parent brought, i.e. all of main's newer commits if the branch was based on an older commit? No, the second parent is the branch, and main's newer commits are in the first parent. So diff vs first parent = branch-only changes = should be 2 files.\n\nWait, `git show --stat` on a merge without --first-parent produces a combined diff, listing only files that differ from all parents. Hmm, but here it lists many files like `.github/atomaton-runtime/scripts/*` — perhaps this run's checkout merged a release branch etc. Whatever. Let me just directly check package.json diff between the merge commit and its first parent, and confirm only the two src files changed in the PR.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_4b7a2b16-749c-4fc8-94ea-7477cec9b0b1",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"d88f062 Merge pull request #920 from yuma-seno/atomaton/issue-916\\n===\\n===\\n(end)\\n\",\"stderr\":\"fatal: ambiguous argument 'd88f062^1': unknown revision or path not in the working tree.\\nUse '--' to separate paths from revisions, like this:\\n'git <command> [<revision>...] -- [<file>...]'\\nfatal: bad revision 'd88f062^1'\\nfatal: bad revision 'd88f062^1'\\n\",\"output_truncated\":false,\"execution_time_ms\":189}",
+      "tool_call_id": "chatcmpl-tool-b87e266fb92c7702"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-84b9cd83f71276c4",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"setfacl -R -m \\\\\\\"u:\\\\${TOOL_USER}:rwX\\\\\\\" \\\\\\\"\\\\${TOOL_CACHE}\\\\\\\"\\\" src/workflows/atomaton-runner.wac.ts; grep -n \\\"put the tool servers\\\\|name: \\\\\\\"Put the tool servers\\\" -i src/workflows/atomaton-runner.wac.ts | head -2\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-a7915c1e42ddf260",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"d88f062\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The checkout is a shallow clone with only one commit, so I can't inspect parents. That's fine — `git log` shows one commit. The \"1\" from grep -c package.json earlier was probably from the full stat listing that includes... hmm, the shallow clone means `git show d88f062 --stat` shows the initial commit's full tree (a merge commit with grafts/shallow shows the whole tree). That explains the 145 files. So that evidence is worthless.\n\nBetter: use GitHub tools. `get_pr_diff` for 920 to confirm only two files and package.json untouched; already saw the diff earlier in the conversation (the invoked message shows the diff: only the two files). Yes, the PR body included the diff with exactly two files, and get_pr confirmed merged.\n\nAlso check the check runs on main for the merge commit? Not needed for the acceptance criteria... but \"the repository's broader required checks\" was validated at PR time. Let me check `get_check_runs` for the merge commit d88f062 to confirm green — that strengthens \"merged and satisfies\". Let's do it.\n\nAlso version: `package.json` shows 0.34.0; the PR changed no version per the PR diff (the diff shown in the thread has only the two files). Good enough.\n\nNow the acceptance criteria:\n\n1. `config` and `config/gh` both created as the final component of their own `install -d` — met at `src/workflows/atomaton-runner.wac.ts:612-613`.\n2. Both before the recursive setfacl on `${TOOL_CACHE}` — verified by reading the file: installs at 612-613, setfacl at 627-632 (let me confirm exact line numbers).\n3. Comment states the reason: creator fixed to setup; default-ACL parent + restrictive mode → mask narrowed, named-user entries ineffective. Present at lines 597-609.\n4. Test in atomaton-runner.test.ts checks existence and order — present, passes (9 pass on merged head).\n5. package.json version untouched — PR diff has only two files; version 0.34.0 unchanged.\n\nLet me get exact line numbers for the setfacl block and run get_check_runs for the merge.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_8705b6b8-2410-4bd6-8efb-1d62cbc9c824",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"629:sudo setfacl -R -m \\\"u:${TOOL_USER}:rwX\\\" \\\"${TOOL_CACHE}\\\"\\n541:    name: \\\"Put the tool servers on users without sudo\\\",\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":177}",
+      "tool_call_id": "chatcmpl-tool-84b9cd83f71276c4"
+    },
+    {
+      "role": "tool",
+      "content": "[{\"name\":\"dispatch-new-tags\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/47055195369/job/144076844355\"},{\"name\":\"deploy (tag-release)\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/47055195369/job/144076757711\"},{\"name\":\"run\",\"status\":\"in_progress\",\"conclusion\":null,\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/47055207563/job/144076729071\"},{\"name\":\"plan-deploy\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/47055195369/job/144076690556\"}]",
+      "tool_call_id": "chatcmpl-tool-a7915c1e42ddf260"
+    },
+    {
+      "role": "assistant",
+      "content": "PR #920 は main にマージされ、#916 の受け入れ条件はすべて満たされています。`src/workflows/atomaton-runner.wac.ts:612-613` に 2 行、`:629` の最初の `${TOOL_CACHE}` への再帰 `setfacl` より前にあり、理由コメントと順序を検査するテストも入っています。\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9889c70b6b641307",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"#916 の受け入れ条件はすべて満たされています。PR #920 が main にマージ済みで、runner setup が gh の設定ディレクトリを tool user 所有で先に作るようになりました。\\n\\n**受け入れ条件ごとの判定**\\n\\n| 条件 | 状態 |\\n| --- | --- |\\n| `config` と `config/gh` がそれぞれ自身の `install -d` の最終成分として作られる（2行を合成しない） | 満たす — `src/workflows/atomaton-runner.wac.ts:612` と `:613` |\\n| 2行とも `${TOOL_CACHE}` への再帰 `setfacl` 群より前 | 満たす — 2行は 612-613、最初の `setfacl -R -m \\\"u:${TOOL_USER}:rwX\\\" \\\"${TOOL_CACHE}\\\"` は `:629`。追加した `setfacl` はなし |\\n| step 内コメントに理由（創作者を setup に固定／default ACL 親で制限モードだと mask が締まり named-user が実効外） | 満たす — `:597-609` |\\n| `atomaton-runner.test.ts` に存在と順序のテスト | 満たす — `src/workflows/atomaton-runner.test.ts:118` |\\n| `package.json` の `version` を触らない | 満たす — PR の差分は `src/` の2ファイルのみ、`version` は `0.34.0` のまま |\\n\\n**How I know**\\n\\n- マージ後の checkout（`d88f062`）で、2行が `:612-613`、ACL pass が `:629` にあることを読んで確認。\\n- マージ後の head で `bun test ./src/workflows/atomaton-runner.test.ts` を実行し 9 pass / 0 fail。新テスト「gh's configuration tree is created here, one install per directory and before the ACL pass」を含む。\\n- この環境での実測（`/tmp`、破棄済み）: default ACL 付き親の下で `install -d -m 0700` は `mask::---`、続く `setfacl -R -m \\\"u:nobody:rwX\\\"` で `mask::rwx` かつ named-user 実効。`install -d -m 0700 deep/x/y` は `755 755 700` で中間成分にモードが当たらない。\\n- merge commit `d88f062` の check runs は deploy 系 3 件が success、run が in_progress。\\n\\n**What I could not establish**\\n\\n- runner 上での実際の run（`sudo useradd` と `install -o atomaton-tools` を含む step 全体）は通していません。この checkout は shallow（1 commit）で、マージ前後の `package.json` 差分を git で直接引くことはできず、version 不変は PR の差分が `src/` 2ファイルのみであることから判断しています。\\n- `config.yml` / `hosts.yml` のファイル実体の権限は今回の範囲外のままで、gh がそれらを書く経路が生じた場合は別の欠陥になり得ます。\\n\\n**What happens next**\\n\\nなし。この変更は次のリリースで採取者に届き、このリポジトリ自身には update machinery を経由して届きます。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The merge on main triggered deploy/jobs. Fine. The `check` job isn't listed for that ref—maybe it ran on the PR head rather than merge commit. Let me check the PR head branch checks quickly? Not essential; the PR merged which means required check passed. But \"verify CI\" claim: I can check `get_check_runs` on `atomaton/issue-916` branch — branch may be deleted now. Let me just check the merge commit had checks — it shows deploy ones success. Good enough; I won't over-claim.\n\nAcceptance criteria all met. Conclude with request_close_issue.\n\nReport should state criteria met, with anchors. Then request_close_issue with summary.\n\nSince request_close_issue ends the session and posts summary, my closing message's content plus summary. The rule: \"Some outcomes end the session inside a tool call... the report goes in that call's own argument.\" So write the report in the message and the summary argument.\n\nThe summary is what's posted as the comment. I should write a reasonably complete summary there, and also my closing text. Keep both coherent, not duplicated excessively. Per instructions, my last message becomes the comment body... but request_close_issue posts its own summary as the comment it ends on. So the summary is the deliverable report. I'll put the full report there and keep the visible message to the essentials? Risky duplication. I'll write the report as the message text and put a condensed full report in `summary`.\n\nActually the tool description: \"Your summary is posted as the comment this call ends on\". So the summary is the report that outlives. Write the complete report in `summary` and keep the outer message brief or identical? Instructions say the report goes in the call's own argument when the session ends inside the tool call. So put the full report in `summary`, and my message can be a short line before the call — but the message text is discarded? Typically the message with the call is what's posted... no, the tool posts summary. I'll make the outer message the same concise conclusion, with the tool call beside it.\n\nLet me write the summary with the four parts.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_1210e89c-6257-4913-b339-2c91d5536316",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #916 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-9889c70b6b641307"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 3,
-      "snapshot_hash": "c4f32308ac6413cfbd2408bd770c676bd9f1d0a5924a54f1ed0efedbc0cbdd30",
+      "event_count": 6,
+      "snapshot_hash": "7f7114a34a5d60764530677b58318216d4d9c8a1e4af8a82e3c165a953b0b978",
       "version": 1
     }
   },
@@ -662,6 +908,28 @@
         }
       },
       "started": "2026-12-03T06:53:17Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-03T07:08:08Z",
+      "ended_because": "completed",
+      "iterations": 5,
+      "loop_recoveries": 0,
+      "messages": 60,
+      "seconds": 45,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_check_runs": 1,
+          "get_pr": 1
+        },
+        "shell": {
+          "bash": 5
+        }
+      },
+      "started": "2026-12-03T07:07:23Z"
     }
   ]
 }
