@@ -19,21 +19,19 @@ already said, and on a release pull request it pinged a person after every run
 that was about to merge itself.
 
 A fourth starts nobody and is not silent: a green verdict on a pull request that
-named nobody (`reviewer: ""`) hands the turn to a person and moves the turn
-labels, so the pull request is visibly theirs — see
+named nobody (`reviewer: ""`, or no `reviewer` at all) hands the turn to a person
+and moves the turn labels, so the pull request is visibly theirs — see
 [below](#when-nobody-is-named-to-look-at-it).
 
 ## When nobody is named to look at it
 
-Asking is a choice the caller makes, and it has exactly two answers. `create_pr`
-takes `reviewer`, and it is required: an existing agent's name — that agent runs
-once CI passes — or `""`, which hands the pull request to a person and dispatches
-nobody. Leaving the argument out is refused, because "nobody was named" and
-"somebody was meant and forgotten" are different states and only the caller knows
-which one it is.
+Asking is a choice the caller makes, and naming nobody is one of the answers.
+`create_pr` takes `reviewer`: an existing agent's name — that agent runs once CI
+passes — or nobody. Nobody is spelled either way, `""` or the argument left out,
+and the two mean the same thing.
 
-`""` is the state that used to go quiet. CI runs, the check goes green, and the
-work waits for someone who was never told:
+That state used to go quiet. CI runs, the check goes green, and the work waits for
+someone who was never told:
 
 - the machinery says so on the pull request, addressed to whoever the run
   resolves as the person to notify:

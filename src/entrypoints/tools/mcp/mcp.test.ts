@@ -978,31 +978,62 @@ describe("mcp/github.ts", () => {
   });
 
   /**
-   * The reviewer is a CHOICE the caller makes, and leaving it out is not one (#821).
+   * An omitted `reviewer` is the same answer as `""`, and it is accepted (#821).
    *
-   * It used to default to `""`, so a call that forgot the argument opened exactly the
-   * pull request a call that decided "a person takes this" opens -- and afterwards
-   * nothing could tell the two apart: the first is work nobody knows is waiting, the
-   * second is a hand-over. The refusal names both spellings, because the schema's
-   * description is read when the tool is chosen and this message is what a caller that
-   * skipped it gets back.
+   * The argument is a choice, but not a required one: leaving it out means nobody was
+   * named, which is exactly what `""` says. The two spellings therefore open the same
+   * pull request -- no `/<agent>` line, a notice for a person, CI still dispatched --
+   * and this pins that, because a refusal for the omitted form was tried and undone by
+   * decision, and the behaviour underneath it is one line (`a.reviewer ?? ""`) away
+   * from coming back by accident.
    */
-  test("create_pr refuses a call that leaves the reviewer out, naming both choices", async () => {
-    const response = await sendRequest(
-      "github.ts",
-      {
-        jsonrpc: "2.0",
-        id: 39,
-        method: "tools/call",
-        params: { name: "create_pr", arguments: { title: "Test PR" } },
-      },
-      { BRANCH: "atomaton/issue-1", TYPE: "issue", NUMBER: "1", ...fakeGhSeam(), FAKE_GH_RESPONSES: "[]" },
-    );
-    expect(response.result.isError).toBe(true);
-    const message = response.result.content[0].text as string;
-    expect(message, "the agent-name spelling").toContain('reviewer: "reviewer"');
-    expect(message, "the deliberate-none spelling").toContain('reviewer: ""');
-  });
+  test("create_pr accepts a call that leaves the reviewer out, as the deliberate none", async () => {
+    const { root, seed, work } = makeRemoteBranchFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-omitted-reviewer-"));
+    const log = join(dir, "gh.log");
+    try {
+      const response = await sendRequest(
+        "github.ts",
+        {
+          jsonrpc: "2.0", id: 39, method: "tools/call",
+          params: { name: "create_pr", arguments: { title: "Test PR" } },
+        },
+        {
+          BRANCH: "atomaton/issue-1",
+          TYPE: "issue",
+          NUMBER: "1",
+          AGENT: "engineer",
+          ...fakeGhSeam(),
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+            { match: ["pr", "list"], stdout: "[]" },
+            { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
+            { match: ["workflow", "run"], stdout: "" },
+            { match: ["api", "issues/123"], stdout: JSON.stringify({ body: "", login: "someone", type: "User" }) },
+            { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/1#issuecomment-777" },
+            { match: ["pr", "comment"], stdout: "" },
+          ]),
+        },
+        work,
+      );
+      expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(response.result.content[0].text).validation_dispatched, "CI still runs").toBe(true);
+
+      const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+      const created = calls.find((argv) => argv.includes("pr") && argv.includes("create"));
+      const body = created?.[created.indexOf("--body") + 1] ?? "";
+      expect(body, "no reviewer line is written").not.toMatch(/^\//m);
+      const notice = calls.find((argv) => argv.includes("pr") && argv.includes("comment"));
+      expect(
+        notice?.[notice.indexOf("--body") + 1],
+        "the person is told nothing is scheduled to look at it",
+      ).toContain("no reviewer named and nobody mentioned");
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
 
   /**
    * `""` is the other answer, and it is a real one: nobody reviews, CI still runs, and

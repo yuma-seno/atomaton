@@ -232,23 +232,6 @@ function injectParentIssue(body: string, reviewer: string): string {
 }
 
 export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
-  // The reviewer is the caller's explicit choice, and leaving it out is refused (#821).
-  // It used to default to `""`, which meant "a person", so a caller that simply forgot
-  // produced the same pull request as one that decided a person should take it — and
-  // the two are not the same state: the first is work nobody knows is waiting, the
-  // second is a hand-over. Refused FIRST, before any guard or any `gh` call, because a
-  // malformed call should cost one message rather than a read of the tree.
-  //
-  // Both spellings are named here rather than only in the schema: the schema's own
-  // description is read when the tool is chosen, and this message is what the model
-  // gets back when it did not read it.
-  if (a.reviewer === undefined) {
-    mcpFail(
-      "create_pr needs the `reviewer` argument: name an existing agent to review the pull request once CI " +
-        'passes (reviewer: "reviewer"), or pass reviewer: "" to hand it to a person -- nothing is dispatched ' +
-        "after CI, the pull request gets a notice, and it is labelled atomaton/waiting-for-person when CI is green.",
-    );
-  }
   const title = a.title;
   let body = a.body ?? "";
 
@@ -280,12 +263,13 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   //
   // `""` is not an unknown name and is never held against the roster (#821): the
   // resolver answers `nobody` for it before the roster is read, so the deliberate
-  // hand-over cannot be refused by a check with nothing to look up. Whitespace is the
+  // hand-over cannot be refused by a check with nothing to look up. An omitted
+  // argument is the same `nobody` through the `?? ""` above, and whitespace is the
   // same choice spelled badly -- the resolver trims before it decides.
   const resolution = agentResolver()(a.reviewer ?? "");
   const refusal = unresolvedAddresseeRefusal(resolution);
   if (refusal) {
-    mcpFail(`${refusal} Pass one of those as \`reviewer\`, or pass \`""\` to leave the review to a person.`);
+    mcpFail(`${refusal} Pass one of those as \`reviewer\`, or omit it to leave the review to a person.`);
   }
   const reviewer = writtenName(resolution);
   // What a WRITER may use: the resolved destination, or the name it accepted because
