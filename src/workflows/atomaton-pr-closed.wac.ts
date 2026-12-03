@@ -1,10 +1,10 @@
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import type { PullRequestClosedEvent } from "@octokit/webhooks-types";
-import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { DefinedJob, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
 import { isOwnPullRequest, githubEvent, githubEventRaw } from "./actions/github-context.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
-import { scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
+import { WORKTREE_MACHINERY, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
+import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { ref as resolveOrchestratorParentRef } from "../entrypoints/machinery/resolve-orchestrator-parent.ts";
 import { ref as aggregateSubIssuesRef } from "../entrypoints/machinery/aggregate-sub-issues.ts";
@@ -88,7 +88,7 @@ const parseMetadataStep = new TypedOutputsStep(
       PR_BODY: githubEvent<PullRequestClosedEvent>((e) => e.pull_request.body),
       PR_NUMBER: githubEvent<PullRequestClosedEvent>((e) => e.pull_request.number),
     },
-    run: `${scriptCommand(parsePrMetadataRef)}\n`,
+    run: `${scriptCommand(WORKTREE_MACHINERY, parsePrMetadataRef)}\n`,
   },
   ["parent_number"] as const,
 );
@@ -117,7 +117,7 @@ const parseJob = new DefinedJob(
       parent_issue: parseMetadataStep.outputs.parent_number,
     },
   },
-  [new ActionsCheckoutV4({}), new SetupBunAction({ name: "Setup Bun" }), parseMetadataStep],
+  [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), new SetupBunAction({ name: "Setup Bun" }), parseMetadataStep],
 );
 
 const resolveStep = new TypedOutputsStep(
@@ -130,7 +130,7 @@ const resolveStep = new TypedOutputsStep(
       REPO: "${{ github.repository }}",
       SUB: parseJob.outputs.parent_issue,
     },
-    run: `PARENT=$(${scriptCommandWithArgs(resolveOrchestratorParentRef, { repo: "\${REPO}", sub: "\${SUB}" })})
+    run: `PARENT=$(${scriptCommandWithArgs(WORKTREE_MACHINERY, resolveOrchestratorParentRef, { repo: "\${REPO}", sub: "\${SUB}" })})
 echo "parent_issue=\${PARENT}" >> "$GITHUB_OUTPUT"
 `,
   },
@@ -148,7 +148,7 @@ const resolveParentJob = new DefinedJob(
       parent_issue: resolveStep.outputs.parent_issue,
     },
   },
-  [new ActionsCheckoutV4({}), new SetupBunAction({ name: "Setup Bun" }), resolveStep],
+  [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), new SetupBunAction({ name: "Setup Bun" }), resolveStep],
 );
 
 // Both merge-side terminal jobs depend on the exact same pair -- resolve-parent
@@ -195,7 +195,7 @@ const reinvokeStep = new TypedOutputsStep(
       OWNER: "${{ github.repository_owner }}",
       REPO: githubEvent<PullRequestClosedEvent>((e) => e.repository.name),
     },
-    run: `${scriptCommand(dispatchPostMergeRef)}\n`,
+    run: `${scriptCommand(WORKTREE_MACHINERY, dispatchPostMergeRef)}\n`,
   },
   ["reinvoked"] as const,
 );
@@ -214,7 +214,7 @@ const reinvokeJob = new DefinedJob(
       GH_TOKEN: "${{ github.token }}",
     },
   },
-  [new ActionsCheckoutV4({}), new SetupBunAction({ name: "Setup Bun" }), reinvokeStep],
+  [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), new SetupBunAction({ name: "Setup Bun" }), reinvokeStep],
 );
 
 /**
@@ -268,7 +268,7 @@ const rejectedStep = new TypedOutputsStep({
     // notice is for.
     CLOSER: "${{ github.actor }}",
   },
-  run: `${scriptCommand(notifyRejectedRef)}\n`,
+  run: `${scriptCommand(WORKTREE_MACHINERY, notifyRejectedRef)}\n`,
 });
 
 const notifyRejectedJob = new DefinedJob(
@@ -307,7 +307,7 @@ const notifyRejectedJob = new DefinedJob(
       GH_TOKEN: "${{ github.token }}",
     },
   },
-  [new ActionsCheckoutV4({}), new SetupBunAction({ name: "Setup Bun" }), rejectedStep],
+  [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), new SetupBunAction({ name: "Setup Bun" }), rejectedStep],
 );
 
 /**
@@ -345,7 +345,7 @@ const stopOnPrCloseStep = new TypedOutputsStep(
       PR_NUMBER: githubEvent<PullRequestClosedEvent>((e) => e.pull_request.number),
       MERGED: githubEvent<PullRequestClosedEvent>((e) => e.pull_request.merged),
     },
-    run: `${scriptCommandWithArgs(stopOnPrCloseRef, { number: "\${PR_NUMBER}", merged: "\${MERGED}" })}
+    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, stopOnPrCloseRef, { number: "\${PR_NUMBER}", merged: "\${MERGED}" })}
 `,
   },
   [] as const,
@@ -359,7 +359,7 @@ const stopRunJob = new DefinedJob(
     // No `if`, and no `needs`: both outcomes of `closed` can leave a run working, and the
     // job reads nothing the jobs above it produce.
   },
-  [new ActionsCheckoutV4({}), new SetupBunAction({ name: "Setup Bun" }), stopOnPrCloseStep],
+  [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), new SetupBunAction({ name: "Setup Bun" }), stopOnPrCloseStep],
 );
 
 /**
@@ -382,7 +382,7 @@ const stripTurnLabelsStep = new TypedOutputsStep(
       GH_TOKEN: "${{ github.token }}",
       PR_NUMBER: githubEvent<PullRequestClosedEvent>((e) => e.pull_request.number),
     },
-    run: `${scriptCommandWithArgs(manageTurnLabelsRef, { phase: "closed", number: "\${PR_NUMBER}" })}
+    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, manageTurnLabelsRef, { phase: "closed", number: "\${PR_NUMBER}" })}
 `,
   },
   [] as const,
@@ -396,7 +396,7 @@ const stripTurnLabelsJob = new DefinedJob(
     // No `if`, and no `needs`: both outcomes of `closed` carry the labels off,
     // whoever closed it, and the job reads nothing the jobs above produce.
   },
-  [new ActionsCheckoutV4({}), new SetupBunAction({ name: "Setup Bun" }), stripTurnLabelsStep],
+  [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), new SetupBunAction({ name: "Setup Bun" }), stripTurnLabelsStep],
 );
 
 export const atomatonPrClosed = new Workflow("atomaton-pr-closed", {
@@ -470,7 +470,7 @@ PR #\${PR_NUMBER} merged: \${PR_TITLE} (\${PR_URL})"
       },
     },
     [
-      new ActionsCheckoutV4({}),
+      defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
       // Required below: aggregate-sub-issues.ts (which uses shared logic
       // from adapters/aggregation.ts, adapters/github/sibling-check.ts and
       // adapters/github/notify.ts) is
@@ -488,7 +488,7 @@ PR #\${PR_NUMBER} merged: \${PR_TITLE} (\${PR_URL})"
           // one that survives the `Closes` line's removal.
           CLOSED_NUM: parseJob.outputs.parent_issue,
         },
-        run: `${scriptCommandWithArgs(aggregateSubIssuesRef, { repo: "\${OWNER}/\${REPO}", parent: "\${PARENT}", "closed-num": "\${CLOSED_NUM}" })}
+        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, aggregateSubIssuesRef, { repo: "\${OWNER}/\${REPO}", parent: "\${PARENT}", "closed-num": "\${CLOSED_NUM}" })}
 `,
       }),
     ],

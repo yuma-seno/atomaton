@@ -13,6 +13,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import type { BranchRules } from "../../../adapters/github/branch-rules.ts";
+import { MIRROR_EXTERNAL_ID } from "../../../domain/delivery/standing-verdict.ts";
 import { decideValidationOutcome } from "../../../domain/work/pr-validation.ts";
 import { handoffValidationNeeded, type HandoffSignals } from "./handoff-validation.ts";
 
@@ -39,12 +40,15 @@ function signals(overrides: Partial<HandoffSignals> = {}): HandoffSignals {
  * A check run of one of the two kinds on this commit.
  *
  * The default is a MIRROR — the run `validate-pull-request.ts` writes through the
- * Checks API, which carries no `external_id` (or, once it started stamping one,
- * `atomaton-mirror`). A workflow's own run is `jobRun`, whose `external_id` is the
- * job's UUID. The difference is the whole question the decision asks: only the mirror
- * satisfies a ruleset, so only the mirror can make a handoff stop dispatching.
+ * Checks API, which carries the marker `MIRROR_EXTERNAL_ID` in `external_id`. A
+ * workflow's own run is `jobRun`, whose `external_id` is the job's UUID.
+ *
+ * Both are runs of the required context's name, and which of them speaks is
+ * `domain/delivery/standing-verdict.ts`'s rule: the mirrors when the commit has any, and
+ * otherwise the name's own runs — so a green job run with no mirror anywhere satisfies the
+ * context too. What the marker decides is which run the writer moves.
  */
-const run = (name: string, status: string, conclusion: string | null, externalId = "") => ({
+const run = (name: string, status: string, conclusion: string | null, externalId = MIRROR_EXTERNAL_ID) => ({
   name,
   status,
   conclusion,
@@ -68,13 +72,24 @@ describe("handoffValidationNeeded", () => {
     expect(decision.dispatch).toBe(true);
   });
 
-  test("a required context that is still running starts a validation", () => {
+  // A required context this repository does not write has no mirror for a validation to
+  // write. Its own run is the whole answer then, and dispatching would start a run that
+  // changes nothing about the commit (#828's branch A).
+  test("a required context this repository never mirrored is answered by its own run", () => {
+    expect(handoffValidationNeeded(signals({ checks: [jobRun(CHECK, "completed", "success")] })).dispatch).toBe(false);
+  });
+
+  // A run of the name that has not concluded is not passing either, so a context with no
+  // mirror and a run in flight still dispatches. That is the direction that cannot leave
+  // a person with a commit nothing will fix: a validation writes the mirror a ruleset
+  // reads, and a green job run does not (#828's branch B).
+  test("the same context still running dispatches", () => {
     expect(handoffValidationNeeded(signals({ checks: [jobRun(CHECK, "in_progress", null)] })).dispatch).toBe(true);
   });
 
   // #807, as the handoff met it. A re-run of the CI job concluded success at 12:08:33
-  // on the same head as a failing mirror from 11:43:38, and this read — one run per
-  // name, the newest — answered "satisfied" and dispatched nothing. The merge was then
+  // on the same head as a failing mirror from 11:43:38, and a read that took the newest
+  // run of the name answered "satisfied" and dispatched nothing. The merge was then
   // refused over the mirror the ruleset actually reads, with nothing left running that
   // would have rewritten it.
   test("a stale failing mirror is not overridden by a green re-run of the job", () => {
@@ -85,10 +100,24 @@ describe("handoffValidationNeeded", () => {
     expect(decision.why).toContain(CHECK);
   });
 
-  // The workflow's own run is not what a ruleset accepts, so a commit carrying only
-  // that run has no satisfied context however green it is.
-  test("a workflow run of the required name is not a satisfied context on its own", () => {
-    expect(handoffValidationNeeded(signals({ checks: [jobRun(CHECK, "completed", "success")] })).dispatch).toBe(true);
+  // The marker is the WRITER's identification, and the ruleset asks a different question:
+  // the shipped ruleset requires the context's name and binds it to no app
+  // (`domain/delivery/main-ruleset.ts`), so a green run of the name satisfies it whoever
+  // wrote it. What the marker decides is which run this repository moves — not whether a
+  // person could merge — so a green unmarked run stops the dispatch here, exactly as it
+  // stops the refusal in `merge-readiness.ts`.
+  test("a passing run that is not this repository's mirror still satisfies the context", () => {
+    for (const externalId of ["", "another-app", "atomaton-mirror "]) {
+      const decision = handoffValidationNeeded(
+        signals({ checks: [{ name: CHECK, status: "completed", conclusion: "success", external_id: externalId }] }),
+      );
+      expect(decision.dispatch, JSON.stringify(externalId)).toBe(false);
+    }
+    // No `external_id` at all is the same run as an empty one.
+    const absent = handoffValidationNeeded(
+      signals({ checks: [{ name: CHECK, status: "completed", conclusion: "success" }] }),
+    );
+    expect(absent.dispatch).toBe(false);
   });
 
   // Both are mirrors of the name — an old validation wrote one, a newer wrote another —
@@ -96,7 +125,7 @@ describe("handoffValidationNeeded", () => {
   // so neither is "the" answer.
   test("one stale failing mirror among passing ones still starts a validation", () => {
     const decision = handoffValidationNeeded(
-      signals({ checks: [run(CHECK, "completed", "success"), run(CHECK, "completed", "failure", "atomaton-mirror")] }),
+      signals({ checks: [run(CHECK, "completed", "success"), run(CHECK, "completed", "failure", MIRROR_EXTERNAL_ID)] }),
     );
     expect(decision.dispatch).toBe(true);
   });

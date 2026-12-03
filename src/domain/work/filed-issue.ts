@@ -43,7 +43,11 @@ export interface AgentIssueSetting {
   /** The agent to start on a filed root issue, or `""` for none. */
   readonly agent: string;
   /**
-   * The configured value the runtime could not use, when there was one.
+   * Why none was started, when the setting does not name one it could use.
+   *
+   * Includes the absent key, not just an unusable value: `off` is the only "start
+   * nobody" a project can write down, so an empty answer here is a key that never
+   * passed its own check rather than a decision.
    *
    * Carried rather than thrown or swallowed: the pull request that ships such a value
    * fails its own check, so reaching this means the config was changed outside one.
@@ -57,23 +61,30 @@ export interface AgentIssueSetting {
 /**
  * Whether an issue an agent files starts a run, read from `agents.on_agent_issue`.
  *
- * Unset, empty and `off` all start nobody, and none of them is a problem: the key is
- * required, so an absent one already failed a pull request's check, and a repository
- * that reached the default branch without it still files its issues.
+ * `off` is the one value that starts nobody and is not a problem: it is the decision
+ * somebody wrote down, and a report nobody asked to be acted on is a project's call.
  *
- * Anything that is neither `off` nor a well-formed agent name is treated the same way
- * and reported, because there is nothing better to do with it here. Dispatching it
- * would be `gh workflow run --field agent=<typo>`, which GitHub accepts and which
- * starts a run that aborts on a missing definition — a failure a person reads as "the
- * feature is broken" rather than as the typo it is.
+ * Every other value that resolves to no agent IS a problem, including an absent one.
+ * The key is required, so a tree without it never passed the pull request's own check
+ * -- reaching this means the config was changed outside one. Reporting it keeps
+ * "nobody was configured to start" from reading exactly like "start nobody", which is
+ * how an agent that never starts becomes a silence nobody investigates.
+ *
+ * Anything that is neither `off` nor a well-formed agent name is reported for the same
+ * reason and one more: dispatching it would be `gh workflow run --field agent=<typo>`,
+ * which GitHub accepts and which starts a run that aborts on a missing definition -- a
+ * failure a person reads as "the feature is broken" rather than as the typo it is.
  */
 export function resolveAgentIssueLauncher(value: unknown): AgentIssueSetting {
   const raw = typeof value === "string" ? value.trim() : "";
-  if (raw === "" || raw === AGENT_ISSUE_OFF) return { agent: "" };
+  if (raw === AGENT_ISSUE_OFF) return { agent: "" };
   if (isAgentName(raw)) return { agent: raw };
   return {
     agent: "",
-    problem: `\`agents.on_agent_issue\` is '${raw}', which is neither an agent name nor \`${AGENT_ISSUE_OFF}\``,
+    problem:
+      raw === ""
+        ? `\`agents.on_agent_issue\` is unset, so no agent could be started; set it to an agent name or \`${AGENT_ISSUE_OFF}\``
+        : `\`agents.on_agent_issue\` is '${raw}', which is neither an agent name nor \`${AGENT_ISSUE_OFF}\``,
   };
 }
 

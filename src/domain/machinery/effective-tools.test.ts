@@ -2,10 +2,10 @@
  * effective-tools.test.ts — the comparison, and the two shapes of defect it exists
  * for.
  *
- * The cases below are not invented: each is a state `files_readonly` was actually in,
- * or one line away from. A widened set is the allowlist having stopped applying; an
- * emptied set is a server that came up and registered nothing, which an
- * extras-only check would have called a pass.
+ * The cases below are not invented: each is a state `files_readonly` was actually in, or
+ * one line away from. A widened set is the narrowing having stopped applying; an emptied
+ * set is a server that came up and registered nothing, which an extras-only check would
+ * have called a pass.
  */
 import { describe, expect, test } from "bun:test";
 import {
@@ -19,7 +19,7 @@ import {
 const READONLY = EXACT_TOOL_SETS.find((set) => set.server === "files_readonly") as ExactToolSet;
 const ENV = EXACT_TOOL_SETS.find((set) => set.server === "atomaton_env") as ExactToolSet;
 
-/** Everything `mcp/files.ts` offers, which is what an unapplied allowlist leaves. */
+/** Everything `mcp/files.ts` offers, which is what a mode that stopped deciding leaves. */
 const EVERY_FILE_TOOL = ["read", "grep", "glob", "edit", "write", "list"];
 
 describe("the table itself", () => {
@@ -66,7 +66,7 @@ describe("compareToolSet", () => {
   });
 
   /**
-   * Case 1: the registration filter stopped being applied at all.
+   * Case 1: the narrowing stopped being applied at all.
    *
    * Not a state atoma has been measured in -- said plainly, because a comment that
    * cites a defect is read as a record of one. The measured `unprefixed` defect
@@ -74,7 +74,7 @@ describe("compareToolSet", () => {
    * this. What this covers is the filter that decides the set, whose failure leaves
    * no dead pattern behind and so is invisible to every other check here.
    */
-  test("an allowlist that stopped applying is caught, with both writers named", () => {
+  test("a narrowing that stopped applying is caught, with both writers named", () => {
     const mismatch = compareToolSet(READONLY, EVERY_FILE_TOOL);
     expect(mismatch?.unexpected).toEqual(["edit", "write"]);
     expect(mismatch?.missing).toEqual([]);
@@ -87,12 +87,13 @@ describe("compareToolSet", () => {
   });
 
   /**
-   * Case 2: an entry was deleted from the allowlist.
+   * Case 2: a reading tool was dropped.
    *
-   * `unmatched_patterns` returns nothing about a pattern that is not there, so this
-   * produces no finding anywhere else. Here it is a `missing` tool.
+   * A tool deleted from the program leaves no pattern behind for
+   * `unmatched_patterns` to report, so this produces no finding anywhere else. Here it
+   * is a `missing` tool.
    */
-  test("a deleted allowlist entry is caught", () => {
+  test("a dropped reading tool is caught", () => {
     const mismatch = compareToolSet(READONLY, ["grep", "glob", "list"]);
     expect(mismatch?.missing).toEqual(["read"]);
     expect(describeMismatch(READONLY, mismatch!)).toContain("does not advertise read, which it must");
@@ -123,6 +124,6 @@ describe("compareToolSet", () => {
     const mismatch = compareToolSet(READONLY, EVERY_FILE_TOOL)!;
     const said = describeMismatch(READONLY, mismatch);
     expect(said).toContain("Expected exactly {read, grep, glob, list}");
-    expect(said).toContain("tool_allowlist");
+    expect(said).toContain("--mode readonly");
   });
 });

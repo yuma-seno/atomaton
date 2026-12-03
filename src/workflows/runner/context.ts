@@ -4,7 +4,7 @@
  */
 
 import { TypedOutputsStep } from "../actions/base.ts";
-import { scriptCommandWithArgs } from "../actions/script-call.ts";
+import { EXPORTED_MACHINERY, scriptCommandWithArgs } from "../actions/script-call.ts";
 import { ref as injectDispatcherNoticeRef } from "../../entrypoints/machinery/inject-dispatcher-notice.ts";
 import { ref as readCalleesRef } from "../../entrypoints/machinery/read-callees.ts";
 import { ref as injectCalleesNoticeRef } from "../../entrypoints/machinery/inject-callees-notice.ts";
@@ -17,7 +17,7 @@ export const restoreSessionStep = new TypedOutputsStep({
   name: "Restore agent session from atomaton-data",
   id: "restore-session",
   shell: "bash",
-  run: `${scriptCommandWithArgs(restoreAgentSessionRef, {
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, restoreAgentSessionRef, {
     type: fetchEventsStep.outputs.session_type,
     number: fetchEventsStep.outputs.session_number,
     agent: "${{ inputs.agent }}",
@@ -34,7 +34,7 @@ export const buildContextStep = new TypedOutputsStep(
     // A token, because this step now fetches the images an issue references —
     // an attachment on a private repository is not public.
     env: { GH_TOKEN: "${{ github.token }}" },
-    run: `${scriptCommandWithArgs(reconcileGithubSessionRef, {
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, reconcileGithubSessionRef, {
       events: `${RUN_DIR}/events.json`,
       "agent-name": "${{ inputs.agent }}",
       // Read for its `vision` field: an agent whose model cannot see a picture
@@ -64,7 +64,7 @@ export const readCalleesStep = new TypedOutputsStep({
   name: "Read who this run may call",
   shell: "bash",
   env: { GH_TOKEN: "${{ github.token }}", NUMBER: "${{ inputs.number }}" },
-  run: `${scriptCommandWithArgs(readCalleesRef, {
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, readCalleesRef, {
     out: `${RUN_DIR}/callees.json`,
     number: "\${NUMBER}",
     notify: notifyStep.outputs.notify,
@@ -82,7 +82,7 @@ export const readCalleesStep = new TypedOutputsStep({
 export const injectCalleesStep = new TypedOutputsStep({
   name: "Tell the run who it may call",
   shell: "bash",
-  run: `${scriptCommandWithArgs(injectCalleesNoticeRef, {
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, injectCalleesNoticeRef, {
     session: `${RUN_DIR}/session.json`,
     "people-file": `${RUN_DIR}/callees.json`,
   })}\n`,
@@ -98,7 +98,7 @@ export const injectCalleesStep = new TypedOutputsStep({
 export const injectDispatcherStep = new TypedOutputsStep({
   name: "Tell the run who started it",
   shell: "bash",
-  run: `${scriptCommandWithArgs(injectDispatcherNoticeRef, {
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, injectDispatcherNoticeRef, {
     session: `${RUN_DIR}/session.json`,
     "dispatched-by": "${{ inputs.dispatched_by }}",
   })}\n`,

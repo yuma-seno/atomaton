@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 /**
- * resolve-issue-branch.ts — says which branch a run should check out, if any.
+ * resolve-issue-branch.ts — says which branch a run should check out, if any, and
+ * which branch it starts from when there is none to resume.
  *
  * Branches are created when work is committed, not when a run starts. Most runs
  * never commit: a run that reports a CI failure, confirms a merge, or closes an
@@ -15,12 +16,14 @@
  * Usage:
  *   resolve-issue-branch.ts --repo owner/name --issue 12
  *
- * Writes `branch=<name-or-empty>` to $GITHUB_OUTPUT. Empty means start from the
- * base branch; `commit_and_push` names a new branch if the run turns out to need
- * one.
+ * Writes `branch=<name-or-empty>` and `base=<base-branch-or-empty>` to
+ * $GITHUB_OUTPUT. An empty `branch` means there is nothing to resume, and `base` is
+ * what the run checks out instead — read here, through `getBaseBranch`, so the step
+ * that does the checkout holds no config path of its own.
  */
 import { parseArgs } from "node:util";
 import { collectIssueBranches, resumableBranch } from "../../adapters/github/issue-branches.ts";
+import { getBaseBranch } from "../../adapters/runner/config.ts";
 
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
@@ -62,7 +65,7 @@ function main(): void {
   }
 
   log(branch ? `resuming ${branch}` : "no branch to resume; starting from the base branch");
-  writeStepOutput({ branch });
+  writeStepOutput({ branch, base: branch === "" ? getBaseBranch() : "" });
 }
 
 if (import.meta.main) main();

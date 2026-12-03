@@ -1,10 +1,10 @@
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import type { WorkflowRunCompletedEvent } from "@octokit/webhooks-types";
-import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { DefinedJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
 import { githubEvent } from "./actions/github-context.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
-import { scriptCommandWithArgs } from "./actions/script-call.ts";
+import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
+import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { ref as reconcileRunEndingRef } from "../entrypoints/machinery/reconcile-run-ending.ts";
 
@@ -156,7 +156,7 @@ export const atomatonRunWatch = new Workflow("atomaton-run-watch", {
     // runs deployed after the watched one started. A watch pinned to the watched
     // run's commit would read older formats forever and miss the runs the newest
     // release changed the shape of.
-    new ActionsCheckoutV4({}),
+    defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
     new SetupBunAction({ name: "Setup Bun" }),
     new TypedOutputsStep({
       name: "Reconcile the run's ending",
@@ -184,7 +184,7 @@ export const atomatonRunWatch = new Workflow("atomaton-run-watch", {
         // (#848).
         STARTED_AT: githubEvent<WorkflowRunCompletedEvent>((e) => e.workflow_run.run_started_at),
       },
-      run: `${scriptCommandWithArgs(reconcileRunEndingRef, {
+      run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, reconcileRunEndingRef, {
         "display-title": "\${DISPLAY_TITLE}",
         "run-id": "\${RUN_ID}",
         "run-url": "\${RUN_URL}",

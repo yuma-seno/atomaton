@@ -68,9 +68,13 @@ export function restoreSession(targetPath: string): string | undefined {
 }
 
 /** `git` with something on its stdin, which `gitRun` has no way to supply. */
-function gitPipe(input: string, ...args: string[]): { code: number; stdout: string } {
+function gitPipe(input: string, ...args: string[]): { code: number; stdout: string; stderr: string } {
   const proc = Bun.spawnSync({ cmd: ["git", ...args], stdin: Buffer.from(input), stdout: "pipe", stderr: "pipe" });
-  return { code: proc.exitCode ?? 1, stdout: proc.stdout ? proc.stdout.toString("utf8").trim() : "" };
+  return {
+    code: proc.exitCode ?? 1,
+    stdout: proc.stdout ? proc.stdout.toString("utf8").trim() : "",
+    stderr: proc.stderr ? proc.stderr.toString("utf8").trim() : "",
+  };
 }
 
 /**
@@ -81,7 +85,17 @@ function gitPipe(input: string, ...args: string[]): { code: number; stdout: stri
  * stores they are looking at, and the two have opposite rules about history.
  */
 export function restoreFromBranch(branch: string, targetPath: string): string | undefined {
-  if (gitRun("fetch", "origin", branch, "--depth=1").code !== 0) return undefined;
+  const fetched = gitRun("fetch", "origin", branch, "--depth=1");
+  if (fetched.code !== 0) {
+    // Silence here is what makes a rebuild loop invisible: the first save happens
+    // into a branch that is not on origin yet, so a failed fetch is the ordinary
+    // case the first time -- but so is a bad token or a rate limit, and without
+    // what git said the two read the same. Logged, not reported: the standard
+    // build then answers the search that is being asked, and the cost is paid the
+    // next time. A WARN word is absent on purpose -- see `server-reports.test.ts`.
+    console.error(`[atomaton-index] no stored index: git fetch ${branch} failed: ${fetched.stderr || fetched.stdout || "(no output)"}`);
+    return undefined;
+  }
   if (gitRun("cat-file", "-e", `origin/${branch}:${targetPath}`).code !== 0) return undefined;
   const shown = gitRun("show", `origin/${branch}:${targetPath}`);
   return shown.code === 0 ? shown.stdout : undefined;
@@ -107,27 +121,40 @@ export function restoreFromBranch(branch: string, targetPath: string): string | 
  * Nothing else is on this branch. A force-push that loses a concurrent write loses
  * one refresh of an index that the next call rebuilds from `?since=`; the same
  * force-push on `atomaton-data` would drop a session that nothing can reconstruct.
+ *
+ * # What it returns
+ *
+ * Undefined when the branch is written and pushed. Otherwise the reason the save
+ * did not happen: which git call failed and what git said. A `false` return kept
+ * the answer for the caller and threw the diagnosis away -- a search server that
+ * could not save printed a warning without a cause, and every report of it since
+ * has had to be investigated from the outside (issue #849). The reason is bounded
+ * to the plumbing's own stderr: no content and no credential travels either way.
  */
 export function saveAsOnlyCommit(
   branch: string,
   targetPath: string,
   content: string,
   commitMessage: string,
-): boolean {
+): string | undefined {
   // commit-tree takes the committer from config, which is not set in a fresh
   // checkout; the same two lines `saveSession` runs before it creates the branch.
   gitRun("config", "user.email", "action@github.com");
   gitRun("config", "user.name", "GitHub Actions");
 
   const blob = gitPipe(content, "hash-object", "-w", "--stdin");
-  if (blob.code !== 0) return false;
+  if (blob.code !== 0) return `could not hash-object the index: ${blob.stderr || blob.stdout || "(no output)"}`;
   const tree = gitPipe(`100644 blob ${blob.stdout}\t${targetPath}\n`, "mktree");
-  if (tree.code !== 0) return false;
+  if (tree.code !== 0) return `could not mktree for ${targetPath}: ${tree.stderr || tree.stdout || "(no output)"}`;
   // No parent: the branch is one commit, now and after every later save.
   const commit = gitPipe(commitMessage, "commit-tree", tree.stdout);
-  if (commit.code !== 0) return false;
+  if (commit.code !== 0) return `could not commit-tree: ${commit.stderr || commit.stdout || "(no output)"}`;
 
-  return gitRun("push", "--force", "origin", `${commit.stdout}:refs/heads/${branch}`).code === 0;
+  const pushed = gitRun("push", "--force", "origin", `${commit.stdout}:refs/heads/${branch}`);
+  if (pushed.code !== 0) {
+    return `could not push ${commit.stdout.slice(0, 12)} to refs/heads/${branch}: ${pushed.stderr || pushed.stdout || "(no output)"}`;
+  }
+  return undefined;
 }
 function gitIn(cwd: string, ...args: string[]): { code: number; stdout: string } {
   const proc = Bun.spawnSync({ cmd: ["git", ...args], cwd, stdout: "pipe", stderr: "pipe" });
