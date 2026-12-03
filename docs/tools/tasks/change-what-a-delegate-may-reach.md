@@ -14,6 +14,8 @@ servers:
     args:
       - run
       - "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/files.ts"
+      - --mode
+      - readwrite
     env: {}
     hooks: {}
   shell:
@@ -30,6 +32,13 @@ servers:
 under `.github/atomaton-runtime/`, which is a build output an upgrade replaces
 wholesale — so a reach you narrowed was one the next release undid, silently.
 
+**`--mode` is not optional on the `files` program.** `files` and `files_readonly` are
+one script: `--mode readwrite` offers `edit` and `write`, `--mode readonly` does not
+have them, and a start that names neither refuses to start. A sub-run that may write
+needs `readwrite`; changing that value is how you take writing away from a folder,
+and it is a bigger change than it looks — the delegate's description promises its
+caller what the sub-run can do.
+
 **The list and the definition have to agree.** Atoma resolves the definition's
 `mcp_servers` against the tools file the sub-run is handed, and a name in one that
 is not in the other is a server that does not start. So changing the `servers:`
@@ -41,7 +50,9 @@ files rather than leaving it to be discovered mid-run.
 roster keys rather than one: the reviewer holds `files_readonly`, and a delegate that
 could write would put a writing server one tool call away from an agent whose whole
 tool set says it cannot change anything. If you add a third key, give it the servers
-of the agents that will name it and no more.
+of the agents that will name it and no more — the subset is checked when the delegate
+is called, against the calling agent's own definition, so a folder that grew a server
+its caller does not hold is refused rather than run.
 
 **Never add `github`.** A delegate that can open an issue or a pull request is a
 second agent, and the reason this tool exists is that it is not one. `atomaton` is

@@ -12,6 +12,17 @@
  *   <dir>/<folder>/agent.md   the sub-run's definition
  *   <dir>/<folder>/tools.yaml the servers that sub-run is handed
  *
+ * ## The subset rule, and where it is decided
+ *
+ * A sub-run's servers must be a subset of its caller's — an agent given a delegate must
+ * not reach, one tool call later, a server it was never given. Two readers decide it and
+ * `serversOutsideCaller` compares them: the caller's own `agent.md` (`requestedServersIn`)
+ * against the folder's `tools.yaml` (`serverNamesOf`). `mcp/delegate.ts` refuses the call
+ * when the answer is not empty, and refuses it too when it cannot tell what the caller
+ * holds. The rule lives here rather than in the server because it is a statement about
+ * two file contents, which is what this module is, and because a server cannot be asked
+ * what it would do with two files without being started.
+ *
  * A folder is the unit because its NAME is the tool name: `delegate/tools.yaml`
  * cannot disagree with `delegate/agent.md` about which delegate they describe,
  * where a `.tools.yaml` beside a `.md` had to be derived from it and could be
@@ -112,6 +123,32 @@ export function requestedServersIn(agentText: string): string[] {
     names.push(item[1] ?? "");
   }
   return names.filter(Boolean);
+}
+
+/**
+ * The servers a sub-run would be handed that its caller does not hold.
+ *
+ * The rule is that a sub-run's servers are a subset of its caller's: an agent given a
+ * delegate must not reach, one tool call later, a server it was never given. It used to
+ * be kept by the configuration agreeing with itself — the reviewer holds
+ * `files_readonly`, so the reviewer is given the delegate whose folders hold
+ * `files_readonly` — and a configuration that agrees with itself today is one edit from
+ * disagreeing tomorrow, with no reading of either file that says so.
+ *
+ * Both arguments are read rather than assumed: what the caller holds comes from its own
+ * `agent.md` (`requestedServersIn`), and what the sub-run gets comes from the folder's
+ * `tools.yaml` (`serverNamesOf`). The answer is in the sub-run's order, so the first
+ * name in a refusal is the first server the folder would have started.
+ *
+ * Empty is the pass. There is no partial credit and no list of servers that are "fine
+ * here": the rule is about the whole set.
+ */
+export function serversOutsideCaller(
+  callerServers: readonly string[],
+  subRunServers: readonly string[],
+): string[] {
+  const held = new Set(callerServers);
+  return subRunServers.filter((name) => !held.has(name));
 }
 
 /**
@@ -270,34 +307,36 @@ export function reportFrom(envelope: RunEnvelope, stderr = "", exitCode?: number
  * ## The tool sets that are a promise
  *
  * A delegate's tools file decides what its sub-run can reach, and the read-only pair
- * makes their whole promise with a `tool_allowlist` — the program behind the server
- * is `mcp/files.ts`, the same six-tool program `files` runs, so the allowlist is the
- * whole of what separates a sub-run that may write from one that may not. What a
- * sub-run is handed is therefore written out here server by server, each with the
- * tools its program offers, the way `effective-tools.ts` writes out the shipped
- * servers': not as the patterns that are supposed to produce it.
+ * makes its whole promise with `--mode readonly` — the program behind the server is
+ * `mcp/files.ts`, the same program `files` runs, started so that the tools that write
+ * are not there at all. What a sub-run is handed is therefore written out here server
+ * by server, each with the tools its server offers, the way `effective-tools.ts` writes
+ * out the shipped servers': not as the flags that are supposed to produce it.
  *
- * Three ways the set can change without leaving a dead pattern behind, all invisible
- * to a check that reads patterns:
+ * The same program appears twice under two names with two different sets, which is what
+ * writing it out is for: `files` offers six tools and `files_readonly` four, and an
+ * entry that said only "the files program" could not be checked for having passed the
+ * mode.
  *
- *   - an allowlist entry is deleted, which narrows the server: it is the set the
- *     sub-run keeps, so one tool it held is gone
+ * Three ways the set can change, each with something that notices:
+ *
+ *   - the mode in a tools file changes, or is left out — the program refuses to start
+ *     without one, and `tests/contract/delegate-tool-sets.test.ts` holds the flag to the
+ *     set the folder promises
  *   - a server's entry loses `unprefixed: true`, so every tool arrives as
- *     `server__tool` and every bare pattern misses it — a read-only sub-run that
- *     refuses all four of its tools is what that looks like
+ *     `server__tool` and a caller told "its own `grep`, `glob` and `read`" finds nothing
+ *     by those names — held by the same test
  *   - the program behind a server renames or drops a tool, which the files read as
- *     unchanged configuration and the sub-run reads as a tool that is not there
+ *     unchanged configuration and the sub-run reads as a tool that is not there —
+ *     `tests/contract/delegate-live-tools.test.ts` asks each running server what it
+ *     offers, one launch per mode, and holds the answer to this table
  *
- * What holds each bullet, after #737 dropped the item-for-item comparison of a tools
- * file against the table below -- that comparison said today's set twice, so a
- * delegate gaining a tool was a test edit. The second bullet -- `unprefixed` lost --
- * still fails `tests/contract/delegate-tool-sets.test.ts`: its entry properties catch
- * one that ceased to withhold or to apply. The third -- a tool the program renamed --
- * is caught there too, as a pattern naming what the program does not provide, and
- * `tests/contract/delegate-live-tools.test.ts` checks what a running server answers.
- * The first -- a read entry deleted, which narrows a sub-run -- has no static hold
- * left: the delegate tools files are not among the servers `check-live-tools.ts` asks,
- * and the cost shows up as a sub-run that cannot reach what its caller described.
+ * What is NOT held, and #737 dropped the comparison that only looked like it held it: a
+ * reading tool deleted from a server leaves no flag behind, and the delegate tools files
+ * are not among the servers `check-live-tools.ts` asks at release time. The live test
+ * above runs on the pull request that would make that edit, which narrows the window
+ * without closing it. What the loss looks like in a run is a sub-run that cannot reach
+ * what its caller described.
  *
  * ## Whose promise this is
  *
@@ -306,11 +345,15 @@ export function reportFrom(envelope: RunEnvelope, stderr = "", exitCode?: number
  * files is making a different promise, and nothing here is a check on them.
  */
 
-/** One server a delegate hands its sub-run, and what its program offers. */
+/** One server a delegate hands its sub-run, and what that server offers it. */
 export interface DelegateServerTools {
   /** The server as the delegate's `tools.yaml` names it. */
   readonly server: string;
-  /** Everything the program behind it offers, before any allowlist narrows it. */
+  /**
+   * Everything the server offers the sub-run — after its mode, before anything a project
+   * layers on top. For a `files` entry that is six names; for a `files_readonly` one,
+   * four.
+   */
   readonly provides: readonly string[];
 }
 
@@ -325,12 +368,22 @@ export interface DelegateToolSet {
 }
 
 /**
- * What `mcp/files.ts` offers — typed out once because it is one program behind two
- * server names. `files` and `files_readonly` declare the same list here, and the
- * test that holds the read-only files to the same program as the writing ones is
- * what keeps that honest; the live check holds the list to the program itself.
+ * What `mcp/files.ts` offers under `--mode readwrite` — every tool it has.
+ *
+ * Typed out because it is the program's own answer rather than a copy of a
+ * configuration: a table derived from the tools files would agree with whatever they had
+ * become. The live test holds this list to a running server.
  */
 const FILES_PROGRAM_TOOLS: readonly string[] = ["read", "grep", "glob", "edit", "write", "list"];
+
+/**
+ * What the same program offers under `--mode readonly`: the four that read.
+ *
+ * A second list rather than `FILES_PROGRAM_TOOLS` minus the writers, because which four
+ * is a promise and not a subtraction — a program that grew a seventh tool would still
+ * offer four in this mode, and this is where a person says which four.
+ */
+const FILES_READONLY_PROGRAM_TOOLS: readonly string[] = ["read", "grep", "glob", "list"];
 
 /** What `mcp/shell.ts` offers. */
 const SHELL_PROGRAM_TOOLS: readonly string[] = ["bash"];
@@ -360,16 +413,16 @@ export const EXACT_DELEGATE_TOOL_SETS: readonly DelegateToolSet[] = [
   },
   {
     delegate: "delegate_readonly",
-    servers: [{ server: "files_readonly", provides: FILES_PROGRAM_TOOLS }],
+    servers: [{ server: "files_readonly", provides: FILES_READONLY_PROGRAM_TOOLS }],
     promise:
-      "The read-only sub-run holds the four reading tools and nothing that writes. The allowlist " +
-      "is the whole of what makes the delegate safe to hand to an agent that must not change the " +
-      "tree, and it narrows only a server whose tools arrive under their bare names — the " +
+      "The read-only sub-run holds the four reading tools and nothing that writes. The mode its " +
+      "tools file passes is the whole of what makes the delegate safe to hand to an agent that " +
+      "must not change the tree, and the tools arrive under their bare names because the " +
       'description promises its caller "its own `grep`, `glob` and `read`".',
   },
   {
     delegate: "delegate_readonly_large",
-    servers: [{ server: "files_readonly", provides: FILES_PROGRAM_TOOLS }],
+    servers: [{ server: "files_readonly", provides: FILES_READONLY_PROGRAM_TOOLS }],
     promise:
       "The paid read-only sub-run holds the same four reading tools as the free one, for the same " +
       "reason: nothing in this tier may write, whoever is paying for the reading.",

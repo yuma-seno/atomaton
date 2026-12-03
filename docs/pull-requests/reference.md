@@ -11,16 +11,21 @@ review, and then the parent's own pull request carrying the whole aggregate to t
 base branch. [Which branch a run commits to](../work/how-it-works/the-branch-a-run-commits-to.md)
 has the rest.
 
+Which merge a pull request is, is read from the tree and not from a branch name: the
+issue its body says it delivers, that issue's parent, and the branch that parent
+owns. A base that merely looks like a work branch is a delivery merge, with all
+three applied.
+
 ## `merge.policy`
 
 `manual` means an agent never merges into the base branch. `auto` means it may, when
 nothing else objects — the two members below are the something else.
 
 This is the merge into the base branch. Under `manual`, a pull request whose base
-is a parent issue's branch (`atomaton/issue-<n>`) still merges without a person:
-that merge delivers nothing, and the parent's own pull request carries the whole
-tree to the base branch, where this policy applies. Otherwise a decomposition of
-five children would need five human merges before the parent could be judged at all.
+is its delivery issue's parent's branch still merges without a person: that merge
+delivers nothing, and the parent's own pull request carries the whole tree to the
+base branch, where this policy applies. Otherwise a decomposition of five children
+would need five human merges before the parent could be judged at all.
 
 ## `merge.governed_paths`
 

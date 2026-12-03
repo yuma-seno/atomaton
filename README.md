@@ -34,8 +34,13 @@ unzip -o atomaton-delivery.zip
 rm atomaton-delivery.zip
 ```
 
-Then commit it, and do everything in **[Setup](docs/setup.md)**, in order — the first
-run needs a repository setting and a credential, and will not start without them.
+Then commit it, and do everything in **[Setup](docs/setup.md)**, in order — a
+handful of repository settings and one credential, and the first run does not start
+without them. The one easiest to miss is the Actions event policy: GitHub now
+blocks `pull_request_target` by default in a public repository, and the two
+workflows that carry every pull request's entry and close listen on that event,
+so Setup has you allow it through a policy scoped to exactly those two workflow
+files.
 
 With those done, open an issue whose first non-blank line names an agent:
 

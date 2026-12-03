@@ -1,7 +1,7 @@
 import { Workflow } from "@github-actions-workflow-ts/lib";
-import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
-import { scriptCommandWithArgs } from "./actions/script-call.ts";
+import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
+import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { ref as updateAtomatonRef } from "../entrypoints/machinery/update-atomaton.ts";
 
@@ -89,7 +89,7 @@ export const atomatonUpdate = new Workflow("atomaton-update", {
       // token stays configured in git, but the update never pushes with it — the
       // script builds the push URL from the update token itself, so the token
       // GitHub gave this run cannot create a branch even in principle.
-      new ActionsCheckoutV4({}),
+      defaultBranchCheckout("Checkout the default branch, the tree the update lands on"),
       new SetupBunAction({ name: "Setup Bun" }),
       new TypedOutputsStep({
         name: "Take the newest release onto this tree",
@@ -100,7 +100,7 @@ export const atomatonUpdate = new Workflow("atomaton-update", {
           REPO: "${{ github.repository }}",
           SOURCE: "${{ inputs.source }}",
         },
-        run: `${scriptCommandWithArgs(updateAtomatonRef, { repo: "\${REPO}", source: "\${SOURCE}" })}\n`,
+        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, updateAtomatonRef, { repo: "\${REPO}", source: "\${SOURCE}" })}\n`,
       }),
     ],
   ).jobs(),

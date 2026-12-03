@@ -27,19 +27,21 @@
  *     `unprefixed` server's name could not be resolved from its tool names and every
  *     hook it declared, allowlist included, was silently skipped. Each pattern still
  *     matched a tool the server had; none was dead; nothing was reported.
- *   - an allowlist entry is deleted: allowlists keep the named tools, so the server
- *     comes up one tool short, and no pattern is left behind to complain about
+ *   - the narrowing narrows more than it used to: an allowlist entry deleted, or a
+ *     `files` entry moved to `--mode readonly`. Both leave the server one tool short,
+ *     and no pattern is left behind to complain about
  *
  * What both change is the SET of tools the agent ends up holding, and nothing that
  * reads a pattern can see a set. So the second phase asks for the set itself: one
  * `atoma run` per server in `EXACT_TOOL_SETS`, against a stop-immediately LLM on
  * loopback, reading the tool list out of the request the model receives. That request
- * is what the agent is handed — after the core has applied the allowlist, or failed
- * to — which is the one place either defect is visible.
+ * is what the agent is handed — after the core has applied the entry's hooks and the
+ * server has decided its own mode, or failed to — which is the one place either defect
+ * is visible.
  *
  * `atoma validate` cannot answer it: it reports findings and never builds the
- * registry that decides what is advertised. A second reading of the allowlist here
- * would answer only whether this file agrees with itself.
+ * registry that decides what is advertised. A second reading of the entry here would
+ * answer only whether this file agrees with itself.
  *
  * ## Which tree it starts servers from
  *
@@ -382,8 +384,9 @@ export async function main(): Promise<void> {
   const wrong = await checkExactToolSets(atoma, toolsFile, work);
   if (wrong > 0) {
     console.error(
-      `::error::${wrong} server(s) do not advertise the tools they are supposed to. The allowlist that ` +
-        "narrows them is the only thing that does, so this is a capability an agent now has.",
+      `::error::${wrong} server(s) do not advertise the tools they are supposed to. The entry that ` +
+        "narrows them — an allowlist, or the `--mode` the program is started in — is the only thing " +
+        "that does, so this is a capability an agent now has.",
     );
     process.exit(1);
   }

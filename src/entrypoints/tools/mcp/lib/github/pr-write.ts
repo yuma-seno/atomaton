@@ -256,9 +256,10 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   // found no agent to hand the pull request to, and the pull request stopped with its
   // checks green and nothing dispatched — the failure was invisible (#820).
   //
-  // The resolution is also where the argument becomes a destination: `reviewer` below
-  // is the name the roster answered for, and `reviewerAgent` is the destination
-  // itself, so nothing after this line names an agent that does not exist.
+  // The resolution is also where the argument becomes a destination: `reviewer` is the
+  // name this call writes, and `reviewerAgent` the destination itself. The one case
+  // where the name was not checked is a roster nothing could be read from (#823), and
+  // `unresolvedAddresseeRefusal` has already said so in the log.
   const resolution = agentResolver()(a.reviewer ?? "");
   const refusal = unresolvedAddresseeRefusal(resolution);
   if (refusal) {
@@ -427,9 +428,11 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   // fact about the pull request that a later agent reading the thread should see.
   // The confirmation is bookkeeping; this is "nobody is coming".
   //
-  // `reviewerAgent` is absent when a writer accepted an unverified name (#823) as well
-  // as when nobody was named: nothing is confirmed to be coming for the pull request,
-  // so the notice says exactly that.
+  // `reviewerAgent` is absent only when nobody was named. A name accepted unchecked
+  // because the roster could not be read (#823) is still a `/<name>` line in the body,
+  // so it counts here: the line is what a reader of the pull request finds, and the
+  // notice below is about whether anything was asked for, not about what this process
+  // could verify.
   if (!isAttended({ ...(reviewerAgent ? { next: { agent: reviewerAgent } } : {}), body: body ?? "" })) {
     const openedBy = (process.env.AGENT ?? "").trim() || "an agent";
     const notify = resolveNotify(REPO, num);

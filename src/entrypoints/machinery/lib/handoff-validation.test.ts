@@ -13,6 +13,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import type { BranchRules } from "../../../adapters/github/branch-rules.ts";
+import { MIRROR_EXTERNAL_ID } from "../../../adapters/github/mirror-checks.ts";
 import { decideValidationOutcome } from "../../../domain/work/pr-validation.ts";
 import { addressed } from "../../../domain/work/testing/addressee.ts";
 import { handoffValidationNeeded, type HandoffSignals } from "./handoff-validation.ts";
@@ -40,12 +41,12 @@ function signals(overrides: Partial<HandoffSignals> = {}): HandoffSignals {
  * A check run of one of the two kinds on this commit.
  *
  * The default is a MIRROR — the run `validate-pull-request.ts` writes through the
- * Checks API, which carries no `external_id` (or, once it started stamping one,
- * `atomaton-mirror`). A workflow's own run is `jobRun`, whose `external_id` is the
- * job's UUID. The difference is the whole question the decision asks: only the mirror
- * satisfies a ruleset, so only the mirror can make a handoff stop dispatching.
+ * Checks API, which carries the marker `MIRROR_EXTERNAL_ID` in `external_id`. A
+ * workflow's own run is `jobRun`, whose `external_id` is the job's UUID. The marker is
+ * the whole difference the decision asks about: only a mirror satisfies a ruleset, so
+ * only a mirror can make a handoff stop dispatching.
  */
-const run = (name: string, status: string, conclusion: string | null, externalId = "") => ({
+const run = (name: string, status: string, conclusion: string | null, externalId = MIRROR_EXTERNAL_ID) => ({
   name,
   status,
   conclusion,
@@ -92,12 +93,30 @@ describe("handoffValidationNeeded", () => {
     expect(handoffValidationNeeded(signals({ checks: [jobRun(CHECK, "completed", "success")] })).dispatch).toBe(true);
   });
 
+  // The marker is the whole identification, and a green run without it is exactly the
+  // run that used to be adopted: an empty `external_id` is what another app's check run
+  // carries, and a mirror written before the marker carried one too.
+  test("a passing run that is not marked as this repository's mirror satisfies nothing", () => {
+    for (const externalId of ["", "another-app", "atomaton-mirror "]) {
+      const decision = handoffValidationNeeded(
+        signals({ checks: [{ name: CHECK, status: "completed", conclusion: "success", external_id: externalId }] }),
+      );
+      expect(decision.dispatch, JSON.stringify(externalId)).toBe(true);
+      expect(decision.why).toContain(CHECK);
+    }
+    // No `external_id` at all is the same run as an empty one.
+    const absent = handoffValidationNeeded(
+      signals({ checks: [{ name: CHECK, status: "completed", conclusion: "success" }] }),
+    );
+    expect(absent.dispatch).toBe(true);
+  });
+
   // Both are mirrors of the name — an old validation wrote one, a newer wrote another —
   // and only one of them is green. Which one a ruleset reads is not visible from here,
   // so neither is "the" answer.
   test("one stale failing mirror among passing ones still starts a validation", () => {
     const decision = handoffValidationNeeded(
-      signals({ checks: [run(CHECK, "completed", "success"), run(CHECK, "completed", "failure", "atomaton-mirror")] }),
+      signals({ checks: [run(CHECK, "completed", "success"), run(CHECK, "completed", "failure", MIRROR_EXTERNAL_ID)] }),
     );
     expect(decision.dispatch).toBe(true);
   });
