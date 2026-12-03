@@ -10,10 +10,10 @@ A session appears in a dated window only if it recorded when its runs ended. Ses
 
 | window | runs | gave up | median seconds | longest | median round trips | median seconds each |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Last 7 days | 632 | 6.5% | 220 | 4,475 | 15 | 12.3 |
-| Last 30 days | 1,031 | 8.7% | 240 | 6,099 | 13 | 15.1 |
-| Last year | 1,477 | 7.9% | 247 | 10,246 | 14 | 15.8 |
-| All time | 1,477 | 7.9% | 247 | 10,246 | 14 | 15.8 |
+| Last 7 days | 635 | 6.5% | 220 | 4,475 | 15 | 12.3 |
+| Last 30 days | 1,034 | 8.7% | 240 | 6,099 | 13 | 15.0 |
+| Last year | 1,480 | 7.8% | 247 | 10,246 | 14 | 15.7 |
+| All time | 1,480 | 7.8% | 247 | 10,246 | 14 | 15.7 |
 
 **Gave up** is every ending that is not `completed` — a ceiling reached, a person asking, a provider hanging up, a loop cut short. Each one is a mechanism deciding the run should not continue, which is worth watching whether or not it was right.
 
@@ -21,16 +21,16 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 | ended because | runs |
 | --- | ---: |
-| `completed` | 1,361 |
+| `completed` | 1,364 |
 | `failed` | 102 |
 | `stopped` | 12 |
 | `context_limit` | 2 |
 
 ## Last 7 days
 
-325 sessions.
+327 sessions.
 
-**Ran to an end without a report:** 105 of 320 sessions whose last run the core recorded as `completed` — 32.8%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
+**Ran to an end without a report:** 105 of 322 sessions whose last run the core recorded as `completed` — 32.6%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
 
 **507,698,649 tokens** over 278 runs that reported them, **98.6% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
 
@@ -39,45 +39,45 @@ What is left over is not the same as work delivered. `completed` is the core say
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 1,187,257 | 4,154,222 | 9,186,465 | 12,578,255 | 507,698,649 |
-| messages per session | 103 | 230 | 315 | 395 | 40,134 |
+| messages per session | 103 | 232 | 315 | 395 | 40,576 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
-| `reviewer` | 127 | 39.1% |
-| `engineer` | 104 | 32% |
-| `atomaton` | 93 | 28.6% |
+| `reviewer` | 128 | 39.1% |
+| `engineer` | 105 | 32.1% |
+| `atomaton` | 93 | 28.4% |
 | `designer` | 1 | 0.3% |
 
 **Refused** is the machinery saying no — a denylist, an allowlist, a hook. A guard working is not a tool breaking, and a reader cannot act on the two the same way, so they are counted apart. **Failed** is everything else that came back as an error, by string match, so it is an estimate.
 
 | tool | calls | failed | refused | failure rate |
 | --- | ---: | ---: | ---: | ---: |
-| `bash` | 7,408 | 168 | 123 | 2.3% |
-| `read` | 5,157 | 45 | 6 | 0.9% |
-| `grep` | 2,721 | 45 | 9 | 1.7% |
-| `edit` | 1,582 | 36 | 0 | 2.3% |
-| `fetch` | 494 | 27 | 0 | 5.5% |
-| `load_skill` | 448 | 0 | 0 | 0% |
-| `list` | 338 | 3 | 0 | 0.9% |
-| `get_issue_comments` | 311 | 1 | 1 | 0.3% |
-| `get_issue` | 287 | 1 | 0 | 0.3% |
-| `get_pr` | 287 | 1 | 1 | 0.3% |
-| `get_check_runs` | 285 | 13 | 0 | 4.6% |
-| `glob` | 244 | 0 | 0 | 0% |
-| `write` | 208 | 4 | 0 | 1.9% |
-| `commit_and_push` | 205 | 16 | 0 | 7.8% |
-| `check_merge_readiness` | 200 | 0 | 0 | 0% |
-| `create_pr` | 166 | 23 | 0 | 13.9% |
-| `get_branch` | 159 | 0 | 0 | 0% |
-| `get_pr_reviews` | 141 | 0 | 0 | 0% |
+| `bash` | 7,490 | 168 | 124 | 2.2% |
+| `read` | 5,214 | 45 | 6 | 0.9% |
+| `grep` | 2,758 | 46 | 9 | 1.7% |
+| `edit` | 1,603 | 36 | 0 | 2.2% |
+| `fetch` | 502 | 27 | 0 | 5.4% |
+| `load_skill` | 450 | 0 | 0 | 0% |
+| `list` | 341 | 3 | 0 | 0.9% |
+| `get_issue_comments` | 314 | 1 | 1 | 0.3% |
+| `get_issue` | 290 | 1 | 0 | 0.3% |
+| `get_pr` | 288 | 1 | 1 | 0.3% |
+| `get_check_runs` | 286 | 13 | 0 | 4.5% |
+| `glob` | 246 | 0 | 0 | 0% |
+| `write` | 213 | 4 | 0 | 1.9% |
+| `commit_and_push` | 206 | 16 | 0 | 7.8% |
+| `check_merge_readiness` | 202 | 0 | 0 | 0% |
+| `create_pr` | 167 | 23 | 0 | 13.8% |
+| `get_branch` | 161 | 0 | 0 | 0% |
+| `get_pr_reviews` | 142 | 0 | 0 | 0% |
 | `search_issues` | 119 | 0 | 0 | 0% |
-| `get_pr_diff` | 108 | 0 | 0 | 0% |
-| `request_close_issue` | 103 | 1 | 0 | 1% |
+| `get_pr_diff` | 109 | 0 | 0 | 0% |
+| `request_close_issue` | 104 | 1 | 0 | 1% |
 | `merge_pr` | 94 | 0 | 0 | 0% |
-| `search_code` | 93 | 0 | 1 | 0% |
+| `search_code` | 94 | 0 | 1 | 0% |
 | `list_pr_review_comments` | 80 | 0 | 0 | 0% |
 | `search_remote_code` | 54 | 20 | 0 | 37% |
-| `list_prs` | 44 | 0 | 1 | 0% |
+| `list_prs` | 45 | 0 | 2 | 0% |
 | `create_sub_issue` | 40 | 2 | 0 | 5% |
 | `delegate_readonly` | 34 | 0 | 0 | 0% |
 | `create_root_issue` | 23 | 0 | 0 | 0% |
@@ -99,16 +99,16 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 | act | calls | share |
 | --- | ---: | ---: |
-| `other` | 5,626 | 75.9% |
-| `edit` | 705 | 9.5% |
-| `search` | 632 | 8.5% |
+| `other` | 5,696 | 76% |
+| `edit` | 717 | 9.6% |
+| `search` | 632 | 8.4% |
 | `open` | 266 | 3.6% |
 | `verify` | 179 | 2.4% |
 
 | skill | loads | share |
 | --- | ---: | ---: |
-| `conventions` | 238 | 53.1% |
-| `japanese` | 196 | 43.8% |
+| `conventions` | 239 | 53.1% |
+| `japanese` | 197 | 43.8% |
 | `web-search` | 7 | 1.6% |
 | `pipeline-setup` | 2 | 0.4% |
 | `environment` | 1 | 0.2% |
@@ -119,9 +119,9 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 ## Last 30 days
 
-459 sessions.
+461 sessions.
 
-**Ran to an end without a report:** 125 of 447 sessions whose last run the core recorded as `completed` — 28%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
+**Ran to an end without a report:** 125 of 449 sessions whose last run the core recorded as `completed` — 27.8%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
 
 **987,358,945 tokens** over 447 runs that reported them, **98.1% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
 
@@ -130,13 +130,13 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 1,242,645 | 5,062,615 | 13,863,651 | 29,805,044 | 987,358,945 |
-| messages per session | 111 | 266 | 395 | 439 | 62,545 |
+| messages per session | 111 | 264 | 395 | 439 | 62,987 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
-| `reviewer` | 182 | 39.7% |
-| `engineer` | 157 | 34.2% |
-| `atomaton` | 118 | 25.7% |
+| `reviewer` | 183 | 39.7% |
+| `engineer` | 158 | 34.3% |
+| `atomaton` | 118 | 25.6% |
 | `architect` | 1 | 0.2% |
 | `designer` | 1 | 0.2% |
 
@@ -144,32 +144,32 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 | tool | calls | failed | refused | failure rate |
 | --- | ---: | ---: | ---: | ---: |
-| `bash` | 11,705 | 267 | 182 | 2.3% |
-| `read` | 7,684 | 57 | 6 | 0.7% |
-| `grep` | 4,902 | 88 | 22 | 1.8% |
-| `edit` | 2,320 | 50 | 0 | 2.2% |
-| `fetch` | 1,120 | 86 | 0 | 7.7% |
-| `load_skill` | 549 | 7 | 0 | 1.3% |
-| `list` | 491 | 5 | 0 | 1% |
-| `get_pr` | 435 | 1 | 1 | 0.2% |
-| `get_check_runs` | 426 | 16 | 0 | 3.8% |
-| `get_issue_comments` | 423 | 1 | 1 | 0.2% |
-| `glob` | 396 | 0 | 0 | 0% |
-| `get_issue` | 383 | 2 | 0 | 0.5% |
-| `commit_and_push` | 303 | 18 | 0 | 5.9% |
-| `write` | 301 | 5 | 0 | 1.7% |
-| `check_merge_readiness` | 294 | 0 | 0 | 0% |
-| `create_pr` | 249 | 50 | 0 | 20.1% |
-| `get_branch` | 229 | 0 | 0 | 0% |
-| `get_pr_reviews` | 197 | 0 | 0 | 0% |
-| `get_pr_diff` | 161 | 0 | 0 | 0% |
-| `request_close_issue` | 153 | 1 | 0 | 0.7% |
+| `bash` | 11,787 | 267 | 183 | 2.3% |
+| `read` | 7,741 | 57 | 6 | 0.7% |
+| `grep` | 4,939 | 89 | 22 | 1.8% |
+| `edit` | 2,341 | 50 | 0 | 2.1% |
+| `fetch` | 1,128 | 86 | 0 | 7.6% |
+| `load_skill` | 551 | 7 | 0 | 1.3% |
+| `list` | 494 | 5 | 0 | 1% |
+| `get_pr` | 436 | 1 | 1 | 0.2% |
+| `get_check_runs` | 427 | 16 | 0 | 3.7% |
+| `get_issue_comments` | 426 | 1 | 1 | 0.2% |
+| `glob` | 398 | 0 | 0 | 0% |
+| `get_issue` | 386 | 2 | 0 | 0.5% |
+| `write` | 306 | 5 | 0 | 1.6% |
+| `commit_and_push` | 304 | 18 | 0 | 5.9% |
+| `check_merge_readiness` | 296 | 0 | 0 | 0% |
+| `create_pr` | 250 | 50 | 0 | 20% |
+| `get_branch` | 231 | 0 | 0 | 0% |
+| `get_pr_reviews` | 198 | 0 | 0 | 0% |
+| `get_pr_diff` | 162 | 0 | 0 | 0% |
+| `request_close_issue` | 154 | 1 | 0 | 0.6% |
 | `search_issues` | 145 | 0 | 0 | 0% |
 | `merge_pr` | 129 | 0 | 0 | 0% |
-| `search_code` | 121 | 0 | 1 | 0% |
+| `search_code` | 122 | 0 | 1 | 0% |
 | `list_pr_review_comments` | 120 | 0 | 0 | 0% |
 | `search_remote_code` | 79 | 31 | 0 | 39.2% |
-| `list_prs` | 68 | 0 | 1 | 0% |
+| `list_prs` | 69 | 0 | 2 | 0% |
 | `create_sub_issue` | 58 | 2 | 0 | 3.4% |
 | `delegate_readonly` | 43 | 0 | 0 | 0% |
 | `atoma_builtin__load_skill` | 39 | 1 | 0 | 2.6% |
@@ -194,17 +194,17 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 | act | calls | share |
 | --- | ---: | ---: |
-| `other` | 9,291 | 79.4% |
-| `edit` | 1,055 | 9% |
-| `search` | 771 | 6.6% |
+| `other` | 9,361 | 79.4% |
+| `edit` | 1,067 | 9.1% |
+| `search` | 771 | 6.5% |
 | `open` | 386 | 3.3% |
 | `verify` | 202 | 1.7% |
 
 | skill | loads | share |
 | --- | ---: | ---: |
-| `conventions` | 240 | 40.8% |
-| `japanese` | 196 | 33.3% |
-| `project/conventions` | 88 | 15% |
+| `conventions` | 241 | 40.8% |
+| `japanese` | 197 | 33.4% |
+| `project/conventions` | 88 | 14.9% |
 | `writing/japanese` | 33 | 5.6% |
 | `research/web-search` | 7 | 1.2% |
 | `web-search` | 7 | 1.2% |
@@ -221,9 +221,9 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 ## Last year
 
-650 sessions.
+652 sessions.
 
-**Ran to an end without a report:** 167 of 632 sessions whose last run the core recorded as `completed` — 26.4%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
+**Ran to an end without a report:** 167 of 634 sessions whose last run the core recorded as `completed` — 26.3%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
 
 **1,645,826,026 tokens** over 689 runs that reported them, **98% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
 
@@ -232,13 +232,13 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 1,242,645 | 5,255,408 | 20,308,488 | 73,718,100 | 1,645,826,026 |
-| messages per session | 113 | 281 | 528 | 731 | 93,897 |
+| messages per session | 113 | 281 | 528 | 731 | 94,339 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
-| `reviewer` | 263 | 40.5% |
-| `engineer` | 212 | 32.6% |
-| `atomaton` | 173 | 26.6% |
+| `reviewer` | 264 | 40.5% |
+| `engineer` | 213 | 32.7% |
+| `atomaton` | 173 | 26.5% |
 | `architect` | 1 | 0.2% |
 | `designer` | 1 | 0.2% |
 
@@ -246,34 +246,34 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 | tool | calls | failed | refused | failure rate |
 | --- | ---: | ---: | ---: | ---: |
-| `bash` | 16,005 | 340 | 246 | 2.1% |
-| `read` | 11,691 | 79 | 6 | 0.7% |
-| `grep` | 7,717 | 157 | 29 | 2% |
-| `edit` | 3,826 | 74 | 0 | 1.9% |
-| `fetch` | 1,565 | 126 | 0 | 8.1% |
+| `bash` | 16,087 | 340 | 247 | 2.1% |
+| `read` | 11,748 | 79 | 6 | 0.7% |
+| `grep` | 7,754 | 158 | 29 | 2% |
+| `edit` | 3,847 | 74 | 0 | 1.9% |
+| `fetch` | 1,573 | 126 | 0 | 8% |
 | `shell__shell_execute` | 1,548 | 19 | 20 | 1.2% |
-| `list` | 730 | 8 | 0 | 1.1% |
-| `get_issue_comments` | 673 | 1 | 11 | 0.1% |
-| `get_issue` | 654 | 15 | 5 | 2.3% |
-| `get_pr` | 653 | 10 | 1 | 1.5% |
-| `get_check_runs` | 640 | 26 | 0 | 4.1% |
-| `glob` | 577 | 1 | 1 | 0.2% |
-| `load_skill` | 551 | 9 | 0 | 1.6% |
-| `check_merge_readiness` | 423 | 0 | 0 | 0% |
-| `commit_and_push` | 414 | 26 | 0 | 6.3% |
-| `write` | 413 | 6 | 0 | 1.5% |
-| `get_branch` | 372 | 0 | 0 | 0% |
-| `create_pr` | 350 | 82 | 0 | 23.4% |
+| `list` | 733 | 8 | 0 | 1.1% |
+| `get_issue_comments` | 676 | 1 | 11 | 0.1% |
+| `get_issue` | 657 | 15 | 5 | 2.3% |
+| `get_pr` | 654 | 10 | 1 | 1.5% |
+| `get_check_runs` | 641 | 26 | 0 | 4.1% |
+| `glob` | 579 | 1 | 1 | 0.2% |
+| `load_skill` | 553 | 9 | 0 | 1.6% |
+| `check_merge_readiness` | 425 | 0 | 0 | 0% |
+| `write` | 418 | 6 | 0 | 1.4% |
+| `commit_and_push` | 415 | 26 | 0 | 6.3% |
+| `get_branch` | 374 | 0 | 0 | 0% |
+| `create_pr` | 351 | 82 | 0 | 23.4% |
+| `get_pr_diff` | 253 | 3 | 0 | 1.2% |
 | `search_issues` | 253 | 0 | 3 | 0% |
-| `get_pr_diff` | 252 | 3 | 0 | 1.2% |
-| `get_pr_reviews` | 234 | 0 | 0 | 0% |
-| `request_close_issue` | 216 | 2 | 0 | 0.9% |
+| `get_pr_reviews` | 235 | 0 | 0 | 0% |
+| `request_close_issue` | 217 | 2 | 0 | 0.9% |
 | `atoma_builtin__load_skill` | 210 | 1 | 0 | 0.5% |
 | `merge_pr` | 166 | 0 | 0 | 0% |
 | `list_pr_review_comments` | 149 | 0 | 0 | 0% |
 | `web__fetch` | 148 | 10 | 0 | 6.8% |
-| `search_code` | 145 | 0 | 1 | 0% |
-| `list_prs` | 112 | 0 | 1 | 0% |
+| `search_code` | 146 | 0 | 1 | 0% |
+| `list_prs` | 113 | 0 | 2 | 0% |
 | `search_remote_code` | 102 | 37 | 0 | 36.3% |
 | `github__get_issue` | 68 | 0 | 0 | 0% |
 | `delegate_readonly` | 64 | 0 | 0 | 0% |
@@ -330,17 +330,17 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 | act | calls | share |
 | --- | ---: | ---: |
-| `other` | 12,493 | 78.1% |
-| `edit` | 1,378 | 8.6% |
+| `other` | 12,563 | 78.1% |
+| `edit` | 1,390 | 8.6% |
 | `search` | 1,169 | 7.3% |
 | `open` | 539 | 3.4% |
-| `verify` | 426 | 2.7% |
+| `verify` | 426 | 2.6% |
 
 | skill | loads | share |
 | --- | ---: | ---: |
-| `project/conventions` | 241 | 31.7% |
-| `conventions` | 240 | 31.5% |
-| `japanese` | 196 | 25.8% |
+| `conventions` | 241 | 31.6% |
+| `project/conventions` | 241 | 31.6% |
+| `japanese` | 197 | 25.8% |
 | `writing/japanese` | 33 | 4.3% |
 | `delivery/pipeline-setup` | 10 | 1.3% |
 | `research/web-search` | 10 | 1.3% |
@@ -358,9 +358,9 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 ## All time
 
-681 sessions.
+683 sessions.
 
-**Ran to an end without a report:** 167 of 632 sessions whose last run the core recorded as `completed` — 26.4%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
+**Ran to an end without a report:** 167 of 634 sessions whose last run the core recorded as `completed` — 26.3%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
 
 Neither figure covers 31 sessions with no run record at all — without one, neither question can be asked. Everything from before atoma recorded its runs is in there.
 
@@ -371,12 +371,12 @@ Neither figure covers 31 sessions with no run record at all — without one, nei
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 1,242,645 | 5,255,408 | 20,308,488 | 73,718,100 | 1,645,826,026 |
-| messages per session | 108 | 277 | 528 | 731 | 94,065 |
+| messages per session | 109 | 277 | 528 | 731 | 94,507 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
-| `reviewer` | 270 | 39.6% |
-| `engineer` | 231 | 33.9% |
+| `reviewer` | 271 | 39.7% |
+| `engineer` | 232 | 34% |
 | `atomaton` | 178 | 26.1% |
 | `architect` | 1 | 0.1% |
 | `designer` | 1 | 0.1% |
@@ -385,34 +385,34 @@ Neither figure covers 31 sessions with no run record at all — without one, nei
 
 | tool | calls | failed | refused | failure rate |
 | --- | ---: | ---: | ---: | ---: |
-| `bash` | 16,005 | 340 | 246 | 2.1% |
-| `read` | 11,691 | 79 | 6 | 0.7% |
-| `grep` | 7,717 | 157 | 29 | 2% |
-| `edit` | 3,826 | 74 | 0 | 1.9% |
-| `fetch` | 1,565 | 126 | 0 | 8.1% |
+| `bash` | 16,087 | 340 | 247 | 2.1% |
+| `read` | 11,748 | 79 | 6 | 0.7% |
+| `grep` | 7,754 | 158 | 29 | 2% |
+| `edit` | 3,847 | 74 | 0 | 1.9% |
+| `fetch` | 1,573 | 126 | 0 | 8% |
 | `shell__shell_execute` | 1,548 | 19 | 20 | 1.2% |
-| `list` | 730 | 8 | 0 | 1.1% |
-| `get_issue_comments` | 673 | 1 | 11 | 0.1% |
-| `get_issue` | 654 | 15 | 5 | 2.3% |
-| `get_pr` | 653 | 10 | 1 | 1.5% |
-| `get_check_runs` | 640 | 26 | 0 | 4.1% |
-| `glob` | 577 | 1 | 1 | 0.2% |
-| `load_skill` | 551 | 9 | 0 | 1.6% |
-| `check_merge_readiness` | 423 | 0 | 0 | 0% |
-| `commit_and_push` | 414 | 26 | 0 | 6.3% |
-| `write` | 413 | 6 | 0 | 1.5% |
-| `get_branch` | 372 | 0 | 0 | 0% |
-| `create_pr` | 350 | 82 | 0 | 23.4% |
+| `list` | 733 | 8 | 0 | 1.1% |
+| `get_issue_comments` | 676 | 1 | 11 | 0.1% |
+| `get_issue` | 657 | 15 | 5 | 2.3% |
+| `get_pr` | 654 | 10 | 1 | 1.5% |
+| `get_check_runs` | 641 | 26 | 0 | 4.1% |
+| `glob` | 579 | 1 | 1 | 0.2% |
+| `load_skill` | 553 | 9 | 0 | 1.6% |
+| `check_merge_readiness` | 425 | 0 | 0 | 0% |
+| `write` | 418 | 6 | 0 | 1.4% |
+| `commit_and_push` | 415 | 26 | 0 | 6.3% |
+| `get_branch` | 374 | 0 | 0 | 0% |
+| `create_pr` | 351 | 82 | 0 | 23.4% |
+| `get_pr_diff` | 253 | 3 | 0 | 1.2% |
 | `search_issues` | 253 | 0 | 3 | 0% |
-| `get_pr_diff` | 252 | 3 | 0 | 1.2% |
-| `get_pr_reviews` | 234 | 0 | 0 | 0% |
-| `request_close_issue` | 216 | 2 | 0 | 0.9% |
+| `get_pr_reviews` | 235 | 0 | 0 | 0% |
+| `request_close_issue` | 217 | 2 | 0 | 0.9% |
 | `atoma_builtin__load_skill` | 210 | 1 | 0 | 0.5% |
 | `merge_pr` | 166 | 0 | 0 | 0% |
 | `list_pr_review_comments` | 149 | 0 | 0 | 0% |
 | `web__fetch` | 148 | 10 | 0 | 6.8% |
-| `search_code` | 145 | 0 | 1 | 0% |
-| `list_prs` | 112 | 0 | 1 | 0% |
+| `search_code` | 146 | 0 | 1 | 0% |
+| `list_prs` | 113 | 0 | 2 | 0% |
 | `search_remote_code` | 102 | 37 | 0 | 36.3% |
 | `github__get_issue` | 68 | 0 | 0 | 0% |
 | `delegate_readonly` | 64 | 0 | 0 | 0% |
@@ -469,17 +469,17 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 | act | calls | share |
 | --- | ---: | ---: |
-| `other` | 12,493 | 78.1% |
-| `edit` | 1,378 | 8.6% |
+| `other` | 12,563 | 78.1% |
+| `edit` | 1,390 | 8.6% |
 | `search` | 1,169 | 7.3% |
 | `open` | 539 | 3.4% |
-| `verify` | 426 | 2.7% |
+| `verify` | 426 | 2.6% |
 
 | skill | loads | share |
 | --- | ---: | ---: |
-| `project/conventions` | 241 | 31.7% |
-| `conventions` | 240 | 31.5% |
-| `japanese` | 196 | 25.8% |
+| `conventions` | 241 | 31.6% |
+| `project/conventions` | 241 | 31.6% |
+| `japanese` | 197 | 25.8% |
 | `writing/japanese` | 33 | 4.3% |
 | `delivery/pipeline-setup` | 10 | 1.3% |
 | `research/web-search` | 10 | 1.3% |
