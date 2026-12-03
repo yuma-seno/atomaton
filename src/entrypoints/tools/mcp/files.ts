@@ -357,7 +357,7 @@ const GREP_SCHEMA = z.object({
     .int()
     .min(1)
     .optional()
-    .describe(`How many lines to return. Default ${DEFAULT_MAX_MATCHES}. With context set, the surrounding lines count towards it. The result says when it stopped early.`),
+    .describe(`How many lines to show. Default ${DEFAULT_MAX_MATCHES}. With context set, the surrounding lines count towards it. The count line reports how many lines matched in total; the result says when showing stopped early, and why.`),
   case_sensitive: z.boolean().optional().default(true).describe("Match case. Default true."),
 });
 
@@ -582,8 +582,24 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
 
   const kept: string[] = [];
   let used = 0;
+  const firstLineCut = 2000;
   for (const line of found.slice(0, limit)) {
-    if (used + line.length + 1 > TOOL_OUTPUT_BUDGET) break;
+    if (used + line.length + 1 > TOOL_OUTPUT_BUDGET) {
+      // The first matching line alone is wider than the whole output budget, as a
+      // minified bundle's line is. Showing nothing keeps the budget, but then the body
+      // is empty while the search did match, and the count line and the truncation note
+      // disagree about it: a caller reading "0" there takes it as no match and stops
+      // searching. A cut of that one line is what the budget can afford, and the marker
+      // says how much of it is missing. Only the first line: once a line has been shown,
+      // the budget really is spent.
+      if (kept.length === 0) {
+        const head = `${line.slice(0, firstLineCut)} ... [line truncated for display: showing first ${firstLineCut} of ${line.length} chars]`;
+        kept.push(head);
+        used += head.length + 1;
+        continue;
+      }
+      break;
+    }
     kept.push(line);
     used += line.length + 1;
   }
@@ -595,8 +611,12 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
       : "";
   // Lines, not matches: with context set, most of them are the lines around one.
   const what = a.context ? "line(s), match and context," : "matching line(s)";
-  log(`grep ${a.pattern} -> ${kept.length} line(s)${dropped > 0 ? `, ${dropped} dropped` : ""}`);
-  return { text: `${kept.length} ${what} under ${targets.join(", ")}${skipNote}:\n\n${kept.join("\n")}${note}` };
+  // The count is what the search found, not what the budget left: the note below counts
+  // the same lines, so a count of shown lines made the two numbers disagree -- "0
+  // matching line(s)" beside "4 or more further lines" -- and the smaller one reads as
+  // no match. Shown + dropped is found, whichever of them is zero.
+  log(`grep ${a.pattern} -> ${found.length} matched, ${kept.length} shown${dropped > 0 ? `, ${dropped} dropped` : ""}`);
+  return { text: `${found.length} ${what} under ${targets.join(", ")}${skipNote}:\n\n${kept.join("\n")}${note}` };
 }
 
 const GLOB_SCHEMA = z.object({
