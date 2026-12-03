@@ -12,25 +12,28 @@
  * update opens or edits as though none is there (which is recoverable), and the
  * notice dispatches rather than silently skipping a release.
  *
- * `token` is the update lane's PAT, and the notice must pass it. A workflow that
- * declares `permissions` gets `none` for every scope it does not list, and
- * `atomaton-new-release.yml` declares no `pull-requests`: on a private repository its
- * own token cannot list pull requests at all. The refusal would come back as this
- * function's `0` -- "no pull request is open" -- and the cron would dispatch the same
- * update every hour for as long as the release is waiting. Reading as the identity that
- * may is cheaper than the alternative, which is adding `pull-requests: read` to the
- * permissions of the workflow that writes the notice.
+ * ## Why the token is required, and why it is this token
+ *
+ * The read is made as the update lane's credential, and it takes an `UpdateToken`
+ * rather than a `string`. A workflow that declares `permissions` gets `none` for every
+ * scope it does not list, and `atomaton-new-release.yml` declares no `pull-requests`:
+ * on a private repository its own token cannot list pull requests at all. The refusal
+ * would come back as this function's `0` -- "no pull request is open" -- and the cron
+ * would dispatch the same update every hour for as long as the release is waiting.
+ *
+ * That is why there is no default and no fallback: `token = ""` reading as the ambient
+ * identity meant a caller who forgot the argument, or a repository whose secret was
+ * empty, got an answer that looked like a clean "none" and was a refused question. The
+ * type makes the missing argument a compile error, and the caller that has no secret
+ * decides what to do about it in its own words (`update-atomaton.ts` exits, the notice
+ * warns and writes its notice).
  */
-import { ghAs, ghRead } from "../../../adapters/github/gh.ts";
+import { ghReadAs } from "../../../adapters/github/gh.ts";
+import type { UpdateToken } from "../../../adapters/github/update-token.ts";
 
-/** The read, as `token` when one is given and as the ambient identity otherwise. */
-function listOpenForHead(token: string, repo: string, branch: string) {
-  const argv = ["pr", "list", "--repo", repo, "--head", branch, "--state", "open", "--json", "number"] as const;
-  return token.trim() === "" ? ghRead(...argv) : ghAs(token.trim(), ...argv);
-}
-
-export function openPrForHead(repo: string, branch: string, token = ""): number {
-  const result = listOpenForHead(token, repo, branch);
+export function openPrForHead(repo: string, branch: string, token: UpdateToken): number {
+  const argv = ["pr", "list", "--repo", repo, "--head", branch, "--state", "open", "--json", "number"];
+  const result = ghReadAs(token, ...argv);
   if (result.code !== 0) {
     // Named rather than swallowed: `0` is the answer that dispatches an update (or
     // opens a second pull request), so the reason it was given belongs in the log of
