@@ -271,6 +271,15 @@ describe("the wiring in the generated workflows (#937)", () => {
     // machinery's own result comment, so the flag is not passed and the default
     // (`false`) holds.
     expect(step?.run).not.toContain("asked-by-person");
+    // The ask is the guard, inside the step (#933 review): a result comment that was
+    // never posted leaves `comment_id` empty, and an ask-less validation is refused
+    // silently on green with `next_agent` set — the expiry's other clause never fires
+    // and the node sits held. A guard in `if` would skip the step and no outcome of
+    // any kind would follow; failing INSIDE is what the `not-armed` expiry reads.
+    expect(step?.run).toContain('if [ -z "$ASK" ]');
+    expect(step?.run).toContain("exit 1");
+    // And the guard is not an `if` on the step itself.
+    expect(step?.if).not.toContain("comment_id");
   });
 
   /**

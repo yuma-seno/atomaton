@@ -269,12 +269,24 @@ export const armChecksWaitStep = new TypedOutputsStep({
     BRANCH: resolvePrBranchStep.outputs.branch,
     ASK: postResultCommentStep.outputs.comment_id,
   },
-  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, dispatchPrValidationRef, {
-    repo: "\${REPO}",
-    number: "\${NUMBER}",
-    branch: "\${BRANCH}",
-    ask: "\${ASK}",
-  })}\n`,
+  // The ask is the guard, not an assumption (#933 review): the result comment's POST
+  // can fail, and an arm without an ask dispatches a validation whose green verdict
+  // starts nobody — the answers-request check refuses an ask-less dispatch silently
+  // (`dispatch.ts`), `next_agent` is still set so the no-conclusion expiry does not
+  // fire, and the node sits held with nothing running. Failing HERE is what hands the
+  // node back: the expiry below fires on `outcome == 'failure'`, and a step skipped
+  // by an `if` on the same fact never reaches an outcome at all.
+  run: `if [ -z "$ASK" ]; then
+  echo "::error::the result comment was not posted, so the wait has no ask to carry: handing the node back"
+  exit 1
+fi
+${scriptCommandWithArgs(EXPORTED_MACHINERY, dispatchPrValidationRef, {
+  repo: "\${REPO}",
+  number: "\${NUMBER}",
+  branch: "\${BRANCH}",
+  ask: "\${ASK}",
+})}
+`,
 });
 
 /**

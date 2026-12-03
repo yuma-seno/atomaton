@@ -84,6 +84,10 @@ describe("endingOf", () => {
     expect(ending.next, "nothing is dispatched by the ending itself").toBeUndefined();
     expect(endingFor({ readinessBlockers: ["checks-pending"] }).ended).toBe("awaiting-checks");
     expect(endingFor({ readinessBlockers: ["checks-pending", "checks-missing"] }).ended).toBe("awaiting-checks");
+    // A stale mirror is the third not-yet: the re-validation is what rewrites it
+    // (#933 review — a reviewer told only `checks-stale` was handed to a person,
+    // with nobody to re-judge once the mirror moved).
+    expect(endingFor({ readinessBlockers: ["checks-stale"] }).ended).toBe("awaiting-checks");
   });
 
   /** A judgement delivered is not a wait, whatever the readiness answer said. */
@@ -94,6 +98,8 @@ describe("endingOf", () => {
     // and the turn has something to report rather than something to wait for.
     expect(endingFor({ readinessBlockers: ["checks-failing"] }).ended).toBe("finished");
     expect(endingFor({ readinessBlockers: ["checks-failing", "checks-pending"] }).ended).toBe("finished");
+    // Stale beside red is a defect to return, and the stale half alone is the wait.
+    expect(endingFor({ readinessBlockers: ["checks-stale", "checks-failing"] }).ended).toBe("finished");
     expect(endingFor({ readinessBlockers: [] }).ended).toBe("finished");
     expect(endingFor({}).ended).toBe("finished");
   });
@@ -326,9 +332,10 @@ describe("who runs next", () => {
  * each other on `atomaton-validate-<number>`.
  */
 describe("armsChecksWait", () => {
-  test("arms the wait for a turn that ended needing checks, both kinds", () => {
+  test("arms the wait for a turn that ended needing checks, all landing kinds", () => {
     expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-pending"] }))).toBe(true);
     expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-missing"] }))).toBe(true);
+    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-stale"] }))).toBe(true);
   });
 
   test("arms nothing for any turn that delivered something", () => {
@@ -339,15 +346,21 @@ describe("armsChecksWait", () => {
   });
 });
 
-/** What counts as a wait: the two kinds another validation can answer. */
+/** What counts as a wait: the kinds another validation can answer. */
 describe("waitingOnChecks", () => {
-  test("is the two landing kinds and nothing else", () => {
+  test("is the landing kinds and nothing else", () => {
     expect(waitingOnChecks(undefined)).toBe(false);
     expect(waitingOnChecks([])).toBe(false);
     expect(waitingOnChecks(["checks-missing"])).toBe(true);
     expect(waitingOnChecks(["checks-pending"])).toBe(true);
-    for (const kind of ["checks-failing", "checks-stale", "conflicting", "behind", "draft", "blocked", "not-open", "human-authored"]) {
+    // The stale mirror is the third kind a re-validation answers — it is what the
+    // re-validation is FOR (#933 review): the blocker arrives with
+    // `needsValidationDispatch`, and the dispatch rewrites the mirror.
+    expect(waitingOnChecks(["checks-stale"])).toBe(true);
+    for (const kind of ["checks-failing", "conflicting", "behind", "draft", "blocked", "not-open", "human-authored"]) {
       expect(waitingOnChecks([kind]), kind).toBe(false);
     }
+    // A stale mirror beside a red check is a defect to return, not a wait.
+    expect(waitingOnChecks(["checks-stale", "checks-failing"])).toBe(false);
   });
 });

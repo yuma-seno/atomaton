@@ -319,23 +319,25 @@ export function endingOf(signals: TurnSignals): TurnEnding {
  * The blocker kinds that mean "not yet" rather than "no".
  *
  * `checks-missing` is a required check that has not run on the head; `checks-pending`
- * is one that is running, or that a run in flight has not registered yet. Both are
- * answered by another validation of the same head. Every other kind is a decision —
- * a red check, a conflict, a branch policy, a person's merge — that waiting cannot
- * change.
+ * is one that is running, or that a run in flight has not registered yet;
+ * `checks-stale` is one whose mirror holds an older verdict than CI's own run of the
+ * same name. All three are answered by another validation of the same head — the
+ * stale one is exactly what a re-validation rewrites (`merge-readiness.ts`'s
+ * `needsValidationDispatch`, which stacks the blocker independently of the others).
+ * Every other kind is a decision — a red check, a conflict, a branch policy, a
+ * person's merge — that waiting cannot change.
  */
-export const CHECKS_NOT_YET_LANDED: readonly string[] = ["checks-missing", "checks-pending"];
+export const CHECKS_NOT_YET_LANDED: readonly string[] = ["checks-missing", "checks-pending", "checks-stale"];
 
 /**
  * Whether a merge-readiness answer is waiting for checks rather than refusing a merge.
  *
  * Empty is not waiting: an answer with no blockers says the merge is ready, which is
- * the opposite of this. Only a list made ENTIRELY of the two landing kinds counts —
+ * the opposite of this. Only a list made ENTIRELY of landing kinds counts —
  * one `checks-failing` beside them and the turn has a real defect to report, which is
  * a judgement rather than a wait.
  */
-export function waitingOnChecks(blockers: readonly string[] | undefined): boolean {
-  if (blockers === undefined || blockers.length === 0) return false;
+export function waitingOnChecks(blockers: readonly string[] | undefined): boolean {  if (blockers === undefined || blockers.length === 0) return false;
   return blockers.every((kind) => CHECKS_NOT_YET_LANDED.includes(kind));
 }
 
