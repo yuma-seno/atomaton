@@ -90,9 +90,12 @@ names both files when they disagree.
 
 The sub-run's tools file is its own, and is **not** selected out of
 `tools/defaults.yaml`. That file is the servers every agent run starts with, hooks
-and all, and a sub-run that inherited them would inherit the next routing rule
-added there — `shell-guard` sends `gh` to the `github` server's tools, which a delegate does not
-have, so the first such rule would break every delegate.
+and all, and those hooks describe an agent's run: `files-guard` counts a search
+streak, and `workspace-guard` reports on a workspace a sub-run is not asked to
+manage. What a sub-run's `shell` does need is the command guard, with every refusal
+naming only tools the sub-run actually holds — so `delegate/tools.yaml` declares
+`delegate-shell-guard.ts` itself, the same rules in a sub-run's words. A sub-run that
+inherited the parent's file would inherit whatever that file gained next.
 
 ## The credentials
 

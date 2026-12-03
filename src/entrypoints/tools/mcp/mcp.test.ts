@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 // The servers are spawned with the ambient environment, and inside an Atomaton run that
 // includes the run's own `TYPE` and `NUMBER`. See `hermeticEnv`.
@@ -5285,6 +5285,38 @@ describe("mcp/delegate.ts", () => {
   /** The roster this repository ships, as both servers are pointed at it. */
   const ROSTER_DIR = "src/content/delegates";
 
+  /**
+   * Start a delegate server and return what it logged on stderr once it was up.
+   *
+   * The log line is the only place a definition's resolved tools file can be seen: it
+   * names the servers the sub-run will be handed and the hook paths in them, and the
+   * file itself is written into a temp directory and removed with it.
+   */
+  const startServer = async (args: string[], env: Record<string, string> = {}) => {
+    const child = spawn("bun", ["run", `${SCRIPTS_DIR}/delegate.ts`, ...args], {
+      env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", ...env },
+      cwd: process.cwd(),
+    });
+    let stderr = "";
+    const started = new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`server did not start: ${stderr}`)), 5000);
+      child.stderr.on("data", (d) => {
+        stderr += d.toString();
+        if (stderr.includes("Starting atomaton-delegate-mcp-server")) {
+          clearTimeout(timer);
+          resolve();
+        }
+      });
+      child.on("exit", (code) => {
+        clearTimeout(timer);
+        reject(new Error(`delegate exited ${code}: ${stderr}`));
+      });
+    });
+    await started;
+    child.kill();
+    return stderr;
+  };
+
   test("initialize returns server info", async () => {
     const r = await sendRequest("delegate.ts", INIT_REQUEST, {}, process.cwd(), [
       "--roster", "delegate", "--delegates-dir", ROSTER_DIR,
@@ -5599,39 +5631,14 @@ describe("mcp/delegate.ts", () => {
    * run works in, and in this checkout only after the build.
    */
   test("the read-only delegate's sub-run is given files_readonly, both ways the path resolves", async () => {
-    const start = async (args: string[], env: Record<string, string> = {}) => {
-      const child = spawn("bun", ["run", `${SCRIPTS_DIR}/delegate.ts`, ...args], {
-        env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", ...env },
-        cwd: process.cwd(),
-      });
-      let stderr = "";
-      const started = new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error(`server did not start: ${stderr}`)), 5000);
-        child.stderr.on("data", (d) => {
-          stderr += d.toString();
-          if (stderr.includes("Starting atomaton-delegate-mcp-server")) {
-            clearTimeout(timer);
-            resolve();
-          }
-        });
-        child.on("exit", (code) => {
-          clearTimeout(timer);
-          reject(new Error(`delegate exited ${code}: ${stderr}`));
-        });
-      });
-      await started;
-      child.kill();
-      return stderr;
-    };
-
     // Layout-relative, which is what `tools/defaults.yaml` passes. `machineryPath`
     // resolves it against ATOMATON_MACHINERY_ROOT, and with that unset the cwd is the
     // job's own checkout — which is exactly the case a `bun test` run is in.
-    const relative = await start(["--roster", "delegate_readonly", "--delegates-dir", ROSTER_DIR]);
+    const relative = await startServer(["--roster", "delegate_readonly", "--delegates-dir", ROSTER_DIR]);
     expect(relative).toContain("delegate_readonly=files_readonly");
 
     // And an absolute path, which is what a caller with no machinery root gets.
-    const absolute = await start([
+    const absolute = await startServer([
       "--roster", "delegate_readonly", "--delegates-dir", join(process.cwd(), ROSTER_DIR),
     ]);
     expect(absolute).toContain("delegate_readonly=files_readonly");
@@ -5641,8 +5648,30 @@ describe("mcp/delegate.ts", () => {
     // caller passes precisely BECAUSE the root supplies the rest. Pointed at `dist`,
     // because `.github/atomaton/delegates/` is a build output and exists in the
     // deployed tree rather than in this checkout.
-    const deployed = await start(["--roster", "delegate_readonly"], { ATOMATON_MACHINERY_ROOT: "dist" });
+    const deployed = await startServer(["--roster", "delegate_readonly"], { ATOMATON_MACHINERY_ROOT: "dist" });
     expect(deployed).toContain("delegate_readonly=files_readonly");
+  }, 20_000);
+
+  /**
+   * The guard a sub-run's `shell` gets, as the path it will actually be spawned from.
+   *
+   * The tools file handed to `atoma` is written into a temp directory, and `atoma`
+   * resolves a hook against the directory the file is in — so the `./hooks/...` the
+   * YAML declares has to come out absolute, or the guard never starts. `before_tool` is
+   * fail-closed, so that failure is every `shell` call to the sub-run refused rather
+   * than a rule quietly not applying, and the log line is the only place it is visible
+   * before a delegate is actually run.
+   */
+  test("the writing delegate's shell guard is resolved to an absolute path", async () => {
+    const guardUnder = (root: string) =>
+      `${join(process.cwd(), root).split("\\").join("/")}/.github/atomaton-runtime/tools/hooks/delegate-shell-guard.ts`;
+
+    expect(await startServer(["--roster", "delegate", "--delegates-dir", ROSTER_DIR])).toContain(
+      `shell:${guardUnder("")}`,
+    );
+    expect(await startServer(["--roster", "delegate"], { ATOMATON_MACHINERY_ROOT: "dist" })).toContain(
+      `shell:${guardUnder("dist")}`,
+    );
   }, 20_000);
 
   /**
@@ -6451,6 +6480,95 @@ describe("mcp/files.ts", () => {
     const r = await call(root, "read", { path: "../../../etc/passwd" });
     expect(r.result.isError).toBe(true);
     expect(r.result.content[0].text).toContain("outside the directories");
+  });
+
+  /**
+   * `../` is the escape the lexical check does catch. A symlink is the one it does not:
+   * the argument is spelled inside the tree, and the file it opens is not. Both places
+   * here are ordinary directories under tmpdir; only one of them is where the server
+   * was started.
+   */
+  function linkInside(root: string, name: string, target: string): void {
+    const at = join(root, name);
+    mkdirSync(dirname(at), { recursive: true });
+    symlinkSync(target, at);
+  }
+
+  test("a symlink inside the tree cannot read a file outside it", async () => {
+    const elsewhere = fixture({ "secret.txt": "not for this tree\n" });
+    const root = fixture({ "a.ts": "x\n" });
+    linkInside(root, "escape", elsewhere);
+
+    const r = await call(root, "read", { path: "escape/secret.txt" });
+    expect(r.result.isError).toBe(true);
+    const text = r.result.content[0].text;
+    expect(text).toContain("outside the directories");
+    // The root is named as the reach check resolved it, which is the same string as
+    // `root` everywhere the tmpdir is not itself behind a link (macOS: /var).
+    expect(text).toContain(realpathSync(root));
+  });
+
+  /** The same escape through a link to the file itself, plainly named. */
+  test("a symlink inside the tree cannot edit a file outside it", async () => {
+    const elsewhere = fixture({ "target.txt": "original\n" });
+    const root = fixture({});
+    linkInside(root, "escape.txt", join(elsewhere, "target.txt"));
+
+    const r = await call(root, "edit", { path: "escape.txt", old_string: "original", new_string: "changed" });
+    expect(r.result.isError).toBe(true);
+    expect(r.result.content[0].text).toContain("outside the directories");
+    expect(readFileSync(join(elsewhere, "target.txt"), "utf8")).toBe("original\n");
+  });
+
+  /**
+   * The case the resolved tail exists for: nothing of the named file is there yet, so
+   * the link is above it and only the canonicalized parent can tell where the new file
+   * would land. Nothing may be created on the other side of the refusal.
+   */
+  test("a symlink inside the tree cannot write a new file outside it", async () => {
+    const elsewhere = fixture({});
+    const root = fixture({});
+    linkInside(root, "escape", elsewhere);
+
+    const r = await call(root, "write", { path: "escape/new/deep.txt", content: "made" });
+    expect(r.result.isError).toBe(true);
+    expect(r.result.content[0].text).toContain("outside the directories");
+    expect(existsSync(join(elsewhere, "new"))).toBe(false);
+  });
+
+  /** Resolution must not break the links that stay inside the tree. */
+  test("a symlink that points inside the tree still reads", async () => {
+    const root = fixture({ "real/notes.txt": "reachable\n" });
+    linkInside(root, "alias", join(root, "real"));
+
+    const r = await call(root, "read", { path: "alias/notes.txt" });
+    expect(r.result.isError).toBe(false);
+    expect(r.result.content[0].text).toContain("reachable");
+  });
+
+  /**
+   * A link whose target is not there yet: the one shape a write could follow out.
+   * `realpathSync` refuses it — there is no file to resolve — and a check that reads
+   * that refusal as "not there" hands the link back unchanged as a tail component.
+   * `writeFileSync` then follows it and creates the outside file, so the case above,
+   * whose link points at a directory that does exist, passes while this one escapes.
+   */
+  test("a dangling symlink inside the tree cannot write the file outside it names", async () => {
+    const elsewhere = fixture({});
+    const root = fixture({});
+    linkInside(root, "trap", join(elsewhere, "created.txt"));
+
+    const r = await call(root, "write", { path: "trap", content: "made" });
+    expect(r.result.isError).toBe(true);
+    expect(r.result.content[0].text).toContain("outside the directories");
+    expect(existsSync(join(elsewhere, "created.txt"))).toBe(false);
+
+    // A target spelled from the link's own directory is the same answer: the one
+    // relative spelling cannot be allowed to be the way around an absolute one.
+    linkInside(root, "trap-rel", relative(root, join(elsewhere, "also.txt")));
+    const spelled = await call(root, "write", { path: "trap-rel", content: "made" });
+    expect(spelled.result.isError).toBe(true);
+    expect(existsSync(join(elsewhere, "also.txt"))).toBe(false);
   });
 });
 

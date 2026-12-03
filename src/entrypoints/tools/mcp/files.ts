@@ -59,8 +59,18 @@
  * agent changed `head: 40` to `head: 760` because nothing told it that the number it
  * was changing does not decide how much comes back.
  */
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, existsSync } from "node:fs";
-import { isAbsolute, resolve, relative, sep, dirname } from "node:path";
+import {
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  readdirSync,
+  statSync,
+  existsSync,
+  realpathSync,
+  lstatSync,
+  readlinkSync,
+} from "node:fs";
+import { isAbsolute, resolve, relative, sep, dirname, basename } from "node:path";
 import { spawnSync } from "node:child_process";
 import { buildMcpTools, defineMcpTool, serveMcpServer, z, type McpToolResult } from "../../../adapters/mcp/mcp-tool.ts";
 import { TOOL_OUTPUT_BUDGET } from "../../../shared/tool-output.ts";
@@ -136,14 +146,82 @@ const READONLY_REFUSAL =
   "as `files`, is the one to make this change.";
 
 /**
+ * How many links one path may be resolved through, which is the depth the kernel stops
+ * following them at. Past it the path is refused rather than answered: a loop that
+ * `realpathSync` will not resolve is not a path anything here can safely bound.
+ */
+const MAX_LINK_HOPS = 40;
+
+/**
+ * A path with every symlink in it resolved, whether or not the path itself exists.
+ *
+ * `realpathSync` answers for a path that is there. It refuses one that is not — and
+ * that refusal covers two different shapes which have to be told apart, because only
+ * one of them is safe to append lexically. A shape that is a symlink with no file
+ * behind it (a dangling link) is the one a write follows out of the tree: the link is
+ * in the tree and the file it creates is not. So a component `realpathSync` refuses is
+ * `lstat`ed, and when it is a link its target is resolved against the link's own
+ * directory and the same question asked of the result, bounded at the depth the kernel
+ * itself stops following links.
+ *
+ * Only a component that is not there at all is appended lexically, and that tail cannot
+ * hide a link: no component of it exists, so none of it is a symbolic link, and a write
+ * under a parent that cannot be opened fails at the IO rather than reaching through it.
+ *
+ * What this does not cover is an ancestor the kernel refuses to read -- a directory
+ * without execute permission, EACCES -- because nothing can be resolved through it.
+ * That case ends as an error with no content, which is the answer this check wants,
+ * so what is left uncovered is a reach discipline rather than a hole in a boundary.
+ *
+ * A second uncovered case is the tree changing between this call and the IO that
+ * follows it (TOCTOU), which is deliberately out of scope here.
+ */
+function canonize(path: string, hops = 0): string {
+  const tail: string[] = [];
+  let at = path;
+  for (;;) {
+    try {
+      return resolve(realpathSync(at), ...tail);
+    } catch {
+      // Not resolvable as a whole. Whether that is "a link to nothing" or "not there"
+      // decides the answer, and only the component itself can say which.
+    }
+    const link = linkTarget(at);
+    if (link !== null) {
+      if (hops >= MAX_LINK_HOPS) {
+        throw new Error(`'${path}' cannot be resolved: too many levels of symbolic links.`);
+      }
+      const target = isAbsolute(link) ? link : resolve(dirname(at), link);
+      return canonize(resolve(target, ...tail), hops + 1);
+    }
+    const above = dirname(at);
+    if (above === at) return resolve(at, ...tail);
+    tail.unshift(basename(at));
+    at = above;
+  }
+}
+
+/** What the symlink at `path` points at, or null when what is there is not a link. */
+function linkTarget(path: string): string | null {
+  try {
+    return lstatSync(path).isSymbolicLink() ? readlinkSync(path) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Where this server will look.
  *
  * The work tree, and the shared workspace. The official server was given the work tree
  * alone, so `/tmp/atomaton-workspace` was reachable from the shell and from nothing
  * else — while the prompt template told every agent it was "an ordinary directory, on
  * the same filesystem, at the same path for every tool". That sentence is true now.
+ *
+ * Canonicalized once, at startup: the comparison in `within` is between two resolved
+ * paths, so the roots have to be resolved the same way a path handed in is.
  */
-const ROOTS = [resolve(process.cwd()), WORKSPACE_PATH];
+const ROOTS = [resolve(process.cwd()), WORKSPACE_PATH].map(canonize);
 
 /** Lines returned by one `read` when the caller does not say. */
 const DEFAULT_READ_LINES = 400;
@@ -154,21 +232,30 @@ const DEFAULT_MAX_MATCHES = 60;
 /**
  * A path inside one of the roots, or an error naming what is allowed.
  *
- * Resolved before comparing, so `../` cannot walk out of the tree, and compared with a
+ * Resolved before comparing, so `../` cannot walk out of the tree; canonicalized
+ * before comparing, so a symlink inside the tree cannot land outside it -- the lexical
+ * step alone checks the spelling of a path, never where it ends up. Compared with a
  * separator appended so that `/tmp/atomaton-workspace-other` does not pass as the
  * workspace.
+ *
+ * **What comes back is the path the caller then reads, writes or lists with, and that
+ * is the whole reason this one check binds the IO** rather than merely describing the
+ * argument it was given. The consequence worth knowing: a write through a symlink
+ * inside the tree lands at the file the link names — which, the link being inside the
+ * tree, is a place this function has already checked.
  */
 function within(path: string): string {
   const full = isAbsolute(path) ? resolve(path) : resolve(process.cwd(), path);
+  const real = canonize(full);
   const inside = ROOTS.some(
-    (root) => full === root || full.startsWith(root.endsWith(sep) ? root : root + sep),
+    (root) => real === root || real.startsWith(root.endsWith(sep) ? root : root + sep),
   );
   if (!inside) {
     throw new Error(
       `'${path}' is outside the directories this tool can reach. They are: ${ROOTS.join(", ")}.`,
     );
   }
-  return full;
+  return real;
 }
 
 /** How a path is shown back: relative to the work tree when it is inside it. */
