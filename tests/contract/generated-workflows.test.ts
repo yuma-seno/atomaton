@@ -12,7 +12,8 @@ import { SCRIPTS_DIR } from "../../src/domain/machinery/machinery-layout.ts";
 import { MODEL_CACHE_DIR } from "../../src/domain/machinery/model-cache.ts";
 import { toolDefaults } from "../../src/domain/machinery/shipped-servers.ts";
 import { buildAgentEnv } from "../../src/entrypoints/machinery/lib/agent-env.ts";
-import { CHECK_JOB_NAME } from "../../src/workflows/atomaton-check.wac.ts";
+import { CHECK_JOB_NAME } from "../../src/domain/delivery/required-check.ts";
+import { mainRuleset } from "../../src/domain/delivery/main-ruleset.ts";
 
 /**
  * These tests read the workflows `bun run synth` writes, PARSE them, and check
@@ -1398,6 +1399,20 @@ describe("generated workflows", () => {
         }
       }
     }
+  });
+
+  /**
+   * The shipped ruleset is WRITTEN now, not copied, and this is what keeps the write
+   * in place.
+   *
+   * `dist/` is gitignored, so a build that stopped writing the file would not delete
+   * anything: an earlier build's copy would sit in `dist/.github/atomaton/rulesets/`
+   * and ship, describing whatever the required check was called then. The orphan sweep
+   * in `build-dist.ts` cannot catch it either — it walks the files directly under
+   * `.github/atomaton/`, and this one is inside a subdirectory.
+   */
+  test("the shipped ruleset is the build's output, written from the required check's name", () => {
+    expect(readFileSync("dist/.github/atomaton/rulesets/main.json", "utf8")).toBe(mainRuleset());
   });
 
   /**

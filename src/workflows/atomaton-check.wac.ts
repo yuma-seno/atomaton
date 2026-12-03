@@ -7,6 +7,7 @@ import { dataCheckout, defaultBranchCheckout, machinerySteps } from "./actions/m
 import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.ts";
 import { renameSecretSlots } from "./actions/secret-slots.ts";
 import { PR_TREE_VAR } from "../domain/delivery/declared-secrets.ts";
+import { CHECK_JOB_NAME } from "../domain/delivery/required-check.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { environmentSetupStep } from "./actions/environment-setup.ts";
 import { ref as checkLiveToolsRef } from "../entrypoints/machinery/check-live-tools.ts";
@@ -72,9 +73,6 @@ import { ref as planChecksRef } from "../entrypoints/machinery/plan-checks.ts";
 // `dispatch-pr-validation.ts`; validation is what starts this workflow, from the
 // default branch, for both kinds of pull request. Nothing here needs to tell them
 // apart.
-
-/** The name a required status check refers to. Pinned to the shipped ruleset by a contract test. */
-export const CHECK_JOB_NAME = "atomaton-check";
 
 /** One matrix entry per `checks` entry that names no secret. */
 const CHECKS_JOB_NAME = "checks";
@@ -393,7 +391,8 @@ const toolsJob = new DefinedJob(
  * a matrix entry is reported as `credentialled-checks (cloud-names)`. A required
  * context that stops existing is not a check that fails — it is every pull request
  * waiting on a name nothing reports, and an administrator is needed to undo it. So
- * the name lives here, where nothing can rename it.
+ * the name is a constant this job is keyed by, and the shipped ruleset is written
+ * from the same one (`domain/delivery/required-check.ts`).
  *
  * `if: always()`, because a job skipped by a failed dependency reports nothing, which
  * a required check cannot distinguish from success that has not arrived yet. The

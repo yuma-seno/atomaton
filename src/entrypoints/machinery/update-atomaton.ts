@@ -68,7 +68,6 @@ import { parseArgs } from "node:util";
 import { gh, ghRead, ghAs } from "../../adapters/github/gh.ts";
 import { executeMerge, type MergeExecution } from "../../adapters/github/merge-execution.ts";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
-import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { machineryPath } from "../../adapters/runner/machinery.ts";
 import { leftoversOf, planUpdate, verdictSentence, type UpdatePlan } from "../../domain/machinery/update-plan.ts";
@@ -80,6 +79,7 @@ import { tryGetUpdateConflictPolicy } from "../../adapters/runner/config.ts";
 import { updateBranchFor } from "./lib/update-branch.ts";
 import { findOpenNotice, NOTICE_MARKER } from "./lib/notice-issue.ts";
 import { applyPlan } from "./lib/update-apply.ts";
+import { waitForRequiredCheck } from "./lib/wait-for-required-check.ts";
 import {
   UPSTREAM_REPOSITORY,
   latestReleaseTag,
@@ -617,17 +617,10 @@ function main(): void {
     // jobs first, so a merge fired while the visible checks are green races the
     // dispatch and loses.
     // The measured failure was a merge the base branch policy refused in
-    // exactly that state, every check on screen green.
-    let seen = "";
-    for (let attempt = 0; attempt < 90; attempt++) {
-      const rollup = readPullRequest<{ statusCheckRollup?: Array<{ name?: string }>}>(repo, prNumber, "statusCheckRollup");
-      seen = rollup.known
-        ? String((rollup.value.statusCheckRollup ?? []).filter((check) => check.name === "atomaton-check").length)
-        : "0";
-      if (seen !== "0") break;
-      Bun.sleepSync(10_000);
-    }
-    if (seen === "0" || seen === "") {
+    // exactly that state, every check on screen green. The wait is one function
+    // now, shared with `release.yml`'s own merge: `lib/wait-for-required-check.ts`.
+    const wait = waitForRequiredCheck(repo, prNumber);
+    if (!wait.found) {
       log(
         `WARN the required check never registered on #${prNumber} in fifteen minutes — the pull request stands, ` +
           "and merges when a person or a run asks again.",

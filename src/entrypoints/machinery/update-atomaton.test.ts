@@ -215,7 +215,8 @@ function rules(
     // The rollup poll: the required check exists, so the wait ends on its first
     // attempt. The answer is the projection `readPullRequest` returns, not a
     // jq'd count -- the read goes through the one module that reads a pull
-    // request, and the filter is this script's.
+    // request, and the filter is `lib/wait-for-required-check.ts`'s, the one
+    // `release.yml`'s own merge waits with too.
     { match: ["pr", "view"], stdout: JSON.stringify({ statusCheckRollup: [{ name: "atomaton-check" }] }) },
     { match: ["pr", "checks"], stdout: "" },
     { match: ["pr", "merge"], stdout: "" },
