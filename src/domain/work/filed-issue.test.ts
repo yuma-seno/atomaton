@@ -18,12 +18,16 @@ describe("agents.on_agent_issue", () => {
   });
 
   // Required by the pull request's own check, so reaching the runtime without it means
-  // the config was changed outside one. There is nothing to start and nothing to
-  // report: a filed issue is still a real report.
-  test("an absent or empty value starts nobody and says nothing", () => {
-    expect(resolveAgentIssueLauncher(undefined)).toEqual({ agent: "" });
-    expect(resolveAgentIssueLauncher("   ")).toEqual({ agent: "" });
-    expect(resolveAgentIssueLauncher(7)).toEqual({ agent: "" });
+  // the config was changed outside one. It is reported rather than swallowed: a filed
+  // issue is still a real report, and silence here is indistinguishable from a project
+  // that wrote `off`.
+  test("an absent or empty value starts nobody and says why", () => {
+    for (const value of [undefined, "", "   ", 7]) {
+      const setting = resolveAgentIssueLauncher(value);
+      expect(setting.agent).toBe("");
+      expect(setting.problem).toContain("agents.on_agent_issue");
+      expect(setting.problem).toContain("`off`");
+    }
   });
 
   // Dispatched as-is it would be `gh workflow run --field agent=<typo>`, which GitHub

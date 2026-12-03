@@ -453,6 +453,9 @@ describe("claim-turn.ts sweeps the commands this claim was not for", () => {
     const posted = notices(r.ghCalls);
     expect(posted).toHaveLength(1);
     expect(posted[0]).toContain("atomaton:quotes=40");
+    // #827: the closing is written down — the removed ask, and the claim that replaced
+    // it, so the ask reads back as superseded after its comment is gone.
+    expect(posted[0]).toContain("atomaton:supersede=40 by=55 run=7");
     expect(posted[0]).toContain("@mocha");
     expect(posted[0]).toContain("A newer command on this issue/PR");
   });

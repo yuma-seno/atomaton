@@ -24,7 +24,7 @@
  *
  * ## What each job reads
  *
- * `ATOMATON_MACHINERY_ROOT` decides, and it differs on purpose:
+ * The `MachineryTree` its caller passes decides, and it differs on purpose:
  *
  *   the agent's run    the default branch. A pull request must not choose how the
  *                      agent reviewing it is set up.
@@ -33,10 +33,14 @@
  *                      of what runs: an entry that added a dependency would otherwise
  *                      install it into a tree the commands are not allowed to use.
  *                      The one job that works IN the pull request -- the checks that
- *                      named no secret -- points the variable at a second checkout
+ *                      named no secret -- gets the machinery as a second checkout
  *                      instead, so the setup it runs is still the released one while
  *                      the commands it precedes see the change.
  *   deployment         the tag or the default branch, both of them post-merge.
+ *
+ * That choice is an argument rather than a variable the step resolves, so a job
+ * cannot forget to export one and get its own checkout instead — see
+ * `script-call.ts`.
  *
  * ## The path is the deployed one, exactly
  *
@@ -59,18 +63,21 @@
  * slot-renaming shell that exports a check's credentials runs after this step.
  */
 import { TypedOutputsStep } from "./base.ts";
-import { scriptCommand } from "./script-call.ts";
+import { scriptCommand, type MachineryTree } from "./script-call.ts";
 import { ref as runEnvironmentSetupRef } from "../../entrypoints/machinery/run-environment-setup.ts";
 
 /**
  * Runs `environment.setup_commands`, and says so plainly when there are none.
  *
+ * `tree` is the machinery this job reads — decided at the call site, where the
+ * checkout is visible, rather than here.
+ *
  * A fresh instance per call: a step object belongs to the job it is added to.
  */
-export function environmentSetupStep(): TypedOutputsStep {
+export function environmentSetupStep(tree: MachineryTree): TypedOutputsStep {
   return new TypedOutputsStep({
     name: "Run configured environment setup",
     shell: "bash",
-    run: `${scriptCommand(runEnvironmentSetupRef)}\n`,
+    run: `${scriptCommand(tree, runEnvironmentSetupRef)}\n`,
   });
 }

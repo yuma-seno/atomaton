@@ -9,7 +9,7 @@ already starts with.
 | Server | What it is for | Credential |
 | --- | --- | --- |
 | `files` | Reads, searches and changes files in the work tree. Its tools are named `read`, `grep`, `glob`, `edit`, `write`, `list`, with no server prefix. | none |
-| `files_readonly` | The same server with the three that write left out, for agents that must not change anything. | none |
+| `files_readonly` | The same server started `--mode readonly`: it offers `read`, `grep`, `glob` and `list`, does not have `edit` or `write` in it, and refuses them if they are called. For agents that must not change anything. | none |
 | `shell` | Runs one foreground command. Guarded, and holds no credentials of its own. | none |
 | `github` | Issues, pull requests, comments, and every Git mutation. | the run's GitHub token |
 | `web` | Fetches a URL, and returns what it fetched. Searching the web is a skill rather than a tool — see [change or remove web fetching and search](tasks/change-or-remove-web-fetching-and-search.md). | none |
@@ -25,8 +25,10 @@ other four cannot see it, is
 [how a credential reaches a tool](how-it-works/routing-a-credential.md).
 
 `files_readonly` and `atomaton_env` are not separate implementations. Each is a
-second entry for a server above with tools withheld — an allowlist, and
-[a pattern with a reason](overview.md#one-server-two-entries).
+second entry for a server above with tools withheld, by two different means:
+`files_readonly` starts the same program with `--mode readonly`, and `atomaton_env`
+keeps one tool out of what its server advertises with an allowlist. Both means, and
+[why each is a pattern rather than a copy](overview.md#one-server-two-entries).
 
 `delegate` and `delegate_readonly` are the same arrangement for a different
 reason. They are one program, `mcp/delegate.ts`, started with a different roster key.
@@ -156,8 +158,11 @@ entry to alter one field is what freezes the rest at today's values.
 
 The merge is one level deep, so a `hooks` block you write **replaces** that
 server's rather than adding to it. That is the right direction for the thing it
-is: narrowing `files_readonly`'s `tool_allowlist` has to mean the list you wrote,
-where a union could only ever widen it.
+is: narrowing `files_readonly` with a `tool_allowlist` has to mean the list you
+wrote, where a union could only ever widen it. What such a list narrows is the
+four tools `--mode readonly` leaves — the mode is the shipped promise and your
+list is your own further restriction — so the two compose in that order rather
+than one standing in for the other.
 
 **There is no way to remove one, and none is needed.** A project finished with
 `web` drops it from the agent definitions that name it — which is where the

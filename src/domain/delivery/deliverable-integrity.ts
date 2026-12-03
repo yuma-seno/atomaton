@@ -242,7 +242,14 @@ export function knownConfigKeys(): string[] {
   return paths.sort();
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+/**
+ * Whether a parsed document is a mapping.
+ *
+ * Exported for the config boundary, which asks this of the same document twice — once to
+ * decide what the readers are handed, once here to report it — and two copies of the test
+ * would be two chances for those two answers to disagree.
+ */
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 

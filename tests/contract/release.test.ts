@@ -89,7 +89,7 @@ describe("Release", () => {
     const merged = script(jobs["merge-release"]);
     const wait = merged.indexOf('select(.name == "atomaton-check")');
     const checks = merged.indexOf("gh pr checks");
-    const merge = merged.indexOf("gh pr merge");
+    const merge = merged.indexOf("merge-pr.ts");
     expect(wait, "the merge waits for the REQUIRED check to be registered, not for the visible checks to finish")
       .toBeGreaterThan(-1);
     expect(checks, "the merge must watch the checks").toBeGreaterThan(-1);

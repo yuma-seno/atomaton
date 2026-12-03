@@ -5,7 +5,7 @@
  */
 
 import { TypedOutputsStep } from "../actions/base.ts";
-import { scriptCommandWithArgs } from "../actions/script-call.ts";
+import { EXPORTED_MACHINERY, scriptCommandWithArgs } from "../actions/script-call.ts";
 import { ref as resolveNotifyRef } from "../../entrypoints/machinery/resolve-notify.ts";
 import { ref as fetchEventsRef } from "../../entrypoints/machinery/fetch-events.ts";
 import { AGENT_NAME_PATTERN } from "../../domain/work/agent-name.ts";
@@ -89,7 +89,7 @@ export const notifyStep = new TypedOutputsStep(
     },
     run: `EFFECTIVE="$NOTIFY"
 if [ -z "$EFFECTIVE" ]; then
-  EFFECTIVE=$(${scriptCommandWithArgs(resolveNotifyRef, { repo: "\${GITHUB_REPOSITORY}", number: "\${NUMBER}" })})
+  EFFECTIVE=$(${scriptCommandWithArgs(EXPORTED_MACHINERY, resolveNotifyRef, { repo: "\${GITHUB_REPOSITORY}", number: "\${NUMBER}" })})
   [ -n "$EFFECTIVE" ] && echo "Resolved notify fallback: \${EFFECTIVE}"
 fi
 echo "notify=\${EFFECTIVE}" >> "$GITHUB_OUTPUT"
@@ -107,7 +107,7 @@ export const fetchEventsStep = new TypedOutputsStep(
       GH_TOKEN: "${{ github.token }}",
       GITHUB_REPOSITORY: "${{ github.repository }}",
     },
-    run: `${scriptCommandWithArgs(fetchEventsRef, {
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, fetchEventsRef, {
       type: "${{ inputs.type }}",
       number: "${{ inputs.number }}",
       out: `${RUN_DIR}/events.json`,

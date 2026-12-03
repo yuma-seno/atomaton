@@ -41,8 +41,13 @@ They are one program, `mcp/delegate.ts`, started with a different roster key. Th
 pair exists because **a sub-run's servers must be a subset of its caller's**. The
 reviewer holds `files_readonly` and nothing that writes; if it could delegate to a
 sub-run holding `files`, the read-only promise would be one tool call away from
-being false. So the reviewer is given `delegate_readonly`, and the rule is visible
-in `tools/defaults.yaml` rather than enforced by a check at run time.
+being false. So the reviewer is given `delegate_readonly`.
+
+The rule is checked when the delegate is called, not left to the two files agreeing:
+`mcp/delegate.ts` reads the calling agent's own `mcp_servers` from its definition and
+refuses the call when the folder's `tools.yaml` names a server outside it — and refuses
+when it cannot tell what the caller holds. A run whose definition could not be read is
+a run with no answer to the question, which is not a pass.
 
 `delegate_readonly`'s sub-run has no `shell` either, and that is the same rule
 rather than an omission: a shell is a way to write.

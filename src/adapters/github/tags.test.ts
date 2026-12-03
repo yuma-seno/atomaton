@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { AGGREGATED_TAG, AGENT_TAG, CHANGED_TAG, DISPATCH_TAG, ENDED_TAG, isResultComment, LLM_CONTEXT_TAG, NOTIFY_TAG, PARENT_ISSUE_TAG, proseOnly, QUOTES_TAG, withLLMContext, withoutTags } from "./tags.ts";
+import { AGGREGATED_TAG, AGENT_TAG, CHANGED_TAG, DISPATCH_TAG, ENDED_TAG, isResultComment, LLM_CONTEXT_TAG, NOTIFY_TAG, PARENT_ISSUE_TAG, proseOnly, QUOTES_TAG, SUPERSEDE_TAG, withLLMContext, withoutTags } from "./tags.ts";
 
 /**
  * These markers carry state between workflow runs through GitHub, so they live in the
@@ -247,6 +247,37 @@ describe("readProse and hasProse", () => {
     expect(body).toBe("<!-- atomaton:ended=refused answers=900 run=42 -->");
     expect(ENDED_TAG.read(body)).toEqual({ verb: "refused", answers: 900, run: 42 });
     expect(ENDED_TAG.readProse(body)).toEqual({ verb: "refused", answers: 900, run: 42 });
+  });
+
+  /**
+   * The record a take-down writes to close an ask a newer claim replaced (#827).
+   *
+   * It rides on the notice that quotes the removed command, so it is the one compound
+   * tag that has to be read off a QUOTATION body — before the thread's readers skip
+   * quotations. The preserved text is fenced, which is what keeps a tag quoted there
+   * from being read as the machinery's own record.
+   */
+  test("the supersede record round-trips, and a copy in the preserved text is not read", () => {
+    const body = SUPERSEDE_TAG.write({ supersede: 40, by: 55, run: 7 });
+    expect(body).toBe("<!-- atomaton:supersede=40 by=55 run=7 -->");
+    expect(SUPERSEDE_TAG.read(body)).toEqual({ supersede: 40, by: 55, run: 7 });
+
+    const notice = [
+      QUOTES_TAG.write(40),
+      SUPERSEDE_TAG.write({ supersede: 40, by: 55, run: 7 }),
+      "Your `/reviewer` command will never be run.",
+      "",
+      "<details><summary>Your comment, as you wrote it</summary>",
+      "",
+      "```",
+      "/reviewer",
+      SUPERSEDE_TAG.write({ supersede: 41, by: 55, run: 7 }),
+      "```",
+      "",
+      "</details>",
+    ].join("\n");
+    expect(SUPERSEDE_TAG.readProse(notice)).toEqual({ supersede: 40, by: 55, run: 7 });
+    expect(SUPERSEDE_TAG.readProse(["```", SUPERSEDE_TAG.write({ supersede: 41, by: 55, run: 7 }), "```"].join("\n"))).toBeUndefined();
   });
 });
 
