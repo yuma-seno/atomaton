@@ -26,13 +26,21 @@ import { FAKE_GH_IMPL } from "../../entrypoints/machinery/testing/fake-gh-env.ts
  * reach their fake.
  */
 const SRC = join(import.meta.dir, "thread.ts");
+const ADDRESSEE = join(import.meta.dir, "../../domain/work/addressee.ts");
 
 /** Read one thread through the real adapter, with the fake `gh` answering it. */
 function latestRequest(body: string, comments: unknown[]): unknown {
+  // The roster is the two names these threads use, handed in as the resolver the
+  // adapter now takes; the answer travels out as a NAME, because the destination is an
+  // opaque value a child process cannot serialise.
   const script = `
     const { latestRequestOn } = await import(${JSON.stringify(SRC)});
-    const answered = latestRequestOn("o/r", 7, (name) => name === "engineer" || name === "reviewer");
-    process.stdout.write(JSON.stringify(answered));
+    const { addresseeName, resolver } = await import(${JSON.stringify(ADDRESSEE)});
+    const answered = latestRequestOn("o/r", 7, resolver(() => ["engineer", "reviewer"]));
+    const agent = answered.newestRequestedAgent;
+    process.stdout.write(
+      JSON.stringify({ ...answered, newestRequestedAgent: agent === undefined ? "" : addresseeName(agent) }),
+    );
   `;
   const proc = Bun.spawnSync({
     cmd: [process.execPath, "-e", script],

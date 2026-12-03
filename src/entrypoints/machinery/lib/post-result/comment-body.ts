@@ -7,6 +7,7 @@
  * the same one.
  */
 import { AGENT_TAG, CHANGED_TAG, ENDED_TAG } from "../../../../adapters/github/tags.ts";
+import type { Addressee } from "../../../../domain/work/addressee.ts";
 import { isMerged, type TargetState } from "../../../../domain/work/closed-target.ts";
 import { shouldMentionOnCompletion } from "../../../../domain/work/completion-mention.ts";
 import { loopAbortLines, type LoopAbort } from "../../../../domain/work/loop-continuation.ts";
@@ -139,7 +140,7 @@ function continuation(
  * two copies this file used to hold — one for the mention, one for the tag.
  */
 function endingHere(args: {
-  directive?: string;
+  directive?: Addressee;
   chainContinues?: string;
   endedBecause?: string;
   reported?: boolean;
@@ -149,7 +150,7 @@ function endingHere(args: {
     endedBecause: args.endedBecause ?? "",
     loopLimitReached: false,
     chainContinues: isTrue(args.chainContinues),
-    directive: args.directive ?? "",
+    directive: args.directive,
     reported: args.reported === true,
   });
 }
@@ -165,7 +166,7 @@ function endingHere(args: {
  */
 export function makesCompletionMention(signals: {
   notify?: string;
-  directive?: string;
+  directive?: Addressee;
   chainContinues?: string;
   endedBecause?: string;
   reported?: boolean;
@@ -186,7 +187,7 @@ export function makesCompletionMention(signals: {
 export function buildCommentBody(args: {
   agent: string;
   notify?: string;
-  directive?: string;
+  directive?: Addressee;
   chainContinues?: string;
   endedBecause?: string;
   /**

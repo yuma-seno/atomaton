@@ -127,6 +127,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
+import { addresseeName, addresseeOf } from "../../domain/work/addressee.ts";
 import { contextsPassed, decideValidationOutcome } from "../../domain/work/pr-validation.ts";
 import { dispatchWorkflow, gh, ghRead } from "../../adapters/github/gh.ts";
 import { ciDispatchArgs } from "../../adapters/actions/dispatch-targets.ts";
@@ -138,7 +139,7 @@ import type { ThreadRequest } from "../../adapters/github/thread.ts";
 import { latestRequestOn } from "../../adapters/github/thread.ts";
 import { takeDownPersonCommand } from "../../adapters/github/removed-comment.ts";
 import { findConflictMarkers } from "./lib/conflict-markers.ts";
-import { hasAgentDefinition } from "../../adapters/runner/agent-definitions.ts";
+import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 import { getWorkflowName } from "../../adapters/runner/config.ts";
 import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
@@ -910,6 +911,11 @@ function main(): void {
   // fallback used to be written on both sides with nothing keeping them equal.
   const workflow = getWorkflowName("ci", DEFAULT_CI_WORKFLOW);
 
+  // One roster for the whole verdict: the thread's routing and the pull request's
+  // origin tag are resolved against the same definitions directory, and it is read
+  // once however many names the thread turns out to carry.
+  const resolver = agentResolver(defDir);
+
   // Read before anything is decided, and an absent file stops the run. The step
   // that writes it writes it unconditionally, including empty, so absence means the
   // step did not run — and "we did not check" must never be able to look like
@@ -1030,7 +1036,7 @@ function main(): void {
   let hold: ThreadHold;
   let threadRequest: ThreadRequest | undefined;
   try {
-    threadRequest = latestRequestOn(repo, values.number ?? "", (name) => hasAgentDefinition(name, defDir));
+    threadRequest = latestRequestOn(repo, values.number ?? "", resolver);
     hold = threadRequest.hold;
   } catch (e) {
     log(`could not read the thread for the routing gate: ${(e as Error).message}`);
@@ -1040,7 +1046,9 @@ function main(): void {
   // verdict is mostly decided, and an empty body only means the origin agent is unknown.
   const bodyRead = readPullRequest<{ body?: string }>(repo, Number(values.number), "body");
   const prBody = bodyRead.known ? (bodyRead.value.body ?? "") : "";
-  const engineerAgent = ORIGIN_AGENT_TAG.readProse(prBody) ?? "";
+  // A tag naming an agent with no definition is the same answer as no tag: a person
+  // cannot ask for it, and the summary must not offer a name nothing can start.
+  const engineerAgent = addresseeOf(resolver(ORIGIN_AGENT_TAG.readProse(prBody) ?? ""));
 
   // A refused dispatch form rides as its own field rather than joining the deliverable
   // problems: both mean "CI was not run", and the verdict they produce differs only in
@@ -1049,7 +1057,7 @@ function main(): void {
   // `CiDispatchForm` for which is which.
   const outcome = decideValidationOutcome({
     conclusion,
-    reviewerAgent: threadRequest?.newestRequestedAgent ?? "",
+    reviewerAgent: threadRequest?.newestRequestedAgent,
     engineerAgent,
     hold,
     deliverableProblems,
@@ -1122,7 +1130,7 @@ function main(): void {
   }
 
   writeStepOutput({
-    next_agent: outcome.next?.agent ?? "",
+    next_agent: outcome.next === undefined ? "" : addresseeName(outcome.next.agent),
     conclusion,
     // Whether the verdict this run judged the work `passed`, passed to the dispatch as
     // `--verdict-passed`. The answers-request check reads it when the thread's last

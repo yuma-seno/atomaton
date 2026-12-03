@@ -37,6 +37,7 @@ import { gh, ghRead, mustSucceed, splitConcatenatedJson } from "./gh.ts";
 import { AGENT_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, isQuotation, proseOnly, QUOTES_TAG, STOP_TAG, SUPERSEDE_TAG, TOOK_TAG } from "./tags.ts";
 import { readRunStatus } from "./run-status.ts";
 import { openUnderOf } from "./issue-links.ts";
+import { addresseeName, addresseeOf, type Addressee, type AddresseeResolver } from "../../domain/work/addressee.ts";
 import { lockVerdict } from "../../domain/work/stale-lock.ts";
 import { parseCommentCommand } from "../../domain/work/comment-command.ts";
 import { actorOfUserType } from "./actor.ts";
@@ -765,9 +766,10 @@ export interface ThreadRequest {
   /**
    * The agent the thread's newest request names — a dispatch marker included — with
    * the body's own `/<agent>` line as the fallback. This is the routing default: who
-   * works next when nothing has answered the request yet.
+   * works next when nothing has answered the request yet. Absent when the thread names
+   * nobody the roster can resolve, which is the same answer as naming nobody.
    */
-  newestRequestedAgent: string;
+  newestRequestedAgent: Addressee | undefined;
   /**
    * Where the ball sits when the verdict lands — `threadHold`, from the same walk.
    * This is what decides whether the verdict's dispatch may start at all: a call
@@ -785,26 +787,31 @@ export interface ThreadRequest {
  * argument `checkDispatchMarker` makes, and for the same reason: the API has a rate
  * limit, and a validation runs on every push to every agent pull request.
  *
- * `isKnownAgent` filters the name each answer routes by: a name with no definition is
- * skipped rather than returned, so a typo falls back to the next request instead of
- * dispatching nobody.
+ * `resolve` is the roster, and it filters the name each answer routes by: a name with
+ * no definition is skipped rather than returned, so a typo falls back to the next
+ * request instead of dispatching nobody. What comes back is the destination itself, so
+ * the caller's routing has no name left to check.
  */
 export function latestRequestOn(
   repo: string,
   number: string | number,
-  isKnownAgent: (name: string) => boolean,
+  resolve: AddresseeResolver,
 ): ThreadRequest {
   const { body, shaped } = readThread(repo, number);
   // A name with no definition cannot be dispatched, so each answer routes by the
   // nearest name that can.
-  const known = (name: string): string => (isKnownAgent(name) ? name : "");
+  const known = (name: string): string => {
+    const agent = addresseeOf(resolve(name));
+    return agent === undefined ? "" : addresseeName(agent);
+  };
+  // The standing request keeps the strict read: it is what a dispatch will act on, and
+  // one name for it means the dispatch acts on what was actually asked.
+  const newest = latestRequestedAgent(body, shaped.comments, {
+    ...readers,
+    requestedAgent: (text) => known(readers.requestedAgent(text)),
+  });
   return {
-    // The standing request keeps the strict read: it is what a dispatch will act on,
-    // and one name for it means the dispatch acts on what was actually asked.
-    newestRequestedAgent: latestRequestedAgent(body, shaped.comments, {
-      ...readers,
-      requestedAgent: (text) => known(readers.requestedAgent(text)),
-    }),
+    newestRequestedAgent: addresseeOf(resolve(newest)),
     hold: holdHealed(repo, number, shaped),
   };
 }

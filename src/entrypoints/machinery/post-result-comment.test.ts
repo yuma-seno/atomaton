@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { addressed } from "../../domain/work/testing/addressee.ts";
 import { buildCommentBody, makesCompletionMention } from "./lib/post-result/comment-body.ts";
 import { buildFooter } from "./lib/post-result/footer.ts";
 import { lastAgentText } from "./lib/post-result/run-facts.ts";
@@ -103,7 +104,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
     const body = buildCommentBody({
       agent: "atomaton",
       notify: "octocat",
-      directive: "engineer",
+      directive: addressed("engineer"),
       endedBecause: "stopped",
       runUrl: "http://example.com/run/1",
       output: "Handing off.",
@@ -116,7 +117,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
     const body = buildCommentBody({
       agent: "atomaton",
       notify: "octocat",
-      directive: "engineer",
+      directive: addressed("engineer"),
       endedBecause: "runtime",
       runUrl: "http://example.com/run/1",
       output: "Handing off.",
@@ -296,7 +297,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
     const body = buildCommentBody({
       agent: "atomaton",
       notify: "octocat",
-      directive: "engineer",
+      directive: addressed("engineer"),
       runUrl: "http://example.com/run/1",
       output: "Handing off.",
     });
@@ -328,7 +329,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
   test("tags a directive handoff as one, on the node it hands over", () => {
     const body = buildCommentBody({
       agent: "atomaton",
-      directive: "engineer",
+      directive: addressed("engineer"),
       chainContinues: "true",
       runUrl: "http://example.com/run/1",
       output: "Handing off.",

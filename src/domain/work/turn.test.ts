@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { addresseeName } from "./addressee.ts";
+import { addressed } from "./testing/addressee.ts";
 import {
   endingOf,
   nextToDispatch,
@@ -13,7 +15,7 @@ function signals(overrides: Partial<TurnSignals> = {}): TurnSignals {
     endedBecause: "completed",
     loopLimitReached: false,
     chainContinues: false,
-    directive: "",
+    directive: undefined,
     reported: true,
     ...overrides,
   };
@@ -26,7 +28,7 @@ describe("endingOf", () => {
     expect(endingFor({ succeeded: false }).ended).toBe("failed");
     // A directive from a run that crashed is not a hand-off. Nothing below the
     // failure is known to have been meant.
-    expect(endingFor({ succeeded: false, directive: "engineer" }).ended).toBe("failed");
+    expect(endingFor({ succeeded: false, directive: addressed("engineer") }).ended).toBe("failed");
   });
 
   test("a person stopping it is its own ending, not a limit", () => {
@@ -63,7 +65,7 @@ describe("endingOf", () => {
     // A park beats the chain limits and a hand-off: the children are already
     // running, and the limits catch the re-invoked parent instead.
     expect(endingFor({ parked: true, loopLimitReached: true }).ended).toBe("parked");
-    expect(endingFor({ parked: true, directive: "reviewer" }).ended).toBe("parked");
+    expect(endingFor({ parked: true, directive: addressed("reviewer") }).ended).toBe("parked");
   });
 
   /** Two different ceilings. A person goes and looks at different things. */
@@ -73,9 +75,9 @@ describe("endingOf", () => {
   });
 
   test("naming the next agent is a hand-off", () => {
-    const ending = endingFor({ directive: "reviewer" });
+    const ending = endingFor({ directive: addressed("reviewer") });
     expect(ending.ended).toBe("handed-off");
-    expect(ending.next).toEqual({ agent: "reviewer" });
+    expect(ending.next).toEqual({ agent: addressed("reviewer") });
   });
 
   /**
@@ -97,17 +99,22 @@ describe("endingOf", () => {
 
   /** A directive still is: the agent it names runs on THIS node. */
   test("and a directive beside it is still a hand-off", () => {
-    const ending = endingFor({ chainContinues: true, directive: "reviewer" });
+    const ending = endingFor({ chainContinues: true, directive: addressed("reviewer") });
     expect(ending.ended).toBe("handed-off");
-    expect(ending.next).toEqual({ agent: "reviewer" });
+    expect(ending.next).toEqual({ agent: addressed("reviewer") });
   });
 
   test("nothing continuing at all is finished", () => {
     expect(endingFor().ended).toBe("finished");
   });
 
-  test("whitespace is not a name", () => {
-    expect(endingFor({ directive: "   " }).ended).toBe("finished");
+  /**
+   * Whitespace is not a name, and it no longer reaches here to be trimmed: it is
+   * `nobody` at the resolution (`domain/work/addressee.test.ts`), so a turn either
+   * names a destination or names none. What this pins is the absence.
+   */
+  test("a turn that named nobody is finished", () => {
+    expect(endingFor({ directive: undefined }).ended).toBe("finished");
   });
 
   /**
@@ -127,7 +134,7 @@ describe("endingOf", () => {
    * a run that reported nothing.
    */
   test("a hand-off is a hand-off whether or not the agent wrote a closing line", () => {
-    expect(endingFor({ reported: false, directive: "reviewer" }).ended).toBe("handed-off");
+    expect(endingFor({ reported: false, directive: addressed("reviewer") }).ended).toBe("handed-off");
     // And a dispatch elsewhere is still silence — `no-report` with the run it started
     // recorded beside it, rather than a hand-off nobody on this node can answer.
     expect(endingFor({ reported: false, chainContinues: true }).ended).toBe("no-report");
@@ -156,7 +163,7 @@ describe("shouldReleaseGuard", () => {
   test("releases on every ending that handed back", () => {
     for (const overrides of [
       { succeeded: false },
-      { succeeded: false, directive: "engineer" },
+      { succeeded: false, directive: addressed("engineer") },
       { endedBecause: "stopped" },
       { endedBecause: "runtime" },
       { endedBecause: "loop" },
@@ -173,8 +180,8 @@ describe("shouldReleaseGuard", () => {
 
   test("stays held only while work is still going", () => {
     expect(shouldReleaseGuard(endingFor({ chainContinues: true }))).toBe(false);
-    expect(shouldReleaseGuard(endingFor({ directive: "reviewer" }))).toBe(false);
-    expect(shouldReleaseGuard(endingFor({ chainContinues: true, directive: "reviewer" }))).toBe(false);
+    expect(shouldReleaseGuard(endingFor({ directive: addressed("reviewer") }))).toBe(false);
+    expect(shouldReleaseGuard(endingFor({ chainContinues: true, directive: addressed("reviewer") }))).toBe(false);
     // A park is the second holder (#208): the children it started are running under
     // this node, and the aggregation re-invocation is the collection of the turn,
     // not a new one.
@@ -202,7 +209,7 @@ describe("shouldReleaseGuard", () => {
   /** A ceiling reached mid-chain ends the turn even though something was in flight. */
   test("a ceiling beats work in flight", () => {
     expect(shouldReleaseGuard(endingFor({ endedBecause: "runtime", chainContinues: true }))).toBe(true);
-    expect(shouldReleaseGuard(endingFor({ loopLimitReached: true, directive: "reviewer" }))).toBe(true);
+    expect(shouldReleaseGuard(endingFor({ loopLimitReached: true, directive: addressed("reviewer") }))).toBe(true);
   });
 });
 
@@ -212,17 +219,17 @@ describe("shouldReleaseGuard", () => {
  */
 describe("who runs next", () => {
   test("a hand-off names who to start", () => {
-    expect(nextToDispatch(endingFor({ directive: "reviewer" }))).toEqual({ agent: "reviewer" });
+    expect(nextToDispatch(endingFor({ directive: addressed("reviewer") }))?.agent).toEqual(addressed("reviewer"));
   });
 
   test("nothing is started on any other ending", () => {
     for (const overrides of [
-      { succeeded: false, directive: "reviewer" },
-      { endedBecause: "stopped", directive: "reviewer" },
-      { endedBecause: "runtime", directive: "reviewer" },
-      { endedBecause: "loop", directive: "reviewer" },
-      { endedBecause: "context_limit", directive: "reviewer" },
-      { loopLimitReached: true, directive: "reviewer" },
+      { succeeded: false, directive: addressed("reviewer") },
+      { endedBecause: "stopped", directive: addressed("reviewer") },
+      { endedBecause: "runtime", directive: addressed("reviewer") },
+      { endedBecause: "loop", directive: addressed("reviewer") },
+      { endedBecause: "context_limit", directive: addressed("reviewer") },
+      { loopLimitReached: true, directive: addressed("reviewer") },
       { chainContinues: true },
       { reported: false },
       {},
@@ -236,24 +243,24 @@ describe("who runs next", () => {
    * was named, and this is where the chain stops rather than taking them.
    */
   test("the chain's limit names who would have run", () => {
-    expect(refusedByChainLimit(endingFor({ loopLimitReached: true, directive: "reviewer" }))).toEqual({
-      agent: "reviewer",
+    expect(refusedByChainLimit(endingFor({ loopLimitReached: true, directive: addressed("reviewer") }))).toEqual({
+      agent: addressed("reviewer"),
     });
   });
 
   test("this run's own ceiling is not that refusal", () => {
-    expect(refusedByChainLimit(endingFor({ endedBecause: "runtime", directive: "reviewer" }))).toBeUndefined();
+    expect(refusedByChainLimit(endingFor({ endedBecause: "runtime", directive: addressed("reviewer") }))).toBeUndefined();
   });
 
   test("a hand-off that happened is not a refusal", () => {
-    expect(refusedByChainLimit(endingFor({ directive: "reviewer" }))).toBeUndefined();
+    expect(refusedByChainLimit(endingFor({ directive: addressed("reviewer") }))).toBeUndefined();
   });
 
   /** Exactly one of the two can ever be answered, or a step would both run and be explained away. */
   test("no ending both dispatches and refuses", () => {
     for (const overrides of [
-      { directive: "reviewer" },
-      { loopLimitReached: true, directive: "reviewer" },
+      { directive: addressed("reviewer") },
+      { loopLimitReached: true, directive: addressed("reviewer") },
       { chainContinues: true },
       { succeeded: false },
       {},

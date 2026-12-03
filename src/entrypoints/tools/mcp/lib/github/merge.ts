@@ -20,6 +20,8 @@ import { executeMerge } from "../../../../../adapters/github/merge-execution.ts"
 import { log, REPO, mcpFail } from "./plumbing.ts";
 import { closeParentAndReport } from "./issues.ts";
 import { isIssueClosed, stackedMergeFields } from "./pr-read.ts";
+import { acceptedAddressee, addresseeName } from "../../../../../domain/work/addressee.ts";
+import { agentResolver } from "../../../../../adapters/runner/agent-definitions.ts";
 
 export async function mergePr(): Promise<string> {
   // The pull request this run sits on, and nothing else. There is no number
@@ -89,7 +91,10 @@ export async function mergePr(): Promise<string> {
   const handoff = decidePostMergeHandoff({
     parentIssue,
     parentAlreadyClosed: parentIssue !== undefined && isIssueClosed(parentIssue),
-    originAgent: ORIGIN_AGENT_TAG.readProse(body),
+    // Resolved here, where the tag is read: the decision re-invokes a destination, and
+    // a tag naming an agent with no definition re-invokes nobody (the close-directly
+    // fallback below, the same route an absent tag takes).
+    originAgent: acceptedAddressee(agentResolver()(ORIGIN_AGENT_TAG.readProse(body) ?? "")),
   });
 
   switch (handoff.kind) {
@@ -112,13 +117,13 @@ export async function mergePr(): Promise<string> {
         note: "GitHub closed the parent itself, from a \"Closes #N\" line. Nothing further was needed.",
       });
     case "reinvoke-origin-agent":
-      if (dispatchPostMergeAgent(REPO, handoff.parentIssue, handoff.agent)) {
+      if (dispatchPostMergeAgent(REPO, handoff.parentIssue, addresseeName(handoff.agent))) {
         return JSON.stringify({
           merged: true,
           closed_issue: null,
           parent_issue: handoff.parentIssue,
           parent_outcome: "reinvoked",
-          reinvoked_agent: handoff.agent,
+          reinvoked_agent: addresseeName(handoff.agent),
           ...stackedMerge,
         });
       }

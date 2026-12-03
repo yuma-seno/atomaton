@@ -72,6 +72,8 @@ import { resolveNotify } from "../../adapters/github/notify.ts";
 import { mentionPrefix } from "../../domain/work/mention.ts";
 import { decideRejectionHandoff } from "../../domain/work/handoff.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { acceptedAddressee, addresseeName } from "../../domain/work/addressee.ts";
+import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 
 export const ref = defineScript(import.meta.url);
 
@@ -93,7 +95,9 @@ function main(): void {
   // stand-down.
   const state = issueNumber === undefined ? undefined : readTargetState(issueNumber, repo);
   const issueAlreadyClosed = state?.known === true && state.state !== "open";
-  const originAgent = ORIGIN_AGENT_TAG.readProse(body);
+  // Resolved where the tag is read: the notice names an agent a person can ask for, so
+  // a tag with no definition behind it is the same answer as no tag at all.
+  const originAgent = acceptedAddressee(agentResolver()(ORIGIN_AGENT_TAG.readProse(body) ?? ""));
 
   const handoff = decideRejectionHandoff({
     parentIssue: issueNumber,
@@ -115,8 +119,8 @@ function main(): void {
         `${mentionPrefix(notify)}Atomaton: pull request #${prNumber} for this issue was closed without merging, ` +
         "and nobody has decided whether that settles what this issue asked for. The machine closes nothing " +
         "and starts nothing here. " +
-        `The branch the pull request came from still exists and \`${handoff.agent}\` can resume from it: ` +
-        `comment /${handoff.agent} on this issue to carry on, or close this issue if the close settled it.`,
+        `The branch the pull request came from still exists and \`${addresseeName(handoff.agent)}\` can resume from it: ` +
+        `comment /${addresseeName(handoff.agent)} on this issue to carry on, or close this issue if the close settled it.`,
       );
       const posted = commentOnDetailed(repo, handoff.parentIssue, notice);
       if (!posted.ok) {

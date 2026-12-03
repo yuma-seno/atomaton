@@ -27,6 +27,7 @@
  * said. What tells a person what failed is the failure comment this domain's caller
  * posts; what continues the work is the call the thread carries, red or green.
  */
+import { addresseeName, type Addressee } from "./addressee.ts";
 import type { ThreadHold } from "./thread.ts";
 import type { NextTurn } from "./turn.ts";
 
@@ -124,17 +125,23 @@ export interface ValidationOutcome {
  * call is waiting (`free` or `parked`), and `engineerAgent` is never dispatched at
  * all -- it is the name the failure comment offers, the agent a person can ask for.
  *
- * Either may be empty, and empty is a real answer: nobody was named. The verdict
- * then dispatches nobody, and the failure comment is the only thing left that can
- * say who a person could ask for the work.
+ * Either may be absent, and absent is a real answer: nobody was named, or the name the
+ * thread carried has no definition. The verdict then dispatches nobody, and the
+ * failure comment is the only thing left that can say who a person could ask for the
+ * work.
+ *
+ * Both are destinations rather than names, resolved where they were read -- the
+ * `/<agent>` line and the `atomaton:origin-agent` tag are both strings out of a pull
+ * request. Read as `string`, an unresolvable name arrived here indistinguishable from
+ * a live one, and the routing below then decided whether to hand the turn to it.
  */
 export interface ValidationInput {
   /** GitHub's own conclusion for the dispatched run. Empty means it never reached one. */
   conclusion: string;
   /** The agent the thread's newest call names: the body's `/<agent>` line, or a comment's. */
-  reviewerAgent: string;
+  reviewerAgent?: Addressee;
   /** The agent that opened the pull request, from `atomaton:origin-agent` -- the name the failure comment offers. */
-  engineerAgent: string;
+  engineerAgent?: Addressee;
   /**
    * Where the ball sits when the verdict lands, from `threadHold`.
    *
@@ -197,11 +204,11 @@ export function contextsPassed(verdict: ValidationVerdict): boolean {
  *
  * An unset `reviewerAgent` or `engineerAgent` is a project that has not named one,
  * and a hand-off to the empty string is the bug that shape invites: it reads as a
- * dispatch right up to the moment something tries to run an agent called "".
+ * dispatch right up to the moment something tries to run an agent called "". The
+ * absent case is now absent all the way down — there is no name to spell "".
  */
-function handTo(agent: string): { next?: NextTurn } {
-  const named = agent.trim();
-  return named === "" ? {} : { next: { agent: named } };
+function handTo(agent: Addressee | undefined): { next?: NextTurn } {
+  return agent === undefined ? {} : { next: { agent } };
 }
 
 /**
@@ -211,9 +218,8 @@ function handTo(agent: string): { next?: NextTurn } {
  * verdict; it is the name a person needs when the verdict dispatches nobody. Empty,
  * the whole clause goes: a person's own pull request has nobody to suggest.
  */
-function askFor(engineerAgent: string): string {
-  const named = engineerAgent.trim();
-  return named === "" ? "" : ` Comment /${named} on this pull request to ask for it.`;
+function askFor(engineerAgent: Addressee | undefined): string {
+  return engineerAgent === undefined ? "" : ` Comment /${addresseeName(engineerAgent)} on this pull request to ask for it.`;
 }
 
 /**
