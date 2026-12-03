@@ -31,43 +31,15 @@
  * `tests/contract/merge-sites.test.ts` holds.
  */
 
+import type { MergePolicy } from "./declared-config.ts";
 import type { MergeGateMatch } from "./merge-gates.ts";
 import { pathClaimedBy } from "./path-patterns.ts";
-
-/** What a check on the head commit came to. */
-export type CheckOutcome =
-  /** Nothing has concluded yet: it may still register, or still finish. */
-  | "pending"
-  /** It finished, and it did not fail. */
-  | "passing"
-  /** It finished, and it did not pass. */
-  | "failing";
-
-/** A single check run on the head commit, reduced to what reporting needs. */
-export interface CheckRun {
-  name: string;
-  /** What it came to. The one field of this interface a rule here reads. */
-  outcome: CheckOutcome;
-  /**
-   * The words the forge reported, carried so a blocker can quote them back.
-   *
-   * Neither is read by a rule here. Which word means which `outcome` was decided at
-   * the read that translated it (`adapters/github/merge-signals.ts`), so nothing in
-   * this module compares one.
-   */
-  evidence: {
-    /** The status word as reported: what a check still running is called. */
-    status: string;
-    /** The conclusion word as reported, absent while a check is incomplete. */
-    conclusion: string | null;
-  };
-  detailsUrl?: string;
-}
+import { standingFor, type CheckVerdict } from "./standing-verdict.ts";
 
 /**
  * A workflow run on the head commit that has not finished.
  *
- * Deliberately not a `CheckRun`. A GitHub Actions status context — `atomaton-check` —
+ * Deliberately not a `CheckVerdict`. A GitHub Actions status context — `atomaton-check` —
  * does not exist until the job that produces it starts, so for the first minutes of a
  * run the commit carries a workflow run and no check run of that name. Read as
  * `checks-missing` that window is a false statement about the commit ("has not run"
@@ -185,19 +157,17 @@ export interface MergeSignals {
    * stays theirs to merge.
    */
   authoredByAgent: boolean;
-  /** Check runs on the head commit, used to name what is failing or pending. */
-  checks: CheckRun[];
   /**
-   * Names whose mirror on the head commit holds an older verdict than CI's own run of
-   * that name — the run that is not the mirror concluded passing afterwards.
+   * What is standing for every name the head commit carries a run of — one entry per
+   * name, from `domain/delivery/standing-verdict.ts`.
    *
-   * A ruleset reads the mirror, so while one is behind the commit is refused however
-   * green the job's own run is (#807). The ruleset's answer is not re-derived here: the
-   * caller has a validation to dispatch, and that validation rewrites the mirror from
-   * CI's latest conclusion. What this is for is refusing, and saying why, in the window
-   * before it has run.
+   * The same reading `handoff-validation.ts` dispatches on and `validate-pull-request.ts`
+   * writes the mirror from. Nothing here decides which run speaks for a name, and a
+   * `stale` entry is a required check the ruleset reads an older verdict for (#807): the
+   * caller's validation rewrites the mirror, and a merge is refused in the window before
+   * it has run.
    */
-  staleMirrorChecks: string[];
+  checks: CheckVerdict[];
   /**
    * Workflow runs on the head commit that have not finished, of any workflow.
    *
@@ -257,7 +227,7 @@ export interface MergeSignals {
    */
   stackedMerge: StackedMerge | null;
   /** `merge.policy` from config.yaml. Atomaton's own gate, not GitHub's. */
-  mergePolicy: string;
+  mergePolicy: MergePolicy;
   /**
    * Paths this pull request changes that govern how agents run — workflows,
    * agent definitions, tool configuration, rulesets.
@@ -480,11 +450,10 @@ function describeActiveRuns(activeRuns: readonly ActiveRun[]): string {
  */
 function explainRequiredChecks(signals: MergeSignals): Blocker[] {
   const blockers: Blocker[] = [];
-  const byName = new Map(signals.checks.map((c) => [c.name, c]));
 
   for (const context of signals.requiredChecks) {
-    const run = byName.get(context);
-    if (!run) {
+    const standing = standingFor(signals.checks, context);
+    if (standing.standing === "absent") {
       // Absent is two different situations, and the difference is whether a run for
       // this commit is in flight. GitHub creates the context when the producing job
       // reaches it, so a commit that is being validated right now has its workflow
@@ -503,16 +472,16 @@ function explainRequiredChecks(signals: MergeSignals): Blocker[] {
           detail: `required check "${context}" has not run on the head commit`,
         });
       }
-    } else if (run.outcome === "pending") {
+    } else if (standing.standing === "pending") {
       blockers.push({
         kind: "checks-pending",
-        detail: `required check "${context}" is ${run.evidence.status}`,
+        detail: `required check "${context}" is ${standing.evidence.status}`,
       });
-    } else if (run.outcome === "failing") {
-      const where = run.detailsUrl ? ` (${run.detailsUrl})` : "";
+    } else if (standing.standing === "failing") {
+      const where = standing.detailsUrl ? ` (${standing.detailsUrl})` : "";
       blockers.push({
         kind: "checks-failing",
-        detail: `required check "${context}" concluded ${run.evidence.conclusion}${where}`,
+        detail: `required check "${context}" concluded ${standing.evidence.conclusion}${where}`,
       });
     }
   }
@@ -561,7 +530,7 @@ export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor): 
       // checking". Atomaton refuses in GitHub's place.
       if (!signals.requiredChecksEnforceable) {
         for (const run of signals.checks) {
-          if (run.outcome !== "failing") continue;
+          if (run.standing !== "failing") continue;
           const where = run.detailsUrl ? ` (${run.detailsUrl})` : "";
           blockers.push({
             kind: "checks-failing",
@@ -624,8 +593,8 @@ export function decideMergeReadiness(signals: MergeSignals, actor: MergeActor): 
   // computed state, because a state is what #807 caught agreeing with a merge the API
   // then refused. CI reached `passing` afterwards and the mirror has not caught up, so
   // the verdict the ruleset would read is the older one — and that is the refusal.
-  for (const context of signals.staleMirrorChecks) {
-    if (!signals.requiredChecks.includes(context)) continue;
+  for (const context of signals.requiredChecks) {
+    if (!standingFor(signals.checks, context).stale) continue;
     blockers.push({
       kind: "checks-stale",
       detail:

@@ -25,6 +25,7 @@ everything else about the runner. This table is the one place that knows both.
 | `chain.labels.in_progress` | [work](../work/reference.md#chainlabels) |
 | `chain.labels.launched` | [work](../work/reference.md#chainlabels) |
 | `chain.labels.sub_issue` | [work](../work/reference.md#chainlabels) |
+| `chain.labels.waiting_for_person` | [work](../work/reference.md#chainlabels) |
 | `checks.jobs` | [pipeline](../pipeline/reference.md#checksjobs) |
 | `checks.your_workflow` | [pipeline](../pipeline/reference.md#checksyour_workflow) |
 | `deploy.on_demand` | [pipeline](../pipeline/reference.md#deployon_demand) |

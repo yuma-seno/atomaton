@@ -45,10 +45,12 @@ also what an absent key means.
 [`update.detection_scope`](../../work/reference.md#updatedetection_scope). An absent
 key means every one — what repositories noticed before the key existed — and the
 shipped template states `marked` outright. At `marked`, only the releases whose notes
-carry `atomaton:adopt` are noticed: a newer release with no mark in its notes writes no
-notice and starts nothing, and the hourly run stays green. The template marks a release
-when a stale tree should stop waiting for it, which is a judgement about the release
-rather than about how far its version number moved.
+carry the mark `<!-- atomaton:adopt -->` are noticed — an HTML comment, so it is
+invisible in the notes as rendered, and only the whole comment counts: a body that
+merely mentions the token `atomaton:adopt` carries no mark. A newer release with no
+mark in its notes writes no notice and starts nothing, and the hourly run stays green.
+The template marks a release when a stale tree should stop waiting for it, which is a
+judgement about the release rather than about how far its version number moved.
 
 `pr` and `pr-agent` need `ATOMATON_UPDATE_TOKEN`, which the update needs anyway.
 Without it nothing can be started, so the run settles for the notice it would have

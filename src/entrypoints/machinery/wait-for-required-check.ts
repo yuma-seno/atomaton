@@ -1,12 +1,16 @@
 #!/usr/bin/env bun
 /**
- * wait-for-required-check.ts — the CLI `release.yml` calls before it merges its own
- * pull request.
+ * wait-for-required-check.ts — the CLI `release.yml`'s merge step is to run before
+ * merging its own pull request.
  *
  * The wait itself is `lib/wait-for-required-check.ts`, which `update-atomaton.ts`
  * calls too. This script is the thin shell between a workflow step and that function,
  * the way `dispatch-cd.ts` is for the merge bridge: nothing here decides anything the
  * function does not, and the only thing this adds is the exit status the shell needs.
+ *
+ * `release.yml`'s merge step runs this script: the workflow edit needed a
+ * credential allowed to write `.github/workflows/`, which no agent run has, so it
+ * landed as a person's change on top of #866.
  *
  * A timeout is an `::error` and a failed step rather than a warning: the release does
  * not merge itself if its required check never registered, and the person reading the
