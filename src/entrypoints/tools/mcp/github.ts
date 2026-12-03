@@ -155,10 +155,12 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
 // prose, carrying Atomaton's own state markers, which are not part of any answer an
 // agent asked for. See `withoutBookkeeping`.
 //
-// `get_pr_diff` and `search_code` are deliberately absent. What they return is the
-// text under review, where a tag-shaped literal is part of the change rather than a
+// `get_pr_diff` and `search_code` are deliberately absent. What `search_code` returns is
+// the text under review, where a tag-shaped literal is part of the change rather than a
 // note about it -- `adapters/bookkeeping.test.ts` holds one, and stripping it showed a
-// reviewer a diff that was not the diff.
+// reviewer a diff that was not the diff. `get_pr_diff` returns no text at all: the diff
+// goes to a file and the result is that path and a summary, so the wrap has no prose to
+// edit and putting it on the list would gain nothing.
 //
 // `list_issues` and `list_prs` are absent because they return no body at all.
 const dispatch = withoutBookkeeping(rawDispatch, [
