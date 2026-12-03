@@ -177,6 +177,12 @@ function shown(full: string): string {
   return rel && !rel.startsWith("..") ? rel.split(sep).join("/") : full;
 }
 
+/** Whether `one` holds `other` as a strict subtree -- other sits beneath it, not at it. */
+function contains(one: string, other: string): boolean {
+  const rel = relative(one, other);
+  return rel !== "" && !isAbsolute(rel) && !rel.split(sep).includes("..");
+}
+
 const READ_SCHEMA = z.object({
   path: z
     .string()
@@ -383,15 +389,19 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
   const asked = a.path === undefined ? ["."] : Array.isArray(a.path) ? a.path : [a.path];
   const limit = a.max_matches ?? DEFAULT_MAX_MATCHES;
 
+  const fulls = asked.map((one) => within(one));
   // grep is given relative paths so that it prints relative paths, rather than being
   // given absolute ones and having the prefix cut off afterwards. Cutting at the first
   // colon is what a line like `C:\repo\file.ts:9:...` breaks, and the runner being
   // Linux is not a reason to write something that is wrong anywhere else.
-  const targets = asked.map((one) => {
-    const full = within(one);
+  const places = fulls.map((full) => {
     const rel = relative(process.cwd(), full);
-    return rel === "" ? "." : rel.startsWith("..") ? full : rel.split(sep).join("/");
+    return {
+      full,
+      spelled: rel === "" ? "." : rel.startsWith("..") ? full : rel.split(sep).join("/"),
+    };
   });
+  const targets = places.map((one) => one.spelled);
 
   // The skip set, decided before the flags are: a caller's own `exclude` replaces the
   // defaults rather than extending them, so `exclude: ["min.js"]` searches node_modules
@@ -506,11 +516,56 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
   // holds is the slice below; this only stops one pathological file filling the buffer.
   args.push(`-m${limit + 1}`, "-e", a.pattern, "--");
 
+  // grep searches each operand in turn and keeps no record of the places it has
+  // already reached, so an operand sitting inside another operand's subtree was
+  // searched twice over (#919): named as the file it is, and again when the
+  // recursion of the one holding it reached it. The count said one more than the
+  // tree agreed to, with no line in the answer to blame. An operand is dropped
+  // only when the traversal of the operand holding it reaches it -- a hold alone
+  // proves less, and two shapes that drop would have swallowed answers back:
+  //   - a place that does not exist stays on the argv, because the miss is grep's
+  //     to report (the path-glob branch says the same by throwing) and a silent
+  //     whole-tree answer would have read as the tree agreeing to it;
+  //   - a place the skip flags keep out of the traversal stays too: a name a skip
+  //     glob matches is a descent --exclude-dir stops for directories and
+  //     --exclude for the file's own, so what sits behind that name is reached
+  //     only by the operand naming it, and the flags still apply to it.
+  // Operands naming the identical place stay doubled, the way shell grep doubles
+  // them, and that shape is this ticket's out. The walk above (a path-shaped glob)
+  // needs none of this: it names files by whole path into a Set, which is already
+  // the union, and a file named directly is searched even when the glob would keep
+  // its siblings out.
+  let batches: string[][];
+  if (chunks) {
+    batches = chunks;
+  } else {
+    // Tested the way the walk branch tests its own candidates: per path name,
+    // the name the two flag forms match, not which spelling reached it.
+    const skipGlobs = skips.map((skip) => new Bun.Glob(skip));
+    const reached = (holder: string, one: string): boolean => {
+      const rel = relative(holder, one);
+      return rel !== "" && rel.split(sep).every((part) => !skipGlobs.some((skip) => skip.match(part)));
+    };
+    batches = [
+      places
+        .filter((one, i) => {
+          // Not held: grep gets it, as the only place its answers can come from.
+          const holder = places.find((other, j) => j !== i && contains(other.full, one.full));
+          if (!holder) return true;
+          // Held but missing: the miss is grep's to name, not ours to swallow.
+          if (!existsSync(one.full)) return true;
+          // Held and present: dropped only when the traversal reaches it.
+          return !reached(holder.full, one.full);
+        })
+        .map((one) => one.spelled),
+    ];
+  }
+
   // grep exits 1 for "no matches", which is an answer rather than a failure. Anything
   // above that is the tool failing, and saying so matters: a broken search and a clean
   // repository return the same empty result otherwise.
   let found: string[] = [];
-  for (const operands of chunks ?? [targets]) {
+  for (const operands of batches) {
     const run = spawnSync("grep", [...args, ...operands], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
     if (run.error) throw new Error(`grep could not be run: ${run.error.message}`);
     if (run.status !== null && run.status > 1) {
