@@ -4039,14 +4039,238 @@
       "role": "tool",
       "content": "{\"number\":932,\"url\":\"https://github.com/yuma-seno/atomaton/pull/932\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-964b6c73bf21ba4c"
+    },
+    {
+      "role": "user",
+      "content": "PR #932: Accept an omitted `reviewer` again: #821 asked for the label, not a required choice\n**Labels:** atomaton/in-progress\n**Linked Issue:** #821\n\n/reviewer\n\nPart of #821\nReverts the part of #824 that was outside #821's ask. `create_pr` no longer refuses a call that leaves `reviewer` out; everything else #824 added stays.\n\n## What goes\n\n`createPr` had a guard at the top refusing `a.reviewer === undefined`, with a message naming both spellings. It is gone. An omitted argument reaches the same `agentResolver()(a.reviewer ?? \"\")` that `\"\"` always did and comes back `nobody`, so the call opens the same pull request as `reviewer: \"\"`: no `/<agent>` line, no agent declared as attending, the unattended notice left on the pull request, CI still dispatched, and the turn labels moved to a person when the verdict is green.\n\nThe schema description no longer says the argument is required, and no longer says leaving it out is refused.\n\n## What stays\n\n- `reviewer: \"\"` is accepted, and its test is untouched.\n- #820's refusal of a non-empty name with no definition is untouched. Its remedy sentence offers \"omit it\" again, which is true again.\n- The whole label mechanism — `handsToPerson`, the `hand_to_person` step output, the workflow step, and every test of them — is untouched, as the decision asked.\n\n## Tests\n\nThe refusal test is replaced by a pin that the omitted call behaves like the deliberate none: `validation_dispatched: true`, no reviewer line in the created body, and the \"no reviewer named and nobody mentioned\" notice posted. `bun run lint` and `bun run test` pass on a clean tree: 3125 tests, 0 failures.\n\n## One place I did not follow the instruction literally\n\nThe scope asked the shipped `atomaton.md` clause to name `atomaton/waiting-for-person`. `src/content/` is text that has to be true for any adopter, and this label name is a setting (`labels.waiting_for_person` in `config.yaml`), so the clause says the turn goes to a person once CI is green, and the literal label name stays in `docs/`, where it describes this repository.\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/47088075477)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-03T10:46:50Z",
+        "event_type": "pr_opened",
+        "id": "pr-932",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-03T10:56:04Z",
+        "event_type": "issue_comment",
+        "id": 7375979713,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/docs/pull-requests/how-it-works.md b/docs/pull-requests/how-it-works.md\nindex 9fa6e187..3f478b0d 100644\n--- a/docs/pull-requests/how-it-works.md\n+++ b/docs/pull-requests/how-it-works.md\n@@ -19,21 +19,19 @@ already said, and on a release pull request it pinged a person after every run\n that was about to merge itself.\n \n A fourth starts nobody and is not silent: a green verdict on a pull request that\n-named nobody (`reviewer: \"\"`) hands the turn to a person and moves the turn\n-labels, so the pull request is visibly theirs — see\n+named nobody (`reviewer: \"\"`, or no `reviewer` at all) hands the turn to a person\n+and moves the turn labels, so the pull request is visibly theirs — see\n [below](#when-nobody-is-named-to-look-at-it).\n \n ## When nobody is named to look at it\n \n-Asking is a choice the caller makes, and it has exactly two answers. `create_pr`\n-takes `reviewer`, and it is required: an existing agent's name — that agent runs\n-once CI passes — or `\"\"`, which hands the pull request to a person and dispatches\n-nobody. Leaving the argument out is refused, because \"nobody was named\" and\n-\"somebody was meant and forgotten\" are different states and only the caller knows\n-which one it is.\n+Asking is a choice the caller makes, and naming nobody is one of the answers.\n+`create_pr` takes `reviewer`: an existing agent's name — that agent runs once CI\n+passes — or nobody. Nobody is spelled either way, `\"\"` or the argument left out,\n+and the two mean the same thing.\n \n-`\"\"` is the state that used to go quiet. CI runs, the check goes green, and the\n-work waits for someone who was never told:\n+That state used to go quiet. CI runs, the check goes green, and the work waits for\n+someone who was never told:\n \n - the machinery says so on the pull request, addressed to whoever the run\n   resolves as the person to notify:\ndiff --git a/src/content/agent-definitions/atomaton.md b/src/content/agent-definitions/atomaton.md\nindex 065c1b13..c5ed9abd 100644\n--- a/src/content/agent-definitions/atomaton.md\n+++ b/src/content/agent-definitions/atomaton.md\n@@ -237,7 +237,7 @@ On re-entry:\n 2. Launch only pending children whose dependencies are now satisfied. Never relaunch a closed or previously launched child.\n 3. If no pending work remains, inspect completed results and verify they satisfy the parent outcome.\n 4. If integration gaps remain, create narrowly scoped follow-up children and dispatch them under the same policy.\n-5. Deliver the accumulated work. Each child merged into this issue's own branch rather than into the base, so the base has none of it yet — call `create_pr(title=..., body=..., reviewer=\"\")` to open that branch's pull request, or hand the delivery to `/engineer` when it needs work first. `reviewer` is required and is a choice: an existing agent's name, or `\"\"` for a person, which dispatches nobody and hands that person the turn once CI is green. Skip this only when no child produced code.\n+5. Deliver the accumulated work. Each child merged into this issue's own branch rather than into the base, so the base has none of it yet — call `create_pr(title=..., body=...)` to open that branch's pull request, or hand the delivery to `/engineer` when it needs work first. `reviewer` names who looks at it once CI passes: an existing agent's name, or nobody — `\"\"` or the argument left out, which mean the same thing — and nobody makes the pull request a person's, who is told on it and gets the turn once CI is green. Skip this only when no child produced code.\n 6. Once that pull request has merged, judge what merged against what this issue asked for, and take whichever of the two post-merge outcomes above that judgement reaches.\n \n `request_close_issue` carries the consolidated result in `summary`. Whether it closes the issue itself or asks the person who opened it to close it is the tool's own decision, taken from who opened it — not something to check first, and not something to report. For those two post-merge outcomes, never replace the call with a plain final response — the ending for a question or an investigation is the other one, stated in `What the person asked for` above.\ndiff --git a/src/content/agent-definitions/engineer.md b/src/content/agent-definitions/engineer.md\nindex 96f5283e..30e74775 100644\n--- a/src/content/agent-definitions/engineer.md\n+++ b/src/content/agent-definitions/engineer.md\n@@ -65,9 +65,10 @@ If it is not engineer-ready, do not edit. Return `/atomaton` on the first line,\n    committed does not exist: the work tree is discarded when the run ends, so a\n    run that edits files and then reports has produced nothing.\n 6. Call `create_pr(title=..., body=..., reviewer=\"reviewer\")`, with the\n-   behaviour and the verification in the body. `reviewer` is required and is a\n-   choice: an existing agent's name, or `\"\"` for a person, which dispatches nobody\n-   and hands them the turn when CI is green. Leaving it out is refused. Then read\n+   behaviour and the verification in the body. `reviewer` is a choice, not a\n+   requirement: an existing agent's name, or nobody at all — `\"\"` or the argument\n+   left out, which mean the same thing — and nobody means the pull request is a\n+   person's, told so on it, whose turn it is once CI is green. Then read\n    `validation_dispatched` in the result — when it is true the session ends there\n    and you are re-invoked later; when it is false nothing was scheduled, the\n    session is still open, and saying so is the last useful thing this run can do.\ndiff --git a/src/entrypoints/tools/mcp/lib/github/plumbing.ts b/src/entrypoints/tools/mcp/lib/github/plumbing.ts\nindex d3029756..ad33bab2 100644\n--- a/src/entrypoints/tools/mcp/lib/github/plumbing.ts\n+++ b/src/entrypoints/tools/mcp/lib/github/plumbing.ts\n@@ -260,21 +260,22 @@ export const LIST_ISSUES_SCHEMA = z.object({\n export const CREATE_PR_SCHEMA = z.object({\n   title: z.string().min(1).describe(\"Concise pull request title.\"),\n   body: z.string().optional().describe(\"Pull request body in GitHub-flavored Markdown. Atomaton adds issue traceability metadata automatically.\"),\n-  // Required as a CHOICE, and left optional in the schema so the refusal below is the\n-  // one the caller reads (#821). A required field here would be refused by the JSON\n-  // Schema's own validator with \"reviewer: Required\", which does not say what to pass;\n-  // this describes both spellings and the handler names them again.\n+  // Optional, and both ways of naming nobody mean the same thing (#821): an omitted\n+  // argument reads as `\"\"` in `createPr`, so a caller that forgot and one that decided\n+  // a person should take it open the same pull request -- no `/<agent>` line, a notice\n+  // on the pull request, and the turn handed to a person once CI is green. The\n+  // description spells both out, because the schema is what a caller reads when\n+  // choosing the tool.\n   reviewer: z\n     .string()\n     .optional()\n     .describe(\n-      \"REQUIRED. Which agent reviews this once CI passes, or \\\"\\\" for a person. Pass an existing agent's \" +\n-        \"name (for example 'reviewer') and it is dispatched when CI passes; pass \\\"\\\" to hand the pull \" +\n-        \"request to a person, which dispatches nobody, leaves a notice on the pull request and puts \" +\n-        \"atomaton/waiting-for-person on it once CI is green. Leaving the argument out is refused: \" +\n-        \"'nobody was named' and 'somebody was meant to be' are different states and only you know which. \" +\n-        \"A name with no agent definition under `.github/atomaton/agent-definitions` is refused, and the \" +\n-        \"error lists the agents that have one.\",\n+      \"Which agent reviews this once CI passes, or \\\"\\\" for a person. Pass an existing agent's name \" +\n+        \"(for example 'reviewer') and it is dispatched when CI passes; pass \\\"\\\" -- or leave the argument \" +\n+        \"out -- to hand the pull request to a person: nobody is dispatched, a notice is left on the pull \" +\n+        \"request, and it is labelled as waiting for a person once CI is green. A name with no agent \" +\n+        \"definition under `.github/atomaton/agent-definitions` is refused, and the error lists the agents \" +\n+        \"that have one.\",\n     ),\n });\n \ndiff --git a/src/entrypoints/tools/mcp/lib/github/pr-write.ts b/src/entrypoints/tools/mcp/lib/github/pr-write.ts\nindex 6c4ab41f..4a5dfb4e 100644\n--- a/src/entrypoints/tools/mcp/lib/github/pr-write.ts\n+++ b/src/entrypoints/tools/mcp/lib/github/pr-write.ts\n@@ -232,23 +232,6 @@ function injectParentIssue(body: string, reviewer: string): string {\n }\n \n export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {\n-  // The reviewer is the caller's explicit choice, and leaving it out is refused (#821).\n-  // It used to default to `\"\"`, which meant \"a person\", so a caller that simply forgot\n-  // produced the same pull request as one that decided a person should take it — and\n-  // the two are not the same state: the first is work nobody knows is waiting, the\n-  // second is a hand-over. Refused FIRST, before any guard or any `gh` call, because a\n-  // malformed call should cost one message rather than a read of the tree.\n-  //\n-  // Both spellings are named here rather than only in the schema: the schema's own\n-  // description is read when the tool is chosen, and this message is what the model\n-  // gets back when it did not read it.\n-  if (a.reviewer === undefined) {\n-    mcpFail(\n-      \"create_pr needs the `reviewer` argument: name an existing agent to review the pull request once CI \" +\n-        'passes (reviewer: \"reviewer\"), or pass reviewer: \"\" to hand it to a person -- nothing is dispatched ' +\n-        \"after CI, the pull request gets a notice, and it is labelled atomaton/waiting-for-person when CI is green.\",\n-    );\n-  }\n   const title = a.title;\n   let body = a.body ?? \"\";\n \n@@ -280,12 +263,13 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {\n   //\n   // `\"\"` is not an unknown name and is never held against the roster (#821): the\n   // resolver answers `nobody` for it before the roster is read, so the deliberate\n-  // hand-over cannot be refused by a check with nothing to look up. Whitespace is the\n+  // hand-over cannot be refused by a check with nothing to look up. An omitted\n+  // argument is the same `nobody` through the `?? \"\"` above, and whitespace is the\n   // same choice spelled badly -- the resolver trims before it decides.\n   const resolution = agentResolver()(a.reviewer ?? \"\");\n   const refusal = unresolvedAddresseeRefusal(resolution);\n   if (refusal) {\n-    mcpFail(`${refusal} Pass one of those as \\`reviewer\\`, or pass \\`\"\"\\` to leave the review to a person.`);\n+    mcpFail(`${refusal} Pass one of those as \\`reviewer\\`, or omit it to leave the review to a person.`);\n   }\n   const reviewer = writtenName(resolution);\n   // What a WRITER may use: the resolved destination, or the name it accepted because\ndiff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts\nindex b5fb60f8..f9540aad 100644\n--- a/src/entrypoints/tools/mcp/mcp.test.ts\n+++ b/src/entrypoints/tools/mcp/mcp.test.ts\n@@ -978,31 +978,62 @@ describe(\"mcp/github.ts\", () => {\n   });\n \n   /**\n-   * The reviewer is a CHOICE the caller makes, and leaving it out is not one (#821).\n+   * An omitted `reviewer` is the same answer as `\"\"`, and it is accepted (#821).\n    *\n-   * It used to default to `\"\"`, so a call that forgot the argument opened exactly the\n-   * pull request a call that decided \"a person takes this\" opens -- and afterwards\n-   * nothing could tell the two apart: the first is work nobody knows is waiting, the\n-   * second is a hand-over. The refusal names both spellings, because the schema's\n-   * description is read when the tool is chosen and this message is what a caller that\n-   * skipped it gets back.\n+   * The argument is a choice, but not a required one: leaving it out means nobody was\n+   * named, which is exactly what `\"\"` says. The two spellings therefore open the same\n+   * pull request -- no `/<agent>` line, a notice for a person, CI still dispatched --\n+   * and this pins that, because a refusal for the omitted form was tried and undone by\n+   * decision, and the behaviour underneath it is one line (`a.reviewer ?? \"\"`) away\n+   * from coming back by accident.\n    */\n-  test(\"create_pr refuses a call that leaves the reviewer out, naming both choices\", async () => {\n-    const response = await sendRequest(\n-      \"github.ts\",\n-      {\n-        jsonrpc: \"2.0\",\n-        id: 39,\n-        method: \"tools/call\",\n-        params: { name: \"create_pr\", arguments: { title: \"Test PR\" } },\n-      },\n-      { BRANCH: \"atomaton/issue-1\", TYPE: \"issue\", NUMBER: \"1\", ...fakeGhSeam(), FAKE_GH_RESPONSES: \"[]\" },\n-    );\n-    expect(response.result.isError).toBe(true);\n-    const message = response.result.content[0].text as string;\n-    expect(message, \"the agent-name spelling\").toContain('reviewer: \"reviewer\"');\n-    expect(message, \"the deliberate-none spelling\").toContain('reviewer: \"\"');\n-  });\n+  test(\"create_pr accepts a call that leaves the reviewer out, as the deliberate none\", async () => {\n+    const { root, seed, work } = makeRemoteBranchFixture();\n+    const dir = mkdtempSync(join(tmpdir(), \"atomaton-omitted-reviewer-\"));\n+    const log = join(dir, \"gh.log\");\n+    try {\n+      const response = await sendRequest(\n+        \"github.ts\",\n+        {\n+          jsonrpc: \"2.0\", id: 39, method: \"tools/call\",\n+          params: { name: \"create_pr\", arguments: { title: \"Test PR\" } },\n+        },\n+        {\n+          BRANCH: \"atomaton/issue-1\",\n+          TYPE: \"issue\",\n+          NUMBER: \"1\",\n+          AGENT: \"engineer\",\n+          ...fakeGhSeam(),\n+          FAKE_GH_LOG: log,\n+          FAKE_GH_RESPONSES: JSON.stringify([\n+            { match: [\"graphql\"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },\n+            { match: [\"pr\", \"list\"], stdout: \"[]\" },\n+            { match: [\"pr\", \"create\"], stdout: \"https://github.com/owner/repo/pull/123\" },\n+            { match: [\"workflow\", \"run\"], stdout: \"\" },\n+            { match: [\"api\", \"issues/123\"], stdout: JSON.stringify({ body: \"\", login: \"someone\", type: \"User\" }) },\n+            { match: [\"issue\", \"comment\"], stdout: \"https://github.com/owner/repo/issues/1#issuecomment-777\" },\n+            { match: [\"pr\", \"comment\"], stdout: \"\" },\n+          ]),\n+        },\n+        work,\n+      );\n+      expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();\n+      expect(JSON.parse(response.result.content[0].text).validation_dispatched, \"CI still runs\").toBe(true);\n+\n+      const calls = readFileSync(log, \"utf8\").trim().split(\"\\n\").map((line) => JSON.parse(line) as string[]);\n+      const created = calls.find((argv) => argv.includes(\"pr\") && argv.includes(\"create\"));\n+      const body = created?.[created.indexOf(\"--body\") + 1] ?? \"\";\n+      expect(body, \"no reviewer line is written\").not.toMatch(/^\\//m);\n+      const notice = calls.find((argv) => argv.includes(\"pr\") && argv.includes(\"comment\"));\n+      expect(\n+        notice?.[notice.indexOf(\"--body\") + 1],\n+        \"the person is told nothing is scheduled to look at it\",\n+      ).toContain(\"no reviewer named and nobody mentioned\");\n+    } finally {\n+      removeTemp(root);\n+      removeTemp(dir);\n+    }\n+  }, 60_000);\n \n   /**\n    * `\"\"` is the other answer, and it is a real one: nobody reviews, CI still runs, and\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-03T10:56:17Z",
+        "event_type": "pr_diff",
+        "id": "pr-932-diff",
+        "layer": "github-context",
+        "sha": "84cc86a2",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "**What I concluded.** #932 is merged into `main` — `merge_pr` returned `merged: true` — and the machinery re-invoked `engineer` on #821 for the post-merge judgement. The revert did what the decision asked and left the label work untouched.\n\n**How I know.**\n\n- `merge_pr` → `{ \"merged\": true, \"parent_issue\": 821, \"parent_outcome\": \"reinvoked\", \"reinvoked_agent\": \"engineer\" }`.\n- `check_merge_readiness(932)` immediately before it → `ready: true`, `blockers: []`, `merge_state_status: \"CLEAN\"`, with `atomaton-check` `completed / success` on the head; that job runs `bun run typecheck` and `bun run test` (`.github/atomaton/config.yaml:51`, `:53`).\n- The reversal is where the decision put it: `createPr` begins at `src/entrypoints/tools/mcp/lib/github/pr-write.ts:234` with no guard, the omitted argument reaches the resolver as `\"\"`, and `src/domain/work/addressee.ts:120`–`:121` answers `nobody` before any roster read.\n- The kept halves are not in the diff — `src/domain/work/pr-validation.ts`, `src/entrypoints/machinery/validate-pull-request.ts`, `src/workflows/atomaton-validate-pr.wac.ts` and the workflow contract test are untouched — and #820's refusal at `pr-write.ts:286` keeps its behaviour with a remedy sentence that offers omission again.\n\n**What I could not establish.** I did not run the suite myself, since this run has no shell; `atomaton-check` on the head is my measurement of it. I also worked from the six-file diff rather than a file list, so a stale statement outside those files would have had to survive both the greps for \"Leaving it out is refused\", \"REQUIRED.\" and \"reviewer is required\" and a green suite.\n\n**What happens next.** The `engineer` judges what merged against #821's ask. Nothing here reaches the running agents until the next release is applied, at which point `create_pr` will again accept an omitted `reviewer` and a green pull request that named nobody will carry `atomaton/waiting-for-person`.\n\n\n---\n_Tokens: 907968 total (897895 prompt + 10073 completion, 537856 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/47090473548) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-03T10:56:17Z",
+        "event_type": "pr_comment",
+        "id": 7375985055,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a1d0fe4b116364c9",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -2 && git rev-parse HEAD origin/main && git status --porcelain | head -3\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-914a291aa6abdd85",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 932}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Post-merge judgement for PR #932 (the revert) against #821's acceptance criteria... but careful: #821's original acceptance criteria were about the label (met by #824). This round's decision (from yuma-seno via atomaton) had its own acceptance criteria list:\n\n1. `create_pr` を省略して呼び出した場合、`validation_dispatched: true` と共に成功し、レビュー行を書かず、誰もメンションされていない場合は unattended の通知を残す（テストのピン）。\n2. `reviewer: \"\"` は受け入れられ、今日とまったく同じように動作する（テストは変更されずに保持）。\n3. 非空の不明な名前は依然として拒否される（#820 のテストは変更されずに保持）。\n4. ラベルのテストセットは変更されずに合格します。\n5. `bun run lint` および `bun run test` がクリーンなツリー上で合格。\n完了条件: CI green、PR が main でレビュー用に open。\n\nLet me verify against merged main: after #932 merged, main moved. I should check the merged tree.\n\nVerification plan (cheap, decisive):\n- git log/rev-parse: is my clone's origin/main at the merge commit of #932?\n- grep merged files: no `a.reviewer === undefined` guard; schema description; remedy text.\n- check test names: the new pin present, the refusal test gone; `\"\"` test unchanged; #820 tests unchanged.\n- label mechanism untouched: `git diff` between the parent of #932's merge and its merge commit? Simpler: confirm the files `src/domain/work/pr-validation.ts`, `validate-pull-request.ts`, `atomaton-validate-pr.wac.ts` are unchanged by #932 — but I can just confirm their content still has handsToPerson/hand_to_person/step.\n- run lint+test on the merged tree (criterion 5) — criterion says on a clean tree; I ran it pre-merge at 3125/0, but the merged tree may differ (main moved). Running it again is the honest measurement. ~5 min. Worth it.\n\nLet me start: check state.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c8c01d2d-0e17-4ad8-9d9d-9ebad49f125f",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"7804c49 Merge pull request #932 from yuma-seno/atomaton/issue-821\\n7804c498df23af02f98f5fd6aa5ae66fdb6749b7\\n7804c498df23af02f98f5fd6aa5ae66fdb6749b7\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":288}",
+      "tool_call_id": "chatcmpl-tool-a1d0fe4b116364c9"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"main\",\"createdAt\":\"2026-12-03T10:46:50Z\",\"headRefName\":\"atomaton/issue-821\",\"number\":932,\"state\":\"MERGED\",\"title\":\"Accept an omitted `reviewer` again: #821 asked for the label, not a required choice\",\"body\":\"/reviewer\\n\\nPart of #821\\nReverts the part of #824 that was outside #821's ask. `create_pr` no longer refuses a call that leaves `reviewer` out; everything else #824 added stays.\\n\\n## What goes\\n\\n`createPr` had a guard at the top refusing `a.reviewer === undefined`, with a message naming both spellings. It is gone. An omitted argument reaches the same `agentResolver()(a.reviewer ?? \\\"\\\")` that `\\\"\\\"` always did and comes back `nobody`, so the call opens the same pull request as `reviewer: \\\"\\\"`: no `/<agent>` line, no agent declared as attending, the unattended notice left on the pull request, CI still dispatched, and the turn labels moved to a person when the verdict is green.\\n\\nThe schema description no longer says the argument is required, and no longer says leaving it out is refused.\\n\\n## What stays\\n\\n- `reviewer: \\\"\\\"` is accepted, and its test is untouched.\\n- #820's refusal of a non-empty name with no definition is untouched. Its remedy sentence offers \\\"omit it\\\" again, which is true again.\\n- The whole label mechanism — `handsToPerson`, the `hand_to_person` step output, the workflow step, and every test of them — is untouched, as the decision asked.\\n\\n## Tests\\n\\nThe refusal test is replaced by a pin that the omitted call behaves like the deliberate none: `validation_dispatched: true`, no reviewer line in the created body, and the \\\"no reviewer named and nobody mentioned\\\" notice posted. `bun run lint` and `bun run test` pass on a clean tree: 3125 tests, 0 failures.\\n\\n## One place I did not follow the instruction literally\\n\\nThe scope asked the shipped `atomaton.md` clause to name `atomaton/waiting-for-person`. `src/content/` is text that has to be true for any adopter, and this label name is a setting (`labels.waiting_for_person` in `config.yaml`), so the clause says the turn goes to a person once CI is green, and the literal label name stays in `docs/`, where it describes this repository.\\n\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/47088075477)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-914a291aa6abdd85"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9dde021277e81ee3",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git diff --stat 7804c49~1 7804c49 && echo \\\"=== guard:\\\" && grep -n \\\"a.reviewer === undefined\\\" src/entrypoints/tools/mcp/lib/github/pr-write.ts; echo \\\"exit=$?\\\" && grep -n \\\"REQUIRED\\\\.\\\\|Leaving the argument out is refused\\\" src/entrypoints/tools/mcp/lib/github/plumbing.ts; echo \\\"exit=$?\\\"\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-b6eb1ac60bd9f880",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git show 7804c49~1:src/entrypoints/tools/mcp/mcp.test.ts > /tmp/before.test.ts && diff <(sed -n '/create_pr accepts reviewer: \\\"\\\" as the deliberate hand-over/,/^  }, 60_000);/p' /tmp/before.test.ts) <(sed -n '/create_pr accepts reviewer: \\\"\\\" as the deliberate hand-over/,/^  }, 60_000);/p' src/entrypoints/tools/mcp/mcp.test.ts) && echo \\\"deliberate-none test byte-identical\\\"\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Merged; local HEAD = origin/main = 7804c49 (the merge commit). The worktree is the merged main.\n\nVerify each criterion on this tree:\n\n1. Omission accepted with validation_dispatched true, no reviewer line, unattended notice — code + test. grep.\n2. `reviewer: \"\"` test unchanged — the test exists; and confirm it wasn't modified by #932. I can check `git log -1 --format=%H` of the file? Simpler: `git diff 7804c49~1 7804c49 --name-only` shows the six files; the `\"\"` test body unchanged — I can diff that region against pre-#932 (`git show 7804c49~1:...mcp.test.ts`). Let me diff the `\"\"` test text between before/after.\n3. #820 tests unchanged: same approach.\n4. Label tests pass unchanged: confirm the label files are not in the merge diff.\n5. lint+test pass on the merged tree: run.\n\nLet me gather: `git diff --stat 7804c49~1 7804c49`, grep the guard absence, and check the `\"\"`/820 test text identity.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_b2c898ca-bd62-4849-97c1-6386b0461d8b",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"exit=128\\nexit=1\\n\",\"stderr\":\"fatal: ambiguous argument '7804c49~1': unknown revision or path not in the working tree.\\nUse '--' to separate paths from revisions, like this:\\n'git <command> [<revision>...] -- [<file>...]'\\n\",\"output_truncated\":false,\"execution_time_ms\":165}",
+      "tool_call_id": "chatcmpl-tool-9dde021277e81ee3"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"failed\",\"exit_code\":128,\"stdout\":\"\",\"stderr\":\"fatal: invalid object name '7804c49~1'.\\n\",\"output_truncated\":false,\"execution_time_ms\":165}",
+      "tool_call_id": "chatcmpl-tool-b6eb1ac60bd9f880"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-be28e9d49c6cf797",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && echo \\\"guard hits: $(grep -c 'a.reviewer === undefined' src/entrypoints/tools/mcp/lib/github/pr-write.ts || true)\\\"; echo \\\"required-phrase hits: $(grep -c 'REQUIRED\\\\.\\\\|Leaving the argument out is refused' src/entrypoints/tools/mcp/lib/github/plumbing.ts || true)\\\"; grep -n \\\"accepts a call that leaves the reviewer out\\\\|accepts reviewer: \\\\\\\"\\\\\\\" as the deliberate\\\\|refuses a reviewer with no agent definition\\\\|accepts a reviewer that has an agent definition\\\" src/entrypoints/tools/mcp/mcp.test.ts; grep -n \\\"handsToPerson\\\" src/entrypoints/machinery/validate-pull-request.ts | tail -2; grep -n \\\"hand_to_person\\\" src/workflows/atomaton-validate-pr.wac.ts | head -3\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-b3ea289ac1c39313",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run lint 2>&1 | tail -2 && bun run test 2>&1 | tail -5\", \"timeout_seconds\": 3600}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The clone is shallow (depth 1), so `7804c49~1` doesn't exist. Fine — I can't diff against the pre-merge commit locally.\n\nAlternative evidence:\n- The guard is absent (`grep` exit=1 — the first command's output got garbled because of `&&` chaining with a failing grep; let me re-run cleanly).\n- The `\"\"` test: I know I didn't touch it in my commit (my edit replaced only the refusal test). I can verify by checking the current content contains the \"deliberate hand-over\" test with its original assertions — plus `git diff` isn't available for the merged commit parent, but I could ask GitHub for the PR diff (`get_pr_diff(932)`) which shows exactly what changed. That's the authoritative record of what #932 touched. Let me use `get_pr_diff(932)` and check the file list: if the `\"\"` test and #820 tests aren't in the diff, they're unchanged.\n\nActually I already have the diff from the reviewer's message and my own commit — the six files. The `\"\"` test is untouched (the diff shows the hunk ending before it: \"…}, 60_000);\\n\\n  /**\\n   * `\\\"\\\"` is the other answer…\" — unchanged context).\n\nSo criterion 2/3 hold by the diff: only the refusal test was replaced; #820's tests aren't in the diff at all.\n\nFor rigor, let me confirm via `get_pr_diff(932)` file list and that the `\"\"` test region shows as context, not +/-.\n\nThen criterion 1: confirm the new pin test exists in merged main and the code path.\nCriterion 4: confirm label files not in the diff and their tests present.\nCriterion 5: run lint+test now on the merged tree.\n\nLet me run the checks (lint+test) and grep in parallel.\n\nRe-run greps cleanly first.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_6a484cb9-3c97-4eca-87cf-4724902f9e49",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"guard hits: 0\\nrequired-phrase hits: 0\\n990:  test(\\\"create_pr accepts a call that leaves the reviewer out, as the deliberate none\\\", async () => {\\n1045:  test('create_pr accepts reviewer: \\\"\\\" as the deliberate hand-over to a person', async () => {\\n1219:  test(\\\"create_pr refuses a reviewer with no agent definition\\\", async () => {\\n1251:  test(\\\"create_pr accepts a reviewer that has an agent definition\\\", async () => {\\n1277:  test(\\\"open_base_edit_pr refuses a reviewer with no agent definition\\\", async () => {\\n134:  handsToPerson,\\n1156:    hand_to_person: handsToPerson(outcome, hold),\\n124:  [\\\"next_agent\\\", \\\"conclusion\\\", \\\"verdict_passed\\\", \\\"hand_to_person\\\", \\\"summary\\\"] as const,\\n261:      // dispatched\\\"; `hand_to_person == 'true'` is the script's own answer that the\\n276:          `${validateStep.rawOutputs.hand_to_person} == 'true'`,\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":165}",
+      "tool_call_id": "chatcmpl-tool-be28e9d49c6cf797"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"build-dist: copied static content: /home/runner/work/atomaton/atomaton/src/content -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton\\nbuild-dist: wrote .github/atomaton-release.json for v0.34.0 (141 files)\\n\\n 3125 pass\\n 0 fail\\n 9983 expect() calls\\nRan 3125 tests across 236 files. [267.10s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":271980}",
+      "tool_call_id": "chatcmpl-tool-b3ea289ac1c39313"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b6298324a55de06d",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"#932 で `create_pr` の省略時の拒否が取り消され、main に入りました。決定の受け入れ基準 1〜5 と完了条件を満たしており、ラベルの仕組みは変更していません。\\n\\n- マージ後の main（`7804c49`）で `bun run lint` と `bun run test` が通りました（3125 tests、0 failures）。\\n- 省略した呼び出しは受理されます。`src/entrypoints/tools/mcp/lib/github/pr-write.ts` から `a.reviewer === undefined` の拒否が消えており（grep で0件）、テスト `src/entrypoints/tools/mcp/mcp.test.ts:990` が「CI は走る・レビュー行を書かない・通知を残す」を固定しています。\\n- `reviewer: \\\"\\\"` のテスト（`src/entrypoints/tools/mcp/mcp.test.ts:1045`）と #820 の拒否のテスト（同 `:1219`、`:1251`）は #932 の差分に現れておらず、変更していません。\\n- ラベルの仕組みは残っています。`src/entrypoints/machinery/validate-pull-request.ts:1156` の `hand_to_person` と、`src/workflows/atomaton-validate-pr.wac.ts:276` の `hand_to_person == 'true'` ゲートがそのままです。\\n- スキーマの説明から \\\"REQUIRED.\\\" と \\\"Leaving the argument out is refused\\\" が消えています（`src/entrypoints/tools/mcp/lib/github/plumbing.ts` で0件）。\\n\\n確かめられなかったことが三つあります。実地に「レビュアーを省略した PR が緑になってラベルが付く」ところは観測していません。確認したのは工程の配線とテストまでです。実際に動いている `create_pr` は、次のリリースが適用されるまで今までどおりのままです。クローンが浅いため、マージ前後の差分を親コミットと直接比べてはいません。テストが未変更であることは、#932 の差分にその領域が出てこないことで確認しました。\\n\\nこれで #821 の作業は完了です。次のリリースが適用されると、動いている `create_pr` も省略を受け入れ、人待ちになった PR が緑になった時点でラベルが動きます。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All verified on merged main (7804c49):\n\n1. Guard gone (`0` hits), test pin present at `mcp.test.ts:990` (\"create_pr accepts a call that leaves the reviewer out, as the deliberate none\").\n2. `\"\"` test present at `:1045` — untouched (not in #932's diff).\n3. #820's tests present at `:1219`, `:1251`, `:1277` — untouched.\n4. Label mechanism present: `handsToPerson` at `validate-pull-request.ts:1156`, workflow step gate at `wac.ts:276`; label files not in the diff.\n5. `bun run lint` + `bun run test` on the merged tree: 3125 pass, 0 fail.\n\nNow: the issue #821 was already closed by my earlier `request_close_issue`. This run is the post-merge judgement of #932. The issue is closed already — calling `request_close_issue` again on a closed issue? The role says: \"A pull request you opened has merged and what merged satisfies the issue → request_close_issue\". Since the issue is already closed, the tool might refuse or just post a summary. The machinery re-invoked engineer here for the judgement, so the expected outcome is the conclusion call. The instruction from the placeholder message says: \"conclude the issue when they are met\".\n\nHmm: is the \"issue\" here #821 (closed) — concluding again is odd but it's the machinery's expectation. The criterion of this round is the decision's own: \"完了条件: CI ��� green であり、このスコープを含む PR が main ブランチでレビュー用にオープンされていること\" — met (#932 merged).\n\nI'll call `request_close_issue` with a Japanese summary (thread is Japanese) stating the criteria table. If it refuses because already closed, I'll get an error and can then write a plain report. Let me try.\n\nSummary content (Japanese, four parts, tight):\n\n結論: #932 で省略時の拒否が取り消され、main に入りました。決定の受け入れ基準 1〜5 と完了条件を満たしています。ラベルの仕組みは変更していません。\n\n根拠（5 items max）:\n- main（`7804c49`）で `bun run lint` と `bun run test` が通りました（3125 tests、0 failures）。\n- 省略を受け入れる：`src/entrypoints/tools/mcp/lib/github/pr-write.ts` から `a.reviewer === undefined` の拒否が消えており（grep 0件）、テスト `src/entrypoints/tools/mcp/mcp.test.ts:990` が「CI は走る・レビュー行を書かない・通知を残す」を固定しています。\n- `\"\"` の受理（`:1045`）と #820 の拒否（`:1219`、`:1251`）のテストは #932 の差分に含まれておらず、変更していません。\n- ラベルの仕組みは `src/entrypoints/machinery/validate-pull-request.ts:1156` の `hand_to_person` と `src/workflows/atomaton-validate-pr.wac.ts:276` のゲートにそのまま残っています。\n- schema description から \"REQUIRED.\" と \"Leaving the argument out is refused\" が消えています（plumbing.ts で 0 件）。\n\n確かめられなかったこと:\n- 実地に「レビュアー省略の PR が緑になってラベルが付く」ところは観測していません。確認したのは工程の配線とテストまでです。\n- 実運用の create_pr は、次のリリースが適用されるまで古いままです（`.github/atomaton/` の配置済みツリーはリリースで置き換わる）。\n- クローンが shallow なので、マージ前後の差分をローカルで親コミットと比較していません。テストの未変更は、#932 の差分にその領域が出てこないことで確認しました。\n\nHmm, that last is a bit awkward but honest.\n\n次の一手: なし。issue を閉じます（既に閉じている場合はこの結論が記録として残ります）。\n\nCareful: request_close_issue on an already-closed issue — if refused, I'll handle. Let's call it.\n\nActually — hold on. Is calling request_close_issue the right ending given #821 is already closed? The tool \"concludes work on YOUR CURRENT issue\". If already closed it may error. If it errors, the run doesn't end (I can then report). Let's try.\n\nWording for the 次の一手: \"これで #821 の作業は完了です。次にリリースが適用されると、配備済みの create_pr も省略を受け入れ、緑になった人待ち PR にラベルが付きます。\" That's informative and names the real next event.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_7fc89830-3360-46c1-9728-2628400ce0fc",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #821 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-b6298324a55de06d"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 16,
+      "event_count": 20,
       "session_number": "821",
-      "snapshot_hash": "0a1cc5ac73138a4dabd1674eed82a996bc9ab0b616f7c4c218a8cfe4991641c4",
+      "snapshot_hash": "14a92c6133a72ea10eb384eddcb78797f91a5d3cff2b2a0af899a3f966491435",
       "type": "issue",
       "version": 1
     }
@@ -4193,6 +4417,27 @@
         }
       },
       "started": "2026-12-03T10:39:46Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-03T11:02:22Z",
+      "ended_because": "completed",
+      "iterations": 4,
+      "loop_recoveries": 0,
+      "messages": 296,
+      "seconds": 299,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_pr": 1
+        },
+        "shell": {
+          "bash": 5
+        }
+      },
+      "started": "2026-12-03T10:57:23Z"
     }
   ]
 }
