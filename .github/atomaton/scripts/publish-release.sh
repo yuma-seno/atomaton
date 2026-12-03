@@ -110,6 +110,25 @@ fi
 (cd dist && zip -qr ../atomaton-delivery.zip .github)
 unzip -l atomaton-delivery.zip | tail -1
 
+# Nothing above checked that the two halves agree, and the ORDER of the steps is not
+# that check: the manifest and the archive are both taken from `dist/`, so a file the
+# build stopped copying, a step that writes after the manifest, and a zip taken before
+# the manifest was rewritten all survive to here with nothing saying so. This asserts
+# the agreement instead of trusting it, and names what breaks it: a path the manifest
+# lists and the archive lacks, a path the archive carries and the manifest does not, a
+# manifest inside the archive that is not the one checked (a stale zip), an entry that
+# is not UTF-8 text, and an entry carrying a NUL. Any of them fails the publish rather
+# than being unpacked by an adopter.
+#
+# `git rev-parse --show-toplevel` rather than a count of `..`, for the reason
+# check-live-tools.sh records: a path derived from where a file lives is a claim about
+# the layout, and the checkout root is the same answer from anywhere inside it.
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+bun "$REPO_ROOT/src/verify-release-archive.ts" \
+  --tag "$TAG" \
+  --manifest dist/.github/atomaton-release.json \
+  --archive atomaton-delivery.zip
+
 # `--verify-tag` rather than `--target`: the tag already exists and is what started
 # this run, so creating it here would be a second place deciding which commit the
 # release names. If it has gone, that is a fact worth failing on rather than

@@ -4,7 +4,6 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import {
-  ADOPT_MARKER,
   ASSET_NAME,
   MAX_RELEASES,
   NOTICE_MARKER,
@@ -13,6 +12,7 @@ import {
   UPSTREAM_REPOSITORY,
   type ReleaseNote,
 } from "./notify-new-release.ts";
+import { ADOPT_MARK, ADOPT_TOKEN } from "../../domain/machinery/release-mark.ts";
 import { RELEASE_MANIFEST } from "../../domain/machinery/machinery-layout.ts";
 import { removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
@@ -721,11 +721,16 @@ describe("when the repository asked for the update to be taken", () => {
 /**
  * `update.detection_scope`, from the noticing side.
  *
- * `marked` narrows the comparison to the releases whose own notes carry
- * `atomaton:adopt`. This is a gate and not a filter on what the notice prints: a
- * window with no marked release produces no notice at all, in every mode, and the run
- * stays green -- an hourly cron that failed because nothing was flagged would be red in
- * the ordinary case, which is every release nobody flagged.
+ * `marked` narrows the comparison to the releases whose own notes carry the mark
+ * `<!-- atomaton:adopt -->`. This is a gate and not a filter on what the notice
+ * prints: a window with no marked release produces no notice at all, in every mode,
+ * and the run stays green -- an hourly cron that failed because nothing was flagged
+ * would be red in the ordinary case, which is every release nobody flagged.
+ *
+ * The mark is the whole HTML comment and not the token inside it, which is why a body
+ * that only MENTIONS the token is one of the cases here: `--generate-notes` quotes
+ * pull request titles and commit subjects into the body, so a release whose generated
+ * notes happened to carry the token would otherwise be noticed as marked.
  */
 describe("when update.detection_scope is marked", () => {
   const MARKED = "base_branch: main\nupdate:\n  detection_scope: marked\n";
@@ -740,7 +745,13 @@ describe("when update.detection_scope is marked", () => {
 
   /** What the fixture's releases list answers: the target, one in between, and the tree's own. */
   const unmarked = [release("v0.2.0"), release("v0.1.5"), release("v0.1.0")];
-  const oneMarked = [release("v0.2.0"), release("v0.1.5", `\`${ADOPT_MARKER}\` — take this one`), release("v0.1.0")];
+  const oneMarked = [release("v0.2.0"), release("v0.1.5", `notes for v0.1.5\n\n${ADOPT_MARK}\n`), release("v0.1.0")];
+  /** The token in the body and the mark nowhere: a mention, which is not a mark. */
+  const oneMentioned = [
+    release("v0.2.0"),
+    release("v0.1.5", `\`${ADOPT_TOKEN}\` — take this one`),
+    release("v0.1.0"),
+  ];
 
   const notices = (calls: string[][]) =>
     calls.filter((call) => call[0] === "issue" && (call[1] === "create" || call[1] === "edit"));
@@ -758,9 +769,21 @@ describe("when update.detection_scope is marked", () => {
     const r = announce(behindWith(MARKED), reads("v0.2.0", { notes: oneMarked }));
     expect(r.status).toBe(0);
     const body = writeBody(r.ghCalls.find((call) => call[1] === "create") ?? []);
-    expect(body, "the mark is why this notice exists").toContain(ADOPT_MARKER);
-    expect(body, "and the release carrying it is named").toContain("`v0.1.5`");
+    expect(body, "the mark is why this notice exists").toContain(ADOPT_MARK);
+    expect(body, "the release carrying it is named").toContain("`v0.1.5`");
     expect(body, "the notice is still about the latest release").toContain("v0.2.0");
+    expect(body, "and it says the mark is invisible as rendered").toContain("HTML comment");
+  });
+
+  /**
+   * The distinction the mark's shape exists for. A body that names the token is not a
+   * claim about adopting, and reading it as one would notice releases nobody flagged.
+   */
+  test("a release that only mentions the token is not marked", () => {
+    const r = announce(behindWith(MARKED), reads("v0.2.0", { notes: oneMentioned }));
+    expect(r.status, "a mention is not a failure").toBe(0);
+    expect(notices(r.ghCalls), "a mention writes no notice").toEqual([]);
+    expect(r.stderr).toContain("nothing to announce");
   });
 
   test("`all` notices both windows, and says nothing about marks", () => {
@@ -805,12 +828,17 @@ describe("markedReleases", () => {
   const note = (tag: string, body = ""): ReleaseNote => ({ tag, body, url: "" });
 
   test("only the marked ones newer than the tree's own version", () => {
-    const notes = [note("v0.3.0"), note("v0.2.0", `\`${ADOPT_MARKER}\``), note("v0.1.5"), note("v0.1.0", ADOPT_MARKER)];
+    const notes = [note("v0.3.0"), note("v0.2.0", `notes\n\n${ADOPT_MARK}`), note("v0.1.5"), note("v0.1.0", ADOPT_MARK)];
     expect(markedReleases(notes, "v0.1.5")).toEqual(["v0.2.0"]);
   });
 
   test("a version the page does not reach keeps every mark the page carries", () => {
-    const notes = [note("v0.3.0", ADOPT_MARKER), note("v0.2.0")];
+    const notes = [note("v0.3.0", ADOPT_MARK), note("v0.2.0")];
     expect(markedReleases(notes, "v0.0.1")).toEqual(["v0.3.0"]);
+  });
+
+  test("the token in the body is a mention, and a mention is no mark", () => {
+    const notes = [note("v0.3.0", `\`${ADOPT_TOKEN}\` — take this one`), note("v0.2.0", ADOPT_TOKEN)];
+    expect(markedReleases(notes, "v0.1.0")).toEqual([]);
   });
 });

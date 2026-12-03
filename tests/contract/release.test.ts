@@ -45,11 +45,12 @@ import { readFileSync } from "node:fs";
  *   calls in one module is not suspended for the button that releases the
  *   machinery itself.
  */
+type Step = { name?: string; env?: Record<string, string>; run?: string };
 type Job = {
   needs?: string | string[];
   if?: string;
   permissions?: Record<string, string>;
-  steps?: { env?: Record<string, string>; run?: string }[];
+  steps?: Step[];
 };
 
 const text = readFileSync(".github/workflows/release.yml", "utf8");
@@ -106,6 +107,32 @@ describe("Release", () => {
     expect(merged).toContain("--event workflow_dispatch");
     expect(merged).toContain("gh run watch");
     expect(merged).toContain("gh release view");
+  });
+
+  test("the adopt mark is read from its one source, and no step spells it", () => {
+    // The mark has three ends -- this workflow writes it, the notice reads it, and the
+    // docs quote it -- and a copy at each end is three places to drift. The drift that
+    // costs something is a step reading the TOKEN: a release whose generated notes
+    // merely mention it would then read as marked, which is the one thing the mark's
+    // HTML-comment shape exists to prevent.
+    for (const [name, job] of Object.entries(jobs)) {
+      expect(script(job), `${name} spells no part of the mark into a run block`).not.toContain("atomaton:adopt");
+    }
+    const marking = (jobs["merge-release"]?.steps ?? []).find(
+      (step) => step.name === "Mark the release for prompt adoption",
+    );
+    expect(marking, "the step that marks a release is still there").toBeDefined();
+    const body = marking?.run ?? "";
+    // A workflow cannot import, so it reads the module through `bun -e`. Naming the
+    // path is what makes the second copy impossible rather than merely unwritten.
+    expect(body, "the mark is read from the module that defines it").toContain(
+      '"./src/domain/machinery/release-mark.ts"',
+    );
+    expect(body, "read with `bun -e`, which is how a step imports").toContain("bun -e");
+    expect(body, "and the mark it read is what the step writes").toContain("$MARK");
+    expect(body, "already-marked is decided by the whole mark, not a token in prose").toContain(
+      'grep -qF -- "$MARK"',
+    );
   });
 
   test("a job reads outputs only from a job it needs", () => {
