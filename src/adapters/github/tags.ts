@@ -8,6 +8,7 @@
  * re-deriving its own regex.
  */
 import { AGENT_NAME_PATTERN } from "../../domain/work/agent-name.ts";
+import type { WrappedUpHandover } from "../../domain/work/handover.ts";
 import { LOGIN_PATTERN } from "../../domain/work/mention.ts";
 import { fenceSegments } from "../../shared/fence.ts";
 
@@ -261,6 +262,51 @@ export const TOOK_TAG = makeCompoundTag<{ ask: number; run: number }>(
   },
   ({ ask, run }) => `${ask} run=${run}`,
   ({ ask }) => `atomaton:took=${ask}`,
+);
+
+/**
+ * A handover that never completed: the ask the machinery put down and the run that was
+ * to claim it and did not (`domain/work/handover.ts`).
+ *
+ * Deliberately NOT an `atomaton:ended`. The turn's ending says how a TURN ended, and a
+ * run that never claimed took none — writing `ended=done` for it said a turn had ended
+ * under a run that took no turn, and the readers that fold endings agreed with that by
+ * accident: `whoseTurn` read a return, `requestOutstanding` read a spent request,
+ * `shapedThread.holder` read a person, all of it one fact (this run claimed nothing)
+ * dressed as another (an agent finished). The label and the thread then told the same
+ * story for the wrong reason.
+ *
+ * Unlike `refused` (#194), which is the machinery's word that a dispatch NEVER HAPPENED,
+ * this records a dispatch that happened and a taker that died before completing it. Both
+ * leave the node with a person; only this one leaves a run behind.
+ *
+ * `ask` and `run` together, the way `TOOK_TAG` carries them: the pair is what a reader
+ * compares, and neither is prose. `ask=0` means the run had no ask it could name — a run
+ * started by a new issue's body mints one only at claim (#636), which this run never
+ * reached — and `0` matches no real comment id, the same honest encoding `answers=0`
+ * uses. A record without both fields does not parse, and one that does not parse is not
+ * a settlement.
+ *
+ * Written by the run that died before claiming, as its job comes down
+ * (`report_pre_claim_failure.ts`), and read by every writer and reader that must not say
+ * the same thing twice: `endingLeftBy` (the run watch's "this run already settled" gate),
+ * `handoverOf` and the `handoverOfRun` beside it (the settlement itself — by ask, and, for
+ * the `ask=0` record a body-started run posts, by the only key that record has),
+ * `wrapUpHandover` (the writers' gate, through those two), and `TurnReaders.wrappedUp`
+ * (the thread's event fold).
+ */
+export const HANDOVER_TAG = makeCompoundTag<WrappedUpHandover>(
+  "handover",
+  String.raw`(wrapped-up) ask=(\d+) run=(\d+)`,
+  (match) => {
+    const state = match[1];
+    const ask = match[2];
+    const run = match[3];
+    if (state !== "wrapped-up" || ask === undefined || run === undefined) return undefined;
+    return { state, ask: Number(ask), run: Number(run) };
+  },
+  ({ state, ask, run }) => `${state} ask=${ask} run=${run}`,
+  ({ state }) => `atomaton:handover=${state}`,
 );
 
 /**

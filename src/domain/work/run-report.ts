@@ -47,7 +47,8 @@
  * vocabulary is `adapters/github/tags.ts`'s and the turn events are `thread.ts`'s,
  * so this module folds over what they return and names none of it.
  */
-import { shapedThread, whoseTurn, type ThreadEntry, type TurnReaders } from "./thread.ts";
+import { shapedThread, whoseTurn, type IdentifiedComment, type ThreadEntry, type TurnReaders } from "./thread.ts";
+import { handoverOfRun, type WrappedUpHandover } from "./handover.ts";
 
 /** How a body is read for this module's questions. */
 export interface EndingWalkReaders extends Pick<TurnReaders, "ending"> {
@@ -73,6 +74,16 @@ export interface EndingWalkReaders extends Pick<TurnReaders, "ending"> {
    * have an ending" and "is THIS ask still unanswered" are both reads of it.
    */
   ended: (body: string) => { verb: string; answers: number; run: number } | undefined;
+  /**
+   * The handover record a body carries, when it is one (#847) — `HANDOVER_TAG.read`.
+   *
+   * The settlement of a run that died before claiming, written from inside by
+   * `report_pre_claim_failure.ts`. It is an ending's substitute and not an ending:
+   * `endingLeftBy` counts it, because "has this run already settled" is the question
+   * that keeps two writers from posting one death twice; `lastEndingComment` and
+   * `askUnanswered` do not, because a settlement answers no ask and ends no turn.
+   */
+  handover: (body: string) => WrappedUpHandover | undefined;
 }
 
 /** The node a watched run's title names, and the agent when the title carries one. */
@@ -134,6 +145,15 @@ export function lastEndingComment(
  */
 export interface WatchComment extends ThreadEntry {
   readonly createdAt: string;
+  /**
+   * The comment's GitHub id — the ask's name.
+   *
+   * A settlement names the ask it settles by this id (`atomaton:handover=... ask=<id>`),
+   * and every reader of that record compares ids, so the watch cannot post one from a
+   * body alone: a body is what the comment says, and this is which comment it is. The
+   * other identities the watch reads — a claim's, an ending's — travel inside the tag.
+   */
+  readonly id: number;
 }
 
 /**
@@ -165,20 +185,118 @@ export function turnClaimedBy(
 }
 
 /**
- * Whether a run wrote an ending — an `atomaton:ended` carrying its run id (#285).
+ * Whether a run wrote an ending — an `atomaton:ended` carrying its run id (#285) — or
+ * settled a handover it never completed (#847).
  *
  * The watch's second gate, and the twin of `turnClaimedBy`: a run that claimed an
  * ask owes an ending with the same run id on it, and the pair is what "this run
  * took the turn and never reported" means now that the thread says who took what.
+ *
+ * The wrapped-up handover record counts as the same run having spoken, because it is:
+ * one death, one settlement, whichever side of the run wrote it. Without that, a thread
+ * where the dying run already recorded its failed handover would read as "claimed and
+ * unreported" to every later watch, and the notice — a turn ending for a turn nobody
+ * took — would land beside the record. That is the inside/outside double write #847
+ * exists to end, so the gate answers "did this run already say its piece" rather than
+ * "which vocabulary did it use".
  */
 export function endingLeftBy(
   comments: readonly { readonly body: string }[],
   runId: number,
   readers: EndingWalkReaders,
 ): boolean {
-  return comments.some(
+  const ended = comments.some(
     (comment) => !readers.quoted(comment.body) && readers.ended(comment.body)?.run === runId,
   );
+  // The same fact in the other vocabulary (#847): a settlement naming this run. Read by
+  // `handoverOfRun`, which is also the read for the record a body-started run posts with
+  // no ask to name — `ask=0` there is the run id being the only key it has.
+  return ended || handoverOfRun(comments.map((comment) => comment.body), readers, runId) !== undefined;
+}
+
+/**
+ * Whether a run's conclusion is one of GitHub's words for a run that did not finish its
+ * work — the only conclusion a handover nobody took is settled under (#848).
+ *
+ * A run that ends GREEN having claimed nothing is the documented no-op: the context
+ * step counted no new event, `hasTurn` was false, the claim, the agent and the ending
+ * were all skipped by design, and the run reached its end normally. Nothing failed, and
+ * a settlement beside it would declare a handover dead that nobody had placed. So the
+ * judgement is not "did this run claim" but "did this run die", and the death words are
+ * named rather than inferred: a conclusion this file has not seen — GitHub's `neutral`,
+ * an `action_required`, a value added later — reads as "not a death", which is the
+ * silent direction.
+ *
+ * The set is GitHub's workflow-run vocabulary for a run that started and did not
+ * complete: `failure`, `cancelled`, `timed_out`, `startup_failure` (it never got as far
+ * as a job) and `stale` (it was cancelled while queued). `skipped` is not here: the
+ * caller's own condition never started the runner, so there is no run to reconcile at
+ * all, and `reconcile-run-ending.ts` returns before this is asked.
+ *
+ * This is the same death the inside writer's gate is (`failure()` plus the cancelled
+ * variant, `src/workflows/runner/report.ts`), read from the other side: that gate is
+ * the job coming down under a step, and this is what GitHub recorded afterwards.
+ */
+const DIED = new Set(["failure", "cancelled", "timed_out", "startup_failure", "stale"]);
+
+export function runDied(conclusion: string | undefined): boolean {
+  return DIED.has((conclusion ?? "").trim());
+}
+
+/** A request on the thread that no run has taken up, and what kind of request it is. */
+export interface AwaitingAsk {
+  /** The comment's GitHub id — the name a settlement of this handover carries. */
+  readonly id: number;
+  /**
+   * Whether the machinery wrote it (`atomaton:dispatch`), rather than a person.
+   *
+   * A marker is the machinery's own ask, and the dispatch that posted it started the
+   * runner DIRECTLY — so the run for it is not the entry run the watch is watching, and
+   * a run for it may still be queued. A person's command is the opposite: the entry run
+   * the watch saw is that command's run, and if it claimed nothing then nobody is coming.
+   */
+  readonly marker: boolean;
+}
+
+/**
+ * The request a watched run was to take, when the thread still holds it — or `undefined`
+ * when the thread names none (#848).
+ *
+ * This is the material the watch reads a handover's ASK from, for the run that claimed
+ * nothing and so named no ask itself. Two comparisons, and no estimate:
+ *
+ *   - the ask is a comment the thread reads as a request — a person's `/<agent>` command,
+ *     or a dispatch marker — the same pair `askSuperseded` and `askStanding` read. Its id
+ *     is the id the record will carry.
+ *   - the ask was placed BEFORE the watched run started. A request that arrived while the
+ *     run was dying, or after it, is a later turn's: it has a run of its own, which the
+ *     per-node concurrency has queued or started, and settling it from here would put the
+ *     ball back with a person while an agent was picking it up. `created_at` and the run's
+ *     `run_started_at` are the two ends of that comparison, and an unreadable one on
+ *     either side is silence rather than a guess — the direction every unreadable fact
+ *     here takes.
+ *
+ * Whether the ask is still OWED is not asked here: that is `wrapUpHandover`'s, and it
+ * answers it with the ids (a claim on the ask, an ending answering it, a record naming it
+ * or naming this run).
+ */
+export function askAwaitingRun(
+  entries: readonly (IdentifiedComment & { readonly createdAt: string })[],
+  readers: Pick<TurnReaders, "requestedAgent" | "isDispatchMarker">,
+  startedAt: string | undefined,
+): AwaitingAsk | undefined {
+  const started = Date.parse((startedAt ?? "").trim());
+  if (Number.isNaN(started)) return undefined;
+  let newest: AwaitingAsk | undefined;
+  for (const entry of entries) {
+    if (entry.quoted === true) continue;
+    const placed = Date.parse(entry.createdAt.trim());
+    if (Number.isNaN(placed) || placed > started) continue;
+    const marker = readers.isDispatchMarker(entry.body);
+    if (!marker && readers.requestedAgent(entry.body) === "") continue;
+    newest = { id: entry.id, marker };
+  }
+  return newest;
 }
 
 /**

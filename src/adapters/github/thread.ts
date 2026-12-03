@@ -34,7 +34,7 @@
  * reader belongs beside the other modules that read a thread, not in either caller.
  */
 import { gh, ghRead, mustSucceed, splitConcatenatedJson } from "./gh.ts";
-import { AGENT_TAG, DISPATCH_TAG, ENDED_TAG, isQuotation, proseOnly, QUOTES_TAG, STOP_TAG, SUPERSEDE_TAG, TOOK_TAG } from "./tags.ts";
+import { AGENT_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, isQuotation, proseOnly, QUOTES_TAG, STOP_TAG, SUPERSEDE_TAG, TOOK_TAG } from "./tags.ts";
 import { readRunStatus } from "./run-status.ts";
 import { openUnderOf } from "./issue-links.ts";
 import { lockVerdict } from "../../domain/work/stale-lock.ts";
@@ -106,6 +106,10 @@ export const readers: TurnReaders = {
   // the removed command preserved inside the notice cannot be taken for a record.
   supersededAsk: (body) => SUPERSEDE_TAG.readProse(body)?.supersede,
   endingAgent: (body) => AGENT_TAG.readProse(body) ?? "",
+  // A handover that never completed (#847). Not an ending — see `TurnReaders.wrappedUp`
+  // — so it is asked here rather than folded into `ending`: the turn vocabulary stays
+  // the turn's, and the fold gets its own event from this.
+  wrappedUp: (body) => HANDOVER_TAG.readProse(body) !== undefined,
 };
 
 /**
@@ -128,6 +132,10 @@ export const endingWalkReaders: EndingWalkReaders = {
   // prose-only read (`readers`' comment).
   claim: (body) => TOOK_TAG.readProse(body),
   ended: (body) => ENDED_TAG.readProse(body),
+  // The handover record (#847): a settlement as well as an ending's substitute, so the
+  // walks that ask "has this run already said its piece" see the one inside writer and
+  // the one outside writer as one fact.
+  handover: (body) => HANDOVER_TAG.readProse(body),
 };
 
 /**
@@ -211,6 +219,7 @@ export function readRunWatchThread(repo: string, number: string | number): RunWa
   const entries: WatchComment[] = listed.map((comment) => ({
     ...entryOf(comment),
     createdAt: comment.created_at ?? "",
+    id: comment.id,
   }));
   return {
     dated: entries.map((entry) => ({ body: entry.body, createdAt: entry.createdAt })),

@@ -23,6 +23,10 @@ const RUN_URL = "https://github.com/o/r/actions/runs/123";
 const RUN_ID = 424242;
 /** The ask the watched run claimed. */
 const ASK = 55;
+/** When the watched run started — `github.event.workflow_run.run_started_at`. */
+const STARTED_AT = "2026-12-03T05:00:00Z";
+/** A comment's `created_at`: the request was placed a minute before the run began. */
+const PLACED_AT = "2026-12-03T04:59:00Z";
 
 /** The arguments the workflow passes, as the step builds them. */
 function argv(overrides: Record<string, string> = {}): string[] {
@@ -30,13 +34,14 @@ function argv(overrides: Record<string, string> = {}): string[] {
     "--display-title", overrides["display-title"] ?? `${AGENT} on #${NUMBER}`,
     "--run-id", overrides["run-id"] ?? String(RUN_ID),
     "--run-url", overrides["run-url"] ?? RUN_URL,
+    "--started-at", overrides["started-at"] ?? STARTED_AT,
     ...(overrides.conclusion === undefined ? [] : ["--conclusion", overrides.conclusion]),
   ];
 }
 
 /** A comment as the Issues API returns it. */
-function apiComment(body: string, id?: number): Record<string, unknown> {
-  return { id, body, user: { type: "Bot" } };
+function apiComment(body: string, id?: number, createdAt = PLACED_AT): Record<string, unknown> {
+  return { id, body, user: { type: "Bot" }, created_at: createdAt };
 }
 
 /** The claim the watched run's runner wrote at start (#285), including the line a person reads (#349). */
@@ -53,8 +58,8 @@ function ending(verb: string, answers: number, run: number, agent?: string): str
 }
 
 /** A person's command as the Issues API returns it. */
-function command(body: string, id?: number): Record<string, unknown> {
-  return { id, body, user: { type: "User" } };
+function command(body: string, id?: number, createdAt = PLACED_AT): Record<string, unknown> {
+  return { id, body, user: { type: "User" }, created_at: createdAt };
 }
 
 function configDir(): string {
@@ -164,6 +169,37 @@ describe("reconcile-run-ending.ts", () => {
     expect(r.ghCalls.filter((argv) => argv.includes("comment"))).toEqual([]);
   });
 
+  /**
+   * The inside writer's settlement, seen from outside (#847).
+   *
+   * A run that stopped before it claimed is settled by its own step; the record it left
+   * carries the same run id a watch would compare. A watch that read only `atomaton:ended`
+   * would see "claimed nothing, ended nothing" — and a watch that read only "no ending"
+   * would post the missing-ending notice over the settlement, which is one death told
+   * twice in two vocabularies. So the record counts as the run having spoken.
+   */
+  test("a handover the failed run already settled is not settled again", () => {
+    const comments = [
+      command("/engineer", ASK),
+      apiComment(`<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:handover=wrapped-up ask=${ASK} run=${RUN_ID} -->\nAtomaton: this run stopped.`),
+    ];
+    const r = run(argv(), rulesFor({ comments }));
+    expect(r.status).toBe(0);
+    expect(r.ghCalls.filter((argv) => argv.includes("comment"))).toEqual([]);
+    // No label move either: the state step beside the inside writer already handed the
+    // node back, and this watch has nothing to reconcile.
+    expect(r.ghCalls.some((argv) => argv.includes("--remove-label"))).toBe(false);
+  });
+
+  /** The same record for ANOTHER run settles nothing about the watched one. */
+  test("another run's record is not this run's settlement", () => {
+    const comments = [apiComment(claim()), apiComment(`<!-- atomaton:handover=wrapped-up ask=${ASK} run=999 -->`)];
+    const r = run(argv(), rulesFor({ comments }));
+    expect(r.status).toBe(0);
+    // The watched run claimed the ask and reported nothing: its own notice still goes.
+    expect(postedNotice(r)).toBeDefined();
+  });
+
   test("a waiting ending still releases the label; a hand-off keeps it", () => {
     // The label follows the turn the thread had BEFORE the dead run took the ball:
     // the last ending that is not the notice's own.
@@ -246,20 +282,114 @@ describe("reconcile-run-ending.ts", () => {
     expect(r.ghCalls.filter((argv) => argv.includes("comment"))).toEqual([]);
   });
 
-  test("an entry run that never claimed stays silent, whatever its conclusion", () => {
-    // The body of a new issue is the ask of the run it starts, and the body is not
-    // a comment: no claim can name it, so the run took no turn the thread can
-    // name. The old gate estimated this from the run's event and conclusion
-    // (#281's two measurements both lived there); the identity rule answers it
-    // without either — a run with no claim is silent, success or cancelled.
-    for (const conclusion of ["success", "cancelled", "(absent)"]) {
+  test("an entry run that claimed nothing and did not die stays silent", () => {
+    // The no-op: `new_event_count == 0` skips the claim, the agent and the ending, and
+    // the run ends green having taken no turn by design. The old gate estimated this
+    // from the run's event and conclusion (#281's two measurements both lived there);
+    // the conclusion is one of the comparisons now, not the estimate (#848), and a
+    // conclusion nothing named — an absent one — is not a death either.
+    for (const conclusion of ["success", "(absent)"]) {
       const r = run(
         argv({ "display-title": `#${NUMBER}`, ...(conclusion === "(absent)" ? {} : { conclusion }) }),
         rulesFor({ comments: [command("/engineer fix the flake", 55)] }),
       );
       expect(r.status, conclusion).toBe(0);
-      expect(r.ghCalls.filter((call) => call.includes("comment"))).toEqual([]);
+      expect(r.ghCalls.filter((call) => call.includes("comment")), conclusion).toEqual([]);
     }
+  });
+
+  /**
+   * #848: the death no step of the dying run can reach.
+   *
+   * `report_pre_claim_failure.ts` settles a pre-claim death when a step of its own still
+   * runs; a runner that vanished runs none, and an ENTRY run that died before the runner
+   * was called has no inside writer deployed at all. Both leave the ask the run was
+   * started for unclaimed at the end of the thread and `atomaton/in-progress` saying a
+   * successor is working, with nothing coming. The watch's completion is the only
+   * signal, so the watch writes the inside writer's own record — same two functions,
+   * same tag — and moves the labels to a person.
+   */
+  test("a run that died before it claimed settles the handover it never took", () => {
+    for (const conclusion of ["cancelled", "timed_out", "failure", "startup_failure", "stale"]) {
+      const r = run(
+        argv({ "display-title": `#${NUMBER}`, conclusion }),
+        rulesFor({ comments: [command("/engineer\nfix the flake please", ASK)] }),
+      );
+      expect(r.status, conclusion).toBe(0);
+
+      const body = postedNotice(r);
+      expect(body, conclusion).toBeDefined();
+      // The inside writer's record, id for id: the ask it never took, the run that never
+      // took it, and no turn vocabulary — no turn ended.
+      expect(body, conclusion).toContain(`atomaton:handover=wrapped-up ask=${ASK} run=${RUN_ID}`);
+      expect(body, conclusion).toContain("atomaton:llm-context=exclude");
+      expect(body, conclusion).toContain("stopped before it took the turn");
+      expect(body, conclusion).toContain(RUN_URL);
+      expect(body, conclusion).not.toContain("atomaton:ended");
+
+      // in-progress -> waiting-for-person: the phase every handback uses, and the one
+      // the dead run's own label step never reached.
+      const edits = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit").map((call) => call.join(" "));
+      expect(edits.some((call) => call.includes("--remove-label") && call.includes("atomaton/in-progress")), conclusion).toBe(true);
+      expect(edits.some((call) => call.includes("--add-label") && call.includes("atomaton/waiting-for-person")), conclusion).toBe(true);
+    }
+  });
+
+  test("the same run settled once: a thread carrying the record settles nothing more", () => {
+    // The inside writer got its step, or an earlier watch's record landed. The run id on
+    // the record is the guarantee, whichever side of the run wrote it.
+    const record = apiComment(
+      `<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:handover=wrapped-up ask=${ASK} run=${RUN_ID} -->\nAtomaton: this run stopped.`,
+    );
+    const r = run(
+      argv({ "display-title": `#${NUMBER}`, conclusion: "cancelled" }),
+      rulesFor({ comments: [command("/engineer\nfix the flake please", ASK), record] }),
+    );
+    expect(r.status).toBe(0);
+    expect(r.ghCalls.filter((call) => call.includes("comment"))).toEqual([]);
+    expect(r.ghCalls.some((call) => call.includes("--remove-label"))).toBe(false);
+  });
+
+  test("the machinery's own marker is a dispatched run's ask, not this entry run's", () => {
+    // `atomaton:dispatch` is the ask the machinery started the runner DIRECTLY for. The
+    // entry run over that marker is not the run for it — it may be a no-op, and the
+    // dispatched run may still be queued — so settling it would hand the node to a
+    // person while an agent was picking it up.
+    const marker = apiComment(
+      `<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=${AGENT} -->\nAtomaton: \`${AGENT}\` starting on this issue.`,
+      ASK,
+    );
+    const r = run(argv({ "display-title": `#${NUMBER}`, conclusion: "cancelled" }), rulesFor({ comments: [marker] }));
+    expect(r.status).toBe(0);
+    expect(r.ghCalls.filter((call) => call.includes("comment"))).toEqual([]);
+  });
+
+  test("a request placed after the run started is a later turn's, not this run's handover", () => {
+    const later = command("/engineer\nfix the flake please", ASK, "2026-12-03T05:01:00Z");
+    const r = run(argv({ "display-title": `#${NUMBER}`, conclusion: "cancelled" }), rulesFor({ comments: [later] }));
+    expect(r.status).toBe(0);
+    expect(r.ghCalls.filter((call) => call.includes("comment"))).toEqual([]);
+  });
+
+  test("a handover another run claimed is that run's, and is not settled", () => {
+    // The claim race: the ask was taken by another run. Its own ending answers it, and a
+    // settlement here would be the duplicate close `wrapUpHandover` refuses.
+    const comments = [command("/engineer\nfix the flake please", ASK), apiComment(claim(ASK, 999999))];
+    const r = run(argv({ "display-title": `#${NUMBER}`, conclusion: "cancelled" }), rulesFor({ comments }));
+    expect(r.status).toBe(0);
+    expect(r.ghCalls.filter((call) => call.includes("comment"))).toEqual([]);
+  });
+
+  test("no start time to compare against settles nothing", () => {
+    // The unreadable direction every input here takes: without `run_started_at` there is
+    // no answer to "was this ask placed before this run", and a guess would settle a
+    // later turn's request.
+    const r = run(
+      argv({ "display-title": `#${NUMBER}`, conclusion: "cancelled", "started-at": "" }),
+      rulesFor({ comments: [command("/engineer\nfix the flake please", ASK)] }),
+    );
+    expect(r.status).toBe(0);
+    expect(r.ghCalls.filter((call) => call.includes("comment"))).toEqual([]);
   });
 
   test("the command's own run — it claimed the command — gets the notice when it dies", () => {
