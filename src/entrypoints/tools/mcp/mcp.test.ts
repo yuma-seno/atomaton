@@ -2981,7 +2981,7 @@ describe("mcp/github.ts", () => {
                     name: "atomaton-check",
                     status: "completed",
                     conclusion: "failure",
-                    external_id: "",
+                    external_id: "atomaton-mirror",
                     completed_at: "2026-12-01T11:43:38Z",
                   },
                   {

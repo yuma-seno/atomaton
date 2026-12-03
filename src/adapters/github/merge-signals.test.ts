@@ -598,7 +598,7 @@ describe("translating GitHub's words into what the decision reads", () => {
                   name: "atomaton-check",
                   status: "completed",
                   conclusion: "failure",
-                  external_id: "",
+                  external_id: "atomaton-mirror",
                   completed_at: "2026-12-01T11:43:38Z",
                   details_url: "https://github.com/o/r/runs/142613649123",
                 },
@@ -684,8 +684,8 @@ describe("translating GitHub's words into what the decision reads", () => {
             match: ["commits/abc123/check-runs"],
             stdout: JSON.stringify({
               check_runs: [
-                { name: "atomaton-check", status: "completed", conclusion: "success", external_id: "", completed_at: "2026-12-01T12:29:57Z" },
-                { name: "atomaton-check", status: "completed", conclusion: "failure", external_id: "", completed_at: "2026-12-01T11:43:38Z" },
+                { name: "atomaton-check", status: "completed", conclusion: "success", external_id: "atomaton-mirror", completed_at: "2026-12-01T12:29:57Z" },
+                { name: "atomaton-check", status: "completed", conclusion: "failure", external_id: "atomaton-mirror", completed_at: "2026-12-01T11:43:38Z" },
               ],
             }),
           },
@@ -694,6 +694,56 @@ describe("translating GitHub's words into what the decision reads", () => {
       );
       expect(answer.checks?.[0]?.outcome).toBe("failing");
       // No run of the name that is not a mirror, so nothing says CI has moved on.
+      expect(answer.staleMirrorChecks).toEqual([]);
+    } finally {
+      cleanUp();
+    }
+  }, 30_000);
+
+  /**
+   * The marker is the whole identification (#836).
+   *
+   * An empty `external_id` is what a check run posted by another app carries, and it is
+   * also what every mirror written before the marker did — which is why it used to be
+   * read as a mirror. It is not one: the name then has no mirror, so it is answered the
+   * way this read answers a context this repository does not mirror — by the worst of all
+   * its runs — and the green run of another app beside it does not soften that, nor make
+   * the name stale.
+   */
+  test("a run without the marker is not a mirror, and does not stand in for one", () => {
+    const { configDir, log, cleanUp } = fixture();
+    try {
+      const answer = gather(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+          ...REST_OF_THE_READS.filter((rule) => !rule.match.includes("commits/abc123/check-runs")),
+          {
+            match: ["commits/abc123/check-runs"],
+            stdout: JSON.stringify({
+              check_runs: [
+                {
+                  name: "atomaton-check",
+                  status: "completed",
+                  conclusion: "failure",
+                  external_id: "",
+                  completed_at: "2026-12-01T11:43:38Z",
+                },
+                {
+                  name: "atomaton-check",
+                  status: "completed",
+                  conclusion: "success",
+                  external_id: "e2dd6fda-6c07-4b55-a1b7-000000000000",
+                  completed_at: "2026-12-01T12:08:33Z",
+                },
+              ],
+            }),
+          },
+        ],
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      // The red is not dropped for the green beside it: neither run is the mirror.
+      expect(answer.checks?.[0]?.outcome).toBe("failing");
+      // And nothing says a mirror is behind CI — there is no mirror to be behind it.
       expect(answer.staleMirrorChecks).toEqual([]);
     } finally {
       cleanUp();

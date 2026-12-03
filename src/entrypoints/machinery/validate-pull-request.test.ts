@@ -781,8 +781,8 @@ describe("notifyCiWaiting, through the whole script", () => {
       stdout: JSON.stringify({ total_count: runs.length, check_runs: runs }),
     });
 
-    /** A check run as the list read reports one. `externalId` empty means a mirror. */
-    const listedRun = (id: number, conclusion: string, externalId = "") => ({
+    /** A check run as the list read reports one. The marker is what makes it a mirror. */
+    const listedRun = (id: number, conclusion: string, externalId = "atomaton-mirror") => ({
       id,
       name: "atomaton-check",
       status: "completed",
