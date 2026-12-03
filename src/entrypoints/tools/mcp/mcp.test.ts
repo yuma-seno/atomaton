@@ -4698,6 +4698,38 @@ describe("mcp/delegate.ts", () => {
   /** The roster this repository ships, as both servers are pointed at it. */
   const ROSTER_DIR = "src/content/delegates";
 
+  /**
+   * Start a delegate server and return what it logged on stderr once it was up.
+   *
+   * The log line is the only place a definition's resolved tools file can be seen: it
+   * names the servers the sub-run will be handed and the hook paths in them, and the
+   * file itself is written into a temp directory and removed with it.
+   */
+  const startServer = async (args: string[], env: Record<string, string> = {}) => {
+    const child = spawn("bun", ["run", `${SCRIPTS_DIR}/delegate.ts`, ...args], {
+      env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", ...env },
+      cwd: process.cwd(),
+    });
+    let stderr = "";
+    const started = new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`server did not start: ${stderr}`)), 5000);
+      child.stderr.on("data", (d) => {
+        stderr += d.toString();
+        if (stderr.includes("Starting atomaton-delegate-mcp-server")) {
+          clearTimeout(timer);
+          resolve();
+        }
+      });
+      child.on("exit", (code) => {
+        clearTimeout(timer);
+        reject(new Error(`delegate exited ${code}: ${stderr}`));
+      });
+    });
+    await started;
+    child.kill();
+    return stderr;
+  };
+
   test("initialize returns server info", async () => {
     const r = await sendRequest("delegate.ts", INIT_REQUEST, {}, process.cwd(), [
       "--roster", "delegate", "--delegates-dir", ROSTER_DIR,
@@ -5012,39 +5044,14 @@ describe("mcp/delegate.ts", () => {
    * run works in, and in this checkout only after the build.
    */
   test("the read-only delegate's sub-run is given files_readonly, both ways the path resolves", async () => {
-    const start = async (args: string[], env: Record<string, string> = {}) => {
-      const child = spawn("bun", ["run", `${SCRIPTS_DIR}/delegate.ts`, ...args], {
-        env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", ...env },
-        cwd: process.cwd(),
-      });
-      let stderr = "";
-      const started = new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error(`server did not start: ${stderr}`)), 5000);
-        child.stderr.on("data", (d) => {
-          stderr += d.toString();
-          if (stderr.includes("Starting atomaton-delegate-mcp-server")) {
-            clearTimeout(timer);
-            resolve();
-          }
-        });
-        child.on("exit", (code) => {
-          clearTimeout(timer);
-          reject(new Error(`delegate exited ${code}: ${stderr}`));
-        });
-      });
-      await started;
-      child.kill();
-      return stderr;
-    };
-
     // Layout-relative, which is what `tools/defaults.yaml` passes. `machineryPath`
     // resolves it against ATOMATON_MACHINERY_ROOT, and with that unset the cwd is the
     // job's own checkout — which is exactly the case a `bun test` run is in.
-    const relative = await start(["--roster", "delegate_readonly", "--delegates-dir", ROSTER_DIR]);
+    const relative = await startServer(["--roster", "delegate_readonly", "--delegates-dir", ROSTER_DIR]);
     expect(relative).toContain("delegate_readonly=files_readonly");
 
     // And an absolute path, which is what a caller with no machinery root gets.
-    const absolute = await start([
+    const absolute = await startServer([
       "--roster", "delegate_readonly", "--delegates-dir", join(process.cwd(), ROSTER_DIR),
     ]);
     expect(absolute).toContain("delegate_readonly=files_readonly");
@@ -5054,8 +5061,30 @@ describe("mcp/delegate.ts", () => {
     // caller passes precisely BECAUSE the root supplies the rest. Pointed at `dist`,
     // because `.github/atomaton/delegates/` is a build output and exists in the
     // deployed tree rather than in this checkout.
-    const deployed = await start(["--roster", "delegate_readonly"], { ATOMATON_MACHINERY_ROOT: "dist" });
+    const deployed = await startServer(["--roster", "delegate_readonly"], { ATOMATON_MACHINERY_ROOT: "dist" });
     expect(deployed).toContain("delegate_readonly=files_readonly");
+  }, 20_000);
+
+  /**
+   * The guard a sub-run's `shell` gets, as the path it will actually be spawned from.
+   *
+   * The tools file handed to `atoma` is written into a temp directory, and `atoma`
+   * resolves a hook against the directory the file is in — so the `./hooks/...` the
+   * YAML declares has to come out absolute, or the guard never starts. `before_tool` is
+   * fail-closed, so that failure is every `shell` call to the sub-run refused rather
+   * than a rule quietly not applying, and the log line is the only place it is visible
+   * before a delegate is actually run.
+   */
+  test("the writing delegate's shell guard is resolved to an absolute path", async () => {
+    const guardUnder = (root: string) =>
+      `${join(process.cwd(), root).split("\\").join("/")}/.github/atomaton-runtime/tools/hooks/delegate-shell-guard.ts`;
+
+    expect(await startServer(["--roster", "delegate", "--delegates-dir", ROSTER_DIR])).toContain(
+      `shell:${guardUnder("")}`,
+    );
+    expect(await startServer(["--roster", "delegate"], { ATOMATON_MACHINERY_ROOT: "dist" })).toContain(
+      `shell:${guardUnder("dist")}`,
+    );
   }, 20_000);
 });
 

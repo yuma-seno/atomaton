@@ -186,8 +186,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * Either spelling, because the file-wide block is a list (the machinery's hooks plus
  * whatever the project appended) while a server's own is usually one script. Both
  * reach the core, which has accepted both since v0.1.33.
+ *
+ * Exported because `mcp/delegate.ts` writes a second tools file -- the one a sub-run
+ * starts with -- into a temp directory, and faces the same problem from the other
+ * side: `atoma` resolves a hook against the directory the file is in, so a relative
+ * path there would point at the temp directory and nothing else. One rule, used by
+ * both writers, is what keeps the two files from disagreeing about it.
  */
-function absoluteHooks(hooks: Record<string, unknown>, base: string): Record<string, unknown> {
+export function absoluteHooks(hooks: Record<string, unknown>, base: string): Record<string, unknown> {
   const out: Record<string, unknown> = { ...hooks };
   for (const key of HOOK_SCRIPT_KEYS) {
     const declared = out[key];

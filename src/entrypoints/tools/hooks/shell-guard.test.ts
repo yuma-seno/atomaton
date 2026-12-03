@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MAX_SEARCHES_WITHOUT_OPENING } from "../../../domain/work/search-streak.ts";
@@ -9,7 +9,17 @@ import { hermeticEnv } from "../../machinery/testing/harness.ts";
 const SCRIPT = "src/entrypoints/tools/hooks/shell-guard.ts";
 
 /**
- * Run the guard the way the `before_tool` hook does: JSON on stdin.
+ * The same rules, in the wording of a delegated sub-run.
+ *
+ * Driven through the wrapper rather than through `main("delegate")` in process, because
+ * the wrapper is the thing a sub-run's tools file names and the only place the scope is
+ * chosen. A test that called `main` itself would pass while the guard a sub-run actually
+ * gets still ran the agent's wording.
+ */
+const DELEGATE_SCRIPT = "src/entrypoints/tools/hooks/delegate-shell-guard.ts";
+
+/**
+ * Run a guard the way the `before_tool` hook does: JSON on stdin.
  *
  * The ambient environment is not passed through. Inside an Atomaton run it carries
  * `ATOMATON_OPS_LOG`, which points at the RUN's own directory -- so a guard spawned
@@ -19,12 +29,21 @@ const SCRIPT = "src/entrypoints/tools/hooks/shell-guard.ts";
  * name is not the program" fails), and it advances the agent's own streak from inside
  * the suite. See `hermeticEnv`; CI is unaffected because the variable is unset there.
  */
-function guard(args: Record<string, unknown>, env?: Record<string, string>): string {
-  return spawnSync("bun", ["run", SCRIPT], {
+function run(script: string, args: Record<string, unknown>, env?: Record<string, string>): string {
+  return spawnSync("bun", ["run", script], {
     input: JSON.stringify({ arguments: args }),
     encoding: "utf8",
     env: { ...hermeticEnv(), ...env },
   }).stdout;
+}
+
+function guard(args: Record<string, unknown>, env?: Record<string, string>): string {
+  return run(SCRIPT, args, env);
+}
+
+/** The guard a sub-run's `shell` server gets. */
+function delegateGuard(args: Record<string, unknown>, env?: Record<string, string>): string {
+  return run(DELEGATE_SCRIPT, args, env);
 }
 
 /**
@@ -436,6 +455,82 @@ describe("shell-guard.ts", () => {
       expect(guard({ command: "ls", environment_variables: { PATH: "/tmp/evil" } })).toContain('"allow":true');
       expect(guard({ command: "bash", input_data: "echo hello" })).toContain('"allow":true');
       expect(guard({ command: "grep -c foo", input_data: "foo\nbar\n" })).toContain('"allow":true');
+    });
+  });
+
+  /**
+   * A delegated sub-run's shell, which runs the same rules and reads a different
+   * surface: it holds no `github` tool and no `fetch`, so the agent's wording would
+   * send it to tools that are not there — the worst refusal there is.
+   */
+  describe("a delegated sub-run's shell", () => {
+    test("raw git changes are refused, and the files tools and the caller are named", () => {
+      for (const command of [
+        "git push origin main --force",
+        "git commit -m x",
+        "git checkout -b x",
+        "git merge origin/main",
+      ]) {
+        const out = delegateGuard({ command });
+        expect(out, command).toContain('"allow":false');
+        expect(out, command).toContain("files tools");
+        expect(out, command).toContain("caller commits");
+        // Not the agent's answer: a sub-run has none of these, and naming them is a
+        // refusal that ends in a tool search with nothing at the end of it.
+        for (const agentOnly of ["github tools", "commit_and_push", "merge_base_into_branch"]) {
+          expect(out, `${command} must not name ${agentOnly}`).not.toContain(agentOnly);
+        }
+      }
+    });
+
+    test("the routing refusals name no tool the sub-run lacks", () => {
+      const cases: [string, string][] = [
+        ["gh pr view 3", "GitHub tool"],
+        ["curl https://example.com", "fetch tool"],
+        ["wget https://example.com", "fetch tool"],
+        ["ssh host", "other hosts"],
+        ["scp a host:b", "other hosts"],
+        ["rsync -a a b", "other hosts"],
+      ];
+      for (const [command, expected] of cases) {
+        const out = delegateGuard({ command });
+        expect(out, command).toContain('"allow":false');
+        expect(out, command).toContain(expected);
+        for (const agentOnly of ["Use fetch, which returns the page as text.", "Use the github tools"]) {
+          expect(out, `${command} must not carry the agent's wording`).not.toContain(agentOnly);
+        }
+      }
+    });
+
+    test("read-only Git inspection stays allowed", () => {
+      for (const command of ["git status --short", "git diff --check", "git log -1 --oneline"]) {
+        expect(delegateGuard({ command }), command).toContain('"allow":true');
+      }
+    });
+
+    /**
+     * The streak belongs to the caller's run: it is kept beside that run's ops log, and
+     * a sub-run that is searching without opening anything is what its own ten-minute
+     * limit answers. So this guard is handed a run directory and leaves nothing in it —
+     * neither the counter nor a refusal naming it.
+     */
+    test("searching is not counted, and leaves nothing on disk", () => {
+      const dir = mkdtempSync(join(tmpdir(), "delegate-streak-"));
+      const opsLog = join(dir, "atomaton_ops.log");
+      for (let n = 0; n < MAX_SEARCHES_WITHOUT_OPENING + 5; n += 1) {
+        const out = delegateGuard({ command: `grep -rn pattern${n} src/` }, { ATOMATON_OPS_LOG: opsLog });
+        expect(out, `search ${n}`).toContain('"allow":true');
+      }
+      expect(readdirSync(dir), "the sub-run's guard keeps no state").toEqual([]);
+    }, 60_000);
+
+    /** The one hardening rule and the working-directory rule are not about scope. */
+    test("the rules that are not routing still hold", () => {
+      expect(delegateGuard({ command: "cat /proc/1234/environ" })).toContain('"allow":false');
+      const out = delegateGuard({ command: "ls", working_directory: "/proc/1" });
+      expect(out).toContain('"allow":false');
+      expect(out).toContain("working_directory");
+      expect(delegateGuard({ command: "ls -la" })).toContain('"allow":true');
     });
   });
 
