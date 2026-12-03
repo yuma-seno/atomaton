@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { endingWalkReaders } from "../../adapters/github/thread.ts";
+import { handoverOf } from "../../domain/work/handover.ts";
+import { makeConfigDir, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 /** The target's state, which `dispatchRunner` reads before starting anything. */
 const open = { match: ["api", "issues"], stdout: JSON.stringify({ state: "open" }) };
@@ -26,7 +28,7 @@ const marker = { match: ["api", "issues/12/comments", "POST"], stdout: "555" };
 const noRequest = { match: ["api", "issues/12/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->" }]) };
 const openTarget = [marker, noRequest, open];
 
-function run(args: string[], rules: { match: string[]; stdout?: string; code?: number }[]) {
+function run(args: string[], rules: FakeGhRule[]) {
   const configDir = makeConfigDir({});
   try {
     return runWithFakeGh(scriptPath("dispatch-agent.ts"), args, { cwd: configDir, rules });
@@ -155,22 +157,74 @@ describe("dispatch-agent.ts", () => {
   /**
    * #194: GitHub rejecting the call is the third way the hand-off's promise breaks,
    * and the one that also leaves a phantom — the marker it posted, an ask nothing will
-   * ever claim. The chain-over treatment takes the marker back down, writes the ending,
+   * ever claim. The chain-over treatment takes the marker back down, settles the handover
    * and releases the node; the step still fails, because the fault is real.
+   *
+   * #938 changed the record, not the treatment: the settlement is the `wrapped-up`
+   * handover record (#847) rather than an `ended=refused` ending, because no run took the
+   * turn and the turn's vocabulary is for turns somebody took. It also put the cause on
+   * the thread: #914's notice said only that GitHub had refused, and the person who
+   * recovered it by hand could not tell a permission from a throttle.
    */
-  test("a rejected dispatch takes its marker back and writes the ending", () => {
+  test("a rejected dispatch takes its marker back and settles the handover with the cause", () => {
     const r = run([...HANDOFF, "--ask", "900", "--run-id", "42"], [
       ...openTarget,
       { match: ["label"] },
-      { match: ["workflow", "run"], code: 1, stdout: "boom" },
+      { match: ["workflow", "run"], code: 1, stdout: "HTTP 403: Resource not accessible by integration" },
     ]);
 
     expect(r.status).toBe(1);
     expect(r.ghCalls.some((call) => call.includes("DELETE") && call.join(" ").includes("comments/555"))).toBe(true);
     const notice = r.ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
-    expect(notice.join(" ")).toContain("<!-- atomaton:ended=refused answers=900 run=42 -->");
+    expect(notice.join(" ")).toContain("<!-- atomaton:handover=wrapped-up ask=900 run=42 -->");
     expect(notice.join(" ")).toContain("GitHub rejected the dispatch call");
+    expect(notice.join(" ")).toContain("> HTTP 403: Resource not accessible by integration");
+    // One attempt, so nothing tells the person it was retried — and no ending, because
+    // no turn was taken.
+    expect(notice.join(" ")).not.toContain("tried");
+    expect(notice.join(" ")).not.toContain("atomaton:ended=");
     expect(r.ghCalls.some((call) => call[0] === "issue" && call[1] === "edit")).toBe(true);
+  });
+
+  /**
+   * The bound, and what happens at the end of it (#938).
+   *
+   * #914's failure: a dispatch after a green validation was refused, nothing retried it,
+   * and the person recovered it by hand 80 minutes later. A refusal that clears — a rate
+   * limit, a 5xx — is tried again within the bound, and only a dispatch that is STILL
+   * refused after that settles the handover and tells somebody.
+   */
+  test("a rate limit is retried until the dispatch takes, and nothing is posted", () => {
+    const r = run([...HANDOFF, "--ask", "900", "--run-id", "42"], [
+      ...openTarget,
+      { match: ["label"] },
+      { match: ["workflow", "run"], attempt: 1, code: 1, stdout: "HTTP 429: Too Many Requests" },
+      { match: ["workflow", "run"], stdout: "" },
+    ]);
+
+    expect(r.status).toBe(0);
+    expect(r.ghCalls.filter((call) => call[0] === "workflow")).toHaveLength(2);
+    expect(r.ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
+  });
+
+  test("a refusal that outlasts the bound settles the handover and says how many tries", () => {
+    const r = run([...HANDOFF, "--ask", "900", "--run-id", "42"], [
+      ...openTarget,
+      { match: ["label"] },
+      { match: ["workflow", "run"], code: 1, stdout: "HTTP 503: Service Unavailable" },
+    ]);
+
+    // The step still fails, and for the same reason as before: nothing was handed over.
+    expect(r.status).toBe(1);
+    expect(r.ghCalls.filter((call) => call[0] === "workflow")).toHaveLength(3);
+    const notice = r.ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
+    expect(notice.join(" ")).toContain("<!-- atomaton:handover=wrapped-up ask=900 run=42 -->");
+    expect(notice.join(" ")).toContain("tried 3 times");
+    expect(notice.join(" ")).toContain("> HTTP 503: Service Unavailable");
+    // And the thread's own reader agrees about whose the ball is: a handover that did not
+    // complete, so a person's — not a turn a run finished (#847, #938).
+    const body = notice[notice.indexOf("--body") + 1] ?? "";
+    expect(handoverOf([body], endingWalkReaders, 900)).toEqual({ state: "wrapped-up", ask: 900, run: 42 });
   });
 
   /**
