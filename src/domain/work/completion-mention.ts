@@ -56,7 +56,8 @@ export interface CompletionSignals {
 /**
  * Whether to append the "no agent will run next" mention.
  *
- * Three ways work continues without a person, and each silences the mention:
+ * Three ways work continues without a person from what the run itself did, and each
+ * silences the mention:
  *
  * - The agent handed off, naming the next agent in its directive.
  * - A tool call already dispatched the next run — `create_pr` starting the
@@ -70,6 +71,10 @@ export interface CompletionSignals {
  * A sub-issue that is still OPEN is deliberately not in that list. Nothing wakes
  * a parent for a sub-issue that has not finished, so a run that ends there has
  * genuinely stopped, and that is exactly the case a person needs to hear about.
+ *
+ * A fourth is read from the ending itself: a turn that ended `awaiting-checks` left
+ * a validation armed for the checks its merge was waiting on, and that verdict starts
+ * this agent again (#937).
  *
  * The hand-off is the one of the three that can be contradicted, and the ending is
  * what already knows: a turn that was stopped, spent, or that failed outright
@@ -113,6 +118,12 @@ export function shouldMentionOnCompletion(signals: CompletionSignals): boolean {
   if (signals.chainContinues || signals.ending.continues === true) return false;
   if (signals.ending.ended === "no-report") return true;
   if (signals.ending.next) return false;
+  // A turn waiting for the checks its merge needed (#937) is the fourth way work
+  // continues without a person: the machinery armed a validation for this head when
+  // the turn ended, and the verdict it brings back starts this agent again. The
+  // sentence this silences — "no agent will be automatically executed next" — is the
+  // false claim the ending exists to stop making.
+  if (signals.ending.ended === "awaiting-checks") return false;
   if (signals.agentCalledHuman && signals.ending.ended === "finished") return false;
   if (signals.isSubIssue && signals.issueClosed) return false;
   return true;

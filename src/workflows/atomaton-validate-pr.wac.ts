@@ -6,6 +6,7 @@ import { WORKTREE_MACHINERY, machineryPath, scriptCommandWithArgs } from "./acti
 import { dataCheckout, defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.ts";
+import { RUN_DIR_EXPR } from "./runner/paths.ts";
 import { ref as validatePullRequestRef } from "../entrypoints/machinery/validate-pull-request.ts";
 import { ref as validateDeliverableRef } from "../entrypoints/machinery/validate-deliverable.ts";
 import { ref as dispatchAgentRef } from "../entrypoints/machinery/dispatch-agent.ts";
@@ -213,6 +214,13 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
         shell: "bash",
         env: {
           GH_TOKEN: "${{ github.token }}",
+          // Where the dispatch writes its ops entry: the same path the runner gives its
+          // own steps, so the record lands in a run directory rather than in `/tmp`,
+          // where `adapters/runner/ops-log.ts` puts it when nobody says otherwise.
+          // Unset, this dispatch — and the `dispatch-attempt` entries a refused one
+          // writes (#938) — went to a path nobody reads, on a machine that keeps none of
+          // it. This job has no run directory of its own, so the step creates one.
+          ATOMATON_OPS_LOG: `${RUN_DIR_EXPR}/atomaton_ops.log`,
           AGENT: validateStep.outputs.next_agent,
           NUMBER: "${{ inputs.number }}",
           SUMMARY: validateStep.outputs.summary,
@@ -220,7 +228,8 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
           REPO: "${{ github.repository }}",
           ASK: "${{ inputs.ask }}",
         },
-        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
+        run: `mkdir -p "${RUN_DIR_EXPR}"
+${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
           agent: "\${AGENT}",
           number: "\${NUMBER}",
           type: "pr",

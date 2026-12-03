@@ -44,6 +44,7 @@ import {
   SESSION_MODE_INPUT_DESC,
 } from "./runner/inputs.ts";
 import {
+  armChecksWaitStep,
   configFindingsStep,
   dirtyStep,
   dispatchNextAgentStep,
@@ -838,6 +839,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
   removeLabelStep,
   stripClosedLabelsStep,
   dispatchNextAgentStep,
+  armChecksWaitStep,
   loopLimitCommentStep,
   // Last, and after every writer that decides a turn, because these two report a run
   // that never owned one: the comment is the settlement a failed or cancelled setup owes

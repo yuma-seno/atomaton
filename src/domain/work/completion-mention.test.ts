@@ -42,6 +42,19 @@ describe("shouldMentionOnCompletion", () => {
   });
 
   /**
+   * #937: a turn waiting for the checks its merge needed is not a stopped run. The
+   * machinery armed a validation when it ended, and the verdict that comes back starts
+   * this agent again — so "no agent will be automatically executed next" would be a
+   * false promise made to the person the work belongs to.
+   */
+  test("says nothing when the turn ended waiting for checks", () => {
+    expect(shouldMentionOnCompletion({ ...base, ending: ended({ readinessBlockers: ["checks-pending"] }) })).toBe(false);
+    // Whether or not the run left a report: a quiet run waiting on a check is still a
+    // check that is coming, and the `no-report` override does not reach past it.
+    expect(shouldMentionOnCompletion({ ...base, ending: ended({ readinessBlockers: ["checks-missing"], reported: false }) })).toBe(false);
+  });
+
+  /**
    * The other way a turn is handed on: the closing message named a person, and that
    * mention is the call. Appending "no agent will run next, please review" would ask
    * whoever the work belongs to for a turn that is somebody else's.

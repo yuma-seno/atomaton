@@ -2,10 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { addresseeName } from "./addressee.ts";
 import { addressed } from "./testing/addressee.ts";
 import {
+  armsChecksWait,
   endingOf,
   nextToDispatch,
   refusedByChainLimit,
   shouldReleaseGuard,
+  waitingOnChecks,
   type TurnSignals,
 } from "./turn.ts";
 
@@ -66,6 +68,43 @@ describe("endingOf", () => {
     // running, and the limits catch the re-invoked parent instead.
     expect(endingFor({ parked: true, loopLimitReached: true }).ended).toBe("parked");
     expect(endingFor({ parked: true, directive: addressed("reviewer") }).ended).toBe("parked");
+  });
+
+  /**
+   * #937: a merge that cannot be decided yet, and a turn that delivered no judgement,
+   * is a wait the machinery holds — not a finished run.
+   *
+   * Both conditions, and each one alone is tested below, because the shape this
+   * replaces was "the reviewer ends and the node goes back to a person" for every
+   * blocker the merge had.
+   */
+  test("a merge held by checks that have not landed ends the turn waiting for them", () => {
+    const ending = endingFor({ readinessBlockers: ["checks-missing"], reported: false });
+    expect(ending.ended).toBe("awaiting-checks");
+    expect(ending.next, "nothing is dispatched by the ending itself").toBeUndefined();
+    expect(endingFor({ readinessBlockers: ["checks-pending"] }).ended).toBe("awaiting-checks");
+    expect(endingFor({ readinessBlockers: ["checks-pending", "checks-missing"] }).ended).toBe("awaiting-checks");
+  });
+
+  /** A judgement delivered is not a wait, whatever the readiness answer said. */
+  test("a directive, a merge, or a blocker that is a decision all finish the turn", () => {
+    expect(endingFor({ readinessBlockers: ["checks-pending"], directive: addressed("engineer") }).ended).toBe("handed-off");
+    expect(endingFor({ readinessBlockers: ["checks-pending"], merged: true }).ended).toBe("finished");
+    // Red, conflicting, a policy or a person's review: waiting changes none of them,
+    // and the turn has something to report rather than something to wait for.
+    expect(endingFor({ readinessBlockers: ["checks-failing"] }).ended).toBe("finished");
+    expect(endingFor({ readinessBlockers: ["checks-failing", "checks-pending"] }).ended).toBe("finished");
+    expect(endingFor({ readinessBlockers: [] }).ended).toBe("finished");
+    expect(endingFor({}).ended).toBe("finished");
+  });
+
+  /**
+   * The chain's own ceiling is a sentence a person reads, naming who would have run.
+   * Filing that as a wait would also hold the guard past the notice that says the
+   * chain stopped.
+   */
+  test("a ceiling outranks a wait for checks", () => {
+    expect(endingFor({ readinessBlockers: ["checks-pending"], loopLimitReached: true }).ended).toBe("chain-over");
   });
 
   /** Two different ceilings. A person goes and looks at different things. */
@@ -186,6 +225,10 @@ describe("shouldReleaseGuard", () => {
     // this node, and the aggregation re-invocation is the collection of the turn,
     // not a new one.
     expect(shouldReleaseGuard(endingFor({ parked: true }))).toBe(false);
+    // The third (#937): the machinery armed a validation for this head and calls the
+    // agent back when it lands. Releasing here would write `waiting-for-person` while
+    // a run is on its way, which is the outcome the ending exists to prevent.
+    expect(shouldReleaseGuard(endingFor({ readinessBlockers: ["checks-pending"] }))).toBe(false);
   });
 
   /**
@@ -270,6 +313,41 @@ describe("who runs next", () => {
         Boolean(nextToDispatch(ending)) && Boolean(refusedByChainLimit(ending)),
         JSON.stringify(overrides),
       ).toBe(false);
+    }
+  });
+});
+
+/**
+ * When the machinery has to arm the wait, and when it must not (#937).
+ *
+ * One dispatch per ending: the readiness call that found the blocker starts a
+ * validation itself when a required check has never run (`needsCiDispatch`), and a
+ * second dispatch on one pull request cancels the first on its concurrency group.
+ */
+describe("armsChecksWait", () => {
+  test("arms the wait for a turn that ended needing checks", () => {
+    const ending = endingFor({ readinessBlockers: ["checks-pending"] });
+    expect(armsChecksWait(ending, false)).toBe(true);
+    expect(armsChecksWait(ending, true), "a wait already armed is not armed again").toBe(false);
+  });
+
+  test("arms nothing for any turn that delivered something", () => {
+    expect(armsChecksWait(endingFor({}), false)).toBe(false);
+    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-pending"], merged: true }), false)).toBe(false);
+    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-pending"], directive: addressed("engineer") }), false)).toBe(false);
+    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-failing"] }), false)).toBe(false);
+  });
+});
+
+/** What counts as a wait: the two kinds another validation can answer. */
+describe("waitingOnChecks", () => {
+  test("is the two landing kinds and nothing else", () => {
+    expect(waitingOnChecks(undefined)).toBe(false);
+    expect(waitingOnChecks([])).toBe(false);
+    expect(waitingOnChecks(["checks-missing"])).toBe(true);
+    expect(waitingOnChecks(["checks-pending"])).toBe(true);
+    for (const kind of ["checks-failing", "checks-stale", "conflicting", "behind", "draft", "blocked", "not-open", "human-authored"]) {
+      expect(waitingOnChecks([kind]), kind).toBe(false);
     }
   });
 });

@@ -43,6 +43,14 @@ export function endedTag(ending: TurnEnding): string {
     // is `waiting` (#208).
     case "parked":
       return "waiting";
+    // The same word for a different hold (#937): the turn is not over and a run is
+    // coming — the validation the ending armed, and after it the same agent again. It
+    // is `waiting` rather than `handoff` because the thread's ball must read as the
+    // machinery's and not as an agent's: `threadHold`'s `parked` is what lets a green
+    // verdict dispatch the agent this pull request names, and `chain` would refuse
+    // the very collection this ending exists to schedule.
+    case "awaiting-checks":
+      return "waiting";
     case "failed":
     case "chain-over":
     case "no-report":

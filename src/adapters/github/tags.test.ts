@@ -354,6 +354,19 @@ describe("isResultComment", () => {
     const parked = [AGENT_TAG.write("atomaton"), ENDED_TAG.write({ verb: "waiting", answers: 7, run: 9 })].join("\n");
     expect(isResultComment(parked)).toBe(false);
 
+    // ...but `waiting` is not the whole answer (#937): a turn that ended holding the
+    // node for the checks its merge needed says `waiting` too, and `post-result-comment`
+    // is the writer that puts `changed` beside it. Counted, so a wait that keeps
+    // re-arming reaches the chain's ceilings; the park above stays out, because the
+    // tool that parks writes no `changed` tag.
+    const awaitingChecks = [
+      AGENT_TAG.write("reviewer"),
+      CHANGED_TAG.write("no"),
+      ENDED_TAG.write({ verb: "waiting", answers: 7, run: 9 }),
+      "The required check has not finished.",
+    ].join("\n");
+    expect(isResultComment(awaitingChecks)).toBe(true);
+
     const quoted = [QUOTES_TAG.write(12), result].join("\n");
     expect(isResultComment(quoted)).toBe(false);
 

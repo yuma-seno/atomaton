@@ -9,10 +9,12 @@ import { ref as manageTurnLabelsRef } from "../../entrypoints/machinery/manage-t
 import { ref as manageDispatchLoopRef } from "../../entrypoints/machinery/manage-dispatch-loop.ts";
 import { ref as decideTurnEndingRef } from "../../entrypoints/machinery/decide-turn-ending.ts";
 import { ref as dispatchAgentRef } from "../../entrypoints/machinery/dispatch-agent.ts";
+import { ref as dispatchPrValidationRef } from "../../entrypoints/machinery/dispatch-pr-validation.ts";
 import { ref as reportConfigFindingsRef } from "../../entrypoints/machinery/report-config-findings.ts";
 import { ENDED_TAG, LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import { RUN_DIR, RUN_DIR_EXPR } from "./paths.ts";
 import { notifyStep } from "./preflight.ts";
+import { resolvePrBranchStep } from "./branch.ts";
 import { claimTurnStep } from "./prepare.ts";
 import { finishStep, postResultCommentStep } from "./report.ts";
 
@@ -113,9 +115,15 @@ export const turnEndingStep = new TypedOutputsStep(
       parked: finishStep.outputs.parked,
       directive: finishStep.outputs.directive,
       reported: finishStep.outputs.reported,
+      // Whether this turn ended waiting for a required check (#937), and whether the
+      // readiness call that found out already armed the wait — in which case the step
+      // below must not arm a second one.
+      "readiness-blockers": finishStep.outputs.readiness_blockers,
+      merged: finishStep.outputs.merged,
+      "checks-watched": finishStep.outputs.checks_watched,
     })}\n`,
   },
-  ["ended", "should_release", "dispatch_to", "chain_over_to"] as const,
+  ["ended", "should_release", "dispatch_to", "chain_over_to", "arm_checks"] as const,
 );
 
 export const removeLabelStep = new TypedOutputsStep({
@@ -215,6 +223,54 @@ export const dispatchNextAgentStep = new TypedOutputsStep({
     "run-id": "${{ github.run_id }}",
   })}
 `,
+});
+
+/**
+ * Arm the wait for the checks a turn ended needing (#937).
+ *
+ * A reviewer told by `check_merge_readiness` that a required check has not landed
+ * reports that and ends, and its turn ends `awaiting-checks`: the merge decision is
+ * outstanding and the ball is the machinery's. This is the machinery holding it —
+ * one Validate PR for this pull request, whose run is where the waiting happens: it
+ * dispatches CI, waits for it, writes the verdict the ruleset reads, and dispatches
+ * whoever the verdict calls for. On green that is the same reviewer, called back as a
+ * new turn (#282's refusal cannot fire: an `awaiting-checks` turn delivered no verdict
+ * to re-deliver). Red and no-conclusion are the paths they already are.
+ *
+ * One dispatch per ending, and `arm_checks` is that rule: it is false when the
+ * readiness call itself already started a validation (a check that had never run
+ * makes it `needsCiDispatch`), because a second dispatch on one pull request cancels
+ * the first on `atomaton-validate-<number>`'s concurrency group — losing the wait that
+ * was already under way rather than adding one.
+ *
+ * The ask is this run's result comment (`postResultCommentStep`), the same identity a
+ * hand-off uses: the comment the reviewer's own report landed on, and what the run
+ * this validation eventually dispatches claims (`#285`). It is a machinery comment, so
+ * the person-command take-down (#822) does not apply — nothing of a person's comes
+ * down while the node is held.
+ */
+export const armChecksWaitStep = new TypedOutputsStep({
+  name: "Arm the wait for the required checks",
+  if: `${turnEndingStep.rawOutputs.arm_checks} == 'true'`,
+  shell: "bash",
+  env: {
+    GH_TOKEN: "${{ github.token }}",
+    ATOMATON_OPS_LOG: `${RUN_DIR_EXPR}/atomaton_ops.log`,
+    REPO: "${{ github.repository }}",
+    NUMBER: "${{ inputs.number }}",
+    // The head branch this run already resolved for the pull request it is on. Passing
+    // it keeps the dispatch off `dispatch-pr-validation.ts`'s other entrance — the one
+    // for a person's command, which resolves the branch itself and, when it cannot,
+    // posts a notice addressed to whoever asked. Nobody asked here.
+    BRANCH: resolvePrBranchStep.outputs.branch,
+    ASK: postResultCommentStep.outputs.comment_id,
+  },
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, dispatchPrValidationRef, {
+    repo: "\${REPO}",
+    number: "\${NUMBER}",
+    branch: "\${BRANCH}",
+    ask: "\${ASK}",
+  })}\n`,
 });
 
 export const loopLimitCommentStep = new TypedOutputsStep({

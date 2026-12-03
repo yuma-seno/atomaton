@@ -13,6 +13,7 @@ import { dispatchPrValidation } from "../../../../../adapters/actions/dispatch-t
 import { decideMergeReadiness, formatBlockers, type MergeSignals } from "../../../../../domain/delivery/merge-readiness.ts";
 import { gatherMergeSignals } from "../../../../../adapters/github/merge-signals.ts";
 import { readTargetState } from "../../../../../adapters/github/target-state.ts";
+import { logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { REPO, mcpFail, ghJsonOrThrow, ghJsonPagesOrThrow, PR_CONTEXT_NUMBER_ARG_SCHEMA, prContextNumber, LIST_PRS_SCHEMA, SEARCH_CODE_SCHEMA, GET_BRANCH_SCHEMA, GET_CHECK_RUNS_SCHEMA, PER_ITEM_BUDGET, pick } from "./plumbing.ts";
 
 export function getPr(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): string {
@@ -220,6 +221,19 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
     (readiness.needsCiDispatch || readiness.needsValidationDispatch) && headRefName
       ? dispatchPrValidation(REPO, num, headRefName, { askedByPerson: false })
       : false;
+
+  // The answer, recorded where the runner can read it (#937).
+  //
+  // A reviewer that is told a required check has not landed reports that and stops,
+  // and neither fact is on the thread: the blockers are this answer's, and whether
+  // this call already started a validation is the difference between a wait that is
+  // armed and one the machinery still has to arm. `summarize-run.ts` reads the last
+  // entry of this op to decide the turn's ending, and the runner's release step reads
+  // the same entry so it does not cancel this dispatch by starting a second one.
+  //
+  // The kinds only, not the details: the reader compares kinds, and the details are
+  // already in this result for whoever asked.
+  logOp("merge-readiness", { number: num, blockers: readiness.blockers.map((b) => b.kind), dispatched });
 
   return JSON.stringify({
     number: num,
