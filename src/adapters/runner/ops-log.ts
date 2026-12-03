@@ -57,6 +57,11 @@ export function logOp(op: string, payload: Record<string, unknown> = {}): void {
  *                                pull request re-invoking the issue it delivers)
  *   `"op":"dispatch-elsewhere"`  work started UNDER this node — the node is waiting
  *
+ * A third name reaches this file and is deliberately neither of those:
+ * `"op":"dispatch-attempt"` records one REFUSED attempt of the retry in `dispatchRunner`
+ * (#938). It ends in the same closing quote, so the reader's grep does not count an
+ * attempt that started nothing as a dispatch that happened.
+ *
  * `elsewhere` is passed in rather than derived here because only the caller knows
  * which node it is dispatching onto. `dispatchRunner` derives it by comparing the
  * target number with the run's own, and a caller whose dispatch is the run's own

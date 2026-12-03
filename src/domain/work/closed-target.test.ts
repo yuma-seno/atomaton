@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   canBeReopened,
+  classifyDispatchRejection,
   commandOnClosedNotice,
   dispatchFailedNotice,
   dispatchRefusedNotice,
@@ -232,6 +233,8 @@ describe("dispatchFailedNotice", () => {
     number: 12,
     context: "the engineer handed off",
     notify: "alice",
+    rejection: "HTTP 403: Resource not accessible by integration (createWorkflowDispatch)",
+    attempts: 1,
   });
 
   // The third way a hand-off's promise breaks, and the one where the target is fine:
@@ -248,5 +251,91 @@ describe("dispatchFailedNotice", () => {
     expect(notice).toContain("/reviewer");
     // The target was open when it was checked, so there is no reopen step.
     expect(notice).not.toContain("Reopen");
+  });
+
+  /**
+   * #914: the notice said only that GitHub had refused, so a person could not tell a
+   * permission from a throttle — the cause was in the job's log and nowhere a reader of
+   * the issue would find it. The body is quoted rather than summarised for the same
+   * reason: the summary would be this module's reading of an error it did not write.
+   */
+  test("quotes what gh printed, verbatim, so the cause is on the thread", () => {
+    expect(notice).toContain("> HTTP 403: Resource not accessible by integration (createWorkflowDispatch)");
+    // A multi-line answer is quoted line by line, so nothing escapes the quotation and
+    // reads as the machinery speaking.
+    const multi = dispatchFailedNotice({
+      agent: "reviewer",
+      number: 12,
+      context: "x",
+      notify: "",
+      rejection: "failed to run workflow: HTTP 422\nRequired input 'agent' not provided",
+      attempts: 1,
+    });
+    expect(multi).toContain("> failed to run workflow: HTTP 422\n> Required input 'agent' not provided");
+  });
+
+  test("says so when gh printed nothing to quote", () => {
+    // A `gh` that exited non-zero with nothing on either stream: a heading over an empty
+    // quotation would claim a verbatim copy of nothing.
+    const empty = dispatchFailedNotice({
+      agent: "reviewer",
+      number: 12,
+      context: "x",
+      notify: "",
+      rejection: "  ",
+      attempts: 1,
+    });
+    expect(empty).not.toContain("verbatim:");
+    expect(empty).toContain("nothing to quote");
+  });
+
+  test("says one attempt when it was not retried, and how many when it was", () => {
+    expect(notice).not.toContain("tried");
+    const retried = dispatchFailedNotice({
+      agent: "reviewer",
+      number: 12,
+      context: "x",
+      notify: "",
+      rejection: "HTTP 503: Service Unavailable",
+      attempts: 3,
+    });
+    expect(retried).toContain("tried 3 times");
+    expect(retried).toContain("Nothing will retry");
+  });
+});
+
+/**
+ * Which refusals are worth a second call (#938).
+ *
+ * The one that matters is the `403` in both lists: GitHub reports a secondary rate limit
+ * as `403`, and a classifier that read 403 as permanent would never retry the throttle a
+ * retry exists for. The wording is tested before the code for exactly that reason.
+ */
+describe("classifyDispatchRejection", () => {
+  const cases: [string, string, "transient" | "permanent"][] = [
+    ["the rate limit", "HTTP 429: Too Many Requests (https://api.github.com/…)", "transient"],
+    ["a secondary rate limit, which arrives as a 403", "HTTP 403: You have exceeded a secondary rate limit. Please wait a few minutes before you try again.", "transient"],
+    ["a 5xx", "HTTP 503: Service Unavailable", "transient"],
+    ["a gateway timeout", "HTTP 504: Gateway Timeout", "transient"],
+    ["a dropped connection", "Post \"https://api.github.com/…\": connection reset by peer", "transient"],
+    ["a missing permission", "HTTP 403: Resource not accessible by integration", "permanent"],
+    ["a workflow name that does not exist", "HTTP 404: Not Found (https://api.github.com/repos/o/r/actions/workflows/x.yml/dispatches)", "permanent"],
+    ["an input the workflow does not take", "HTTP 422: Validation Failed", "permanent"],
+    ["a token that cannot act", "HTTP 401: Bad credentials", "permanent"],
+    // Unrecognised is not retried: an attempt that cannot help spends a runner's minutes
+    // and delays the one thing the person needs, which is being told.
+    ["something nobody classified", "error: unknown flag: --nonsense", "permanent"],
+  ];
+
+  for (const [what, text, expected] of cases) {
+    test(`${what} is ${expected}`, () => {
+      expect(classifyDispatchRejection(text)).toBe(expected);
+    });
+  }
+
+  // A code embedded in a longer number is not a 5xx: `HTTP` and the code are matched with
+  // a trailing boundary, the same guard `looksTransient` carries.
+  test("a status code is not read out of a longer number", () => {
+    expect(classifyDispatchRejection("HTTP 5000 whatever")).toBe("permanent");
   });
 });

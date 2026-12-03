@@ -61,6 +61,16 @@ export interface Finding {
 }
 
 /**
+ * The names that start a run, and so may only be called from the stand-ins.
+ *
+ * Two functions and not one: `dispatchWorkflow` answers "did it take" and
+ * `dispatchWorkflowAttempt` also answers "and what did `gh` say", which is what the
+ * retry in `dispatchRunner` classifies and quotes (#938). Naming only the first here
+ * would have made the second a way around the rule this file exists to state.
+ */
+const DISPATCH_FUNCTIONS: readonly string[] = ["dispatchWorkflow", "dispatchWorkflowAttempt"];
+
+/**
  * The modules that may call `dispatchWorkflow`.
  *
  * The two stand-in modules and the validator: each is somewhere an agent's own
@@ -187,7 +197,7 @@ export function scanSource(file: string, text: string): Finding[] {
     const called = resolveCallee(node.expression, facts);
     if (called === undefined) return;
 
-    if (called.from === "gh" && called.name === "dispatchWorkflow") {
+    if (called.from === "gh" && DISPATCH_FUNCTIONS.includes(called.name)) {
       if (!STAND_INS.includes(file)) {
         report(
           node,

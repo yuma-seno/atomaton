@@ -282,6 +282,53 @@ export function dispatchRefusedNotice(refused: RefusedDispatch): string {
 }
 
 /**
+ * Whether a dispatch GitHub refused is worth sending again, from what `gh` printed.
+ *
+ * Measured: PR #914's reviewer dispatch after a green validation was refused, the notice
+ * said only "Nothing will retry this", and the person could not tell from it whether a
+ * second attempt would have worked. This is the machine's half of that answer — the
+ * notice's is the quoted text below.
+ *
+ * `transient` is the refusals a second call can clear, `permanent` the ones no number of
+ * attempts will. Nothing else is passed here, and the default is `permanent`: a refusal
+ * nobody recognised is not re-sent, because a retry that cannot help spends a runner's
+ * minutes and delays the one thing the person needs — being told.
+ *
+ * Not `adapters/github/gh.ts`'s `looksTransient`, which answers the same question for
+ * READS and stops at "is it worth trying again". Here the opposite answer is a verdict of
+ * its own, and there is wording that only reaches this path.
+ */
+export type DispatchRejection = "transient" | "permanent";
+
+/**
+ * The refusals a second `gh workflow run` can clear.
+ *
+ * Each entry is a documented answer rather than a guess:
+ *
+ *   - `HTTP 429` is GitHub's rate limit, which is a request to wait.
+ *   - `HTTP 5xx` is the far end failing — the absence of an answer, not an answer.
+ *   - `rate limit` and `abuse detection` are tested by WORDING and not only by code
+ *     because GitHub reports a secondary rate limit as `HTTP 403`, and 403 is otherwise
+ *     permanent. A pattern that required a 429 would classify a throttled dispatch as
+ *     permanent and never retry it — the exact failure a retry exists for.
+ *   - the transport failures are `gh` losing the connection rather than GitHub refusing.
+ *
+ * Permitted and deliberately absent: `HTTP 401`/`403` (no permission on this token),
+ * `HTTP 404` (no such workflow name), `HTTP 422` (an input the workflow does not take),
+ * and everything unrecognised. Those are the same on the next call.
+ *
+ * Character classes rather than shorthand in the codes: this line has lost a backslash to
+ * tooling before, and `5dd` compiles exactly as happily as the version that works.
+ */
+const TRANSIENT_REJECTION =
+  /HTTP (?:429|5[0-9][0-9])(?![0-9])|rate limit|abuse detection|timeout|timed out|connection reset|unexpected EOF|TLS handshake|context deadline exceeded/i;
+
+/** `classifyDispatchRejection`'s one question, over the text `gh` printed. */
+export function classifyDispatchRejection(error: string): DispatchRejection {
+  return TRANSIENT_REJECTION.test(error) ? "transient" : "permanent";
+}
+
+/**
  * The notice posted when GitHub itself rejects the dispatch call (#194).
  *
  * The third way a hand-off's promise breaks, after a closed target and an
@@ -289,6 +336,16 @@ export function dispatchRefusedNotice(refused: RefusedDispatch): string {
  * workflow, a rate limit. Nothing is running and, without this notice, nothing on the
  * thread would say so: the last word there would stay "a hand-off", read by every
  * later reader as a run working or coming.
+ *
+ * ## Why it quotes `gh`
+ *
+ * The notice used to say only that GitHub had rejected the call. #914 is what that cost:
+ * a `403` and a rate limit read the same way, so the person who recovered it by hand
+ * could not tell whether waiting would have been enough, and the thread carries no other
+ * record of the cause — the job's log is not on the issue. So the text `gh` printed is
+ * quoted verbatim, and the notice does not paraphrase it: a summary of an error is the
+ * summariser's reading, and the reader here is deciding whether a permission or a
+ * throttle is what stopped the work.
  *
  * The advice names the command, because the state was checked open moments before the
  * call failed — there is no reopen step to describe, and the one thing a person can do
@@ -299,12 +356,29 @@ export function dispatchFailedNotice(failed: {
   number: number;
   context: string;
   notify: string;
+  /** What `gh workflow run` printed on the last attempt, verbatim. */
+  rejection: string;
+  /** How many times the call was made: 1 when the refusal was classified permanent. */
+  attempts: number;
 }): string {
-  const { agent, number, context, notify } = failed;
+  const { agent, number, context, notify, rejection, attempts } = failed;
+  const said = rejection.trim();
   return [
     `${mentionList(notify ? [notify] : [])}Atomaton: \`${agent}\` was not started on #${number}, because GitHub rejected the dispatch call.`,
     "",
     `What was about to happen: ${context}.`,
+    "",
+    ...(attempts > 1
+      ? [
+          `It was tried ${attempts} times without success. A rate limit or a 5xx is the kind of refusal that clears, and this one did not.`,
+          "",
+        ]
+      : []),
+    // `gh` exiting non-zero with nothing on either stream is possible, and a heading over
+    // an empty quotation claims a verbatim copy of nothing.
+    ...(said === ""
+      ? ["`gh` exited non-zero without printing a reason, so there is nothing to quote here."]
+      : ["What `gh workflow run` answered, verbatim:", "", ...said.split("\n").map((line) => `> ${line}`.trimEnd())]),
     "",
     "Nothing will retry this. Start it by hand: comment `/" + agent + "` on this issue.",
   ].join("\n");

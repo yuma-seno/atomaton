@@ -27,7 +27,10 @@
  *   and a person who needs telling has been told on the target itself. Failing the
  *   step here would report the refusal as a broken workflow.
  * - `1` — GitHub rejected the dispatch, or the arguments were not usable. Nothing is
- *   running and nothing will retry, which is worth failing the job over.
+ *   running and nothing will retry, which is worth failing the job over. A refusal that
+ *   a retry can clear — a rate limit, a 5xx — is tried again inside `dispatchRunner`'s
+ *   bound before this is reached, and what is left a refusal then is quoted to a person
+ *   on the target (#938).
  *
  * Usage:
  *   dispatch-agent.ts --agent reviewer --number 12 --type pr \
