@@ -215,6 +215,7 @@ export function readRunWatchThread(repo: string, number: string | number): RunWa
   const entries: WatchComment[] = listed.map((comment) => ({
     ...entryOf(comment),
     createdAt: comment.created_at ?? "",
+    id: comment.id,
   }));
   return {
     dated: entries.map((entry) => ({ body: entry.body, createdAt: entry.createdAt })),
