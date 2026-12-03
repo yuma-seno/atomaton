@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 // The servers are spawned with the ambient environment, and inside an Atomaton run that
 // includes the run's own `TYPE` and `NUMBER`. See `hermeticEnv`.
 import { hermeticEnv, makeConfigDir } from "../../../entrypoints/machinery/testing/harness.ts";
+import { WORKSPACE_PATH } from "../../../domain/work/workspace.ts";
 
 const SCRIPTS_DIR = join(process.cwd(), "src/entrypoints/tools/mcp");
 import { FAKE_GH_IMPL } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
@@ -455,6 +456,125 @@ describe("mcp/github.ts", () => {
     for (const tool of ["create_sub_issue", "create_root_issue", "create_pr", "update_pr", "get_issue", "search_remote_code", "get_pr_diff", "sync_branch", "merge_base_into_branch"]) {
       expect(names).toContain(tool);
     }
+  });
+
+  /**
+   * `get_pr_diff` answers with where the diff was saved and what it comes to, not with the
+   * diff: a result is resent on every later turn of a session, and the caller reads a few
+   * files of a diff rather than all of it. Driven through the real server against the
+   * per-file fallback — the shape a diff past GitHub's 20,000-line ceiling arrives in —
+   * because that reassembly is what a summary could silently count wrongly.
+   */
+  describe("get_pr_diff saves the diff and answers with its path", () => {
+    const PR = 771923;
+    const SAVED = join(WORKSPACE_PATH, "pr-diffs", `owner-repo-pr-${PR}.diff`);
+
+    /** The 406 for the diff read, then the per-file patches it is assembled from. */
+    const ASSEMBLED = [
+      {
+        match: ["api", "pulls/771923", "Accept: application/vnd.github.v3.diff"],
+        code: 1,
+        stdout: "gh: Sorry, the diff exceeded the maximum number of lines (20000) (HTTP 406)",
+      },
+      {
+        match: ["api", "pulls/771923/files"],
+        stdout: [
+          JSON.stringify({ filename: "src/a.ts", patch: "@@ -1 +1 @@\n-old\n+new" }),
+          // A rename: `a/` is the path the file had, `b/` the one it has.
+          JSON.stringify({ filename: "src/b.ts", previous_filename: "src/old-b.ts", patch: "@@ -1 +1 @@\n-x\n+y" }),
+        ].join("\n"),
+      },
+    ];
+
+    function callDiff(rules: unknown[], id = 900): Promise<any> {
+      return sendRequest(
+        "github.ts",
+        { jsonrpc: "2.0", id, method: "tools/call", params: { name: "get_pr_diff", arguments: { pull_number: PR } } },
+        { ...fakeGhSeam(), FAKE_GH_RESPONSES: JSON.stringify(rules) },
+      );
+    }
+
+    test("the result is the path and the counts, and the diff is on disk", async () => {
+      try {
+        const response = await callDiff(ASSEMBLED);
+        expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
+        const text = response.result.content[0].text as string;
+        expect(JSON.parse(text)).toEqual({
+          saved_to: SAVED,
+          files_changed: 2,
+          insertions: 2,
+          deletions: 2,
+          truncated: false,
+          dropped: 0,
+        });
+        // Neither the diff nor a truncation marker is in the result: what used to fill the
+        // session is gone from it, and the file is where the whole of it lives.
+        expect(text).not.toContain("@@ -1 +1 @@");
+        expect(text).not.toContain("+new");
+        expect(text).not.toContain("dropped from the end");
+        const file = readFileSync(SAVED, "utf8");
+        expect(file).toContain("diff --git a/src/a.ts b/src/a.ts");
+        expect(file).toContain("diff --git a/src/old-b.ts b/src/b.ts");
+
+        // And the premise of saving it there: `read` — the tool the caller does have —
+        // opens the workspace, so what this wrote is a file its own reader can open.
+        const read = await sendRequest(
+          "files.ts",
+          { jsonrpc: "2.0", id: 905, method: "tools/call", params: { name: "read", arguments: { path: SAVED } } },
+          {},
+          process.cwd(),
+          ["--mode", "readonly"],
+        );
+        expect(read.result.isError, read.result.content?.[0]?.text).toBeFalsy();
+        expect(read.result.content[0].text).toContain("diff --git a/src/a.ts b/src/a.ts");
+      } finally {
+        rmSync(SAVED, { force: true });
+      }
+    }, 30_000);
+
+    test("a second call overwrites the file with the diff as it is then", async () => {
+      try {
+        await callDiff(ASSEMBLED, 901);
+        const later = [{ match: ["api", "pulls/771923"], stdout: "diff --git a/only.ts b/only.ts\n+one" }];
+        const second = await callDiff(later, 902);
+        expect(JSON.parse(second.result.content[0].text).files_changed).toBe(1);
+        expect(readFileSync(SAVED, "utf8")).toBe("diff --git a/only.ts b/only.ts\n+one");
+      } finally {
+        rmSync(SAVED, { force: true });
+      }
+    }, 30_000);
+
+    test("a pull request with no change is an empty file and zeroes", async () => {
+      try {
+        const response = await callDiff([{ match: ["api", "pulls/771923"], stdout: "" }], 903);
+        expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
+        expect(JSON.parse(response.result.content[0].text)).toEqual({
+          saved_to: SAVED,
+          files_changed: 0,
+          insertions: 0,
+          deletions: 0,
+          truncated: false,
+          dropped: 0,
+        });
+        expect(readFileSync(SAVED, "utf8")).toBe("");
+      } finally {
+        rmSync(SAVED, { force: true });
+      }
+    }, 30_000);
+
+    test("a refusal that is not the size ceiling is the tool error it always was", async () => {
+      const refusal = [
+        { match: ["api", "pulls/771923", "Accept: application/vnd.github.v3.diff"], code: 1, stdout: "gh: Not Found (HTTP 404)" },
+      ];
+      const response = await callDiff(refusal, 904);
+      expect(response.result.isError).toBe(true);
+      const why = response.result.content[0].text as string;
+      // The read named, then GitHub's own words — the same `mcpFail(read.why)` as before.
+      expect(why).toContain("gh api repos/owner/repo/pulls/771923 (diff)");
+      expect(why).toContain("HTTP 404");
+      // And a read that did not happen leaves no file behind it.
+      expect(existsSync(SAVED)).toBe(false);
+    }, 30_000);
   });
 
   test("sync_branch fast-forwards a clean branch from origin", async () => {
