@@ -233,6 +233,15 @@ import { SOME_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 dispatchWorkflow("ctx", SOME_WORKFLOW);`,
     },
     {
+      // The second name, which #938 added: a rule that named only `dispatchWorkflow`
+      // would leave this call guarded by nothing.
+      what: "a dispatch whose attempt an outsider reads the answer of",
+      rule: "dispatch-caller",
+      source: `import { dispatchWorkflowAttempt } from "../../adapters/github/gh.ts";
+import { SOME_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
+dispatchWorkflowAttempt("ctx", SOME_WORKFLOW);`,
+    },
+    {
       what: "a dispatch that names its workflow inline",
       rule: "dispatch-literal",
       source: `import { dispatchWorkflow } from "../../adapters/github/gh.ts";
@@ -248,6 +257,18 @@ const MINE = dispatchableWorkflow("my-deploy.yml");`,
       what: "the interface passed on by a re-export",
       rule: "re-export",
       source: `export { dispatchWorkflow } from "../../adapters/github/gh.ts";`,
+    },
+    {
+      // The name a re-export rule written from memory would miss, and the review that
+      // found the first gap did not have to be repeated to find this one (#938).
+      what: "the attempt-reading half of the interface passed on by a re-export",
+      rule: "re-export",
+      source: `export { dispatchWorkflowAttempt } from "../../adapters/github/gh.ts";`,
+    },
+    {
+      what: "the attempt-reading half passed on under another name",
+      rule: "re-export",
+      source: `export { dispatchWorkflowAttempt as dispatch } from "../../adapters/github/gh.ts";`,
     },
     {
       what: "the type asserted rather than obtained",

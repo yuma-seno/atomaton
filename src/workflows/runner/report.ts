@@ -201,7 +201,22 @@ ${scriptCommandWithArgs(EXPORTED_MACHINERY, summarizeRunRef, {
   // failure — neither success nor the soft stop — and by nothing else, so its
   // absence is the machinery's, wherever it struck. See the comments in the run
   // above, and "Post result comment" which reads it.
-  ["result", "directive", "ended_because", "reported", "chain_continues", "parked", "changed", "atoma_failed", "ending_invalid"] as const,
+  [
+    "result",
+    "directive",
+    "ended_because",
+    "reported",
+    "chain_continues",
+    "parked",
+    // What the run's own merge-readiness answer said, and whether it merged: the two
+    // facts the ending needs and the thread does not carry (#937). See
+    // `summarize-run.ts`'s `lastReadiness`.
+    "readiness_blockers",
+    "merged",
+    "changed",
+    "atoma_failed",
+    "ending_invalid",
+  ] as const,
 );
 
 export const tokenUsageStep = new TypedOutputsStep({
@@ -302,6 +317,10 @@ export const postResultCommentStep = new TypedOutputsStep(
       // said anything. Observed off the session, not inferred from the empty output
       // file -- both look the same there.
       reported: finishStep.outputs.reported,
+      // The ending this comment will write is `awaiting-checks` when these two say so,
+      // and that word decides both the tag and the mention (#937).
+      "readiness-blockers": finishStep.outputs.readiness_blockers,
+      merged: finishStep.outputs.merged,
       // Where this run's own messages begin, so a salvage cannot reach below it into
       // an earlier run's conclusion. See `lastAgentText`.
       "messages-before": buildContextStep.outputs.messages_before,

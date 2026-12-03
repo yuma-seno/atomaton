@@ -28,7 +28,7 @@ function writeEntry(call: string): string {
   const dir = mkdtempSync(join(tmpdir(), "atomaton-ops-"));
   const log = join(dir, "ops.log");
   const script = join(dir, "call.ts");
-  writeFileSync(script, `import { logDispatch } from ${JSON.stringify(OPS_LOG)};\n${call}\n`);
+  writeFileSync(script, `import { logDispatch, logOp } from ${JSON.stringify(OPS_LOG)};\n${call}\n`);
   try {
     const r = Bun.spawnSync(["bun", "run", script], {
       env: { ...hermeticEnv(), ATOMATON_OPS_LOG: log },
@@ -78,5 +78,19 @@ describe("ops-log dispatch entries", () => {
     // `elsewhere` is the decision, not a field: it must not survive as one, or a later
     // reader would be guessing at a value the op name already settled.
     expect(entry.elsewhere).toBeUndefined();
+  });
+
+  /**
+   * A dispatch that was refused and tried again writes an entry per refused attempt
+   * (#938), and that entry must not read as a dispatch. The runner greps for the literal
+   * `"op":"dispatch"`, so a name with a suffix is invisible to it for the same reason
+   * `dispatch-elsewhere` is: the character after `dispatch` has to be a closing quote.
+   * A run whose first attempt was rate-limited and whose second was accepted handed off
+   * once, and its `chain_continues` must say so.
+   */
+  test("a refused attempt is not read as a dispatch that happened", () => {
+    const text = writeEntry(`logOp("dispatch-attempt", { target: "pr", agent: "reviewer", number: 12, attempt: 1, rejection: "transient" });`);
+    expect(text).not.toContain(RUNNER_GREP);
+    expect(text).toContain('"op":"dispatch-attempt"');
   });
 });

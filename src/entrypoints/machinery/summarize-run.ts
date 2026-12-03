@@ -11,6 +11,10 @@
  * matching; the op names are stable, documented JSON fields, and this file is
  * where the matching lives now that it is code rather than inline bash.
  *
+ * The merge-readiness answer is read as JSON rather than grepped, because it is a
+ * list of blocker kinds and the question is what the LAST answer said (#937) — see
+ * `lastReadiness`.
+ *
  * `result` keeps the random-delimiter form — a run's report can contain any
  * string, including one that looks like a delimiter — and `directive` is empty
  * by contract when the closing message's calls were refused: nothing it named
@@ -32,6 +36,32 @@ export interface SummarizeRunArgs {
 }
 
 export const ref = defineScript<SummarizeRunArgs>(import.meta.url);
+
+/**
+ * The newest merge-readiness answer in the log, or nothing when the run never asked.
+ *
+ * Read as JSON lines rather than by substring, unlike the two `dispatch` ops above:
+ * the blockers are a list, and a grep for a quoted literal would answer "does this
+ * kind appear anywhere" — the question is what the LAST answer said, because a run
+ * may ask more than once and only the last one describes the state it ended in.
+ *
+ * A line that does not parse is skipped rather than fatal: this log is appended to by
+ * a process that may have been killed mid-write, and one torn line must not cost the
+ * run its ending.
+ */
+function lastReadiness(opsContent: string): readonly string[] | undefined {
+  let found: readonly string[] | undefined;
+  for (const line of opsContent.split("\n")) {
+    if (!line.includes('"op":"merge-readiness"')) continue;
+    try {
+      const entry = JSON.parse(line) as { blockers?: unknown };
+      found = Array.isArray(entry.blockers) ? entry.blockers.filter((b): b is string => typeof b === "string") : [];
+    } catch {
+      console.error(`summarize-run: ignoring an unreadable merge-readiness line: ${line.slice(0, 200)}`);
+    }
+  }
+  return found;
+}
 
 function main(): void {
   const { values } = parseArgs({
@@ -92,6 +122,19 @@ function main(): void {
   // new one.
   const parked = opsContent.includes('"op":"dispatch-elsewhere"');
   writeStepOutput({ parked });
+
+  // What the run's last `check_merge_readiness` answer was waiting for (#937).
+  //
+  // A merge decision is the one fact about a turn that is not on the thread: the
+  // reviewer asks, is told a required check has not landed, and reports that and
+  // stops. What the answer SAID is what decides whether the turn ended waiting for a
+  // check or gave the node back, so the tool records its verdict as a structured op
+  // and this reads the last one — the state at the moment the turn ended, not an
+  // earlier ask the turn has since acted on.
+  writeStepOutput({ readiness_blockers: lastReadiness(opsContent)?.join(",") ?? "" });
+  // Whether the turn merged. A merge is a delivered judgement, and it wins over an
+  // earlier answer that said a check had not landed yet.
+  writeStepOutput({ merged: opsContent.includes('"op":"merge_pr"') });
 
   // Whether this run changed anything: the most direct signal of a chain that is
   // not getting anywhere. The earlier read, before any second turn, was for the

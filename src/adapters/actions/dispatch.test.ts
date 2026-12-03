@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { importable, runWithFakeGh, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
@@ -529,11 +529,17 @@ describe("the dead ask a refusal proves nothing will run (#822)", () => {
 
 /**
  * The refused hand-off (#194): a hand-off is a promise the dispatch either keeps or
- * withdraws. With `refusalEnding` the withdrawal is written on the thread —
- * `ended=refused answers=<the ask the successor was to claim> run=<the promising
- * run>` — so the thread's newest word stops being "a hand-off", which `runInFlight`
- * reads as a run working or coming, forever. Without it the notices stay the plain
- * escalations they always were.
+ * withdraws. With `refusalEnding` the withdrawal is written on the thread, so the
+ * thread's newest word stops being "a hand-off", which `runInFlight` reads as a run
+ * working or coming, forever. Without it the notices stay the plain escalations they
+ * always were.
+ *
+ * The record the withdrawal is written IN changed with #938: it was `ended=refused`, and
+ * is now the `wrapped-up` handover record (#847). A refusal here is a handover that never
+ * completed — no run claimed the ask — and a turn ending says how a TURN ended, which no
+ * run in this case ever took. What the readers need is unchanged, and `wrapped-up` carries
+ * it in the vocabulary written for it: nothing is running, nothing is coming, the ball is
+ * a person's.
  */
 describe("the refused hand-off (#194)", () => {
   function runHandoff(opts: {
@@ -545,7 +551,9 @@ describe("the refused hand-off (#194)", () => {
     /** The listing never shows the marker, so the ordering check stands down. */
     markerNeverVisible?: boolean;
     withIdentity?: boolean;
-  }): { outcome: string; stderr: string; ghCalls: string[][] } {
+    /** Rules listed ahead of the dispatch, for a call that is refused on its first try. */
+    beforeDispatch?: FakeGhRule[];
+  }): { outcome: string; stderr: string; ghCalls: string[][]; ops: Record<string, unknown>[] } {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-dispatch-refusal-"));
     const opsLog = join(dir, "ops.log");
     const shim = join(dir, "shim.ts");
@@ -569,14 +577,22 @@ console.log(outcome);
       { match: ["api", `repos/owner/repo/issues/${opts.target}/comments`, "POST"], stdout: "555" },
       threadRule(opts.target, opts.markerNeverVisible ? [] : [{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }]),
       { match: ["api", `repos/owner/repo/issues/${opts.target}`], stdout: JSON.stringify({ state: opts.state }) },
+      ...(opts.beforeDispatch ?? []),
       {
         match: ["workflow", "run", "atomaton-runner.yml"],
         ...(opts.workflowFails ? { code: 1, stdout: "boom" } : { stdout: "" }),
       } as FakeGhRule,
     ];
     try {
-      const r = runWithFakeGh(shim, [], { rules, env: { TYPE: "issue", NUMBER: String(opts.target), ATOMATON_OPS_LOG: join(dir, "ops.log") } });
-      return { outcome: r.stdout.trim(), stderr: r.stderr, ghCalls: r.ghCalls };
+      const r = runWithFakeGh(shim, [], { rules, env: { TYPE: "issue", NUMBER: String(opts.target), ATOMATON_OPS_LOG: opsLog } });
+      // A refusal that never reached the dispatch writes no entry, so the file may not be there.
+      const ops = existsSync(opsLog)
+        ? readFileSync(opsLog, "utf8")
+            .split("\n")
+            .filter(Boolean)
+            .map((line) => JSON.parse(line) as Record<string, unknown>)
+        : [];
+      return { outcome: r.stdout.trim(), stderr: r.stderr, ghCalls: r.ghCalls, ops };
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -602,13 +618,67 @@ console.log(outcome);
     expect(notice.join(" ")).not.toContain("atomaton:ended=");
   });
 
-  test("a rejected dispatch takes its phantom marker back and writes the ending", () => {
+  test("a rejected dispatch takes its phantom marker back and settles the handover", () => {
     const { outcome, ghCalls } = runHandoff({ target: 400, state: "open", workflowFails: true, withIdentity: true });
     expect(outcome).toBe("failed");
     expect(ghCalls.some((call) => call.includes("DELETE") && call.join(" ").includes("comments/555"))).toBe(true);
     const notice = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
-    expect(notice.join(" ")).toContain("<!-- atomaton:ended=refused answers=900 run=42 -->");
+    expect(notice.join(" ")).toContain("<!-- atomaton:handover=wrapped-up ask=900 run=42 -->");
     expect(notice.join(" ")).toContain("GitHub rejected the dispatch call");
+    // The cause, quoted: #914's notice said only that GitHub had refused, and the person
+    // who recovered it by hand could not tell a permission from a throttle.
+    expect(notice.join(" ")).toContain("> boom");
+    // And no ending: no turn was taken, so there is no turn to end (#938).
+    expect(notice.join(" ")).not.toContain("atomaton:ended=");
+    expect(notice.join(" ")).toContain("llm-context=exclude");
+  });
+
+  /**
+   * The bound, and the record of it (#938).
+   *
+   * #914's dispatch was refused once and nothing tried again. A rate limit and a 5xx are
+   * the refusals a second call clears, so they are retried within the bound — and each
+   * attempt that failed is in the ops log, so a chain that took three tries and one that
+   * took one are told apart. The attempt that SUCCEEDED writes no `dispatch-attempt`
+   * entry: the `dispatch` entry below it is that call's record, and two entries for one
+   * dispatch is what the op names' exact matching exists to avoid.
+   */
+  test("a transiently refused dispatch is retried, and the attempts are in the ops log", () => {
+    const { outcome, ghCalls, ops } = runHandoff({
+      target: 400,
+      state: "open",
+      beforeDispatch: [{ match: ["workflow", "run"], attempt: 1, code: 1, stdout: "HTTP 429: Too Many Requests" }],
+    });
+    expect(outcome).toBe("dispatched");
+    expect(ghCalls.filter((call) => call[0] === "workflow")).toHaveLength(2);
+    // Nothing is posted for a refusal that sorted itself out.
+    expect(ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
+    expect(ops.filter((entry) => entry.op === "dispatch-attempt")).toEqual([
+      expect.objectContaining({ target: "issue", agent: "reviewer", number: 400, attempt: 1, rejection: "transient" }),
+    ]);
+    expect(ops.filter((entry) => entry.op === "dispatch")).toHaveLength(1);
+  });
+
+  /**
+   * A permission is not a throttle: the same call would be refused again, so it is not
+   * made again, and the person is told sooner with the cause (#938).
+   */
+  test("a permanent refusal is not retried", () => {
+    const { outcome, ghCalls, ops } = runHandoff({
+      target: 400,
+      state: "open",
+      withIdentity: true,
+      beforeDispatch: [{ match: ["workflow", "run"], code: 1, stdout: "HTTP 403: Resource not accessible by integration" }],
+    });
+    expect(outcome).toBe("failed");
+    expect(ghCalls.filter((call) => call[0] === "workflow")).toHaveLength(1);
+    expect(ops.filter((entry) => entry.op === "dispatch-attempt")).toEqual([
+      expect.objectContaining({ attempt: 1, rejection: "permanent" }),
+    ]);
+    const notice = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
+    expect(notice.join(" ")).toContain("> HTTP 403: Resource not accessible by integration");
+    // One attempt: the notice must not claim it was retried.
+    expect(notice.join(" ")).not.toContain("tried");
   });
 
   test(

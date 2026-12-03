@@ -88,6 +88,52 @@ describe("summarize-run.ts", () => {
     expect(parked.outputs.chain_continues, "and the trailing quote keeps one run from reading as both").toBe("false");
   });
 
+  /**
+   * #937: the two facts a turn's ending needs and the thread does not carry. What the
+   * merge-readiness answer SAID decides whether the turn waits for a check or hands
+   * back, and whether that answer already started a validation decides whether the
+   * release step must arm one.
+   */
+  test("the merge-readiness answer is read as a list, and the last one is the answer", () => {
+    const answered = run({
+      ops:
+        '{"op":"merge-readiness","number":7,"blockers":["checks-pending"],"dispatched":false}\n',
+    });
+    expect(answered.outputs.readiness_blockers).toBe("checks-pending");
+    expect(answered.outputs.merged).toBe("false");
+
+    // A run that asks twice is described by its last ask: the earlier answer belongs to
+    // a state the turn has since acted on.
+    const twice = run({
+      ops:
+        '{"op":"merge-readiness","number":7,"blockers":["checks-missing"],"dispatched":true}\n' +
+        '{"op":"merge-readiness","number":7,"blockers":["checks-pending","checks-missing"],"dispatched":false}\n',
+    });
+    expect(twice.outputs.readiness_blockers).toBe("checks-pending,checks-missing");
+  });
+
+  test("a merge is a judgement, whatever the readiness answer said", () => {
+    const merged = run({
+      ops:
+        '{"op":"merge-readiness","number":7,"blockers":["checks-pending"],"dispatched":false}\n' +
+        '{"op":"merge_pr","number":7}\n',
+    });
+    expect(merged.outputs.merged).toBe("true");
+  });
+
+  test("a run that never asked says nothing about checks, and a torn line does not cost the ending", () => {
+    const none = run({ ops: '{"op":"dispatch","agent":"reviewer"}\n' });
+    expect(none.outputs.readiness_blockers).toBe("");
+    expect(none.outputs.merged).toBe("false");
+
+    const torn = run({
+      ops:
+        '{"op":"merge-readiness","number":7,"blockers":["checks-pendi\n' +
+        '{"op":"merge-readiness","number":7,"blockers":["checks-pending"],"dispatched":false}\n',
+    });
+    expect(torn.outputs.readiness_blockers, "the readable answer still lands").toBe("checks-pending");
+  });
+
   test("changed reads the same ops log the stalled check did, after any second turn", () => {
     const pushed = run({ ops: '{"op":"commit_and_push","sha":"abc"}\n' });
     expect(pushed.outputs.changed).toBe("true");

@@ -9,10 +9,13 @@ import { ref as manageTurnLabelsRef } from "../../entrypoints/machinery/manage-t
 import { ref as manageDispatchLoopRef } from "../../entrypoints/machinery/manage-dispatch-loop.ts";
 import { ref as decideTurnEndingRef } from "../../entrypoints/machinery/decide-turn-ending.ts";
 import { ref as dispatchAgentRef } from "../../entrypoints/machinery/dispatch-agent.ts";
+import { ref as dispatchPrValidationRef } from "../../entrypoints/machinery/dispatch-pr-validation.ts";
+import { ref as expireChecksWaitRef } from "../../entrypoints/machinery/expire-checks-wait.ts";
 import { ref as reportConfigFindingsRef } from "../../entrypoints/machinery/report-config-findings.ts";
 import { ENDED_TAG, LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import { RUN_DIR, RUN_DIR_EXPR } from "./paths.ts";
 import { notifyStep } from "./preflight.ts";
+import { resolvePrBranchStep } from "./branch.ts";
 import { claimTurnStep } from "./prepare.ts";
 import { finishStep, postResultCommentStep } from "./report.ts";
 
@@ -113,9 +116,13 @@ export const turnEndingStep = new TypedOutputsStep(
       parked: finishStep.outputs.parked,
       directive: finishStep.outputs.directive,
       reported: finishStep.outputs.reported,
+      // Whether this turn ended waiting for a required check (#937). The step below is
+      // the one that arms the wait for it.
+      "readiness-blockers": finishStep.outputs.readiness_blockers,
+      merged: finishStep.outputs.merged,
     })}\n`,
   },
-  ["ended", "should_release", "dispatch_to", "chain_over_to"] as const,
+  ["ended", "should_release", "dispatch_to", "chain_over_to", "arm_checks"] as const,
 );
 
 export const removeLabelStep = new TypedOutputsStep({
@@ -206,13 +213,109 @@ export const dispatchNextAgentStep = new TypedOutputsStep({
     // answers back. The marker the dispatch also posts stays the ordering check's
     // instrument; the claim names the directive.
     ask: postResultCommentStep.outputs.comment_id,
-    // This run's id, so a REFUSED hand-off can end the chain honestly (#194): the
-    // refusal writes `ended=refused answers=<this ask> run=<this run>` and releases
-    // the label, instead of leaving the thread's newest word at "a hand-off" with no
-    // run coming.
+    // This run's id, so a REFUSED hand-off can record the settlement honestly (#194):
+    // a closed target or an unconfirmable marker writes
+    // `ended=refused answers=<this ask> run=<this run>`, and a call GitHub refuses
+    // settles a handover that never completed (`atomaton:handover=wrapped-up`); either
+    // way the label is released, instead of leaving the thread's newest word at "a
+    // hand-off" with no run coming. See #938.
     "run-id": "${{ github.run_id }}",
   })}
 `,
+});
+
+/**
+ * Arm the wait for the checks a turn ended needing (#937).
+ *
+ * A reviewer told by `check_merge_readiness` that a required check has not landed
+ * reports that and ends, and its turn ends `awaiting-checks`: the merge decision is
+ * outstanding and the ball is the machinery's. This is the machinery holding it —
+ * one Validate PR for this pull request, whose run is where the waiting happens: it
+ * dispatches CI, waits for it, writes the verdict the ruleset reads, and dispatches
+ * whoever the verdict calls for. On green that is the same reviewer, called back as a
+ * new turn (#282's refusal cannot fire: an `awaiting-checks` turn delivered no verdict
+ * to re-deliver). Red and no-conclusion are the paths they already are.
+ *
+ * One arm per ending, and `arm_checks` is that rule: a step runs once per run, so the
+ * arming is a property of the shape rather than of a flag. It is deliberately NOT
+ * suppressed by a dispatch that already happened. `check_merge_readiness` starts a
+ * validation itself for a required check that has never run (`needsCiDispatch`), and
+ * that dispatch names no ask — so when its verdict is green the run it would start is
+ * refused for naming no ask comment, and the pull request keeps the hold with nothing
+ * running. Two runs in `atomaton-validate-<number>` cancel each other on that group, so
+ * arming over the earlier one costs a cancelled start and is the only way the wait ends
+ * with a dispatch that can actually deliver.
+ *
+ * The ask is this run's result comment (`postResultCommentStep`), the same identity a
+ * hand-off uses: the comment the reviewer's own report landed on, and what the run
+ * this validation eventually dispatches claims (`#285`). It is a machinery comment, so
+ * the person-command take-down (#822) does not apply — nothing of a person's comes
+ * down while the node is held.
+ */
+export const armChecksWaitStep = new TypedOutputsStep({
+  name: "Arm the wait for the required checks",
+  id: "arm-checks-wait",
+  if: `${turnEndingStep.rawOutputs.arm_checks} == 'true'`,
+  shell: "bash",
+  env: {
+    GH_TOKEN: "${{ github.token }}",
+    ATOMATON_OPS_LOG: `${RUN_DIR_EXPR}/atomaton_ops.log`,
+    REPO: "${{ github.repository }}",
+    NUMBER: "${{ inputs.number }}",
+    // The head branch this run already resolved for the pull request it is on. Passing
+    // it keeps the dispatch off `dispatch-pr-validation.ts`'s other entrance — the one
+    // for a person's command, which resolves the branch itself and, when it cannot,
+    // posts a notice addressed to whoever asked. Nobody asked here.
+    BRANCH: resolvePrBranchStep.outputs.branch,
+    ASK: postResultCommentStep.outputs.comment_id,
+  },
+  // The ask is the guard, not an assumption (#933 review): the result comment's POST
+  // can fail, and an arm without an ask dispatches a validation whose green verdict
+  // starts nobody — the answers-request check refuses an ask-less dispatch silently
+  // (`dispatch.ts`), `next_agent` is still set so the no-conclusion expiry does not
+  // fire, and the node sits held with nothing running. Failing HERE is what hands the
+  // node back: the expiry below fires on `outcome == 'failure'`, and a step skipped
+  // by an `if` on the same fact never reaches an outcome at all.
+  run: `if [ -z "$ASK" ]; then
+  echo "::error::the result comment was not posted, so the wait has no ask to carry: handing the node back"
+  exit 1
+fi
+${scriptCommandWithArgs(EXPORTED_MACHINERY, dispatchPrValidationRef, {
+  repo: "\${REPO}",
+  number: "\${NUMBER}",
+  branch: "\${BRANCH}",
+  ask: "\${ASK}",
+})}
+`,
+});
+
+/**
+ * Hand the node back when the wait could not be armed (#937).
+ *
+ * `dispatch-pr-validation.ts` exits non-zero when its dispatch failed, and the ending
+ * has already written `waiting` and held the guard: no validation is coming, so nothing
+ * will ever conclude the wait. Left alone the node wears `atomaton/in-progress` for a
+ * run that does not exist, which is the shape this ending was added to remove rather
+ * than to create.
+ *
+ * `expire-checks-wait.ts` is where that hand-back lives, because the validation's own
+ * `no-conclusion` path needs the same one (see `atomaton-validate-pr.wac.ts`): the
+ * notice naming a person, and the two labels moved together.
+ */
+export const expireChecksWaitStep = new TypedOutputsStep({
+  name: "Hand the node back: the wait for the required checks could not be armed",
+  if: `always() && steps.arm-checks-wait.outcome == 'failure'`,
+  shell: "bash",
+  env: {
+    GH_TOKEN: "${{ github.token }}",
+    REPO: "${{ github.repository }}",
+    NUMBER: "${{ inputs.number }}",
+  },
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, expireChecksWaitRef, {
+    repo: "\${REPO}",
+    number: "\${NUMBER}",
+    why: "not-armed",
+  })}\n`,
 });
 
 export const loopLimitCommentStep = new TypedOutputsStep({

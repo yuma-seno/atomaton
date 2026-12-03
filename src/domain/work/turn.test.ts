@@ -2,10 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { addresseeName } from "./addressee.ts";
 import { addressed } from "./testing/addressee.ts";
 import {
+  armsChecksWait,
   endingOf,
   nextToDispatch,
   refusedByChainLimit,
   shouldReleaseGuard,
+  waitingOnChecks,
   type TurnSignals,
 } from "./turn.ts";
 
@@ -66,6 +68,49 @@ describe("endingOf", () => {
     // running, and the limits catch the re-invoked parent instead.
     expect(endingFor({ parked: true, loopLimitReached: true }).ended).toBe("parked");
     expect(endingFor({ parked: true, directive: addressed("reviewer") }).ended).toBe("parked");
+  });
+
+  /**
+   * #937: a merge that cannot be decided yet, and a turn that delivered no judgement,
+   * is a wait the machinery holds — not a finished run.
+   *
+   * Both conditions, and each one alone is tested below, because the shape this
+   * replaces was "the reviewer ends and the node goes back to a person" for every
+   * blocker the merge had.
+   */
+  test("a merge held by checks that have not landed ends the turn waiting for them", () => {
+    const ending = endingFor({ readinessBlockers: ["checks-missing"], reported: false });
+    expect(ending.ended).toBe("awaiting-checks");
+    expect(ending.next, "nothing is dispatched by the ending itself").toBeUndefined();
+    expect(endingFor({ readinessBlockers: ["checks-pending"] }).ended).toBe("awaiting-checks");
+    expect(endingFor({ readinessBlockers: ["checks-pending", "checks-missing"] }).ended).toBe("awaiting-checks");
+    // A stale mirror is the third not-yet: the re-validation is what rewrites it
+    // (#933 review — a reviewer told only `checks-stale` was handed to a person,
+    // with nobody to re-judge once the mirror moved).
+    expect(endingFor({ readinessBlockers: ["checks-stale"] }).ended).toBe("awaiting-checks");
+  });
+
+  /** A judgement delivered is not a wait, whatever the readiness answer said. */
+  test("a directive, a merge, or a blocker that is a decision all finish the turn", () => {
+    expect(endingFor({ readinessBlockers: ["checks-pending"], directive: addressed("engineer") }).ended).toBe("handed-off");
+    expect(endingFor({ readinessBlockers: ["checks-pending"], merged: true }).ended).toBe("finished");
+    // Red, conflicting, a policy or a person's review: waiting changes none of them,
+    // and the turn has something to report rather than something to wait for.
+    expect(endingFor({ readinessBlockers: ["checks-failing"] }).ended).toBe("finished");
+    expect(endingFor({ readinessBlockers: ["checks-failing", "checks-pending"] }).ended).toBe("finished");
+    // Stale beside red is a defect to return, and the stale half alone is the wait.
+    expect(endingFor({ readinessBlockers: ["checks-stale", "checks-failing"] }).ended).toBe("finished");
+    expect(endingFor({ readinessBlockers: [] }).ended).toBe("finished");
+    expect(endingFor({}).ended).toBe("finished");
+  });
+
+  /**
+   * The chain's own ceiling is a sentence a person reads, naming who would have run.
+   * Filing that as a wait would also hold the guard past the notice that says the
+   * chain stopped.
+   */
+  test("a ceiling outranks a wait for checks", () => {
+    expect(endingFor({ readinessBlockers: ["checks-pending"], loopLimitReached: true }).ended).toBe("chain-over");
   });
 
   /** Two different ceilings. A person goes and looks at different things. */
@@ -186,6 +231,10 @@ describe("shouldReleaseGuard", () => {
     // this node, and the aggregation re-invocation is the collection of the turn,
     // not a new one.
     expect(shouldReleaseGuard(endingFor({ parked: true }))).toBe(false);
+    // The third (#937): the machinery armed a validation for this head and calls the
+    // agent back when it lands. Releasing here would write `waiting-for-person` while
+    // a run is on its way, which is the outcome the ending exists to prevent.
+    expect(shouldReleaseGuard(endingFor({ readinessBlockers: ["checks-pending"] }))).toBe(false);
   });
 
   /**
@@ -271,5 +320,47 @@ describe("who runs next", () => {
         JSON.stringify(overrides),
       ).toBe(false);
     }
+  });
+});
+
+/**
+ * When the machinery has to arm the wait (#937).
+ *
+ * One arm per ending, and it is not suppressed by a dispatch that already happened:
+ * the readiness call's own dispatch names no ask, so a green verdict would start
+ * nobody — the wait has to end in a dispatch that can deliver, and the two runs cancel
+ * each other on `atomaton-validate-<number>`.
+ */
+describe("armsChecksWait", () => {
+  test("arms the wait for a turn that ended needing checks, all landing kinds", () => {
+    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-pending"] }))).toBe(true);
+    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-missing"] }))).toBe(true);
+    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-stale"] }))).toBe(true);
+  });
+
+  test("arms nothing for any turn that delivered something", () => {
+    expect(armsChecksWait(endingFor({}))).toBe(false);
+    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-pending"], merged: true }))).toBe(false);
+    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-pending"], directive: addressed("engineer") }))).toBe(false);
+    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-failing"] }))).toBe(false);
+  });
+});
+
+/** What counts as a wait: the kinds another validation can answer. */
+describe("waitingOnChecks", () => {
+  test("is the landing kinds and nothing else", () => {
+    expect(waitingOnChecks(undefined)).toBe(false);
+    expect(waitingOnChecks([])).toBe(false);
+    expect(waitingOnChecks(["checks-missing"])).toBe(true);
+    expect(waitingOnChecks(["checks-pending"])).toBe(true);
+    // The stale mirror is the third kind a re-validation answers — it is what the
+    // re-validation is FOR (#933 review): the blocker arrives with
+    // `needsValidationDispatch`, and the dispatch rewrites the mirror.
+    expect(waitingOnChecks(["checks-stale"])).toBe(true);
+    for (const kind of ["checks-failing", "conflicting", "behind", "draft", "blocked", "not-open", "human-authored"]) {
+      expect(waitingOnChecks([kind]), kind).toBe(false);
+    }
+    // A stale mirror beside a red check is a defect to return, not a wait.
+    expect(waitingOnChecks(["checks-stale", "checks-failing"])).toBe(false);
   });
 });

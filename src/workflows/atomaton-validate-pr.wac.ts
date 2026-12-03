@@ -6,6 +6,8 @@ import { WORKTREE_MACHINERY, machineryPath, scriptCommandWithArgs } from "./acti
 import { dataCheckout, defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.ts";
+import { RUN_DIR_EXPR } from "./runner/paths.ts";
+import { ref as expireChecksWaitRef } from "../entrypoints/machinery/expire-checks-wait.ts";
 import { ref as validatePullRequestRef } from "../entrypoints/machinery/validate-pull-request.ts";
 import { ref as validateDeliverableRef } from "../entrypoints/machinery/validate-deliverable.ts";
 import { ref as dispatchAgentRef } from "../entrypoints/machinery/dispatch-agent.ts";
@@ -213,6 +215,13 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
         shell: "bash",
         env: {
           GH_TOKEN: "${{ github.token }}",
+          // Where the dispatch writes its ops entry: the same path the runner gives its
+          // own steps, so the record lands in a run directory rather than in `/tmp`,
+          // where `adapters/runner/ops-log.ts` puts it when nobody says otherwise.
+          // Unset, this dispatch — and the `dispatch-attempt` entries a refused one
+          // writes (#938) — went to a path nobody reads, on a machine that keeps none of
+          // it. This job has no run directory of its own, so the step creates one.
+          ATOMATON_OPS_LOG: `${RUN_DIR_EXPR}/atomaton_ops.log`,
           AGENT: validateStep.outputs.next_agent,
           NUMBER: "${{ inputs.number }}",
           SUMMARY: validateStep.outputs.summary,
@@ -220,7 +229,8 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
           REPO: "${{ github.repository }}",
           ASK: "${{ inputs.ask }}",
         },
-        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
+        run: `mkdir -p "${RUN_DIR_EXPR}"
+${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
           agent: "\${AGENT}",
           number: "\${NUMBER}",
           type: "pr",
@@ -280,6 +290,47 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
           NUMBER: "${{ inputs.number }}",
         },
         run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, manageTurnLabelsRef, { phase: "with-person", number: "\${NUMBER}" })}\n`,
+      }),
+      // The one verdict that leaves nobody to run and a node held for a wait that will
+      // not finish (#937): a validation whose CI never concluded. A machinery-asked
+      // validation is holding a node that ended `awaiting-checks` — the guard is on and
+      // the thread's newest word is `waiting` — so "nobody was dispatched" here means the
+      // wait expires, and the turn is a person's.
+      //
+      // `next_agent == ''` is the fact the notice claims, and it is what keeps the other
+      // two verdicts that reached no CI answer out of here. `conclusion` is empty for
+      // them too — `deliverable-invalid` never ran CI at all and `dispatch-refused` is
+      // what it says — but both of them carry a next agent and the dispatch step above
+      // starts it. Telling a person "nothing is running now" while that run starts, and
+      // writing `waiting-for-person` under a run that is about to write `running`, is two
+      // labels settling in whichever order the runs finish.
+      //
+      // `handsToPerson` is `passed`-only on purpose (red dispatches the fix, and the
+      // hand-off check would loop — see above), so this is where that rule's other side
+      // lives: `expire-checks-wait.ts` hands back with `handoffCheck: false`, for the same
+      // reason red is excluded there.
+      //
+      // Not for a person's command either: `asked_by_person` means somebody typed
+      // `/<agent>`, and #822's take-down already names them — a second notice would be
+      // the same fact twice, with the labels moved under a run that person just asked
+      // for.
+      new TypedOutputsStep({
+        name: "Hand the node back: the checks this wait was for never concluded",
+        if:
+          `${validateStep.rawOutputs.next_agent} == '' && ` +
+          `${validateStep.rawOutputs.conclusion} == '' && ` +
+          `\${{ inputs.asked_by_person }} != 'true'`,
+        shell: "bash",
+        env: {
+          GH_TOKEN: "${{ github.token }}",
+          REPO: "${{ github.repository }}",
+          NUMBER: "${{ inputs.number }}",
+        },
+        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, expireChecksWaitRef, {
+          repo: "\${REPO}",
+          number: "\${NUMBER}",
+          why: "no-conclusion",
+        })}\n`,
       }),
     ],
   ).jobs(),

@@ -506,12 +506,47 @@ export function dispatchWorkflow(
   args: string[] = [],
   log: (message: string) => void = (m) => console.error(m),
 ): boolean {
+  return dispatchWorkflowAttempt(context, workflow, args, log).ok;
+}
+
+/** What one `workflow_dispatch` call came back with — see `dispatchWorkflowAttempt`. */
+export interface DispatchAttempt {
+  /** GitHub accepted the dispatch: a run was started. */
+  readonly ok: boolean;
+  /**
+   * What `gh` printed when it refused, verbatim, and `""` when it did not. `stderr ||
+   * stdout` because a fake or a future `gh` may use either.
+   *
+   * Kept rather than reduced to an exit code, because the reason is what a person is
+   * told and what decides whether a second attempt can help: a rate limit clears, a
+   * missing permission does not. `dispatchRunner` is the one caller that needs it.
+   */
+  readonly error: string;
+}
+
+/**
+ * The same call as `dispatchWorkflow`, answering with what `gh` said instead of a boolean.
+ *
+ * `dispatchWorkflow` is "did it take", and every stand-in but one only needs that.
+ * `dispatchRunner` needs the reason: it classifies a refusal as transient or permanent
+ * to decide whether to try again, and quotes the text to a person when it gives up. A
+ * boolean cannot carry either, and returning an object from `dispatchWorkflow` itself
+ * would have made `if (!dispatchWorkflow(…))` — the shape all six of its callers write
+ * — compile and always take the truthy branch.
+ */
+export function dispatchWorkflowAttempt(
+  context: string,
+  workflow: DispatchableWorkflow,
+  args: string[] = [],
+  log: (message: string) => void = (m) => console.error(m),
+): DispatchAttempt {
   const argv = ["workflow", "run", workflow, ...args];
   const { code, stdout, stderr } = runDispatch(argv);
   if (code) {
-    log(`${context}: WARN failed to dispatch ${workflow}: ${stderr || stdout}`);
-    return false;
+    const error = stderr || stdout;
+    log(`${context}: WARN failed to dispatch ${workflow}: ${error}`);
+    return { ok: false, error };
   }
   log(`${context}: dispatched ${workflow}`);
-  return true;
+  return { ok: true, error: "" };
 }
