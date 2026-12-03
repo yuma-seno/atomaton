@@ -53825,20 +53825,17 @@
   {
     "path": "sessions/issue-942/reviewer.json",
     "agent": "reviewer",
-    "messages": 161,
-    "calls": 88,
+    "messages": 141,
+    "calls": 76,
     "failed": 1,
     "refused": 0,
     "skills": [],
     "reported": true,
     "tools": {
-      "get_pr_diff": 1,
-      "get_pr": 1,
-      "get_issue_comments": 1,
+      "read": 44,
       "grep": 24,
-      "list": 2,
-      "read": 53,
-      "glob": 1,
+      "glob": 2,
+      "list": 1,
       "get_pr_reviews": 1,
       "list_pr_review_comments": 1,
       "get_check_runs": 1,
@@ -53874,6 +53871,23 @@
           }
         },
         "started": "2026-12-03T16:38:51Z"
+      },
+      {
+        "compactions": 1,
+        "ended": "2026-12-03T16:56:56Z",
+        "ended_because": "completed",
+        "iterations": 14,
+        "loop_recoveries": 0,
+        "messages": 141,
+        "seconds": 96,
+        "server_calls": {
+          "files_readonly": {
+            "glob": 1,
+            "grep": 7,
+            "read": 12
+          }
+        },
+        "started": "2026-12-03T16:55:20Z"
       }
     ]
   },
@@ -59868,6 +59882,61 @@
           }
         },
         "started": "2026-12-03T16:07:09Z"
+      }
+    ]
+  },
+  {
+    "path": "sessions/pr-943/archive/reviewer-1.json",
+    "agent": "reviewer",
+    "messages": 163,
+    "calls": 88,
+    "failed": 1,
+    "refused": 0,
+    "skills": [],
+    "reported": true,
+    "tools": {
+      "get_pr_diff": 1,
+      "get_pr": 1,
+      "get_issue_comments": 1,
+      "grep": 24,
+      "list": 2,
+      "read": 53,
+      "glob": 1,
+      "get_pr_reviews": 1,
+      "list_pr_review_comments": 1,
+      "get_check_runs": 1,
+      "check_merge_readiness": 1,
+      "get_branch": 1
+    },
+    "acts": {},
+    "runs": [
+      {
+        "compactions": 0,
+        "ended": "2026-12-03T16:42:12Z",
+        "ended_because": "completed",
+        "iterations": 68,
+        "loop_recoveries": 0,
+        "messages": 161,
+        "seconds": 201,
+        "server_calls": {
+          "files_readonly": {
+            "glob": 1,
+            "grep": 24,
+            "list": 2,
+            "read": 53
+          },
+          "github": {
+            "check_merge_readiness": 1,
+            "get_branch": 1,
+            "get_check_runs": 1,
+            "get_issue_comments": 1,
+            "get_pr": 1,
+            "get_pr_diff": 1,
+            "get_pr_reviews": 1,
+            "list_pr_review_comments": 1
+          }
+        },
+        "started": "2026-12-03T16:38:51Z"
       }
     ]
   }
