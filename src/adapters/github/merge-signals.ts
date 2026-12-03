@@ -312,7 +312,6 @@ function readActiveRuns(repo: string, sha: string): ActiveRun[] {
  */
 function readCheckRunsNamingHead(repo: string, sha: string): ActiveRun[] {
   const workflow = getWorkflowName("ci", DEFAULT_CI_WORKFLOW);
-  if (!workflow) return [];
   const { code, stdout, stderr } = ghRead("api", `repos/${repo}/actions/workflows/${workflow}/runs?per_page=100`);
   if (code) {
     log(`WARN could not list the runs of ${workflow} that name ${sha}: ${stderr || stdout}`);

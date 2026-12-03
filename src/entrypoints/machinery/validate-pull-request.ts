@@ -141,7 +141,7 @@ import { takeDownPersonCommand } from "../../adapters/github/removed-comment.ts"
 import { findConflictMarkers } from "./lib/conflict-markers.ts";
 import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 import { getWorkflowName } from "../../adapters/runner/config.ts";
-import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
+import { DEFAULT_CI_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -747,7 +747,7 @@ function notifyCiWaiting(repo: string, number: string, askedByPerson: boolean, r
 function runCiAndWait(
   repo: string,
   number: string,
-  workflow: string,
+  workflow: DispatchableWorkflow,
   branch: string,
   headSha: string,
   timeoutSeconds: number,
@@ -908,7 +908,9 @@ function main(): void {
   // The workflow this project calls CI. Read here, through the typed reader, rather
   // than handed in by the step that runs this: a name that arrives as a string is a
   // second answer to a question `checks.your_workflow` already answers, and the
-  // fallback used to be written on both sides with nothing keeping them equal.
+  // fallback used to be written on both sides with nothing keeping them equal. The
+  // reader answers a `DispatchableWorkflow`, so this is also where the name becomes
+  // one Atomaton may start.
   const workflow = getWorkflowName("ci", DEFAULT_CI_WORKFLOW);
 
   // One roster for the whole verdict: the thread's routing and the pull request's

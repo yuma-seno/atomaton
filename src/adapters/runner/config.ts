@@ -22,6 +22,7 @@ import type {
 import { isMergePolicy, isNewReleaseMode, isNewReleaseScope } from "../../domain/delivery/declared-config.ts";
 import { resolveAgentIssueLauncher, type AgentIssueSetting } from "../../domain/work/filed-issue.ts";
 import { AGENT_DEFINITIONS_DIR, CONFIG_FILE } from "../../domain/machinery/machinery-layout.ts";
+import { dispatchableWorkflow, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 import { agentNamesIn, workflowFilesIn } from "./deliverable-facts.ts";
 import { machineryPath } from "./machinery.ts";
 
@@ -514,6 +515,9 @@ export function getDeploySection(): unknown {
   return loadConfig().deploy;
 }
 
+/** Which of the two config keys names a workflow. */
+type WorkflowKind = "ci" | "cd";
+
 /**
  * Look up one of this project's own workflow names — `checks.your_workflow` for
  * ci, `deploy.your_workflow` for cd.
@@ -523,13 +527,30 @@ export function getDeploySection(): unknown {
  * thing to remember when setting a repository up. That only works because
  * config.yaml is yours — the documented upgrade deliberately does not overwrite
  * it, unlike everything else under `.github/atomaton/`.
+ *
+ * ## Why the answer is a `DispatchableWorkflow | null`
+ *
+ * This is the declaration boundary for a name a project chose: it is the one place
+ * a name typed into config.yaml becomes something Atomaton may start, so the
+ * `dispatchableWorkflow` call is here rather than at each of the callers. `null`
+ * rather than `""` when neither the project nor the caller named one, because an
+ * empty string reads as a workflow whose name is empty and it is not — it is the
+ * answer "nobody named a workflow", which every caller already had to special-case.
+ *
+ * The overload with a fallback is the shape of the two call sites that have a
+ * shipped workflow to fall back to: with one, the answer is a name, and the caller
+ * has no `null` to handle.
  */
-export function getWorkflowName(kind: "ci" | "cd", fallback = ""): string {
+export function getWorkflowName(kind: WorkflowKind, fallback: DispatchableWorkflow): DispatchableWorkflow;
+export function getWorkflowName(kind: WorkflowKind): DispatchableWorkflow | null;
+export function getWorkflowName(kind: WorkflowKind, fallback?: DispatchableWorkflow): DispatchableWorkflow | null {
   // `checks.your_workflow` and `deploy.your_workflow` are the other arm of those two
   // sections, not a third place that names a workflow. A project either hands Atomaton
   // its commands or hands it a workflow; there is no order of precedence to remember.
   const section = kind === "ci" ? loadConfig().checks : loadConfig().deploy;
-  return (section?.your_workflow ?? "").trim() || fallback;
+  const named = (section?.your_workflow ?? "").trim();
+  if (named) return dispatchableWorkflow(named);
+  return fallback ?? null;
 }
 
 /**

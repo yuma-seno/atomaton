@@ -8,8 +8,9 @@
  * events has to be dispatched explicitly, and `workflow_dispatch` is the documented
  * exception that still runs.
  *
- * Every stand-in for a suppressed event is here, or is `dispatch.ts`'s
- * `dispatchRunner`, and each names the event it replaces:
+ * Every stand-in for a suppressed event is here, in `dispatch.ts`'s `dispatchRunner`,
+ * or in `entrypoints/machinery/validate-pull-request.ts`'s CI dispatch — the three
+ * modules allowed to call `dispatchWorkflow` — and each names the event it replaces:
  *
  * | stand-in | the event GitHub did not deliver |
  * |---|---|
@@ -24,6 +25,7 @@
  * | `dispatchAgentOnFiledIssue` | `issues.opened`, which GitHub does not deliver for an issue `create_root_issue` creates with the run's own token |
  * | `dispatchConfigFindingAgent` | `issue_comment.created`, which GitHub does not deliver for the `/agent` comment `report-config-findings.ts` used to post |
  * | `dispatchRunner` (`dispatch.ts`) | every hand-off from one agent to the next |
+ * | CI, in `validate-pull-request.ts` | `pull_request.opened` again — the one stand-in that cannot live here, because it has to recognise the run it started |
  *
  * A pull request closed without merging dispatches nobody: the close is told to a
  * person instead (`notify-pr-rejected.ts`), naming the agent whose branch is still
@@ -35,9 +37,11 @@
  * written outside it — two of those in a workflow's own bash, so they ran without
  * `dispatchRunner`'s closed-target guard and wrote no ops-log entry, which is the
  * exact failure `dispatch.ts` was written to make impossible. A count that goes
- * stale is the symptom; `tests/contract/dispatch-sites.test.ts` is what stops the
- * next one being written elsewhere: nothing outside these two modules may start a
- * workflow run.
+ * stale is the symptom; the fix is not a better count.
+ * `tests/contract/dispatch-sites.test.ts` reads the calls rather than the prose:
+ * `dispatchWorkflow` takes a `DispatchableWorkflow` (a type only
+ * `domain/delivery/shipped-workflows.ts` can mint), `adapters/github/gh.ts` refuses a
+ * dispatch argv at the spawn, and the test holds the set of modules that may name one.
  *
  * None of them throws, and each returns whether GitHub accepted it. A dispatch that
  * fails must not fail the action that prompted it — a pull request that exists
@@ -58,13 +62,15 @@ import { mentionPrefix } from "../../domain/work/mention.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { isIssueBranch } from "../../adapters/github/branch-placement.ts";
 import { mergeMightDeploy, resolveDeployJobs, type DeployTrigger } from "../../domain/delivery/deploy-jobs.ts";
-import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
+import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW, PR_VALIDATION_WORKFLOW, UPDATE_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 
-// The two shipped workflow names now live in `domain/delivery/shipped-workflows.ts`. They were
-// declared here, in a module that runs `gh` and reads config.yaml, and re-exported from
-// here to a workflow generator and — once `deliverable-integrity.ts` needed them — to a
-// module that must stay pure. The constants are facts about what this template ships, not
-// about dispatching, so they moved to where a pure module can reach them.
+// Every workflow name this module starts is a constant in
+// `domain/delivery/shipped-workflows.ts`, not a string here. They were declared here, in
+// a module that runs `gh` and reads config.yaml, and re-exported from here to a workflow
+// generator and — once `deliverable-integrity.ts` needed them — to a module that must
+// stay pure. The names are facts about what this template ships, not about dispatching,
+// so they moved to where a pure module can reach them. Being `DispatchableWorkflow`
+// there rather than `string` is what makes a name typed at a call site a type error.
 
 function log(message: string): void {
   console.error(`[atomaton-github] ${message}`);
@@ -114,7 +120,7 @@ export function dispatchPrValidation(
   notifyWorkflowChanges(repo, prNumber);
   return dispatchWorkflow(
     `dispatchPrValidation: validating PR #${prNumber}`,
-    "atomaton-validate-pr.yml",
+    PR_VALIDATION_WORKFLOW,
     [
       "--repo", repo,
       "-f", `number=${prNumber}`,
@@ -348,7 +354,7 @@ export function dispatchCi(repo: string, prHead: string, branch: string): boolea
 export function dispatchUpdate(repo: string, source: number): boolean {
   return dispatchWorkflow(
     `dispatchUpdate: taking a newer release onto ${repo}`,
-    "atomaton-update.yml",
+    UPDATE_WORKFLOW,
     ["--repo", repo, "-f", `source=${source > 0 ? String(source) : ""}`],
     log,
   );
@@ -437,7 +443,7 @@ export function dispatchCd(baseRef: string): boolean {
   // Asked only when Atomaton's own workflow is the one that would run: a project
   // naming its own deployment workflow has told us nothing about when it deploys,
   // so there is no question to answer here and the dispatch goes out.
-  if (!getWorkflowName("cd")) {
+  if (getWorkflowName("cd") === null) {
     const { jobs, problems } = resolveDeployJobs(getDeploySection());
     if (problems.length === 0 && !mergeMightDeploy(jobs, baseRef)) {
       log(
@@ -567,14 +573,14 @@ function deployDispatch(
   trigger: DeployTrigger,
   ref: string,
   options: { repo?: string; push?: { before: string; after: string }; form: DeployForm },
-): { readonly workflow: string; readonly args: string[] } {
+): { readonly workflow: DispatchableWorkflow; readonly args: string[] } {
   const { repo, push } = options;
   const repoArg = repo ? ["--repo", repo] : [];
   // `gh workflow run --ref` and `atomaton-deploy.yml`'s input both want the name; a ref
   // is what the callers have, because that is what the planning job places.
   const named = ref.replace(/^refs\/(?:heads|tags)\//, "");
   const configured = getWorkflowName("cd");
-  if (configured) {
+  if (configured !== null) {
     // Their workflow, and the one shape it can be given: `--ref` starts it AT the
     // branch or tag it names, which is how their own file is reached. No inputs --
     // nothing in their file was written to read ours.

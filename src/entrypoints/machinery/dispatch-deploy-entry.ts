@@ -82,7 +82,7 @@ function main(): void {
   }
 
   const configured = getWorkflowName("cd");
-  if (configured) {
+  if (configured !== null) {
     log(`deploy.your_workflow names ${configured}, which listens for its own events; nothing was dispatched`);
     return;
   }
