@@ -129,10 +129,10 @@ const content = (p: string) => readFileSync(join(repo, p), "utf8");
 const has = (p: string, needle: string) => content(p).includes(needle);
 
 checks.push(["a.yml keeps your edit (upstream did not change it)", content(".github/a.yml") === "a: 1\nmine: a\n"]);
-checks.push(["b.yml collided, labelled by the file name (ours), as update-apply does", has(".github/b.yml", "<<<<<<< b.yml (ours)")]);
-checks.push(["b.yml collided, labelled by the file name (theirs), as update-apply does", has(".github/b.yml", ">>>>>>> b.yml (theirs)")]);
+checks.push(["b.yml collided, labelled by path (ours), as update-apply does", has(".github/b.yml", "<<<<<<< .github/b.yml (ours)")]);
+checks.push(["b.yml collided, labelled by path (theirs), as update-apply does", has(".github/b.yml", ">>>>>>> .github/b.yml (theirs)")]);
 checks.push(["upstream's side of b.yml is in the tree", has(".github/b.yml", "b: 2\n")]);
-checks.push(["config.yaml collided like any other file", has(".github/config.yaml", "<<<<<<< config.yaml (ours)")]);
+checks.push(["config.yaml collided like any other file", has(".github/config.yaml", "<<<<<<< .github/config.yaml (ours)")]);
 checks.push(["your own d.yml kept (upstream added over it)", content(".github/d.yml") === "d: mine\n"]);
 checks.push(["upstream's new e.yml added", content(".github/e.yml") === "e: 1\n"]);
 checks.push(["a path upstream deleted stays (not this loop's job)", content(".github/c.yml") === "c: 1\n"]);
