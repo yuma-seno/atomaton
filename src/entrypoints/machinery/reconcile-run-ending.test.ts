@@ -164,6 +164,37 @@ describe("reconcile-run-ending.ts", () => {
     expect(r.ghCalls.filter((argv) => argv.includes("comment"))).toEqual([]);
   });
 
+  /**
+   * The inside writer's settlement, seen from outside (#847).
+   *
+   * A run that stopped before it claimed is settled by its own step; the record it left
+   * carries the same run id a watch would compare. A watch that read only `atomaton:ended`
+   * would see "claimed nothing, ended nothing" — and a watch that read only "no ending"
+   * would post the missing-ending notice over the settlement, which is one death told
+   * twice in two vocabularies. So the record counts as the run having spoken.
+   */
+  test("a handover the failed run already settled is not settled again", () => {
+    const comments = [
+      command("/engineer", ASK),
+      apiComment(`<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:handover=wrapped-up ask=${ASK} run=${RUN_ID} -->\nAtomaton: this run stopped.`),
+    ];
+    const r = run(argv(), rulesFor({ comments }));
+    expect(r.status).toBe(0);
+    expect(r.ghCalls.filter((argv) => argv.includes("comment"))).toEqual([]);
+    // No label move either: the state step beside the inside writer already handed the
+    // node back, and this watch has nothing to reconcile.
+    expect(r.ghCalls.some((argv) => argv.includes("--remove-label"))).toBe(false);
+  });
+
+  /** The same record for ANOTHER run settles nothing about the watched one. */
+  test("another run's record is not this run's settlement", () => {
+    const comments = [apiComment(claim()), apiComment(`<!-- atomaton:handover=wrapped-up ask=${ASK} run=999 -->`)];
+    const r = run(argv(), rulesFor({ comments }));
+    expect(r.status).toBe(0);
+    // The watched run claimed the ask and reported nothing: its own notice still goes.
+    expect(postedNotice(r)).toBeDefined();
+  });
+
   test("a waiting ending still releases the label; a hand-off keeps it", () => {
     // The label follows the turn the thread had BEFORE the dead run took the ball:
     // the last ending that is not the notice's own.

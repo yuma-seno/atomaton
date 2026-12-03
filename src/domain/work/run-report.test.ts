@@ -128,6 +128,23 @@ describe("turnClaimedBy / endingLeftBy", () => {
     expect(lastEndingComment(commentsWith(quotation), endingWalkReaders)).toBeUndefined();
   });
 
+  /**
+   * The inside writer's settlement, read as the same run having spoken (#847).
+   *
+   * One death gets one settlement whichever side of the run wrote it: a thread where
+   * the dying run already recorded its failed handover must not read as "claimed and
+   * unreported" to a later watch, or the watch's notice — a turn ending for a turn
+   * nobody took — lands beside the record. The record is not an ending, though, so the
+   * walks that mean "this turn ended" still do not see it.
+   */
+  test("a wrapped-up handover record is the run's own word about itself, but not an ending", () => {
+    const record = `<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:handover=wrapped-up ask=${ASK} run=${RUN} -->\nAtomaton: this run stopped.`;
+    expect(endingLeftBy(commentsWith(record), RUN, endingWalkReaders)).toBe(true);
+    expect(endingLeftBy(commentsWith(record), OTHER, endingWalkReaders)).toBe(false);
+    expect(lastEndingComment(commentsWith(record), endingWalkReaders)).toBeUndefined();
+    expect(askUnanswered(commentsWith(record), ASK, endingWalkReaders)).toBe(true);
+  });
+
   test("the watch notices only the claimed-and-unanswered pair", () => {
     // Claimed and answered: the run reported, silence.
     const reported = commentsWith(claim(), ended("done", ASK, RUN));

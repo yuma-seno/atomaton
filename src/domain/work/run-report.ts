@@ -48,6 +48,7 @@
  * so this module folds over what they return and names none of it.
  */
 import { shapedThread, whoseTurn, type ThreadEntry, type TurnReaders } from "./thread.ts";
+import type { WrappedUpHandover } from "./handover.ts";
 
 /** How a body is read for this module's questions. */
 export interface EndingWalkReaders extends Pick<TurnReaders, "ending"> {
@@ -73,6 +74,16 @@ export interface EndingWalkReaders extends Pick<TurnReaders, "ending"> {
    * have an ending" and "is THIS ask still unanswered" are both reads of it.
    */
   ended: (body: string) => { verb: string; answers: number; run: number } | undefined;
+  /**
+   * The handover record a body carries, when it is one (#847) — `HANDOVER_TAG.read`.
+   *
+   * The settlement of a run that died before claiming, written from inside by
+   * `report_pre_claim_failure.ts`. It is an ending's substitute and not an ending:
+   * `endingLeftBy` counts it, because "has this run already settled" is the question
+   * that keeps two writers from posting one death twice; `lastEndingComment` and
+   * `askUnanswered` do not, because a settlement answers no ask and ends no turn.
+   */
+  handover: (body: string) => WrappedUpHandover | undefined;
 }
 
 /** The node a watched run's title names, and the agent when the title carries one. */
@@ -165,20 +176,31 @@ export function turnClaimedBy(
 }
 
 /**
- * Whether a run wrote an ending — an `atomaton:ended` carrying its run id (#285).
+ * Whether a run wrote an ending — an `atomaton:ended` carrying its run id (#285) — or
+ * settled a handover it never completed (#847).
  *
  * The watch's second gate, and the twin of `turnClaimedBy`: a run that claimed an
  * ask owes an ending with the same run id on it, and the pair is what "this run
  * took the turn and never reported" means now that the thread says who took what.
+ *
+ * The wrapped-up handover record counts as the same run having spoken, because it is:
+ * one death, one settlement, whichever side of the run wrote it. Without that, a thread
+ * where the dying run already recorded its failed handover would read as "claimed and
+ * unreported" to every later watch, and the notice — a turn ending for a turn nobody
+ * took — would land beside the record. That is the inside/outside double write #847
+ * exists to end, so the gate answers "did this run already say its piece" rather than
+ * "which vocabulary did it use".
  */
 export function endingLeftBy(
   comments: readonly { readonly body: string }[],
   runId: number,
   readers: EndingWalkReaders,
 ): boolean {
-  return comments.some(
-    (comment) => !readers.quoted(comment.body) && readers.ended(comment.body)?.run === runId,
-  );
+  return comments.some((comment) => {
+    if (readers.quoted(comment.body)) return false;
+    if (readers.ended(comment.body)?.run === runId) return true;
+    return readers.handover(comment.body)?.run === runId;
+  });
 }
 
 /**
