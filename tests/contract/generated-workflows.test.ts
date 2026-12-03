@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import {
   SECRET_NAMES_VAR,
   SECRET_SLOT_PREFIX,
@@ -12,7 +12,9 @@ import { SCRIPTS_DIR } from "../../src/domain/machinery/machinery-layout.ts";
 import { MODEL_CACHE_DIR } from "../../src/domain/machinery/model-cache.ts";
 import { toolDefaults } from "../../src/domain/machinery/shipped-servers.ts";
 import { buildAgentEnv } from "../../src/entrypoints/machinery/lib/agent-env.ts";
-import { CHECK_JOB_NAME } from "../../src/workflows/atomaton-check.wac.ts";
+import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
+import { CHECK_JOB_NAME } from "../../src/domain/delivery/required-check.ts";
+import { mainRuleset } from "../../src/domain/delivery/main-ruleset.ts";
 
 /**
  * These tests read the workflows `bun run synth` writes, PARSE them, and check
@@ -611,7 +613,7 @@ describe("generated workflows", () => {
   test("every validation run checks the deliverable the pull request would merge", () => {
     const steps = stepsIn("atomaton-validate-pr.yml", "validate");
     const head = steps.find(
-      (candidate) => candidate.uses?.startsWith("actions/checkout@") && candidate.with?.ref !== undefined,
+      (candidate) => candidate.uses?.startsWith("actions/checkout@") && candidate.with?.path !== undefined,
     );
     expect(head, "the pull request's own tree is checked out as data").toBeDefined();
     expect(String(head?.with?.ref), "and it is the branch the command named").toContain("inputs.branch");
@@ -664,6 +666,42 @@ describe("generated workflows", () => {
     expect(steps.find((candidate) => candidate.name === "Tell a person nobody was dispatched")).toBeUndefined();
     expect(steps.some((candidate) => scriptsOf(candidate).includes("notify_unattended.ts"))).toBe(false);
     expect(steps.some((candidate) => (candidate.if ?? "").includes("unattended"))).toBe(false);
+  });
+
+  /**
+   * A green verdict with nobody to start hands the pull request to a person, and the
+   * label says so (#821).
+   *
+   * Two conditions gate the label write, and both are read off the verdict rather
+   * than re-derived in bash: nobody was dispatched (`next_agent` empty), and the
+   * script's own answer was green-with-no-agent-on-a-free-or-parked-thread
+   * (`hand_to_person`). The second is where red is excluded — and red has to be
+   * excluded, because `manage-turn-labels --phase with-person` runs the hand-off
+   * check (#632), which dispatches a validation for a required check failing on the
+   * head. On red that is every time, and that validation's verdict lands back here:
+   * a loop with CI at the bottom of it.
+   */
+  test("a green verdict with nobody dispatched moves the turn labels to a person", () => {
+    const steps = stepsIn("atomaton-validate-pr.yml", "validate");
+    const label = steps.find((candidate) => scriptsOf(candidate).includes("manage-turn-labels.ts"));
+    expect(label, "no step moves the turn labels on a validation verdict").toBeDefined();
+    expect(argument(label, "--phase"), "the turn goes to a person").toBe("with-person");
+    expect(argument(label, "--number"), "on the pull request this verdict judged").toBe("${NUMBER}");
+    expect(label?.env?.NUMBER, "which is the number the validation was dispatched for").toBe(
+      "${{ inputs.number }}",
+    );
+    expect(reads(label, "steps.validate.outputs.hand_to_person"), "only a verdict that says so").toBe(true);
+    expect(label?.if, "and only when the verdict dispatched nobody").toContain(
+      "steps.validate.outputs.next_agent",
+    );
+    // The two are complements: the dispatch step runs exactly where this one does not.
+    const dispatch = steps.find((candidate) => candidate.name === "Dispatch the agent the result calls for");
+    expect(dispatch?.if, "the dispatch is the other half of the same pair").toContain(
+      "steps.validate.outputs.next_agent",
+    );
+    expect(at(steps, "Dispatch the agent the result calls for")).toBeLessThan(
+      at(steps, String(label?.name)),
+    );
   });
 
   /**
@@ -1213,14 +1251,13 @@ describe("generated workflows", () => {
     ).toBeUndefined();
     const prHead = check.on?.workflow_dispatch?.inputs?.pr_head;
     expect(prHead, "and it is told which commit to judge").toBeDefined();
-    // Not required, and this is the trap the release that adds it walks into: an update
-    // pull request carries this file and is dispatched by the default branch that
-    // predates it, which means `--ref` and no inputs at all. A required input would leave
-    // that pull request undispatched -- red, unmergeable, and unable to deliver the very
-    // release that adds the input. Empty has to keep meaning "the ref you dispatched at".
+    // Not required: every machine dispatch names the input -- `ciDispatchArgs` starts
+    // the shipped workflow only with `-f pr_head=<sha>` -- so the one dispatch that can
+    // arrive without it is a person's, from the Actions tab. Empty has to keep meaning
+    // "the ref you dispatched at".
     expect(
       prHead?.required,
-      "a required input makes the release that adds it unvalidatable: the dispatch that carries it passes no inputs",
+      "the machinery always names pr_head; making it required only adds friction to a person's manual dispatch",
     ).not.toBe(true);
     const entry = load("atomaton-pr-entry.yml");
     expect(
@@ -1332,9 +1369,11 @@ describe("generated workflows", () => {
     try {
       const r = spawnSync("bash", ["-e", "-o", "pipefail", "-c", step?.run ?? ""], {
         encoding: "utf8",
-        // The step's own `env:` is a workflow expression, so the only variable the guard
-        // reads is the machinery root -- pointed at a directory with nothing in it.
-        env: { PATH: process.env.PATH ?? "", ATOMATON_MACHINERY_ROOT: root },
+        // The path is relative to the checkout, which the job pins to the default
+        // branch; so the tree that lacks the script is the working directory, not a
+        // variable. An empty one is exactly what that push has.
+        cwd: root,
+        env: { PATH: process.env.PATH ?? "" },
       });
       expect(r.status, "the update pull request's checks must not go red for this").toBe(0);
       expect(r.stdout).toContain("::warning::");
@@ -1396,6 +1435,20 @@ describe("generated workflows", () => {
         }
       }
     }
+  });
+
+  /**
+   * The shipped ruleset is WRITTEN now, not copied, and this is what keeps the write
+   * in place.
+   *
+   * `dist/` is gitignored, so a build that stopped writing the file would not delete
+   * anything: an earlier build's copy would sit in `dist/.github/atomaton/rulesets/`
+   * and ship, describing whatever the required check was called then. The orphan sweep
+   * in `build-dist.ts` cannot catch it either — it walks the files directly under
+   * `.github/atomaton/`, and this one is inside a subdirectory.
+   */
+  test("the shipped ruleset is the build's output, written from the required check's name", () => {
+    expect(readFileSync("dist/.github/atomaton/rulesets/main.json", "utf8")).toBe(mainRuleset());
   });
 
   /**
@@ -1771,7 +1824,7 @@ describe("atomaton-check reads the machinery, never the pull request", () => {
     );
     expect(
       carrier.env?.ATOMATON_MACHINERY_ROOT,
-      "and the machinery root is unset, so `.` is the default branch",
+      "and no root is exported: this job's own checkout IS the default branch",
     ).toBeUndefined();
   });
 
@@ -1823,6 +1876,272 @@ describe("atomaton-check reads the machinery, never the pull request", () => {
   });
 });
 
+/** One `GITHUB_OUTPUT` file, as the values a later step would read. */
+function outputsOf(file: string): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const line of readFileSync(file, "utf8").split("\n")) {
+    const at = line.indexOf("=");
+    if (at > 0) values[line.slice(0, at)] = line.slice(at + 1);
+  }
+  return values;
+}
+
+/**
+ * A step's body RUN against a machinery root that does not have its script, with `git`
+ * and `bun` stubbed.
+ *
+ * `git` is the stub because the question is what the body decides, not whether this
+ * machine can reach a repository: the three answers it can get are "the commit is
+ * fetchable and carries the path", "it does not carry it", and "it cannot be fetched at
+ * all". `bun` is the stub because a degrade means, precisely, that it was never called.
+ *
+ * Which tree the machinery is, is the carrier's call — `WORKTREE_MACHINERY` for the plan
+ * job (its checkout IS the default branch, so the root is `.`) and `EXPORTED_MACHINERY`
+ * for the tools job (the moved checkout, named in `ATOMATON_MACHINERY_ROOT`). The
+ * pathspec the body derives has to come out as the same repository-relative one in both
+ * arrangements, which is what the stub answers.
+ */
+function runArrival(
+  body: string,
+  deployed: string,
+  scenario: { prHead: string; present?: boolean; carried?: boolean; fetchable?: boolean; exportedRoot?: boolean },
+): { status: number | null; stdout: string; outputs: Record<string, string>; bun: boolean } {
+  const root = mkdtempSync(join(tmpdir(), "script-arrival-"));
+  const bin = join(root, "bin");
+  mkdirSync(bin, { recursive: true });
+  if (scenario.present) {
+    mkdirSync(join(root, dirname(deployed)), { recursive: true });
+    writeFileSync(join(root, deployed), "// the script\n");
+  }
+  writeFileSync(
+    join(bin, "git"),
+    [
+      "#!/bin/bash",
+      'case "$*" in',
+      `  *" fetch "*) exit ${scenario.fetchable === false ? 1 : 0} ;;`,
+      `  *" cat-file -e FETCH_HEAD:${deployed}"*) exit ${scenario.carried ? 0 : 1} ;;`,
+      "  *) exit 1 ;;",
+      "esac",
+      "",
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  writeFileSync(join(bin, "bun"), '#!/bin/bash\necho "bun $*"\n', { mode: 0o755 });
+  const output = join(root, "output");
+  writeFileSync(output, "");
+  try {
+    const r = spawnSync("bash", ["-e", "-o", "pipefail", "-c", body], {
+      cwd: root,
+      encoding: "utf8",
+      env: {
+        // `hermeticEnv()` rather than `...process.env`: the body spawns nothing itself,
+        // but the stub `git` and `bun` are children and must not inherit a run's
+        // `GIT_DIR`, which overrides the temp `cwd` every path here is relative to.
+        ...hermeticEnv(),
+        PATH: `${bin}:${process.env.PATH ?? ""}`,
+        PR_HEAD: scenario.prHead,
+        GITHUB_OUTPUT: output,
+        // The plan job's root is `.` and the tools job's is the moved checkout: each
+        // carrier is run in its own, which is the one arrangement it has at runtime.
+        ...(scenario.exportedRoot ? { ATOMATON_MACHINERY_ROOT: root } : {}),
+      },
+    });
+    const bun = (r.stdout ?? "").includes("bun ");
+    return { status: r.status, stdout: r.stdout ?? "", outputs: outputsOf(output), bun };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+/**
+ * A script the machinery does not have is MEASURED against the pull request, not
+ * assumed away.
+ *
+ * Both steps that run a script out of the machinery checkout used to answer "not there"
+ * with a warning and `exit 0`, which made the state that matters — the script is missing
+ * from the machine, so the check did not run — a line of prose in a log, identical for
+ * the update pull request that carries the script and for the unrelated pull request that
+ * carries nothing. The second passed green with no check having run at all.
+ *
+ * So both are run here. The update pull request's case has to stay green, because a
+ * default branch that predates the file is exactly what checks that pull request; every
+ * other case has to fail, because nothing else puts the script back.
+ */
+describe("a script the machinery is missing is measured against the pull request", () => {
+  /** The two steps that run a script the default branch may not have yet. */
+  const carriers = [
+    {
+      job: "plan-checks",
+      name: "Read `checks`",
+      deployed: ".github/atomaton-runtime/scripts/plan-checks.ts",
+      // What the plan step owes the matrices it publishes for.
+      publishesEmptyList: true,
+      // The plan job's working tree IS the machinery: `WORKTREE_MACHINERY`.
+      exportedRoot: false,
+    },
+    {
+      job: "atomaton-tools",
+      name: "Check the tool servers against their guards",
+      deployed: ".github/atomaton-runtime/scripts/check-live-tools.ts",
+      publishesEmptyList: false,
+      // The tools job names the moved checkout every script step reads, so the body
+      // resolves its root from `ATOMATON_MACHINERY_ROOT` — an export `machinerySteps()`
+      // guarantees before this step can run.
+      exportedRoot: true,
+    },
+  ] as const;
+
+  const bodyOf = (carrier: (typeof carriers)[number]): string =>
+    executed(step(stepsIn("atomaton-check.yml", carrier.job), carrier.name));
+
+  const stepOf = (carrier: (typeof carriers)[number]): Step =>
+    step(stepsIn("atomaton-check.yml", carrier.job), carrier.name);
+
+  test("the measurement is one commit's tree, read and never checked out", () => {
+    for (const carrier of carriers) {
+      expect(stepOf(carrier).env?.PR_HEAD, `${carrier.job}: the dispatched head, not a branch`).toBe(
+        "${{ inputs.pr_head }}",
+      );
+      const body = bodyOf(carrier);
+      const git = [...body.matchAll(/\bgit\s+(?:-C\s+"[^"]*"\s+)?([a-z][a-z-]*)/g)].map((match) => match[1]);
+      expect(new Set(git), `${carrier.job}: the pull request is read as data, never checked out`).toEqual(
+        new Set(["fetch", "cat-file"]),
+      );
+      expect(body, `${carrier.job}: one commit by SHA, with no tags and no branch`).toContain(
+        "fetch --no-tags origin",
+      );
+      // The pathspec itself is asserted by being RUN below: the stubbed `git` only
+      // answers for the deployed path, so a body that asked about any other one would
+      // fail the scenario the script's carrier has to pass.
+      expect(body, `${carrier.job}: and asks that commit for the script's own path`).toContain(
+        'cat-file -e "FETCH_HEAD:$DEPLOYED"',
+      );
+      expect(body, `${carrier.job}: off the path the step reads the script by`).toContain(
+        '${SCRIPT#"$MACHINERY"/}',
+      );
+    }
+    // The plan job stays one checkout of the default branch (the test above), which is
+    // what makes the two `git` commands here the whole of its contact with the pull
+    // request.
+  });
+
+  test("a machinery root that has the script runs it, and measures nothing", () => {
+    for (const carrier of carriers) {
+      const run = runArrival(bodyOf(carrier), carrier.deployed, {
+        prHead: "abc1234",
+        present: true,
+        ...(carrier.exportedRoot ? { exportedRoot: true } : {}),
+      });
+      expect(run.status, `${carrier.job}: the ordinary path is untouched`).toBe(0);
+      expect(run.bun, `${carrier.job}: the script itself ran`).toBe(true);
+      expect(run.outputs, `${carrier.job}: and nothing was degraded`).not.toHaveProperty("degraded");
+    }
+  });
+
+  test("a pull request that does not carry the script fails with what did not run", () => {
+    for (const carrier of carriers) {
+      const run = runArrival(bodyOf(carrier), carrier.deployed, {
+        prHead: "abc1234",
+        carried: false,
+        ...(carrier.exportedRoot ? { exportedRoot: true } : {}),
+      });
+      expect(run.status, `${carrier.job}: an unrelated pull request must not pass with nothing run`).toBe(1);
+      expect(run.bun, `${carrier.job}: and the script was not run`).toBe(false);
+      expect(run.stdout).toContain("::error::");
+      expect(run.stdout, `${carrier.job}: naming the path that is missing`).toContain(carrier.deployed);
+      expect(run.stdout, `${carrier.job}: and how it is repaired`).toContain("Recover by deploying");
+      expect(run.outputs, `${carrier.job}: nothing is recorded as degraded`).not.toHaveProperty("degraded");
+    }
+  });
+
+  test("a pull request that carries the script skips, and says so where the verdict can count it", () => {
+    for (const carrier of carriers) {
+      // Each job resolves its own tree — the plan job's `.` or the moved checkout the
+      // tools job names in `ATOMATON_MACHINERY_ROOT` — and the pathspec has to be the
+      // same repository-relative one out of either. The stub only answers for the
+      // deployed path, so a wrongly derived one fails this scenario.
+      const run = runArrival(bodyOf(carrier), carrier.deployed, {
+        prHead: "abc1234",
+        carried: true,
+        ...(carrier.exportedRoot ? { exportedRoot: true } : {}),
+      });
+      expect(run.status, `${carrier.job}: this is the change that adds it`).toBe(0);
+      expect(run.bun, `${carrier.job}: the script is still not run`).toBe(false);
+      expect(run.stdout).toContain("::warning::");
+      expect(run.outputs.degraded, `${carrier.job}: the degrade is a value, not only a warning`).toContain(
+        `no ${basename(carrier.deployed)} on the machinery root`,
+      );
+      if (carrier.publishesEmptyList) {
+        expect(run.outputs.jobs, "and the matrices are published empty").toBe("[]");
+      }
+    }
+  });
+
+  test("a run that cannot be measured fails closed", () => {
+    for (const carrier of carriers) {
+      const at = carrier.exportedRoot ? { exportedRoot: true } : {};
+      // An inputless dispatch: there is no head commit to ask any question about.
+      const unmeasurable = runArrival(bodyOf(carrier), carrier.deployed, { prHead: "", ...at });
+      expect(unmeasurable.status, `${carrier.job}: no pr_head is not a reason to pass`).toBe(1);
+      expect(unmeasurable.stdout).toContain("::error::");
+      expect(unmeasurable.outputs).not.toHaveProperty("degraded");
+
+      // A commit this clone cannot fetch answers nothing either, and silence there
+      // would be the same green over a check that never ran.
+      const unfetchable = runArrival(bodyOf(carrier), carrier.deployed, {
+        prHead: "abc1234",
+        carried: true,
+        fetchable: false,
+        ...at,
+      });
+      expect(unfetchable.status, `${carrier.job}: a failed measurement is a failure`).toBe(1);
+      expect(unfetchable.stdout).toContain("::error::");
+    }
+  });
+
+  test("a permitted degrade reaches the verdict as a number, and an ordinary run counts zero", () => {
+    const jobs = load("atomaton-check.yml").jobs;
+    expect(jobs?.["plan-checks"]?.outputs?.degraded, "the plan job carries what its step recorded").toBe(
+      "${{ steps.plan.outputs.degraded }}",
+    );
+    expect(jobs?.["atomaton-tools"]?.outputs?.degraded, "and the tool job, which is not a matrix").toBe(
+      "${{ steps.check-tools.outputs.degraded }}",
+    );
+
+    const verdict = step(jobs?.[CHECK_JOB_NAME]?.steps ?? [], "Report the verdict of every check job");
+    expect(verdict.env?.PLAN_DEGRADED).toBe("${{ needs.plan-checks.outputs.degraded }}");
+    expect(verdict.env?.TOOLS_DEGRADED).toBe("${{ needs.atomaton-tools.outputs.degraded }}");
+
+    const counted = (env: Record<string, string>): { status: number | null; stdout: string } =>
+      spawnSync("bash", ["-e", "-o", "pipefail", "-c", verdict.run ?? ""], {
+        encoding: "utf8",
+        env: { ...hermeticEnv(), ...env },
+      });
+
+    const ordinary = counted({
+      PLAN_RESULT: "success",
+      CHECKS_RESULT: "success",
+      CREDENTIALLED_CHECKS_RESULT: "skipped",
+      TOOLS_RESULT: "success",
+    });
+    expect(ordinary.status, "an ordinary run passes").toBe(0);
+    expect(ordinary.stdout, "and it says zero rather than saying nothing").toMatch(/degraded plans:\s+0/);
+    expect(ordinary.stdout).toMatch(/degraded tool checks:\s+0/);
+
+    const degraded = counted({
+      PLAN_RESULT: "success",
+      CHECKS_RESULT: "skipped",
+      CREDENTIALLED_CHECKS_RESULT: "skipped",
+      TOOLS_RESULT: "skipped",
+      PLAN_DEGRADED: "no plan-checks.ts on the machinery root; this change carries it",
+      TOOLS_DEGRADED: "no check-live-tools.ts on the machinery root; this change carries it",
+    });
+    expect(degraded.status, "a measured degrade is still a pass").toBe(0);
+    expect(degraded.stdout).toMatch(/degraded plans:\s+1 \(no plan-checks\.ts on the machinery root/);
+    expect(degraded.stdout).toMatch(/degraded tool checks:\s+1 \(no check-live-tools\.ts on the machinery root/);
+  });
+});
+
 /**
  * The way in for a person's pull request, and the reason it is a workflow of its own.
  *
@@ -1859,13 +2178,15 @@ describe("a person's pull request reaches the checks without its own files being
       .flatMap((candidate) => scriptsOf(candidate));
     expect(scripts, "it runs the machinery's validation hand-off").toContain("dispatch-pr-validation.ts");
     for (const candidate of Object.values(entry.jobs ?? {}).flatMap((job) => job.steps ?? [])) {
-      // The checkout IS the default branch, so `.` is the machinery -- the same
-      // resolution `script-call.ts` gives every workflow that does not set the variable.
+      // The checkout IS the default branch — asserted above, on the checkout — so the
+      // machine this step runs is the one it checked out, spelled `./`. That is
+      // `WORKTREE_MACHINERY`: a tree named at the call site rather than a shell default
+      // that would have resolved anywhere the variable happened to be unset.
       if (scriptsOf(candidate).length === 0) continue;
       expect(
         executed(candidate),
-        `${candidate.name} must resolve the machinery through the root, not through a relative guess`,
-      ).toContain("${ATOMATON_MACHINERY_ROOT:-.}");
+        `${candidate.name} must run the machinery it checked out, not a path it guessed`,
+      ).toContain(`"./${SCRIPTS_DIR}/`);
     }
     for (const candidate of Object.values(entry.jobs ?? {}).flatMap((job) => job.steps ?? [])) {
       expect(
@@ -1873,5 +2194,22 @@ describe("a person's pull request reaches the checks without its own files being
         `${candidate.name} must not reach into a pull request checkout`,
       ).not.toMatch(/pr_head|pull_request\.head/);
     }
+  });
+
+  /**
+   * The hand-off is also the only thing that tells the person something is happening.
+   * `asked-by-person` is the one bit validation reads before it posts "CI is running"
+   * (`notifyCiWaiting`), and nothing else on this path sets it: lose the flag and the
+   * run is still correct, still green when the checks pass, and silent for the minutes
+   * in between -- which is the failure nobody reports.
+   *
+   * `--ask` must stay absent. It names the comment the take-down may delete when a
+   * verdict dispatches nobody, and an opened pull request has no such comment; passing
+   * an id here would make the take-down gate reachable on a thread that never asked.
+   */
+  test("it tells validation that a person is the one waiting", () => {
+    const handOff = step(stepsIn("atomaton-pr-entry.yml", "hand-off"), "Hand the pull request to validation");
+    expect(argument(handOff, "--asked-by-person"), "the wait is worth a comment on this thread").toBe("true");
+    expect(argument(handOff, "--ask"), "no comment asked for this run, so none may be taken down").toBeUndefined();
   });
 });

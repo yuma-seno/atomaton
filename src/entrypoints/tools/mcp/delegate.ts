@@ -57,10 +57,17 @@ import { parseArgs } from "node:util";
 import { buildMcpTools, defineMcpTool, serveMcpServer, z, type BuiltMcpTool, type McpToolResult } from "../../../adapters/mcp/mcp-tool.ts";
 import { hardenCredentialHolder } from "../lib/harden.ts";
 import { machineryPath } from "../../../adapters/runner/machinery.ts";
-import { DELEGATES_DIR, TOOLS_DIR } from "../../../domain/machinery/machinery-layout.ts";
+import { AGENT_DEFINITIONS_DIR, DELEGATES_DIR, TOOLS_DIR } from "../../../domain/machinery/machinery-layout.ts";
 import { absoluteHooks } from "../../../domain/machinery/tools-file.ts";
 import { asUntrustedServer } from "../../../domain/machinery/untrusted-servers.ts";
-import { requestedServersIn, resolveRoster, serverNamesOf, type DelegateDef } from "../../../domain/machinery/delegates.ts";
+import {
+  requestedServersIn,
+  resolveRoster,
+  serverNamesOf,
+  serversOutsideCaller,
+  type DelegateDef,
+} from "../../../domain/machinery/delegates.ts";
+import { runAgent } from "../lib/turn-identity.ts";
 import { reportFrom } from "../../../domain/machinery/delegates.ts";
 import { TOOL_OUTPUT_BACKSTOP } from "../../../shared/tool-output.ts";
 import { RUN_CREDENTIALS } from "../../../domain/delivery/declared-secrets.ts";
@@ -194,6 +201,55 @@ function rolePrompt(text: string): string {
  * find — `before_tool` is fail-closed, so the failure arrives as a tool call denied
  * with a path in the message rather than as a guard that quietly stops applying.
  */
+/**
+ * The servers THIS run holds, read from its own agent definition.
+ *
+ * ## Which definition, and why that one can be believed
+ *
+ * `AGENT` is what the runner exports before the session starts, and `runAgent()` is the
+ * existing reader of it — the same value `attachments` uses for the commit identity, so
+ * there is one spelling of "which agent is this" rather than two that can disagree. The
+ * path is resolved through `machineryPath`, the one place that reads
+ * `ATOMATON_MACHINERY_ROOT`.
+ *
+ * In the runner job that root is the machinery checkout — the DEFAULT BRANCH's
+ * `.github/atomaton/` — and not the pull request's tree. So the definition read here is
+ * the one the run was actually started from, and a pull request that edited its own
+ * `agent.md` to add a server cannot widen what this check believes the run holds. It is
+ * the same root the delegate folders and `delegates.yaml` come from, which is what makes
+ * the two sides of the comparison trustworthy for the same reason rather than two.
+ *
+ * ## Absent means refuse, not skip
+ *
+ * A run that cannot say which agent it is, or whose definition cannot be read, has no
+ * answer to "is this sub-run a subset of its caller" — and a check that passed when it
+ * could not read its own input would pass in exactly the case it exists for. So both are
+ * refusals, one line each, naming what could not be read.
+ */
+function callerServers(): string[] {
+  const agent = runAgent();
+  if (!agent) {
+    throw new Error(
+      "Cannot delegate: this run does not know which agent it is — `AGENT` is unset — so the servers " +
+        "a sub-run would be handed cannot be checked against the ones this run holds. A sub-run's " +
+        "servers must be a subset of its caller's, so no sub-run was started. Call the delegate from " +
+        "an agent run rather than from outside one.",
+    );
+  }
+  const path = join(machineryPath(AGENT_DEFINITIONS_DIR), `${agent}.md`);
+  let text: string;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch (e) {
+    throw new Error(
+      `Cannot delegate: ${path} could not be read (${(e as Error).message}), so what this run may ` +
+        "reach is unknown and a sub-run's servers cannot be checked against it. A sub-run's servers " +
+        "must be a subset of its caller's, so no sub-run was started.",
+    );
+  }
+  return requestedServersIn(text);
+}
+
 function readToolsFile(path: string, toolsDir: string): Record<string, unknown> {
   let parsed: { watch?: Record<string, unknown>; servers?: Record<string, unknown> };
   try {
@@ -233,9 +289,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * The implementation is one program. What differs is what the sub-run may reach,
  * and that is the whole of the confinement: `delegate_readonly` exists so an agent
  * that holds `files_readonly` — the reviewer — cannot reach a writing server by
- * delegating to one. A sub-run's servers must be a subset of its caller's, and
- * making that a second entry rather than a runtime check is what keeps the rule
- * visible in the file a person reads.
+ * delegating to one.
+ *
+ * A sub-run's servers must be a subset of its caller's, and that is checked when a
+ * delegate is CALLED rather than believed because two files agree: `handleDelegateRun`
+ * reads the calling agent's own `mcp_servers` from `agent-definitions/` and refuses the
+ * call when the folder's `tools.yaml` declares a server outside it. The pair of entries
+ * is still what makes the rule visible in a file a person reads; the check is what makes
+ * an edit to either side of it fail instead of silently widening the sub-run.
  *
  * The definition and its tools file are checked against each other at startup,
  * because atoma resolves the definition's `mcp_servers` against the tools file it
@@ -357,8 +418,8 @@ const DEFAULTS: ResolvedDelegate[] = MINE.map((def) => {
   const tools = readToolsFile(def.toolsFile, machineryPath(TOOLS_DIR));
   const servers = serverNamesOf(tools);
   // `files` and not `files_readonly`: the writing delegate is the one that can change
-  // the tree, and the allowlist is what makes the other read-only rather than the
-  // program being different.
+  // the tree. What makes the other read-only is the `--mode readonly` in its tools file
+  // — the same program, started so that `edit` and `write` do not exist.
   const canWrite = servers.includes("files");
   // `shell` is a separate reach, and a second false promise waits where it is
   // assumed: the read-only sub-run has no shell — a shell is a way to write, as its
@@ -489,6 +550,23 @@ function subRunEnv(env: Record<string, string | undefined>): Record<string, stri
 type RunEnvelope = Parameters<typeof reportFrom>[0];
 
 async function handleDelegateRun(def: ResolvedDelegate, args: z.infer<typeof DELEGATE_RUN_SCHEMA>): Promise<McpToolResult> {
+  // Before anything starts, and at the call rather than at startup: what this run holds
+  // is read here, from the definition the runner started it with, and compared with the
+  // servers this folder's tools file would hand the sub-run. The read-only entry exists
+  // so that an agent that must not write cannot reach a writing server by delegating;
+  // that argument is only worth making if something checks it.
+  const caller = callerServers();
+  const outside = serversOutsideCaller(caller, def.servers);
+  if (outside.length > 0) {
+    throw new Error(
+      `Cannot delegate: \`${def.name}\` would hand its sub-run servers this run does not hold — ` +
+        `${outside.join(", ")}. A sub-run's servers must be a subset of its caller's, so no sub-run ` +
+        `was started. This run holds [${caller.join(", ")}]; \`${def.name}/tools.yaml\` declares ` +
+        `[${def.servers.join(", ")}]. Give the delegate a folder whose servers this agent has, or ` +
+        "do the work here instead.",
+    );
+  }
+
   const credentials = providerCredentials(process.env);
   if (Object.keys(credentials).length === 0) {
     // A sub-run with no provider key fails at its first inference with a message

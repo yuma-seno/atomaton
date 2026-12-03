@@ -27,6 +27,7 @@
  *
  * Pure: the caller supplies what counts as a callable agent and a callable person.
  */
+import { addresseeName, addresseeOf, type Addressee, type AddresseeResolver } from "./addressee.ts";
 import { AGENT_NAME_PATTERN } from "./agent-name.ts";
 import { lineForms } from "./comment-command.ts";
 import { mentionsIn } from "./mention.ts";
@@ -35,14 +36,14 @@ const DIRECTIVE = new RegExp(`^\\/(${AGENT_NAME_PATTERN})$`);
 
 export interface EndingCalls {
   /** Agents called, in the order they were named, without repeats. */
-  agents: string[];
+  agents: Addressee[];
   /** People called, by the login as written, without repeats. */
   humans: string[];
 }
 
 export interface CallableSet {
-  /** Whether a definition exists for this name, which is what makes a line dispatch. */
-  knowsAgent: (name: string) => boolean;
+  /** The roster, which is what makes a line dispatch: a name it does not hold calls nobody. */
+  resolveAgent: AddresseeResolver;
   /** Logins that are somebody this run may call: a participant, or the work's owner. */
   humans: Iterable<string>;
 }
@@ -51,19 +52,20 @@ export interface CallableSet {
  * Everything the closing message calls, in prose order, agent lines first.
  *
  * Agent lines are read the way `extract-directive.ts` reads them — the same
- * `lineForms` tolerance for a markdown-backticked `/name`, and the same requirement
- * that a definition exists — so a count here and a dispatch there cannot disagree
- * about what a line is.
+ * `lineForms` tolerance for a markdown-backticked `/name`, and the same roster — so a
+ * count here and a dispatch there cannot disagree about what a line is. The roster is
+ * injected as the resolver rather than as a yes/no question, so the agent this counts
+ * is the destination the reader would start, not a name that resembles it.
  */
 export function endingCalls(output: string, callable: CallableSet): EndingCalls {
-  const agents: string[] = [];
+  const agents: Addressee[] = [];
   for (const rawLine of output.split("\n")) {
     for (const candidate of lineForms(rawLine)) {
       const match = DIRECTIVE.exec(candidate);
       if (!match) continue;
-      const agent = match[1]!;
-      if (!callable.knowsAgent(agent)) continue;
-      if (!agents.includes(agent)) agents.push(agent);
+      const agent = addresseeOf(callable.resolveAgent(match[1]!));
+      if (!agent) continue;
+      if (!agents.some((seen) => addresseeName(seen) === addresseeName(agent))) agents.push(agent);
     }
   }
 
@@ -101,7 +103,7 @@ function callCount(calls: EndingCalls): number {
 /** The calls, as the reader would write them: `` `/engineer`, `@alice` ``. */
 function namedCalls(calls: EndingCalls): string {
   return [
-    ...calls.agents.map((agent) => `\`/${agent}\``),
+    ...calls.agents.map((agent) => `\`/${addresseeName(agent)}\``),
     ...calls.humans.map((login) => `\`@${login}\``),
   ].join(", ");
 }

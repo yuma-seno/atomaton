@@ -24,8 +24,9 @@
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { addresseeName } from "../../domain/work/addressee.ts";
 import { endingCallProblem, endingCalls } from "../../domain/work/ending-calls.ts";
-import { hasAgentDefinition } from "../../adapters/runner/agent-definitions.ts";
+import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 import { readCalleesFile } from "./lib/callees.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
@@ -61,13 +62,16 @@ function main(): void {
   const output = existsSync(outputFile) ? readFileSync(outputFile, "utf8") : "";
   const callees = readCalleesFile(values["people-file"]);
   const calls = endingCalls(output, {
-    knowsAgent: (name) => hasAgentDefinition(name, defDir),
+    resolveAgent: agentResolver(defDir),
     humans: callees.humans,
   });
   const problem = endingCallProblem(calls);
 
   writeFileSync(problemFile, problem ?? "", "utf8");
-  const named = [...calls.agents.map((agent) => `/${agent}`), ...calls.humans.map((login) => `@${login}`)];
+  const named = [
+    ...calls.agents.map((agent) => `/${addresseeName(agent)}`),
+    ...calls.humans.map((login) => `@${login}`),
+  ];
   console.error(
     named.length === 0
       ? "closing message calls nobody"

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { AGGREGATED_TAG, AGENT_TAG, CHANGED_TAG, DISPATCH_TAG, ENDED_TAG, isResultComment, LLM_CONTEXT_TAG, NOTIFY_TAG, PARENT_ISSUE_TAG, proseOnly, QUOTES_TAG, withLLMContext, withoutTags } from "./tags.ts";
+import { AGGREGATED_TAG, AGENT_TAG, CHANGED_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, isResultComment, LLM_CONTEXT_TAG, NOTIFY_TAG, PARENT_ISSUE_TAG, proseOnly, QUOTES_TAG, SUPERSEDE_TAG, withLLMContext, withoutTags } from "./tags.ts";
 
 /**
  * These markers carry state between workflow runs through GitHub, so they live in the
@@ -247,6 +247,89 @@ describe("readProse and hasProse", () => {
     expect(body).toBe("<!-- atomaton:ended=refused answers=900 run=42 -->");
     expect(ENDED_TAG.read(body)).toEqual({ verb: "refused", answers: 900, run: 42 });
     expect(ENDED_TAG.readProse(body)).toEqual({ verb: "refused", answers: 900, run: 42 });
+  });
+
+  /**
+   * The record a take-down writes to close an ask a newer claim replaced (#827).
+   *
+   * It rides on the notice that quotes the removed command, so it is the one compound
+   * tag that has to be read off a QUOTATION body — before the thread's readers skip
+   * quotations. The preserved text is fenced, which is what keeps a tag quoted there
+   * from being read as the machinery's own record.
+   */
+  test("the supersede record round-trips, and a copy in the preserved text is not read", () => {
+    const body = SUPERSEDE_TAG.write({ supersede: 40, by: 55, run: 7 });
+    expect(body).toBe("<!-- atomaton:supersede=40 by=55 run=7 -->");
+    expect(SUPERSEDE_TAG.read(body)).toEqual({ supersede: 40, by: 55, run: 7 });
+
+    const notice = [
+      QUOTES_TAG.write(40),
+      SUPERSEDE_TAG.write({ supersede: 40, by: 55, run: 7 }),
+      "Your `/reviewer` command will never be run.",
+      "",
+      "<details><summary>Your comment, as you wrote it</summary>",
+      "",
+      "```",
+      "/reviewer",
+      SUPERSEDE_TAG.write({ supersede: 41, by: 55, run: 7 }),
+      "```",
+      "",
+      "</details>",
+    ].join("\n");
+    expect(SUPERSEDE_TAG.readProse(notice)).toEqual({ supersede: 40, by: 55, run: 7 });
+    expect(SUPERSEDE_TAG.readProse(["```", SUPERSEDE_TAG.write({ supersede: 41, by: 55, run: 7 }), "```"].join("\n"))).toBeUndefined();
+  });
+});
+
+/**
+ * The record of a handover that never completed (#847).
+ *
+ * It exists so that the fact "no run claimed this ask, and the ball is a person's" has
+ * a wire form that is NOT the turn's ending. The two fields it carries are compared,
+ * never read: the run id is what keeps a re-run of the failed job from posting twice,
+ * and the ask id is what keeps two writers from settling one handover.
+ */
+describe("HANDOVER_TAG", () => {
+  test("it round-trips with the ask and the run together", () => {
+    const body = HANDOVER_TAG.write({ state: "wrapped-up", ask: 7, run: 42 });
+    expect(body).toBe("<!-- atomaton:handover=wrapped-up ask=7 run=42 -->");
+    expect(HANDOVER_TAG.read(body)).toEqual({ state: "wrapped-up", ask: 7, run: 42 });
+    expect(HANDOVER_TAG.readProse(body)).toEqual({ state: "wrapped-up", ask: 7, run: 42 });
+  });
+
+  /**
+   * `ask=0` is a run started by a node's body: it mints an ask only at claim (#636),
+   * which is the step that never ran. Zero matches no real comment id, which is the
+   * honest encoding of "no ask it could name" — the same reading `answers=0` has.
+   */
+  test("a record with no identifiable ask is still a record", () => {
+    expect(HANDOVER_TAG.readProse(HANDOVER_TAG.write({ state: "wrapped-up", ask: 0, run: 42 }))).toEqual({
+      state: "wrapped-up",
+      ask: 0,
+      run: 42,
+    });
+  });
+
+  test("a partial record does not parse, and no settlement is read out of silence", () => {
+    expect(HANDOVER_TAG.read("<!-- atomaton:handover=wrapped-up ask=7 -->")).toBeUndefined();
+    expect(HANDOVER_TAG.read("<!-- atomaton:handover=wrapped-up run=42 -->")).toBeUndefined();
+    expect(HANDOVER_TAG.read("<!-- atomaton:handover=claimed ask=7 run=42 -->")).toBeUndefined();
+  });
+
+  test("a fenced sample is documentation, not the machinery speaking", () => {
+    const body = ["```html", HANDOVER_TAG.write({ state: "wrapped-up", ask: 7, run: 42 }), "```"].join("\n");
+    expect(HANDOVER_TAG.readProse(body)).toBeUndefined();
+    expect(HANDOVER_TAG.hasProse(body)).toBe(false);
+  });
+
+  test("it strips out of the text an agent reads, like every other tag", () => {
+    const body = [HANDOVER_TAG.write({ state: "wrapped-up", ask: 7, run: 42 }), "Nothing was decided."].join("\n");
+    expect(withoutTags(body)).toBe("Nothing was decided.");
+  });
+
+  /** It is not a turn ending, so the tallies must not count it as a run's result. */
+  test("it is not a result comment", () => {
+    expect(isResultComment(HANDOVER_TAG.write({ state: "wrapped-up", ask: 7, run: 42 }))).toBe(false);
   });
 });
 

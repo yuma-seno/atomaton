@@ -8,9 +8,10 @@ import { gh } from "../../../../../adapters/github/gh.ts";
 import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { capText, fitItems } from "../../../../../shared/tool-output.ts";
 import { readPullRequestDiff, readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
+import { savePrDiff } from "./pr-diff.ts";
 import { dispatchPrValidation } from "../../../../../adapters/actions/dispatch-targets.ts";
 import { decideMergeReadiness, formatBlockers, type MergeSignals } from "../../../../../domain/delivery/merge-readiness.ts";
-import { gatherMergeSignals, type PullRequestRefs } from "../../../../../adapters/github/merge-signals.ts";
+import { gatherMergeSignals } from "../../../../../adapters/github/merge-signals.ts";
 import { readTargetState } from "../../../../../adapters/github/target-state.ts";
 import { REPO, mcpFail, ghJsonOrThrow, ghJsonPagesOrThrow, PR_CONTEXT_NUMBER_ARG_SCHEMA, prContextNumber, LIST_PRS_SCHEMA, SEARCH_CODE_SCHEMA, GET_BRANCH_SCHEMA, GET_CHECK_RUNS_SCHEMA, PER_ITEM_BUDGET, pick } from "./plumbing.ts";
 
@@ -30,12 +31,14 @@ export function getPr(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): string {
 }
 
 export function getPrDiff(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): string {
-  const read = readPullRequestDiff(REPO, prContextNumber(a));
+  const number = prContextNumber(a);
+  const read = readPullRequestDiff(REPO, number);
   if (!read.known) mcpFail(read.why);
-  // `head`: a diff's first files are the subject of the change. And the cut is now
-  // announced in the text rather than being a silent `slice` -- a truncated read
-  // that looks complete is how a reviewer concludes a file was not touched.
-  return capText(read.diff).text;
+  // The diff goes to a file and only its path and shape come back: a result is resent on
+  // every later turn of the session, and the caller reads a few files of a diff rather
+  // than all of it. `pr-diff.ts` says where the file goes, why there, and why nothing
+  // falls back to the text when the write fails.
+  return JSON.stringify(savePrDiff(REPO, number, read.diff));
 }
 
 export function listPrs(a: z.infer<typeof LIST_PRS_SCHEMA>): string {
@@ -203,7 +206,10 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
   const num = prContextNumber(a);
   const { signals, refs } = gatherMergeSignals(REPO, num, mcpFail);
   const headRefName = refs.headRefName;
-  const readiness = decideMergeReadiness(signals);
+  // As an agent: this is the answer a run is given, and it is the stricter one — the
+  // machinery's exemptions are for the merges the machinery makes itself, not for a
+  // report about somebody else's pull request.
+  const readiness = decideMergeReadiness(signals, "agent");
 
   // Validation, not the check workflow directly: the required context is written by the
   // mirror validation writes, and a check run of a dispatch counts for nothing on its
@@ -219,7 +225,7 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
     number: num,
     ready: readiness.ready,
     blockers: readiness.blockers,
-    ...stackedMergeFields(signals, refs),
+    ...stackedMergeFields(signals),
     // The branch protection this verdict came from, so a refusal is auditable
     // rather than an assertion: `merge_state_status` is GitHub's own evaluation
     // and `required_checks` is what the ruleset currently demands. Both the field
@@ -254,17 +260,22 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
  * a stacked pull request can merge without a person. A run that later asks "why did
  * nothing stop this?" has this field to read.
  */
-export function stackedMergeFields(
-  signals: MergeSignals,
-  refs: PullRequestRefs,
-): { stacked_merge: boolean; stacked_merge_note?: string } {
-  if (!signals.stackedMerge) return { stacked_merge: false };
+export function stackedMergeFields(signals: MergeSignals): {
+  stacked_merge: boolean;
+  stacked_merge_note?: string;
+} {
+  const stacked = signals.stackedMerge;
+  if (!stacked) return { stacked_merge: false };
+  // The tree, named: what this pull request delivers, whose child that is, and the
+  // branch that parent owns. Those three are the whole basis of the exemption, so a
+  // reader can check it against the issues rather than take the word "stacked".
   return {
     stacked_merge: true,
     stacked_merge_note:
-      `this pull request merges into ${refs.baseRefName}, a work branch rather than the branch the work ` +
-      "is delivered to. `merge.policy`, `merge.governed_paths` and `merge.gates` describe the delivery " +
-      "merge and were not applied: the pull request that carries " +
-      `${refs.baseRefName} to the base branch is judged on that aggregate instead.`,
+      `this pull request delivers #${stacked.deliveryIssue}, whose parent is #${stacked.parentIssue}, and it ` +
+      `merges into ${stacked.baseRefName} — the branch that parent owns. That makes this a checkpoint ` +
+      "inside the tree, not the merge that delivers the work: `merge.policy`, `merge.governed_paths` and " +
+      "`merge.gates` describe the delivery merge and were not applied here. The pull request that carries " +
+      `${stacked.baseRefName} to the base branch is judged on that aggregate instead.`,
   };
 }

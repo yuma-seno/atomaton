@@ -141,23 +141,84 @@ coming. No successor arrives, so the label keeps saying that a run is working, f
 long as nobody looks. The incident that put this here was seven hours of that: a
 transient HTTP 618 from a release download, four minutes after the same URL answered.
 
-So a failed job whose claim step did not succeed posts the ending it owes, from
+What did not happen is the **handover**. The machinery puts an ask on the thread — the
+command it dispatched for, or the marker it posted itself — and a handover completes
+only when a run claims it; until then the machinery holds the ball. A run that stops
+first puts the ball back with a person, and that is a fact of its own rather than an
+ending, because no turn ended. The three states are named in the domain's own
+`handover.ts` — `unclaimed`, `claimed`, `wrapped-up` — together with which of the
+machinery, an agent or a person holds the ball in each. There is no fourth: a
+settlement cannot say nobody has it.
+
+So a job that stopped with its claim step not succeeding settles that handover from
 inside, before the job comes down:
 
-- **a turn comment**, `ended=done`, addressed to a person, naming the run and the
-  log where the failing step is named, saying that no agent ran so nothing was
-  decided, and giving the two ways forward. It answers no ask — a turn that was never
-  claimed answers nothing — and it mentions the person the work belongs to, resolved
-  from the thread when the run died before the notify step could.
+- **one record**, `atomaton:handover=wrapped-up ask=<ask> run=<run>`, addressed to a
+  person, naming the run and the log where the failing step is named, saying that no
+  agent ran so nothing was decided, and giving the two ways forward. It is *not* an
+  `atomaton:ended`: the ending is the vocabulary of a turn, and this run took none.
+  Both ids are compared, never read — the run id is what keeps a re-run of the failed
+  job from posting the settlement twice, and the ask id is what keeps two writers from
+  settling one handover. `ask=0` means the run had no ask it could name: a run started
+  by a node's body mints one only at the claim, which is the step that never ran, and
+  an id is not invented to fill the gap. It mentions the person the work belongs to,
+  resolved from the thread when the run died before the notify step could.
 - **the labels**, through the same call every release makes: `atomaton/in-progress`
   off, `atomaton/waiting-for-person` on. A node that closed meanwhile gets neither.
 
-The gate is the failure and the claim, and neither half alone is enough. The claim's
+The record is written only where the thread agrees it is owed, and the read comes
+before the write because the record is a claim *about* the thread. A claim on the ask
+means the handover completed and the ball is that run's — the race the claim path backs
+off in — and an ending answering the ask means a run took it and reported after all. A
+record naming the same ask, or the same run, means the settlement is already there. A
+thread that cannot be read settles nothing and says so in the run's log: a record
+posted on an unreadable thread would declare a live handover dead.
+
+The gate is the run's death and the claim, and neither half alone is enough. The claim's
 outcome is what keeps a run that lost the claim race from stripping a label another run
 is holding, and what keeps a run that DID take the turn out of this pair — that one has
-its own ending and its own release. A cancelled job is not this pair's either: the
-person who stopped it knows they stopped it, and what a cancellation closes is its own
-claim (above).
+its own ending and its own release. "The run's death" is a failure **or a cancellation**:
+`failure()` is false for a job GitHub cancelled, so a cancelled job that never claimed
+reached none of these writers and its label kept saying a successor was working. What a
+cancellation closes for a run that DID claim is its own ending (above); this pair is
+only for the run that never got that far.
+
+**The other half of that pair is outside the run.** The inside writer is a step, so it
+speaks only for a job that gets to run it. Three deaths leave exactly the state above
+with no step to say so: a job killed before that `always()` step could run (a cancel that
+takes the runner away first), a job whose runner vanished — no step of it runs at all —
+and, the shape an entry run itself is, a run that died before the runner was ever
+CALLED, so that no inside writer was deployed in it at all. `Atomaton Run Watch` settles
+that handover from outside, with the inside writer's own record: the same two functions,
+the same `atomaton:handover=wrapped-up ask=<ask> run=<run>` tag, so a person reading the
+thread cannot tell which side of the run wrote it.
+
+It settles only what it can name, and three comparisons decide that, each already
+answered by the thread or by the watched run's own completion:
+
+- **the run died** — `failure`, `cancelled`, `timed_out`, `startup_failure` or `stale`.
+  A run that ends green having claimed nothing is the no-op: its context step found no
+  new event, so the claim, the agent and the ending were all skipped by design, and it
+  took no turn for anyone to settle. A conclusion this machinery has never seen reads
+  the same way.
+- **the ask was placed before this run started** — before `run_started_at` — and it is a
+  person's command, not one of the machinery's own `atomaton:dispatch` markers. A marker
+  is the ask the machinery started the runner DIRECTLY for: the run for it is not the
+  entry run completing here, and it may still be queued, so settling it would hand the
+  node to a person while an agent was picking it up. A request placed after the run
+  began is a later turn's, for the same reason.
+- **nothing has settled it already** — no ending and no record carrying this run's id, no
+  claim on the ask, no ending answering it. That is the read the inside writer makes, over
+  the same contract (`domain/work/handover.ts`), so the two writers cannot both post one
+  death: a second watch, or a re-run of the same one, reads the record's run id and stays
+  silent.
+
+Two deaths stay outside its reach, and they are the inside writer's ground alone. A run
+started by a node's body mints its ask only at the claim, so one that dies before
+claiming leaves nothing on the thread an ask id could name. And a runner run the machinery
+dispatched fires no `workflow_run` at all — GitHub starts no run for an event its own
+token caused — so a dispatched run that dies before claiming is invisible outside
+however it died.
 
 Nothing is re-dispatched. A transient failure — the one that filed this was a download
 that succeeded four minutes earlier — would be answered by a retry, but a retry needs a
@@ -179,17 +240,31 @@ them are this shape.
 `Atomaton Run Watch` reads the node's thread and asks one question of the turn's
 own identity: does the thread hold a claim by this run — `atomaton:took`, written
 when the run started — and no ending by this run — `atomaton:ended`, which every
-report carries? A run that reported has the ending, and the watch stays silent. A
-run that claimed and never reported gets a notice: the turn-ending header that
-closes the ask the run claimed, the fact that nothing was decided, the run's link,
-and the two ways forward. The notice is itself that ending — it carries the ask's
-id and the watch's own run id — so the ask reads as answered after it, and no
-later watch posts the same notice twice: once per ask is the whole of what the
-residue of a dead run owes. The watch also removes the `atomaton/in-progress`
-label the dead run left, by the same turn rule the runner itself applies. It
-cannot double-post against the run's own report: the watched run's completion
-fires only after its own steps are done, so a report that landed at all landed
-first.
+report carries, or `atomaton:handover=wrapped-up`, the record of a handover that never
+completed? A run that reported has the ending, and the watch stays silent. A run that
+claimed and never reported gets a notice: the turn-ending header that closes the ask
+the run claimed, the fact that nothing was decided, the run's link, and the two ways
+forward. The notice is itself that ending — it carries the ask's id and the watch's own
+run id — so the ask reads as answered after it, and no later watch posts the same
+notice twice: once per ask is the whole of what the residue of a dead run owes. The
+watch also removes the `atomaton/in-progress` label the dead run left, by the same turn
+rule the runner itself applies. It cannot double-post against the run's own report: the
+watched run's completion fires only after its own steps are done, so a report that
+landed at all landed first.
+
+The run that claimed NOTHING is the watch's second question — the section above,
+reached from outside: where no claim was written and the run died, the ask it was
+started for is still on the thread, and the handover is settled with the inside
+writer's own record. A run that claimed nothing because it had nothing to do — the
+`new_event_count == 0` no-op, green with every agent step skipped — is not that shape and
+is left alone, which is what the conclusion comparison in the section above is for.
+
+The handover record counts as this run having spoken, and that is what keeps one death
+from being settled twice. A run that stopped before it claimed — the section above —
+may already have left its settlement on the thread from inside; the watch reads that
+record by the same run id it reads an ending by, and stays silent. Two vocabularies for
+one fact is how the thread came to agree with a lie, so the watch's question is "has this
+run said its piece", not "which tag did it use".
 
 The watch fires only on the entry workflows and the runner's own recorded
 completions, and a runner run dispatched by the machinery fires none of them —
@@ -198,7 +273,10 @@ used to belong to a scheduled sweep, which read every node wearing the
 in-progress label every fifteen minutes and released the locks whose run had
 finished. The sweep is gone; what took its job is the thread healing on read:
 
-- a cancelled run closes its own claim from inside (above);
+- a cancelled run closes its own claim from inside (above), and one cancelled
+  before it claimed settles the handover instead — from inside when a step of the
+  job still runs, and from the run watch when the job was cancelled or its runner
+  vanished (above);
 - a run that outlives its budget is ended by atoma itself, and its ending is the
   ordinary inside report;
 - a run whose runner vanished without either is recovered the moment somebody
@@ -221,11 +299,14 @@ estimated wrong twice, both times notifying a run that was still working. Now th
 runner writes one line at start — which run took up which ask — and every
 comparison is ids: the run watch's two gates, the guard's "is a comment arriving
 mid-turn", and a dispatch that waited minutes for CI all read the same pair of
-comments. A run that claimed no ask — most entry runs, whose ask is the issue's
-body, which is not a comment — took no turn the thread can name, and the watch
-stays silent on it whatever happened: opening an issue and commenting seconds
-later cannot make the issue's entry run claim the command, because nothing the
-thread carries says it did.
+comments. A run that claimed no ask owes no ending of its own, but the ask it was
+started for can still be left unclaimed — and when that run DIED instead of doing what
+it was for, that unclaimed ask is the handover the section above settles. What the ids
+cannot name, nothing settles: a run started by a node's body, whose ask is minted at the
+claim it never wrote, and a comment that asked for nothing at all. Opening an issue and
+commenting seconds later cannot make the issue's entry run claim the command: the
+comment was placed after that run started, so it is a later turn's request, and the
+watch reads it as one.
 
 The watch reads which node a run worked on out of the run's title. The runner
 writes `run-name: "agent on #N"`; the two entry workflows write `#N` alone,

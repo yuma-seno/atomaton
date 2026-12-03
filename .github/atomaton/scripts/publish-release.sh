@@ -28,11 +28,23 @@
 #
 # It stops before building when the release already exists, so a re-run that was not
 # needed costs a few seconds and changes nothing.
+#
+# ## Which tag, and why it is not `GITHUB_REF_NAME`
+#
+# The tag is the TREE this deployment checked out, and git is what says which one.
+# The run's own ref is not it: `atomaton-deploy.yml` is always started at the default
+# branch, with the branch or tag being deployed travelling as an input rather than as
+# `--ref` — a dispatch AT a ref would run that ref's copy of the workflow file and of
+# every script it calls, so the tree being deployed would decide what deploying means.
+# Inside a tag deployment `GITHUB_REF_NAME` is therefore the default branch, and a tag
+# name is nowhere in the environment: reading it here failed a release with "'main' is
+# not a release tag" (#900). The recovery dispatch above checks the same tag out, so it
+# answers the same way.
 set -euo pipefail
 
-TAG="${GITHUB_REF_NAME:-}"
+TAG=$(git describe --tags --exact-match 2>/dev/null || true)
 if [ -z "$TAG" ]; then
-  echo "::error::No tag in GITHUB_REF_NAME; this runs from a tag."
+  echo "::error::the tree this deployment checked out is not at a tag, so there is no release to publish."
   exit 1
 fi
 if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
@@ -97,6 +109,25 @@ fi
 # version is already carried by the release itself.
 (cd dist && zip -qr ../atomaton-delivery.zip .github)
 unzip -l atomaton-delivery.zip | tail -1
+
+# Nothing above checked that the two halves agree, and the ORDER of the steps is not
+# that check: the manifest and the archive are both taken from `dist/`, so a file the
+# build stopped copying, a step that writes after the manifest, and a zip taken before
+# the manifest was rewritten all survive to here with nothing saying so. This asserts
+# the agreement instead of trusting it, and names what breaks it: a path the manifest
+# lists and the archive lacks, a path the archive carries and the manifest does not, a
+# manifest inside the archive that is not the one checked (a stale zip), an entry that
+# is not UTF-8 text, and an entry carrying a NUL. Any of them fails the publish rather
+# than being unpacked by an adopter.
+#
+# `git rev-parse --show-toplevel` rather than a count of `..`, for the reason
+# check-live-tools.sh records: a path derived from where a file lives is a claim about
+# the layout, and the checkout root is the same answer from anywhere inside it.
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+bun "$REPO_ROOT/src/verify-release-archive.ts" \
+  --tag "$TAG" \
+  --manifest dist/.github/atomaton-release.json \
+  --archive atomaton-delivery.zip
 
 # `--verify-tag` rather than `--target`: the tag already exists and is what started
 # this run, so creating it here would be a second place deciding which commit the

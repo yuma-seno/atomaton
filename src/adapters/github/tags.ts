@@ -8,6 +8,7 @@
  * re-deriving its own regex.
  */
 import { AGENT_NAME_PATTERN } from "../../domain/work/agent-name.ts";
+import type { WrappedUpHandover } from "../../domain/work/handover.ts";
 import { LOGIN_PATTERN } from "../../domain/work/mention.ts";
 import { fenceSegments } from "../../shared/fence.ts";
 
@@ -263,6 +264,94 @@ export const TOOK_TAG = makeCompoundTag<{ ask: number; run: number }>(
   ({ ask }) => `atomaton:took=${ask}`,
 );
 
+/**
+ * A handover that never completed: the ask the machinery put down and the run that was
+ * to claim it and did not (`domain/work/handover.ts`).
+ *
+ * Deliberately NOT an `atomaton:ended`. The turn's ending says how a TURN ended, and a
+ * run that never claimed took none — writing `ended=done` for it said a turn had ended
+ * under a run that took no turn, and the readers that fold endings agreed with that by
+ * accident: `whoseTurn` read a return, `requestOutstanding` read a spent request,
+ * `shapedThread.holder` read a person, all of it one fact (this run claimed nothing)
+ * dressed as another (an agent finished). The label and the thread then told the same
+ * story for the wrong reason.
+ *
+ * Unlike `refused` (#194), which is the machinery's word that a dispatch NEVER HAPPENED,
+ * this records a dispatch that happened and a taker that died before completing it. Both
+ * leave the node with a person; only this one leaves a run behind.
+ *
+ * `ask` and `run` together, the way `TOOK_TAG` carries them: the pair is what a reader
+ * compares, and neither is prose. `ask=0` means the run had no ask it could name — a run
+ * started by a new issue's body mints one only at claim (#636), which this run never
+ * reached — and `0` matches no real comment id, the same honest encoding `answers=0`
+ * uses. A record without both fields does not parse, and one that does not parse is not
+ * a settlement.
+ *
+ * Written by the run that died before claiming, as its job comes down
+ * (`report_pre_claim_failure.ts`), and read by every writer and reader that must not say
+ * the same thing twice: `endingLeftBy` (the run watch's "this run already settled" gate),
+ * `handoverOf` and the `handoverOfRun` beside it (the settlement itself — by ask, and, for
+ * the `ask=0` record a body-started run posts, by the only key that record has),
+ * `wrapUpHandover` (the writers' gate, through those two), and `TurnReaders.wrappedUp`
+ * (the thread's event fold).
+ */
+export const HANDOVER_TAG = makeCompoundTag<WrappedUpHandover>(
+  "handover",
+  String.raw`(wrapped-up) ask=(\d+) run=(\d+)`,
+  (match) => {
+    const state = match[1];
+    const ask = match[2];
+    const run = match[3];
+    if (state !== "wrapped-up" || ask === undefined || run === undefined) return undefined;
+    return { state, ask: Number(ask), run: Number(run) };
+  },
+  ({ state, ask, run }) => `${state} ask=${ask} run=${run}`,
+  ({ state }) => `atomaton:handover=${state}`,
+);
+
+/**
+ * The record that a take-down CLOSED an ask because a newer claim replaced it (#827).
+ *
+ * `supersede` is the ask comment that came down, `by` is the ask of the claim that
+ * replaced it, and `run` is that claim's run — the same identity `TOOK_TAG` carries,
+ * so a reader can tell which run closed the older ask and which request it closed it
+ * in favour of.
+ *
+ * ## Why this is a write, and why on the notice
+ *
+ * `took` and `answers` are the two records an ask's life used to leave; both are
+ * written by the run that owned the ask. An ask a run never took up had no such
+ * writer, so "a newer request took the turn" lived only in the read-time re-derivation
+ * (`askStanding`'s `newer-ask`/`moved-past`) — and a re-derivation cannot tell the
+ * next reader whether anything was ever done about it. The claim that supersedes an
+ * older command is the moment something can be: the run taking the turn removes the
+ * dead command and writes this tag on the notice that replaces it.
+ *
+ * The notice, not a comment of its own: the tag's job is to close an ask whose comment
+ * is being deleted, so it is written only where the DELETE landed (`removed-comment.ts`
+ * pairs the two). A tag on a notice about a comment still on the page would claim a
+ * closing that did not happen, which is the divergence the pairing exists to prevent.
+ *
+ * Read by `askStanding`, which returns `superseded` for it — before the re-derivation,
+ * because this is a record rather than a guess. It rides on a body that also carries
+ * `QUOTES_TAG` (the preserved text of the removed command), so a reader collecting it
+ * must do so before it skips quotations; the preserved text sits in a fence, so
+ * `readProse` keeps a tag quoted inside it from counting.
+ */
+export const SUPERSEDE_TAG = makeCompoundTag<{ supersede: number; by: number; run: number }>(
+  "supersede",
+  String.raw`(\d+) by=(\d+) run=(\d+)`,
+  (match) => {
+    const supersede = match[1];
+    const by = match[2];
+    const run = match[3];
+    if (supersede === undefined || by === undefined || run === undefined) return undefined;
+    return { supersede: Number(supersede), by: Number(by), run: Number(run) };
+  },
+  ({ supersede, by, run }) => `${supersede} by=${by} run=${run}`,
+  ({ supersede }) => `atomaton:supersede=${supersede}`,
+);
+
 // `PARENT_TAG` (`atomaton:parent`, sub-issue -> parent issue) was here. GitHub's own
 // sub-issue link answers the same question and a person can change it, while this was
 // written once at creation and never rewritten -- so re-parenting in the web UI left
@@ -317,6 +406,24 @@ export const LLM_CONTEXT_TAG = stringTag("llm-context", "include|exclude");
 export const AGGREGATED_TAG = numericTag("aggregated");
 /** Progress marker: which sub-issue's completion a progress comment reports on. Write-only (nothing parses it back); written as plain `N`. */
 export const SUB_RESULT_TAG = numericTag("sub-result");
+
+/**
+ * The notice saying a pull request edits `.github/workflows/`, and so that those edits
+ * are not in effect yet (#896).
+ *
+ * A pull request's checks run the workflow definitions the BASE branch holds — that is
+ * the whole reason the entry point is `pull_request_target` rather than `pull_request`
+ * (`src/workflows/atomaton-pr-entry.wac.ts`). Somebody who fixed a workflow and saw the
+ * same failure again has nothing on the page telling them which definitions ran, so
+ * `adapters/actions/workflow-change-notice.ts` says it there.
+ *
+ * It doubles as the record that the notice was posted. A pull request enters validation
+ * more than once — a push, a person's command, a re-validation after a token blip — and
+ * each entrance is a separate process, so "has this been said" has to live somewhere
+ * that outlasts one. A comment on the thread is the only such place. The MARKER is read
+ * rather than the prose, so rewording the notice does not post a second copy.
+ */
+export const WORKFLOW_NOTICE_TAG = stringTag("workflow-notice", "posted");
 
 /**
  * The machinery's notice that preserves a removed person's comment, and the id of the

@@ -7,9 +7,9 @@
  * names a pull request is validated against.
  *
  * A closed set of values is one runtime list here, with the type derived from it
- * (`NEW_RELEASE_MODES`, `NEW_RELEASE_SCOPES`, `CHAIN_LABELS`). The list is what a
- * reader checks a value against; a type written on its own has no such counterpart,
- * and the two drift with nothing to notice.
+ * (`NEW_RELEASE_MODES`, `NEW_RELEASE_SCOPES`, `MERGE_POLICIES`, `CHAIN_LABELS`). The
+ * list is what a reader checks a value against; a type written on its own has no such
+ * counterpart, and the two drift with nothing to notice.
  */
 
 /**
@@ -61,15 +61,38 @@ export function isNewReleaseScope(value: unknown): value is NewReleaseScope {
 }
 
 /**
- * The three `chain.labels` entries the machinery reads by name.
+ * The two policies `merge.policy` accepts.
  *
- * One list, read by the interface and by `CONFIG_SCHEMA` in
- * `domain/delivery/deliverable-integrity.ts`. `labels` also carries an index
- * signature — a project may name labels of its own — and an index signature makes
- * `keyof` `string`, so no mapped type can enumerate these three. Both places read
- * this list instead, which is the only way they can be spelled the same.
+ * `auto` is a tool merging into the base branch when nothing else objects; `manual` is
+ * a person, always. `auto` is written first because the first entry is the default,
+ * and it is what an unset key means.
+ *
+ * A closed set rather than a free string, for the reason [`NEW_RELEASE_MODES`] gives:
+ * the reader and the pull request's own check ask the same list, so they cannot
+ * disagree about what a policy is called.
  */
-export const CHAIN_LABELS = ["in_progress", "sub_issue", "launched"] as const;
+export const MERGE_POLICIES = ["auto", "manual"] as const;
+
+/** One of [`MERGE_POLICIES`]. */
+export type MergePolicy = (typeof MERGE_POLICIES)[number];
+
+/** Whether a value read out of YAML is one of the policies. Same both-ends rule as [`isNewReleaseMode`]. */
+export function isMergePolicy(value: unknown): value is MergePolicy {
+  return typeof value === "string" && (MERGE_POLICIES as readonly string[]).includes(value);
+}
+
+/**
+ * The four `chain.labels` entries the machinery reads by name.
+ *
+ * One list, read by the interface, by `CONFIG_SCHEMA` in
+ * `domain/delivery/deliverable-integrity.ts`, and by `DEFAULT_LABELS` in
+ * `adapters/runner/config.ts`, whose keys are [`ChainLabelName`] and so cannot be a
+ * different set. `labels` also carries an index signature — a project may name labels
+ * of its own — and an index signature makes `keyof` `string`, so no mapped type can
+ * enumerate these four. All three read this list instead, which is the only way they
+ * can be spelled the same.
+ */
+export const CHAIN_LABELS = ["in_progress", "waiting_for_person", "sub_issue", "launched"] as const;
 
 /** One of [`CHAIN_LABELS`]. */
 export type ChainLabelName = (typeof CHAIN_LABELS)[number];
@@ -138,7 +161,8 @@ export interface AtomatonConfig {
 
   /** When a person, not an agent, performs the merge. Any member firing is enough. */
   merge?: {
-    policy?: "auto" | "manual" | string;
+    /** `auto` (default) or `manual`. An unset key means `auto`. */
+    policy?: MergePolicy;
     governed_paths?: string[];
     /** Validated by `resolveMergeGates`, which owns what a malformed one means. */
     gates?: unknown;
@@ -184,9 +208,9 @@ export interface AtomatonConfig {
     /**
      * State one run leaves for the next, not presentation.
      *
-     * The three named entries are [`CHAIN_LABELS`]; the index signature beside them
+     * The four named entries are [`CHAIN_LABELS`]; the index signature beside them
      * is a project's own labels, and it is also what stops a mapped type from
-     * enumerating the three.
+     * enumerating the four.
      */
     labels?: { [K in ChainLabelName]?: string } & { [key: string]: string | undefined };
   };

@@ -1,28 +1,41 @@
 import { describe, expect, test } from "bun:test";
+import { addresseeName, resolver } from "./addressee.ts";
 import { endingCallProblem, endingCalls, rejectionMessage } from "./ending-calls.ts";
+import { addressed } from "./testing/addressee.ts";
 
 const CALLABLE = {
-  knowsAgent: (name: string) => ["engineer", "reviewer", "atomaton"].includes(name),
+  resolveAgent: resolver(() => ["engineer", "reviewer", "atomaton"]),
   humans: ["yuma-seno", "some-reviewer"],
 };
 
+/** The agents a message called, by name: the count is about names, not identities. */
+const agentNames = (output: string, callable = CALLABLE) => endingCalls(output, callable).agents.map(addresseeName);
+
 describe("what a closing message calls", () => {
   test("a bare directive line calls that agent", () => {
-    expect(endingCalls("/engineer\n\nPlease build it.", CALLABLE)).toEqual({
-      agents: ["engineer"],
-      humans: [],
-    });
+    expect(agentNames("/engineer\n\nPlease build it.")).toEqual(["engineer"]);
+    expect(endingCalls("/engineer\n\nPlease build it.", CALLABLE).humans).toEqual([]);
   });
 
   /** The markdown-mangled form still dispatches, so it still counts. */
   test("a backticked directive line counts the same", () => {
-    expect(endingCalls("/`engineer`", CALLABLE).agents).toEqual(["engineer"]);
+    expect(agentNames("/`engineer`")).toEqual(["engineer"]);
   });
 
   /** A line naming something with no definition dispatches nothing. */
   test("a name with no definition is not a call", () => {
-    expect(endingCalls("/nobody", CALLABLE).agents).toEqual([]);
-    expect(endingCalls("/agent reviewer", CALLABLE).agents).toEqual([]);
+    expect(agentNames("/nobody")).toEqual([]);
+    expect(agentNames("/agent reviewer")).toEqual([]);
+  });
+
+  /**
+   * A reader acts on what the roster held, and on nothing else. When the roster cannot
+   * be READ (#823's empty environment) the name is `unverified`, which a writer may
+   * accept and a reader may not -- so the count here does not depend on an environment
+   * it cannot see.
+   */
+  test("a name nothing could check is not a call", () => {
+    expect(agentNames("/engineer", { ...CALLABLE, resolveAgent: resolver(() => []) })).toEqual([]);
   });
 
   test("a known participant mentioned in prose is a call", () => {
@@ -40,7 +53,7 @@ describe("what a closing message calls", () => {
 
   test("the same name twice is one call", () => {
     const calls = endingCalls("@yuma-seno and again @YUMA-SENO\n/engineer\n/engineer", CALLABLE);
-    expect(calls.agents).toEqual(["engineer"]);
+    expect(calls.agents.map(addresseeName)).toEqual(["engineer"]);
     expect(calls.humans).toEqual(["yuma-seno"]);
   });
 });
@@ -51,7 +64,7 @@ describe("the one-call rule", () => {
   });
 
   test("one agent is allowed", () => {
-    expect(endingCallProblem({ agents: ["engineer"], humans: [] })).toBeUndefined();
+    expect(endingCallProblem({ agents: [addressed("engineer")], humans: [] })).toBeUndefined();
   });
 
   test("one person is allowed", () => {
@@ -59,13 +72,13 @@ describe("the one-call rule", () => {
   });
 
   test("an agent and a person is two calls, and the problem names both", () => {
-    expect(endingCallProblem({ agents: ["engineer"], humans: ["yuma-seno"] })).toBe(
+    expect(endingCallProblem({ agents: [addressed("engineer")], humans: ["yuma-seno"] })).toBe(
       "it calls 2 things: `/engineer`, `@yuma-seno`",
     );
   });
 
   test("two of either is two calls", () => {
-    expect(endingCallProblem({ agents: ["engineer", "reviewer"], humans: [] })).toBe(
+    expect(endingCallProblem({ agents: [addressed("engineer"), addressed("reviewer")], humans: [] })).toBe(
       "it calls 2 things: `/engineer`, `/reviewer`",
     );
     expect(endingCallProblem({ agents: [], humans: ["a", "b"] })).toBe("it calls 2 things: `@a`, `@b`");

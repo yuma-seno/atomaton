@@ -1,14 +1,12 @@
 /**
- * agent-definitions.ts — which agent names the machinery can actually start.
+ * agent-definitions.ts — the roster of agent names the machinery can actually start.
  *
- * A name is dispatchable when `.github/atomaton/agent-definitions/<name>.md` exists, and
- * that fact was checked in exactly one place: `extract-directive.ts`, on its way to
- * reading a handoff line out of an agent's text. Everywhere a name arrives as an
- * ARGUMENT — `create_pr`'s `reviewer`, `open_base_edit_pr`'s `reviewer`,
- * `launch_sub_agent`'s `agent` — it was written down unexamined. A name with no
- * definition is then accepted, written into a pull request body or a dispatch comment,
- * and read back by a validation that silently skips it: checks green, nobody started, no
- * error anywhere (#820).
+ * A name is dispatchable when `.github/atomaton/agent-definitions/<name>.md` exists. That
+ * fact used to be a predicate consulted separately by every boundary, and by each in
+ * its own manner — a writer refused (#820), a reader skipped, validation fell back. A
+ * name is now *resolved* here instead: `agentResolver` is the
+ * roster as `domain/work/addressee.ts` wants it, and the value it hands back is the only
+ * thing the domain accepts as a destination.
  *
  * So the check lives here rather than beside the reader that used it first, because the
  * writers need it too and a second copy would be the one that drifts. The directory is
@@ -17,15 +15,18 @@
  * ## An empty roster is not a refusal
  *
  * `definedAgents` answers `[]` when the directory cannot be read — this process is not
- * in the machinery tree, or `ATOMATON_MACHINERY_ROOT` did not reach it. A boundary that
- * cannot see the roster must not turn every handoff away, so `unknownAgentRefusal`
- * accepts the name and says so in the log: the same policy as
+ * in the machinery tree, or `ATOMATON_MACHINERY_ROOT` did not reach it. Resolution
+ * answers `unverified` for that, which is a different fact from `unknown`, and
+ * `unresolvedAddresseeRefusal` is where a WRITER decides about it: it accepts the name
+ * and says so in the log, because a boundary that cannot see the roster must not turn
+ * every hand-off away. That is the same policy as
  * `domain/delivery/deliverable-integrity.ts`, which reports an empty definitions
- * directory as one problem instead of failing everything measured against it.
+ * directory as one problem instead of failing everything measured against it. A reader
+ * needs no such policy: it starts nothing either way, which is what it did before.
  */
-import { existsSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync } from "node:fs";
 import { AGENT_DEFINITIONS_DIR } from "../../domain/machinery/machinery-layout.ts";
+import { addresseeName, resolver, type AddresseeResolver, type Resolution } from "../../domain/work/addressee.ts";
 import { machineryPath } from "./machinery.ts";
 
 /** The directory holding one `<name>.md` per agent the machinery can start. */
@@ -34,16 +35,14 @@ export function agentDefinitionsDir(): string {
 }
 
 /**
- * Whether a definition exists for `name`, which is what makes a name dispatchable.
+ * The roster, as a resolver over `defDir` — the one directory a boundary already knows.
  *
- * The same check `extractDirective` makes before accepting a line, exposed because
- * a name can arrive as a bare value rather than as text to be read -- a person's
- * command carries the name it typed, and it has to clear the same bar a line does.
- * A name with no definition would fail at `gh workflow run`, which is the moment
- * there is nowhere left to report it.
+ * `defDir` is a parameter because several readers are handed the directory explicitly
+ * (`--def-dir`, resolved by the workflow from the machinery tree) and must resolve
+ * against exactly the directory they were told to, not a second guess at it.
  */
-export function hasAgentDefinition(name: string, defDir: string): boolean {
-  return name !== "" && existsSync(join(defDir, `${name}.md`));
+export function agentResolver(defDir: string = agentDefinitionsDir()): AddresseeResolver {
+  return resolver(() => definedAgents(defDir));
 }
 
 /**
@@ -65,29 +64,39 @@ export function definedAgents(defDir: string = agentDefinitionsDir()): string[] 
 }
 
 /**
- * Why `name` names no agent the machinery can start, or undefined when it does.
+ * What a WRITER answers when a name did not resolve: the refusal, or `undefined` when
+ * the name may be written.
  *
  * Returned rather than thrown so each boundary refuses in its own idiom — `mcpFail` for
  * a tool argument, a thrown task error for `launch_sub_agent` — and appends the remedy
- * only it knows. An empty name is "nobody was named", which is a valid answer for a
- * `reviewer`, so it is never a refusal.
+ * only it knows. `unverified` is the one case a writer lets through, logged here because
+ * this is the only place that knows it was a writer asking; a reader asking the same
+ * question starts nothing and has nothing to say about it.
  */
-export function unknownAgentRefusal(name: string): string | undefined {
-  if (name === "") return undefined;
-  const known = definedAgents();
-  if (known.includes(name)) return undefined;
-  if (known.length === 0) {
+export function unresolvedAddresseeRefusal(resolution: Resolution): string | undefined {
+  if (resolution.kind === "unknown") return unknownAddresseeMessage(resolution);
+  if (resolution.kind === "unverified") {
     // Nothing to hold the name against. Accepting it is the behaviour this check was
     // added to replace, so say so rather than doing it quietly.
     console.error(
       `[atomaton-agent-definitions] no agent definitions under ${agentDefinitionsDir()}, ` +
-        `so '${name}' cannot be checked against them; accepting it unchecked`,
+        `so '${addresseeName(resolution.addressee)}' cannot be checked against them; accepting it unchecked`,
     );
-    return undefined;
   }
+  return undefined;
+}
+
+/**
+ * Why a name the roster does not hold could never start a run.
+ *
+ * One sentence, here rather than in the domain, because it names a directory — the
+ * layout is this adapter's. Every refusing boundary says the same thing and appends the
+ * remedy only it knows (`Pass one of those as \`reviewer\``, ... `as \`agent\``).
+ */
+export function unknownAddresseeMessage(resolution: { readonly name: string; readonly known: readonly string[] }): string {
   return (
-    `\`${name}\` has no agent definition under ${AGENT_DEFINITIONS_DIR}, so no run would ever start for it: ` +
+    `\`${resolution.name}\` has no agent definition under ${AGENT_DEFINITIONS_DIR}, so no run would ever start for it: ` +
     `the name would be written where a dispatch is read from, and the reader would skip it because it can ` +
-    `start nothing. Agents that do have a definition: ${known.join(", ")}.`
+    `start nothing. Agents that do have a definition: ${resolution.known.join(", ")}.`
   );
 }

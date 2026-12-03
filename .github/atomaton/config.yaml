@@ -83,18 +83,25 @@ deploy:
 # When a person, not an agent, performs the merge. Any one of these firing is
 # enough.
 #
-# ## The one merge that is exempt, and why it is not a hole
+# ## The merges that are exempt, and why they are not a hole
 #
-# The update machinery's own pull request changes `.github/**` and merges without
-# a person. That is the design, not an oversight: `governed_paths` is a rule about
-# AGENT merges -- a rule a merge gate and `merge_pr` enforce, and the update's
-# `gh pr merge` consults neither. What stands where a person would are the two
-# things this list exists to guarantee, by other means: every path the pull
-# request changes is named in its body (the plan's whole output is that list), and
-# the release it applies was published by a person pressing the button or asked
-# for with `!upgrade`. A conflicted application stops at its pull request, and
-# there a person decides. The machinery applying a declared release is the
-# person's instruction, carried out.
+# The update machinery's own pull request changes `.github/**`, and the release
+# workflow's changes `package.json`, and neither goes to a person. That is the
+# design, not an oversight: this whole section is a rule about AGENT merges. The
+# two the machinery makes are a person's instruction already carried out: every
+# path the update changes is named in its body (the plan's whole output is that
+# list), and the release it applies was published by a person pressing the button
+# or asked for with `!upgrade`. A conflicted application stops at its pull
+# request, and there a person decides.
+#
+# Both merge as the `machinery` actor, in `adapters/github/merge-execution.ts` --
+# the one module that makes a merge in this repository, and the one place this
+# section is enforced rather than described. The verdict it consults asks the
+# delivery checks of an `agent` merge and not of a `machinery` one, and what bounds
+# the second is the pull request rather than a path list: the machinery merges only
+# one it could have opened itself. A third merge path cannot appear without going
+# through that module: `tests/contract/merge-sites.test.ts` fails one written in
+# code or in a workflow's bash.
 merge:
   policy: auto              # this repository lets agents merge
   governed_paths:             # changes here are a person's to merge
@@ -160,18 +167,22 @@ merge:
 # absent-key reading is older than the key is: a repository set up before this line
 # reached the template notices every release while its config lacks the key. When an
 # update merge brings the line in, the scope becomes `marked` and the repository
-# starts noticing only the releases whose notes carry `atomaton:adopt` -- to keep
-# noticing every release, set this to `all`.
+# starts noticing only the releases whose notes carry the mark
+# `<!-- atomaton:adopt -->` -- to keep noticing every release, set this to `all`.
 update:
   on_new_release: pr-agent
   detection_scope:
     # One of `marked` or `all`.
     #
-    #   marked  only the releases whose own notes carry `atomaton:adopt` -- the
-    #           release's own claim that it should be taken promptly. How far a
-    #           version number moves says what the change is compatible with, never
-    #           whether it matters: a patch can close a vulnerability, and a minor
-    #           can be a feature nobody is waiting for.
+    #   marked  only the releases whose own notes carry the mark
+    #           `<!-- atomaton:adopt -->` -- the release's own claim that it should
+    #           be taken promptly. The token `atomaton:adopt` is how prose names
+    #           it, and a body that only mentions the token is not marked: generated
+    #           notes that quote a pull request title or a commit subject carrying it
+    #           write no claim about adopting. How far a version number moves says
+    #           what the change is compatible with, never whether it matters: a
+    #           patch can close a vulnerability, and a minor can be a feature nobody
+    #           is waiting for.
     #   all     every release newer than yours. Also what an unset key means, and
     #           what every project noticed before this key existed.
     #

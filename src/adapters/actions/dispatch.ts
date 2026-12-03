@@ -30,6 +30,7 @@
  * one the fifth will not have. See #827.
  */
 import { dispatchWorkflow, gh } from "../../adapters/github/gh.ts";
+import { dispatchableWorkflow, RUNNER_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 import { logDispatch } from "../../adapters/runner/ops-log.ts";
 import { nodeNumber } from "../runner/run-node.ts";
 import { readTargetState } from "../../adapters/github/target-state.ts";
@@ -38,9 +39,18 @@ import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../
 import { dispatchFailedNotice, dispatchRefusedNotice, dispatchUnconfirmedNotice, mayStartWorkOn, type TargetState } from "../../domain/work/closed-target.ts";
 import { takeDownPersonCommand } from "../github/removed-comment.ts";
 
-/** The reusable workflow every agent run enters through. */
-function runnerWorkflow(): string {
-  return process.env.ATOMATON_DISPATCH_WORKFLOW || "atomaton-runner.yml";
+/**
+ * The reusable workflow every agent run enters through.
+ *
+ * `ATOMATON_DISPATCH_WORKFLOW` overrides it, and nothing in this repository sets it:
+ * it is a seam a test could point the hand-off at a second runner workflow with,
+ * without one having to be shipped. It is not configuration — a project that wanted
+ * its own runner namespace has no such key in config.yaml — so when it IS set, the
+ * value is passed through `dispatchableWorkflow` like every other name Atomaton
+ * starts: a name declared here, rather than a way around the declaration.
+ */
+function runnerWorkflow(): DispatchableWorkflow {
+  return dispatchableWorkflow(process.env.ATOMATON_DISPATCH_WORKFLOW || RUNNER_WORKFLOW);
 }
 
 export interface RunnerDispatch {

@@ -74,6 +74,20 @@
  *   mirroring and no human acts — at the cost of an adoption step, and of
  *   attributing the agent's commits to whoever owns the token.
  *
+ * ## The verdict is recorded on the head, whatever the branch requires
+ *
+ * The dispatched check run computes its jobs' own check runs on the commit the
+ * workflow ran at — the default branch's, because the dispatch names the head as an
+ * input — so the head the pull request carries never sees them. On a base whose
+ * ruleset requires the context, the mirror below is what the head receives. Where the
+ * base requires no checks — a stacked pull request, whose head merges into another
+ * issue's branch — the mirror loop used to have no names to write and the verdict was
+ * recorded nowhere a reader could find it: `get_check_runs` on that head is `[]`
+ * forever, and the machinery that convened on the absence concluded "no check ever
+ * ran" (#910) on a head CI had actually passed. `mirrorNames` writes
+ * `CHECK_JOB_NAME` beside whatever is required, so every validated head carries the
+ * verdict, and every later validation moves it rather than adding to.
+ *
  * ## The deliverable is checked before CI is asked to run
  *
  * `--deliverable-report` names the file `validate-deliverable.ts` wrote for this
@@ -81,6 +95,17 @@
  * `.github/atomaton/` that cannot start a run, and this script then writes the failing
  * checks and hands it back WITHOUT dispatching CI — there is nothing to learn from
  * running a pipeline against a deliverable that cannot be loaded.
+ *
+ * ## A dispatch form that cannot be used is a third answer, and it is said out loud
+ *
+ * The check workflow is dispatched by `adapters/actions/dispatch-targets.ts`, whose
+ * `ciDispatchArgs` answers with a form or with a reason there is none. Two kinds, two
+ * outcomes: a READ that failed ends this run with exit 2 and nothing written on the
+ * pull request (no run exists, so there is no verdict to report), and a default branch
+ * whose workflow cannot check this commit out comes back as `dispatch-refused` — failing
+ * checks, and a brief whose sentence is the reason. The shipped workflow never falls back
+ * to being dispatched at the pull request's branch, which is what it used to do without
+ * telling anybody (#832).
  *
  * ## A tree carrying conflict markers is waiting, not failing
  *
@@ -96,13 +121,18 @@
  *
  * Usage:
  *   validate-pull-request.ts --repo owner/name --number N --branch atomaton/issue-N
- *     --workflow ci.yml --def-dir DIR --deliverable-report FILE --head-tree DIR
- *     [--asked-by-person true] [--ask ID] [--timeout-seconds 1800]
+ *     --def-dir DIR --deliverable-report FILE --head-tree DIR
+ *     [--asked-by-person true] [--ask ID] [--timeout-seconds 2400]
  */
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
-import { conclusionPassed, contextsPassed, decideValidationOutcome } from "../../domain/work/pr-validation.ts";
+import { addresseeName, addresseeOf } from "../../domain/work/addressee.ts";
+import {
+  contextsPassed,
+  decideValidationOutcome,
+  handsToPerson,
+} from "../../domain/work/pr-validation.ts";
 import { dispatchWorkflow, gh, ghRead } from "../../adapters/github/gh.ts";
 import { ciDispatchArgs } from "../../adapters/actions/dispatch-targets.ts";
 import { readBranchRules } from "../../adapters/github/branch-rules.ts";
@@ -113,17 +143,24 @@ import type { ThreadRequest } from "../../adapters/github/thread.ts";
 import { latestRequestOn } from "../../adapters/github/thread.ts";
 import { takeDownPersonCommand } from "../../adapters/github/removed-comment.ts";
 import { findConflictMarkers } from "./lib/conflict-markers.ts";
-import { hasAgentDefinition } from "../../adapters/runner/agent-definitions.ts";
+import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
+import { getWorkflowName } from "../../adapters/runner/config.ts";
+import { DEFAULT_CI_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
+import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
-import { isMirrorCheckRun, MIRROR_EXTERNAL_ID, type IdentifiedCheckRun } from "../../adapters/github/mirror-checks.ts";
+import {
+  isPassingCheckRun,
+  mirrorCheckRuns,
+  type ReportedCheckRun,
+} from "../../domain/delivery/standing-verdict.ts";
+import { mirrorCheckRunBody, type CheckRunFields } from "../../adapters/github/mirror-checks.ts";
 
 export interface ValidatePullRequestArgs {
   repo: string;
   number: string;
   branch: string;
-  workflow: string;
   /**
    * Directory holding `agent-definitions/*.md`, for resolving the `/<agent>` line
    * the pull request's body carries.
@@ -173,9 +210,16 @@ export interface ValidatePullRequestArgs {
    * this run concludes, nothing is left that would ever act on that comment (#822).
    */
   ask?: string;
-  /** Defaults to 1800. The job's own `timeout-minutes` is deliberately longer,
-   *  so a stall is reported as "no conclusion" here rather than killed there
-   *  with nothing written. */
+  /**
+   * Defaults to 2400. The check the wait is for has its own ceiling
+   * (`timeout-minutes: 30` in the generated check workflow), but a run's wall clock is
+   * that ceiling PLUS the minutes the job waited for a runner: measured at 34m18s on
+   * run 46879864483, against the 1800 this used to say — six verdicts in one window
+   * reported no conclusion while the run they dispatched was still going green. The
+   * validate job's own `timeout-minutes: 45` still clears everything before the wait
+   * resets, so a stall is reported as "no conclusion" here rather than killed there
+   * with nothing written.
+   */
   "timeout-seconds"?: string;
 }
 
@@ -294,7 +338,7 @@ const VERDICT_EVENTS = new Set(["workflow_dispatch", "pull_request"]);
  * - `action_required` never ran -- that is the hold GitHub puts on a bot's pull request.
  */
 function reusableVerdict(run: CiRun): boolean {
-  return run.status === "completed" && conclusionPassed(run.conclusion ?? "");
+  return isPassingCheckRun(run);
 }
 
 /**
@@ -382,6 +426,9 @@ function reportFailure(
   runUrl: string,
   summary: string,
   details: readonly string[] = [],
+  /** The line the run URL carries. "Failing run", or the still-running wording a
+   *  no-conclusion verdict comes back with. */
+  runLabel = "Failing run",
 ): void {
   // `summary` is also a step output, which is one line by construction, so the list
   // of problems travels here rather than being folded into it. Whoever acts next
@@ -392,7 +439,7 @@ function reportFailure(
       `Atomaton: ${summary}`,
       ...(details.length > 0 ? ["", ...details.map((detail) => `- ${detail}`)] : []),
       "",
-      runUrl ? `Failing run: ${runUrl}` : "",
+      runUrl ? `${runLabel}: ${runUrl}` : "",
     ]
       .filter(Boolean)
       .join("\n"),
@@ -424,6 +471,7 @@ function reportConflictMarkers(
   number: string,
   markers: readonly string[],
   failingRunUrl: string,
+  runLabel = "Failing run",
 ): void {
   const shown = markers.slice(0, LISTED_MARKERS);
   const rest = markers.length - shown.length;
@@ -435,7 +483,7 @@ function reportConflictMarkers(
       "Files still carrying markers:",
       ...shown.map((marker) => `- \`${marker}\``),
       ...(rest > 0 ? [`- ...and ${rest} more`] : []),
-      ...(failingRunUrl ? ["", `Failing run: ${failingRunUrl}`] : []),
+      ...(failingRunUrl ? ["", `${runLabel}: ${failingRunUrl}`] : []),
     ].join("\n"),
   );
   const posted = commentOnDetailed(repo, number, body);
@@ -443,17 +491,20 @@ function reportConflictMarkers(
 }
 
 /** A check run as the list read reports it: an id to address, plus what it concluded. */
-interface ListedCheckRun extends IdentifiedCheckRun {
+interface ListedCheckRun extends ReportedCheckRun {
   id: number;
 }
 
 /**
- * The mirror check runs on this commit under this name — every one of them, or `null`
- * when the read could not answer.
+ * The check runs on this commit under this name — every one of them, or `null` when the
+ * read could not answer.
  *
  * `filter=all` is the reason this read exists. The endpoint's default is `latest`, which
  * answers with one run per name, so the stale mirror a merge is blocked on is exactly
  * the one a default read leaves out.
+ *
+ * Which of these runs this repository may move is not asked here: `mirrorCheckRuns` says
+ * so, from the same reading of a commit's checks that every other consumer makes.
  *
  * `null` rather than `[]` on a failure, because the two lead to different writes: an
  * empty list means no mirror has been written yet and one is created, while an
@@ -462,7 +513,7 @@ interface ListedCheckRun extends IdentifiedCheckRun {
  * creates rather than updates, so the worst case is the duplicate this change exists to
  * stop rather than a commit with nothing on it.
  */
-function listMirrors(repo: string, headSha: string, name: string): ListedCheckRun[] | null {
+function listCheckRuns(repo: string, headSha: string, name: string): ListedCheckRun[] | null {
   const path =
     `repos/${repo}/commits/${headSha}/check-runs` +
     `?check_name=${encodeURIComponent(name)}&filter=all&per_page=100`;
@@ -474,9 +525,9 @@ function listMirrors(repo: string, headSha: string, name: string): ListedCheckRu
   }
   try {
     const { check_runs = [] } = JSON.parse(stdout || "{}") as { check_runs?: ListedCheckRun[] };
-    // Both filters, deliberately: `check_name` narrows server-side, and this one keeps a
-    // server that ignored the parameter from handing back every check on the commit.
-    return check_runs.filter((run) => run.name === name && isMirrorCheckRun(run));
+    // `check_name` narrows server-side; this keeps a server that ignored the parameter
+    // from handing back every check on the commit.
+    return check_runs.filter((run) => run.name === name);
   } catch {
     log(`WARN the check runs named "${name}" on ${headSha.slice(0, 7)} were not JSON`);
     return null;
@@ -486,6 +537,9 @@ function listMirrors(repo: string, headSha: string, name: string): ListedCheckRu
 /**
  * Send one check-run write — a `POST` that creates it or a `PATCH` that moves the one
  * already there — retrying a failed write once.
+ *
+ * Transport only: what goes in the body is the caller's, and a creation's body is built
+ * by `mirrorCheckRunBody` so the marker identifying it cannot be left out.
  *
  * A failed write used to be a `WARN` and nothing else — the run went on to exit green,
  * the required context was absent from the commit, and a pull request could be handed
@@ -506,9 +560,10 @@ function sendCheckRun(
   conclusion: string,
   verb: "POST" | "PATCH",
   path: string,
-  fields: string[],
+  fields: CheckRunFields,
 ): void {
-  const send = () => gh("api", "--method", verb, path, ...fields.flatMap((field) => ["-f", field]));
+  const send = () =>
+    gh("api", "--method", verb, path, ...Object.entries(fields).flatMap(([key, value]) => ["-f", `${key}=${value}`]));
 
   let written = send();
   if (written.code) {
@@ -523,6 +578,32 @@ function sendCheckRun(
     return;
   }
   log(verb === "PATCH" ? `updated check "${name}" as ${conclusion}` : `wrote check "${name}" as ${conclusion}`);
+}
+
+/**
+ * The names the verdict is mirrored under on the head commit.
+ *
+ * The required contexts the base branch names are in the list when there are any — the
+ * ruleset is what the mirror exists to satisfy. And `CHECK_JOB_NAME` is always, in
+ * addition, because on every base branch that requires no checks — a stacked pull request
+ * merging into another issue's branch, the shape the tree delivers through — the required
+ * list is empty, the loop below would write nothing, and the verdict CI reached would be
+ * recorded nowhere: the dispatched check run lands on the commit the workflow ran at (the
+ * default branch's), not on the head the pull request carries, so no reader of the head
+ * — `get_check_runs` from a run, a person's Checks tab, the merge machinery — could ever
+ * see what CI said. The issue that met this shape (#910) read a green round as "no check
+ * ever ran".
+ *
+ * The name is the machinery's own one (see `required-check.ts`): the same name a shipped
+ * ruleset requires, so the mirror a stacked base's verdict writes is the same kind of
+ * fact main's ruleset would ask for — an unrequired check run on the head, and a
+ * truthful one.
+ *
+ * Duplicates are removed with first-wins order, so a ruleset already naming
+ * `CHECK_JOB_NAME` adds nothing.
+ */
+export function mirrorNames(requiredContexts: readonly string[]): string[] {
+  return [...new Set([CHECK_JOB_NAME, ...requiredContexts])];
 }
 
 /**
@@ -549,32 +630,41 @@ function sendCheckRun(
  * new push, which is what makes this fix reach the commits it is about.
  */
 function writeCheckRun(repo: string, headSha: string, name: string, conclusion: string): void {
-  const existing = listMirrors(repo, headSha, name);
-  if (existing !== null && existing.length > 0) {
-    // Every mirror of this name, not the newest: which one a ruleset reads is not
-    // something this script can see, and a verdict that only one of them carries would
-    // leave the question open again.
-    const stale = existing.filter((run) => run.status !== "completed" || run.conclusion !== conclusion);
-    if (stale.length === 0) {
-      log(`check "${name}" is already ${conclusion} on ${headSha.slice(0, 7)}`);
-      return;
-    }
+  const listed = listCheckRuns(repo, headSha, name);
+  // Which of these runs is this repository's to write. The identification is not this
+  // script's rule to hold: `standing-verdict.ts` is where a mirror is told apart from a
+  // workflow's own run of the same name, and every other consumer of a commit's checks
+  // reads it there.
+  const mirrors = listed === null ? [] : mirrorCheckRuns(listed);
+  // Every mirror of this name, not the newest: which one a ruleset reads is not
+  // something this script can see, and a verdict that only one of them carries would
+  // leave the question open again.
+  const stale = mirrors.filter((run) => run.status !== "completed" || run.conclusion !== conclusion);
+  if (stale.length > 0) {
     for (const run of stale) {
-      sendCheckRun(repo, headSha, name, conclusion, "PATCH", `repos/${repo}/check-runs/${run.id}`, [
-        `conclusion=${conclusion}`,
-      ]);
+      sendCheckRun(repo, headSha, name, conclusion, "PATCH", `repos/${repo}/check-runs/${run.id}`, {
+        conclusion,
+      });
     }
     return;
   }
+  if (mirrors.length > 0) {
+    log(`check "${name}" is already ${conclusion} on ${headSha.slice(0, 7)}`);
+    return;
+  }
 
-  sendCheckRun(repo, headSha, name, conclusion, "POST", `repos/${repo}/check-runs`, [
-    `name=${name}`,
-    `head_sha=${headSha}`,
-    "status=completed",
-    `conclusion=${conclusion}`,
-    // What a later validation recognises its own earlier run by. See `mirror-checks.ts`.
-    `external_id=${MIRROR_EXTERNAL_ID}`,
-  ]);
+  sendCheckRun(
+    repo,
+    headSha,
+    name,
+    conclusion,
+    "POST",
+    `repos/${repo}/check-runs`,
+    // Carries what a later validation recognises its own earlier run by, as a field of
+    // the body rather than an argument: the marker the read in `standing-verdict.ts`
+    // recognises cannot be left out. See `mirror-checks.ts`.
+    mirrorCheckRunBody(name, headSha, "completed", conclusion),
+  );
 }
 
 /**
@@ -642,16 +732,31 @@ function notifyCiWaiting(repo: string, number: string, askedByPerson: boolean, r
  * An empty `conclusion` means the run timed out, was cancelled, or was never
  * found. That is deliberately not an error here: `decideValidationOutcome` has a
  * verdict for it that dispatches nobody.
+ *
+ * ## A refused dispatch form is not a conclusion either
+ *
+ * `ciDispatchArgs` can answer that there is no form to start CI in, and the two kinds
+ * of refusal are this script's to answer differently (`CiDispatchForm` says why):
+ *
+ * - `machinery` -- this side could not answer, so no run exists and none may be
+ *   invented. The check did not happen, which is what exit 2 is for in
+ *   `atomaton-validate-pr.wac.ts` (`1` is a verdict; anything above it means no
+ *   verdict was reached). Nothing is written on the pull request.
+ * - `workflow` -- the default branch's copy of the check workflow cannot check this
+ *   commit out. The pull request's verdict is still decided, so it comes back as
+ *   `dispatch-refused` rather than an exit: failing checks, and a brief whose sentence
+ *   is the reason. A pull request refused this way is one whose checks never ran, and
+ *   that has to block a merge and reach whoever reads it.
  */
 function runCiAndWait(
   repo: string,
   number: string,
-  workflow: string,
+  workflow: DispatchableWorkflow,
   branch: string,
   headSha: string,
   timeoutSeconds: number,
   askedByPerson: boolean,
-): { conclusion: string; runUrl: string } {
+): { conclusion: string; runUrl: string; refused: string; runStillInFlight?: boolean } {
   const runUrlFor = (id: number): string => `https://github.com/${repo}/actions/runs/${id}`;
 
   // ONE read, scoped server-side to this workflow, because both callers below want only
@@ -684,7 +789,7 @@ function runCiAndWait(
   const existing = findReusableCiRun(listRuns(), workflow, headSha);
   if (existing?.status === "completed") {
     log(`reusing CI run ${existing.id} for ${headSha.slice(0, 7)}: ${existing.conclusion}`);
-    return { conclusion: existing.conclusion ?? "", runUrl: runUrlFor(existing.id) };
+    return { conclusion: existing.conclusion ?? "", runUrl: runUrlFor(existing.id), refused: "" };
   }
 
   // A run already going for this commit is waited for rather than duplicated. It is
@@ -706,20 +811,24 @@ function runCiAndWait(
     // because it has to RECOGNISE the run it started (see `pickDispatchedRun`: `gh
     // workflow run` returns nothing identifying, so the wait below matches on the head
     // commit and start time). What it shares is the call AND the arguments:
-    // `ciDispatchArgs` is the one statement of which dispatch form the default branch's
-    // workflow accepts -- the head commit as `pr_head`, or the branch, on a default
-    // branch that predates the input.
-    //
+    // `ciDispatchArgs` is the one statement of which dispatch form is valid -- the head
+    // commit as `pr_head`, the branch only where the project declared its own workflow,
+    // and a refusal with a reason everywhere else.
+    const dispatch = ciDispatchArgs(repo, workflow, headSha, branch);
+    if (dispatch.form === "refused") {
+      log(`::error::${dispatch.reason}`);
+      if (dispatch.kind === "machinery") {
+        // No form to start CI in, and no run to wait for: the check did not happen.
+        // Exit 2 rather than a verdict, so the workflow's steps never read this as one
+        // (see this function's doc). Nothing is written on the pull request, which is
+        // the half that keeps a failed read from looking like a red verdict.
+        process.exit(2);
+      }
+      return { conclusion: "", runUrl: "", refused: dispatch.reason };
+    }
     // Fatal here, unlike everywhere else that dispatch is best-effort: this function's
     // whole purpose is the verdict CI gives, and there is none without a run.
-    if (
-      !dispatchWorkflow(
-        `validate-pull-request: CI for ${branch}`,
-        workflow,
-        ciDispatchArgs(repo, workflow, headSha, branch),
-        log,
-      )
-    ) {
+    if (!dispatchWorkflow(`validate-pull-request: CI for ${branch}`, workflow, dispatch.args, log)) {
       process.exit(1);
     }
   }
@@ -745,11 +854,33 @@ function runCiAndWait(
     if (run.status !== "completed") continue;
     const conclusion = run.conclusion ?? "";
     log(`CI run ${run.id} concluded ${conclusion}`);
-    return { conclusion, runUrl: runUrlFor(run.id) };
+    return { conclusion, runUrl: runUrlFor(run.id), refused: "" };
   }
 
-  log(`no conclusion within ${timeoutSeconds}s`);
-  return { conclusion: "", runUrl: "" };
+  // The read the last poll can miss: the loop above may end 10s short of a completion
+  // it was still sleeping when it happened. One more list read, same match as inside
+  // the loop; a run that has by now concluded IS the verdict — measured on run
+  // 46879864483 of #859's first head: dispatched 12:19, finished green 34m18s later
+  // (~12:53), against its validation's 1800s wait that had expired at ~12:47 and
+  // posted "a human should look" at 12:49 — four minutes before the verdict landed,
+  // which nothing else then read, because nothing else republishes a late verdict.
+  //
+  // Still in flight at this point, the run's URL comes back with the empty conclusion:
+  // the no-conclusion comment then names the run a person should watch instead of
+  // claiming nothing was running.
+  const finishedLate = alreadyRunning
+    ? listRuns().find((candidate) => candidate.id === existing.id)
+    : pickDispatchedRun(listRuns(), headSha, since);
+  if (finishedLate) {
+    if (finishedLate.status === "completed") {
+      log(`CI run ${finishedLate.id} concluded ${finishedLate.conclusion}, found after the wait had ended`);
+      return { conclusion: finishedLate.conclusion ?? "", runUrl: runUrlFor(finishedLate.id), refused: "" };
+    }
+    log(`no conclusion within ${timeoutSeconds}s; run ${finishedLate.id} is still ${finishedLate.status}`);
+    return { conclusion: "", runUrl: runUrlFor(finishedLate.id), runStillInFlight: true, refused: "" };
+  }
+  log(`no conclusion within ${timeoutSeconds}s, and the run this dispatch started was not found`);
+  return { conclusion: "", runUrl: "", refused: "" };
 }
 
 function main(): void {
@@ -759,7 +890,6 @@ function main(): void {
       repo: { type: "string" },
       number: { type: "string" },
       branch: { type: "string" },
-      workflow: { type: "string" },
       "def-dir": { type: "string" },
       "deliverable-report": { type: "string" },
       "head-tree": { type: "string" },
@@ -771,15 +901,26 @@ function main(): void {
 
   const repo = values.repo ?? "";
   const branch = values.branch ?? "";
-  const workflow = values.workflow ?? "";
   const defDir = values["def-dir"] ?? "";
-  if (!repo || !branch || !workflow || !defDir) {
+  if (!repo || !branch || !defDir) {
     console.error(
-      "usage: validate-pull-request.ts --repo owner/name --number N --branch B --workflow W " +
+      "usage: validate-pull-request.ts --repo owner/name --number N --branch B " +
         "--def-dir DIR --deliverable-report FILE --head-tree DIR",
     );
     process.exit(1);
   }
+  // The workflow this project calls CI. Read here, through the typed reader, rather
+  // than handed in by the step that runs this: a name that arrives as a string is a
+  // second answer to a question `checks.your_workflow` already answers, and the
+  // fallback used to be written on both sides with nothing keeping them equal. The
+  // reader answers a `DispatchableWorkflow`, so this is also where the name becomes
+  // one Atomaton may start.
+  const workflow = getWorkflowName("ci", DEFAULT_CI_WORKFLOW);
+
+  // One roster for the whole verdict: the thread's routing and the pull request's
+  // origin tag are resolved against the same definitions directory, and it is read
+  // once however many names the thread turns out to carry.
+  const resolver = agentResolver(defDir);
 
   // Read before anything is decided, and an absent file stops the run. The step
   // that writes it writes it unconditionally, including empty, so absence means the
@@ -869,18 +1010,24 @@ function main(): void {
   // either fail for an unrelated-looking reason or pass and say nothing, and the
   // verdict is decided either way: `decideValidationOutcome` reads the problems
   // first and never looks at a conclusion.
-  const { conclusion, runUrl } =
+  const ci =
     deliverableProblems.length > 0
-      ? { conclusion: "", runUrl: "" }
+      ? { conclusion: "", runUrl: "", refused: "", runStillInFlight: false }
       : runCiAndWait(
           repo,
           values.number ?? "",
           workflow,
           branch,
           headSha,
-          Number(values["timeout-seconds"] ?? "1800"),
+          Number(values["timeout-seconds"] ?? "2400"),
           isTrue(values["asked-by-person"]),
         );
+  const { conclusion, runUrl, runStillInFlight } = ci;
+
+  // A no-conclusion with a URL to name is the wait that ran out against a run still
+  // counting down, which is a different sentence addressed at a different reader than
+  // the failed run's brief is.
+  const runLabel = runStillInFlight ? "Run still in progress" : "Failing run";
 
   // Read after the wait, so the thread's answer is for the moment the verdict is
   // decided, not the moment the push landed. One read answers both questions the
@@ -895,7 +1042,7 @@ function main(): void {
   let hold: ThreadHold;
   let threadRequest: ThreadRequest | undefined;
   try {
-    threadRequest = latestRequestOn(repo, values.number ?? "", (name) => hasAgentDefinition(name, defDir));
+    threadRequest = latestRequestOn(repo, values.number ?? "", resolver);
     hold = threadRequest.hold;
   } catch (e) {
     log(`could not read the thread for the routing gate: ${(e as Error).message}`);
@@ -905,14 +1052,22 @@ function main(): void {
   // verdict is mostly decided, and an empty body only means the origin agent is unknown.
   const bodyRead = readPullRequest<{ body?: string }>(repo, Number(values.number), "body");
   const prBody = bodyRead.known ? (bodyRead.value.body ?? "") : "";
-  const engineerAgent = ORIGIN_AGENT_TAG.readProse(prBody) ?? "";
+  // A tag naming an agent with no definition is the same answer as no tag: a person
+  // cannot ask for it, and the summary must not offer a name nothing can start.
+  const engineerAgent = addresseeOf(resolver(ORIGIN_AGENT_TAG.readProse(prBody) ?? ""));
 
+  // A refused dispatch form rides as its own field rather than joining the deliverable
+  // problems: both mean "CI was not run", and the verdict they produce differs only in
+  // what it says about why. The other kind of refusal never reaches here -- it ends the
+  // run in `runCiAndWait`, because a read that failed must not become a verdict. See
+  // `CiDispatchForm` for which is which.
   const outcome = decideValidationOutcome({
     conclusion,
-    reviewerAgent: threadRequest?.newestRequestedAgent ?? "",
+    reviewerAgent: threadRequest?.newestRequestedAgent,
     engineerAgent,
     hold,
     deliverableProblems,
+    dispatchRefused: ci.refused,
   });
 
   // One check run per required context, all carrying the same conclusion. The list
@@ -922,8 +1077,13 @@ function main(): void {
   // It used to arrive as a list on the outcome, one entry per context each holding
   // that same answer, and this script then had two places to read it from. It read
   // the wrong one; see `contextsPassed`.
+  //
+  // And the list is never empty: `mirrorNames` adds `CHECK_JOB_NAME` beside whatever
+  // the ruleset requires, so the head commit carries the verdict on every base branch —
+  // a stacked pull request's included, where the required list is empty and nothing
+  // would otherwise be written anywhere readable from the head (#910).
   const conclusionForContexts = contextsPassed(outcome.verdict) ? "success" : "failure";
-  for (const name of requiredContexts) writeCheckRun(repo, headSha, name, conclusionForContexts);
+  for (const name of mirrorNames(requiredContexts)) writeCheckRun(repo, headSha, name, conclusionForContexts);
 
   // Posted whenever CI did not pass: the failing-run URL and the problem list are
   // what whoever acts next needs, whether that is the run this verdict dispatches or
@@ -945,9 +1105,10 @@ function main(): void {
       values.number ?? "",
       conflictMarkers,
       outcome.verdict !== "passed" ? runUrl : "",
+      outcome.verdict !== "passed" ? runLabel : "",
     );
   } else if (outcome.verdict !== "passed") {
-    reportFailure(repo, values.number ?? "", runUrl, outcome.summary, deliverableProblems);
+    reportFailure(repo, values.number ?? "", runUrl, outcome.summary, deliverableProblems, runLabel);
   }
 
   // The last thing this run does with the ask it was started for (#822).
@@ -975,7 +1136,7 @@ function main(): void {
   }
 
   writeStepOutput({
-    next_agent: outcome.next?.agent ?? "",
+    next_agent: outcome.next === undefined ? "" : addresseeName(outcome.next.agent),
     conclusion,
     // Whether the verdict this run judged the work `passed`, passed to the dispatch as
     // `--verdict-passed`. The answers-request check reads it when the thread's last
@@ -985,6 +1146,14 @@ function main(): void {
     // this — a verdict comment does not name the commit it judged — so the caller that
     // judged it supplies it.
     verdict_passed: contextsPassed(outcome.verdict),
+    // Whether this verdict leaves the pull request in a person's hands with nobody to
+    // start (#821): green, no agent named, and a thread whose ball is free or parked.
+    // The workflow reads it to move the turn labels, so a pull request opened with
+    // `reviewer: ""` stops looking unattended the moment CI says it is ready. It is a
+    // step output rather than something the label step re-derives, because the hold is
+    // read here and re-reading it after the dispatch step could see a thread this
+    // validation just changed.
+    hand_to_person: handsToPerson(outcome, hold),
     summary: outcome.summary,
   });
 }

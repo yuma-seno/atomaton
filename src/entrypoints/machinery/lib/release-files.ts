@@ -8,12 +8,6 @@
  * from, the release being taken, and the tree itself — which is what
  * `domain/machinery/update-plan.ts` reads.
  *
- * ## The zip, and `unzip` rather than a library
- *
- * The delivery asset is built by `publish-release.sh` and read back with the
- * system's `unzip`. There is no zip library in this tree, deliberately: the
- * producer is a shell script and the consumer keeping the same tool means one
- * definition of "extract this archive" per environment rather than two. `unzip`
  * ## The zip, read here rather than through a binary
  *
  * The delivery asset is built by `publish-release.sh` and opened by `lib/zip-read.ts`
@@ -23,6 +17,10 @@
  * consumer keeping the reading in-tree means one definition of "read this archive"
  * for the notice and the update alike. Where a read fails, every caller gets a
  * reason instead of a guess.
+ *
+ * What this file takes on trust is that the asset is text: it reads a member as a
+ * string. That is asserted at publish time by `src/verify-release-archive.ts`, on the
+ * bytes, before the release exists — see the tolerance explained at the file loop.
  */
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -80,7 +78,9 @@ export interface ReleaseFiles {
  * and it filters the very paths this machinery exists to report. The manifest
  * inside the asset is built from `package.json` at build time (`src/build-dist.ts`)
  * and `publish-release.sh` refuses to publish unless the tag equals that version,
- * so it is the one copy that cannot lag.
+ * so it is the one copy that cannot lag. `src/verify-release-archive.ts` then runs
+ * before the publish and holds that copy against the tag and against the archive it
+ * travels in.
  */
 export function releaseFiles(tag: string): { files: ReleaseFiles } | { why: string } {
   const dir = mkdtempSync(join(tmpdir(), "atomaton-release-"));
@@ -118,6 +118,13 @@ export function releaseFiles(tag: string): { files: ReleaseFiles } | { why: stri
     // A path the manifest lists but the archive does not carry is absent rather
     // than an error: every reader of this map treats a missing path as "not in
     // the release", which is also what the plan needs from it.
+    //
+    // That tolerance is backward compatibility, not the rule. Since
+    // `src/verify-release-archive.ts` runs at publish time, a release published after
+    // it exists carries exactly the manifest's set and only UTF-8 text, so a missing
+    // path here can only come from a release published before that check. Changing
+    // this into an error would stop those releases being read at all, which is the
+    // opposite of what removing a defect from the producer means.
     const files = new Map<string, string>();
     for (const path of manifest.files) {
       const content = read.entries.get(path);

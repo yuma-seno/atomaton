@@ -2,11 +2,12 @@
  * agent-definitions.test.ts — the roster a name has to be on, and what it answers when
  * there is no roster to read.
  *
- * `hasAgentDefinition` was tested beside `extract-directive.ts`, which was the only
- * caller; it moved here with the function, and `unknownAgentRefusal` is tested for the
- * one thing a boundary depends on: a directory that cannot be read is an EMPTY roster,
- * never an error and never a made-up name — that emptiness is what makes the boundary
- * accept a name unchecked rather than refusing every handoff.
+ * The boundaries no longer ask this adapter a yes/no question: it hands them a
+ * `Resolution` (`domain/work/addressee.ts`), and the two things every caller depends on
+ * are tested here — a name the roster holds resolves, and a directory that cannot be
+ * read is an EMPTY roster rather than an error or a made-up name. That emptiness is what
+ * lets a writer accept a name unchecked instead of refusing every hand-off, and it is
+ * the one case where the resolution carries an `Addressee` nothing verified.
  *
  * The roster is the deployed one, resolved through `ATOMATON_MACHINERY_ROOT`, so these
  * tests point that variable at a directory they made instead of taking it apart.
@@ -15,7 +16,8 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { definedAgents, hasAgentDefinition, unknownAgentRefusal } from "./agent-definitions.ts";
+import { addresseeName, addresseeOf, acceptedAddressee } from "../../domain/work/addressee.ts";
+import { agentResolver, definedAgents, unresolvedAddresseeRefusal } from "./agent-definitions.ts";
 
 /** A machinery root holding `files` as `.github/atomaton/agent-definitions/<file>`. */
 function machineryRootOf(files: string[]): string {
@@ -30,7 +32,7 @@ function defDirOf(files: string[]): string {
   return join(machineryRootOf(files), ".github/atomaton/agent-definitions");
 }
 
-/** Run `body` with `ATOMATON_MACHINERY_ROOT` pointing at `root`. */
+/** Run `body` with `ATOMATON_MACHINERY_ROOT` pointing at `root`, restoring it after. */
 function withMachineryRoot<T>(root: string, body: () => T): T {
   const previous = process.env.ATOMATON_MACHINERY_ROOT;
   process.env.ATOMATON_MACHINERY_ROOT = root;
@@ -42,26 +44,38 @@ function withMachineryRoot<T>(root: string, body: () => T): T {
   }
 }
 
-/**
- * The same bar a line clears, for a name that arrives as a bare value.
- *
- * A person's command carries the name it typed rather than text to be read, and it
- * has to be checked the same way: a name with no definition would fail at
- * `gh workflow run`, which is the moment there is nowhere left to report it.
- */
-describe("hasAgentDefinition", () => {
-  const dir = defDirOf(["reviewer.md"]);
-
-  test("accepts a name with a definition", () => {
-    expect(hasAgentDefinition("reviewer", dir)).toBe(true);
+describe("agentResolver", () => {
+  test("resolves a name the roster holds", () => {
+    const resolution = agentResolver(defDirOf(["reviewer.md"]))("reviewer");
+    expect(resolution.kind).toBe("resolved");
+    expect(addresseeName(addresseeOf(resolution)!)).toBe("reviewer");
   });
 
-  test("rejects a name with no definition", () => {
-    expect(hasAgentDefinition("engineer", dir)).toBe(false);
+  test("does not resolve a name the roster does not hold, and says what it does hold", () => {
+    expect(agentResolver(defDirOf(["reviewer.md"]))("engineer")).toEqual({
+      kind: "unknown",
+      name: "engineer",
+      known: ["reviewer"],
+    });
   });
 
-  test("rejects the empty name, which is nobody", () => {
-    expect(hasAgentDefinition("", dir)).toBe(false);
+  test("the empty name is nobody, not an unknown name", () => {
+    expect(agentResolver(defDirOf(["reviewer.md"]))("")).toEqual({ kind: "nobody" });
+  });
+
+  /**
+   * An unset `ATOMATON_MACHINERY_ROOT` in a process outside the machinery tree is the
+   * case this exists for: nothing can be judged, which is not the same as nothing being
+   * allowed. The name comes back `unverified` — a destination a WRITER may act on and a
+   * reader may not.
+   */
+  test("an unreadable roster leaves the name unverified, and only a writer acts on it", () => {
+    const root = machineryRootOf([]);
+    rmSync(join(root, ".github"), { recursive: true, force: true });
+    const resolution = withMachineryRoot(root, () => agentResolver()("yuma-seno"));
+    expect(resolution.kind).toBe("unverified");
+    expect(addresseeOf(resolution)).toBeUndefined();
+    expect(addresseeName(acceptedAddressee(resolution)!)).toBe("yuma-seno");
   });
 });
 
@@ -83,31 +97,44 @@ describe("definedAgents", () => {
   });
 });
 
-describe("unknownAgentRefusal", () => {
+/**
+ * What a WRITER answers: the refusal sentence, or nothing when the name may be written.
+ *
+ * The asymmetry is the one this file pins: a name the roster does not hold is refused,
+ * and a roster that cannot be read is not — it is reported and let through, so an
+ * environment that cannot see its definitions does not refuse every hand-off (#823).
+ */
+describe("unresolvedAddresseeRefusal", () => {
   test("names the roster a refused name is not on", () => {
     const root = machineryRootOf(["reviewer.md", "engineer.md"]);
-    const refusal = withMachineryRoot(root, () => unknownAgentRefusal("yuma-seno"))!;
+    const resolution = withMachineryRoot(root, () => agentResolver()("yuma-seno"));
+    const refusal = unresolvedAddresseeRefusal(resolution)!;
     // The name as it arrived, and the names that would have worked: the caller's next
     // turn is the only thing that can fix it, and this message is all it gets.
     expect(refusal).toContain("`yuma-seno`");
     expect(refusal).toContain("Agents that do have a definition: engineer, reviewer.");
   });
 
-  test("says nothing about a name that has a definition", () => {
+  test("refuses nothing about a name that resolved", () => {
     const root = machineryRootOf(["reviewer.md", "engineer.md"]);
-    expect(withMachineryRoot(root, () => unknownAgentRefusal("engineer"))).toBeUndefined();
+    expect(withMachineryRoot(root, () => unresolvedAddresseeRefusal(agentResolver()("engineer")))).toBeUndefined();
   });
 
-  test("says nothing about the empty name, which is nobody", () => {
-    expect(unknownAgentRefusal("")).toBeUndefined();
+  test("refuses nothing about the empty name, which is nobody", () => {
+    expect(unresolvedAddresseeRefusal(agentResolver(defDirOf(["reviewer.md"]))(""))).toBeUndefined();
   });
 
-  test("accepts unchecked when no roster can be read", () => {
-    // An unset `ATOMATON_MACHINERY_ROOT` in a process outside the machinery tree is the
-    // case this exists for: nothing can be judged, which is not the same as nothing
-    // being allowed, so the name goes through and the log says why.
+  test("accepts unchecked when no roster can be read, and says so", () => {
     const root = machineryRootOf([]);
     rmSync(join(root, ".github"), { recursive: true, force: true });
-    expect(withMachineryRoot(root, () => unknownAgentRefusal("yuma-seno"))).toBeUndefined();
+    const logged: string[] = [];
+    const original = console.error;
+    console.error = (line: string) => logged.push(line);
+    try {
+      expect(withMachineryRoot(root, () => unresolvedAddresseeRefusal(agentResolver()("yuma-seno")))).toBeUndefined();
+    } finally {
+      console.error = original;
+    }
+    expect(logged.join("\n")).toContain("accepting it unchecked");
   });
 });

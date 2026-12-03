@@ -12,12 +12,11 @@ import {
   UNTRUSTED_USER,
 } from "../domain/machinery/machinery-layout.ts";
 import { defineCallableWorkflow } from "./actions/reusable-workflow.ts";
-import { scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
+import { EXPORTED_MACHINERY, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { CacheAction } from "./actions/cache.ts";
 import { environmentSetupStep } from "./actions/environment-setup.ts";
 import { providerCredentialCheckStep } from "./actions/provider-credential-check.ts";
-import { buildArgv as configValueArgv, ref as getConfigValueRef } from "../entrypoints/machinery/get-config-value.ts";
 import { MODEL_CACHE_DIR } from "../domain/machinery/model-cache.ts";
 import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
 import { ref as notifyLimitReachedRef } from "../entrypoints/machinery/notify-limit-reached.ts";
@@ -57,14 +56,13 @@ import {
 import {
   CREDENTIALS_DIR,
   MACHINERY,
-  MACHINERY_ABS,
-  MACHINERY_DIR,
   RUN_DIR,
   TOOL_CACHE,
   TOOL_CACHE_INPUT,
   TOOL_HOOKS_DIR,
   WORKSPACE_DIR,
 } from "./runner/paths.ts";
+import { MACHINERY_DIR, machineryMovedStep, machineryCheckout } from "./actions/machinery-checkout.ts";
 import { fetchEventsStep, notifyStep, validateInputsStep } from "./runner/preflight.ts";
 import {
   JOB_TIMEOUT_MINUTES,
@@ -174,27 +172,13 @@ echo "this run's files: ${RUN_DIR}"
       ref: "${{ inputs.type == 'pr' && format('refs/pull/{0}/head', inputs.number) || '' }}",
     },
   }),
-  new ActionsCheckoutV4({
-    name: "Checkout the delivery machinery from the default branch",
-    with: { ref: "${{ github.event.repository.default_branch }}", path: MACHINERY_DIR },
-  }),
+  machineryCheckout(),
   // Straight out again, before any step reads it. `actions/checkout` cannot write
   // outside `GITHUB_WORKSPACE`, so this is the only way for the machinery to end up
   // somewhere `git status` does not see -- and `git status` seeing it was the whole
-  // problem. See MACHINERY_ABS.
-  //
-  // Rewriting the variable rather than the paths that use it: every step reads
-  // `${ATOMATON_MACHINERY_ROOT}`, including the agent step, which passes it through to
-  // the tool servers. One assignment moves all of them.
-  new TypedOutputsStep({
-    name: "Move the machinery out of the work tree",
-    shell: "bash",
-    run: `rm -rf "${MACHINERY_ABS}"
-mv "${MACHINERY_DIR}" "${MACHINERY_ABS}"
-echo "${MACHINERY_ROOT_VAR}=${MACHINERY_ABS}" >> "$GITHUB_ENV"
-echo "machinery moved to ${MACHINERY_ABS}; the work tree holds only the repository"
-`,
-  }),
+  // problem. The step also exports the root, which every later step's
+  // `EXPORTED_MACHINERY` resolves against; see `actions/machinery-checkout.ts`.
+  machineryMovedStep(),
   // Required for every subsequent step / the "Run agent" step itself
   // (tools.yaml spawns the atoma MCP servers via `bun run ...`) --
   // GitHub-hosted runners do not ship Bun preinstalled.
@@ -215,13 +199,20 @@ echo "machinery moved to ${MACHINERY_ABS}; the work tree holds only the reposito
     name: "Check out the branch this run starts from",
     if: "inputs.type == 'issue'",
     shell: "bash",
-    env: { BRANCH_NAME: resolveIssueBranchStep.outputs.branch },
+    // `base` is read by `resolve-issue-branch.ts` through the typed reader, so this
+    // step names no config path: it checks out the branch the run starts from, and
+    // the branch it would start from instead came from the same step that resolved
+    // whether there was one to resume.
+    env: {
+      BRANCH_NAME: resolveIssueBranchStep.outputs.branch,
+      BASE_BRANCH: resolveIssueBranchStep.outputs.base,
+    },
     // Resuming sets BRANCH; starting from the base deliberately does not. BRANCH
     // is what `create_pr` reads as the head branch, and naming the base there
     // would open a pull request from the base onto itself. With it unset, the
     // branch `commit_and_push` creates is read back from HEAD.
     run: `if [ -z "\${BRANCH_NAME}" ]; then
-  BRANCH_NAME=$(${scriptCommand(getConfigValueRef, configValueArgv("base_branch", ""))})
+  BRANCH_NAME="\${BASE_BRANCH}"
   [ -n "\${BRANCH_NAME}" ] || exit 0
 else
   echo "BRANCH=\${BRANCH_NAME}" >> $GITHUB_ENV
@@ -321,7 +312,7 @@ fi
 
 # Merged here rather than in a script, so the jq below reads one shape.
 MERGED_PKGS="${RUN_DIR}/packages.json"
-${scriptCommandWithArgs(mergeToolPackagesRef, {
+${scriptCommandWithArgs(EXPORTED_MACHINERY, mergeToolPackagesRef, {
   shipped: "$MCP_PKGS_FILE",
   config: "$PROJECT_CONFIG",
   out: "$MERGED_PKGS",
@@ -461,8 +452,8 @@ fi
   // Before the setup, and before anything a run's provider would be needed by.
   // The one thing this costs when it is wrong is a dispatch, and the one it costs
   // when it is absent is a whole runner: see the module comment.
-  providerCredentialCheckStep(),
-  environmentSetupStep(),
+  providerCredentialCheckStep(EXPORTED_MACHINERY),
+  environmentSetupStep(EXPORTED_MACHINERY),
   new TypedOutputsStep({
     name: "Configure git identity",
     shell: "bash",
@@ -501,7 +492,7 @@ git config user.email "atomaton-\${{ inputs.agent }}@users.noreply.github.com"
     // One call moves both labels, because they are complements: the
     // waiting-for-person label comes off (the person's turn ended) and the
     // in-progress guard goes on (#223).
-    run: `${scriptCommandWithArgs(manageTurnLabelsRef, { phase: "running", number: "\${NUMBER}" })}
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { phase: "running", number: "\${NUMBER}" })}
 `,
   }),
   // Put every tool server on one OS user that cannot become root.
@@ -602,6 +593,24 @@ sudo setfacl -R -d -m "u:$(id -un):rwX" "$GITHUB_WORKSPACE"
 
 # Somewhere real for the caches, since $HOME is not writable by either tool user.
 sudo install -d -o "${TOOL_USER}" -m 0700 "${TOOL_CACHE}"
+
+# gh's configuration tree, created here rather than by whichever process gets there
+# first. The agent step points XDG_CONFIG_HOME at "${TOOL_CACHE}/config", and gh
+# reads gh/config.yml under it -- so left alone the tree keeps whatever mode the
+# creating process's umask gives it, and whether a tool server can read it depends
+# on which user happened to create it. Created as the tool user here, the creator is
+# the setup and no longer a race between the two users.
+#
+# One line per directory, not one line with a deeper path: install -d applies its
+# mode to the LAST component only, so "${TOOL_CACHE}/config/gh" alone would leave
+# config at 0755.
+#
+# Before the recursive setfacl below, deliberately: a default ACL on the parent plus
+# a restrictive mode here leaves mask::---, so every named-user entry is present but
+# ineffective. The ACL pass after this is what widens the mask; no setfacl is added
+# here of its own.
+sudo install -d -o "${TOOL_USER}" -m 0700 "${TOOL_CACHE}/config"
+sudo install -d -o "${TOOL_USER}" -m 0700 "${TOOL_CACHE}/config/gh"
 
 # And both ways round, recursively, for the same reason the run directory below
 # needs it.
@@ -759,7 +768,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
     name: "Save the agent's workspace",
     if: `${finishStep.rawOutcome} == 'success'`,
     shell: "bash",
-    run: `${scriptCommandWithArgs(saveWorkspaceRef, {
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, saveWorkspaceRef, {
       "root-issue": restoreWorkspaceStep.outputs.root_issue,
       source: WORKSPACE_DIR,
       agent: "${{ inputs.agent }}",
@@ -774,7 +783,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
     if: "always()",
     shell: "bash",
     env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}" },
-    run: `${scriptCommand(writeMetricsReportRef)}\n`,
+    run: `${scriptCommand(EXPORTED_MACHINERY, writeMetricsReportRef)}\n`,
   }),
   dirtyStep,
   configFindingsStep,
@@ -787,7 +796,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
     // the repository root, and becomes a hazard once it does not: an adopter whose
     // project has a `session.json` of its own would get this notice appended to
     // THEIR file.
-    run: `${scriptCommandWithArgs(injectUncommittedNoticeRef, { session: `${RUN_DIR}/session.json` })}\n`,
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, injectUncommittedNoticeRef, { session: `${RUN_DIR}/session.json` })}\n`,
   }),
   new TypedOutputsStep({
     name: "Notify that the run reached its limit",
@@ -816,7 +825,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
       NOTIFY: notifyStep.outputs.notify,
       AGENT: "${{ inputs.agent }}",
     },
-    run: `${scriptCommandWithArgs(notifyLimitReachedRef, {
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, notifyLimitReachedRef, {
       number: "\${NUMBER}",
       agent: "\${AGENT}",
       notify: "\${NOTIFY}",
@@ -831,10 +840,10 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
   dispatchNextAgentStep,
   loopLimitCommentStep,
   // Last, and after every writer that decides a turn, because these two report a run
-  // that never owned one: the comment is the trace a failed setup owes the thread, and
-  // the label step takes back the `atomaton/in-progress` the run's predecessor left
-  // for a successor that never came (#791). Both sit behind one gate — see
-  // `failedBeforeClaim` — so nothing a run that DID take the turn owns is touched here.
+  // that never owned one: the comment is the settlement a failed or cancelled setup owes
+  // the thread, and the label step takes back the `atomaton/in-progress` the run's
+  // predecessor left for a successor that never came (#791). Both sit behind one gate —
+  // see `diedBeforeClaim` — so nothing a run that DID take the turn owns is touched here.
   preClaimFailureCommentStep,
   preClaimFailureLabelStep,
 ]);

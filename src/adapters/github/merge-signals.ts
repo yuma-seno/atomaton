@@ -13,21 +13,25 @@
  * server's tool registry.
  */
 import { ghRead } from "./gh.ts";
-import { isMirrorCheckRun } from "./mirror-checks.ts";
 import { actorOfIsBot } from "./actor.ts";
 import { readPullRequest } from "./pull-request.ts";
 import { readBranchRules } from "./branch-rules.ts";
-import { isIssueBranch } from "./branch-names.ts";
+import { branchOfIssue } from "./branch-names.ts";
+import { parentIssueOf } from "./parent-issue.ts";
+import { PARENT_ISSUE_TAG } from "./tags.ts";
 import { getGovernedPaths, getMergeGates, getMergePolicy, getWorkflowName } from "../../adapters/runner/config.ts";
 import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import {
   governedPathsIn,
   type ActiveRun,
-  type CheckOutcome,
-  type CheckRun,
   type MergeSignals,
   type MergeVerdict,
+  type StackedMerge,
 } from "../../domain/delivery/merge-readiness.ts";
+import {
+  standingVerdicts,
+  type ReportedCheckRun,
+} from "../../domain/delivery/standing-verdict.ts";
 import { pathPatternListProblem, pathPatternProblem } from "../../domain/delivery/path-patterns.ts";
 import {
   matchMergeGates,
@@ -45,12 +49,26 @@ export interface PullRequestRefs {
    * and this is where the caller already has it.
    */
   headRefOid: string;
+  /**
+   * The pull request's author's login, from the same read as `authoredByAgent`.
+   *
+   * The one caller is `merge-execution.ts`, for the machinery's check that it is
+   * merging a pull request it could have opened itself: a bot-authored one, or one
+   * authored by the very identity it merges as. Nothing in the verdict reads it.
+   */
+  authorLogin: string;
 }
 
 interface PullRequestView {
   isDraft?: boolean;
-  /** `is_bot` distinguishes an agent's pull request from a person's. */
-  author?: { is_bot?: boolean };
+  /** `is_bot` distinguishes an agent's pull request from a person's; `login` names it. */
+  author?: { is_bot?: boolean; login?: string };
+  /**
+   * Read for one thing only: the `atomaton:parent-issue` line that says which issue
+   * this pull request delivers, which with the issue tree is what makes a merge
+   * stacked. See `stackedMergeOf`.
+   */
+  body?: string;
   state?: string;
   headRefOid?: string;
   headRefName?: string;
@@ -60,23 +78,8 @@ interface PullRequestView {
   labels?: { name?: string }[];
 }
 
-/**
- * A check run as the listing reports it, cut to what a verdict reads.
- *
- * `external_id` is which kind of run it is and `completed_at` is when it last spoke —
- * both needed only because one name can carry several runs. See `reduceCheckRuns`.
- */
-interface RawCheckRun {
-  name: string;
-  status: string;
-  conclusion: string | null;
-  external_id?: string | null;
-  completed_at?: string | null;
-  details_url?: string;
-}
-
 interface CheckRunsResponse {
-  check_runs?: RawCheckRun[];
+  check_runs?: ReportedCheckRun[];
 }
 
 interface WorkflowRunsResponse {
@@ -133,94 +136,6 @@ const STATUS_MAP: Record<string, FileStatus> = {
  * base. Mapping it to `modified` would fire a gate over a file nobody touched.
  */
 const NOT_A_CHANGE = new Set(["unchanged"]);
-
-/**
- * GitHub's conclusions that satisfy a check.
- *
- * `skipped` and `neutral` are not failures — GitHub's own reading, and the reason
- * this is a list rather than a comparison with `success`. A finished check whose
- * conclusion is not here FAILED: one that ends `cancelled` did not pass, and reading
- * an unlisted conclusion as anything else would let it through.
- */
-const PASSING_CONCLUSIONS = new Set(["success", "neutral", "skipped"]);
-
-/** The one check-run status that has a conclusion to read. */
-const COMPLETED = "completed";
-
-/**
- * What a check came to, from the two words GitHub reports it with.
- *
- * The single place either word is compared, so the decision reads `outcome` and
- * nothing else. A check that has not finished has no conclusion, whatever the field
- * holds.
- */
-function checkOutcome(status: string, conclusion: string | null): CheckOutcome {
-  if (status !== COMPLETED) return "pending";
-  return PASSING_CONCLUSIONS.has((conclusion ?? "").toLowerCase()) ? "passing" : "failing";
-}
-
-/** How the three outcomes rank when one name carries several runs: the worst speaks. */
-const OUTCOME_RANK: Record<CheckOutcome, number> = { passing: 0, pending: 1, failing: 2 };
-
-const outcomeOf = (run: RawCheckRun): CheckOutcome => checkOutcome(run.status, run.conclusion);
-
-/**
- * One check run per name, plus the names whose mirror holds an older verdict than CI's.
- *
- * A commit carries a run per validation, per re-run of a job and per check suite, all
- * possibly under one name — and the required context they answer is asked once. The
- * listing's own default (`filter=latest`) folds them to one per name, which is how
- * #807's failing mirror was invisible to this read: the newest run of `atomaton-check`
- * was a green job re-run while the mirror the ruleset reads still said failure.
- *
- * So the run allowed to speak for a name is the MIRROR's when there is one, and the
- * worst of them when there are several — a name whose verdict depends on which run is
- * read is not a verdict. A name Atomaton never mirrors has only GitHub's own runs, and
- * those speak instead; that is the fallback for a required context this repository does
- * not write, not a second reading of `atomaton-check`.
- *
- * `staleMirrors` is the other half: a name whose mirror is not passing while a run of
- * that name which is NOT a mirror concluded passing afterwards. That is a verdict CI has
- * already reached and the mirror has not caught up with, and it is the state #807's
- * merge was refused in. The caller dispatches the validation that rewrites the mirror.
- */
-function reduceCheckRuns(runs: readonly RawCheckRun[]): { checks: CheckRun[]; staleMirrors: string[] } {
-  const byName = new Map<string, RawCheckRun[]>();
-  for (const run of runs) {
-    const list = byName.get(run.name);
-    if (list) list.push(run);
-    else byName.set(run.name, [run]);
-  }
-
-  const checks: CheckRun[] = [];
-  const staleMirrors: string[] = [];
-  for (const [name, list] of byName) {
-    const mirrors = list.filter((run) => isMirrorCheckRun(run));
-    const candidates = mirrors.length > 0 ? mirrors : list;
-    const spoken = candidates.reduce((a, b) => (OUTCOME_RANK[outcomeOf(b)] > OUTCOME_RANK[outcomeOf(a)] ? b : a));
-    const outcome = outcomeOf(spoken);
-
-    checks.push({
-      name,
-      outcome,
-      // Quoted by a blocker; which word means which outcome was decided above.
-      evidence: { status: spoken.status, conclusion: spoken.conclusion },
-      ...(spoken.details_url ? { detailsUrl: spoken.details_url } : {}),
-    });
-
-    if (mirrors.length === 0 || outcome === "passing") continue;
-    const caughtUp = list.some(
-      (run) =>
-        !isMirrorCheckRun(run) &&
-        outcomeOf(run) === "passing" &&
-        // Both are `Z`-suffixed and fixed-width, so this is a time comparison. A mirror
-        // with no completion time has not concluded, and any concluded run is later.
-        (run.completed_at ?? "") > (spoken.completed_at ?? ""),
-    );
-    if (caughtUp) staleMirrors.push(name);
-  }
-  return { checks, staleMirrors };
-}
 
 /**
  * GitHub's `mergeStateStatus`, translated to the verdict it means.
@@ -397,7 +312,6 @@ function readActiveRuns(repo: string, sha: string): ActiveRun[] {
  */
 function readCheckRunsNamingHead(repo: string, sha: string): ActiveRun[] {
   const workflow = getWorkflowName("ci", DEFAULT_CI_WORKFLOW);
-  if (!workflow) return [];
   const { code, stdout, stderr } = ghRead("api", `repos/${repo}/actions/workflows/${workflow}/runs?per_page=100`);
   if (code) {
     log(`WARN could not list the runs of ${workflow} that name ${sha}: ${stderr || stdout}`);
@@ -417,6 +331,37 @@ function readCheckRunsNamingHead(repo: string, sha: string): ActiveRun[] {
       name: run.name ?? "(unnamed workflow)",
       evidence: { status: run.status ?? "unknown" },
     }));
+}
+
+/**
+ * Whether this pull request merges into a parent issue's branch, read from the tree.
+ *
+ * A stacked merge is not a name: it is a pull request whose base is the branch of the
+ * parent of the issue it delivers. So three facts are read, and this answers the tree
+ * only when all three are there and agree:
+ *
+ *   1. the issue the pull request delivers — `atomaton:parent-issue` in its body,
+ *      written by `create_pr` for every pull request, stacked or not;
+ *   2. that issue's parent — GitHub's own sub-issue link, through `parentIssueOf`;
+ *   3. the base branch being the branch that parent owns — `branchOfIssue`.
+ *
+ * Every failure answers `null`, which leaves the delivery checks ON. Three of them
+ * are worth naming: a body with no parent tag, which is a pull request `create_pr`
+ * did not open, a root issue (no parent at all), and a lookup that could not be
+ * answered — `known: false` is not a root, and `parentIssueOf` has already logged
+ * why. The direction is the point: a merge whose target the tree does not establish
+ * is exactly the merge `merge.policy`, `merge.governed_paths` and `merge.gates` least
+ * want to skip. The same tree decides where the child's work was cut — `stackedBaseFor`
+ * in `branch-placement.ts` cuts it from this parent's branch — so the branch this
+ * answers for is the one the child was written against.
+ */
+export function stackedMergeOf(repo: string, body: string, baseRefName: string): StackedMerge | null {
+  const deliveryIssue = PARENT_ISSUE_TAG.readProse(body);
+  if (deliveryIssue === undefined) return null;
+  const parent = parentIssueOf(repo, deliveryIssue);
+  if (!parent.known || parent.parent === 0) return null;
+  if (branchOfIssue(parent.parent) !== baseRefName) return null;
+  return { deliveryIssue, parentIssue: parent.parent, baseRefName };
 }
 
 /**
@@ -469,6 +414,10 @@ export function gatherMergeSignals(
     "baseRefName",
     "title",
     "labels",
+    // Which issue this pull request delivers. Only a stacked merge asks, and the
+    // line it reads is one every pull request carries, so this rides along on a
+    // call already being made.
+    "body",
   ]);
   // The one read whose failure ends the call. Naming the read is `pull-request.ts`'s
   // now, so the message an agent sees still says which call refused it.
@@ -499,11 +448,11 @@ export function gatherMergeSignals(
   // validation writes, and a project's own `pull_request` CI.
   const sha = view.headRefOid ?? "";
   // `filter=all`, not the endpoint's default: the run a merge is blocked on is the one
-  // a one-per-name answer leaves out. `reduceCheckRuns` is where the many become one.
+  // a one-per-name answer leaves out. `standingVerdicts` is where the many become one.
   const runs = sha
     ? json<CheckRunsResponse>("api", `repos/${repo}/commits/${sha}/check-runs?filter=all&per_page=100`)
     : null;
-  const reduced = reduceCheckRuns(runs?.check_runs ?? []);
+  const checks = standingVerdicts(runs?.check_runs ?? []);
   // Read every time, not only when a required context is absent: the question it
   // answers — is anything still running on this commit — is the one that turns an
   // absence into `checks-pending`, and a conditional read would put the condition in
@@ -550,8 +499,7 @@ export function gatherMergeSignals(
       // from standing in for GitHub on a repository where GitHub is in fact blocking,
       // and so from reporting one refusal twice.
       requiredChecksEnforceable: required.known ? required.enforceable : true,
-      checks: reduced.checks,
-      staleMirrorChecks: reduced.staleMirrors,
+      checks,
       activeRuns,
       // An unreadable rule list only costs specificity here: `mergeStateStatus`
       // is still GitHub's verdict, and `decideMergeReadiness` falls back to its
@@ -559,16 +507,19 @@ export function gatherMergeSignals(
       // and "none required" lead to the same place, and it says so rather than
       // relying on a shared empty list to mean both.
       requiredChecks: required.known ? required.contexts : [],
-      // The same predicate `dispatchCd` asks before deploying a merge, because it is
-      // the same question: is this merge a delivery, or a checkpoint inside the tree?
-      // (A merge into an issue branch deploys nothing — `actions/dispatch-targets.ts`
-      // skips it — and it does not reach the base branch either.) One spelling of the
-      // convention, so `merge-readiness.ts` needs no second one.
+      // An issue-tree fact, not a base-branch name. It used to be
+      // `isIssueBranch(baseRefName)`, the same prefix test `dispatchCd` asks before
+      // deploying a merge — but a name is something anyone can write, and this is
+      // the one input that switches the delivery checks off. The tree agrees with
+      // the name in the direction that matters: a branch `branchOfIssue` produced is
+      // an `atomaton/issue-<n>` name, so a stacked merge here still deploys nothing
+      // there.
       //
-      // Read from the name, and `isIssueBranch("")` is false: a base that could not
-      // be read leaves these checks ON rather than exempting a merge nobody knows
-      // the target of.
-      stackedMerge: isIssueBranch(baseRefName),
+      // Read from the tree — the pull request's own delivery issue, that issue's
+      // parent, and the branch that parent owns — and `null` when they do not agree:
+      // a base that could not be read, a body with no parent tag, a root issue and an
+      // unanswerable parent lookup all leave the delivery checks ON.
+      stackedMerge: stackedMergeOf(repo, view.body ?? "", baseRefName),
       mergePolicy: getMergePolicy(),
       // Still fail-closed, and now truthfully. This used to put the literal
       // string "(could not read the changed files)" into `governancePaths`,
@@ -586,6 +537,11 @@ export function gatherMergeSignals(
       gateMatches,
       gateProblems,
     },
-    refs: { headRefName: view.headRefName ?? "", baseRefName, headRefOid: sha },
+    refs: {
+      headRefName: view.headRefName ?? "",
+      baseRefName,
+      headRefOid: sha,
+      authorLogin: view.author?.login ?? "",
+    },
   };
 }

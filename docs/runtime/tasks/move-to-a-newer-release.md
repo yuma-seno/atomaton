@@ -45,10 +45,12 @@ also what an absent key means.
 [`update.detection_scope`](../../work/reference.md#updatedetection_scope). An absent
 key means every one — what repositories noticed before the key existed — and the
 shipped template states `marked` outright. At `marked`, only the releases whose notes
-carry `atomaton:adopt` are noticed: a newer release with no mark in its notes writes no
-notice and starts nothing, and the hourly run stays green. The template marks a release
-when a stale tree should stop waiting for it, which is a judgement about the release
-rather than about how far its version number moved.
+carry the mark `<!-- atomaton:adopt -->` are noticed — an HTML comment, so it is
+invisible in the notes as rendered, and only the whole comment counts: a body that
+merely mentions the token `atomaton:adopt` carries no mark. A newer release with no
+mark in its notes writes no notice and starts nothing, and the hourly run stays green.
+The template marks a release when a stale tree should stop waiting for it, which is a
+judgement about the release rather than about how far its version number moved.
 
 `pr` and `pr-agent` need `ATOMATON_UPDATE_TOKEN`, which the update needs anyway.
 Without it nothing can be started, so the run settles for the notice it would have
@@ -154,19 +156,69 @@ the release you took, your tree, and the release you are taking.
 
 ## Appendix: by hand
 
-The workflow automates the procedure below. Doing it by hand is equivalent, and
-sometimes preferable when the machinery itself is what you want to change:
+The workflow takes a release by applying a three-way merge — the release you are
+on, your tree, and the release you are taking — and the commands below are that
+merge, run yourself. **By hand is not the same route.** `unzip -o` overwrites, and
+an overwrite is not a merge: every path the release ships is replaced by the
+release's own copy, whether or not you changed it, with nothing compared and no
+conflict to see. An edit of yours to a file upstream also changed is gone, and so
+is one upstream never touched.
+
+That difference is the one that matters. A route that silently discards your words
+is not a shortcut around a collision, it is the collision with the evidence
+removed — `config.yaml` included, which is a file like any other here and has no
+exception of its own. So the procedure does not stop at the extract: it walks the
+release's own file list — the list the plan walks, not the diff, which cannot see a
+path the extract left untracked or one your tree deleted — and merges each, one
+`git merge-file` at a time, against the release this tree came from and with the
+labels the update's pull request carries — the whole path, because a file name
+alone would not say which file (`SKILL.md` is one per skill). Where upstream
+changed a file you did not, that merge returns upstream's copy; where you changed
+one upstream left alone, it returns yours; where both moved, it leaves the markers
+for you. What by
+hand does not give you is the pull request, the checks run on it, and the record of
+what was decided — for those, see [Taking it](#taking-it).
+
+Run this at the repository root, with nothing uncommitted: `git show HEAD:` is
+where your side of every merge comes from.
 
 ```bash
+# The release this tree came from, read from the commit: the extract below replaces the file.
+base=$(git show HEAD:.github/atomaton-release.json | jq -r .version)
+gh release download "$base" -R yuma-seno/atomaton -p atomaton-delivery.zip -O atomaton-base.zip
 gh release download v0.1.115 -R yuma-seno/atomaton -p atomaton-delivery.zip
-unzip -o atomaton-delivery.zip   # the archive holds .github/, so run this at the repo root
-rm atomaton-delivery.zip
-git diff .github/            # every difference is now a decision
-git checkout -- .github/atomaton/config.yaml    # for anything you meant to keep
+unzip -o atomaton-delivery.zip   # an overwrite, not a merge: the archive holds .github/, so run this at the repository root
+
+# Every path this release ships, merged three ways: your commit (ours), the
+# release you were on (base), and this one (theirs).
+d=$(mktemp -d)
+jq -r '.files[]' .github/atomaton-release.json > "$d/shipped"
+while IFS= read -r p; do
+  if ! git show "HEAD:$p" > "$d/ours" 2>/dev/null; then
+    unzip -p atomaton-base.zip "$p" > /dev/null 2>&1 && rm -f "$p"   # you deleted it: a merge keeps it deleted
+  elif ! unzip -p atomaton-base.zip "$p" > "$d/base" 2>/dev/null; then
+    mv "$d/ours" "$p"   # upstream added it under a file of yours: yours stays
+  else
+    git merge-file -L "$p (ours)" -L "$p (base)" -L "$p (theirs)" "$d/ours" "$d/base" "$p"
+    if [ $? -eq 255 ]; then echo "$p: git merge-file could not run, so nothing was written back" >&2; exit 1; fi
+    mv "$d/ours" "$p"
+  fi
+done < "$d/shipped"
+rm -rf "$d" atomaton-base.zip atomaton-delivery.zip
 ```
+
+`git merge-file` writes into its first file and exits with the number of conflicts,
+so a non-zero exit usually means markers appeared rather than that the merge failed
+to run — `git grep -n '^<<<<<<<'` finds the files that carry them. The exception is
+255, a merge that could not run at all: the loop stops there, because moving its
+answer back would write a result nobody got. What is left after the loop is the
+whole of it — a path the release added where your tree had nothing is the
+release's, a file of yours it does not ship is untouched, a path you deleted stays
+deleted, and the paths upstream no longer ships are the list
+[above](#what-it-does-not-touch).
 
 Name the version rather than taking `latest`, and read the upstream changes between
 yours and the next one (`gh release view`, or compare the two tags) rather than
-rediscovering them in a diff. The habit the machinery codifies is the same one:
-keep your customisation in `config.yaml` and under `skills/project/`, where a
-collision means an edit you remember making.
+rediscovering them in a diff. Your own skills live under `skills/project/`, which no
+release ships, so there is never a merge to run there — and `config.yaml`, which
+every release ships, goes through this one like everything else.

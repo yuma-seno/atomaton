@@ -30,6 +30,15 @@
  * `dispatchConfigFindingAgent`, the same bridge the rest of the machinery uses. See
  * `adapters/actions/dispatch-targets.ts`.
  *
+ * ## Why the agent name is read here
+ *
+ * `agents.on_config_finding` has one reader: this script, through
+ * `getConfigFindingAgent`. It used to arrive as an `--agent` argument read by the
+ * workflow step out of a dotted-path CLI, which meant the key had two answers available
+ * -- the typed reader and a string -- and the step's own shell could empty the name
+ * without anything saying so. A name this script reads is a name it can refuse to work
+ * without: an empty one stops here, before an issue is opened with nobody on it.
+ *
  * ## Why one issue per finding, deduplicated
  *
  * A defect in the tools file is not transient: every run until somebody fixes it
@@ -40,19 +49,18 @@
  * and that is worth saying again.
  *
  * Usage:
- *   report-config-findings.ts --repo OWNER/REPO --logs-file FILE --agent NAME
+ *   report-config-findings.ts --repo OWNER/REPO --logs-file FILE
  */
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { gh } from "../../adapters/github/gh.ts";
 import { dispatchConfigFindingAgent } from "../../adapters/actions/dispatch-targets.ts";
+import { getConfigFindingAgent } from "../../adapters/runner/config.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 export interface ReportConfigFindingsArgs {
   repo: string;
   "logs-file": string;
-  /** The agent to start on the issue, from `agents.on_config_finding`. */
-  agent: string;
 }
 
 export const ref = defineScript<ReportConfigFindingsArgs>(import.meta.url);
@@ -111,15 +119,13 @@ function main(): void {
     options: {
       repo: { type: "string" },
       "logs-file": { type: "string" },
-      agent: { type: "string" },
     },
   });
 
   const repo = values.repo ?? "";
   const logsFile = values["logs-file"] ?? "";
-  const agent = (values.agent ?? "").trim();
   if (!repo || !logsFile) {
-    console.error("usage: report-config-findings.ts --repo OWNER/REPO --logs-file FILE --agent NAME");
+    console.error("usage: report-config-findings.ts --repo OWNER/REPO --logs-file FILE");
     process.exit(2);
   }
 
@@ -141,6 +147,7 @@ function main(): void {
   // missing key on the pull request that would ship it, so reaching this with an
   // empty name means the config was changed outside a pull request -- and an issue
   // with no agent on it is the one outcome this whole path exists to avoid.
+  const agent = getConfigFindingAgent();
   if (!agent) {
     console.error(
       "::error::a configuration finding was reported but `agents.on_config_finding` is unset, " +

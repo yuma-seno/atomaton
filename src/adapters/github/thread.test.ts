@@ -26,13 +26,21 @@ import { FAKE_GH_IMPL } from "../../entrypoints/machinery/testing/fake-gh-env.ts
  * reach their fake.
  */
 const SRC = join(import.meta.dir, "thread.ts");
+const ADDRESSEE = join(import.meta.dir, "../../domain/work/addressee.ts");
 
 /** Read one thread through the real adapter, with the fake `gh` answering it. */
 function latestRequest(body: string, comments: unknown[]): unknown {
+  // The roster is the two names these threads use, handed in as the resolver the
+  // adapter now takes; the answer travels out as a NAME, because the destination is an
+  // opaque value a child process cannot serialise.
   const script = `
     const { latestRequestOn } = await import(${JSON.stringify(SRC)});
-    const answered = latestRequestOn("o/r", 7, (name) => name === "engineer" || name === "reviewer");
-    process.stdout.write(JSON.stringify(answered));
+    const { addresseeName, resolver } = await import(${JSON.stringify(ADDRESSEE)});
+    const answered = latestRequestOn("o/r", 7, resolver(() => ["engineer", "reviewer"]));
+    const agent = answered.newestRequestedAgent;
+    process.stdout.write(
+      JSON.stringify({ ...answered, newestRequestedAgent: agent === undefined ? "" : addresseeName(agent) }),
+    );
   `;
   const proc = Bun.spawnSync({
     cmd: [process.execPath, "-e", script],
@@ -114,6 +122,31 @@ describe("runInFlight", () => {
       ),
     ];
     expect(inFlight(refused)).toBe(false);
+  });
+
+  /**
+   * A handover that never completed ends the flight too, on a node that can still host a
+   * run (#847). An entry run cancelled before it claimed leaves the record and no claim,
+   * and every reader that asks "is a run working or coming" — the stop poll above all —
+   * must read the thread's newest word rather than the request nobody took up. Before
+   * the record, the newest word was the person's command, and the machinery's own
+   * comments on a node with no run behind them are what it kept deleting.
+   */
+  test("a wrapped-up handover record leaves no run in flight", () => {
+    const asked = [comment(10, "2026-10-24T09:00:00Z", "/engineer", "User")];
+    expect(inFlight(asked)).toBe(true);
+    const settled = [
+      ...asked,
+      comment(
+        11,
+        "2026-10-24T09:05:00Z",
+        "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:handover=wrapped-up ask=10 run=5 -->\nAtomaton: this run stopped before it took the turn.",
+      ),
+    ];
+    expect(inFlight(settled)).toBe(false);
+    // The narrowing a merged pull request applies is not what did it: this node can
+    // still host a run, and the thread's own word is the whole reason.
+    expect(inFlight(settled, { merged: true })).toBe(false);
   });
 
   /**

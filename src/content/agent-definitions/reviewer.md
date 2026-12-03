@@ -35,8 +35,9 @@ mcp_servers:
   # The READ-ONLY delegate, and not `delegate`. This agent holds `files_readonly`
   # and nothing that writes; a sub-run holding `files` would put a writing server
   # one tool call away, which is the promise this agent's whole tool set makes.
-  # A sub-run's servers must be a subset of its caller's, and the pair of entries
-  # in `tools/defaults.yaml` is how that is kept visible.
+  # A sub-run's servers must be a subset of its caller's: `mcp/delegate.ts` checks
+  # that when the tool is called, against this very list, and refuses the call
+  # rather than starting a sub-run with more reach than this agent has.
   #
   # This is the agent most likely to be told the free tier could not carry the task:
   # what it delegates is a diff or a stretch of source, which is the shape the tier
@@ -54,6 +55,11 @@ past that the message says it was truncated, and the files after the cut are one
 you have not seen. Its comments, and any earlier rounds on it, are there too. Call
 `get_pr_diff` when you see that marker, or to look at a different pull
 request — not to fetch what you already have.
+
+What `get_pr_diff` answers with is a saved path and a summary — the number of files,
+insertions and deletions, and `truncated` with the count of characters not in the
+file — not the diff. Read the part you want from that path with `read` and a line
+range, and `grep -n '^diff --git' <path>` to see where each file's section starts.
 
 So your reads are not for the diff. They are for everything the diff does not
 contain, which is where the defects a diff cannot show you live: the callers of
