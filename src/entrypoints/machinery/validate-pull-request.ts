@@ -96,7 +96,7 @@
  *
  * Usage:
  *   validate-pull-request.ts --repo owner/name --number N --branch atomaton/issue-N
- *     --workflow ci.yml --def-dir DIR --deliverable-report FILE --head-tree DIR
+ *     --def-dir DIR --deliverable-report FILE --head-tree DIR
  *     [--asked-by-person true] [--ask ID] [--timeout-seconds 1800]
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -114,21 +114,22 @@ import { latestRequestOn } from "../../adapters/github/thread.ts";
 import { takeDownPersonCommand } from "../../adapters/github/removed-comment.ts";
 import { findConflictMarkers } from "./lib/conflict-markers.ts";
 import { hasAgentDefinition } from "../../adapters/runner/agent-definitions.ts";
+import { getWorkflowName } from "../../adapters/runner/config.ts";
+import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 import {
   isPassingCheckRun,
   mirrorCheckRuns,
-  MIRROR_EXTERNAL_ID,
   type ReportedCheckRun,
 } from "../../domain/delivery/standing-verdict.ts";
+import { mirrorCheckRunBody, type CheckRunFields } from "../../adapters/github/mirror-checks.ts";
 
 export interface ValidatePullRequestArgs {
   repo: string;
   number: string;
   branch: string;
-  workflow: string;
   /**
    * Directory holding `agent-definitions/*.md`, for resolving the `/<agent>` line
    * the pull request's body carries.
@@ -495,6 +496,9 @@ function listCheckRuns(repo: string, headSha: string, name: string): ListedCheck
  * Send one check-run write — a `POST` that creates it or a `PATCH` that moves the one
  * already there — retrying a failed write once.
  *
+ * Transport only: what goes in the body is the caller's, and a creation's body is built
+ * by `mirrorCheckRunBody` so the marker identifying it cannot be left out.
+ *
  * A failed write used to be a `WARN` and nothing else — the run went on to exit green,
  * the required context was absent from the commit, and a pull request could be handed
  * to a person who then could not merge it (#632). The `::error::` puts the failure
@@ -514,9 +518,10 @@ function sendCheckRun(
   conclusion: string,
   verb: "POST" | "PATCH",
   path: string,
-  fields: string[],
+  fields: CheckRunFields,
 ): void {
-  const send = () => gh("api", "--method", verb, path, ...fields.flatMap((field) => ["-f", field]));
+  const send = () =>
+    gh("api", "--method", verb, path, ...Object.entries(fields).flatMap(([key, value]) => ["-f", `${key}=${value}`]));
 
   let written = send();
   if (written.code) {
@@ -569,9 +574,9 @@ function writeCheckRun(repo: string, headSha: string, name: string, conclusion: 
   const stale = mirrors.filter((run) => run.status !== "completed" || run.conclusion !== conclusion);
   if (stale.length > 0) {
     for (const run of stale) {
-      sendCheckRun(repo, headSha, name, conclusion, "PATCH", `repos/${repo}/check-runs/${run.id}`, [
-        `conclusion=${conclusion}`,
-      ]);
+      sendCheckRun(repo, headSha, name, conclusion, "PATCH", `repos/${repo}/check-runs/${run.id}`, {
+        conclusion,
+      });
     }
     return;
   }
@@ -580,14 +585,18 @@ function writeCheckRun(repo: string, headSha: string, name: string, conclusion: 
     return;
   }
 
-  sendCheckRun(repo, headSha, name, conclusion, "POST", `repos/${repo}/check-runs`, [
-    `name=${name}`,
-    `head_sha=${headSha}`,
-    "status=completed",
-    `conclusion=${conclusion}`,
-    // What a later validation recognises its own earlier run by: see `standing-verdict.ts`.
-    `external_id=${MIRROR_EXTERNAL_ID}`,
-  ]);
+  sendCheckRun(
+    repo,
+    headSha,
+    name,
+    conclusion,
+    "POST",
+    `repos/${repo}/check-runs`,
+    // Carries what a later validation recognises its own earlier run by, as a field of
+    // the body rather than an argument: the marker the read in `standing-verdict.ts`
+    // recognises cannot be left out. See `mirror-checks.ts`.
+    mirrorCheckRunBody(name, headSha, "completed", conclusion),
+  );
 }
 
 /**
@@ -772,7 +781,6 @@ function main(): void {
       repo: { type: "string" },
       number: { type: "string" },
       branch: { type: "string" },
-      workflow: { type: "string" },
       "def-dir": { type: "string" },
       "deliverable-report": { type: "string" },
       "head-tree": { type: "string" },
@@ -784,15 +792,19 @@ function main(): void {
 
   const repo = values.repo ?? "";
   const branch = values.branch ?? "";
-  const workflow = values.workflow ?? "";
   const defDir = values["def-dir"] ?? "";
-  if (!repo || !branch || !workflow || !defDir) {
+  if (!repo || !branch || !defDir) {
     console.error(
-      "usage: validate-pull-request.ts --repo owner/name --number N --branch B --workflow W " +
+      "usage: validate-pull-request.ts --repo owner/name --number N --branch B " +
         "--def-dir DIR --deliverable-report FILE --head-tree DIR",
     );
     process.exit(1);
   }
+  // The workflow this project calls CI. Read here, through the typed reader, rather
+  // than handed in by the step that runs this: a name that arrives as a string is a
+  // second answer to a question `checks.your_workflow` already answers, and the
+  // fallback used to be written on both sides with nothing keeping them equal.
+  const workflow = getWorkflowName("ci", DEFAULT_CI_WORKFLOW);
 
   // Read before anything is decided, and an absent file stops the run. The step
   // that writes it writes it unconditionally, including empty, so absence means the

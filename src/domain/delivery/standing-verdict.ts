@@ -42,14 +42,24 @@
  *
  * `external_id` is where a producer names its own run. GitHub Actions fills it with the
  * job's UUID; a check run created through `POST /check-runs` carries `""` unless its
- * creator sets one, and the marker below is what this repository sets now.
+ * creator sets one. `MIRROR_EXTERNAL_ID` is what this repository sets, and matching it
+ * exactly is the whole identification: a run without the marker is not a mirror, whatever
+ * else it carries.
  *
- * The empty string is accepted read-side because every mirror written before the marker
- * existed carries one, and a commit left stuck by one of those has to be repairable. The
- * cost is that another app could post a check run with no external_id and exactly a
- * required context's name and be adopted as a mirror: the read would count it, and the
- * write would try to update it — which GitHub refuses for a run another app created, so
- * the harm is a warning rather than a changed verdict.
+ * The empty string used to be accepted here too, because mirrors written before the
+ * marker existed carry one — and that made the identification rest on the writer's
+ * manners: an empty `external_id` is also what any other app's check run carries, so a
+ * stray run of a required name was adopted as a mirror. The creation body builds the
+ * marker in (`mirror-checks.ts`), which is what lets this name nothing but its own runs.
+ *
+ * ## A commit whose mirror predates the marker
+ *
+ * Its mirror is not recognised here, and moving it is not possible either: GitHub refuses
+ * a `PATCH` of a run another app created. What reads it is the fallback — with no mirror
+ * of the name, the worst of the name's own runs is the answer — and what repairs the
+ * commit is the next push, whose validation writes a marked mirror. A pull request begun
+ * before the marker may stay refused until it is pushed again; the window closes as
+ * pushes replace those commits.
  */
 
 import { conclusionPassed } from "../work/pr-validation.ts";
@@ -79,8 +89,7 @@ export interface ReportedCheckRun {
 
 /** Whether `run` is a mirror this repository wrote rather than a workflow's own run. */
 export function isMirrorCheckRun(run: Pick<ReportedCheckRun, "external_id">): boolean {
-  const id = (run.external_id ?? "").trim();
-  return id === "" || id === MIRROR_EXTERNAL_ID;
+  return run.external_id === MIRROR_EXTERNAL_ID;
 }
 
 /**

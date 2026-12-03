@@ -4,12 +4,14 @@
  *
  * ## Why a handoff has to look at the commit (#632)
  *
- * A required context on the base branch is satisfied only by the check run
- * `validate-pull-request.ts` mirrors onto the head commit: a check derived from a
- * `workflow_dispatch` run does not count toward a ruleset, and GitHub's own
- * `pull_request` run does not either while it sits at `action_required` unapproved.
- * The mirror is written by a validation, and a validation is started by a push, by
- * `create_pr`/`commit_and_push`, or by a person's command — none of which is
+ * A required context on the base branch is satisfied by a check run of that name on the
+ * commit, and the one this repository controls is the mirror `validate-pull-request.ts`
+ * writes through the Checks API: it is the only run a later verdict can move. A check
+ * derived from a `workflow_dispatch` run does not land on the head at all — the checks
+ * are dispatched at the default branch and name the head commit in their title (#813) —
+ * and GitHub's own `pull_request` run does not count while it sits at `action_required`
+ * unapproved. The mirror is written by a validation, and a validation is started by a
+ * push, by `create_pr`/`commit_and_push`, or by a person's command — none of which is
  * guaranteed to have covered the commit that is final when a turn ends. In #632 the
  * last push landed after the validation that ran, so no mirror was ever written for
  * the head the pull request ended on. The turn then went to a person over a governance

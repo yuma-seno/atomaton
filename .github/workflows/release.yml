@@ -529,7 +529,7 @@ jobs:
           # The merge is made with GITHUB_TOKEN, so it fires no `push`, and
           # `deploy.on_merge` never runs on its own -- the dispatch below is the
           # bridge for that, the same one the machinery's own merges go through.
-          gh pr merge "$PR" --repo "$REPO" --merge
+          bun src/entrypoints/machinery/merge-pr.ts --repo "$REPO" --number "$PR"
 
           # The merge commit is the fact the next stage needs; poll rather than
           # assume the command's exit means the merge happened.

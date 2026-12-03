@@ -25,11 +25,14 @@
  *
  *   merge-tool-packages.ts --shipped packages.json --config config.yaml --out merged.json
  *
- * A missing or unreadable config is not an error: a project that declares nothing is
- * the ordinary case, and the shipped list alone is the right answer for it.
+ * A MISSING config is not an error: a project that declares nothing is the ordinary
+ * case, and the shipped list alone is the right answer for it. A config that is there
+ * and will not parse is an error, because the two used to arrive as the same warning
+ * and the packages it named were then installed by nobody.
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { readConfigFile } from "../../adapters/runner/config.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 export interface MergeToolPackagesArgs {
@@ -63,21 +66,20 @@ export function mergePackages(shipped: PackageLists, project: PackageLists): Rec
   return out;
 }
 
-/** `tools.packages` from a config, or nothing. Unreadable reads as nothing. */
+/** `tools.packages` from a config, or nothing when this project declares none. */
 function projectPackages(configPath: string): PackageLists {
-  if (!existsSync(configPath)) return {};
-  try {
-    const config = Bun.YAML.parse(readFileSync(configPath, "utf8")) as {
-      tools?: { packages?: PackageLists };
-    };
-    return config.tools?.packages ?? {};
-  } catch (error) {
-    // A config that will not parse is a real problem, and it is one every other step
-    // in the run reports with the file in front of it. Failing here as well would
-    // replace that message with this one.
-    console.error(`::warning::${configPath} could not be read for \`tools.packages\`: ${(error as Error).message}`);
-    return {};
+  const config = readConfigFile(configPath);
+  // A project that declares nothing is the ordinary case, and the shipped list alone
+  // is the right answer for it.
+  if (config.status === "missing") return {};
+  if (config.status === "broken") {
+    // A config that will not parse is not an absence. Continuing with `{}` would
+    // install nothing and say nothing about why, and the run then fails much later as
+    // a tool server that will not start.
+    console.error(`::error::${configPath}: could not be read for \`tools.packages\`: ${config.reason}`);
+    process.exit(1);
   }
+  return (config.config as { tools?: { packages?: PackageLists } } | undefined)?.tools?.packages ?? {};
 }
 
 function main(): void {

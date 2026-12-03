@@ -139,15 +139,25 @@ describe("standingFor", () => {
 });
 
 describe("the mirror, told apart from the workflow's own run", () => {
-  test("an empty external_id is a mirror: every run written before the marker carries one", () => {
-    expect(isMirrorCheckRun({ external_id: "" })).toBe(true);
-    expect(isMirrorCheckRun({ external_id: null })).toBe(true);
-    expect(isMirrorCheckRun({})).toBe(true);
+  test("the marker is the whole identification", () => {
+    expect(isMirrorCheckRun({ external_id: "atomaton-mirror" })).toBe(true);
   });
 
-  test("the marker is a mirror, and a job's UUID is not", () => {
-    expect(isMirrorCheckRun({ external_id: "atomaton-mirror" })).toBe(true);
-    expect(isMirrorCheckRun({ external_id: "e2dd6fda-6c07-4b55-a1b7-000000000000" })).toBe(false);
+  // Every value here was adopted as a mirror by the rule this replaced — the empty
+  // string explicitly, and the near-misses through its trim. An empty `external_id` is
+  // also what a check run posted by any other app carries (#836), so adopting it made the
+  // identification rest on the writer's manners.
+  test("nothing but the marker is", () => {
+    for (const id of ["", " ", "atomaton-mirror ", " atomaton-mirror", "atomaton mirror", "another-app"]) {
+      expect(isMirrorCheckRun({ external_id: id }), JSON.stringify(id)).toBe(false);
+    }
+  });
+
+  // A run with no `external_id` at all, which is how a caller that dropped the field
+  // would arrive.
+  test("a run carrying no external_id is not a mirror", () => {
+    expect(isMirrorCheckRun({})).toBe(false);
+    expect(isMirrorCheckRun({ external_id: null })).toBe(false);
   });
 
   test("a writer is handed back the mirrors it may move, with its own run type", () => {

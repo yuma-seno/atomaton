@@ -26,7 +26,7 @@ Then the paths, because the path of each thing here is how you know what it is.
 | `agent-definitions/<name>.md` | One agent: which model, which tools, and the role prompt. `<name>` is what `/<name>` dispatches. |
 | `prompt-template.md` | The system prompt each role prompt is placed into. |
 | `skills/<category>/<skill-name>/SKILL.md` | One skill: instructions loaded on demand, beside the `scripts/` and `assets/` they reach for. `<skill-name>` is the name an agent asks for, and the directory is named after it. |
-| `rulesets/main.json` | Branch protection, in GitHub's import format rather than ours. |
+| `rulesets/main.json` | Branch protection, in GitHub's import format rather than ours. It ships already requiring the check the shipped workflow reports. |
 | `delegates/delegates.yaml` | Which server offers which delegate folders. Edit it to add one, or to change what they are called. |
 | `delegates/<name>/agent.md` | One delegate: the provider, the model, and the role prompt its sub-run is started with. **The model is the field you are most likely to want.** |
 | `delegates/<name>/tools.yaml` | What that sub-run may reach. Narrowing it here is what makes a delegate safe to give to an agent that must not write. |
@@ -58,6 +58,7 @@ themselves.
 | `customer-doc` | `docs/` | A run must deliver a document a customer will open — a docx report, a pptx deck or an xlsx estimate. |
 | `environment` | `engineering/` | Something needed is not installed, an install fails, or the work tree is broken. |
 | `gh-actions-surface` | `security/` | An audit covers CI and workflow files. |
+| `invariant-shape` | `engineering/` | A design or review touches a boundary, a handover, a permission, or a value other code will trust. |
 | `japanese` | `writing/` | Writing for a person in Japanese — the report, a question, a pull request body. |
 | `on-demand-audit` | `security/` | Asked to run a security audit, or dispatching one — the procedure both ends follow. |
 | `pipeline-setup` | `delivery/` | `checks` is empty, a pull request comes back with no required check, or nothing deploys on merge. |
@@ -109,7 +110,7 @@ added.
 | Server | What it is for |
 | --- | --- |
 | `files` | Reads, searches and changes files in the work tree. Its tools are named `read`, `grep`, `glob`, `edit`, `write`, `list`, with no server prefix. |
-| `files_readonly` | The same server with the three that write left out, for agents that must not change anything. |
+| `files_readonly` | The same server started `--mode readonly`, which leaves out the two that write and refuses them, for agents that must not change anything. |
 | `shell` | Runs one foreground command. Guarded, and holds no credentials of its own. |
 | `github` | Issues, pull requests, comments, and every Git mutation. |
 | `web` | Fetches a URL. Searching the web is a skill, not a tool. |

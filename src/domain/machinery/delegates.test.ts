@@ -13,6 +13,7 @@ import {
   reportFrom,
   resolveRoster,
   serverNamesOf,
+  serversOutsideCaller,
 } from "./delegates.ts";
 
 /** A filesystem of literal contents, keyed by path. */
@@ -164,6 +165,47 @@ describe("serverNamesOf", () => {
 
   test("an empty file declares nothing", () => {
     expect(serverNamesOf({ watch: {} })).toEqual([]);
+  });
+});
+
+/**
+ * The subset rule: a sub-run may hold nothing its caller does not.
+ *
+ * The case that matters is the reviewer's — an agent holding `files_readonly` given a
+ * delegate whose folders hold `files` — and it is the one no file comparison used to
+ * catch, because both files were correct on their own. Written here as a pure function
+ * so the rule can be asked without a roster, a definition, or a run.
+ */
+describe("serversOutsideCaller", () => {
+  test("a sub-run taken from the caller's own servers is inside it", () => {
+    expect(serversOutsideCaller(["files_readonly", "github", "delegate_readonly"], ["files_readonly"]))
+      .toEqual([]);
+  });
+
+  test("a writing server under a read-only caller is named on its own", () => {
+    expect(
+      serversOutsideCaller(["files_readonly", "delegate_readonly"], ["files", "shell"]),
+    ).toEqual(["files", "shell"]);
+  });
+
+  /** One name the caller lacks is enough; the rule is about the whole set. */
+  test("one server the caller does not hold fails the check", () => {
+    expect(serversOutsideCaller(["files_readonly"], ["files_readonly", "shell"])).toEqual(["shell"]);
+  });
+
+  test("order is the sub-run's, so the first name is the first server it would start", () => {
+    expect(serversOutsideCaller(["github"], ["shell", "files", "github"])).toEqual(["shell", "files"]);
+  });
+
+  /**
+   * A caller that holds nothing leaves nothing inside it, and a sub-run that holds
+   * nothing is inside that. Both are answers rather than errors: a definition whose
+   * `mcp_servers` could not be read arrives here as the empty list and is refused by
+   * every non-empty folder — the refusal is in the server, not in this function.
+   */
+  test("an empty caller holds nothing, and an empty sub-run needs nothing", () => {
+    expect(serversOutsideCaller([], ["files"])).toEqual(["files"]);
+    expect(serversOutsideCaller([], [])).toEqual([]);
   });
 });
 
