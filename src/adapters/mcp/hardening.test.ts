@@ -6,9 +6,20 @@
  * reason an agent can act on. The refusal text matters as much as the refusal — a
  * call refused without naming `tools/lib/harden.ts` is a run that cannot be fixed.
  */
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { hardeningRefusal, hardeningState, noteHardened, refuseHardening, resetHardening } from "./hardening.ts";
 
+/**
+ * The state is process-global by design (see hardening.ts, "Why module state is the
+ * right place for it"), so this file also runs inside a process where another test
+ * file imported a server entry — `tests/contract/attachments-*.test.ts` imports
+ * `mcp/attachments.ts`, whose module top level hardens. `beforeEach` clears what
+ * arrived before this file's first test; `afterEach` leaves nothing behind for the
+ * file after this one. Neither is a workaround: the property under test is "what the
+ * note says in a process that has not run the hardening", and that is only observable
+ * from a state this file established itself.
+ */
+beforeEach(() => resetHardening());
 afterEach(() => resetHardening());
 
 describe("the note hardenCredentialHolder leaves", () => {
