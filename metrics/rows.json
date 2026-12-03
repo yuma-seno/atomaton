@@ -53128,6 +53128,31 @@
     ]
   },
   {
+    "path": "sessions/issue-937/architect.json",
+    "agent": "architect",
+    "messages": 4,
+    "calls": 0,
+    "failed": 0,
+    "refused": 0,
+    "skills": [],
+    "reported": false,
+    "tools": {},
+    "acts": {},
+    "runs": [
+      {
+        "compactions": 0,
+        "ended": "2026-12-03T12:58:45Z",
+        "ended_because": "failed",
+        "iterations": 0,
+        "loop_recoveries": 0,
+        "messages": 4,
+        "seconds": 8,
+        "server_calls": {},
+        "started": "2026-12-03T12:58:37Z"
+      }
+    ]
+  },
+  {
     "path": "sessions/issue-96/archive/engineer-1.json",
     "agent": "engineer",
     "messages": 268,
