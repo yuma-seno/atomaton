@@ -53410,7 +53410,7 @@
   {
     "path": "sessions/issue-937/architect.json",
     "agent": "architect",
-    "messages": 4,
+    "messages": 6,
     "calls": 0,
     "failed": 0,
     "refused": 0,
@@ -53429,6 +53429,17 @@
         "seconds": 8,
         "server_calls": {},
         "started": "2026-12-03T12:58:37Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-03T15:24:15Z",
+        "ended_because": "failed",
+        "iterations": 0,
+        "loop_recoveries": 0,
+        "messages": 6,
+        "seconds": 8,
+        "server_calls": {},
+        "started": "2026-12-03T15:24:07Z"
       }
     ]
   },
