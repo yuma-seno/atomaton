@@ -36,12 +36,19 @@ const PASSING = new Set(["success", "skipped", "neutral"]);
 /**
  * Whether a conclusion is a pass.
  *
- * Named rather than left as the set, because two callers ask it: the verdict below, and
- * `validate-pull-request.ts`, which adopts an existing CI run instead of asking CI again
- * only where that run passed (#811).
+ * Named rather than left as the set, because the same vocabulary answers three
+ * questions: the verdict below, the standing verdict on a check run
+ * (`domain/delivery/standing-verdict.ts`), and `validate-pull-request.ts` adopting an
+ * existing CI run instead of asking CI again only where that run passed (#811). One set
+ * of words, one place they are compared.
+ *
+ * It lives in this inner context because what a run's conclusion word MEANS is settled
+ * here first, and a check run carries the same field and the same words. The arrow
+ * therefore runs delivery → work, which is the allowed direction; a copy in delivery
+ * would have had this module import outward to reach it.
  */
-export function conclusionPassed(conclusion: string): boolean {
-  return PASSING.has(conclusion.trim().toLowerCase());
+export function conclusionPassed(conclusion: string | null): boolean {
+  return PASSING.has((conclusion ?? "").trim().toLowerCase());
 }
 
 /**

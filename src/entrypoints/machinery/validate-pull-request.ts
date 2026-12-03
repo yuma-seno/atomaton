@@ -102,7 +102,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
-import { conclusionPassed, contextsPassed, decideValidationOutcome } from "../../domain/work/pr-validation.ts";
+import { contextsPassed, decideValidationOutcome } from "../../domain/work/pr-validation.ts";
 import { dispatchWorkflow, gh, ghRead } from "../../adapters/github/gh.ts";
 import { ciDispatchArgs } from "../../adapters/actions/dispatch-targets.ts";
 import { readBranchRules } from "../../adapters/github/branch-rules.ts";
@@ -120,11 +120,11 @@ import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 import {
-  isMirrorCheckRun,
-  mirrorCheckRunBody,
-  type CheckRunFields,
-  type IdentifiedCheckRun,
-} from "../../adapters/github/mirror-checks.ts";
+  isPassingCheckRun,
+  mirrorCheckRuns,
+  type ReportedCheckRun,
+} from "../../domain/delivery/standing-verdict.ts";
+import { mirrorCheckRunBody, type CheckRunFields } from "../../adapters/github/mirror-checks.ts";
 
 export interface ValidatePullRequestArgs {
   repo: string;
@@ -300,7 +300,7 @@ const VERDICT_EVENTS = new Set(["workflow_dispatch", "pull_request"]);
  * - `action_required` never ran -- that is the hold GitHub puts on a bot's pull request.
  */
 function reusableVerdict(run: CiRun): boolean {
-  return run.status === "completed" && conclusionPassed(run.conclusion ?? "");
+  return isPassingCheckRun(run);
 }
 
 /**
@@ -449,17 +449,20 @@ function reportConflictMarkers(
 }
 
 /** A check run as the list read reports it: an id to address, plus what it concluded. */
-interface ListedCheckRun extends IdentifiedCheckRun {
+interface ListedCheckRun extends ReportedCheckRun {
   id: number;
 }
 
 /**
- * The mirror check runs on this commit under this name — every one of them, or `null`
- * when the read could not answer.
+ * The check runs on this commit under this name — every one of them, or `null` when the
+ * read could not answer.
  *
  * `filter=all` is the reason this read exists. The endpoint's default is `latest`, which
  * answers with one run per name, so the stale mirror a merge is blocked on is exactly
  * the one a default read leaves out.
+ *
+ * Which of these runs this repository may move is not asked here: `mirrorCheckRuns` says
+ * so, from the same reading of a commit's checks that every other consumer makes.
  *
  * `null` rather than `[]` on a failure, because the two lead to different writes: an
  * empty list means no mirror has been written yet and one is created, while an
@@ -468,7 +471,7 @@ interface ListedCheckRun extends IdentifiedCheckRun {
  * creates rather than updates, so the worst case is the duplicate this change exists to
  * stop rather than a commit with nothing on it.
  */
-function listMirrors(repo: string, headSha: string, name: string): ListedCheckRun[] | null {
+function listCheckRuns(repo: string, headSha: string, name: string): ListedCheckRun[] | null {
   const path =
     `repos/${repo}/commits/${headSha}/check-runs` +
     `?check_name=${encodeURIComponent(name)}&filter=all&per_page=100`;
@@ -480,9 +483,9 @@ function listMirrors(repo: string, headSha: string, name: string): ListedCheckRu
   }
   try {
     const { check_runs = [] } = JSON.parse(stdout || "{}") as { check_runs?: ListedCheckRun[] };
-    // Both filters, deliberately: `check_name` narrows server-side, and this one keeps a
-    // server that ignored the parameter from handing back every check on the commit.
-    return check_runs.filter((run) => run.name === name && isMirrorCheckRun(run));
+    // `check_name` narrows server-side; this keeps a server that ignored the parameter
+    // from handing back every check on the commit.
+    return check_runs.filter((run) => run.name === name);
   } catch {
     log(`WARN the check runs named "${name}" on ${headSha.slice(0, 7)} were not JSON`);
     return null;
@@ -559,21 +562,26 @@ function sendCheckRun(
  * new push, which is what makes this fix reach the commits it is about.
  */
 function writeCheckRun(repo: string, headSha: string, name: string, conclusion: string): void {
-  const existing = listMirrors(repo, headSha, name);
-  if (existing !== null && existing.length > 0) {
-    // Every mirror of this name, not the newest: which one a ruleset reads is not
-    // something this script can see, and a verdict that only one of them carries would
-    // leave the question open again.
-    const stale = existing.filter((run) => run.status !== "completed" || run.conclusion !== conclusion);
-    if (stale.length === 0) {
-      log(`check "${name}" is already ${conclusion} on ${headSha.slice(0, 7)}`);
-      return;
-    }
+  const listed = listCheckRuns(repo, headSha, name);
+  // Which of these runs is this repository's to write. The identification is not this
+  // script's rule to hold: `standing-verdict.ts` is where a mirror is told apart from a
+  // workflow's own run of the same name, and every other consumer of a commit's checks
+  // reads it there.
+  const mirrors = listed === null ? [] : mirrorCheckRuns(listed);
+  // Every mirror of this name, not the newest: which one a ruleset reads is not
+  // something this script can see, and a verdict that only one of them carries would
+  // leave the question open again.
+  const stale = mirrors.filter((run) => run.status !== "completed" || run.conclusion !== conclusion);
+  if (stale.length > 0) {
     for (const run of stale) {
       sendCheckRun(repo, headSha, name, conclusion, "PATCH", `repos/${repo}/check-runs/${run.id}`, {
         conclusion,
       });
     }
+    return;
+  }
+  if (mirrors.length > 0) {
+    log(`check "${name}" is already ${conclusion} on ${headSha.slice(0, 7)}`);
     return;
   }
 
@@ -585,7 +593,8 @@ function writeCheckRun(repo: string, headSha: string, name: string, conclusion: 
     "POST",
     `repos/${repo}/check-runs`,
     // Carries what a later validation recognises its own earlier run by, as a field of
-    // the body rather than an argument. See `mirror-checks.ts`.
+    // the body rather than an argument: the marker the read in `standing-verdict.ts`
+    // recognises cannot be left out. See `mirror-checks.ts`.
     mirrorCheckRunBody(name, headSha, "completed", conclusion),
   );
 }
