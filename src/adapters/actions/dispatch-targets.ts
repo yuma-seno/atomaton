@@ -169,11 +169,12 @@ export function dispatchPostMergeAgent(repo: string, subIssueNum: number, agent:
  *
  * Three answers, because the caller has to act on all three differently, and two of
  * them used to be one: a probe that could not answer fell back into the branch form
- * and said nothing (#832). `head` is the shipped shape, `branch` is the one a project
- * DECLARED by naming its own workflow, and `refused` carries why there is no safe
- * form plus whose fault that is -- `workflow` is a declaration that cannot be used
- * (the pull request's verdict is decided by it), `machinery` is this side failing to
- * answer (no verdict may be invented).
+ * and said nothing (#832). `head` names the commit as an input, `branch` runs at the
+ * pull request's branch, and `refused` carries why there is no safe form plus whose
+ * fault that is -- `workflow` is a declaration that cannot be used (the pull request's
+ * verdict is decided by it), `machinery` is this side failing to answer (no verdict may
+ * be invented). The branch form is reachable only for a project's own workflow; see
+ * `ciDispatchArgs`.
  *
  * A returned value rather than a throw: `None of them throws` is this module's
  * contract, and a caller that has to catch is a caller that decides by accident.
@@ -196,37 +197,43 @@ export type CiDispatchForm =
  * the default branch and hands the head commit in as `pr_head`, which the workflow
  * checks out as data (`atomaton-check.wac.ts` states the whole rule).
  *
- * ## The branch form is a DECLARATION, never a fallback
+ * ## `--ref` at the branch: a declaration for their workflow, never a fallback for ours
  *
- * A repository that named its own CI (`checks.your_workflow`) wrote a workflow that
- * knows nothing about `pr_head` and never will, so `--ref` at the branch is the form
- * its file was written for. A `workflow` that is not the shipped one IS that setting
- * -- the caller resolved it from config -- so this function reads no declaration for
- * it and probes nothing: their file is not a copy of ours to ask about our inputs.
+ * Two different workflows reach it, for two different reasons:
  *
- * The branch form used to be reached from the shipped workflow too: the declaration
- * read below could answer "not there", and the dispatch then quietly went to the pull
- * request's branch -- the judging-itself dispatch, chosen by a read that failed. The
- * read now answers three ways and every answer other than "declares" is a refusal, so
- * no path from the shipped workflow reaches `--ref` at the branch, probe or no probe.
+ * - **The project's own** (`checks.your_workflow`). Their workflow is the declaration, and
+ *   `docs/pipeline/tasks/make-a-workflow-of-your-own-work-when-atomaton-starts-it.md` gives
+ *   them two documented shapes, chosen by the same read this function makes of the default
+ *   branch's copy: declaring `pr_head` gets their workflow started there with the head as
+ *   data, and not declaring it gets it started at the pull request's branch, which is the
+ *   file they wrote. Both are valid for their file, so neither is a fallback, and a project
+ *   that marks `pr_head` required cannot be dispatched any other way.
+ * - **The shipped workflow.** `--ref` is not reachable at all. It used to be: the read
+ *   could answer "not there", and the dispatch then quietly went to the pull request's
+ *   branch -- the run in which a pull request judges itself, chosen by a read that failed.
+ *   The read now answers three ways and every answer other than "declares" is a refusal,
+ *   so no path from the shipped workflow reaches `--ref` at the branch, probe or no probe.
  *
- * What that costs is the window the fallback existed for: a default branch older than
- * `pr_head` can no longer validate the pull request that carries the release adding it.
- * That pull request is refused with the reason spelled out, and the reason says what a
- * person does instead -- so the release still arrives, by a decision rather than by a
- * dispatch nobody was told about.
+ * What that costs the shipped side is the window the fallback existed for: a default branch
+ * older than `pr_head` can no longer validate the pull request carrying the release that
+ * adds it. That pull request is refused with the reason spelled out, and the reason says
+ * what a person does instead -- so the release still arrives, by a decision rather than by
+ * a dispatch nobody was told about.
  */
 export function ciDispatchArgs(repo: string, workflow: string, prHead: string, branch: string): CiDispatchForm {
   const target = ["--repo", repo];
 
   if (workflow !== DEFAULT_CI_WORKFLOW) {
-    return branch.trim()
-      ? { form: "branch", args: [...target, "--ref", branch] }
-      : {
-          form: "refused",
-          kind: "machinery",
-          reason: `no branch was given for ${workflow}, and \`--ref\` with nothing after it starts nothing.`,
-        };
+    if (!branch.trim()) {
+      return {
+        form: "refused",
+        kind: "machinery",
+        reason: `no branch was given for ${workflow}, and \`--ref\` with nothing after it starts nothing.`,
+      };
+    }
+    return prHead.trim() && defaultBranchInputDeclaration(repo, workflow, "pr_head") === "declares"
+      ? { form: "head", args: [...target, "-f", `pr_head=${prHead}`] }
+      : { form: "branch", args: [...target, "--ref", branch] };
   }
 
   if (!prHead.trim()) {
@@ -271,14 +278,16 @@ export function ciDispatchArgs(repo: string, workflow: string, prHead: string, b
  * under test would be the failure both callers exist to avoid.
  *
  * Three answers rather than two, because "it is not there" and "I could not look" are
- * different facts and used to be the same one. The second was the dangerous one: it
- * meant the dispatch went at the pull request's branch, and nothing said a failed read
- * had chosen the form. "absent" is a declaration this caller can act on only by
- * refusing; "unreadable" belongs to whichever side failed to answer.
+ * different facts and used to be the same one. For OUR workflow the second was the
+ * dangerous one: it meant the dispatch went at the pull request's branch, and nothing
+ * said a failed read had chosen the form -- so there "absent" and "unreadable" are
+ * refusals, each saying which it was. A project's own workflow reads the same three
+ * answers and uses two: either shape is valid for their file, so both "absent" and
+ * "unreadable" take the branch form, and the read's own log line says when it failed.
  *
- * Two callers, and the reasons it can be "absent": a project naming its own workflow
- * never declares Atomaton's inputs (that arm is answered above, without a read), and a
- * default branch older than the input predates it.
+ * Two callers, and the reasons it can be "absent": a project's own workflow may simply
+ * not declare `pr_head` (the documented second shape), and a default branch older than
+ * the input predates it.
  */
 function defaultBranchInputDeclaration(
   repo: string,

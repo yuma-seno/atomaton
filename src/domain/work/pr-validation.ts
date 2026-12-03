@@ -53,8 +53,12 @@ export function conclusionPassed(conclusion: string): boolean {
  * `no-conclusion`        the run timed out, was cancelled, or could not be found.
  * `deliverable-invalid`  the pull request would merge a `.github/atomaton/` that
  *                        cannot start a run, so CI was never dispatched.
+ * `dispatch-refused`     no dispatch form was valid for this commit, so CI was never
+ *                        started and there is no run to judge. Failing checks and a brief
+ *                        like the one above, and the reason names what is wrong -- it is
+ *                        not the pull request's `.github/atomaton/`.
  */
-export type ValidationVerdict = "passed" | "failed" | "no-conclusion" | "deliverable-invalid";
+export type ValidationVerdict = "passed" | "failed" | "no-conclusion" | "deliverable-invalid" | "dispatch-refused";
 
 export interface ValidationOutcome {
   /**
@@ -147,6 +151,17 @@ export interface ValidationInput {
    * hand anyone. Here there is one, and its author is the agent that just wrote it.
    */
   deliverableProblems?: readonly string[];
+  /**
+   * Why the check workflow could not be started, when `ciDispatchArgs` refused every
+   * form. Absent is the normal case.
+   *
+   * Separate from `deliverableProblems` on purpose: both mean "CI was not run", and the
+   * headline this domain renders for the other one is `.github/atomaton/ is not
+   * internally consistent` -- which is false here. A refusal is about the DEFAULT
+   * branch's copy of the workflow, or about a read that failed, and a brief claiming the
+   * pull request's own tree is broken sends its reader to the wrong tree.
+   */
+  dispatchRefused?: string;
 }
 
 /**
@@ -231,7 +246,22 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   // the only thing that can carry a name.
   const handedOn = next.next !== undefined;
 
-  // Judged first, and treated as the red CI run it stands in for: failing checks so
+  // No form was valid, so there is no run and no conclusion -- and the reason is the whole
+  // of what this verdict knows. Judged like the broken deliverable below (failing checks,
+  // a brief) but with its own name and its own sentence, because the two are different
+  // faults: that one is the pull request's declared machinery, this one is the workflow
+  // it would be checked by. The caller has already refused to dispatch; this is what the
+  // pull request is told and what blocks its merge.
+  const dispatchRefused = (input.dispatchRefused ?? "").trim();
+  if (dispatchRefused) {
+    return {
+      verdict: "dispatch-refused",
+      ...next,
+      summary: handedOn ? dispatchRefused : `${dispatchRefused}${askFor(engineerAgent)}`,
+    };
+  }
+
+  // Judged next, and treated as the red CI run it stands in for: failing checks so
   // the merge is blocked, a comment so whoever acts next has the problems at once.
   // Failing the workflow step instead would have written no check at all, which
   // leaves the required context pending forever — a pull request only a human can

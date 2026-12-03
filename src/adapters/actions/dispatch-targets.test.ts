@@ -120,19 +120,30 @@ describe("dispatch-ci.ts", () => {
   });
 
   /**
-   * `checks.your_workflow` is the project saying which workflow runs, and their file was
-   * written for `--ref` and reads none of our inputs. So this is a DECLARED form, not a
-   * fallback, and it is decided without asking anything about our own workflow: the test
-   * gives the fake no rule for `workflow view` at all, so a probe would be visible.
+   * A project's own workflow, and the two shapes
+   * `docs/pipeline/tasks/make-a-workflow-of-your-own-work-when-atomaton-starts-it.md`
+   * documents for it: one that declares `pr_head` is started from the default branch with
+   * the head commit as its input, exactly as the shipped one is. Dropping that form is not
+   * this issue's to do, and it would leave a workflow that marks `pr_head` required
+   * undispatched -- `--ref` names no inputs at all.
    */
-  test("a project's own workflow is started at the branch, and the declaration is never read", () => {
-    const r = dispatch({ checks: { your_workflow: "mine.yml" } });
+  test("a project's own workflow that declares pr_head gets the default-branch form too", () => {
+    const r = dispatch({ checks: { your_workflow: "mine.yml" } }, { stdout: DECLARES_PR_HEAD });
+    expect(r.status).toBe(0);
+    const call = r.run ?? [];
+    expect(call).toContain("mine.yml");
+    expect(call, "the commit under test travels as data, from their own workflow").toContain(`pr_head=${SHA}`);
+    expect(call.join(" "), "their file at the pull request's branch would judge it").not.toContain("--ref");
+  });
+
+  /** The other documented shape: no `pr_head` declared, so their file runs from the branch. */
+  test("a project's own workflow that declares no pr_head is started at the branch", () => {
+    const r = dispatch({ checks: { your_workflow: "mine.yml" } }, { stdout: DECLARES_NO_PR_HEAD });
     expect(r.status).toBe(0);
     const call = r.run ?? [];
     expect(call).toContain("mine.yml");
     expect(call).toContain("--ref");
     expect(call, "the pull request's branch, as their file expects").toContain(BRANCH);
-    expect(r.viewed, "the project's declaration is not a question about our file").toBe(false);
   });
 });
 

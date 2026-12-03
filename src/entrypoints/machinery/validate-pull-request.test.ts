@@ -485,9 +485,10 @@ describe("notifyCiWaiting, through the whole script", () => {
    * nothing is started, the required check fails, and the brief says which read answered
    * what.
    *
-   * A pull request refused this way must not be mergeable. The verdict has to be decided
-   * without a conclusion, which is what `deliverable-invalid` already is: CI was never
-   * run, and the problem list is the reason.
+   * A pull request refused this way must not be mergeable, so the checks are failing and
+   * the brief carries the reason as its sentence -- `dispatch-refused`, not
+   * `deliverable-invalid`: nothing is wrong with this pull request's own `.github/atomaton/`,
+   * and that headline would send its reader to the wrong tree.
    */
   test("a default branch that does not declare the input fails the check instead of dispatching at the branch", () => {
     const v = runValidation({
@@ -514,9 +515,12 @@ describe("notifyCiWaiting, through the whole script", () => {
     const written = v.ghCalls.filter((call) => call.includes("POST") && call.join(" ").includes("check-runs"));
     expect(written.length).toBe(1);
     expect(written[0]?.join(" ")).toContain("conclusion=failure");
-    // And the reason reaches the thread, because it is the only thing that says what to do.
+    // And the reason reaches the thread, as the brief's own sentence: it is the only thing
+    // that says what to do, and it must not be dressed as a defect in the pull request's
+    // `.github/atomaton/`, which is not where the fault is.
     expect(v.comments.length).toBe(1);
     expect(v.comments[0]).toContain("does not declare the pr_head input");
+    expect(v.comments[0]).not.toContain("internally consistent");
     expect(v.out.verdict_passed).toBe("false");
   }, WAIT);
 

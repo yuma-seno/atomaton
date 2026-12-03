@@ -23,11 +23,11 @@
  * Usage:
  *   dispatch-ci.ts --repo OWNER/REPO --pr-head SHA --branch BRANCH
  *
- * The head commit is what the checks are started for. The branch is the declared form a
- * project's OWN check workflow is started in (`checks.your_workflow`), and it is not a
- * fallback for anything: the shipped workflow is always started at the default branch
- * with the head as an input, or not started at all. See `ciDispatchArgs`, which owns
- * that decision and answers with the reason when there is no form to use.
+ * The head commit is what the checks are started for. The branch belongs to a project's
+ * OWN check workflow (`checks.your_workflow`), whose two documented shapes it chooses
+ * between; for the shipped workflow it is not used at all -- that one is started at the
+ * default branch with the head as an input, or not started at all. See `ciDispatchArgs`,
+ * which owns that decision and answers with the reason when there is no form to use.
  */
 import { parseArgs } from "node:util";
 import { dispatchCi } from "../../adapters/actions/dispatch-targets.ts";
@@ -39,9 +39,10 @@ export interface DispatchCiArgs {
   /** The pull request's head commit, which is the tree the checks run against. */
   "pr-head": string;
   /**
-   * The branch that commit is the head of. Used only by the declared form: a project
-   * that named its own check workflow in `checks.your_workflow` gets it started AT this
-   * branch, because their file was written for that and declares none of our inputs.
+   * The branch that commit is the head of. Used only for a project's own check workflow
+   * (`checks.your_workflow`): where their file declares no `pr_head` it is started AT
+   * this branch, which is the documented second shape for their workflow. The shipped
+   * one is never started here.
    */
   branch: string;
 }

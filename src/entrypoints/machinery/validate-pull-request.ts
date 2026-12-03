@@ -88,9 +88,10 @@
  * `ciDispatchArgs` answers with a form or with a reason there is none. Two kinds, two
  * outcomes: a READ that failed ends this run with exit 2 and nothing written on the
  * pull request (no run exists, so there is no verdict to report), and a default branch
- * whose workflow cannot check this commit out is reported as a problem — failing checks
- * and a brief that names it. Neither falls back to dispatching at the pull request's
- * branch, which is what the old form did without telling anybody (#832).
+ * whose workflow cannot check this commit out comes back as `dispatch-refused` — failing
+ * checks, and a brief whose sentence is the reason. The shipped workflow never falls back
+ * to being dispatched at the pull request's branch, which is what it used to do without
+ * telling anybody (#832).
  *
  * ## A tree carrying conflict markers is waiting, not failing
  *
@@ -663,10 +664,10 @@ function notifyCiWaiting(repo: string, number: string, askedByPerson: boolean, r
  *   `atomaton-validate-pr.wac.ts` (`1` is a verdict; anything above it means no
  *   verdict was reached). Nothing is written on the pull request.
  * - `workflow` -- the default branch's copy of the check workflow cannot check this
- *   commit out. The pull request's own verdict is still decided, so it comes back as
- *   a problem rather than an exit: failing checks, and a brief naming the reason.
- *   A pull request refused this way is one whose checks never ran, and that has to
- *   block a merge and reach whoever reads it.
+ *   commit out. The pull request's verdict is still decided, so it comes back as
+ *   `dispatch-refused` rather than an exit: failing checks, and a brief whose sentence
+ *   is the reason. A pull request refused this way is one whose checks never ran, and
+ *   that has to block a merge and reach whoever reads it.
  */
 function runCiAndWait(
   repo: string,
@@ -912,14 +913,6 @@ function main(): void {
         );
   const { conclusion, runUrl } = ci;
 
-  // A dispatch the default branch's own declaration refused is judged the way a broken
-  // deliverable is: no run exists to conclude anything, so the reason IS the problem
-  // list, and the machinery below turns it into failing checks and a brief that names
-  // it. The other kind of refusal never reaches here -- it ends the run in
-  // `runCiAndWait`, because a read that failed must not become the pull request's
-  // verdict. See `CiDispatchForm` for which is which.
-  const problems = ci.refused ? [...deliverableProblems, ci.refused] : deliverableProblems;
-
   // Read after the wait, so the thread's answer is for the moment the verdict is
   // decided, not the moment the push landed. One read answers both questions the
   // routing asks of the thread: who its newest call names (the body's line as the
@@ -945,12 +938,18 @@ function main(): void {
   const prBody = bodyRead.known ? (bodyRead.value.body ?? "") : "";
   const engineerAgent = ORIGIN_AGENT_TAG.readProse(prBody) ?? "";
 
+  // A refused dispatch form rides as its own field rather than joining the deliverable
+  // problems: both mean "CI was not run", and the verdict they produce differs only in
+  // what it says about why. The other kind of refusal never reaches here -- it ends the
+  // run in `runCiAndWait`, because a read that failed must not become a verdict. See
+  // `CiDispatchForm` for which is which.
   const outcome = decideValidationOutcome({
     conclusion,
     reviewerAgent: threadRequest?.newestRequestedAgent ?? "",
     engineerAgent,
     hold,
-    deliverableProblems: problems,
+    deliverableProblems,
+    dispatchRefused: ci.refused,
   });
 
   // One check run per required context, all carrying the same conclusion. The list
@@ -985,7 +984,7 @@ function main(): void {
       outcome.verdict !== "passed" ? runUrl : "",
     );
   } else if (outcome.verdict !== "passed") {
-    reportFailure(repo, values.number ?? "", runUrl, outcome.summary, problems);
+    reportFailure(repo, values.number ?? "", runUrl, outcome.summary, deliverableProblems);
   }
 
   // The last thing this run does with the ask it was started for (#822).
