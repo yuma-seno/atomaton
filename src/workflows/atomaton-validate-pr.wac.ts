@@ -291,24 +291,33 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
         },
         run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, manageTurnLabelsRef, { phase: "with-person", number: "\${NUMBER}" })}\n`,
       }),
-      // The other outcome that dispatches nobody, and the one the green step above is
-      // deliberately not: a validation whose CI never concluded (#937). A
-      // machinery-asked validation is holding a node that ended `awaiting-checks` — the
-      // guard is on and the thread's newest word is `waiting` — so "nothing was
-      // dispatched" here means the wait expires, and the turn is a person's.
+      // The one verdict that leaves nobody to run and a node held for a wait that will
+      // not finish (#937): a validation whose CI never concluded. A machinery-asked
+      // validation is holding a node that ended `awaiting-checks` — the guard is on and
+      // the thread's newest word is `waiting` — so "nobody was dispatched" here means the
+      // wait expires, and the turn is a person's.
       //
-      // `no-conclusion` only: `decideValidationOutcome` answers it with no next agent
-      // and a brief saying a human should look, and `handsToPerson` is `passed`-only on
-      // purpose (red dispatches the fix, and the hand-off check would loop — see above).
-      // So this step is where that rule's other side lives, and `expire-checks-wait.ts`
-      // hands back with `handoffCheck: false` for the same reason red is excluded there.
+      // `next_agent == ''` is the fact the notice claims, and it is what keeps the other
+      // two verdicts that reached no CI answer out of here. `conclusion` is empty for
+      // them too — `deliverable-invalid` never ran CI at all and `dispatch-refused` is
+      // what it says — but both of them carry a next agent and the dispatch step above
+      // starts it. Telling a person "nothing is running now" while that run starts, and
+      // writing `waiting-for-person` under a run that is about to write `running`, is two
+      // labels settling in whichever order the runs finish.
       //
-      // Not for a person's command: `asked_by_person` means somebody typed `/<agent>`,
-      // and #822's take-down already names them — a second notice would be the same fact
-      // told twice, with the labels moved under a run that person just asked for.
+      // `handsToPerson` is `passed`-only on purpose (red dispatches the fix, and the
+      // hand-off check would loop — see above), so this is where that rule's other side
+      // lives: `expire-checks-wait.ts` hands back with `handoffCheck: false`, for the same
+      // reason red is excluded there.
+      //
+      // Not for a person's command either: `asked_by_person` means somebody typed
+      // `/<agent>`, and #822's take-down already names them — a second notice would be
+      // the same fact twice, with the labels moved under a run that person just asked
+      // for.
       new TypedOutputsStep({
         name: "Hand the node back: the checks this wait was for never concluded",
         if:
+          `${validateStep.rawOutputs.next_agent} == '' && ` +
           `${validateStep.rawOutputs.conclusion} == '' && ` +
           `\${{ inputs.asked_by_person }} != 'true'`,
         shell: "bash",

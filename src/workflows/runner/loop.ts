@@ -236,11 +236,15 @@ export const dispatchNextAgentStep = new TypedOutputsStep({
  * new turn (#282's refusal cannot fire: an `awaiting-checks` turn delivered no verdict
  * to re-deliver). Red and no-conclusion are the paths they already are.
  *
- * One dispatch per ending, and `arm_checks` is that rule: it is false when the
- * readiness call itself already started a validation (a check that had never run
- * makes it `needsCiDispatch`), because a second dispatch on one pull request cancels
- * the first on `atomaton-validate-<number>`'s concurrency group — losing the wait that
- * was already under way rather than adding one.
+ * One arm per ending, and `arm_checks` is that rule: a step runs once per run, so the
+ * arming is a property of the shape rather than of a flag. It is deliberately NOT
+ * suppressed by a dispatch that already happened. `check_merge_readiness` starts a
+ * validation itself for a required check that has never run (`needsCiDispatch`), and
+ * that dispatch names no ask — so when its verdict is green the run it would start is
+ * refused for naming no ask comment, and the pull request keeps the hold with nothing
+ * running. Two runs in `atomaton-validate-<number>` cancel each other on that group, so
+ * arming over the earlier one costs a cancelled start and is the only way the wait ends
+ * with a dispatch that can actually deliver.
  *
  * The ask is this run's result comment (`postResultCommentStep`), the same identity a
  * hand-off uses: the comment the reviewer's own report landed on, and what the run

@@ -323,21 +323,52 @@ describe("the wiring in the generated workflows (#937)", () => {
    * Criterion 3's other outcome, and the state #937's decision says must not survive:
    * a wait that could not be armed, or could not conclude, hands the node back.
    *
-   * Both writers go to one script, and the gate on each is the case it is for: the
-   * runner's step fires on the arm step's own failure, and the validation's on a verdict
-   * with no conclusion — and not for a person's command, where #822's take-down already
-   * names them.
+   * Both writers go to one script, and each gate is exactly the case it is for.
    */
-  test("a wait that cannot be armed, or cannot conclude, hands the node to a person", () => {
+  test("the runner hands the node back when the arm itself failed", () => {
     const runnerExpiry = runners.find((step) => step.run?.includes("expire-checks-wait.ts") && step.run.includes("not-armed"));
     expect(runnerExpiry).toBeDefined();
     expect(runnerExpiry?.if).toContain("steps.arm-checks-wait.outcome == 'failure'");
     expect(runnerExpiry?.if, "a skipped arm is not a failed one").toContain("always()");
+  });
 
+  /**
+   * The validation's half, and the clause that keeps it honest (#937 review).
+   *
+   * `conclusion` is empty for all three verdicts that reached no CI answer —
+   * `no-conclusion`, `deliverable-invalid` and `dispatch-refused` — but only
+   * `no-conclusion` leaves nobody to run: the other two carry a next agent and the
+   * dispatch step above starts it. So the gate is the fact the notice claims — nobody
+   * was dispatched — as well as the empty conclusion, or a person is told "nothing is
+   * running now" while a reviewer starts and `with-person` lands under a run that is
+   * about to write `running`.
+   */
+  test("the validation hands the node back only when nobody was dispatched", () => {
     const validationExpiry = validator.find((step) => step.run?.includes("expire-checks-wait.ts") && step.run.includes("no-conclusion"));
     expect(validationExpiry).toBeDefined();
+    expect(validationExpiry?.if).toContain("steps.validate.outputs.next_agent == ''");
     expect(validationExpiry?.if).toContain("steps.validate.outputs.conclusion == ''");
+    // Not for a person's command: #822's take-down already names them.
     expect(validationExpiry?.if).toContain("asked_by_person");
+
+    // The `next_agent` clause is not decoration — the other two verdicts that reached no
+    // CI answer carry a next agent, and the dispatch step above them starts it.
+    const hold = { kind: "parked" } as const;
+    for (const verdict of ["deliverable-invalid", "dispatch-refused"] as const) {
+      const outcome = decideValidationOutcome({
+        conclusion: "",
+        reviewerAgent: REVIEWER,
+        engineerAgent: ENGINEER,
+        hold,
+        deliverableProblems: verdict === "deliverable-invalid" ? ["a problem"] : [],
+        dispatchRefused: verdict === "dispatch-refused" ? "no workflow to start" : "",
+      });
+      expect(outcome.verdict, verdict).toBe(verdict);
+      expect(outcome.next, verdict).toBeDefined();
+    }
+    const noConclusion = decideValidationOutcome({ conclusion: "", reviewerAgent: REVIEWER, engineerAgent: ENGINEER, hold });
+    expect(noConclusion.verdict).toBe("no-conclusion");
+    expect(noConclusion.next).toBeUndefined();
   });
 
   /**
