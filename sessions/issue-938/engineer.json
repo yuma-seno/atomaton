@@ -2546,14 +2546,1022 @@
       "role": "tool",
       "content": "{\"number\":941,\"url\":\"https://github.com/yuma-seno/atomaton/pull/941\",\"base\":\"atomaton/issue-933\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-afcbeb47b08ba945"
+    },
+    {
+      "role": "user",
+      "content": "Issue #938: validation 成功後の dispatch 拒否を、一時は bounded retry で拾い、恒久は原因本文付きで人に返す\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #933\n\n**Sub-issue of:** #933\n\n## 背景（実測）\n\n2026-12-03 06:07、PR #914 で検証成功後の reviewer dispatch が GitHub に拒否された。投稿された通知（`src/domain/work/closed-target.ts:297-311` の `dispatchFailedNotice`）は「Nothing will retry this. Start it by hand: comment /reviewer」とだけ言い、拒否の原因本文を引用しない。外側に再試行する者もいない。人は 07:28 に `/reviewer` を手打ちして回復しました（80分後）。\n\n#848 の run watch が拾うのは「dispatch された run が claim 前に死んだ」場合で、「dispatch の呼び出し自体が拒否された」場合の拾い手はいない。これが #933 の主訴（チェック完了後に再判定する者がいない）と同じ「受け渡しの失敗でボールが落ちる」形の、別の継ぎ目です。\n\n## スコープ\n\n`src/adapters/actions/dispatch.ts`（`dispatchRunner`）、`src/entrypoints/machinery/dispatch-agent.ts`、`src/domain/work/closed-target.ts` とそのテスト。\n\n1. **拒否の一時/恒久の分類**：`gh workflow run` の生のエラーから分類する。一時：rate limit / secondary rate limit / 5xx / timeout。恒久：403（権限）/ 404（workflow 名が無い）/ 422（入力不正）/ 認証系。分類はコードに定数として置き、根拠をコメントに書く。\n2. **一時の拒否は bounded retry**：`dispatchRunner` の呼び出し階層の中で、上限（目安 3 回）と backoff を置いて再試行する。各試行は ops log に記録する。上限内で成功すれば通知は出ない。二重起動は下流で既に防がれている（ask が claim 済み/claim 中の対象への 2 度目の dispatch は `dispatchRunner` の guard が拒否す���）ので、応答遅延での再試行は安全です。\n3. **恒久の拒否は通知に原因を載せる**：`dispatchFailedNotice` が gh の生のエラー本文を引用する。今日は原因が書かれておらず、#914 の通知からは一時か恒久かすら読めませんでした。\n4. **諦めの記録は #847 の語彙で**：上限を超えて失敗したときの始末は `atomaton:handover=wrapped-up` の単一レコードの書き手（`wrapUpHandover` 系）を通す。ターン語彙の代筆を増やさない。\n5. **ステップの exit コードは変えない**：最終的に dispatch できなかったら今日どおり step を fail させる（mirror は判定後に書かれているので、失敗の色は「渡しが済まなかった」を正しく示す）。\n\n## スコープ外\n\n- `ciDispatchArgs` の CI dispatch と #832 の拒否機構（別の経路で、既に理由付きで拒否する）。\n- 判定/check run の書き込み側。\n- scheduled sweep の復活（PR #914 の本文が deliberate trade として載せている）。\n\n## 受け入れ基準（merged head で観測できる形）\n\n- 一時の拒否（rate limit を模した fake gh）→ 上限内の再試行で dispatch され、ops log に試行の記録があり、通知が出ない。\n- 恒久の拒否（403 を模した fake gh）→ 再試行せず、通知が gh のエラー本文を引用する。\n- 諦め時に handover レコードが書かれ、スレッドの読み（`handoverOf` 経由）が「機械が持っていた渡しが不成立で人に返った」で一貫する。\n- 既存テストを壊さない。`bun run test` / `bun run typecheck` が緑。\n\n## close 条件\n\nこの issue の branch への PR が merge され、その head で上記の受け入れ基準がテストとして pin されていること。確認者はこの issue を担当する engineer 自身で、merge 後の head のテスト結果の報告をもって確認とします。\n\n## 依存\n\nなし。語彙決定の兄弟 issue とは別モジュールで、待ち合わせません。#847/#848 の語彙は main に既にあります（PR #914 は merge 済み）。",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-03T12:57:14Z",
+        "event_type": "issue_opened",
+        "id": "issue-938",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "PR #941: dispatch: retry a refused hand-off, and give up with the cause\n**Labels:** atomaton/in-progress\n**Linked Issue:** #938\n\n/reviewer\n\nPart of #938\n## What changes\n\nA dispatch that GitHub refuses after a successful validation used to be the end of it: nothing retried, and the notice on the thread said only that GitHub had rejected the call. In #914 the reviewer dispatch after a green validation was refused at 06:07 and a person typed `/reviewer` by hand at 07:28, because the thread gave them no way to tell a permission from a throttle. #848's run watch covers a dispatched run that died before it claimed; a call that was never accepted starts no run for any watch to see.\n\n**1. The refusal is classified, not guessed.** `classifyDispatchRejection` (`src/domain/work/closed-target.ts:262`) reads what `gh` printed. A rate limit (`HTTP 429`, or the secondary rate limit GitHub reports as a `403`), a `5xx`, a timeout and a dropped connection are `transient`; `401`, `403`, `404`, `422` and anything unrecognised are `permanent`, because they are the same on the next call and the person is better told sooner. The constants carry the reasoning, including why the rate-limit wordings are tested before the status code.\n\n**2. A transient refusal is retried, within a bound.** `startRun` (`src/adapters/actions/dispatch.ts:805`) makes three attempts at most, waiting 1s and then 2s, so a blip does not cost a hand-off and an outage does not hold a runner. Every refused attempt writes a `dispatch-attempt` entry to the ops log, so a dispatch that took three tries and one that took a single call are told apart. A dispatch that succeeds inside the bound posts nothing — the run is on its way.\n\nA second attempt cannot start a second run: a rejected call started nothing, and the one shape that could (a refusal reported after GitHub accepted the dispatch) is caught downstream, where the second run backs off at the claim on an ask already claimed (`claim-turn.ts`). This module does not re-check the claim between attempts, because a run dispatched a second ago has not claimed yet — the check would answer \"no\" whatever the truth was.\n\n**3. Giving up quotes the cause.** `dispatchFailedNotice` (`src/domain/work/closed-target.ts:349`) now quotes `gh`'s own text verbatim, as a blockquote, and says how many attempts it took when there was more than one. The notice keeps its \"Nothing will retry this\" and the `/<agent>` command that starts the work by hand.\n\n**4. The record is the handover's, not the turn's.** A refused dispatch settles through `wrapUpHandover` (`src/domain/work/handover.ts:230`) and its single writer, `handoverRecordBody`, producing `atomaton:handover=wrapped-up ask=<ask> run=<run>` in the same comment as the notice. The old `ended=refused` ending said a turn had ended when no turn was ever taken; `wrapped-up` says what is true — the handover failed and the ball is a person's. Nothing about the chain guard changes: `runInFlight`, `shapedThread.holder` and `whoseTurn` read a wrapped-up newest event as \"no run is working and none is coming\", the same answer `ended=refused` gave. The two refusals decided before any dispatch is attempted (a closed target, an unconfirmable marker) keep their ending.\n\n`wrapUpHandover` also refuses to write when the thread shows a claim on the ask. That case is a lost response rather than a failed handover — a run did go out — so nothing is declared and no notice is posted, because \"nothing will retry this, start it by hand\" would be false.\n\n**5. The step still exits 1.** Nothing was handed over, so `failed` stays the outcome and `dispatch-agent.ts` reports it unchanged.\n\n## Verification\n\n`bun run typecheck` and `bun run test` pass: 3158 tests, 0 failures.\n\nPinned by tests, all through the fake `gh`:\n\n- `src/domain/work/closed-target.test.ts` — each bucket of the classifier, the secondary-rate-limit-as-403 case that would otherwise never be retried, a status code read out of a longer number, the quoted error (single- and multi-line), the empty-output case, and the attempt count.\n- `src/adapters/actions/dispatch.test.ts` — a `429` retried once and dispatched with no notice; a `403` attempted exactly once, in the ops log as `permanent`; a rejected dispatch that takes its marker back and writes the `wrapped-up` record with the cause quoted and no ending.\n- `src/entrypoints/machinery/dispatch-agent.test.ts` — the machinery path from #914: a rate limit retried until the dispatch takes (exit 0, no comment), and a `503` that outlasts the bound (exit 1, three calls, \"tried 3 times\", and the posted body read back through `handoverOf` as `{state: \"wrapped-up\", ask: 900, run: 42}`).\n- `tests/contract/ops-log-dispatch.test.ts` — `dispatch-attempt` is invisible to the runner's `\"op\":\"dispatch\"` grep, so a refused attempt cannot read as a dispatch that happened.\n- `tests/contract/dispatch-scan.ts` — `dispatchWorkflowAttempt` joins `dispatchWorkflow` in the rule that only the stand-ins may start a run.\n\n## Not changed\n\n`DispatchOutcome`, `DispatchAgentArgs` and the exit codes are untouched. The failure notice is still gated on `refusalEnding`, so callers with no chain identity — the aggregation's re-invocation, which answers `dispatch-failed` and takes its own marker back — behave exactly as before.\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/47110748916)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-03T13:26:31Z",
+        "event_type": "pr_opened",
+        "id": "pr-941",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n\nTwo things block this, both in the change's own blast radius. The retry and the handover settlement themselves I read through and could not fault — the fixed points are correct, and the acceptance criteria are pinned by real tests.\n\n## 1. The new dispatch entry point is not covered by the re-export rule\n\n`tests/contract/dispatch-scan.ts:71` adds `dispatchWorkflowAttempt` to `DISPATCH_FUNCTIONS`, with the right reasoning: naming only `dispatchWorkflow` would have made the second a way around the rule. The *other* rule in the same file that needs the same name was not updated — `readReExport` still enumerates two names by hand:\n\n```ts\nif (name === \"dispatchWorkflow\" || name === \"dispatchableWorkflow\") {\n```\n\n`tests/contract/dispatch-scan.ts:298`\n\nSo `export { dispatchWorkflowAttempt } from \"../../adapters/github/gh.ts\";` — exactly the bypass that rule exists to close, and which `tests/contract/dispatch-sites.test.ts:250` pins only for `dispatchWorkflow` — is reported by nothing. The dispatch-caller message at `:205` also still says \"calls `dispatchWorkflow`\" whichever of the two was called.\n\nCorrection: read the re-export names from the same shared list (or add `dispatchWorkflowAttempt`), and add the synthetic re-export case for it beside the existing one.\n\n## 2. The record this change moves is still documented as `ended=refused`\n\nThe change takes one of the three refusals out of the turn-ending vocabulary. Six places still state that all three write the ending — the third case is now `atomaton:handover=wrapped-up` through `handoverRecordBody`. The first is in the file #938 lists as in scope:\n\n- `src/entrypoints/machinery/dispatch-agent.ts:77` — \"a refusal that ends the chain — closed target, unconfirmable marker, GitHub rejecting the call — writes `ended=refused answers=<ask> run=<this run>` on the refusal notice and releases the node\". Same claim again at `:163` (\"Both must be known for a refusal to write an honest `ended=refused`\") and `:187`; and `:195` — \"The chain is over: the ending on the thread says the turn came back\" — is false for the `failed` outcome, which now writes no ending.\n- `src/workflows/runner/loop.ts:210` — \"the refusal writes `ended=refused answers=<this ask> run=<this run>` and releases the label\".\n- `docs/work/how-it-works/what-keeps-two-runs-off-one-issue.md:36` — \"the target closed, the marker unconfirmable, GitHub rejecting the call — the refusal writes the ending itself (`ended=refused` …)\". This page already describes the `wrapped-up` record ten lines above at `:21`, so after this change it contradicts itself.\n- `docs/work/when-it-breaks.md:39` — \"the refusal writes the turn-ending tag onto the notice (`ended=refused`)\".\n\nCorrection: in each place, keep `ended=refused` for the closed-target and unconfirmable-marker refusals and say the GitHub-rejection one settles `atomaton:handover=wrapped-up ask=<ask> run=<run>` (a handover that never completed, not a turn that ended), with the labels still moving at `dispatch-agent.ts:202`.\n\n<details><summary>What I checked and found sound, so it is not re-litigated</summary>\n\n- `startRun` (`src/adapters/actions/dispatch.ts:805`): three attempts, delays `[1000, 2000]`, `delay === undefined` on the third refusal gives up with `attempts: attempt` — no off-by-one. A refused attempt writes `dispatch-attempt`; the accepted one does not, and `\"op\":\"dispatch-attempt\"` does not match the runner's `'\"op\":\"dispatch\"'` (`tests/contract/ops-log-dispatch.test.ts:91`).\n- `classifyDispatchRejection` (`src/domain/work/closed-target.ts:327`): secondary rate limit as `403` is caught by wording before the code, `5[0-9][0-9]` is bounded by `(?![0-9])`, and everything unrecognised is `permanent`.\n- `wrapUpHandover`'s safety claims hold: `handoverOf` → `claimed` on a claim (`src/domain/work/handover.ts:247`), `answered` on an ending naming the ask (`:248`), and the record carries `run` = `ending.run`, which is the same run id the old `ended=refused` carried — so `handoverOfRun`/`endingLeftBy` answer as before.\n- The readers do treat the new record as \"nothing running, nothing coming\": `TurnReaders.wrappedUp` → `\"wrapped-up\"` (`src/domain/work/thread.ts:280`), `whoseTurn` → `person` (`:352`), `shapedThread.holder` → `person`, and `runInFlight` (`src/adapters/github/thread.ts:615`) is false on that.\n- The acceptance criteria are genuinely pinned: `429` retried with no notice (`src/adapters/actions/dispatch.test.ts:646`), `403` attempted once and quoted (`:666`), `503` past the bound read back through `handoverOf` (`src/entrypoints/machinery/dispatch-agent.test.ts:227`), and `dispatchWorkflowAttempt` joins the stand-in rule (`tests/contract/dispatch-scan.ts:200`).\n</details>\n\n## What I could not establish\n\nThere is no shell in this run, so I could not execute `bun run test` / `bun run typecheck`; I read the suite instead. `get_check_runs` on `atomaton/issue-938` returned no check runs at all, and `check_merge_readiness` reports `ready: true` with `required_checks: []` and `checks: []` — so nothing has run on this head and the \"3158 tests, 0 failures\" claim is unverified by me or by CI. I also did not exercise the fake `gh` harness's `attempt` counting past reading it (`attempt` is the Nth match of that rule, `src/entrypoints/machinery/testing/harness.ts:27`), which is what the retry tests rely on.\n\nOne non-blocking note: `dispatchFailedNotice`'s comment says quoting each line \"so nothing escapes the quotation and reads as the machinery speaking\" (`src/domain/work/closed-target.ts`), but the tag readers blank fenced code only — `proseOnly` (`src/adapters/github/tags.ts:603`) does not skip blockquotes, and `isQuotation` is the `atomaton:quotes` tag. I could not show a reachable path for `gh`'s own error text to carry such a tag, so I am not blocking on it; worth a decision rather than a silently repeated claim.\n\n## What happens next\n\nFix the two items above on `atomaton/issue-938` and push; the re-export gap is a two-line change plus one synthetic case, and the record update is four files. Nothing else in the diff needs to move.\n\n\n---\n_Tokens: 3066354 total (3021245 prompt + 45109 completion, 2934784 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/47116807145) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-03T13:39:57Z",
+        "event_type": "pr_comment",
+        "id": 7380176922,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts\nindex c6921778..d0b280c0 100644\n--- a/src/adapters/actions/dispatch.test.ts\n+++ b/src/adapters/actions/dispatch.test.ts\n@@ -1,5 +1,5 @@\n import { describe, expect, test } from \"bun:test\";\n-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from \"node:fs\";\n+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from \"node:fs\";\n import { tmpdir } from \"node:os\";\n import { join } from \"node:path\";\n import { importable, runWithFakeGh, type FakeGhRule } from \"../../entrypoints/machinery/testing/harness.ts\";\n@@ -529,11 +529,17 @@ describe(\"the dead ask a refusal proves nothing will run (#822)\", () => {\n \n /**\n  * The refused hand-off (#194): a hand-off is a promise the dispatch either keeps or\n- * withdraws. With `refusalEnding` the withdrawal is written on the thread —\n- * `ended=refused answers=<the ask the successor was to claim> run=<the promising\n- * run>` — so the thread's newest word stops being \"a hand-off\", which `runInFlight`\n- * reads as a run working or coming, forever. Without it the notices stay the plain\n- * escalations they always were.\n+ * withdraws. With `refusalEnding` the withdrawal is written on the thread, so the\n+ * thread's newest word stops being \"a hand-off\", which `runInFlight` reads as a run\n+ * working or coming, forever. Without it the notices stay the plain escalations they\n+ * always were.\n+ *\n+ * The record the withdrawal is written IN changed with #938: it was `ended=refused`, and\n+ * is now the `wrapped-up` handover record (#847). A refusal here is a handover that never\n+ * completed — no run claimed the ask — and a turn ending says how a TURN ended, which no\n+ * run in this case ever took. What the readers need is unchanged, and `wrapped-up` carries\n+ * it in the vocabulary written for it: nothing is running, nothing is coming, the ball is\n+ * a person's.\n  */\n describe(\"the refused hand-off (#194)\", () => {\n   function runHandoff(opts: {\n@@ -545,7 +551,9 @@ describe(\"the refused hand-off (#194)\", () => {\n     /** The listing never shows the marker, so the ordering check stands down. */\n     markerNeverVisible?: boolean;\n     withIdentity?: boolean;\n-  }): { outcome: string; stderr: string; ghCalls: string[][] } {\n+    /** Rules listed ahead of the dispatch, for a call that is refused on its first try. */\n+    beforeDispatch?: FakeGhRule[];\n+  }): { outcome: string; stderr: string; ghCalls: string[][]; ops: Record<string, unknown>[] } {\n     const dir = mkdtempSync(join(tmpdir(), \"atomaton-dispatch-refusal-\"));\n     const opsLog = join(dir, \"ops.log\");\n     const shim = join(dir, \"shim.ts\");\n@@ -569,14 +577,22 @@ console.log(outcome);\n       { match: [\"api\", `repos/owner/repo/issues/${opts.target}/comments`, \"POST\"], stdout: \"555\" },\n       threadRule(opts.target, opts.markerNeverVisible ? [] : [{ id: 555, body: \"<!-- atomaton:dispatch=reviewer -->\", user: { type: \"Bot\" } }]),\n       { match: [\"api\", `repos/owner/repo/issues/${opts.target}`], stdout: JSON.stringify({ state: opts.state }) },\n+      ...(opts.beforeDispatch ?? []),\n       {\n         match: [\"workflow\", \"run\", \"atomaton-runner.yml\"],\n         ...(opts.workflowFails ? { code: 1, stdout: \"boom\" } : { stdout: \"\" }),\n       } as FakeGhRule,\n     ];\n     try {\n-      const r = runWithFakeGh(shim, [], { rules, env: { TYPE: \"issue\", NUMBER: String(opts.target), ATOMATON_OPS_LOG: join(dir, \"ops.log\") } });\n-      return { outcome: r.stdout.trim(), stderr: r.stderr, ghCalls: r.ghCalls };\n+      const r = runWithFakeGh(shim, [], { rules, env: { TYPE: \"issue\", NUMBER: String(opts.target), ATOMATON_OPS_LOG: opsLog } });\n+      // A refusal that never reached the dispatch writes no entry, so the file may not be there.\n+      const ops = existsSync(opsLog)\n+        ? readFileSync(opsLog, \"utf8\")\n+            .split(\"\\n\")\n+            .filter(Boolean)\n+            .map((line) => JSON.parse(line) as Record<string, unknown>)\n+        : [];\n+      return { outcome: r.stdout.trim(), stderr: r.stderr, ghCalls: r.ghCalls, ops };\n     } finally {\n       rmSync(dir, { recursive: true, force: true });\n     }\n@@ -602,13 +618,67 @@ console.log(outcome);\n     expect(notice.join(\" \")).not.toContain(\"atomaton:ended=\");\n   });\n \n-  test(\"a rejected dispatch takes its phantom marker back and writes the ending\", () => {\n+  test(\"a rejected dispatch takes its phantom marker back and settles the handover\", () => {\n     const { outcome, ghCalls } = runHandoff({ target: 400, state: \"open\", workflowFails: true, withIdentity: true });\n     expect(outcome).toBe(\"failed\");\n     expect(ghCalls.some((call) => call.includes(\"DELETE\") && call.join(\" \").includes(\"comments/555\"))).toBe(true);\n     const notice = ghCalls.find((call) => call[0] === \"issue\" && call[1] === \"comment\") ?? [];\n-    expect(notice.join(\" \")).toContain(\"<!-- atomaton:ended=refused answers=900 run=42 -->\");\n+    expect(notice.join(\" \")).toContain(\"<!-- atomaton:handover=wrapped-up ask=900 run=42 -->\");\n     expect(notice.join(\" \")).toContain(\"GitHub rejected the dispatch call\");\n+    // The cause, quoted: #914's notice said only that GitHub had refused, and the person\n+    // who recovered it by hand could not tell a permission from a throttle.\n+    expect(notice.join(\" \")).toContain(\"> boom\");\n+    // And no ending: no turn was taken, so there is no turn to end (#938).\n+    expect(notice.join(\" \")).not.toContain(\"atomaton:ended=\");\n+    expect(notice.join(\" \")).toContain(\"llm-context=exclude\");\n+  });\n+\n+  /**\n+   * The bound, and the record of it (#938).\n+   *\n+   * #914's dispatch was refused once and nothing tried again. A rate limit and a 5xx are\n+   * the refusals a second call clears, so they are retried within the bound — and each\n+   * attempt that failed is in the ops log, so a chain that took three tries and one that\n+   * took one are told apart. The attempt that SUCCEEDED writes no `dispatch-attempt`\n+   * entry: the `dispatch` entry below it is that call's record, and two entries for one\n+   * dispatch is what the op names' exact matching exists to avoid.\n+   */\n+  test(\"a transiently refused dispatch is retried, and the attempts are in the ops log\", () => {\n+    const { outcome, ghCalls, ops } = runHandoff({\n+      target: 400,\n+      state: \"open\",\n+      beforeDispatch: [{ match: [\"workflow\", \"run\"], attempt: 1, code: 1, stdout: \"HTTP 429: Too Many Requests\" }],\n+    });\n+    expect(outcome).toBe(\"dispatched\");\n+    expect(ghCalls.filter((call) => call[0] === \"workflow\")).toHaveLength(2);\n+    // Nothing is posted for a refusal that sorted itself out.\n+    expect(ghCalls.some((call) => call[0] === \"issue\" && call[1] === \"comment\")).toBe(false);\n+    expect(ops.filter((entry) => entry.op === \"dispatch-attempt\")).toEqual([\n+      expect.objectContaining({ target: \"issue\", agent: \"reviewer\", number: 400, attempt: 1, rejection: \"transient\" }),\n+    ]);\n+    expect(ops.filter((entry) => entry.op === \"dispatch\")).toHaveLength(1);\n+  });\n+\n+  /**\n+   * A permission is not a throttle: the same call would be refused again, so it is not\n+   * made again, and the person is told sooner with the cause (#938).\n+   */\n+  test(\"a permanent refusal is not retried\", () => {\n+    const { outcome, ghCalls, ops } = runHandoff({\n+      target: 400,\n+      state: \"open\",\n+      withIdentity: true,\n+      beforeDispatch: [{ match: [\"workflow\", \"run\"], code: 1, stdout: \"HTTP 403: Resource not accessible by integration\" }],\n+    });\n+    expect(outcome).toBe(\"failed\");\n+    expect(ghCalls.filter((call) => call[0] === \"workflow\")).toHaveLength(1);\n+    expect(ops.filter((entry) => entry.op === \"dispatch-attempt\")).toEqual([\n+      expect.objectContaining({ attempt: 1, rejection: \"permanent\" }),\n+    ]);\n+    const notice = ghCalls.find((call) => call[0] === \"issue\" && call[1] === \"comment\") ?? [];\n+    expect(notice.join(\" \")).toContain(\"> HTTP 403: Resource not accessible by integration\");\n+    // One attempt: the notice must not claim it was retried.\n+    expect(notice.join(\" \")).not.toContain(\"tried\");\n   });\n \n   test(\ndiff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts\nindex e669c7da..92c4748f 100644\n--- a/src/adapters/actions/dispatch.ts\n+++ b/src/adapters/actions/dispatch.ts\n@@ -29,14 +29,16 @@\n  * the number it was dispatching onto, and a guard that each of them has to remember is\n  * one the fifth will not have. See #827.\n  */\n-import { dispatchWorkflow, gh } from \"../../adapters/github/gh.ts\";\n+import { dispatchWorkflowAttempt, gh } from \"../../adapters/github/gh.ts\";\n import { dispatchableWorkflow, RUNNER_WORKFLOW, type DispatchableWorkflow } from \"../../domain/delivery/shipped-workflows.ts\";\n-import { logDispatch } from \"../../adapters/runner/ops-log.ts\";\n+import { logDispatch, logOp } from \"../../adapters/runner/ops-log.ts\";\n import { nodeNumber } from \"../runner/run-node.ts\";\n import { readTargetState } from \"../../adapters/github/target-state.ts\";\n-import { checkDispatchMarker, isAskSuperseded, type MarkerCheck } from \"../../adapters/github/thread.ts\";\n+import { checkDispatchMarker, endingWalkReaders, isAskSuperseded, listComments, type MarkerCheck } from \"../../adapters/github/thread.ts\";\n import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, withLLMContext } from \"../../adapters/github/tags.ts\";\n-import { dispatchFailedNotice, dispatchRefusedNotice, dispatchUnconfirmedNotice, mayStartWorkOn, type TargetState } from \"../../domain/work/closed-target.ts\";\n+import { classifyDispatchRejection, dispatchFailedNotice, dispatchRefusedNotice, dispatchUnconfirmedNotice, mayStartWorkOn, type TargetState } from \"../../domain/work/closed-target.ts\";\n+import { wrapUpHandover, type WrapUp } from \"../../domain/work/handover.ts\";\n+import { handoverRecordBody } from \"../github/handover-record.ts\";\n import { takeDownPersonCommand } from \"../github/removed-comment.ts\";\n \n /**\n@@ -244,18 +246,21 @@ export interface RunnerDispatch {\n    * refused — the target is closed, the marker cannot be confirmed, GitHub rejects the\n    * call — the promise breaks, and the thread's newest word would stay \"a hand-off\":\n    * `runInFlight` reads it as a run working or coming, forever, and `stop-on-close`\n-   * stops that phantom on every close. So the refusal writes the ending itself:\n-   * `ended=refused` answering the ask the successor would have claimed, `run` naming\n-   * the run that made the promise (the dispatch runs in its job). The tag goes on the\n-   * refusal notice the refusal already posts, and the label the run kept for the\n-   * hand-off comes off with it.\n+   * stops that phantom on every close. So the refusal withdraws it on the thread, and the\n+   * label the run kept for the hand-off comes off with it.\n+   *\n+   * How it is withdrawn is not the same for all three, and #938 is why: two of them are\n+   * decided before anything was started (`ended=refused`, answering the ask the successor\n+   * would have claimed), and the third — GitHub refusing the call — is a handover that\n+   * never completed, written as the `wrapped-up` record `domain/work/handover.ts` owns.\n+   * `settleHandover` and `refuseRejectedDispatch` carry that argument.\n    *\n    * `answers` is the `ask` this dispatch names — for the runner's hand-off that is the\n    * result comment the successor was to claim, and for validation the request the\n-   * pull request carries. The tag is written only when BOTH ids are known; a refusal\n-   * that cannot name them stays a plain notice, which is the right shape for callers\n-   * whose thread is not held open by a promise — the aggregation's re-invocation of\n-   * a parent is the one that remains.\n+   * pull request carries. It is used only when BOTH ids are known; a refusal that cannot\n+   * name them stays a plain notice, which is the right shape for callers whose thread is\n+   * not held open by a promise — the aggregation's re-invocation of a parent is the one\n+   * that remains.\n    *\n    * Set by the runner's `Dispatch next agent` step and by validation's dispatch;\n    * nowhere else.\n@@ -265,13 +270,13 @@ export interface RunnerDispatch {\n }\n \n /**\n- * The chain identity a refused hand-off writes its ending with (#194).\n+ * The chain identity a refused hand-off settles with (#194).\n  *\n- * `answers` names the ask the refused successor would have claimed; `run` names the\n- * run whose hand-off it was — the job the refusing dispatch runs inside, not a run\n- * that exists on GitHub for the successor. The pair is the same shape every ending\n- * carries, because the readers are the same readers: nothing about `refused` is a\n- * special case except the verb.\n+ * `answers` names the ask the refused successor would have claimed; `run` names the run\n+ * whose hand-off it was — the job the refusing dispatch runs inside, not a run that\n+ * exists on GitHub for the successor. The pair is the same shape every record of a\n+ * promise keeps, because the readers are the same readers: `handoverOf` by the ask,\n+ * `handoverOfRun` by the run, `ended=refused` by the ask.\n  */\n export interface RefusalEnding {\n   answers: number;\n@@ -285,6 +290,12 @@ export interface RefusalEnding {\n  * person-facing escalation it has always been, and the thread keeps whatever state it\n  * had. `llm-context=exclude` because the notice is machinery bookkeeping addressed to\n  * a person — the same envelope the stop receipt and the dispatch marker travel in.\n+ *\n+ * The two refusals that still use it — a closed target, and a marker the thread would not\n+ * confirm — never reached the call that starts a run, so the promise is withdrawn as an\n+ * ending: the ask nothing will claim is answered `refused`. The third, GitHub refusing\n+ * that call, goes through `settleHandover` instead: the call was made and no run came to\n+ * take the ask, which is the `wrapped-up` handover rather than a turn that ended (#938).\n  */\n function refusalEndingLines(d: RunnerDispatch): string[] {\n   if (d.refusalEnding === undefined) return [];\n@@ -748,6 +759,175 @@ function refuseSupersededAsk(d: RunnerDispatch): \"superseded\" | undefined {\n   return \"superseded\";\n }\n \n+/**\n+ * How long the dispatch waits before each further attempt, and so how many there are.\n+ *\n+ * Two waits, three attempts. Widening, like the marker check's, because the point is to\n+ * outlast a blip rather than to sit out an outage: a run holds a runner while this sleeps,\n+ * and the person waiting for the ball to move is on the same clock.\n+ *\n+ * #914 is the failure this is for: the dispatch after a green validation was refused, and\n+ * nothing tried again — #848's run watch picks up a dispatched run that died before it\n+ * claimed, but a call that was never accepted starts no run for any watch to see (#938).\n+ */\n+const DISPATCH_RETRY_DELAY_MS: readonly number[] = [1_000, 2_000];\n+\n+/** What `startRun` has to say: whether a run was started, and when not, why and how often. */\n+type StartRun =\n+  | { readonly started: true }\n+  | { readonly started: false; readonly cause: string; readonly attempts: number };\n+\n+/**\n+ * Start the runner workflow, retrying the refusals a second call can clear.\n+ *\n+ * The refusal is classified from the text `gh` printed (`classifyDispatchRejection`): a\n+ * rate limit, a 5xx or a transport failure is tried again within the bound above, and a\n+ * `403`, a `404`, a `422`, a bad token or anything unrecognised is not, because those are\n+ * the same on the next call and the person is better told sooner.\n+ *\n+ * ## Why a second attempt cannot start a second run\n+ *\n+ * A rejected call did not start anything, and the one shape that could — GitHub refusing\n+ * the RESPONSE after accepting the dispatch — is caught downstream: a second run on one\n+ * ask backs off at the claim, because the ask it would take is already claimed or being\n+ * claimed (`claim-turn.ts`). This module does not re-verify that between attempts: a run\n+ * dispatched a second ago has not claimed yet, so a claim check in that window would\n+ * answer \"no\" whatever the truth was.\n+ *\n+ * ## What is written, and what is not\n+ *\n+ * Every REFUSED attempt gets a `dispatch-attempt` entry, so a dispatch that took three\n+ * tries and one that took a single call are told apart in the ops log. The attempt that\n+ * was accepted writes no entry of its own: `dispatchRunner` writes the `dispatch` or\n+ * `dispatch-elsewhere` entry below for the dispatch as a whole, and one call producing two\n+ * entries meaning one thing is what that name's exact matching exists to avoid.\n+ */\n+function startRun(d: RunnerDispatch, args: string[]): StartRun {\n+  const log = d.log ?? ((message: string) => console.error(message));\n+  const attempts = DISPATCH_RETRY_DELAY_MS.length + 1;\n+  for (let attempt = 1; ; attempt++) {\n+    const call = dispatchWorkflowAttempt(d.context, runnerWorkflow(), args, d.log);\n+    if (call.ok) return { started: true };\n+    const rejection = classifyDispatchRejection(call.error);\n+    logOp(\"dispatch-attempt\", {\n+      target: d.type,\n+      agent: d.agent,\n+      number: Number(d.number),\n+      attempt,\n+      rejection,\n+    });\n+    const delay = DISPATCH_RETRY_DELAY_MS[attempt - 1];\n+    if (rejection === \"permanent\" || delay === undefined) {\n+      log(\n+        `${d.context}: GitHub rejected the dispatch of ${d.agent} on #${d.number} ` +\n+          `(${rejection === \"permanent\" ? \"permanently\" : `still, after ${attempts} attempts`}), so nothing was started`,\n+      );\n+      return { started: false, cause: call.error, attempts: attempt };\n+    }\n+    log(\n+      `${d.context}: the dispatch of ${d.agent} on #${d.number} was refused transiently ` +\n+        `(attempt ${attempt} of ${attempts}), waiting ${delay}ms and trying again`,\n+    );\n+    Bun.sleepSync(delay);\n+  }\n+}\n+\n+/**\n+ * Whether the thread owes a `wrapped-up` record for the handover this refusal broke (#847).\n+ *\n+ * The fact is a handover that did not complete: the machinery put an ask down, no run\n+ * claimed it, and the call that would have started one was refused. That is the state\n+ * `domain/work/handover.ts` names, so the record is decided by its one writer rather than\n+ * by an ending of this module's own — a turn ending says how a TURN ended, and no turn was\n+ * taken here.\n+ *\n+ * `taker` is `{read: true, finished: true}`, and neither half is a guess: the run that was\n+ * to claim this ask does not exist, because the call that would have started it was\n+ * refused, and the job that made the call is about to end. It is the fact\n+ * `report_pre_claim_failure.ts` states from inside the dying job, reached from the other\n+ * side — there the gate is the claim step not having run, here it is the refusal.\n+ *\n+ * `undefined` when the thread could not be read. `wrapUpHandover` will not declare a\n+ * handover dead on a read nobody could make, and a record written on this side of a failed\n+ * read could settle an ask a run did claim after all.\n+ */\n+function settleHandover(d: RunnerDispatch, ending: RefusalEnding): WrapUp | undefined {\n+  const log = d.log ?? ((message: string) => console.error(message));\n+  try {\n+    return wrapUpHandover({\n+      bodies: listComments(d.repo ?? \"{owner}/{repo}\", d.number).map((comment) => comment.body ?? \"\"),\n+      readers: endingWalkReaders,\n+      ask: ending.answers,\n+      run: ending.run,\n+      taker: { read: true, finished: true },\n+    });\n+  } catch (e) {\n+    log(`${d.context}: could not read the thread on #${d.number}, so the handover of #${ending.answers} was not recorded: ${e}`);\n+    return undefined;\n+  }\n+}\n+\n+/**\n+ * Settle a hand-off whose dispatch GitHub refused, and put the cause on the thread.\n+ *\n+ * The third way a hand-off's promise breaks (#194), and the one where a person can do\n+ * something — but only if they are told what happened. Three things go on the thread, or\n+ * two:\n+ *\n+ *   - the marker this dispatch posted comes back down. It is a phantom ask: no run will\n+ *     ever claim it, and leaving it is the \"a run is coming\" that #194 is about.\n+ *   - the handover is settled through `settleHandover` — `wrapped-up`, decided by the one\n+ *     writer, which is also what stops a record being written beside a claim.\n+ *   - the notice, which quotes what `gh` printed. When the settlement could not be made —\n+ *     the thread would not read — the notice goes alone rather than being lost with it.\n+ *\n+ * A refusal GitHub reported while a run HAS the ask is not a failed handover at all: the\n+ * response was lost, the run went out, and it will speak for itself. Nothing is declared\n+ * and no notice is posted there, because \"nothing will retry this, start it by hand\" would\n+ * be false about a run that is working.\n+ *\n+ * The outcome stays `failed` in every case: nothing was dispatched by this call, and the\n+ * step that made it has to report that.\n+ */\n+function refuseRejectedDispatch(\n+  d: RunnerDispatch,\n+  markerId: string | undefined,\n+  failed: { readonly cause: string; readonly attempts: number },\n+): \"failed\" {\n+  const log = d.log ?? ((message: string) => console.error(message));\n+  const ending = d.refusalEnding;\n+  // No chain identity: the caller holds its own account of a dispatch that failed — the\n+  // aggregation answers `dispatch-failed` and takes its marker back itself — and a notice\n+  // here would be a second one about one event.\n+  if (ending === undefined) return \"failed\";\n+  if (markerId !== undefined) {\n+    gh(\"api\", \"--method\", \"DELETE\", `repos/${d.repo ?? \"{owner}/{repo}\"}/issues/comments/${markerId}`);\n+  }\n+\n+  const settlement = settleHandover(d, ending);\n+  if (settlement !== undefined && !settlement.write && (settlement.why === \"taken\" || settlement.why === \"answered\")) {\n+    log(\n+      `${d.context}: GitHub reported an error for the dispatch of ${d.agent} on #${d.number}, but the ask ` +\n+        `#${ending.answers} was ${settlement.why === \"taken\" ? \"claimed\" : \"answered\"} anyway, so nothing was declared failed`,\n+    );\n+    return \"failed\";\n+  }\n+\n+  const notice = dispatchFailedNotice({\n+    agent: d.agent,\n+    number: Number(d.number),\n+    context: d.context,\n+    notify: d.notify ?? \"\",\n+    rejection: failed.cause,\n+    attempts: failed.attempts,\n+  });\n+  // The record's writer is also the audience tag's, so the notice does not write a second\n+  // one over it: a comment carrying both would say whose words those are twice.\n+  const body = settlement?.write === true ? handoverRecordBody(settlement.record, notice) : withLLMContext(\"exclude\", notice);\n+  gh(\"issue\", \"comment\", String(d.number), ...(d.repo ? [\"--repo\", d.repo] : []), \"--body\", body);\n+  return \"failed\";\n+}\n+\n /**\n  * Dispatch the runner, unless the target is not open, already has a turn, or — for a\n  * dispatch that answers a request — the wait it answers has already resolved.\n@@ -813,29 +993,8 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {\n     // Empty when a person or the machinery started the run -- see `dispatchedBy`.\n     \"--field\", `dispatched_by=${d.dispatchedBy ?? \"\"}`,\n   ];\n-  if (!dispatchWorkflow(d.context, runnerWorkflow(), args, d.log)) {\n-    // GitHub rejected the dispatch itself. For a hand-off this is the promise breaking\n-    // like any other refusal (#194): the marker this dispatch posted is a phantom ask\n-    // that nothing will ever claim, so it comes back down, and the ending goes up —\n-    // otherwise the thread's newest word stays \"a hand-off\", read by every later\n-    // reader as a run working or coming.\n-    if (d.refusalEnding !== undefined) {\n-      if (markerId !== undefined) {\n-        gh(\"api\", \"--method\", \"DELETE\", `repos/${d.repo ?? \"{owner}/{repo}\"}/issues/comments/${markerId}`);\n-      }\n-      const body = [\n-        ...refusalEndingLines(d),\n-        dispatchFailedNotice({\n-          agent: d.agent,\n-          number: Number(d.number),\n-          context: d.context,\n-          notify: d.notify ?? \"\",\n-        }),\n-      ].join(\"\\n\");\n-      gh(\"issue\", \"comment\", String(d.number), ...(d.repo ? [\"--repo\", d.repo] : []), \"--body\", body);\n-    }\n-    return \"failed\";\n-  }\n+  const start = startRun(d, args);\n+  if (!start.started) return refuseRejectedDispatch(d, markerId, start);\n   // The default classification compares the target with this run's own node\n   // (`run-node.ts`): onto it moves the turn on, under it starts work and leaves this\n   // node waiting. `continuesChain` overrides it for the dispatch that is the run's\ndiff --git a/src/adapters/github/gh.ts b/src/adapters/github/gh.ts\nindex a73e02d4..8b5b6d2f 100644\n--- a/src/adapters/github/gh.ts\n+++ b/src/adapters/github/gh.ts\n@@ -506,12 +506,47 @@ export function dispatchWorkflow(\n   args: string[] = [],\n   log: (message: string) => void = (m) => console.error(m),\n ): boolean {\n+  return dispatchWorkflowAttempt(context, workflow, args, log).ok;\n+}\n+\n+/** What one `workflow_dispatch` call came back with — see `dispatchWorkflowAttempt`. */\n+export interface DispatchAttempt {\n+  /** GitHub accepted the dispatch: a run was started. */\n+  readonly ok: boolean;\n+  /**\n+   * What `gh` printed when it refused, verbatim, and `\"\"` when it did not. `stderr ||\n+   * stdout` because a fake or a future `gh` may use either.\n+   *\n+   * Kept rather than reduced to an exit code, because the reason is what a person is\n+   * told and what decides whether a second attempt can help: a rate limit clears, a\n+   * missing permission does not. `dispatchRunner` is the one caller that needs it.\n+   */\n+  readonly error: string;\n+}\n+\n+/**\n+ * The same call as `dispatchWorkflow`, answering with what `gh` said instead of a boolean.\n+ *\n+ * `dispatchWorkflow` is \"did it take\", and every stand-in but one only needs that.\n+ * `dispatchRunner` needs the reason: it classifies a refusal as transient or permanent\n+ * to decide whether to try again, and quotes the text to a person when it gives up. A\n+ * boolean cannot carry either, and returning an object from `dispatchWorkflow` itself\n+ * would have made `if (!dispatchWorkflow(…))` — the shape all six of its callers write\n+ * — compile and always take the truthy branch.\n+ */\n+export function dispatchWorkflowAttempt(\n+  context: string,\n+  workflow: DispatchableWorkflow,\n+  args: string[] = [],\n+  log: (message: string) => void = (m) => console.error(m),\n+): DispatchAttempt {\n   const argv = [\"workflow\", \"run\", workflow, ...args];\n   const { code, stdout, stderr } = runDispatch(argv);\n   if (code) {\n-    log(`${context}: WARN failed to dispatch ${workflow}: ${stderr || stdout}`);\n-    return false;\n+    const error = stderr || stdout;\n+    log(`${context}: WARN failed to dispatch ${workflow}: ${error}`);\n+    return { ok: false, error };\n   }\n   log(`${context}: dispatched ${workflow}`);\n-  return true;\n+  return { ok: true, error: \"\" };\n }\ndiff --git a/src/adapters/runner/ops-log.ts b/src/adapters/runner/ops-log.ts\nindex 33c65ab5..6983459a 100644\n--- a/src/adapters/runner/ops-log.ts\n+++ b/src/adapters/runner/ops-log.ts\n@@ -57,6 +57,11 @@ export function logOp(op: string, payload: Record<string, unknown> = {}): void {\n  *                                pull request re-invoking the issue it delivers)\n  *   `\"op\":\"dispatch-elsewhere\"`  work started UNDER this node — the node is waiting\n  *\n+ * A third name reaches this file and is deliberately neither of those:\n+ * `\"op\":\"dispatch-attempt\"` records one REFUSED attempt of the retry in `dispatchRunner`\n+ * (#938). It ends in the same closing quote, so the reader's grep does not count an\n+ * attempt that started nothing as a dispatch that happened.\n+ *\n  * `elsewhere` is passed in rather than derived here because only the caller knows\n  * which node it is dispatching onto. `dispatchRunner` derives it by comparing the\n  * target number with the run's own, and a caller whose dispatch is the run's own\ndiff --git a/src/domain/work/closed-target.test.ts b/src/domain/work/closed-target.test.ts\nindex 61a1287b..de976919 100644\n--- a/src/domain/work/closed-target.test.ts\n+++ b/src/domain/work/closed-target.test.ts\n@@ -1,6 +1,7 @@\n import { describe, expect, test } from \"bun:test\";\n import {\n   canBeReopened,\n+  classifyDispatchRejection,\n   commandOnClosedNotice,\n   dispatchFailedNotice,\n   dispatchRefusedNotice,\n@@ -232,6 +233,8 @@ describe(\"dispatchFailedNotice\", () => {\n     number: 12,\n     context: \"the engineer handed off\",\n     notify: \"alice\",\n+    rejection: \"HTTP 403: Resource not accessible by integration (createWorkflowDispatch)\",\n+    attempts: 1,\n   });\n \n   // The third way a hand-off's promise breaks, and the one where the target is fine:\n@@ -249,4 +252,90 @@ describe(\"dispatchFailedNotice\", () => {\n     // The target was open when it was checked, so there is no reopen step.\n     expect(notice).not.toContain(\"Reopen\");\n   });\n+\n+  /**\n+   * #914: the notice said only that GitHub had refused, so a person could not tell a\n+   * permission from a throttle — the cause was in the job's log and nowhere a reader of\n+   * the issue would find it. The body is quoted rather than summarised for the same\n+   * reason: the summary would be this module's reading of an error it did not write.\n+   */\n+  test(\"quotes what gh printed, verbatim, so the cause is on the thread\", () => {\n+    expect(notice).toContain(\"> HTTP 403: Resource not accessible by integration (createWorkflowDispatch)\");\n+    // A multi-line answer is quoted line by line, so nothing escapes the quotation and\n+    // reads as the machinery speaking.\n+    const multi = dispatchFailedNotice({\n+      agent: \"reviewer\",\n+      number: 12,\n+      context: \"x\",\n+      notify: \"\",\n+      rejection: \"failed to run workflow: HTTP 422\\nRequired input 'agent' not provided\",\n+      attempts: 1,\n+    });\n+    expect(multi).toContain(\"> failed to run workflow: HTTP 422\\n> Required input 'agent' not provided\");\n+  });\n+\n+  test(\"says so when gh printed nothing to quote\", () => {\n+    // A `gh` that exited non-zero with nothing on either stream: a heading over an empty\n+    // quotation would claim\n```\n\n*[Diff truncated at 30000 characters due to size]*",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-03T13:40:41Z",
+        "event_type": "pr_diff",
+        "id": "pr-941-diff",
+        "layer": "github-context",
+        "sha": "66e07790",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9d8949078c6b7aa4",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git branch --show-current && git status --short && git log --oneline -3\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The reviewer asked for two changes on the existing PR #941 branch. I'm now on the branch `atomaton/issue-938` presumably (re-entry after review). Let me check state.\n\nItems:\n1. `readReExport` in `tests/contract/dispatch-scan.ts` enumerates `dispatchWorkflow`/`dispatchableWorkflow` by hand; add `dispatchWorkflowAttempt` (or read from DISPATCH_FUNCTIONS). Plus the dispatch-caller message wording, and add a synthetic re-export test case.\n\n2. Documentation updates in 4 places:\n   - `src/entrypoints/machinery/dispatch-agent.ts:77, :163, :187, :195`\n   - `src/workflows/runner/loop.ts:210`\n   - `docs/work/how-it-works/what-keeps-two-runs-off-one-issue.md:36`\n   - `docs/work/when-it-breaks.md:39`\n\nAlso the reviewer's non-blocking note about my comment claim in closed-target.ts: \"so nothing escapes the quotation and reads as the machinery speaking\" — they say `proseOnly` doesn't skip blockquotes. That's a fair criticism: my comment claims something untrue in spirit. I should fix that comment (and the test comment) to state what is actually true: quoting line by line keeps the text unmistakably attributed to gh, not that tag readers skip it. Actually let me think: is there a risk? The notice carries `llm-context=exclude`, so model readers skip the whole comment. Tags readers: the body has no `atomaton:` tags from gh. `proseOnly` matters for command parsing (`requestedAgent`) — the quoted error text is unlikelly to carry `/agent`. So the claim \"nothing escapes the quotation and reads as the machinery speaking\" is about the reader-facing rendering, and the sentence before it said \"quoted line by line\". I'll rephrase to remove the false implication about tag readers: say the blockquote makes it visually gh's words, and note that the blockquote is not a comprehension boundary for the tag readers (`proseOnly` skips fenced code, not quotes) so nothing outside this notice's known tags should be trusted to it... hmm, simpler: reword to \"a multi-line answer is quoted line by line, so a line that happens to begin like a heading or a command still reads as gh's words\" — that is about rendering truth, not tag readers. And I could add: the tag readers do not skip blockquotes (`proseOnly` blanks fenced code, not quotes), so the quote is a rendering boundary and not a comprehension one.\n\nSince the reviewer said \"worth a decision rather than a silently repeated claim\", I'll fix the comment to be accurate. That's a small comment fix in `closed-target.ts` and its test.\n\nWait — also worth considering: should the quotation be fenced instead, so tag readers skip it? The notice already carries `llm-context=exclude`. `proseOnly` — let me check: what does it actually do? Let me read tags.ts proseOnly. If fenced code is skipped by `proseOnly`, then quoting gh's error inside a fence would be strictly safer. But formatting: the notice is a GitHub comment; the error is a couple of lines. A fence would render as a code block. Hmm, but which is better for readability? A blockquote reads as quoting; a code fence reads as machine output. The reviewer didn't ask to change it, just to not repeat a claim I can't support.\n\nLet me check `proseOnly` to write an accurate comment. Then decide whether to keep the blockquote. I'll keep the blockquote (readable, and the audience tag already excludes model readers) and state the fact accurately.\n\nLet me now start. First check the branch state and read the relevant code.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_a562edcb-f46a-4bc8-a494-73d859df66f0",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"atomaton/issue-938\\n66e0779 dispatch: retry a refused hand-off, and give up with the cause\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":463}",
+      "tool_call_id": "chatcmpl-tool-9d8949078c6b7aa4"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a9a84a8d0f9f3a32",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n '590,640p' src/adapters/github/tags.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"  const tags = EVERY_TAG_PATTERN.join(\\\"|\\\");\\n  const lineEnd = String.raw`(?:\\\\r?\\\\n|(?:\\\\\\\\r)?\\\\\\\\n)?`;\\n  return text.replace(new RegExp(String.raw`(?:^[ \\\\t]*)?(?:${tags})[ \\\\t]*${lineEnd}`, \\\"gm\\\"), \\\"\\\");\\n}\\n\\n/**\\n * `text` with every fenced code block blanked out, for the tag readers.\\n *\\n * `read` scans anywhere in its argument, so a fenced sample carrying\\n * `<!-- atomaton:llm-context=exclude -->` would drop the comment that quotes it\\n * from an agent's context, and one carrying `agent=engineer` would mark it as\\n * that agent's own result. The readers ask this first and see only prose.\\n */\\nexport function proseOnly(text: string): string {\\n  return fenceSegments(text)\\n    .map((segment) => (segment.code ? \\\"\\\\n\\\" : segment.text))\\n    .join(\\\"\\\");\\n}\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":164}",
+      "tool_call_id": "chatcmpl-tool-a9a84a8d0f9f3a32"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bcb8afd11d1d4b78",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"escapes the quotation\\\\|quotation\\\" src/domain/work/closed-target.ts src/domain/work/closed-target.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed: `proseOnly` blanks only fenced code. So a blockquote is not a boundary for tag readers. My test comment says \"A multi-line answer is quoted line by line, so nothing escapes the quotation and reads as the machinery speaking.\" — the first half is a rendering fact; the second half implies a comprehension boundary that doesn't exist for tag readers. And my closed-target.ts code comment says \"`gh` exiting non-zero with nothing on either stream is possible, and a heading over an empty quotation claims a verbatim copy of nothing.\" — that one is fine.\n\nLet me look at the actual comments I wrote in closed-target.ts / the test and fix the inaccurate one.\n\nAlso: should the quote be fenced to be safe? Consider: a gh error could conceivably contain `atomaton:` or `agent=`? gh error for `workflow run` — no. But a malicious/fancy case doesn't exist: the text comes from gh's own stderr about this repository. Tag readers: `readers.requestedAgent` uses `parseCommentCommand(proseOnly(body))` — parseCommentCommand looks for `/name` commands in prose lines. But wait: the notice also carries... the command `/<agent>` in the advice line, which is in backticks! Backticks are not fences, so `proseOnly` keeps it — meaning `requestedAgent` may parse `/reviewer` out of the notice! Hmm, that's pre-existing behaviour (the notice always had \"comment `/reviewer` on this issue\"), and #194's design accepted it (the notice carries `ended=refused` which makes it an ending, and endings are... hmm, `requestedAgent` is read regardless of ending. In `eventOf`, ending is checked first, so the notice folds as an ending, not as `asked`. And `latestRequestedAgent` skips entries? No, it reads all kept comments newest-first... it's pre-existing, not my problem.)\n\nSo the blockquote is no worse than any other prose. The fenced option would be a small improvement: keep the error text out of the tag readers' view entirely. But the acceptance criteria only need \"quotes gh's raw error body\". Blockquote is fine and readable; the reviewer only asked me to not repeat an unsupported claim.\n\nDecision: keep the blockquote; fix the comment in the test and check whether I wrote a similar claim in closed-target.ts's doc. Let me grep.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_11fc9d48-a797-43b4-abab-0bb9036b458a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"src/domain/work/closed-target.ts:378:    // an empty quotation claims a verbatim copy of nothing.\\nsrc/domain/work/closed-target.test.ts:264:    // A multi-line answer is quoted line by line, so nothing escapes the quotation and\\nsrc/domain/work/closed-target.test.ts:279:    // quotation would claim a verbatim copy of nothing.\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":164}",
+      "tool_call_id": "chatcmpl-tool-bcb8afd11d1d4b78"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a20f4a4a58bff94c",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n '255,300p' src/domain/work/closed-target.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"\\n  /**\\n   * #914: the notice said only that GitHub had refused, so a person could not tell a\\n   * permission from a throttle — the cause was in the job's log and nowhere a reader of\\n   * the issue would find it. The body is quoted rather than summarised for the same\\n   * reason: the summary would be this module's reading of an error it did not write.\\n   */\\n  test(\\\"quotes what gh printed, verbatim, so the cause is on the thread\\\", () => {\\n    expect(notice).toContain(\\\"> HTTP 403: Resource not accessible by integration (createWorkflowDispatch)\\\");\\n    // A multi-line answer is quoted line by line, so nothing escapes the quotation and\\n    // reads as the machinery speaking.\\n    const multi = dispatchFailedNotice({\\n      agent: \\\"reviewer\\\",\\n      number: 12,\\n      context: \\\"x\\\",\\n      notify: \\\"\\\",\\n      rejection: \\\"failed to run workflow: HTTP 422\\\\nRequired input 'agent' not provided\\\",\\n      attempts: 1,\\n    });\\n    expect(multi).toContain(\\\"> failed to run workflow: HTTP 422\\\\n> Required input 'agent' not provided\\\");\\n  });\\n\\n  test(\\\"says so when gh printed nothing to quote\\\", () => {\\n    // A `gh` that exited non-zero with nothing on either stream: a heading over an empty\\n    // quotation would claim a verbatim copy of nothing.\\n    const empty = dispatchFailedNotice({\\n      agent: \\\"reviewer\\\",\\n      number: 12,\\n      context: \\\"x\\\",\\n      notify: \\\"\\\",\\n      rejection: \\\"  \\\",\\n      attempts: 1,\\n    });\\n    expect(empty).not.toContain(\\\"verbatim:\\\");\\n    expect(empty).toContain(\\\"nothing to quote\\\");\\n  });\\n\\n  test(\\\"says one attempt when it was not retried, and how many when it was\\\", () => {\\n    expect(notice).not.toContain(\\\"tried\\\");\\n    const retried = dispatchFailedNotice({\\n      agent: \\\"reviewer\\\",\\n      number: 12,\\n      context: \\\"x\\\",\\n      notify: \\\"\\\",\\n      rejection: \\\"HTTP 503: Service Unavailable\\\",\\n      attempts: 3,\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":170}",
+      "tool_call_id": "chatcmpl-tool-a20f4a4a58bff94c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8339436352181697",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  test(\\\"quotes what gh printed, verbatim, so the cause is on the thread\\\", () => {\\n    expect(notice).toContain(\\\"> HTTP 403: Resource not accessible by integration (createWorkflowDispatch)\\\");\\n    // Every line, not just the first: a second line of gh's answer is the half that says\\n    // which input or which scope, and it is the half a summary loses. This is a rendering\\n    // guarantee, not a comprehension one — `proseOnly` blanks fenced code and leaves\\n    // blockquotes alone (`adapters/github/tags.ts:603`), so a quoted line beginning like a\\n    // command would still be read as one. Nothing in gh's own error text does that, and\\n    // the notice carries `llm-context=exclude` besides.\\n    const multi = dispatchFailedNotice({\\n      agent: \\\"reviewer\\\",\\n      number: 12,\\n      context: \\\"x\\\",\\n      notify: \\\"\\\",\\n      rejection: \\\"failed to run workflow: HTTP 422\\\\nRequired input 'agent' not provided\\\",\\n      attempts: 1,\\n    });\\n    expect(multi).toContain(\\\"> failed to run workflow: HTTP 422\\\\n> Required input 'agent' not provided\\\");\\n  });\", \"old_string\": \"  test(\\\"quotes what gh printed, verbatim, so the cause is on the thread\\\", () => {\\n    expect(notice).toContain(\\\"> HTTP 403: Resource not accessible by integration (createWorkflowDispatch)\\\");\\n    // A multi-line answer is quoted line by line, so nothing escapes the quotation and\\n    // reads as the machinery speaking.\\n    const multi = dispatchFailedNotice({\\n      agent: \\\"reviewer\\\",\\n      number: 12,\\n      context: \\\"x\\\",\\n      notify: \\\"\\\",\\n      rejection: \\\"failed to run workflow: HTTP 422\\\\nRequired input 'agent' not provided\\\",\\n      attempts: 1,\\n    });\\n    expect(multi).toContain(\\\"> failed to run workflow: HTTP 422\\\\n> Required input 'agent' not provided\\\");\\n  });\", \"path\": \"src/domain/work/closed-target.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/domain/work/closed-target.test.ts.",
+      "tool_call_id": "chatcmpl-tool-8339436352181697"
+    },
+    {
+      "role": "assistant",
+      "content": "Now item 1 — the re-export rule and its synthetic case:\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-82f052b267224e40",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n '186,215p;286,316p' tests/contract/dispatch-scan.ts && echo ==== && grep -n \\\"re-export\\\" tests/contract/dispatch-sites.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"            \\\"`dispatchableWorkflow` in `domain/delivery/shipped-workflows.ts`\\\",\\n        );\\n      }\\n      return;\\n    }\\n    if (!ts.isCallExpression(node)) return;\\n\\n    // A call names the function three ways and all three dispatch: the named import,\\n    // a property of a namespace import (`import * as machinery`), and a local alias\\n    // (`const dispatch = dispatchWorkflow`). Reading only the first is a rule with two\\n    // documented ways around it.\\n    const called = resolveCallee(node.expression, facts);\\n    if (called === undefined) return;\\n\\n    if (called.from === \\\"gh\\\" && DISPATCH_FUNCTIONS.includes(called.name)) {\\n      if (!STAND_INS.includes(file)) {\\n        report(\\n          node,\\n          \\\"dispatch-caller\\\",\\n          \\\"calls `dispatchWorkflow`, which only the stand-ins may: \\\" +\\n            \\\"`adapters/actions/dispatch-targets.ts`, `dispatch.ts` (an agent hand-off) and \\\" +\\n            \\\"`entrypoints/machinery/validate-pull-request.ts` (CI). A new stand-in belongs in dispatch-targets.ts.\\\",\\n        );\\n      }\\n      const subject = node.arguments[1];\\n      if (subject && isPlainString(subject)) {\\n        report(\\n          node,\\n          \\\"dispatch-literal\\\",\\n          \\\"names the workflow inline; a name is declared once, in `domain/delivery/shipped-workflows.ts` \\\" +\\n  if (!ts.isExportDeclaration(statement) || !statement.moduleSpecifier) return;\\n  if (!ts.isStringLiteral(statement.moduleSpecifier)) return;\\n  const module = statement.moduleSpecifier.text;\\n  if (!GH_MODULE.test(module) && !SHIPPED_MODULE.test(module)) return;\\n  const clause = statement.exportClause;\\n  if (clause === undefined) {\\n    report(statement, \\\"re-export\\\", `re-exports everything from ${module}, including the dispatch interface`);\\n    return;\\n  }\\n  if (!ts.isNamedExports(clause)) return;\\n  for (const element of clause.elements) {\\n    const name = (element.propertyName ?? element.name).text;\\n    if (name === \\\"dispatchWorkflow\\\" || name === \\\"dispatchableWorkflow\\\") {\\n      report(\\n        statement,\\n        \\\"re-export\\\",\\n        `re-exports \\\\`${name}\\\\`, which hands the dispatch interface to a module this scan does not follow — ` +\\n          \\\"import it where it is called instead\\\",\\n      );\\n    }\\n  }\\n}\\n\\n/**\\n * Which exported name a call names, following what the file imports and renames.\\n *\\n * A member is read whether it is written as a property (`ns.dispatchWorkflow`) or as\\n * an element access (`ns[\\\"dispatchWorkflow\\\"]`): TypeScript treats the second as the\\n * same call, and a scan that reads only the first is a scan with a spelling around it.\\n */\\nfunction resolveCallee(\\n====\\n59:    expect(breaks(\\\"re-export\\\"), \\\"the dispatch interface may not be handed to another module\\\").toEqual([]);\\n248:      what: \\\"the interface passed on by a re-export\\\",\\n249:      rule: \\\"re-export\\\",\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":170}",
+      "tool_call_id": "chatcmpl-tool-82f052b267224e40"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-833ce4f195b32890",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n '120,300p' tests/contract/dispatch-sites.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"   * wrong. The modules allowed to dispatch are named there too, so a reader looking\\n   * for \\\"how does CI get started\\\" is not left to find `validate-pull-request.ts` by\\n   * accident.\\n   */\\n  test(\\\"every bridge, and every module that may dispatch, is named in the header that explains them\\\", () => {\\n    const source = readFileSync(\\\"src/adapters/actions/dispatch-targets.ts\\\", \\\"utf8\\\");\\n    const header = source.slice(0, source.indexOf(\\\"*/\\\"));\\n    const exported = [...source.matchAll(/export function (dispatch\\\\w+)/g)].map((m) => m[1]);\\n\\n    expect(exported.length, \\\"this module is where the bridges live\\\").toBeGreaterThan(1);\\n    const unexplained = exported.filter((name) => !header.includes(`\\\\`${name}\\\\``));\\n    expect(\\n      unexplained,\\n      `add these to the table in dispatch-targets.ts's header, with the event each replaces: ${unexplained.join(\\\", \\\")}`,\\n    ).toEqual([]);\\n    // The ones that live next door, because each carries a guard the others do not.\\n    for (const elsewhere of [\\\"`dispatchRunner`\\\", \\\"validate-pull-request.ts\\\"]) {\\n      expect(header, `the header names ${elsewhere}, which dispatches too`).toContain(elsewhere);\\n    }\\n  });\\n});\\n\\n/**\\n * A shell body, read as words rather than as a regular expression: `gh \\\\` + a line\\n * continuation + `workflow run` is the same command, and a comment line has already\\n * been dropped by the caller.\\n */\\nfunction startsARun(bash: string): boolean {\\n  const words = bash.split(/[^A-Za-z0-9_./-]+/).filter(Boolean);\\n  co\\n\\n[1395 characters dropped from the middle; 6000 shown]\\n\\n\\\",\\n      source: `${GH}\\nconst argv = [\\\"workflow\\\", \\\"run\\\", \\\"atomaton-runner.yml\\\"] as const;\\ngh(...argv);`,\\n    },\\n    {\\n      what: \\\"a verb nothing can read, in the position `workflow` would be\\\",\\n      rule: \\\"dispatch-argv\\\",\\n      source: `${GH}\\nconst verb = process.argv[2] ?? \\\"\\\";\\ngh(verb, \\\"run\\\", \\\"atomaton-runner.yml\\\");`,\\n    },\\n    {\\n      what: \\\"a dispatch called through a namespace import\\\",\\n      rule: \\\"dispatch-caller\\\",\\n      source: `import * as machinery from \\\"../../adapters/github/gh.ts\\\";\\nimport { RUNNER_WORKFLOW } from \\\"../../domain/delivery/shipped-workflows.ts\\\";\\nmachinery.dispatchWorkflow(\\\"ctx\\\", RUNNER_WORKFLOW);`,\\n    },\\n    {\\n      what: \\\"a dispatch spelled as an element access\\\",\\n      rule: \\\"dispatch-caller\\\",\\n      source: `import * as machinery from \\\"../../adapters/github/gh.ts\\\";\\nimport { RUNNER_WORKFLOW } from \\\"../../domain/delivery/shipped-workflows.ts\\\";\\nmachinery[\\\"dispatchWorkflow\\\"](\\\"ctx\\\", RUNNER_WORKFLOW);`,\\n    },\\n    {\\n      what: \\\"a dispatch called through a local alias\\\",\\n      rule: \\\"dispatch-caller\\\",\\n      source: `import { dispatchWorkflow } from \\\"../../adapters/github/gh.ts\\\";\\nimport { RUNNER_WORKFLOW } from \\\"../../domain/delivery/shipped-workflows.ts\\\";\\nconst dispatch = dispatchWorkflow;\\ndispatch(\\\"ctx\\\", RUNNER_WORKFLOW);`,\\n    },\\n    {\\n      what: \\\"a dispatch with a flag in front of the subcommand\\\",\\n      rule: \\\"dispatch-argv\\\",\\n      source: `${GH}\\ngh(\\\"--repo\\\", \\\"o/r\\\", \\\"workflow\\\", \\\"run\\\", \\\"atomaton-runner.yml\\\");`,\\n    },\\n    {\\n      what: \\\"a dispatch called from a module that is not a stand-in\\\",\\n      rule: \\\"dispatch-caller\\\",\\n      source: `import { dispatchWorkflow } from \\\"../../adapters/github/gh.ts\\\";\\nimport { SOME_WORKFLOW } from \\\"../../domain/delivery/shipped-workflows.ts\\\";\\ndispatchWorkflow(\\\"ctx\\\", SOME_WORKFLOW);`,\\n    },\\n    {\\n      what: \\\"a dispatch that names its workflow inline\\\",\\n      rule: \\\"dispatch-literal\\\",\\n      source: `import { dispatchWorkflow } from \\\"../../adapters/github/gh.ts\\\";\\ndispatchWorkflow(\\\"ctx\\\", \\\"atomaton-runner.yml\\\");`,\\n    },\\n    {\\n      what: \\\"a name declared dispatchable outside the places one is chosen\\\",\\n      rule: \\\"name-declaration\\\",\\n      source: `import { dispatchableWorkflow } from \\\"../../domain/delivery/shipped-workflows.ts\\\";\\nconst MINE = dispatchableWorkflow(\\\"my-deploy.yml\\\");`,\\n    },\\n    {\\n      what: \\\"the interface passed on by a re-export\\\",\\n      rule: \\\"re-export\\\",\\n      source: `export { dispatchWorkflow } from \\\"../../adapters/github/gh.ts\\\";`,\\n    },\\n    {\\n      what: \\\"the type asserted rather than obtained\\\",\\n      rule: \\\"assertion\\\",\\n      source: `type DispatchableWorkflow = string;\\nconst name = \\\"my-deploy.yml\\\" as DispatchableWorkflow;`,\\n    },\\n  ];\\n\\n  for (const fixture of refused) {\\n    test(`refuses ${fixture.what}`, () => {\\n      const file = \\\"src/adapters/example.ts\\\";\\n      const findings = scanSource(file, fixture.source);\\n      expect(\\n        findings.map((finding) => finding.rule),\\n        `this source breaks ${fixture.rule}`,\\n      ).toContain(fixture.rule);\\n    });\\n  }\\n\\n  test(\\\"reads the shapes that are not dispatches, so the rules do not refuse their own fixes\\\", () => {\\n    const file = STAND_INS[0] as string;\\n    const findings = scanSource(\\n      file,\\n      `import { dispatchWorkflow, gh, ghAs, ghRead } from \\\"../../adapters/github/gh.ts\\\";\\nimport { dispatchableWorkflow } from \\\"../../domain/delivery/shipped-workflows.ts\\\";\\nimport { PR_VALIDATION_WORKFLOW } from \\\"../../domain/delivery/shipped-workflows.ts\\\";\\n\\n// Reading a workflow is not starting one, and neither is asking for its runs.\\nghRead(\\\"workflow\\\", \\\"view\\\", PR_VALIDATION_WORKFLOW, \\\"--yaml\\\");\\nghRead(\\\"api\\\", \\\\`repos/o/r/actions/workflows/\\\\${PR_VALIDATION_WORKFLOW}/runs?per_page=100\\\\`);\\ngh(\\\"run\\\", \\\"list\\\", \\\"--limit\\\", \\\"5\\\");\\nghAs(\\\"a-token\\\", \\\"api\\\", \\\"repos/o/r/issues/1/comments\\\");\\ngh(\\\"issue\\\", \\\"comment\\\", \\\"1\\\", \\\"--body\\\", \\\"do not write \\\\`gh workflow run\\\\` here\\\");\\n\\n// The argv a helper returns is unreadable here and says nothing about a dispatch.\\ngh(...graphqlArgs(\\\"query\\\", {}));\\n\\n// And the two calls the stand-ins do make.\\ndispatchWorkflow(\\\"ctx\\\", PR_VALIDATION_WORKFLOW, [\\\"--repo\\\", \\\"o/r\\\"]);\\n`,\\n    );\\n    expect(findings.map((finding) => `${finding.line} ${finding.because}`)).toEqual([]);\\n  });\\n\\n  test(\\\"the allowlists name files that exist, so a rename cannot quietly stop a module being checked\\\", () => {\\n    for (const path of [...STAND_INS, ...NAMERS]) {\\n      expect(readFileSync(path, \\\"utf8\\\").length, `${path} is named by the scan`).toBeGreaterThan(0);\\n    }\\n  });\\n\",\"stderr\":\"\",\"output_truncated\":true,\"execution_time_ms\":173}",
+      "tool_call_id": "chatcmpl-tool-833ce4f195b32890"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-86756dc7945f086e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n '63,100p' tests/contract/dispatch-scan.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now make the changes:\n\n1. `readReExport`: use a shared list. The names belong to two modules though: `dispatchWorkflow` (gh) and `dispatchableWorkflow` (shipped). I'll define:\n\n```ts\n/** The exported names that hand the dispatch interface on, by the module they come from. */\nconst INTERFACE_NAMES: readonly string[] = [...DISPATCH_FUNCTIONS, \"dispatchableWorkflow\"];\n```\n\nand use `INTERFACE_NAMES.includes(name)` in `readReExport`. But careful: `dispatchWorkflowAttempt` is in `DISPATCH_FUNCTIONS` → included.\n\n2. `dispatch-caller` message: say which name was called. Use a template: `` `calls \\`${called.name}\\`, which only the stand-ins may:` ``.\n\n3. Add a synthetic fixture in `refused` list for the re-export of `dispatchWorkflowAttempt`. Also maybe a `dispatch-caller` case for calling `dispatchWorkflowAttempt` from a non-stand-in — good idea since that's the new name and the rule's coverage of it should be pinned. Add both.\n\nLet me implement.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_9cabfa6d-8049-453b-89be-18c5f7704888",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"/**\\n * The names that start a run, and so may only be called from the stand-ins.\\n *\\n * Two functions and not one: `dispatchWorkflow` answers \\\"did it take\\\" and\\n * `dispatchWorkflowAttempt` also answers \\\"and what did `gh` say\\\", which is what the\\n * retry in `dispatchRunner` classifies and quotes (#938). Naming only the first here\\n * would have made the second a way around the rule this file exists to state.\\n */\\nconst DISPATCH_FUNCTIONS: readonly string[] = [\\\"dispatchWorkflow\\\", \\\"dispatchWorkflowAttempt\\\"];\\n\\n/**\\n * The modules that may call `dispatchWorkflow`.\\n *\\n * The two stand-in modules and the validator: each is somewhere an agent's own\\n * action has to stand in for an event GitHub did not deliver. A fourth is a decision\\n * — a new stand-in belongs in `dispatch-targets.ts` — so adding one here is what a\\n * reviewer is asked to agree with, not something a file can acquire by being written.\\n */\\nexport const STAND_INS: readonly string[] = [\\n  \\\"src/adapters/actions/dispatch-targets.ts\\\",\\n  \\\"src/adapters/actions/dispatch.ts\\\",\\n  \\\"src/entrypoints/machinery/validate-pull-request.ts\\\",\\n];\\n\\n/**\\n * The modules that may turn a string into a `DispatchableWorkflow`.\\n *\\n * Exactly the places a workflow name is CHOSEN: the shipped constants, a project's\\n * `checks.your_workflow` / `deploy.your_workflow` as config.yaml is read, and the\\n * runner's env seam. Everywhere else a name comes from one of those three already,\\n * so a fourth caller is a name chosen without saying so.\\n */\\nexport const NAMERS: readonly string[] = [\\n  \\\"src/domain/delivery/shipped-workflows.ts\\\",\\n  \\\"src/adapters/runner/config.ts\\\",\\n  \\\"src/adapters/actions/dispatch.ts\\\",\\n];\\n\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":174}",
+      "tool_call_id": "chatcmpl-tool-86756dc7945f086e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-99a375ca599bbed5",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"/**\\n * The names that start a run, and so may only be called from the stand-ins.\\n *\\n * Two functions and not one: `dispatchWorkflow` answers \\\"did it take\\\" and\\n * `dispatchWorkflowAttempt` also answers \\\"and what did `gh` say\\\", which is what the\\n * retry in `dispatchRunner` classifies and quotes (#938). Naming only the first here\\n * would have made the second a way around the rule this file exists to state.\\n */\\nconst DISPATCH_FUNCTIONS: readonly string[] = [\\\"dispatchWorkflow\\\", \\\"dispatchWorkflowAttempt\\\"];\\n\\n/**\\n * Every name that hands the dispatch interface on, and the one place it is listed.\\n *\\n * Both rules that name one of these read this list: the call rule above, and the\\n * re-export rule below, where `export { dispatchWorkflowAttempt } from \\\"…/gh.ts\\\"` would\\n * otherwise pass a name this scan never resolves a call through. They were two lists by\\n * accident — `dispatchWorkflow` and `dispatchableWorkflow` written out by hand in the\\n * second — and #938's review found the gap before a reviewer did.\\n */\\nconst INTERFACE_NAMES: readonly string[] = [...DISPATCH_FUNCTIONS, \\\"dispatchableWorkflow\\\"];\\n\", \"old_string\": \"/**\\n * The names that start a run, and so may only be called from the stand-ins.\\n *\\n * Two functions and not one: `dispatchWorkflow` answers \\\"did it take\\\" and\\n * `dispatchWorkflowAttempt` also answers \\\"and what did `gh` say\\\", which is what the\\n * retry in `dispatchRunner` classifies and quotes (#938). Naming only the first here\\n * would have made the second a way around the rule this file exists to state.\\n */\\nconst DISPATCH_FUNCTIONS: readonly string[] = [\\\"dispatchWorkflow\\\", \\\"dispatchWorkflowAttempt\\\"];\\n\", \"path\": \"tests/contract/dispatch-scan.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in tests/contract/dispatch-scan.ts.",
+      "tool_call_id": "chatcmpl-tool-99a375ca599bbed5"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b6cbbc06134896ef",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  if (!ts.isNamedExports(clause)) return;\\n  for (const element of clause.elements) {\\n    const name = (element.propertyName ?? element.name).text;\\n    if (INTERFACE_NAMES.includes(name)) {\\n      report(\\n        statement,\\n        \\\"re-export\\\",\\n        `re-exports \\\\`${name}\\\\`, which hands the dispatch interface to a module this scan does not follow — ` +\\n          \\\"import it where it is called instead\\\",\\n      );\\n    }\\n  }\\n}\", \"old_string\": \"  if (!ts.isNamedExports(clause)) return;\\n  for (const element of clause.elements) {\\n    const name = (element.propertyName ?? element.name).text;\\n    if (name === \\\"dispatchWorkflow\\\" || name === \\\"dispatchableWorkflow\\\") {\\n      report(\\n        statement,\\n        \\\"re-export\\\",\\n        `re-exports \\\\`${name}\\\\`, which hands the dispatch interface to a module this scan does not follow — ` +\\n          \\\"import it where it is called instead\\\",\\n      );\\n    }\\n  }\\n}\", \"path\": \"tests/contract/dispatch-scan.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in tests/contract/dispatch-scan.ts.",
+      "tool_call_id": "chatcmpl-tool-b6cbbc06134896ef"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-93f3a8a7e90e6574",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"          \\\"calls `\\\" +\\n            called.name +\\n            \\\"`, which only the stand-ins may: \\\" +\\n            \\\"`adapters/actions/dispatch-targets.ts`, `dispatch.ts` (an agent hand-off) and \\\" +\\n            \\\"`entrypoints/machinery/validate-pull-request.ts` (CI). A new stand-in belongs in dispatch-targets.ts.\\\",\", \"old_string\": \"          \\\"calls `dispatchWorkflow`, which only the stand-ins may: \\\" +\\n            \\\"`adapters/actions/dispatch-targets.ts`, `dispatch.ts` (an agent hand-off) and \\\" +\\n            \\\"`entrypoints/machinery/validate-pull-request.ts` (CI). A new stand-in belongs in dispatch-targets.ts.\\\",\", \"path\": \"tests/contract/dispatch-scan.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in tests/contract/dispatch-scan.ts.",
+      "tool_call_id": "chatcmpl-tool-93f3a8a7e90e6574"
+    },
+    {
+      "role": "assistant",
+      "content": "Now the synthetic fixtures:\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-95b45a3deec0fb54",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"    {\\n      what: \\\"a dispatch called from a module that is not a stand-in\\\",\\n      rule: \\\"dispatch-caller\\\",\\n      source: `import { dispatchWorkflow } from \\\"../../adapters/github/gh.ts\\\";\\nimport { SOME_WORKFLOW } from \\\"../../domain/delivery/shipped-workflows.ts\\\";\\ndispatchWorkflow(\\\"ctx\\\", SOME_WORKFLOW);`,\\n    },\\n    {\\n      // The second name, which #938 added: a rule that named only `dispatchWorkflow`\\n      // would leave this call guarded by nothing.\\n      what: \\\"a dispatch whose attempt an outsider reads the answer of\\\",\\n      rule: \\\"dispatch-caller\\\",\\n      source: `import { dispatchWorkflowAttempt } from \\\"../../adapters/github/gh.ts\\\";\\nimport { SOME_WORKFLOW } from \\\"../../domain/delivery/shipped-workflows.ts\\\";\\ndispatchWorkflowAttempt(\\\"ctx\\\", SOME_WORKFLOW);`,\\n    },\", \"old_string\": \"    {\\n      what: \\\"a dispatch called from a module that is not a stand-in\\\",\\n      rule: \\\"dispatch-caller\\\",\\n      source: `import { dispatchWorkflow } from \\\"../../adapters/github/gh.ts\\\";\\nimport { SOME_WORKFLOW } from \\\"../../domain/delivery/shipped-workflows.ts\\\";\\ndispatchWorkflow(\\\"ctx\\\", SOME_WORKFLOW);`,\\n    },\", \"path\": \"tests/contract/dispatch-sites.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in tests/contract/dispatch-sites.test.ts.",
+      "tool_call_id": "chatcmpl-tool-95b45a3deec0fb54"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-84ecf3b3d4f5e87d",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"    {\\n      what: \\\"the interface passed on by a re-export\\\",\\n      rule: \\\"re-export\\\",\\n      source: `export { dispatchWorkflow } from \\\"../../adapters/github/gh.ts\\\";`,\\n    },\\n    {\\n      // The name a re-export rule written from memory would miss, and the review that\\n      // found the first gap did not have to be repeated to find this one (#938).\\n      what: \\\"the attempt-reading half of the interface passed on by a re-export\\\",\\n      rule: \\\"re-export\\\",\\n      source: `export { dispatchWorkflowAttempt } from \\\"../../adapters/github/gh.ts\\\";`,\\n    },\\n    {\\n      what: \\\"the attempt-reading half passed on under another name\\\",\\n      rule: \\\"re-export\\\",\\n      source: `export { dispatchWorkflowAttempt as dispatch } from \\\"../../adapters/github/gh.ts\\\";`,\\n    },\", \"old_string\": \"    {\\n      what: \\\"the interface passed on by a re-export\\\",\\n      rule: \\\"re-export\\\",\\n      source: `export { dispatchWorkflow } from \\\"../../adapters/github/gh.ts\\\";`,\\n    },\", \"path\": \"tests/contract/dispatch-sites.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in tests/contract/dispatch-sites.test.ts.",
+      "tool_call_id": "chatcmpl-tool-84ecf3b3d4f5e87d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a5125eeee46203d3",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test tests/contract/dispatch-sites.test.ts 2>&1 | tail -20\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"(pass) the scan itself > refuses a dispatch called through a local alias [0.15ms]\\n(pass) the scan itself > refuses a dispatch with a flag in front of the subcommand [0.17ms]\\n(pass) the scan itself > refuses a dispatch called from a module that is not a stand-in [0.12ms]\\n(pass) the scan itself > refuses a dispatch whose attempt an outsider reads the answer of [0.11ms]\\n(pass) the scan itself > refuses a dispatch that names its workflow inline [0.09ms]\\n(pass) the scan itself > refuses a name declared dispatchable outside the places one is chosen [0.15ms]\\n(pass) the scan itself > refuses the interface passed on by a re-export [0.16ms]\\n(pass) the scan itself > refuses the attempt-reading half of the interface passed on by a re-export [0.12ms]\\n(pass) the scan itself > refuses the attempt-reading half passed on under another name [0.06ms]\\n(pass) the scan itself > refuses the type asserted rather than obtained [0.27ms]\\n(pass) the scan itself > reads the shapes that are not dispatches, so the rules do not refuse their own fixes [0.54ms]\\n(pass) the scan itself > the allowlists name files that exist, so a rename cannot quietly stop a module being checked [0.37ms]\\n\\n1 tests failed:\\n(fail) the workflows themselves > no generated workflow starts a run from its own bash [0.26ms]\\n\\n 23 pass\\n 1 fail\\n 34 expect() calls\\nRan 24 tests across 1 file. [911.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":1087}",
+      "tool_call_id": "chatcmpl-tool-a5125eeee46203d3"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ba06951de0df5f6b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n '60,100p;155,215p' src/entrypoints/machinery/dispatch-agent.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The only failure is the `dist/` one (needs `bun run synth` first; `bun run test` runs pretest). Fine.\n\nNow item 2: the four documentation places. Let me read each.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_939738f8-df96-4fa3-bab7-21049811ed14",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"   *\\n   * Validation sets it: the run it starts fulfils the request the pull request\\n   * carries, so the thread's last turn-changing event is that request — this\\n   * dispatch's own. Without it the outstanding-request check would read the request\\n   * as somebody else's and refuse the one dispatch that should happen. The claim is\\n   * verified in `dispatchRunner` (#283): the dispatch goes out only while the thread\\n   * still waits for it.\\n   *\\n   * A hand-off does not set it: the agent that named the next one is not answering a\\n   * request, it is making one.\\n   */\\n  \\\"answers-request\\\"?: string;\\n  /**\\n   * This run's own id, when the dispatch continues its chain (#194).\\n   *\\n   * The runner's hand-off step passes `github.run_id`. With it, a refusal that ends\\n   * the chain — closed target, unconfirmable marker, GitHub rejecting the call —\\n   * writes `ended=refused answers=<ask> run=<this run>` on the refusal notice and\\n   * releases the node: the thread's newest word stops being \\\"a hand-off\\\", which\\n   * `runInFlight` reads as a run working or coming, forever. Without it, the refusal\\n   * stays a plain notice and the thread keeps whatever state it had.\\n   */\\n  \\\"run-id\\\"?: string;\\n  /**\\n   * The ask comment id this dispatch's run should claim (#285), and what the\\n   * answers-request check verifies the wait against.\\n   *\\n   * Required with `answers-request`: the person's command comment for validation,\\n   * the hand-off comment the reload just wrote, the `waiting` ending that opened the\\n   * pull request. A marker dispatch omits it and the marker it posts becomes the ask.\\n   */\\n  ask?: string;\\n  /**\\n   * Whether the verdict this dispatch rides on judged the work `passed` — for\\n   * validation, of the verdict its check runs were written from.\\n   *\\n   * Read only by the answers-request check, and only when the thread's last event is\\n   * a `returned` verdict of the agent being dispatched: a passed verdict confirms\\n   * that verdict (so the dispatch would re-deliver a judgement the thread already\\n   * holds, and is refused), a failed one refutes it (the engineer's \\\"done\\\" was wrong\\n   * about its own push, and the retry must go). Validation always passes it, in both\\n    console.error(\\\"::error::dispatch-agent: --context is required; it is what a person reads if this is refused.\\\");\\n    process.exit(1);\\n  }\\n\\n  // The chain identity this dispatch carries (#194): `--ask` names the ask the\\n  // successor was to claim, and `--run-id` names the run that made the promise —\\n  // the runner's hand-off names its result comment, validation names the request\\n  // the pull request carries. Both must be known for a refusal to write an honest\\n  // `ended=refused`; a caller that names neither — the aggregation, whose\\n  // re-invocation of a parent holds no promise open — gets the plain refusal\\n  // notice, the right shape for a thread this dispatch does not hold open.\\n  const runId = Number(values[\\\"run-id\\\"]);\\n  const askId = Number(values.ask);\\n  const refusalEnding =\\n    Number.isInteger(runId) && runId > 0 && Number.isInteger(askId) && askId > 0\\n      ? { answers: askId, run: runId }\\n      : undefined;\\n\\n  const outcome = dispatchRunner({\\n    context,\\n    agent,\\n    type,\\n    number,\\n    notify: values.notify ?? \\\"\\\",\\n    repo: (values.repo ?? \\\"\\\").trim() || undefined,\\n    // The ask this dispatch's run should claim (#285). An answers-request dispatch\\n    // requires one — `dispatchRunner` refuses without it — and a marker dispatch is\\n    // content to let the marker it just posted be the ask.\\n    ask: (values.ask ?? \\\"\\\").trim() || undefined,\\n    answersRequest: isTrue(values[\\\"answers-request\\\"]),\\n    verdictPassed: values[\\\"verdict-passed\\\"] === undefined ? undefined : isTrue(values[\\\"verdict-passed\\\"]),\\n    // The chain identity a hand-off carries (#194): the refusal that ends the chain\\n    // writes `ended=refused` answering the ask the successor was to claim, with this\\n    // run's id on it. Both ids must be known for the ending to be honest; a caller\\n    // that names neither (the aggregation, which holds no promise open) gets the\\n    // plain refusal notice, which is the right shape for a thread that is not held\\n    // open by this promise.\\n    refusalEnding,\\n  });\\n\\n  // The chain is over: the ending on the thread says the turn came back, and the\\n  // labels move with it — the in-progress guard comes off and the\\n  // waiting-for-person label goes on (#223). Nothing else removes them: the run's\\n  // own release step ran before the dispatch and held the label because the turn\\n  // said `handoff`. When the refusal is the target having closed\\n  // (`refused-closed`), `applyTurnLabels` bends the phase itself (#352): the\\n  // closed target takes both labels off and neither goes on.\\n  if (refusalEnding !== undefined && (outcome === \\\"refused-closed\\\" || outcome === \\\"unconfirmed\\\" || outcome === \\\"failed\\\")) {\\n    applyTurnLabels(\\\"with-person\\\", values.repo ?? \\\"\\\", String(number));\\n  }\\n\\n  if (outcome === \\\"failed\\\") {\\n    console.error(`::error::Could not dispatch ${agent} on ${type} #${number}.`);\\n    process.exit(1);\\n  }\\n  if (outcome === \\\"unconfirmed\\\") {\\n    console.error(\\n      `::error::Could not confirm the dispatch of ${agent} on ${type} #${number}, so it was not started: ` +\\n        \\\"the comment that records a dispatch could not be posted or was not visible in the thread. Retry shortly.\\\",\\n    );\\n    process.exit(1);\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":166}",
+      "tool_call_id": "chatcmpl-tool-ba06951de0df5f6b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a3924d5a74030f6c",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  /**\\n   * This run's own id, when the dispatch continues its chain (#194).\\n   *\\n   * The runner's hand-off step passes `github.run_id`. With it, a refusal that ends the\\n   * chain releases the node, so the thread's newest word stops being \\\"a hand-off\\\", which\\n   * `runInFlight` reads as a run working or coming, forever, and the labels move to a\\n   * person. Which record that is depends on the refusal: a closed target and an\\n   * unconfirmable marker write `ended=refused answers=<ask> run=<this run>` on the\\n   * notice, and GitHub rejecting the call settles a handover that never completed —\\n   * `atomaton:handover=wrapped-up ask=<ask> run=<this run>` (#938). Without this id the\\n   * refusal stays a plain notice and the thread keeps whatever state it had.\\n   */\\n  \\\"run-id\\\"?: string;\", \"old_string\": \"  /**\\n   * This run's own id, when the dispatch continues its chain (#194).\\n   *\\n   * The runner's hand-off step passes `github.run_id`. With it, a refusal that ends\\n   * the chain — closed target, unconfirmable marker, GitHub rejecting the call —\\n   * writes `ended=refused answers=<ask> run=<this run>` on the refusal notice and\\n   * releases the node: the thread's newest word stops being \\\"a hand-off\\\", which\\n   * `runInFlight` reads as a run working or coming, forever. Without it, the refusal\\n   * stays a plain notice and the thread keeps whatever state it had.\\n   */\\n  \\\"run-id\\\"?: string;\", \"path\": \"src/entrypoints/machinery/dispatch-agent.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/dispatch-agent.ts.",
+      "tool_call_id": "chatcmpl-tool-a3924d5a74030f6c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-afff9d49ac299fc6",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  // The chain identity this dispatch carries (#194): `--ask` names the ask the\\n  // successor was to claim, and `--run-id` names the run that made the promise —\\n  // the runner's hand-off names its result comment, validation names the request\\n  // the pull request carries. Both must be known for a refusal to record an honest\\n  // settlement; a caller that names neither — the aggregation, whose re-invocation\\n  // of a parent holds no promise open — gets the plain refusal notice, the right\\n  // shape for a thread this dispatch does not hold open.\", \"old_string\": \"  // The chain identity this dispatch carries (#194): `--ask` names the ask the\\n  // successor was to claim, and `--run-id` names the run that made the promise —\\n  // the runner's hand-off names its result comment, validation names the request\\n  // the pull request carries. Both must be known for a refusal to write an honest\\n  // `ended=refused`; a caller that names neither — the aggregation, whose\\n  // re-invocation of a parent holds no promise open — gets the plain refusal\\n  // notice, the right shape for a thread this dispatch does not hold open.\", \"path\": \"src/entrypoints/machinery/dispatch-agent.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/dispatch-agent.ts.",
+      "tool_call_id": "chatcmpl-tool-afff9d49ac299fc6"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8c65ac424cc0efb0",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"    // The chain identity a hand-off carries (#194): the refusal that ends the chain\\n    // records it against the ask the successor was to claim, with this run's id on it —\\n    // `ended=refused` for a closed target or an unconfirmable marker, the `wrapped-up`\\n    // handover record for GitHub rejecting the call (#938). Both ids must be known for\\n    // the settlement to be honest; a caller that names neither (the aggregation, which\\n    // holds no promise open) gets the plain refusal notice, which is the right shape for\\n    // a thread that is not held open by this promise.\\n    refusalEnding,\\n  });\\n\\n  // The chain is over: the record on the thread says the ball came back, and the labels\\n  // move with it — the in-progress guard comes off and the waiting-for-person label goes\\n  // on (#223). Nothing else removes them: the run's own release step ran before the\\n  // dispatch and held the label because the turn said `handoff`. When the refusal is the\\n  // target having closed (`refused-closed`), `applyTurnLabels` bends the phase itself\\n  // (#352): the closed target takes both labels off and neither goes on.\", \"old_string\": \"    // The chain identity a hand-off carries (#194): the refusal that ends the chain\\n    // writes `ended=refused` answering the ask the successor was to claim, with this\\n    // run's id on it. Both ids must be known for the ending to be honest; a caller\\n    // that names neither (the aggregation, which holds no promise open) gets the\\n    // plain refusal notice, which is the right shape for a thread that is not held\\n    // open by this promise.\\n    refusalEnding,\\n  });\\n\\n  // The chain is over: the ending on the thread says the turn came back, and the\\n  // labels move with it — the in-progress guard comes off and the\\n  // waiting-for-person label goes on (#223). Nothing else removes them: the run's\\n  // own release step ran before the dispatch and held the label because the turn\\n  // said `handoff`. When the refusal is the target having closed\\n  // (`refused-closed`), `applyTurnLabels` bends the phase itself (#352): the\\n  // closed target takes both labels off and neither goes on.\", \"path\": \"src/entrypoints/machinery/dispatch-agent.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/dispatch-agent.ts.",
+      "tool_call_id": "chatcmpl-tool-8c65ac424cc0efb0"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a9b8beb4baf04b77",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -rn \\\"ended=refused\\\" --include=*.ts --include=*.md src docs tests | grep -v atomaton-runtime\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"src/adapters/actions/dispatch.ts:253:   * decided before anything was started (`ended=refused`, answering the ask the successor\\nsrc/adapters/actions/dispatch.ts:279: * `handoverOfRun` by the run, `ended=refused` by the ask.\\nsrc/adapters/actions/dispatch.test.ts:537: * The record the withdrawal is written IN changed with #938: it was `ended=refused`, and\\nsrc/adapters/actions/dispatch.test.ts:605:    expect(notice.join(\\\" \\\")).toContain(\\\"<!-- atomaton:ended=refused answers=900 run=42 -->\\\");\\nsrc/adapters/actions/dispatch.test.ts:693:      expect(notice.join(\\\" \\\")).toContain(\\\"<!-- atomaton:ended=refused answers=900 run=42 -->\\\");\\nsrc/adapters/github/tags.test.ts:247:    expect(body).toBe(\\\"<!-- atomaton:ended=refused answers=900 run=42 -->\\\");\\nsrc/adapters/github/thread.test.ts:121:        \\\"<!-- atomaton:llm-context=exclude -->\\\\n<!-- atomaton:ended=refused answers=12 run=5 -->\\\\nAtomaton: `reviewer` was not started on #7, because #7 is closed.\\\",\\nsrc/workflows/runner/loop.ts:210:    // refusal writes `ended=refused answers=<this ask> run=<this run>` and releases\\nsrc/entrypoints/machinery/dispatch-agent.ts:79:   * unconfirmable marker write `ended=refused answers=<ask> run=<this run>` on the\\nsrc/entrypoints/machinery/dispatch-agent.ts:190:    // `ended=refused` for a closed target or an unconfirmable marker, the `wrapped-up`\\nsrc/entrypoints/machinery/dispatch-agent.test.ts:138:    expect(notice.join(\\\" \\\")).toContain(\\\"<!-- atomaton:ended=refused answers=900 run=42 -->\\\");\\nsrc/entrypoints/machinery/dispatch-agent.test.ts:164:   * handover record (#847) rather than an `ended=refused` ending, because no run took the\\ndocs/work/how-it-works/what-keeps-two-runs-off-one-issue.md:37:the ending itself (`ended=refused`, answering the ask the successor was to claim,\\ndocs/work/when-it-breaks.md:40:(`ended=refused`) and takes the `atomaton/in-progress` label down with it. The\\ntests/contract/refused-ending.test.ts:6: * coming. The notice therefore carries `ended=refused` — the tag that ends the\\ntests/contract/refused-ending.test.ts:28:    expect(notice?.run ?? \\\"\\\").toContain(\\\"atomaton:ended=refused answers=\\\");\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":176}",
+      "tool_call_id": "chatcmpl-tool-a9b8beb4baf04b77"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9687d65681d68ac8",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n '196,220p' src/workflows/runner/loop.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"    NOTIFY: notifyStep.outputs.notify,\\n  },\\n  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, dispatchAgentRef, {\\n    agent: \\\"\\\\${DIRECTIVE}\\\",\\n    number: \\\"\\\\${NUMBER}\\\",\\n    type: \\\"\\\\${TYPE}\\\",\\n    notify: \\\"\\\\${NOTIFY}\\\",\\n    context: \\\"the agent on \\\\${TYPE} #\\\\${NUMBER} handed off to \\\\${DIRECTIVE}\\\",\\n    // The hand-off directive IS the ask the next run claims (#285): this run's own\\n    // result comment carries it, and its id is what the claim names and the ending\\n    // answers back. The marker the dispatch also posts stays the ordering check's\\n    // instrument; the claim names the directive.\\n    ask: postResultCommentStep.outputs.comment_id,\\n    // This run's id, so a REFUSED hand-off can end the chain honestly (#194): the\\n    // refusal writes `ended=refused answers=<this ask> run=<this run>` and releases\\n    // the label, instead of leaving the thread's newest word at \\\"a hand-off\\\" with no\\n    // run coming.\\n    \\\"run-id\\\": \\\"${{ github.run_id }}\\\",\\n  })}\\n`,\\n});\\n\\nexport const loopLimitCommentStep = new TypedOutputsStep({\\n  name: \\\"Comment on loop limit reached\\\",\\n  if: `${turnEndingStep.rawOutputs.chain_over_to} != ''`,\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":164}",
+      "tool_call_id": "chatcmpl-tool-9687d65681d68ac8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a625027072cefe13",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"    // This run's id, so a REFUSED hand-off can record the settlement honestly (#194):\\n    // a closed target or an unconfirmable marker writes\\n    // `ended=refused answers=<this ask> run=<this run>`, and a call GitHub refuses\\n    // settles a handover that never completed (`atomaton:handover=wrapped-up`); either\\n    // way the label is released, instead of leaving the thread's newest word at \\\"a\\n    // hand-off\\\" with no run coming. See #938.\\n    \\\"run-id\\\": \\\"${{ github.run_id }}\\\",\", \"old_string\": \"    // This run's id, so a REFUSED hand-off can end the chain honestly (#194): the\\n    // refusal writes `ended=refused answers=<this ask> run=<this run>` and releases\\n    // the label, instead of leaving the thread's newest word at \\\"a hand-off\\\" with no\\n    // run coming.\\n    \\\"run-id\\\": \\\"${{ github.run_id }}\\\",\", \"path\": \"src/workflows/runner/loop.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/workflows/runner/loop.ts.",
+      "tool_call_id": "chatcmpl-tool-a625027072cefe13"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9f2557f0ff280950",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n '10,50p' docs/work/how-it-works/what-keeps-two-runs-off-one-issue.md && echo ======= && sed -n '25,55p' docs/work/when-it-breaks.md\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"the runner posts one line — `atomaton:took=<ask> run=<run>` — saying which run\\ntook up which request; when it stops it posts the ending, whose tag names the same\\nask back (`ended=... answers=<ask> run=<run>`). The pair is what every reader\\ncompares against: the run watch's \\\"did this run report\\\", the guard's \\\"is a comment\\narriving mid-turn\\\", and a dispatch that waited minutes for CI all read the same\\nids instead of estimating who took the turn from timestamps and event shapes.\\nA run started by a new issue's body has no comment to claim — the body is the\\nask — so it mints one at claim time: it posts the dispatch marker its own agent\\nwould have had and claims that, so the pair on its thread reads the same way.\\n\\nA handover that never completed is written on the thread too, and in its own\\nvocabulary rather than the turn's: `atomaton:handover=wrapped-up ask=<ask> run=<run>` —\\n[what the record says, and why it is not an ending](how-a-run-ends.md#a-run-that-died-before-it-claimed-the-turn).\\nA run that stops before it claims has taken no turn, so there is no ending to write —\\nthe record says what did happen instead: no run took the ask, and the ball is a\\nperson's. Every reader that decides whose the ball is reads it, one place each: the\\nguard keeps what a person writes after it, a dispatch sees no request left outstanding,\\nthe stop poll sees no run to stop, and the run watch counts it as this run having\\nsettled, so one death is settled once. Without it the newest word on the thread stayed\\nthe request nobody had taken up, and every one of those readers kept treating a run as\\ncoming — which is why the guard went on deleting what people wrote on a node where\\nnothing was running.\\n\\nA hand-off is a promise, and the thread holds it open: after\\n`ended=handoff answers=<ask> run=<run>` every reader treats the node as \\\"a run\\nworking or coming\\\". When the dispatch of that successor is refused — the target\\nclosed, the marker unconfirmable, GitHub rejecting the call — the refusal writes\\nthe ending itself (`ended=refused`, answering the ask the successor was to claim,\\ncarrying the promising run's id) and the label comes off with it. Without that\\nwrite the node would look busy to every later reader, forever, on work that was\\nnever started.\\n\\nThe label comes off when the work hands back to a person. Which endings count as\\nhanding back is a rule of the machinery rather than a condition written into a\\nworkflow, so every path out of a run releases the guard the same way.\\n\\nThe hand-back is written on the thread: a run that gets to report ends by posting\\none turn-ending comment, a failed one included —\\n[how a run ends, and what a failure leaves behind](how-a-run-ends.md). A run that\\ndies before it can report leaves its claim unanswered, and the next section of\\nthat page is what that looks like from the thread.\\n=======\\nso there is nothing to keep it out of.\\n\\n`!stop` is exempt, for the same reason it is exempt from the other guard: an agent\\ncan close its own issue and keep working, so a closed issue can still have a run on\\nit.\\n\\n**Atomaton's own handoffs are refused the same way**, and this is the case that\\ncosts something. When an atomaton's last sub-issue lands, its parent is\\nre-invoked — and if somebody closed that parent meanwhile, nothing starts. The\\nnotice says what was about to happen, that nothing will retry it, and how to run it\\nby hand. It mentions whoever asked for the run in the first place, which is the\\nlogin the chain has been carrying all along.\\n\\nA refused **handoff** — the next agent this run's own ending named — goes one\\nstep further: the refusal writes the turn-ending tag onto the notice\\n(`ended=refused`) and takes the `atomaton/in-progress` label down with it. The\\nhandoff had left the thread saying a run was coming; the refusal is what makes the\\nthread tell the truth, and without it the node would look busy to every later\\nreader — including the close-of-parent flow, which would keep sending stop\\nrequests to a node where nothing has run for days.\\n\\nA target whose state cannot be read is treated as closed rather than as open. Work\\nthat should not have started is harder to undo than work that has to be started\\nagain.\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":166}",
+      "tool_call_id": "chatcmpl-tool-9f2557f0ff280950"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-98c5bb2a4cbc85eb",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"A hand-off is a promise, and the thread holds it open: after\\n`ended=handoff answers=<ask> run=<run>` every reader treats the node as \\\"a run\\nworking or coming\\\". When the dispatch of that successor is refused, the refusal\\nwithdraws the promise on the thread and the label comes off with it, so the node\\nstops looking busy to every later reader. Which record it writes depends on where\\nthe refusal happened: a target that closed and a marker the thread would not confirm\\nnever reached the call that starts a run, so they answer the ask with\\n`ended=refused`; a call GitHub itself rejects is a handover that never completed, so\\nit is written in the same `atomaton:handover=wrapped-up` vocabulary as the record\\nabove. Without that write the node would look busy forever, on work that was never\\nstarted.\", \"old_string\": \"A hand-off is a promise, and the thread holds it open: after\\n`ended=handoff answers=<ask> run=<run>` every reader treats the node as \\\"a run\\nworking or coming\\\". When the dispatch of that successor is refused — the target\\nclosed, the marker unconfirmable, GitHub rejecting the call — the refusal writes\\nthe ending itself (`ended=refused`, answering the ask the successor was to claim,\\ncarrying the promising run's id) and the label comes off with it. Without that\\nwrite the node would look busy to every later reader, forever, on work that was\\nnever started.\", \"path\": \"docs/work/how-it-works/what-keeps-two-runs-off-one-issue.md\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in docs/work/how-it-works/what-keeps-two-runs-off-one-issue.md.",
+      "tool_call_id": "chatcmpl-tool-98c5bb2a4cbc85eb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-be577735dacca37e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n '30,48p' docs/work/how-it-works/what-keeps-two-runs-off-one-issue.md\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Oops, my new_string ended with `started.</parameter>` — I accidentally left the tool markup inside the string! Let me look at the file.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_363ae903-cb8a-43dd-b177-3529249c1ce2",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"coming — which is why the guard went on deleting what people wrote on a node where\\nnothing was running.\\n\\nA hand-off is a promise, and the thread holds it open: after\\n`ended=handoff answers=<ask> run=<run>` every reader treats the node as \\\"a run\\nworking or coming\\\". When the dispatch of that successor is refused, the refusal\\nwithdraws the promise on the thread and the label comes off with it, so the node\\nstops looking busy to every later reader. Which record it writes depends on where\\nthe refusal happened: a target that closed and a marker the thread would not confirm\\nnever reached the call that starts a run, so they answer the ask with\\n`ended=refused`; a call GitHub itself rejects is a handover that never completed, so\\nit is written in the same `atomaton:handover=wrapped-up` vocabulary as the record\\nabove. Without that write the node would look busy forever, on work that was never\\nstarted.\\n\\nThe label comes off when the work hands back to a person. Which endings count as\\nhanding back is a rule of the machinery rather than a condition written into a\\nworkflow, so every path out of a run releases the guard the same way.\\n\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":162}",
+      "tool_call_id": "chatcmpl-tool-be577735dacca37e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-90559eb0ad6d3aa4",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"A refused **handoff** — the next agent this run's own ending named — goes one\\nstep further: the refusal records the settlement on the notice and takes the\\n`atomaton/in-progress` label down with it. A closed target and a marker the thread\\nwould not confirm write the turn-ending tag (`ended=refused`); a call GitHub itself\\nrejects is a handover that never completed, written as\\n`atomaton:handover=wrapped-up ask=<ask> run=<run>`, which no reader mistakes for a\\nturn somebody took. The handoff had left the thread saying a run was coming; the\\nrefusal is what makes the thread tell the truth, and without it the node would look\\nbusy to every later reader — including the close-of-parent flow, which would keep\\nsending stop requests to a node where nothing has run for days.\", \"old_string\": \"A refused **handoff** — the next agent this run's own ending named — goes one\\nstep further: the refusal writes the turn-ending tag onto the notice\\n(`ended=refused`) and takes the `atomaton/in-progress` label down with it. The\\nhandoff had left the thread saying a run was coming; the refusal is what makes the\\nthread tell the truth, and without it the node would look busy to every later\\nreader — including the close-of-parent flow, which would keep sending stop\\nrequests to a node where nothing has run for days.\", \"path\": \"docs/work/when-it-breaks.md\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Good — the markup didn't leak; the tool parsed my parameter correctly (the `</parameter>` was treated as the end tag). The file is correct.\n\nNow `docs/work/when-it-breaks.md:38-43`.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d337eb96-20f1-4d7c-8e6e-e460301b3f57",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in docs/work/when-it-breaks.md.",
+      "tool_call_id": "chatcmpl-tool-90559eb0ad6d3aa4"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a25c21428a705796",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n '25,50p' docs/work/when-it-breaks.md && echo === && sed -n '70,90p' src/entrypoints/machinery/dispatch-agent.ts && echo === && sed -n '183,200p' src/entrypoints/machinery/dispatch-agent.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"so there is nothing to keep it out of.\\n\\n`!stop` is exempt, for the same reason it is exempt from the other guard: an agent\\ncan close its own issue and keep working, so a closed issue can still have a run on\\nit.\\n\\n**Atomaton's own handoffs are refused the same way**, and this is the case that\\ncosts something. When an atomaton's last sub-issue lands, its parent is\\nre-invoked — and if somebody closed that parent meanwhile, nothing starts. The\\nnotice says what was about to happen, that nothing will retry it, and how to run it\\nby hand. It mentions whoever asked for the run in the first place, which is the\\nlogin the chain has been carrying all along.\\n\\nA refused **handoff** — the next agent this run's own ending named — goes one\\nstep further: the refusal records the settlement on the notice and takes the\\n`atomaton/in-progress` label down with it. A closed target and a marker the thread\\nwould not confirm write the turn-ending tag (`ended=refused`); a call GitHub itself\\nrejects is a handover that never completed, written as\\n`atomaton:handover=wrapped-up ask=<ask> run=<run>`, which no reader mistakes for a\\nturn somebody took. The handoff had left the thread saying a run was coming; the\\nrefusal is what makes the thread tell the truth, and without it the node would look\\nbusy to every later reader — including the close-of-parent flow, which would keep\\nsending stop requests to a node where nothing has run for days.\\n\\nA target whose state cannot be read is treated as closed rather than as open. Work\\nthat should not have started is harder to undo than work that has to be started\\n===\\n   */\\n  \\\"answers-request\\\"?: string;\\n  /**\\n   * This run's own id, when the dispatch continues its chain (#194).\\n   *\\n   * The runner's hand-off step passes `github.run_id`. With it, a refusal that ends the\\n   * chain releases the node, so the thread's newest word stops being \\\"a hand-off\\\", which\\n   * `runInFlight` reads as a run working or coming, forever, and the labels move to a\\n   * person. Which record that is depends on the refusal: a closed target and an\\n   * unconfirmable marker write `ended=refused answers=<ask> run=<this run>` on the\\n   * notice, and GitHub rejecting the call settles a handover that never completed —\\n   * `atomaton:handover=wrapped-up ask=<ask> run=<this run>` (#938). Without this id the\\n   * refusal stays a plain notice and the thread keeps whatever state it had.\\n   */\\n  \\\"run-id\\\"?: string;\\n  /**\\n   * The ask comment id this dispatch's run should claim (#285), and what the\\n   * answers-request check verifies the wait against.\\n   *\\n   * Required with `answers-request`: the person's command comment for validation,\\n   * the hand-off comment the reload just wrote, the `waiting` ending that opened the\\n===\\n    // requires one — `dispatchRunner` refuses without it — and a marker dispatch is\\n    // content to let the marker it just posted be the ask.\\n    ask: (values.ask ?? \\\"\\\").trim() || undefined,\\n    answersRequest: isTrue(values[\\\"answers-request\\\"]),\\n    verdictPassed: values[\\\"verdict-passed\\\"] === undefined ? undefined : isTrue(values[\\\"verdict-passed\\\"]),\\n    // The chain identity a hand-off carries (#194): the refusal that ends the chain\\n    // records it against the ask the successor was to claim, with this run's id on it —\\n    // `ended=refused` for a closed target or an unconfirmable marker, the `wrapped-up`\\n    // handover record for GitHub rejecting the call (#938). Both ids must be known for\\n    // the settlement to be honest; a caller that names neither (the aggregation, which\\n    // holds no promise open) gets the plain refusal notice, which is the right shape for\\n    // a thread that is not held open by this promise.\\n    refusalEnding,\\n  });\\n\\n  // The chain is over: the record on the thread says the ball came back, and the labels\\n  // move with it — the in-progress guard comes off and the waiting-for-person label goes\\n  // on (#223). Nothing else removes them: the run's own release step ran before the\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":169}",
+      "tool_call_id": "chatcmpl-tool-a25c21428a705796"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a7b7ca54b33d40ad",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -rn \\\"refus\\\" docs/ | grep -v \\\"refused to\\\" | head -30\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The docs and code comments are updated. One phrasing nit in the docs: \"which no reader mistakes for a turn somebody took\" — accurate (eventOf maps it to `wrapped-up`, not `returned`).\n\nAlso `what-keeps-two-runs-off-one-issue.md` — check that the surrounding section still renders (it mentions \"the record above\" which is the wrapped-up paragraph, 10 lines above). Good.\n\nNow: are docs checked by a contract test (e.g. markdown link checks, doc coverage)? There might be a test that docs' prose matches code, or a \"documentation mentions\" test. The full suite will tell.\n\nAlso should I check `docs/work/how-a-run-ends.md` mentions the refusal? Let me grep docs for \"refus\" to catch other places claiming all three write the ending.\n\nThe reviewer listed 4 places; I've done all. But let me search docs for \"rejecting the call\" / \"Nothing will retry\" to be safe.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_9afd0ea8-f2c6-460b-9002-0cdaa097d67c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"docs/agents/reference.md:75:Atoma sends them with every request this agent makes, and it refuses a name it sets\\ndocs/runtime/tasks/move-to-a-newer-release.md:35:  A conflicted path under `.github/workflows/` is a person's — GitHub refuses a\\ndocs/runtime/tasks/move-to-a-newer-release.md:59:if GitHub refuses the dispatch.\\ndocs/runtime/tasks/move-to-a-newer-release.md:95:workflows, and GitHub refuses any push that changes a file under\\ndocs/pull-requests/tasks/keep-some-paths-for-human-review.md:20:continue, which commands the shell hook refuses, what a ruleset requires before a merge.\\ndocs/pull-requests/boundaries.md:6:private one — GitHub refuses nothing and `merge` is the whole of the gate. The\\ndocs/pull-requests/boundaries.md:8:[a deployment refuse to start](../pipeline/boundaries.md#a-deployment-refuses-a-branch-anyone-can-push-to),\\ndocs/pull-requests/boundaries.md:21:shell hook refuses, what a ruleset requires before a merge. An agent that could\\ndocs/pull-requests/reference.md:71:A list of nothing but exclusions is refused rather than read as \\\"everything\\ndocs/tools/overview.md:42:at all and refuses them if they are called anyway — so what it cannot do is the\\ndocs/tools/overview.md:73:against the calling agent's own definition — so an edit that broke it is a refusal\\ndocs/tools/tasks/change-what-a-delegate-may-reach.md:37:have them, and a start that names neither refuses to start. A sub-run that may write\\ndocs/tools/tasks/change-what-a-delegate-may-reach.md:46:same change — and `mcp/delegate.ts` refuses to start when they disagree, naming both\\ndocs/tools/tasks/change-what-a-delegate-may-reach.md:55:its caller does not hold is refused rather than run.\\ndocs/tools/how-it-works/delegating-a-piece-of-work.md:48:refuses the call when the folder's `tools.yaml` names a server outside it — and refuses\\ndocs/tools/how-it-works/delegating-a-piece-of-work.md:144:  the caller is told to try it and read a refusal as an answer. Point the folder at\\ndocs/tools/how-it-works/delegating-a-piece-of-work.md:149:  beside it. The two have to agree, and `mcp/delegate.ts` refuses to start when they\\ndocs/tools/how-it-works/routing-a-credential.md:59:[what `tools.secrets` refuses](../reference.md#toolssecrets).\\ndocs/tools/boundaries.md:68:server is served from refuses every tool call from a process that cannot show it\\ndocs/tools/reference.md:12:| `files_readonly` | The same server started `--mode readonly`: it offers `read`, `grep`, `glob` and `list`, does not have `edit` or `write` in it, and refuses them if they are called. For agents that must not change anything. | none |\\ndocs/tools/reference.md:55:carries. A task the tier refuses comes back as an error saying the prompt was too\\ndocs/tools/reference.md:62:refusal as an answer. Point the folder at another model and the description moves\\ndocs/tools/reference.md:174:refuses it, and so does the run that writes the file.\\ndocs/tools/reference.md:204:otherwise refuse a key it does not know. `search` is a shipped server, so that\\ndocs/tools/reference.md:232:somebody's work branch. The tool refuses the remote's default branch and the\\ndocs/tools/reference.md:233:branch the run has checked out, so a settings mistake surfaces as a refusal on\\ndocs/tools/reference.md:297:the first refusal wins, which is why the machinery's run first.\\ndocs/tools/reference.md:309:rather than refuses.\\ndocs/setup.md:34:   left on read-only refuses the pull request however the workflow's own\\ndocs/README.md:84:[What a check and a deployment refuse to do](pipeline/boundaries.md)\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":172}",
+      "tool_call_id": "chatcmpl-tool-a7b7ca54b33d40ad"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9c29b9ba6754f456",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -rn \\\"refused\\\\b\\\" docs/work/*.md docs/work/how-it-works/*.md | head -20\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"docs/work/reference.md:123:collide — not who answers a question the plan refused to answer.\\ndocs/work/when-it-breaks.md:31:**Atomaton's own handoffs are refused the same way**, and this is the case that\\ndocs/work/when-it-breaks.md:38:A refused **handoff** — the next agent this run's own ending named — goes one\\ndocs/work/when-it-breaks.md:41:would not confirm write the turn-ending tag (`ended=refused`); a call GitHub itself\\ndocs/work/how-it-works/how-a-run-ends.md:36:believe the work is theirs, and it is refused. The run is asked once more, in its\\ndocs/work/how-it-works/how-a-run-ends.md:117:  run itself (the tools file it could not write, a `sudo` it was refused, an\\ndocs/work/how-it-works/how-a-run-ends.md:123:  save), or `gh` refused the comment. Red is then the only signal the run leaves,\\ndocs/work/how-it-works/the-labels-atomaton-applies.md:11:| `atomaton/waiting-for-person` | the machinery only: a release, a refused dispatch, a park coming undone, a validation that went green with nobody to dispatch | the node's turn came back into a person's hands | when the next run takes the turn (the two move together), or when the node closes | \\\"the machinery has stopped and only a person's reply moves this on\\\" |\\ndocs/work/how-it-works/what-keeps-two-runs-off-one-issue.md:35:working or coming\\\". When the dispatch of that successor is refused, the refusal\\ndocs/work/how-it-works/what-keeps-two-runs-off-one-issue.md:40:`ended=refused`; a call GitHub itself rejects is a handover that never completed, so\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":170}",
+      "tool_call_id": "chatcmpl-tool-9c29b9ba6754f456"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-900e0b09e1bebc21",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run typecheck 2>&1 | tail -3\", \"timeout_seconds\": 300}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "`the-labels-atomaton-applies.md:11` says \"a refused dispatch\" moves `waiting-for-person` — still true.\n\nNow run typecheck + the full test suite (`bun run test`, which runs synth via pretest).\n\nAlso: `src/workflows/runner/loop.ts` is a `.wac.ts` source → generates workflow YAML → `dist/`. Since only a comment changed inside a step's `run` string, the generated workflow's step body will change (the comment is inside the template string of the bash!). Wait — the comment is inside `run: \\`...\\``? No: look at the code, the comment lines are inside the object literal `scriptCommandWithArgs(...)` arguments, not inside the bash string. So no generated output change. But `report.ts` also mentions... fine.\n\nHmm, actually there's a subtlety: comments inside `scriptCommandWithArgs({...})` JS object args — not part of the bash. Good.\n\nLet me run typecheck and full tests.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_86aad566-c7f0-463e-909e-3aa5a913e319",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"$ tsc --noEmit\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":6116}",
+      "tool_call_id": "chatcmpl-tool-900e0b09e1bebc21"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b2a1b68aacede78f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run test 2>&1 | tail -8\", \"timeout_seconds\": 1500}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"(pass) shell-guard.ts > working_directory > inside the repository is fine [9.67ms]\\n(pass) shell-guard.ts > the arguments the guard no longer inspects > declared variables and stdin text are passed through [28.12ms]\\n(pass) shell-guard.ts > unparseable input is refused [8.38ms]\\n\\n 3161 pass\\n 0 fail\\n 10070 expect() calls\\nRan 3161 tests across 238 files. [297.13s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":297891}",
+      "tool_call_id": "chatcmpl-tool-b2a1b68aacede78f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-836747688a87e7e8",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git status --short && git diff --stat && git diff tests/contract/dispatch-scan.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "3161 pass (3 more than before: two new re-export fixtures + one new dispatch-caller fixture). Typecheck green.\n\nNow let me double check the review's second item is fully addressed by grepping for the specific stale claims:\n\n- `dispatch-agent.ts:77` ✓ (rewritten)\n- `:163` ✓ (\"Both must be known for a refusal to record an honest settlement\")\n- `:187` ✓\n- `:195` ✓ (\"The chain is over: the record on the thread says the ball came back\")\n- `loop.ts:210` ✓\n- docs ✓\n\nAlso the reviewer's non-blocking note ✓ (test comment now states the truth with the `tags.ts:603` anchor).\n\nLet me verify the diff and commit. Then update the PR body (per the re-entry rules: `update_pr` with a body describing the change as it now stands).\n\nLet me check `git diff --stat` and review the new diff hunks quickly.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_eacf1c65-87e4-43f1-ae41-be2cce06e32c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\" M docs/work/how-it-works/what-keeps-two-runs-off-one-issue.md\\n M docs/work/when-it-breaks.md\\n M src/domain/work/closed-target.test.ts\\n M src/entrypoints/machinery/dispatch-agent.ts\\n M src/workflows/runner/loop.ts\\n M tests/contract/dispatch-scan.ts\\n M tests/contract/dispatch-sites.test.ts\\n .../what-keeps-two-runs-off-one-issue.md           | 15 ++++---\\n docs/work/when-it-breaks.md                        | 15 ++++---\\n src/domain/work/closed-target.test.ts              |  8 +++-\\n src/entrypoints/machinery/dispatch-agent.ts        | 46 +++++++++++-----------\\n src/workflows/runner/loop.ts                       | 10 +++--\\n tests/contract/dispatch-scan.ts                    | 17 +++++++-\\n tests/contract/dispatch-sites.test.ts              | 21 ++++++++++\\n 7 files changed, 90 insertions(+), 42 deletions(-)\\ndiff --git a/tests/contract/dispatch-scan.ts b/tests/contract/dispatch-scan.ts\\nindex f41e123..93ff858 100644\\n--- a/tests/contract/dispatch-scan.ts\\n+++ b/tests/contract/dispatch-scan.ts\\n@@ -70,6 +70,17 @@ export interface Finding {\\n  */\\n const DISPATCH_FUNCTIONS: readonly string[] = [\\\"dispatchWorkflow\\\", \\\"dispatchWorkflowAttempt\\\"];\\n \\n+/**\\n+ * Every name that hands the dispatch interface on, and the one place it is listed.\\n+ *\\n+ * Both rules that name one of these read this list: the call rule above, and the\\n+ * re-export rule below, where `export { dispatchWorkflowAttempt } from \\\"…/gh.ts\\\"` would\\n+ * otherwise pass a name this scan never resolves a call through. They were two lists by\\n+ * accident — `dispatchWorkflow` and `dispatchableWorkflow` written out by hand in the\\n+ * second — and #938's review found the gap before a reviewer did.\\n+ */\\n+const INTERFACE_NAMES: readonly string[] = [...DISPATCH_FUNCTIONS, \\\"dispatchableWorkflow\\\"];\\n+\\n /**\\n  * The modules that may call `dispatchWorkflow`.\\n  *\\n@@ -202,7 +213,9 @@ export function scanSource(file: string, text: string): Finding[] {\\n         report(\\n           node,\\n           \\\"dispatch-caller\\\",\\n-          \\\"calls `dispatchWorkflow`, which only the stand-ins may: \\\" +\\n+          \\\"calls `\\\" +\\n+            called.name +\\n+            \\\"`, which only the stand-ins may: \\\" +\\n             \\\"`adapters/actions/dispatch-targets.ts`, `dispatch.ts` (an agent hand-off) and \\\" +\\n             \\\"`entrypoints/machinery/validate-pull-request.ts` (CI). A new stand-in belongs in dispatch-targets.ts.\\\",\\n         );\\n@@ -295,7 +308,7 @@ function readReExport(statement: ts.Statement, report: (node: ts.Node, rule: Rul\\n   if (!ts.isNamedExports(clause)) return;\\n   for (const element of clause.elements) {\\n     const name = (element.propertyName ?? element.name).text;\\n-    if (name === \\\"dispatchWorkflow\\\" || name === \\\"dispatchableWorkflow\\\") {\\n+    if (INTERFACE_NAMES.includes(name)) {\\n       report(\\n         statement,\\n         \\\"re-export\\\",\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":166}",
+      "tool_call_id": "chatcmpl-tool-836747688a87e7e8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bfd4aac10bb799af",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"/**\\n * Every name that hands the dispatch interface on, and the one place it is listed.\\n *\\n * Both rules that name one of these read this list: the call rule above, and the\\n * re-export rule below, where `export { dispatchWorkflowAttempt } from \\\"…/gh.ts\\\"` would\\n * otherwise pass on a name this scan never resolves a call through. Written out by hand\\n * in both places, the second list did not learn #938's new name — which is the review\\n * that caught it, not a test.\\n */\\nconst INTERFACE_NAMES: readonly string[] = [...DISPATCH_FUNCTIONS, \\\"dispatchableWorkflow\\\"];\", \"old_string\": \"/**\\n * Every name that hands the dispatch interface on, and the one place it is listed.\\n *\\n * Both rules that name one of these read this list: the call rule above, and the\\n * re-export rule below, where `export { dispatchWorkflowAttempt } from \\\"…/gh.ts\\\"` would\\n * otherwise pass a name this scan never resolves a call through. They were two lists by\\n * accident — `dispatchWorkflow` and `dispatchableWorkflow` written out by hand in the\\n * second — and #938's review found the gap before a reviewer did.\\n */\\nconst INTERFACE_NAMES: readonly string[] = [...DISPATCH_FUNCTIONS, \\\"dispatchableWorkflow\\\"];\", \"path\": \"tests/contract/dispatch-scan.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "One inaccuracy in my new comment: \"#938's review found the gap before a reviewer did.\" — that's wrong; the reviewer found it. Let me rewrite: \"and #938's review found the second list had not learned the new name.\" Better wording:\n\n```\n * Both rules that name one of these read this list: the call rule above, and the\n * re-export rule below, where `export { dispatchWorkflowAttempt } from \"…/gh.ts\"` would\n * otherwise pass on a name this scan never resolves a call through. Written out by hand\n * in both places, the second list did not learn #938's new name until the review said so.\n```\n\nLet me fix.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_7476e5ca-c1d4-4f7d-8fc4-57e5079ab2c3",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in tests/contract/dispatch-scan.ts.",
+      "tool_call_id": "chatcmpl-tool-bfd4aac10bb799af"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-aa37db43fcc0d045",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \" * Both rules that name one of these read this list: the call rule above, and the\\n * re-export rule below, where `export { dispatchWorkflowAttempt } from \\\"…/gh.ts\\\"` would\\n * otherwise pass on a name this scan never resolves a call through. They were two lists\\n * written out by hand, so the second one did not learn #938's new name on its own — a\\n * reviewer did, and this is the list that keeps that from being a reviewer's job.\\n */\", \"old_string\": \" * Both rules that name one of these read this list: the call rule above, and the\\n * re-export rule below, where `export { dispatchWorkflowAttempt } from \\\"…/gh.ts\\\"` would\\n * otherwise pass on a name this scan never resolves a call through. Written out by hand\\n * in both places, the second list did not learn #938's new name — which is the review\\n * that caught it, not a test.\\n */\", \"path\": \"tests/contract/dispatch-scan.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Hmm, \"which is the review that caught it, not a test\" is awkward too. Simplify: \"Written out by hand in both places, the second list did not learn #938's new name — a reviewer caught that, not a test.\"\n\nLet me write it plainly.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_47aa261f-cdf8-4670-b4c2-e54fb3fdf721",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in tests/contract/dispatch-scan.ts.",
+      "tool_call_id": "chatcmpl-tool-aa37db43fcc0d045"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-83630ae1dbee3b30",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n '63,90p' tests/contract/dispatch-scan.ts && bun test tests/contract/dispatch-sites.test.ts 2>&1 | tail -5\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"/**\\n * The names that start a run, and so may only be called from the stand-ins.\\n *\\n * Two functions and not one: `dispatchWorkflow` answers \\\"did it take\\\" and\\n * `dispatchWorkflowAttempt` also answers \\\"and what did `gh` say\\\", which is what the\\n * retry in `dispatchRunner` classifies and quotes (#938). Naming only the first here\\n * would have made the second a way around the rule this file exists to state.\\n */\\nconst DISPATCH_FUNCTIONS: readonly string[] = [\\\"dispatchWorkflow\\\", \\\"dispatchWorkflowAttempt\\\"];\\n\\n/**\\n * Every name that hands the dispatch interface on, and the one place it is listed.\\n *\\n * Both rules that name one of these read this list: the call rule above, and the\\n * re-export rule below, where `export { dispatchWorkflowAttempt } from \\\"…/gh.ts\\\"` would\\n * otherwise pass on a name this scan never resolves a call through. They were two lists\\n * written out by hand, so the second one did not learn #938's new name on its own — a\\n * reviewer did, and this is the list that keeps that from being a reviewer's job.\\n */\\nconst INTERFACE_NAMES: readonly string[] = [...DISPATCH_FUNCTIONS, \\\"dispatchableWorkflow\\\"];\\n\\n/**\\n * The modules that may call `dispatchWorkflow`.\\n *\\n * The two stand-in modules and the validator: each is somewhere an agent's own\\n * action has to stand in for an event GitHub did not deliver. A fourth is a decision\\n * — a new stand-in belongs in `dispatch-targets.ts` — so adding one here is what a\\n * reviewer is asked to agree with, not something a file can acquire by being written.\\n\\n 24 pass\\n 0 fail\\n 35 expect() calls\\nRan 24 tests across 1 file. [900.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":1075}",
+      "tool_call_id": "chatcmpl-tool-83630ae1dbee3b30"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-93f6ac4d510e2d7d",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"/**\\n * The modules that may call either dispatch function.\\n *\", \"old_string\": \"/**\\n * The modules that may call `dispatchWorkflow`.\\n *\", \"path\": \"tests/contract/dispatch-scan.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Interesting: dispatch-sites now passes fully — because `bun run synth` ran in the full test earlier, so `dist/.github/workflows` exists. Good.\n\nNote: `STAND_INS`'s doc says \"The modules that may call `dispatchWorkflow`\" — with two functions now, tweak to \"the dispatch functions\". Small precision; do it.\n\nThen commit and update the PR body.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_18d346ed-8e95-460a-a98f-83c0a11bcf24",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in tests/contract/dispatch-scan.ts.",
+      "tool_call_id": "chatcmpl-tool-93f6ac4d510e2d7d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b6ad1dbb5fc00c86",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run typecheck 2>&1 | tail -2 && git diff src/entrypoints/machinery/dispatch-agent.ts docs/work/when-it-breaks.md\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"$ tsc --noEmit\\ndiff --git a/docs/work/when-it-breaks.md b/docs/work/when-it-breaks.md\\nindex 01ba6b7..c62280b 100644\\n--- a/docs/work/when-it-breaks.md\\n+++ b/docs/work/when-it-breaks.md\\n@@ -36,12 +36,15 @@ by hand. It mentions whoever asked for the run in the first place, which is the\\n login the chain has been carrying all along.\\n \\n A refused **handoff** — the next agent this run's own ending named — goes one\\n-step further: the refusal writes the turn-ending tag onto the notice\\n-(`ended=refused`) and takes the `atomaton/in-progress` label down with it. The\\n-handoff had left the thread saying a run was coming; the refusal is what makes the\\n-thread tell the truth, and without it the node would look busy to every later\\n-reader — including the close-of-parent flow, which would keep sending stop\\n-requests to a node where nothing has run for days.\\n+step further: the refusal records the settlement on the notice and takes the\\n+`atomaton/in-progress` label down with it. A closed target and a marker the thread\\n+would not confirm write the turn-ending tag (`ended=refused`); a call GitHub itself\\n+rejects is a handover that never completed, written as\\n+`atomaton:handover=wrapped-up ask=<ask> run=<run>`, which no reader mistakes for a\\n+turn somebody took. The handoff had left the thread saying a run was coming; the\\n+refusal is what makes the thread tell the truth, and without it the node would look\\n+busy to every later reader — including the close-of-parent flow, which would k\\n\\n[846 characters dropped from the middle; 6000 shown]\\n\\nfusal notice and\\n-   * releases the node: the thread's newest word stops being \\\"a hand-off\\\", which\\n-   * `runInFlight` reads as a run working or coming, forever. Without it, the refusal\\n-   * stays a plain notice and the thread keeps whatever state it had.\\n+   * The runner's hand-off step passes `github.run_id`. With it, a refusal that ends the\\n+   * chain releases the node, so the thread's newest word stops being \\\"a hand-off\\\", which\\n+   * `runInFlight` reads as a run working or coming, forever, and the labels move to a\\n+   * person. Which record that is depends on the refusal: a closed target and an\\n+   * unconfirmable marker write `ended=refused answers=<ask> run=<this run>` on the\\n+   * notice, and GitHub rejecting the call settles a handover that never completed —\\n+   * `atomaton:handover=wrapped-up ask=<ask> run=<this run>` (#938). Without this id the\\n+   * refusal stays a plain notice and the thread keeps whatever state it had.\\n    */\\n   \\\"run-id\\\"?: string;\\n   /**\\n@@ -159,10 +161,10 @@ function main(): void {\\n   // The chain identity this dispatch carries (#194): `--ask` names the ask the\\n   // successor was to claim, and `--run-id` names the run that made the promise —\\n   // the runner's hand-off names its result comment, validation names the request\\n-  // the pull request carries. Both must be known for a refusal to write an honest\\n-  // `ended=refused`; a caller that names neither — the aggregation, whose\\n-  // re-invocation of a parent holds no promise open — gets the plain refusal\\n-  // notice, the right shape for a thread this dispatch does not hold open.\\n+  // the pull request carries. Both must be known for a refusal to record an honest\\n+  // settlement; a caller that names neither — the aggregation, whose re-invocation\\n+  // of a parent holds no promise open — gets the plain refusal notice, the right\\n+  // shape for a thread this dispatch does not hold open.\\n   const runId = Number(values[\\\"run-id\\\"]);\\n   const askId = Number(values.ask);\\n   const refusalEnding =\\n@@ -184,21 +186,21 @@ function main(): void {\\n     answersRequest: isTrue(values[\\\"answers-request\\\"]),\\n     verdictPassed: values[\\\"verdict-passed\\\"] === undefined ? undefined : isTrue(values[\\\"verdict-passed\\\"]),\\n     // The chain identity a hand-off carries (#194): the refusal that ends the chain\\n-    // writes `ended=refused` answering the ask the successor was to claim, with this\\n-    // run's id on it. Both ids must be known for the ending to be honest; a caller\\n-    // that names neither (the aggregation, which holds no promise open) gets the\\n-    // plain refusal notice, which is the right shape for a thread that is not held\\n-    // open by this promise.\\n+    // records it against the ask the successor was to claim, with this run's id on it —\\n+    // `ended=refused` for a closed target or an unconfirmable marker, the `wrapped-up`\\n+    // handover record for GitHub rejecting the call (#938). Both ids must be known for\\n+    // the settlement to be honest; a caller that names neither (the aggregation, which\\n+    // holds no promise open) gets the plain refusal notice, which is the right shape for\\n+    // a thread that is not held open by this promise.\\n     refusalEnding,\\n   });\\n \\n-  // The chain is over: the ending on the thread says the turn came back, and the\\n-  // labels move with it — the in-progress guard comes off and the\\n-  // waiting-for-person label goes on (#223). Nothing else removes them: the run's\\n-  // own release step ran before the dispatch and held the label because the turn\\n-  // said `handoff`. When the refusal is the target having closed\\n-  // (`refused-closed`), `applyTurnLabels` bends the phase itself (#352): the\\n-  // closed target takes both labels off and neither goes on.\\n+  // The chain is over: the record on the thread says the ball came back, and the labels\\n+  // move with it — the in-progress guard comes off and the waiting-for-person label goes\\n+  // on (#223). Nothing else removes them: the run's own release step ran before the\\n+  // dispatch and held the label because the turn said `handoff`. When the refusal is the\\n+  // target having closed (`refused-closed`), `applyTurnLabels` bends the phase itself\\n+  // (#352): the closed target takes both labels off and neither goes on.\\n   if (refusalEnding !== undefined && (outcome === \\\"refused-closed\\\" || outcome === \\\"unconfirmed\\\" || outcome === \\\"failed\\\")) {\\n     applyTurnLabels(\\\"with-person\\\", values.repo ?? \\\"\\\", String(number));\\n   }\\n\",\"stderr\":\"\",\"output_truncated\":true,\"execution_time_ms\":5796}",
+      "tool_call_id": "chatcmpl-tool-b6ad1dbb5fc00c86"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-97236f4e9c3f5cd5",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run test 2>&1 | tail -5\", \"timeout_seconds\": 1500}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"\\n 3161 pass\\n 0 fail\\n 10070 expect() calls\\nRan 3161 tests across 238 files. [297.44s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":298194}",
+      "tool_call_id": "chatcmpl-tool-97236f4e9c3f5cd5"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-851207a00cf45aec",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git status --short\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\" M docs/work/how-it-works/what-keeps-two-runs-off-one-issue.md\\n M docs/work/when-it-breaks.md\\n M src/domain/work/closed-target.test.ts\\n M src/entrypoints/machinery/dispatch-agent.ts\\n M src/workflows/runner/loop.ts\\n M tests/contract/dispatch-scan.ts\\n M tests/contract/dispatch-sites.test.ts\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":174}",
+      "tool_call_id": "chatcmpl-tool-851207a00cf45aec"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-87f2dbcdb4a7715f",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\": \"dispatch: close the re-export gap and the stale `ended=refused` prose\\n\\nTwo findings from the review of #941.\\n\\nThe scan's second rule kept its own hand-written list of names, so\\n`export { dispatchWorkflowAttempt } from \\\"…/gh.ts\\\"` — the bypass the re-export\\nrule exists to close, in the version #938 just added — was reported by nothing.\\nBoth rules now read one list, the rejection message names the call it found, and\\ntwo synthetic fixtures pin the new name: a re-export and a rename\\n(`as dispatch`), beside a `dispatch-caller` case for calling it from outside a\\nstand-in.\\n\\nFour places still said all three refusals write `ended=refused`. Two of them do;\\na call GitHub rejects is the `wrapped-up` handover record. Fixed in\\n`dispatch-agent.ts` (the `--run-id` doc, the chain-identity comments, and the\\nlabel comment that said \\\"the ending says the turn came back\\\"), the runner's\\nhand-off step, and the two pages that describe the same three refusals —\\n`what-keeps-two-runs-off-one-issue.md` already describes the `wrapped-up` record\\nten lines above, so it now agrees with itself.\\n\\nAlso a comment in the notice's test claimed more than is true: `proseOnly` blanks\\nfenced code and leaves blockquotes alone, so quoting gh line by line is a\\nrendering guarantee, not a comprehension one. Said that instead.\\n\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "chatcmpl-tool-87f2dbcdb4a7715f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-95c734a35bacc94c",
+          "type": "function",
+          "function": {
+            "name": "update_pr",
+            "arguments": "{\"body\": \"## What changes\\n\\nA dispatch that GitHub refuses after a successful validation used to be the end of it: nothing retried, and the notice on the thread said only that GitHub had rejected the call. In #914 the reviewer dispatch after a green validation was refused at 06:07 and a person typed `/reviewer` by hand at 07:28, because the thread gave them no way to tell a permission from a throttle. #848's run watch covers a dispatched run that died before it claimed; a call that was never accepted starts no run for any watch to see.\\n\\n**1. The refusal is classified, not guessed.** `classifyDispatchRejection` (`src/domain/work/closed-target.ts:262`) reads what `gh` printed. A rate limit (`HTTP 429`, or the secondary rate limit GitHub reports as a `403`), a `5xx`, a timeout and a dropped connection are `transient`; `401`, `403`, `404`, `422` and anything unrecognised are `permanent`, because they are the same on the next call and the person is better told sooner. The constants carry the reasoning, including why the rate-limit wordings are tested before the status code.\\n\\n**2. A transient refusal is retried, within a bound.** `startRun` (`src/adapters/actions/dispatch.ts:805`) makes three attempts at most, waiting 1s and then 2s, so a blip does not cost a hand-off and an outage does not hold a runner. Every refused attempt writes a `dispatch-attempt` entry to the ops log, so a dispatch that took three tries and one that took a single call are told apart. A dispatch that succeeds inside the bound posts nothing — the run is on its way.\\n\\nA second attempt cannot start a second run: a rejected call started nothing, and the one shape that could (a refusal reported after GitHub accepted the dispatch) is caught downstream, where the second run backs off at the claim on an ask already claimed (`claim-turn.ts`). This module does not re-check the claim between attempts, because a run dispatched a second ago has not claimed yet — the check would answer \\\"no\\\" whatever the truth was.\\n\\n**3. Giving up quotes the cause.** `dispatchFailedNotice` (`src/domain/work/closed-target.ts:349`) now quotes `gh`'s own text verbatim, every line of it, as a blockquote, and says how many attempts it took when there was more than one. The notice keeps its \\\"Nothing will retry this\\\" and the `/<agent>` command that starts the work by hand.\\n\\n**4. The record is the handover's, not the turn's.** A refused dispatch settles through `wrapUpHandover` (`src/domain/work/handover.ts:230`) and its single writer, `handoverRecordBody`, producing `atomaton:handover=wrapped-up ask=<ask> run=<run>` in the same comment as the notice. The old `ended=refused` ending said a turn had ended when no turn was ever taken; `wrapped-up` says what is true — the handover failed and the ball is a person's. Nothing about the chain guard changes: `runInFlight`, `shapedThread.holder` and `whoseTurn` read a wrapped-up newest event as \\\"no run is working and none is coming\\\", the same answer `ended=refused` gave. The two refusals decided before any dispatch is attempted (a closed target, an unconfirmable marker) keep their ending.\\n\\n`wrapUpHandover` also refuses to write when the thread shows a claim on the ask. That case is a lost response rather than a failed handover — a run did go out — so nothing is declared and no notice is posted, because \\\"nothing will retry this, start it by hand\\\" would be false.\\n\\n**5. The step still exits 1.** Nothing was handed over, so `failed` stays the outcome and `dispatch-agent.ts` reports it unchanged.\\n\\n## Review round\\n\\nTwo findings, both fixed on this branch, plus the non-blocking note.\\n\\n- **The re-export rule kept its own list.** `readReExport` enumerated `dispatchWorkflow`/`dispatchableWorkflow` by hand, so re-exporting `dispatchWorkflowAttempt` — the bypass that rule exists to close, in the name this change adds — was reported by nothing. Both rules now read one `INTERFACE_NAMES` list (`tests/contract/dispatch-scan.ts:73`), the `dispatch-caller` message names the function it found, and three synthetic cases pin it: a re-export, a re-export under another name (`as dispatch`), and a call from outside a stand-in.\\n- **Four places still said all three refusals write `ended=refused`.** Two of them do; a call GitHub rejects is the `wrapped-up` record. Rewritten in `dispatch-agent.ts` (the `--run-id` doc, both chain-identity comments, and the label comment that said \\\"the ending on the thread says the turn came back\\\"), in the runner's hand-off step (`src/workflows/runner/loop.ts`), in `docs/work/how-it-works/what-keeps-two-runs-off-one-issue.md` — where the `wrapped-up` record is already described ten lines above, so the page now agrees with itself — and in `docs/work/when-it-breaks.md`.\\n- **The blockquote's claim.** The test comment said nothing quoted \\\"reads as the machinery speaking\\\"; `proseOnly` (`src/adapters/github/tags.ts:603`) blanks fenced code and leaves blockquotes alone, so quoting line by line is a rendering guarantee and not a comprehension one. The comment now says that, and says what still makes the notice safe (`llm-context=exclude`, and no tag or command in gh's own text).\\n\\n## Verification\\n\\n`bun run typecheck` and `bun run test` pass on the head of this branch: **3161 tests, 0 failures**.\\n\\nPinned by tests, all through the fake `gh`:\\n\\n- `src/domain/work/closed-target.test.ts` — each bucket of the classifier, the secondary-rate-limit-as-403 case that would otherwise never be retried, a status code read out of a longer number, the quoted error (single- and multi-line), the empty-output case, and the attempt count.\\n- `src/adapters/actions/dispatch.test.ts` — a `429` retried once and dispatched with no notice; a `403` attempted exactly once, in the ops log as `permanent`; a rejected dispatch that takes its marker back and writes the `wrapped-up` record with the cause quoted and no ending.\\n- `src/entrypoints/machinery/dispatch-agent.test.ts` — the machinery path from #914: a rate limit retried until the dispatch takes (exit 0, no comment), and a `503` that outlasts the bound (exit 1, three calls, \\\"tried 3 times\\\", and the posted body read back through `handoverOf` as `{state: \\\"wrapped-up\\\", ask: 900, run: 42}`).\\n- `tests/contract/ops-log-dispatch.test.ts` — `dispatch-attempt` is invisible to the runner's `\\\"op\\\":\\\"dispatch\\\"` grep, so a refused attempt cannot read as a dispatch that happened.\\n- `tests/contract/dispatch-sites.test.ts` — the scan refuses a call and a re-export of `dispatchWorkflowAttempt`, and the whole tree still passes every rule.\\n\\n## Not changed\\n\\n`DispatchOutcome`, `DispatchAgentArgs` and the exit codes are untouched. The failure notice is still gated on `refusalEnding`, so callers with no chain identity — the aggregation's re-invocation, which answers `dispatch-failed` and takes its own marker back — behave exactly as before.\\n\", \"pull_number\": 941}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":941,\"url\":\"https://github.com/yuma-seno/atomaton/pull/941\"}",
+      "tool_call_id": "chatcmpl-tool-95c734a35bacc94c"
+    },
+    {
+      "role": "assistant",
+      "content": "## What I concluded\n\nBoth review findings are fixed and pushed to `atomaton/issue-938`; the full suite and typecheck pass on the new head, so what is left is a second look rather than more code.\n\n## How I know\n\n- **The re-export gap is closed, in one list both rules read.** `tests/contract/dispatch-scan.ts:73` adds `INTERFACE_NAMES = [...DISPATCH_FUNCTIONS, \"dispatchableWorkflow\"]`, and `readReExport` at `:308` now asks `INTERFACE_NAMES.includes(name)` instead of enumerating two names by hand; the `dispatch-caller` message at `:213` names whichever function was found. Three fixtures pin it: a re-export of `dispatchWorkflowAttempt`, a re-export of it under another name (`as dispatch`), and a call from outside a stand-in — `bun test tests/contract/dispatch-sites.test.ts` reports `24 pass, 0 fail`.\n- **The four stale claims now say which record carries which refusal.** `src/entrypoints/machinery/dispatch-agent.ts:79`, `:161`, `:188` and `:195` (the label comment no longer says \"the ending on the thread says the turn came back\"), `src/workflows/runner/loop.ts:210`, `docs/work/when-it-breaks.md:38` and `docs/work/how-it-works/what-keeps-two-runs-off-one-issue.md:33` — the last of those already described `atomaton:handover=wrapped-up` ten lines above, so the page no longer contradicts itself.\n- **The non-blocking note was right and is corrected rather than repeated.** `proseOnly` (`src/adapters/github/tags.ts:603`) blanks fenced code only, so the blockquote is a rendering guarantee and not a comprehension one; `src/domain/work/closed-target.test.ts:264` now says that, with the anchor, and names what actually keeps the notice safe (`llm-context=exclude`, and no tag or command in gh's own text). The blockquote stays — a fence would also work, and I did not switch because nothing in gh's own error text is a command and the notice is already `llm-context=exclude`.\n- **Ran here, not inferred:** `bun run typecheck` exits 0, and `bun run test` reports `3161 pass, 0 fail` across 238 files on this head (three more than the previous head: the new fixtures). Your observation that no check run existed on the earlier head was accurate — the count is now from a run on this one.\n\n## What I could not establish\n\nNothing is outstanding that I could have checked here. Two things I deliberately did not do: I did not add a test for the `wrapUpHandover` \"a claim exists, so no record and no notice\" branch (it needs a fake-gh thread where the ask is already claimed by the time the dispatch fails, and the reachable ordering is a response lost mid-retry — I traced it, did not pin it), and I left `ATOMATON_OPS_LOG` unset in the validation workflow's dispatch step, so a `dispatch-attempt` recorded on that path lands in `/tmp` where nothing reads it. The runner's hand-off step does set it, and that is the path the ops entry is read from.\n\n## What happens next\n\nHanding back to you for the second review; the branch is pushed and the pull request body rewritten around the round.\n\n<details><summary>What changed in the push, in full</summary>\n\n- `tests/contract/dispatch-scan.ts` — one `INTERFACE_NAMES` list read by both rules; the call message names the function; `STAND_INS`'s doc now says \"either dispatch function\".\n- `tests/contract/dispatch-sites.test.ts` — three fixtures (re-export, renamed re-export, outsider call).\n- `src/domain/work/closed-target.test.ts` — the quotation comment states the rendering fact and the tag readers' behaviour.\n- `src/entrypoints/machinery/dispatch-agent.ts`, `src/workflows/runner/loop.ts`, `docs/work/when-it-breaks.md`, `docs/work/how-it-works/what-keeps-two-runs-off-one-issue.md` — the record each refusal writes.\n</details>\n\n/reviewer\n\nRe-review #941 after the two fixes: the re-export rule now reads one name list with three fixtures pinning `dispatchWorkflowAttempt`, and the four places that said all three refusals write `ended=refused` now say the GitHub-rejection one settles `atomaton:handover=wrapped-up`. `bun run typecheck` and `bun run test` (3161 tests) pass on the pushed head.\n\n<details><summary>What to check, and what I left alone</summary>\n\nThe only code changes since your review are in `tests/contract/dispatch-scan.ts`, `tests/contract/dispatch-sites.test.ts`, `src/domain/work/closed-target.test.ts` (a comment), `src/entrypoints/machinery/dispatch-agent.ts` (comments), `src/workflows/runner/loop.ts` (a comment) and two docs pages — no behaviour moved, so the retry, the settlement and the exit code are as you read them.\n\nTwo things I chose not to do, rather than forget: no test for `wrapUpHandover`'s \"a claim exists → no record, no notice\" branch, and `ATOMATON_OPS_LOG` still unset in validation's dispatch step, so the `dispatch-attempt` entry there goes to `/tmp` unread. Say if either should block.\n</details>",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR body is updated. The commit is pushed. Now the reviewer needs to review again — I was invoked by the reviewer's `/engineer` hand-off. My role: \"If a review requests changes, inspect the current pull request and address only concrete findings, then validate, commit, and update the same pull request.\"\n\nDo I need to dispatch the reviewer again? The review-handoff flow: the reviewer asked me to fix; after I push, validation should run and dispatch reviewers. But the guidance: \"opening a pull request starts nobody by itself\". For a re-entry after review, `commit_and_push` + `update_pr` — does that dispatch validation automatically? Earlier `commit_and_push` results didn't mention validation. Hmm. There is no tool to \"re-request review\" other than ending my message with `/reviewer`? The rule says a closing message can call one agent as a line holding only `/name` — and that's how work is handed on.\n\nIn my first run, `create_pr` returned `validation_dispatched: true` and the session ended. Now, after pushing fixes, nothing is running, and the reviewer needs to look again. The correct move is to end with `/reviewer` and the request. My role's listed outcome for \"review requests changes\" is: address, validate, commit, update the same PR — it doesn't say to dispatch, but leaving the branch with nobody scheduled means the work stalls. The general rule: \"A run that finishes with a plain comment and no such line leaves the agent that started it never told the work is done.\" The reviewer started this run (its `/engineer` line). So I should end with `/reviewer`.\n\nThe final message: report + `/reviewer` line with the request. Order: \"Put the concrete request on the lines after it.\" So the report first? The instruction says the closing message is the report, and it ends by calling one thing — the `/reviewer` line is the last thing that message does, and the request follows it on the lines after. Let me structure: report body (conclusion, how I know, what I could not establish, what happens next), and then the final part: a line holding only `/reviewer`, followed by the concrete request.\n\nHmm — \"what happens next\" then duplicates the request. I'll keep \"what happens next\" short and pointing at the hand-off, then the `/reviewer` line with a compact request and folded detail.\n\nLet me write the report with the four parts, then the hand-off.\n\nAlso note for the report: the reviewer's own claim that \"nothing has run on this head and the '3158 tests' claim is unverified\" — I should state that on this head I ran the full suite myself (3161 pass) and typecheck. And the tokens.\n\nKeep it tight.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_85b5fc42-1fc0-4e01-bb23-4d006a07b3d2",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop",
+      "atoma_metadata": {
+        "github_comment_id": 7380600827,
+        "agent": "engineer"
+      }
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 1,
-      "snapshot_hash": "de18d6d85c814ec8af453ab1f64d1aa7351a0223b35a944fb47231eae2fc34fa",
-      "version": 1
+      "event_count": 4,
+      "snapshot_hash": "eac08160ece9cd2aeed3684c8038504ad45d386cf6195bf0def0787c9e9ffc6a",
+      "version": 1,
+      "type": "issue",
+      "session_number": "938"
     }
   },
   "atoma_runs": [
@@ -2582,6 +3590,28 @@
         }
       },
       "started": "2026-12-03T12:58:36Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-03T13:55:17Z",
+      "ended_because": "completed",
+      "iterations": 41,
+      "loop_recoveries": 0,
+      "messages": 285,
+      "seconds": 785,
+      "server_calls": {
+        "files": {
+          "edit": 15
+        },
+        "github": {
+          "commit_and_push": 1,
+          "update_pr": 1
+        },
+        "shell": {
+          "bash": 23
+        }
+      },
+      "started": "2026-12-03T13:42:12Z"
     }
   ]
 }
