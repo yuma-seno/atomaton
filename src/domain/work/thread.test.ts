@@ -49,6 +49,9 @@ const readers: TurnReaders = {
     return m ? Number(m[1]) : undefined;
   },
   endingAgent: (body) => /BY (\S+)/.exec(body)?.[1] ?? "",
+  // `WRAPPED <ask> RUN <run>` simulates the handover record of a run that never claimed
+  // (#847): not an ending, and still the ball back with a person.
+  wrappedUp: (body) => body.startsWith("WRAPPED"),
 };
 
 const events = (bodies: string[]) => turnEvents(bodies, readers);
@@ -495,6 +498,7 @@ describe("quoted entries", () => {
       return m ? Number(m[1]) : undefined;
     },
     endingAgent: (body) => /atomaton:agent=(\S+)/.exec(body)?.[1] ?? "",
+    wrappedUp: (body) => body.includes("atomaton:handover=wrapped-up"),
   };
 
   // A `/agent` line inside the quoted text must not name the next agent: that would
@@ -730,5 +734,60 @@ describe("askStanding", () => {
   test("an ask somebody else's run answered does not make this one answered", () => {
     const thread = [at(A, human("/reviewer")), at(102, machine("RESULT done ANSWERS 55"))];
     expect(askStanding(thread, readers, A)).toBe("moved-past");
+  });
+});
+
+/**
+ * The reads that must agree once a handover has been declared failed (#847).
+ *
+ * A run that stopped before claiming leaves a record saying so — not an ending, because
+ * no turn was taken. The failure this pins is the one that follows from that: each of
+ * these readers used to be kept honest by the `ended=done` the machinery wrote in the
+ * turn's vocabulary instead, so if the new record is not read by ALL of them, one of them
+ * keeps saying "a run is working or coming" on a node where nothing is running — the
+ * state the guard then acts on by deleting what a person writes next.
+ *
+ * `WRAPPED <ask> RUN <run>` is the record, as the stubs above read it.
+ */
+describe("a handover that never completed", () => {
+  const asked = human("/engineer");
+  const record = machine("WRAPPED 5 RUN 7");
+  const thread = [asked, record];
+
+  test("it is a turn event of its own — not the turn's ending", () => {
+    expect(events(["/engineer", "WRAPPED 5 RUN 7"])).toEqual(["asked", "wrapped-up"]);
+  });
+
+  test("every reader of the ball puts it with the person", () => {
+    const shaped = shapedThread(thread, readers);
+    expect(whoseTurn(shaped.events)).toBe("person");
+    expect(requestOutstanding(shaped.events)).toBe(false);
+    expect(shaped.holder).toBe("person");
+    expect(shaped.openClaim).toBeUndefined();
+    expect(threadHold(shaped.events, shaped.openClaim)).toEqual({ kind: "with-person" });
+  });
+
+  /**
+   * And the guard stops treating the node as a live run's: a person's comment arriving
+   * after the record is kept, which is exactly what the record exists for. Before it,
+   * the newest word was the `asked` the dead run was dispatched for, and the guard
+   * deleted what the person wrote next.
+   */
+  test("a person's comment after the record is the person's, not an interruption", () => {
+    expect(shapedThread([...thread, human("anything happening?")], readers).comments).toHaveLength(3);
+  });
+
+  /**
+   * The ask itself is untouched: nothing took it and nothing answered it, so the person's
+   * request is still the live one and still theirs to reissue. Reading the machinery's
+   * own record as a newer request would say somebody else had asked something.
+   */
+  test("the ask it failed to hand over is still the newest request, not a newer one", () => {
+    const A = 101;
+    const settled: IdentifiedComment[] = [
+      { id: A, ...asked },
+      { id: 102, ...record },
+    ];
+    expect(askStanding(settled, readers, A)).toBe("newest");
   });
 });

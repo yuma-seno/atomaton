@@ -392,7 +392,7 @@ export const reportCancelledStep = new TypedOutputsStep({
 });
 
 /**
- * The two steps a run that died before it claimed the turn owes the thread.
+ * The two steps a run that stopped before it claimed the turn owes the thread.
  *
  * Every writer above is gated on the claim, and rightly so: a run that took no turn
  * owes nobody a result comment, and a comment saying otherwise would answer a request
@@ -407,11 +407,18 @@ export const reportCancelledStep = new TypedOutputsStep({
  * comment is the record and the labels are its cache, so a comment that fails must not
  * keep the labels from telling the truth.
  *
- * The gate is the failure and the claim, and neither half alone is enough. The claim's
- * outcome is what keeps a run that LOST the claim race out of this pair — that claim
- * step succeeded, so a later failure in the job cannot strip the label another run is
- * holding — and what keeps a run that DID take the turn out, since that one has its own
- * ending and its own release.
+ * The gate is the run's death and the claim, and neither half alone is enough. The
+ * claim's outcome is what keeps a run that LOST the claim race out of this pair — that
+ * claim step succeeded, because backing off is the correct outcome rather than a fault
+ * — and what keeps a run that DID take the turn out, since that one has its own ending
+ * and its own release.
+ *
+ * `cancelled()` is half of "the run's death" because a cancelled job is a run that
+ * never claimed too, and it was the half missing: `failure()` is false for a job GitHub
+ * cancelled, so the pair never ran, and the `atomaton/in-progress` its predecessor left
+ * stayed on a node nobody was coming to (#847's third row). A cancelled run that DID
+ * claim is still this pair's non-business — its claim step succeeded, and "Report a
+ * cancelled run" closes the claim it took.
  *
  * The run that claimed and then died before the agent is not this pair's either: "Move
  * the turn labels: the work hands back to a person" releases its labels through
@@ -419,16 +426,20 @@ export const reportCancelledStep = new TypedOutputsStep({
  * does not cover it: it took a turn, so its silence is the watch's question rather than
  * a failed setup's.
  */
-const failedBeforeClaim = `always() && failure() && ${claimTurnStep.rawOutcome} != 'success'`;
+const diedBeforeClaim = `always() && (failure() || cancelled()) && ${claimTurnStep.rawOutcome} != 'success'`;
 
 export const preClaimFailureCommentStep = new TypedOutputsStep({
-  name: "Report a run that failed before it claimed the turn",
-  if: failedBeforeClaim,
+  name: "Report a run that stopped before it claimed the turn",
+  if: diedBeforeClaim,
   shell: "bash",
   env: {
     GH_TOKEN: "${{ github.token }}",
     NUMBER: "${{ inputs.number }}",
     AGENT: "${{ inputs.agent }}",
+    // The ask this run was dispatched for, empty on a run started by the node's own
+    // body. Never the minted one: minting happens at claim (#636), and the claim is the
+    // step that did not succeed. The record then carries `ask=0`, which names nothing.
+    ASK: "${{ inputs.ask }}",
     // Empty on a run that died before the notify step, and the script resolves it
     // again from the thread — the same fallback that step makes, through the same
     // function. A failure nobody is told about is the state this exists to end.
@@ -438,6 +449,7 @@ export const preClaimFailureCommentStep = new TypedOutputsStep({
     number: "\${NUMBER}",
     agent: "\${AGENT}",
     "run-id": "${{ github.run_id }}",
+    ask: "\${ASK}",
     // The log is where the failing step is named, and the notice cannot name it.
     "run-url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
     notify: "\${NOTIFY}",
@@ -445,8 +457,8 @@ export const preClaimFailureCommentStep = new TypedOutputsStep({
 });
 
 export const preClaimFailureLabelStep = new TypedOutputsStep({
-  name: "Move the turn labels: a run that failed before claiming hands back",
-  if: failedBeforeClaim,
+  name: "Move the turn labels: a run that stopped before claiming hands back",
+  if: diedBeforeClaim,
   shell: "bash",
   env: {
     GH_TOKEN: "${{ github.token }}",

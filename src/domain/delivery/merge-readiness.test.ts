@@ -466,7 +466,7 @@ describe("decideMergeReadiness", () => {
   /** A stacked merge's facts, as `merge-signals.ts` reads them from the tree. */
   const stackedIntoParent = { deliveryIssue: 301, parentIssue: 300, baseRefName: "atomaton/issue-300" };
 
-  const everythingTheThreeChecksReport = {
+  const everythingTheThreeChecksReport: Partial<MergeSignals> = {
     mergePolicy: "manual",
     governanceUnknown: "gh pr view failed: 502",
     governancePaths: [".github/workflows/ci.yml"],

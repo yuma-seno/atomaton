@@ -17,6 +17,19 @@ A run started by a new issue's body has no comment to claim — the body is the
 ask — so it mints one at claim time: it posts the dispatch marker its own agent
 would have had and claims that, so the pair on its thread reads the same way.
 
+A handover that never completed is written on the thread too, and in its own
+vocabulary rather than the turn's: `atomaton:handover=wrapped-up ask=<ask> run=<run>` —
+[what the record says, and why it is not an ending](how-a-run-ends.md#a-run-that-died-before-it-claimed-the-turn).
+A run that stops before it claims has taken no turn, so there is no ending to write —
+the record says what did happen instead: no run took the ask, and the ball is a
+person's. Every reader that decides whose the ball is reads it, one place each: the
+guard keeps what a person writes after it, a dispatch sees no request left outstanding,
+the stop poll sees no run to stop, and the run watch counts it as this run having
+settled, so one death is settled once. Without it the newest word on the thread stayed
+the request nobody had taken up, and every one of those readers kept treating a run as
+coming — which is why the guard went on deleting what people wrote on a node where
+nothing was running.
+
 A hand-off is a promise, and the thread holds it open: after
 `ended=handoff answers=<ask> run=<run>` every reader treats the node as "a run
 working or coming". When the dispatch of that successor is refused — the target
