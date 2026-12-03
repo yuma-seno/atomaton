@@ -520,19 +520,46 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
   // already reached, so an operand sitting inside another operand's subtree was
   // searched twice over (#919): named as the file it is, and again when the
   // recursion of the one holding it reached it. The count said one more than the
-  // tree agreed to, with no line in the answer to blame. Dropping every operand
-  // another operand covers sends grep the resolution the named places reach --
-  // each file searched once, the count shell grep would give over the same places.
+  // tree agreed to, with no line in the answer to blame. An operand is dropped
+  // only when the traversal of the operand holding it reaches it -- a hold alone
+  // proves less, and two shapes that drop would have swallowed answers back:
+  //   - a place that does not exist stays on the argv, because the miss is grep's
+  //     to report (the path-glob branch says the same by throwing) and a silent
+  //     whole-tree answer would have read as the tree agreeing to it;
+  //   - a place the skip flags keep out of the traversal stays too: a name a skip
+  //     glob matches is a descent --exclude-dir stops for directories and
+  //     --exclude for the file's own, so what sits behind that name is reached
+  //     only by the operand naming it, and the flags still apply to it.
   // Operands naming the identical place stay doubled, the way shell grep doubles
   // them, and that shape is this ticket's out. The walk above (a path-shaped glob)
   // needs none of this: it names files by whole path into a Set, which is already
   // the union, and a file named directly is searched even when the glob would keep
   // its siblings out.
-  const batches: string[][] = chunks ?? [
-    places
-      .filter((one, i) => !places.some((other, j) => j !== i && contains(other.full, one.full)))
-      .map((one) => one.spelled),
-  ];
+  let batches: string[][];
+  if (chunks) {
+    batches = chunks;
+  } else {
+    // Tested the way the walk branch tests its own candidates: per path name,
+    // the name the two flag forms match, not which spelling reached it.
+    const skipGlobs = skips.map((skip) => new Bun.Glob(skip));
+    const reached = (holder: string, one: string): boolean => {
+      const rel = relative(holder, one);
+      return rel !== "" && rel.split(sep).every((part) => !skipGlobs.some((skip) => skip.match(part)));
+    };
+    batches = [
+      places
+        .filter((one, i) => {
+          // Not held: grep gets it, as the only place its answers can come from.
+          const holder = places.find((other, j) => j !== i && contains(other.full, one.full));
+          if (!holder) return true;
+          // Held but missing: the miss is grep's to name, not ours to swallow.
+          if (!existsSync(one.full)) return true;
+          // Held and present: dropped only when the traversal reaches it.
+          return !reached(holder.full, one.full);
+        })
+        .map((one) => one.spelled),
+    ];
+  }
 
   // grep exits 1 for "no matches", which is an answer rather than a failure. Anything
   // above that is the tool failing, and saying so matters: a broken search and a clean

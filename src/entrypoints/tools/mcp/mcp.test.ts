@@ -5666,6 +5666,29 @@ describe("mcp/files.ts", () => {
       .content[0].text;
     expect(held.startsWith("3 matching line(s) under")).toBe(true);
     expect(held.split("\n").filter((row: string) => row.includes("src/deep/two.ts:1:"))).toHaveLength(1);
+
+    // A miss the drop would have hidden stays an error naming the miss: the drop is
+    // for operands the traversal reaches, not for places that are not there, and
+    // the single-path error shape below stays for this one (#922 review).
+    const absent = await call(root, "grep", { pattern: "wanted", path: ["src/nope", "."] });
+    expect(absent.result.isError).toBe(true);
+    expect(absent.result.content[0].text).toContain("src/nope");
+
+    // A file named directly from inside a directory the skip flags carve out stays
+    // searched: --exclude-dir stops the descent at that name, and --exclude tests
+    // the file's own, so the hold did not reach it and the operand is what does.
+    const carved = fixture({
+      "node_modules/pkg/index.js": "wanted\n",
+      "top.ts": "wanted\n",
+    });
+    const guarded = (await call(carved, "grep", {
+      pattern: "wanted",
+      path: ["node_modules/pkg/index.js", "."],
+      exclude: ["node_modules"],
+    })).result.content[0].text;
+    expect(guarded.startsWith("2 matching line(s) under")).toBe(true);
+    expect(guarded).toContain("node_modules/pkg/index.js:1:");
+    expect(guarded).toContain("top.ts:1:");
   });
 
   test("glob finds files by path and grep finds them by content", async () => {
