@@ -41,7 +41,7 @@ export interface ScriptArrivalPolicy {
   /**
    * The shell variable holding this run's pull request head.
    *
-   * Empty is not "no pull request": it is a dispatch in the old form, which carried no
+   * Empty is not "no pull request": it is an inputless dispatch, which carried no
    * `pr_head` at all. Nothing can be measured then, so that is a failure rather than a
    * degrade.
    */

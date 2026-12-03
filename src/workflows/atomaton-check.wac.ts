@@ -100,9 +100,9 @@ const SPLIT_STEP_ID = "split";
  * and no job here can be pointed at a branch that has since moved.
  *
  * Empty is not a hole: `actions/checkout` treats an empty `ref:` as the ref the run was
- * dispatched at, which is the branch this workflow was started from before the input
- * existed. That is what makes an update pull request -- dispatched by a default branch
- * that predates this file -- still checkable. See the input's own comment.
+ * dispatched at -- the branch this workflow was started from before the input existed --
+ * and the one dispatch that arrives without the input is a person's manual one. See the
+ * input's own comment.
  */
 const PR_HEAD_REF = "${{ inputs.pr_head }}";
 
@@ -111,8 +111,8 @@ const PR_HEAD_REF = "${{ inputs.pr_head }}";
  *
  * The same value the checkouts take as their `ref:`, handed to a step as a variable so
  * the shell can ask whether that commit carries a script the machinery is missing. Empty
- * is the old-form dispatch above, which is a failure rather than a skip -- see
- * `scriptArrivalRun`.
+ * is an inputless dispatch (a person's manual run), which is a failure rather than a
+ * skip -- see `scriptArrivalRun`.
  */
 const PR_HEAD_VAR = "PR_HEAD";
 
@@ -493,14 +493,14 @@ export const atomatonCheck = new Workflow("atomaton-check", {
     workflow_dispatch: {
       inputs: {
         pr_head: {
-          // NOT `required`. The pull request that first carries this file -- and every
-          // update pull request that applies the release to an adopter -- is dispatched
-          // while the default branch still holds the release before it, and that
-          // dispatch carries `--ref` and no inputs at all. A required input would make
-          // exactly those pull requests undispatched, so the one release that needs the
-          // input to arrive could not be validated into arriving. Empty therefore means
-          // "the ref this was dispatched at", which is what `actions/checkout` does with
-          // an empty `ref:` -- the behaviour this workflow had before the input existed.
+          // NOT `required`. Every machine dispatch names this input: `ciDispatchArgs`
+          // starts the shipped workflow only in its head form, `-f pr_head=<sha>`, and
+          // refuses outright when the default branch's copy predates the input -- the
+          // route that dispatched a carrying pull request at its own branch with no
+          // inputs is closed. The one dispatch that can arrive without the input is a
+          // person's, from the Actions tab. Empty therefore means "the ref this was
+          // dispatched at", which is what `actions/checkout` does with an empty `ref:` --
+          // the behaviour this workflow had before the input existed.
           description:
             "The pull request's head commit SHA. The tree this run checks, checked out " +
             "as data -- never the branch the workflow itself is read from. Empty checks " +
