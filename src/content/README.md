@@ -202,9 +202,10 @@ redirected path breaks all three at once:
   a model, a tool list or a role prompt in a person's hands. Moving
   `agent-definitions/` elsewhere leaves that gate permanently, on a single
   approval that reads as tidying up.
-- Upgrades replace these directories **by position** — `unzip -o` over them, then
-  your `config.yaml` restored. A redirected tree is never upgraded again, and the
-  new upstream copy lands beside it unread.
+- Upgrades write to the paths a release names. Move `agent-definitions/` and every
+  release still ships `.github/atomaton/agent-definitions/`: the update lands its
+  copy there — a second copy beside the directory you are actually using — and the
+  directory you pointed the config at is never upgraded again.
 
 And one of them could never be a setting whatever was decided about the rest:
 `.github/atomaton-runtime/scripts/` holds the programs that open the configuration. A
