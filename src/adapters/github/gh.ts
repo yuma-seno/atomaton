@@ -16,6 +16,7 @@
  * test matches on — so the refusal is here, on the argv, where every shape arrives.
  */
 import type { DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
+import type { UpdateToken } from "./update-token.ts";
 
 export interface RunResult {
   code: number;
@@ -146,12 +147,21 @@ function runDispatch(argv: string[]): RunResult {
  * requires and the deploy the merge chains to are exactly those events. The
  * token is an identity that starts runs; the workflow's token is not.
  *
+ * The parameter is `UpdateToken` and not `string`, so the two can no longer be
+ * swapped by a caller who reached for the variable that happened to be in scope: see
+ * `update-token.ts`. What this function does with it is the first of the two places the
+ * credential exists as text -- the child's `GH_TOKEN`.
+ *
+ * ONE attempt, deliberately, like `ghGraphql` and for the same reason: a write that
+ * came back 502 may well have been applied, and a second attempt would apply it twice.
+ * A token-bearing READ is `ghReadAs`, which retries.
+ *
  * The environment is built for one process and dies with it, the same rule
  * `gitRunWith` states: assigning `GH_TOKEN` into `process.env` would leave every
  * later `gh` in this script acting as the token, which is a decision the caller
  * makes per call or not at all.
  */
-export function ghAs(token: string, ...args: string[]): RunResult {
+export function ghAs(token: UpdateToken, ...args: string[]): RunResult {
   return runGh(args, { ...process.env, GH_TOKEN: token });
 }
 
@@ -169,21 +179,54 @@ export function ghAs(token: string, ...args: string[]): RunResult {
  * the invariants here are the kind a second attempt breaks -- one comment per run,
  * one dispatch per handoff. So the retry has to be asked for, by a caller that knows
  * its call changes nothing.
- *
+ */
+export function ghRead(...args: string[]): RunResult {
+  return retryRead(args, () => gh(...args));
+}
+
+/**
  * Three attempts, widening, because the point is to outlast a blip rather than to
  * sit out an outage: a run holds a runner while it sleeps.
  */
-export function ghRead(...args: string[]): RunResult {
-  let result = gh(...args);
-  for (const delay of [2_000, 6_000]) {
+const READ_RETRY_DELAY_MS: readonly number[] = [2_000, 6_000];
+
+/**
+ * The retry every read shares, whoever it is read as.
+ *
+ * One body rather than a second loop beside this one, because the two reads differ
+ * only in the environment of the child: the delays, `looksTransient` and the warning
+ * line are the same statement about the same failure, and a copy would let the
+ * token-bearing read drift into being a slightly different read.
+ *
+ * `argv` is passed rather than the built result so the warning names what was asked
+ * even on the first attempt, and `attempt` is a thunk so a retry re-runs exactly the
+ * call that failed.
+ */
+function retryRead(argv: readonly string[], attempt: () => RunResult): RunResult {
+  let result = attempt();
+  for (const delay of READ_RETRY_DELAY_MS) {
     if (result.code === 0 || !looksTransient(result)) return result;
     console.error(
-      `::warning::gh ${args.slice(0, 2).join(" ")} failed transiently, retrying: ${result.stderr || result.stdout}`,
+      `::warning::gh ${argv.slice(0, 2).join(" ")} failed transiently, retrying: ${result.stderr || result.stdout}`,
     );
     Bun.sleepSync(delay);
-    result = gh(...args);
+    result = attempt();
   }
   return result;
+}
+
+/**
+ * Run a READ as `token`, retrying the way `ghRead` does.
+ *
+ * The update lane's reads are reads. `ghAs` is one attempt because it is used for
+ * writes, so a 504 while listing the pull requests open on the update branch used to
+ * come back as a failure -- and a failed read there is answered with `0`, which means
+ * "no pull request is open". Both halves of that are the point: the retry is what
+ * `ghRead` already had, and the caller is not allowed to fall back to the ambient
+ * identity when it has no token.
+ */
+export function ghReadAs(token: UpdateToken, ...args: string[]): RunResult {
+  return retryRead(args, () => ghAs(token, ...args));
 }
 
 /**

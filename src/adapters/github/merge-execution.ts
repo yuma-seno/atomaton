@@ -33,7 +33,8 @@
  * (`domain/work/handoff.ts`), and it is about the tree rather than about the merge.
  */
 
-import { gh, ghAs } from "./gh.ts";
+import { gh, ghAs, ghRead, ghReadAs } from "./gh.ts";
+import type { UpdateToken } from "./update-token.ts";
 import { gatherMergeSignals, type PullRequestRefs } from "./merge-signals.ts";
 import { dispatchCd } from "../actions/dispatch-targets.ts";
 import {
@@ -56,8 +57,12 @@ export interface MergeRequest {
   /**
    * The identity to merge as, for a caller that must act as one the workflow does not
    * hold — the update machinery's token. Absent means the ambient `GH_TOKEN`.
+   *
+   * `UpdateToken` and not `string`: this is one of the update lane's four writes, and
+   * swapping the workflow's own token in — which merges without starting the check or
+   * the deploy — is a type error rather than a silent no-event merge.
    */
-  token?: string;
+  token?: UpdateToken;
   /**
    * What to do when a read fails hard enough that no verdict is possible. Injected
    * rather than imported so each caller keeps ownership: an MCP server turns it into a
@@ -115,7 +120,7 @@ export function executeMerge(request: MergeRequest): MergeExecution {
   // (`allowed_merge_methods`), so this flag and that file say the same thing; passing it
   // is what keeps them saying it from both ends.
   const argv = ["pr", "merge", String(number), "--repo", repo, "--merge"];
-  const result = token ? ghAs(token, ...argv) : gh(...argv);
+  const result = token === undefined ? gh(...argv) : ghAs(token, ...argv);
   log(`merge #${number}: rc=${result.code}, out=${JSON.stringify(result.stdout)}, err=${JSON.stringify(result.stderr)}`);
   if (result.code) {
     return {
@@ -193,9 +198,16 @@ export function machineryMayMerge(
   };
 }
 
-/** The login the merge will act as, or "" when it could not be read. */
-function mergeIdentity(token?: string): string {
-  const read = token ? ghAs(token, "api", "user") : gh("api", "user");
+/**
+ * The login the merge will act as, or "" when it could not be read.
+ *
+ * Read through the retrying pair rather than through `gh`/`ghAs`: this is a read, and
+ * a 504 here came back as "the identity could not be read", which refuses a merge the
+ * machinery was entitled to make. Which identity is asked is the opposite choice, and
+ * the pair keeps both halves of that visible in one line.
+ */
+function mergeIdentity(token?: UpdateToken): string {
+  const read = token === undefined ? ghRead("api", "user") : ghReadAs(token, "api", "user");
   if (read.code) {
     log(`WARN could not read the identity this merge is made as: ${read.stderr || read.stdout}`);
     return "";

@@ -72,6 +72,7 @@
  */
 import { parseArgs } from "node:util";
 import { gh, ghRead } from "../../adapters/github/gh.ts";
+import { updateTokenFromEnv } from "../../adapters/github/update-token.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import { RELEASE_MANIFEST } from "../../domain/machinery/machinery-layout.ts";
 import { ADOPT_MARK, ADOPT_TOKEN } from "../../domain/machinery/release-mark.ts";
@@ -656,20 +657,22 @@ function main(): void {
   // In `issue` mode nothing below runs, down to the pull-request search, because that
   // path has to stay the one it always was.
   const mode = getNewReleaseMode();
-  const updateToken = (process.env.ATOMATON_UPDATE_TOKEN ?? "").trim();
+  const updateToken = updateTokenFromEnv();
 
   // Set only where the repository asked for the update and did not get it. A notice is
   // written exactly then; the path that dispatched writes none at all.
   let autoUpdateFailure: AutoUpdateFailure | null = null;
   if (mode !== "issue") {
-    if (updateToken === "") {
+    if (updateToken === null) {
       // Not a failure, and deliberately not one: a missing secret would otherwise cost
       // the repository the announcement as well. The WARN is for whoever reads the run
       // log; the notice carries the same sentence to the person who can set it.
       //
-      // Nothing is searched for either. The search would have to run as this
-      // workflow's own token, which cannot list pull requests on a private repository
-      // -- and the refusal reads as "no pull request is open".
+      // Nothing is searched for either, and this is now the only shape the search has:
+      // it is made as the secret, so with no secret there is no question to ask. Asking
+      // it as this workflow's own token would be refused a pull-request read on a
+      // private repository, and a refusal reads as "no pull request is open" -- which
+      // dispatches, every hour, for as long as the release waits.
       log(`WARN update.on_new_release is ${mode}, but ATOMATON_UPDATE_TOKEN is not set — nothing was started`);
       autoUpdateFailure = {
         mode,
