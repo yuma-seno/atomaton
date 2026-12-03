@@ -1,5 +1,5 @@
 /**
- * script-policy.ts — what a step does when the machinery script it needs is not on
+ * script-arrival.ts — what a step does when the machinery script it needs is not on
  * the machinery root.
  *
  * Two steps in `atomaton-check.wac.ts` run a script out of the machinery checkout, and
