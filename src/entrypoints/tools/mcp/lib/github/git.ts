@@ -277,13 +277,22 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
         // This function's boolean says whether the PUSH moved the remote, not whether
         // the dispatch was sent: a false here means the push is out and nothing will
         // validate it, so the pushing run is told through the report channel (#917).
+        // The loss has two halves with different recoveries: `check_merge_readiness`
+        // re-dispatches validation for the head commit's missing required check but
+        // carries no ask, so the agent hand-off this push was starting is restartable
+        // only by a run that names `ask=${pushAsk}` — no tool in the run takes one,
+        // which is what the person's command below is the fallback for.
         if (!dispatchPrValidation(REPO, pr.number, branch, { ask: pushAsk }))
           report(
             "warning",
             `CI validation for PR #${pr.number} was NOT dispatched after this push: the push is out on ${branch}, ` +
-              `but nothing validates it and no agent is scheduled. No tool in this run can start that dispatch; ` +
-              `it runs once a later commit is actually pushed to ${branch}, and otherwise ask the person this work ` +
-              `belongs to to run gh workflow run atomaton-validate-pr.yml -f number=${pr.number} -f branch=${branch}.`,
+              `but nothing validates it and no agent is scheduled. The required check this run can start itself: ` +
+              `call check_merge_readiness(pull_number: ${pr.number}) — omit the argument when this run is already ` +
+              `on that pull request — and call it again when it answers mergeability-unknown or checks-pending, ` +
+              `which is GitHub still computing the newly pushed head. That tool dispatches no ask, so it does ` +
+              `not restart the agent hand-off this push was meant to start: a run that claims the push comment ` +
+              `is what does, and no tool here dispatches one — ask the person this work belongs to to run ` +
+              `gh workflow run atomaton-validate-pr.yml -f number=${pr.number} -f branch=${branch} -f ask=${pushAsk}.`,
           );
       }
     } catch {
@@ -298,16 +307,21 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
   } else {
     // One step earlier than the catch: `gh pr list` itself failed, so the block above
     // was never reached and neither the push comment nor the dispatch happened, while
-    // the push itself is already out and the call still reports success. The report
-    // channel is what reaches the push that happened but was not validated (#917).
+    // the push itself is already out and the call still reports success. Same split as
+    // the refused dispatch above (#917): the check half is the run's to restart through
+    // `check_merge_readiness` once `list_prs` has named the pull request, and the
+    // hand-off half — which needs the ask the failed read never created — is the person's.
     report(
       "warning",
       `gh pr list failed after the push (${(open.stderr || open.stdout || "").trim().slice(0, 300)}), ` +
         `so whether a pull request is open on ${branch} is unknown: the push comment was not posted and CI ` +
-        `validation was NOT dispatched for this push. No tool in this run can start that dispatch, and it is ` +
-        `not reached again while this branch is already up to date; it runs once a later commit is actually ` +
-        `pushed to ${branch}, and otherwise ask the person this work belongs to to run ` +
-        `gh workflow run atomaton-validate-pr.yml -f number=<the PR number on ${branch}> -f branch=${branch}.`,
+        `validation was NOT dispatched for this push. Retrying this call does not reach the dispatch again ` +
+        `while the branch is already up to date. The required check this run can start itself: find the ` +
+        `pull request for ${branch} (list_prs) and call check_merge_readiness(pull_number: its number) — ` +
+        `call it again when it answers mergeability-unknown or checks-pending, GitHub still computing the ` +
+        `newly pushed head. If the read keeps failing, ask the person this work belongs to to run ` +
+        `gh workflow run atomaton-validate-pr.yml -f number=<the PR number on ${branch}> -f branch=${branch} ` +
+        `(the required check only — there is no ask for it to claim, so no agent hand-off is restored).`,
     );
   }
   return true;

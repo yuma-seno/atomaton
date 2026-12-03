@@ -1558,6 +1558,16 @@ describe("mcp/github.ts", () => {
         reports.some((line) => line.includes("gh pr list failed after the push") && line.includes("CI validation was NOT dispatched")),
         reports.join("\n"),
       ).toBe(true);
+      // The review correction (#917): the run CAN restart the required check itself —
+      // `check_merge_readiness` dispatches the same validation for exactly this state —
+      // so the message must name that recovery and must never claim no tool can start
+      // the dispatch. It may not name an ask: the comment that would have been one was
+      // never posted, and the message must not pretend the hand-off comes back with it.
+      const failedList = reports.find((line) => line.includes("gh pr list failed after the push"));
+      expect(failedList).toContain("check_merge_readiness");
+      expect(failedList).toContain("list_prs");
+      expect(failedList).not.toContain("No tool in this run");
+      expect(failedList).toContain("no ask");
       // On the level the agent reads, not only the words: severity is the field, and a
       // message that only said the words would be unread as one.
       const notice = frames.find((f) => f.method === "notifications/message" && `${f.params?.data}`.includes("gh pr list failed"));
@@ -1610,6 +1620,15 @@ describe("mcp/github.ts", () => {
         reports.some((line) => line.includes("was NOT dispatched after this push") && line.includes("atomaton-validate-pr.yml")),
         reports.join("\n"),
       ).toBe(true);
+      // The review corrections (#917): the message points the run at its own recovery
+      // for the required check (`check_merge_readiness`), and the person's fallback
+      // command carries the ask id — a manual run without one is refused before it
+      // dispatches any agent, so this is the difference between the check coming back
+      // and the hand-off coming back.
+      const refusedReport = reports.find((line) => line.includes("was NOT dispatched after this push"));
+      expect(refusedReport).toContain("check_merge_readiness");
+      expect(refusedReport).toContain("-f ask=555");
+      expect(refusedReport).not.toContain("No tool in this run");
       const notice = frames.find((f) => f.method === "notifications/message" && `${f.params?.data}`.includes("NOT dispatched after this push"));
       expect(notice.params.level).toBe("warning");
 
