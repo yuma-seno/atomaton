@@ -1442,6 +1442,209 @@ describe("mcp/github.ts", () => {
   }, 60_000);
 
   /**
+   * #917. `pushBranch` decides, after the push, whether GitHub has anything running for
+   * this branch's required check — a decision GitHub cannot help with (a push carrying
+   * `GITHUB_TOKEN` fires no event) — and both of the decisions it can fail to make
+   * skipped silently before: `gh pr list` non-zero returned without a word, and a
+   * dispatch that was not accepted returned the same. The push happens either way, so
+   * the caller's result stays `pushed: true` and the only place the skip can reach the
+   * pushing run is the report channel.
+   *
+   * Both scenarios keep the push real: a bare remote the commit reaches, so the warning
+   * says what happened to a push that happened — not a stand-in for one.
+   */
+
+  /**
+   * One MCP exchange over stdio, keeping every frame: `sendRequest` resolves the first
+   * response line, which would mistake the report for the answer. Reports leave the
+   * server as `notifications/message` frames beside the result (their channel is the
+   * agent's, not a log's), and settle waits for the child to close so a report written
+   * just after the result is not dropped by the kill.
+   */
+  function sendRequestKeepingFrames(
+    tool: string,
+    args: Record<string, unknown>,
+    env: Record<string, string> = {},
+    cwd = process.cwd(),
+    id = 90,
+    timeoutMs = 30_000,
+  ): Promise<{ frames: any[]; stderr: string }> {
+    return new Promise((resolve, reject) => {
+      const child = spawn("bun", ["run", `${SCRIPTS_DIR}/github.ts`], {
+        env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", ...env },
+        cwd,
+      });
+      let out = "";
+      let err = "";
+      child.stdout.on("data", (d) => (out += d.toString()));
+      child.stderr.on("data", (d) => (err += d.toString()));
+      const frames = () =>
+        out.split("\n").filter((l) => l.trim()).map((line) => {
+          try {
+            return JSON.parse(line) as any;
+          } catch {
+            return undefined;
+          }
+        }).filter(Boolean);
+      const timer = setTimeout(() => {
+        child.kill();
+        reject(new Error(`timed out waiting for the ${tool} result\nstdout: ${out}\nstderr: ${err}`));
+      }, timeoutMs);
+      let settled = false;
+      const settle = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve({ frames: frames(), stderr: err });
+      };
+      child.on("close", () => {
+        if (frames().some((f) => f.id === id)) settle();
+      });
+      child.stdout.on("data", () => {
+        if (!frames().some((f) => f.id === id)) return;
+        // The result is in. A frame written beside it is joined by closing stdin or the
+        // grace whichever comes first, so neither is held for the paragraph of settle.
+        child.stdin.end();
+        setTimeout(() => {
+          child.kill();
+          settle();
+        }, 1500);
+      });
+      child.stdin.write(JSON.stringify(INIT_REQUEST) + "\n");
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
+      child.stdin.write(
+        JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name: tool, arguments: args } }) + "\n",
+      );
+    });
+  }
+
+  /** The report frames the response carried, as `level: message`. */
+  function reportsOf(frames: any[]): string[] {
+    return frames
+      .filter((f) => f.method === "notifications/message" && typeof f.params?.data === "string")
+      .map((f) => `${f.params.level}: ${f.params.data}`);
+  }
+
+  test("a failed `gh pr list` after the push is reported, not skipped (#917)", async () => {
+    const { root, work } = makeRemoteBranchFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-pr-list-fails-"));
+    const log = join(dir, "gh.log");
+    try {
+      git(work, "config", "user.name", "Atomaton Test");
+      git(work, "config", "user.email", "atomaton@example.com");
+      writeFileSync(join(work, "the-work.txt"), "the work\n");
+
+      const { frames } = await sendRequestKeepingFrames(
+        "commit_and_push",
+        { message: "the work" },
+        {
+          ...mergeBaseEnv(dir),
+          FAKE_GH_RESPONSES: JSON.stringify([
+            // The failure under test: the read that decides whether a dispatch belongs
+            // to this push answers nothing.
+            { match: ["pr", "list"], code: 1 },
+          ]),
+        },
+        work,
+      );
+      const result = frames.find((f) => f.id === 90);
+      // The push happened, and the tool still says so: the skip it reports about is
+      // downstream of it, not a substitute for it.
+      expect(result.result.isError, result.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(result.result.content[0].text)).toMatchObject({ committed: true, pushed: true });
+
+      const reports = reportsOf(frames);
+      expect(
+        reports.some((line) => line.includes("gh pr list failed after the push") && line.includes("CI validation was NOT dispatched")),
+        reports.join("\n"),
+      ).toBe(true);
+      // The review correction (#917): the run CAN restart the required check itself —
+      // `check_merge_readiness` dispatches the same validation for exactly this state —
+      // so the message must name that recovery and must never claim no tool can start
+      // the dispatch. It may not name an ask: the comment that would have been one was
+      // never posted, and the message must not pretend the hand-off comes back with it.
+      const failedList = reports.find((line) => line.includes("gh pr list failed after the push"));
+      expect(failedList).toContain("check_merge_readiness");
+      expect(failedList).toContain("list_prs");
+      expect(failedList).not.toContain("No tool in this run");
+      expect(failedList).toContain("no ask");
+      // On the level the agent reads, not only the words: severity is the field, and a
+      // message that only said the words would be unread as one.
+      const notice = frames.find((f) => f.method === "notifications/message" && `${f.params?.data}`.includes("gh pr list failed"));
+      expect(notice.params.level).toBe("warning");
+
+      // And the dispatch really never happened: `pr list` was asked, `workflow run` never.
+      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      expect(calls.some((argv) => argv[0] === "pr" && argv[1] === "list")).toBe(true);
+      expect(calls.some((argv) => argv[0] === "workflow"), "nothing started").toBe(false);
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
+
+  test("a refused validation dispatch after the push is reported, not accepted silently (#917)", async () => {
+    const { root, work } = makeRemoteBranchFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-dispatch-refused-"));
+    const log = join(dir, "gh.log");
+    try {
+      git(work, "config", "user.name", "Atomaton Test");
+      git(work, "config", "user.email", "atomaton@example.com");
+      writeFileSync(join(work, "the-work.txt"), "the work\n");
+
+      const { frames } = await sendRequestKeepingFrames(
+        "commit_and_push",
+        { message: "the work" },
+        {
+          ...mergeBaseEnv(dir),
+          FAKE_GH_RESPONSES: JSON.stringify([
+            // The read that decides the push belongs to a pull request is fine...
+            { match: ["pr", "list"], stdout: JSON.stringify([{ number: 123 }]) },
+            // ...the push comment it posts is fine (the id the dispatch quotes #285)...
+            { match: ["issues/123/comments"], stdout: "555" },
+            // ...and the dispatch itself is what GitHub refuses.
+            { match: ["workflow", "run"], code: 1 },
+          ]),
+        },
+        work,
+      );
+      const result = frames.find((f) => f.id === 90);
+      expect(result.result.isError, result.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(result.result.content[0].text)).toMatchObject({ committed: true, pushed: true });
+
+      const reports = reportsOf(frames);
+      // Report channel is only the push comment failing? No: no message about that one,
+      // because that one did not happen. The one that happened is the dispatch.
+      expect(reports.join("\n")).not.toContain("could not post the push comment");
+      expect(
+        reports.some((line) => line.includes("was NOT dispatched after this push") && line.includes("atomaton-validate-pr.yml")),
+        reports.join("\n"),
+      ).toBe(true);
+      // The review corrections (#917): the message points the run at its own recovery
+      // for the required check (`check_merge_readiness`), and the person's fallback
+      // command carries the ask id — a manual run without one is refused before it
+      // dispatches any agent, so this is the difference between the check coming back
+      // and the hand-off coming back.
+      const refusedReport = reports.find((line) => line.includes("was NOT dispatched after this push"));
+      expect(refusedReport).toContain("check_merge_readiness");
+      expect(refusedReport).toContain("-f ask=555");
+      expect(refusedReport).not.toContain("No tool in this run");
+      const notice = frames.find((f) => f.method === "notifications/message" && `${f.params?.data}`.includes("NOT dispatched after this push"));
+      expect(notice.params.level).toBe("warning");
+
+      // The cycle the warning describes: the comment was posted, the dispatch tried.
+      // The same read the fake itself does: substring per argv element, because the
+      // element holds the full path, not the needle.
+      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+      expect(calls.some((argv) => argv.some((a) => a.includes("issues/123/comments")) && argv.includes("POST"))).toBe(true);
+      expect(calls.some((argv) => argv[0] === "workflow" && argv[1] === "run")).toBe(true);
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
+
+  /**
    * #360. A sub-issue's run starts on the base branch and only learns where its work
    * goes at the first commit, so when the parent's branch had moved in a file the run
    * also edited, `git checkout -b` refused to switch — "Your local changes to the
