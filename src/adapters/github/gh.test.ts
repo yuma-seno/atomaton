@@ -18,6 +18,20 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gh, ghAs, ghRead, mustSucceed } from "./gh.ts";
+import { updateTokenFromEnv } from "./update-token.ts";
+
+/**
+ * A token for a test that only needs one of the type.
+ *
+ * Through the boundary rather than cast: `UpdateToken` cannot be written by hand, which
+ * is the property these tests sit beside, and a cast here would be the one exception the
+ * next reader copies.
+ */
+function aToken(secret = "a-token") {
+  const token = updateTokenFromEnv({ ATOMATON_UPDATE_TOKEN: secret });
+  if (token === null) throw new Error("the fixture secret is empty");
+  return token;
+}
 
 const GH = join(import.meta.dir, "gh.ts");
 
@@ -136,7 +150,7 @@ describe("a dispatch written outside dispatchWorkflow", () => {
 
   /** Every wrapper that starts a process goes through it, not only `gh`. */
   test("a wrapper with a token is refused too", () => {
-    expect(() => withNoGh(() => ghAs("a-token", "workflow", "run", "atomaton-runner.yml"))).toThrow(/dispatchWorkflow/);
+    expect(() => withNoGh(() => ghAs(aToken(), "workflow", "run", "atomaton-runner.yml"))).toThrow(/dispatchWorkflow/);
   });
 
   /** A persistent flag in front of the subcommand is the same command. */

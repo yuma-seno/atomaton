@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { NOTICE_MARKER } from "./notify-new-release.ts";
 import { updateBranchFor, updateTitle, pushArgs } from "./update-atomaton.ts";
+import { updateTokenFromEnv } from "../../adapters/github/update-token.ts";
 import { RELEASE_MANIFEST } from "../../domain/machinery/machinery-layout.ts";
 import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { ASSET_NAME } from "./notify-new-release.ts";
@@ -788,9 +789,13 @@ describe("an update that is nothing but a name", () => {
  */
 describe("the push argv", () => {
   const BRANCH = "atomaton/update-v0.24.0";
+  // Through the boundary, not as a literal: `pushArgs` takes the update lane's own type,
+  // because a push made as the workflow's token starts no `push` event at all.
+  const TOKEN = updateTokenFromEnv({ ATOMATON_UPDATE_TOKEN: "ATOMATON_TOKEN" });
+  if (TOKEN === null) throw new Error("the fixture secret is empty");
 
   test("a GitHub https remote is pushed with the update token, the checkout's header reset", () => {
-    expect(pushArgs("https://github.com/owner/repo", "ATOMATON_TOKEN", BRANCH)).toEqual([
+    expect(pushArgs("https://github.com/owner/repo", TOKEN, BRANCH)).toEqual([
       "-c",
       "http.extraheader=",
       "-c",
@@ -803,7 +808,7 @@ describe("the push argv", () => {
   });
 
   test("a `.git` suffix is not carried into the URL the token is put in", () => {
-    expect(pushArgs("https://github.com/owner/repo.git", "ATOMATON_TOKEN", BRANCH)).toContain(
+    expect(pushArgs("https://github.com/owner/repo.git", TOKEN, BRANCH)).toContain(
       "https://x-access-token:ATOMATON_TOKEN@github.com/owner/repo",
     );
   });
@@ -812,7 +817,7 @@ describe("the push argv", () => {
     // A test's file remote, and an SSH remote the checkout already carries: the
     // update token is not this run's to add there, and no header is reset.
     for (const url of ["/tmp/atomaton-fixture/remote.git", "git@github.com:owner/repo.git"]) {
-      expect(pushArgs(url, "ATOMATON_TOKEN", BRANCH)).toEqual([
+      expect(pushArgs(url, TOKEN, BRANCH)).toEqual([
         "push",
         "--force",
         url,

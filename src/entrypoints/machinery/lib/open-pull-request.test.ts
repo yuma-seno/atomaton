@@ -7,15 +7,17 @@
  * identity, because a `gh pr list` that is refused comes back as "no pull request is
  * open" -- the answer that dispatches -- and argv look identical either way.
  *
- * The seam is the fake `gh`'s own environment, one function deep (`ghAs` builds the
+ * The seam is the fake `gh`'s own environment, one function deep (`ghReadAs` builds the
  * child's env). Nothing above it can see which token a read carried.
  */
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { openPrForHead } from "./open-pull-request.ts";
 
 const LIB = join(import.meta.dir, "open-pull-request.ts");
+const TOKEN_MODULE = join(import.meta.dir, "../../../adapters/github/update-token.ts");
 
 interface Ran {
   number: number;
@@ -28,9 +30,10 @@ interface Ran {
  * Ask the real module, with a fake `gh` that records what it was given.
  *
  * `refuse` makes the fake exit non-zero with a permission message, which is what a
- * private repository answers a job without `pull-requests`.
+ * private repository answers a job without `pull-requests`. The token is minted the way
+ * a caller has to: through the boundary, inside the child, from the secret.
  */
-function search(token: string | undefined, refuse = false): Ran {
+function search(token: string, refuse = false): Ran {
   const dir = mkdtempSync(join(tmpdir(), "open-pr-"));
   const impl = join(dir, "fake-gh.ts");
   const seen = join(dir, "seen.json");
@@ -45,8 +48,10 @@ function search(token: string | undefined, refuse = false): Ran {
   try {
     const script = `
       const { openPrForHead } = await import(${JSON.stringify(LIB)});
-      const number = openPrForHead("o/r", "atomaton/update-v0.2.0"${token === undefined ? "" : `, ${JSON.stringify(token)}`});
-      process.stdout.write(JSON.stringify({ number }));
+      const { updateTokenFromEnv } = await import(${JSON.stringify(TOKEN_MODULE)});
+      const token = updateTokenFromEnv({ ATOMATON_UPDATE_TOKEN: ${JSON.stringify(token)} });
+      if (token === null) throw new Error("the fixture secret is empty");
+      process.stdout.write(JSON.stringify({ number: openPrForHead("o/r", "atomaton/update-v0.2.0", token) }));
     `;
     const proc = Bun.spawnSync({
       cmd: [process.execPath, "-e", script],
@@ -64,21 +69,13 @@ function search(token: string | undefined, refuse = false): Ran {
 }
 
 describe("openPrForHead", () => {
-  test("without a token it reads as the ambient identity", () => {
-    const r = search(undefined);
-    expect(r.number).toBe(4);
-    expect(r.token).toBe("the-ambient-token");
-    expect(r.argv.slice(0, 4)).toEqual(["pr", "list", "--repo", "o/r"]);
-    expect(r.argv[r.argv.indexOf("--head") + 1]).toBe("atomaton/update-v0.2.0");
-  });
-
   /**
    * The notice's case. Its workflow declares `contents: read` and `issues: write`
    * and nothing else, so the ambient token cannot make this call on a private
    * repository -- and this module answers a refused read with `0`, which the notice
    * reads as "dispatch".
    */
-  test("with a token it reads as that identity instead", () => {
+  test("the read is made as the update token, not the ambient identity", () => {
     const r = search("the-pat");
     expect(r.number).toBe(4);
     expect(r.token).toBe("the-pat");
@@ -95,5 +92,20 @@ describe("openPrForHead", () => {
     expect(r.number).toBe(0);
     expect(r.stderr).toContain("WARN");
     expect(r.stderr).toContain("403");
+  });
+
+  /**
+   * The fallback this used to have — `token = ""`, read as the ambient identity — was
+   * the way a caller that forgot the argument got "no pull request is open" instead of
+   * an error. The parameter is the update lane's own type now, so it is a compile
+   * error, and this is the assertion that keeps it one: if `string` ever satisfies the
+   * parameter again, `@ts-expect-error` has nothing to expect and `bun run typecheck`
+   * fails on this line.
+   */
+  test("a plain string is not a token this read may be made with", () => {
+    const ask = () =>
+      // @ts-expect-error — `GITHUB_TOKEN` is a `string`; the update lane's credential is not one.
+      openPrForHead("o/r", "atomaton/update-v0.2.0", "the-ambient-token");
+    expect(typeof ask).toBe("function");
   });
 });

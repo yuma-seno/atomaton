@@ -66,6 +66,7 @@
  */
 import { parseArgs } from "node:util";
 import { gh, ghRead, ghAs } from "../../adapters/github/gh.ts";
+import { updateTokenFromEnv, type UpdateToken } from "../../adapters/github/update-token.ts";
 import { executeMerge, type MergeExecution } from "../../adapters/github/merge-execution.ts";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
@@ -331,8 +332,14 @@ function gitOrFail(args: string[], what: string): { stdout: string } | { fail: s
  * A remote that is not GitHub https (a test's file remote, an SSH remote the
  * checkout already carries) keeps the checkout's own credentials: no `-c`, no
  * rewrite, the URL exactly as the origin carries it.
+ *
+ * That branch is also why the parameter is `UpdateToken` rather than `string`. A push is
+ * one of the four things the update lane does standing in for a person, and a push made
+ * as the workflow's own token starts no `push` event at all — so the deploy the merge
+ * chains to would never run. This URL and `ghAs`'s child environment are the only two
+ * places that credential exists as text.
  */
-export function pushArgs(url: string, token: string, branch: string): string[] {
+export function pushArgs(url: string, token: UpdateToken, branch: string): string[] {
   const github = /^https:\/\/github\.com\/(.+?)(?:\.git)?$/.exec(url);
   if (!github) return ["push", "--force", url, `HEAD:refs/heads/${branch}`];
   return [
@@ -350,7 +357,7 @@ export function pushArgs(url: string, token: string, branch: string): string[] {
  * `pushArgs`). Anything else (a test's file remote, an SSH remote the checkout
  * already carries) is pushed as-is, on the checkout's own credentials.
  */
-function pushBranch(branch: string, token: string): { ok: true } | { fail: string } {
+function pushBranch(branch: string, token: UpdateToken): { ok: true } | { fail: string } {
   const origin = gitOrFail(["remote", "get-url", "origin"], "read the origin remote");
   if ("fail" in origin) return origin;
   const pushed = gitOrFail(pushArgs(origin.stdout.trim(), token, branch), `push ${branch}`);
@@ -385,8 +392,8 @@ function main(): void {
   }
   const source = values.source !== undefined && values.source !== "" ? Number(values.source) : 0;
 
-  const token = process.env.ATOMATON_UPDATE_TOKEN?.trim() ?? "";
-  if (!token) {
+  const token = updateTokenFromEnv();
+  if (token === null) {
     console.error(
       "::error::ATOMATON_UPDATE_TOKEN is not set. The update pushes a branch and asks for a merge, " +
         "which this workflow's own token may not do: a push from it would run none of the checks the " +
@@ -535,9 +542,12 @@ function main(): void {
   const conflictAgent = policy.agent;
 
   const report: UpdateReport = { plan, conflicts, merged, leftovers };
-  const existing = openPrForHead(repo, branch);
+  const existing = openPrForHead(repo, branch, token);
   let prNumber: number;
   if (existing > 0) {
+    // Ambient on purpose: this rewrites the title and body of a pull request that
+    // already exists, and the identity making that change starts nothing either way. The
+    // token matters for the read above, the create below and the merge later.
     const edited = gh("pr", "edit", String(existing), "--repo", repo, "--title", updateTitle(targetTag), "--body", updateBody(report, conflictAgent));
     if (edited.code !== 0) {
       console.error(`::error::could not update the pull request #${existing}: ${edited.stderr.trim() || `gh exited ${edited.code}`}`);
