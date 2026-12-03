@@ -22,10 +22,12 @@ import { readFileSync } from "node:fs";
  *   predecessors, because the tag it announces is `release`'s output and GitHub
  *   exposes outputs only to a job that names their job directly;
  * - the merge waits for the required check to EXIST before watching anything.
- *   The validator writes it as its last act, after CI has concluded, so on a
- *   fresh pull request the deciding check does not exist yet, and a merge fired
- *   when the visible checks are green races that write and loses (measured: the
- *   base branch policy refused the merge);
+ *   The wait is `wait-for-required-check.ts`, the same function the update
+ *   machinery's own merge calls. The validator writes it as its last act,
+ *   after CI has concluded, so on a fresh pull request the deciding check
+ *   does not exist yet, and a merge fired when the visible checks are green
+ *   races that write and loses (measured: the base branch policy refused
+ *   the merge);
  * - the workflow runs on `GITHUB_TOKEN` alone, and the events that token
  *   suppresses are each dispatched through a bridge (`dispatch-pr-validation.ts`,
  *   `dispatch-cd.ts`, `dispatch-update.ts`). A secret here would be one a person
@@ -87,7 +89,7 @@ describe("Release", () => {
 
   test("the merge waits for the required check to exist, then watches, and never bypasses the ruleset", () => {
     const merged = script(jobs["merge-release"]);
-    const wait = merged.indexOf('select(.name == "atomaton-check")');
+    const wait = merged.indexOf("wait-for-required-check.ts");
     const checks = merged.indexOf("gh pr checks");
     const merge = merged.indexOf("merge-pr.ts");
     expect(wait, "the merge waits for the REQUIRED check to be registered, not for the visible checks to finish")

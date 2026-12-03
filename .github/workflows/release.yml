@@ -504,22 +504,17 @@ jobs:
 
           # Wait for the REQUIRED check to EXIST, not for the visible checks to
           # finish. It is written by the validator once CI has concluded, so on a
-          # pull request opened moments ago `atomaton-check` is not in the rollup
-          # yet, and every check that IS visible can be green while the deciding
-          # one does not exist. The measured failure was a merge the base branch
-          # policy refused in exactly that state. The previous job hands the pull
-          # request to the validator, so the check's arrival is minutes, not a
+          # pull request opened moments ago the required context is not in the
+          # rollup yet, and every check that IS visible can be green while the
+          # deciding one does not exist. The measured failure was a merge the base
+          # branch policy refused in exactly that state. The previous job hands the
+          # pull request to the validator, so the check's arrival is minutes, not a
           # maybe.
-          SEEN=""
-          for _ in $(seq 1 90); do
-            SEEN=$(gh pr view "$PR" --repo "$REPO" --json statusCheckRollup --jq '[.statusCheckRollup[] | select(.name == "atomaton-check")] | length')
-            if [ "$SEEN" != "0" ] && [ -n "$SEEN" ]; then break; fi
-            sleep 10
-          done
-          if [ "$SEEN" = "0" ] || [ -z "$SEEN" ]; then
-            echo "::error::the required check never registered on #$PR in fifteen minutes. Read the check workflow's run; once it has run, merge by hand and re-run this job."
-            exit 1
-          fi
+          #
+          # The wait and the name it waits for live in one place: this runs
+          # `lib/wait-for-required-check.ts` from the source this job checked out,
+          # which is the same function the update machinery's own merge calls.
+          bun src/entrypoints/machinery/wait-for-required-check.ts --repo "$REPO" --pr "$PR"
 
           # Now that the deciding check exists, watch everything on the pull
           # request. A red change is not merged: this fails and leaves the pull
