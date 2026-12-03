@@ -43348,24 +43348,24 @@
   {
     "path": "sessions/issue-829/atomaton.json",
     "agent": "atomaton",
-    "messages": 169,
-    "calls": 88,
-    "failed": 6,
-    "refused": 0,
+    "messages": 247,
+    "calls": 128,
+    "failed": 10,
+    "refused": 1,
     "skills": [
       "conventions",
       "japanese"
     ],
     "reported": true,
     "tools": {
-      "get_issue": 8,
+      "get_issue": 10,
       "list": 2,
       "get_issue_comments": 1,
       "glob": 4,
       "grep": 15,
       "search_issues": 4,
-      "bash": 8,
-      "read": 30,
+      "bash": 21,
+      "read": 36,
       "delegate": 2,
       "delegate_large": 2,
       "list_prs": 1,
@@ -43375,11 +43375,20 @@
       "launch_sub_agent": 2,
       "list_issues": 1,
       "create_pr": 1,
-      "update_pr": 1
+      "update_pr": 1,
+      "get_pr": 2,
+      "check_merge_readiness": 5,
+      "merge_base_into_branch": 1,
+      "edit": 4,
+      "commit_and_push": 1,
+      "merge_pr": 2,
+      "request_close_issue": 4
     },
     "acts": {
-      "other": 5,
-      "verify": 3
+      "other": 14,
+      "verify": 5,
+      "edit": 1,
+      "search": 1
     },
     "runs": [
       {
@@ -43476,6 +43485,36 @@
           }
         },
         "started": "2026-12-03T07:41:14Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-03T08:16:53Z",
+        "ended_because": "completed",
+        "iterations": 36,
+        "loop_recoveries": 0,
+        "messages": 247,
+        "seconds": 932,
+        "server_calls": {
+          "atomaton": {
+            "request_close_issue": 4
+          },
+          "files": {
+            "edit": 4,
+            "read": 6
+          },
+          "github": {
+            "check_merge_readiness": 5,
+            "commit_and_push": 1,
+            "get_issue": 2,
+            "get_pr": 2,
+            "merge_base_into_branch": 1,
+            "merge_pr": 2
+          },
+          "shell": {
+            "bash": 13
+          }
+        },
+        "started": "2026-12-03T08:01:21Z"
       }
     ]
   },
