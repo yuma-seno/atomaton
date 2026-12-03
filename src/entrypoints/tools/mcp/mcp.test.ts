@@ -5626,6 +5626,48 @@ describe("mcp/files.ts", () => {
     expect(literal.isError).toBe(true);
   });
 
+  /**
+   * #919: an operand held by another operand was searched twice over -- once as the
+   * file it is, once when the recursion of the one holding it reached it -- so the
+   * count quietly said more than the tree agreed to, and one match came back under
+   * both spellings (`src/one.ts:1` from its own operand, `./src/one.ts:1` from the
+   * recursion). The question the count answers is what the named places resolve to,
+   * so each file is searched once and the count agrees with shell grep over the same
+   * resolution.
+   */
+  test("an operand contained in another operand is searched once, not twice over", async () => {
+    const root = fixture({
+      "src/one.ts": "wanted\nalso wanted\n",
+      "src/deep/two.ts": "wanted\n",
+      "top.ts": "wanted\n",
+    });
+    // File beside the directory holding it: every match exactly one line, under the
+    // spelling the recursion produces, whichever operand named it.
+    const text = (await call(root, "grep", { pattern: "wanted", path: ["src/one.ts", "."] })).result
+      .content[0].text;
+    expect(text.startsWith("4 matching line(s) under")).toBe(true);
+    for (const line of ["src/one.ts:1:", "src/one.ts:2:", "src/deep/two.ts:1:", "top.ts:1:"]) {
+      expect(text.split("\n").filter((row: string) => row.includes(line)), line).toHaveLength(1);
+    }
+
+    // The count is the count the same resolution reaches when handed to shell grep:
+    // the operands name one union of places, and that union holds four lines.
+    const shelled = Bun.spawnSync(
+      ["grep", "-E", "-n", "-H", "-I", "-r", "-e", "wanted", "--", "."],
+      { cwd: root, stdout: "pipe", stderr: "pipe" },
+    );
+    const shellLines = shelled.stdout.toString().split("\n").filter((row) => row.length > 0);
+    expect(shellLines, shellLines.join("\n")).toHaveLength(4);
+
+    // A directory held by another directory is the same double, and here both
+    // spellings agree (the recursion from `src` spells the file as the operand
+    // did, `src/deep/two.ts:` twice over): the subtree is searched once.
+    const held = (await call(root, "grep", { pattern: "wanted", path: ["src/deep", "src"] })).result
+      .content[0].text;
+    expect(held.startsWith("3 matching line(s) under")).toBe(true);
+    expect(held.split("\n").filter((row: string) => row.includes("src/deep/two.ts:1:"))).toHaveLength(1);
+  });
+
   test("glob finds files by path and grep finds them by content", async () => {
     const root = fixture({ "src/one.ts": "alpha\n", "src/deep/two.ts": "beta\n", "notes.md": "alpha\n" });
     const text = (await call(root, "glob", { pattern: "src/**/*.ts" })).result.content[0].text;
