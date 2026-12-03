@@ -32,12 +32,15 @@ nothing was running.
 
 A hand-off is a promise, and the thread holds it open: after
 `ended=handoff answers=<ask> run=<run>` every reader treats the node as "a run
-working or coming". When the dispatch of that successor is refused — the target
-closed, the marker unconfirmable, GitHub rejecting the call — the refusal writes
-the ending itself (`ended=refused`, answering the ask the successor was to claim,
-carrying the promising run's id) and the label comes off with it. Without that
-write the node would look busy to every later reader, forever, on work that was
-never started.
+working or coming". When the dispatch of that successor is refused, the refusal
+withdraws the promise on the thread and the label comes off with it, so the node
+stops looking busy to every later reader. Which record it writes depends on where
+the refusal happened: a target that closed and a marker the thread would not confirm
+never reached the call that starts a run, so they answer the ask with
+`ended=refused`; a call GitHub itself rejects is a handover that never completed, so
+it is written in the same `atomaton:handover=wrapped-up` vocabulary as the record
+above. Without that write the node would look busy forever, on work that was never
+started.
 
 The label comes off when the work hands back to a person. Which endings count as
 handing back is a rule of the machinery rather than a condition written into a

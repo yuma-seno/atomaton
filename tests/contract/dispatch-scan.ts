@@ -71,7 +71,18 @@ export interface Finding {
 const DISPATCH_FUNCTIONS: readonly string[] = ["dispatchWorkflow", "dispatchWorkflowAttempt"];
 
 /**
- * The modules that may call `dispatchWorkflow`.
+ * Every name that hands the dispatch interface on, and the one place it is listed.
+ *
+ * Both rules that name one of these read this list: the call rule above, and the
+ * re-export rule below, where `export { dispatchWorkflowAttempt } from "…/gh.ts"` would
+ * otherwise pass on a name this scan never resolves a call through. They were two lists
+ * written out by hand, so the second one did not learn #938's new name on its own — a
+ * reviewer did, and this is the list that keeps that from being a reviewer's job.
+ */
+const INTERFACE_NAMES: readonly string[] = [...DISPATCH_FUNCTIONS, "dispatchableWorkflow"];
+
+/**
+ * The modules that may call either dispatch function.
  *
  * The two stand-in modules and the validator: each is somewhere an agent's own
  * action has to stand in for an event GitHub did not deliver. A fourth is a decision
@@ -202,7 +213,9 @@ export function scanSource(file: string, text: string): Finding[] {
         report(
           node,
           "dispatch-caller",
-          "calls `dispatchWorkflow`, which only the stand-ins may: " +
+          "calls `" +
+            called.name +
+            "`, which only the stand-ins may: " +
             "`adapters/actions/dispatch-targets.ts`, `dispatch.ts` (an agent hand-off) and " +
             "`entrypoints/machinery/validate-pull-request.ts` (CI). A new stand-in belongs in dispatch-targets.ts.",
         );
@@ -295,7 +308,7 @@ function readReExport(statement: ts.Statement, report: (node: ts.Node, rule: Rul
   if (!ts.isNamedExports(clause)) return;
   for (const element of clause.elements) {
     const name = (element.propertyName ?? element.name).text;
-    if (name === "dispatchWorkflow" || name === "dispatchableWorkflow") {
+    if (INTERFACE_NAMES.includes(name)) {
       report(
         statement,
         "re-export",

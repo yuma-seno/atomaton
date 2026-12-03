@@ -72,12 +72,14 @@ export interface DispatchAgentArgs {
   /**
    * This run's own id, when the dispatch continues its chain (#194).
    *
-   * The runner's hand-off step passes `github.run_id`. With it, a refusal that ends
-   * the chain — closed target, unconfirmable marker, GitHub rejecting the call —
-   * writes `ended=refused answers=<ask> run=<this run>` on the refusal notice and
-   * releases the node: the thread's newest word stops being "a hand-off", which
-   * `runInFlight` reads as a run working or coming, forever. Without it, the refusal
-   * stays a plain notice and the thread keeps whatever state it had.
+   * The runner's hand-off step passes `github.run_id`. With it, a refusal that ends the
+   * chain releases the node, so the thread's newest word stops being "a hand-off", which
+   * `runInFlight` reads as a run working or coming, forever, and the labels move to a
+   * person. Which record that is depends on the refusal: a closed target and an
+   * unconfirmable marker write `ended=refused answers=<ask> run=<this run>` on the
+   * notice, and GitHub rejecting the call settles a handover that never completed —
+   * `atomaton:handover=wrapped-up ask=<ask> run=<this run>` (#938). Without this id the
+   * refusal stays a plain notice and the thread keeps whatever state it had.
    */
   "run-id"?: string;
   /**
@@ -159,10 +161,10 @@ function main(): void {
   // The chain identity this dispatch carries (#194): `--ask` names the ask the
   // successor was to claim, and `--run-id` names the run that made the promise —
   // the runner's hand-off names its result comment, validation names the request
-  // the pull request carries. Both must be known for a refusal to write an honest
-  // `ended=refused`; a caller that names neither — the aggregation, whose
-  // re-invocation of a parent holds no promise open — gets the plain refusal
-  // notice, the right shape for a thread this dispatch does not hold open.
+  // the pull request carries. Both must be known for a refusal to record an honest
+  // settlement; a caller that names neither — the aggregation, whose re-invocation
+  // of a parent holds no promise open — gets the plain refusal notice, the right
+  // shape for a thread this dispatch does not hold open.
   const runId = Number(values["run-id"]);
   const askId = Number(values.ask);
   const refusalEnding =
@@ -184,21 +186,21 @@ function main(): void {
     answersRequest: isTrue(values["answers-request"]),
     verdictPassed: values["verdict-passed"] === undefined ? undefined : isTrue(values["verdict-passed"]),
     // The chain identity a hand-off carries (#194): the refusal that ends the chain
-    // writes `ended=refused` answering the ask the successor was to claim, with this
-    // run's id on it. Both ids must be known for the ending to be honest; a caller
-    // that names neither (the aggregation, which holds no promise open) gets the
-    // plain refusal notice, which is the right shape for a thread that is not held
-    // open by this promise.
+    // records it against the ask the successor was to claim, with this run's id on it —
+    // `ended=refused` for a closed target or an unconfirmable marker, the `wrapped-up`
+    // handover record for GitHub rejecting the call (#938). Both ids must be known for
+    // the settlement to be honest; a caller that names neither (the aggregation, which
+    // holds no promise open) gets the plain refusal notice, which is the right shape for
+    // a thread that is not held open by this promise.
     refusalEnding,
   });
 
-  // The chain is over: the ending on the thread says the turn came back, and the
-  // labels move with it — the in-progress guard comes off and the
-  // waiting-for-person label goes on (#223). Nothing else removes them: the run's
-  // own release step ran before the dispatch and held the label because the turn
-  // said `handoff`. When the refusal is the target having closed
-  // (`refused-closed`), `applyTurnLabels` bends the phase itself (#352): the
-  // closed target takes both labels off and neither goes on.
+  // The chain is over: the record on the thread says the ball came back, and the labels
+  // move with it — the in-progress guard comes off and the waiting-for-person label goes
+  // on (#223). Nothing else removes them: the run's own release step ran before the
+  // dispatch and held the label because the turn said `handoff`. When the refusal is the
+  // target having closed (`refused-closed`), `applyTurnLabels` bends the phase itself
+  // (#352): the closed target takes both labels off and neither goes on.
   if (refusalEnding !== undefined && (outcome === "refused-closed" || outcome === "unconfirmed" || outcome === "failed")) {
     applyTurnLabels("with-person", values.repo ?? "", String(number));
   }

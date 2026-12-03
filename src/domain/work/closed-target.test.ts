@@ -261,8 +261,12 @@ describe("dispatchFailedNotice", () => {
    */
   test("quotes what gh printed, verbatim, so the cause is on the thread", () => {
     expect(notice).toContain("> HTTP 403: Resource not accessible by integration (createWorkflowDispatch)");
-    // A multi-line answer is quoted line by line, so nothing escapes the quotation and
-    // reads as the machinery speaking.
+    // Every line, not just the first: a second line of gh's answer is the half that says
+    // which input or which scope, and it is the half a summary loses. This is a rendering
+    // guarantee, not a comprehension one — `proseOnly` blanks fenced code and leaves
+    // blockquotes alone (`adapters/github/tags.ts:603`), so a quoted line beginning like a
+    // command would still be read as one. Nothing in gh's own error text does that, and
+    // the notice carries `llm-context=exclude` besides.
     const multi = dispatchFailedNotice({
       agent: "reviewer",
       number: 12,
