@@ -306,7 +306,7 @@ describe("a dispatch no form could make", () => {
     const outcome = decideValidationOutcome({ conclusion: "", ...agents, hold: free, dispatchRefused: reason });
     expect(outcome.verdict).toBe("dispatch-refused");
     expect(contextsPassed(outcome.verdict)).toBe(false);
-    expect(outcome.next?.agent).toBe("reviewer");
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
     expect(outcome.summary).toContain("does not declare the pr_head input");
     expect(outcome.summary).not.toContain("internally consistent");
   });
