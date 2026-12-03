@@ -1215,14 +1215,13 @@ describe("generated workflows", () => {
     ).toBeUndefined();
     const prHead = check.on?.workflow_dispatch?.inputs?.pr_head;
     expect(prHead, "and it is told which commit to judge").toBeDefined();
-    // Not required, and this is the trap the release that adds it walks into: an update
-    // pull request carries this file and is dispatched by the default branch that
-    // predates it, which means `--ref` and no inputs at all. A required input would leave
-    // that pull request undispatched -- red, unmergeable, and unable to deliver the very
-    // release that adds the input. Empty has to keep meaning "the ref you dispatched at".
+    // Not required: every machine dispatch names the input -- `ciDispatchArgs` starts
+    // the shipped workflow only with `-f pr_head=<sha>` -- so the one dispatch that can
+    // arrive without it is a person's, from the Actions tab. Empty has to keep meaning
+    // "the ref you dispatched at".
     expect(
       prHead?.required,
-      "a required input makes the release that adds it unvalidatable: the dispatch that carries it passes no inputs",
+      "the machinery always names pr_head; making it required only adds friction to a person's manual dispatch",
     ).not.toBe(true);
     const entry = load("atomaton-pr-entry.yml");
     expect(
@@ -2045,7 +2044,7 @@ describe("a script the machinery is missing is measured against the pull request
   test("a run that cannot be measured fails closed", () => {
     for (const carrier of carriers) {
       const at = carrier.exportedRoot ? { exportedRoot: true } : {};
-      // The old-form dispatch: there is no head commit to ask any question about.
+      // An inputless dispatch: there is no head commit to ask any question about.
       const unmeasurable = runArrival(bodyOf(carrier), carrier.deployed, { prHead: "", ...at });
       expect(unmeasurable.status, `${carrier.job}: no pr_head is not a reason to pass`).toBe(1);
       expect(unmeasurable.stdout).toContain("::error::");
