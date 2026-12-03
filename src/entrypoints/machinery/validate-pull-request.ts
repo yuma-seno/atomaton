@@ -128,7 +128,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { addresseeName, addresseeOf } from "../../domain/work/addressee.ts";
-import { contextsPassed, decideValidationOutcome } from "../../domain/work/pr-validation.ts";
+import {
+  contextsPassed,
+  decideValidationOutcome,
+  handsToPerson,
+} from "../../domain/work/pr-validation.ts";
 import { dispatchWorkflow, gh, ghRead } from "../../adapters/github/gh.ts";
 import { ciDispatchArgs } from "../../adapters/actions/dispatch-targets.ts";
 import { readBranchRules } from "../../adapters/github/branch-rules.ts";
@@ -1142,6 +1146,14 @@ function main(): void {
     // this — a verdict comment does not name the commit it judged — so the caller that
     // judged it supplies it.
     verdict_passed: contextsPassed(outcome.verdict),
+    // Whether this verdict leaves the pull request in a person's hands with nobody to
+    // start (#821): green, no agent named, and a thread whose ball is free or parked.
+    // The workflow reads it to move the turn labels, so a pull request opened with
+    // `reviewer: ""` stops looking unattended the moment CI says it is ready. It is a
+    // step output rather than something the label step re-derives, because the hold is
+    // read here and re-reading it after the dispatch step could see a thread this
+    // validation just changed.
+    hand_to_person: handsToPerson(outcome, hold),
     summary: outcome.summary,
   });
 }

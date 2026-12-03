@@ -445,9 +445,38 @@ describe("notifyCiWaiting, through the whole script", () => {
     expect(v.out.conclusion).toBe("success");
   });
 
+  /**
+   * The pull request `create_pr` opens with `reviewer: ""` (#821): green CI, no agent
+   * named, a thread nothing else holds. The verdict says so as a step output, and the
+   * workflow moves the turn labels on it — `atomaton/waiting-for-person` on,
+   * `atomaton/in-progress` off — which is the half a board or a filter can read.
+   */
+  test("green with nobody named reports the hand-over to a person", () => {
+    const v = runValidation({ existing: ciActionRun("completed", "success") });
+    expect(v.out.next_agent).toBe("");
+    expect(v.out.hand_to_person).toBe("true");
+  });
+
+  // Red deliberately does NOT report it. The label write runs the hand-off check
+  // (#632), which dispatches a validation for a required check that is failing on the
+  // head — on red, every time — and that validation's verdict would land here again.
+  // Nothing to hand over either where the thread never reported: the checks are a
+  // failure, which is a different thing to tell a person than this output carries.
+
   // Each test below that reaches the poll loop waits out one 10s interval inside the
   // script -- the sleep is hardcoded, so the bound here is 3x it plus startup.
   const WAIT = 30_000;
+
+  test("a red verdict reports no hand-over, so the label write cannot loop", () => {
+    const v = runValidation({ ...redVerdict });
+    expect(v.out.hand_to_person).toBe("false");
+  }, WAIT);
+
+  test("a run that never reported reports no hand-over", () => {
+    const v = runValidation({ asked: false });
+    expect(v.out.conclusion).toBe("");
+    expect(v.out.hand_to_person).toBe("false");
+  }, WAIT);
 
   // #471, as the whole script meets it: a person's `/reviewer` on a pull request
   // whose own `pull_request` run was already green. Nothing is dispatched, nothing is
@@ -689,6 +718,8 @@ describe("notifyCiWaiting, through the whole script", () => {
     });
     expect(v.out.conclusion).toBe("success");
     expect(v.out.next_agent).toBe("");
+    // A run holds the turn, so no label claims a person does.
+    expect(v.out.hand_to_person).toBe("false");
     expect(v.comments).toEqual([]);
   }, WAIT);
 

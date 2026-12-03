@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { addresseeName } from "./addressee.ts";
-import { contextsPassed, decideValidationOutcome } from "./pr-validation.ts";
+import { contextsPassed, decideValidationOutcome, handsToPerson } from "./pr-validation.ts";
 import { addressed } from "./testing/addressee.ts";
 import type { ThreadHold } from "./thread.ts";
 
@@ -377,5 +377,72 @@ describe("a role with nobody in it", () => {
     expect(outcome.next).toBeUndefined();
     // And the mention suggests nobody: there is no name to suggest.
     expect(outcome.summary).not.toContain("/engineer");
+  });
+});
+
+/**
+ * Whether the turn labels move to a person when a verdict lands (#821).
+ *
+ * The state this names is one: green, nobody to dispatch, and a thread whose ball is
+ * free or parked. The pull request `create_pr` opens with `reviewer: ""` is exactly
+ * that, and the label is what says so where a filter or a board reads it.
+ *
+ * Everything else is `false`, and two of the arms are why this is tested as a table
+ * rather than left inside the workflow's `if:`. A red verdict would run
+ * `ensureMergeableAtHandoff` on a head whose required check is failing — a validation
+ * per write, whose verdict lands here again: a loop. And a hold that names a run, a
+ * chain or a person means somebody else took the turn; the label would claim a
+ * hand-over the validation never made.
+ */
+describe("a verdict that hands the pull request to a person", () => {
+  const nobodyToStart = (conclusion: string, hold: ThreadHold = free) =>
+    decideValidationOutcome({ conclusion, reviewerAgent: undefined, engineerAgent: addressed("engineer"), hold });
+
+  test("green with nobody named, on a free thread", () => {
+    expect(handsToPerson(nobodyToStart("success"), free)).toBe(true);
+  });
+
+  // The `create_pr` shape: this validation is the collection of the park, and the park
+  // promised the machinery would come back. It did, and nobody is left to run.
+  test("green with nobody named, collecting a parked turn", () => {
+    expect(handsToPerson(nobodyToStart("success", { kind: "parked" }), { kind: "parked" })).toBe(true);
+  });
+
+  test("red is not this state, whatever the thread says", () => {
+    for (const hold of [free, { kind: "parked" as const }] as ThreadHold[]) {
+      expect(handsToPerson(nobodyToStart("failure", hold), hold), hold.kind).toBe(false);
+    }
+  });
+
+  test("a run that never reported is not this state", () => {
+    expect(handsToPerson(nobodyToStart("", { kind: "free" }), free)).toBe(false);
+  });
+
+  test("a deliverable that cannot start a run is not this state", () => {
+    const outcome = decideValidationOutcome({
+      conclusion: "success",
+      reviewerAgent: undefined,
+      engineerAgent: addressed("engineer"),
+      hold: free,
+      deliverableProblems: ["engineer.md: mcp_servers 'shell': not found in tools file"],
+    });
+    expect(handsToPerson(outcome, free)).toBe(false);
+  });
+
+  // Somebody else holds the ball: a run, a chain, a person, or a thread nobody could
+  // read. The label records a turn an actor took, and none of these is this one.
+  test("a thread whose ball is elsewhere is not this state", () => {
+    for (const kind of ["in-flight", "chain", "with-person", "unreadable"] as const) {
+      const outcome = nobodyToStart("success", { kind });
+      expect(handsToPerson(outcome, { kind }), kind).toBe(false);
+    }
+  });
+
+  // Green with an agent named is the ordinary dispatch: that agent takes the turn, and
+  // no label says a person holds it.
+  test("green with an agent to start is not this state", () => {
+    const outcome = decide("success");
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
+    expect(handsToPerson(outcome, free)).toBe(false);
   });
 });

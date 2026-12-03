@@ -232,6 +232,23 @@ function injectParentIssue(body: string, reviewer: string): string {
 }
 
 export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
+  // The reviewer is the caller's explicit choice, and leaving it out is refused (#821).
+  // It used to default to `""`, which meant "a person", so a caller that simply forgot
+  // produced the same pull request as one that decided a person should take it — and
+  // the two are not the same state: the first is work nobody knows is waiting, the
+  // second is a hand-over. Refused FIRST, before any guard or any `gh` call, because a
+  // malformed call should cost one message rather than a read of the tree.
+  //
+  // Both spellings are named here rather than only in the schema: the schema's own
+  // description is read when the tool is chosen, and this message is what the model
+  // gets back when it did not read it.
+  if (a.reviewer === undefined) {
+    mcpFail(
+      "create_pr needs the `reviewer` argument: name an existing agent to review the pull request once CI " +
+        'passes (reviewer: "reviewer"), or pass reviewer: "" to hand it to a person -- nothing is dispatched ' +
+        "after CI, the pull request gets a notice, and it is labelled atomaton/waiting-for-person when CI is green.",
+    );
+  }
   const title = a.title;
   let body = a.body ?? "";
 
@@ -260,10 +277,15 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   // name this call writes, and `reviewerAgent` the destination itself. The one case
   // where the name was not checked is a roster nothing could be read from (#823), and
   // `unresolvedAddresseeRefusal` has already said so in the log.
+  //
+  // `""` is not an unknown name and is never held against the roster (#821): the
+  // resolver answers `nobody` for it before the roster is read, so the deliberate
+  // hand-over cannot be refused by a check with nothing to look up. Whitespace is the
+  // same choice spelled badly -- the resolver trims before it decides.
   const resolution = agentResolver()(a.reviewer ?? "");
   const refusal = unresolvedAddresseeRefusal(resolution);
   if (refusal) {
-    mcpFail(`${refusal} Pass one of those as \`reviewer\`, or omit it to leave the review to a person.`);
+    mcpFail(`${refusal} Pass one of those as \`reviewer\`, or pass \`""\` to leave the review to a person.`);
   }
   const reviewer = writtenName(resolution);
   // What a WRITER may use: the resolved destination, or the name it accepted because
@@ -326,9 +348,10 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   // typing `/reviewer` are the same request, so they are written the same way and
   // resolved by the same code. `injectParentIssue` below puts the line in.
   //
-  // An empty name is a legitimate answer: CI still runs, and nothing is dispatched
-  // afterwards. What it did not handle is a person finding out, which is what
-  // `noticeNobodyIsComing` below is for.
+  // A named agent is written as the line; `""` is the caller's deliberate hand-over to
+  // a person, and writes no line at all (#821). Both are real answers: CI runs either
+  // way, and the difference is whether anyone is dispatched afterwards. What an empty
+  // name did not handle is a person finding out, which is what the notice below is for.
   // Traceability: the reviewer dispatch is fire-and-forget, and (since this call
   // now ends the session immediately, see the returned meta.session_ends below) no
   // further agent text will be posted on the CURRENT issue about this -- record it
@@ -355,7 +378,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   if (node !== undefined) {
     const next = reviewer
       ? `Running CI; \`${reviewer}\` follows if it passes.`
-      : "Running CI. No reviewer was named, so nothing is scheduled afterwards.";
+      : "Running CI. No reviewer was asked for, so a person takes it from here once CI is green.";
     const text = `Atomaton: PR #${num} created (${stdout.trim()}). ${next}`;
     // Posted but NOT recorded yet: whether the session ends is known only once the
     // dispatch answers — the same order `reload_environment` runs in, which posts
@@ -417,12 +440,16 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
 
   // Nobody coming, said out loud on the pull request itself.
   //
-  // Asking is explicit now -- an agent names the reviewer, or a person types
-  // `/reviewer` -- which removed a class of unwanted runs and created one silent
-  // failure: a pull request opened with no reviewer and nobody mentioned just sits.
-  // CI passes, the check goes green, and the work waits for someone who was never
-  // told. The old triggers made that impossible; making asking explicit made
-  // forgetting possible.
+  // Asking is explicit now -- an agent names the reviewer, or passes `""` and the turn
+  // is a person's, or a person types `/reviewer` -- which removed a class of unwanted
+  // runs and created one silent failure: a pull request handed to a person, mentioning
+  // nobody, just sits. CI passes, the check goes green, and the work waits for someone
+  // who was never told. The old triggers made that impossible; making asking explicit
+  // made forgetting possible.
+  //
+  // The notice is the person-facing half of the hand-over; `atomaton/waiting-for-person`
+  // is the label half, written by the validation workflow once CI is green (#821). Both
+  // are needed: the notice says who to ask, the label says whose turn it is.
   //
   // Not tagged `llm-context=exclude`, unlike the confirmation above: this one is a
   // fact about the pull request that a later agent reading the thread should see.

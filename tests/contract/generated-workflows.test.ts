@@ -669,6 +669,42 @@ describe("generated workflows", () => {
   });
 
   /**
+   * A green verdict with nobody to start hands the pull request to a person, and the
+   * label says so (#821).
+   *
+   * Two conditions gate the label write, and both are read off the verdict rather
+   * than re-derived in bash: nobody was dispatched (`next_agent` empty), and the
+   * script's own answer was green-with-no-agent-on-a-free-or-parked-thread
+   * (`hand_to_person`). The second is where red is excluded — and red has to be
+   * excluded, because `manage-turn-labels --phase with-person` runs the hand-off
+   * check (#632), which dispatches a validation for a required check failing on the
+   * head. On red that is every time, and that validation's verdict lands back here:
+   * a loop with CI at the bottom of it.
+   */
+  test("a green verdict with nobody dispatched moves the turn labels to a person", () => {
+    const steps = stepsIn("atomaton-validate-pr.yml", "validate");
+    const label = steps.find((candidate) => scriptsOf(candidate).includes("manage-turn-labels.ts"));
+    expect(label, "no step moves the turn labels on a validation verdict").toBeDefined();
+    expect(argument(label, "--phase"), "the turn goes to a person").toBe("with-person");
+    expect(argument(label, "--number"), "on the pull request this verdict judged").toBe("${NUMBER}");
+    expect(label?.env?.NUMBER, "which is the number the validation was dispatched for").toBe(
+      "${{ inputs.number }}",
+    );
+    expect(reads(label, "steps.validate.outputs.hand_to_person"), "only a verdict that says so").toBe(true);
+    expect(label?.if, "and only when the verdict dispatched nobody").toContain(
+      "steps.validate.outputs.next_agent",
+    );
+    // The two are complements: the dispatch step runs exactly where this one does not.
+    const dispatch = steps.find((candidate) => candidate.name === "Dispatch the agent the result calls for");
+    expect(dispatch?.if, "the dispatch is the other half of the same pair").toContain(
+      "steps.validate.outputs.next_agent",
+    );
+    expect(at(steps, "Dispatch the agent the result calls for")).toBeLessThan(
+      at(steps, String(label?.name)),
+    );
+  });
+
+  /**
    * Everything a tool server reads from the environment is passed to the agent.
    *
    * `sudo` resets the environment, so the step enumerates what to pass and the list

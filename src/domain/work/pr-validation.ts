@@ -333,3 +333,31 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
       : `CI concluded ${normalised}. Nobody was dispatched to fix it.${askFor(engineerAgent)}`,
   };
 }
+
+/**
+ * Whether a verdict leaves the pull request waiting for a person, with nobody to start.
+ *
+ * The case it names is exactly one: green, and nobody to dispatch. A pull request
+ * opened with `reviewer: ""` -- the deliberate none (#821) -- carries no `/<agent>`
+ * line, so `next` is absent however green CI is, and under `free` or `parked` that
+ * absence is the whole story: the work is done and it waits for a person. That is a
+ * fact the label `atomaton/waiting-for-person` can carry and the thread cannot show
+ * at a glance; the label write lives in the validation workflow, this decides it.
+ *
+ * Every other hold is NOT this state, and says so: a run in flight, a chain already
+ * carrying the call, a person who already holds the turn, or a thread that could not
+ * be read. In all of those the labels record a turn some other actor took, and
+ * writing this one would claim a hand-over the validation never made.
+ *
+ * Red is excluded for a second reason, and it is the reason nobody may relax this:
+ * `applyTurnLabels("with-person", ...)` runs `ensureMergeableAtHandoff` (#632), which
+ * dispatches a validation when a required check is missing from — or failing on — the
+ * head commit. On a red verdict that is every time, so the label write would start a
+ * validation whose verdict lands here again: a loop with CI at the bottom of it. Green
+ * is different because the mirror this script just wrote for the head is passing, so
+ * the hand-off check skips and the write is the last word.
+ */
+export function handsToPerson(outcome: ValidationOutcome, hold: ThreadHold): boolean {
+  const mayStart = hold.kind === "free" || hold.kind === "parked";
+  return outcome.verdict === "passed" && outcome.next === undefined && mayStart;
+}

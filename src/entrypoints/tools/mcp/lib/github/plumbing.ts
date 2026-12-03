@@ -260,16 +260,21 @@ export const LIST_ISSUES_SCHEMA = z.object({
 export const CREATE_PR_SCHEMA = z.object({
   title: z.string().min(1).describe("Concise pull request title."),
   body: z.string().optional().describe("Pull request body in GitHub-flavored Markdown. Atomaton adds issue traceability metadata automatically."),
+  // Required as a CHOICE, and left optional in the schema so the refusal below is the
+  // one the caller reads (#821). A required field here would be refused by the JSON
+  // Schema's own validator with "reviewer: Required", which does not say what to pass;
+  // this describes both spellings and the handler names them again.
   reviewer: z
     .string()
     .optional()
     .describe(
-      "Which agent should review this once CI passes, for example 'reviewer'. Nothing reviews a pull request " +
-        "unless you ask: opening one no longer starts anyone by itself. Omit it only when a review is genuinely " +
-        "not wanted -- a person is then told the pull request is waiting, by name, so it does not sit unnoticed. " +
-        "That a person will merge it is not a reason to omit it: the review is what tells them whether it may " +
-        "be merged at all. A name with no agent definition under `.github/atomaton/agent-definitions` is " +
-        "refused, and the error lists the agents that have one.",
+      "REQUIRED. Which agent reviews this once CI passes, or \"\" for a person. Pass an existing agent's " +
+        "name (for example 'reviewer') and it is dispatched when CI passes; pass \"\" to hand the pull " +
+        "request to a person, which dispatches nobody, leaves a notice on the pull request and puts " +
+        "atomaton/waiting-for-person on it once CI is green. Leaving the argument out is refused: " +
+        "'nobody was named' and 'somebody was meant to be' are different states and only you know which. " +
+        "A name with no agent definition under `.github/atomaton/agent-definitions` is refused, and the " +
+        "error lists the agents that have one.",
     ),
 });
 

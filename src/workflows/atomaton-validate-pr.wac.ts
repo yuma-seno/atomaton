@@ -9,6 +9,7 @@ import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.
 import { ref as validatePullRequestRef } from "../entrypoints/machinery/validate-pull-request.ts";
 import { ref as validateDeliverableRef } from "../entrypoints/machinery/validate-deliverable.ts";
 import { ref as dispatchAgentRef } from "../entrypoints/machinery/dispatch-agent.ts";
+import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
 
 // Runs CI against an agent's pull request and decides who works next.
 //
@@ -120,7 +121,7 @@ const validateStep = new TypedOutputsStep(
       "head-tree": PR_HEAD_DIR,
     })}\n`,
   },
-  ["next_agent", "conclusion", "verdict_passed", "summary"] as const,
+  ["next_agent", "conclusion", "verdict_passed", "hand_to_person", "summary"] as const,
 );
 
 export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
@@ -248,6 +249,37 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
           context: "validation of #\${NUMBER} finished: \${SUMMARY}",
         })}
 `,
+      }),
+      // The other half of the dispatch above, and the reason #821 exists: a pull
+      // request opened with `reviewer: ""` names nobody, so the green verdict
+      // dispatches nobody and the pull request sat with no label saying it was a
+      // person's turn. `unattendedNotice` told them on the pull request; the label is
+      // the same fact where a board or a filter reads it.
+      //
+      // The conditions are this step's whole safety argument, so both are on the
+      // verdict rather than re-read here. `next_agent == ''` is "nobody was
+      // dispatched"; `hand_to_person == 'true'` is the script's own answer that the
+      // verdict was GREEN and the thread's ball was free or parked. Red is excluded
+      // deliberately: `applyTurnLabels("with-person")` runs the hand-off check
+      // (#632), which dispatches a validation for a required check that is missing or
+      // failing on the head — on red, every time — and that validation's verdict would
+      // land back here. Green means the mirror this run just wrote is passing, so the
+      // check skips. See `handsToPerson` for the whole rule.
+      //
+      // The label write is `manage-turn-labels`'s own, not a second copy: it removes
+      // `in-progress` as it adds `waiting-for-person`, and it writes nothing on a node
+      // that closed while CI ran (#352).
+      new TypedOutputsStep({
+        name: "Move the turn labels: a green verdict with nobody to start hands the pull request to a person",
+        if:
+          `${validateStep.rawOutputs.next_agent} == '' && ` +
+          `${validateStep.rawOutputs.hand_to_person} == 'true'`,
+        shell: "bash",
+        env: {
+          GH_TOKEN: "${{ github.token }}",
+          NUMBER: "${{ inputs.number }}",
+        },
+        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, manageTurnLabelsRef, { phase: "with-person", number: "\${NUMBER}" })}\n`,
       }),
     ],
   ).jobs(),
