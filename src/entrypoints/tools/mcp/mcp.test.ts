@@ -6014,6 +6014,53 @@ describe("mcp/files.ts", () => {
   });
 
   /**
+   * #918: the count line and the truncation note are two numbers about the same
+   * matches, and they have to be the same number. A first matching line wider than the
+   * whole output budget used to be dropped with nothing shown in its place, so the
+   * answer read "0 matching line(s)" beside "[4 or more further lines]" -- and a caller
+   * that believes the 0 takes the search as finished and stops, which is the one thing
+   * a grep answer must not say about a pattern that is in the tree.
+   *
+   * A cut of that line is what the budget can hold, and the count is what the search
+   * found rather than what survived the budget: shown lines plus the lines the note
+   * says were left out add up to the count line, every time.
+   */
+  test("a first match wider than the budget is shown cut, and the count counts the matches", async () => {
+    const giant = `wanted=${"x".repeat(9000)}`;
+    const root = fixture({
+      "big.txt": `${giant}\nplain wanted line\n`,
+      "small.txt": "wanted here\nwanted there\n",
+    });
+
+    const text = (await call(root, "grep", { pattern: "wanted" })).result.content[0].text;
+    // The four matching lines are in the tree, so four is what the count says -- not the
+    // one budget-sized line the search could show.
+    expect(text.startsWith("4 matching line(s) under")).toBe(true);
+    // The over-long line is shown, cut, with how much of it is missing; the three small
+    // matches behind it still reach the caller.
+    expect(text).toContain("big.txt:1:wanted=");
+    expect(text).toMatch(/\[line truncated for display: showing first 2000 of \d+ chars\]/);
+    expect(text).toContain("big.txt:2:plain wanted line");
+    expect(text).toContain("small.txt:1:wanted here");
+    expect(text).toContain("small.txt:2:wanted there");
+    // Nothing was left out, so there is nothing to warn about -- and no empty body.
+    expect(text).not.toContain("further lines");
+
+    // `max_matches` bounds what is shown; the count and the note still agree with each
+    // other about the two lines the search found in this one file.
+    const one = fixture({ "big.txt": `${giant}\nplain wanted line\n` });
+    const capped = (await call(one, "grep", { pattern: "wanted", max_matches: 1 })).result.content[0].text;
+    expect(capped.startsWith("2 matching line(s) under")).toBe(true);
+    expect(capped).toContain("[1 or more further lines.");
+    // One line shown, one line in the note, two in the count.
+    const body = capped.slice(capped.indexOf("\n\n") + 2, capped.indexOf("\n\n["));
+    expect(body.split("\n")).toHaveLength(1);
+
+    // Which is the whole of it: "0" is a thing only the no-match answer says.
+    for (const answer of [text, capped]) expect(answer).not.toContain("0 matching line(s)");
+  });
+
+  /**
    * A search whose operands resolve to exactly one file used to answer in bare
    * `1:wanted` lines: GNU grep omits the file name when it has a single file to search,
    * and the argv had no -H to hold it on (#729). The file on every match is the tool's
