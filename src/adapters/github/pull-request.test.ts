@@ -117,4 +117,109 @@ describe("reading a pull request by number", () => {
       ["api", "repos/o/r/pulls/7", "-H", "Accept: application/vnd.github.v3.diff"],
     ]);
   }, 30_000);
+
+  /**
+   * The refused diff is the one failure with a second spelling, and the tests below pin
+   * which failures get it. The fake matches on argv substrings, so the two reads of one
+   * pull request are told apart by the media type on the first and `files` on the second
+   * — `pulls/7` alone is a prefix of both.
+   */
+  const REFUSED_FOR_SIZE = {
+    match: ["api", "repos/o/r/pulls/7", "Accept: application/vnd.github.v3.diff"],
+    code: 1,
+    stdout: "gh: Sorry, the diff exceeded the maximum number of lines (20000) (HTTP 406)",
+  };
+
+  test("a diff refused for its size is reassembled from the per-file patches", () => {
+    const { value, ghCalls } = run<{ diff: { known: boolean; diff?: string } }>(
+      `const diff = reads.readPullRequestDiff("o/r", 7);
+       process.stdout.write(JSON.stringify({ diff }));`,
+      [
+        REFUSED_FOR_SIZE,
+        {
+          match: ["api", "repos/o/r/pulls/7/files"],
+          stdout: [
+            JSON.stringify({ filename: "src/a.ts", patch: "@@ -1 +1 @@\n-old\n+new" }),
+            // A rename: `a/` is the path the file had, `b/` the one it has.
+            JSON.stringify({ filename: "src/b.ts", previous_filename: "src/old-b.ts", patch: "@@ -1 +1 @@\n-x\n+y" }),
+          ].join("\n"),
+        },
+      ],
+    );
+    expect(value.diff).toEqual({
+      known: true,
+      diff: [
+        "diff --git a/src/a.ts b/src/a.ts",
+        "@@ -1 +1 @@",
+        "-old",
+        "+new",
+        "diff --git a/src/old-b.ts b/src/b.ts",
+        "@@ -1 +1 @@",
+        "-x",
+        "+y",
+      ].join("\n"),
+    });
+    // The fallback is paged and per-line JSON, because past one page `gh` writes one
+    // array per page and a `JSON.parse` of the whole stream would be reading the wrong
+    // thing; one line per file is also what a filename holding a newline cannot break.
+    expect(ghCalls).toEqual([
+      ["api", "repos/o/r/pulls/7", "-H", "Accept: application/vnd.github.v3.diff"],
+      ["api", "repos/o/r/pulls/7/files?per_page=100", "--paginate", "--jq", ".[] | @json"],
+    ]);
+  }, 30_000);
+
+  test("a failure that is not the size ceiling is not chased to the file list", () => {
+    const { value, ghCalls } = run<{ diff: { known: boolean; why?: string } }>(
+      `const diff = reads.readPullRequestDiff("o/r", 7);
+       process.stdout.write(JSON.stringify({ diff }));`,
+      [{ match: ["api", "repos/o/r/pulls/7"], code: 1, stdout: "gh: Not Found (HTTP 404)" }],
+    );
+    expect(value.diff.known).toBe(false);
+    // A 404 is a real answer about a pull request that is not there: falling back would
+    // ask a second endpoint a question that has already been answered.
+    expect(value.diff.why).toContain("gh api repos/o/r/pulls/7 (diff)");
+    expect(ghCalls).toHaveLength(1);
+  }, 30_000);
+
+  test("a failed fallback names the read that failed, not the one that sent it there", () => {
+    const { value } = run<{ diff: { known: boolean; why?: string } }>(
+      `const diff = reads.readPullRequestDiff("o/r", 7);
+       process.stdout.write(JSON.stringify({ diff }));`,
+      [
+        REFUSED_FOR_SIZE,
+        { match: ["api", "repos/o/r/pulls/7/files"], code: 1, stdout: "gh: Not Found (HTTP 404)" },
+      ],
+    );
+    expect(value.diff.known).toBe(false);
+    expect(value.diff.why).toContain("gh api repos/o/r/pulls/7/files");
+    expect(value.diff.why).toContain("HTTP 404");
+  }, 30_000);
+
+  test("a file GitHub sent no patch for is named rather than dropped", () => {
+    const { value } = run<{ diff: { known: boolean; diff?: string } }>(
+      `const diff = reads.readPullRequestDiff("o/r", 7);
+       process.stdout.write(JSON.stringify({ diff }));`,
+      [
+        REFUSED_FOR_SIZE,
+        {
+          match: ["api", "repos/o/r/pulls/7/files"],
+          stdout: [
+            JSON.stringify({ filename: "assets/logo.png" }),
+            JSON.stringify({ filename: "src/a.ts", patch: "@@ -1 +1 @@\n-old\n+new" }),
+            "[not json",
+          ].join("\n"),
+        },
+      ],
+    );
+    const text = value.diff.diff ?? "";
+    // Named, because a file the diff does not mention reads as a file the change did not
+    // touch — the same conclusion `capText`'s marker exists to prevent.
+    expect(text).toContain("diff --git a/assets/logo.png b/assets/logo.png");
+    expect(text).toContain("no patch");
+    // And an entry that could not be read at all is declared too, since its name is
+    // exactly what is missing.
+    expect(text).toContain("could not be read");
+    // The rest of the diff still arrives, which is the whole point of not failing here.
+    expect(text).toContain("+new");
+  }, 30_000);
 });
