@@ -289,6 +289,59 @@ describe("a deliverable that cannot start a run", () => {
 });
 
 /**
+ * A check workflow that cannot be dispatched, so there is no run and no conclusion.
+ *
+ * The same outcome as a broken deliverable -- failing checks, so the merge is blocked,
+ * and a brief -- but not the same sentence: this fault is one the pull request's own
+ * `.github/atomaton/` has nothing to do with, and a headline saying it is internally
+ * inconsistent sends whoever reads it to the wrong tree.
+ */
+describe("a dispatch no form could make", () => {
+  const reason =
+    "the default branch's atomaton-check.yml does not declare the pr_head input, so nothing can check 4f2a1c0 out.";
+
+  test("blocks the merge, and says the reason rather than a deliverable defect", () => {
+    const outcome = decideValidationOutcome({ conclusion: "", ...agents, hold: free, dispatchRefused: reason });
+    expect(outcome.verdict).toBe("dispatch-refused");
+    expect(contextsPassed(outcome.verdict)).toBe(false);
+    expect(outcome.next?.agent).toBe("reviewer");
+    expect(outcome.summary).toContain("does not declare the pr_head input");
+    expect(outcome.summary).not.toContain("internally consistent");
+  });
+
+  test("an empty conclusion is not read as a run that never reported", () => {
+    expect(decideValidationOutcome({ conclusion: "", ...agents, hold: free }).verdict).toBe("no-conclusion");
+  });
+
+  test("where nobody is waiting, the reason names who can be asked", () => {
+    const outcome = decideValidationOutcome({
+      conclusion: "",
+      ...agents,
+      hold: { kind: "with-person" },
+      dispatchRefused: reason,
+    });
+    expect(outcome.next).toBeUndefined();
+    expect(outcome.summary).toContain("/engineer");
+  });
+
+  test("whitespace is not a reason", () => {
+    expect(decideValidationOutcome({ conclusion: "", ...agents, hold: free, dispatchRefused: "  " }).verdict).toBe(
+      "no-conclusion",
+    );
+  });
+
+  test("a deliverable problem still reads as the deliverable's", () => {
+    const outcome = decideValidationOutcome({
+      conclusion: "",
+      ...agents,
+      hold: free,
+      deliverableProblems: ["engineer.md: mcp_servers 'shell': not found in tools file"],
+    });
+    expect(outcome.verdict).toBe("deliverable-invalid");
+  });
+});
+
+/**
  * A role nobody is configured for.
  *
  * `nextAgent: string` could hold `""` and did at every hand-back, so a role left
