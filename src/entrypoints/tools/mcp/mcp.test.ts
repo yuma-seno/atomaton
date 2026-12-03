@@ -9,6 +9,7 @@ import { hermeticEnv, makeConfigDir } from "../../../entrypoints/machinery/testi
 
 const SCRIPTS_DIR = join(process.cwd(), "src/entrypoints/tools/mcp");
 import { FAKE_GH_IMPL } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
+import { fakeGhEnv } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
 import { removeTemp } from "../../../entrypoints/machinery/testing/harness.ts";
 import { readers } from "../../../adapters/github/thread.ts";
 import { turnEvents, whoseTurn } from "../../../domain/work/thread.ts";
@@ -5790,6 +5791,169 @@ describe("mcp/search.ts", () => {
     expect(names).toContain("search_code");
     expect(names).toContain("search_issues");
   });
+
+  /**
+   * The index's end to end: a fetched issue, a save to a real git remote, and the
+   * report that runs when the save fails.
+   *
+   * Nothing of `loadIndex` is tested above this, and the failure that reached the
+   * issue (#849) lived exactly here: a save that answered a boolean and threw the
+   * git output away, so a search could say "could not save" with no cause behind it,
+   * repeatedly, and nothing anywhere to read. These tests hold the two halves of
+   * that: a failing save's report carries the git reason, and a working save says
+   * nothing -- with the index actually on the branch, so a report is not a stand-in
+   * for a write.
+   */
+  const RUNS_AS_ROOT = process.getuid?.() === 0;
+
+  function searchIndexFixture(): { root: string; remote: string; work: string } {
+    const root = mkdtempSync(join(tmpdir(), "atomaton-search-index-"));
+    const remote = join(root, "remote.git");
+    const work = join(root, "work");
+    git(root, "init", "--quiet", "--bare", "--initial-branch=main", remote);
+    git(root, "clone", "--quiet", `file://${remote}`, work);
+    git(work, "config", "user.email", "test@example.com");
+    git(work, "config", "user.name", "Test");
+    return { root, remote, work };
+  }
+
+  /** This server's GitHub only: one issue with no conversation, one empty comment page. */
+  function fakeIssueEnv(): { env: Record<string, string>; remove: () => void } {
+    const rules = [
+      {
+        match: ["repos/owner/repo/issues?state"],
+        stdout: JSON.stringify([
+          {
+            number: 1,
+            title: "search index fixture",
+            body: "a body about saving",
+            state: "open",
+            updated_at: "2026-12-01T00:00:00Z",
+          },
+        ]),
+      },
+      { match: ["repos/owner/repo/issues/comments"], stdout: JSON.stringify([]) },
+    ];
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-search-gh-"));
+    return { env: fakeGhEnv(dir, rules, join(dir, "gh.log")), remove: () => rmSync(dir, { recursive: true, force: true }) };
+  }
+
+  /**
+   * One `search_issues` call against a real search server, with every line both
+   * channels produce kept: reports arrive as their own `notifications/message`
+   * frames, and the restore side of the save reaches stderr as log lines.
+   *
+   * `notifications/initialized` is part of the protocol every run speaks and no
+   * other test sends so far: without it the server holds every report, so the
+   * thing this test asks for never reaches the wire.
+   */
+  function searchIssuesCall(
+    cwd: string,
+    env: Record<string, string>,
+    timeoutMs = 15000,
+  ): Promise<{ stdout: string; stderr: string }> {
+    return new Promise((resolve, reject) => {
+      const child = spawn(
+        "bun",
+        ["run", `${SCRIPTS_DIR}/search.ts`],
+        { env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", ...env }, cwd },
+      );
+      let stdout = "";
+      let stderr = "";
+      child.stdout.on("data", (d) => (stdout += d.toString()));
+      child.stderr.on("data", (d) => (stderr += d.toString()));
+      const resultArrived = () =>
+        stdout
+          .split("\n")
+          .some((line) => {
+            try {
+              const frame = JSON.parse(line) as { id?: number; result?: unknown };
+              return frame.id === 2 && frame.result !== undefined;
+            } catch {
+              return false;
+            }
+          });
+      const timer = setTimeout(() => {
+        child.kill();
+        reject(new Error(`search server timed out after ${timeoutMs}ms\nstdout: ${stdout}\nstderr: ${stderr}`));
+      }, timeoutMs);
+      child.stdout.on("data", () => {
+        if (resultArrived()) {
+          clearTimeout(timer);
+          child.kill();
+          resolve({ stdout, stderr });
+        }
+      });
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: INIT_PARAMS }) + "\n");
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
+      child.stdin.write(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tools/call",
+          params: { name: "search_issues", arguments: { query: "what does the fixture issue say", limit: 3 } },
+        }) + "\n",
+      );
+    });
+  }
+
+  /** The directories a bare remote's push writes into, each a dir-unwritable target. */
+  function writeLockedDirectories(remote: string): string[] {
+    return [remote, join(remote, "objects"), join(remote, "objects", "pack"), join(remote, "refs"), join(remote, "refs", "heads")];
+  }
+
+  test.skipIf(RUNS_AS_ROOT)(
+    "saves the index when the remote takes it, and reports nothing",
+    async () => {
+      const { root, remote, work } = searchIndexFixture();
+      const gh = fakeIssueEnv();
+      try {
+        const { stdout, stderr } = await searchIssuesCall(work, gh.env);
+
+        expect(stdout, "a save that worked is not a report the run should read past").not.toContain(
+          "could not save the search index",
+        );
+        expect(stderr, "the first save happens into a branch that is not on origin yet; logged, not reported").toContain(
+          "no stored index",
+        );
+        git(work, "fetch", "--quiet", "origin", "atomaton-index");
+        expect(
+          git(remote, "ls-tree", "-r", "atomaton-index"),
+          "the index is on its own branch as one file",
+        ).toContain("issue-index.json");
+        expect(
+          git(work, "log", "--format=%cE:%s", "-1", "origin/atomaton-index"),
+          "the index commit is written the way the machinery writes every commit",
+        ).toBe("action@github.com:atomaton: issue search index (1 issues)");
+      } finally {
+        gh.remove();
+        removeTemp(root);
+      }
+    },
+  );
+
+  test.skipIf(RUNS_AS_ROOT)(
+    "names the git call that failed when the index cannot be pushed",
+    async () => {
+      const { root, remote, work } = searchIndexFixture();
+      const gh = fakeIssueEnv();
+      // A remote that answers reads but refuses writes -- one of the several cases
+      // the boolean return could not tell apart from the others.
+      const locked = writeLockedDirectories(remote);
+      try {
+        for (const dir of locked) chmodSync(dir, 0o555);
+        const { stdout } = await searchIssuesCall(work, gh.env);
+
+        expect(stdout, "the report carries the git reason, so the cause is readable from the thread").toContain(
+          "could not save the search index; every search from here rebuilds it (could not push",
+        );
+      } finally {
+        for (const dir of locked) chmodSync(dir, 0o755);
+        gh.remove();
+        removeTemp(root);
+      }
+    },
+  );
 });
 
 describe("mcp/attachments.ts", () => {
