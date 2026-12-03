@@ -273,7 +273,19 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
         if (posted.code === 0) pushAsk = posted.stdout.trim() || undefined;
         else report("warning", "could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched");
       }
-      if (pr && pushAsk !== undefined) dispatchPrValidation(REPO, pr.number, branch, { ask: pushAsk });
+      if (pr && pushAsk !== undefined) {
+        // This function's boolean says whether the PUSH moved the remote, not whether
+        // the dispatch was sent: a false here means the push is out and nothing will
+        // validate it, so the pushing run is told through the report channel (#917).
+        if (!dispatchPrValidation(REPO, pr.number, branch, { ask: pushAsk }))
+          report(
+            "warning",
+            `CI validation for PR #${pr.number} was NOT dispatched after this push: the push is out on ${branch}, ` +
+              `but nothing validates it and no agent is scheduled. No tool in this run can start that dispatch; ` +
+              `it runs once a later commit is actually pushed to ${branch}, and otherwise ask the person this work ` +
+              `belongs to to run gh workflow run atomaton-validate-pr.yml -f number=${pr.number} -f branch=${branch}.`,
+          );
+      }
     } catch {
       // This call's result is `{ok: true}` and validation was not started. An
       // agent that pushed and expects CI to run would be waiting for something
@@ -283,6 +295,20 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
         "could not read the open pull request list, so CI validation was NOT dispatched for this push",
       );
     }
+  } else {
+    // One step earlier than the catch: `gh pr list` itself failed, so the block above
+    // was never reached and neither the push comment nor the dispatch happened, while
+    // the push itself is already out and the call still reports success. The report
+    // channel is what reaches the push that happened but was not validated (#917).
+    report(
+      "warning",
+      `gh pr list failed after the push (${(open.stderr || open.stdout || "").trim().slice(0, 300)}), ` +
+        `so whether a pull request is open on ${branch} is unknown: the push comment was not posted and CI ` +
+        `validation was NOT dispatched for this push. No tool in this run can start that dispatch, and it is ` +
+        `not reached again while this branch is already up to date; it runs once a later commit is actually ` +
+        `pushed to ${branch}, and otherwise ask the person this work belongs to to run ` +
+        `gh workflow run atomaton-validate-pr.yml -f number=<the PR number on ${branch}> -f branch=${branch}.`,
+    );
   }
   return true;
 }
