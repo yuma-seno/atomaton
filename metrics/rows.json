@@ -42191,8 +42191,8 @@
   {
     "path": "sessions/issue-821/engineer.json",
     "agent": "engineer",
-    "messages": 255,
-    "calls": 126,
+    "messages": 310,
+    "calls": 152,
     "failed": 3,
     "refused": 1,
     "skills": [
@@ -42200,20 +42200,20 @@
     ],
     "reported": true,
     "tools": {
-      "edit": 37,
-      "bash": 77,
+      "edit": 39,
+      "bash": 97,
       "read": 4,
       "get_issue": 1,
       "load_skill": 1,
-      "commit_and_push": 2,
+      "commit_and_push": 3,
       "create_pr": 1,
-      "merge_base_into_branch": 1,
-      "update_pr": 1,
-      "check_merge_readiness": 1
+      "merge_base_into_branch": 2,
+      "update_pr": 2,
+      "check_merge_readiness": 2
     },
     "acts": {
-      "other": 74,
-      "edit": 3
+      "other": 93,
+      "edit": 4
     },
     "runs": [
       {
@@ -42263,6 +42263,30 @@
           }
         },
         "started": "2026-12-02T10:26:37Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-03T07:44:04Z",
+        "ended_because": "completed",
+        "iterations": 23,
+        "loop_recoveries": 0,
+        "messages": 310,
+        "seconds": 599,
+        "server_calls": {
+          "files": {
+            "edit": 2
+          },
+          "github": {
+            "check_merge_readiness": 1,
+            "commit_and_push": 1,
+            "merge_base_into_branch": 1,
+            "update_pr": 1
+          },
+          "shell": {
+            "bash": 20
+          }
+        },
+        "started": "2026-12-03T07:34:05Z"
       }
     ]
   },
@@ -43324,15 +43348,15 @@
   {
     "path": "sessions/issue-829/atomaton.json",
     "agent": "atomaton",
-    "messages": 161,
-    "calls": 87,
+    "messages": 169,
+    "calls": 88,
     "failed": 6,
     "refused": 0,
     "skills": [
       "conventions",
       "japanese"
     ],
-    "reported": false,
+    "reported": true,
     "tools": {
       "get_issue": 8,
       "list": 2,
@@ -43350,7 +43374,8 @@
       "write": 1,
       "launch_sub_agent": 2,
       "list_issues": 1,
-      "create_pr": 1
+      "create_pr": 1,
+      "update_pr": 1
     },
     "acts": {
       "other": 5,
@@ -43436,6 +43461,21 @@
           }
         },
         "started": "2026-12-03T05:44:29Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-03T07:44:01Z",
+        "ended_because": "completed",
+        "iterations": 2,
+        "loop_recoveries": 0,
+        "messages": 169,
+        "seconds": 167,
+        "server_calls": {
+          "github": {
+            "update_pr": 1
+          }
+        },
+        "started": "2026-12-03T07:41:14Z"
       }
     ]
   },
