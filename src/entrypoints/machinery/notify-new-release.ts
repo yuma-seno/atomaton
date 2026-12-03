@@ -74,6 +74,7 @@ import { parseArgs } from "node:util";
 import { gh, ghRead } from "../../adapters/github/gh.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import { RELEASE_MANIFEST } from "../../domain/machinery/machinery-layout.ts";
+import { ADOPT_MARK, ADOPT_TOKEN } from "../../domain/machinery/release-mark.ts";
 import { noLongerShipped } from "../../domain/machinery/release-manifest.ts";
 import type { PlanEntry } from "../../domain/machinery/update-plan.ts";
 import { planUpdate, verdictSentence } from "../../domain/machinery/update-plan.ts";
@@ -154,19 +155,15 @@ export function releaseWindow(
 }
 
 /**
- * The token a release's notes carry when it should be adopted promptly.
+ * Whether one release's notes carry the mark.
  *
- * The mark is the release's own claim, which is what lets `update.detection_scope:
- * marked` mean something a version number cannot: a patch that closes a vulnerability
- * is marked, and a minor nobody is waiting for is not. Matched as a substring, so the
- * line around it is free to explain itself -- what has to stay fixed is this token,
- * and `CONTRIBUTING.md` quotes it from here rather than keeping a second copy.
+ * The whole HTML comment, not the token inside it: a body that only mentions
+ * `atomaton:adopt` -- generated notes quoting a pull request title, a paragraph
+ * explaining the mechanism -- says nothing about adopting. `domain/machinery/release-mark.ts`
+ * is where the mark is spelled, and it is the only place that says what it is.
  */
-export const ADOPT_MARKER = "atomaton:adopt";
-
-/** Whether one release's notes carry the mark. */
 export function isMarked(note: ReleaseNote): boolean {
-  return note.body.includes(ADOPT_MARKER);
+  return note.body.includes(ADOPT_MARK);
 }
 
 /**
@@ -213,7 +210,7 @@ export interface NoticeInput {
   /** Why the list is `null`, for the notice to say instead of showing nothing. */
   readonly windowWhy: string;
   /**
-   * The window's releases whose notes carry [`ADOPT_MARKER`], or `null` when
+   * The window's releases whose notes carry [`ADOPT_MARK`], or `null` when
    * `update.detection_scope` is `all`.
    *
    * `null` rather than an empty list because the two say opposite things: `all` makes
@@ -321,8 +318,11 @@ export function noticeBody(input: NoticeInput): string {
     const tags = input.markedReleases.map((tag) => `\`${tag}\``).join(", ");
     lines.push(
       `\`update.detection_scope\` is \`marked\`: of the releases newer than ${input.localVersion}, ` +
-        `${tags} ${input.markedReleases.length === 1 ? "carries" : "carry"} \`${ADOPT_MARKER}\`. ` +
+        `${tags} ${input.markedReleases.length === 1 ? "carries" : "carry"} the mark \`${ADOPT_MARK}\`. ` +
         "That mark is the reason this notice exists, and taking the latest release takes it too.",
+      "",
+      `It is an HTML comment, so the rendered release notes do not show it — and only the whole comment ` +
+        `is the mark: a note that merely mentions the token \`${ADOPT_TOKEN}\` is not marked.`,
       "",
     );
   }
@@ -578,7 +578,7 @@ function main(): void {
     if (marked.length === 0) {
       log(
         `nothing to announce: \`update.detection_scope\` is \`marked\`, and no release newer than ` +
-          `${local.manifest.version} carries ${ADOPT_MARKER}`,
+          `${local.manifest.version} carries the mark \`${ADOPT_MARK}\``,
       );
       return;
     }

@@ -5,7 +5,7 @@ nothing. That is why the pull request that introduces one fails rather than
 merging: the check reads `config.yaml` against the keys the code actually reads,
 and reports a name that is in neither.
 
-One level accepts names of your own. `chain.labels` takes more than the three
+One level accepts names of your own. `chain.labels` takes more than the four
 Atomaton reads, so a misspelling there is not caught by this — it produces a
 label nobody applies.
 

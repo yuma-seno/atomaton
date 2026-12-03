@@ -205,6 +205,13 @@ import { RUNNER_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 machinery.dispatchWorkflow("ctx", RUNNER_WORKFLOW);`,
     },
     {
+      what: "a dispatch spelled as an element access",
+      rule: "dispatch-caller",
+      source: `import * as machinery from "../../adapters/github/gh.ts";
+import { RUNNER_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
+machinery["dispatchWorkflow"]("ctx", RUNNER_WORKFLOW);`,
+    },
+    {
       what: "a dispatch called through a local alias",
       rule: "dispatch-caller",
       source: `import { dispatchWorkflow } from "../../adapters/github/gh.ts";

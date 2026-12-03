@@ -21,6 +21,11 @@ three applied.
 `manual` means an agent never merges into the base branch. `auto` means it may, when
 nothing else objects — the two members below are the something else.
 
+Those are the two values, and leaving the key out means `auto`. Any other value is
+reported by the check on your pull request, and read as `manual` until it is fixed:
+a spelling Atomaton does not recognise stops the merge for a person rather than
+letting one through.
+
 This is the merge into the base branch. Under `manual`, a pull request whose base
 is its delivery issue's parent's branch still merges without a person: that merge
 delivers nothing, and the parent's own pull request carries the whole tree to the

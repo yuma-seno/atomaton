@@ -16,14 +16,14 @@
  *
  * ## What it can and cannot see
  *
- * It resolves a call through the named import, a namespace import (`import * as gh`)
- * and a local alias (`const dispatch = dispatchWorkflow`), and follows a value one to
- * three hops through `const` declarations in the same file: a literal, a template
- * with no substitutions, an array (including spreads, `as const` and conditional
- * branches), and the argv of a call assembled from those. It
- * does NOT follow a value across functions or files, and it does not run anything, so
- * an argv built by a helper it cannot read is `undefined` here — reported only when
- * the rest of the argv is the dispatch shape (`?`, `"run"`).
+ * It resolves a call through the named import, a namespace import (`import * as gh`,
+ * read as `ns.x` or `ns["x"]`) and a local alias (`const dispatch = dispatchWorkflow`),
+ * and follows a value one to three hops through `const` declarations in the same file:
+ * a literal, a template with no substitutions, an array (including spreads, `as const`
+ * and conditional branches), and the argv of a call assembled from those. It does NOT
+ * follow a value across functions or files, and it does not run anything, so an argv
+ * built by a helper it cannot read is `undefined` here — reported only when the rest
+ * of the argv is the dispatch shape (`?`, `"run"`).
  *
  * That is deliberate, and it is not the enforcement. `adapters/github/gh.ts` refuses
  * the argv at the spawn, whatever produced it, and `dispatchWorkflow` takes a
@@ -296,16 +296,29 @@ function readReExport(statement: ts.Statement, report: (node: ts.Node, rule: Rul
   }
 }
 
-/** Which exported name a call names, following what the file imports and renames. */
+/**
+ * Which exported name a call names, following what the file imports and renames.
+ *
+ * A member is read whether it is written as a property (`ns.dispatchWorkflow`) or as
+ * an element access (`ns["dispatchWorkflow"]`): TypeScript treats the second as the
+ * same call, and a scan that reads only the first is a scan with a spelling around it.
+ */
 function resolveCallee(
   expression: ts.Expression,
   facts: Facts,
   seen: Set<string> = new Set(),
 ): { from: "gh" | "shipped"; name: string } | undefined {
   if (ts.isIdentifier(expression)) return importedBy(expression.text, facts, seen);
-  if (ts.isPropertyAccessExpression(expression) && ts.isIdentifier(expression.expression)) {
-    const from = facts.namespaces.get(expression.expression.text);
+  if (ts.isPropertyAccessExpression(expression)) {
+    const from = ts.isIdentifier(expression.expression) ? facts.namespaces.get(expression.expression.text) : undefined;
     return from === undefined ? undefined : { from, name: expression.name.text };
+  }
+  if (ts.isElementAccessExpression(expression)) {
+    const from = ts.isIdentifier(expression.expression) ? facts.namespaces.get(expression.expression.text) : undefined;
+    const key = expression.argumentExpression;
+    if (from === undefined || key === undefined) return undefined;
+    const name = textOf(key, facts, new Set(), 0);
+    return name === undefined ? undefined : { from, name };
   }
   return undefined;
 }

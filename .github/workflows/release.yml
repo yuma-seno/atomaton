@@ -504,22 +504,18 @@ jobs:
 
           # Wait for the REQUIRED check to EXIST, not for the visible checks to
           # finish. It is written by the validator once CI has concluded, so on a
-          # pull request opened moments ago `atomaton-check` is not in the rollup
-          # yet, and every check that IS visible can be green while the deciding
-          # one does not exist. The measured failure was a merge the base branch
-          # policy refused in exactly that state. The previous job hands the pull
-          # request to the validator, so the check's arrival is minutes, not a
+          # pull request opened moments ago the required context is not in the
+          # rollup yet, and every check that IS visible can be green while the
+          # deciding one does not exist. The measured failure was a merge the base
+          # branch policy refused in exactly that state. The previous job hands the
+          # pull request to the validator, so the check's arrival is minutes, not a
           # maybe.
-          SEEN=""
-          for _ in $(seq 1 90); do
-            SEEN=$(gh pr view "$PR" --repo "$REPO" --json statusCheckRollup --jq '[.statusCheckRollup[] | select(.name == "atomaton-check")] | length')
-            if [ "$SEEN" != "0" ] && [ -n "$SEEN" ]; then break; fi
-            sleep 10
-          done
-          if [ "$SEEN" = "0" ] || [ -z "$SEEN" ]; then
-            echo "::error::the required check never registered on #$PR in fifteen minutes. Read the check workflow's run; once it has run, merge by hand and re-run this job."
-            exit 1
-          fi
+          #
+          # The wait and the name it waits for live in one place: this runs
+          # `src/entrypoints/machinery/wait-for-required-check.ts` from the source
+          # this job checked out, the CLI over the same function the update
+          # machinery's own merge calls.
+          bun src/entrypoints/machinery/wait-for-required-check.ts --repo "$REPO" --pr "$PR"
 
           # Now that the deciding check exists, watch everything on the pull
           # request. A red change is not merged: this fails and leaves the pull
@@ -593,12 +589,14 @@ jobs:
             exit 1
           fi
 
-      # The marker is a flag on this dispatch, never a line a person writes
-      # into the notes by hand: a hand-written marker is a forgotten marker.
-      # It goes in as an HTML comment, so the rendered notes stay the plain
-      # prose they are written as, while the notice machinery -- which reads
-      # the raw body -- still finds it. Already marked means already done:
-      # a re-run of this workflow appends nothing twice.
+      # The mark is an HTML comment appended to the notes, and detection looks for the
+      # whole comment -- the token on its own is only how prose names the mark. That
+      # distinction is the point: `--generate-notes` quotes pull request titles and
+      # commit subjects into the body, so notes that happen to mention the token must
+      # not be read as a mark. What the mark is spelled as lives in
+      # `src/domain/machinery/release-mark.ts` and is read from there, so this step and
+      # the notice that looks for it cannot drift apart. Already marked means already
+      # done: a re-run of this workflow appends nothing twice.
       - name: Mark the release for prompt adoption
         if: inputs.adopt
         env:
@@ -607,12 +605,13 @@ jobs:
           TAG: ${{ needs.release.outputs.tag }}
         run: |
           set -euo pipefail
+          MARK="$(bun -e 'import { ADOPT_MARK } from "./src/domain/machinery/release-mark.ts"; process.stdout.write(ADOPT_MARK)')"
           BODY="$(gh release view "$TAG" --repo "$REPO" --json body --jq .body)"
-          if printf '%s' "$BODY" | grep -q 'atomaton:adopt'; then
-            echo "$TAG already carries the adopt marker; nothing to do."
+          if printf '%s' "$BODY" | grep -qF -- "$MARK"; then
+            echo "$TAG already carries the adopt mark; nothing to do."
             exit 0
           fi
-          printf '%s\n\n<!-- atomaton:adopt -->\n' "$BODY" > "$RUNNER_TEMP/adopt-notes.md"
+          printf '%s\n\n%s\n' "$BODY" "$MARK" > "$RUNNER_TEMP/adopt-notes.md"
           gh release edit "$TAG" --repo "$REPO" --notes-file "$RUNNER_TEMP/adopt-notes.md"
           echo "Marked $TAG for prompt adoption."
 

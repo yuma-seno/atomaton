@@ -12,8 +12,14 @@ import { resolveChecks } from "../../domain/delivery/check-jobs.ts";
 import { type DeclaredJobsResolution, resolveDeclaredJobs } from "../../domain/delivery/declared-jobs.ts";
 import { configProblems, isRecord } from "../../domain/delivery/deliverable-integrity.ts";
 import { resolveMergeGates, type MergeGatesResolution } from "../../domain/delivery/merge-gates.ts";
-import type { AtomatonConfig, NewReleaseMode, NewReleaseScope } from "../../domain/delivery/declared-config.ts";
-import { isNewReleaseMode, isNewReleaseScope } from "../../domain/delivery/declared-config.ts";
+import type {
+  AtomatonConfig,
+  ChainLabelName,
+  MergePolicy,
+  NewReleaseMode,
+  NewReleaseScope,
+} from "../../domain/delivery/declared-config.ts";
+import { isMergePolicy, isNewReleaseMode, isNewReleaseScope } from "../../domain/delivery/declared-config.ts";
 import { resolveAgentIssueLauncher, type AgentIssueSetting } from "../../domain/work/filed-issue.ts";
 import { AGENT_DEFINITIONS_DIR, CONFIG_FILE } from "../../domain/machinery/machinery-layout.ts";
 import { dispatchableWorkflow, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
@@ -206,17 +212,18 @@ export function loadConfig(): AtomatonConfig {
  * two scripts. Change the writer's and not the reader's and `countOpenSiblings` filters on
  * a label nothing applies, so the sibling count never reaches zero and the parent is never
  * dispatched — with every run green.
+ *
+ * Keyed by [`ChainLabelName`] rather than declared as a set of its own, so the keys are
+ * [`CHAIN_LABELS`]' and nothing else: a name added to the list without a default here, or
+ * a default for a name the list does not carry, does not compile.
  */
-export const DEFAULT_LABELS = {
-  sub_issue: "atomaton/sub-issue",
-  launched: "atomaton/launched",
+export const DEFAULT_LABELS: Record<ChainLabelName, string> = {
   in_progress: "atomaton/in-progress",
   /** The complement of `in_progress`: the turn came back and a person holds it (#223). */
   waiting_for_person: "atomaton/waiting-for-person",
-} as const;
-
-/** A label key that has a default. */
-export type LabelKey = keyof typeof DEFAULT_LABELS;
+  sub_issue: "atomaton/sub-issue",
+  launched: "atomaton/launched",
+};
 
 /**
  * Look up a label from the `chain.labels` section of config.yaml.
@@ -224,13 +231,24 @@ export type LabelKey = keyof typeof DEFAULT_LABELS;
  * The fallback comes from [`DEFAULT_LABELS`] rather than from the caller, so two callers
  * asking for the same label cannot disagree about what it is called.
  */
-export function getLabel(key: LabelKey): string {
+export function getLabel(key: ChainLabelName): string {
   return loadConfig().chain?.labels?.[key] ?? DEFAULT_LABELS[key];
 }
 
-/** Look up `merge.policy` from config.yaml. The fallback is the shipped default. */
-export function getMergePolicy(fallback = "auto"): string {
-  return loadConfig().merge?.policy ?? fallback;
+/**
+ * `merge.policy` from config.yaml, as one of [`MERGE_POLICIES`].
+ *
+ * An absent key answers `fallback`, which is `auto`. A value that is not one of the two
+ * answers `manual` rather than the fallback: this is the setting that decides whether an
+ * agent may merge into the base branch, and a spelling this list cannot hear must not be
+ * the one that lets it — the direction the old "anything but `auto` is a person's merge"
+ * reading already had. `configProblems` reports it on the pull request that wrote it, so
+ * the misspelling is learned about there rather than from a merge that stopped.
+ */
+export function getMergePolicy(fallback: MergePolicy = "auto"): MergePolicy {
+  const policy = loadConfig().merge?.policy;
+  if (policy === undefined) return fallback;
+  return isMergePolicy(policy) ? policy : "manual";
 }
 
 /**
