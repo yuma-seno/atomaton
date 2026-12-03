@@ -1,0 +1,40 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #910: CI validation never lands on stacked checkpoint pull requests (create_pr reports \"Running CI\"; no check run ever appears)\n\n@yuma-seno — this is the decision the machinery has been asking you for at the end of every round of the #840 tree. No run can decide it: the surfaces involved are the machinery's own dispatch path, the rulesets, and the intent for stacked PRs, and none is writable from where a run stands. What follows is the observed trail, then the framings.\n\n**Where it was observed:** PR #859 — the stacked checkpoint delivering #853 into `atomaton/issue-840` — and nothing suggests the shape is unique to it.\n\n- 2026-12-02T12:16:22Z, in #853's thread, at its PR's creation: \"Atomaton: PR #859 created (…). Running CI; `reviewer` follows if it passes.\" — the machinery claimed a run.\n- No check run has ever appeared on any head in the thread: `get_check_runs` on `1c7f60502fbbed28ab2ca6217cb655e797a689fc` = `[]` (reviewer round 1), on `3f6b4b9bbd582b5f6cfbe81095aad3ad3d80dc79` = `[]` (this run), and on the branch `atomaton/issue-840` itself = `[]` (this run).\n- The machinery later autoposted: \"Atomaton: CI never reported a conclusion. Nothing was dispatched; a human should look.\" — twice in this thread. So the machinery expected a run that never existed, and the notice's reader has had to move agents by hand (`/reviewer`) to keep the round alive.\n- `check_merge_readiness` on #859 returns `ready: true` with `required_checks: []` and `ci_dispatched: false` — the branch has no required check, so the dispatch path that fires when a required check is missing never fires here.\n- Why nothing is required: `.github/atomaton/rulesets/` ships only `main.json`, and the check workflow is `workflow_dispatch`-only (`.github/workflows/atomaton-check.yml:15-20`). Pushes do not start it either.\n- The check list itself is not the gap: `.github/atomaton/config.yaml:34-53` declares the `verify` job (scan_secrets, typecheck, synth, test).\n\n**Net effect:** work that reaches the default branch only through a stack is machine-verified at no point along the way. Each round's verification posture is \"the engineer's shell and the reviewer's reading\", and both #853 reviewers have had to record what they could not establish because of it.\n\n**Three framings — the decision:**\n\n1. The dispatch behind \"Running CI\" failed silently, and the machinery or its token is where the fix belongs — the same family as #392, #471 and #574, all machinery defects, all fixed.\n2. Checkpoint merges into stacked bases should be gated on checks; a ruleset per stacked base is churn, so the machinery may need to treat a checkpoint base as inheriting the requirement.\n3. Checkpoint PRs are reviewer-verified by design, and the only defect is the wording — `create_pr` should not report \"Running CI\" when no run will follow.\n\n**One-click unblock that needs no decision:** a person dispatches Actions → Atomaton Check with `pr_head = 3f6b4b9bbd582b5f6cfbe81095aad3ad3d80dc79`. The workflow checks that tree out as data and runs the declared checks in it, giving the head a recorded verdict; the agent-dispatch side of the machinery reads verdicts rather than only CyCtl ordering.\n\n**Explicitly not gated on this issue:** #859's second review round proceeds now, on reading, the way its first round did.",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-910",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-03T05:31:44Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\n@yuma-seno `atomaton` is asked to take up this issue.\n\nThe machinery put this report here during a run, and no person asked for a run on it.\nReported from #859 by `atomaton` (https://github.com/yuma-seno/atomaton/actions/runs/47041975443).\n\nStart with the reproduction. If it no longer reproduces, or the defect is already fixed, comment the evidence and propose closing — the decision to close is the notifying person's. Otherwise take it as a normal run: investigate, fix, open a pull request, and let the reviewer judge it.",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7368836006,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-03T05:31:45Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "91f735cf01067e49277bd698e18f70a652d0ef02700eaab5cd5e93a482027ab8",
+      "event_count": 2,
+      "agent": "atomaton"
+    }
+  }
+}
