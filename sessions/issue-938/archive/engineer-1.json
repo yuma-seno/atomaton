@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #938: validation 成功後の dispatch 拒否を、一時は bounded retry で拾い、恒久は原因本文付きで人に返す\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #933\n\n**Sub-issue of:** #933\n\n## 背景（実測）\n\n2026-12-03 06:07、PR #914 で検証成功後の reviewer dispatch が GitHub に拒否された。投稿された通知（`src/domain/work/closed-target.ts:297-311` の `dispatchFailedNotice`）は「Nothing will retry this. Start it by hand: comment /reviewer」とだけ言い、拒否の原因本文を引用しない。外側に再試行する者もいない。人は 07:28 に `/reviewer` を手打ちして回復しました（80分後）。\n\n#848 の run watch が拾うのは「dispatch された run が claim 前に死んだ」場合で、「dispatch の呼び出し自体が拒否された」場合の拾い手はいない。これが #933 の主訴（チェック完了後に再判定する者がいない）と同じ「受け渡しの失敗でボールが落ちる」形の、別の継ぎ目です。\n\n## スコープ\n\n`src/adapters/actions/dispatch.ts`（`dispatchRunner`）、`src/entrypoints/machinery/dispatch-agent.ts`、`src/domain/work/closed-target.ts` とそのテスト。\n\n1. **拒否の一時/恒久の分類**：`gh workflow run` の生のエラーから分類する。一時：rate limit / secondary rate limit / 5xx / timeout。恒久：403（権限）/ 404（workflow 名が無い）/ 422（入力不正）/ 認証系。分類はコードに定数として置き、根拠をコメントに書く。\n2. **一時の拒否は bounded retry**：`dispatchRunner` の呼び出し階層の中で、上限（目安 3 回）と backoff を置いて再試行する。各試行は ops log に記録する。上限内で成功すれば通知は出ない。二重起動は下流で既に防がれている（ask が claim 済み/claim 中の対象への 2 度目の dispatch は `dispatchRunner` の guard が拒否す���）ので、応答遅延での再試行は安全です。\n3. **恒久の拒否は通知に原因を載せる**：`dispatchFailedNotice` が gh の生のエラー本文を引用する。今日は原因が書かれておらず、#914 の通知からは一時か恒久かすら読めませんでした。\n4. **諦めの記録は #847 の語彙で**：上限を超えて失敗したときの始末は `atomaton:handover=wrapped-up` の単一レコードの書き手（`wrapUpHandover` 系）を通す。ターン語彙の代筆を増やさない。\n5. **ステップの exit コードは変えない**：最終的に dispatch できなかったら今日どおり step を fail させる（mirror は判定後に書かれているので、失敗の色は「渡しが済まなかった」を正しく示す）。\n\n## スコープ外\n\n- `ciDispatchArgs` の CI dispatch と #832 の拒否機構（別の経路で、既に理由付きで拒否する）。\n- 判定/check run の書き込み側。\n- scheduled sweep の復活（PR #914 の本文が deliberate trade として載せている）。\n\n## 受け入れ基準（merged head で観測できる形）\n\n- 一時の拒否（rate limit を模した fake gh）→ 上限内の再試行で dispatch され、ops log に試行の記録があり、通知が出ない。\n- 恒久の拒否（403 を模した fake gh）→ 再試行せず、通知が gh のエラー本文を引用する。\n- 諦め時に handover レコードが書かれ、スレッドの読み（`handoverOf` 経由）が「機械が持っていた渡しが不成立で人に返った」で一貫する。\n- 既存テストを壊さない。`bun run test` / `bun run typecheck` が緑。\n\n## close 条件\n\nこの issue の branch への PR が merge され、その head で上記の受け入れ基準がテストとして pin されていること。確認者はこの issue を担当する engineer 自身で、merge 後の head のテスト結果の報告をもって確認とします。\n\n## 依存\n\nなし。語彙決定の兄弟 issue とは別モジュールで、待ち合わせません。#847/#848 の語彙は main に既にあります（PR #914 は merge 済み）。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-938",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-03T12:57:14Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "de18d6d85c814ec8af453ab1f64d1aa7351a0223b35a944fb47231eae2fc34fa",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
