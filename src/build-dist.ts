@@ -11,8 +11,10 @@
  *   - `src/entrypoints/tools/**` (the MCP servers and hooks `atoma` starts)
  *     -> `dist/.github/atomaton-runtime/tools/`, with `defaults.yaml` and
  *     `packages.json` copied beside them.
- *   - `src/content/**` (config, prompt template, agent definitions, skills,
- *     rulesets) -> `dist/.github/atomaton/`, copied verbatim.
+ *   - `src/content/**` (config, prompt template, agent definitions, skills)
+ *     -> `dist/.github/atomaton/`, copied verbatim -- except the shipped ruleset,
+ *     which is written from `domain/delivery/main-ruleset.ts` so that the context it
+ *     requires and the job that reports it cannot be two strings.
  *
  * The tools file the core reads is NOT built here and does not ship: it is
  * written per run by `scripts/write-tools-file.ts`, from the config. A generated

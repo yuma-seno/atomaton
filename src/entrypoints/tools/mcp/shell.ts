@@ -189,6 +189,21 @@ const { tools, dispatch } = buildMcpTools([
 ]);
 
 async function main(): Promise<void> {
-  await serveMcpServer({ name: "atomaton-shell-mcp", version: "1.0.0", tools, dispatch, log });
+  // The one server here that serves without hardening itself first, and it is a
+  // statement about the class this process runs in rather than about this file: it
+  // holds no credential (`env: {}` under `tools.servers`), it runs as the untrusted
+  // user, and the PATH narrowing would remove the tool lookups that are the whole of
+  // what an arbitrary-command server does. `SHIPPED_UNTRUSTED` in
+  // `domain/machinery/untrusted-servers.ts` is the one place that decides which side
+  // of the uid split a shipped server is on; this is the one place that decision
+  // reaches the serve boundary.
+  await serveMcpServer({
+    name: "atomaton-shell-mcp",
+    version: "1.0.0",
+    tools,
+    dispatch,
+    log,
+    hardening: "exempt",
+  });
 }
 if (import.meta.main) void main();

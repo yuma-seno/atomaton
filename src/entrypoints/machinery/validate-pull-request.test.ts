@@ -340,7 +340,11 @@ describe("notifyCiWaiting, through the whole script", () => {
       // both `workflow` and `run`.
       { ...runsRule, stdout: runs(existing ? [existing] : []), attempt: 1 },
       { ...runsRule, stdout: runs([poll]), attempt: 2 },
-      { ...runsRule, stdout: runs([ciActionRun("completed", "success")]), attempt: 3 },
+      // The read past the wait: the sweep that adopts a verdict the last poll slept
+      // through. A run still going is the truthful default — the run this validation
+      // dispatched is real but not finished — and a test that wants the sweep to find
+      // a conclusion overrides this rule ahead of it.
+      { ...runsRule, stdout: runs([ciActionRun("in_progress", null)]), attempt: 3 },
       { match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(thread) },
       { match: ["repos/o/r/issues/7"], stdout: "just a body" },
       // Two projections of one pull request, so two rules: the commit and base branch
@@ -573,10 +577,98 @@ describe("notifyCiWaiting, through the whole script", () => {
   test("the same run asked for by an agent posts no waiting comment", () => {
     const v = runValidation({ asked: false });
     expect(waiting(v.comments)).toBeUndefined();
-    // What is suppressed is the waiting comment only -- the no-conclusion verdict
-    // still reports.
+    // What is suppressed is the waiting comment only -- the verdict still reports.
+    // With the sweep, the read past the wait finds the dispatched run still going, so
+    // the verdict is no-conclusion and the one comment here says that.
     expect(v.comments.length).toBe(1);
     expect(v.comments[0]).toContain("CI never reported a conclusion");
+  }, WAIT);
+
+  // The empty conclusion still has facts attached: the run it dispatched is real and
+  // visible, so the comment names it instead of the old bare "a human should look",
+  // which read as if nothing was running when in fact the run had just gone quiet.
+  test("a no-conclusion brief names the run that is still going", () => {
+    const v = runValidation({ asked: false });
+    expect(v.comments[0]).toContain("Run still in progress");
+    expect(v.comments[0]).toContain(`https://github.com/o/r/actions/runs/${RUN_ID}`);
+    expect(v.comments[0]).not.toContain("Failing run:");
+  }, WAIT);
+
+  // The measured shape behind the sweep: run 46879864483 on PR #859's first head
+  // took 34m18s against the 1800s its validation waited, expired at ~12:47, and
+  // finished green four minutes after its machinery had posted "a human should look"
+  // -- a failing check was written on a commit that did pass, and nothing ever read
+  // the late verdict. One more read past the wait turns the timing into the verdict.
+  test("a conclusion that arrived after the wait ended is adopted", () => {
+    const v = runValidation({
+      asked: false,
+      extraRules: [
+        // The run, as the sweep past the timeout finds it: same run, finished, green.
+        {
+          match: [`actions/workflows/${CI}/runs`],
+          stdout: JSON.stringify({ total_count: 1, workflow_runs: [ciActionRun("completed", "success")] }),
+          attempt: 3,
+        },
+      ],
+    });
+    expect(v.out.conclusion).toBe("success");
+    expect(v.comments.some((body) => body.includes("CI never reported a conclusion"))).toBe(false);
+  }, WAIT);
+
+  /**
+   * The head carries the verdict whatever the base branch requires (#910).
+   *
+   * The dispatched check run's jobs post their own check runs on the commit the
+   * workflow ran at -- the default branch's -- so the head the pull request holds
+   * never sees them. Where the base branch's ruleset requires nothing,
+   * `requiredContexts` is empty and the mirror loop used to write nothing at all: a
+   * stacked pull request's round could pass CI entirely and leave the head with an
+   * empty list, which every reader that convened on it (`get_check_runs` from a run,
+   * the merge machinery, a person) then reported as "no check ever ran".
+   *
+   * The fixture is the incident's own shape: `rules/branches/main` answers `[]`, the
+   * commit carries no mirror yet, and the write answers OK.
+   */
+  test("the verdict is mirrored on the head even where the base requires no checks", () => {
+    const v = runValidation({
+      existing: ciActionRun("completed", "success"),
+      asked: false,
+      extraRules: [
+        { match: ["repos/o/r/commits/", "filter=all"], stdout: JSON.stringify({ total_count: 0, check_runs: [] }) },
+        { match: ["POST", "check-runs"], stdout: "{}" },
+      ],
+    });
+    expect(v.out.conclusion).toBe("success");
+    const written = v.ghCalls.filter((call) => call.includes("POST") && call.join(" ").includes("check-runs"));
+    expect(written.length).toBe(1);
+    expect(written[0]?.join(" ")).toContain("name=atomaton-check");
+    expect(written[0]?.join(" ")).toContain(`head_sha=${HEAD}`);
+    expect(written[0]?.join(" ")).toContain("external_id=atomaton-mirror");
+    expect(written[0]?.join(" ")).toContain("conclusion=success");
+  }, WAIT);
+
+  // A base branch whose ruleset names a context of its own: that requirement is
+  // mirrored first, and CHECK_JOB_NAME goes beside it, so the machinery's own
+  // verdict is on the head too.
+  test("a base that requires its own context gets that name and the machinery's name mirrored", () => {
+    const v = runValidation({
+      existing: ciActionRun("completed", "success"),
+      asked: false,
+      extraRules: [
+        {
+          match: ["repos/o/r/rules/branches/main"],
+          stdout: JSON.stringify([
+            { type: "required_status_checks", parameters: { required_status_checks: [{ context: "their-ci" }] } },
+          ]),
+        },
+        { match: ["repos/o/r/commits/", "filter=all"], stdout: JSON.stringify({ total_count: 0, check_runs: [] }) },
+        { match: ["POST", "check-runs"], stdout: "{}" },
+      ],
+    });
+    const written = v.ghCalls.filter((call) => call.includes("POST") && call.join(" ").includes("check-runs"));
+    expect(written.length).toBe(2);
+    expect(written.some((call) => call.join(" ").includes("name=their-ci"))).toBe(true);
+    expect(written.some((call) => call.join(" ").includes("name=atomaton-check"))).toBe(true);
   }, WAIT);
 
   /**

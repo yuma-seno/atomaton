@@ -115,6 +115,31 @@ describe("the runner's two users and the one privilege between them", () => {
     }
   });
 
+  test("gh's configuration tree is created here, one install per directory and before the ACL pass", () => {
+    const run = runOf("Put the tool servers on users without sudo");
+    const cache = '"${RUNNER_TEMP}/atomaton-tool-cache"';
+    const config = '"${RUNNER_TEMP}/atomaton-tool-cache/config"';
+    const ghConfig = '"${RUNNER_TEMP}/atomaton-tool-cache/config/gh"';
+    // The agent step sets XDG_CONFIG_HOME to this cache's config directory and gh
+    // reads gh/config.yml under it. Created by the setup as the tool user, the tree
+    // no longer takes the umask of whichever process would have made it first, which
+    // is what made reading it depend on the order of two users.
+    const configAt = run.indexOf(`sudo install -d -o "${TOOL_USER}" -m 0700 ${config}`);
+    const ghAt = run.indexOf(`sudo install -d -o "${TOOL_USER}" -m 0700 ${ghConfig}`);
+    expect(configAt, "config is its own install, so the mode reaches it").toBeGreaterThan(-1);
+    expect(ghAt, "and config/gh is its own install, not a deeper path on the first").toBeGreaterThan(-1);
+
+    // install -d -m applies the mode to the last component only, so a single line
+    // naming config/gh would leave config at the umask's 0755. And a default ACL on
+    // the parent narrows the mask of a restrictive mode here, leaving named-user
+    // entries ineffective -- the recursive pass below is what widens it, and it must
+    // therefore come after both directories exist.
+    const firstAclAt = run.indexOf(`sudo setfacl -R -m "u:${TOOL_USER}:rwX" ${cache}`);
+    expect(firstAclAt, "the tool cache's recursive ACL pass").toBeGreaterThan(-1);
+    expect(configAt, "config exists before the ACL pass that widens its mask").toBeLessThan(firstAclAt);
+    expect(ghAt, "and so does config/gh").toBeLessThan(firstAclAt);
+  });
+
   test("both drops are preflighted, so a missing rule is named rather than surfacing as a dead server", () => {
     const run = runOf("Run agent");
     expect(run, "the first drop").toContain(`sudo -n -u "${TOOL_USER}" true`);

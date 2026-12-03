@@ -617,8 +617,9 @@ function main(): void {
     // jobs first, so a merge fired while the visible checks are green races the
     // dispatch and loses.
     // The measured failure was a merge the base branch policy refused in
-    // exactly that state, every check on screen green. The wait is one function
-    // now, shared with `release.yml`'s own merge: `lib/wait-for-required-check.ts`.
+    // exactly that state, every check on screen green. The wait is
+    // `lib/wait-for-required-check.ts`, the function `release.yml`'s merge calls
+    // through its CLI.
     const wait = waitForRequiredCheck(repo, prNumber);
     if (!wait.found) {
       log(
