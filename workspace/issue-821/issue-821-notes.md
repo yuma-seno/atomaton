@@ -1,57 +1,41 @@
-# Issue #821 — run notes (atomaton, 2026-12-02)
+# Issue #821 — run notes (atomaton, second engagement, 2026-12-02)
 
-## What this issue is
-create_pr のレビュアー未指定を「正式な選択肢」にする + その場合 PR に
-`atomaton/waiting-for-person` を付ける。#820（存在しないエージェント名の拒否）が
-通った後の受け皿。yuma-seno 起票。
+## Person's decision this run (yuma-seno, on the merged PR #824)
+「PR #824 で入った reviewer 省略の拒否だけを戻す。この Issue の範囲は
+レビュアー未指定 PR への人待ちラベルだけ。省略は従来どおり受理され、
+"誰も指定されていない" として扱う（reviewer: "" の受理はそのまま）。
+ラベルの仕組みは残す。」
 
-## Design decided this run (do not re-litigate)
-1. **Omission refused, `""` formal none.** `createPr` refuses
-   `a.reviewer === undefined` with an error naming both spellings
-   (agent name | `""`). Present-but-empty after trim = deliberate none,
-   behaviour identical to today's empty path (no `/<agent>` line, unattended
-   notice when nobody mentioned). This is what makes the label trustworthy.
-2. **Label at the green verdict, not at creation.** In
-   `src/entrypoints/machinery/validate-pull-request.ts` derive a new output
-   `hand_to_person` = verdict==="passed" && outcome.next undefined &&
-   thread hold was `free|parked`. In
-   `src/workflows/atomaton-validate-pr.wac.ts` add the complement of the
-   existing "Dispatch the agent the result calls for" step: `next_agent == ''
-   && hand_to_person == 'true'` → `manage-turn-labels --phase with-person`.
-3. **Loop safety (hard constraint).** The with-person path runs
-   ensureMergeableAtHandoff; on red/missing mirror it DISPATCHES a validation.
-   Never apply with-person from a red / no-conclusion / deliverable-invalid
-   verdict — else: red verdict → label step → handoff dispatch → red verdict →
-   loop. Green is safe because this run just wrote passing mirrors, which
-   short-circuits the handoff check. The hold gate (free/parked only) is the
-   second protection — a handoff-repair validation runs with a with-person
-   hold, so its verdict never re-fires the label step.
-4. Red / no-conclusion / deliverable-invalid / in-flight / chain / unreadable /
-   with-person holds stay today's behavior (failure comment, failing check,
-   silence). Out of scope by design.
+## Revert spec (dispatched to /engineer)
+- `src/entrypoints/tools/mcp/lib/github/pr-write.ts:234-251`: delete the
+  omission guard (comment block + `if (a.reviewer === undefined) mcpFail(...)`).
+  `undefined` then flows to `agentResolver()(a.reviewer ?? "")` → nobody →
+  no `/<agent>` line → unattended notice when nobody mentioned. Exactly the
+  pre-#824 behaviour.
+- `src/entrypoints/tools/mcp/lib/github/plumbing.ts:263-278` reviewer describe:
+  drop REQUIRED + "Leaving the argument out is refused"; keep the two real
+  answers (agent name | `""`), the label sentence, and #820's roster refusal.
+  Omission = the deliberate none, same as `""`. Schema stays `.optional()`.
+- `src/entrypoints/tools/mcp/mcp.test.ts:980-1005`: delete the refusal test.
+  Keep the `""` test (1014-1061). Add one pin: omitted reviewer behaves as the
+  deliberate none (no reviewer line, unattended notice, validation dispatched).
+- `docs/pull-requests/how-it-works.md:28-33`: replace the "required / omitted
+  refused" paragraph. Keep the notice + label explanation at 35-54, keep the
+  lead-in at 21-24.
+- `src/content/agent-definitions/engineer.md:67-70`: restore "Name the
+  reviewer" instruction; drop "Leaving it out is refused." Say name or ""/omit
+  hands the turn to a person (waiting-for-person once CI green).
+- `src/content/agent-definitions/atomaton.md` step 5 of Re-entry (~:240):
+  restore `create_pr(title=..., body=...)`; a clause may note no reviewer = a
+  person, labelled once CI is green.
+- MUST SURVIVE: handsToPerson + hand_to_person output + the with-person label
+  step (validate-pull-request.ts:1154, pr-validation.ts:317,
+  atomaton-validate-pr.wac.ts gate) and all their tests; #820's unknown-name
+  refusal at pr-write.ts:285-288; `""` acceptance.
+- Note: remedy at pr-write.ts:288 may add "or leave it out" — optional polish.
+- dist/ gitignored; never touch package.json version; conventions skill.
 
-## Files to touch
-- `src/entrypoints/tools/mcp/lib/github/plumbing.ts` (CREATE_PR_SCHEMA reviewer
-  describe, lines ~260-273)
-- `src/entrypoints/tools/mcp/lib/github/pr-write.ts` (createPr ~line 259 guard;
-  waiting-comment wording optional at 337-338)
-- `src/entrypoints/tools/mcp/github.ts` line 82 = the tool description (schema
-  text is the contract; description already current)
-- `src/entrypoints/machinery/validate-pull-request.ts` (`next_agent` is produced
-  around line 943; decide() caller there resolves the hold)
-- `src/workflows/atomaton-validate-pr.wac.ts` (dispatch step at ~216 is the
-  model for the mirror step)
-- Tests: `src/entrypoints/tools/mcp/mcp.test.ts` (existing createPr tests omit
-  reviewer — they must pass an explicit one now), `src/domain/work/pr-validation.test.ts`
-  or a new validate-pull-request.test for hand_to_person,
-  `tests/contract/generated-workflows.test.ts` if it pins the step shape.
-- Docs: grep `docs/` + CONTRIBUTING for create_pr reviewer contract.
-- `dist/` is gitignored; do not commit generated output. Never touch
-  `package.json` version.
-
-## State of the run
-- Read the issue, #820, the machinery around turns/labels/validation, conventions skill.
-- Dispatched /engineer with the leaf above.
-- Interface note for #820 (sibling, open, same code area): create_pr reviewer
-  accepts an existing agent name (existence checked in #820) or `""` (formal
-  none, this change). `""` must never be existence-checked.
+## Earlier run (first engagement)
+Design + implementation of #821 via PR #824, merged 2026-12-02 after three
+merge-base resolutions. Details in PR #824 body. The omission refusal (#824
+part 1) is now reverted per the decision above; label half stays.
