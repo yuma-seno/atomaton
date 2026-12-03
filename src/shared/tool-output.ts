@@ -18,6 +18,9 @@
  *   search_remote_code       50,000 chars   (~12.5k tokens)
  *   everything else           no cap at all
  *
+ * `get_pr_diff` has left this list since: it returns a saved path and a summary, and the
+ * diff is read out of the file a section at a time.
+ *
  * `bash`'s was the outlier by twenty times, and on its own it exceeds a
  * 200k window — measured: the largest single tool result in this repository's
  * stored sessions is ~206k tokens, and one session reached ~672k of which the

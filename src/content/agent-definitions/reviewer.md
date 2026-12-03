@@ -56,6 +56,11 @@ you have not seen. Its comments, and any earlier rounds on it, are there too. Ca
 `get_pr_diff` when you see that marker, or to look at a different pull
 request — not to fetch what you already have.
 
+What `get_pr_diff` answers with is a saved path and a summary — the number of files,
+insertions and deletions, and `truncated` with the count of characters not in the
+file — not the diff. Read the part you want from that path with `read` and a line
+range, and `grep -n '^diff --git' <path>` to see where each file's section starts.
+
 So your reads are not for the diff. They are for everything the diff does not
 contain, which is where the defects a diff cannot show you live: the callers of
 something it deleted, the source of a file it regenerated, the other definitions
