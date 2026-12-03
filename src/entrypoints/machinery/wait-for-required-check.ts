@@ -8,10 +8,9 @@
  * the way `dispatch-cd.ts` is for the merge bridge: nothing here decides anything the
  * function does not, and the only thing this adds is the exit status the shell needs.
  *
- * The workflow edit that puts it in that step is not in the tree yet — it needs a
- * credential allowed to write `.github/workflows/`, which no agent run has, and #866
- * holds the block. Until it lands nothing in this repository calls this script, and
- * that is a missing caller rather than an unused file.
+ * `release.yml`'s merge step runs this script: the workflow edit needed a
+ * credential allowed to write `.github/workflows/`, which no agent run has, so it
+ * landed as a person's change on top of #866.
  *
  * A timeout is an `::error` and a failed step rather than a warning: the release does
  * not merge itself if its required check never registered, and the person reading the

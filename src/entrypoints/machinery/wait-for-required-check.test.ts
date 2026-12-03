@@ -1,7 +1,7 @@
 /**
- * wait-for-required-check.test.ts — the CLI behind `release.yml`'s merge step. It is
- * not wired into that workflow yet: the edit needs a credential allowed to write
- * `.github/workflows/`, which no agent run has (#866).
+ * wait-for-required-check.test.ts — the CLI behind `release.yml`'s merge step,
+ * wired into that workflow by a person's edit on top of #866 (the step needed a
+ * credential allowed to write `.github/workflows/`, which no agent run has).
  *
  * Three paths, and the third is the one a merge depends on: the required check is
  * already there, it arrives while the script waits, or it never arrives and the step
