@@ -47,6 +47,21 @@ function delegateGuard(args: Record<string, unknown>, env?: Record<string, strin
 }
 
 /**
+ * The same two guards, as the bundles a deployment ships.
+ *
+ * `build-dist.ts` bundles every entry under the runtime tools tree and inlines its
+ * imports — and a bundled non-entry module is handed the ENTRY's `import.meta`, so the
+ * imported guard's own `if (import.meta.main)` runs against the wrapper. If that held
+ * true, the delegate bundle would run the agent's `main()` and then
+ * `main("delegate")` against one stdin, and every sub-run `shell` call would come back
+ * refused or garbled. The wrapper must therefore be the only entry invocation in its
+ * bundle, which is what spawning the shipped file decides: one verdict, in the scope's
+ * own wording. `pretest` runs `synth` first, so `dist/` is the current build.
+ */
+const DELEGATE_BUNDLE = "dist/.github/atomaton-runtime/tools/hooks/delegate-shell-guard.ts";
+const AGENT_BUNDLE = "dist/.github/atomaton-runtime/tools/hooks/shell-guard.ts";
+
+/**
  * A run of its own, for the rule that keeps a count.
  *
  * The hook is a fresh process per call, so the streak lives in a file beside the run's
@@ -464,6 +479,42 @@ describe("shell-guard.ts", () => {
    * send it to tools that are not there — the worst refusal there is.
    */
   describe("a delegated sub-run's shell", () => {
+    /**
+     * The bundling question, settled where it is true rather than argued from the
+     * source: the shipped delegate bundle answers exactly once, and in the delegate's
+     * wording. The failure it guards against would not show through the source spawn
+     * above — two `main` invocations on one stdin look identical to a test that never
+     * runs the bundle a deployment actually starts.
+     */
+    test("the shipped bundles answer once, in each scope's own wording", () => {
+      const delegate = spawnSync("bun", ["run", DELEGATE_BUNDLE], {
+        input: JSON.stringify({ arguments: { command: "gh pr view 3" } }),
+        encoding: "utf8",
+        env: hermeticEnv(),
+      }).stdout;
+      const delegateVerdicts = delegate.trim().split("\n").filter((line) => line.trim());
+      expect(
+        delegateVerdicts,
+        "the delegate bundle must answer exactly once",
+      ).toHaveLength(1);
+      expect(delegate, "in the delegate's wording, not the agent's").toContain(
+        "A delegated run holds no GitHub tool",
+      );
+      expect(delegate).not.toContain("Use the github tools");
+
+      const agent = spawnSync("bun", ["run", AGENT_BUNDLE], {
+        input: JSON.stringify({ arguments: { command: "gh pr view 3" } }),
+        encoding: "utf8",
+        env: hermeticEnv(),
+      }).stdout;
+      const agentVerdicts = agent.trim().split("\n").filter((line) => line.trim());
+      expect(
+        agentVerdicts,
+        "the agent bundle must answer exactly once",
+      ).toHaveLength(1);
+      expect(agent, "in the agent's wording").toContain("Use the github tools");
+    }, 20_000);
+
     test("raw git changes are refused, and the files tools and the caller are named", () => {
       for (const command of [
         "git push origin main --force",
