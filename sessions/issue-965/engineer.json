@@ -1527,7 +1527,7 @@
     },
     {
       "role": "user",
-      "content": "PR #970: Take down a person's comment while the machinery holds the turn (#965)\n**Labels:** atomaton/in-progress\n**Linked Issue:** #965\n\n/reviewer\n\nPart of #965\nawaiting-checks で機械がボールを持っている間に書かれた人のコメントが、そのまま残っていました。いまは「人が持っているか」だけを見て、機械が持つ 2 つの窓（依頼が出てまだ claim されていない窓と、検証の verdict を待つ窓）でも、エージェントが claim しているときと同じく、本文を引用した通知つきで取り下げます。\n\n<details><summary>根拠</summary>\n\n1. 事故の形は PR #964 のスレッドに残っています。14:54:11Z の人のコメント（[#issuecomment-7415032275](https://github.com/yuma-seno/atomaton/pull/964#issuecomment-7415032275)）はその PR の**最初**のコメントで、PR 側のスレッドは空でした。当時の規則は「claim が開いているか」だけを見ていたので、空のスレッドは人の番と読まれ、コメントは残りました。\n2. 規則は 3 値の holder に寄せました。`src/domain/work/thread.ts:715` で人のコメントは、その時点で claim が開いているか、直前までのイベントがエージェントの番と言っていれば落とします。その答えが `holder`（同 `src/domain/work/thread.ts:757`）で、`commentWouldBeRemoved`（`src/adapters/github/thread.ts:506`）は「person 以外なら取り下げ」だけを読みます。従来の 2 つの条件を 1 つの値にしただけで、意味は変えていません。\n3. 機械の hold は新しいタグ `atomaton:hold=validation`（`src/adapters/github/tags.ts:437`）です。書くのは `commit_and_push` の push コメント（`src/entrypoints/tools/mcp/lib/github/git.ts:276`）と、dispatch が成功した後の `create_pr`（`src/entrypoints/tools/mcp/lib/github/pr-write.ts:388`）で、dispatch が失敗したら push コメントからタグを外します（同 `src/entrypoints/tools/mcp/lib/github/git.ts:304`）。dispatch が来ない hold を残すと、以後その PR の人のコメントが全部消えるためです。\n4. 寿命は verdict 側で閉じます。誰も dispatch しない verdict は、claim されていない hold コメントを消してから brief を投稿します（`src/entrypoints/machinery/validate-pull-request.ts:1101`）。awaiting-checks は park と同じ `waiting` で違う待ちなので、猶予を分けました（`src/domain/work/stale-lock.ts:108` の 50 分。区別は `src/adapters/github/thread.ts:514`）。\n5. `bun run typecheck` は exit 0、`bun run test` は 3249 pass / 0 fail です。新しいテストは、hold 中の取り下げと通知の文面（`src/entrypoints/machinery/guard-comment-during-run.test.ts`）、awaiting-checks の猶予（`src/domain/work/stale-lock.test.ts`）、hold コメントの書き込みと取り下げ（`src/entrypoints/machinery/validate-pull-request.test.ts`、`src/entrypoints/tools/mcp/mcp.test.ts`）にあります。猶予のテストは、値を 30 分に戻すと落ちることを確かめてあります。\n\n</details>\n\n## 確かめられなかったこと\n\n実際の GitHub に対しては何も走らせていません。fake の `gh` は argv を再生するだけなので、hold コメントの DELETE と、dispatch 失敗時の PATCH は「形」の確認にとどまります。DELETE は既存の `takeDownPersonCommand` と同じ呼び方ですが、この run では叩いていません。\n\n`takeDownUnclaimedHoldMarkers` の読み取り失敗の枝（try/catch）にはテストがありません。読めなかったときに何も消さない、というだけの枝です。\n\n50 分という猶予は、issue の議論にある数字（CI 待ちの既定 2400 秒、ジョブ上限 45 分）からの判断で、実測ではありません。\n\n`check_merge_readiness` が ask なしで validation を dispatch する経路には hold のマーカーが付きません。その窓は PR スレッドに `asked` が立たないので、今回の変更でも閉じていません。事故の形（空のスレッドで awaitng 待ち）とは別の経路なので、issue の範囲外として触っていません。\n\n## 次の一手\n\nCI が緑になれば `reviewer` がこの PR を読み、設定されたマージ方針で判断します。マージ後に人に確かめてほしいのは、誰も dispatch しない verdict の経路で hold コメントが実際に GitHub 上から消えることです。ask なしの dispatch の窓を閉じるかどうかは、別 issue の判断になります。\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/47365045067)_\n",
+      "content": "PR #970: Take down a person's comment while the machinery holds the turn (#965)\n**Labels:** atomaton/in-progress\n**Linked Issue:** #965\n\n/reviewer\n\nPart of #965\nawaiting-checks で機械がボールを持っている間に書かれた人のコメントが、そのまま残っていました。いまは「人が持っているか」だけを見て、機械が持つ 2 つの窓（依頼が出てまだ claim されていない窓と、検証の verdict を待つ窓）でも、エージェントが claim しているときと同じく、本文を引用した通知つきで取り下げます。\n\n<details><summary>根拠</summary>\n\n1. 事故の形は PR #964 のスレッドに残っています。14:54:11Z の人のコメント（[#issuecomment-7415032275](https://github.com/yuma-seno/atomaton/pull/964#issuecomment-7415032275)）はその PR の**最初**のコメントで、PR 側のスレッドは空でした。当時の規則は「claim が開いているか」だけを見ていたので、空のスレッドは人の番と読まれ、コメントは残りました。\n2. 規則は 3 値の holder に寄せました。`src/domain/work/thread.ts:709` で人のコメントは、その時点で claim が開いているか、直前までのイベントがエージェントの番と言っていれば落とします。その答えが `holder` で、`commentWouldBeRemoved`（`src/adapters/github/thread.ts:506`）は「person 以外なら取り下げ」だけを読みます。従来の 2 つの条件を 1 つの値にしただけで、意味は変えていません。\n3. 機械の hold は新しいタグ `atomaton:hold=validation`（`src/adapters/github/tags.ts:437`）です。書くのは `commit_and_push` の push コメント（`src/entrypoints/tools/mcp/lib/github/git.ts:276`）と、dispatch が成功した後の `create_pr`（`src/entrypoints/tools/mcp/lib/github/pr-write.ts:388`）で、dispatch が失敗したら push コメントからタグを外します（同 `src/entrypoints/tools/mcp/lib/github/git.ts:304`）。dispatch が来ない hold を残すと、以後その PR の人のコメントが全部消えるためです。\n4. 寿命は verdict 側で閉じます。誰も dispatch しない verdict は、claim されていない hold コメントを消してから brief を投稿します（`src/entrypoints/machinery/validate-pull-request.ts:1101`）。awaiting-checks は park と同じ `waiting` で違う待ちなので、猶予を分けました（`src/domain/work/stale-lock.ts:108` の 50 分。区別は `src/adapters/github/thread.ts:514`）。\n\n</details>\n\n## レビュー対応（2 回目）\n\n指摘は 1 件で、直したのも 1 ファイルです。`tests/e2e/request-close-issue-aggregation.e2e.test.ts:169-176` の親スレッドのコメント 3 件が `user` を返していませんでした。`actorOfUserType` は `user.type` の無いコメントを人のものと読み（`src/adapters/github/actor.ts:27-29`）、これは「読めないものは人として扱う」という意図した向きです。結果、`waiting` エンディング（id 556）が自分のターンに割り込んだ人のコメントとして shaping で落ち（`src/domain/work/thread.ts:709`）、親は claim されていない依頼に見え、集約ゲートが dispatch を取りやめていました（`ask=777` が `\"\"` になる 304 行の assert。落ちていたのは CI の `atomaton-check` で、レビューが job のアノテーションから読んだものです）。\n\n3 件に `user: { type: \"Bot\" }` を付けました。実 GitHub は `user` を必ず返すので、直したのは fixture の忠実さで、製品コードの規則は変えていません。`tests/e2e/launch-sub-agent.e2e.test.ts:64` が同じ理由で同じことをしています。\n\n## 検証\n\n- `bun run typecheck` — exit 0。\n- `bun run test` — 3249 pass / 0 fail。\n- `ATOMA_BIN=/usr/local/bin/atoma bun run test:e2e` — 11 pass / 0 fail。`tests/e2e` は `ATOMA_BIN` が無いと自分を skip するので（`tests/e2e/run-atoma.ts:20`）、CI の必須チェックと同じ指定で走らせました。直したファイル単体でも 1 pass です。\n\n`bun run test` は `tests/e2e` を含みません。1 回目の本文が「3249 pass / 0 fail」だけを書いていて e2e の赤を見落としたのはそれが理由で、以後は 2 つに分けて書きます。\n\n## 確かめられなかったこと\n\n実際の GitHub に対しては何も走らせていません。fake の `gh` は argv を再生するだけなので、hold コメントの DELETE と、dispatch 失敗時の PATCH は「形」の確認にとどまります。DELETE は既存の `takeDownPersonCommand` と同じ呼び方ですが、この run では叩いていません。\n\n`takeDownUnclaimedHoldMarkers` の読み取り失敗の枝（try/catch）にはテストがありません。読めなかったときに何も消さない、というだけの枝です。\n\n50 分という猶予は、issue の議論にある数字（CI 待ちの既定 2400 秒、ジョブ上限 45 分）からの判断で、実測ではありません。\n\n`check_merge_readiness` が ask なしで validation を dispatch する経路には hold のマーカーが付きません。その窓は PR スレッドに `asked` が立たないので、今回の変更でも閉じていません。事故の形（空のスレッドで awaiting-checks 待ち）とは別の経路なので、issue の範囲外として触っていません。\n\n## 次の一手\n\nCI が緑になれば `reviewer` がこの PR を読み、設定されたマージ方針で判断します。マージ後に人に確かめてほしいのは、誰も dispatch しない verdict の経路で hold コメントが実際に GitHub 上から消えることです。ask なしの dispatch の窓を閉じるかどうかは、別 issue の判断になります。\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/47365045067)_\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-04T16:20:44Z",
@@ -1566,11 +1566,11 @@
       "content": "```diff\ndiff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts\nindex d0b280c0..a762c47d 100644\n--- a/src/adapters/actions/dispatch.test.ts\n+++ b/src/adapters/actions/dispatch.test.ts\n@@ -461,7 +461,19 @@ describe(\"the dead ask a refusal proves nothing will run (#822)\", () => {\n     // #822's repro: `/reviewer` at 09:29:58 and `/engineer` at 09:30:13 on one pull\n     // request. The validation for the reviewer's ask lands, finds a newer request on\n     // the thread, and dispatches nobody — so nothing was ever going to act on it.\n-    const comments = [COMMAND(1, \"reviewer\"), COMMAND(3, \"engineer\")];\n+    //\n+    // The newer command arrives while the ball is a PERSON's here, and since #965 that\n+    // is the only way it can arrive at all: a comment written while a request of the\n+    // machinery's stands unclaimed — the 09:29:58 `/reviewer`'s own window — is removed\n+    // by the guard, with a notice. So it is a run that took the turn in between (the\n+    // claim and its answer below) that leaves a person free to supersede the old ask,\n+    // and the take-down is still what the thread needs to be told about.\n+    const comments = [\n+      COMMAND(1, \"reviewer\"),\n+      CLAIM(2, 99, 7),\n+      { id: 3, body: \"<!-- atomaton:ended=done answers=99 run=7 -->\\nAtomaton: did the other thing.\", user: { type: \"Bot\" } },\n+      COMMAND(5, \"engineer\"),\n+    ];\n     const { outcome, ghCalls } = runAnswers({\n       target: 300,\n       ask: 1,\ndiff --git a/src/adapters/aggregation.test.ts b/src/adapters/aggregation.test.ts\nindex 6998d389..0e5ff60f 100644\n--- a/src/adapters/aggregation.test.ts\n+++ b/src/adapters/aggregation.test.ts\n@@ -111,11 +111,16 @@ function thread(bodies: string[], firstId = 555): FakeGhRule {\n   return {\n     match: [\"api\", \"issues/5/comments\", \"--paginate\"],\n     stdout: JSON.stringify([\n-      ...bodies.map((body, i) => ({ id: firstId + i, body })),\n+      // `user.type: \"Bot\"` because these are the machinery's own comments — a dispatch\n+      // marker, a `waiting` ending, the aggregation marker. The walk asks who wrote a\n+      // comment (#965), and a thread that left them looking like a person's would be\n+      // testing something no runner produces: a human comment arriving mid-turn is\n+      // removed, which would turn the `waiting` ending into an outstanding request.\n+      ...bodies.map((body, i) => ({ id: firstId + i, body, user: { type: \"Bot\" } })),\n       // The aggregation marker, as the freshness probe must find it. Neutral on\n       // purpose: a body claiming `atomaton:aggregated` here would be the gate's own\n       // idempotency read answering `already-aggregated` before the gate ever ran.\n-      { id: MARKER_ID, body: \"a comment with no tag on it\" },\n+      { id: MARKER_ID, body: \"a comment with no tag on it\", user: { type: \"Bot\" } },\n     ]),\n   };\n }\ndiff --git a/src/adapters/github/node-lock.ts b/src/adapters/github/node-lock.ts\nindex e35336f3..aa09ed45 100644\n--- a/src/adapters/github/node-lock.ts\n+++ b/src/adapters/github/node-lock.ts\n@@ -26,6 +26,7 @@ export function lockAbandoned(repo: string, number: string | number, lock: Threa\n       claim: lock.claim,\n       parked: lock.park !== undefined,\n       parkedSince: lock.park?.at ?? \"\",\n+      awaitingChecks: lock.park?.awaitingChecks === true,\n       openUnder: lock.park !== undefined ? openUnderOf(repo, number) : 0,\n       run:\n         lock.claim !== undefined && lock.claim.run > 0\ndiff --git a/src/adapters/github/removed-comment.ts b/src/adapters/github/removed-comment.ts\nindex b8c3aaf8..48d3ea3d 100644\n--- a/src/adapters/github/removed-comment.ts\n+++ b/src/adapters/github/removed-comment.ts\n@@ -62,8 +62,8 @@\n import { gh, ghRead } from \"./gh.ts\";\n import { commentOn } from \"./comments.ts\";\n import { actorOfUserType } from \"./actor.ts\";\n-import { LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly, SUPERSEDE_TAG } from \"./tags.ts\";\n-import { readers, readAskState } from \"./thread.ts\";\n+import { HOLD_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly, SUPERSEDE_TAG, TOOK_TAG } from \"./tags.ts\";\n+import { listComments, readers, readAskState, type Comment } from \"./thread.ts\";\n import { askStanding, type AskStanding } from \"../../domain/work/thread.ts\";\n import { commandLabel, commandsIn } from \"../../domain/work/comment-command.ts\";\n import { mentionPrefix } from \"../../domain/work/mention.ts\";\n@@ -302,3 +302,59 @@ export function takeDownPersonCommand(opts: {\n   );\n   return deleted ? \"removed\" : \"failed\";\n }\n+\n+/**\n+ * Take back the machinery's own hold markers that no run will ever take up (#965).\n+ *\n+ * A hold marker (`HOLD_TAG`) says the machinery has asked for a run on this node — a\n+ * validation is running, and its verdict decides what happens next. The turn is the\n+ * machinery's while it stands, so the guard removes a person's comment there with a\n+ * notice saying to wait. That is right while a verdict is coming and wrong the moment\n+ * none is: the newest event would stay `asked` forever, and every comment a person wrote\n+ * on the pull request would be removed for a run nobody started.\n+ *\n+ * The caller knows the case it is in — `validate-pull-request.ts` calls this where its\n+ * verdict dispatches nobody — so the judgement is not repeated here. What is here is the\n+ * part a caller must not have to remember: a marker a run has CLAIMED is kept. The push\n+ * comment `commit_and_push` writes is both the hold and the ask the re-validated run\n+ * takes up, and deleting it would erase the record of work that started.\n+ *\n+ * The machinery's own comments only, read from the same listing every reader uses. A\n+ * read that fails removes nothing: a failed read is not \"no hold is live\".\n+ *\n+ * Returns how many were removed.\n+ */\n+export function takeDownUnclaimedHoldMarkers(opts: {\n+  repo: string;\n+  number: number | string;\n+  log?: (message: string) => void;\n+}): number {\n+  const log = opts.log ?? ((message: string) => console.error(message));\n+  let comments: Comment[];\n+  try {\n+    comments = listComments(opts.repo, opts.number);\n+  } catch (e) {\n+    log(`the thread on #${opts.number} could not be read, so no hold marker was taken down: ${e}`);\n+    return 0;\n+  }\n+  // Every ask a run has taken up. A hold marker named here is the record of a run that\n+  // started, not a wait nobody is coming for.\n+  const claimed = new Set<number>();\n+  for (const comment of comments) {\n+    const took = TOOK_TAG.readProse(comment.body ?? \"\");\n+    if (took !== undefined) claimed.add(took.ask);\n+  }\n+  let removed = 0;\n+  for (const comment of comments) {\n+    if (actorOfUserType(comment.user?.type) === \"person\") continue;\n+    if (!HOLD_TAG.hasProse(comment.body ?? \"\")) continue;\n+    if (claimed.has(comment.id)) continue;\n+    if (gh(\"api\", \"--method\", \"DELETE\", `repos/${opts.repo}/issues/comments/${comment.id}`).code !== 0) {\n+      log(`hold marker #${comment.id} on #${opts.number} could not be removed`);\n+      continue;\n+    }\n+    removed += 1;\n+  }\n+  if (removed > 0) log(`took down ${removed} hold marker(s) on #${opts.number}: no verdict is coming to take them up`);\n+  return removed;\n+}\ndiff --git a/src/adapters/github/tags.test.ts b/src/adapters/github/tags.test.ts\nindex 8fd3fefe..6ffad5f7 100644\n--- a/src/adapters/github/tags.test.ts\n+++ b/src/adapters/github/tags.test.ts\n@@ -1,5 +1,5 @@\n import { describe, expect, test } from \"bun:test\";\n-import { AGGREGATED_TAG, AGENT_TAG, CHANGED_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, isResultComment, LLM_CONTEXT_TAG, NOTIFY_TAG, PARENT_ISSUE_TAG, proseOnly, QUOTES_TAG, SUPERSEDE_TAG, withLLMContext, withoutTags } from \"./tags.ts\";\n+import { AGGREGATED_TAG, AGENT_TAG, CHANGED_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isResultComment, LLM_CONTEXT_TAG, NOTIFY_TAG, PARENT_ISSUE_TAG, proseOnly, QUOTES_TAG, SUPERSEDE_TAG, withLLMContext, withoutTags } from \"./tags.ts\";\n \n /**\n  * These markers carry state between workflow runs through GitHub, so they live in the\n@@ -333,6 +333,47 @@ describe(\"HANDOVER_TAG\", () => {\n   });\n });\n \n+/**\n+ * The machinery's own hold on a node's turn (#965).\n+ *\n+ * The tag is read for one question — is a run of the machinery's outstanding here — and\n+ * written as one word, so there is nothing to round-trip. What matters is where it stops:\n+ * it is not a dispatch marker, it names no agent, and it is prose-only, so a body that\n+ * merely SHOWS it says nothing.\n+ */\n+describe(\"HOLD_TAG\", () => {\n+  test(\"it is written as one word, and read off prose\", () => {\n+    const body = HOLD_TAG.write(\"validation\");\n+    expect(body).toBe(\"<!-- atomaton:hold=validation -->\");\n+    expect(HOLD_TAG.readProse(body)).toBe(\"validation\");\n+    expect(HOLD_TAG.hasProse(body)).toBe(true);\n+  });\n+\n+  test(\"a fenced sample is documentation, not the machinery holding the turn\", () => {\n+    const body = [\"```html\", HOLD_TAG.write(\"validation\"), \"```\"].join(\"\\n\");\n+    expect(HOLD_TAG.readProse(body)).toBeUndefined();\n+    expect(HOLD_TAG.hasProse(body)).toBe(false);\n+  });\n+\n+  test(\"it strips out of the text an agent reads, like every other tag\", () => {\n+    const body = [HOLD_TAG.write(\"validation\"), \"CI is running.\"].join(\"\\n\");\n+    expect(withoutTags(body)).toBe(\"CI is running.\");\n+  });\n+\n+  /**\n+   * The two readers the hold must NOT answer, because they are the questions a dispatch\n+   * asks and the push ask's identity depends on their answers not changing (#965): a\n+   * hold is not a dispatch marker, so `askSuperseded`'s run-coming branch stays shut for\n+   * it, and it names no agent, so nothing is dispatched for it.\n+   */\n+  test(\"it is neither a dispatch marker nor a request for an agent\", () => {\n+    const body = HOLD_TAG.write(\"validation\");\n+    expect(DISPATCH_TAG.readProse(body)).toBeUndefined();\n+    expect(AGENT_TAG.readProse(body)).toBeUndefined();\n+    expect(isResultComment(body)).toBe(false);\n+  });\n+});\n+\n /**\n  * The question the tallies ask of a body, which the agent tag alone no longer answers.\n  */\ndiff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts\nindex a5d5a8aa..01600987 100644\n--- a/src/adapters/github/tags.ts\n+++ b/src/adapters/github/tags.ts\n@@ -407,6 +407,35 @@ export const AGGREGATED_TAG = numericTag(\"aggregated\");\n /** Progress marker: which sub-issue's completion a progress comment reports on. Write-only (nothing parses it back); written as plain `N`. */\n export const SUB_RESULT_TAG = numericTag(\"sub-result\");\n \n+/**\n+ * The machinery holds this node's turn for a validation it started (#965).\n+ *\n+ * A validation runs on a pull request while nothing has claimed anything ON that pull\n+ * request: `create_pr` posts its `waiting` ending on the ISSUE, and the run it dispatches\n+ * claims that comment — so the pull request's own thread was empty for the whole check,\n+ * and a person's comment there was read as a person's turn and kept. A verdict then\n+ * landed minutes later on a thread that had moved under it.\n+ *\n+ * `atomaton:hold=validation` is the missing fact: the machinery has asked for a run here\n+ * and it has not taken the turn up yet. Read by `TurnReaders.isMachineryHold` — and read\n+ * NARROWLY, deliberately. It is not a dispatch marker and it names no agent, so the\n+ * questions a dispatch asks (`askSuperseded`'s run-coming branch, the outstanding-request\n+ * ordering check) do not see it, and a push ask keeps exactly the identity it had.\n+ *\n+ * Written by the two things that can start a validation:\n+ *\n+ *   - `commit_and_push`'s push comment, which is also the ask the re-validated run\n+ *     claims — the claim closes the hold the way a claim closes an ask, and the tag\n+ *     comes off if the dispatch it was posted for did not happen.\n+ *   - `create_pr`, on the pull request, AFTER the dispatch succeeded. Posted before, a\n+ *     refused dispatch would leave a hold nothing will ever take up, and the guard\n+ *     would remove every person's comment on that pull request for good.\n+ *\n+ * The other end of its life is `validate-pull-request.ts`: a verdict that dispatches\n+ * nobody deletes the unclaimed hold markers, because nothing is coming to take them.\n+ */\n+export const HOLD_TAG = stringTag(\"hold\", \"validation\");\n+\n /**\n  * The notice saying a pull request edits `.github/workflows/`, and so that those edits\n  * are not in effect yet (#896).\ndiff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts\nindex 24206c66..504aed90 100644\n--- a/src/adapters/github/thread.ts\n+++ b/src/adapters/github/thread.ts\n@@ -34,7 +34,7 @@\n  * reader belongs beside the other modules that read a thread, not in either caller.\n  */\n import { gh, ghRead, mustSucceed, splitConcatenatedJson } from \"./gh.ts\";\n-import { AGENT_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, isQuotation, proseOnly, QUOTES_TAG, STOP_TAG, SUPERSEDE_TAG, TOOK_TAG } from \"./tags.ts\";\n+import { AGENT_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, isResultComment, proseOnly, QUOTES_TAG, STOP_TAG, SUPERSEDE_TAG, TOOK_TAG } from \"./tags.ts\";\n import { readRunStatus } from \"./run-status.ts\";\n import { openUnderOf } from \"./issue-links.ts\";\n import { addresseeName, addresseeOf, type Addressee, type AddresseeResolver } from \"../../domain/work/addressee.ts\";\n@@ -54,6 +54,7 @@ import {\n   type ShapedThread,\n   type ThreadEntry,\n   type ThreadHold,\n+  type ThreadHolder,\n   type TurnEvent,\n   type TurnHolder,\n   type TurnReaders,\n@@ -111,6 +112,11 @@ export const readers: TurnReaders = {\n   // — so it is asked here rather than folded into `ending`: the turn vocabulary stays\n   // the turn's, and the fold gets its own event from this.\n   wrappedUp: (body) => HANDOVER_TAG.readProse(body) !== undefined,\n+  // The machinery's own hold on the turn (#965): a validation is running on this node\n+  // and its verdict decides what happens next. Prose-only, like every read here, and\n+  // deliberately its own reader — see `TurnReaders.isMachineryHold` for why it is not\n+  // folded into the two questions a dispatch asks.\n+  isMachineryHold: (body) => HOLD_TAG.hasProse(body),\n };\n \n /**\n@@ -334,8 +340,9 @@ function readThread(repo: string, number: string | number, excludeCommentId?: st\n  * Whether the guard's shaping removes a comment — the question the guard itself asks.\n  *\n  * The rule is `shapedThread`'s, applied to the whole thread in order: a person's comment\n- * is removed when the ball was already with an agent WHEN IT ARRIVED. So the comment is\n- * judged at its own position in that walk, not by removing it and asking whose turn the\n+ * is removed when the turn was NOT a person's WHEN IT ARRIVED — a claim open, or the\n+ * event rule naming a run working or coming (#965). The comment is judged at its own\n+ * position in that walk, not by removing it and asking whose turn the\n  * rest leaves. Judged by exclusion, a `/agent` command posted seconds AFTER the comment\n  * being judged moved the turn first, and an ordinary comment written on a person's turn\n  * was deleted for racing a run that started after it was written (#206).\n@@ -358,12 +365,32 @@ export interface WouldBeRemoved {\n   removed: boolean;\n   /**\n    * Whether the hold this comment hit is a PARK — the newest turn event is a\n-   * `waiting` ending, so the node's agent is not running but is parked on the\n-   * agents working under it (#208). The guard's notice says so: \"wait for the\n-   * subtree\" reads differently from \"a run is going right now\", and the person\n-   * who wrote during a park needs the resume moment, not the run, named.\n+   * `waiting` ending from a session-ending tool, so the node's agent is not running but is\n+   * parked on the agents working under it (#208). The guard's notice says so: \"wait for the\n+   * subtree\" reads differently from \"a run is going right now\", and the person who wrote\n+   * during a park needs the resume moment, not the run, named.\n+   *\n+   * False for the same `waiting` shape written by `post-result-comment` — the node is held\n+   * for a validation's checks, not for a subtree, and `awaitingChecks` is that one.\n    */\n   parked: boolean;\n+  /**\n+   * Whether the hold is a validation waiting on its checks (#937, #965).\n+   *\n+   * The same shape as a park and a different wait: nothing is running under the node, and\n+   * the verdict that ends the wait is a check's. Telling a person \"the parent resumes when\n+   * the children finish\" would name a resume that is not coming.\n+   */\n+  awaitingChecks: boolean;\n+  /**\n+   * Who holds the turn, so the notice can name it (#965).\n+   *\n+   * The guard's notice says whose ball the comment hit. `agent` and `machine` are\n+   * different waits — a run that has claimed the turn, and a run that has been asked for\n+   * and has not taken it up — and telling a person to wait for the second as though it\n+   * were the first is the message this field exists to correct.\n+   */\n+  holder: ThreadHolder;\n   /**\n    * The lock this answer rests on: which run took the turn, and whether a park holds it.\n    *\n@@ -400,8 +427,14 @@ export interface ThreadLock {\n    * `answers` is the ask the parked ending holds open: the claim can be gone (a person\n    * taking it away by hand was, before this, the only way out of a stuck one) and the park\n    * still names what an ending that finishes it has to answer.\n+   *\n+   * `awaitingChecks` says the wait is a VALIDATION's rather than an aggregation's (#937,\n+   * #965): the ending is the result comment `post-result-comment` writes for a turn that\n+   * ended holding the node for its merge's checks, told apart from a park by\n+   * `atomaton:changed` (`isResultComment`). The two waits have different lengths, so\n+   * `stale-lock.ts` gives this one a grace of its own.\n    */\n-  park?: { readonly at: string; readonly answers: number };\n+  park?: { readonly at: string; readonly answers: number; readonly awaitingChecks: boolean };\n }\n \n /**\n@@ -444,12 +477,18 @@ function newestWith<T extends DatedEntry>(entries: readonly T[], which: (body: s\n }\n \n /** The newest `waiting` ending's time and the ask it holds open — a park's own record. */\n-function newestWaiting<T extends DatedEntry>(entries: readonly T[]): { at: string; answers: number } | undefined {\n+function newestWaiting<T extends DatedEntry>(\n+  entries: readonly T[],\n+): { at: string; answers: number; awaitingChecks: boolean } | undefined {\n   for (let index = entries.length - 1; index >= 0; index -= 1) {\n     const entry = entries[index]!;\n     if (entry.quoted) continue;\n     const ended = ENDED_TAG.readProse(entry.body);\n-    if (ended?.verb === \"waiting\") return { at: entry.at ?? \"\", answers: ended.answers };\n+    // `awaitingChecks` is read from the writer, not the word (#937, #965): the same\n+    // `waiting` verb is a park when a session-ending tool wrote it and a validation's\n+    // hold when `post-result-comment` wrote it, and only the latter carries\n+    // `atomaton:changed` beside the agent tag.\n+    if (ended?.verb === \"waiting\") return { at: entry.at ?? \"\", answers: ended.answers, awaitingChecks: isResultComment(entry.body) };\n   }\n   return undefined;\n }\n@@ -469,11 +508,24 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com\n   const shaped = shapedThread(entries, readers);\n   const lock = lockOf(entries, shaped);\n   const listed = entries.find((entry) => String(entry.id) === String(commentId));\n+  // The `waiting` ending's two shapes are two different waits (#965): a park on the agents\n+  // working under this node, and a validation holding the node for its checks. The notice\n+  // names the resume the person is actually waiting for, so they are answered separately.\n+  const awaitingChecks = lock.park?.awaitingChecks === true;\n+  const parked = lock.park !== undefined && !awaitingChecks;\n+  // The guard's rule is the holder, and the holder is the union (#965): the agent while a\n+  // claim is open, the machinery while a request of its own stands unclaimed, and a person\n+  // otherwise. Only `person` keeps the comment — every other holder is a turn its author\n+  // would race. Before #965 this was `holder === \"agent\" || whoseTurn`, where the shaping's\n+  // holder answered for the claim and the event rule for the rest; the shaping now answers\n+  // both, from the one walk, so there is nothing left for a second rule to disagree with.\n+  //\n   // Read-after-write lag: the comment being judged is newer than the listing, so it has no\n   // position of its own. Judge it as the latest arrival — whose turn the whole listed\n   // thread leaves. The same rule as `keptCommentIds`, over the walk already made.\n-  if (listed === undefined) return { removed: shaped.holder === \"agent\", parked: lock.park !== undefined, lock };\n-  return { removed: !shaped.comments.includes(listed), parked: lock.park !== undefined, lock };\n+  if (listed === undefined)\n+    return { removed: shaped.holder !== \"person\", parked, awaitingChecks, holder: shaped.holder, lock };\n+  return { removed: !shaped.comments.includes(listed), parked, awaitingChecks, holder: shaped.holder, lock };\n }\n \n /**\n@@ -570,9 +622,11 @@ export function openClaimStopState(\n  * request or a hand-off is the newest word\". The second is what keeps a request\n  * nobody has claimed yet counting as in flight: a run is coming (the dispatch went\n  * out, the runner is starting), and a stop should reach it and a resume should not\n- * start a second one. The guard's own question drops that second clause — an\n- * unclaimed request is not a run HOLDING the ball, and a person's comment in that\n- * window is kept — but this question is \"should you expect a run\", which is wider.\n+ * start a second one. The guard's answer reaches the same two facts through one field\n+ * since #965 (`ShapedThread.holder`, which is a run's whenever either clause says so),\n+ * so its rule and this one cannot drift apart; the two clauses are spelled out here\n+ * because the `merged` narrowing below drops one of them, and it drops exactly the\n+ * event rule's.\n  *\n  * Throws when the thread cannot be read. A caller deciding whether to stop or resume\n  * work must not read a failed read as \"nothing is running\".\n@@ -865,6 +919,7 @@ function holdHealed(\n     claim: lock.claim,\n     parked: lock.park !== undefined,\n     parkedSince: lock.park?.at ?? \"\",\n+    awaitingChecks: lock.park?.awaitingChecks === true,\n     openUnder: lock.park !== undefined ? openUnderOf(repo, number) : 0,\n     run:\n       lock.claim !== undefined && lock.claim.run > 0\ndiff --git a/src/domain/work/handover.ts b/src/domain/work/handover.ts\nindex 95734551..c0452d5e 100644\n--- a/src/domain/work/handover.ts\n+++ b/src/domain/work/handover.ts\n@@ -28,6 +28,15 @@\n  * a settlement cannot say \"nobody holds it\". That is the invariant, put where it cannot\n  * be forgotten instead of restated at each reader.\n  *\n+ * ## The unclaimed window is the machinery's turn (#965)\n+ *\n+ * `unclaimed` used to reach the guard as a person's turn: a request of the machinery's\n+ * that no run had claimed was read as an ordinary person's window, and a comment there\n+ * was kept. #965 corrected that — a run has been asked for and has not started, so the\n+ * turn is the machinery's and a comment races it. `shapedThread.holder` carries that\n+ * answer and `guard-comment-during-run.ts` acts on it; `whoseTurn` still folds the\n+ * machinery into the agent for the questions that ask \"is a run working or coming\".\n+ *\n  * ## Why a failed handover is not the turn's ending\n  *\n  * A claim that never happened leaves no turn to end. The record used to be written in\ndiff --git a/src/domain/work/stale-lock.test.ts b/src/domain/work/stale-lock.test.ts\nindex 03a32f62..65f4a946 100644\n--- a/src/domain/work/stale-lock.test.ts\n+++ b/src/domain/work/stale-lock.test.ts\n@@ -1,5 +1,6 @@\n import { describe, expect, test } from \"bun:test\";\n import {\n+  AWAITING_CHECKS_GRACE_MINUTES,\n   CLAIM_WITHOUT_RUN_MINUTES,\n   PARK_COLLECTION_MINUTES,\n   claimFreshness,\n@@ -169,6 +170,47 @@ describe(\"lockVerdict, a parked node\", () => {\n   });\n });\n \n+describe(\"a validation's hold is given its own grace (#937, #965)\", () => {\n+  const awaiting = (sinceMinutes: number): string =>\n+    lockVerdict({\n+      claim: claim(7),\n+      parked: true,\n+      parkedSince: ago(sinceMinutes),\n+      awaitingChecks: true,\n+      openUnder: 0,\n+      run: OVER,\n+      nowMs: NOW,\n+    });\n+\n+  test(\"the grace covers the validation's own wait, not the aggregation's\", () => {\n+    // Forty minutes in: past PARK_COLLECTION_MINUTES, and still inside the validation's\n+    // 2400s CI wait under a 45-minute job. Releasing here lets a person's comment through\n+    // a turn a verdict is about to act on, which is the interruption the guard exists to\n+    // close — measured live on PR #964.\n+    expect(awaiting(PARK_COLLECTION_MINUTES + 10)).toBe(\"hold\");\n+    expect(awaiting(AWAITING_CHECKS_GRACE_MINUTES - 1)).toBe(\"hold\");\n+  });\n+\n+  test(\"past it, a validation that really died recovers\", () => {\n+    // Nothing else releases a hold whose job was killed before it could conclude, so the\n+    // grace is also the recovery: past it the comment is kept and reaches the thread.\n+    expect(awaiting(AWAITING_CHECKS_GRACE_MINUTES)).toBe(\"release\");\n+  });\n+\n+  test(\"a park keeps the shorter grace: the same shape, a different wait\", () => {\n+    // The two are one lock and two waits, and the flag is the only difference.\n+    const park = lockVerdict({\n+      claim: claim(7),\n+      parked: true,\n+      parkedSince: ago(PARK_COLLECTION_MINUTES + 10),\n+      openUnder: 0,\n+      run: OVER,\n+      nowMs: NOW,\n+    });\n+    expect(park).toBe(\"release\");\n+  });\n+});\n+\n describe(\"the verdict the guard reads, `lockVerdict === 'release'`\", () => {\n   // `lockAbandoned` in adapters/github/node-lock.ts IS this comparison by name — the\n   // guard keeps a person's comment exactly when the verdict below says release. The\ndiff --git a/src/domain/work/stale-lock.ts b/src/domain/work/stale-lock.ts\nindex 13617581..539da96e 100644\n--- a/src/domain/work/stale-lock.ts\n+++ b/src/domain/work/stale-lock.ts\n@@ -94,6 +94,19 @@ export const CLAIM_WITHOUT_RUN_MINUTES = 360;\n  */\n export const PARK_COLLECTION_MINUTES = 30;\n \n+/**\n+ * How long a turn that ended `awaiting-checks` is given before its hold is called dead.\n+ *\n+ * The same shape as a park — a `waiting` ending with its claim still open — and a\n+ * different wait (#937, #965). An aggregation collects a park seconds after the last\n+ * child closes; this one waits on a VALIDATION, whose CI wait defaults to 2400s and whose\n+ * job has a 45-minute ceiling. Given `PARK_COLLECTION_MINUTES`, a live validation's lock\n+ * was released at the half-hour: the guard kept a person's comment that the verdict was\n+ * about to act on, which is the interruption the guard exists to close. So this grace\n+ * covers that ceiling with a margin, and a validation that really died recovers on it.\n+ */\n+export const AWAITING_CHECKS_GRACE_MINUTES = 50;\n+\n /** The claim a node's thread leaves open: which ask, which run, and when it was taken. */\n export interface ClaimLock {\n   /** The ask comment id the run claimed. */\n@@ -133,10 +146,15 @@ export function claimFreshness(claim: ClaimLock, run: RunStatusRead, nowMs: numb\n   return age >= CLAIM_WITHOUT_RUN_MINUTES ? \"stale\" : \"fresh\";\n }\n \n-/** Whether a park has sat past the grace the aggregation is given for it. */\n-export function parkOverdue(parkedSince: string, nowMs: number): boolean {\n+/** Whether a park has sat past the grace the aggregation is given for it, or the longer\n+ * one a validation's hold gets (#965 — see `AWAITING_CHECKS_GRACE_MINUTES`). */\n+export function parkOverdue(\n+  parkedSince: string,\n+  nowMs: number,\n+  graceMinutes: number = PARK_COLLECTION_MINUTES,\n+): boolean {\n   const age = ageMinutes(parkedSince, nowMs);\n-  return age !== undefined && age >= PARK_COLLECTION_MINUTES;\n+  return age !== undefined && age >= graceMinutes;\n }\n \n /**\n@@ -163,7 +181,9 @@ export type LockVerdict = \"release\" | \"hold\" | \"undetermined\";\n  * before releasing one: nothing is left open under the node, the grace has passed, and the\n  * links could be read at all. All three are about not racing the machinery's own resume. A\n  * park released early would hand a person's next command onto a node a parent is about to\n- * decide something about.\n+ * decide something about. The grace is the wait's own (`AWAITING_CHECKS_GRACE_MINUTES`\n+ * when a validation holds the node, #965): releasing a live validation's hold lets a\n+ * comment through a turn the verdict is about to act on.\n  *\n  * `claim` is absent in one real state: a person removed the claim by hand to get out of a\n  * lock and left the park standing, which before this was the only way out of a stuck one.\n@@ -182,6 +202,14 @@ export function lockVerdict(args: {\n   readonly claim: ClaimLock | undefined;\n   /** Whether the thread's newest event is a `waiting` ending — a parked turn (#208). */\n   readonly parked: boolean;\n+  /**\n+   * Whether that `waiting` ending is a VALIDATION's hold rather than a park (#937, #965).\n+   *\n+   * The two are the same shape and different waits, and the wait is what the grace is\n+   * for: an aggregation is seconds behind, a validation's CI wait is 2400s under a\n+   * 45-minute job. `false` for a park, and for callers that did not read the distinction.\n+   */\n+  readonly awaitingChecks?: boolean;\n   /** When that ending was written. Only read when `parked`. */\n   readonly parkedSince: string;\n   /**\n@@ -200,7 +228,8 @@ export function lockVerdict(args: {\n   if (args.parked) {\n     if (args.openUnder === undefined) return \"undetermined\";\n     if (args.openUnder > 0) return \"hold\";\n-    if (!parkOverdue(args.parkedSince, args.nowMs)) return \"hold\";\n+    const grace = args.awaitingChecks === true ? AWAITING_CHECKS_GRACE_MINUTES : PARK_COLLECTION_MINUTES;\n+    if (!parkOverdue(args.parkedSince, args.nowMs, grace)) return \"hold\";\n     // The park is overdue and nothing is open under it. A resume that IS dispatched\n     // claims the parked a\n```\n\n*[Diff truncated at 30000 characters due to size]*",
       "atoma_metadata": {
         "author": "github",
-        "created_at": "2026-12-04T16:30:55Z",
+        "created_at": "2026-12-04T21:50:32Z",
         "event_type": "pr_diff",
         "id": "pr-970-diff",
         "layer": "github-context",
-        "sha": "fb3b6cad",
+        "sha": "c59728e6",
         "source": "github"
       }
     },
@@ -2368,19 +2368,790 @@
     {
       "role": "assistant",
       "content": "**結論。** レビューの指摘 1 件（e2e のフィクスチャが親スレッドのコメント 3 件に `user` を返していなかった）を直し、`c59728e` として push しました。`tests/e2e` 全体が緑になり、必須チェックの検証は `c59728e` に対して起動済みです。\n\n**どう確かめたか**\n\n- `tests/e2e/request-close-issue-aggregation.e2e.test.ts:179-181` の 3 件に `user: { type: \"Bot\" }` を付けました。直したのはこの 1 ファイルだけで、製品コードには触れていません（`git diff HEAD~1 --stat` は 1 file changed, 10 insertions, 3 deletions）。\n- `ATOMA_BIN=/usr/local/bin/atoma bun run test:e2e` → **11 pass / 0 fail**（6 ファイル）。修正対象のファイル単体でも 1 pass。`tests/e2e` は `ATOMA_BIN` が無いと自分を skip するので（`tests/e2e/run-atoma.ts:20`）、CI の必須チェックと同じ指定で走らせました。\n- `bun run test` → **3249 pass / 0 fail**、`bun run typecheck` → exit 0。\n- push 後に `Atomaton Check on c59728e67d7d470f23b61d7cd884f88c7df01e2c`（run 47378293714）が `workflow_dispatch` / `in_progress` で登録されているのを確認しました（`api.github.com/.../actions/runs`）。この run の verdict が reviewer を読み直させます。\n\n**確かめられなかったこと**\n\n`c59728e` の検証はまだ実行中で、緑になるかは見ていません（この run は待てません）。CI の生ログも取っていません — 前回の赤はレビューが job のアノテーションから読んだもので、私は再現していません。実 GitHub に対しては今回も何も走らせていないので、`test:e2e` の緑は fake `gh` の argv 再生に対する契約テストの範囲です。`takeDownUnclaimedHoldMarkers` の読み取り失敗の枝（読めなければ何も消さない）にはテストがありません。\n\n**次の一手**\n\n1. `c59728e` の検証が緑になれば、その verdict が `reviewer` を同じ PR に dispatch します。読み直しはその run の仕事です。\n2. 赤だった場合は落ちた step と assert をそのまま次の engineer の入力にしてください。私は待てないので、ここで終わります。",
-      "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7417754090,
-        "agent": "engineer"
+        "agent": "engineer",
+        "github_comment_id": 7417754090
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "Issue #965: awaiting-checks で機械がボールを持っているノードへの人のコメントが、取り下げられずに残る\n**Labels:** atomaton/in-progress\n\n想定するスレッドの形は、エージェントの起動コメントと完了コメントが対になっていない人のコメントは取り下げられる、というものです。エージェントが claim しているノードでは実際にそうなっています（Issue #961 の14:53:14Z、run 進行中のコメントが取り下げられました）。\n\nところが awaiting-checks で機械がボールを持っているノードでは取り下げられませんでした。PR #964 に人のコメントを 14:54:11Z に投稿したところ、そのまま残り、!stop による決着（14:59:44Z）でも取り下げられませんでした。同じ人のコメントでも、ノードの持ち手がエージェントか機械かで扱いが変わっています。\n\n受け入れ基準：awaiting-checks を含め、機械側がボールを持っている間に投稿された人のコメントは、エージェントが持っている場合と同じく、本文を引用した通知つきで取り下げられること。人がボールを持っているときに投稿されたコメントには触らないこと。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-04T15:00:53Z",
+        "event_type": "issue_opened",
+        "id": "issue-965",
+        "layer": "github-context",
+        "source": "github"
       }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n\n実測済みです。PR #964 と Issue #961 のコメント時系列が証拠になります。awaiting-checks で機械が持っているノードでも、エージェントが持っているノードと同じ取り下げになるよう直してください。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-04T15:01:00Z",
+        "event_type": "issue_comment",
+        "id": 7415205971,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n\nIssue #965 を直してください。機械側がボールを持っている間（未claimed の ask、hand-off 待ち、CI/バリデーション待ち、awaiting-checks を含む）に投稿された人のコメントは、エージェントが持っている場合と同じく、本文を引用した通知つきで取り下げられるようにしてください。人がボールを持っているときに投稿されたコメントには触れないこと。\n\n<details>\n<summary>診断の根拠（実測）と変更すべき場所</summary>\n\n**実測されたインシデント。** PR #964 は 2026-12-04T14:53:32Z に `create_pr` で作られ、そのスレッドは空でした — `create_pr` は reviewer が指定されている場合 PR 自体には何も投稿しません（`src/entrypoints/tools/mcp/lib/github/pr-write.ts:344-423` は waiting エンディングを親 issue にだけ書き、無人通知は誰も指定されていないときだけ）。マージ済み PR #962 のコメント履歴が裏付けです: 新しい PR の最初のコメントが有効期限通知でした。yuma-seno が 14:54:11Z にコメントすると、ガードはそれを保持しました。エージェント持ちのケース（#961 の 14:53:14Z）は取り下げられました。保持側の原因は `ShapedThread.holder` の写像です: `holderOf(handover) === \"agent\" ? \"agent\" : \"person\"`（`src/domain/work/thread.ts:700`）は機械のボールを人のものと読み、`commentWouldBeRemoved`（`src/adapters/github/thread.ts:467-477`）とガード（`src/entrypoints/machinery/guard-comment-during-run.ts:229-289`）が保持します。#285 時代のドキュメント（`src/domain/work/thread.ts:692-694`、`whoseTurn` のコメント）はこの窓を「人のコメントが届かなければならない」と言っていました — その決定は #965 で上書きされます。\n\n**二つの欠陥:**\n1. **写像**: 機械の保持がガードにとって人の保持と同じに読める。\n2. **可視性**: 検証の待ちの間、機械は PR スレッドに何も書かない。写像を直しても、糸の最新イベントが standing な ask（`asked`、claim なし）でない限りスレッドは「人」を読み続けます。インシデントのスレッドは空でした — この修正なしでは写像の修正だけでは直りません。\n\n**実装する修正:**\n\n1. **三方の holder。** `ShapedThread.holder` は `holderOf(handover)` をそのまま返します: `\"agent\" | \"machine\" | \"person\"`。イベント則 `whoseTurn` とその「機械はエージェントとして数える」振る舞いは現状のまま。\n2. **ガードの和のルール。** `commentWouldBeRemoved` の答え: `removed = shaped.holder === \"agent\" || whoseTurn(shaped.events) === \"agent\"`。\n   - claim が開いている（エージェント、parked、awaiting-checks）→ 取り下げ: 現状どおり。\n   - 機械が持ち、standing な ask / hand-off / 待ちのエンディングが最新のイベント → 取り下げ（新規）。\n   - `returned`/`wrapped-up` エンディングの後、またはターンイベントが一つもない状態 → 保持: 現状どおり。これは再開フロー（エージェントが返した直後の人の `/agent` コマンド）と、人が作ったばかりの issue への最初のコマンドを守ります。両方を明示的にテストすること。\n   - `WouldBeRemoved` は通知が名指せるよう holder を渡す。`runInFlight`（`src/adapters/github/thread.ts:614-615`）は意味論を正確に現状のまま保てるはず — `=== \"agent\"` の読みが claimed ケースを依然区切るため。\n   - ガードの通知に、機械の保持に対する第四の理由を足す（`src/entrypoints/machinery/guard-comment-during-run.ts:112-160` の `noticeBody`）。方向性: 「the machinery holds the turn on this issue/PR: a run has been asked for here and has not taken it up yet. Please wait until the turn is back with a person, then comment again.」 — 機械がボールを持っている理由をそのままの言葉で。\n3. **機械の検証待ちを読めるようにする** — インシデントそのものの修正:\n   - `src/adapters/github/tags.ts` に新しいタグ: `atomaton:hold=validation` — 「機械がこのノードのターンを、自分が仕掛けた検証のために持ち、戻ってくる判定がそれを引き継ぐ」。意図的に狭く読ませること: `TurnReaders` の新しい `isMachineryHold` を通じて prose のみ。`isDispatchMarker` や `requestedAgent` では読まない — そうすれば `askSuperseded` の `run-coming` 枝と `refuseOutstandingRequest` のマーカー順序チェックは、push ask に対して今日とまったく同じに振る舞います。\n   - `eventOf`（`src/domain/work/thread.ts:272-282`）は ending、wrappedUp、requestedAgent の後でそれを `\"asked\"` として読みます。これは正直な語彙です: 機械がリクエストを置き、判定がその実行を要求します。PR 上ではエンディングが常に機械の ask より先に乗るため、チェーンの hand-off の順序は安全です（順序チェックは最新イベントを読む）。\n   - 書き手: `commit_and_push` の push コメント（`src/entrypoints/tools/mcp/lib/github/git.ts:264-275`）にタグを付けます。`create_pr` は検証ディスパッチの**成功後に** PR に同じ形のコメントを書きます（「Running CI; the result routes what happens next.」の仲間、`llm-context=exclude`）— 順序が the point で、`not-armed` がマーカーを残さないためです。検証の ask id は変えないこと（現状は親 issue の waiting エンディング）。マーカーは ask id を持たない hold マーカーです。\n   - **ライフサイクルが必須。** 誰も始めない判定（無人の green、no-conclusion）はマーカーを永久の保持にします — 最新イベントが `asked` のままなら、ガードはその PR 上の人のコメントを永久に食べ続けます。`src/entrypoints/machinery/validate-pull-request.ts:1114-1136`（#822 の取り下げ地点）で: `outcome.next === undefined` のとき、ノード上の **未claimed** の hold-marker コメントを削除する — すなわちタグを持ち、どの `atomaton:took=<id>` も名指していないもの（push ask は再検証された実行が claim します。その記録は消さない）。機械が自分のコメントを下ろすのは確立された権利です。red/`deliverable-invalid` の報告の**前**に削除する。誰も始めない判定では、期限切れの検証はすでに `ended=done` を書きます — 新しいエンディングが人のターンの糸を作ります。\n4. **awaiting-checks は 30 分の park grace で解放してはならない**（`src/domain/work/stale-lock.ts:180-217`、`lockOf`/`newestWaiting` は `src/adapters/github/thread.ts:420-455`）。awaiting-checks の結果コメントは `atomaton:changed` で park と区別されます（`src/adapters/github/tags.ts:509-530`）。`lockVerdict` の parked 枝では、それが最新の待ちエンディングであるとき、park の 30 分ではなく、検証自身の上限＋余裕を覆う猶予を使う（名前付き定数; 検証はデフォルト 2400s 待ち、ジョブ上限 45 分）。死んだ検証もその猶予で回復します。`openUnder > 0` の park と手で claim を外された形は現状どおり。\n</details>\n\n<details>\n<summary>受け入れ基準と検証</summary>\n\n**受け入れ基準**（close 条件 — マージされた PR の head で観測できること）:\n1. `create_pr` で作られた、検証の進行中の PR（スレッドに hold マーカーがある）: 人のコメントは削除され、引用つきの `<details>` 通知が投稿される — 報告されたインシデント。\n2. `commit_and_push` の再検証待ちでも同じ。\n3. issue 上の未claimed の ask（ディスパッチされたコマンド、ランナーがまだ claim していない）でも同じ。\n4. awaiting-checks の保持が立っている間も同じ。park grace が解放しない場合を含む（新しい awaiting-checks 猶予のテスト）。\n5. 保持される側: エージェントが返した後の人のコメント、`wrapped-up` の決着の後、ターンイベントが一つもないとき（人が作った issue の最初のコマンド）、そして既存の保持テストがすべて緑のまま。人のコメントの削除はこの基準のケースだけでよい。\n6. 検証後のライフサイクル: 誰も始めない判定が未claimed の hold マーカーを削除する; claimed のもの（claimed push ask を含む）は残る; green 判定＋reviewer のフロー、修正サイクル、チェーン hand-off、有効期限、`!stop` が既存スイートの示すとおり壊れないこと。\n7. `dist/` には何もコミットしない。`package.json` の `version` に触れない。\n\n**検証**: `bun run typecheck`、`bun run synth`、`bun test`。更新または追加するテストファイル: `src/entrypoints/machinery/guard-comment-during-run.test.ts`（機械の保持での取り下げ＋その通知の文言＋保持されるケースのピン留め; #285 時代の fixture の語りは古いルールを言っているので、#965 で新ルールに更新すること）、`src/domain/work/thread.test.ts` / `handover.test.ts`（三方の holder）、`src/adapters/github/tags.test.ts`、`src/entrypoints/tools/mcp/mcp.test.ts`（書き手）、`src/entrypoints/machinery/validate-pull-request.test.ts`（削除経路）、`src/domain/work/stale-lock.test.ts` と `src/entrypoints/machinery/guard-comment-during-run.test.ts` の lock fixture（awaiting-checks 猶予）、`tests/contract/awaiting-checks.test.ts`（そのスレッドの答えが現状から動かないことを確認）。そして古いルールを言っている散文を更新すること: ガードのヘッダー、`src/domain/work/thread.ts:692-694` と `whoseTurn` のドキュメント、`domain/work/handover.ts` の unclaimed/ガードへの言及 — 各所に #965 を。\n\n**却下した代案**（理由の記録のため）: (a) ガードの答えを検証ワークフローの実行から読む — 実行は PR 番号を入力として持ち、リスト上で識別できない;(b) PR の hold を親の park から読む — 親は PR が開いている間ずっと parked のままで、ball が人の手にある期限切れ/返却済みの PR 上でコメントを永久に食い続ける;(c) 独自の `held` TurnEvent 値 — `asked` は既存の語彙を通じて同じ読者の答えを出し、機械の ask は既存の語彙に乗るため、新しい値とその五つの写像を足さない。ask id を親の waiting エンディングから PR 側のマーカーへ移す — 検証が必要としない未測定の波及（ask 検証、有効期限、recordEndingComment）。\n</details>\n\n\n---\n_Tokens: 8859156 total (8779143 prompt + 80013 completion, 8535360 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/47360116891) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 2 refused or errored tool calls._",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-04T15:26:41Z",
+        "event_type": "issue_comment",
+        "id": 7415864419,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/reviewer\n\n指摘への修正が push され、必須チェックは緑です。再審査をお願いします。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-04T21:47:58Z",
+        "event_type": "pr_comment",
+        "id": 7425154153,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-04T21:50:23Z",
+        "event_type": "issue_comment",
+        "id": 7425205010,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "マージしました。`c59728e` の `atomaton-check` は success で、`check_merge_readiness` のブロッカーは空、`merge_pr` は `merged: true` を返しています。\n\n**結論。** ラウンド 1 の指摘はフィクスチャ側で直っており、`atomaton-check` が `c59728e67d7d470f23b61d7cd884f88c7df01e2c` で緑になったので、この PR を main にマージしました。製品コードはラウンド 1 から変わっていません。\n\n<details>\n<summary>根拠（チェック結果・直った箇所・差分の形）</summary>\n\n- `get_check_runs(atomaton/issue-965)` は `atomaton-check` / `completed` / `conclusion: \"success\"`。`get_branch` の head は `c59728e67d7d470f23b61d7cd884f88c7df01e2c`。\n- 指摘した箇所は直っています。`tests/e2e/request-close-issue-aggregation.e2e.test.ts:179-181` の 3 件が `user: { type: \"Bot\" }` を持ち、169-175 行に「`user` の無いコメントは人のものと読まれ、`waiting` エンディングが取り下げられて親が未 claim の依頼に読める」という理由が書かれています。\n- 差分はラウンド 1 の 20 ファイル / 918 insertions / 119 deletions から、21 ファイル / 928 insertions / 122 deletions に増えただけで、増えた 1 ファイルがこの e2e です。製品コードの hunk は再読していませんが、ファイル数と行数の差がその 1 ファイル分に合っています。\n- `check_merge_readiness(970)` は `ready: true`、`blockers: []`、`merge_state_status: \"CLEAN\"`、必須チェックは `[\"atomaton-check\"]` の success 1 件のみ。`ci_dispatched` / `validation_dispatched` はどちらも false でした。\n\n</details>\n\n**確かめられなかったこと。** e2e は私の run にシェルが無いため実行しておらず、緑の根拠は CI の verdict と engineer の実行結果です。実 GitHub に対する hold コメントの DELETE と、dispatch 失敗時の PATCH は、ラウンド 1 と同じく fake `gh` の argv 再生で形を見た範囲にとどまります。50 分の猶予が実測値でないことも PR 本文の記載のままで、私も測っていません。\n\n**次の一手。** この PR の仕事はマージで終わりです。`merge_pr` は親 Issue #965 を `engineer` に再 dispatch したので、受け入れ基準の確認はそちらで続きます。人が確かめる価値があるのは、誰も dispatch しない verdict で hold コメントが実際に GitHub 上から消えることと、`check_merge_readiness` が ask なしで validation を dispatch する経路（hold マーカーが付かない窓）を別 issue として閉じるかどうかです。\n\n\n---\n_Tokens: 403606 total (400378 prompt + 3228 completion, 316386 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/47432173644) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-04T21:50:32Z",
+        "event_type": "pr_comment",
+        "id": 7425208164,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-880cf42e6be5aeb3",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git branch --show-current && git log --oneline -3 && git status --short | head\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now I'm re-invoked on issue #965 after PR #970 merged. My job: judge whether what merged satisfies what issue #965 asked for, criterion by criterion, then `request_close_issue` if met, or carry on with the work if not.\n\nThe branch to read: the PR merged into `main` (base branch of the PR was main; the issue #965 is a sub-issue? Let's check: PR says \"Part of #965\", base main. So the merge landed on main).\n\nI need to verify the acceptance criteria against what is now on `main`. Let me check out: the worktree — what's the current state? Probably at some commit. Let me fetch the merged head and inspect the code.\n\nLet me start by checking the repository state and the fixed files, verifying each acceptance criterion with anchors:\n\n1. PR under validation with hold marker: person's comment removed with quoted notice.\n2. Re-validation wait via `commit_and_push` same.\n3. Unclaimed ask on an issue: same.\n4. awaiting-checks hold: same, including the grace.\n5. Kept cases: after returned, after wrapped-up, no events, and existing keep tests green.\n6. Lifecycle: verdict that dispatches nobody deletes unclaimed hold markers; claimed remain; green+reviewer flow, fix cycle, chain hand-off, expiry, !stop not broken.\n7. No dist/, no version bump.\n\nThe merged commit c59728e — did it land on main? Let me check `git log origin/main`. The worktree may be at main or the issue branch.\n\nLet me look at the current state.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ccdda848-7ba0-4cca-9d92-ec41eae594c1",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"main\\naa64d66 Merge pull request #970 from yuma-seno/atomaton/issue-965\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":373}",
+      "tool_call_id": "chatcmpl-tool-880cf42e6be5aeb3"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b2a32377e857c3cd",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git diff --stat 7ebace8..aa64d66 | tail -30; echo ====; git diff --name-only 7ebace8..aa64d66 | grep -E \\\"dist/|package.json\\\" || echo \\\"no dist/, no package.json\\\"\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The worktree is on `main` at the merge commit `aa64d66`. Good — that's the branch the PR merged into.\n\nNow verify the acceptance criteria by reading the merged code. Let me check that the merged tree contains the changes:\n\n1. `ShapedThread.holder` three-way and the walk rule.\n2. `commentWouldBeRemoved` / `WouldBeRemoved.holder`.\n3. `noticeBody` fourth reason.\n4. `HOLD_TAG`, writers, lifecycle deletion.\n5. `AWAITING_CHECKS_GRACE_MINUTES` and `lockVerdict` awaitingChecks.\n6. Tests exist and pass.\n\nRather than re-reading everything (already reviewed by the reviewer and validated by CI), the post-merge judgement is: do the acceptance criteria hold on the merged head? The most efficient: run the relevant tests on `main` and check the specific code anchors exist. Since CI on c59728e was green (which runs typecheck+synth+test on the PR tree), the code is validated.\n\nBut criterion 7: no dist/, no version bump — check the merge diff for those paths.\n\nLet me do a quick set of checks:\n- `git diff --stat fb3b6ca~1..aa64d66` (the merged change) → files list; ensure no dist/ or package.json version.\n- Confirm the specific implementation points exist with grep.\n- Run the focused tests (guard + stale-lock + thread + validate-pull-request) to confirm they're green on main.\n\nLet me check the diff stat first and the key anchors.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_a94f3987-fbe6-4578-a1a3-0e25290b81d1",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"====\\nno dist/, no package.json\\n\",\"stderr\":\"fatal: ambiguous argument '7ebace8..aa64d66': unknown revision or path not in the working tree.\\nUse '--' to separate paths from revisions, like this:\\n'git <command> [<revision>...] -- [<file>...]'\\nfatal: ambiguous argument '7ebace8..aa64d66': unknown revision or path not in the working tree.\\nUse '--' to separate paths from revisions, like this:\\n'git <command> [<revision>...] -- [<file>...]'\\n\",\"output_truncated\":false,\"execution_time_ms\":192}",
+      "tool_call_id": "chatcmpl-tool-b2a32377e857c3cd"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a35d4b086c4ccac7",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -5 aa64d66 && git diff --stat aa64d66^1..aa64d66 | tail -5; echo ====; git diff --name-only aa64d66^1..aa64d66 | grep -E \\\"^dist/|^package\\\\.json\\\" || echo \\\"no dist/ or package.json in the merge\\\"; echo ====; git diff --name-only aa64d66^1..aa64d66 | wc -l\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"aa64d66 Merge pull request #970 from yuma-seno/atomaton/issue-965\\n====\\nno dist/ or package.json in the merge\\n====\\n0\\n\",\"stderr\":\"fatal: ambiguous argument 'aa64d66^1..aa64d66': unknown revision or path not in the working tree.\\nUse '--' to separate paths from revisions, like this:\\n'git <command> [<revision>...] -- [<file>...]'\\nfatal: ambiguous argument 'aa64d66^1..aa64d66': unknown revision or path not in the working tree.\\nUse '--' to separate paths from revisions, like this:\\n'git <command> [<revision>...] -- [<file>...]'\\nfatal: ambiguous argument 'aa64d66^1..aa64d66': unknown revision or path not in the working tree.\\nUse '--' to separate paths from revisions, like this:\\n'git <command> [<revision>...] -- [<file>...]'\\n\",\"output_truncated\":false,\"execution_time_ms\":272}",
+      "tool_call_id": "chatcmpl-tool-a35d4b086c4ccac7"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a35bb3f8b64bf542",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && echo \\\"--- tags\\\"; grep -n \\\"HOLD_TAG\\\" src/adapters/github/tags.ts | head -3; echo \\\"--- holder\\\"; grep -n \\\"ThreadHolder\\\\|holderOf(handover)\\\" src/domain/work/thread.ts | head -6; echo \\\"--- walk\\\"; sed -n 705,712p src/domain/work/thread.ts; echo \\\"--- guard rule\\\"; grep -n \\\"holder === \\\\\\\"agent\\\\\\\"\\\\|shaped.holder !== \\\\\\\"person\\\\\\\"\\\\|holder: shaped.holder\\\" src/adapters/github/thread.ts; echo \\\"--- notice reasons\\\"; grep -n \\\"machinery holds the turn\\\" src/entrypoints/machinery/guard-comment-during-run.ts; echo \\\"--- grace\\\"; grep -n \\\"AWAITING_CHECKS_GRACE_MINUTES\\\" src/domain/work/stale-lock.ts src/adapters/github/thread.ts src/adapters/github/node-lock.ts src/domain/work/stale-lock.test.ts | head; echo \\\"--- lifecycle\\\"; grep -n \\\"takeDownUnclaimedHoldMarkers\\\" -r src | head; echo \\\"--- writers\\\"; grep -n \\\"HOLD_TAG\\\" src/entrypoints/tools/mcp/lib/github/git.ts src/entrypoints/tools/mcp/lib/github/pr-write.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The repo appears shallow (single commit history?). `git log --oneline -5` showed only one commit. So I can't diff against parent. Fine — the worktree at aa64d66 is main's content. I'll verify by reading files directly.\n\nLet me verify the acceptance criteria on the merged tree:\n\n1. `src/domain/work/thread.ts`: holder three-way + walk union.\n2. `src/adapters/github/thread.ts`: commentWouldBeRemoved, WouldBeRemoved holder, awaitingChecks, runInFlight.\n3. `src/entrypoints/machinery/guard-comment-during-run.ts`: fourth reason.\n4. tags: HOLD_TAG; git.ts write + patch-off; pr-write marker after dispatch.\n5. validate-pull-request: takeDownUnclaimedHoldMarkers call.\n6. stale-lock: AWAITING_CHECKS_GRACE_MINUTES.\n7. tests exist.\n\nThen run the focused test files on main to confirm green in this tree.\n\nLet me grep for the key anchors in one batch.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_97ae2c23-71af-4e86-9794-ddc50b93ed9a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"--- tags\\n437:export const HOLD_TAG = stringTag(\\\"hold\\\", \\\"validation\\\");\\n--- holder\\n92:export type ThreadHolder = \\\"agent\\\" | \\\"machine\\\" | \\\"person\\\";\\n287:  holder: ThreadHolder;\\n436:  return holderOf(handover) === \\\"person\\\" ? \\\"person\\\" : \\\"agent\\\";\\n747:  const holding = holderOf(handover);\\n--- walk\\n  const events: TurnEvent[] = [];\\n  // The ask id of the newest claim not yet answered — the claimed-and-unanswered\\n  // state. Undefined is the ball not being a run's, whatever the events say: the claim\\n  // is what makes the ball the agent's (#285), and the event rule decides the rest.\\n  let openClaim: number | undefined;\\n  let openClaimRun: number | undefined;\\n  for (const entry of comments) {\\n    // The comment's own arrival decides it (#206): the claim the walk has open, or the\\n--- guard rule\\n519:  // would race. Before #965 this was `holder === \\\"agent\\\" || whoseTurn`, where the shaping's\\n527:    return { removed: shaped.holder !== \\\"person\\\", parked, awaitingChecks, holder: shaped.holder, lock };\\n528:  return { removed: !shaped.comments.includes(listed), parked, awaitingChecks, holder: shaped.holder, lock };\\n668:  if (options.merged === true) return shaped.holder === \\\"agent\\\";\\n669:  return shaped.holder === \\\"agent\\\" || whoseTurn(shaped.events) === \\\"agent\\\";\\n--- notice reasons\\n160:          ? \\\"the machinery holds the turn on this issue/PR: a run has been asked for here and has not taken \\\" +\\n--- grace\\nsrc/domain/work/stale-lock.ts:108:export const AWAITING_CHECKS_GRACE_MINUTES = 50;\\nsrc/domain/work/stale-lock.ts:150: * one a validation's hold gets (#965 — see `AWAITING_CHECKS_GRACE_MINUTES`). */\\nsrc/domain/work/stale-lock.ts:184: * decide something about. The grace is the wait's own (`AWAITING_CHECKS_GRACE_MINUTES`\\nsrc/domain/work/stale-lock.ts:231:    const grace = args.awaitingChecks === true ? AWAITING_CHECKS_GRACE_MINUTES : PARK_COLLECTION_MINUTES;\\nsrc/domain/work/stale-lock.test.ts:3:  AWAITING_CHECKS_GRACE_MINUTES,\\nsrc/domain/work/stale-lock.test.ts:191:    expect(awaiting(AWAITING_CHECKS_GRACE_MINUTES - 1)).toBe(\\\"hold\\\");\\nsrc/domain/work/stale-lock.test.ts:197:    expect(awaiting(AWAITING_CHECKS_GRACE_MINUTES)).toBe(\\\"release\\\");\\n--- lifecycle\\nsrc/adapters/github/removed-comment.ts:327:export function takeDownUnclaimedHoldMarkers(opts: {\\nsrc/entrypoints/machinery/validate-pull-request.ts:144:import { takeDownPersonCommand, takeDownUnclaimedHoldMarkers } from \\\"../../adapters/github/removed-comment.ts\\\";\\nsrc/entrypoints/machinery/validate-pull-request.ts:1101:    takeDownUnclaimedHoldMarkers({ repo, number: values.number ?? \\\"\\\", log });\\n--- writers\\nsrc/entrypoints/tools/mcp/lib/github/git.ts:18:import { HOLD_TAG, withLLMContext } from \\\"../../../../../adapters/github/tags.ts\\\";\\nsrc/entrypoints/tools/mcp/lib/github/git.ts:273:        // `adapters/github/tags.ts`'s `HOLD_TAG`.\\nsrc/entrypoints/tools/mcp/lib/github/git.ts:276:          `${HOLD_TAG.write(\\\"validation\\\")}\\\\nAtomaton: pushed ${head} to this pull request. Running CI; the result routes what happens next.`,\\nsrc/entrypoints/tools/mcp/lib/github/git.ts:304:            \\\"-f\\\", `body=${pushBody.replace(`${HOLD_TAG.write(\\\"validation\\\")}\\\\n`, \\\"\\\")}`,\\nsrc/entrypoints/tools/mcp/lib/github/pr-write.ts:13:import { HOLD_TAG, NOTIFY_TAG, ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG, proseOnly, withLLMContext } from \\\"../../../../../adapters/github/tags.ts\\\";\\nsrc/entrypoints/tools/mcp/lib/github/pr-write.ts:388:      `${HOLD_TAG.write(\\\"validation\\\")}\\\\nAtomaton: CI is running on this pull request; the result routes what happens next.`,\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":212}",
+      "tool_call_id": "chatcmpl-tool-a35bb3f8b64bf542"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8f6e93d27278a962",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/domain/work/thread.ts:700-790\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All the pieces are in the merged tree. Note line 436: `holderOf(handover) === \"person\" ? \"person\" : \"agent\"` — that's `whoseTurn`, unchanged in behaviour (machinery as agent). Line 747: `const holding = holderOf(handover)` in shapedThread presumably.\n\nWait — the merged implementation of the guard rule is `removed: shaped.holder !== \"person\"`. And criterion 5 requires kept cases: after `returned`, after `wrapped-up`, and no turn events. Are those `holder === \"person\"`? holder comes from holderOf(handover): claimed → \"agent\", wrapped-up → \"person\", unclaimed → \"machine\".\n\n- After a `returned` ending with no claim: events=[asked, returned], openClaim undefined → handover = \"unclaimed\" (last event isn't wrapped-up) → holder \"machine\" → removed = true?! But criterion 5 says a person's comment after an agent returned must be kept!\n\nHmm, that's a serious concern. Wait — how does the merged code compute holder? Let me read the merged `shapedThread` in full. There may be a `handover` derivation that accounts for a returned ending. Let me read lines 700-780 of thread.ts.\n\nNote earlier in my session I planned `holder: holderOf(handover)` where handover = claimed | wrapped-up | unclaimed. That maps a RETURNED ending to `unclaimed` → \"machine\" — which would remove person's comments after a returned ending, violating criterion 5!\n\nUnless the merged implementation added a fourth handover state or handled \"a settled turn\". Let me read the actual code.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_fc701ae9-8e58-4e4c-9dee-ee3aca442d49",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/domain/work/thread.ts lines 700-790 of 880\n\n700\t * `latestRequestedAgent` — but it does not move the turn, which is why a person's\n701\t * later comment wins over it.\n702\t */\n703\texport function shapedThread<T extends ThreadEntry>(comments: readonly T[], readers: TurnReaders): ShapedThread<T> {\n704\t  const kept: T[] = [];\n705\t  const events: TurnEvent[] = [];\n706\t  // The ask id of the newest claim not yet answered — the claimed-and-unanswered\n707\t  // state. Undefined is the ball not being a run's, whatever the events say: the claim\n708\t  // is what makes the ball the agent's (#285), and the event rule decides the rest.\n709\t  let openClaim: number | undefined;\n710\t  let openClaimRun: number | undefined;\n711\t  for (const entry of comments) {\n712\t    // The comment's own arrival decides it (#206): the claim the walk has open, or the\n713\t    // events BEFORE it leaving a run working or coming. Its own event is not pushed yet,\n714\t    // which is what keeps a person's own command — the request that starts the turn.\n715\t    if (entry.isHuman && (openClaim !== undefined || whoseTurn(events) === \"agent\")) continue;\n716\t    kept.push(entry);\n717\t    if (!entry.quoted) {\n718\t      // Claims and their answers move the state in the same walk that shapes the\n719\t      // thread, so a reader of the shaped comments and the holder can never\n720\t      // disagree about where the ball was. A quotation carries neither: the tags in\n721\t      // it are the removed author's words, not the thread's own (see\n722\t      // `ThreadEntry.quoted`).\n723\t      const event = eventOf(entry, readers);\n724\t      const claim = readers.claim(entry.body);\n725\t      if (claim !== undefined) {\n726\t        openClaim = claim.ask;\n727\t        openClaimRun = claim.run;\n728\t      } else if (openClaim !== undefined) {\n729\t        const answered = readers.answeredAsk(entry.body);\n730\t        // A `waiting` ending does not close the claim it answers (#208): it PARKS\n731\t        // the turn on the agents working under this node, and the ball does not\n732\t        // come back until the aggregation re-invokes the parent. Keeping the claim\n733\t        // open across the park is what makes a person's comment during the wait an\n734\t        // interruption the shaping excludes -- and the guard removes -- instead of\n735\t        // a turn the person holds. The claim closes when the re-invoked run claims\n736\t        // the parked ask and answers it, or when a `/stop` ends the park.\n737\t        if (answered !== undefined && answered === openClaim && event !== \"waiting\") openClaim = undefined;\n738\t      }\n739\t      if (event !== undefined) events.push(event);\n740\t    }\n741\t  }\n742\t  // The handover this walk leaves standing (#829): a claim still open is `claimed`; with\n743\t  // none open the ball is not an agent's, and the newest word decides only between the two\n744\t  // ways that can be — a settlement is `wrapped-up`, and everything else is an ask.\n745\t  const handover: HandoverState =\n746\t    openClaim !== undefined ? \"claimed\" : events[events.length - 1] === \"wrapped-up\" ? \"wrapped-up\" : \"unclaimed\";\n747\t  const holding = holderOf(handover);\n748\t  return {\n749\t    comments: kept,\n750\t    events,\n751\t    // `unclaimed` is two states wearing one word (#965): a request nobody has taken up\n752\t    // yet — the machinery's turn, and the window this issue is about — and a request an\n753\t    // ending ANSWERED, which hands the ball back to a person. The event rule is what tells\n754\t    // them apart, and it is the rule the walk applied to every comment above, so the\n755\t    // holder and the shaping cannot disagree about where the ball is. With that, this one\n756\t    // field is the whole answer the guard's removal rule reads.\n757\t    holder: holding === \"machine\" && whoseTurn(events) === \"person\" ? \"person\" : holding,\n758\t    ...(openClaim !== undefined ? { openClaim: { ask: openClaim, run: openClaimRun ?? 0 } } : {}),\n759\t  };\n760\t}\n761\t\n762\t/**\n763\t * The agent the node asks for, from the newest request in its shaped thread.\n764\t *\n765\t * The newest request is the current one, so this reads newest-first. The node's BODY\n766\t * is the oldest entry in its own thread — it is what the node was opened asking for —\n767\t * so it is the fallback: a person's later `/reviewer` comment wins over the\n768\t * `/engineer` line the body was opened with, which is the whole point.\n769\t *\n770\t * Read from the SHAPED thread, so a comment the guard is removing does not get to name\n771\t * the next agent in the window before it disappears.\n772\t *\n773\t * Quotations are skipped: the notice preserving a removed comment carries the removed\n774\t * text verbatim, and reading a `/agent` line out of it would make the deleted comment\n775\t * name the next agent after all -- the power the guard removed it to take away,\n776\t * handed back through the message that replaced it.\n777\t *\n778\t * Returns \"\" when nothing in the thread asks for an agent.\n779\t */\n780\texport function latestRequestedAgent(body: string, comments: readonly ThreadEntry[], readers: TurnReaders): string {\n781\t  const { comments: kept } = shapedThread(comments, readers);\n782\t  for (let index = kept.length - 1; index >= 0; index -= 1) {\n783\t    const entry = kept[index]!;\n784\t    if (entry.quoted) continue;\n785\t    const agent = readers.requestedAgent(entry.body);\n786\t    if (agent !== \"\") return agent;\n787\t  }\n788\t  return readers.requestedAgent(body);\n789\t}\n790\t\n\n[90 more lines. Continue with read(path: \"src/domain/work/thread.ts:791\"), or add offset: 791 to this call.]",
+      "tool_call_id": "chatcmpl-tool-8f6e93d27278a962"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-90546e6f12ae69a0",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && echo \\\"--- holder readers\\\"; grep -rn \\\"\\\\.holder\\\" src --include=*.ts | grep -v \\\"holderOf\\\\|ThreadHolder\\\\|test.ts\\\" ; echo \\\"--- pr-write marker\\\"; sed -n 376,398p src/entrypoints/tools/mcp/lib/github/pr-write.ts; echo \\\"--- lifecycle gate\\\"; sed -n 1088,1106p src/entrypoints/machinery/validate-pull-request.ts\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-98467613453ff540",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"aa64d66\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Line 757: `holder: holding === \"machine\" && whoseTurn(events) === \"person\" ? \"person\" : holding`.\n\nSo after a `returned` ending: holderOf(unclaimed) = \"machine\", whoseTurn([asked, returned]) = \"person\" → holder = \"person\". Kept. ✓\nAfter `wrapped-up`: holderOf = \"person\" → \"person\". Kept. ✓\nEmpty thread: events=[] → holderOf(unclaimed)=\"machine\", whoseTurn([])=\"person\" → \"person\". Kept. ✓\nStanding unclaimed ask: events=[asked], whoseTurn=\"agent\" → holder = \"machine\". Removed. ✓\nHand-off with no claim: events=[asked, handed-off] → whoseTurn=\"agent\" → \"machine\" → removed ✓.\nParked (`waiting`) without claim? The claim normally stays open → \"agent\". If claim was removed by hand: handover = unclaimed (last event waiting), whoseTurn([...waiting]) = agent, so holder = \"machine\" → removed ✓ (good).\nMachine hold marker: events=[asked] → machine → removed ✓.\n\nSo the merged implementation satisfies criterion 5 and 1-4 at the holder level.\n\nNow the guard's removal rule in the adapter is `removed: shaped.holder !== \"person\"` (for the unlisted/read-after-write case) and, for a listed comment, `!shaped.comments.includes(listed)` — the walk decides there. Good.\n\nWait, one nuance: `holder` is now a combined answer that folds `whoseTurn` in — meaning the doc I wrote (\"holder is holderOf unchanged\") differs, but the behaviour matches the issue's union rule. Fine; reviewer accepted it.\n\nNow: does anything else read `shaped.holder` expecting only true/false of \"agent\"? `runInFlight` line 668-669 uses `shaped.holder === \"agent\" || whoseTurn(...)` — with the folded holder, `holder === \"agent\"` covers claimed; plus whoseTurn. Semantics preserved ✓.\n\nAre there other readers of `shaped.holder`? Let me grep to confirm only those.\n\nThen, criterion 6: lifecycle. `validate-pull-request.ts:1101` calls takeDown only when `outcome.next === undefined`. Let me verify the surrounding condition. And the writers: git.ts posts tag then PATCHes it off on failed dispatch; pr-write posts after successful dispatch.\n\nAlso criterion 1's actual incident: `create_pr` → marker on PR only after dispatch success. Let me verify pr-write.ts around 380-400.\n\nThen run the focused tests on main to confirm the merged tree is green here (the CI already said green, but a local confirmation on the merged head is a measurement I can make). Actually the merge is exactly c59728e's tree plus main's state (merge commit). CI ran on c59728e which was the PR head; the merge commit aa64d66 is a merge into main at afb04f5. A merge could in principle break, but check runs on the merge commit? Let me check `get_check_runs` for aa64d66.\n\nLet me batch: grep for holder readers, read pr-write 375-400, read validate-pull-request 1085-1105, and get_check_runs on the merge commit.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_98c93668-7a03-4bf3-b6eb-20fb2a32c1aa",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"--- holder readers\\nsrc/adapters/github/thread.ts:527:    return { removed: shaped.holder !== \\\"person\\\", parked, awaitingChecks, holder: shaped.holder, lock };\\nsrc/adapters/github/thread.ts:528:  return { removed: !shaped.comments.includes(listed), parked, awaitingChecks, holder: shaped.holder, lock };\\nsrc/adapters/github/thread.ts:626: * since #965 (`ShapedThread.holder`, which is a run's whenever either clause says so),\\nsrc/adapters/github/thread.ts:668:  if (options.merged === true) return shaped.holder === \\\"agent\\\";\\nsrc/adapters/github/thread.ts:669:  return shaped.holder === \\\"agent\\\" || whoseTurn(shaped.events) === \\\"agent\\\";\\nsrc/adapters/github/tags.ts:275: * `shapedThread.holder` read a person, all of it one fact (this run claimed nothing)\\nsrc/domain/work/handover.ts:36: * turn is the machinery's and a comment races it. `shapedThread.holder` carries that\\nsrc/domain/work/handover.ts:46: * by accident with a lie: `whoseTurn`, `requestOutstanding`, `shapedThread.holder` and\\nsrc/entrypoints/machinery/guard-comment-during-run.ts:48: * `ShapedThread.holder` and `commentWouldBeRemoved`, which is the one rule this and every\\nsrc/entrypoints/machinery/guard-comment-during-run.ts:159:        : opts.holder === \\\"machine\\\"\\nsrc/entrypoints/machinery/guard-comment-during-run.ts:347:      holder: hold.holder,\\n--- pr-write marker\\n  const validationDispatched = dispatchPrValidation(REPO, num, branch, { ask: waitingCommentId });\\n  if (validationDispatched) {\\n    // The pull request's own hold (#965), posted only now: the `waiting` ending above is\\n    // on the ISSUE, and the run this validation starts claims THAT comment — so nothing\\n    // has ever claimed anything on the pull request, whose thread read as a person's for\\n    // the whole check and kept comments a running verdict was about to act on. After the\\n    // dispatch, never before: a refused one leaves the session open, and a hold standing\\n    // for a run nobody started would make the guard remove every comment a person writes\\n    // on the pull request. What takes it down is `validate-pull-request.ts`, where a\\n    // verdict dispatches nobody.\\n    const holdBody = withLLMContext(\\n      \\\"exclude\\\",\\n      `${HOLD_TAG.write(\\\"validation\\\")}\\\\nAtomaton: CI is running on this pull request; the result routes what happens next.`,\\n    );\\n    if (gh(\\\"pr\\\", \\\"comment\\\", String(num), \\\"--repo\\\", REPO, \\\"--body\\\", holdBody).code !== 0) {\\n      log(`createPr: could not post the validation hold on PR #${num}; a comment made there while CI runs is kept`);\\n    }\\n    // The turn is PARKED: this session ends inside this call, the work it started runs\\n    // on the pull request, and the node keeps its `atomaton/in-progress` label — the\\n    // same treatment `launch_sub_agent`'s children get, and the reason\\n    // `shouldReleaseGuard` holds for a parked turn (`domain/work/turn.ts`). The runner\\n    // reads it back out of this run's own ops log by grepping for the op name\\n    // `logDispatch` writes with `elsewhere`; without the entry, this run's ending was\\n--- lifecycle gate\\n  // The hold markers this pull request was being validated under (#965), taken back before\\n  // the brief is posted.\\n  //\\n  // A validation puts a hold on the pull request — `create_pr`'s marker, `commit_and_push`'s\\n  // push comment — because until its verdict lands a person's comment there would race the\\n  // run whose result decides what happens next. A verdict that dispatches NOBODY is the end\\n  // of that: no run is coming to take the hold up, and a marker left standing would keep the\\n  // newest event `asked` forever — the guard would remove every comment a person writes on\\n  // this pull request, with a notice telling them to wait for a run nobody asked for.\\n  //\\n  // A marker a run has claimed stays: the push comment is also the ask the re-validated run\\n  // took up, so deleting it would erase the record of work that started.\\n  if (outcome.next === undefined) {\\n    takeDownUnclaimedHoldMarkers({ repo, number: values.number ?? \\\"\\\", log });\\n  }\\n\\n  // Posted whenever CI did not pass: the failing-run URL and the problem list are\\n  // what whoever acts next needs, whether that is the run this verdict dispatches or\\n  // the person its mention reaches.\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":203}",
+      "tool_call_id": "chatcmpl-tool-90546e6f12ae69a0"
+    },
+    {
+      "role": "tool",
+      "content": "[{\"name\":\"run\",\"status\":\"in_progress\",\"conclusion\":null,\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/47432677901/job/145389754630\"},{\"name\":\"dispatch-new-tags\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/47432465269/job/145389309861\"},{\"name\":\"deploy (tag-release)\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/47432465269/job/145389106680\"},{\"name\":\"run\",\"status\":\"in_progress\",\"conclusion\":null,\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/47432474612/job/145389049188\"},{\"name\":\"plan-deploy\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/47432465269/job/145389021108\"}]",
+      "tool_call_id": "chatcmpl-tool-98467613453ff540"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ab5695d381769c16",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"test(\\\\|describe(\\\" src/entrypoints/machinery/guard-comment-during-run.test.ts | sed -n 1,60p\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The merge commit's check runs: \"run\" in_progress (the check on main presumably), deploy workflows succeeded. Not yet a verdict on main's `atomaton-check`; but the PR head was green and the merge is a clean fast-forward-ish merge.\n\nNow, the key question for this post-merge run: are the acceptance criteria met? Let me verify the \"kept\" cases and the incident case with tests on the merged head — i.e., run the focused test files: guard-comment-during-run.test.ts, thread.test.ts (domain), stale-lock.test.ts, validate-pull-request.test.ts, mcp.test.ts, contract awaiting-checks. And check the guard test file actually contains the machine-hold cases.\n\nLet me grep the guard test for machine-hold tests and then run the focused suite.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_19ec5859-3904-47c8-8a5c-1118e0136f81",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"115:describe(\\\"guard-comment-during-run.ts\\\", () => {\\n123:  test(\\\"deletes the comment and notifies the commenter when the ball is with an agent\\\", () => {\\n154:  test(\\\"leaves the comment alone when the ball is with a person\\\", () => {\\n178:  test(\\\"does not delete a person's own command — it is the request that starts the turn\\\", () => {\\n203:  test(\\\"keeps a comment that arrived on a person's turn, even when a command follows it\\\", () => {\\n237:  test(\\\"deletes a comment that arrives while the ball is with an agent\\\", () => {\\n269:  test(\\\"deletes a comment carrying more than one command, and says which\\\", () => {\\n302:  test(\\\"a quoted command is not a second command\\\", () => {\\n331:  test(\\\"a fenced command is not a second command\\\", () => {\\n368:  test(\\\"a comment on a parked node is removed, and the notice names the resume moment\\\", () => {\\n403:  test(\\\"does not refuse two commands when the parse step never ran\\\", () => {\\n429:  test(\\\"does not refuse two commands on a closed node\\\", () => {\\n455:  test(\\\"says the ball is with an agent too when both rules hold\\\", () => {\\n487:  test(\\\"a pull request body naming a reviewer does not block a comment\\\", () => {\\n510:  test(\\\"the notice says the ball is with an agent, not that a label is active\\\", () => {\\n542:  test(\\\"deletes a person's comment while the machinery holds a validation (#965)\\\", () => {\\n576:  test(\\\"deletes a person's comment after an unclaimed command (#965)\\\", () => {\\n606:  test(\\\"keeps a person's comment once the agent has handed the turn back\\\", () => {\\n640:  test(\\\"deletes a person's comment under an awaiting-checks ending with no claim (#965)\\\", () => {\\n673:  test(\\\"keeps deleting on an awaiting-checks hold inside its own grace\\\", () => {\\n720:  test(\\\"fails closed when the thread cannot be read\\\", () => {\\n742:  test(\\\"reads the comment's body back before deleting it\\\", () => {\\n774:  test(\\\"the preserved body is fenced one longer than any fence inside it\\\", () => {\\n804:  test(\\\"says the text could not be preserved when the read-back fails\\\", () => {\\n834:  test(\\\"does not quote the body when the deletion failed\\\", () => {\\n875:  test(\\\"keeps the comment when the run that claimed the turn has finished\\\", () => {\\n909:  test(\\\"still deletes while the run that claimed the turn is going\\\", () => {\\n940:  test(\\\"keeps deleting when the run's status cannot be read\\\", () => {\\n976:  test(\\\"keeps a person's comment on a park past its grace with nothing open under it\\\", () => {\\n1031:  test(\\\"keeps deleting on a park whose grace has not passed\\\", () => {\\n1080:  test(\\\"keeps deleting on a park with work still open under it\\\", () => {\\n1131:  test(\\\"truncates a body over the ceiling, and says so\\\", () => {\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":191}",
+      "tool_call_id": "chatcmpl-tool-ab5695d381769c16"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-87a851ea6f0b35d4",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"wrapped\\\\|WRAPPED\\\" src/entrypoints/machinery/guard-comment-during-run.test.ts | head; echo ====; sed -n 542,615p src/entrypoints/machinery/guard-comment-during-run.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The guard tests cover:\n- 542: machinery holds a validation → delete\n- 576: after an unclaimed command → delete\n- 606: after the agent handed the turn back → keep\n- 640: awaiting-checks ending with no claim → delete\n- 673: awaiting-checks hold inside its own grace → keeps deleting\n- existing keep cases (154, 178, 203, ...) stay.\n\nCriterion 5 mentions \"wrapped-up の決着の後\" and \"no turn events at all\" keep cases. Let me check whether these exist (maybe among 154/178/203 or others). Let me grep for \"wrapped\" in the guard test and thread.test.ts.\n\nThen run the focused tests on main to confirm.\n\nLet me also confirm the notice wording test (the fourth reason) exists — likely within test 542 or 576.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_00d6665a-86c1-4763-aac6-5acce7049c30",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"====\\n  test(\\\"deletes a person's comment while the machinery holds a validation (#965)\\\", () => {\\n    const configDir = makeConfigDir({});\\n    try {\\n      const r = runWithFakeGh(\\n        scriptPath(\\\"guard-comment-during-run.ts\\\"),\\n        [\\\"--number\\\", \\\"9\\\", \\\"--comment-id\\\", \\\"123\\\", \\\"--commenter\\\", \\\"octocat\\\"],\\n        {\\n          cwd: configDir,\\n          env: { GITHUB_REPOSITORY: \\\"owner/repo\\\" },\\n          rules: [\\n            ...thread(\\\"\\\", [bot(HOLD)]),\\n            readBack(123, \\\"my careful note\\\"),\\n            { match: [\\\"api\\\", \\\"DELETE\\\"] },\\n            { match: [\\\"issue\\\", \\\"comment\\\"] },\\n          ],\\n        },\\n      );\\n      expect(r.status).toBe(0);\\n      expect(r.ghCalls.some((c) => c.includes(\\\"DELETE\\\") && c.join(\\\" \\\").includes(\\\"comments/123\\\"))).toBe(true);\\n      const notice = noticeOf(r.ghCalls);\\n      expect(notice).toContain(\\\"@octocat\\\");\\n      expect(notice).toContain(\\\"the machinery holds the turn\\\");\\n      expect(notice).not.toContain(\\\"the ball is with an agent\\\");\\n    } finally {\\n      rmSync(configDir, { recursive: true, force: true });\\n    }\\n  });\\n\\n  /**\\n   * The same answer where the request is a person's own command and nothing has claimed\\n   * it yet (#965): the dispatch went out when the command was read, so a comment arriving\\n   * before the run starts is an interruption of a turn that is starting — #285 said it\\n   * was kept, and that is the answer this issue overturns.\\n   */\\n  test(\\\"deletes a person's comment after an unclaimed command (#965)\\\", () => {\\n    const configDir = makeConfigDir({});\\n    try {\\n      const r = runWithFakeGh(\\n        scriptPath(\\\"guard-comment-during-run.ts\\\"),\\n        [\\\"--number\\\", \\\"9\\\", \\\"--comment-id\\\", \\\"123\\\", \\\"--commenter\\\", \\\"octocat\\\"],\\n        {\\n          cwd: configDir,\\n          env: { GITHUB_REPOSITORY: \\\"owner/repo\\\" },\\n          rules: [\\n            ...thread(\\\"\\\", [\\\"/engineer\\\"]),\\n            readBack(123, \\\"wait, actually\\\"),\\n            { match: [\\\"api\\\", \\\"DELETE\\\"] },\\n            { match: [\\\"issue\\\", \\\"comment\\\"] },\\n          ],\\n        },\\n      );\\n      expect(r.status).toBe(0);\\n      expect(r.ghCalls.some((c) => c.includes(\\\"DELETE\\\") && c.join(\\\" \\\").includes(\\\"comments/123\\\"))).toBe(true);\\n      expect(noticeOf(r.ghCalls)).toContain(\\\"the machinery holds the turn\\\");\\n    } finally {\\n      rmSync(configDir, { recursive: true, force: true });\\n    }\\n  });\\n\\n  /**\\n   * And the line's other side: once the run has answered, the ball is a person's again,\\n   * whatever markers sit above it on the thread. The hold #965 adds must not outlive the\\n   * turn it held.\\n   */\\n  test(\\\"keeps a person's comment once the agent has handed the turn back\\\", () => {\\n    const configDir = makeConfigDir({});\\n    try {\\n      const r = runWithFakeGh(\\n        scriptPath(\\\"guard-comment-during-run.ts\\\"),\\n        [\\\"--number\\\", \\\"9\\\", \\\"--comment-id\\\", \\\"123\\\", \\\"--commenter\\\", \\\"octocat\\\"],\\n        {\\n          cwd: configDir,\\n          env: { GITHUB_REPOSITORY: \\\"owner/repo\\\" },\\n          rules: [\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":192}",
+      "tool_call_id": "chatcmpl-tool-87a851ea6f0b35d4"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9f39f6230ba067c2",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"machine\\\\\\\"\\\\|wrapped-up\\\\|no turn events\\\\|nothing after it\\\" src/domain/work/thread.test.ts | head -20\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-807a36e1ecaada59",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test src/domain/work/thread.test.ts src/domain/work/stale-lock.test.ts src/domain/work/handover.test.ts src/adapters/github/tags.test.ts src/entrypoints/machinery/guard-comment-during-run.test.ts src/entrypoints/machinery/validate-pull-request.test.ts tests/contract/awaiting-checks.test.ts 2>&1 | tail -12\", \"timeout_seconds\": 900}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Good. Now check the domain-level tests for holder three-way and the kept cases (returned/wrapped-up/empty). And the contract test awaiting-checks unchanged.\n\nLet me grep thread.test.ts for machine holder tests and run the focused suites. Run in one batch:\n\n`bun test src/domain/work/thread.test.ts src/domain/work/stale-lock.test.ts src/adapters/github/tags.test.ts src/entrypoints/machinery/guard-comment-during-run.test.ts src/entrypoints/machinery/validate-pull-request.test.ts tests/contract/awaiting-checks.test.ts src/entrypoints/tools/mcp/mcp.test.ts`\n\nThat should be reasonably fast (mcp tests are slow-ish). Let's run.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d50b308f-3197-46fa-aee2-ed9ff6479769",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"125:  test(\\\"a command with nothing after it leaves the node with the agent\\\", () => {\\n223:    expect(shapedThread([human(\\\"/engineer\\\"), human(\\\"wait, actually\\\")], readers).holder).toBe(\\\"machine\\\");\\n233:    expect(shaped.holder).toBe(\\\"machine\\\");\\n298:    expect(asked.holder).toBe(\\\"machine\\\");\\n538:    wrappedUp: (body) => body.includes(\\\"atomaton:handover=wrapped-up\\\"),\\n683: * with nothing after it may still be claimed, and only a caller that knows better (a\\n691:  test(\\\"a request with nothing after it is still the newest\\\", () => {\\n806:    expect(events([\\\"/engineer\\\", \\\"WRAPPED 5 RUN 7\\\"])).toEqual([\\\"asked\\\", \\\"wrapped-up\\\"]);\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":207}",
+      "tool_call_id": "chatcmpl-tool-9f39f6230ba067c2"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"(pass) notifyCiWaiting, through the whole script > the mirrored check > a mirror already at the verdict is left alone [83.64ms]\\n(pass) notifyCiWaiting, through the whole script > the mirrored check > with no mirror on the commit one is created, marked as the mirror [90.67ms]\\n(pass) notifyCiWaiting, through the whole script > the mirrored check > a list read that fails still writes the check [90.25ms]\\n(pass) notifyCiWaiting, through the whole script > the mirrored check > a write that keeps failing is an error naming the check, and the run still ends green [98.34ms]\\n\\n1 tests failed:\\n\\n 264 pass\\n 1 fail\\n 1 error\\n 504 expect() calls\\nRan 265 tests across 7 files. [175.96s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":176153}",
+      "tool_call_id": "chatcmpl-tool-807a36e1ecaada59"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8e5e08766cba5b85",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test src/domain/work/thread.test.ts src/domain/work/stale-lock.test.ts src/domain/work/handover.test.ts src/adapters/github/tags.test.ts src/entrypoints/machinery/guard-comment-during-run.test.ts src/entrypoints/machinery/validate-pull-request.test.ts tests/contract/awaiting-checks.test.ts > /tmp/focused.log 2>&1; echo exit=$?; grep -n \\\"(fail)\\\\|error:\\\" /tmp/focused.log | head -20\", \"timeout_seconds\": 900}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "One test failed on `main`?! That's important. Let's see which one. The tail didn't show the failure detail. Re-run with grep for \"fail\" sections, or check the full output. Let me re-run only the failing file if identifiable. Let me capture output to a file and inspect.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_280c4d43-da3f-44f2-8be6-f1a3b02754e5",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"exit=1\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":176196}",
+      "tool_call_id": "chatcmpl-tool-8e5e08766cba5b85"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-850efb8ae678521a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n -i \\\"fail\\\" /tmp/focused.log | head -20; echo ====; tail -40 /tmp/focused.log\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"92:(pass) holderOf > a handover that failed is the person's, not nobody's\\n95:(pass) handoverOf > a record that the handover failed is the person's [0.03ms]\\n106:(pass) wrapUpHandover > an ask another run claimed is not a handover to declare failed [0.02ms]\\n107:(pass) wrapUpHandover > an ask an ending already answers is answered, not failed [0.04ms]\\n112:(pass) handoverFailureNotice > it says no further run is coming, and names the person it addresses [0.01ms]\\n113:(pass) handoverFailureNotice > it says nothing was decided, and links the log that names what stopped it [0.01ms]\\n114:(pass) handoverFailureNotice > it offers the two ways to resume, through the agent that would run [0.02ms]\\n115:(pass) handoverFailureNotice > with nobody to mention it addresses nobody, rather than an empty `@` [0.02ms]\\n203:(pass) a handover that never completed > the ask it failed to hand over is still the newest request, not a newer one [0.02ms]\\n225:(pass) guard-comment-during-run.ts > fails closed when the thread cannot be read [30.18ms]\\n228:(pass) guard-comment-during-run.ts > says the text could not be preserved when the read-back fails [52.99ms]\\n229:(pass) guard-comment-during-run.ts > does not quote the body when the deletion failed [54.58ms]\\n253:(pass) findReusableCiRun > does not reuse a failed run, whichever event produced it [0.04ms]\\n258:(pass) findReusableCiRun > waits for a run in flight when the only concluded run failed [0.04ms]\\n268:(pass) notifyCiWaiting, through the whole\\n\\n[1111 characters dropped from the middle; 6000 shown]\\n\\nthe input fails the check instead of dispatching at the branch [104.59ms]\\n(pass) notifyCiWaiting, through the whole script > a declaration that cannot be read ends the run with exit 2 and writes nothing [53.03ms]\\n(pass) notifyCiWaiting, through the whole script > a run already going for this commit is announced, with its run URL [10128.82ms]\\n(pass) notifyCiWaiting, through the whole script > the same run asked for by an agent posts no waiting comment [10138.94ms]\\n(pass) notifyCiWaiting, through the whole script > a no-conclusion brief names the run that is still going [10140.39ms]\\n(pass) notifyCiWaiting, through the whole script > a conclusion that arrived after the wait ended is adopted [10129.81ms]\\n(pass) notifyCiWaiting, through the whole script > the verdict is mirrored on the head even where the base requires no checks [91.24ms]\\n(pass) notifyCiWaiting, through the whole script > a base that requires its own context gets that name and the machinery's name mirrored [104.51ms]\\n(pass) notifyCiWaiting, through the whole script > a run already holding the thread dispatches nobody and posts nothing [105.68ms]\\n(pass) notifyCiWaiting, through the whole script > the ask a verdict dispatches nobody for > a green verdict with nothing to dispatch removes it, and says why [128.26ms]\\n(pass) notifyCiWaiting, through the whole script > the ask a verdict dispatches nobody for > a red verdict posts its brief first and the take-down after [10160.31ms]\\n(pass) notifyCiWaiting, through the whole script > the ask a verdict dispatches nobody for > an ask a run took up in the meantime is kept [120.88ms]\\n(pass) notifyCiWaiting, through the whole script > the ask a verdict dispatches nobody for > a validation no person asked for removes nothing [99.87ms]\\n(pass) notifyCiWaiting, through the whole script > the hold the validation ran under > a verdict that dispatches nobody takes it down [106.32ms]\\n(pass) notifyCiWaiting, through the whole script > the hold the validation ran under > a hold a run claimed is the record of a run that started, and stays [106.82ms]\\n(pass) notifyCiWaiting, through the whole script > the hold the validation ran under > a verdict that dispatches an agent leaves the hold to the run it starts [92.41ms]\\n(pass) notifyCiWaiting, through the whole script > a red verdict posts its brief and nothing else [10129.32ms]\\n(pass) notifyCiWaiting, through the whole script > a failed run on the head is re-asked instead of reused [10128.89ms]\\n(pass) notifyCiWaiting, through the whole script > a red verdict dispatches the call the thread is waiting with [10133.91ms]\\n(pass) notifyCiWaiting, through the whole script > a tree carrying conflict markers > says it is waiting and names the files, instead of reporting a failure [10131.04ms]\\n(pass) notifyCiWaiting, through the whole script > a tree carrying conflict markers > CI is still dispatched for a marker tree [10146.34ms]\\n(pass) notifyCiWaiting, through the whole script > a tree carrying conflict markers > the mirrored check is still written as failing [10132.04ms]\\n(pass) notifyCiWaiting, through the whole script > a tree carrying conflict markers > says it is waiting even when the check passed [105.11ms]\\n(pass) notifyCiWaiting, through the whole script > a tree carrying conflict markers > a tree with no markers gets the failure brief as before [10130.74ms]\\n(pass) notifyCiWaiting, through the whole script > the mirrored check > a write that fails once is retried, and the check is written [97.62ms]\\n(pass) notifyCiWaiting, through the whole script > the mirrored check > an existing mirror is moved to the verdict rather than duplicated [91.94ms]\\n(pass) notifyCiWaiting, through the whole script > the mirrored check > every stale mirror of the name is brought to the verdict [99.32ms]\\n(pass) notifyCiWaiting, through the whole script > the mirrored check > a mirror already at the verdict is left alone [83.24ms]\\n(pass) notifyCiWaiting, through the whole script > the mirrored check > with no mirror on the commit one is created, marked as the mirror [91.36ms]\\n(pass) notifyCiWaiting, through the whole script > the mirrored check > a list read that fails still writes the check [91.98ms]\\n(pass) notifyCiWaiting, through the whole script > the mirrored check > a write that keeps failing is an error naming the check, and the run still ends green [98.03ms]\\n\\n1 tests failed:\\n\\n 264 pass\\n 1 fail\\n 1 error\\n 504 expect() calls\\nRan 265 tests across 7 files. [176.00s]\\n\",\"stderr\":\"\",\"output_truncated\":true,\"execution_time_ms\":194}",
+      "tool_call_id": "chatcmpl-tool-850efb8ae678521a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9a14633da0329750",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n -E \\\"^\\\\(fail\\\\)|Unhandled error|error:|Expected|Received\\\" /tmp/focused.log | head -20; echo ====; grep -c \\\"\\\" /tmp/focused.log; sed -n 255,275p /tmp/focused.log\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The failure detail is in the truncated middle. Let me search the log for the failure block — bun prints \"(fail)\" lines and a summary of the failing test. grep \"(fail)\" gave nothing? Because output truncation? The grep printed only \"(pass)\"-containing lines due to my pattern \"fail\" matching \"fails\"/\"failed\". So no line contains \"(fail)\"? Odd. Maybe the failing test is an \"error\" (unhandled) rather than a test failure, and bun reports \"1 fail, 1 error\".\n\nLet me grep the log for \"error\" or unexpected text.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_05341e79-f608-402c-a590-a4bacc1764e6",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"5:# Unhandled error between tests\\n====\\n306\\n(pass) findReusableCiRun > ignores a cancelled run [0.03ms]\\n(pass) findReusableCiRun > does not wait for a pull_request run in flight [0.04ms]\\n(pass) findReusableCiRun > prefers a concluded run to one still going, whichever is newer [0.04ms]\\n(pass) findReusableCiRun > waits for a run in flight when the only concluded run failed [0.04ms]\\n(pass) findReusableCiRun > takes the newest when the commit has several runs [0.03ms]\\n(pass) notifyCiWaiting, through the whole script > a reused run posts nothing [100.90ms]\\n(pass) notifyCiWaiting, through the whole script > green with nobody named reports the hand-over to a person [99.62ms]\\n(pass) notifyCiWaiting, through the whole script > a red verdict reports no hand-over, so the label write cannot loop [10131.05ms]\\n(pass) notifyCiWaiting, through the whole script > a run that never reported reports no hand-over [10139.28ms]\\n(pass) notifyCiWaiting, through the whole script > a green pull_request run on the head is reused instead of dispatched again [98.83ms]\\n(pass) notifyCiWaiting, through the whole script > a held pull_request run is not a verdict and does not block a dispatch [10144.84ms]\\n(pass) notifyCiWaiting, through the whole script > a run dispatched by this validation is announced, with its run URL [10145.26ms]\\n(pass) notifyCiWaiting, through the whole script > CI is dispatched from the default branch, with the head commit as its input [10138.12ms]\\n(pass) notifyCiWaiting, through the whole script > a default branch that does not declare the input fails the check instead of dispatching at the branch [104.59ms]\\n(pass) notifyCiWaiting, through the whole script > a declaration that cannot be read ends the run with exit 2 and writes nothing [53.03ms]\\n(pass) notifyCiWaiting, through the whole script > a run already going for this commit is announced, with its run URL [10128.82ms]\\n(pass) notifyCiWaiting, through the whole script > the same run asked for by an agent posts no waiting comment [10138.94ms]\\n(pass) notifyCiWaiting, through the whole script > a no-conclusion brief names the run that is still going [10140.39ms]\\n(pass) notifyCiWaiting, through the whole script > a conclusion that arrived after the wait ended is adopted [10129.81ms]\\n(pass) notifyCiWaiting, through the whole script > the verdict is mirrored on the head even where the base requires no checks [91.24ms]\\n(pass) notifyCiWaiting, through the whole script > a base that requires its own context gets that name and the machinery's name mirrored [104.51ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":196}",
+      "tool_call_id": "chatcmpl-tool-9a14633da0329750"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b6b35499459f72c7",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 1,40p /tmp/focused.log\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"bun test v1.4.2 (744846f84)\\n\\ntests/contract/awaiting-checks.test.ts:\\n\\n# Unhandled error between tests\\n-------------------------------\\n58 | \\n59 | type Step = { name?: string; run?: string; if?: string; env?: Record<string, string> };\\n60 | type WorkflowDocument = { jobs?: Record<string, { steps?: Step[] }> };\\n61 | \\n62 | const runners = Object.values(\\n63 |   (Bun.YAML.parse(readFileSync(\\\"dist/.github/workflows/atomaton-runner.yml\\\", \\\"utf8\\\")) as WorkflowDocument).jobs ?? {},\\n                       ^\\nENOENT: no such file or directory, open 'dist/.github/workflows/atomaton-runner.yml'\\n    path: \\\"dist/.github/workflows/atomaton-runner.yml\\\",\\n syscall: \\\"open\\\",\\n   errno: -2,\\n    code: \\\"ENOENT\\\"\\n\\n      at /home/runner/work/atomaton/atomaton/tests/contract/awaiting-checks.test.ts:63:19\\n-------------------------------\\n\\n\\nsrc/adapters/github/tags.test.ts:\\n(pass) withoutTags > a result comment arrives without its bookkeeping [0.94ms]\\n(pass) withoutTags > a tag in the middle of a body goes too [0.04ms]\\n(pass) withoutTags > a body a person edited in the browser is left as clean as one we wrote [0.07ms]\\n(pass) withoutTags > stripping twice is stripping once [0.06ms]\\n(pass) withoutTags > the marker for what must not reach the model does not reach the model [0.04ms]\\n(pass) withoutTags > who to mention is machinery, not conversation [0.02ms]\\n(pass) withoutTags > an issue explaining the format keeps its explanation [0.02ms]\\n(pass) withoutTags > a body handed back inside JSON is stripped as cleanly as a raw one [0.06ms]\\n(pass) withoutTags > text with no tag in it is returned as it was [0.02ms]\\n(pass) withoutTags > a tag defined after this test was written is stripped too [0.04ms]\\n(pass) withoutTags on a fenced sample > a tag inside a fence is part of the sample [0.10ms]\\n(pass) withoutTags on a fenced sample > the bookkeeping around the sample still goes [0.07ms]\\n(pass) withoutTags on a fenced sample > a fence never closed protects the rest [0.03ms]\\n(pass) withoutTags on a fenced sample > tilde fences count too [0.07ms]\\n(pass) withoutTags on a fenced sample > a reader sees no tag from inside a fence [0.20ms]\\n(pass) withoutTags on a fenced sample > a quoted fence is a sample too [0.20ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":191}",
+      "tool_call_id": "chatcmpl-tool-b6b35499459f72c7"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b1dd4d366f610076",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git diff --stat c59728e aa64d66 | tail -3; echo \\\"diff-exit=$?\\\"; git rev-parse c59728e aa64d66^{tree} c59728e^{tree} 2>/dev/null | head -3\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-a77c5c2bd22197be",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run synth >/tmp/synth2.log 2>&1; echo synth=$?; bun test tests/contract/awaiting-checks.test.ts 2>&1 | tail -6\", \"timeout_seconds\": 600}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The failure is environmental: `tests/contract/awaiting-checks.test.ts` reads `dist/.github/workflows/atomaton-runner.yml`, which requires `bun run synth` first. I ran the focused tests without synth in this run (the worktree was fresh on main; dist may not exist). The 1 \"fail\" is that unhandled error at import, not a real failure.\n\nLet me run `bun run synth` then re-run the contract test to confirm it's green. Then the criteria check is essentially complete.\n\nAlso I should verify the acceptance criteria more concretely for the incident case — e.g. `create_pr`'s hold marker and the guard's removal are covered by tests (mcp.test.ts and guard tests). The mcp test file is huge/slow; CI already ran the full suite on the PR head, and main's tree equals the PR head's tree for these files (merge). Actually I could run the full `bun run test` on main to be thorough, but that's ~5 min plus synth. Since the merged tree is what CI validated at c59728e (green), a full local re-run adds little. However, the post-merge judgement should confirm on the merged branch. Let me at least run synth + the contract test, then run `bun run test` (5 min) — it's the honest verification of \"what merged\". Hmm, is it worth 5+ minutes? I have time budget presumably. The merge is a merge of c59728e into main (afb04f5); a semantic conflict is conceivable if main moved other files, but c59728e was already merged up-to-date. Let me check whether aa64d66's tree equals c59728e's tree for the changed files — simpler: `git diff c59728e aa64d66 --stat`. If empty, main's tree == PR head tree.\n\nLet me check that; if empty, the CI green on c59728e applies exactly.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_763b4873-5b4f-461d-a7f5-f34064f6227f",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"diff-exit=0\\nc59728e\\n\",\"stderr\":\"fatal: ambiguous argument 'c59728e': unknown revision or path not in the working tree.\\nUse '--' to separate paths from revisions, like this:\\n'git <command> [<revision>...] -- [<file>...]'\\n\",\"output_truncated\":false,\"execution_time_ms\":193}",
+      "tool_call_id": "chatcmpl-tool-b1dd4d366f610076"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"synth=0\\n(pass) a readiness read that failed (#947) > both steps that write the ending read the fact [0.15ms]\\n\\n 19 pass\\n 0 fail\\n 75 expect() calls\\nRan 19 tests across 1 file. [61.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":808}",
+      "tool_call_id": "chatcmpl-tool-a77c5c2bd22197be"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ad8686b3f2eccb6f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"965\\\" src/entrypoints/tools/mcp/mcp.test.ts | head -20\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The shallow clone doesn't have c59728e (depth 1), so I can't diff. But `git diff --stat c59728e aa64d66` returned exit 0? Actually the \"diff-exit=$?\" was for `tail`, not git. And the second git command failed on c59728e being unknown. So c59728e isn't in the shallow history. Fine.\n\nThe contract test `awaiting-checks` passes on main (19 pass / 0 fail) after synth — so criterion \"that thread's answer must not move\" holds.\n\nNow, critically: the incident criterion (#1). The merged code: `create_pr` posts the hold marker on the PR after a successful validation dispatch; the guard removes a person's comment when `shaped.holder !== \"person\"`, with a notice \"the machinery holds the turn...\". Tests for that exist in mcp.test.ts and guard tests. Let me confirm the mcp test asserts the create_pr marker and the push comment tag, and run those specific tests (mcp.test.ts is big; I can run with a name filter). Let me grep mcp.test.ts for the relevant test names and run them by filter.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c08f065e-e386-4f7e-8eef-eca1e0fbebfc",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"1027:      // Two comments on the pull request now (#965): the hold the validation runs\\n1093:      // Two comments on the pull request now (#965): the hold the validation runs\\n1860:            // refused, so no validation is running under it — #965)...\\n1898:      // It carries the hold (#965): while the validation this comment starts is running,\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":193}",
+      "tool_call_id": "chatcmpl-tool-ad8686b3f2eccb6f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-93af0b75b2bf038a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 1885,1925p src/entrypoints/tools/mcp/mcp.test.ts; echo ====; sed -n 1015,1040p src/entrypoints/tools/mcp/mcp.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"      const refusedReport = reports.find((line) => line.includes(\\\"was NOT dispatched after this push\\\"));\\n      expect(refusedReport).toContain(\\\"check_merge_readiness\\\");\\n      expect(refusedReport).toContain(\\\"-f ask=555\\\");\\n      expect(refusedReport).not.toContain(\\\"No tool in this run\\\");\\n      const notice = frames.find((f) => f.method === \\\"notifications/message\\\" && `${f.params?.data}`.includes(\\\"NOT dispatched after this push\\\"));\\n      expect(notice.params.level).toBe(\\\"warning\\\");\\n\\n      // The cycle the warning describes: the comment was posted, the dispatch tried.\\n      // The same read the fake itself does: substring per argv element, because the\\n      // element holds the full path, not the needle.\\n      const calls = readFileSync(log, \\\"utf8\\\").trim().split(\\\"\\\\n\\\").filter(Boolean).map((line) => JSON.parse(line) as string[]);\\n      const posted = calls.find((argv) => argv.some((a) => a.includes(\\\"issues/123/comments\\\")) && argv.includes(\\\"POST\\\"));\\n      expect(posted, \\\"the push comment is posted before the dispatch\\\").toBeTruthy();\\n      // It carries the hold (#965): while the validation this comment starts is running,\\n      // nothing has claimed anything ON the pull request, so without this its thread reads\\n      // as a person's and a comment made there is kept for a verdict already on its way.\\n      expect(posted?.[posted.indexOf(\\\"-f\\\") + 1]).toContain(\\\"atomaton:hold=validation\\\");\\n      expect(calls.some((argv) => argv[0] === \\\"workflow\\\" && argv[1] === \\\"run\\\")).toBe(true);\\n      // And the hold comes OFF with the dispatch that never happened: a marker left\\n      // standing would keep the newest turn event `asked` for good, and every comment a\\n      // person writes on the pull request would be removed for a run nobody started.\\n      const patched = calls.find((argv) => argv.some((a) => a.includes(\\\"issues/comments/555\\\")) && argv.includes(\\\"PATCH\\\"));\\n      expect(patched, \\\"the refused dispatch takes its hold back\\\").toBeTruthy();\\n      expect(patched?.[patched.indexOf(\\\"-f\\\") + 1]).not.toContain(\\\"atomaton:hold=validation\\\");\\n      expect(refusedReport).not.toContain(\\\"could not be edited\\\");\\n    } finally {\\n      removeTemp(root);\\n      removeTemp(dir);\\n    }\\n  }, 60_000);\\n\\n  /**\\n   * #360. A sub-issue's run starts on the base branch and only learns where its work\\n   * goes at the first commit, so when the parent's branch had moved in a file the run\\n   * also edited, `git checkout -b` refused to switch — \\\"Your local changes to the\\n   * following files would be overwritten\\\" — and `commit_and_push` reported \\\"Could not\\n   * create branch\\\". The run had no way past it short of cloning the repository\\n   * elsewhere to find the divergence and hand-splitting the change.\\n   *\\n   * Both halves of what that cost are asserted here: the refusal is gone, replaced by a\\n   * named conflict in the file the two bases disagree about; and the parent's work in a\\n====\\n            { match: [\\\"pr\\\", \\\"comment\\\"], stdout: \\\"\\\" },\\n          ]),\\n        },\\n        work,\\n      );\\n      expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();\\n      expect(JSON.parse(response.result.content[0].text).validation_dispatched, \\\"CI still runs\\\").toBe(true);\\n\\n      const calls = readFileSync(log, \\\"utf8\\\").trim().split(\\\"\\\\n\\\").map((line) => JSON.parse(line) as string[]);\\n      const created = calls.find((argv) => argv.includes(\\\"pr\\\") && argv.includes(\\\"create\\\"));\\n      const body = created?.[created.indexOf(\\\"--body\\\") + 1] ?? \\\"\\\";\\n      expect(body, \\\"no reviewer line is written\\\").not.toMatch(/^\\\\//m);\\n      // Two comments on the pull request now (#965): the hold the validation runs\\n      // under, and the notice a person reads. The hold is what makes a comment posted\\n      // while CI runs an interruption of a run that is starting rather than a person's\\n      // turn, so both are asserted here, where `create_pr` writes them.\\n      const comments = calls\\n        .filter((argv) => argv.includes(\\\"pr\\\") && argv.includes(\\\"comment\\\"))\\n        .map((argv) => argv[argv.indexOf(\\\"--body\\\") + 1] ?? \\\"\\\");\\n      expect(\\n        comments.find((text) => text.includes(\\\"no reviewer named and nobody mentioned\\\")),\\n        \\\"the person is told nothing is scheduled to look at it\\\",\\n      ).toBeTruthy();\\n      expect(\\n        comments.find((text) => text.includes(\\\"atomaton:hold=validation\\\")),\\n        \\\"the pull request is held for the validation this dispatch started\\\",\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":192}",
+      "tool_call_id": "chatcmpl-tool-93af0b75b2bf038a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b73552965798b482",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run test > /tmp/full-main.log 2>&1; echo exit=$?; tail -6 /tmp/full-main.log\", \"timeout_seconds\": 2400}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The tests cover the writers and the PATCH-off. Good.\n\nNow let me run the specific mcp tests to confirm they pass on the merged tree — the names around 1027/1898. Running mcp.test.ts with a `-t` filter by test name. Let me find the enclosing test names.\n\nActually, the full `bun run test` on main would cover everything and is the most defensible. It took 5 minutes earlier. I have time (the run has a budget, but 5 min is acceptable). Let me just run the full suite now that synth has been done. That gives me a measured statement about the merged head.\n\nLet me do it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_3aef425a-c935-4f14-b9d4-8718f67bf542",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"exit=0\\n(pass) shell-guard.ts > unparseable input is refused [8.61ms]\\n\\n 3268 pass\\n 0 fail\\n 10518 expect() calls\\nRan 3268 tests across 242 files. [310.79s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":311562}",
+      "tool_call_id": "chatcmpl-tool-b73552965798b482"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9200850a08584f92",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run typecheck 2>&1 | tail -2; ATOMA_BIN=/usr/local/bin/atoma bun run test:e2e 2>&1 | tail -5\", \"timeout_seconds\": 1200}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "On main (aa64d66): 3268 pass / 0 fail (more tests than before because main gained tests from #968 etc.). typecheck? Run `bun run typecheck` too for completeness. And run e2e on main with ATOMA_BIN (since the e2e fix is part of this work and criterion 1's guard behaviour is unit-covered; but the e2e suite is what broke before). Let's run both.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_6ffb1c91-f61f-4d7a-b9f0-e98e27babd47",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"$ tsc --noEmit\\n\\n 11 pass\\n 0 fail\\n 65 expect() calls\\nRan 11 tests across 6 files. [1002.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":8099}",
+      "tool_call_id": "chatcmpl-tool-9200850a08584f92"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a4b653fc8ef2186b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git ls-files dist | wc -l; grep -n '\\\"version\\\"' package.json; echo ====; grep -n \\\"holder\\\" src/domain/work/thread.test.ts | head -30\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "typecheck exits 0 (no output beyond the command echo). e2e 11 pass on main.\n\nNow the post-merge judgement against the 7 acceptance criteria. Let me map specifically:\n\n1. **PR created by `create_pr` under validation (hold marker on the thread): a person's comment is deleted with a quoted `<details>` notice.** \n   - Code: `pr-write.ts:388` posts `HOLD_TAG` after a successful dispatch; `thread.ts:112-119` reader; `eventOf` reads it as `asked`; holder → \"machine\"; `commentWouldBeRemoved` removed=true; guard posts the notice (guard test 542 asserts DELETE + notice contains \"the machinery holds the turn\", and the notice quotes the body via `readBack(123, \"my careful note\")`).\n   - Met, modulo the fact that this is verified by tests against a fake `gh`, not observed on real GitHub. That's inherent (the issue itself accepts tests).\n\n2. **Same for a `commit_and_push` re-validation wait**: push comment carries the tag (`git.ts:276`), mcp test asserts `atomaton:hold=validation` in the posted body; guard treats it as a machine hold. Met.\n\n3. **Unclaimed ask on an issue** (a dispatched command the runner hasn't claimed): guard test 576 (\"deletes a person's comment after an unclaimed command\"). Met.\n\n4. **awaiting-checks hold**: guard test 640 (deletes under an awaiting-checks ending with no claim) and 673 (keeps deleting inside its own grace, `AWAITING_CHECKS_GRACE_MINUTES` 50 min, stale-lock tests 191/197). Met.\n\n5. **Kept cases**: guard test 606 (after the agent handed the turn back), domain tests holder \"person\" for returned/wrapped-up/empty; the whole existing keep suite green (3268 pass). Also the walk's own rule keeps a person's first command on an empty thread (test 178). Met.\n   - \"wrapped-up の決着の後\" specifically: holderOf(wrapped-up) = \"person\" → holder \"person\". Is there a guard test for a wrapped-up thread? The guard tests list doesn't show a \"wrapped-up\" named test, but domain thread.test.ts:806 covers the event, and holderOf covers person. Let me quickly verify there's a test pinning holder \"person\" after a wrapped-up record in thread.test.ts — grep earlier showed \"wrappedUp\" only at 538 and 806. Let me check whether thread.test.ts has a holder assertion for wrapped-up.\n\n6. **Lifecycle**: `validate-pull-request.ts:1101` `if (outcome.next === undefined) takeDownUnclaimedHoldMarkers(...)`; tests under \"the hold the validation ran under\": \"a verdict that dispatches nobody takes it down\", \"a hold a run claimed is the record of a run that started, and stays\", \"a verdict that dispatches an agent leaves the hold to the run it starts\" — all pass. Also the guard's PATCH-off test. Met.\n\n7. **No dist/, no version bump**: the PR's file list had no `dist/` or `package.json` (reviewer's diff stat 21 files, all src/tests). I can't diff the merge in this shallow clone, but I can check `package.json` version and whether `dist/` is tracked: `git ls-files dist | head`. If dist isn't tracked at all, criterion is met trivially.\n\nLet me check: `git ls-files dist | wc -l` and package.json version.\n\nAlso let me check the wrapped-up holder test.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_35a09025-de9b-4c2b-a680-74d59ad98609",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"0\\n5:  \\\"version\\\": \\\"0.35.1\\\",\\n====\\n223:    expect(shapedThread([human(\\\"/engineer\\\"), human(\\\"wait, actually\\\")], readers).holder).toBe(\\\"machine\\\");\\n233:    expect(shaped.holder).toBe(\\\"machine\\\");\\n287:  // The holder, out of the same walk: the agent exactly while a claim is open, the\\n290:  test(\\\"the holder is the agent while a claim is open and the person after its answer\\\", () => {\\n292:    expect(open.holder).toBe(\\\"agent\\\");\\n294:    expect(closed.holder).toBe(\\\"person\\\");\\n298:    expect(asked.holder).toBe(\\\"machine\\\");\\n300:    expect(shapedThread([], readers).holder).toBe(\\\"person\\\");\\n308:    expect(parked.holder).toBe(\\\"agent\\\");\\n327:    expect(resumed.holder).toBe(\\\"person\\\");\\n339:    expect(stopped.holder).toBe(\\\"person\\\");\\n571:    expect(shapedThread([notice], lineReaders).holder).toBe(\\\"person\\\");\\n813:    expect(shaped.holder).toBe(\\\"person\\\");\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":196}",
+      "tool_call_id": "chatcmpl-tool-a4b653fc8ef2186b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a1d8594135488ec7",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 284,305p src/domain/work/thread.test.ts; echo ====; sed -n 800,818p src/domain/work/thread.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"    ).toEqual([\\\"CLAIM 5 RUN 7\\\", \\\"CLAIM 6 RUN 8\\\", \\\"RESULT done ANSWERS 5\\\"]);\\n  });\\n\\n  // The holder, out of the same walk: the agent exactly while a claim is open, the\\n  // machinery while its own request stands unclaimed (#965), and the person after the\\n  // claim is answered.\\n  test(\\\"the holder is the agent while a claim is open and the person after its answer\\\", () => {\\n    const open = shapedThread([machine(\\\"CLAIM 5 RUN 7\\\")], readers);\\n    expect(open.holder).toBe(\\\"agent\\\");\\n    const closed = shapedThread([machine(\\\"CLAIM 5 RUN 7\\\"), machine(\\\"RESULT done ANSWERS 5\\\")], readers);\\n    expect(closed.holder).toBe(\\\"person\\\");\\n    // A person's own command is a request the machinery acts on: the run that takes it\\n    // up has not started, and until it does the turn is the machinery's.\\n    const asked = shapedThread([human(\\\"/engineer\\\")], readers);\\n    expect(asked.holder).toBe(\\\"machine\\\");\\n    // Reading the body does not move the turn, so an untouched node is a person's.\\n    expect(shapedThread([], readers).holder).toBe(\\\"person\\\");\\n  });\\n\\n  // #208, 案1: a `waiting` ending PARKS the turn — the claim it answers stays open\\n  // across the park, so a person's comment during the wait is an interruption the\\n  // shaping excludes (the guard deletes it), not a turn the person holds.\\n====\\ndescribe(\\\"a handover that never completed\\\", () => {\\n  const asked = human(\\\"/engineer\\\");\\n  const record = machine(\\\"WRAPPED 5 RUN 7\\\");\\n  const thread = [asked, record];\\n\\n  test(\\\"it is a turn event of its own — not the turn's ending\\\", () => {\\n    expect(events([\\\"/engineer\\\", \\\"WRAPPED 5 RUN 7\\\"])).toEqual([\\\"asked\\\", \\\"wrapped-up\\\"]);\\n  });\\n\\n  test(\\\"every reader of the ball puts it with the person\\\", () => {\\n    const shaped = shapedThread(thread, readers);\\n    expect(whoseTurn(shaped.events)).toBe(\\\"person\\\");\\n    expect(requestOutstanding(shaped.events)).toBe(false);\\n    expect(shaped.holder).toBe(\\\"person\\\");\\n    expect(shaped.openClaim).toBeUndefined();\\n    expect(threadHold(shaped.events, shaped.openClaim)).toEqual({ kind: \\\"with-person\\\" });\\n  });\\n\\n  /**\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":189}",
+      "tool_call_id": "chatcmpl-tool-a1d8594135488ec7"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8bc3b8c4f367e289",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 330,375p src/entrypoints/machinery/guard-comment-during-run.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All criterion-5 cases are pinned: claim closed → person; empty thread → person; wrapped-up → person (thread.test.ts:813); parked with an open claim → agent. And the guard's kept tests (154, 178, 203, 606).\n\n`dist/` is untracked (0 files), `package.json` version untouched at 0.35.1. Criterion 7 met.\n\nSo all 7 acceptance criteria are met on the merged head, and the merged tree is green locally: typecheck 0, 3268 pass / 0 fail, e2e 11 pass / 0 fail, contract awaiting-checks 19 pass.\n\nOne caveat to state honestly: criterion 1's \"with a quoted `<details>` notice\" — the notice form. Let me verify the notice includes the quoted block for the machine-hold path. The guard test 542 does `readBack(123, \"my careful note\")` and asserts DELETE + notice contains \"the machinery holds the turn\"; does it assert the quoted text/details? The existing notice-building code is shared, and other tests assert the details/quotes. Test 774 (\"the preserved body is fenced one longer than any fence inside it\") covers quoting generally. It'd be honest to say: the notice is the same builder as the agent case, and the machinery-hold test asserts the reason line and the DELETE; the quoting is asserted by the shared-notice tests. Let me quickly check whether test 542 asserts the preserved text. Look at lines 542-575 (I saw: notice contains @octocat, \"the machinery holds the turn\", not \"the ball is with an agent\"). It doesn't assert the quote. But the shared builder (noticeBody) plus tests for quoting cover it; and the guard's route to posting the notice is one code path. Good enough to say what I measured.\n\nLet me look at noticeBody quickly to confirm the machinery reason goes through the same details/quotes wrapper (i.e. the removed text is inside `<details>` with `atomaton:quotes`). From my earlier reading of `noticeBody` (l.112-160), the wrapper is built once around the reason. Let me confirm by reading the notice post site.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_6649bb42-8f39-4668-9061-459a2d9c6914",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"  // either, since `blocked=true` suppresses that — leaves them waiting for a run\\n  // that is not coming, with the evidence in front of them saying otherwise.\\n  const mention = mentionPrefix(values.commenter);\\n  // Tagged out of the model's context, like every other notice addressed to a\\n  // person. This one is posted DURING a run, on the issue that run is working on,\\n  // so an untagged copy is read by that very agent as something it was told --\\n  // when what it actually says is that somebody else was asked to wait.\\n  commentOn(\\n    repo,\\n    values.number,\\n    noticeBody({\\n      mention,\\n      several,\\n      commands,\\n      removed,\\n      parked,\\n      awaitingChecks: hold.awaitingChecks,\\n      holder: hold.holder,\\n      deleted,\\n      couldNotRead,\\n      original,\\n      commentId: values[\\\"comment-id\\\"],\\n    }),\\n  );\\n\\n  writeStepOutput({ blocked: true });\\n  console.error(\\n    `Deleted comment #${values[\\\"comment-id\\\"]} on #${values.number} ` +\\n      `(${several ? \\\"more than one command\\\" : \\\"in-progress guard\\\"}) and notified ${values.commenter || \\\"(unknown)\\\"}.`,\\n  );\\n}\\n\\nif (import.meta.main) main();\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":188}",
+      "tool_call_id": "chatcmpl-tool-8bc3b8c4f367e289"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-aa4b80d11ec4ec7d",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"受け入れ基準 1〜7 はすべてマージ後の `main`（`aa64d66`）で満たされています。この issue は閉じてよいと判断します。\\n\\n**結論。** 機械がボールを持つ 2 つの窓（未claimed の ask と、検証・awaiting-checks の待ち）で書かれた人のコメントは、エージェントが claim しているときと同じ経路で、本文を引用した通知つきに取り下げられます。人がボールを持つ場合（返答後・`wrapped-up` 後・イベントが一つも無いとき）は触りません。\\n\\n<details>\\n<summary>根拠（コードの位置と、main で実測した結果）</summary>\\n\\n- **事故の形（基準 1・2）。** `create_pr` は検証 dispatch が成功した後にだけ PR へ `atomaton:hold=validation` を書き（`src/entrypoints/tools/mcp/lib/github/pr-write.ts:388`）、`commit_and_push` は push コメントに同じタグを載せ、dispatch が失敗したら PATCH で外します（`src/entrypoints/tools/mcp/lib/github/git.ts:276`、同 `:304`）。ガードの答えは `src/adapters/github/thread.ts:527` の「holder が person 以外なら取り下げ」で、holder は `src/domain/work/thread.ts:757`。テストは `src/entrypoints/machinery/guard-comment-during-run.test.ts:542`（DELETE と「the machinery holds the turn」の通知、`the ball is with an agent` を含まないこと）と同 `:576`。\\n- **保持する側（基準 5）。** claim が開いていれば `agent`、claim が閉じた後・空スレッドは `person`（`src/domain/work/thread.test.ts:290-300`）、`wrapped-up` の後も `person`（同 `:813`）。ガード側は「エージェントが返した後は保持」（`guard-comment-during-run.test.ts:606`）と、人が作った issue への最初のコマンド（同 `:178`）。\\n- **awaiting-checks（基準 4）。** claim の無い awaiting-checks でも取り下げ（`guard-comment-during-run.test.ts:640`）、猶予は `AWAITING_CHECKS_GRACE_MINUTES = 50`（`src/domain/work/stale-lock.ts:108`）で、`lockVerdict` はそれだけを長く使う（同 `:231`）。境界は `src/domain/work/stale-lock.test.ts:191`（49 分は hold）と `:197`（50 分で release）。\\n- **ライフサイクル（基準 6）。** `outcome.next === undefined` の verdict が未claimed の hold を削除し、claim 済みは残します（`src/entrypoints/machinery/validate-pull-request.ts:1101`）。`validate-pull-request.test.ts` の「the hold the validation ran under」3 件（誰も始めない→削除／claim 済み→残る／dispatch する→残る）が pass。この PR 自身も、`c59728e` の push → 検証 → green 判定が reviewer を再 dispatch → マージ、という流れを変更後のコードで回しています。\\n- **実測（基準 7 を含む）。** `main`（`aa64d66`）で `bun run test` → 3268 pass / 0 fail、`bun run typecheck` → exit 0、`ATOMA_BIN=/usr/local/bin/atoma bun run test:e2e` → 11 pass / 0 fail、`tests/contract/awaiting-checks.test.ts` → 19 pass / 0 fail（`dist/` を synth した上で）。`git ls-files dist` は 0 件、`package.json` の version は `0.35.1` のまま。\\n\\n</details>\\n\\n**確かめられなかったこと。** 実 GitHub に対して hold コメントの DELETE と引用つき通知が起きるのを直接は見ていません。根拠は fake `gh` の argv 再生に対するテストと、共有の通知ビルダーを使っていることです。50 分の猶予は CI 待ちの既定 2400 秒とジョブ上限 45 分からの判断で、実測ではありません。`check_merge_readiness` が ask なしで validation を dispatch する経路には hold マーカーが付かず、その窓はこの変更でも閉じていません（issue の範囲外）。\\n\\n**次の一手。** この issue の作業はこれで完了です。ask なし dispatch の窓を閉じるかどうかだけが、別 issue の判断として残っています。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Good: the notice for a machine hold goes through the same `noticeBody` builder that carries `original` (the preserved text) inside the `<details>` + `QUOTES_TAG` wrapper (as asserted by the quoting tests).\n\nEverything checks out. So the outcome is `request_close_issue` with a summary stating all 7 criteria met and the measurements.\n\nBefore that, let me be careful about one thing: criterion 3 mentions \"issue 上の未claimed の ask（ディスパッチされたコマンド、ランナーがまだ claim していない）でも同じ\" — met via holder \"machine\".\n\nCriterion 6 also mentions green+reviewer flow, fix cycle, chain hand-off, expiry, !stop not broken — the full suite (3268 pass) and contract awaiting-checks (19 pass) cover this; plus the reviewer's own round and the merge itself exercised the green+reviewer flow on this very PR after the fix (the reviewer re-reviewed and merged — evidence the flow works post-change: the reviewer was dispatched by a green verdict on c59728e and merged).\n\nThat's a nice piece of live evidence: this PR's own lifecycle after the change — push comment with hold tag, validation dispatched, green verdict dispatched the reviewer, reviewer merged. So the green+reviewer flow is measured live, not just in unit tests.\n\nAlso worth noting: the incident itself (#964's shape) is only covered by tests, not observed live. State that honestly.\n\nNow write the report and call `request_close_issue`. The summary is the comment posted; it must carry the conclusion. My closing message becomes the comment body? For `request_close_issue`, the summary argument is the body of the posted comment, and the tool ends the session. The report guidance says the report goes in the call's own argument — `summary`.\n\nLet me write the summary in Japanese, with the four parts (conclusion, how I know, what I could not establish, what happens next). Keep it a comment for the issue.\n\nContent:\n- 結論: 受け入れ基準1-7はすべてマージ後の main（aa64d66）で満たされている。issue を閉じてよい。\n- 根拠 (≤5 items, anchored):\n  1. 事故の形: `pr-write.ts:388` が検証 dispatch 成功後に PR に `atomaton:hold=validation` を書き、guard は `thread.ts:527` の `shaped.holder !== \"person\"` で取り下げ、`thread.ts:757` が holder を決める。テストは `guard-comment-during-run.test.ts:542`（DELETE＋\"the machinery holds the turn\" の通知）と `:673`（awaiting-checks の猶予内）。\n  2. 保持側: `thread.test.ts:290-300`（claim 開→agent / 空スレッド→person）、`:813`（wrapped-up→person）、guard test `:606`（返した後は保持）。claim が開いていない awaiting-checks は `:640` で取り下げ。\n  3. 猶予: `stale-lock.ts:108` の 50 分、`lockVerdict`（`:231`）が awaiting-checks だけ長い猶予を使う。`stale-lock.test.ts:191/197`。\n  4. ライフサイクル: `validate-pull-request.ts:1101` が `outcome.next === undefined` のとき未claimedの hold を削除、claim 済みは残す（validate-pull-request.test.ts の \"the hold the validation ran under\" 3 件が pass）。\n  5. 実測: main `aa64d66` で `bun run test` 3268 pass / 0 fail、`bun run typecheck` exit 0、`ATOMA_BIN=/usr/local/bin/atoma bun run test:e2e` 11 pass / 0 fail、`tests/contract/awaiting-checks.test.ts` 19 pass / 0 fail。`git ls-files dist` は 0 件、`package.json` の version は 0.35.1 のまま。\n  6. 生きた証拠: この PR 自身の c59728e の push → 検証 → green 判定が reviewer を再 dispatch → マージ、という流れが変更後のコードで回っている。\n- 確かめられなかったこと: 実 GitHub 上で hold コメントの DELETE/通知が起きるのを直接は見ていない（fake gh の argv 再生とユニットテスト）。50 分は実測でなく上限からの判断。`check_merge_readiness` が ask なしで dispatch する経路には hold マーカーが付かず、その窓は閉じていない（issue の範囲外）。\n- 次の一手: なし（閉じる）。ask なし dispatch の窓は別 issue の判断。\n\nWait: \"確かめられなかったこと\" — one more: whether the 1st criterion happens on real GitHub for `create_pr`-created PRs. State it.\n\nLength: keep the folds reasonable. It's a comment on the issue; the visible part should be short, evidence folded.\n\nNote: I must not include a `/agent` line or `@login` if calling request_close_issue. A mention of @yuma-seno would be a call — so avoid writing `@yuma-seno` in the summary (it would be treated as a call!). The machinery wraps non-callable mentions in backticks; @yuma-seno IS callable, so writing it would be a second call and would be refused. Avoid it entirely.\n\nWrite the summary now.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_5f1e6018-2a1b-4892-a6fc-9a5d61b68f91",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #965 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-aa4b80d11ec4ec7d"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 7,
+      "event_count": 10,
       "session_number": "965",
-      "snapshot_hash": "7a4407cbfa035a748b86dfe937299ac7d47e47ce36d1f5e86405e8eefa6e8924",
+      "snapshot_hash": "117dd82192ee12c22a918fed62ae29a9f8d39eb5e2617dcdb648a514bff7d98b",
       "type": "issue",
       "version": 1
     }
@@ -2432,6 +3203,30 @@
         }
       },
       "started": "2026-12-04T16:32:25Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-04T22:03:44Z",
+      "ended_because": "completed",
+      "iterations": 22,
+      "loop_recoveries": 0,
+      "messages": 234,
+      "seconds": 736,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "files": {
+          "read": 1
+        },
+        "github": {
+          "get_check_runs": 1
+        },
+        "shell": {
+          "bash": 22
+        }
+      },
+      "started": "2026-12-04T21:51:28Z"
     }
   ]
 }
