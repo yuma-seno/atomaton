@@ -55486,30 +55486,30 @@
   {
     "path": "sessions/issue-961/atomaton.json",
     "agent": "atomaton",
-    "messages": 186,
-    "calls": 92,
-    "failed": 3,
+    "messages": 170,
+    "calls": 81,
+    "failed": 4,
     "refused": 1,
-    "skills": [
-      "conventions"
-    ],
-    "reported": false,
+    "skills": [],
+    "reported": true,
     "tools": {
-      "load_skill": 1,
-      "bash": 23,
-      "grep": 24,
-      "read": 31,
+      "grep": 12,
+      "read": 17,
+      "bash": 26,
       "write": 2,
-      "edit": 8,
+      "edit": 17,
       "get_branch": 1,
-      "commit_and_push": 1,
-      "create_pr": 1
+      "commit_and_push": 2,
+      "create_pr": 1,
+      "update_pr": 2,
+      "create_root_issue": 1
     },
     "acts": {
-      "other": 7,
+      "other": 5,
       "open": 2,
       "search": 7,
-      "verify": 7
+      "verify": 10,
+      "edit": 2
     },
     "runs": [
       {
@@ -55537,6 +55537,31 @@
           }
         },
         "started": "2026-12-04T14:19:39Z"
+      },
+      {
+        "compactions": 1,
+        "ended": "2026-12-04T15:21:23Z",
+        "ended_because": "completed",
+        "iterations": 26,
+        "loop_recoveries": 0,
+        "messages": 170,
+        "seconds": 854,
+        "server_calls": {
+          "files": {
+            "edit": 9,
+            "grep": 1,
+            "read": 6
+          },
+          "github": {
+            "commit_and_push": 1,
+            "create_root_issue": 1,
+            "update_pr": 2
+          },
+          "shell": {
+            "bash": 5
+          }
+        },
+        "started": "2026-12-04T15:07:09Z"
       }
     ]
   },
@@ -61947,6 +61972,63 @@
           }
         },
         "started": "2026-12-04T08:02:43Z"
+      }
+    ]
+  },
+  {
+    "path": "sessions/pr-964/archive/atomaton-1.json",
+    "agent": "atomaton",
+    "messages": 191,
+    "calls": 92,
+    "failed": 3,
+    "refused": 1,
+    "skills": [
+      "conventions"
+    ],
+    "reported": false,
+    "tools": {
+      "load_skill": 1,
+      "bash": 23,
+      "grep": 24,
+      "read": 31,
+      "write": 2,
+      "edit": 8,
+      "get_branch": 1,
+      "commit_and_push": 1,
+      "create_pr": 1
+    },
+    "acts": {
+      "other": 7,
+      "open": 2,
+      "search": 7,
+      "verify": 7
+    },
+    "runs": [
+      {
+        "compactions": 0,
+        "ended": "2026-12-04T14:53:35Z",
+        "ended_because": "completed",
+        "iterations": 90,
+        "loop_recoveries": 0,
+        "messages": 186,
+        "seconds": 2036,
+        "server_calls": {
+          "files": {
+            "edit": 8,
+            "grep": 24,
+            "read": 31,
+            "write": 2
+          },
+          "github": {
+            "commit_and_push": 1,
+            "create_pr": 1,
+            "get_branch": 1
+          },
+          "shell": {
+            "bash": 23
+          }
+        },
+        "started": "2026-12-04T14:19:39Z"
       }
     ]
   }
