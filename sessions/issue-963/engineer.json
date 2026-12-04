@@ -1394,13 +1394,930 @@
       "role": "tool",
       "content": "{\"number\":966,\"url\":\"https://github.com/yuma-seno/atomaton/pull/966\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-970e0129add31ec3"
+    },
+    {
+      "role": "user",
+      "content": "PR #966: Bound the wait on atoma and stream its output as it arrives\n**Labels:** atomaton/in-progress\n**Linked Issue:** #963\n\n/reviewer\n\nPart of #963\n## What changed\n\n`lib/atoma-launch.ts` no longer uses `spawnSync`. The one function both invocations of atoma go through now spawns the child in its own process group, writes its stdout/stderr to the caller's files as the bytes arrive, mirrors them to the step's log, and ends the wait at a ceiling derived from the budget atoma was given.\n\n- **Ceiling**: `budgetSecs + LAUNCH_HEADROOM_SECS` (180s), computed by `launchCeilingSecs`. 180 sits between the two neighbours it has to sit between: atoma allows an MCP server up to 120s to initialise, which is work *outside* its `--max-runtime-secs` clock (`check-live-tools.ts:166` says as much in its own words), and `prepare.ts` reserves 300s of the job for what happens after the agent stops, which a ceiling spending all of it would extinguish.\n- **Exit status when the ceiling cuts**: `TIMED_OUT` = 124, `timeout(1)`'s number. Distinct from `0`/`2` (endings atoma records) and from `126`/`127`/`143` (the exec failures and the stop watcher's SIGTERM), so the ending classification reads it as failed and the log says why.\n- **Escalation**: SIGTERM to the group, SIGKILL after 10s, then a final 5s for the pipes before the wait is ended regardless. A line naming the ceiling is written into the log file before the signal, so the ceiling's reason is in the artifact.\n- **Streaming**: `outFile` is truncated once at the start and `logsFile` opened `\"a\"` or `\"w\"` from `appendLogs`, so the overwrite/append distinction is exactly what it was and `outFile` still exists empty when the child writes nothing. `summarize-run.ts`'s contract — read the file after exit — is untouched.\n- **Function shape**: `launchAtoma` keeps its argument shape; both callers (`launch-atoma.ts`, `ask-again.ts`) now `await` it, and `launch-atoma.ts` sets `process.exitCode` instead of calling `process.exit` so a mirrored write in flight is not cut.\n\n## Verification\n\nRun from this branch, all green:\n\n- `bun run typecheck` — exit 0.\n- `bun run test` — **3246 pass, 0 fail** across 242 files (287s), including the new unit and contract tests.\n- `bun run test:e2e` — 5 pass, 6 skip, 0 fail (the skips are the LLM-dependent cases, skipped before this change too).\n- `bun run synth` — 13 workflows generated, 79 machinery scripts bundled, exit 0; `git status` shows no generated file.\n\nNew tests:\n\n- `src/entrypoints/machinery/lib/atoma-launch.test.ts` (11 tests): output on disk *before* the child ends; stderr mirrored in order; append vs. overwrite of the log; empty `outFile` when the child writes nothing; a child that never returns ended at the ceiling with its partial output kept and the reason in the log; a child that ignores SIGTERM killed after the grace, still with its output; 127/126 for an exec that never happened; `launchCeilingSecs(budget) > budget`.\n- `tests/contract/atoma-launch-ceiling.test.ts` (4 tests): the ceiling is `budgetSecs + LAUNCH_HEADROOM_SECS` and is the value `launchAtoma` passes, not a second spelling; the headroom is above atoma's 120s server-init allowance; it is below `prepare.ts`'s 300s reserve and inside `JOB_TIMEOUT_MINUTES`; and `spawnSync` is gone.\n\n## What this does and does not buy — read before judging it\n\n- **It bounds the wait; it does not make detection early.** The ceiling is `budget + 180s`, and the budget is what is left of a 240-minute job, so on a run that hangs at minute 5 the step still ends near the deadline — not an hour in. That is inherent in deriving the ceiling from the budget, which is the shape this issue asked for. The substitution of the unbounded wait is what makes the ceiling exist at all; the early detection belongs to the atoma-side fix of the pre-loop stdin read, tracked separately.\n- **What it does change on that day**: the step ends inside the job instead of being killed by it, so the log, the failure ending and the comment on the node exist, and the reserve is not spent.\n- **Cost, stderr is now in the step log twice**: the mirror prints it live and `run-agent.ts` still runs `cat atomaton_logs.txt` at the end. Removing that `cat` is a change to the workflow file, which is outside this issue's scope; as it stands the duplication doubles the log for the stderr half.\n- **Cost, process group**: a job cancelled from outside no longer reaches atoma through the runner's group; it stops at its own budget instead. Taken deliberately — without it, a grandchild holding the pipe keeps the wait alive one level down (measured: a `bash` whose subshell held the pipe never emitted `close`).\n- **Not exercised here**: nothing in this run started real `atoma` through `launchAtoma` (it needs `sudo -u` and credentials the run does not have), so the ceiling has been proven against `bash` children of the same shape, not against a hung atoma. The first real check is a run whose atoma hangs or reaches its budget.\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/47361044167)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-04T15:16:57Z",
+        "event_type": "pr_opened",
+        "id": "pr-966",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-04T15:27:55Z",
+        "event_type": "issue_comment",
+        "id": 7415896101,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/entrypoints/machinery/ask-again.ts b/src/entrypoints/machinery/ask-again.ts\nindex d1cf7825..bb502ee0 100644\n--- a/src/entrypoints/machinery/ask-again.ts\n+++ b/src/entrypoints/machinery/ask-again.ts\n@@ -57,7 +57,7 @@ function sibling(script: string, args: string[]): void {\n   }\n }\n \n-function main(): void {\n+async function main(): Promise<void> {\n   const { values } = parseArgs({\n     args: Bun.argv.slice(2),\n     options: {\n@@ -109,7 +109,7 @@ function main(): void {\n   // No prompt: the note is a user message in the session now, and a run with\n   // no prompt source continues from the session -- the documented path, and\n   // the reason this does not use `--prompt-file`.\n-  const secondExit = launchAtoma({\n+  const secondExit = await launchAtoma({\n     agent,\n     machineryRoot: root,\n     toolsFile: values[\"tools-file\"]!,\n@@ -170,4 +170,4 @@ function main(): void {\n   process.stdout.write(`exit_code=${exitCode}\\nending_invalid=${endingInvalid}\\n`);\n }\n \n-if (import.meta.main) main();\n+if (import.meta.main) await main();\ndiff --git a/src/entrypoints/machinery/launch-atoma.ts b/src/entrypoints/machinery/launch-atoma.ts\nindex a61f9687..2d56daaa 100644\n--- a/src/entrypoints/machinery/launch-atoma.ts\n+++ b/src/entrypoints/machinery/launch-atoma.ts\n@@ -36,7 +36,7 @@ export interface LaunchAtomaArgs {\n \n export const ref = defineScript<LaunchAtomaArgs>(import.meta.url);\n \n-function main(): void {\n+async function main(): Promise<void> {\n   const { values } = parseArgs({\n     args: Bun.argv.slice(2),\n     options: {\n@@ -80,7 +80,7 @@ function main(): void {\n   console.error(`launch-atoma: agent time budget: ${budget} seconds`);\n \n   const root = machineryRoot() ?? \".\";\n-  const exitCode = launchAtoma({\n+  const exitCode = await launchAtoma({\n     agent,\n     machineryRoot: root,\n     toolsFile: values[\"tools-file\"]!,\n@@ -96,7 +96,10 @@ function main(): void {\n       runDir: values[\"run-dir\"]!,\n     }),\n   });\n-  process.exit(exitCode);\n+  // The code rather than `process.exit`: the step's log is written as atoma's output\n+  // arrives, and an exit taken in this turn can cut a write still in flight. The\n+  // files are already on disk by here, which is what a killed job would not have.\n+  process.exitCode = exitCode;\n }\n \n-if (import.meta.main) main();\n+if (import.meta.main) await main();\ndiff --git a/src/entrypoints/machinery/lib/atoma-launch.test.ts b/src/entrypoints/machinery/lib/atoma-launch.test.ts\nnew file mode 100644\nindex 00000000..c90fc405\n--- /dev/null\n+++ b/src/entrypoints/machinery/lib/atoma-launch.test.ts\n@@ -0,0 +1,159 @@\n+/**\n+ * atoma-launch.test.ts — the wait is bounded and the output arrives while it lasts.\n+ *\n+ * Every case here is driven through `runBounded` with a command of its own, so what\n+ * is being tested is the spawn itself rather than atoma: that a child's output is on\n+ * disk before it ends, that an append-mode log keeps the earlier turn's text, and\n+ * that a child which never comes back is stopped at the ceiling with what it wrote\n+ * still there.\n+ */\n+import { describe, expect, test } from \"bun:test\";\n+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from \"node:fs\";\n+import { tmpdir } from \"node:os\";\n+import { join } from \"node:path\";\n+import { LAUNCH_HEADROOM_SECS, TIMED_OUT, launchCeilingSecs, runBounded } from \"./atoma-launch.ts\";\n+\n+/** Two files in a directory of their own, as the caller would have supplied them. */\n+function files(): { outFile: string; logsFile: string } {\n+  const dir = mkdtempSync(join(tmpdir(), \"atoma-launch-\"));\n+  return { outFile: join(dir, \"atomaton_output.txt\"), logsFile: join(dir, \"atomaton_logs.txt\") };\n+}\n+\n+function bounds(over: Partial<Parameters<typeof runBounded>[1]> & { outFile: string; logsFile: string }) {\n+  return {\n+    ceilingSecs: 20,\n+    killGraceSecs: 1,\n+    appendLogs: false,\n+    mirror: (_chunk: Buffer) => {},\n+    ...over,\n+  };\n+}\n+\n+describe(\"atoma's output while the run lasts\", () => {\n+  test(\"stdout is written as it arrives, not once the child ends\", async () => {\n+    const { outFile, logsFile } = files();\n+    const started = runBounded([\"bash\", \"-c\", \"printf first; sleep 0.5; printf second\"], bounds({ outFile, logsFile }));\n+\n+    // Mid-flight: the child is still in its sleep, and the first chunk is already on\n+    // disk. This is the fact a hung run needs — evidence before the wait is over.\n+    await Bun.sleep(250);\n+    expect(readFileSync(outFile, \"utf8\")).toBe(\"first\");\n+\n+    expect(await started).toBe(0);\n+    expect(readFileSync(outFile, \"utf8\")).toBe(\"firstsecond\");\n+  });\n+\n+  test(\"stderr is written as it arrives, and mirrored to the step's own log\", async () => {\n+    const { outFile, logsFile } = files();\n+    const mirrored: string[] = [];\n+    const started = runBounded(\n+      [\"bash\", \"-c\", \"printf note >&2; sleep 0.5; printf end >&2\"],\n+      bounds({ outFile, logsFile, mirror: (chunk: Buffer) => { mirrored.push(chunk.toString()); } }),\n+    );\n+\n+    await Bun.sleep(250);\n+    expect(readFileSync(logsFile, \"utf8\")).toBe(\"note\");\n+\n+    expect(await started).toBe(0);\n+    expect(readFileSync(logsFile, \"utf8\")).toBe(\"noteend\");\n+    // The same bytes, in the same order, in the step's log — which is where a person\n+    // looks while the job is still running.\n+    expect(mirrored).toEqual([\"note\", \"end\"]);\n+  });\n+\n+  test(\"a second turn's log is appended to, and the first turn's output is not\", async () => {\n+    const { outFile, logsFile } = files();\n+    writeFileSync(outFile, \"first turn's report\");\n+    writeFileSync(logsFile, \"earlier turn\\n\");\n+\n+    expect(\n+      await runBounded([\"bash\", \"-c\", \"printf again; printf more >&2\"], bounds({ outFile, logsFile, appendLogs: true })),\n+    ).toBe(0);\n+    expect(readFileSync(logsFile, \"utf8\")).toBe(\"earlier turn\\nmore\");\n+    // `outFile` is this run's report and is rewritten either way.\n+    expect(readFileSync(outFile, \"utf8\")).toBe(\"again\");\n+  });\n+\n+  test(\"a first turn's log is replaced\", async () => {\n+    const { outFile, logsFile } = files();\n+    writeFileSync(logsFile, \"stale\\n\");\n+\n+    expect(await runBounded([\"bash\", \"-c\", \"printf fresh >&2\"], bounds({ outFile, logsFile }))).toBe(0);\n+    expect(readFileSync(logsFile, \"utf8\")).toBe(\"fresh\");\n+  });\n+\n+  test(\"an output file exists even when the child writes nothing\", async () => {\n+    const { outFile, logsFile } = files();\n+    writeFileSync(outFile, \"stale\");\n+    expect(await runBounded([\"bash\", \"-c\", \"true\"], bounds({ outFile, logsFile }))).toBe(0);\n+    expect(readFileSync(outFile, \"utf8\")).toBe(\"\");\n+  });\n+});\n+\n+describe(\"a run that does not come back\", () => {\n+  /**\n+   * The shape of the reported hang: the child starts, writes something, and then\n+   * stops — for hours, in the real one. Here it stops for longer than the ceiling,\n+   * which is all the difference a test needs.\n+   */\n+  test(\"is ended at the ceiling, with what it wrote still there\", async () => {\n+    const { outFile, logsFile } = files();\n+\n+    const status = await runBounded(\n+      [\"bash\", \"-c\", \"printf partial; sleep 30\"],\n+      bounds({ outFile, logsFile, ceilingSecs: 0.3, killGraceSecs: 0.3 }),\n+    );\n+\n+    expect(status).toBe(TIMED_OUT);\n+    expect(readFileSync(outFile, \"utf8\")).toBe(\"partial\");\n+    expect(readFileSync(logsFile, \"utf8\")).toContain(\"no exit within 0.3s\");\n+  });\n+\n+  test(\"is killed outright when it outlasts SIGTERM\", async () => {\n+    const { outFile, logsFile } = files();\n+    const startedAt = Date.now();\n+\n+    // `trap '' TERM` holds the shell the signal cannot end, so this reaches the\n+    // SIGKILL after the grace — and still ends the wait rather than sitting in it.\n+    const status = await runBounded(\n+      [\"bash\", \"-c\", \"trap '' TERM; printf up; while :; do sleep 0.05; done\"],\n+      bounds({ outFile, logsFile, ceilingSecs: 0.2, killGraceSecs: 0.3 }),\n+    );\n+\n+    expect(status).toBe(TIMED_OUT);\n+    expect(readFileSync(outFile, \"utf8\")).toBe(\"up\");\n+    expect(Date.now() - startedAt).toBeLessThan(5_000);\n+  });\n+\n+  test(\"its exit status is distinct from every other this file produces\", () => {\n+    // 0 and 2 are endings atoma writes; 126, 127 and 143 are the exec failures and\n+    // the stop watcher below. A reader has to be able to tell the ceiling apart.\n+    expect([0, 1, 2, 126, 127, 143]).not.toContain(TIMED_OUT);\n+  });\n+});\n+\n+describe(\"a command that never started\", () => {\n+  test(\"is 127 when it cannot be found\", async () => {\n+    const { outFile, logsFile } = files();\n+    expect(await runBounded([\"atomaton-no-such-command\"], bounds({ outFile, logsFile }))).toBe(127);\n+    expect(readFileSync(logsFile, \"utf8\")).toContain(\"atomaton-no-such-command:\");\n+  });\n+\n+  test(\"is 126 when it cannot be executed\", async () => {\n+    const { outFile, logsFile } = files();\n+    const file = join(mkdtempSync(join(tmpdir(), \"atoma-launch-\")), \"not-executable\");\n+    writeFileSync(file, \"#!/bin/sh\\ntrue\\n\");\n+    chmodSync(file, 0o644);\n+\n+    expect(await runBounded([file], bounds({ outFile, logsFile }))).toBe(126);\n+  });\n+});\n+\n+describe(\"the ceiling above atoma's own budget\", () => {\n+  test(\"is the budget plus the headroom, never at or below the budget\", () => {\n+    for (const budget of [300, 3_600, 14_100]) {\n+      expect(launchCeilingSecs(budget)).toBe(budget + LAUNCH_HEADROOM_SECS);\n+      expect(launchCeilingSecs(budget)).toBeGreaterThan(budget);\n+    }\n+  });\n+});\ndiff --git a/src/entrypoints/machinery/lib/atoma-launch.ts b/src/entrypoints/machinery/lib/atoma-launch.ts\nindex 3b99bb15..8de73b5f 100644\n--- a/src/entrypoints/machinery/lib/atoma-launch.ts\n+++ b/src/entrypoints/machinery/lib/atoma-launch.ts\n@@ -18,9 +18,31 @@\n  * stalled run is offered — come through `launchAtoma`, so they cannot drift: the\n  * argv, the environment, and the redirections are one function. The caller owns\n  * the files (`--out`, `--logs`) and the budget; this owns the exec.\n+ *\n+ * ## Why the wait is bounded, and why the output is streamed\n+ *\n+ * This was `spawnSync`, which waits for as long as the child lives and hands back\n+ * its output only once it has ended. atoma's `--max-runtime-secs` bounds its loop\n+ * and not the start-up path around it, so a run that stopped before the loop had\n+ * no limit at all: it was waited on until the JOB's own four-hour timeout killed\n+ * the job, and a killed job reaches none of the steps that save the session or\n+ * write the ending. The step simply went quiet, and the issue stayed claimed.\n+ *\n+ * Two things close that, and neither is a second watchdog:\n+ *\n+ *   - the wait ends at `budgetSecs + LAUNCH_HEADROOM_SECS`, a bounded distance\n+ *     past the budget atoma was given, leaving the job's own reserve for the steps\n+ *     after the agent;\n+ *   - the child's output is written as it arrives — to `--out` and `--logs`, and\n+ *     mirrored to the step's log — so a run that hangs leaves how far it got\n+ *     instead of leaving nothing.\n+ *\n+ * The exit status of a run cut by the ceiling is `TIMED_OUT`, which no other\n+ * ending here produces, so what happened is readable from the code as well as\n+ * from the log.\n  */\n-import { spawnSync } from \"node:child_process\";\n-import { appendFileSync, writeFileSync } from \"node:fs\";\n+import { spawn, type ChildProcess } from \"node:child_process\";\n+import { closeSync, openSync, writeSync } from \"node:fs\";\n import { join } from \"node:path\";\n import {\n   AGENT_DEFINITIONS_DIR,\n@@ -29,6 +51,46 @@ import {\n   TOOL_USER,\n } from \"../../../domain/machinery/machinery-layout.ts\";\n \n+/**\n+ * How far past its own budget atoma may run before this ends it.\n+ *\n+ * Two numbers decide it, and it has to fit between them.\n+ *\n+ * Below: atoma's own `--max-runtime-secs` bounds the loop and nothing before it —\n+ * `check-live-tools.ts` says the same in its own words — so the time atoma allows\n+ * an MCP server to initialise (its default is 120 seconds) is legitimate work that\n+ * sits outside the budget. A ceiling at the budget would cut a run that is working.\n+ *\n+ * Above: `prepare.ts` keeps 300 seconds of the job for what happens after the agent\n+ * stops — saving the session, posting the result comment, dispatching what comes\n+ * next — and a ceiling that spent all of it would leave a run cut here with no room\n+ * to say so. That reserve is why this number is smaller than it looks: 180 leaves it\n+ * 120.\n+ *\n+ * The gap is a ceiling on the WAIT, not a second budget. An ordinary run ends at its\n+ * own budget, seconds inside this; only a run that never comes back reaches it.\n+ */\n+export const LAUNCH_HEADROOM_SECS = 180;\n+\n+/**\n+ * The exit status of a run this ended at the ceiling.\n+ *\n+ * `timeout(1)`'s number for a command it had to end, chosen so the classification\n+ * reads it as what it is: not `0` or `2` (an ending atoma wrote into the session),\n+ * and not one of the codes this file maps a failed exec onto — 126, 127 for the\n+ * shell, 143 for the stop watcher's SIGTERM. A reader of the code alone can tell\n+ * this apart from the person who stopped the run.\n+ */\n+export const TIMED_OUT = 124;\n+\n+/** How long a signalled child has to go away before it is killed outright. */\n+const KILL_GRACE_SECS = 10;\n+\n+/** The ceiling above atoma's own budget, in seconds. */\n+export function launchCeilingSecs(budgetSecs: number): number {\n+  return budgetSecs + LAUNCH_HEADROOM_SECS;\n+}\n+\n export interface LaunchOpts {\n   /** The agent's name — selects the definition file. */\n   agent: string;\n@@ -50,7 +112,7 @@ export interface LaunchOpts {\n }\n \n /** One run of atoma. Returns its exit code and writes nothing to stdout. */\n-export function launchAtoma(opts: LaunchOpts): number {\n+export async function launchAtoma(opts: LaunchOpts): Promise<number> {\n   const argv = [\n     \"sudo\", \"-n\", \"-u\", TOOL_USER, \"env\", ...opts.envEntries,\n     \"atoma\", \"run\",\n@@ -65,29 +127,171 @@ export function launchAtoma(opts: LaunchOpts): number {\n     \"--credentials-file\", opts.credentialsFile,\n     \"--tools-file\", opts.toolsFile,\n   ];\n-  const run = spawnSync(argv[0]!, argv.slice(1), {\n-    encoding: \"buffer\",\n+  return runBounded(argv, {\n+    ceilingSecs: launchCeilingSecs(opts.budgetSecs),\n+    killGraceSecs: KILL_GRACE_SECS,\n+    outFile: opts.outFile,\n+    logsFile: opts.logsFile,\n+    appendLogs: opts.appendLogs,\n+    // The step's own log. stderr rather than stdout because this script prints\n+    // nothing on stdout: the runner's step reads its exit code, and anything written\n+    // there would be read as a result by whoever next captures it.\n+    mirror: (chunk) => {\n+      process.stderr.write(chunk);\n+    },\n   });\n-  // A spawn that never happened has no exit code, and reading its absence as 0\n-  // would report \"atoma succeeded\" — the exact lie the inline bash's\n-  // `|| EXIT_CODE=$?` could not tell. The shell's own conventions name the two\n-  // ways an exec can fail (not found, not executable); reuse them so the logs\n-  // read the way the old step's did.\n-  let status = run.status;\n-  if (run.error) {\n-    const code = (run.error as NodeJS.ErrnoException).code === \"ENOENT\" ? 127 : (run.error as NodeJS.ErrnoException).code === \"EACCES\" ? 126 : 1;\n-    const line = `${argv[0]}: ${run.error.message}`;\n-    if (opts.appendLogs) appendFileSync(opts.logsFile, `${line}\\n`);\n-    else writeFileSync(opts.logsFile, `${line}\\n`);\n-    status = code;\n-  } else if (status === null && run.signal === \"SIGTERM\") {\n-    // Killed rather than exited — the stop watcher's SIGTERM. The shell reports\n-    // 128+n; keep that spelling so the ending classification reads the same\n-    // numbers it always has.\n-    status = 143;\n+}\n+\n+/** Where one child's output goes, and how long it may take. */\n+export interface Bounds {\n+  /** Wall-clock ceiling for the child, in seconds. */\n+  ceilingSecs: number;\n+  /** How long to wait after SIGTERM before SIGKILL. */\n+  killGraceSecs: number;\n+  /** The child's stdout, rewritten by every run. */\n+  outFile: string;\n+  /** The child's stderr; the earlier turn's text stays when `appendLogs` is set. */\n+  logsFile: string;\n+  appendLogs: boolean;\n+  /** Where each chunk is relayed as it arrives — the step's own log. */\n+  mirror: (chunk: Buffer) => void;\n+}\n+\n+/**\n+ * Run one child to its end or to the ceiling, streaming its output as it arrives.\n+ *\n+ * Everything about the exec that is not atoma's argv lives here, so the tests can\n+ * drive it with a command of their own rather than with atoma.\n+ */\n+export async function runBounded(argv: string[], bounds: Bounds): Promise<number> {\n+  // Opened once, not appended per chunk: a write per syscall is also how the\n+  // append/overwrite rule stays exactly what it was — `outFile` is this run's, and\n+  // `logsFile` keeps the earlier turn's only when the caller says so.\n+  const outFd = openSync(bounds.outFile, \"w\");\n+  const logsFd = openSync(bounds.logsFile, bounds.appendLogs ? \"a\" : \"w\");\n+  try {\n+    return await watchChild(argv, bounds, outFd, logsFd);\n+  } finally {\n+    closeSync(outFd);\n+    closeSync(logsFd);\n+  }\n+}\n+\n+function watchChild(argv: string[], bounds: Bounds, outFd: number, logsFd: number): Promise<number> {\n+  const child = spawn(argv[0]!, argv.slice(1), {\n+    // stdin closed rather than piped: atoma reads the session, never stdin, and a\n+    // pipe nobody writes to is a wait with no end — the shape this whole function\n+    // exists to bound.\n+    stdio: [\"ignore\", \"pipe\", \"pipe\"],\n+    // Its own process group, so a kill reaches what the command started and not only\n+    // the `sudo` this spawned. Without it, a grandchild holding the pipes keeps the\n+    // process from ever being closed, and the step waits again one level down —\n+    // measured: a `bash` whose subshell held the pipe never emitted `close`.\n+    //\n+    // What that costs: a job cancelled from outside no longer reaches atoma through\n+    // the runner's process group, so it stops at its own budget instead of at once.\n+    // A step that could not end at all is the failure being fixed here, and this is\n+    // the trade taken for it.\n+    detached: true,\n+  });\n+\n+  const relay = (fd: number) => (chunk: Buffer) => {\n+    writeSync(fd, chunk);\n+    bounds.mirror(chunk);\n+  };\n+  child.stdout?.on(\"data\", relay(outFd));\n+  child.stderr?.on(\"data\", relay(logsFd));\n+\n+  return new Promise<number>((resolve) => {\n+    const timers: NodeJS.Timeout[] = [];\n+    let settled = false;\n+    let timedOut = false;\n+    let spawnError: NodeJS.ErrnoException | undefined;\n+\n+    const note = (line: string) => {\n+      const chunk = Buffer.from(`${line}\\n`);\n+      writeSync(logsFd, chunk);\n+      bounds.mirror(chunk);\n+    };\n+\n+    const settle = (status: number) => {\n+      if (settled) return;\n+      settled = true;\n+      for (const timer of timers) clearTimeout(timer);\n+      resolve(status);\n+    };\n+\n+    child.on(\"error\", (error) => {\n+      // A spawn that never happened has no exit code, and reading its absence as 0\n+      // would report \"atoma succeeded\" — the exact lie the inline bash's\n+      // `|| EXIT_CODE=$?` could not tell. The shell's own conventions name the two\n+      // ways an exec can fail (not found, not executable); reuse them so the logs\n+      // read the way the old step's did.\n+      spawnError = error as NodeJS.ErrnoException;\n+      note(`${argv[0]}: ${error.message}`);\n+      settle(execFailureStatus(spawnError));\n+    });\n+\n+    child.on(\"close\", (code, signal) => {\n+      if (timedOut) return settle(TIMED_OUT);\n+      if (spawnError) return settle(execFailureStatus(spawnError));\n+      if (code === null && signal === \"SIGTERM\") {\n+        // Killed rather than exited — the stop watcher's SIGTERM. The shell reports\n+        // 128+n; keep that spelling so the ending classification reads the same\n+        // numbers it always has.\n+        return settle(143);\n+      }\n+      settle(code ?? 1);\n+    });\n+\n+    timers.push(\n+      setTimeout(() => {\n+        timedOut = true;\n+        note(\n+          `atoma-launch: no exit within ${bounds.ceilingSecs}s, the ceiling above its own ` +\n+            `budget; stopping it here so the step ends with what it wrote rather than with nothing`,\n+        );\n+        signalGroup(child, \"SIGTERM\");\n+        timers.push(\n+          setTimeout(() => {\n+            signalGroup(child, \"SIGKILL\");\n+            // The group is gone and something outside it still holds the pipes. End\n+            // the wait here, on the ceiling's terms, rather than on a file\n+            // descriptor nobody will close.\n+            timers.push(\n+              setTimeout(() => {\n+                child.stdout?.destroy();\n+                child.stderr?.destroy();\n+                settle(TIMED_OUT);\n+              }, 5_000),\n+            );\n+          }, bounds.killGraceSecs * 1_000),\n+        );\n+      }, bounds.ceilingSecs * 1_000),\n+    );\n+  });\n+}\n+\n+/** The exit status a failed exec is reported as, in the shell's own numbers. */\n+export function execFailureStatus(error: NodeJS.ErrnoException): number {\n+  if (error.code === \"ENOENT\") return 127;\n+  if (error.code === \"EACCES\") return 126;\n+  return 1;\n+}\n+\n+/**\n+ * Signal the process group `detached` gave the child, falling back to the child\n+ * itself when there is no group to signal — which is the case only when the spawn\n+ * failed and `pid` was never set.\n+ */\n+function signalGroup(child: ChildProcess, signal: NodeJS.Signals): void {\n+  if (child.pid !== undefined) {\n+    try {\n+      process.kill(-child.pid, signal);\n+      return;\n+    } catch {\n+      // No group of that pid any more; fall through to whatever the pid still is.\n+    }\n   }\n-  writeFileSync(opts.outFile, run.stdout?.toString() ?? \"\");\n-  if (opts.appendLogs) appendFileSync(opts.logsFile, run.stderr?.toString() ?? \"\");\n-  else writeFileSync(opts.logsFile, run.stderr?.toString() ?? \"\");\n-  return status ?? 1;\n+  child.kill(signal);\n }\ndiff --git a/tests/contract/atoma-launch-ceiling.test.ts b/tests/contract/atoma-launch-ceiling.test.ts\nnew file mode 100644\nindex 00000000..33431094\n--- /dev/null\n+++ b/tests/contract/atoma-launch-ceiling.test.ts\n@@ -0,0 +1,81 @@\n+/**\n+ * atoma-launch-ceiling.test.ts — the wait on atoma is bounded above its budget, and\n+ * below the job's own time.\n+ *\n+ * The defect this holds shut is silent in both directions. A ceiling at or below the\n+ * budget ends runs that are still inside the time they were given; a ceiling at or\n+ * above the job's timeout is a bound that never arrives, because GitHub kills the job\n+ * first and a killed job reaches none of the steps that save the session or say what\n+ * happened. Neither shows up on a green run, so the numbers are pinned here rather\n+ * than left to whoever next raises the budget.\n+ *\n+ * Both neighbours are read from their own files: prepare.ts owns the reserve the job\n+ * keeps for what follows the agent, and atoma's default is the time it allows one MCP\n+ * server to initialise — work that happens before its loop and therefore outside the\n+ * budget it is given.\n+ */\n+import { describe, expect, test } from \"bun:test\";\n+import { readFileSync } from \"node:fs\";\n+import { JOB_TIMEOUT_MINUTES } from \"../../src/workflows/runner/prepare.ts\";\n+\n+const LAUNCH = \"src/entrypoints/machinery/lib/atoma-launch.ts\";\n+const PREPARE = \"src/workflows/runner/prepare.ts\";\n+\n+/** The file without its comments: a number named in prose is not the number used. */\n+function code(path: string): string {\n+  return readFileSync(path, \"utf8\")\n+    .replace(/\\/\\*[\\s\\S]*?\\*\\//g, \"\")\n+    .split(\"\\n\")\n+    .filter((line) => !/^\\s*\\/\\//.test(line))\n+    .join(\"\\n\");\n+}\n+\n+function numberIn(source: string, pattern: RegExp, file: string, what: string): number {\n+  const found = pattern.exec(source);\n+  expect(found, `${file}: ${what} is no longer declared where this reads it`).not.toBeNull();\n+  return Number((found as RegExpExecArray)[1]);\n+}\n+\n+describe(\"the wait on atoma\", () => {\n+  const source = code(LAUNCH);\n+  const headroom = numberIn(source, /LAUNCH_HEADROOM_SECS = (\\d+)/, LAUNCH, \"the headroom\");\n+  // atoma's own default, quoted from `check-live-tools.ts`'s decision to raise it.\n+  const ATOMA_DEFAULT_SECS = 120;\n+  const reserve = numberIn(code(PREPARE), /RESERVED_FOR_WHAT_FOLLOWS_SECS = (\\d+)/, PREPARE, \"the job's reserve\");\n+\n+  test(\"is a ceiling derived from the budget, not a number beside it\", () => {\n+    expect(\n+      source,\n+      `${LAUNCH}: the ceiling must be the budget plus the headroom, so raising the budget raises it too`,\n+    ).toContain(\"return budgetSecs + LAUNCH_HEADROOM_SECS;\");\n+    expect(\n+      source,\n+      `${LAUNCH}: the ceiling is the function's answer; a second spelling elsewhere is a second ceiling`,\n+    ).toContain(\"ceilingSecs: launchCeilingSecs(opts.budgetSecs)\");\n+  });\n+\n+  test(\"sits above the budget, and above the time a server may take before the loop\", () => {\n+    expect(\n+      headroom,\n+      `${LAUNCH}: a headroom of ${headroom}s is not above atoma's ${ATOMA_DEFAULT_SECS}s server ` +\n+        \"initialisation, which runs outside the budget, so a working run would be cut during it\",\n+    ).toBeGreaterThan(ATOMA_DEFAULT_SECS);\n+  });\n+\n+  test(\"leaves the job's own reserve for the steps after the agent\", () => {\n+    expect(\n+      headroom,\n+      `${LAUNCH}: ${headroom}s of headroom spends ${PREPARE}'s ${reserve}s reserve, and the steps that ` +\n+        \"save the session and report the ending have to run inside what is left\",\n+    ).toBeLessThan(reserve);\n+    expect(headroom + reserve).toBeLessThan(JOB_TIMEOUT_MINUTES * 60);\n+  });\n+\n+  test(\"is not a spawnSync, which waits for as long as the child lives\", () => {\n+    expect(\n+      source.includes(\"spawnSync\"),\n+      `${LAUNCH}: the unbounded wait is what left a hung run in the step until the job timeout; ` +\n+        \"the child has to be spawned and its wait bounded here\",\n+    ).toBe(false);\n+  });\n+});\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-04T15:28:02Z",
+        "event_type": "pr_diff",
+        "id": "pr-966-diff",
+        "layer": "github-context",
+        "sha": "d80eb759",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Merged: the wait on atoma is now bounded at `budget + 180s` and its output is written to `atomaton_output.txt`, `atomaton_logs.txt` and the step log as it arrives, with the old exit-code mapping intact and both call sites (`launch-atoma.ts:83`, `ask-again.ts:112`) updated. CI `atomaton-check` was green on the head commit and `check_merge_readiness` reported `ready: true, blockers: []`.\n\n**What I could not establish**\n\n<details>\n<summary>Three open points for whoever picks up #963</summary>\n\n- Whether atoma itself is killed at the ceiling: the signal goes to the process group of the spawned `sudo` (`atoma-launch.ts:290`) while atoma runs as `TOOL_USER`. The step's wait still ends through the five-second terminal path (`:261-267`), but whether the `TOOL_USER` process receives the signal or gets it forwarded by sudo needs a real runner and sudo, which this run did not have.\n- Whether ~120 s is enough for the post-agent steps. `prepare.ts:35-44` reserves 300 s for them; the ceiling spends 180 s of that reserve, and the contract test titled \"leaves the job's own reserve\" only asserts `180 + 300 < 14 400`, not what remains.\n- `atoma-launch.ts:182-184` says \"atoma reads the session, never stdin\", which the parent thread's diagnosis contradicts (the hang was a synchronous stdin read before the inference loop). If that diagnosis is right, closing stdin here may be part of the fix, not only a hazard guard, and the comment should be corrected.\n\n</details>\n\nThe cancellation cost the author named — `detached: true` meaning a job cancelled from the UI no longer reaches atoma through the runner's process group — is real but documented in place (`atoma-launch.ts:191-192`) and bounded by atoma's own budget; I could not test a cancellation here.\n\n**What happens next**\n\nThe merge put the engineer back on #963, so the remaining detection work — the atoma-side stdin fix and whether a liveness signal is still wanted — is now that run's, not this one's.\n\n\n---\n_Tokens: 1375215 total (1332391 prompt + 42824 completion, 1266650 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/47364251795) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-04T15:28:02Z",
+        "event_type": "pr_comment",
+        "id": 7415899289,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a642e418134bff9c",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -5 && git status -sb | head -5 && git branch --show-current\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-b19fe7e94505cc4d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -rn \\\"TOOL_USER\\\\|SIGTERM\\\\|kill \\\" src/workflows/runner/*.ts | head -40\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "I'm re-invoked on issue #963 after the merge. I need to judge whether what merged satisfies what the issue asked for, and one way or the other conclude or carry on.\n\nLet me re-read what the issue asked (as narrowed by the orchestrator's directive in the thread):\n\nThe original issue #963 asked for detecting hung runs. Then, on 方針変更 (policy change), the orchestrator said: the cause was found (atoma's stdin read), the detection watchdog is out of scope, the atoma-side fix is a separate issue, and **this issue does only**:\n\n1. Put an upper bound on `launchAtoma`'s `spawnSync` (derived from budgetSecs + headroom, with a contract test at tests/contract/live-tools-check.test.ts:311 as the pattern).\n2. Change output from post-exit batch write to live relay to outFile/logsFile and the step's own log; keep appendLogs semantics and summarize-run.ts contract.\n3. Don't break existing error classification (ENOENT→127, EACCES→126, SIGTERM→143); a distinct exit code for the ceiling that reads as failure.\n\nAcceptance: hung-before-loop atoma is killed at a ceiling not far past budget, step fails, output and logs remain; output arrives live; normal path unchanged; contract test that ceiling ≥ budgetSecs.\n\nScope: this one file + tests; no watchdog, no liveness signals, no run watch changes. Callers pass through without changing argument shapes.\n\nSo: the merge delivered exactly that. My job now: verify against the merged branch (the branch that the PR merged into — which branch? The PR was opened from an issue run, so the base is the configured base branch (main?) or the parent's branch. The issue #963 — is it a sub-issue? The thread doesn't show a parent. PR #966's base was \"\" in the create result. Let me check the branch that the merge went into and verify the merged content matches.\n\nAlso, the reviewer flagged three open points. Are any of them acceptance criteria not met?\n\nReviewer's points:\n1. Whether atoma itself is killed at the ceiling — the signal goes to the process group of the spawned `sudo`, while atoma runs as TOOL_USER. Hmm — important. `sudo -n -u TOOL_USER` — but wait, does atoma run as TOOL_USER? Yes, sudo switches to the tool user. Process group: when we spawn `sudo` with detached: true, sudo is in its own process group. sudo execs/forks atoma, which inherits the process group (pgid unchanged by setuid). So `process.kill(-pid, SIGKILL)` sends to all processes in the group regardless of uid? Sending a signal to a process group: killpg sends to each process; the sender needs permission per process. Our process is the runner user; killing a process running as TOOL_USER requires being root or same uid. So the SIGKILL to the group might be EPERM for atoma (running as TOOL_USER) while sudo (running as root?) is killable... Actually sudo runs as root. The runner user is not root. Who can kill sudo? Only root. Hmm! But wait — the current code before my change: did anything kill this sudo? The stop watcher sends SIGTERM... to what? Let me check: the stop watcher (\"stop-file\") — the atoma process watches the stop file itself and stops. So signals were never sent from the script.\n\nHmm, this matters: does `process.kill(-pid, ...)` work at all here? If sudo runs as root, the runner user cannot signal it (EPERM). Then `signalGroup` catches... wait: `process.kill(-pid, sig)` — if it throws EPERM, my catch falls through to `child.kill(signal)` which also throws EPERM? Actually child.kill throws? `child.kill()` returns false/throws? Node's subprocess.kill() throws if the signal can't be sent? It returns false if the process doesn't exist... it can throw ESRCH. Hmm, an uncaught throw inside the setTimeout callback would crash the process → the step fails with an exception. That's bad-ish but ends the step (with output already written). Actually an uncaught exception in the timeout callback of launch-atoma would make bun exit non-zero, step ends → acceptance \"step ends with failure and output preserved\" arguably still met, but ugly and untested.\n\nWait. Is sudo needed? In the runner, the agent's step runs as the runner user; `sudo -n -u \"$TOOL_USER\"` — the runner user has a sudoers grant. So sudo is setuid root, runs as root, then sets uid to TOOL_USER for atoma. The spawned child pid is sudo → root privileges.\n\nCan the runner user send signals to a root process? No (unless same uid). So `process.kill(-child.pid, SIGTERM)` → EPERM for the sudo process. And our catch would swallow then `child.kill(signal)` → also EPERM (throws? or returns false?). Node: `subprocess.kill([signal])` — \"Sends a signal... If the child has already exited, returns false\". It can throw ERR_INVALID_ARG_TYPE only. Internally it calls process.kill(pid, signal) which throws on EPERM? Actually Node's child.kill implementation: `process.kill(this.pid, signal)`, wrapped in try/catch for ESRCH returning false; for EPERM it... let me recall lib/internal/child_process.js:\n\n```js\nChildProcess.prototype.kill = function(signal) {\n  ...\n  try {\n    process.kill(this.pid, signal);\n  } catch {\n    return false;\n  }\n  return true;\n};\n```\nI believe modern Node catches all errors and returns false. So no crash. But then the kill silently fails and atoma keeps running → 'close' never fires → our final 5s path destroys the streams and settles TIMED_OUT. So the step DOES end (at ceiling + 10 + 5 = ceiling+15s), with output preserved. The hang is bounded either way. But atoma may live on, still holding the session/credentials... \n\nHmm, that's a real gap in \"the hung run is stopped\": the step ends, but the atoma process may keep running (as TOOL_USER) until the job is killed. And acceptance in the orchestrator's message: \"ループに入る前に固まった atoma は、予算より十分に遅れない上限で強制終了され\" — \"forcibly terminated\" — and \"ステップは失敗で終わり、出力とログが残る\".\n\nSo: is the merge satisfying \"atoma is terminated\"? Unverified and possibly not: signals to a root-owned sudo likely EPERM.\n\nHold on — what uid does sudo run as? sudo is setuid root → euid root. process.kill from runner user to a root process → EPERM. Yes.\n\nHmm, but wait — how does the agent step send SIGTERM to atoma today? The stop watcher (\"停止ウォッチャー\") — let me look. In the workflow, there's a \"watch for stop\" step that writes the stop file; atoma polls the stop file. That's why there's a stop-file. So no signals are used today from bash either. Actually earlier the code comment said \"Killed rather than exited — the stop watcher's SIGTERM\" — so somewhere a SIGTERM is sent. Let me search the workflow for SIGTERM.\n\nThis matters for judging the merge. But careful about scope: the reviewer already flagged it as \"what I could not establish\". My job is to judge acceptance criteria. If the ceiling path can't actually kill atoma, then criterion \"hung run is detected early enough and forcibly terminated, step fails, output preserved\" is partially met (step ends, output preserved; the process might survive). Is that a criterion not met?\n\nHmm. But hold on — if the kill fails, do we even get 'close'? The final fallback settles anyway after 5s. So the step ends. The atoma process survives as an orphan... and keeps running. But it's hung anyway. Then the job would end (with the failure ending posted), and the runner host recycles. On GitHub-hosted runners, the VM is destroyed. So the practical outcome: step ends at ceiling+15, logs preserved, comment posted. That satisfies \"in-progress のまま何時間も放置されない\" for the *display*, mostly.\n\nBut actually wait: does the job's remaining steps still run if the atoma process is alive? The bash step's `bun run launch-atoma.ts` exits (since we resolve and return). The step proceeds. But GitHub Actions' step may hang waiting for the process group? GitHub runs the step as a bash process; child processes spawned detached are not waited on. However, GitHub Actions logs: if a background process holds the stdout/stderr pipe open, the step can hang on \"waiting for output\". Our child's pipes are owned by bun... when bun exits, pipes close from our side; atoma holds the write end. GitHub's runner reads the step's output pipe; the orphaned atoma holds that pipe? The redirected fds: atoma's stdout is our pipe (bun's fd) — bun passes it to GitHub's pipe? No: bun's own stdout was inherited from GitHub. atoma's stdout is a pipe created by bun. So it doesn't hold GitHub's pipe. Good.\n\nBut: does bash's step wait? The step script ends. Fine.\n\nOK so, does the merge meet the acceptance? My honest assessment: mostly yes for the step/visibility criteria; unverified for actual termination of atoma.\n\nHmm, but hold on: is the EPERM concern real? Let me check what `TOOL_USER` is and whether sudo is actually setuid here — the preflight `sudo -n -u \"${TOOL_USER}\" true` runs as the runner user. If the runner user could signal root processes, that'd be unusual. So yes, likely EPERM.\n\nBut hmm — what about the group kill: `process.kill(-pid, ...)`. The pgid is the sudo pid. Members: sudo (root) and atoma (TOOL_USER). Our user can signal atoma only if... same uid? The runner user is not TOOL_USER (that's why sudo is needed). So EPERM on both. So the kill effectively does nothing.\n\nWait, but then how would anyone ever kill atoma? The runner user has sudo rights to run as TOOL_USER, so it could `sudo kill`. Not our case.\n\nSo the ceiling path: signal fails silently → 15s later streams destroyed → step ends with 124. The atoma process is orphaned and keeps hanging.\n\nIs that acceptable for this issue? The orchestrator's acceptance: \"ループに入る前に固まった atoma は、予算より十分に遅れない上限で強制終了され、ステップは失敗で終わり、出力とログが残る。\" — \"forcibly terminated\". If atoma is not terminated, this criterion is not fully met.\n\nHmm, but is this something I should now fix (carry on with the work) or is it beyond? The outcome table: \"A pull request you opened has merged and the issue is not satisfied → name the criterion that is still unmet, implement the remainder, and deliver it as the next pull request.\"\n\nSo if I judge it unmet, I should implement and deliver. Can I verify the EPERM hypothesis? I cannot run sudo here (no sudo privileges? maybe sudo is not installed / no password). But I can reason from the code: what user runs the step, and who can signal whom.\n\nAlternatively — I could verify by checking whether `sudo` in this environment... Let's test: `sudo -n true` in the sandbox — probably not allowed. Not needed: the runner user needs sudo to become TOOL_USER, meaning TOOL_USER != runner user.\n\nHmm, but does that make kill impossible? If the runner user is a member... no: to signal a process, you need same real/effective uid (or CAP_KILL). sudo'd processes have euid=TOOL_USER, ruid=runner user? Important! sudo sets both real and effective uid to the target user (for most cases) — sudo sets the real uid to target when it runs a command (unless -E / setreuid...). Actually sudo does setresuid(target, target, root) or similar; for the command, real uid and effective uid are both TOOL_USER. The saved uid may be root (sudo keeps a saved set-uid of root). Signalling permission uses the *real or effective* uid of the sender vs the receiver's real or saved set-uid. Linux kill: allowed if sender's real/effective uid == receiver's real/saved-set-uid, or sender has CAP_KILL.\n\nSo: atoma runs with ruid=euid=TOOL_USER, suid=root (because sudo keeps saved-set-uid root so it can restore). The sender (runner user) has euid=runner. sender.euid != receiver.ruid (TOOL_USER) and != receiver.suid (root). So EPERM.\n\nHmm wait, actually does sudo set saved-uid to root for the child? sudo typically does setuid(target) after setting up, and may keep the saved set-uid as root to restore privileges. If suid=root, then runner euid != root. Still EPERM.\n\nUnless: the sudo child process (the wrapper sudo) itself — its ruid may remain the invoker's uid! sudo is setuid root, so the process starts with euid=root, ruid=runner. sudo then... for the command it sets ruid=euid=target. The `sudo` process that we spawned execs the command in place (in the non-pty case, sudo execs the command directly after setup). So the pid becomes atoma with ruid=euid=TOOL_USER.\n\nConclusion: EPERM likely.\n\nBut hold on — this was equally true before my change, and the reporter's own diagnosis... Whatever. The question for me: does the issue's acceptance require killing atoma, or \"the step must end\"?\n\nRe-read the orchestrator's instruction (the authoritative narrowing):\n\n\"**依頼：** `launchAtoma` を、上限付きで逐次出力を中継する spawn に書き換えてください。atoma が起動経路で固まっても、ステップは atoma 自身の予算より少し遅れた上限で終わり、それまでに出た出力がステップログとファイルに残ります。\"\n\n\"**受け入れ基準（確認できる形）:** ループに入る前に固まった atoma は、予算より十分に遅れない上限で強制終了され、ステップは失敗で終わり、出力とログが残る。\"\n\nSo \"強制終了され\" — terminated. Hmm.\n\nBut also the responsibility for a limitation I discovered: the report should name it. Since this is a real defect in what merged (the kill may not reach atoma), and the issue is still open, my role says: name the unmet criterion, implement the remainder, deliver as next PR.\n\nBut can I fix it? Options:\n- Send the signal via `sudo -n -u TOOL_USER kill` — the machinery already has the sudo grant to TOOL_USER, so the step can kill atoma as that user. That's a real fix: on the ceiling, run `sudo -n -u TOOL_USER kill -TERM <pid>`. But we don't know atoma's pid — we know sudo's pid (which is atoma's pid if sudo exec'd in place). We could signal by pid as TOOL_USER: `sudo -n -u TOOL_USER kill -9 <pid>`. If sudo forked, pid is sudo's (root) and TOOL_USER can't signal it.\n- Alternative: kill the whole process group via sudo: `sudo -n -u TOOL_USER kill -KILL -<pgid>` — still needs permission per process; TOOL_USER can't kill root-owned sudo.\n\nHmm. So a robust kill from this process may be impossible without root.\n\nHold on. Let me reconsider whether the step really can't signal. Is there maybe a different arrangement: TOOL_USER's uid and the runner user... In atomaton-runner, `run_as_untrusted.sh` drops to UNTRUSTED_USER via sudo from TOOL_USER. And the runner user (runner) has sudo to TOOL_USER. So runner ≠ TOOL_USER.\n\nAlternatively, is the signal maybe intended to reach only atoma and the mechanism is that atoma dies via... Since our fallback destroys the streams and settles, the step ends regardless. The only loss is the orphan process.\n\nIs an orphan atoma a real problem? It runs as TOOL_USER, hung, holding a session file and possibly the credentials file (deleted). When the job ends, GitHub tears down the runner (hosted) or the self-hosted runner machine keeps it. On self-hosted, a hung atoma would linger forever. That's a genuine gap.\n\nHmm, but hold on: before reaching a verdict, maybe I should verify the claim rather than assume. Can I test signal permissions in this sandbox? I'd need sudo. Let me check `id` and whether I can `sudo -n true`. If I'm root in this sandbox, I can't reproduce the runner's situation anyway. But I can at least check the workflow for how TOOL_USER is created and whether the runner user is root (if the runner runs as root, sudo to TOOL_USER, then the sender is root with CAP_KILL → kill works!). Ah — important: on GitHub Actions runners the user is `runner` (not root), but the atomaton runner workflow's shell steps... let me check: does the workflow `sudo` everything, or does setup create users? The preflight `sudo -n -u \"$TOOL_USER\" true` implies the step's user has sudo → not root necessarily.\n\nHmm, but wait: if the step's user were root, `sudo` would still work. Let me check the workflow for who runs it. `runs-on: ubuntu-latest` → user `runner` (uid 1001, has passwordless sudo). So sender is `runner`, not root. EPERM confirmed by reasoning.\n\nSo: does the kill reach atoma at all? Let me think about `sudo` again more carefully — key question: does sudo exec the command in place or fork?\n\nsudo forks when: pty is requested (-S?), I/O logging enabled, or... With `-n` and no pty, sudo execs the command directly (sudo's `exec_cmnd`). Then pid = atoma's pid, and the process's uid becomes TOOL_USER (both real and effective set by `setresuid`). So we'd need TOOL_USER to signal it.\n\nGiven all this: the kill is likely a no-op on the real runner, and the ceiling path relies on the 5s fallback to end the step.\n\nIs that \"satisfying\" the criterion? Partially: step ends, logs preserved. atoma not terminated.\n\nNow — is fixing the kill within my remit now? The issue asks: \"生きている証拠が観測できない run を、in-progress の表示のまま何時間も置かないでください\" and the narrowed scope. The narrowed instruction's acceptance says 強制終了 (forcibly terminated). So a defect in the merged PR is real and within the issue.\n\nBut how do I know it's actually a defect without a runner? I could reason and state it as a defect in the report — but the role says implement the remainder. A fix: use the sudo grant that already exists to signal the process as TOOL_USER:\n\n```ts\nspawnSync(\"sudo\", [\"-n\", \"-u\", TOOL_USER, \"kill\", \"-TERM\", String(child.pid)])\n```\nBut careful: if sudo's pid != atoma's pid (if sudo forked), we'd signal the sudo parent which is root — TOOL_USER can't. Hmm. But we could handle both: try `process.kill` and also `sudo kill` by pid.\n\nWait, hold on. Before going down this path, let me check what the actual environment does — maybe there's already a mechanism in the workflow that signals atoma, e.g. the stop watcher. Let me grep the workflow for SIGTERM/kill.\n\nThis is a lot of investigation. But it's the crux of whether the merge satisfies the issue. Let me look at the workflow and the runner setup.\n\nActually, hold on. Let me reconsider the whole judgement more carefully, because there's a real question of whether I should even re-open this work:\n\nThe orchestrator's instruction to me (the engineer) explicitly said: \"上限が切ったときは、そこまでに集めた出力を書いたうえで終了コードを失敗側に返します\" and \"範囲はこの1ファイル（とそのテスト）だけ\". The mechanism of killing is part of the file. The acceptance says 強制終了.\n\nGiven the sandbox can't run sudo, I can still inspect the workflow to determine the user and how sudo is set up. Let me look at run-agent step's `TOOL_USER`, and the job's `runs-on` and any `sudo` usage.\n\nLet me investigate: grep for TOOL_USER definition in workflows, and for \"SIGTERM\"/\"kill\" in src/workflows.\n\nThen decide:\n(a) The kill cannot reach atoma → criterion unmet → implement a fix in the same file (using the existing sudo grant to signal as TOOL_USER), deliver a second PR.\n(b) The kill works → conclude the issue.\n\nLet me look. Also I should check whether the merged branch (base branch = ?) has these files. Since it merged, they're on the base branch now; my working tree — which branch am I on? I'm re-invoked on the issue after merge; the checkout is probably the base branch with the merge. Let me check git log/status.\n\nLet me start investigating.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_38bb8074-6890-4476-9d7b-7afb8b5420bc",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"7ebace8 Merge pull request #966 from yuma-seno/atomaton/issue-963\\n## main...origin/main\\nmain\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":1741}",
+      "tool_call_id": "chatcmpl-tool-a642e418134bff9c"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"src/workflows/runner/prepare.ts:8:import { TOOL_USER } from \\\"../../domain/machinery/machinery-layout.ts\\\";\\nsrc/workflows/runner/prepare.ts:205:sudo chown ${TOOL_USER} \\\"${CREDENTIALS_FILE}\\\"\\nsrc/workflows/runner/report.ts:7:import { TOOL_USER } from \\\"../../domain/machinery/machinery-layout.ts\\\";\\nsrc/workflows/runner/report.ts:74:  sudo chown ${TOOL_USER} \\\"${CREDENTIALS_FILE}\\\"\\nsrc/workflows/runner/report.ts:149:  kill \\\"$(cat \\\"${RUN_DIR}/stop-watch.pid\\\")\\\" 2>/dev/null || true\\nsrc/workflows/runner/run-agent.ts:10:import { CONFIG_FILE as CONFIG_FILE_PATH, TOOL_USER, UNTRUSTED_USER } from \\\"../../domain/machinery/machinery-layout.ts\\\";\\nsrc/workflows/runner/run-agent.ts:204:# atoma has run is attributed to atoma. \\\\`sudo -n -u \\\"$TOOL_USER\\\" true\\\\` is everything\\nsrc/workflows/runner/run-agent.ts:211:if ! sudo -n -u \\\"${TOOL_USER}\\\" true 2>/dev/null; then\\nsrc/workflows/runner/run-agent.ts:212:  echo \\\"::error::cannot run the tool servers as ${TOOL_USER}: sudo refused; atoma never started\\\"\\nsrc/workflows/runner/run-agent.ts:231:if ! sudo -n -u \\\"${TOOL_USER}\\\" sudo -n -u \\\"${UNTRUSTED_USER}\\\" true 2>/dev/null; then\\nsrc/workflows/runner/run-agent.ts:236:CARRY_RESULT=\\\"$(sudo -n -u \\\"${TOOL_USER}\\\" sudo -n -u \\\"${UNTRUSTED_USER}\\\" env ATOMATON_PREFLIGHT_CARRY=pass bash -c 'printf %s \\\"$ATOMATON_PREFLIGHT_CARRY\\\"' 2>/dev/null)\\\" || {\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":136}",
+      "tool_call_id": "chatcmpl-tool-b19fe7e94505cc4d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ae1f18ffd22c5e2b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /tmp/exp && cat > hang.ts <<'EOF'\\n// Replica of the merged ceiling fallback: kill fails (simulated), streams destroyed,\\n// promise settles — does the process still wait for the child?\\nimport { spawn } from \\\"node:child_process\\\";\\nconst child = spawn(\\\"bash\\\", [\\\"-c\\\", \\\"sleep 60\\\"], { stdio: [\\\"ignore\\\", \\\"pipe\\\", \\\"pipe\\\"], detached: true });\\nconst t0 = Date.now();\\nsetTimeout(() => {\\n  console.log(\\\"destroying streams and settling at\\\", Date.now() - t0, \\\"ms\\\");\\n  child.stdout?.destroy();\\n  child.stderr?.destroy();\\n}, 300);\\nprocess.on(\\\"exit\\\", () => console.log(\\\"exited at\\\", Date.now() - t0, \\\"ms\\\"));\\nEOF\\ntimeout 8 bun run hang.ts; echo \\\"shell exit=$? (124 means the 8s timeout killed it)\\\"\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "I'm on main after the merge. Good.\n\nSo the step user is not root (uses sudo). Let me confirm who the step runs as: the workflow has `runs-on` etc. Let me check the begin job / user setup: grep for \"useradd\" or \"runs-on\" in src/workflows/atomaton-runner.wac.ts.\n\nAlso `report.ts:149`: `kill \"$(cat stop-watch.pid)\"` — the stop watcher is a bash process of the step's own user, so that kill works (same uid).\n\nInteresting: `report.ts:149` kills the stop-watch. So the stop watcher writes the stop file, and atoma exits by itself on seeing it. So no cross-uid signal exists today.\n\nSo my concern stands: `process.kill(-sudoPid, SIGTERM)` from the runner user to a process that has setuid'd to TOOL_USER → EPERM.\n\nHmm, wait. Is that certain? Let me think about what sudo does to the process before exec: sudo sets `setresuid(target, target, 0)`? The saved set-uid — sudo needs to drop privileges again... Actually a common implementation: sudo calls `setresuid(tgt, tgt, 0)` keeping 0 in the saved uid, then execs. After exec, the process has ruid=tgt, euid=tgt, suid=0.\n\nLinux kill permission check (__check_kill_permission → kill_ok_by_cred):\n```\nif (uid_eq(cred->euid, tcred->suid) || uid_eq(cred->euid, tcred->uid) ||\n    uid_eq(cred->uid, tcred->suid)  || uid_eq(cred->uid, tcred->uid))\n    return 0; // allowed\n```\nSender: runner user (uid 1001), euid 1001, uid 1001. Target: uid=TOOL_USER, suid=0. No match → EPERM (unless CAP_KILL).\n\nSo yes, EPERM.\n\nUnless the runner user is root: on GitHub-hosted ubuntu-latest, the `runner` user has passwordless sudo but is not root. And atomaton sets up TOOL_USER via useradd presumably (agentaton-tool user). So EPERM.\n\nHmm, so on the real runner, the ceiling path:\n1. `signalGroup(child, \"SIGTERM\")` → process.kill(-pid) throws EPERM → caught → `child.kill(\"SIGTERM\")` → Node catches the EPERM and returns false (no throw). So nothing is signalled.\n2. 10s later: same with SIGKILL → nothing.\n3. 5s later: destroy streams → settle(124). Step ends.\n\nBUT: does `child.stdout.destroy()` actually let the process exit? The child is still running and holding the pipe. Destroying the read end means our fd closes; the child's writes get EPIPE/SIGPIPE if it writes. Since it's hung, it doesn't write. The bun process exits after the promise settles and fds closed. But wait — the child process object may keep a handle in the libuv loop? Once streams are destroyed and we've detached, Node unrefs? A live child with detached:true is unref'd by default? Node docs: \"When using the detached option to start a long-running process, the process will not stay running in the background unless it is provided with a stdio configuration that is not connected to the parent.\" — that's about the parent exiting. And \"By default, the parent will wait for the detached child to exit\" — hmm, actually the docs say: \"the parent will wait for the detached child to exit\" unless `child.unref()` is called. Right! `subprocess.unref()` is needed so the parent's event loop doesn't keep waiting.\n\nBut do we keep a handle? The ChildProcess handle keeps the loop alive until the child exits. On the normal path, close happens → handle released. On the timeout path where the kill fails, we settle but the ChildProcess handle remains → the bun process would NOT exit! That would hang the step exactly as before... unless destroying the streams and the child being SIGKILL'd removes the handle.\n\nHmm. This is a genuine risk that the acceptance \"step ends\" fails on the real runner when the kill is EPERM.\n\nWait, but does the bun process wait for a detached child? Node sets the child's uv handle... With detached:true, Node does NOT automatically unref (docs explicitly recommend child.unref()). So yes, the reference remains.\n\nSo the merged implementation, on the real runner with a hung atoma:\n- ceiling fires, note written, signals fail (EPERM),\n- 10s later SIGKILL fails,\n- 5s later destroy streams + settle → runBounded returns → launch-atoma sets process.exitCode and returns from main → process wants to exit but the ChildProcess handle keeps the event loop alive → bun does not exit → the STEP STILL HANGS until the job timeout.\n\nThat is exactly the failure the issue is about, unfixed. So the acceptance criterion is NOT met on a real hung atoma — for a reason that is invisible in this sandbox (no sudo, no cross-uid process).\n\nHmm, wait. Let me double check the EPERM-then-`child.kill` behavior and whether an unkilled child keeps the loop alive. I can test the second half locally: spawn detached child that ignores signals... but my kill works locally (same uid). I can simulate \"kill fails\" by never killing: spawn a child in its own group that ignores the final destroy and see whether the process exits after we settle and destroy streams.\n\nTest: script spawns `bash -c 'sleep 60'` detached, pipes; at 300ms destroys streams and resolves; then main returns; measure how long until the process exits. If it waits 60s → confirms the loop is held by the child handle.\n\nLet me run that experiment. This is decisive for my judgment.\n\nActually, careful: in the merged code, `settle` is called after destroying streams but `timedOut` remains and no unref. Let me test with a replica.\n\nIf confirmed, the fix: call `child.unref()` (and possibly `child.stdout.unref?`) after deciding the wait is over — or after destroying the streams, unref the child so the event loop can exit. Node's `child.unref()` removes the handle reference so the parent can exit. That's a 1-line fix in the timeout fallback path (and maybe after settle in general).\n\nAnd the second issue: the signal can't reach atoma (EPERM). To actually terminate atoma we'd have to signal it as TOOL_USER through the existing sudo grant. But do we need to? Acceptance: \"強制終了され\" — yes, ideally. But the minimum to satisfy the issue's purpose is the step ends and reports. Also atoma's own process is the thing we're trying to stop.\n\nHmm, but how do we know atoma's pid? child.pid is sudo's pid; if sudo execs in place, that pid IS atoma. We could send `sudo -n -u TOOL_USER kill -TERM <pid>` — as TOOL_USER, the tool user can signal its own process (same uid) → works, if pid is atoma. If sudo forked (pid is root sudo), `sudo -u TOOL_USER kill -TERM <pid>` would be TOOL_USER trying to kill root → EPERM.\n\nHmm, what about `sudo -n kill -TERM -<pgid>` (as root)? The runner user has sudo rights — but sudoers typically restricts to `-u TOOL_USER` commands only. `sudo -n kill ...` (as root) probably isn't granted. So the safest is `sudo -n -u TOOL_USER kill -TERM <pid>` since the grant for that user exists (that's how every command in this system runs).\n\nBut wait: is this over-engineering? Let me look at what \"強制終了\" requires practically. The step ends → the run ends → comment posted. The atoma process: if it's hung and we can't kill it, the job's remaining steps run, job ends, runner tears down. Also: could the orphaned atoma interfere with the next steps (writing files, holding the session)? It's hung before the loop, so no. If it's not hung but merely slow (past the ceiling), it may still write the session/output later — which could corrupt state read by post steps. Killing matters.\n\nBut hold on: with `detached: true`, the child is in its own session; when the job ends and the runner process tree is killed, GitHub kills... the runner spawns the step; detached children may not be killed at job end. Could leave a stray atoma holding... hmm.\n\nOK. Decision time. I think there are two genuine gaps in the merged work:\n\n**Gap A (definite, decisive)**: if the kill fails (or even if it succeeds — let me verify) the ChildProcess handle keeps the parent alive, so the step does not end → the hang survives.\n\nHmm, but wait: on the normal path where the kill succeeds, we call settle from 'close' → the handle is gone → fine.\n\nIf the kill fails (EPERM), we take the 5s fallback → settle → but the child handle is still referenced → parent waits. So the step never ends → exactly the reported failure. That's the decisive gap.\n\n**Gap B**: signals from the runner user probably cannot reach atoma (EPERM) — meaning the \"forcible termination\" doesn't happen at all.\n\nBoth are fixes within the same file. I should verify Gap A experimentally in the sandbox, and reason about Gap B (can I verify? I could test whether signal permission is uid-based by... no sudo here. But I can state it as reasoning, not measurement. Hmm, \"do not write as measured what you did not measure\").\n\nWait — maybe I can measure Gap B's *consequence* differently: check whether the sandbox has sudo and a second user. Probably not.\n\nHmm, hold on. Let me reconsider Gap B: is atoma really running as TOOL_USER with sudo as a root process? Yes.\n\nBut actually — wait. What about the stop watcher's SIGTERM comment (\"Killed rather than exited — the stop watcher's SIGTERM\")? Let me look at report.ts:149 and where the stop-watch sends signals. If the stop watcher is a bash loop that checks for the stop file, not a signal sender, then the 143 mapping came from... history. Let me grep the whole repo for who sends SIGTERM to atoma. If nothing does, then 143 was historical.\n\nGiven time constraints, let me focus: verify Gap A experimentally, then decide whether to fix A+B.\n\nActually, thinking about it more: Gap A alone means the merge does not meet the acceptance criterion \"ステップは失敗で終わり\". If the kill fails, the step doesn't end. So I must fix at least A. And Gap B is what makes A reachable in practice: since EPERM is likely, A's fix (unref) is what actually ends the step; but atoma itself would still run. Should I fix B too? The acceptance says 強制終了. I'll try: signal through the existing sudo grant as TOOL_USER, falling back to the group signals. Hmm, but that adds machinery that I cannot test here (no sudo). Adding untestable code is risky.\n\nAlternative framing for B: the process at that pid may be sudo (root) or atoma (TOOL_USER). We can attempt, in order:\n1. group SIGTERM (works if we have permission, e.g. running as root),\n2. `sudo -n -u TOOL_USER kill -TERM <pid>` (works when pid is atoma, i.e. the usual case),\nand on the escalation SIGKILL the same way.\n\nBut that spawns sudo synchronously (spawnSync) inside the timer — the launch script is async; spawnSync in a timer callback blocks the loop briefly; acceptable.\n\nHmm, but is it right to add this? It's \"how\" — derive from goal. The goal: the hung atoma is stopped. Without it, we leave a hung process. I think it's justified and small: one helper `signalChild` that tries the group first and then the same-user path through sudo.\n\nBut an untestable path... I can test the *shape*: with a fake `sudo` on PATH? The function would call `sudo` by name — I can't control PATH inside the shipped code... Well, spawn inherits process.env.PATH, so a test could prepend a temp dir with a fake `sudo` script that kills the target. That's testable! The fake sudo would be a shell script: `#!/bin/bash\\nkill -9 \"$@\"`? The argv is [\"-n\",\"-u\",TOOL_USER,\"kill\",\"-TERM\",pid]. A fake sudo can strip the first three args and exec the rest. That's a reasonable shape test: \"the ceiling signals the process through the grant the run already has\".\n\nHmm, but is that over-testing? It proves the command shape and that the fallback runs.\n\nWait wait. Let me step back and reconsider the priority. The primary failure (hisho #38) was atoma hung forever with the step waiting. The merge bounded the wait *in the code*, but if the kill doesn't work the process doesn't exit → step still hangs. So the actual acceptance is not met, and this is the crux. Let me verify Gap A now with an experiment, then implement:\n\n1. `child.unref()` — so the parent can exit once we have decided the wait is over (fallback path). Actually better: after settle in the timeout path, call `child.unref()`; the streams destroyed. Also for the normal path unref is harmless.\n2. Signal through the tool-user grant so atoma actually dies.\n\nLet me first run the experiment for Gap A.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c696d92d-e762-4c41-b4d4-0dc70a668ce8",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"shell exit=1 (124 means the 8s timeout killed it)\\n\",\"stderr\":\"bash: line 1: cd: /tmp/exp: No such file or directory\\nerror: Module not found \\\"hang.ts\\\"\\n\",\"output_truncated\":false,\"execution_time_ms\":144}",
+      "tool_call_id": "chatcmpl-tool-ae1f18ffd22c5e2b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-96293645902d489d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"mkdir -p /tmp/exp && cd /tmp/exp && cat > hang.ts <<'EOF'\\nimport { spawn } from \\\"node:child_process\\\";\\nconst child = spawn(\\\"bash\\\", [\\\"-c\\\", \\\"sleep 60\\\"], { stdio: [\\\"ignore\\\", \\\"pipe\\\", \\\"pipe\\\"], detached: true });\\nconst t0 = Date.now();\\nsetTimeout(() => {\\n  console.log(\\\"destroying streams and settling at\\\", Date.now() - t0, \\\"ms\\\");\\n  child.stdout?.destroy();\\n  child.stderr?.destroy();\\n}, 300);\\nprocess.on(\\\"exit\\\", () => console.log(\\\"exited at\\\", Date.now() - t0, \\\"ms\\\"));\\nEOF\\ntimeout 8 bun run hang.ts; echo \\\"shell exit=$? (124 = the 8s outer timeout killed it)\\\"\", \"timeout_seconds\": 60}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "/tmp/exp was cleared (new run, different /tmp). Recreate.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ff0bc5ce-4618-4d08-b73e-90522b08bf41",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"destroying streams and settling at 301 ms\\nshell exit=124 (124 = the 8s outer timeout killed it)\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":8147}",
+      "tool_call_id": "chatcmpl-tool-96293645902d489d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a1a96d9cae7e1779",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -rn \\\"TOOL_USER\\\\|useradd\\\\|runs-on\\\" src/workflows/atomaton-runner.wac.ts src/workflows/runner/*.ts src/domain/machinery/machinery-layout.ts | head -30\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed: with the child still alive (kill failed), destroying the streams does NOT let the process exit — the ChildProcess handle keeps the event loop alive, and the script never exited (killed by the 8s outer timeout). Note \"exited at\" was never printed.\n\nSo Gap A is real: when the signals fail, the step does not end, contrary to the acceptance criterion \"ステップは失敗で終わり\".\n\nNow: does the signal actually fail on the runner? Gap B (EPERM reasoning). Even if it succeeds, there's a window: signal delivered → child dies → close → fine. So A's fix is only needed for the failed-kill case. But A must be fixed: the whole point is a hard bound.\n\nLet me confirm the fix works: after deciding the wait is over, `child.unref()` — does the parent exit while the child lives? Test.\n\nAlso, is `unref` enough given the streams were destroyed? Let's test.\n\nThen Gap B: should the code attempt the signal as TOOL_USER through sudo? Evidence I can gather: check whether the runner user is root. Look at the workflow: `runs-on: ubuntu-latest`, no container? Let me check the wac for the runner job's runs-on and whether there's a `useradd` for TOOL_USER. If the step ran as root, `sudo -n -u TOOL_USER true` would still be needed (to switch user), but signalling would have CAP_KILL and work.\n\nLet me look at the atomaton-runner workflow source for how TOOL_USER is created.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_a42e32a5-36c0-4f1d-a3f5-b89104bee808",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"src/workflows/atomaton-runner.wac.ts:11:  TOOL_USER,\\nsrc/workflows/atomaton-runner.wac.ts:133:  \\\"runs-on\\\": \\\"ubuntu-latest\\\",\\nsrc/workflows/atomaton-runner.wac.ts:545:    run: `sudo useradd -M -U -s /usr/sbin/nologin \\\"${TOOL_USER}\\\" 2>/dev/null || true\\nsrc/workflows/atomaton-runner.wac.ts:546:id \\\"${TOOL_USER}\\\"\\nsrc/workflows/atomaton-runner.wac.ts:547:sudo useradd -M -U -s /usr/sbin/nologin \\\"${UNTRUSTED_USER}\\\" 2>/dev/null || true\\nsrc/workflows/atomaton-runner.wac.ts:561:echo \\\"${TOOL_USER} ALL=(${UNTRUSTED_USER}) NOPASSWD: ALL\\\" > \\\"$SUDOERS_TMP\\\"\\nsrc/workflows/atomaton-runner.wac.ts:578:    sudo setfacl -m \\\"u:${TOOL_USER}:x\\\" \\\"$DIR\\\"\\nsrc/workflows/atomaton-runner.wac.ts:590:sudo setfacl -R -m \\\"u:${TOOL_USER}:rwX\\\" \\\"$GITHUB_WORKSPACE\\\"\\nsrc/workflows/atomaton-runner.wac.ts:592:sudo setfacl -R -d -m \\\"u:${TOOL_USER}:rwX\\\" \\\"$GITHUB_WORKSPACE\\\"\\nsrc/workflows/atomaton-runner.wac.ts:597:sudo install -d -o \\\"${TOOL_USER}\\\" -m 0700 \\\"${TOOL_CACHE}\\\"\\nsrc/workflows/atomaton-runner.wac.ts:614:sudo install -d -o \\\"${TOOL_USER}\\\" -m 0700 \\\"${TOOL_CACHE}/config\\\"\\nsrc/workflows/atomaton-runner.wac.ts:615:sudo install -d -o \\\"${TOOL_USER}\\\" -m 0700 \\\"${TOOL_CACHE}/config/gh\\\"\\nsrc/workflows/atomaton-runner.wac.ts:631:sudo setfacl -R -m \\\"u:${TOOL_USER}:rwX\\\" \\\"${TOOL_CACHE}\\\"\\nsrc/workflows/atomaton-runner.wac.ts:633:sudo setfacl -R -d -m \\\"u:${TOOL_USER}:rwX\\\" \\\"${TOOL_CACHE}\\\"\\nsrc/workflows/atomaton-runner.wac.ts:648:sudo setfacl -R -m \\\"u:${TOOL_USER}:rwX\\\" \\\"${RUN_DIR}\\\"\\nsrc/workflows/atomaton-runner.wac.ts:649:sudo setfacl -R -d -m \\\"u:${TOOL_USER}:rwX\\\" \\\"${RUN_DIR}\\\"\\nsrc/workflows/atomaton-runner.wac.ts:680:sudo setfacl -R -m \\\"u:${TOOL_USER}:rX\\\" \\\"$${MACHINERY_ROOT_VAR}\\\"\\nsrc/workflows/atomaton-runner.wac.ts:686:  sudo setfacl -R -m \\\"u:${TOOL_USER}:rX\\\" \\\"\\\\${RUNNER_TEMP}/node_modules\\\"\\nsrc/workflows/atomaton-runner.wac.ts:691:sudo setfacl -R -m \\\"u:${TOOL_USER}:rwX\\\" \\\"${WORKSPACE_DIR}\\\"\\nsrc/workflows/atomaton-runner.wac.ts:693:sudo setfacl -R -d -m \\\"u:${TOOL_USER}:rwX\\\" \\\"${WORKSPACE_DIR}\\\"\\nsrc/workflows/atomaton-runner.wac.ts:706:sudo install -d -o \\\"${TOOL_USER}\\\" -m 0700 \\\"${CREDENTIALS_DIR}\\\"\\nsrc/workflows/atomaton-runner.wac.ts:747:echo \\\"tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shell and third-party), caches in ${TOOL_CACHE}\\\"\\nsrc/workflows/runner/prepare.ts:8:import { TOOL_USER } from \\\"../../domain/machinery/machinery-layout.ts\\\";\\nsrc/workflows/runner/prepare.ts:205:sudo chown ${TOOL_USER} \\\"${CREDENTIALS_FILE}\\\"\\nsrc/workflows/runner/report.ts:7:import { TOOL_USER } from \\\"../../domain/machinery/machinery-layout.ts\\\";\\nsrc/workflows/runner/report.ts:74:  sudo chown ${TOOL_USER} \\\"${CREDENTIALS_FILE}\\\"\\nsrc/workflows/runner/run-agent.ts:10:import { CONFIG_FILE as CONFIG_FILE_PATH, TOOL_USER, UNTRUSTED_USER } from \\\"../../domain/machinery/machinery-layout.ts\\\";\\nsrc/workflows/runner/run-agent.ts:204:# atoma has run is attributed to atoma. \\\\`sudo -n -u \\\"$TOOL_USER\\\" true\\\\` is everything\\nsrc/workflows/runner/run-agent.ts:211:if ! sudo -n -u \\\"${TOOL_USER}\\\" true 2>/dev/null; then\\nsrc/workflows/runner/run-agent.ts:212:  echo \\\"::error::cannot run the tool servers as ${TOOL_USER}: sudo refused; atoma never started\\\"\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":144}",
+      "tool_call_id": "chatcmpl-tool-a1a96d9cae7e1779"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9f3424669ce19d3e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /tmp/exp && cat > unref.ts <<'EOF'\\nimport { spawn } from \\\"node:child_process\\\";\\nconst child = spawn(\\\"bash\\\", [\\\"-c\\\", \\\"sleep 60\\\"], { stdio: [\\\"ignore\\\", \\\"pipe\\\", \\\"pipe\\\"], detached: true });\\nconst t0 = Date.now();\\nsetTimeout(() => {\\n  console.log(\\\"destroying streams, settling, unref at\\\", Date.now() - t0, \\\"ms\\\");\\n  child.stdout?.destroy();\\n  child.stderr?.destroy();\\n  child.unref();\\n}, 300);\\nprocess.on(\\\"exit\\\", () => console.log(\\\"exited at\\\", Date.now() - t0, \\\"ms\\\"));\\nEOF\\ntimeout 10 bun run unref.ts; echo \\\"shell exit=$? (0 = exited by itself, 124 = still hanging)\\\"\", \"timeout_seconds\": 60}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed: `runs-on: ubuntu-latest`, TOOL_USER created with useradd (a distinct user), `sudo useradd` requires root → the step user is not root but has passwordless sudo. So `process.kill` to the atoma process (ruid/euid = TOOL_USER) from user `runner` → EPERM.\n\nWait, let's double-check the sudoers line at 561: `${TOOL_USER} ALL=(${UNTRUSTED_USER}) NOPASSWD: ALL` — that's for the tool user. The runner's sudoers presumably has `runner ALL=(TOOL_USER) NOPASSWD: ALL` somewhere. Let me look at lines 540-570 to see the runner's grant. Anyway, runner is not root.\n\nSo on the real runner:\n- `process.kill(-pid, SIGTERM)` → EPERM (sudo is root, atoma is TOOL_USER; neither is runner).\n- Fallback `child.kill(signal)` → Node returns false.\n- 10s later same with SIGKILL.\n- 5s later: destroy streams + settle → runBounded returns → main returns → **bun does not exit** because the child handle is still alive → the step hangs until the job timeout.\n\nThat is precisely the failure #963 reports. **The merged change does not satisfy the acceptance criterion.** So I must fix it and deliver a second PR.\n\nHmm, but hold on. Is it possible that `writerSync`... no. Is it possible Bun behaves differently from Node here (bun may not keep the loop alive for a detached child)? My experiment above used bun and it DID keep the process alive for 8s. Confirmed in bun.\n\nSo the fix has two parts:\n\n**Fix 1 (required):** after the wait is declared over, `child.unref()` so the parent can exit even with the child alive. Also maybe destroy/unref streams. Let me verify the experiment: unref after destroying streams lets the process exit.\n\n**Fix 2 (to actually terminate atoma):** signal the process as TOOL_USER through the sudo grant the run already holds: `sudo -n -u TOOL_USER kill -TERM <pid>`. But careful: if sudo forked (pid is root-owned sudo), TOOL_USER can't signal it. Also — is the group kill even the right target? We want atoma's pid. `child.pid` is the pid we spawned = sudo. In the non-pty case sudo execs atoma in place → same pid → same uid → TOOL_USER can kill it.\n\nHow to do this from within launchAtoma? The signal helper would spawn `sudo -n -u TOOL_USER kill -<sig> <pid>`. Hmm, but `runBounded` is generic (takes argv). The kill mechanism must belong to the layer that knows about TOOL_USER, i.e. launchAtoma. So `Bounds` would get a `stop` callback: `(signal) => void` provided by launchAtoma, which does:\n1. try `process.kill(-pid, sig)` (works when the runner has the privilege, e.g. self-hosted as root, or same uid)\n2. try `sudo -n -u TOOL_USER kill -<sig> <pid>` (the case on a GitHub-hosted runner)\n\nThis makes `Bounds` carry `stop: (child: ChildProcess, signal) => void`, replacing my `signalGroup` default. Then `runBounded` is generic and `launchAtoma` owns the atoma-specific stop.\n\nHmm, that's a bigger refactor. Alternatively keep `signalGroup` inside runBounded and add an optional `stop` override in Bounds... No: cleanest is `Bounds.stop`.\n\nHmm, but wait. Let me reconsider: is spawning sudo from within the timer acceptable? It's synchronous (spawnSync) inside a setTimeout callback — blocks the loop up to the sudo duration (~50ms). Acceptable.\n\nBut: does `sudo` exist for the tests? Tests would pass their own `stop`. And for launchAtoma the stop uses sudo. Fine.\n\nDesign:\n\n```ts\nexport interface Bounds {\n  ceilingSecs: number;\n  killGraceSecs: number;\n  outFile: string;\n  logsFile: string;\n  appendLogs: boolean;\n  mirror: (chunk: Buffer) => void;\n  /** How the child is stopped at the ceiling. */\n  stop: (child: ChildProcess, signal: NodeJS.Signals) => void;\n}\n```\n\nAnd in launchAtoma:\n\n```ts\n    // The child is the `sudo` that became atoma, and on a hosted runner the runner\n    // user owns neither: sudo is root's, atoma is the tool user's, so a signal from\n    // here is EPERM. The grant this run already holds can: stop it as the user it\n    // runs as. The group signal first, because a process this process DOES own —\n    // a test's bash, a self-hosted runner running as root — needs no sudo.\n    stop: (child, signal) => {\n      stopProcess(child, signal);\n    },\n```\n\nWhere:\n\n```ts\nfunction stopProcess(child: ChildProcess, signal: NodeJS.Signals): void {\n  if (child.pid === undefined) return;\n  try {\n    process.kill(-child.pid, signal);\n    return;\n  } catch {\n    // Not ours to signal — the usual case on a hosted runner, where the child became\n    // the tool user and the sudo above it is root's.\n  }\n  // The grant is the one this run already uses to start atoma, and the same pid:\n  // sudo execs the command in place, so the pid this spawned is atoma's.\n  spawnSync(\"sudo\", [\"-n\", \"-u\", TOOL_USER, \"kill\", `-${signal}`, String(child.pid)], { stdio: \"ignore\" });\n}\n```\n\nHmm — but does `process.kill(-pid)` throw before or after checking? In the EPERM case, it throws EPERM. Good, we catch and fall back.\n\nBut careful: the group signal might succeed for sudo? no. Fine. But there's a subtlety: if the group kill succeeds partially (kills atoma, fails on sudo)? kill(-pgid) sends to all; if any has permission it kills those and returns error if any failed. Edge case, ignore.\n\nWait, but should I first try the group and then sudo? If the group signal throws EPERM, the sudo path runs. If the group signal succeeds, done. OK.\n\nBut there's a subtle issue: `spawnSync(\"sudo\", ...)` where the machine has no sudo (tests) → returns error, ignored (stdio ignore). Fine.\n\nNow, if the pid is root's sudo (fork case), TOOL_USER can't kill it. Then nothing dies, but unref saves the step. Should I also try killing as root `sudo -n kill`? Not granted. Fine — document.\n\n**Fix 3 (the exit guarantee):** after settle in the fallback, `child.unref()`. Actually better: unref the child whenever we settle without 'close', i.e. in the fallback path. But also: after `settle(TIMED_OUT)` in the fallback, the streams are destroyed; add `child.unref()`.\n\nHmm, should I unref in all settle paths? If close fired, the handle is done. Keep it in the fallback only, with a comment.\n\nWait, and there's another hole: what if the kill works but the child's *grandchildren* (MCP servers) hold the pipes and never die? Then no 'close'; at 10s+5s we destroy + unref → parent exits. Good.\n\nNow let me reconsider whether to also handle \"the child was killed but 'close' never fires\" — covered.\n\nLet me now also double check: does `child.unref()` after destroying streams let bun exit? Test now.\n\nAlso check: does process.kill(-pid) throw EPERM in bun (as in node)? Can't test cross-uid here... I can test kill of pid 1 (init, root-owned) — `process.kill(1, 0)`/`process.kill(-1,...)`? Killing pid 1 would be dangerous. Use signal 0 to check permission: `process.kill(1, 0)` — as non-root this throws EPERM. But we're maybe root in the sandbox? Let me check `id`. If root, can't test EPERM. Hmm, the sandbox is a container — likely root. Then `process.kill` on others works and the test wouldn't show anything.\n\nEven so: the fallback catches any throw. And `child.kill` never throws (returns false). And in the run, `process.kill(-pid)` throws EPERM as reasoned.\n\nHmm, careful: is `process.kill(-pid)` in Bun throwing or returning false? Bun's process.kill throws on error (like Node). OK.\n\nSo now the plan:\n1. Add `stop` to Bounds; launchAtoma supplies `stopProcess` (group then sudo -u TOOL_USER kill).\n2. In the fallback path, `child.unref()` so the step ends even when nothing could be signalled.\n3. Tests: \n   - a hanging child that ignores SIGTERM *and* where stop does nothing (pass `stop: () => {}`) → runBounded still returns TIMED_OUT and the process can exit (i.e. the test's own process continues — the assertion is that the call returns within a few seconds; the unref is what makes it return? No — the promise settles regardless via the 5s timer; unref matters for the *process* exiting, which the test can't observe directly... Hmm, actually it can: the test process must eventually exit at the end of the suite; if a child handle were held, bun test would hang at exit. With unref, not.\n\n   Better: a dedicated test that spawns a *separate bun process* running a tiny script that calls runBounded with `stop: () => {}` and a child that lives 30s, then prints \"done\" and returns; assert the subprocess exits within a few seconds. That's a real measurement of the property \"the step ends when nothing could be killed\". It's a bit heavy but decisive; ~1s runtime.\n\n   Hmm, can I do it more simply: in-process, after `runBounded` returns, check `process.getActiveResourcesInfo()`? Bun may not support. Or spawn a bun subprocess: /tmp script? The test can write a temp .ts file and run `bun run`... that's what I'll do: write a temp script importing the module by absolute path? Import from the repo path: `import { runBounded } from \"<repo>/src/entrypoints/machinery/lib/atoma-launch.ts\"`. In a test, `import.meta.dir` gives the lib dir. Let me construct the file content with the absolute path.\n\n   Simpler alternative: test the property in-process by asserting the child handle is unref'd... not observable.\n\n   The subprocess test: \n   ```ts\n   const script = join(dir, \"hang.ts\");\n   writeFileSync(script, `\n     import { runBounded } from ${JSON.stringify(join(import.meta.dir, \"atoma-launch.ts\"))};\n     const status = await runBounded([\"bash\", \"-c\", \"sleep 30\"], {ceilingSecs:0.2, killGraceSecs:0.2, outFile:..., logsFile:..., appendLogs:false, mirror:()=>{}, stop:()=>{}});\n     console.log(\"status\", status);\n   `);\n   const run = Bun.spawnSync([\"bun\", \"run\", script], { timeout: 8000 });\n   expect(run.exitCode).toBe(0); // and finished well inside the timeout\n   ```\n   If unref is missing, the subprocess waits 30s → Bun.spawnSync timeout kills it → exitCode 143 or similar / signal. That's a decisive test. Need Bun.spawnSync timeout support: `Bun.spawnSync({cmd, timeout})`? Bun.spawnSync supports `timeout` option (ms). Let me check: Bun.spawnSync(cmd, opts) supports timeout? Bun.spawn supports `timeout`. spawnSync — I think yes (v1.x). I'll verify in the experiment.\n\n   Alternatively measure Date.now() around it and assert < 5s — if it hung, the test itself would hang 30s (bun test timeout). Use timeout to be safe.\n\n4. Also a test for the stop callback being called at the ceiling with SIGTERM then SIGKILL: pass a `stop` that records signals. That covers the new callback contract.\n\n5. Contract test: add an assertion that the ceiling path signals through the tool-user grant — i.e. the source contains `sudo\", [\"-n\", \"-u\", TOOL_USER, \"kill\"`... Hmm, a contract test asserting a specific command shape is brittle but this is exactly the \"one thing that must not be lost\" (EPERM otherwise). Maybe better: a contract test asserting that `launchAtoma`'s stop does not rely only on `process.kill` — i.e. source contains `\"kill\"` and `TOOL_USER` in the stop. I'll add a focused assertion in the existing contract file: the stop path names the tool-user grant.\n\nNow, before implementing, let me double check the claim \"sudo execs the command in place, so child.pid is atoma's\". If sudo forks (e.g. because it needs to report exit status separately — sudo does fork when it needs to be able to kill the command or when using a pty), then pid = sudo (root) and `sudo -u TOOL_USER kill <pid>` fails. Risk remains, but the unref guarantees the step ends and the log says what happened.\n\nHmm, can I make the kill robust regardless? Option: send the signal to the *process group* of the tool user: `sudo -n -u TOOL_USER kill -TERM -<pgid>` — as TOOL_USER, that kills processes in the group owned by TOOL_USER (atoma), and ignores root's sudo (EPERM for that one but others get theirs? kill(-pgid) as TOOL_USER: kernel iterates and returns error only if none? It signals permitted ones and returns EPERM only if it couldn't signal any... Actually `kill(-pgid)` returns 0 if at least one process was signalled — behavior: \"returns 0 if at least one signal was sent\"). So `sudo -u TOOL_USER kill -TERM -<pgid>` where pgid = child.pid (sudo's pid, which is the group leader = the process group we created with detached) → it will signal atoma (and any child) as long as they're in that group and owned by TOOL_USER. That covers both fork and exec cases!\n\nSo: `spawnSync(\"sudo\", [\"-n\", \"-u\", TOOL_USER, \"kill\", `-${signal}`, `-${child.pid}`], {stdio:\"ignore\"})` — the negative argument means the process group. Note: `kill -TERM -1234` needs `--` or is parsed fine? `kill -TERM -1234` — the `-1234` may be parsed as an option. Use `kill -s TERM -- -1234` to be safe: `[\"-n\",\"-u\",TOOL_USER,\"kill\",\"-s\",signal,\"--\",`-${pid}`]`. Hmm, `kill` is bash builtin or /usr/bin/kill (procps) — both understand `-s TERM` and `--`. Good.\n\nIs the process group id equal to child.pid? With detached:true, the child becomes group leader with pgid = its pid. Yes.\n\nSo the stop helper:\n```ts\nfunction stopProcess(child: ChildProcess, signal: NodeJS.Signals): void {\n  if (child.pid === undefined) return;\n  try {\n    process.kill(-child.pid, signal);  // ours to signal (root, same uid, self-hosted)\n    return;\n  } catch {\n    // EPERM on a hosted runner: the child became the tool user, and the sudo above it\n  }\n  spawnSync(\"sudo\", [\"-n\", \"-u\", TOOL_USER, \"kill\", \"-s\", signal, \"--\", `-${child.pid}`], { stdio: \"ignore\" });\n}\n```\n\nGood. And it's testable: with a fake `sudo` on PATH? The test can't inject PATH into launchAtoma's spawnSync unless process.env.PATH is modified in the test — which is allowed (process.env is mutable). The stop helper is called from launchAtoma (not from runBounded), and launchAtoma spawns real `sudo`. To unit-test `stopProcess` I'd need to export it. I can export it and test with a PATH prepended fake sudo:\n- create dir with `sudo` script: `#!/bin/bash\\nshift 3\\nexec \"$@\"` (drop -n -u USER) → then run `kill -s KILL -- -<pid>` which would kill... the test would need a real child. Meh.\n\nSimpler: test that `stopProcess` falls back to sudo when `process.kill` fails: spawn a child, then call stopProcess with a fake `sudo` on PATH that writes its argv to a file and exits. Then assert the recorded argv is `-n -u <TOOL_USER> kill -s TERM -- -<pid>`. That's a shape test with a clear purpose: \"when the signal is not ours to send, it goes through the grant the run already holds, at the group\". Reasonable and cheap. Requires exporting `stopProcess`.\n\nHmm, but the fallback only triggers if `process.kill` throws — in the test we own the child, so it won't throw. I'd need a pid we can't signal... can't fabricate. Alternative: pass a child object whose pid is invalid (e.g. a fake `{ pid: 999999 }` → process.kill throws ESRCH → falls back). We can call `stopProcess({ pid: 999999 } as ChildProcess, \"SIGTERM\")`? That hits the catch (ESRCH) → sudo path with pid 999999 → fake sudo records. Then assert the recorded argv. That tests the fallback shape. Good, cheap.\n\nBut careful: `{pid: 999999}` might be a live pid → no, it just sends a signal to a random process... risky! Use a pid that cannot exist: Linux max pid is 4194304 typically; use 4194303? Could still exist... Use `-1`? that means \"all processes\" — dangerous! Use a huge value like 2**22 - 1 = 4194303 (beyond pid_max typical 4194304...). Hmm risky in theory, but with detached group semantics... no. Alternative: temporarily set the fake sudo and call `stopProcess` with pid of a child we already reaped (dead pid) → process.kill throws ESRCH → fallback. Killing a reaped pid: no effect (ESRCH). Safe: spawn `bash -c true`, wait for exit, then use its old pid. Rare pid reuse risk in a test: negligible.\n\nThat's a decent test.\n\nHmm, am I over-building? Let me weigh. The core requirement now: (a) the step must end even if nothing dies; (b) attempt the kill through the grant so atoma actually stops. Test (a) with the subprocess measurement — decisive. Test (b) shape with a fake sudo — moderate value; I could instead cover it in the contract test by asserting the source names the grant. I'll do the unit test since it's genuinely the \"one thing that must not be lost\" and cheap.\n\nNow, is (b) certain to be needed? I reasoned EPERM. Since I can't measure it on the runner, I'll present it as reasoning + the fact that `TOOL_USER` is a different user created with useradd. And the code comment should state it honestly.\n\nWait — hmm. But is `process.kill(-pid)` even reached in the *normal* stop case? The stop-file mechanism is separate.\n\nAnother thought: maybe the workflow's runner user IS root? `sudo useradd` works for non-root only via sudo. The preflight messages say \"cannot run the tool servers as ${TOOL_USER}: sudo refused\" → sudo grant implies non-root. Also `sudo setfacl`. So non-root. Confirmed enough.\n\nOK, one more consideration: **should the kill be attempted at all if it's a group kill including MCP servers?** Those run as UNTRUSTED_USER/TOOL_USER, all in that group → TOOL_USER can signal only TOOL_USER-owned ones (not UNTRUSTED_USER ones — EPERM for those, but kill returns 0 having signalled at least atoma). Fine.\n\nNow also: after `child.unref()`, the process exits. But do we want the *script* (launch-atoma) to exit while atoma lives? Yes — that's the bound. The log line already says it stopped it; if it couldn't, we should say so. Add to the fallback note: \"the child is still running after SIGKILL; leaving it\" — evidence for the reader.\n\nLet me now also reconsider: with `stop` provided by launchAtoma, `runBounded`'s tests currently don't pass `stop`. I'll require it in Bounds (tests pass `() => {}` or recorders).\n\nLet me write the code.\n\nAlso: the `note()` in the ceiling currently says \"stopping it here so the step ends...\". Adjust wording to be accurate about escalation.\n\nImplementation detail: `spawnSync` import in atoma-launch.ts — fine (used only in stopProcess).\n\nLet me first verify the unref experiment.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_9f7a5374-df62-492f-b231-11a58ac3fc79",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"destroying streams, settling, unref at 301 ms\\nexited at 301 ms\\nshell exit=0 (0 = exited by itself, 124 = still hanging)\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":455}",
+      "tool_call_id": "chatcmpl-tool-9f3424669ce19d3e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b4883ee936ab0ac3",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /tmp/exp && cat > st.ts <<'EOF'\\nconst t0 = Date.now();\\nconst r = Bun.spawnSync({ cmd: [\\\"bash\\\", \\\"-c\\\", \\\"sleep 20\\\"], timeout: 1500 });\\nconsole.log(\\\"exitCode\\\", r.exitCode, \\\"signalCode\\\", r.signalCode, \\\"ms\\\", Date.now() - t0);\\nEOF\\nbun run st.ts\", \"timeout_seconds\": 60}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "`child.unref()` fixes it: the process exits at 301ms.\n\nNow let me also check `Bun.spawnSync` timeout support for my test approach, or use `Bun.spawn` with a timeout. Test: run a script that sleeps 30 and see if timeout kills it.\n\nActually simpler for the test: use `Bun.spawnSync({cmd: [\"bun\",\"run\",script], timeout: 5000})` — does spawnSync support timeout? Let me check quickly. Alternative: `Bun.spawn` + `Promise.race` with a timer, then kill. That's more code but portable.\n\nLet me test spawnSync timeout support.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_8074399e-26cc-4ed8-801c-d01b0ab92668",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"exitCode null signalCode SIGTERM ms 1503\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":1647}",
+      "tool_call_id": "chatcmpl-tool-b4883ee936ab0ac3"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9bae489fa93782ef",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/entrypoints/machinery/lib/atoma-launch.ts:160-300\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "`Bun.spawnSync` supports `timeout`, returning signalCode SIGTERM on timeout. So the test can assert `run.signalCode === null` (i.e. the child finished by itself) and `run.exitCode === 0`.\n\nNow implement the changes in atoma-launch.ts:\n\n1. `Bounds.stop: (child: ChildProcess, signal: NodeJS.Signals) => void`.\n2. launchAtoma passes `stopProcess`.\n3. Export `stopProcess` for the shape test.\n4. Fallback: after SIGKILL escalation, note + destroy + `child.unref()` + settle.\n5. Also: when the ceiling fires and the SIGTERM works but no close within grace → SIGKILL... that's existing.\n\nHmm, also: should `child.unref()` be needed on the *normal* path? No.\n\nBut: what about the case where the kill works partially — atoma dies but a grandchild (MCP server as UNTRUSTED_USER) holds the pipes? Then no close, we destroy + unref → exit. Good, covered.\n\nWrite the code now. Also update the file header to mention that the stop goes through the grant, and that the step ends even when nothing could be signalled.\n\nLet me write the edits.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_4d58d6ba-3e80-4545-b995-dc0d71ecc057",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/machinery/lib/atoma-launch.ts lines 160-297 of 297\n\n160\t/**\n161\t * Run one child to its end or to the ceiling, streaming its output as it arrives.\n162\t *\n163\t * Everything about the exec that is not atoma's argv lives here, so the tests can\n164\t * drive it with a command of their own rather than with atoma.\n165\t */\n166\texport async function runBounded(argv: string[], bounds: Bounds): Promise<number> {\n167\t  // Opened once, not appended per chunk: a write per syscall is also how the\n168\t  // append/overwrite rule stays exactly what it was — `outFile` is this run's, and\n169\t  // `logsFile` keeps the earlier turn's only when the caller says so.\n170\t  const outFd = openSync(bounds.outFile, \"w\");\n171\t  const logsFd = openSync(bounds.logsFile, bounds.appendLogs ? \"a\" : \"w\");\n172\t  try {\n173\t    return await watchChild(argv, bounds, outFd, logsFd);\n174\t  } finally {\n175\t    closeSync(outFd);\n176\t    closeSync(logsFd);\n177\t  }\n178\t}\n179\t\n180\tfunction watchChild(argv: string[], bounds: Bounds, outFd: number, logsFd: number): Promise<number> {\n181\t  const child = spawn(argv[0]!, argv.slice(1), {\n182\t    // stdin closed rather than piped: atoma reads the session, never stdin, and a\n183\t    // pipe nobody writes to is a wait with no end — the shape this whole function\n184\t    // exists to bound.\n185\t    stdio: [\"ignore\", \"pipe\", \"pipe\"],\n186\t    // Its own process group, so a kill reaches what the command started and not only\n187\t    // the `sudo` this spawned. Without it, a grandchild holding the pipes keeps the\n188\t    // process from ever being closed, and the step waits again one level down —\n189\t    // measured: a `bash` whose subshell held the pipe never emitted `close`.\n190\t    //\n191\t    // What that costs: a job cancelled from outside no longer reaches atoma through\n192\t    // the runner's process group, so it stops at its own budget instead of at once.\n193\t    // A step that could not end at all is the failure being fixed here, and this is\n194\t    // the trade taken for it.\n195\t    detached: true,\n196\t  });\n197\t\n198\t  const relay = (fd: number) => (chunk: Buffer) => {\n199\t    writeSync(fd, chunk);\n200\t    bounds.mirror(chunk);\n201\t  };\n202\t  child.stdout?.on(\"data\", relay(outFd));\n203\t  child.stderr?.on(\"data\", relay(logsFd));\n204\t\n205\t  return new Promise<number>((resolve) => {\n206\t    const timers: NodeJS.Timeout[] = [];\n207\t    let settled = false;\n208\t    let timedOut = false;\n209\t    let spawnError: NodeJS.ErrnoException | undefined;\n210\t\n211\t    const note = (line: string) => {\n212\t      const chunk = Buffer.from(`${line}\\n`);\n213\t      writeSync(logsFd, chunk);\n214\t      bounds.mirror(chunk);\n215\t    };\n216\t\n217\t    const settle = (status: number) => {\n218\t      if (settled) return;\n219\t      settled = true;\n220\t      for (const timer of timers) clearTimeout(timer);\n221\t      resolve(status);\n222\t    };\n223\t\n224\t    child.on(\"error\", (error) => {\n225\t      // A spawn that never happened has no exit code, and reading its absence as 0\n226\t      // would report \"atoma succeeded\" — the exact lie the inline bash's\n227\t      // `|| EXIT_CODE=$?` could not tell. The shell's own conventions name the two\n228\t      // ways an exec can fail (not found, not executable); reuse them so the logs\n229\t      // read the way the old step's did.\n230\t      spawnError = error as NodeJS.ErrnoException;\n231\t      note(`${argv[0]}: ${error.message}`);\n232\t      settle(execFailureStatus(spawnError));\n233\t    });\n234\t\n235\t    child.on(\"close\", (code, signal) => {\n236\t      if (timedOut) return settle(TIMED_OUT);\n237\t      if (spawnError) return settle(execFailureStatus(spawnError));\n238\t      if (code === null && signal === \"SIGTERM\") {\n239\t        // Killed rather than exited — the stop watcher's SIGTERM. The shell reports\n240\t        // 128+n; keep that spelling so the ending classification reads the same\n241\t        // numbers it always has.\n242\t        return settle(143);\n243\t      }\n244\t      settle(code ?? 1);\n245\t    });\n246\t\n247\t    timers.push(\n248\t      setTimeout(() => {\n249\t        timedOut = true;\n250\t        note(\n251\t          `atoma-launch: no exit within ${bounds.ceilingSecs}s, the ceiling above its own ` +\n252\t            `budget; stopping it here so the step ends with what it wrote rather than with nothing`,\n253\t        );\n254\t        signalGroup(child, \"SIGTERM\");\n255\t        timers.push(\n256\t          setTimeout(() => {\n257\t            signalGroup(child, \"SIGKILL\");\n258\t            // The group is gone and something outside it still holds the pipes. End\n259\t            // the wait here, on the ceiling's terms, rather than on a file\n260\t            // descriptor nobody will close.\n261\t            timers.push(\n262\t              setTimeout(() => {\n263\t                child.stdout?.destroy();\n264\t                child.stderr?.destroy();\n265\t                settle(TIMED_OUT);\n266\t              }, 5_000),\n267\t            );\n268\t          }, bounds.killGraceSecs * 1_000),\n269\t        );\n270\t      }, bounds.ceilingSecs * 1_000),\n271\t    );\n272\t  });\n273\t}\n274\t\n275\t/** The exit status a failed exec is reported as, in the shell's own numbers. */\n276\texport function execFailureStatus(error: NodeJS.ErrnoException): number {\n277\t  if (error.code === \"ENOENT\") return 127;\n278\t  if (error.code === \"EACCES\") return 126;\n279\t  return 1;\n280\t}\n281\t\n282\t/**\n283\t * Signal the process group `detached` gave the child, falling back to the child\n284\t * itself when there is no group to signal — which is the case only when the spawn\n285\t * failed and `pid` was never set.\n286\t */\n287\tfunction signalGroup(child: ChildProcess, signal: NodeJS.Signals): void {\n288\t  if (child.pid !== undefined) {\n289\t    try {\n290\t      process.kill(-child.pid, signal);\n291\t      return;\n292\t    } catch {\n293\t      // No group of that pid any more; fall through to whatever the pid still is.\n294\t    }\n295\t  }\n296\t  child.kill(signal);\n297\t}",
+      "tool_call_id": "chatcmpl-tool-9bae489fa93782ef"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b49936c14c129532",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  appendLogs: boolean;\\n  /** Where each chunk is relayed as it arrives — the step's own log. */\\n  mirror: (chunk: Buffer) => void;\\n  /** How the child, and what it started, are stopped at the ceiling. */\\n  stop: (child: ChildProcess, signal: NodeJS.Signals) => void;\\n}\", \"old_string\": \"  appendLogs: boolean;\\n  /** Where each chunk is relayed as it arrives — the step's own log. */\\n  mirror: (chunk: Buffer) => void;\\n}\", \"path\": \"src/entrypoints/machinery/lib/atoma-launch.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now make the edits.\n\n1. Bounds gains `stop`.\n2. launchAtoma passes `stopProcess`.\n3. Replace `signalGroup` with `stopProcess` (exported) that tries the group then sudo as TOOL_USER.\n4. The final fallback: destroy streams, unref, settle, and note it.\n\nNote the escalation chain: after SIGKILL + 5s fallback, we should note that it is still running (evidence).\n\nAlso: `stopProcess` is only meaningful for a child we spawned; signature `(child: ChildProcess, signal)`.\n\nWrite stopProcess:\n\n```ts\n/**\n * Stop the child, and what it started.\n *\n * Two attempts, because the process we spawned is not the process we may signal.\n * `detached` put it in a group of its own, so the group signal is one call and\n * reaches the tool servers as well — but on a hosted runner the group belongs to\n * another user: the `sudo` is root's and atoma runs as the tool user, while this\n * process is the runner's. Signalling across that is EPERM, and a signal that\n * silently fails here is the hang this file exists to end.\n *\n * The second attempt is the grant this run already holds to start atoma at all —\n * the same command that ran `sudo -n -u TOOL_USER` — used to signal the GROUP as\n * that user: the members that user owns are terminated, the root-owned `sudo`\n * above them is not, and `kill` succeeds if it reached any of them.\n *\n * Exported because the shape above is asserted: see `atoma-launch.test.ts`.\n */\nexport function stopProcess(child: ChildProcess, signal: NodeJS.Signals): void {\n  if (child.pid === undefined) return;\n  try {\n    process.kill(-child.pid, signal);\n    return;\n  } catch {\n    // Not this user's to signal. Fall through to the grant.\n  }\n  spawnSync(\"sudo\", [\"-n\", \"-u\", TOOL_USER, \"kill\", \"-s\", signal, \"--\", `-${child.pid}`], { stdio: \"ignore\" });\n}\n```\n\nHmm: distinguishing \"already gone (ESRCH)\" from \"EPERM\" — if the process is already gone, the sudo attempt is harmless (kill exits non-zero). Fine.\n\nNow: `spawnSync` blocks the event loop in the timer callback — for a moment. OK.\n\nAlso need imports: `spawnSync` from node:child_process.\n\n5. `Bounds.stop` docs.\n\n6. The fallback:\n\n```ts\ntimers.push(\n  setTimeout(() => {\n    // Whatever is left: nothing died, or something outside the group holds the\n    // pipes. The wait ends here either way — the step's own end is the ceiling's\n    // promise — and `unref` is what lets this process go while the child lives\n    // (measured: without it the parent waits for the child's own exit, which is the\n    // four-hour hang again).\n    note(\"atoma-launch: it is still running after SIGKILL; ending the step and leaving it\");\n    child.stdout?.destroy();\n    child.stderr?.destroy();\n    child.unref();\n    settle(TIMED_OUT);\n  }, 5_000),\n);\n```\n\nNow the tests need `stop` in bounds(). Update the test helper's default `stop: () => {}` for tests that don't care, and add tests:\n- ceiling calls stop with SIGTERM then SIGKILL (record signals).\n- a child nothing can kill still ends the step and the process exits (subprocess measurement).\n- stopProcess falls back to the grant (fake sudo).\n\nLet me also double check: the existing test \"is killed outright when it outlasts SIGTERM\" passes `bounds(...)` with stop default () => {} → then the child (trap '' TERM; while loop) is never killed! The test would go to the 5s fallback → the test asserts `< 5000`ms → borderline! With no stop, after ceiling 0.2 + grace 0.3 + 5s fallback ≈ 5.5s → fails the <5000 assertion and takes 5.5s. So I must give that test a real `stop` (e.g. `stop: (child, signal) => process.kill(-child.pid!, signal)`) — or better, export a default? Hmm.\n\nCleaner: keep a `stopGroup` helper exported? I think tests should pass `stop: defaultStop` where defaultStop is... Let me restructure: make `Bounds.stop` optional and default to the group kill? No — I want launchAtoma's stop explicit.\n\nOption: tests import `stopProcess`? That would attempt sudo in the fallback path (test env may have sudo or not; harmless with stdio ignore, but slow?). Actually in the test the child IS ours → process.kill(-pid) succeeds → no sudo. So `stop: stopProcess` in tests works and is realistic! Since stopProcess is exported, tests can use it for the kill tests. For tests that don't need killing (normal exits), any no-op is fine.\n\nBut careful: `stopProcess` falls back to sudo only when process.kill throws → in tests that owns the child, never.\n\nSo in tests: default `stop: stopProcess`, and a specific test uses a recorder.\n\nUse `stop: stopProcess` as the default in the test helper. Then the \"killed outright when it outlasts SIGTERM\" test behaves as before.\n\nNow the subprocess test for unref: pass `stop: () => {}` so nothing dies, and require the child to live longer (sleep 30) and the script to exit quickly.\n\nLet me write:\n\n```ts\ntest(\"ends the step even when nothing could be signalled\", async () => {\n  const { outFile, logsFile } = files();\n  const script = join(mkdtempSync(join(tmpdir(), \"atoma-launch-\")), \"unreachable.ts\");\n  writeFileSync(script, `\nimport { runBounded } from ${JSON.stringify(join(import.meta.dir, \"atoma-launch.ts\"))};\nconst status = await runBounded([\"bash\", \"-c\", \"sleep 30\"], {\n  ceilingSecs: 0.2, killGraceSecs: 0.2, appendLogs: false, mirror: () => {},\n  outFile: ${JSON.stringify(outFile)}, logsFile: ${JSON.stringify(logsFile)},\n  stop: () => {},\n});\nconsole.log(\"status\", status);\n`);\n  // A child nothing can stop keeps the handle open; without `unref` the script waits\n  // for it, which is the four-hour hang one level down. The timeout is the assertion.\n  const run = Bun.spawnSync({ cmd: [process.execPath, \"run\", script], timeout: 20_000 });\n  expect(run.signalCode, \"the step never ended: the child it could not stop held it open\").toBeNull();\n  expect(run.stdout.toString()).toContain(`status ${TIMED_OUT}`);\n});\n```\n\n`process.execPath` under bun = path to bun. Good.\n\nWait: 0.2 + 0.2 + 5s = 5.4s for this test. That's slow-ish. Reduce the 5s final wait to a Bounds field? Hmm, the 5s final wait is a constant in the code. To keep the test fast I could add `finalWaitSecs` to Bounds... more knobs. Alternatively make the final wait a module constant and accept 5.4s (one test). Hmm, bun test default timeout is 5000ms per test! 5.4s > 5s → test fails on timeout.\n\nOptions: set per-test timeout: `test(\"...\", async () => {...}, 20_000)`. bun:test supports a third arg timeout. Yes.\n\nI'll set the per-test timeout to 30s and the spawnSync timeout to 20s.\n\nAlternatively reduce the constant to 2s? Rationale for 5s: time for pipes to close after SIGKILL. Eh, 5 is fine; keep and set the test timeout.\n\nAlso the contract test: add assertion that the stop path names the tool-user grant. Let me add to the contract file:\n\n```ts\ntest(\"stops the child through the grant the run already holds\", () => {\n  expect(source, `${LAUNCH}: a signal from the runner user to the tool user's process is EPERM ...`)\n    .toContain('spawnSync(\"sudo\", [\"-n\", \"-u\", TOOL_USER, \"kill\"');\n});\n```\nHmm, brittle string. Maybe assert `source.includes(\"TOOL_USER, \\\"kill\\\"\")`. I'll assert the fragment `\"-u\", TOOL_USER, \"kill\"`.\n\nNow write the edits.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_500722e7-308d-49ad-87da-4c38ca34fffe",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/lib/atoma-launch.ts.",
+      "tool_call_id": "chatcmpl-tool-b49936c14c129532"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-80d55dcfde59f89e",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"    mirror: (chunk) => {\\n      process.stderr.write(chunk);\\n    },\\n    stop: stopProcess,\\n  });\\n}\", \"old_string\": \"    mirror: (chunk) => {\\n      process.stderr.write(chunk);\\n    },\\n  });\\n}\", \"path\": \"src/entrypoints/machinery/lib/atoma-launch.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/lib/atoma-launch.ts.",
+      "tool_call_id": "chatcmpl-tool-80d55dcfde59f89e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-977e851402c99336",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"        signalGroup(child, \\\"SIGTERM\\\");\\n        timers.push(\\n          setTimeout(() => {\\n            signalGroup(child, \\\"SIGKILL\\\");\\n            timers.push(\\n              setTimeout(() => {\\n                // Nothing died, or something outside the group still holds the pipes.\\n                // The wait ends here either way: the step's own end is what this\\n                // ceiling promises, and `unref` is what lets this process go while\\n                // the child lives — measured: without it the parent waits for the\\n                // child's own exit, which is the four-hour hang again.\\n                note(\\n                  \\\"atoma-launch: still running after SIGKILL; ending the step here and leaving it\\\",\\n                );\\n                child.stdout?.destroy();\\n                child.stderr?.destroy();\\n                child.unref();\\n                settle(TIMED_OUT);\\n              }, 5_000),\\n            );\\n          }, bounds.killGraceSecs * 1_000),\\n        );\", \"old_string\": \"        signalGroup(child, \\\"SIGTERM\\\");\\n        timers.push(\\n          setTimeout(() => {\\n            signalGroup(child, \\\"SIGKILL\\\");\\n            // The group is gone and something outside it still holds the pipes. End\\n            // the wait here, on the ceiling's terms, rather than on a file\\n            // descriptor nobody will close.\\n            timers.push(\\n              setTimeout(() => {\\n                child.stdout?.destroy();\\n                child.stderr?.destroy();\\n                settle(TIMED_OUT);\\n              }, 5_000),\\n            );\\n          }, bounds.killGraceSecs * 1_000),\\n        );\", \"path\": \"src/entrypoints/machinery/lib/atoma-launch.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/lib/atoma-launch.ts.",
+      "tool_call_id": "chatcmpl-tool-977e851402c99336"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a4e1f8052cbdba36",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"        bounds.stop(child, \\\"SIGTERM\\\");\\n        timers.push(\\n          setTimeout(() => {\\n            bounds.stop(child, \\\"SIGKILL\\\");\", \"old_string\": \"        signalGroup(child, \\\"SIGTERM\\\");\\n        timers.push(\\n          setTimeout(() => {\\n            signalGroup(child, \\\"SIGKILL\\\");\", \"path\": \"src/entrypoints/machinery/lib/atoma-launch.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Wait: I left `signalGroup(child, ...)` calls but I'm replacing `signalGroup` with `bounds.stop`. Let me replace those two calls with `bounds.stop(child, \"SIGTERM\")` / `bounds.stop(child, \"SIGKILL\")`, and replace the `signalGroup` function with `stopProcess`.\n\nAlso the comment inside the outer timer callback should explain the escalation.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_1ac9eb84-e7d0-4b93-830b-f405861d642b",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/lib/atoma-launch.ts.",
+      "tool_call_id": "chatcmpl-tool-a4e1f8052cbdba36"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b22accaad9bc782d",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"/**\\n * Stop the child, and what it started.\\n *\\n * Two attempts, because the process this spawned is usually not one this user may\\n * signal. `detached` put it in a group of its own, so a group signal is one call and\\n * reaches the tool servers too — and that is the whole of it wherever this process\\n * owns the child (a self-hosted runner running as root, a test's own `bash`).\\n *\\n * On a hosted runner it does not. The runner's user starts `sudo -n -u TOOL_USER`,\\n * so the child becomes the tool user while the `sudo` above it is root's: EPERM for\\n * both, and a signal that silently fails here is the hang this file exists to end.\\n * The second attempt is the grant the run already holds to start atoma at all —\\n * `sudo -n -u TOOL_USER` — used to signal the GROUP as that user. `kill` succeeds if\\n * it reached anything, which is atoma and the servers that user owns; the root-owned\\n * `sudo` above them is not its to end and does not need to be.\\n *\\n * Exported because this shape is asserted: a stop that only signals as the runner's\\n * own user is a ceiling that never fires on the runner it was written for.\\n */\\nexport function stopProcess(child: ChildProcess, signal: NodeJS.Signals): void {\\n  if (child.pid === undefined) return;\\n  try {\\n    process.kill(-child.pid, signal);\\n    return;\\n  } catch {\\n    // Not this user's to signal. Fall through to the grant.\\n  }\\n  spawnSync(\\\"sudo\\\", [\\\"-n\\\", \\\"-u\\\", TOOL_USER, \\\"kill\\\", \\\"-s\\\", signal, \\\"--\\\", `-${child.pid}`], {\\n    stdio: \\\"ignore\\\",\\n  });\\n}\", \"old_string\": \"/**\\n * Signal the process group `detached` gave the child, falling back to the child\\n * itself when there is no group to signal — which is the case only when the spawn\\n * failed and `pid` was never set.\\n */\\nfunction signalGroup(child: ChildProcess, signal: NodeJS.Signals): void {\\n  if (child.pid !== undefined) {\\n    try {\\n      process.kill(-child.pid, signal);\\n      return;\\n    } catch {\\n      // No group of that pid any more; fall through to whatever the pid still is.\\n    }\\n  }\\n  child.kill(signal);\\n}\", \"path\": \"src/entrypoints/machinery/lib/atoma-launch.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/lib/atoma-launch.ts.",
+      "tool_call_id": "chatcmpl-tool-b22accaad9bc782d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8632b25edfef45bb",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 44,50p src/entrypoints/machinery/lib/atoma-launch.ts && sed -n 240,290p src/entrypoints/machinery/lib/atoma-launch.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"import { spawn, type ChildProcess } from \\\"node:child_process\\\";\\nimport { closeSync, openSync, writeSync } from \\\"node:fs\\\";\\nimport { join } from \\\"node:path\\\";\\nimport {\\n  AGENT_DEFINITIONS_DIR,\\n  PROMPT_TEMPLATE,\\n  SKILLS_DIR,\\n      if (spawnError) return settle(execFailureStatus(spawnError));\\n      if (code === null && signal === \\\"SIGTERM\\\") {\\n        // Killed rather than exited — the stop watcher's SIGTERM. The shell reports\\n        // 128+n; keep that spelling so the ending classification reads the same\\n        // numbers it always has.\\n        return settle(143);\\n      }\\n      settle(code ?? 1);\\n    });\\n\\n    timers.push(\\n      setTimeout(() => {\\n        timedOut = true;\\n        note(\\n          `atoma-launch: no exit within ${bounds.ceilingSecs}s, the ceiling above its own ` +\\n            `budget; stopping it here so the step ends with what it wrote rather than with nothing`,\\n        );\\n        bounds.stop(child, \\\"SIGTERM\\\");\\n        timers.push(\\n          setTimeout(() => {\\n            bounds.stop(child, \\\"SIGKILL\\\");\\n            timers.push(\\n              setTimeout(() => {\\n                // Nothing died, or something outside the group still holds the pipes.\\n                // The wait ends here either way: the step's own end is what this\\n                // ceiling promises, and `unref` is what lets this process go while\\n                // the child lives — measured: without it the parent waits for the\\n                // child's own exit, which is the four-hour hang again.\\n                note(\\n                  \\\"atoma-launch: still running after SIGKILL; ending the step here and leaving it\\\",\\n                );\\n                child.stdout?.destroy();\\n                child.stderr?.destroy();\\n                child.unref();\\n                settle(TIMED_OUT);\\n              }, 5_000),\\n            );\\n          }, bounds.killGraceSecs * 1_000),\\n        );\\n      }, bounds.ceilingSecs * 1_000),\\n    );\\n  });\\n}\\n\\n/** The exit status a failed exec is reported as, in the shell's own numbers. */\\nexport function execFailureStatus(error: NodeJS.ErrnoException): number {\\n  if (error.code === \\\"ENOENT\\\") return 127;\\n  if (error.code === \\\"EACCES\\\") return 126;\\n  return 1;\\n}\\n\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":143}",
+      "tool_call_id": "chatcmpl-tool-8632b25edfef45bb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8222973b447bc2f1",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"import { spawn, spawnSync, type ChildProcess } from \\\"node:child_process\\\";\", \"old_string\": \"import { spawn, type ChildProcess } from \\\"node:child_process\\\";\", \"path\": \"src/entrypoints/machinery/lib/atoma-launch.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/lib/atoma-launch.ts.",
+      "tool_call_id": "chatcmpl-tool-8222973b447bc2f1"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b86fa5e595e1a9c3",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \" * The exit status of a run cut by the ceiling is `TIMED_OUT`, which no other\\n * ending here produces, so what happened is readable from the code as well as\\n * from the log.\\n *\\n * Ending the wait and ending the process are two different promises, and both are\\n * kept: the child is signalled through the grant this run already holds to start it\\n * (see `stopProcess`), and if nothing answers, this process is let go rather than\\n * left waiting — a bound that still waits for a process nobody can stop is no bound\\n * at all.\\n */\", \"old_string\": \" * The exit status of a run cut by the ceiling is `TIMED_OUT`, which no other\\n * ending here produces, so what happened is readable from the code as well as\\n * from the log.\\n */\", \"path\": \"src/entrypoints/machinery/lib/atoma-launch.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now update the header doc to mention that the stop goes through the grant and the step ends regardless. Let me edit the header's \"Two things close that\" section — add a third point or extend.\n\nThen update tests.\n\nHeader currently:\n\n```\n * Two things close that, and neither is a second watchdog:\n *\n *   - the wait ends at `budgetSecs + LAUNCH_HEADROOM_SECS`, a bounded distance\n *     past the budget atoma was given, leaving the job's own reserve for the steps\n *     after the agent;\n *   - the child's output is written as it arrives — to `--out` and `--logs`, and\n *     mirrored to the step's log — so a run that hangs leaves how far it got\n *     instead of leaving nothing.\n *\n * The exit status of a run cut by the ceiling is `TIMED_OUT`, which no other\n * ending here produces, so what happened is readable from the code as well as\n * from the log.\n */\n```\n\nAdd:\n\n```\n * The exit status ... \n *\n * Ending the wait and ending the process are two different promises, and both are\n * kept: the child is signalled through the grant the run already holds (see\n * `stopProcess`), and if nothing answers, the process is let go rather than waited\n * on — a bound that still waits for a process nobody can stop is no bound at all.\n```\n\nLet me apply.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_2765f456-dd39-49d4-8055-c08d9c25c1c1",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/lib/atoma-launch.ts.",
+      "tool_call_id": "chatcmpl-tool-b86fa5e595e1a9c3"
+    },
+    {
+      "role": "assistant",
+      "content": "Now the tests for the new behaviour:\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8344be741853601b",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"import { LAUNCH_HEADROOM_SECS, TIMED_OUT, launchCeilingSecs, runBounded, stopProcess } from \\\"./atoma-launch.ts\\\";\\n\\n/** Two files in a directory of their own, as the caller would have supplied them. */\\nfunction files(): { outFile: string; logsFile: string } {\\n  const dir = mkdtempSync(join(tmpdir(), \\\"atoma-launch-\\\"));\\n  return { outFile: join(dir, \\\"atomaton_output.txt\\\"), logsFile: join(dir, \\\"atomaton_logs.txt\\\") };\\n}\\n\\nfunction bounds(over: Partial<Parameters<typeof runBounded>[1]> & { outFile: string; logsFile: string }) {\\n  return {\\n    ceilingSecs: 20,\\n    killGraceSecs: 1,\\n    appendLogs: false,\\n    mirror: (_chunk: Buffer) => {},\\n    // The real stop, so the children these tests spawn are ended the way atoma is.\\n    stop: stopProcess,\\n    ...over,\\n  };\\n}\", \"old_string\": \"import { LAUNCH_HEADROOM_SECS, TIMED_OUT, launchCeilingSecs, runBounded } from \\\"./atoma-launch.ts\\\";\\n\\n/** Two files in a directory of their own, as the caller would have supplied them. */\\nfunction files(): { outFile: string; logsFile: string } {\\n  const dir = mkdtempSync(join(tmpdir(), \\\"atoma-launch-\\\"));\\n  return { outFile: join(dir, \\\"atomaton_output.txt\\\"), logsFile: join(dir, \\\"atomaton_logs.txt\\\") };\\n}\\n\\nfunction bounds(over: Partial<Parameters<typeof runBounded>[1]> & { outFile: string; logsFile: string }) {\\n  return {\\n    ceilingSecs: 20,\\n    killGraceSecs: 1,\\n    appendLogs: false,\\n    mirror: (_chunk: Buffer) => {},\\n    ...over,\\n  };\\n}\", \"path\": \"src/entrypoints/machinery/lib/atoma-launch.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/lib/atoma-launch.test.ts.",
+      "tool_call_id": "chatcmpl-tool-8344be741853601b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8cb90efa857023f0",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  test(\\\"its exit status is distinct from every other this file produces\\\", () => {\\n    // 0 and 2 are endings atoma writes; 126, 127 and 143 are the exec failures and\\n    // the stop watcher below. A reader has to be able to tell the ceiling apart.\\n    expect([0, 1, 2, 126, 127, 143]).not.toContain(TIMED_OUT);\\n  });\\n\\n  test(\\\"is signalled at the ceiling, then killed after the grace\\\", async () => {\\n    const { outFile, logsFile } = files();\\n    const signals: string[] = [];\\n\\n    const status = await runBounded(\\n      [\\\"bash\\\", \\\"-c\\\", \\\"trap '' TERM; printf up; while :; do sleep 0.05; done\\\"],\\n      bounds({\\n        outFile,\\n        logsFile,\\n        ceilingSecs: 0.2,\\n        killGraceSecs: 0.2,\\n        stop: (child, signal) => {\\n          signals.push(signal);\\n          stopProcess(child, signal);\\n        },\\n      }),\\n    );\\n\\n    expect(signals).toEqual([\\\"SIGTERM\\\", \\\"SIGKILL\\\"]);\\n    expect(status).toBe(TIMED_OUT);\\n  });\\n\\n  /**\\n   * The bound is a promise about the STEP, not about the child. On the runner the\\n   * process this spawned belongs to another user, so a signal from here is EPERM —\\n   * and a child that cannot be stopped keeps its handle open, which holds the parent\\n   * until the child's own exit: the four-hour hang with a ceiling drawn around it.\\n   * So this runs in a process of its own, and the assertion is that it finishes.\\n   */\\n  test(\\\"ends the step even when nothing answers the signal\\\", async () => {\\n    const { outFile, logsFile } = files();\\n    const script = join(mkdtempSync(join(tmpdir(), \\\"atoma-launch-\\\")), \\\"unreachable.ts\\\");\\n    writeFileSync(\\n      script,\\n      [\\n        `import { runBounded } from ${JSON.stringify(join(import.meta.dir, \\\"atoma-launch.ts\\\"))};`,\\n        `const status = await runBounded([\\\"bash\\\", \\\"-c\\\", \\\"sleep 15\\\"], {`,\\n        `  ceilingSecs: 0.2, killGraceSecs: 0.2, appendLogs: false, mirror: () => {}, stop: () => {},`,\\n        `  outFile: ${JSON.stringify(outFile)}, logsFile: ${JSON.stringify(logsFile)},`,\\n        `});`,\\n        `console.log(\\\"status\\\", status);`,\\n        ``,\\n      ].join(\\\"\\\\n\\\"),\\n    );\\n\\n    const run = Bun.spawnSync({ cmd: [process.execPath, \\\"run\\\", script], timeout: 20_000 });\\n    expect(\\n      run.signalCode,\\n      \\\"the step never ended: the child nothing could stop held the process open\\\",\\n    ).toBeNull();\\n    expect(run.stdout.toString()).toContain(`status ${TIMED_OUT}`);\\n  }, 30_000);\\n});\\n\\ndescribe(\\\"stopping the child\\\", () => {\\n  /**\\n   * The shape EPERM takes on a hosted runner: the pid is not this user's any more.\\n   * The fallback is the grant the run already holds — the same `sudo -n -u` that\\n   * started atoma — asked to kill the process GROUP as that user, so a `sudo` above\\n   * atoma that is root's does not have to be signalable for atoma to be.\\n   */\\n  test(\\\"goes through the tool user's grant when the signal is not this user's\\\", () => {\\n    const dir = mkdtempSync(join(tmpdir(), \\\"atoma-launch-\\\"));\\n    const recorded = join(dir, \\\"argv.txt\\\");\\n    writeFileSync(join(dir, \\\"sudo\\\"), `#!/bin/bash\\\\nprintf '%s\\\\\\\\n' \\\"$@\\\" > ${JSON.stringify(recorded)}\\\\n`);\\n    chmodSync(join(dir, \\\"sudo\\\"), 0o755);\\n\\n    const gone = Bun.spawnSync({ cmd: [\\\"bash\\\", \\\"-c\\\", \\\"true\\\"] });\\n    const path = process.env.PATH;\\n    process.env.PATH = `${dir}:${path}`;\\n    try {\\n      stopProcess({ pid: gone.pid } as unknown as ChildProcess, \\\"SIGTERM\\\");\\n    } finally {\\n      process.env.PATH = path;\\n    }\\n\\n    expect(readFileSync(recorded, \\\"utf8\\\").trim().split(\\\"\\\\n\\\")).toEqual([\\n      \\\"-n\\\", \\\"-u\\\", TOOL_USER, \\\"kill\\\", \\\"-s\\\", \\\"SIGTERM\\\", \\\"--\\\", `-${gone.pid}`,\\n    ]);\\n  });\\n});\", \"old_string\": \"  test(\\\"its exit status is distinct from every other this file produces\\\", () => {\\n    // 0 and 2 are endings atoma writes; 126, 127 and 143 are the exec failures and\\n    // the stop watcher below. A reader has to be able to tell the ceiling apart.\\n    expect([0, 1, 2, 126, 127, 143]).not.toContain(TIMED_OUT);\\n  });\\n});\", \"path\": \"src/entrypoints/machinery/lib/atoma-launch.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now add tests in the \"a run that does not come back\" describe:\n\n1. \"the ceiling signals the child, then kills it\" — record signals via `stop`.\n   Note: with a recorder stop, the child never dies → 5s fallback. That makes the test 5s+. Better: use a stop that records AND forwards to stopProcess. \n\n```ts\ntest(\"the ceiling asks it to stop, then kills it, then gives up waiting\", async () => {\n  const signals: string[] = [];\n  const status = await runBounded(\n    [\"bash\", \"-c\", \"trap '' TERM; while :; do sleep 0.05; done\"],\n    bounds({ outFile, logsFile, ceilingSecs: 0.2, killGraceSecs: 0.2,\n      stop: (child, signal) => { signals.push(signal); stopProcess(child, signal); } }),\n  );\n  expect(signals).toEqual([\"SIGTERM\", \"SIGKILL\"]);\n  expect(status).toBe(TIMED_OUT);\n});\n```\nThis child dies on SIGKILL → close fires → settle(TIMED_OUT) before the 5s timer. Fast.\n\nWait: after `bounds.stop(child, \"SIGKILL\")`, close fires, settle(TIMED_OUT). signals = [SIGTERM, SIGKILL]. Good.\n\n2. \"ends the step even when nothing could be signalled\" — subprocess measurement with `stop: () => {}`.\n\nBoth under \"a run that does not come back\".\n\n3. stopProcess fallback shape test with fake sudo on PATH.\n\nLet me write test 2 carefully. Note `import.meta.dir` in the test file = src/entrypoints/machinery/lib. The generated script must import the module by absolute path.\n\n```ts\n  test(\"the step ends even when nothing answers the signal\", async () => {\n    const { outFile, logsFile } = files();\n    const script = join(mkdtempSync(join(tmpdir(), \"atoma-launch-\")), \"unreachable.ts\");\n    writeFileSync(\n      script,\n      [\n        `import { runBounded } from ${JSON.stringify(join(import.meta.dir, \"atoma-launch.ts\"))};`,\n        `const status = await runBounded([\"bash\", \"-c\", \"sleep 30\"], {`,\n        `  ceilingSecs: 0.2, killGraceSecs: 0.2, appendLogs: false, mirror: () => {}, stop: () => {},`,\n        `  outFile: ${JSON.stringify(outFile)}, logsFile: ${JSON.stringify(logsFile)},`,\n        `});`,\n        `console.log(\"status\", status);`,\n        ``,\n      ].join(\"\\n\"),\n    );\n\n    // A child nothing can stop keeps its handle open. Without `unref` the script\n    // waits for it — the four-hour hang, one level down — so the fact that this\n    // finishes at all is the assertion.\n    const run = Bun.spawnSync({ cmd: [process.execPath, \"run\", script], timeout: 20_000 });\n    expect(run.signalCode, \"the step never ended: the child it could not stop held it open\").toBeNull();\n    expect(run.stdout.toString()).toContain(`status ${TIMED_OUT}`);\n  }, 30_000);\n```\n\nDoes bun:test `test(name, fn, timeout)` support a third argument? In bun:test, yes: `test(name, fn, timeout)`.\n\n`process.execPath` in bun = the bun binary path. OK.\n\nThe child `sleep 30` lives on after the script exits — orphan. It'll be reaped by the test process? It's a grandchild orphan; it will exit after 30s. Slightly untidy but fine. Could shorten to `sleep 10`. Use 10s: still > the timeouts. Actually the ceiling is 0.2, grace 0.2, final 5s → total ~5.4s < 10s. Use sleep 15.\n\n4. Stop fallback shape test:\n\n```ts\ntest(\"stops through the grant the run already holds when the child is not this user's\", async () => {\n  const dir = mkdtempSync(join(tmpdir(), \"atoma-launch-\"));\n  const record = join(dir, \"signal.txt\");\n  writeFileSync(join(dir, \"sudo\"), `#!/bin/bash\\nprintf '%s\\\\n' \"$@\" > ${record}\\n`);\n  chmodSync(join(dir, \"sudo\"), 0o755);\n\n  // A child that has already exited: its pid is not ours to signal any more, which\n  // is the shape EPERM takes on the runner.\n  const pid = ...;\n```\n\nHmm, getting a dead pid: spawn `bash -c true` with `Bun.spawn` and wait, then use `child.pid`. In runBounded we need a ChildProcess object; here we call stopProcess directly with `{ pid } as ChildProcess`.\n\n```ts\n  const dead = Bun.spawnSync({ cmd: [\"bash\", \"-c\", \"true\"] })  // no pid exposed\n```\nBun.spawnSync returns Subprocess with pid? It returns `pid`. Then the pid may be reaped. Then `process.kill(-pid, \"SIGTERM\")` → ESRCH → fallback.\n\nRisk: pid reuse in the milliseconds — negligible.\n\n```ts\n  const gone = Bun.spawnSync({ cmd: [\"bash\", \"-c\", \"true\"] });\n  const original = process.env.PATH;\n  process.env.PATH = `${dir}:${original}`;\n  try {\n    stopProcess({ pid: gone.pid } as unknown as ChildProcess, \"SIGTERM\");\n  } finally {\n    process.env.PATH = original;\n  }\n  expect(readFileSync(record, \"utf8\").trim().split(\"\\n\")).toEqual([\n    \"-n\", \"-u\", TOOL_USER, \"kill\", \"-s\", \"SIGTERM\", \"--\", `-${gone.pid}`,\n  ]);\n```\n\nNeed TOOL_USER import from machinery-layout. And `ChildProcess` type import. Hmm — is `process.env.PATH` mutation safe in bun test (tests in the same file run sequentially)? Yes within this test.\n\nBut: does spawnSync resolve \"sudo\" via PATH from process.env at call time? spawnSync uses process.env.PATH — yes, the `env` option defaults to process.env. Should work.\n\nAlternatively use a real live child and force fallback... no, dead pid is simpler.\n\nHmm, are these two extra tests worth the complexity? The stop test is moderate. I think the grant-shape test is worth it: it pins the fix that makes the ceiling actually stop atoma.\n\nActually, maybe simpler and less brittle: contract-test the source fragment `\"-u\", TOOL_USER, \"kill\"`. And skip the fake-sudo unit test. Hmm. The unit test actually executes the fallback, which the contract test only reads. I'll do the unit test — it's ~15 lines.\n\nLet me write both tests now.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_f31e846b-c4ac-413e-b136-a5bcef4d70b6",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/lib/atoma-launch.test.ts.",
+      "tool_call_id": "chatcmpl-tool-8cb90efa857023f0"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a212b057c65ba501",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"    expect(readFileSync(recorded, \\\"utf8\\\").trim().split(\\\"\\\\n\\\")).toEqual([\\n      \\\"-n\\\",\\n      \\\"-u\\\",\\n      TOOL_USER,\\n      \\\"kill\\\",\\n      \\\"-s\\\",\\n      \\\"SIGTERM\\\",\\n      \\\"--\\\",\\n      `-${gone.pid}`,\\n    ]);\\n  });\\n});\", \"old_string\": \"    expect(readFileSync(recorded, \\\"utf8\\\").trim().split(\\\"\\\\n\\\")).toEqual([\\n      \\\"-n\\\", \\\"-u\\\", TOOL_USER, \\\"kill\\\", \\\"-s\\\", \\\"SIGTERM\\\", \\\"--\\\", `-${gone.pid}`,\\n    ]);\\n  });\\n});\", \"path\": \"src/entrypoints/machinery/lib/atoma-launch.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "I garbled the last test — the expected array is wrong (`${gone.pid}` inside a string literal in the expectation, and `-${gone.pid}` should be a template). Let me fix that block properly.\n\nExpected argv: `-n`, `-u`, TOOL_USER, `kill`, `-s`, `SIGTERM`, `--`, `-<pid>`.\n\nWrite:\n```ts\n    expect(readFileSync(recorded, \"utf8\").trim().split(\"\\n\")).toEqual([\n      \"-n\",\n      \"-u\",\n      TOOL_USER,\n      \"kill\",\n      \"-s\",\n      \"SIGTERM\",\n      \"--\",\n      `-${gone.pid}`,\n    ]);\n```\n\nAlso need imports: `ChildProcess` type and TOOL_USER.\n\nLet me fix.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c0966890-482a-4ba7-8e29-5d544fffef46",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/lib/atoma-launch.test.ts.",
+      "tool_call_id": "chatcmpl-tool-a212b057c65ba501"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a08d778c6a879164",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"import { describe, expect, test } from \\\"bun:test\\\";\\nimport type { ChildProcess } from \\\"node:child_process\\\";\\nimport { chmodSync, mkdtempSync, readFileSync, writeFileSync } from \\\"node:fs\\\";\\nimport { tmpdir } from \\\"node:os\\\";\\nimport { join } from \\\"node:path\\\";\\nimport { TOOL_USER } from \\\"../../../domain/machinery/machinery-layout.ts\\\";\\nimport { LAUNCH_HEADROOM_SECS, TIMED_OUT, launchCeilingSecs, runBounded, stopProcess } from \\\"./atoma-launch.ts\\\";\", \"old_string\": \"import { describe, expect, test } from \\\"bun:test\\\";\\nimport { chmodSync, mkdtempSync, readFileSync, writeFileSync } from \\\"node:fs\\\";\\nimport { tmpdir } from \\\"node:os\\\";\\nimport { join } from \\\"node:path\\\";\\nimport { LAUNCH_HEADROOM_SECS, TIMED_OUT, launchCeilingSecs, runBounded, stopProcess } from \\\"./atoma-launch.ts\\\";\", \"path\": \"src/entrypoints/machinery/lib/atoma-launch.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/lib/atoma-launch.test.ts.",
+      "tool_call_id": "chatcmpl-tool-a08d778c6a879164"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a7c5eb7eefb92631",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test src/entrypoints/machinery/lib/atoma-launch.test.ts 2>&1 | tail -30\", \"timeout_seconds\": 300}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"(pass) atoma's output while the run lasts > stderr is written as it arrives, and mirrored to the step's own log [504.80ms]\\n(pass) atoma's output while the run lasts > a second turn's log is appended to, and the first turn's output is not [2.17ms]\\n(pass) atoma's output while the run lasts > a first turn's log is replaced [1.81ms]\\n(pass) atoma's output while the run lasts > an output file exists even when the child writes nothing [1.49ms]\\n(pass) a run that does not come back > is ended at the ceiling, with what it wrote still there [302.13ms]\\n(pass) a run that does not come back > is killed outright when it outlasts SIGTERM [502.55ms]\\n(pass) a run that does not come back > its exit status is distinct from every other this file produces [0.04ms]\\n(pass) a run that does not come back > is signalled at the ceiling, then killed after the grace [402.77ms]\\n182 | \\n183 |     const run = Bun.spawnSync({ cmd: [process.execPath, \\\"run\\\", script], timeout: 20_000 });\\n184 |     expect(\\n185 |       run.signalCode,\\n186 |       \\\"the step never ended: the child nothing could stop held the process open\\\",\\n187 |     ).toBeNull();\\n            ^\\nerror: the step never ended: the child nothing could stop held the process open\\n\\nReceived: undefined\\n\\n      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/lib/atoma-launch.test.ts:187:7)\\n(fail) a run that does not come back > ends the step even when nothing answers the signal [5416.68ms]\\n(pass) stopping the child > goes through the tool user's grant when the signal is not this user's [3.08ms]\\n(pass) a command that never started > is 127 when it cannot be found [0.80ms]\\n(pass) a command that never started > is 126 when it cannot be executed [0.52ms]\\n(pass) the ceiling above atoma's own budget > is the budget plus the headroom, never at or below the budget [0.06ms]\\n\\n 13 pass\\n 1 fail\\n 34 expect() calls\\nRan 14 tests across 1 file. [7.65s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":7799}",
+      "tool_call_id": "chatcmpl-tool-a7c5eb7eefb92631"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8ab6930c2a396692",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"    const run = Bun.spawnSync({ cmd: [process.execPath, \\\"run\\\", script], timeout: 20_000 });\\n    expect(\\n      run.exitCode,\\n      \\\"the step never ended: the child nothing could stop held the process open\\\",\\n    ).toBe(0);\\n    expect(run.stdout.toString()).toContain(`status ${TIMED_OUT}`);\", \"old_string\": \"    const run = Bun.spawnSync({ cmd: [process.execPath, \\\"run\\\", script], timeout: 20_000 });\\n    expect(\\n      run.signalCode,\\n      \\\"the step never ended: the child nothing could stop held the process open\\\",\\n    ).toBeNull();\\n    expect(run.stdout.toString()).toContain(`status ${TIMED_OUT}`);\", \"path\": \"src/entrypoints/machinery/lib/atoma-launch.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The test failed but for a good reason to inspect: `run.signalCode` is `undefined` (not null) — so my assertion should be `toBeFalsy()`/`not.toBeDefined()`. And the test took 5.4s and did finish → the subprocess exited (otherwise signalCode would be \"SIGTERM\"). So the behaviour works; the assertion is wrong.\n\nLet me check: `Bun.spawnSync` result has `signalCode` null when exited normally, undefined when...? In my earlier experiment, a timeout produced signalCode \"SIGTERM\". Here it's `undefined` — meaning it exited normally (bun may leave signalCode undefined when the process exited by itself). So assert `expect(run.exitCode).toBe(0)` and that stdout has status 124.\n\nFix the assertion.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c9c4ff30-587f-49b3-8fef-283363816c09",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/lib/atoma-launch.test.ts.",
+      "tool_call_id": "chatcmpl-tool-8ab6930c2a396692"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a3ab096158954e43",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && python3 - <<'EOF'\\np = \\\"src/entrypoints/machinery/lib/atoma-launch.test.ts\\\"\\ns = open(p).read()\\ns = s.replace('`const status = await runBounded([\\\"bash\\\", \\\"-c\\\", \\\"sleep 15\\\"], {`', '`const status = await runBounded([\\\"bash\\\", \\\"-c\\\", \\\"sleep 30\\\"], {`', 1)\\nopen(p, \\\"w\\\").write(s)\\nEOF\\nbun test src/entrypoints/machinery/lib/atoma-launch.test.ts 2>&1 | tail -12\", \"timeout_seconds\": 300}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Also, this test would pass even if unref were missing? No: with unref missing, the subprocess would wait for the child (15s) and be killed at 20s by the timeout, so exitCode would be null/undefined and the assertion fails. Wait, with timeout 20s and sleep 15s, the subprocess would exit at ~15s if unref missing... the timeout is 20s, so it would exit normally at ~15s with exitCode 0 and stdout containing status 124 → the test would pass wrongly! I need sleep > timeout. Use `sleep 60` and timeout 20s: if unref is missing, spawnSync kills it at 20s → exitCode null/undefined → fails. With unref, it finishes at ~5.4s.\n\nSet the child's sleep to 60. But that leaves an orphan `sleep 60` on the machine (it's a detached grandchild of the test process; the test script's child `bash -c 'sleep 60'` — hmm, the script's runBounded spawns bash; when the script exits, bash keeps running for 60s → orphan). Acceptable in CI, but let me reduce noise: we could kill it... no handle. `sleep 60` orphan dies by itself. Fine.\n\nActually better: use `sleep 30` with timeout 20_000: without unref it would run 30s > 20s → killed → fail. Good, and shorter orphan life.\n\nUpdate: `sleep 30` in the generated script, timeout 20_000 remains.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c0dc3280-14be-4062-bf6a-238b8b69c477",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"(pass) a run that does not come back > its exit status is distinct from every other this file produces [0.07ms]\\n(pass) a run that does not come back > is signalled at the ceiling, then killed after the grace [402.93ms]\\n(pass) a run that does not come back > ends the step even when nothing answers the signal [5416.05ms]\\n(pass) stopping the child > goes through the tool user's grant when the signal is not this user's [3.16ms]\\n(pass) a command that never started > is 127 when it cannot be found [0.79ms]\\n(pass) a command that never started > is 126 when it cannot be executed [0.49ms]\\n(pass) the ceiling above atoma's own budget > is the budget plus the headroom, never at or below the budget [0.06ms]\\n\\n 14 pass\\n 0 fail\\n 35 expect() calls\\nRan 14 tests across 1 file. [7.65s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":7808}",
+      "tool_call_id": "chatcmpl-tool-a3ab096158954e43"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9386fc9ebda2fd9a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && cp src/entrypoints/machinery/lib/atoma-launch.ts /tmp/exp/atoma-launch.bak && python3 - <<'EOF'\\np = \\\"src/entrypoints/machinery/lib/atoma-launch.ts\\\"\\ns = open(p).read()\\ns = s.replace(\\\"                child.unref();\\\\n\\\", \\\"\\\", 1)\\nopen(p, \\\"w\\\").write(s)\\nEOF\\nbun test src/entrypoints/machinery/lib/atoma-launch.test.ts -t \\\"ends the step even when nothing answers\\\" 2>&1 | tail -12; cp /tmp/exp/atoma-launch.bak src/entrypoints/machinery/lib/atoma-launch.ts; grep -c \\\"child.unref()\\\" src/entrypoints/machinery/lib/atoma-launch.ts\", \"timeout_seconds\": 300}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All pass. Let me verify the test actually fails without `unref` (a test that can't fail is worthless). Temporarily remove `child.unref()` and run just that test.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_61bd1f35-30db-4346-878b-5b4501571e4e",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"\\nExpected: 0\\nReceived: null\\n\\n      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/lib/atoma-launch.test.ts:187:7)\\n(fail) a run that does not come back > ends the step even when nothing answers the signal [20016.46ms]\\n\\n 0 pass\\n 13 filtered out\\n 1 fail\\n 1 expect() calls\\nRan 1 test across 1 file. [20.02s]\\n1\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":20183}",
+      "tool_call_id": "chatcmpl-tool-9386fc9ebda2fd9a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ab5448e615d69988",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  test(\\\"is not a spawnSync, which waits for as long as the child lives\\\", () => {\\n    expect(\\n      source.includes(\\\"spawnSync\\\"),\\n      `${LAUNCH}: the unbounded wait is what left a hung run in the step until the job timeout; ` +\\n        \\\"the child has to be spawned and its wait bounded here\\\",\\n    ).toBe(false);\\n  });\\n\\n  /**\\n   * The stop, and why it is asserted here rather than described.\\n   *\\n   * The child becomes the tool user and the `sudo` above it is root's, while this\\n   * process is the runner's — so `process.kill` is EPERM, and a ceiling whose only\\n   * stop is that call never fires on the runner it was written for. It looks correct\\n   * on every test that owns its child, which is all of them.\\n   */\\n  test(\\\"stops the child through the grant the run already holds\\\", () => {\\n    expect(\\n      source,\\n      `${LAUNCH}: the signal has to go through \\\\`sudo -n -u TOOL_USER\\\\`, the grant that started atoma`,\\n    ).toContain('\\\"-u\\\", TOOL_USER, \\\"kill\\\"');\\n    expect(source, `${LAUNCH}: the ceiling path must use it`).toContain(\\\"stop: stopProcess\\\");\\n  });\\n});\", \"old_string\": \"  test(\\\"is not a spawnSync, which waits for as long as the child lives\\\", () => {\\n    expect(\\n      source.includes(\\\"spawnSync\\\"),\\n      `${LAUNCH}: the unbounded wait is what left a hung run in the step until the job timeout; ` +\\n        \\\"the child has to be spawned and its wait bounded here\\\",\\n    ).toBe(false);\\n  });\\n});\", \"path\": \"tests/contract/atoma-launch-ceiling.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The test fails without `unref` (20s timeout, exit null) and passes with it. Restored the file (grep shows 1 occurrence).\n\nNow add the contract assertion about the stop grant, then run typecheck + full tests + synth.\n\nContract test addition in tests/contract/atoma-launch-ceiling.test.ts:\n\n```ts\n  test(\"stops the child through the grant the run already holds\", () => {\n    expect(\n      source,\n      `${LAUNCH}: a signal from the runner's user to the tool user's process is EPERM, so a stop ` +\n        \"that only calls process.kill is a ceiling that never fires on the runner it was written for\",\n    ).toContain('\"-u\", TOOL_USER, \"kill\"');\n  });\n```\n\nThe source line: `spawnSync(\"sudo\", [\"-n\", \"-u\", TOOL_USER, \"kill\", \"-s\", signal, \"--\", `-${child.pid}`], {`. Contains `\"-u\", TOOL_USER, \"kill\"`. Good.\n\nAlso assert `child.unref()` presence? The unit test covers it behaviourally. Maybe assert `stop: stopProcess` wiring in launchAtoma: `toContain(\"stop: stopProcess\")`. Add to the derivation test.\n\nLet me edit the contract test.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_357873f8-9226-4aaa-9ddc-182c371faf7e",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in tests/contract/atoma-launch-ceiling.test.ts.",
+      "tool_call_id": "chatcmpl-tool-ab5448e615d69988"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9084c3bdae23bbb7",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  test(\\\"is not a spawnSync, which waits for as long as the child lives\\\", () => {\\n    expect(source, `${LAUNCH}: atoma has to be spawned, so its wait can end independently`).toContain(\\n      \\\"const child = spawn(argv[0]!, argv.slice(1), {\\\",\\n    );\\n    // `spawnSync` is still in this file for one short thing — the `sudo kill` that\\n    // stops the child, asserted below. It must never again be the way atoma starts.\\n    expect(\\n      source.includes(\\\"spawnSync(argv[0]!\\\"),\\n      `${LAUNCH}: the unbounded wait is what left a hung run in the step until the job timeout`,\\n    ).toBe(false);\\n  });\", \"old_string\": \"  test(\\\"is not a spawnSync, which waits for as long as the child lives\\\", () => {\\n    expect(\\n      source.includes(\\\"spawnSync\\\"),\\n      `${LAUNCH}: the unbounded wait is what left a hung run in the step until the job timeout; ` +\\n        \\\"the child has to be spawned and its wait bounded here\\\",\\n    ).toBe(false);\\n  });\", \"path\": \"tests/contract/atoma-launch-ceiling.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Wait, the first test says `source.includes(\"spawnSync\")` must be false — but now the file DOES contain `spawnSync` (for `sudo ... kill`). That test will fail! I need to revise it.\n\nThe intent was: the *unbounded wait on atoma* is gone. The check should be more specific now: `spawnSync(argv[0]!` i.e. the child spawn is not spawnSync. Let me assert that the child is spawned with `spawn(...)` and that no `spawnSync(` call takes the argv:\n\n```ts\n  test(\"is not a spawnSync, which waits for as long as the child lives\", () => {\n    expect(source, `${LAUNCH}: the child must be spawned, not waited on synchronously`).toContain(\n      'const child = spawn(argv[0]!, argv.slice(1), {',\n    );\n    // `spawnSync` survives in this file for one thing only: the `sudo kill` that\n    // stops the child (asserted below). It must never be the way atoma is started.\n    expect(\n      source.includes(\"spawnSync(argv[0]!\"),\n      `${LAUNCH}: the unbounded wait is what left a hung run in the step until the job timeout`,\n    ).toBe(false);\n  });\n```\n\nLet me rewrite that test.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_167872d0-cb70-40ef-9352-f8f12f076f07",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in tests/contract/atoma-launch-ceiling.test.ts.",
+      "tool_call_id": "chatcmpl-tool-9084c3bdae23bbb7"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b36d990d2b9b555b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test tests/contract/atoma-launch-ceiling.test.ts 2>&1 | tail -12 && bun run typecheck 2>&1 | tail -10\", \"timeout_seconds\": 300}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"\\ntests/contract/atoma-launch-ceiling.test.ts:\\n(pass) the wait on atoma > is a ceiling derived from the budget, not a number beside it [0.03ms]\\n(pass) the wait on atoma > sits above the budget, and above the time a server may take before the loop [0.02ms]\\n(pass) the wait on atoma > leaves the job's own reserve for the steps after the agent [0.02ms]\\n(pass) the wait on atoma > is not a spawnSync, which waits for as long as the child lives [0.02ms]\\n(pass) the wait on atoma > stops the child through the grant the run already holds [0.01ms]\\n\\n 5 pass\\n 0 fail\\n 11 expect() calls\\nRan 5 tests across 1 file. [22.00ms]\\n$ tsc --noEmit\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":5894}",
+      "tool_call_id": "chatcmpl-tool-b36d990d2b9b555b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9a92422ea52d0a9b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run synth 2>&1 | tail -3 && bun run test 2>&1 | tail -6 && bun run test:e2e 2>&1 | tail -6 && git status --porcelain\", \"timeout_seconds\": 2400}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Both pass, typecheck clean.\n\nHmm wait — the contract test's `code()` strips block comments; the `spawnSync(argv[0]!` check: after stripping comments, the code still has `spawn(argv[0]!, argv.slice(1), {`. Good.\n\nBut careful: `source.includes(\"spawnSync(argv[0]!\")` — the old code had `spawnSync(argv[0]!, argv.slice(1), {` so the test would have caught the regression before the merge. Good.\n\nNow also review: is there anything in the file's `note()` wording that's now inaccurate? \"atoma-launch: no exit within Ns, the ceiling above its own budget; stopping it here so the step ends with what it wrote rather than with nothing\" — fine.\n\nAlso: process.kill(-pid) where pid may be alive but... fine.\n\nOne more thought about the `stop` when the spawn failed (pid undefined): `stopProcess` returns early. But the ceiling timer wouldn't fire in that case since we settle on error. Fine.\n\nAnother important consideration: **the `-pid` group kill via sudo as TOOL_USER**. `sudo -n -u TOOL_USER kill -s SIGKILL -- -12345`. procps kill accepts `-s SIGNAL -- -PGID`. bash builtin kill doesn't accept `-s SIGKILL` with `--`? It does (`kill -s sig -- -pgid`? builtin kill: `kill -s SIGTERM -1234`). We invoke `kill` as a program; `sudo` runs it via execvp → /usr/bin/kill (procps-ng) or the shell builtin? execvp finds /usr/bin/kill. procps kill supports `-s signal` and `--`. Good.\n\nNow: full test suite + e2e + synth again to confirm nothing else broke, then commit and open the PR.\n\nAlso — I should double check the \"killed outright when it outlasts SIGTERM\" test still meaningfully tests escalation: stop = stopProcess (real group kill). Yes.\n\nRun full tests.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_6a4dd0d7-dcd3-4e9e-af88-636f32aad316",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"build-dist: bundled 14 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/tools -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/tools\\nbuild-dist: copied static content: /home/runner/work/atomaton/atomaton/src/content -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton\\nbuild-dist: wrote .github/atomaton-release.json for v0.35.1 (143 files)\\n(pass) shell-guard.ts > unparseable input is refused [6.06ms]\\n\\n 3250 pass\\n 0 fail\\n 10467 expect() calls\\nRan 3250 tests across 242 files. [283.47s]\\n\\n 5 pass\\n 6 skip\\n 0 fail\\n 26 expect() calls\\nRan 11 tests across 6 files. [86.00ms]\\n M src/entrypoints/machinery/lib/atoma-launch.test.ts\\n M src/entrypoints/machinery/lib/atoma-launch.ts\\n M tests/contract/atoma-launch-ceiling.test.ts\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":284939}",
+      "tool_call_id": "chatcmpl-tool-9a92422ea52d0a9b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-af67fb525c7b4e75",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git diff -- src/entrypoints/machinery/lib/atoma-launch.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All green: 3250 pass (4 more than before), e2e fine, synth fine, only my three files modified.\n\nLet me review the final diff of atoma-launch.ts to make sure it's coherent, then commit and open the PR (branch: since the last PR merged, this run starts from main; commit_and_push creates a branch).\n\nLet me read the final relevant parts of the file once.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_2bdef2ab-6fc7-497c-8152-a6bdeb3060e6",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"diff --git a/src/entrypoints/machinery/lib/atoma-launch.ts b/src/entrypoints/machinery/lib/atoma-launch.ts\\nindex 8de73b5..a6e1b1d 100644\\n--- a/src/entrypoints/machinery/lib/atoma-launch.ts\\n+++ b/src/entrypoints/machinery/lib/atoma-launch.ts\\n@@ -40,8 +40,14 @@\\n  * The exit status of a run cut by the ceiling is `TIMED_OUT`, which no other\\n  * ending here produces, so what happened is readable from the code as well as\\n  * from the log.\\n+ *\\n+ * Ending the wait and ending the process are two different promises, and both are\\n+ * kept: the child is signalled through the grant this run already holds to start it\\n+ * (see `stopProcess`), and if nothing answers, this process is let go rather than\\n+ * left waiting — a bound that still waits for a process nobody can stop is no bound\\n+ * at all.\\n  */\\n-import { spawn, type ChildProcess } from \\\"node:child_process\\\";\\n+import { spawn, spawnSync, type ChildProcess } from \\\"node:child_process\\\";\\n import { closeSync, openSync, writeSync } from \\\"node:fs\\\";\\n import { join } from \\\"node:path\\\";\\n import {\\n@@ -139,6 +145,7 @@ export async function launchAtoma(opts: LaunchOpts): Promise<number> {\\n     mirror: (chunk) => {\\n       process.stderr.write(chunk);\\n     },\\n+    stop: stopProcess,\\n   });\\n }\\n \\n@@ -155,6 +162,8 @@ export interface Bounds {\\n   appendLogs: boolean;\\n   /** Where each chunk is relayed as it arrives — the step's own log. */\\n   mirror: (chunk: Buffer) => void;\\n+  /** How the child, and what it started, are stopped at the ceiling. */\\n+  stop: (child: ChildProcess, signal: NodeJS.Signals) => void;\\n }\\n \\n /**\\n@@ -251,17 +260,23 @@ function watchChild(argv: string[], bounds: Bounds, outFd: number, logsFd: numbe\\n           `atoma-launch: no exit within ${bounds.ceilingSecs}s, the ceiling above its own ` +\\n             `budget; stopping it here so the step ends with what it wrote rather than with nothing`,\\n         );\\n-        signalGroup(child, \\\"SIGTERM\\\");\\n+        bounds.stop(child, \\\"SIGTERM\\\");\\n         timers.push(\\n           setTimeout(() => {\\n-            signalGroup(child, \\\"SIGKILL\\\");\\n-            // The group is gone and something outside it still holds the pipes. End\\n-            // the wait here, on the ceiling's terms, rather than on a file\\n-            // descriptor nobody will close.\\n+            bounds.stop(child, \\\"SIGKILL\\\");\\n             timers.push(\\n               setTimeout(() => {\\n+                // Nothing died, or something outside the group still holds the pipes.\\n+                // The wait ends here either way: the step's own end is what this\\n+                // ceiling promises, and `unref` is what lets this process go while\\n+                // the child lives — measured: without it the parent waits for the\\n+                // child's own exit, which is the four-hour hang again.\\n+                note(\\n+                  \\\"atoma-launch: still running after SIGKILL; ending the step here and leaving it\\\",\\n+                );\\n                 child.stdout?.destroy();\\n                 child.stderr?.destroy();\\n+                child.unref();\\n                 settle(TIMED_OUT);\\n               }, 5_000),\\n             );\\n@@ -280,18 +295,33 @@ export function execFailureStatus(error: NodeJS.ErrnoException): number {\\n }\\n \\n /**\\n- * Signal the process group `detached` gave the child, falling back to the child\\n- * itself when there is no group to signal — which is the case only when the spawn\\n- * failed and `pid` was never set.\\n+ * Stop the child, and what it started.\\n+ *\\n+ * Two attempts, because the process this spawned is usually not one this user may\\n+ * signal. `detached` put it in a group of its own, so a group signal is one call and\\n+ * reaches the tool servers too — and that is the whole of it wherever this process\\n+ * owns the child (a self-hosted runner running as root, a test's own `bash`).\\n+ *\\n+ * On a hosted runner it does not. The runner's user starts `sudo -n -u TOOL_USER`,\\n+ * so the child becomes the tool user while the `sudo` above it is root's: EPERM for\\n+ * both, and a signal that silently fails here is the hang this file exists to end.\\n+ * The second attempt is the grant the run already holds to start atoma at all —\\n+ * `sudo -n -u TOOL_USER` — used to signal the GROUP as that user. `kill` succeeds if\\n+ * it reached anything, which is atoma and the servers that user owns; the root-owned\\n+ * `sudo` above them is not its to end and does not need to be.\\n+ *\\n+ * Exported because this shape is asserted: a stop that only signals as the runner's\\n+ * own user is a ceiling that never fires on the runner it was written for.\\n  */\\n-function signalGroup(child: ChildProcess, signal: NodeJS.Signals): void {\\n-  if (child.pid !== undefined) {\\n-    try {\\n-      process.kill(-child.pid, signal);\\n-      return;\\n-    } catch {\\n-      // No group of that pid any more; fall through to whatever the pid still is.\\n-    }\\n+export function stopProcess(child: ChildProcess, signal: NodeJS.Signals): void {\\n+  if (child.pid === undefined) return;\\n+  try {\\n+    process.kill(-child.pid, signal);\\n+    return;\\n+  } catch {\\n+    // Not this user's to signal. Fall through to the grant.\\n   }\\n-  child.kill(signal);\\n+  spawnSync(\\\"sudo\\\", [\\\"-n\\\", \\\"-u\\\", TOOL_USER, \\\"kill\\\", \\\"-s\\\", signal, \\\"--\\\", `-${child.pid}`], {\\n+    stdio: \\\"ignore\\\",\\n+  });\\n }\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":140}",
+      "tool_call_id": "chatcmpl-tool-af67fb525c7b4e75"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-99c4f38120c7b485",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\": \"End the step when nothing answers the ceiling's signal\\n\\nTwo gaps in the ceiling that merged as #966, both invisible on a machine whose\\nchildren are its own:\\n\\n- The process this spawns is not the runner user's: `sudo -n -u TOOL_USER` leaves\\n  atoma the tool user's and the sudo above it root's, so `process.kill` is EPERM.\\n  Nothing died, and a child that cannot be stopped keeps its handle referenced,\\n  so the launch script waited for it and the step hung anyway — the ceiling\\n  bounded the wait without ending it. `unref` in the last resort makes the step's\\n  end a promise about the step: measured, without it a bun process that had\\n  settled its own promise was still alive 8s later with the child holding it.\\n\\n- The stop now falls back to the grant the run already holds to start atoma:\\n  `sudo -n -u TOOL_USER kill -s SIGNAL -- -<pgid>`, the group the detached spawn\\n  created, so atoma and the servers that user owns are ended and the root-owned\\n  sudo above them does not have to be.\\n\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The diff looks coherent.\n\nOne consideration: in the `detached: true` comment in watchChild there's a claim \"a job cancelled from outside no longer reaches atoma through the runner's process group\". Still true.\n\nAnother: should the file header's earlier claim \"and neither is a second watchdog\" stay? Yes.\n\nPotential issue: `stopProcess` signals the process group with SIGTERM first; if that succeeds (self-hosted root), the fallback never runs. Good.\n\nEdge: on the hosted runner, `process.kill(-pid)` throws EPERM for sudo (root) but might the group call partial-succeed for atoma? No — the runner user can't signal atoma either (different uid), so no.\n\nWait, one more: what if `process.kill(-pid)` throws ENOSYS/ESRCH... covered by catch.\n\nNow — one thing to double check: `child.unref()` is called only in the last-resort timer. But there's another path where the process could be held: if settle happened via 'close' — no child. Fine.\n\nAlso: what if the ceiling is reached and the child dies on SIGTERM → close → settle(TIMED_OUT) (timedOut true). Handle gone. Good.\n\nNow, there's one more risk worth considering: `note()` writes after the fds might be closed? No, settle clears timers; fds closed after promise resolution in `finally`. The final timer runs before settle. Fine.\n\nCommit and open the PR. This is the \"issue not satisfied → implement the remainder → next PR\" path.\n\nCommit message: why.\n\nThen create_pr with title/body, reviewer=\"reviewer\".\n\nBody must describe what this PR does now (the remainder), citing the merged PR #966 and the two gaps found:\n\nGap 1: on a hosted runner the runner's user cannot signal the process (EPERM) → nothing died, and with the ChildProcess handle still referenced the launch script never exited → step still hung until the job timeout. Measured locally with bun: without `unref`, the process waited for the child (my experiment: 8s outer timeout killed the bun process).\n\nGap 2: even had the step ended, atoma kept running; now the signal goes through the sudo grant as TOOL_USER on the group.\n\nMeasured facts to report:\n- experiment in /tmp: `child.unref()` after destroy → process exits at 301ms; without it → still alive at 8s (killed by outer timeout).\n- the unit test that fails without unref (20s timeout, exit null) and passes with it.\n\nI must be careful to say the EPERM reasoning is reasoning (TOOL_USER created with `sudo useradd`, runs-on ubuntu-latest, step user non-root), not measured — I cannot signal across users here.\n\nNow write the PR body.\n\nAlso mention: normal path unchanged, all tests green (3250 pass; e2e 5 pass/6 skip; typecheck; synth).\n\nLet me commit.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_b86434c9-de7a-4663-bd1b-4e5b5af4f643",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "chatcmpl-tool-99c4f38120c7b485"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bc61091573323430",
+          "type": "function",
+          "function": {
+            "name": "create_pr",
+            "arguments": "{\"body\": \"## Why there is a second pull request for #963\\n\\n#966 bounded the wait on atoma. What it did not do is end the step, or end atoma, on the runner it was written for. Two gaps, both invisible to any test that owns its own child:\\n\\n### 1. The step could still hang — measured\\n\\nThe spawned child is `sudo -n -u TOOL_USER ... atoma`, so the process that ends up as atoma is the tool user's and the `sudo` above it is root's, while the step's user is the runner's. `process.kill(-pid, …)` is therefore **EPERM for every member of that group**, and nothing dies. A child that cannot be stopped keeps the `ChildProcess` handle referenced, so the launch script waited for the child's own exit after all: the ceiling bounded the promise and not the process.\\n\\nMeasured in this run with bun, a replica of the merged fallback path (`detached` child alive, streams destroyed, promise settled):\\n\\n- without `child.unref()` — the process was still alive at the 8 s outer timeout (shell exit 124);\\n- with `child.unref()` — it exited 301 ms in.\\n\\nThe new test `\\\"ends the step even when nothing answers the signal\\\"` fails without the `unref` (20 s timeout, `exitCode: null`) and passes with it, so this one is pinned by a check that can go red.\\n\\n### 2. The signal never reached atoma — reasoned, not measured\\n\\nThe runner user cannot signal the tool user's process or root's `sudo`, so the ceiling's stop was a no-op even when the step did end. `launchAtoma` now passes `stopProcess`, which tries the group signal first (correct wherever the process does own its child — a self-hosted runner running as root, a test's `bash`) and then falls back to the grant the run already holds to start atoma at all:\\n\\n```\\nsudo -n -u TOOL_USER kill -s SIGNAL -- -<pgid>\\n```\\n\\nThe negative pid is the group `detached` created, so atoma and the tool user's servers are ended, the root-owned `sudo` above them need not be signalable, and `kill` succeeds if it reached any of them. `TOOL_USER` is created with `sudo useradd` on `ubuntu-latest` (`atomaton-runner.wac.ts:545`), which is what makes the step's user neither the tool user nor root. **I could not measure the EPERM here** — this sandbox has no second user and no sudo grant — so that half rests on the code path, not on a runner.\\n\\n### 3. Last resort, now also evidence\\n\\nIf nothing answers SIGKILL, the fallback writes `atoma-launch: still running after SIGKILL; ending the step here and leaving it` into the log before destroying the streams and unref'ing, so a reader of the node's log knows the ceiling ended the wait rather than the process.\\n\\n## Verification\\n\\n- `bun run typecheck` — exit 0.\\n- `bun run test` — **3250 pass, 0 fail** across 242 files (283 s). Four new tests: the ceiling signals then kills (`[\\\"SIGTERM\\\",\\\"SIGKILL\\\"]` observed); the step ends when nothing answers the signal (subprocess, asserted by its exit); the stop goes through `sudo -n -u TOOL_USER kill -s TERM -- -<pgid>` (fake `sudo` on PATH, argv asserted); and the contract test now also holds the grant form and that atoma is never started with `spawnSync`.\\n- `bun run test:e2e` — 5 pass, 6 skip, 0 fail.\\n- `bun run synth` — 13 workflows, 79 machinery scripts, exit 0; `git status` clean of generated files.\\n- Without `unref`, the new subprocess test fails in 20 s with `exitCode: null` — checked by removing the line and re-running.\\n\\n## What is still not established\\n\\n- Whether the tool-user grant can signal atoma's group on a real runner: the argument is that `kill` as `TOOL_USER` reaches the processes that user owns, and that sudo execs atoma in place or, if it forked, the group signal still lands on atoma. Both are reasoned from the layout, not observed. The first run whose atoma reaches its budget is the check.\\n- Whether ~1 s of the job's 300 s reserve is enough for the post-agent steps after a ceiling cut; the reserve arithmetic is unchanged from #966.\\n\", \"reviewer\": \"reviewer\", \"title\": \"End the step when nothing answers the ceiling's signal\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":968,\"url\":\"https://github.com/yuma-seno/atomaton/pull/968\",\"base\":\"\",\"validation_dispatched\":true}",
+      "tool_call_id": "chatcmpl-tool-bc61091573323430"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 8,
-      "snapshot_hash": "c79a7586a125034c63f4b52b7e684ebe58e6451ccdcca2a2e9f03e76d3ba4273",
+      "event_count": 12,
+      "snapshot_hash": "4038586ae73180e6fd69cfd0a85e2a28ae2c674902802ba4fa2817eb67754d46",
       "version": 1
     }
   },
@@ -1430,6 +2347,29 @@
         }
       },
       "started": "2026-12-04T15:07:19Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-04T15:37:18Z",
+      "ended_because": "completed",
+      "iterations": 30,
+      "loop_recoveries": 0,
+      "messages": 166,
+      "seconds": 487,
+      "server_calls": {
+        "files": {
+          "edit": 14,
+          "read": 1
+        },
+        "github": {
+          "commit_and_push": 1,
+          "create_pr": 1
+        },
+        "shell": {
+          "bash": 14
+        }
+      },
+      "started": "2026-12-04T15:29:11Z"
     }
   ]
 }
