@@ -433,7 +433,7 @@ export const SUB_RESULT_TAG = numericTag("sub-result");
  * questions a dispatch asks (`askSuperseded`'s run-coming branch, the outstanding-request
  * ordering check) do not see it, and a push ask keeps exactly the identity it had.
  *
- * Written by the two things that can start a validation:
+ * Written by the three things that can start a validation:
  *
  *   - `commit_and_push`'s push comment, which is also the ask the re-validated run
  *     claims — the claim closes the hold the way a claim closes an ask, and the tag
@@ -441,6 +441,10 @@ export const SUB_RESULT_TAG = numericTag("sub-result");
  *   - `create_pr`, on the pull request, AFTER the dispatch succeeded. Posted before, a
  *     refused dispatch would leave a hold nothing will ever take up, and the guard
  *     would remove every person's comment on that pull request for good.
+ *   - `check_merge_readiness`, on the pull request, under the same rule: it starts a
+ *     validation of its own for a required context nothing has written, and the window
+ *     that opens is the same one. Its dispatch names no ask, so no run claims the
+ *     marker — the verdict's take-down below is the only end it has.
  *
  * The other end of its life is `validate-pull-request.ts`: a verdict that dispatches
  * nobody deletes the unclaimed hold markers, because nothing is coming to take them.
