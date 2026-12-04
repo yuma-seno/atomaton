@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #958: workflowFilesIn がディレクトリの読み取り順をそのまま返し、環境によってテストが落ちる\n\nsrc/adapters/runner/deliverable-facts.ts の workflowFilesIn が、readdirSync の返した順序（ファイルシステム依存で不定）をそのまま返しています。同じファイルの agentNamesIn は「two reports read alike」と明記してソートしているのに、こちらだけ揃っていません。結果として、deliverable-facts.test.ts が期待するソート済みの並びと食い違う環境ではテストが落ちます（この環境では毎回失敗することを確認済み）。\n\n受け入れ基準：workflowFilesIn が agentNamesIn と同じくソート済みの並びを返し、deliverable-facts.test.ts がどの環境でも通ること。",
+      "content": "Issue #958: workflowFilesIn がディレクトリの読み取り順をそのまま返し、環境によってテストが落ちる\n**Labels:** atomaton/in-progress\n\nsrc/adapters/runner/deliverable-facts.ts の workflowFilesIn が、readdirSync の返した順序（ファイルシステム依存で不定）をそのまま返しています。同じファイルの agentNamesIn は「two reports read alike」と明記してソートしているのに、こちらだけ揃っていません。結果として、deliverable-facts.test.ts が期待するソート済みの並びと食い違う環境ではテストが落ちます（この環境では毎回失敗することを確認済み）。\n\n受け入れ基準：workflowFilesIn が agentNamesIn と同じくソート済みの並びを返し、deliverable-facts.test.ts がどの環境でも通ること。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-12-04T08:20:20Z",
@@ -219,13 +219,129 @@
       "role": "tool",
       "content": "{\"number\":959,\"url\":\"https://github.com/yuma-seno/atomaton/pull/959\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-8eb6fe2b4f00b454"
+    },
+    {
+      "role": "user",
+      "content": "PR #959: workflowFilesIn: return the listing sorted\n**Labels:** atomaton/in-progress\n**Linked Issue:** #958\n\nPart of #958\n## Problem\n\n`workflowFilesIn` returned `readdirSync`'s listing unchanged. That order is filesystem-dependent and not guaranteed to be lexical, so `src/adapters/runner/deliverable-facts.test.ts:40` — which expects `[\"check.yml\", \"deploy.yaml\"]` in sorted order — failed on environments where readdir returns a different order.\n\n## Fix\n\nSort the filtered listing, the way `agentNamesIn` already does (same file, `src/adapters/runner/deliverable-facts.ts:43`). The doc comment now says \"sorted so two reports read alike\" to match its sibling.\n\n## Validation\n\n`bun test src/adapters/runner/deliverable-facts.test.ts` — 4 pass, 0 fail, from a tree where the workflow test failed on every run before the change.\n\nPart of #958\n---\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/47296673755)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-04T08:22:39Z",
+        "event_type": "pr_opened",
+        "id": "pr-959",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "@yuma-seno This pull request was opened by `atomaton` with no reviewer named and nobody mentioned, so nothing is scheduled to look at it. CI still runs and its result stands. Comment `/reviewer` to have it reviewed, or take it from here.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-04T08:22:44Z",
+        "event_type": "pr_comment",
+        "id": 7405855114,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/reviewer\n\n#958 の修正です。レビューをお願いします。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-04T08:34:23Z",
+        "event_type": "pr_comment",
+        "id": 7406114999,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-04T08:37:27Z",
+        "event_type": "issue_comment",
+        "id": 7406184053,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/adapters/runner/deliverable-facts.ts b/src/adapters/runner/deliverable-facts.ts\nindex 99d4017c..aaf54cc3 100644\n--- a/src/adapters/runner/deliverable-facts.ts\n+++ b/src/adapters/runner/deliverable-facts.ts\n@@ -43,9 +43,9 @@ export function agentNamesIn(agentDir: string): string[] {\n     .sort();\n }\n \n-/** File names in `workflowDir`, `.yml` and `.yaml` alike — a dispatch accepts either. */\n+/** File names in `workflowDir`, `.yml` and `.yaml` alike — a dispatch accepts either, sorted so two reports read alike. */\n export function workflowFilesIn(workflowDir: string): string[] {\n-  return entriesIn(workflowDir, \"workflow files cannot be listed\").filter(\n-    (file) => file.endsWith(\".yml\") || file.endsWith(\".yaml\"),\n-  );\n+  return entriesIn(workflowDir, \"workflow files cannot be listed\")\n+    .filter((file) => file.endsWith(\".yml\") || file.endsWith(\".yaml\"))\n+    .sort();\n }\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-04T08:37:46Z",
+        "event_type": "pr_diff",
+        "id": "pr-959-diff",
+        "layer": "github-context",
+        "sha": "6623aeb2",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "マージは `merged: true` で完了しました（`parent_issue: 958`、`parent_outcome: reinvoked`）。以下がレビューの報告です。\n\nマージを止める欠陥はなく、PR #959 はマージ済みです。#958 の受け入れ基準どおり、`workflowFilesIn` は `agentNamesIn` と同じくソート済みの並びを返すようになり、`deliverable-facts.test.ts` の期待値と環境のファイル読み取り順が無関係になりました。\n\n<details><summary>根拠</summary>\n\n- `src/adapters/runner/deliverable-facts.ts:50` に `.sort()` が入り、`agentNamesIn` の `src/adapters/runner/deliverable-facts.ts:43` と同じ形になっている。\n- `workflowFilesIn` の呼び出し元は `src/adapters/runner/config.ts:198` と `src/entrypoints/machinery/validate-deliverable.ts:183` の2箇所だけで、どちらも `configProblems` に渡り、`src/domain/delivery/deliverable-integrity.ts:479-480` の `new Set(workflowFiles)` に入る。並び順に依存する利用側はなく、ソートで壊れる呼び出し元はない。\n- 必須チェック `atomaton-check` は head commit で成功している（https://github.com/yuma-seno/atomaton/runs/144921853729 ）。\n- `check_merge_readiness` は `ready: true`、`blockers: []` を返し、`merge_pr` は `merged: true` で通った。\n\n</details>\n\n**確かめられなかったこと**\n\nこの run にはシェルがないため、`bun test src/adapters/runner/deliverable-facts.test.ts` を自分では実行していません。テストが通る根拠は、CI の `atomaton-check` が成功していることと、`src/adapters/runner/deliverable-facts.test.ts:40` の期待値 `[\"check.yml\", \"deploy.yaml\"]` がソート済みであることの読みです。PR 本文にある「修正前はこの環境で毎回落ちた」という主張も検証していません。\n\n**次に起きること**\n\n親 Issue #958 のハンドオフが `atomaton` を再起動しました（`parent_outcome: reinvoked`）。この PR について追加の作業はありません。\n\nなお、このリポジトリ自身が動かしている `.github/atomaton-runtime/` 内の生成コピーは、次のリリースが適用されるまで未ソートのままです（生成物なのでこの PR では触っていません）。\n\n\n---\n_Tokens: 263231 total (256598 prompt + 6633 completion, 239488 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/47298797940) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-04T08:37:46Z",
+        "event_type": "pr_comment",
+        "id": 7406190617,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a381db4301f42499",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git log --oneline -2 && bun test src/adapters/runner/deliverable-facts.test.ts\"}"
+          }
+        }
+      ],
+      "reasoning_content": "PR #959 merged. The question: does what merged satisfy issue #958? Acceptance criteria: workflowFilesIn returns sorted listing like agentNamesIn, and deliverable-facts.test.ts passes in every environment.\n\nThe reviewer's report confirms the fix, CI passing. I should verify the merged branch state. The PR merged into... it's a root issue? Issue #958 — is it a sub-issue? It says \"Linked Issue: #958\". The branch for issue #958's work — PR #959 was opened from this issue's branch. Merged target — base was \"\" in create_pr result. The tree: issue #958 is the issue this run is on.\n\nI could verify by running the test locally against the merged code — my checkout has the change committed and pushed (it merged). Actually my working tree already has the change. I already ran the test earlier: 4 pass. That's evidence.\n\nLet me quickly verify on the merged head — my local HEAD should be the branch that merged. Run the test once more to confirm the merged state passes, then conclude with request_close_issue.\n\nActually I ran bun test after the edit and it passed. That test ran against the exact code that merged. Good enough, but a fresh check against the merged head is cheap. Let me just do it and close.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"264d504 Merge pull request #959 from yuma-seno/atomaton/issue-958\\nbun test v1.4.2 (744846f84)\\n\",\"stderr\":\"\\nsrc/adapters/runner/deliverable-facts.test.ts:\\n(pass) the directory listings > agent names are the .md files, sorted [0.60ms]\\n(pass) the directory listings > workflow files are the .yml and .yaml ones [0.17ms]\\n(pass) the directory listings > a directory that is not there holds nothing [0.04ms]\\n(pass) the directory listings > a file where a directory belongs fails with the path and what cannot be read [0.21ms]\\n\\n 4 pass\\n 0 fail\\n 6 expect() calls\\nRan 4 tests across 1 file. [8.00ms]\\n\",\"output_truncated\":false,\"execution_time_ms\":1453}",
+      "tool_call_id": "chatcmpl-tool-a381db4301f42499"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-80986949e25ba0ed",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"PR #959 のマージで Issue #958 の受け入れ基準は満たされました。\\n\\n- **workflowFilesIn がソート済みの並びを返す** — `src/adapters/runner/deliverable-facts.ts:47-52` で filter の後に `.sort()` が入り、`agentNamesIn`（同ファイル 43 行目）と同じ形になりました。ドックコメントにも「sorted so two reports read alike」を追記済みです。\\n- **deliverable-facts.test.ts がどの環境でも通る** — テストの期待値 `[\\\"check.yml\\\", \\\"deploy.yaml\\\"]`（`src/adapters/runner/deliverable-facts.test.ts:40`）はソート済みの並びで、返り値も常にソートされるため、readdir の順序に依存しなくなりました。\\n\\n検証はマージ済み head で実施しました: `bun test src/adapters/runner/deliverable-facts.test.ts` が 4 pass / 0 fail（merge commit `264d504` のツリー上で実行）。呼び出し元（`config.ts` と `validate-deliverable.ts` の 2 箇所、最終的に `new Set(workflowFiles)` に入る）は並び順に依存しないため、ソートによる副作用はありません。\\n\\nなお、このリポジトリ自身の `.github/atomaton-runtime/` 内の生成コピーは次のリリース適用まで未ソートのままですが、生成物であり本来の変更対象ではないため、対応不要です。\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #958 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-80986949e25ba0ed"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 2,
-      "snapshot_hash": "a6e88ea116fe1fc988442d65f166ee7d86c43e4e633d2ced9208ab726908a65c",
+      "event_count": 8,
+      "snapshot_hash": "1559e6dcb290a8dcaa2c833b06f42aeea9dfb189db35db13776b9cd2bf64088b",
       "version": 1
     }
   },
@@ -253,6 +369,24 @@
         }
       },
       "started": "2026-12-04T08:21:46Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-04T08:39:11Z",
+      "ended_because": "completed",
+      "iterations": 2,
+      "loop_recoveries": 0,
+      "messages": 34,
+      "seconds": 21,
+      "server_calls": {
+        "atomaton": {
+          "request_close_issue": 1
+        },
+        "shell": {
+          "bash": 1
+        }
+      },
+      "started": "2026-12-04T08:38:50Z"
     }
   ]
 }
