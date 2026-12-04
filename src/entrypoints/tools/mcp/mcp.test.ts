@@ -3262,6 +3262,66 @@ describe("mcp/github.ts", () => {
       }
     });
 
+    /**
+     * #972: the re-post is the machinery's comment, and the body in it is the agent's
+     * text.
+     *
+     * An agent quotes the wire form to explain it — #969's two endings did — and a
+     * `took` marker in prose is what the guard reads as a claim. Reposted here it would
+     * land between a real claim and that run's ending, so the ending would answer the
+     * real ask, the quoted one would stay open, and the node would read as an agent's
+     * from then on: every comment a person writes there removed with "a run has claimed
+     * the turn and has not handed it back yet".
+     */
+    test("a duplicate report quoting the claim form is re-posted without it", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-root-duplicate-quote-"));
+      const configDir = makeConfigDir({ agents: { on_agent_issue: "off" } });
+      const log = join(dir, "gh.log");
+      try {
+        const r = await sendRequest(
+          "github.ts",
+          {
+            jsonrpc: "2.0", id: 533, method: "tools/call",
+            params: {
+              name: "create_root_issue",
+              arguments: {
+                title: "Search server reports nothing",
+                body: [
+                  "Seen again on main.",
+                  "",
+                  "The marker the guard reads is `<!-- atomaton:took=901 run=5 -->`, which is a claim.",
+                ].join("\n"),
+              },
+            },
+          },
+          {
+            ...fakeGhSeam(),
+            NUMBER: "21",
+            NOTIFY: "octocat",
+            ATOMATON_MACHINERY_ROOT: configDir,
+            FAKE_GH_LOG: log,
+            FAKE_GH_RESPONSES: JSON.stringify([
+              { match: ["issue", "list"], stdout: JSON.stringify([{ number: 644, title: "search   server reports nothing" }]) },
+              { match: ["api", "issues/644/comments", "POST"], stdout: "901" },
+            ]),
+          },
+        );
+        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+        expect(JSON.parse(r.result.content[0].text)).toMatchObject({ number: 644, duplicate_of: 644, linked: true });
+
+        const posted = callsIn(log)
+          .filter((argv) => argv[0] === "api" && argv.includes("POST"))
+          .map((argv) => argv[argv.indexOf("-f") + 1] ?? "");
+        expect(posted).toHaveLength(1);
+        // The report itself lands: this drops the marker, not the words around it.
+        expect(posted[0]).toContain("Seen again on main.");
+        expect(posted[0]).not.toContain("atomaton:took");
+      } finally {
+        removeTemp(dir);
+        removeTemp(configDir);
+      }
+    });
+
     // A search GitHub could not answer is not evidence that the issue does not exist,
     // and refusing to file would lose the defect an agent found during its run.
     test("an unreadable duplicate search files the issue anyway, and says so", async () => {

@@ -62,7 +62,7 @@
 import { gh, ghRead } from "./gh.ts";
 import { commentOn } from "./comments.ts";
 import { actorOfUserType } from "./actor.ts";
-import { HOLD_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly, SUPERSEDE_TAG, TOOK_TAG } from "./tags.ts";
+import { HOLD_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly, SUPERSEDE_TAG } from "./tags.ts";
 import { listComments, readers, readAskState, type Comment } from "./thread.ts";
 import { askStanding, type AskStanding } from "../../domain/work/thread.ts";
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
@@ -339,9 +339,16 @@ export function takeDownUnclaimedHoldMarkers(opts: {
   }
   // Every ask a run has taken up. A hold marker named here is the record of a run that
   // started, not a wait nobody is coming for.
+  //
+  // Read through `readers.claim`, the one definition of what a claim is (#972): a
+  // `took` marker quoted in an agent's report is not one. And a person's comment names
+  // no claim either — every writer of one is the machinery — which `entryOf` already
+  // applies to the shaping and this read has to apply for itself, because it walks the
+  // raw listing.
   const claimed = new Set<number>();
   for (const comment of comments) {
-    const took = TOOK_TAG.readProse(comment.body ?? "");
+    if (actorOfUserType(comment.user?.type) === "person") continue;
+    const took = readers.claim(comment.body ?? "");
     if (took !== undefined) claimed.add(took.ask);
   }
   let removed = 0;

@@ -16,6 +16,7 @@ import { describeGateResult, dispatchOrchestratorIfSubIssueReady, needsAttention
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { closeRequestComment } from "../../../../../domain/work/close-request.ts";
 import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
+import { withoutTags } from "../../../../../adapters/github/tags.ts";
 import { endingIdentity } from "../../../lib/turn-identity.ts";
 import { actorOfIsBot } from "../../../../../adapters/github/actor.ts";
 import type { GhIssueAuthor } from "../../../../../adapters/github/wire-types.ts";
@@ -312,6 +313,13 @@ export async function createRootIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Pro
  * would otherwise never see it — and a report an agent took the trouble to write is
  * the one thing this path could lose.
  *
+ * The body is stripped of tags where it is re-posted (#972). It is an agent's text,
+ * and this comment is the machinery's: a report that quotes the wire form inline — as
+ * #969's two did — would otherwise put a `took` marker on the thread in prose, where
+ * the guard reads it as a claim and the node reads as an agent's until somebody closes
+ * it by hand. `sub-issue-report.ts` gives a report the same treatment, and a fenced
+ * sample survives it, which is where a sample usually is.
+ *
  * `root` and `parent` are absent rather than `true`/`null`: this is an existing issue
  * that may well be somebody's child, and answering `root: true` about it would be a
  * claim about a node this tool did not create.
@@ -323,7 +331,7 @@ function linkToExisting(number: number, title: string, body: string): string {
     "`create_root_issue` searched the open issues for this title, found this one, and opened",
     "nothing new — a second issue would have been a second run on one report. The body the",
     "second filing would have carried is below, and the run on this issue will read it.",
-    ...(body ? ["", "---", "", body] : []),
+    ...(body ? ["", "---", "", withoutTags(body)] : []),
   ].join("\n");
   const posted = commentOnWithId(REPO, number, comment);
   if (posted === null) {
