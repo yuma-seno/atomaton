@@ -37,19 +37,37 @@ import { log, REPO, mcpFail, ghJsonOrThrow, resolveIssueId, ISSUE_NUMBER_ARG, IS
 import { notifyTagPrefix, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
 
 /**
- * The body of an issue an agent wrote, with the three checks both creating tools apply.
+ * The body of an issue an agent wrote, with the four checks both creating tools apply.
  *
  * One function, so `create_sub_issue` and `create_root_issue` cannot come to disagree
- * about what an agent may write into an issue body: an issue body is read for a command
- * by `resolve-entry-agent.ts` when the issue is opened, so a command on a line of its
- * own would start a run nobody asked for; the notify tag decides who is told about the
- * work, so the run being reported on may not write one; and a mention has to be checked
- * before GitHub notifies a stranger.
+ * about what an agent may write into an issue body: an issue needs a body at all, and
+ * `why` says what that body is for in the tool's own words; an issue body is read for a
+ * command by `resolve-entry-agent.ts` when the issue is opened, so a command on a line
+ * of its own would start a run nobody asked for; the notify tag decides who is told
+ * about the work, so the run being reported on may not write one; and a mention has to
+ * be checked before GitHub notifies a stranger.
  *
  * `instead` names the route the writer meant, and differs between the two: a child is
  * started with `launch_sub_agent`, and a root issue is not dispatched by an agent at all.
+ *
+ * The empty body is refused here rather than by `ISSUE_ARGS_SCHEMA`, where `body` could
+ * be required outright: a schema refusal is answered before the handler, so a
+ * `create_sub_issue` on a pull request run -- which has no body and is decomposing
+ * nothing -- would be told its body is missing instead of being pointed at
+ * `create_root_issue`. The refusal that names another tool is the one that run needs.
  */
-function checkedIssueBody(body: string, instead: string): string {
+function checkedIssueBody(body: string, instead: string, why: string): string {
+  // Refused before anything is created, so the same call made complete is all it takes.
+  // A child filed with only a title is the expensive case: it is linked under the
+  // parent, no agent is ever started on it, and the parent's aggregation waits on a
+  // child nobody will close (#960).
+  if (body.trim() === "") {
+    mcpFail(
+      "An issue needs a body, and nothing was created: " +
+        why +
+        " Write the work into `body` and make the call again with the complete issue.",
+    );
+  }
   refuseCommandLines(body, "issue body", instead);
   return notifyTagPrefix(body, "Issue") + withCheckedMentions(body);
 }
@@ -120,7 +138,12 @@ export async function createSubIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Prom
 
   // The route the writer meant is `launch_sub_agent`, which is also what the parent's
   // aggregation waits on.
-  const body = checkedIssueBody(a.body ?? "", "Use `launch_sub_agent` to start an agent on a sub-issue.");
+  const body = checkedIssueBody(
+    a.body ?? "",
+    "Use `launch_sub_agent` to start an agent on a sub-issue.",
+    "A sub-issue's body is the work order the agent started on it is given, so a child " +
+      "created without one is a task nobody can pick up.",
+  );
   let labels = a.labels ?? [];
   // The caller's own labels, before the sub-issue label is appended: that one is the
   // machinery's and is not a turn, so it is not what this refusal is about.
@@ -136,8 +159,7 @@ export async function createSubIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Prom
   if (ensured.code) mcpFail(`Failed to ensure sub-issue label '${subIssueLabel}': ${ensured.stderr || ensured.stdout}`);
   if (!labels.includes(subIssueLabel)) labels = [...labels, subIssueLabel];
 
-  const cmd = ["issue", "create", "--repo", REPO, "--title", title];
-  if (body) cmd.push("--body", body);
+  const cmd = ["issue", "create", "--repo", REPO, "--title", title, "--body", body];
   for (const l of labels) cmd.push("--label", l);
 
   const { code, stdout, stderr } = gh(...cmd);
@@ -221,6 +243,8 @@ export async function createRootIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Pro
     a.body ?? "",
     "A root issue is filed for a person to triage rather than dispatched from here, " +
       "so describe the work in prose.",
+    "A root issue's body is what the person triaging it reads, and what an agent started " +
+      "on it is given.",
   );
 
   // Asked for rather than merely not added. A caller passing the label by hand would
@@ -249,8 +273,7 @@ export async function createRootIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Pro
     return linkToExisting(duplicate, title, body);
   }
 
-  const cmd = ["issue", "create", "--repo", REPO, "--title", title];
-  if (body) cmd.push("--body", body);
+  const cmd = ["issue", "create", "--repo", REPO, "--title", title, "--body", body];
   for (const l of labels) cmd.push("--label", l);
 
   const { code, stdout, stderr } = gh(...cmd);

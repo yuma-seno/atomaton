@@ -2508,7 +2508,7 @@ describe("mcp/github.ts", () => {
       "github.ts",
       {
         jsonrpc: "2.0", id: 3, method: "tools/call",
-        params: { name: "create_sub_issue", arguments: { title: "Test" } },
+        params: { name: "create_sub_issue", arguments: { title: "Test", body: "Do the thing." } },
       },
       {
         ...fakeGhSeam(),
@@ -2530,7 +2530,7 @@ describe("mcp/github.ts", () => {
       "github.ts",
       {
         jsonrpc: "2.0", id: 3, method: "tools/call",
-        params: { name: "create_root_issue", arguments: { title: "Test" } },
+        params: { name: "create_root_issue", arguments: { title: "Test", body: "Do the thing." } },
       },
       {
         ...fakeGhSeam(),
@@ -2540,6 +2540,55 @@ describe("mcp/github.ts", () => {
     expect(r.result.isError).toBe(true);
     expect(r.result.content[0].text).toContain("gh issue create: unexpected output");
   });
+
+  /**
+   * An issue with no body is a work order nobody received (#960).
+   *
+   * A run's first `create_sub_issue` omitted `body`, which the schema then allowed: the
+   * child was created, linked under the parent, and never started -- and it stayed open
+   * holding the parent's aggregation on a node no agent would ever close. Making the
+   * same call complete is the whole of the recovery, so the refusal has to say that the
+   * body is what is missing and that nothing was created.
+   *
+   * Nothing reaching `gh` at all is the stronger claim than "no issue": it also covers
+   * the sub-issue label the child would have been provisioned, and the duplicate search
+   * a root issue would have run.
+   */
+  for (const tool of ["create_sub_issue", "create_root_issue"] as const) {
+    for (const [what, body] of [
+      ["omitted", undefined],
+      ["empty", ""],
+      ["whitespace only", " \n\t "],
+    ] as const) {
+      test(`${tool} refuses a body that is ${what}, and creates nothing`, async () => {
+        const dir = mkdtempSync(join(tmpdir(), "atomaton-empty-body-"));
+        const log = join(dir, "gh.log");
+        try {
+          const r = await sendRequest(
+            "github.ts",
+            {
+              jsonrpc: "2.0", id: 60, method: "tools/call",
+              params: {
+                name: tool,
+                arguments: { title: "A child with no work order", ...(body === undefined ? {} : { body }) },
+              },
+            },
+            // A run on an issue, so neither tool is refused for the run it sits on.
+            { ...fakeGhSeam(), NUMBER: "1", FAKE_GH_LOG: log },
+          );
+          expect(r.result.isError).toBe(true);
+          const text = r.result.content[0].text;
+          // In words, because that is the acceptance criterion: the caller is told the
+          // body is what it left out, not merely that the call was invalid.
+          expect(text).toContain("needs a body");
+          expect(text).toContain("nothing was created");
+          expect(existsSync(log), "the refusal is before any gh call").toBe(false);
+        } finally {
+          removeTemp(dir);
+        }
+      });
+    }
+  }
 
   /**
    * The tag decides who hears about this work, so an agent that can write it can
@@ -2708,7 +2757,7 @@ describe("mcp/github.ts", () => {
         "github.ts",
         {
           jsonrpc: "2.0", id: 4, method: "tools/call",
-          params: { name: "create_sub_issue", arguments: { title: "Child task" } },
+          params: { name: "create_sub_issue", arguments: { title: "Child task", body: "Do the thing." } },
         },
         {
           ...fakeGhSeam(),
@@ -2783,7 +2832,10 @@ describe("mcp/github.ts", () => {
           "github.ts",
           {
             jsonrpc: "2.0", id: 4, method: "tools/call",
-            params: { name: "create_root_issue", arguments: { title: "A defect in the search server" } },
+            params: {
+              name: "create_root_issue",
+              arguments: { title: "A defect in the search server", body: "It returns nothing for a known query." },
+            },
           },
           {
             ...fakeGhSeam(),
@@ -2821,7 +2873,7 @@ describe("mcp/github.ts", () => {
         jsonrpc: "2.0", id: 37, method: "tools/call",
         params: {
           name: "create_root_issue",
-          arguments: { title: "Orphan", labels: ["atomaton/sub-issue"] },
+          arguments: { title: "Orphan", body: "Do the thing.", labels: ["atomaton/sub-issue"] },
         },
       },
       {
@@ -2846,7 +2898,10 @@ describe("mcp/github.ts", () => {
           "github.ts",
           {
             jsonrpc: "2.0", id: 44, method: "tools/call",
-            params: { name: tool, arguments: { title: "A turn that never happened", labels: [label] } },
+            params: {
+              name: tool,
+              arguments: { title: "A turn that never happened", body: "Do the thing.", labels: [label] },
+            },
           },
           {
             ...fakeGhSeam(),
@@ -2876,7 +2931,10 @@ describe("mcp/github.ts", () => {
         "github.ts",
         {
           jsonrpc: "2.0", id: 46, method: "tools/call",
-          params: { name: "create_root_issue", arguments: { title: "Renamed", labels: ["custom/waiting"] } },
+          params: {
+            name: "create_root_issue",
+            arguments: { title: "Renamed", body: "Do the thing.", labels: ["custom/waiting"] },
+          },
         },
         { ...fakeGhSeam(), ATOMATON_MACHINERY_ROOT: configDir },
       );
@@ -2897,7 +2955,7 @@ describe("mcp/github.ts", () => {
         "github.ts",
         {
           jsonrpc: "2.0", id: 45, method: "tools/call",
-          params: { name: "create_root_issue", arguments: { title: "A defect", labels: ["bug"] } },
+          params: { name: "create_root_issue", arguments: { title: "A defect", body: "Do the thing.", labels: ["bug"] } },
         },
         {
           ...fakeGhSeam(),
@@ -2982,7 +3040,7 @@ describe("mcp/github.ts", () => {
       try {
         const r = await sendRequest(
           "github.ts",
-          { jsonrpc: "2.0", id: 50, method: "tools/call", params: { name: "create_root_issue", arguments: { title: "A defect" } } },
+          { jsonrpc: "2.0", id: 50, method: "tools/call", params: { name: "create_root_issue", arguments: { title: "A defect", body: "It fails on an empty tree." } } },
           {
             ...fakeGhSeam(),
             NUMBER: "21",
@@ -3017,7 +3075,7 @@ describe("mcp/github.ts", () => {
       try {
         const r = await sendRequest(
           "github.ts",
-          { jsonrpc: "2.0", id: 51, method: "tools/call", params: { name: "create_root_issue", arguments: { title: "A defect" } } },
+          { jsonrpc: "2.0", id: 51, method: "tools/call", params: { name: "create_root_issue", arguments: { title: "A defect", body: "It fails on an empty tree." } } },
           {
             ...fakeGhSeam(),
             TYPE: "issue",
@@ -3081,7 +3139,7 @@ describe("mcp/github.ts", () => {
       try {
         const r = await sendRequest(
           "github.ts",
-          { jsonrpc: "2.0", id: 52, method: "tools/call", params: { name: "create_root_issue", arguments: { title: "A defect" } } },
+          { jsonrpc: "2.0", id: 52, method: "tools/call", params: { name: "create_root_issue", arguments: { title: "A defect", body: "It fails on an empty tree." } } },
           {
             ...fakeGhSeam(),
             NUMBER: "21",
@@ -3177,7 +3235,7 @@ describe("mcp/github.ts", () => {
       try {
         const r = await sendRequest(
           "github.ts",
-          { jsonrpc: "2.0", id: 54, method: "tools/call", params: { name: "create_root_issue", arguments: { title: "A defect" } } },
+          { jsonrpc: "2.0", id: 54, method: "tools/call", params: { name: "create_root_issue", arguments: { title: "A defect", body: "It fails on an empty tree." } } },
           {
             ...fakeGhSeam(),
             NUMBER: "21",

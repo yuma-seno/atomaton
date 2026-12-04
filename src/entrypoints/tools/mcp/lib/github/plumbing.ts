@@ -247,7 +247,14 @@ export function prContextNumber(args: { pull_number?: number }): number {
  */
 export const ISSUE_ARGS_SCHEMA = z.object({
   title: z.string().min(1).describe("Concise issue title."),
-  body: z.string().optional().describe("Issue body in GitHub-flavored Markdown. Defaults to an empty body."),
+  body: z
+    .string()
+    .optional()
+    .describe(
+      "Issue body in GitHub-flavored Markdown. Required in substance: an issue with no body -- omitted, " +
+        "empty, or whitespace only -- is refused rather than created, because the body is the work the " +
+        "issue exists to carry.",
+    ),
   labels: stringArray("Existing repository label names to apply. Defaults to no extra labels.").optional(),
 });
 
