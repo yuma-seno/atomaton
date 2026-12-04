@@ -18,7 +18,7 @@
  * instead of telling a person the turn is theirs.
  */
 import { describe, expect, test } from "bun:test";
-import { checksWaitExpiredNotice, checksWaitStands } from "./expire-checks-wait.ts";
+import { checksWaitExpiredNotice, checksWaitReturnRecord, checksWaitWrite } from "./expire-checks-wait.ts";
 import { runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 /**
@@ -134,11 +134,27 @@ describe("checksWaitExpiredNotice", () => {
   });
 });
 
-describe("checksWaitStands", () => {
-  test("a thread that could not be read is not a wait that stands", () => {
-    const verdict = checksWaitStands({ thread: undefined, ask: 900, head: "abc1234", checks: undefined, why: "not-armed" });
-    expect(verdict.stands).toBe(false);
-    expect(verdict.stands === false && verdict.why).toContain("could not be read");
+describe("checksWaitWrite", () => {
+  test("a thread that could not be read writes nothing", () => {
+    const verdict = checksWaitWrite({ thread: undefined, ask: 900, head: "abc1234", checks: undefined, why: "not-armed" });
+    expect(verdict.write).toBe("none");
+    expect(verdict.write === "none" && verdict.why).toContain("could not be read");
+  });
+});
+
+describe("checksWaitReturnRecord", () => {
+  /**
+   * The record a later expiry for the same head posts: the same tags the notice
+   * carries — the head, so a third expiry finds it too; the `ended=done` that lifts
+   * the park — and none of the notice's prose repeated.
+   */
+  test("carries the head and the returned ending, and repeats no prose", () => {
+    const body = checksWaitReturnRecord("abc1234");
+    expect(body).toContain("<!-- atomaton:expiry-head=abc1234 -->");
+    expect(body).toContain("<!-- atomaton:ended=done");
+    expect(body).toContain("<!-- atomaton:llm-context=exclude -->");
+    expect(body).not.toContain("the turn is yours");
+    expect(body).not.toContain("@");
   });
 });
 
@@ -338,7 +354,7 @@ describe("expire-checks-wait.ts", () => {
    * posted — for the same head. The notice now carries that head, and this expiry
    * stands down instead of posting again; the person was told.
    */
-  test("a second expiry for a head the thread already has a notice for stands down", () => {
+  test("a second expiry for a head the thread already has a notice for hands back without repeating the notice", () => {
     const firstNotice = {
       id: 950,
       body:
@@ -349,17 +365,52 @@ describe("expire-checks-wait.ts", () => {
       rules: standingRules(thread([WAIT_ENDING, firstNotice, secondWait])),
     });
     expect(r.status, r.stderr).toBe(0);
-    expect(postedComments(r)).toEqual([]);
-    expect(labelEdits(r)).toEqual([]);
-    expect(r.stderr).toContain("already carries an expiry notice");
+    // The hand-back still happens — the turn cannot stay parked on a `waiting`
+    // ending nothing will answer — but what posts is the record, not the notice.
+    const record = postedComments(r);
+    expect(record).toHaveLength(1);
+    const text = record[0]![record[0]!.indexOf("--body") + 1] ?? "";
+    expect(text).toContain("<!-- atomaton:expiry-head=abc1234 -->");
+    expect(text).toContain("<!-- atomaton:ended=done");
+    expect(text).not.toContain("the turn is yours");
+    expect(labelEdits(r).some((call) => call.includes("atomaton/waiting-for-person"))).toBe(true);
+    expect(r.stderr).toContain("already has its expiry notice");
+  });
+
+  /**
+   * The record keeps the dedupe alive: it carries the head, so a THIRD expiry for the
+   * same head finds a notice-or-record again and repeats none of the prose — the full
+   * notice never comes back.
+   */
+  test("a third expiry for the same head repeats no prose either", () => {
+    const notice = {
+      id: 950,
+      body:
+        "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:expiry-head=abc1234 -->\n<!-- atomaton:ended=done answers=0 run=0 -->\nthe turn is yours",
+    };
+    const record = {
+      id: 960,
+      body:
+        "<!-- atomaton:expiry-head=abc1234 -->\n<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=done answers=0 run=0 -->\nclosing record",
+    };
+    const thirdWait = { id: 970, body: "<!-- atomaton:ended=waiting answers=971 run=45 -->\nthe third turn parked on its own wait" };
+    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "970"], {
+      rules: standingRules(thread([WAIT_ENDING, notice, record, thirdWait])),
+    });
+    expect(r.status, r.stderr).toBe(0);
+    const posted = postedComments(r);
+    expect(posted).toHaveLength(1);
+    const text = posted[0]![posted[0]!.indexOf("--body") + 1] ?? "";
+    expect(text).not.toContain("the turn is yours");
+    expect(labelEdits(r).some((call) => call.includes("atomaton/waiting-for-person"))).toBe(true);
   });
 
   /**
    * The ask-less `not-armed` corner of the same hole: it has no ask to judge the
    * thread's newest word by, so only the head's notice can bound it — and the head is
-   * on the thread regardless of the ask.
+   * on the thread regardless of the ask. The hand-back itself still happens.
    */
-  test("an ask-less not-armed expiry stands down when the head already has its notice", () => {
+  test("an ask-less not-armed expiry hands back without repeating the notice", () => {
     const firstNotice = {
       id: 950,
       body:
@@ -369,8 +420,12 @@ describe("expire-checks-wait.ts", () => {
       rules: standingRules(thread([WAIT_ENDING, firstNotice])),
     });
     expect(r.status, r.stderr).toBe(0);
-    expect(postedComments(r)).toEqual([]);
-    expect(labelEdits(r)).toEqual([]);
+    const record = postedComments(r);
+    expect(record).toHaveLength(1);
+    const text = record[0]![record[0]!.indexOf("--body") + 1] ?? "";
+    expect(text).toContain("<!-- atomaton:expiry-head=abc1234 -->");
+    expect(text).not.toContain("the turn is yours");
+    expect(labelEdits(r).some((call) => call.includes("atomaton/waiting-for-person"))).toBe(true);
   });
 
   /**
