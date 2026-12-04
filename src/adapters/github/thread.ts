@@ -34,7 +34,7 @@
  * reader belongs beside the other modules that read a thread, not in either caller.
  */
 import { gh, ghRead, mustSucceed, splitConcatenatedJson } from "./gh.ts";
-import { AGENT_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, isResultComment, proseOnly, QUOTES_TAG, STOP_TAG, SUPERSEDE_TAG, TOOK_TAG } from "./tags.ts";
+import { AGENT_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, isResultComment, proseOnly, QUOTES_TAG, STOP_TAG, SUPERSEDE_TAG, TOOK_TAG, withoutTags } from "./tags.ts";
 import { readRunStatus } from "./run-status.ts";
 import { openUnderOf } from "./issue-links.ts";
 import { addresseeName, addresseeOf, type Addressee, type AddresseeResolver } from "../../domain/work/addressee.ts";
@@ -61,6 +61,31 @@ import {
 } from "../../domain/work/thread.ts";
 import type { DatedComment, EndingWalkReaders, WatchComment } from "../../domain/work/run-report.ts";
 import type { ClaimLock } from "../../domain/work/stale-lock.ts";
+
+/**
+ * The claim a body carries, or nothing when that body is an ending (#972).
+ *
+ * The machinery gives a claim and an ending to DIFFERENT comments: the claim step
+ * writes a `took` tag and nothing else (`claim-turn.ts`), and every body that ends a
+ * turn writes an `ended` tag and nothing else of the turn's (`turn-comment.ts`, the
+ * result comment). No writer produces both, so a `took` tag under an ending is a
+ * QUOTATION — an agent's report naming the marker it was just reading, or a person
+ * explaining the format — and reading it as a claim opens one nothing will ever close:
+ * the ending's `answers` name the real ask, the fake claim sits open, `holder` stays
+ * the agent's, and the guard removes every person's comment from then on.
+ *
+ * PR #969 is the measured case: a result comment whose report quoted the `took` form
+ * while describing a test fixture, beside the ending it legitimately wrote, left the
+ * thread reading as an agent's for hours and had two of a person's commands taken down.
+ *
+ * The ending is read first and wins. Both walks that read a claim — `readers` below and
+ * `endingWalkReaders` — go through here, so the shaping and the run watch cannot come
+ * to different conclusions about the same body.
+ */
+function claimOf(body: string): { ask: number; run: number } | undefined {
+  if (ENDED_TAG.readProse(body) !== undefined) return undefined;
+  return TOOK_TAG.readProse(body);
+}
 
 /**
  * The readers, from the modules that own each format.
@@ -98,7 +123,7 @@ export const readers: TurnReaders = {
   // backed off — and reads as undefined, which is the honest "answers nothing"
   // rather than a matchable id. A body-started run answers the marker it minted
   // (#636), so a real run's ending always names a real ask.
-  claim: (body) => TOOK_TAG.readProse(body),
+  claim: claimOf,
   answeredAsk: (body) => {
     const answers = ENDED_TAG.readProse(body)?.answers;
     return answers !== undefined && answers > 0 ? answers : undefined;
@@ -136,8 +161,10 @@ export const endingWalkReaders: EndingWalkReaders = {
   quoted: isQuotation,
   // The turn's identity (#285): the claim and the ending record, read from the same
   // tags the shaping's readers read — one wire format, one parse, and the same
-  // prose-only read (`readers`' comment).
-  claim: (body) => TOOK_TAG.readProse(body),
+  // prose-only read (`readers`' comment). The claim goes through `claimOf` for the
+  // same reason the shaping does: a `took` on a body that ends a turn is a quotation
+  // the watch must not read as "this run took the turn" (#972).
+  claim: claimOf,
   ended: (body) => ENDED_TAG.readProse(body),
   // The handover record (#847): a settlement as well as an ending's substitute, so the
   // walks that ask "has this run already said its piece" see the one inside writer and
@@ -176,19 +203,29 @@ function isHumanComment(comment: Comment): boolean {
 /**
  * A comment as the shaping needs it, including whether it is a quotation.
  *
- * The ONE place `quoted` is read. A quotation is the machinery's notice that preserves
- * a removed person's comment (`atomaton:quotes`, see `guard-comment-during-run.ts`),
- * and the words inside it are the removed author's -- so the readers must not take
- * them for the machinery speaking, which is the `quoted` the domain folds on. Read
- * from the tag, and only on a NON-human comment: a person writing the same tag in
- * their own text is prose about the machinery, and their commands stay theirs.
+ * The ONE place `quoted` is read, and the one place a person's tags are dropped. A
+ * quotation is the machinery's notice that preserves a removed person's comment
+ * (`atomaton:quotes`, see `guard-comment-during-run.ts`), and the words inside it are
+ * the removed author's -- so the readers must not take them for the machinery speaking,
+ * which is the `quoted` the domain folds on. Read from the tag, and only on a NON-human
+ * comment: a person writing the same tag in their own text is prose about the machinery,
+ * and their commands stay theirs.
+ *
+ * A person's body is handed on with its tags removed (#972), for the reason the `quoted`
+ * decision already gives: a tag is only a record where the machinery wrote it.
  */
 function entryOf(comment: Comment): ThreadEntry & { at?: string } {
   const isHuman = isHumanComment(comment);
   const body = comment.body ?? "";
   return {
-    body,
+    // Every writer of a turn tag is the machinery, so a tag in a person's comment is a
+    // quotation of the format — this repository's threads quote it constantly — and it
+    // must not be read as the machinery speaking (#972). `withoutTags` steps over
+    // fenced blocks, which is where a person's sample of the format usually is.
+    body: isHuman ? withoutTags(body) : body,
     isHuman,
+    // Read from the body as posted: a machinery comment's tags are its own, and a
+    // person's comment is never one of these notices.
     quoted: !isHuman && QUOTES_TAG.has(body),
     at: comment.created_at,
   };

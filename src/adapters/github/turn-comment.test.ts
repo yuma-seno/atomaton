@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { turnCommentBody, turnHeader } from "./turn-comment.ts";
-import { AGENT_TAG, ENDED_TAG, LLM_CONTEXT_TAG } from "./tags.ts";
+import { AGENT_TAG, ENDED_TAG, LLM_CONTEXT_TAG, TOOK_TAG } from "./tags.ts";
 import { mostRecentAgent } from "./agent-on-issue.ts";
 import { readers } from "./thread.ts";
 import { whoseTurn, turnEvents } from "../../domain/work/thread.ts";
@@ -106,5 +106,43 @@ describe("turnCommentBody", () => {
         ENDED_TAG.write({ verb: "done", answers: 0, run: 0 }),
       ]);
     }
+  });
+});
+
+/**
+ * The caller's text is the one part of a turn comment the machinery did not write
+ * (#972).
+ *
+ * A comment that ends a turn is composed here, and every tag on it is composed here
+ * too — except for the caller's own `body`. When that text quotes the wire form to
+ * explain it — PR #969's ending quoted the `took` marker while describing a test
+ * fixture — the marker used to reach the thread in prose, where the guard read it as a
+ * claim and the node read as an agent's for as long as the thread lasts.
+ */
+describe("turnCommentBody strips the tags in the caller's own text (#972)", () => {
+  const marker = TOOK_TAG.write({ ask: 999, run: 3 });
+
+  test("a marker the report quotes does not reach the thread", () => {
+    const body = turnCommentBody({
+      ended: "done",
+      audience: "person",
+      body: `The fixture used the wire form \`${marker}\` and read it back.`,
+    });
+
+    expect(body).not.toContain("atomaton:took");
+    // The sentence around it survives: this removes the marker, not the report.
+    expect(body).toContain("The fixture used the wire form");
+    // And the ending is still the ending, which is what the comment is for.
+    expect(readers.ending(body)).toBe("returned");
+  });
+
+  test("a sample inside a fence stays, because a fence is somebody explaining the format", () => {
+    const body = turnCommentBody({
+      ended: "done",
+      audience: "person",
+      body: ["The claim marker, for the record:", "```html", marker, "```"].join("\n"),
+    });
+
+    expect(body).toContain(marker);
   });
 });

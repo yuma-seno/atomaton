@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { FAKE_GH_IMPL } from "../../entrypoints/machinery/testing/fake-gh-env.ts";
+import { endingWalkReaders, keptCommentIds, readers } from "./thread.ts";
+import { AGENT_TAG, ENDED_TAG, TOOK_TAG } from "./tags.ts";
+import { shapedThread, type ThreadEntry } from "../../domain/work/thread.ts";
+import { turnClaimedBy } from "../../domain/work/run-report.ts";
 
 /**
  * The two answers the validation routing asks of one thread, as the adapter wires them.
@@ -333,5 +337,104 @@ describe("latestRequestOn", () => {
     ]) as { newestRequestedAgent: string };
 
     expect(request.newestRequestedAgent).toBe("engineer");
+  });
+});
+
+/**
+ * A marker is a record only where the machinery wrote it (#972).
+ *
+ * The turn's vocabulary gives a claim and an ending to different comments: the claim
+ * step writes a `took` tag alone, and every body that ends a turn writes an `ended`
+ * tag and nothing else of the turn's. So a `took` under an ending is a QUOTATION —
+ * an agent's report naming the marker it was reading, or a person explaining the
+ * format — and reading it as a claim opens one nothing closes: `holder` stays the
+ * agent's, and the guard removes every person's comment from then on.
+ *
+ * PR #969 is the measured case. Its ending report (2026-12-04T16:10:48Z) quoted
+ * `took` inline while describing a fixture, beside the ending it legitimately wrote,
+ * and the pull request then refused two of a person's commands with "a run has claimed
+ * the turn and has not handed it back yet".
+ *
+ * Read through the readers directly rather than through `gh`: what is pinned is what
+ * one body means, and the listing is not part of it.
+ */
+describe("a quoted marker is not a turn marker (#972)", () => {
+  /** One comment as the shaping takes them. */
+  function entry(id: number, body: string, isHuman = false): ThreadEntry & { id: number } {
+    return { id, body, isHuman };
+  }
+
+  /** The `took` form as the machinery writes it, quoted inline in somebody's prose. */
+  const quotedTook = `\`${TOOK_TAG.write({ ask: 999, run: 3 })}\``;
+
+  test("an ending that quotes a took tag still hands the node back to a person", () => {
+    const thread = [
+      entry(700, "/atomaton", true),
+      entry(701, TOOK_TAG.write({ ask: 701, run: 5 })),
+      entry(
+        702,
+        [
+          AGENT_TAG.write("atomaton"),
+          ENDED_TAG.write({ verb: "done", answers: 701, run: 5 }),
+          "",
+          `The fixture used the wire form ${quotedTook} and read it back.`,
+        ].join("\n"),
+      ),
+    ];
+
+    const shaped = shapedThread(thread, readers);
+    expect(shaped.holder).toBe("person");
+    expect(shaped.openClaim).toBeUndefined();
+    // The ending is still read as the ending it is: the rule drops the claim, not the
+    // body.
+    expect(readers.ending(thread[2]!.body)).toBe("returned");
+  });
+
+  test("the run watch cannot read a claim out of an ending either", () => {
+    const ending = [
+      ENDED_TAG.write({ verb: "done", answers: 701, run: 5 }),
+      "",
+      `The fixture used the wire form ${quotedTook} and read it back.`,
+    ].join("\n");
+
+    expect(endingWalkReaders.claim(ending)).toBeUndefined();
+    // Which is what "did THIS run take a turn" asks, for the run the quoted tag named.
+    expect(turnClaimedBy([{ body: ending }], 3, endingWalkReaders)).toBeUndefined();
+  });
+
+  test("a claim and an ending on one body is impossible, so the ending wins", () => {
+    const both = [
+      TOOK_TAG.write({ ask: 701, run: 5 }),
+      ENDED_TAG.write({ verb: "done", answers: 701, run: 5 }),
+    ].join("\n");
+
+    expect(readers.claim(both)).toBeUndefined();
+    // A claim alone is still read: the rule is about the body that ends a turn, not
+    // about claims.
+    expect(readers.claim(TOOK_TAG.write({ ask: 701, run: 5 }))).toEqual({ ask: 701, run: 5 });
+  });
+
+  test("a person's comment quoting the tag does not take the turn from them", () => {
+    const comments = [
+      { id: 700, body: `For the record, a claim looks like ${quotedTook}.`, user: { type: "User" } },
+      { id: 701, body: "/reviewer", user: { type: "User" } },
+    ];
+
+    // The second is what a person said next. It is kept only if the first never
+    // claimed the turn — and before #972 the quoted marker was read as exactly that.
+    expect([...keptCommentIds(comments)]).toEqual([700, 701]);
+  });
+
+  test("a fenced sample of the marker is still not read, and a person still keeps it", () => {
+    const comments = [
+      {
+        id: 700,
+        body: ["The claim marker, for the record:", "```html", TOOK_TAG.write({ ask: 999, run: 3 }), "```"].join("\n"),
+        user: { type: "User" },
+      },
+      { id: 701, body: "/reviewer", user: { type: "User" } },
+    ];
+
+    expect([...keptCommentIds(comments)]).toEqual([700, 701]);
   });
 });
