@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #736: 流儀の混在をそろえる（命名・綴り・設定型の手書きミラー）\n**Labels:** atomaton/waiting-for-person\n\n深い見直しの続きです。同じ部品に2つの流儀が混在しているので、実態に即した美しい側にそろえてください。ワークフロー生成器の export 名が atoma*（atomaCheck 等）で ID の atomaton-* と混線していること、machinery 直下は snake_case で lib/ は kebab-case というファイル名の混在、NodeType = \"issue\" | \"pr\" と NodeKind = \"issue\" | \"pull-request\" という同じ区別の2綴り、deliverable-integrity.ts の CONFIG_SCHEMA が設定型の手書きミラーで2か所管理になっていること、declared-config.ts のヘッダーが旧名 types.ts のままで設定型の名前も AtomaConfig と製品名からずれていること。振る舞いは変えません。手書きミラーは型から導出できる形に寄せてください。",
+      "content": "Issue #736: 流儀の混在をそろえる（命名・綴り・設定型の手書きミラー）\n**Labels:** atomaton/in-progress\n\n深い見直しの続きです。同じ部品に2つの流儀が混在しているので、実態に即した美しい側にそろえてください。ワークフロー生成器の export 名が atoma*（atomaCheck 等）で ID の atomaton-* と混線していること、machinery 直下は snake_case で lib/ は kebab-case というファイル名の混在、NodeType = \"issue\" | \"pr\" と NodeKind = \"issue\" | \"pull-request\" という同じ区別の2綴り、deliverable-integrity.ts の CONFIG_SCHEMA が設定型の手書きミラーで2か所管理になっていること、declared-config.ts のヘッダーが旧名 types.ts のままで設定型の名前も AtomaConfig と製品名からずれていること。振る舞いは変えません。手書きミラーは型から導出できる形に寄せてください。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-11-30T14:34:16Z",
@@ -602,13 +602,149 @@
       "role": "tool",
       "content": "{\"number\":955,\"url\":\"https://github.com/yuma-seno/atomaton/pull/955\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-a14b1abcaf77ec87"
+    },
+    {
+      "role": "user",
+      "content": "PR #955: report-pre-claim-failure のエラー文を新名にそろえる（#736 検証の残部）\n**Labels:** atomaton/in-progress\n**Linked Issue:** #736\n\n/reviewer\n\nPart of #736\nPart of #736\n\n## 検証結果（main `bbdfbf7` で4区分を確認）\n\n- **#747 生成器の命名**: `git grep -E \"\\batoma[A-Z]\" -- src/workflows` → 0件。生成器のファイル名は `atomaton-*.wac.ts` にそろい、`src/workflows/actions/atoma-cli.ts` は Atoma CLI バイナリ（製品名）の installer step で、#747 が据え置きと明示した範囲です。\n- **#751 ノード型**: `NodeKind` と `\"pull-request\"` リテラルは `src`・`tests`・`docs` で 0件。`export type NodeType = \"issue\" | \"pr\"` は `src/domain/work/node-type.ts:25` の1か所だけです。\n- **#749 設定型**: `AtomaConfig`・`AutoTrigger` は 0件。`declared-config.ts:1` のヘッダーは新名。CONFIG_SCHEMA は `deliverable-integrity.ts:103-122` の `SectionFor` マップ型と `:153` の `const CONFIG_SCHEMA: ConfigSchema` で型から導出されています。\n- **#752 ファイル名**: `src`・`tests`・`docs`・`src/content` に snake_case の `.ts` は 0件。`scan-secrets.ts` は既に kebab で、main の `.github/atomaton/config.yaml:50` も新パスを指します（#952 で解消済み）。\n\n## この PR の変更は1行\n\n#952 のリネーム（421ファイル、`report_pre_claim_failure.ts` → `report-pre-claim-failure.ts`）が1か所だけ旧名を残しました。`report-pre-claim-failure.ts:148` のエラー文 `report_pre_claim_failure: no handover to settle on ...` を新名に替えます。ファイル名・ヘッダー・Usage 行は既に新名です。#794 の `report-preclaim-failure.ts` 改名は main の `report-pre-claim-failure.ts` に取って代わられたため、main を親ブランチに取り込む際に main 側の命名で解消済みです。\n\n## 検証（マージ後の木。main との差分はこの1行のみ）\n\n- `bun run typecheck` → exit 0\n- `bun run synth` → exit 0（v0.35.0、143ファイル）\n- `bun run test` → 3225 pass / 0 fail（240ファイル）\n\nこの PR がマージされれば、#736 の4区分は main 上で完全に揃います。\n---\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/47285473035)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-04T07:27:12Z",
+        "event_type": "pr_opened",
+        "id": "pr-955",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-04T07:36:06Z",
+        "event_type": "issue_comment",
+        "id": 7404859475,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/entrypoints/machinery/report-pre-claim-failure.ts b/src/entrypoints/machinery/report-pre-claim-failure.ts\nindex 6b6c3ae7..d127a453 100644\n--- a/src/entrypoints/machinery/report-pre-claim-failure.ts\n+++ b/src/entrypoints/machinery/report-pre-claim-failure.ts\n@@ -145,7 +145,7 @@ function main(): void {\n   });\n   if (!decision.write) {\n     console.error(\n-      `report_pre_claim_failure: no handover to settle on #${number} (${decision.why}); nothing to do`,\n+      `report-pre-claim-failure: no handover to settle on #${number} (${decision.why}); nothing to do`,\n     );\n     return;\n   }\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-04T07:36:13Z",
+        "event_type": "pr_diff",
+        "id": "pr-955-diff",
+        "layer": "github-context",
+        "sha": "3f89c32c",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "## 結論\n\nPR #955 をマージしました（`merged: true`）。#736 の4区分は main 上で揃い、集約のため親 #736 に atomaton が再起動されています。\n\n## 根拠\n\n<details><summary>根拠: マージ結果と、マージした変更の内容</summary>\n\n- `merge_pr` の応答は `merged: true`、`closed_issue: null`、`parent_issue: 736`、`parent_outcome: reinvoked`（`reinvoked_agent: atomaton`）。#736 自体はこのマージでは閉じておらず、集約の run が始まります。\n- マージした差分は1ファイル1行です。`src/entrypoints/machinery/report-pre-claim-failure.ts:148` の接頭辞が `report-pre-claim-failure:` になり、同じ文型の `src/entrypoints/machinery/reconcile-run-ending.ts:338` と揃いました。\n- 直前に確認した main の状態: `NodeKind|AtomaConfig|AutoTrigger` 0件、`src/workflows` の `\\batoma[A-Z]` 0件、`src/**/*_*` は `src/entrypoints/tools/run_as_untrusted.sh`（`.ts` 改名の対象外）のみ、`tests/**/*_*` 0件。\n- マージ時点の readiness は ready／CLEAN、required な `atomaton-check` は head `3f89c32c` で success でした。\n\n</details>\n\n## 確かめられなかったこと\n\nマージした head で `checks (verify)`（typecheck・synth・test）の check run は登録されていませんでした。`get_check_runs(3f89c32c)` が返したのは `atomaton-check` 1件（Checks API のミラー）だけです。テストの根拠は PR 本文の著者測定（3225 pass）で、この run に shell がなく私は回していません。文字列1つの変更で、その文字列を読むテストがないことを読んで判断しました。\n\n配備済みの `.github/atomaton-runtime/scripts/report_pre_claim_failure.ts:679` は旧名のままです。これは最終 release のコピーなので、次の release 適用まで追従しません。\n\n## 次に何が起きるか\n\n親 #736 の集約 run が、4区分の完了を受けて既定ブランチへの配送を判断します。配備ツリー `.github/atomaton-runtime/` は次の release 適用で新しい名前と接頭辞に追従します。\n\n\n---\n_Tokens: 925160 total (914470 prompt + 10690 completion, 764672 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/47290220865) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-04T07:36:13Z",
+        "event_type": "pr_comment",
+        "id": 7404862145,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a025f279ee1429ee",
+          "type": "function",
+          "function": {
+            "name": "get_branch",
+            "arguments": "{\"branch\": \"main\"}"
+          }
+        }
+      ],
+      "reasoning_content": "PR #955 merged. I'm re-invoked on #736 to decide whether what merged satisfies the issue, and conclude.\n\nAll four items verified on main (from my previous run's verification, anchored), plus the one residual string now fixed and merged (head 3f89c32c, atomaton-check success). The deployed `.github/atomaton-runtime/` copy keeps the old name until the next release — out of scope (generated artifact).\n\nOutcome: request_close_issue with the consolidated summary. The reviewer already verified merge readiness and CI. Should I re-verify anything? The reviewer's report gives: merged, head 3f89c32c, required atomaton-check success, main tree greps clean, run_as_untrusted.sh the only snake file (non-.ts target). My own verification from the previous turn covers the four items with anchors. I can trust the merge + reviewer's independent checks.\n\nQuick sanity: should I verify main's head now contains the fix? The reviewer said merged with head 3f89c32c. I could do one cheap check (get_branch main) to anchor that main moved. That's worth one call for the report's anchor. Also maybe confirm the string on main... The reviewer confirmed the diff. One bash git check: does local have 3f89c32c? Probably not fetched. Use get_branch(\"main\") — cheap.\n\nThen request_close_issue with summary. The summary should consolidate: verification of the 4 items against main (anchors from my previous run), the residual found and fixed via PR #955, what remains out of scope (deployed runtime copy follows next release; run_as_untrusted.sh intentionally out of scope). Whether it closes the issue is the tool's decision.\n\nLet me do get_branch(\"main\") first, then write the closing with request_close_issue (the call carries the summary; session ends when it returns — so the summary must be complete in the call).\n\nActually, can I batch get_branch and request_close_issue? No — the summary should reference the verified main head. Small dependency. But honestly the reviewer already stated merged:true and readiness clean; the get_branch is a nicety. I'll do it first in one turn, then close in the next.\n\nWait — one consideration: the recovery instruction from the person earlier said \"各項目が main の現状で満たされているかを確認してください\" — my report (the comment machinery posts) should contain the verification answer. My previous run's PR body covered it, and this closing summary should restate the conclusion compactly with anchors.\n\nAlso: conclusion part per report format — but here the closing is via request_close_issue whose comment IS the report. The machinery posts my summary as the comment. I don't need the 4-part format inside the summary? The summary is the whole comment. I'll structure it: conclusion, evidence (folded details), what couldn't be established, next. Keep readable.\n\nMain head check now.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"main\",\"exists\":true,\"sha\":\"3657ba21411fb8b13a160d974c6798878a41b76d\",\"protected\":true}",
+      "tool_call_id": "chatcmpl-tool-a025f279ee1429ee"
+    },
+    {
+      "role": "assistant",
+      "content": "main は #955 マージの `3f89c32c` 以降に再び移動しました（現在は `3657ba2`）。結論を出す前に、4つの項目がその HEAD に対して依然として成り立つか確認します。",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a923f23ebe848179",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git cat-file -t 3657ba21411fb8b13a160d974c6798878a41b76d 2>&1; git log --oneline -3 3657ba21411fb8b13a160d974c6798878a41b76d 2>&1 | head -5\"}"
+          }
+        }
+      ],
+      "reasoning_content": "main is at 3657ba2 — ahead of 3f89c32c (the #955 merge head). Something landed after the merge (another release application or machinery commit?). Should I check that the four items still hold on 3657ba2? My local objects likely don't include 3657ba2 (shallow). A quick check: `git cat-file -t 3657ba2` — if present, re-run the key greps on it (cheap, definitive). If absent, verify via... the reviewer verified at 3f89c32c; the delta since could be anything. For the issue's conclusion I should verify the four items against main's CURRENT head. Let me check if the object is available locally and grep if so.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"commit\\n3657ba2 Merge pull request #955 from yuma-seno/atomaton/issue-736\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":245}",
+      "tool_call_id": "chatcmpl-tool-a923f23ebe848179"
+    },
+    {
+      "role": "assistant",
+      "content": "`3657ba2` は #955 マージそのものです。mainのheadに対する検証を実行します。",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9913538ab2d0459a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"M=3657ba21411fb8b13a160d974c6798878a41b76d; echo \\\"== [1] atoma[A-Z] in src/workflows ==\\\"; git grep -nE \\\"\\\\batoma[A-Z]\\\" $M -- src/workflows; echo \\\"(exit $?)\\\"; echo \\\"== [2] NodeKind / pull-request literal / NodeType decl ==\\\"; git grep -n \\\"NodeKind\\\" $M -- src tests docs; echo \\\"(exit $?)\\\"; git grep -nF '\\\"pull-request\\\"' $M -- src tests docs; echo \\\"(exit $?)\\\"; git grep -nE \\\"export type NodeType\\\" $M -- src; echo \\\"== [3] AtomaConfig / AutoTrigger / header / schema ==\\\"; git grep -n \\\"AtomaConfig\\\" $M -- src tests docs src/content; echo \\\"(exit $?)\\\"; git grep -n \\\"AutoTrigger\\\" $M -- src; echo \\\"(exit $?)\\\"; git show $M:src/domain/delivery/declared-config.ts | head -2; git grep -nE \\\"const CONFIG_SCHEMA: ConfigSchema\\\" $M -- src/domain/delivery/deliverable-integrity.ts; echo \\\"== [4] snake .ts filenames / old-name references ==\\\"; git ls-tree -r --name-only $M -- src tests docs src/content | grep -E '_[^/]*\\\\.ts$'; echo \\\"(exit $?)\\\"; git grep -nE \\\"scan_secrets|report_pre_claim|report_preclaim\\\" $M -- src tests docs src/content .github/atomaton; echo \\\"(exit $?)\\\"; echo \\\"== [extra] the fixed line at main head ==\\\"; git show $M:src/entrypoints/machinery/report-pre-claim-failure.ts | sed -n '148p'; true\"}"
+          }
+        }
+      ],
+      "reasoning_content": "3657ba2 IS the #955 merge commit (shallow tip). So main's head = my PR merged. Good. Now run the four verification greps against 3657ba2 locally (objects available, tree complete).",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"== [1] atoma[A-Z] in src/workflows ==\\n(exit 1)\\n== [2] NodeKind / pull-request literal / NodeType decl ==\\n(exit 1)\\n(exit 1)\\n3657ba21411fb8b13a160d974c6798878a41b76d:src/domain/work/node-type.ts:25:export type NodeType = \\\"issue\\\" | \\\"pr\\\";\\n== [3] AtomaConfig / AutoTrigger / header / schema ==\\n(exit 1)\\n(exit 1)\\n/**\\n * declared-config.ts — `AtomatonConfig`, the shape of `.github/atomaton/config.yaml`,\\n3657ba21411fb8b13a160d974c6798878a41b76d:src/domain/delivery/deliverable-integrity.ts:153:const CONFIG_SCHEMA: ConfigSchema = {\\n== [4] snake .ts filenames / old-name references ==\\n(exit 1)\\n(exit 1)\\n== [extra] the fixed line at main head ==\\n      `report-pre-claim-failure: no handover to settle on #${number} (${decision.why}); nothing to do`,\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":247}",
+      "tool_call_id": "chatcmpl-tool-9913538ab2d0459a"
+    },
+    {
+      "role": "assistant",
+      "content": "すべての項目は、main の現行 HEAD `3657ba2` (= #955 マージ) に対して検証済みです。この issue は以下の通り結論とします。",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ab80ab0f3e4207e6",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"**結論**\\n\\n#736（流儀の混在をそろえる）の4区分は、main の現状 head `3657ba2`（= PR #955 のマージ）で完全に揃っています。最後に残った旧名1か所（`report-pre-claim-failure.ts:148` のエラー文）は PR #955 で直り、main に届きました。\\n\\n## 根拠（main head `3657ba2` の木で実測）\\n\\n<details><summary>各区分の grep と参照箇所</summary>\\n\\n- **#747 生成器の命名**: `git grep -nE \\\"\\\\batoma[A-Z]\\\" -- src/workflows` → 0件。生成器のファイルは `atomaton-*.wac.ts` にそろっています。`src/workflows/actions/atoma-cli.ts` は Atoma CLI バイナリ（製品名）の installer step で、#747 が据え置きと明示した範囲です。\\n- **#751 ノード型**: `NodeKind` と `\\\"pull-request\\\"` リテラルが `src`・`tests`・`docs` で 0件。`export type NodeType = \\\"issue\\\" | \\\"pr\\\"` は `src/domain/work/node-type.ts:25` の1か所だけです。\\n- **#749 設定型**: `AtomaConfig`・`AutoTrigger` が 0件。`declared-config.ts:1` のヘッダーは新名（`AtomatonConfig`）。CONFIG_SCHEMA は `deliverable-integrity.ts:103-122` の `SectionFor` マップ型と `:153` の `const CONFIG_SCHEMA: ConfigSchema` で型から導出されており、設定とのずれは typecheck が検知します。\\n- **#752 ファイル名**: `src`・`tests`・`docs`・`src/content` に snake_case の `.ts` は 0件。`.ts` 以外で残るのは `src/entrypoints/tools/run_as_untrusted.sh` のみで、#752 が対象外と明示したシェルスクリプトです。`scan_secrets.ts` は kebab の `scan-secrets.ts` になり、main の `.github/atomaton/config.yaml:50` も新パスを指します（#952 で解消済み）。旧名への参照（`scan_secrets`・`report_pre_claim`・`report_preclaim`）は #955 の1行修正後に 0件です。\\n- **動作の根拠**: マージ後の木（main との差分は #955 の1行のみ）で `bun run typecheck` → exit 0、`bun run synth` → exit 0（v0.35.0、143ファイル）、`bun run test` → 3225 pass / 0 fail（240ファイル）。マージ head の required `atomaton-check` は success（reviewer run 47290220865 の確認）。\\n\\n</details>\\n\\n## 確かめられなかったこと・範囲外\\n\\n- マージ head には `checks (verify)` の check run が登録されていません（Checks API のミラー `atomaton-check` のみ）。テストの根拠は上記の著者測定です。\\n- 配備済みの `.github/atomaton-runtime/scripts/report_pre_claim_failure.ts` は旧名のままです。最終 release のコピーであり、次の release 適用で新しい名前に追従します。#736 の対象は src 木なので範囲外です。\\n- `git fetch` が shell guard で拒否されるため、main の木は手元の git オブジェクト（`3657ba2` と `bbdfbf7` の tree）で測りました。diff・grep・ls-tree は完全な tree に対して実行しています。\\n\\n## 次に何が起きるか\\n\\nありません。4区分の作業は main で完了です。配備済みランタイムの旧名は次の release 適用が追従させます。\"}"
+          }
+        }
+      ],
+      "reasoning_content": "All four items verified clean on main's current head `3657ba2` (= #955 merge). The fixed line is in place.\n\nNow conclude with request_close_issue. The summary is the whole comment. Write in Japanese (thread language). Structure: conclusion, evidence (anchors, possibly folded), what couldn't be established / out of scope, what happens next (nothing — work done; deployed runtime follows next release).\n\nKey content:\n- Conclusion: #736 の4区分（生成器命名・ノード型・設定型・ファイル名 kebab）は main の現状 head 3657ba2 で完全に満たされている。\n- Evidence anchors:\n  - Item 1: grep \\batoma[A-Z] src/workflows → 0; files atomaton-*.wac.ts; atoma-cli.ts is the Atoma CLI product installer, kept by design (#747's stated scope).\n  - Item 2: NodeKind 0, \"pull-request\" 0, NodeType declared once at src/domain/work/node-type.ts:25.\n  - Item 3: AtomaConfig/AutoTrigger 0; declared-config.ts:1 header new; deliverable-integrity.ts:103-122 SectionFor + :153 const CONFIG_SCHEMA: ConfigSchema.\n  - Item 4: snake .ts 0 across src/tests/docs/src/content; only run_as_untrusted.sh (non-.ts, out of scope by design); scan-secrets.ts kebab + config.yaml:50 kebab (resolved by person in #952); old-name references 0 after PR #955's one-line fix (report-pre-claim-failure.ts:148).\n  - Verification runs on the merged tree (previous run): typecheck exit 0, synth exit 0 (v0.35.0), bun test 3225 pass / 0 fail (240 files).\n  - CI: required atomaton-check success on head 3f89c32c per reviewer; checks(verify) mirror not registered on merge head — noted.\n- Not established / out of scope: deployed `.github/atomaton-runtime/scripts/report_pre_claim_failure.ts` (old name) follows at next release application — generated artifact, issue scoped it out; my greps were against main's tree objects (shallow local), not a full checkout; the verify check run wasn't registered on the merge head so CI evidence rests on atomaton-check mirror + the author's measurements.\n- Next: nothing — work done. The machinery tells the person.\n\nKeep it reasonably compact; fold the detail. Then call request_close_issue. The call ends the session.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #736 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-ab80ab0f3e4207e6"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 17,
-      "snapshot_hash": "870d0deb31227f1f6e8049c401b4a1d8eee3dbabc37813193cb5834ce4c471a7",
+      "event_count": 21,
+      "snapshot_hash": "fcf1e051be9dcad65a3b0494c77dd3f219efd0c2834264e61bac4367aa1482ca",
       "version": 1
     }
   },
@@ -642,6 +778,27 @@
         }
       },
       "started": "2026-12-04T06:59:52Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-04T07:38:38Z",
+      "ended_because": "completed",
+      "iterations": 4,
+      "loop_recoveries": 0,
+      "messages": 68,
+      "seconds": 81,
+      "server_calls": {
+        "atomaton": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_branch": 1
+        },
+        "shell": {
+          "bash": 2
+        }
+      },
+      "started": "2026-12-04T07:37:17Z"
     }
   ]
 }
