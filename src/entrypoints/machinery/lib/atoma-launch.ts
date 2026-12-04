@@ -40,8 +40,14 @@
  * The exit status of a run cut by the ceiling is `TIMED_OUT`, which no other
  * ending here produces, so what happened is readable from the code as well as
  * from the log.
+ *
+ * Ending the wait and ending the process are two different promises, and both are
+ * kept: the child is signalled through the grant this run already holds to start it
+ * (see `stopProcess`), and if nothing answers, this process is let go rather than
+ * left waiting — a bound that still waits for a process nobody can stop is no bound
+ * at all.
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { closeSync, openSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -139,6 +145,7 @@ export async function launchAtoma(opts: LaunchOpts): Promise<number> {
     mirror: (chunk) => {
       process.stderr.write(chunk);
     },
+    stop: stopProcess,
   });
 }
 
@@ -155,6 +162,8 @@ export interface Bounds {
   appendLogs: boolean;
   /** Where each chunk is relayed as it arrives — the step's own log. */
   mirror: (chunk: Buffer) => void;
+  /** How the child, and what it started, are stopped at the ceiling. */
+  stop: (child: ChildProcess, signal: NodeJS.Signals) => void;
 }
 
 /**
@@ -251,17 +260,23 @@ function watchChild(argv: string[], bounds: Bounds, outFd: number, logsFd: numbe
           `atoma-launch: no exit within ${bounds.ceilingSecs}s, the ceiling above its own ` +
             `budget; stopping it here so the step ends with what it wrote rather than with nothing`,
         );
-        signalGroup(child, "SIGTERM");
+        bounds.stop(child, "SIGTERM");
         timers.push(
           setTimeout(() => {
-            signalGroup(child, "SIGKILL");
-            // The group is gone and something outside it still holds the pipes. End
-            // the wait here, on the ceiling's terms, rather than on a file
-            // descriptor nobody will close.
+            bounds.stop(child, "SIGKILL");
             timers.push(
               setTimeout(() => {
+                // Nothing died, or something outside the group still holds the pipes.
+                // The wait ends here either way: the step's own end is what this
+                // ceiling promises, and `unref` is what lets this process go while
+                // the child lives — measured: without it the parent waits for the
+                // child's own exit, which is the four-hour hang again.
+                note(
+                  "atoma-launch: still running after SIGKILL; ending the step here and leaving it",
+                );
                 child.stdout?.destroy();
                 child.stderr?.destroy();
+                child.unref();
                 settle(TIMED_OUT);
               }, 5_000),
             );
@@ -280,18 +295,42 @@ export function execFailureStatus(error: NodeJS.ErrnoException): number {
 }
 
 /**
- * Signal the process group `detached` gave the child, falling back to the child
- * itself when there is no group to signal — which is the case only when the spawn
- * failed and `pid` was never set.
+ * Stop the child, and what it started.
+ *
+ * Two signals, and BOTH are issued every time, because neither reaches everything on
+ * its own.
+ *
+ * The group signal from here is the whole story wherever this process owns the child
+ * — a self-hosted runner running as root, a test's own `bash`. `detached` gave the
+ * child a group of its own, so one call reaches everything in it.
+ *
+ * On a hosted runner it is not, and the reason is the opposite of a permission error.
+ * The `sudo` this spawned is setuid, so only its effective and saved uid become
+ * root's while its REAL uid stays the runner user's — and `kill(2)` allows a signal
+ * when the sender's real uid matches the target's. So the group signal is DELIVERED
+ * and returns success, having reached `sudo` alone: atoma, which that `sudo` became
+ * or started, belongs to the tool user and is not this user's to signal. A stop that
+ * succeeds against the wrapper looks like a stop and is not one.
+ *
+ * So the same signal is also issued through the grant this run already holds to start
+ * atoma at all — `sudo -n -u TOOL_USER` — as the tool user, to the group. The group
+ * id is the pid `detached` gave the child and it outlives its leader: as long as
+ * anything `sudo` started is still in that group, `kill -s SIGKILL -- -<pgid>` as the
+ * tool user reaches atoma and the servers that user owns. `kill` succeeds if it
+ * reached anything, and the root-owned `sudo` it cannot signal does not need ending.
+ *
+ * Exported because this shape is asserted: `atoma-launch.test.ts` holds a live child
+ * of this user's — one the group signal stops — and requires the grant to be issued
+ * for it anyway. A conditional fallback passes that test and fails on the runner.
  */
-function signalGroup(child: ChildProcess, signal: NodeJS.Signals): void {
-  if (child.pid !== undefined) {
-    try {
-      process.kill(-child.pid, signal);
-      return;
-    } catch {
-      // No group of that pid any more; fall through to whatever the pid still is.
-    }
+export function stopProcess(child: ChildProcess, signal: NodeJS.Signals): void {
+  if (child.pid === undefined) return;
+  try {
+    process.kill(-child.pid, signal);
+  } catch {
+    // Not this user's group, or already gone. The grant below is what is left.
   }
-  child.kill(signal);
+  spawnSync("sudo", ["-n", "-u", TOOL_USER, "kill", "-s", signal, "--", `-${child.pid}`], {
+    stdio: "ignore",
+  });
 }
