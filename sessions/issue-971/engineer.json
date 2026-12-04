@@ -1669,13 +1669,409 @@
       "role": "tool",
       "content": "{\"number\":973,\"url\":\"https://github.com/yuma-seno/atomaton/pull/973\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-98159c64c554952d"
+    },
+    {
+      "role": "user",
+      "content": "PR #973: check_merge_readiness holds the pull request for the validation it dispatches\n**Labels:** atomaton/in-progress\n**Linked Issue:** #971\n\n/reviewer\n\nPart of #971\n`check_merge_readiness` starts a validation of its own when a required context has never run or a mirror is stale, and that dispatch names no ask — so while it runs, nothing has claimed anything ON the pull request and its thread read as a person's. A comment a person left there was kept, and the verdict already on its way landed on a thread that had moved under it. That is the window #965 closed for `create_pr` and `commit_and_push`; this was the third dispatcher and it posted no hold.\n\n## What now happens\n\n- A dispatch GitHub accepts posts the same `atomaton:hold=validation` marker `create_pr` posts (`src/entrypoints/tools/mcp/lib/github/pr-read.ts:255`), after the dispatch and never before it.\n- A dispatch that was refused, or none that was needed, posts nothing.\n- Nothing new takes it down: this dispatch names no ask, so no run claims the marker, and the existing `takeDownUnclaimedHoldMarkers` in `validate-pull-request.ts:1101` removes it where a verdict dispatches nobody. A dispatch refused for naming no ask leaves the verdict's `next` set, so that take-down does not run and the marker stands — which is the case `tests/contract/awaiting-checks.test.ts:300` describes, made concrete now that the tool posted the hold it names.\n- The log-only failure is the same as `create_pr`'s: a pull request whose hold could not be posted keeps a comment a person makes during the run.\n\n`HOLD_TAG`'s doc in `src/adapters/github/tags.ts:425` goes from two writers to three.\n\n## Verification\n\n- `bun run typecheck` — clean.\n- `bun run test` — 3270 pass, 0 fail (242 files), including the new tests below.\n- `src/entrypoints/tools/mcp/mcp.test.ts`: `a dispatch puts the same validation hold on the pull request that create_pr does` reads the posted body back out of the fake `gh` log, asserts the guard's own reader (`readers.isMachineryHold`) sees it, that it carries `hold=validation` and `llm-context=exclude`, and that it was posted **after** the `workflow run` in the same log.\n- `a refused dispatch leaves no hold on the pull request` refuses the `workflow run` and asserts no comment call at all, and no `hold=validation` anywhere in the log.\n- The existing `a required context that has not registered yet is pending, and dispatches nothing` now also asserts the log carries no `hold=validation`.\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/47435915962)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-04T22:25:46Z",
+        "event_type": "pr_opened",
+        "id": "pr-973",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-04T22:42:36Z",
+        "event_type": "issue_comment",
+        "id": 7426249980,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts\nindex 01600987..53c6555b 100644\n--- a/src/adapters/github/tags.ts\n+++ b/src/adapters/github/tags.ts\n@@ -422,7 +422,7 @@ export const SUB_RESULT_TAG = numericTag(\"sub-result\");\n  * questions a dispatch asks (`askSuperseded`'s run-coming branch, the outstanding-request\n  * ordering check) do not see it, and a push ask keeps exactly the identity it had.\n  *\n- * Written by the two things that can start a validation:\n+ * Written by the three things that can start a validation:\n  *\n  *   - `commit_and_push`'s push comment, which is also the ask the re-validated run\n  *     claims — the claim closes the hold the way a claim closes an ask, and the tag\n@@ -430,6 +430,10 @@ export const SUB_RESULT_TAG = numericTag(\"sub-result\");\n  *   - `create_pr`, on the pull request, AFTER the dispatch succeeded. Posted before, a\n  *     refused dispatch would leave a hold nothing will ever take up, and the guard\n  *     would remove every person's comment on that pull request for good.\n+ *   - `check_merge_readiness`, on the pull request, under the same rule: it starts a\n+ *     validation of its own for a required context nothing has written, and the window\n+ *     that opens is the same one. Its dispatch names no ask, so no run claims the\n+ *     marker — the verdict's take-down below is the only end it has.\n  *\n  * The other end of its life is `validate-pull-request.ts`: a verdict that dispatches\n  * nobody deletes the unclaimed hold markers, because nothing is coming to take them.\ndiff --git a/src/entrypoints/tools/mcp/lib/github/pr-read.ts b/src/entrypoints/tools/mcp/lib/github/pr-read.ts\nindex 58b5c4ac..f7b33bac 100644\n--- a/src/entrypoints/tools/mcp/lib/github/pr-read.ts\n+++ b/src/entrypoints/tools/mcp/lib/github/pr-read.ts\n@@ -5,6 +5,7 @@\n  */\n \n import { gh } from \"../../../../../adapters/github/gh.ts\";\n+import { HOLD_TAG, withLLMContext } from \"../../../../../adapters/github/tags.ts\";\n import { z } from \"../../../../../adapters/mcp/mcp-tool.ts\";\n import { capText, fitItems } from \"../../../../../shared/tool-output.ts\";\n import { readPullRequestDiff, readPullRequestOrThrow } from \"../../../../../adapters/github/pull-request.ts\";\n@@ -14,7 +15,7 @@ import { decideMergeReadiness, formatBlockers, type MergeSignals } from \"../../.\n import { gatherMergeSignals } from \"../../../../../adapters/github/merge-signals.ts\";\n import { readTargetState } from \"../../../../../adapters/github/target-state.ts\";\n import { logOp } from \"../../../../../adapters/runner/ops-log.ts\";\n-import { REPO, mcpFail, ghJsonOrThrow, ghJsonPagesOrThrow, PR_CONTEXT_NUMBER_ARG_SCHEMA, prContextNumber, LIST_PRS_SCHEMA, SEARCH_CODE_SCHEMA, GET_BRANCH_SCHEMA, GET_CHECK_RUNS_SCHEMA, PER_ITEM_BUDGET, pick } from \"./plumbing.ts\";\n+import { REPO, log, mcpFail, ghJsonOrThrow, ghJsonPagesOrThrow, PR_CONTEXT_NUMBER_ARG_SCHEMA, prContextNumber, LIST_PRS_SCHEMA, SEARCH_CODE_SCHEMA, GET_BRANCH_SCHEMA, GET_CHECK_RUNS_SCHEMA, PER_ITEM_BUDGET, pick } from \"./plumbing.ts\";\n \n export function getPr(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): string {\n   const pr = readPullRequestOrThrow<{ body?: unknown }>(REPO, prContextNumber(a), [\n@@ -245,6 +246,22 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE\n       ? dispatchPrValidation(REPO, num, headRefName, { askedByPerson: false })\n       : false;\n \n+  // The pull request's own hold (#971), the one `create_pr` and `commit_and_push` post —\n+  // see `adapters/github/tags.ts`'s `HOLD_TAG`. After a dispatch that was ACCEPTED, never\n+  // before: a refused one starts nothing, and a hold standing for a run nobody started\n+  // makes the guard remove every comment a person writes there. This dispatch names no\n+  // ask, so no run claims the marker; `validate-pull-request.ts` takes it down where a\n+  // verdict dispatches nobody.\n+  if (dispatched) {\n+    const holdBody = withLLMContext(\n+      \"exclude\",\n+      `${HOLD_TAG.write(\"validation\")}\\nAtomaton: CI is running on this pull request; the result routes what happens next.`,\n+    );\n+    if (gh(\"pr\", \"comment\", String(num), \"--repo\", REPO, \"--body\", holdBody).code !== 0) {\n+      log(`checkMergeReadiness: could not post the validation hold on PR #${num}; a comment made there while CI runs is kept`);\n+    }\n+  }\n+\n   // The answer, recorded where the runner can read it (#937).\n   //\n   // A reviewer that is told a required check has not landed reports that and stops, and\ndiff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts\nindex 3bf14508..9be5b5d8 100644\n--- a/src/entrypoints/tools/mcp/mcp.test.ts\n+++ b/src/entrypoints/tools/mcp/mcp.test.ts\n@@ -16,7 +16,7 @@ import { removeTemp } from \"../../../entrypoints/machinery/testing/harness.ts\";\n import { readers } from \"../../../adapters/github/thread.ts\";\n import { turnEvents, whoseTurn } from \"../../../domain/work/thread.ts\";\n import { parseCommentCommand } from \"../../../domain/work/comment-command.ts\";\n-import { proseOnly } from \"../../../adapters/github/tags.ts\";\n+import { HOLD_TAG, proseOnly } from \"../../../adapters/github/tags.ts\";\n \n /**\n  * Point this server's `gh` at the fake, and leave the real one unusable.\n@@ -3534,6 +3534,9 @@ describe(\"mcp/github.ts\", () => {\n         expect(answer.ci_dispatched).toBe(false);\n         // No dispatch: a run is going for this commit, so the recovery has nothing to do.\n         expect(readFileSync(log, \"utf8\")).not.toContain('\"workflow\",\"run\"');\n+        // And no hold (#971): the marker says the machinery holds this pull request for a\n+        // run it started, and this answer started none.\n+        expect(readFileSync(log, \"utf8\")).not.toContain(\"hold=validation\");\n       } finally {\n         removeTemp(dir);\n         removeTemp(configDir);\n@@ -3741,6 +3744,143 @@ describe(\"mcp/github.ts\", () => {\n       }\n     });\n \n+    /**\n+     * The hold the other two dispatchers already post (#971).\n+     *\n+     * A validation this tool starts names no ask, so nothing has claimed anything ON the\n+     * pull request while it runs — the same window `create_pr` opens: a comment a person\n+     * leaves there reads as a person's turn and is kept, and a verdict already on its way\n+     * lands on a thread that moved under it. Read through the reader the guard uses\n+     * rather than against the prose: the marker is the promise, the wording is not.\n+     */\n+    test(\"a dispatch puts the same validation hold on the pull request that create_pr does\", async () => {\n+      const configDir = makeConfigDir({ merge: { policy: \"auto\" } });\n+      const dir = mkdtempSync(join(tmpdir(), \"atomaton-readiness-hold-\"));\n+      const log = join(dir, \"gh.log\");\n+      try {\n+        const r = await call(\n+          \"check_merge_readiness\",\n+          {},\n+          [\n+            {\n+              match: [\"pr\", \"view\", \"802\", \"isDraft,author\"],\n+              stdout: JSON.stringify({\n+                isDraft: false,\n+                author: { is_bot: true },\n+                state: \"OPEN\",\n+                headRefOid: \"abc123\",\n+                headRefName: \"atomaton/issue-300\",\n+                baseRefName: \"main\",\n+                title: \"Deliver #300\",\n+                labels: [],\n+              }),\n+            },\n+            { match: [\"pr\", \"view\", \"802\", \"mergeStateStatus\"], stdout: JSON.stringify({ mergeStateStatus: \"BLOCKED\" }) },\n+            { match: [\"commits/abc123/check-runs\"], stdout: JSON.stringify({ check_runs: [] }) },\n+            { match: [\"actions/runs?head_sha=abc123\"], stdout: JSON.stringify({ workflow_runs: [] }) },\n+            { match: [\"actions/workflows/atomaton-check.yml/runs\"], stdout: JSON.stringify({ workflow_runs: [] }) },\n+            {\n+              match: [\"rules/branches/main\"],\n+              stdout: JSON.stringify([\n+                {\n+                  type: \"required_status_checks\",\n+                  parameters: { required_status_checks: [{ context: \"atomaton-check\" }] },\n+                },\n+              ]),\n+            },\n+            { match: [\"pulls/802/files\"], stdout: \"\" },\n+            { match: [\"workflow\", \"run\"], stdout: \"\" },\n+            { match: [\"pr\", \"comment\"], stdout: \"\" },\n+          ],\n+          { TYPE: \"pr\", NUMBER: \"802\", ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },\n+        );\n+        const answer = JSON.parse(r.result.content[0].text) as { ci_dispatched: boolean };\n+        expect(answer.ci_dispatched).toBe(true);\n+\n+        const calls = readFileSync(log, \"utf8\")\n+          .trim()\n+          .split(\"\\n\")\n+          .map((line) => JSON.parse(line) as string[]);\n+        const hold = calls.findIndex((argv) => argv[0] === \"pr\" && argv[1] === \"comment\");\n+        const dispatch = calls.findIndex((argv) => argv[0] === \"workflow\" && argv[1] === \"run\");\n+        expect(hold, \"the hold is posted\").toBeGreaterThanOrEqual(0);\n+        expect(hold, \"and only after the dispatch it stands for\").toBeGreaterThan(dispatch);\n+        const argv = calls[hold] ?? [];\n+        const body = argv[argv.indexOf(\"--body\") + 1] ?? \"\";\n+        expect(readers.isMachineryHold(body), \"the guard reads this as the machinery's turn\").toBe(true);\n+        expect(HOLD_TAG.readProse(body)).toBe(\"validation\");\n+        // Excluded from the next run's context, as the other two sites write it.\n+        expect(body).toContain(\"atomaton:llm-context=exclude\");\n+      } finally {\n+        removeTemp(dir);\n+        removeTemp(configDir);\n+      }\n+    });\n+\n+    /**\n+     * A dispatch GitHub refused leaves no hold (#971).\n+     *\n+     * The marker says the machinery has asked for a run here. A refused dispatch is a run\n+     * nobody started, and a marker left standing for it is the newest turn event for good:\n+     * the guard would remove every comment a person writes on that pull request, with a\n+     * notice telling them to wait for something that is not coming.\n+     */\n+    test(\"a refused dispatch leaves no hold on the pull request\", async () => {\n+      const configDir = makeConfigDir({ merge: { policy: \"auto\" } });\n+      const dir = mkdtempSync(join(tmpdir(), \"atomaton-readiness-nohold-\"));\n+      const log = join(dir, \"gh.log\");\n+      try {\n+        const r = await call(\n+          \"check_merge_readiness\",\n+          {},\n+          [\n+            {\n+              match: [\"pr\", \"view\", \"802\", \"isDraft,author\"],\n+              stdout: JSON.stringify({\n+                isDraft: false,\n+                author: { is_bot: true },\n+                state: \"OPEN\",\n+                headRefOid: \"abc123\",\n+                headRefName: \"atomaton/issue-300\",\n+                baseRefName: \"main\",\n+                title: \"Deliver #300\",\n+                labels: [],\n+              }),\n+            },\n+            { match: [\"pr\", \"view\", \"802\", \"mergeStateStatus\"], stdout: JSON.stringify({ mergeStateStatus: \"BLOCKED\" }) },\n+            { match: [\"commits/abc123/check-runs\"], stdout: JSON.stringify({ check_runs: [] }) },\n+            { match: [\"actions/runs?head_sha=abc123\"], stdout: JSON.stringify({ workflow_runs: [] }) },\n+            { match: [\"actions/workflows/atomaton-check.yml/runs\"], stdout: JSON.stringify({ workflow_runs: [] }) },\n+            {\n+              match: [\"rules/branches/main\"],\n+              stdout: JSON.stringify([\n+                {\n+                  type: \"required_status_checks\",\n+                  parameters: { required_status_checks: [{ context: \"atomaton-check\" }] },\n+                },\n+              ]),\n+            },\n+            { match: [\"pulls/802/files\"], stdout: \"\" },\n+            // GitHub refusing the dispatch. The fake answers on stdout whatever the code.\n+            { match: [\"workflow\", \"run\"], code: 1, stdout: \"HTTP 404: Not Found\" },\n+            { match: [\"pr\", \"comment\"], stdout: \"\" },\n+          ],\n+          { TYPE: \"pr\", NUMBER: \"802\", ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },\n+        );\n+        const answer = JSON.parse(r.result.content[0].text) as { ci_dispatched: boolean };\n+        expect(answer.ci_dispatched).toBe(false);\n+        const calls = readFileSync(log, \"utf8\")\n+          .trim()\n+          .split(\"\\n\")\n+          .map((line) => JSON.parse(line) as string[]);\n+        expect(calls.some((argv) => argv[0] === \"pr\" && argv[1] === \"comment\")).toBe(false);\n+        expect(readFileSync(log, \"utf8\")).not.toContain(\"hold=validation\");\n+      } finally {\n+        removeTemp(dir);\n+        removeTemp(configDir);\n+      }\n+    });\n+\n     test(\"get_check_runs keeps what a reader acts on and drops the rest\", async () => {\n       const payload = {\n         check_runs: [\ndiff --git a/tests/contract/awaiting-checks.test.ts b/tests/contract/awaiting-checks.test.ts\nindex 3066162e..bb6c31bc 100644\n--- a/tests/contract/awaiting-checks.test.ts\n+++ b/tests/contract/awaiting-checks.test.ts\n@@ -299,9 +299,10 @@ describe(\"the wiring in the generated workflows (#937)\", () => {\n    *\n    * `check_merge_readiness` starts a validation itself for a required check that has\n    * never run, and that dispatch names no ask — so on a green verdict the run it would\n-   * start is refused for naming no ask comment, and the pull request keeps the hold with\n-   * nothing running. There is therefore no \"already watched\" suppression anywhere: the\n-   * arm step's only gate is the ending's own output, and it always carries an ask.\n+   * start is refused for naming no ask comment, and the hold that tool posted stands on\n+   * the pull request with nothing running. There is therefore no \"already watched\"\n+   * suppression anywhere: the arm step's only gate is the ending's own output, and it\n+   * always carries an ask.\n    */\n   test(\"the arm is not suppressed by the tool's own mid-turn dispatch, and always carries an ask\", () => {\n     const decide = runners.find((step) => step.name === \"Decide how this turn ended\");\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-04T22:42:52Z",
+        "event_type": "pr_diff",
+        "id": "pr-973-diff",
+        "layer": "github-context",
+        "sha": "f7623058",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Merged. No merge-blocking defect found.\n\n**What I concluded**\n\n`check_merge_readiness` now posts the same `atomaton:hold=validation` marker `create_pr` posts, only after a dispatch GitHub accepted, and nothing else in the change departs from the shape #965 established — so the third dispatcher's window is closed and the pull request merged.\n\n<details>\n<summary>Evidence: the gate, the reader, the take-down, the tests, and CI</summary>\n\n- **The gate.** `src/entrypoints/tools/mcp/lib/github/pr-read.ts:244-247` computes `dispatched` from `dispatchPrValidation`, and the hold is written inside `if (dispatched)` at `src/entrypoints/tools/mcp/lib/github/pr-read.ts:255`, with the body built identically to `create_pr`'s at `src/entrypoints/tools/mcp/lib/github/pr-write.ts:386-392`. `dispatchPrValidation` is documented to return whether GitHub accepted the dispatch (`src/adapters/actions/dispatch-targets.ts:89-92`) and to never throw (`src/adapters/actions/dispatch-targets.ts:46-48`), so no new `try`/`catch` is owed.\n- **The guard reads it.** `src/adapters/github/thread.ts:119` is `isMachineryHold: (body) => HOLD_TAG.hasProse(body)`, and `src/domain/work/thread.ts:325` turns that into the `asked` turn event the guard removes a person's comment under — the same rule the other two sites rely on.\n- **Its life.** `src/adapters/github/removed-comment.ts:340-357` deletes hold markers no `atomaton:took` names, and `src/entrypoints/machinery/validate-pull-request.ts:1100` calls it where the verdict dispatches nobody; claiming and stale-marker handling are existing, unchanged machinery, so the PR adds no second shutdown path.\n- **Tests hold the three acceptance criteria.** `src/entrypoints/tools/mcp/mcp.test.ts:3756` asserts the hold is posted and *after* the `workflow run` in the same log, and that the guard's own reader sees it; `:3828` refuses the dispatch and asserts no comment call and no `hold=validation`; `:3539` asserts no hold when nothing was dispatched.\n- **Checks I was asked to run.** Nothing named was removed by the diff (the only deletion is the word \"two\" for \"three\" in `src/adapters/github/tags.ts:425`); no agent definition or `tools.servers` changed; no generated output and no workflow was touched; no credential or untrusted value reaches a new sink (the body is fixed text, the number an integer).\n- **CI and merge.** `atomaton-check` on the head is `completed`/`success` ([run](https://github.com/yuma-seno/atomaton/runs/145411468334)); `check_merge_readiness` reported `ready:true`, `blockers:[]`, `merge_state_status:\"CLEAN\"`, and `merge_pr` then returned `merged:true`.\n\n</details>\n\n**What I could not establish**\n\nI have no shell in this run, so I did not execute `bun run typecheck` or `bun run test` myself; the evidence that they pass is the required check's success on the head commit, not my own run (the PR body's \"3270 pass, 0 fail\" is the author's measurement). The one path with no test is the log-only failure — a dispatch accepted and the hold comment refused — which I read and found identical to `create_pr`'s, but did not exercise. My first `merge_pr` was refused with `mergeability-unknown` (\"GitHub reports mergeStateStatus=UNKNOWN\"); an immediate readiness read reported `CLEAN` again and the retry merged, so that was GitHub still computing mergeability, not a condition of this change.\n\n**What happens next**\n\nNothing on this pull request; the merge re-invoked the handoff on #971 to `engineer`. The change lives in `src/`, so adopters receive it with the next applied release rather than from this merge. One inaccuracy survives outside the diff, not blocking: `src/entrypoints/machinery/validate-pull-request.ts:1091` and `src/entrypoints/machinery/guard-comment-during-run.test.ts:30` still describe the hold as written by two things, while `src/adapters/github/tags.ts:425` now names three.\n\n\n---\n_Tokens: 1279566 total (1251497 prompt + 28069 completion, 1185833 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/47439006883) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-04T22:42:52Z",
+        "event_type": "pr_comment",
+        "id": 7426254997,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b658584decd9e71b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -5 && git branch --show-current && git status --short | head\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-b295cf90afaff347",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 236,268p src/entrypoints/tools/mcp/lib/github/pr-read.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "I'm the engineer, re-invoked on issue #971 after PR #973 merged. My job: judge whether what merged satisfies the issue's acceptance criteria, and if met, conclude with `request_close_issue`. If not met, implement the remainder.\n\nThe issue's acceptance criteria (3):\n1. When check_merge_readiness dispatches a validation, the same hold is posted as the other paths, and person comments during that window are taken down by the same rule.\n2. When it does not dispatch, no hold.\n3. When the dispatch fails, no hold remains.\n\nWhat merged (per the diff shown): pr-read.ts posts the hold inside `if (dispatched)`, tags.ts prose updated, tests added for all three criteria.\n\nLet me verify the current state on the branch the PR merged into. The PR #973 merged into... the base branch. The issue #971 — is it a sub-issue? The issue text says \"/atomaton\" and there's no parent mentioned. Let me check: the PR was \"Part of #971\". Its base was presumably main or a parent's branch. The diff is shown as merged.\n\nLet me verify by reading the current files (working tree — my checkout should be at the base branch, but is it up to date with the merge? The machinery starts this run on the issue; the checkout might be at the default branch tip including the merge). Let me check git log and the file content.\n\nAlso the reviewer's report noted one residual inaccuracy outside the diff: `src/entrypoints/machinery/validate-pull-request.ts:1091` and `guard-comment-during-run.test.ts:30` still describe the hold as written by two things. Hmm: guard-comment-during-run.test.ts:30 says \"The hold `create_pr` and `commit_and_push` put on a pull request while its validation runs (#965)\". And validate-pull-request.ts:1091 says \"A validation puts a hold on the pull request — `create_pr`'s marker, `commit_and_push`'s push comment\". These describe the two writers, now three. That's a prose staleness the reviewer flagged as non-blocking.\n\nIs fixing that prose within the issue's acceptance criteria? The issue's criteria are behavioural. But \"the same hold\" and consistency of prose... The instruction: \"Where they are met, conclude the issue by the call your role contract names.\" The prose staleness is minor and not a criterion. Should I do a small follow-up edit before closing? My role contract says post-merge: if criteria met → request_close_issue. Making further code changes to what merged is prohibited (\"If the pull request merged, make no further code changes to what merged\").\n\nHmm — could I open a new PR fixing those two comments? That would be carrying on with work not asked for. The reviewer flagged it as not merge-blocking and explicitly \"one inaccuracy survives outside the diff\". Since I'm re-invoked and the criteria are met, the right outcome is to conclude the issue. But should I mention the prose inaccuracy? Yes, in the report as a tangent / next step.\n\nActually, wait. Let me think about whether fixing the two comments is worth a run. The issue is about the shape #965 fixed \"残っている\" at one site. The prose in validate-pull-request.ts:1091 enumerates the writers of the hold (\"create_pr's marker, commit_and_push's push comment\") — now incomplete. It is a comment that lists the set; per conventions \"A count in a comment about the code around it is stale the first time that code changes\". A complete fix would be nice-to-have. But we're told not to make further code changes to what merged and not to work around. Opening a separate PR for a two-line comment fix would be over-delivery... though it is small and cheap and the same defect class (stale prose about the hold). Hmm.\n\nThe reviewer said \"not blocking\". The issue's acceptance criteria are the three behavioural ones. I should verify them and close. Then mention the prose as a known non-blocking inaccuracy that a person can pick up (or I note it as a follow-up). Given \"Do not create work nobody asked for\", I'll report it once and conclude.\n\nHmm, but is it better to just fix it? \"Fixing the machinery prose from inside a run\" conventions say you're asked to fix wrong prose. The skill says: \"You are not merely allowed to fix the prose you find wrong mid-run — you are asked to.\" A prompt/skill that misleads → fix. This is code comments in `src/`, not `.github/atomaton/` prose, so the route would be a normal PR. And the two comments are genuinely stale about a fact this change altered.\n\nWeighing: the issue is complete. A separate PR for two comment lines adds a review cycle for zero behaviour change. The conventions section about comment staleness says a count/list about code around it goes stale and \"nothing updates comments\" — it's a known cost. The reviewer already recorded it on the merged PR thread, where the next reader of that code can find it... well, actually a reader of the code won't find the thread.\n\nI could do it with `open_base_edit_pr`? No — that tool is only for `.github/atomaton/` paths, and refuses other paths (\"Repository path of a file on the base branch, under `.github/atomaton/`\"). So it would be a normal PR on an issue branch — but I can only act on my current node (issue #971), and a PR for it would link to #971. Since #971 is being concluded, opening a PR for stale comments via the issue branch then closing the issue is odd.\n\nDecision: conclude the issue. Report the prose staleness as the one thing not done, with the file:line anchors, so a person or the next run can pick it up.\n\nBut first: verify the acceptance criteria against what merged on the branch. Which branch? Let me check git state: HEAD, branch, and the file contents. Let me read the current pr-read.ts region and check git log for the merge commit.\n\nLet me do that verification now.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c04b65ac-3b3a-44e5-a943-adcfba91476b",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"d9ed8fe Merge pull request #973 from yuma-seno/atomaton/issue-971\\nmain\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":1054}",
+      "tool_call_id": "chatcmpl-tool-b658584decd9e71b"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"  // report about somebody else's pull request.\\n  const readiness = decideMergeReadiness(signals, \\\"agent\\\");\\n\\n  // Validation, not the check workflow directly: the required context is written by the\\n  // mirror validation writes, and a check run of a dispatch counts for nothing on its\\n  // own. See `dispatchPrValidation`. Two reasons ask for one run: a required context\\n  // nothing has written yet (`needsCiDispatch`), and a mirror holding an older verdict\\n  // than CI's own run of that name (`needsValidationDispatch`, #807).\\n  const dispatched =\\n    (readiness.needsCiDispatch || readiness.needsValidationDispatch) && headRefName\\n      ? dispatchPrValidation(REPO, num, headRefName, { askedByPerson: false })\\n      : false;\\n\\n  // The pull request's own hold (#971), the one `create_pr` and `commit_and_push` post —\\n  // see `adapters/github/tags.ts`'s `HOLD_TAG`. After a dispatch that was ACCEPTED, never\\n  // before: a refused one starts nothing, and a hold standing for a run nobody started\\n  // makes the guard remove every comment a person writes there. This dispatch names no\\n  // ask, so no run claims the marker; `validate-pull-request.ts` takes it down where a\\n  // verdict dispatches nobody.\\n  if (dispatched) {\\n    const holdBody = withLLMContext(\\n      \\\"exclude\\\",\\n      `${HOLD_TAG.write(\\\"validation\\\")}\\\\nAtomaton: CI is running on this pull request; the result routes what happens next.`,\\n    );\\n    if (gh(\\\"pr\\\", \\\"comment\\\", String(num), \\\"--repo\\\", REPO, \\\"--body\\\", holdBody).code !== 0) {\\n      log(`checkMergeReadiness: could not post the validation hold on PR #${num}; a comment made there while CI runs is kept`);\\n    }\\n  }\\n\\n  // The answer, recorded where the runner can read it (#937).\\n  //\\n  // A reviewer that is told a required check has not landed reports that and stops, and\\n  // that fact is nowhere on the thread: `summarize-run.ts` reads the last entry of this\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":159}",
+      "tool_call_id": "chatcmpl-tool-b295cf90afaff347"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8f09e1c401823193",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"hold=validation\\\\|isMachineryHold\\\\|three things\\\\|two things\\\" src/adapters/github/tags.ts src/entrypoints/tools/mcp/lib/github/pr-read.ts src/entrypoints/machinery/validate-pull-request.ts src/entrypoints/machinery/guard-comment-during-run.test.ts | head -20\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-9f9d37c8e4e404eb",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"a dispatch puts the same validation hold\\\\|a refused dispatch leaves no hold\\\\|not.toContain(\\\\\\\"hold=validation\\\\\\\")\\\" src/entrypoints/tools/mcp/mcp.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed: main is at the merge commit d9ed8fe, and the merged code has the hold inside `if (dispatched)`.\n\nNow verify the three criteria against what merged:\n\n1. Hold posted on dispatch, same as the other paths: yes — same `withLLMContext(\"exclude\", HOLD_TAG.write(\"validation\") + \"\\nAtomaton: CI is running...\")` body, inside `if (dispatched)`. And person comments during that window are taken down by the same rule: `thread.ts:119 isMachineryHold` → `domain/work/thread.ts` turn event `asked` → guard removes. That path is shared machinery, unchanged, and the marker text is identical to create_pr's, so the same rule applies without new code.\n2. Not dispatched → no hold: `if (dispatched)` with `dispatched === false` when no dispatch was needed. Covered by test at mcp.test.ts:3539 (assertion added to the pending test).\n3. Dispatch failed → no hold: `dispatchPrValidation` returns false → no post. Covered by test `a refused dispatch leaves no hold on the pull request`.\n\nAlso verify the tests exist on main as merged, and that HOLD_TAG doc says three. And verify `validate-pull-request.ts:1101` take-down still stands (unchanged) — check it's still there on main.\n\nLet me verify a few anchors on main so my report's evidence is measured, not recalled. Also verify the tests present in mcp.test.ts on main.\n\nThen run the focused tests? I can run bash (read-only inspection allowed; tests too). Should I run the test suite to verify? The criteria are met by inspection and the merged PR's CI. Since I'm concluding, a quick targeted test run adds real evidence. Cost: `bun test` on mcp.test.ts with filter \"hold\" needs dist? Earlier a direct file run needed dist for delegate tests, but the -t filter run worked because filtered tests didn't need dist? It ran 3 tests including files.ts. Let's try running the two hold tests on main with the filter. If `dist` is missing it might fail to load... earlier filtered run passed on a built dist. Now the checkout is fresh — dist may not exist. Let me just try; if it fails on dist, I can run `bun run synth` first (writes only gitignored dist).\n\nActually: is running the full suite necessary for a post-merge judgement? The criteria are behavioural and the tests exist. But my report should not claim measurements I didn't make. The reviewer already reported CI green on the head. I can do a focused verification: run the three named tests on main. That's cheap and gives first-hand evidence. Let's do it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_21aee513-3119-4d20-b408-0b35cd2963d8",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"src/adapters/github/tags.ts:372: * request's merge, and two things here do exactly that:\\nsrc/adapters/github/tags.ts:430: * `atomaton:hold=validation` is the missing fact: the machinery has asked for a run here\\nsrc/adapters/github/tags.ts:431: * and it has not taken the turn up yet. Read by `TurnReaders.isMachineryHold` — and read\\nsrc/adapters/github/tags.ts:436: * Written by the three things that can start a validation:\\nsrc/entrypoints/machinery/guard-comment-during-run.test.ts:35:  \\\"<!-- atomaton:hold=validation -->\\\\n\\\" +\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":163}",
+      "tool_call_id": "chatcmpl-tool-8f09e1c401823193"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"3539:        expect(readFileSync(log, \\\"utf8\\\")).not.toContain(\\\"hold=validation\\\");\\n3756:    test(\\\"a dispatch puts the same validation hold on the pull request that create_pr does\\\", async () => {\\n3828:    test(\\\"a refused dispatch leaves no hold on the pull request\\\", async () => {\\n3877:        expect(readFileSync(log, \\\"utf8\\\")).not.toContain(\\\"hold=validation\\\");\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":163}",
+      "tool_call_id": "chatcmpl-tool-9f9d37c8e4e404eb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b6d82f6f39b4f1ef",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -rn \\\"takeDownUnclaimedHoldMarkers\\\" src/ | grep -v test && echo ---- && sed -n 28,37p src/entrypoints/machinery/guard-comment-during-run.test.ts && echo ---- && sed -n 1086,1103p src/entrypoints/machinery/validate-pull-request.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Note: my grep for \"hold=validation|isMachineryHold|three things|two things\" over validate-pull-request.ts returned nothing for validate-pull-request.ts — meaning `takeDownUnclaimedHoldMarkers` in validate-pull-request.ts no longer at line 1101? No — the grep pattern didn't include \"takeDownUnclaimedHoldMarkers\". Right, the pattern was \"hold=validation\" etc.; validate-pull-request.ts:1088-1101 comments mention \"hold markers\" but not literally \"hold=validation\". Let me grep for takeDownUnclaimedHoldMarkers to confirm it's still called on main.\n\nAlso the guard test file line 30 comment about \"create_pr and commit_and_push\" — my grep printed line 35 only. Let me check lines 28-36 there and validate-pull-request.ts:1088-1102 for the writer list.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_53ad09ae-b96f-439b-9c60-77b39f04ed46",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"src/adapters/github/removed-comment.ts:327:export function takeDownUnclaimedHoldMarkers(opts: {\\nsrc/entrypoints/machinery/validate-pull-request.ts:144:import { takeDownPersonCommand, takeDownUnclaimedHoldMarkers } from \\\"../../adapters/github/removed-comment.ts\\\";\\nsrc/entrypoints/machinery/validate-pull-request.ts:1101:    takeDownUnclaimedHoldMarkers({ repo, number: values.number ?? \\\"\\\", log });\\n----\\n\\n/**\\n * The hold `create_pr` and `commit_and_push` put on a pull request while its validation\\n * runs (#965), as they write it.\\n */\\nconst HOLD =\\n  \\\"<!-- atomaton:llm-context=exclude -->\\\\n\\\" +\\n  \\\"<!-- atomaton:hold=validation -->\\\\n\\\" +\\n  \\\"Atomaton: CI is running on this pull request; the result routes what happens next.\\\";\\n\\n----\\n  for (const name of mirrorNames(requiredContexts)) writeCheckRun(repo, headSha, name, conclusionForContexts);\\n\\n  // The hold markers this pull request was being validated under (#965), taken back before\\n  // the brief is posted.\\n  //\\n  // A validation puts a hold on the pull request — `create_pr`'s marker, `commit_and_push`'s\\n  // push comment — because until its verdict lands a person's comment there would race the\\n  // run whose result decides what happens next. A verdict that dispatches NOBODY is the end\\n  // of that: no run is coming to take the hold up, and a marker left standing would keep the\\n  // newest event `asked` forever — the guard would remove every comment a person writes on\\n  // this pull request, with a notice telling them to wait for a run nobody asked for.\\n  //\\n  // A marker a run has claimed stays: the push comment is also the ask the re-validated run\\n  // took up, so deleting it would erase the record of work that started.\\n  if (outcome.next === undefined) {\\n    takeDownUnclaimedHoldMarkers({ repo, number: values.number ?? \\\"\\\", log });\\n  }\\n\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":171}",
+      "tool_call_id": "chatcmpl-tool-b6d82f6f39b4f1ef"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8796241aec79b2b9",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run typecheck 2>&1 | tail -3; bun test src/entrypoints/tools/mcp/mcp.test.ts -t \\\"hold\\\" 2>&1 | tail -12\", \"timeout_seconds\": 600}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed the two stale enumerations the reviewer mentioned:\n- `src/entrypoints/machinery/validate-pull-request.ts:1091` — \"A validation puts a hold on the pull request — `create_pr`'s marker, `commit_and_push`'s push comment —\".\n- `src/entrypoints/machinery/guard-comment-during-run.test.ts:30` — \"The hold `create_pr` and `commit_and_push` put on a pull request while its validation runs (#965), as they write it.\"\n\nBoth now list two of three writers. Neither is a behaviour defect. Should I fix them? The acceptance criteria don't require it. But it's a real (if minor) staleness introduced by this change — \"a change that leaves the code harder to read than it found it has cost something\". Two comment lines naming an incomplete set.\n\nHmm. My role contract for post-merge: \"If the pull request merged, make no further code changes to what merged.\" and the outcome row: \"A pull request you opened has merged and what merged satisfies the issue → request_close_issue\".\n\nFixing the comments would be a new PR, which means reopening work on a concluded issue. But I haven't concluded yet. Options:\n(a) Conclude now, mention the stale lists in the report (person/next run can pick it up).\n(b) Make a small PR fixing the two comments, then conclude.\n\nThe issue asked only for the behaviour. A second PR for two comment lines adds a review+merge cycle. The reviewer explicitly recorded it in the merged thread (its report, which lives on PR #973) — so the fact is recorded somewhere durable, and my report will record it on #971 too. A new PR would also need to be \"the remainder\" of the issue — but it is not a criterion.\n\nI judge (a): conclude, and report the two stale lists with exact anchors so whoever wants it can act. That's honest and avoids unrequested work. Also the conventions guidance about stale comment lists (\"a count in a comment about the code around it is stale the first time that code changes\") acknowledges this is an accepted cost, and the remedy per role is to name it.\n\nHmm, but is it truly acceptable to leave a defect I introduced? The alternative is cheap: two comment edits, one PR. The tree is an issue tree; #971's branch is gone (merged). I'd need a new commit on... my checkout is on main; I can't push to main; commit_and_push creates a branch for the current node (#971). So a new PR from this run would be cut from main and target main. That's possible: edit two comments, commit_and_push, create_pr. But then issue #971 would have a second PR open after CI — and I could not close the issue while that PR is pending (well, I could, but the PR would be orphaned work).\n\nThat would delay concluding the issue and multiply runs for a two-line prose fix. The issue's deliverable is done. I'll conclude, reporting the staleness.\n\nActually — hold on. Consider the value: the next engineer reading validate-pull-request.ts:1091 sees an incomplete list. The cost of the omission is small (it's prose in the take-down comment; the take-down itself is writer-agnostic). Lean: report, don't fix.\n\nNow verify the behaviour end-to-end as much as I can first-hand: run the three tests on main. Need dist? Let me try `bun test src/entrypoints/tools/mcp/mcp.test.ts -t \"hold\"` and see.\n\nActually `pretest` runs synth; direct `bun test` skips it. Earlier the filtered run worked because dist existed from the previous synth. Now dist may not exist in this fresh checkout. The mcp.test.ts filtered run may still work since only the matched tests run and they don't need dist... but the module-level imports might. Let's try.\n\nAlso good to run typecheck on main to confirm the merged tree typechecks (it did in CI). Cheap: 4s.\n\nLet me also confirm the third criterion's mechanism empirically — the refused-dispatch test covers \"dispatch failed → no hold\". Run those tests.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_6f7dfc2c-571d-461b-8f66-e4f3cd8ecbc7",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"$ tsc --noEmit\\nbun test v1.4.2 (744846f84)\\n\\nsrc/entrypoints/tools/mcp/mcp.test.ts:\\n(pass) mcp/github.ts > projections > a dispatch puts the same validation hold on the pull request that create_pr does [160.80ms]\\n(pass) mcp/github.ts > projections > a refused dispatch leaves no hold on the pull request [148.55ms]\\n(pass) mcp/files.ts > a file whose name holds a colon is read as named, not as a range [83.38ms]\\n\\n 3 pass\\n 202 filtered out\\n 0 fail\\n 11 expect() calls\\nRan 3 tests across 1 file. [412.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":6760}",
+      "tool_call_id": "chatcmpl-tool-8796241aec79b2b9"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b0187a5482a557b2",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test src/entrypoints/tools/mcp/mcp.test.ts -t \\\"a required context that has not registered yet is pending\\\" 2>&1 | tail -8; bun test tests/contract/awaiting-checks.test.ts 2>&1 | tail -8\", \"timeout_seconds\": 600}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Typecheck clean on main; both hold tests pass on main first-hand.\n\nLet me also run the third one: the pending test with the \"no hold\" assertion, and the awaiting-checks contract file (the comment I edited).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_49025866-01e0-4af0-bb48-b812459276cf",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"src/entrypoints/tools/mcp/mcp.test.ts:\\n(pass) mcp/github.ts > projections > a required context that has not registered yet is pending, and dispatches nothing [141.14ms]\\n\\n 1 pass\\n 204 filtered out\\n 0 fail\\n 5 expect() calls\\nRan 1 test across 1 file. [161.00ms]\\n      at /home/runner/work/atomaton/atomaton/tests/contract/awaiting-checks.test.ts:63:19\\n-------------------------------\\n\\n\\n 0 pass\\n 1 fail\\n 1 error\\nRan 1 test across 1 file. [11.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":339}",
+      "tool_call_id": "chatcmpl-tool-b0187a5482a557b2"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9af721f3b6710548",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 55,70p tests/contract/awaiting-checks.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The awaiting-checks contract test failed at line 63 — likely because it reads `dist/.github/workflows/...` which doesn't exist in this fresh checkout (no synth run). Line 63 of awaiting-checks.test.ts. Let me check what it reads, and then run `bun run synth` first (writes gitignored dist) and re-run. That's a legitimate verification step.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_a61939c0-6a87-4a79-a223-008c4238cb02",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"  removeTemp,\\n  scriptPath,\\n} from \\\"../../src/entrypoints/machinery/testing/harness.ts\\\";\\n\\ntype Step = { name?: string; run?: string; if?: string; env?: Record<string, string> };\\ntype WorkflowDocument = { jobs?: Record<string, { steps?: Step[] }> };\\n\\nconst runners = Object.values(\\n  (Bun.YAML.parse(readFileSync(\\\"dist/.github/workflows/atomaton-runner.yml\\\", \\\"utf8\\\")) as WorkflowDocument).jobs ?? {},\\n).flatMap((job) => job.steps ?? []);\\nconst validator = Object.values(\\n  (Bun.YAML.parse(readFileSync(\\\"dist/.github/workflows/atomaton-validate-pr.yml\\\", \\\"utf8\\\")) as WorkflowDocument).jobs ?? {},\\n).flatMap((job) => job.steps ?? []);\\n\\nconst REVIEWER = addressed(\\\"reviewer\\\");\\nconst ENGINEER = addressed(\\\"engineer\\\");\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":160}",
+      "tool_call_id": "chatcmpl-tool-9af721f3b6710548"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a01d9a7bd101c987",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run synth >/dev/null 2>&1; echo \\\"synth exit=$?\\\"; bun test tests/contract/awaiting-checks.test.ts 2>&1 | tail -8\", \"timeout_seconds\": 900}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"synth exit=0\\n(pass) a readiness read that failed (#947) > a failed entry is its own fact, and decides the held ending and its one arm [32.50ms]\\n(pass) a readiness read that failed (#947) > the comment it writes says `waiting`, and mentions nobody [0.13ms]\\n(pass) a readiness read that failed (#947) > both steps that write the ending read the fact [0.12ms]\\n\\n 19 pass\\n 0 fail\\n 79 expect() calls\\nRan 19 tests across 1 file. [50.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":635}",
+      "tool_call_id": "chatcmpl-tool-a01d9a7bd101c987"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-931c16745544712e",
+          "type": "function",
+          "function": {
+            "name": "load_skill",
+            "arguments": "{\"skill_name\": \"japanese\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All good. Typecheck clean, the two hold tests pass, the pending test passes, and the awaiting-checks contract file (19 tests) passes on main after synth.\n\nNow the acceptance criteria judgement:\n\n1. **check_merge_readiness が検証を dispatch した場合も他の経路と同じ hold が付き、その間の人のコメントが同じ規則で取り下げられること。**\n   - Same hold: identical body construction to create_pr (`withLLMContext(\"exclude\", HOLD_TAG.write(\"validation\") + \"\\nAtomaton: CI is running…\")`), inside `if (dispatched)` at pr-read.ts:255.\n   - Same rule for person comments: the guard reads it via `TurnReaders.isMachineryHold` (thread.ts:119) → `HOLD_TAG.hasProse`, unchanged machinery; the test asserts `readers.isMachineryHold(body) === true` (mcp.test.ts:3812ish). MET.\n2. **dispatch しなかった場合 hold が付かない** — mcp.test.ts:3539 asserts no `hold=validation` in the gh log for the pending case; passes. MET.\n3. **dispatch が失敗した場合 hold が付かない・残らない** — `dispatchPrValidation` returns false → `if (dispatched)` skipped; mcp.test.ts:3828 asserts no comment call at all. MET.\n\nSo the issue is satisfied → `request_close_issue`.\n\nI must write the summary in the request_close_issue call's `summary` argument — that becomes the comment. The report format applies: conclusion first, then how I know, what I could not establish, what happens next. And it ends the session.\n\nWait: request_close_issue posts the summary as the comment and ends the session. There's no directive line. The tool's description says whether it closes or asks the author — its decision.\n\nLanguage: the issue thread is Japanese. The prompt says: write in the thread's language; load the `japanese` skill before writing for a person in Japanese. The thread is in Japanese (issue body and comments). The previous engineer report (reviewer's) was in English... Hmm, the reviewer's report was English. My own PR body was English. The issue is Japanese.\n\nThe rule: \"Load it before writing for a person in Japanese — the run's report, a question or consultation, a pull request body, a handoff, a sub-issue.\" And \"write in the thread's language: the skill shapes the sentences.\" The thread's language is Japanese (the issue itself). So I should write the report in Japanese and load the japanese skill first.\n\nBut my previous run wrote English... that's a prior mistake/inconsistency, not a reason to repeat it. Since this is the concluding comment on a Japanese issue, Japanese is right. Load the skill.\n\nLet me load `japanese`.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ae668103-f8c2-47ca-87b3-62df9e467809",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "# Skill: japanese\n\n# 人に向けて日本語で書く\n\n## 何に効き、何が優先するか\n\nこのrunが**人に向けて書く日本語**すべてが対象になる — 報告コメント、質問、相談、プルリクエストの本文、サブIssueの本文、次の担当への引き継ぎ。\n\n対象外は、コード、コミットメッセージ、機構が固定で持っている英文、報告契約そのものの見出し語。\n\n**報告の契約が優先する。** システムプロンプトの報告は四つの部からなり、そのうち三つに上限がある。残る「確かめられなかったこと」には上限がなく、切り詰めてはいけない。このスキルはその枠の中で文を整えるだけで、枠を変えない。衝突したら契約に従う。\n\n**投稿する前に、一度だけ読み直す。** 下書きをこの原則で通し、直してから出す。報告はrunの最後に一度しか書かれないので、読み直しの機会はここしかない。\n\n以下は [yomiyasu](https://github.com/nanaism/yomiyasu) v2.5.0（MIT）の変換原則を、推敲ではなく**生成向け**に組み直したもの。上流は追わない。\n\n## 一文\n\n**主語と述語を離さない。** 一読で「誰が何をしたか」が追えること。修飾を主述の間に長く挟むと、読み手は述語を探して戻る。挟むなら文を分ける。\n\n> ✗ この変更は、前回の議論で保留にされていた点を踏まえたうえで、今回の判断として取り込むことにしました。\n> ○ 前回はこの点を保留にしていました。今回は取り込みます。\n\n**指示語の先を確定させる。** 「これ」「その方針」「前者」は、直前の一文だけを読んで指す先が決まる位置に置く。決まらないなら名詞に戻す。\n\n**長さの目安は一文30〜45字、読点は0〜2個。** 超えたら、読点を足すのではなく文を割る。間を作るためだけの読点は外す。並んだ語句を区切る読点、外すと係り先が変わる読点は残す。\n\n## 文末\n\n**終わったことを「〜します」と書かない。** 報告で最も多い病。直したなら「修正しました」、いま直しているなら「修正しています」、これからなら「修正します」。この三つを文末で書き分ける。\n\n**言い切りの強さを変えない。** 確かめたことは「〜です」、推測は「〜と考えられます」。弱めるのは事実でないときだけ。\n\n**文末を散らすこと自体を目的にしない。** 同じ文末が続いて単調なら、語順と文のまとめ方で整える。文の働き（説明・依頼・報告）は変えない。\n\n## 語彙\n\n**比喩を平易な動詞に戻す。** 次の語は上流の書き直し例で言い換えられたもの。同じ語を機械的に置き換えるのではなく、この種の語を書いたら一度立ち止まる。\n\n| 書いてしまいがち | 言い換え |\n| --- | --- |\n| 静かに壊れます | 気づかないうちに損なわれます |\n| 解像度が一段上がります | 理解が一段深まります |\n| 地味に効いてきます | 目立たないながらも役立ちます |\n| 時間を溶かす | 時間を無駄にする |\n| 原因を潰す | 原因を取り除く |\n| 共通側に倒す | 共通のものに統一する |\n| 黙ってスキップする | 表に出さずにスキップする |\n| 手触り感 | 操作感 |\n\n**道具に意志を貸さない。** 「テストが叫ぶ」「設定が怒る」は、何がどうなるかに書き直す。道具の客観的な動作を述べる文（「この関数は例外を返す」）はそのまま残す。\n\n**大げさな名前にしない。** 仕組みを「OS」「契約」「正本」と呼ぶのは、役割に合う語があるときは避ける。意思決定OS → 意思決定の枠組み。\n\n**「単なるXではなくY」を減らす。** 対比が読み手の判断を変えるときだけ残し、それ以外はYを直接述べる。\n\n## 構成\n\n**結論を最初に置く。** 前置き、経緯、免責を先に並べない。\n\n**予告だけの文を書かない。** 「以下の3点が挙げられます」は、中身を書いてからその文が要るか決める。要るなら中身と同じ一文にまとめる。宣言した数は項目数と一致させる — 一致しないなら数を書かない。\n\n**一段落に一つの話題。** 話題が変わったら段落を変える。段落の最初の文で何の話かが分かるようにする。\n\n**接続詞は、何と何をつないでいるか確かめてから置く。** 「しかし」「そのため」「また」は、前の文との関係が実際にその関係であるときだけ。\n\n**余談は末尾に一文だけ。** 本題の途中に差し込まない。\n\n## 箇条書きと折りたたみ\n\n**太字ラベルとコロンの形を避ける。** 「**検証**: 済み」ではなく、ラベルを説明の文に溶かす — 「検証は済んでいます」。\n\n**箇条書きは、並列が明確なときだけ。** 手順、選択肢、対比する項目。文章で書けるものを項目に割らない。\n\n**`<details>` は検証のためのものを畳む。** 根拠の一覧、再現手順、測定値、引用、棄てた選択肢。summaryは中身を名指しする — 「検証: テスト全件pass」「棄てた選択肢」。中身のないsummaryは、畳んだことが情報を隠しただけになる。\n\n**結論、質問、次の一手は畳まない。** 読み手が行動するために開かずに済むこと。折りたたみは入れ子にしない。\n\n**太字は契約が構造を示すために使う。** 本文の強調には使わない。\n\n## 削る基準\n\n**読み手の次の行動が変わらない情報は、削るか折りたたむ。** 判断材料にならない過程は書かない。\n\n**過程の羅列を結果の一文に置き換える。** 「〜を確認しました。〜も確認しました」は「確認した結果、〜でした」になる。\n\n**同じ結論を二箇所に書かない。** 結論、根拠、次の一手のどれか一箇所に置く。\n\n**測っていないことを、測ったように書かない。** 資料、原文、会話にない数値・原因・感情を足さない。確かめていないことは「確かめていない」と書く。\n\n## 表記\n\n**補助動詞と形式名詞はかなにする。** 出来ます → できます、する事が → することが、〜して下さい → 〜してください。\n\n**それ以外の表記の揺れは直さない。** 送り仮名や英字の大小を整える作業は、読みやすさを上げない。\n\n**英数字の前後の空白は、周囲の書式に合わせる。** 文中で全角と半角を混ぜない。\n\n---\n\n出典: yomiyasu v2.5.0（MIT、https://github.com/nanaism/yomiyasu ）。推敲用の手順（原文との照合、書き手への確認事項の報告）は含めず、生成向けに再構成している。",
+      "tool_call_id": "chatcmpl-tool-931c16745544712e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-abf1be70447ebdba",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"readers.isMachineryHold\\\\|HOLD_TAG.readProse(body)\\\\|const hold = calls.findIndex\\\\|const dispatch = calls.findIndex\\\" src/entrypoints/tools/mcp/mcp.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now write the concluding summary in Japanese, in the four-part shape: conclusion, how I know (foldable evidence), what I could not establish, what happens next. And it must be the `summary` argument of `request_close_issue`.\n\nNote the report contract: \"The work itself is not one of the parts\" — here the work is verification of acceptance criteria.\n\nStructure:\n\n結論（1〜2文）: 三つの受け入れ基準はどれも満たされています。dispatch が通ったときだけ他の経路と同じ hold が付き、dispatch しなかった場合と失敗した場合は付きません。\n\n根拠（<details>）: アンカー付き。\n- pr-read.ts:255 `if (dispatched)` の中。本文は pr-write.ts:386-392 と同じ組み立て（`withLLMContext(\"exclude\", HOLD_TAG.write(\"validation\") + \"\\nAtomaton: CI is running…\")`）。\n- 同じ規則での取り下げ: thread.ts:119 `isMachineryHold: (body) => HOLD_TAG.hasProse(body)`、ドメインの `asked` イベント、removed-comment.ts:327 `takeDownUnclaimedHoldMarkers`、呼び出し validate-pull-request.ts:1101（`outcome.next === undefined` のとき）。\n- テスト: mcp.test.ts:3756（hold が post され、workflow run より後、`readers.isMachineryHold` が true）、mcp.test.ts:3828（dispatch 拒否でコメント呼び出し自体がない）、mcp.test.ts:3539（dispatch なしで hold なし）。\n- 実測: main (d9ed8fe) で `bun run typecheck` exit 0；`bun test src/entrypoints/tools/mcp/mcp.test.ts -t \"hold\"` 3 pass 0 fail；`-t \"a required context that has not registered yet is pending\"` 1 pass；`bun test tests/contract/awaiting-checks.test.ts` 19 pass 0 fail（synth 後）。\n\n確かめられなかったこと:\n- 全スイート `bun run test` はこの run では回していません（PR の CI とマージ済みの報告に依拠）。私は typecheck と、名指しした3テスト＋契約テストだけを実行しました。\n- hold の投稿自体が失敗する経路（dispatch は通り、`gh pr comment` が失敗）は log だけの経路で、テストがありません。コードは create_pr と同一ですが、実行してはいません。\n- 残っている古い記述: validate-pull-request.ts:1091 と guard-comment-during-run.test.ts:30 が「2つの書き手」として列挙したまま。挙動には影響しませんが、事実として3つ目が抜けています。\n\n次の一手: なし（issue を閉じます）。最後に余談一文: 上記2箇所の列挙は次の変更で揃える候補。\n\nCareful: request_close_issue's summary becomes the comment. No directive line. Good.\n\nAlso: mention that #971 is concluded by this call. Fine.\n\nLet me double check the exact test line numbers for anchors: 3756 (test name), 3828, 3539. And the isMachineryHold assertion line — let me get precise lines for the fold. Also validate-pull-request.ts:1101, removed-comment.ts:327, thread.ts:119, pr-read.ts:255.\n\nLet me get the line of `expect(readers.isMachineryHold(body)` and `expect(HOLD_TAG.readProse(body))`.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_2061f3cd-3181-4a5d-a856-3805fbfe546a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"3804:        const hold = calls.findIndex((argv) => argv[0] === \\\"pr\\\" && argv[1] === \\\"comment\\\");\\n3805:        const dispatch = calls.findIndex((argv) => argv[0] === \\\"workflow\\\" && argv[1] === \\\"run\\\");\\n3810:        expect(readers.isMachineryHold(body), \\\"the guard reads this as the machinery's turn\\\").toBe(true);\\n3811:        expect(HOLD_TAG.readProse(body)).toBe(\\\"validation\\\");\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":163}",
+      "tool_call_id": "chatcmpl-tool-abf1be70447ebdba"
+    },
+    {
+      "role": "assistant",
+      "content": "The three acceptance criteria are met on `main`. Concluding the issue.\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ad95d5c33d7b695f",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"三つの受け入れ基準はすべて満たされています。検証の dispatch が通ったときだけ `create_pr` と同じ `atomaton:hold=validation` が付き、dispatch しなかった場合と失敗した場合には付きません。\\n\\n<details>\\n<summary>根拠：hold を書く位置、同じ規則で取り下げられる経路、実際に回したテスト</summary>\\n\\n- hold を書くのは `src/entrypoints/tools/mcp/lib/github/pr-read.ts:255` の `if (dispatched)` の中だけで、本文の組み立ても `create_pr` の `src/entrypoints/tools/mcp/lib/github/pr-write.ts:386-392` と同一です（`withLLMContext(\\\"exclude\\\", HOLD_TAG.write(\\\"validation\\\") + \\\"\\\\nAtomaton: CI is running on this pull request; …\\\")`）。\\n- `dispatched` は `dispatchPrValidation` の戻り値そのもので（`src/entrypoints/tools/mcp/lib/github/pr-read.ts:244-247`）、拒否された dispatch は `false` を返すため投稿まで進みません。\\n- 人のコメントが同じ規則で取り下げられるのは、新しいコードではなく既存の読み手が担っています。`src/adapters/github/thread.ts:119` の `isMachineryHold: (body) => HOLD_TAG.hasProse(body)` が turn イベントにし、`src/adapters/github/removed-comment.ts:327` の `takeDownUnclaimedHoldMarkers` が誰も引き取らないマーカーを消します。呼び出しは `src/entrypoints/machinery/validate-pull-request.ts:1100`（verdict が誰も dispatch しないとき）です。\\n- テストは基準ごとに1つあります。`src/entrypoints/tools/mcp/mcp.test.ts:3756` が hold の投稿と、同じ gh ログ上で `workflow run` より後であることを、`src/entrypoints/tools/mcp/mcp.test.ts:3810` が guard の読み手で hold と読めることを確かめます。`src/entrypoints/tools/mcp/mcp.test.ts:3828` は dispatch を拒否させてコメント呼び出し自体がないことを、`src/entrypoints/tools/mcp/mcp.test.ts:3539` は dispatch が不要だった場合に `hold=validation` がログに現れないことを確かめます。\\n- main（`d9ed8fe`、#973 のマージコミット）で次の4つを実行しました。`bun run typecheck` は exit 0。`bun test src/entrypoints/tools/mcp/mcp.test.ts -t \\\"hold\\\"` は 3 pass 0 fail、`-t \\\"a required context that has not registered yet is pending\\\"` は 1 pass、`bun test tests/contract/awaiting-checks.test.ts` は 19 pass 0 fail。\\n\\n</details>\\n\\n**確かめられなかったこと**\\n\\n全スイート（`bun run test`）はこの run では回していません。実行したのは typecheck と上に名指ししたテストだけで、全体が緑であることはマージ済みの PR の CI に依拠しています。hold の投稿そのものが失敗する経路（dispatch は通り `gh pr comment` が失敗する場合）にはテストがなく、`create_pr` と同じ log だけの扱いであることをコードで読んだだけで、実行してはいません。また書き手が3つに増えたのに、`src/entrypoints/machinery/validate-pull-request.ts:1091` と `src/entrypoints/machinery/guard-comment-during-run.test.ts:30` は2つとして列挙したままで、挙動には影響しませんが記述としては古くなっています。\\n\\n**次の一手**\\n\\nこのコメントで #971 を閉じます。追加の作業はありません。上の2箇所の列挙は、次にこのあたりを触る変更で揃える候補として残ります。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now write the summary. Keep it tight, Japanese, with the four parts. The conclusion and next step must not be folded.\n\nDraft:\n\n---\n三つの受け入れ基準はすべて満たされています。検証の dispatch が通ったときだけ `create_pr` と同じ `atomaton:hold=validation` が付き、dispatch しなかった場合と失敗した場合には付きません。これで #965 と同じ形が3つ目の経路にも揃い、#971 は閉じてよい状態です。\n\n<details>\n<summary>根拠：コードの位置、同じ規則で取り下げられる経路、実際に回したテスト</summary>\n\n- hold を書くのは `src/entrypoints/tools/mcp/lib/github/pr-read.ts:255` の `if (dispatched)` の中だけで、本文の組み立ては `create_pr` の `src/entrypoints/tools/mcp/lib/github/pr-write.ts:386-392` と同じです（`withLLMContext(\"exclude\", HOLD_TAG.write(\"validation\") + \"\\nAtomaton: CI is running on this pull request; …\")`）。\n- `dispatched` は `dispatchPrValidation` の戻り値そのもので（`src/entrypoints/tools/mcp/lib/github/pr-read.ts:244-247`）、拒否された dispatch は `false` を返すので hold に進みません。\n- 人のコメントが同じ規則で取り下げられることは、新しいコードではなく既存の読み手が担います。`src/adapters/github/thread.ts:119` の `isMachineryHold: (body) => HOLD_TAG.hasProse(body)` が turn イベントにし、`src/adapters/github/removed-comment.ts:327` の `takeDownUnclaimedHoldMarkers` が誰も引き取らないマーカーを消します。呼び出しは `src/entrypoints/machinery/validate-pull-request.ts:1100`（verdict が誰も dispatch しないとき）です。\n- テストは3基準に1つずつ対応しています。`src/entrypoints/tools/mcp/mcp.test.ts:3756` が hold の投稿と、同じ gh ログ上で `workflow run` より後であること、`src/entrypoints/tools/mcp/mcp.test.ts:3810` が guard の読み手で hold と読めることを確かめます。`src/entrypoints/tools/mcp/mcp.test.ts:3828` は dispatch を拒否させ、コメント呼び出し自体がないことを確かめます。`src/entrypoints/tools/mcp/mcp.test.ts:3539` は dispatch が不要だった場合に `hold=validation` がログに現れないことを確かめます。\n- main（`d9ed8fe`、#973 のマージコミット）で実行した結果です。`bun run typecheck` は exit 0。`bun test src/entrypoints/tools/mcp/mcp.test.ts -t \"hold\"` は 3 pass 0 fail、`-t \"a required context that has not registered yet is pending\"` は 1 pass、`bun test tests/contract/awaiting-checks.test.ts` は 19 pass 0 fail。\n\n</details>\n\n**確かめられなかったこと**\n\n全スイート（`bun run test`）はこの run では回していません。実行したのは typecheck と上に名指ししたテストだけです。hold の投稿そのものが失敗する経路（dispatch は通り、`gh pr comment` が失敗する場合）にはテストがなく、`create_pr` と同じ log だけの扱いであることをコードで読んだだけで、実行してはいません。また今回の変更で3つ目の書き手が増えたのに、`src/entrypoints/machinery/validate-pull-request.ts:1091` と `src/entrypoints/machinery/guard-comment-during-run.test.ts:30` は「2つ」として列挙したままです。挙動には影響しませんが、記述としては古くなっています。\n\n**次の一手**\n\nこのコメントで #971 を閉じます。追加の作業はありません。上の2箇所の列挙は、次にこのあたりを触る変更で揃える候補として残ります。\n---\n\nCheck: \"ドメイン\" etc fine. One issue: the contract says three of four parts have ceilings: conclusion ≤2 sentences — mine has 3 sentences. Let me cut to 2:\n\n\"三つの受け入れ基準はすべて満たされていました。\" + \"検証の dispatch が通ったときだけ `create_pr` と同じ `atomaton:hold=validation` が付き、dispatch しなかった場合と失敗した場合には付きません。\" — 2 sentences. And move \"これで #965 と同じ形が3つ目の経路にも揃い、#971 は閉じてよい状態です\" into the next-step part? The next step says \"このコメントで #971 を閉じます\". Good enough; drop the third sentence.\n\nAlso \"How you know\" ≤5 items — I have 5 items. Good.\n\n\"What I could not establish\" has no ceiling — fine.\n\nWhat happens next ≤3 sentences: \"このコメントで #971 を閉じます。追加の作業はありません。上の2箇所の列挙は、次にこのあたりを触る変更で揃える候補として残ります。\" — 3 sentences, fine. Hmm, the last is a tangent; fine as one sentence at the end.\n\nOne consideration: the `.github/atomaton/` prose rule — should the two stale enumerations be fixed via open_base_edit_pr? They're in `src/`, not `.github/atomaton/`, so no.\n\nShould I fix them instead of reporting? Decided: report.\n\nAlso is it right to say 基準を満たしていました / 満たされています? Status: they are met now. Use \"満たされています\" (state) per the skill: \"確かめたことは「〜です」\".\n\nAlso note: request_close_issue summary is required, min length 1. Include the details fold.\n\nOne more check on accuracy of \"dispatch が不要だった場合 ... 3539\" — that test asserts no `hold=validation` and no workflow run. Correct.\n\nAnd `pr-read.ts:244-247` — the `dispatched` computation spans 244-247. Confirmed by earlier read (244 const dispatched ... 247 : false).\n\nLet me finalize and call request_close_issue.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_0a24d864-90aa-4191-9857-0b790eafd7ac",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #971 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-ad95d5c33d7b695f"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 3,
-      "snapshot_hash": "a42327893ad673883fed0d3688eb138f9d5257b405981865b75758121c0bc6af",
+      "event_count": 7,
+      "snapshot_hash": "48fce536b8739ca2d5baf93be824761060dcb361797993ff8cec1019e30a93ce",
       "version": 1
     }
   },
@@ -1703,6 +2099,24 @@
         }
       },
       "started": "2026-12-04T22:13:17Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-04T22:44:31Z",
+      "ended_because": "completed",
+      "iterations": 10,
+      "loop_recoveries": 0,
+      "messages": 144,
+      "seconds": 44,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "shell": {
+          "bash": 10
+        }
+      },
+      "started": "2026-12-04T22:43:47Z"
     }
   ]
 }
