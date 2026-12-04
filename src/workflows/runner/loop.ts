@@ -304,7 +304,10 @@ ${scriptCommandWithArgs(EXPORTED_MACHINERY, dispatchPrValidationRef, {
  *
  * `expire-checks-wait.ts` is where that hand-back lives, because the validation's own
  * `no-conclusion` path needs the same one (see `atomaton-validate-pr.wac.ts`): the
- * notice naming a person, and the two labels moved together.
+ * notice naming a person, and the two labels moved together. The ask is this run's own
+ * result comment — the comment carrying the `waiting` ending — and it is what the
+ * expiry re-reads the thread against before it says the turn is a person's (#961): a
+ * wait that went stale behind a newer dispatch or claim stands down instead.
  */
 export const expireChecksWaitStep = new TypedOutputsStep({
   name: "Hand the node back: the wait for the required checks could not be armed",
@@ -314,11 +317,13 @@ export const expireChecksWaitStep = new TypedOutputsStep({
     GH_TOKEN: "${{ github.token }}",
     REPO: "${{ github.repository }}",
     NUMBER: "${{ inputs.number }}",
+    ASK: postResultCommentStep.outputs.comment_id,
   },
   run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, expireChecksWaitRef, {
     repo: "\${REPO}",
     number: "\${NUMBER}",
     why: "not-armed",
+    ask: "\${ASK}",
   })}\n`,
 });
 

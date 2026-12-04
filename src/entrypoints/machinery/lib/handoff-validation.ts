@@ -272,8 +272,12 @@ function ensure(kind: NodeType, repoArg: string, number: string): void {
  * rather than dispatching another, while the other direction hands a person the #632
  * merge again with nothing running that would fix it. The read is retried by `ghRead`
  * before it gets here, so only a real outage reaches this.
+ *
+ * Exported because the expiry that hands a node back reads the same list for a
+ * different question (#961): whether the head's required checks have all concluded
+ * passing, which is the one fact that stands its hand-back down.
  */
-function readChecks(repo: string, sha: string): ReportedCheckRun[] {
+export function readChecks(repo: string, sha: string): ReportedCheckRun[] {
   const { code, stdout, stderr } = ghRead("api", `repos/${repo}/commits/${sha}/check-runs?filter=all&per_page=100`);
   if (code) {
     log(`WARN could not read the check runs on ${sha.slice(0, 7)}: ${stderr || stdout}`);
