@@ -1261,14 +1261,42 @@
     {
       "role": "user",
       "content": "Your previous attempt at this turn was cut off mid-answer because the connection dropped. Continue from where it stopped and finish the same request; do not repeat what you already wrote."
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n\n#752 の再検証を続けてください。保存されたセッションから再開し、検証が終わるまで進めてください。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-04T03:40:28Z",
+        "event_type": "issue_comment",
+        "id": 7400330058,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "Your previous attempt at this turn was cut off mid-answer because the connection dropped. Continue from where it stopped and finish the same request; do not repeat what you already wrote."
+    },
+    {
+      "role": "user",
+      "content": "Your previous attempt at this turn was cut off mid-answer because the connection dropped. Continue from where it stopped and finish the same request; do not repeat what you already wrote."
+    },
+    {
+      "role": "user",
+      "content": "Your previous attempt at this turn was cut off mid-answer because the connection dropped. Continue from where it stopped and finish the same request; do not repeat what you already wrote."
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 21,
+      "event_count": 22,
       "session_number": "752",
-      "snapshot_hash": "8cdd3d76a87e5524f07a69979a801b3b46ba2f3a4e2536a15c9ff47707682c1b",
+      "snapshot_hash": "5cd10b3def60cb893c6f4b140321875df90809fc05f8573351b26dba371e6741",
       "type": "issue",
       "version": 1
     }
@@ -1355,6 +1383,17 @@
       "seconds": 1201,
       "server_calls": {},
       "started": "2026-12-04T03:01:41Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-04T04:02:07Z",
+      "ended_because": "failed",
+      "iterations": 0,
+      "loop_recoveries": 0,
+      "messages": 126,
+      "seconds": 1201,
+      "server_calls": {},
+      "started": "2026-12-04T03:42:06Z"
     }
   ]
 }
