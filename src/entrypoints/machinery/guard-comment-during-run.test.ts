@@ -27,8 +27,8 @@ import { makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
 const OPEN_CLAIM = "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:took=55 run=7 -->\nAtomaton: claimed this turn.";
 
 /**
- * The hold `create_pr` and `commit_and_push` put on a pull request while its validation
- * runs (#965), as they write it.
+ * The hold `commit_and_push`, `create_pr` and `check_merge_readiness` put on a pull
+ * request while its validation runs (#965), as they write it.
  */
 const HOLD =
   "<!-- atomaton:llm-context=exclude -->\n" +

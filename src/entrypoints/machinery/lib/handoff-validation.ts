@@ -11,7 +11,8 @@
  * are dispatched at the default branch and name the head commit in their title (#813) —
  * and GitHub's own `pull_request` run does not count while it sits at `action_required`
  * unapproved. The mirror is written by a validation, and a validation is started by a
- * push, by `create_pr`/`commit_and_push`, or by a person's command — none of which is
+ * push, by `create_pr`/`commit_and_push`/`check_merge_readiness`, or by a person's
+ * command — none of which is
  * guaranteed to have covered the commit that is final when a turn ends. In #632 the
  * last push landed after the validation that ran, so no mirror was ever written for
  * the head the pull request ended on. The turn then went to a person over a governance

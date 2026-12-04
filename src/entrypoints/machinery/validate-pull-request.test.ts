@@ -802,8 +802,8 @@ describe("notifyCiWaiting, through the whole script", () => {
   /**
    * The hold the machinery put on the pull request while this validation ran (#965).
    *
-   * A validation's own markers — `create_pr`'s hold comment, `commit_and_push`'s push
-   * comment — say the turn is the machinery's: no run has claimed anything ON the pull
+   * A validation's own markers — `commit_and_push`'s push comment, `create_pr`'s hold
+   * comment, `check_merge_readiness`'s marker — say the turn is the machinery's: no run has claimed anything ON the pull
    * request, so without them its thread reads as a person's for the whole check, and a
    * comment made there is kept for a verdict that is already on its way. They have to come
    * down on the verdict that dispatches nobody, or the newest event stays `asked` for good
