@@ -338,12 +338,19 @@ export interface UnaddressedTakeDown {
  *
  * The scoping is the park, because that is the hand-back this answers:
  *
- *   - only when the thread's newest turn event is a `waiting` ending — the parked turn
- *     the expiry ends (#937) — and only for notices written after that ending. A
- *     take-down during an ordinary run is that run's own hand-back to acknowledge,
- *     which is a different writer. A superseded take-down (#827) cannot appear here:
- *     it rides on a claim, and a claim is a newer turn event, which stands the expiry
- *     down before this is ever read.
+ *   - the park must still be the ball the thread leaves: the newest turn event is a
+ *     `waiting` ending — the parked turn the expiry ends (#937) — and no claim follows
+ *     it. A claim is not a turn event (`eventOf` folds only an ending, a wrapped-up
+ *     handover and a requested agent), so a run that picks the parked work back up
+ *     (#208) leaves the newest event on the park's own ending while it works — the
+ *     same fact `openClaimOn`'s `claimed` flag reads — and the take-downs written
+ *     under it are the resumed run's, not the park's. A take-down written before the
+ *     claim stands down with them: its re-post moment is the resume the claim names,
+ *     not the hand-back this feeds. The supersede record (#827) is excluded beside
+ *     them: it is the claim sweep closing an ask a newer command replaced, and
+ *     "re-post this" is the wrong word for a command the machinery took up.
+ *   - only notices written after that ending. A take-down during an ordinary run is
+ *     that run's own hand-back to acknowledge, which is a different writer.
  *   - no person's comment after the notice. A command re-posted during the park is
  *     taken down again in its turn, so the newest notice is the one still standing; a
  *     person's word after it means they were on the thread after the removal, and the
@@ -371,7 +378,11 @@ export function takeDownDuringPark(comments: readonly WatchComment[]): Unaddress
       last = undefined;
       continue;
     }
-    if (!entry.quoted || STOP_TAG.has(entry.body)) continue;
+    // A claim after the park's ending is the parent picking the work back up (#208):
+    // the take-downs from there on are the resumed run's, and the hand-back this
+    // reader feeds is not the one that follows them.
+    if (readers.claim(entry.body) !== undefined) return undefined;
+    if (!entry.quoted || STOP_TAG.has(entry.body) || SUPERSEDE_TAG.has(entry.body)) continue;
     const quotedId = QUOTES_TAG.readProse(entry.body);
     if (quotedId === undefined || comments.some((comment) => comment.id === quotedId)) continue;
     last = { author: mentionsIn(entry.body)[0] ?? "" };

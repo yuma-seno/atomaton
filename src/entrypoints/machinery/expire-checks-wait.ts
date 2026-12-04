@@ -98,9 +98,11 @@ export function checksWaitExpiredNotice(notify: string, why: ExpiryReason, numbe
 /**
  * The sentence that says what became of a command written during the wait (#967).
  *
- * The guard took it down while the node was parked, its author was told then, and this
- * hand-back is the moment that instruction points at — so without this sentence the
- * author reads "the turn is yours" over a command they believe is queued. Addressed to
+ * The guard took it down while the node was parked, its author was told then, and the
+ * re-post is the way to still get the run. The sentence does not promise a moment for
+ * it: the expiry's hand-back does not close the parked claim (#208's own question), so
+ * inside the hold window the guard refuses a re-post the same way it refused the
+ * first — and its refusal notice is what names the moment to come back. Addressed to
  * the removed command's author when the take-down notice named one and it is not the
  * person the node was handed back to, and left to the opening mention when it is the
  * same person or the notice named nobody.
@@ -108,9 +110,9 @@ export function checksWaitExpiredNotice(notify: string, why: ExpiryReason, numbe
 function takenDownDuringParkLine(notify: string, takenDown: UnaddressedTakeDown): string {
   const author = takenDown.author.trim();
   if (author !== "" && author !== notify) {
-    return `@${author} — the comment you wrote during the wait was taken down; the take-down notice on the thread preserves what it said. Comment again now if you still want that run.`;
+    return `@${author} — the comment you wrote during the wait was taken down; the take-down notice on the thread preserves what it said. Comment again if you still want that run — and if the guard removes that comment too, the machinery is still holding the node, and its notice says when to comment again.`;
   }
-  return "Your comment written during the wait was taken down; the take-down notice on the thread preserves what it said. Comment again now if you still want that run.";
+  return "Your comment written during the wait was taken down; the take-down notice on the thread preserves what it said. Comment again if you still want that run — and if the guard removes that comment too, the machinery is still holding the node, and its notice says when to comment again.";
 }
 
 function main(): void {

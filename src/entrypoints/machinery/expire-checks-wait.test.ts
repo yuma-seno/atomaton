@@ -110,7 +110,7 @@ describe("the hand-back's acknowledgment of a take-down during the wait (#967)",
   test("says the removed command is not queued: it was taken down, and re-posting is the way", () => {
     const body = checksWaitExpiredNotice("octocat", "not-armed", 7, { author: "octocat" });
     expect(body).toContain("Your comment written during the wait was taken down");
-    expect(body).toContain("Comment again now if you still want that run.");
+    expect(body).toContain("Comment again if you still want that run");
   });
 
   test("addresses the removed command's author when the hand-back went to somebody else", () => {
@@ -148,7 +148,7 @@ describe("the hand-back's acknowledgment of a take-down during the wait (#967)",
     const call = r.ghCalls.find((c) => c.includes("comment")) ?? [];
     const text = call[call.indexOf("--body") + 1] ?? "";
     expect(text).toContain("@mocha — the comment you wrote during the wait was taken down");
-    expect(text).toContain("Comment again now if you still want that run.");
+    expect(text).toContain("Comment again if you still want that run");
   });
 
   /** A thread that cannot be read is a notice without the sentence, not without the hand-back. */

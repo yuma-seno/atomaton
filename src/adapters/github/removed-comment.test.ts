@@ -301,6 +301,37 @@ describe("takeDownDuringPark", () => {
     expect(takeDownDuringPark([PARK, guardNotice(2, "mocha"), guardNotice(6, "octocat")])).toEqual({ author: "octocat" });
   });
 
+  /**
+   * A claim is not a turn event, so the newest event alone does not say the park is
+   * still standing: the run that picks the parked work back up (#208) claims it
+   * without moving the newest event off `waiting`. The take-downs written under that
+   * claim are the resumed run's, and the hand-back this reader feeds is not the one
+   * that follows them.
+   */
+  test("a take-down under a resumed run's claim is the resumed run's, not the park's", () => {
+    const resumed = entry({ id: 13, body: "<!-- atomaton:took=3 run=9 -->" });
+    expect(takeDownDuringPark([PARK, resumed, guardNotice(2, "mocha")])).toBeUndefined();
+  });
+
+  test("a take-down the resume followed stands down with it", () => {
+    const resumed = entry({ id: 13, body: "<!-- atomaton:took=3 run=9 -->" });
+    expect(takeDownDuringPark([PARK, guardNotice(2, "mocha"), resumed])).toBeUndefined();
+  });
+
+  /** The #827 sweep's notice: the removed command was replaced by one the machinery took up. */
+  test("a supersede record is a command the machinery took up, not one to re-post", () => {
+    const sweep = entry({
+      id: 14,
+      body: [
+        "<!-- atomaton:llm-context=exclude -->",
+        "<!-- atomaton:quotes=2 -->",
+        "<!-- atomaton:supersede=2 by=11 run=5 -->",
+        "@mocha Your `/reviewer` command will never be run.",
+      ].join("\n"),
+    });
+    expect(takeDownDuringPark([PARK, sweep])).toBeUndefined();
+  });
+
   test("a person's word after the notice answers it", () => {
     const comments = [PARK, guardNotice(2, "mocha"), entry({ id: 12, body: "thanks — waiting for the subtree", human: true })];
     expect(takeDownDuringPark(comments)).toBeUndefined();
