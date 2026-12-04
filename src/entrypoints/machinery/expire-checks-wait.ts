@@ -292,7 +292,7 @@ export function checksWaitWrite(state: ChecksWaitState): ChecksWaitWrite {
 }
 
 /**
- * The head's required checks, one verdict each — the facts rule 3 of
+ * The head's required checks, one verdict each — the facts rule 2 of
  * `checksWaitWrite` reads. `undefined` when any read that feeds it failed, which the
  * rule treats as "not concluded" and leaves the hand-back standing.
  *
