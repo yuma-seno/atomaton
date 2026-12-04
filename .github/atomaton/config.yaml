@@ -41,6 +41,7 @@ checks:
     # the tree again in every job to save nothing.
     - name: verify
       commands:
+<<<<<<< .github/atomaton/config.yaml (ours)
         # The SOURCE, not the deployed copy. This repository builds the deliverable,
         # so `.github/` here is the last release and lags every change by a deploy.
         # A pull request that moves a script would otherwise fail its own check for
@@ -51,6 +52,20 @@ checks:
         - "bun run typecheck"
         - "bun run synth"
         - "bun run test"
+=======
+        - bun run "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/scripts/scan-secrets.ts"
+    # - name: test-macos
+    #   runs_on: macos-latest
+    #   commands: ["bun test"]
+    # Naming some runs them in the DEFAULT BRANCH's tree and hands the job those
+    # secrets and no others, so a relative path below is the file that is already
+    # merged. The pull request arrives as a path to read at $ATOMATON_PR_TREE — data,
+    # never something to execute. Add the secret to the repository first.
+    # - name: cloud-names
+    #   secrets: [AWS_ROLE_ARN]
+    #   commands:
+    #     - ./scripts/check-env-names.sh "$ATOMATON_PR_TREE"
+>>>>>>> .github/atomaton/config.yaml (theirs)
 
   # your_workflow: ci.yml
 
