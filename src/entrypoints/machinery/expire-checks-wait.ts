@@ -48,6 +48,8 @@ import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { withLLMContext } from "../../adapters/github/tags.ts";
 import { turnHeader } from "../../adapters/github/turn-comment.ts";
+import { readRunWatchThread } from "../../adapters/github/thread.ts";
+import { takeDownDuringPark, type UnaddressedTakeDown } from "../../adapters/github/removed-comment.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
@@ -76,7 +78,7 @@ const WHY: Record<ExpiryReason, string> = {
  * mention when it is not: a body with no `@` still says the turn is theirs, and inventing
  * a login to address would notify somebody who never asked.
  */
-export function checksWaitExpiredNotice(notify: string, why: ExpiryReason, number: string | number): string {
+export function checksWaitExpiredNotice(notify: string, why: ExpiryReason, number: string | number, takenDown?: UnaddressedTakeDown): string {
   const who = notify === "" ? "" : `@${notify} — `;
   const lines = [
     ...turnHeader({ ended: "done", audience: "person" }),
@@ -85,11 +87,30 @@ export function checksWaitExpiredNotice(notify: string, why: ExpiryReason, numbe
     "Nothing is running now and nothing is queued to start, so the turn is yours.",
     "The head commit's required checks are what to look at; `/<agent>` asks for the next",
     "run once you have decided what it should be.",
+    ...(takenDown === undefined ? [] : ["", takenDownDuringParkLine(notify, takenDown)]),
   ];
   // `exclude` is the audience that keeps it out of a later run's context: a notice
   // addressed to a person is not something the machinery was told. `missingEndingNotice`
   // and `validationNotDispatchedNotice` are tagged the same way for the same reason.
   return withLLMContext("exclude", lines.join("\n"));
+}
+
+/**
+ * The sentence that says what became of a command written during the wait (#967).
+ *
+ * The guard took it down while the node was parked, its author was told then, and this
+ * hand-back is the moment that instruction points at — so without this sentence the
+ * author reads "the turn is yours" over a command they believe is queued. Addressed to
+ * the removed command's author when the take-down notice named one and it is not the
+ * person the node was handed back to, and left to the opening mention when it is the
+ * same person or the notice named nobody.
+ */
+function takenDownDuringParkLine(notify: string, takenDown: UnaddressedTakeDown): string {
+  const author = takenDown.author.trim();
+  if (author !== "" && author !== notify) {
+    return `@${author} — the comment you wrote during the wait was taken down; the take-down notice on the thread preserves what it said. Comment again now if you still want that run.`;
+  }
+  return "Your comment written during the wait was taken down; the take-down notice on the thread preserves what it said. Comment again now if you still want that run.";
 }
 
 function main(): void {
@@ -118,7 +139,20 @@ function main(): void {
   } catch (error) {
     console.error(`::warning::could not resolve who to notify: ${(error as Error).message}`);
   }
-  const posted = commentOnDetailed(repo, Number(number), checksWaitExpiredNotice(notify, why, number));
+
+  // #967: a person's command taken down while the node was parked is gone from the
+  // thread, and this hand-back is the moment to say so — the person reading "the turn
+  // is yours" otherwise reads the removed command as queued and waiting. Best-effort
+  // like the notify read: a thread that cannot be read leaves the notice without the
+  // sentence rather than without the hand-back.
+  let takenDown: UnaddressedTakeDown | undefined;
+  try {
+    takenDown = takeDownDuringPark(readRunWatchThread(repo, Number(number)).entries);
+  } catch (error) {
+    console.error(`::warning::could not read the thread for a take-down to acknowledge: ${(error as Error).message}`);
+  }
+
+  const posted = commentOnDetailed(repo, Number(number), checksWaitExpiredNotice(notify, why, number, takenDown));
   if (!posted.ok) console.error(`::warning::could not post the expiry notice: ${posted.stderr || posted.stdout}`);
 
   applyTurnLabels("with-person", repo, number, { handoffCheck: false });

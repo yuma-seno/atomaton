@@ -98,3 +98,68 @@ describe("expire-checks-wait.ts", () => {
     expect(r.ghCalls).toEqual([]);
   });
 });
+
+/**
+ * #967: a person's command taken down while the node was parked is gone from the
+ * thread, and the hand-back that ends the park is the moment to say so. Without the
+ * sentence the author reads "the turn is yours" over a command they believe is queued
+ * and waiting — the chain hisho PR #52 ran on, a guard notice saying wait and a later
+ * notice saying the turn was theirs with the command between the two already deleted.
+ */
+describe("the hand-back's acknowledgment of a take-down during the wait (#967)", () => {
+  test("says the removed command is not queued: it was taken down, and re-posting is the way", () => {
+    const body = checksWaitExpiredNotice("octocat", "not-armed", 7, { author: "octocat" });
+    expect(body).toContain("Your comment written during the wait was taken down");
+    expect(body).toContain("Comment again now if you still want that run.");
+  });
+
+  test("addresses the removed command's author when the hand-back went to somebody else", () => {
+    const body = checksWaitExpiredNotice("octocat", "not-armed", 7, { author: "mocha" });
+    expect(body).toContain("@mocha — the comment you wrote during the wait was taken down");
+  });
+
+  test("nothing taken down, nothing said", () => {
+    expect(checksWaitExpiredNotice("octocat", "not-armed", 7)).not.toContain("taken down");
+  });
+
+  /**
+   * End to end, through the thread read: a guard notice quoting the removed command,
+   * written after the `waiting` ending the expiry ends, with nothing from the person
+   * after it. The comments rule is listed first because `/issues/7` matches it too.
+   */
+  test("acknowledges a command the guard took down during the park the expiry ends", () => {
+    const comments = [
+      { id: 3, body: "<!-- atomaton:ended=waiting answers=2 run=1 -->", user: { type: "Bot" }, created_at: "2026-01-01T00:00:00Z" },
+      {
+        id: 4,
+        body: [
+          "<!-- atomaton:llm-context=exclude -->",
+          "<!-- atomaton:quotes=2 -->",
+          "@mocha Your comment was removed because this node's agent parked the turn on the agents working under it, and the ball comes back when they finish and the parent resumes. Nothing here reaches anyone before then, so please comment again once the parent has picked the work back up.",
+        ].join("\n"),
+        user: { type: "Bot" },
+        created_at: "2026-01-01T00:01:00Z",
+      },
+    ];
+    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), ["--repo", "o/r", "--number", "7", "--why", "not-armed"], {
+      rules: [{ match: ["api", "repos/o/r/issues/7/comments"], stdout: JSON.stringify(comments) }, OPEN_PR],
+    });
+    expect(r.status, r.stderr).toBe(0);
+    const call = r.ghCalls.find((c) => c.includes("comment")) ?? [];
+    const text = call[call.indexOf("--body") + 1] ?? "";
+    expect(text).toContain("@mocha — the comment you wrote during the wait was taken down");
+    expect(text).toContain("Comment again now if you still want that run.");
+  });
+
+  /** A thread that cannot be read is a notice without the sentence, not without the hand-back. */
+  test("posts the notice without the acknowledgment when the thread cannot be read", () => {
+    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), ["--repo", "o/r", "--number", "7", "--why", "not-armed"], {
+      rules: [OPEN_PR],
+    });
+    expect(r.status, r.stderr).toBe(0);
+    const call = r.ghCalls.find((c) => c.includes("comment")) ?? [];
+    const text = call[call.indexOf("--body") + 1] ?? "";
+    expect(text).toContain("the turn is yours");
+    expect(text).not.toContain("taken down");
+  });
+});
