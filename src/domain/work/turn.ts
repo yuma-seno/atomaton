@@ -109,7 +109,8 @@ export type Ending =
   | "parked"
   /**
    * The merge this turn was asked to make is held by required checks that have not
-   * landed, and the turn ended without delivering a verdict.
+   * landed — or by an answer nobody could read — and the turn ended without delivering
+   * a verdict.
    *
    * `parked`'s sibling (#937). A park waits on work UNDER the node; this waits on a
    * check run on the node's own head, which the machinery is holding the ticket to
@@ -118,10 +119,13 @@ export type Ending =
    *
    * The two conditions are both required, and both are read rather than guessed. The
    * run's own `check_merge_readiness` answer named `checks-missing`/`checks-pending`
-   * and nothing else (a check that will land, rather than a merge that is refused),
-   * and the run delivered no judgement of its own — no directive (`next` below is
-   * what a hand-off is), no merge. A reviewer that returned findings, merged, or
-   * handed the work on has answered; nothing here is waiting for a check.
+   * and nothing else (a check that will land, rather than a merge that is refused), or
+   * the read itself failed and named nothing at all (`readinessUnread`, #947) — the same
+   * "nobody knows yet" from the other side, and one an empty blocker list would have
+   * written as "the merge is ready". And the run delivered no judgement of its own — no
+   * directive (`next` below is what a hand-off is), no merge. A reviewer that returned
+   * findings, merged, or handed the work on has answered; nothing here is waiting for a
+   * check.
    *
    * The guard is held, exactly as for `parked` and `handed-off`: the node is still
    * somebody's, and `atomaton/waiting-for-person` would say the opposite.
@@ -218,6 +222,15 @@ export interface TurnSignals {
    */
   readinessBlockers?: readonly string[];
   /**
+   * Whether the turn's own merge-readiness read failed rather than answering (#947).
+   *
+   * The other half of an answer that could not be given, and deliberately separate from
+   * `readinessBlockers`: an empty blocker list is the answer "the merge is ready", while
+   * a read that refused knows nothing at all. Read from the ops log's `read: "failed"`
+   * entry, which `check_merge_readiness` writes before it raises.
+   */
+  readinessUnread?: boolean;
+  /**
    * Whether the turn carried out a merge (`"op":"merge_pr"` in the ops log).
    *
    * Beside the blockers rather than derived from them: a reviewer that asked, was
@@ -310,7 +323,13 @@ export function endingOf(signals: TurnSignals): TurnEnding {
   // that named somebody has answered and is not waiting on a check. Below the chain
   // limit too — that refusal is a sentence a person reads, and the check it might also
   // have been waiting for is no longer what holds the node.
-  if (!signals.merged && waitingOnChecks(signals.readinessBlockers)) return { ended: "awaiting-checks", ...continues };
+  //
+  // `readinessUnread` is the same sentence from the other side (#947): the readiness read
+  // refused, so there is no blocker kind to compare, and an empty list there would read
+  // as "the merge is ready" — the opposite of what happened. The ball goes to the
+  // validation the machinery arms, which reads it again.
+  if (!signals.merged && (signals.readinessUnread === true || waitingOnChecks(signals.readinessBlockers)))
+    return { ended: "awaiting-checks", ...continues };
   if (!signals.reported) return { ended: "no-report", ...continues };
   return { ended: "finished", ...continues };
 }
@@ -348,8 +367,9 @@ export function waitingOnChecks(blockers: readonly string[] | undefined): boolea
  * after the run that held it stopped. `parked` is work going on UNDER this node —
  * the run stopped inside a child-starting call, and the aggregation re-invocation
  * is what continues it (#208). `awaiting-checks` is the machinery holding the node
- * for a check it armed a validation for: the turn is not over, and a person is not
- * the one who will take it next. Every other ending has handed back — to a person,
+ * for a check it armed a validation for — or for a readiness answer nobody could read,
+ * which the same validation reads again (#947): the turn is not over, and a person is
+ * not the one who will take it next. Every other ending has handed back — to a person,
  * or to nobody — and a node nothing is working on must not stay locked.
  *
  * `continues` holds it too, and that arm is deliberately the same answer as before
@@ -375,6 +395,10 @@ export function shouldReleaseGuard(ending: TurnEnding): boolean {
  * dispatches one Validate PR for it, and the wait lives in that run. One arm per
  * ending, which is this predicate's whole content — a step runs once per run, so
  * "armed once" is a property of the shape rather than of a flag.
+ *
+ * The ending covers both shapes of "not known yet": a check that has not landed, and a
+ * readiness read that failed (#947). Both are settled by one validation of the same
+ * head — a check that lands, and a re-read of the answer nobody could read.
  *
  * It is deliberately NOT suppressed by an earlier dispatch. `check_merge_readiness`
  * starts a validation itself for a required check that has never run

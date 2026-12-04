@@ -3447,6 +3447,58 @@ describe("mcp/github.ts", () => {
       }
     });
 
+    /**
+     * A readiness read that fails (#947).
+     *
+     * The failure reaches the agent as a tool error and leaves no trace on the thread,
+     * and the runner decides the turn's ending from the ops log. Written as an empty
+     * blocker list it would say "the merge is ready" — the opposite of what happened —
+     * so it is written as a fact of its own. This is the writer's half; the reader is
+     * `summarize-run.ts`, and `tests/contract/awaiting-checks.test.ts` joins them.
+     */
+    test("a readiness read that fails is recorded as its own fact before it is raised", async () => {
+      const configDir = makeConfigDir({});
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-readiness-unread-"));
+      try {
+        const r = await call(
+          "check_merge_readiness",
+          {},
+          [
+            {
+              match: ["pr", "view", "802", "isDraft,author"],
+              stdout: JSON.stringify({
+                isDraft: false,
+                author: { is_bot: true },
+                state: "OPEN",
+                headRefOid: "abc123",
+                headRefName: "atomaton/issue-300",
+                baseRefName: "main",
+                title: "Deliver #300",
+                labels: [],
+              }),
+            },
+            { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
+            // A 404 is an answer rather than a blip, so no retry sits between this rule
+            // and the assertion. (The fake `gh` answers on stdout whatever the exit code.)
+            { match: ["commits/abc123/check-runs"], code: 1, stdout: "HTTP 404: Not Found" },
+          ],
+          { TYPE: "pr", NUMBER: "802", ATOMATON_MACHINERY_ROOT: configDir, ATOMATON_OPS_LOG: join(dir, "ops.log") },
+        );
+        // The tool's own answer is unchanged: the agent still sees the failure.
+        expect(r.result.isError).toBe(true);
+        expect(r.result.content[0].text).toContain("404");
+
+        const entries = opsLog(dir).filter((entry) => entry.op === "merge-readiness");
+        expect(entries).toHaveLength(1);
+        expect(entries[0]).toMatchObject({ number: 802, read: "failed", blockers: [], dispatched: false });
+        // The reason travels, cut short: it is what a person reads in the log.
+        expect(String(entries[0]?.error)).toContain("404");
+      } finally {
+        removeTemp(dir);
+        removeTemp(configDir);
+      }
+    });
+
     // The recovery, and the reason its instrument is validation rather than the check
     // workflow: a `workflow_dispatch` run's own check run registers nothing a ruleset
     // counts, so starting CI directly left the required context missing while telling

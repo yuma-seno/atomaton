@@ -39,7 +39,8 @@
  *   decide-turn-ending.ts --outcome success
  *     [--ended-because runtime] [--loop-limit-reached true]
  *     [--chain-continues true] [--directive AGENT_NAME] [--reported true]
- *     [--parked true] [--readiness-blockers checks-pending] [--merged true]
+ *     [--parked true] [--readiness-blockers checks-pending]
+ *     [--readiness-unread true] [--merged true]
  */
 import { parseArgs } from "node:util";
 import { addresseeName, addresseeOf } from "../../domain/work/addressee.ts";
@@ -84,6 +85,14 @@ export interface DecideTurnEndingArgs {
    * comparison of kinds, and `domain/work/turn.ts` owns it.
    */
   "readiness-blockers"?: string;
+  /**
+   * Whether that readiness read FAILED rather than answering (#947), as
+   * `summarize-run.ts` read the ops log's `read: "failed"` entry.
+   *
+   * Its own argument, not an empty blocker list: an empty list says the merge is ready,
+   * and the two facts decide the same ending from opposite premises.
+   */
+  "readiness-unread"?: string;
   /** Whether the run merged — a judgement delivered, whatever an earlier answer said. */
   merged?: string;
 }
@@ -100,6 +109,7 @@ function main(): void {
       "chain-continues": { type: "string" },
       parked: { type: "string" },
       "readiness-blockers": { type: "string" },
+      "readiness-unread": { type: "string" },
       merged: { type: "string" },
       directive: { type: "string" },
       reported: { type: "string" },
@@ -126,6 +136,7 @@ function main(): void {
     directive,
     reported: isTrue(values.reported),
     readinessBlockers: (values["readiness-blockers"] ?? "").split(",").map((kind) => kind.trim()).filter(Boolean),
+    readinessUnread: isTrue(values["readiness-unread"]),
     merged: isTrue(values.merged),
   });
 

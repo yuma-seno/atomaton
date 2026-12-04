@@ -12,8 +12,9 @@
  * where the matching lives now that it is code rather than inline bash.
  *
  * The merge-readiness answer is read as JSON rather than grepped, because it is a
- * list of blocker kinds and the question is what the LAST answer said (#937) — see
- * `lastReadiness`.
+ * list of blocker kinds and the question is what the LAST answer said (#937) — and
+ * because a read that failed is an entry of the same op with a different shape, which
+ * a grep would file as an answer with no blockers (#947). See `lastReadiness`.
  *
  * `result` keeps the random-delimiter form — a run's report can contain any
  * string, including one that looks like a delimiter — and `directive` is empty
@@ -38,24 +39,34 @@ export interface SummarizeRunArgs {
 export const ref = defineScript<SummarizeRunArgs>(import.meta.url);
 
 /**
- * The newest merge-readiness answer in the log, or nothing when the run never asked.
+ * The newest merge-readiness entry in the log, or nothing when the run never asked.
  *
  * Read as JSON lines rather than by substring, unlike the two `dispatch` ops above:
  * the blockers are a list, and a grep for a quoted literal would answer "does this
  * kind appear anywhere" — the question is what the LAST answer said, because a run
  * may ask more than once and only the last one describes the state it ended in.
  *
+ * Two answers, because a read that failed is not "no blockers" (#947): `read: "failed"`
+ * is what `check_merge_readiness` writes before it raises, and it says nobody could
+ * tell — an empty blocker list would say the merge is ready, which is the opposite.
+ * Both travel, and the ending is what decides between them.
+ *
  * A line that does not parse is skipped rather than fatal: this log is appended to by
  * a process that may have been killed mid-write, and one torn line must not cost the
- * run its ending.
+ * run its ending. That leaves one small window, and it is the torn line that WAS the
+ * failure: skipped, the previous complete answer stands. It is the honest reading —
+ * the entry was never written whole, so the log's last whole word is what it says.
  */
-function lastReadiness(opsContent: string): readonly string[] | undefined {
-  let found: readonly string[] | undefined;
+function lastReadiness(opsContent: string): { blockers: readonly string[]; failed: boolean } | undefined {
+  let found: { blockers: readonly string[]; failed: boolean } | undefined;
   for (const line of opsContent.split("\n")) {
     if (!line.includes('"op":"merge-readiness"')) continue;
     try {
-      const entry = JSON.parse(line) as { blockers?: unknown };
-      found = Array.isArray(entry.blockers) ? entry.blockers.filter((b): b is string => typeof b === "string") : [];
+      const entry = JSON.parse(line) as { blockers?: unknown; read?: unknown };
+      found = {
+        failed: entry.read === "failed",
+        blockers: Array.isArray(entry.blockers) ? entry.blockers.filter((b): b is string => typeof b === "string") : [],
+      };
     } catch {
       console.error(`summarize-run: ignoring an unreadable merge-readiness line: ${line.slice(0, 200)}`);
     }
@@ -131,7 +142,13 @@ function main(): void {
   // check or gave the node back, so the tool records its verdict as a structured op
   // and this reads the last one — the state at the moment the turn ended, not an
   // earlier ask the turn has since acted on.
-  writeStepOutput({ readiness_blockers: lastReadiness(opsContent)?.join(",") ?? "" });
+  const readiness = lastReadiness(opsContent);
+  writeStepOutput({ readiness_blockers: readiness?.blockers.join(",") ?? "" });
+  // Whether that last ask was a read that failed rather than an answer (#947). Its own
+  // output, beside the blockers rather than folded into them: an empty blocker list
+  // says the merge is ready, and nobody could tell is not that. The ending waits for a
+  // validation to read it again, so this turn does not fall out as `finished`.
+  writeStepOutput({ readiness_unread: readiness?.failed === true });
   // Whether the turn merged. A merge is a delivered judgement, and it wins over an
   // earlier answer that said a check had not landed yet.
   writeStepOutput({ merged: opsContent.includes('"op":"merge_pr"') });

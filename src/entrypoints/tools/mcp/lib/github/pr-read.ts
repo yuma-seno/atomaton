@@ -205,7 +205,30 @@ export function isIssueClosed(number: number): boolean {
 
 export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): string {
   const num = prContextNumber(a);
-  const { signals, refs } = gatherMergeSignals(REPO, num, mcpFail);
+  // A read that failed is a different fact from "there is no blocker" (#947), and the
+  // answer the runner decides a turn's ending from is the LAST entry of this op: an
+  // empty blocker list says the merge is ready, which is the opposite of "nobody could
+  // tell". So the failure is recorded as its own entry before it reaches the agent as a
+  // tool error, and the turn waits for a validation to read it again rather than
+  // falling through to `finished` with a ball nobody holds.
+  //
+  // The reason is cut short because it is a `gh` message, which can be a whole stderr —
+  // and this log is read back by `summarize-run.ts` on every run.
+  let gathered: ReturnType<typeof gatherMergeSignals>;
+  try {
+    gathered = gatherMergeSignals(REPO, num, mcpFail);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    logOp("merge-readiness", {
+      number: num,
+      read: "failed",
+      blockers: [],
+      dispatched: false,
+      error: reason.slice(0, 200),
+    });
+    throw error;
+  }
+  const { signals, refs } = gathered;
   const headRefName = refs.headRefName;
   // As an agent: this is the answer a run is given, and it is the stricter one — the
   // machinery's exemptions are for the merges the machinery makes itself, not for a

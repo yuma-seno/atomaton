@@ -11,7 +11,8 @@
  *   post-result-comment.ts --number N --agent NAME [--notify LOGIN]
  *     [--directive NAME] [--chain-continues true|false]
  *     [--ended-because completed|runtime|iterations|stopped|loop|failed]
- *     [--readiness-blockers checks-pending] [--merged true]
+ *     [--readiness-blockers checks-pending] [--readiness-unread true]
+ *     [--merged true]
  *     [--outcome success|failure] [--atoma-failed true]
  *     --run-url URL [--ending-comment PATH]
  * Writes `comment_id=<id>` to $GITHUB_OUTPUT when a comment is posted.
@@ -111,6 +112,14 @@ export interface PostResultCommentArgs {
    * verdict it brings back starts this agent again.
    */
   "readiness-blockers"?: string;
+  /**
+   * Whether that readiness read FAILED rather than answering (#947).
+   *
+   * The same ending follows, and the comment is where the ending is written: a turn
+   * nobody could get an answer for still has the ball in the machinery's hands, so its
+   * tag must say `waiting` and the mention must stay silent.
+   */
+  "readiness-unread"?: string;
   merged?: string;
   "messages-before"?: string | number;
   /** "true" when this run pushed a commit, opened a pull request, or merged one. */
@@ -229,6 +238,7 @@ function main(): void {
       "ended-because": { type: "string" },
       reported: { type: "string" },
       "readiness-blockers": { type: "string" },
+      "readiness-unread": { type: "string" },
       merged: { type: "string" },
       "messages-before": { type: "string" },
       "run-url": { type: "string" },
@@ -446,6 +456,7 @@ function main(): void {
     endedBecause,
     reported: isTrue(values.reported),
     readinessBlockers: (values["readiness-blockers"] ?? "").split(",").map((kind) => kind.trim()).filter(Boolean),
+    readinessUnread: isTrue(values["readiness-unread"]),
     merged: isTrue(values.merged),
     agentCalledHuman: called.length === 1,
     isSubIssue: facts.isSubIssue,
