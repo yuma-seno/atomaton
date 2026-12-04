@@ -33,12 +33,12 @@ const OPEN_PR: FakeGhRule = {
 /** The pull request this expiry runs on: open, head `abc123`, based on `main`. */
 const PR_VIEW: FakeGhRule = {
   match: ["pr", "view", "7"],
-  stdout: '{"state":"open","headRefOid":"abc123","baseRefName":"main"}',
+  stdout: '{"state":"open","headRefOid":"abc1234","baseRefName":"main"}',
 };
 
 const CLOSED_PR_VIEW: FakeGhRule = {
   match: ["pr", "view", "7"],
-  stdout: '{"state":"closed","headRefOid":"abc123","baseRefName":"main"}',
+  stdout: '{"state":"closed","headRefOid":"abc1234","baseRefName":"main"}',
 };
 
 /** The base branch requires one status check, `check` — the mirror's own context here. */
@@ -50,7 +50,7 @@ const BRANCH_RULES: FakeGhRule = {
 /** What CI concluded on the head commit — one run of the required context. */
 function checkRuns(conclusion: string): FakeGhRule {
   return {
-    match: ["commits/abc123/check-runs"],
+    match: ["commits/abc1234/check-runs"],
     stdout: JSON.stringify({ check_runs: [{ name: "check", status: "completed", conclusion }] }),
   };
 }
@@ -136,7 +136,7 @@ describe("checksWaitExpiredNotice", () => {
 
 describe("checksWaitStands", () => {
   test("a thread that could not be read is not a wait that stands", () => {
-    const verdict = checksWaitStands({ thread: undefined, ask: 900, checks: undefined, why: "not-armed" });
+    const verdict = checksWaitStands({ thread: undefined, ask: 900, head: "abc1234", checks: undefined, why: "not-armed" });
     expect(verdict.stands).toBe(false);
     expect(verdict.stands === false && verdict.why).toContain("could not be read");
   });
@@ -167,6 +167,9 @@ describe("expire-checks-wait.ts", () => {
     const text = call[call.indexOf("--body") + 1] ?? "";
     expect(text).toContain("could not be started");
     expect(text).toContain("the turn is yours");
+    // The one identity the notice carries (#961): the head it was posted for, which
+    // is what a later expiry of a different wait on the same head reads.
+    expect(text).toContain("<!-- atomaton:expiry-head=abc1234 -->");
   });
 
   /**
@@ -307,6 +310,83 @@ describe("expire-checks-wait.ts", () => {
   test("an ask-less not-armed expiry hands back as before", () => {
     const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed"], {
       rules: standingRules(thread([WAIT_ENDING])),
+    });
+    expect(r.status, r.stderr).toBe(0);
+    expect(postedComments(r)).toHaveLength(1);
+  });
+
+  /**
+   * #961 review, fix 1: the green-checks rule is a `no-conclusion` fact only. A
+   * `not-armed` expiry belongs to a wait no validation ever ran for, so nothing
+   * machinery-side stands behind a passing check — CI concluded on its own between
+   * the readiness read and the expiry, which is the rest of that run — and the
+   * hand-back is the state #937 exists to produce, not a state to strand.
+   */
+  test("a not-armed expiry hands back over green checks", () => {
+    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed", "--ask", "900"], {
+      rules: [thread([WAIT_ENDING]), PR_VIEW, BRANCH_RULES, checkRuns("success"), OPEN_PR],
+    });
+    expect(r.status, r.stderr).toBe(0);
+    expect(postedComments(r)).toHaveLength(1);
+    expect(labelEdits(r).some((call) => call.includes("atomaton/waiting-for-person"))).toBe(true);
+  });
+
+  /**
+   * #961, hisho PR #52's five notices: successive waits on one head each saw only
+   * their own ask, so each expiry posted. A newer turn also ended `awaiting-checks`,
+   * and when ITS wait expires the thread already carries the notice the first expiry
+   * posted — for the same head. The notice now carries that head, and this expiry
+   * stands down instead of posting again; the person was told.
+   */
+  test("a second expiry for a head the thread already has a notice for stands down", () => {
+    const firstNotice = {
+      id: 950,
+      body:
+        "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:expiry-head=abc1234 -->\n<!-- atomaton:ended=done answers=0 run=0 -->\nthe turn is yours",
+    };
+    const secondWait = { id: 960, body: "<!-- atomaton:ended=waiting answers=961 run=44 -->\nthe newer turn parked on its own wait" };
+    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "960"], {
+      rules: standingRules(thread([WAIT_ENDING, firstNotice, secondWait])),
+    });
+    expect(r.status, r.stderr).toBe(0);
+    expect(postedComments(r)).toEqual([]);
+    expect(labelEdits(r)).toEqual([]);
+    expect(r.stderr).toContain("already carries an expiry notice");
+  });
+
+  /**
+   * The ask-less `not-armed` corner of the same hole: it has no ask to judge the
+   * thread's newest word by, so only the head's notice can bound it — and the head is
+   * on the thread regardless of the ask.
+   */
+  test("an ask-less not-armed expiry stands down when the head already has its notice", () => {
+    const firstNotice = {
+      id: 950,
+      body:
+        "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:expiry-head=abc1234 -->\n<!-- atomaton:ended=done answers=0 run=0 -->\nthe turn is yours",
+    };
+    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed"], {
+      rules: standingRules(thread([WAIT_ENDING, firstNotice])),
+    });
+    expect(r.status, r.stderr).toBe(0);
+    expect(postedComments(r)).toEqual([]);
+    expect(labelEdits(r)).toEqual([]);
+  });
+
+  /**
+   * The contrast that keeps the dedupe from silencing a question the person has not
+   * been asked: the head on the thread's notice is an OLDER commit's, a push changed
+   * the head since, and this wait is about the new one. The SHA is what the rule
+   * compares, so the notice for the older commit never stands this one down.
+   */
+  test("a notice for an older head does not stand a new head's expiry down", () => {
+    const olderNotice = {
+      id: 950,
+      body:
+        "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:expiry-head=0001111 -->\n<!-- atomaton:ended=done answers=0 run=0 -->\nthe turn is yours",
+    };
+    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
+      rules: standingRules(thread([olderNotice, WAIT_ENDING])),
     });
     expect(r.status, r.stderr).toBe(0);
     expect(postedComments(r)).toHaveLength(1);

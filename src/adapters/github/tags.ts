@@ -390,6 +390,17 @@ export const ORIGIN_AGENT_TAG = stringTag("origin-agent", AGENT_NAME_PATTERN);
 export const DISPATCH_TAG = stringTag("dispatch", AGENT_NAME_PATTERN);
 /** Tags a posted result comment with which agent generated it (used by reconcile-github-session.ts to exclude an agent's own past comments from its future shared context). */
 export const AGENT_TAG = stringTag("agent", AGENT_NAME_PATTERN);
+/**
+ * The head commit an expiry notice was posted for (#961).
+ *
+ * The one identity the expiry's notice carries, so a later expiry of a different wait
+ * on the SAME head can see that the person was already told and stand down — hisho PR
+ * #52 posted five expiry notices on one pull request, two of them 28 seconds apart,
+ * because each successive wait's expiry could only see its own ask. A push changes the
+ * head, and a wait on the new head is a question the person has not been asked about:
+ * the value is the SHA, so a notice for an older commit never stands a newer one down.
+ */
+export const EXPIRY_HEAD_TAG = stringTag("expiry-head", "[0-9a-f]{7,40}");
 
 /**
  * Whether the run that posted this comment changed anything.
