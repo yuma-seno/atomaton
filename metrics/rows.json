@@ -55828,8 +55828,8 @@
   {
     "path": "sessions/issue-963/reviewer.json",
     "agent": "reviewer",
-    "messages": 100,
-    "calls": 49,
+    "messages": 106,
+    "calls": 51,
     "failed": 0,
     "refused": 0,
     "skills": [
@@ -55845,8 +55845,8 @@
       "read": 17,
       "get_check_runs": 5,
       "load_skill": 1,
-      "check_merge_readiness": 3,
-      "merge_pr": 1,
+      "check_merge_readiness": 4,
+      "merge_pr": 2,
       "get_branch": 1
     },
     "acts": {},
@@ -55935,11 +55935,69 @@
           }
         },
         "started": "2026-12-04T15:56:48Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-04T16:03:15Z",
+        "ended_because": "completed",
+        "iterations": 3,
+        "loop_recoveries": 0,
+        "messages": 106,
+        "seconds": 54,
+        "server_calls": {
+          "github": {
+            "check_merge_readiness": 1,
+            "merge_pr": 1
+          }
+        },
+        "started": "2026-12-04T16:02:21Z"
       }
     ]
   },
   {
     "path": "sessions/issue-965/archive/engineer-1.json",
+    "agent": "engineer",
+    "messages": 207,
+    "calls": 104,
+    "failed": 2,
+    "refused": 0,
+    "skills": [
+      "conventions"
+    ],
+    "reported": true,
+    "tools": {
+      "load_skill": 1,
+      "bash": 30,
+      "read": 48,
+      "edit": 25
+    },
+    "acts": {
+      "other": 30
+    },
+    "runs": [
+      {
+        "compactions": 0,
+        "ended": "2026-12-04T15:32:31Z",
+        "ended_because": "completed",
+        "iterations": 97,
+        "loop_recoveries": 0,
+        "messages": 206,
+        "seconds": 233,
+        "server_calls": {
+          "files": {
+            "edit": 25,
+            "read": 48
+          },
+          "shell": {
+            "bash": 30
+          }
+        },
+        "started": "2026-12-04T15:28:38Z"
+      }
+    ]
+  },
+  {
+    "path": "sessions/issue-965/archive/engineer-2.json",
     "agent": "engineer",
     "messages": 207,
     "calls": 104,
