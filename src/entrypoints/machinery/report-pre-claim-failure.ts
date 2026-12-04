@@ -145,7 +145,7 @@ function main(): void {
   });
   if (!decision.write) {
     console.error(
-      `report_pre_claim_failure: no handover to settle on #${number} (${decision.why}); nothing to do`,
+      `report-pre-claim-failure: no handover to settle on #${number} (${decision.why}); nothing to do`,
     );
     return;
   }
