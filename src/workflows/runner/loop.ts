@@ -116,9 +116,10 @@ export const turnEndingStep = new TypedOutputsStep(
       parked: finishStep.outputs.parked,
       directive: finishStep.outputs.directive,
       reported: finishStep.outputs.reported,
-      // Whether this turn ended waiting for a required check (#937). The step below is
-      // the one that arms the wait for it.
+      // Whether this turn ended waiting for a required check, or for a readiness answer
+      // nobody could read (#937, #947). The step below is the one that arms the wait.
       "readiness-blockers": finishStep.outputs.readiness_blockers,
+      "readiness-unread": finishStep.outputs.readiness_unread,
       merged: finishStep.outputs.merged,
     })}\n`,
   },
@@ -229,7 +230,10 @@ export const dispatchNextAgentStep = new TypedOutputsStep({
  *
  * A reviewer told by `check_merge_readiness` that a required check has not landed
  * reports that and ends, and its turn ends `awaiting-checks`: the merge decision is
- * outstanding and the ball is the machinery's. This is the machinery holding it —
+ * outstanding and the ball is the machinery's. The same ending follows a readiness read
+ * that FAILED (#947): nobody knows whether a check is missing, so there is no verdict
+ * to act on, and the validation armed here is what reads the answer again. This is the
+ * machinery holding it —
  * one Validate PR for this pull request, whose run is where the waiting happens: it
  * dispatches CI, waits for it, writes the verdict the ruleset reads, and dispatches
  * whoever the verdict calls for. On green that is the same reviewer, called back as a

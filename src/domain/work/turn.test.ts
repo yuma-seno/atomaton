@@ -90,6 +90,28 @@ describe("endingOf", () => {
     expect(endingFor({ readinessBlockers: ["checks-stale"] }).ended).toBe("awaiting-checks");
   });
 
+  /**
+   * #947: a readiness read that failed is the same "nobody knows yet" from the other
+   * side. It leaves no blocker kind — an empty list, which the merge-ready answer also
+   * leaves — so it travels as its own signal and holds the turn for the validation that
+   * reads the answer again.
+   */
+  test("a readiness read that failed holds the turn for the validation that reads it again", () => {
+    const unread = endingFor({ readinessUnread: true, readinessBlockers: [], reported: false });
+    expect(unread.ended, "the silence is the wait's, not `no-report`'s").toBe("awaiting-checks");
+    expect(shouldReleaseGuard(unread)).toBe(false);
+    expect(armsChecksWait(unread)).toBe(true);
+
+    // A judgement delivered still outranks it: a run that merged or handed off has
+    // answered, whatever it could not read on the way there.
+    expect(endingFor({ readinessUnread: true, merged: true }).ended).toBe("finished");
+    expect(endingFor({ readinessUnread: true, directive: addressed("engineer") }).ended).toBe("handed-off");
+    // And the signal is not "waiting" when it is absent or false: a run that asked
+    // nothing, or was answered, is where it was.
+    expect(endingFor({ readinessUnread: false, reported: false }).ended).toBe("no-report");
+    expect(endingFor({}).ended).toBe("finished");
+  });
+
   /** A judgement delivered is not a wait, whatever the readiness answer said. */
   test("a directive, a merge, or a blocker that is a decision all finish the turn", () => {
     expect(endingFor({ readinessBlockers: ["checks-pending"], directive: addressed("engineer") }).ended).toBe("handed-off");
@@ -336,6 +358,9 @@ describe("armsChecksWait", () => {
     expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-pending"] }))).toBe(true);
     expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-missing"] }))).toBe(true);
     expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-stale"] }))).toBe(true);
+    // And for the same wait with no blocker to name: the read itself failed (#947), so
+    // the validation is what reads the answer again.
+    expect(armsChecksWait(endingFor({ readinessUnread: true }))).toBe(true);
   });
 
   test("arms nothing for any turn that delivered something", () => {

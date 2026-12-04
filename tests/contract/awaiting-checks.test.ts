@@ -25,7 +25,10 @@
  * it reads the readiness answer the tool recorded.
  */
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { AGENT_TAG, CHANGED_TAG, ENDED_TAG } from "../../src/adapters/github/tags.ts";
 import { endingWalkReaders, readers } from "../../src/adapters/github/thread.ts";
 import { decideValidationOutcome } from "../../src/domain/work/pr-validation.ts";
@@ -41,8 +44,17 @@ import {
 } from "../../src/domain/work/thread.ts";
 import { endingOf, shouldReleaseGuard } from "../../src/domain/work/turn.ts";
 import { endedTag } from "../../src/entrypoints/machinery/lib/post-result/ending.ts";
-import { buildCommentBody } from "../../src/entrypoints/machinery/lib/post-result/comment-body.ts";
+import {
+  buildCommentBody,
+  makesCompletionMention,
+} from "../../src/entrypoints/machinery/lib/post-result/comment-body.ts";
 import { isResultComment } from "../../src/adapters/github/tags.ts";
+import {
+  hermeticEnv,
+  parseGithubOutput,
+  removeTemp,
+  scriptPath,
+} from "../../src/entrypoints/machinery/testing/harness.ts";
 
 type Step = { name?: string; run?: string; if?: string; env?: Record<string, string> };
 type WorkflowDocument = { jobs?: Record<string, { steps?: Step[] }> };
@@ -391,5 +403,109 @@ describe("the wiring in the generated workflows (#937)", () => {
     expect(dispatch?.env?.ATOMATON_OPS_LOG).toContain("atomaton_ops.log");
     expect(dispatch?.env?.ATOMATON_OPS_LOG).not.toBe("/tmp/atomaton_ops.log");
     expect(dispatch?.run?.startsWith("mkdir -p")).toBe(true);
+  });
+});
+
+/**
+ * The readiness read that failed (#947).
+ *
+ * `check_merge_readiness` writes `read: "failed"` before it raises, and a turn whose
+ * last readiness ask is that entry must end held. Read as an answer it leaves an empty
+ * blocker list, which says the merge is ready — the opposite of "nobody could tell" —
+ * and the turn falls out as `finished` with the ball in nobody's hands.
+ *
+ * What is held here is the whole way that fact travels: the ops entry through the real
+ * `summarize-run.ts`, into the real `decide-turn-ending.ts`, and out as the arm the
+ * runner's release step reads. The writer's half — that the tool records the entry
+ * before raising — is `mcp.test.ts`'s.
+ */
+describe("a readiness read that failed (#947)", () => {
+  /** The last entry `check_merge_readiness` writes when the read itself refused. */
+  const FAILED =
+    '{"op":"merge-readiness","number":802,"read":"failed","blockers":[],"dispatched":false,"error":"gh api repos/o/r/commits/abc/check-runs: HTTP 404"}\n';
+
+  /** A machinery root carrying the roster a directive would have to resolve against. */
+  function machineryRoot(): string {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-readiness-root-"));
+    const defs = join(dir, ".github", "atomaton", "agent-definitions");
+    mkdirSync(defs, { recursive: true });
+    writeFileSync(join(defs, "engineer.md"), "---\nname: engineer\n---\n");
+    return dir;
+  }
+
+  /** One machinery script, run the way the workflow runs it, read off `$GITHUB_OUTPUT`. */
+  function step(name: string, args: string[]): Record<string, string> {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-readiness-step-"));
+    const root = machineryRoot();
+    try {
+      const githubOutput = join(dir, "github-output.txt");
+      writeFileSync(githubOutput, "");
+      const r = spawnSync("bun", ["run", scriptPath(name), ...args], {
+        encoding: "utf8",
+        env: { ...hermeticEnv(), ATOMATON_MACHINERY_ROOT: root, GITHUB_OUTPUT: githubOutput },
+      });
+      expect(r.status, r.stderr).toBe(0);
+      return parseGithubOutput(readFileSync(githubOutput, "utf8"));
+    } finally {
+      removeTemp(dir);
+      removeTemp(root);
+    }
+  }
+
+  /** The step outputs the runner reads, from one ops log. */
+  function summarize(ops: string): Record<string, string> {
+    const runDir = mkdtempSync(join(tmpdir(), "atomaton-readiness-run-"));
+    try {
+      writeFileSync(join(runDir, "atomaton_ops.log"), ops);
+      writeFileSync(join(runDir, "atomaton_output.txt"), "The readiness read failed, so this merge cannot be decided.\n");
+      return step("summarize-run.ts", ["--run-dir", runDir, "--ending-invalid", "false"]);
+    } finally {
+      removeTemp(runDir);
+    }
+  }
+
+  test("a failed entry is its own fact, and decides the held ending and its one arm", () => {
+    const outputs = summarize(FAILED);
+    expect(outputs.readiness_blockers, "it is not an answer with no blockers").toBe("");
+    expect(outputs.readiness_unread).toBe("true");
+
+    const ending = step("decide-turn-ending.ts", [
+      "--outcome", "success",
+      "--readiness-blockers", outputs.readiness_blockers ?? "",
+      "--readiness-unread", outputs.readiness_unread ?? "",
+      "--reported", "true",
+    ]);
+    expect(ending.ended).toBe("awaiting-checks");
+    expect(ending.should_release, "the node is the machinery's, not a person's").toBe("false");
+    expect(ending.arm_checks, "one Validate PR reads the answer again").toBe("true");
+  });
+
+  /**
+   * The comment that turn writes is what the verdict lands on: `waiting` keeps the
+   * thread's hold the machinery's, and the mention stays silent because a validation —
+   * not a person — is what runs next.
+   */
+  test("the comment it writes says `waiting`, and mentions nobody", () => {
+    const body = buildCommentBody({
+      agent: "reviewer",
+      notify: "octocat",
+      ask: 77,
+      "run-id": REVIEWER_RUN,
+      readinessUnread: true,
+      runUrl: "https://example.test/run/1",
+      output: "The readiness read failed, so this merge cannot be decided.",
+    });
+    expect(ENDED_TAG.readProse(body)).toEqual({ verb: "waiting", answers: 77, run: REVIEWER_RUN });
+    expect(makesCompletionMention({ notify: "octocat", readinessUnread: true, reported: true })).toBe(false);
+  });
+
+  /** Criterion 1 at the wiring: both steps that write the ending are given the fact. */
+  test("both steps that write the ending read the fact", () => {
+    const decide = runners.find((runner) => runner.name === "Decide how this turn ended");
+    expect(decide?.run).toContain("--readiness-unread");
+    const postResult = runners.find((runner) => (runner.run ?? "").includes("post-result-comment.ts"));
+    expect(postResult?.run, "the comment writes the ending, so it needs the same fact").toContain(
+      "--readiness-unread",
+    );
   });
 });

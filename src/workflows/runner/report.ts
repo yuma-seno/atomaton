@@ -208,10 +208,11 @@ ${scriptCommandWithArgs(EXPORTED_MACHINERY, summarizeRunRef, {
     "reported",
     "chain_continues",
     "parked",
-    // What the run's own merge-readiness answer said, and whether it merged: the two
-    // facts the ending needs and the thread does not carry (#937). See
-    // `summarize-run.ts`'s `lastReadiness`.
+    // What the run's own merge-readiness answer said, whether the read itself failed,
+    // and whether it merged: the facts the ending needs and the thread does not carry
+    // (#937, #947). See `summarize-run.ts`'s `lastReadiness`.
     "readiness_blockers",
+    "readiness_unread",
     "merged",
     "changed",
     "atoma_failed",
@@ -317,9 +318,11 @@ export const postResultCommentStep = new TypedOutputsStep(
       // said anything. Observed off the session, not inferred from the empty output
       // file -- both look the same there.
       reported: finishStep.outputs.reported,
-      // The ending this comment will write is `awaiting-checks` when these two say so,
-      // and that word decides both the tag and the mention (#937).
+      // The ending this comment will write is `awaiting-checks` when these say so, and
+      // that word decides both the tag and the mention: a check that has not landed
+      // (#937), or a readiness answer nobody could read (#947).
       "readiness-blockers": finishStep.outputs.readiness_blockers,
+      "readiness-unread": finishStep.outputs.readiness_unread,
       merged: finishStep.outputs.merged,
       // Where this run's own messages begin, so a salvage cannot reach below it into
       // an earlier run's conclusion. See `lastAgentText`.

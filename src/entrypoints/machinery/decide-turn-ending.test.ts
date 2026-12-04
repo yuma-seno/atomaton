@@ -155,6 +155,43 @@ describe("decide-turn-ending.ts", () => {
       expect(run(["--outcome", "success", "--readiness-blockers", ""]).out.arm_checks).toBe("false");
       expect(run(["--outcome", "success", "--readiness-blockers", "checks-failing"]).out.arm_checks).toBe("false");
     });
+
+    /**
+     * #947: a readiness read that FAILED arms the same wait.
+     *
+     * It has no blocker kind to wait for and no verdict to deliver, so read as an empty
+     * answer it would fall out as `finished` with the ball in nobody's hands. It is its
+     * own argument here because an empty blocker list means the opposite — the merge is
+     * ready.
+     */
+    test("a readiness read that failed holds the node and arms the wait too", () => {
+      const unread = run(["--outcome", "success", "--readiness-unread", "true", "--reported", "true"]);
+      expect(unread.out.ended).toBe("awaiting-checks");
+      expect(unread.out.should_release).toBe("false");
+      expect(unread.out.dispatch_to).toBe("");
+      expect(unread.out.arm_checks).toBe("true");
+
+      // A run that said nothing is the wait, not `no-report`: the ending is decided
+      // above the report question, and the ball is the machinery's either way.
+      expect(run(["--outcome", "success", "--readiness-unread", "true", "--reported", "false"]).out.ended).toBe(
+        "awaiting-checks",
+      );
+
+      // A judgement delivered still outranks it, and an explicit `false` is the answer
+      // the flag did not give.
+      const merged = run([
+        "--outcome",
+        "success",
+        "--readiness-unread",
+        "true",
+        "--merged",
+        "true",
+        "--reported",
+        "true",
+      ]);
+      expect(merged.out.arm_checks).toBe("false");
+      expect(run(["--outcome", "success", "--readiness-unread", "false"]).out.arm_checks).toBe("false");
+    });
   });
 
   describe("who runs next", () => {
