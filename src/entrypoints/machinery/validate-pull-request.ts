@@ -1088,9 +1088,10 @@ function main(): void {
   // The hold markers this pull request was being validated under (#965), taken back before
   // the brief is posted.
   //
-  // A validation puts a hold on the pull request — `create_pr`'s marker, `commit_and_push`'s
-  // push comment — because until its verdict lands a person's comment there would race the
-  // run whose result decides what happens next. A verdict that dispatches NOBODY is the end
+  // A validation puts a hold on the pull request — `commit_and_push`'s push comment,
+  // `create_pr`'s marker, `check_merge_readiness`'s marker — because until its verdict
+  // lands a person's comment there would race the run whose result decides what happens
+  // next. A verdict that dispatches NOBODY is the end
   // of that: no run is coming to take the hold up, and a marker left standing would keep the
   // newest event `asked` forever — the guard would remove every comment a person writes on
   // this pull request, with a notice telling them to wait for a run nobody asked for.

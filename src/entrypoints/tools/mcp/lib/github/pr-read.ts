@@ -246,8 +246,8 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
       ? dispatchPrValidation(REPO, num, headRefName, { askedByPerson: false })
       : false;
 
-  // The pull request's own hold (#971), the one `create_pr` and `commit_and_push` post —
-  // see `adapters/github/tags.ts`'s `HOLD_TAG`. After a dispatch that was ACCEPTED, never
+  // The pull request's own hold (#971), the one `commit_and_push`, `create_pr` and
+  // `check_merge_readiness` post — see `adapters/github/tags.ts`'s `HOLD_TAG`. After a dispatch that was ACCEPTED, never
   // before: a refused one starts nothing, and a hold standing for a run nobody started
   // makes the guard remove every comment a person writes there. This dispatch names no
   // ask, so no run claims the marker; `validate-pull-request.ts` takes it down where a
