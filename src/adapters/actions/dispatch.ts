@@ -844,7 +844,7 @@ function startRun(d: RunnerDispatch, args: string[]): StartRun {
  * `taker` is `{read: true, finished: true}`, and neither half is a guess: the run that was
  * to claim this ask does not exist, because the call that would have started it was
  * refused, and the job that made the call is about to end. It is the fact
- * `report_pre_claim_failure.ts` states from inside the dying job, reached from the other
+ * `report-pre-claim-failure.ts` states from inside the dying job, reached from the other
  * side — there the gate is the claim step not having run, here it is the refusal.
  *
  * `undefined` when the thread could not be read. `wrapUpHandover` will not declare a

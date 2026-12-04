@@ -70,7 +70,7 @@
  * "Claimed nothing" used to be silence whatever happened to the run. It is not one
  * shape. A run that dies BEFORE the claim leaves the ask it was started for at the end
  * of the thread and the label saying a successor is working, and the inside writer
- * (`report_pre_claim_failure.ts`) reaches it only when a step of its own still runs —
+ * (`report-pre-claim-failure.ts`) reaches it only when a step of its own still runs —
  * never for a runner that vanished, and never for an entry run that died before the
  * runner was called. So the watch asks the thread a second question for that shape, and
  * writes the SAME record the inside writer writes (`handoverRecordBody` +
@@ -231,7 +231,7 @@ export function missingEndingNotice(
 /**
  * The settlement of a handover nobody took, written from OUTSIDE the run (#848).
  *
- * `report_pre_claim_failure.ts` settles this same fact from inside — and it is a step,
+ * `report-pre-claim-failure.ts` settles this same fact from inside — and it is a step,
  * so it speaks only for a job that gets to run it. Three deaths reach nothing there: the
  * job killed before that `always()` step could run (a cancel that takes its runner away
  * first), the job whose runner vanished (no step of it runs at all), and, the shape an

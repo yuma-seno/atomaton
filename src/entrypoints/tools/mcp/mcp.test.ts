@@ -1339,8 +1339,8 @@ describe("mcp/github.ts", () => {
    *
    * What it must not do is lose the lines the machinery wrote, which is why the body is
    * composed AROUND the caller's text rather than replaced by it: the `/<agent>` line
-   * decides who reviews (`extract_directive.ts`), the parent-issue tag is the link
-   * `parse_pr_metadata.ts` and `issue-links.ts` prefer, and the origin-agent tag is
+   * decides who reviews (`extract-directive.ts`), the parent-issue tag is the link
+   * `parse-pr-metadata.ts` and `issue-links.ts` prefer, and the origin-agent tag is
    * where a rejected review is routed back to.
    */
   describe("update_pr", () => {

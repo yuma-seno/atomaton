@@ -7,7 +7,7 @@ import { TypedOutputsStep } from "../actions/base.ts";
 import { TOOL_USER } from "../../domain/machinery/machinery-layout.ts";
 import { EXPORTED_MACHINERY, scriptCommandWithArgs } from "../actions/script-call.ts";
 import { ref as reportCancelledRunRef } from "../../entrypoints/machinery/report-cancelled-run.ts";
-import { ref as reportPreClaimFailureRef } from "../../entrypoints/machinery/report_pre_claim_failure.ts";
+import { ref as reportPreClaimFailureRef } from "../../entrypoints/machinery/report-pre-claim-failure.ts";
 import { ref as manageTurnLabelsRef } from "../../entrypoints/machinery/manage-turn-labels.ts";
 import { ref as readRunEndingRef } from "../../entrypoints/machinery/read-run-ending.ts";
 import { ref as summarizeRunRef } from "../../entrypoints/machinery/summarize-run.ts";

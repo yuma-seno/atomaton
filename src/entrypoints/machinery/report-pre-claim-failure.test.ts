@@ -13,7 +13,7 @@ import { recoveryLines } from "../../domain/work/comment-command.ts";
  * was taken; and it must not be written at all where the thread says a run took or kept
  * the ask — a claimed handover is a completed one.
  */
-describe("report_pre_claim_failure.ts", () => {
+describe("report-pre-claim-failure.ts", () => {
   const args = ["--number", "9", "--agent", "engineer", "--run-id", "4359"];
   const url = "https://example.test/actions/runs/4359";
   const env = { GITHUB_REPOSITORY: "acme/widgets" };
@@ -34,7 +34,7 @@ describe("report_pre_claim_failure.ts", () => {
 
   test("settles the handover with a record of its own, naming the ask and the run", () => {
     const r = runWithFakeGh(
-      scriptPath("report_pre_claim_failure.ts"),
+      scriptPath("report-pre-claim-failure.ts"),
       [...args, "--ask", "55", "--run-url", url, "--notify", "yuma-seno"],
       { rules: [thread([]), post()], env },
     );
@@ -63,7 +63,7 @@ describe("report_pre_claim_failure.ts", () => {
    * thread, and it may not be posted over a thread that says otherwise.
    */
   test("the thread is read before anything is posted", () => {
-    const r = runWithFakeGh(scriptPath("report_pre_claim_failure.ts"), [...args, "--ask", "55", "--run-url", url], {
+    const r = runWithFakeGh(scriptPath("report-pre-claim-failure.ts"), [...args, "--ask", "55", "--run-url", url], {
       rules: [thread([]), post()],
       env,
     });
@@ -80,7 +80,7 @@ describe("report_pre_claim_failure.ts", () => {
    * somebody else's.
    */
   test("a run with no ask records that it had none", () => {
-    const r = runWithFakeGh(scriptPath("report_pre_claim_failure.ts"), [...args, "--run-url", url], {
+    const r = runWithFakeGh(scriptPath("report-pre-claim-failure.ts"), [...args, "--run-url", url], {
       rules: [thread([]), post()],
       env,
     });
@@ -94,7 +94,7 @@ describe("report_pre_claim_failure.ts", () => {
    * completed — the duplicate dispose the record must never make.
    */
   test("an ask another run already claimed is not settled", () => {
-    const r = runWithFakeGh(scriptPath("report_pre_claim_failure.ts"), [...args, "--ask", "55", "--run-url", url], {
+    const r = runWithFakeGh(scriptPath("report-pre-claim-failure.ts"), [...args, "--ask", "55", "--run-url", url], {
       rules: [thread(["/engineer", "<!-- atomaton:took=55 run=4000 -->"]), post()],
       env,
     });
@@ -108,7 +108,7 @@ describe("report_pre_claim_failure.ts", () => {
    * first one's record and says nothing. One death, one settlement.
    */
   test("a run that already settled its handover does not settle it again", () => {
-    const r = runWithFakeGh(scriptPath("report_pre_claim_failure.ts"), [...args, "--ask", "55", "--run-url", url], {
+    const r = runWithFakeGh(scriptPath("report-pre-claim-failure.ts"), [...args, "--ask", "55", "--run-url", url], {
       rules: [thread(["<!-- atomaton:handover=wrapped-up ask=55 run=4359 -->"]), post()],
       env,
     });
@@ -123,7 +123,7 @@ describe("report_pre_claim_failure.ts", () => {
    * settlement was not made.
    */
   test("a thread that cannot be read writes nothing, and says so in the log", () => {
-    const r = runWithFakeGh(scriptPath("report_pre_claim_failure.ts"), [...args, "--ask", "55", "--run-url", url], {
+    const r = runWithFakeGh(scriptPath("report-pre-claim-failure.ts"), [...args, "--ask", "55", "--run-url", url], {
       rules: [thread([], 1), post()],
       env,
     });
@@ -139,7 +139,7 @@ describe("report_pre_claim_failure.ts", () => {
    * a comment somebody has to go looking for.
    */
   test("resolves the person to mention when none was passed at all", () => {
-    const r = runWithFakeGh(scriptPath("report_pre_claim_failure.ts"), [...args, "--ask", "55", "--run-url", url], {
+    const r = runWithFakeGh(scriptPath("report-pre-claim-failure.ts"), [...args, "--ask", "55", "--run-url", url], {
       rules: [
         thread([]),
         { match: ["api"], stdout: JSON.stringify({ body: "", login: "asked-for-it", type: "User" }) },
@@ -153,7 +153,7 @@ describe("report_pre_claim_failure.ts", () => {
 
   test("turns red when the comment does not land — the log is the only record left", () => {
     const r = runWithFakeGh(
-      scriptPath("report_pre_claim_failure.ts"),
+      scriptPath("report-pre-claim-failure.ts"),
       [...args, "--ask", "55", "--run-url", url, "--notify", "yuma-seno"],
       { rules: [thread([]), post(1)], env },
     );

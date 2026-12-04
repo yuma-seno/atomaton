@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * report_pre_claim_failure.ts — the record a run leaves when it stops before it claims
+ * report-pre-claim-failure.ts — the record a run leaves when it stops before it claims
  * the turn.
  *
  * ## Why this writer exists
@@ -62,7 +62,7 @@
  * log, which the notice links, names it.
  *
  * Usage:
- *   report_pre_claim_failure.ts --number N --agent AGENT --run-id ID
+ *   report-pre-claim-failure.ts --number N --agent AGENT --run-id ID
  *     [--ask ID] [--run-url URL] [--notify LOGIN]
  *
  * `--ask` is the ask this run was dispatched for, and empty for a run started by a new
@@ -108,7 +108,7 @@ function main(): void {
 
   if (!values.number || !values.agent) {
     console.error(
-      "usage: report_pre_claim_failure.ts --number N --agent AGENT --run-id ID [--ask ID] [--run-url URL] [--notify LOGIN]",
+      "usage: report-pre-claim-failure.ts --number N --agent AGENT --run-id ID [--ask ID] [--run-url URL] [--notify LOGIN]",
     );
     process.exit(2);
   }

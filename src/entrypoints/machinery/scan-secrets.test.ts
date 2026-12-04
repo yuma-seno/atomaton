@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { RunResult } from "../../adapters/github/gh.ts";
-import { baseBranch, branchRange, scanSecrets, type BaseRead, type ScanDeps } from "./scan_secrets.ts";
+import { baseBranch, branchRange, scanSecrets, type BaseRead, type ScanDeps } from "./scan-secrets.ts";
 
 /**
  * The scan, replayed one path at a time.
