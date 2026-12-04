@@ -39,16 +39,22 @@
  *
  * This used to read the `atomaton/in-progress` label, which the runner sets — and
  * before that, the thread's last event, where an unclaimed command read as the
- * agent's. What it reads now is the claim (#285): a run says it took the turn
- * (`atomaton:took`), and until an ending hands it back, a person's comment here
- * would sit unseen or race the run. The claim is written at runner start, so the
- * window it leaves open is the one before any run exists — a person's comment there
- * is kept, and reaches the run that does start. See `domain/work/thread.ts`.
+ * agent's. What it reads now is the turn, in both of the shapes it takes: a run that
+ * has claimed it (`atomaton:took`), and — since #965 — a request the machinery has put
+ * down that no run has claimed yet (a dispatch on its way, a validation's own hold). Both
+ * are a turn a person's comment would race, and #965 is the second window being read as
+ * one: before it, that window read as a person's, so a comment posted during validation
+ * stayed up with no run to reach (measured on PR #964). See `domain/work/thread.ts`'s
+ * `ShapedThread.holder` and `commentWouldBeRemoved`, which is the one rule this and every
+ * other reader of the shaping share.
  *
- * The notice below says "the ball is with an agent", NOT "the label is active".
- * Naming the label told a person to remove it and re-comment, which does nothing:
- * the decision never read the label, and `commentWouldBeRemoved` still finds the
- * last turn event "asked" and deletes the comment anyway. Observed on #17.
+ * The notice below names WHO holds the turn — a run that claimed it, the machinery's own
+ * hold on a request nobody has taken up yet, or a park on the subtree — and never "the
+ * label is active" (#965). Naming the label told a person to remove it and re-comment,
+ * which does nothing: the decision never read the label, and `commentWouldBeRemoved` still
+ * finds the last turn event "asked" and deletes the comment anyway. Observed on #17.
+ * Naming whose turn it is has the same duty in each of its three shapes: say which wait
+ * the person is in.
  *
  * ## The claim is not the whole question (#462)
  *
@@ -69,6 +75,7 @@ import { gh, ghRead } from "../../adapters/github/gh.ts";
 import { commentOn } from "../../adapters/github/comments.ts";
 import { LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly } from "../../adapters/github/tags.ts";
 import { commentWouldBeRemoved, type ThreadLock } from "../../adapters/github/thread.ts";
+import type { ThreadHolder } from "../../domain/work/thread.ts";
 import { lockAbandoned } from "../../adapters/github/node-lock.ts";
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
 import { mentionPrefix } from "../../domain/work/mention.ts";
@@ -108,6 +115,12 @@ export const ref = defineScript<GuardCommentDuringRunArgs>(import.meta.url);
  *     prevent, wearing a message that claims otherwise.
  *   - Delete failed: no quotation. The comment is still on the page; quoting it here
  *     would be showing it twice.
+ *
+ * The reason names whose the turn is, because the waits differ (#965): a park resumes
+ * when the children finish, an agent hands back when its run ends, the machinery hands
+ * back when the run it asked for takes the turn, and a validation hands back when its
+ * checks conclude. One sentence for all of them would tell somebody to wait for something
+ * that is not what they are waiting for.
  */
 function noticeBody(opts: {
   mention: string;
@@ -117,6 +130,10 @@ function noticeBody(opts: {
   removed: boolean;
   /** Whether the hold is a PARK — a `waiting` ending, a subtree in flight (#208). */
   parked: boolean;
+  /** Whether the hold is a validation waiting on its checks (#937, #965). */
+  awaitingChecks: boolean;
+  /** Who holds the turn, for the reason when it is neither (#965). */
+  holder: ThreadHolder;
   /** The commands the comment carried, as they were written, when `several`. */
   commands: string[];
   deleted: boolean;
@@ -136,8 +153,14 @@ function noticeBody(opts: {
       ? "this node's agent parked the turn on the agents working under it, and the ball comes back when " +
         "they finish and the parent resumes. Nothing here reaches anyone before then, so please comment " +
         "again once the parent has picked the work back up."
-      : "the ball is with an agent on this issue/PR: a run has claimed the turn and has not handed it back yet. " +
-        "Please wait for that to finish, then comment again.";
+      : opts.awaitingChecks
+        ? "the machinery is holding the turn on this issue/PR for the checks a validation is waiting on, " +
+          "and what happens next is their verdict. Please comment again once the turn is back with a person."
+        : opts.holder === "machine"
+          ? "the machinery holds the turn on this issue/PR: a run has been asked for here and has not taken " +
+            "it up yet. Please wait until the turn is back with a person, then comment again."
+          : "the ball is with an agent on this issue/PR: a run has claimed the turn and has not handed it back yet. " +
+            "Please wait for that to finish, then comment again.";
   const lines = [
     LLM_CONTEXT_TAG.write("exclude"),
     ...(quote ? [QUOTES_TAG.write(Number(opts.commentId))] : []),
@@ -211,10 +234,11 @@ function main(): void {
   const several = parsed && !closed && commands.length > 1;
 
   // The second rule is `shapedThread`'s, applied to the whole thread in order: a person's
-  // comment is removed when the ball was already with an agent WHEN IT ARRIVED. The
-  // comment is judged at its own position in that walk, not by removing it and asking
-  // whose turn the rest leaves — judged by exclusion, a `/agent` command posted
-  // seconds AFTER the comment being judged moved the turn first, and an ordinary
+  // comment is removed when the turn was NOT a person's WHEN IT ARRIVED — a claim open,
+  // or an event rule naming a run working or coming, the machinery's own hold included
+  // (#965). The comment is judged at its own position in that walk, not by removing it
+  // and asking whose turn the rest leaves — judged by exclusion, a `/agent` command
+  // posted seconds AFTER the comment being judged moved the turn first, and an ordinary
   // comment written on a person's turn was deleted for racing a run that started
   // after it was written (#206). See `commentWouldBeRemoved`.
   //
@@ -226,7 +250,12 @@ function main(): void {
   // the comment in two needs to know the ball is with an agent as well — otherwise they
   // post the first half, it is refused by this same guard, and they are told the other
   // reason a comment later.
-  let hold: { removed: boolean; parked: boolean; lock?: ThreadLock } = { removed: false, parked: false };
+  let hold: { removed: boolean; parked: boolean; awaitingChecks: boolean; holder: ThreadHolder; lock?: ThreadLock } = {
+    removed: false,
+    parked: false,
+    awaitingChecks: false,
+    holder: "person",
+  };
   try {
     hold = commentWouldBeRemoved(repo, values.number, values["comment-id"]);
   } catch (e) {
@@ -314,6 +343,8 @@ function main(): void {
       commands,
       removed,
       parked,
+      awaitingChecks: hold.awaitingChecks,
+      holder: hold.holder,
       deleted,
       couldNotRead,
       original,

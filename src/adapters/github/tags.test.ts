@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { AGGREGATED_TAG, AGENT_TAG, CHANGED_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, isResultComment, LLM_CONTEXT_TAG, NOTIFY_TAG, PARENT_ISSUE_TAG, proseOnly, QUOTES_TAG, SUPERSEDE_TAG, withLLMContext, withoutTags } from "./tags.ts";
+import { AGGREGATED_TAG, AGENT_TAG, CHANGED_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isResultComment, LLM_CONTEXT_TAG, NOTIFY_TAG, PARENT_ISSUE_TAG, proseOnly, QUOTES_TAG, SUPERSEDE_TAG, withLLMContext, withoutTags } from "./tags.ts";
 
 /**
  * These markers carry state between workflow runs through GitHub, so they live in the
@@ -330,6 +330,47 @@ describe("HANDOVER_TAG", () => {
   /** It is not a turn ending, so the tallies must not count it as a run's result. */
   test("it is not a result comment", () => {
     expect(isResultComment(HANDOVER_TAG.write({ state: "wrapped-up", ask: 7, run: 42 }))).toBe(false);
+  });
+});
+
+/**
+ * The machinery's own hold on a node's turn (#965).
+ *
+ * The tag is read for one question — is a run of the machinery's outstanding here — and
+ * written as one word, so there is nothing to round-trip. What matters is where it stops:
+ * it is not a dispatch marker, it names no agent, and it is prose-only, so a body that
+ * merely SHOWS it says nothing.
+ */
+describe("HOLD_TAG", () => {
+  test("it is written as one word, and read off prose", () => {
+    const body = HOLD_TAG.write("validation");
+    expect(body).toBe("<!-- atomaton:hold=validation -->");
+    expect(HOLD_TAG.readProse(body)).toBe("validation");
+    expect(HOLD_TAG.hasProse(body)).toBe(true);
+  });
+
+  test("a fenced sample is documentation, not the machinery holding the turn", () => {
+    const body = ["```html", HOLD_TAG.write("validation"), "```"].join("\n");
+    expect(HOLD_TAG.readProse(body)).toBeUndefined();
+    expect(HOLD_TAG.hasProse(body)).toBe(false);
+  });
+
+  test("it strips out of the text an agent reads, like every other tag", () => {
+    const body = [HOLD_TAG.write("validation"), "CI is running."].join("\n");
+    expect(withoutTags(body)).toBe("CI is running.");
+  });
+
+  /**
+   * The two readers the hold must NOT answer, because they are the questions a dispatch
+   * asks and the push ask's identity depends on their answers not changing (#965): a
+   * hold is not a dispatch marker, so `askSuperseded`'s run-coming branch stays shut for
+   * it, and it names no agent, so nothing is dispatched for it.
+   */
+  test("it is neither a dispatch marker nor a request for an agent", () => {
+    const body = HOLD_TAG.write("validation");
+    expect(DISPATCH_TAG.readProse(body)).toBeUndefined();
+    expect(AGENT_TAG.readProse(body)).toBeUndefined();
+    expect(isResultComment(body)).toBe(false);
   });
 });
 

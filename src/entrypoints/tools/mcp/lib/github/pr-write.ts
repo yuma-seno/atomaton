@@ -10,7 +10,7 @@ import { getBaseBranch } from "../../../../../adapters/runner/config.ts";
 import { resolveNotify } from "../../../../../adapters/github/notify.ts";
 import { logDispatch, logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { report } from "../../../../../adapters/mcp/mcp-report.ts";
-import { NOTIFY_TAG, ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG, proseOnly, withLLMContext } from "../../../../../adapters/github/tags.ts";
+import { HOLD_TAG, NOTIFY_TAG, ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG, proseOnly, withLLMContext } from "../../../../../adapters/github/tags.ts";
 import { AGENT_NAME_PATTERN } from "../../../../../domain/work/agent-name.ts";
 import { partOfLine } from "../../../../../domain/work/issue-links.ts";
 import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
@@ -375,6 +375,21 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   }
   const validationDispatched = dispatchPrValidation(REPO, num, branch, { ask: waitingCommentId });
   if (validationDispatched) {
+    // The pull request's own hold (#965), posted only now: the `waiting` ending above is
+    // on the ISSUE, and the run this validation starts claims THAT comment — so nothing
+    // has ever claimed anything on the pull request, whose thread read as a person's for
+    // the whole check and kept comments a running verdict was about to act on. After the
+    // dispatch, never before: a refused one leaves the session open, and a hold standing
+    // for a run nobody started would make the guard remove every comment a person writes
+    // on the pull request. What takes it down is `validate-pull-request.ts`, where a
+    // verdict dispatches nobody.
+    const holdBody = withLLMContext(
+      "exclude",
+      `${HOLD_TAG.write("validation")}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
+    );
+    if (gh("pr", "comment", String(num), "--repo", REPO, "--body", holdBody).code !== 0) {
+      log(`createPr: could not post the validation hold on PR #${num}; a comment made there while CI runs is kept`);
+    }
     // The turn is PARKED: this session ends inside this call, the work it started runs
     // on the pull request, and the node keeps its `atomaton/in-progress` label — the
     // same treatment `launch_sub_agent`'s children get, and the reason

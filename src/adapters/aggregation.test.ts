@@ -111,11 +111,16 @@ function thread(bodies: string[], firstId = 555): FakeGhRule {
   return {
     match: ["api", "issues/5/comments", "--paginate"],
     stdout: JSON.stringify([
-      ...bodies.map((body, i) => ({ id: firstId + i, body })),
+      // `user.type: "Bot"` because these are the machinery's own comments — a dispatch
+      // marker, a `waiting` ending, the aggregation marker. The walk asks who wrote a
+      // comment (#965), and a thread that left them looking like a person's would be
+      // testing something no runner produces: a human comment arriving mid-turn is
+      // removed, which would turn the `waiting` ending into an outstanding request.
+      ...bodies.map((body, i) => ({ id: firstId + i, body, user: { type: "Bot" } })),
       // The aggregation marker, as the freshness probe must find it. Neutral on
       // purpose: a body claiming `atomaton:aggregated` here would be the gate's own
       // idempotency read answering `already-aggregated` before the gate ever ran.
-      { id: MARKER_ID, body: "a comment with no tag on it" },
+      { id: MARKER_ID, body: "a comment with no tag on it", user: { type: "Bot" } },
     ]),
   };
 }

@@ -408,6 +408,35 @@ export const AGGREGATED_TAG = numericTag("aggregated");
 export const SUB_RESULT_TAG = numericTag("sub-result");
 
 /**
+ * The machinery holds this node's turn for a validation it started (#965).
+ *
+ * A validation runs on a pull request while nothing has claimed anything ON that pull
+ * request: `create_pr` posts its `waiting` ending on the ISSUE, and the run it dispatches
+ * claims that comment — so the pull request's own thread was empty for the whole check,
+ * and a person's comment there was read as a person's turn and kept. A verdict then
+ * landed minutes later on a thread that had moved under it.
+ *
+ * `atomaton:hold=validation` is the missing fact: the machinery has asked for a run here
+ * and it has not taken the turn up yet. Read by `TurnReaders.isMachineryHold` — and read
+ * NARROWLY, deliberately. It is not a dispatch marker and it names no agent, so the
+ * questions a dispatch asks (`askSuperseded`'s run-coming branch, the outstanding-request
+ * ordering check) do not see it, and a push ask keeps exactly the identity it had.
+ *
+ * Written by the two things that can start a validation:
+ *
+ *   - `commit_and_push`'s push comment, which is also the ask the re-validated run
+ *     claims — the claim closes the hold the way a claim closes an ask, and the tag
+ *     comes off if the dispatch it was posted for did not happen.
+ *   - `create_pr`, on the pull request, AFTER the dispatch succeeded. Posted before, a
+ *     refused dispatch would leave a hold nothing will ever take up, and the guard
+ *     would remove every person's comment on that pull request for good.
+ *
+ * The other end of its life is `validate-pull-request.ts`: a verdict that dispatches
+ * nobody deletes the unclaimed hold markers, because nothing is coming to take them.
+ */
+export const HOLD_TAG = stringTag("hold", "validation");
+
+/**
  * The notice saying a pull request edits `.github/workflows/`, and so that those edits
  * are not in effect yet (#896).
  *

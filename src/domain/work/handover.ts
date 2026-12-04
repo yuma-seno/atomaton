@@ -28,6 +28,15 @@
  * a settlement cannot say "nobody holds it". That is the invariant, put where it cannot
  * be forgotten instead of restated at each reader.
  *
+ * ## The unclaimed window is the machinery's turn (#965)
+ *
+ * `unclaimed` used to reach the guard as a person's turn: a request of the machinery's
+ * that no run had claimed was read as an ordinary person's window, and a comment there
+ * was kept. #965 corrected that — a run has been asked for and has not started, so the
+ * turn is the machinery's and a comment races it. `shapedThread.holder` carries that
+ * answer and `guard-comment-during-run.ts` acts on it; `whoseTurn` still folds the
+ * machinery into the agent for the questions that ask "is a run working or coming".
+ *
  * ## Why a failed handover is not the turn's ending
  *
  * A claim that never happened leaves no turn to end. The record used to be written in
