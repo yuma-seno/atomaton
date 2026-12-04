@@ -94,6 +94,19 @@ export const CLAIM_WITHOUT_RUN_MINUTES = 360;
  */
 export const PARK_COLLECTION_MINUTES = 30;
 
+/**
+ * How long a turn that ended `awaiting-checks` is given before its hold is called dead.
+ *
+ * The same shape as a park — a `waiting` ending with its claim still open — and a
+ * different wait (#937, #965). An aggregation collects a park seconds after the last
+ * child closes; this one waits on a VALIDATION, whose CI wait defaults to 2400s and whose
+ * job has a 45-minute ceiling. Given `PARK_COLLECTION_MINUTES`, a live validation's lock
+ * was released at the half-hour: the guard kept a person's comment that the verdict was
+ * about to act on, which is the interruption the guard exists to close. So this grace
+ * covers that ceiling with a margin, and a validation that really died recovers on it.
+ */
+export const AWAITING_CHECKS_GRACE_MINUTES = 50;
+
 /** The claim a node's thread leaves open: which ask, which run, and when it was taken. */
 export interface ClaimLock {
   /** The ask comment id the run claimed. */
@@ -133,10 +146,15 @@ export function claimFreshness(claim: ClaimLock, run: RunStatusRead, nowMs: numb
   return age >= CLAIM_WITHOUT_RUN_MINUTES ? "stale" : "fresh";
 }
 
-/** Whether a park has sat past the grace the aggregation is given for it. */
-export function parkOverdue(parkedSince: string, nowMs: number): boolean {
+/** Whether a park has sat past the grace the aggregation is given for it, or the longer
+ * one a validation's hold gets (#965 — see `AWAITING_CHECKS_GRACE_MINUTES`). */
+export function parkOverdue(
+  parkedSince: string,
+  nowMs: number,
+  graceMinutes: number = PARK_COLLECTION_MINUTES,
+): boolean {
   const age = ageMinutes(parkedSince, nowMs);
-  return age !== undefined && age >= PARK_COLLECTION_MINUTES;
+  return age !== undefined && age >= graceMinutes;
 }
 
 /**
@@ -163,7 +181,9 @@ export type LockVerdict = "release" | "hold" | "undetermined";
  * before releasing one: nothing is left open under the node, the grace has passed, and the
  * links could be read at all. All three are about not racing the machinery's own resume. A
  * park released early would hand a person's next command onto a node a parent is about to
- * decide something about.
+ * decide something about. The grace is the wait's own (`AWAITING_CHECKS_GRACE_MINUTES`
+ * when a validation holds the node, #965): releasing a live validation's hold lets a
+ * comment through a turn the verdict is about to act on.
  *
  * `claim` is absent in one real state: a person removed the claim by hand to get out of a
  * lock and left the park standing, which before this was the only way out of a stuck one.
@@ -182,6 +202,14 @@ export function lockVerdict(args: {
   readonly claim: ClaimLock | undefined;
   /** Whether the thread's newest event is a `waiting` ending — a parked turn (#208). */
   readonly parked: boolean;
+  /**
+   * Whether that `waiting` ending is a VALIDATION's hold rather than a park (#937, #965).
+   *
+   * The two are the same shape and different waits, and the wait is what the grace is
+   * for: an aggregation is seconds behind, a validation's CI wait is 2400s under a
+   * 45-minute job. `false` for a park, and for callers that did not read the distinction.
+   */
+  readonly awaitingChecks?: boolean;
   /** When that ending was written. Only read when `parked`. */
   readonly parkedSince: string;
   /**
@@ -200,7 +228,8 @@ export function lockVerdict(args: {
   if (args.parked) {
     if (args.openUnder === undefined) return "undetermined";
     if (args.openUnder > 0) return "hold";
-    if (!parkOverdue(args.parkedSince, args.nowMs)) return "hold";
+    const grace = args.awaitingChecks === true ? AWAITING_CHECKS_GRACE_MINUTES : PARK_COLLECTION_MINUTES;
+    if (!parkOverdue(args.parkedSince, args.nowMs, grace)) return "hold";
     // The park is overdue and nothing is open under it. A resume that IS dispatched
     // claims the parked ask first, so a claim made after the park is a live run holding
     // the ball and its own ending will answer — that is what this last check reads.

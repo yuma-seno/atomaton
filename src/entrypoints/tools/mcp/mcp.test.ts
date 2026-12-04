@@ -1024,11 +1024,21 @@ describe("mcp/github.ts", () => {
       const created = calls.find((argv) => argv.includes("pr") && argv.includes("create"));
       const body = created?.[created.indexOf("--body") + 1] ?? "";
       expect(body, "no reviewer line is written").not.toMatch(/^\//m);
-      const notice = calls.find((argv) => argv.includes("pr") && argv.includes("comment"));
+      // Two comments on the pull request now (#965): the hold the validation runs
+      // under, and the notice a person reads. The hold is what makes a comment posted
+      // while CI runs an interruption of a run that is starting rather than a person's
+      // turn, so both are asserted here, where `create_pr` writes them.
+      const comments = calls
+        .filter((argv) => argv.includes("pr") && argv.includes("comment"))
+        .map((argv) => argv[argv.indexOf("--body") + 1] ?? "");
       expect(
-        notice?.[notice.indexOf("--body") + 1],
+        comments.find((text) => text.includes("no reviewer named and nobody mentioned")),
         "the person is told nothing is scheduled to look at it",
-      ).toContain("no reviewer named and nobody mentioned");
+      ).toBeTruthy();
+      expect(
+        comments.find((text) => text.includes("atomaton:hold=validation")),
+        "the pull request is held for the validation this dispatch started",
+      ).toBeTruthy();
     } finally {
       removeTemp(root);
       removeTemp(dir);
@@ -1080,11 +1090,21 @@ describe("mcp/github.ts", () => {
       const body = created?.[created.indexOf("--body") + 1] ?? "";
       // No name, so no `/<agent>` line: an empty reviewer is not an agent called "".
       expect(body, "no reviewer line is written").not.toMatch(/^\//m);
-      const notice = calls.find((argv) => argv.includes("pr") && argv.includes("comment"));
+      // Two comments on the pull request now (#965): the hold the validation runs
+      // under, and the notice a person reads. The hold is what makes a comment posted
+      // while CI runs an interruption of a run that is starting rather than a person's
+      // turn, so both are asserted here, where `create_pr` writes them.
+      const comments = calls
+        .filter((argv) => argv.includes("pr") && argv.includes("comment"))
+        .map((argv) => argv[argv.indexOf("--body") + 1] ?? "");
       expect(
-        notice?.[notice.indexOf("--body") + 1],
+        comments.find((text) => text.includes("no reviewer named and nobody mentioned")),
         "the person is told nothing is scheduled to look at it",
-      ).toContain("no reviewer named and nobody mentioned");
+      ).toBeTruthy();
+      expect(
+        comments.find((text) => text.includes("atomaton:hold=validation")),
+        "the pull request is held for the validation this dispatch started",
+      ).toBeTruthy();
     } finally {
       removeTemp(root);
       removeTemp(dir);
@@ -1836,6 +1856,9 @@ describe("mcp/github.ts", () => {
             { match: ["pr", "list"], stdout: JSON.stringify([{ number: 123 }]) },
             // ...the push comment it posts is fine (the id the dispatch quotes #285)...
             { match: ["issues/123/comments"], stdout: "555" },
+            // ...the hold that comment carries comes back off (the dispatch below is
+            // refused, so no validation is running under it — #965)...
+            { match: ["api", "issues/comments/555", "PATCH"], stdout: "" },
             // ...and the dispatch itself is what GitHub refuses.
             { match: ["workflow", "run"], code: 1 },
           ]),
@@ -1870,8 +1893,20 @@ describe("mcp/github.ts", () => {
       // The same read the fake itself does: substring per argv element, because the
       // element holds the full path, not the needle.
       const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
-      expect(calls.some((argv) => argv.some((a) => a.includes("issues/123/comments")) && argv.includes("POST"))).toBe(true);
+      const posted = calls.find((argv) => argv.some((a) => a.includes("issues/123/comments")) && argv.includes("POST"));
+      expect(posted, "the push comment is posted before the dispatch").toBeTruthy();
+      // It carries the hold (#965): while the validation this comment starts is running,
+      // nothing has claimed anything ON the pull request, so without this its thread reads
+      // as a person's and a comment made there is kept for a verdict already on its way.
+      expect(posted?.[posted.indexOf("-f") + 1]).toContain("atomaton:hold=validation");
       expect(calls.some((argv) => argv[0] === "workflow" && argv[1] === "run")).toBe(true);
+      // And the hold comes OFF with the dispatch that never happened: a marker left
+      // standing would keep the newest turn event `asked` for good, and every comment a
+      // person writes on the pull request would be removed for a run nobody started.
+      const patched = calls.find((argv) => argv.some((a) => a.includes("issues/comments/555")) && argv.includes("PATCH"));
+      expect(patched, "the refused dispatch takes its hold back").toBeTruthy();
+      expect(patched?.[patched.indexOf("-f") + 1]).not.toContain("atomaton:hold=validation");
+      expect(refusedReport).not.toContain("could not be edited");
     } finally {
       removeTemp(root);
       removeTemp(dir);

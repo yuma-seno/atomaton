@@ -74,8 +74,22 @@ export type TurnEvent =
   /** An agent finished and gave the node back to a person. */
   | "returned";
 
-/** Who holds a node's turn. */
+/** Who holds a node's turn, from the event rule `whoseTurn` answers. */
 export type TurnHolder = "agent" | "person";
+
+/**
+ * Who holds a node's turn, as the SHAPED thread leaves it (#965).
+ *
+ * Three answers, because the machinery is not a person: a request it has put down and
+ * no run has claimed yet (`atomaton:hold=validation`, a dispatch marker, a hand-off on
+ * its way) is the ball in the MACHINERY's hands, and a person's comment there is an
+ * interruption of a run that is coming — the same harm the guard removes a comment for
+ * while a claim is open. A request nobody has claimed used to read as a person's, which
+ * is the read #965 corrects.
+ *
+ * `person` is what a returned ending leaves, and the empty thread a person just opened.
+ */
+export type ThreadHolder = "agent" | "machine" | "person";
 
 /**
  * How to read the events out of a body.
@@ -144,6 +158,19 @@ export interface TurnReaders {
    * with no claim moves nothing.
    */
   claim: (body: string) => { ask: number; run: number } | undefined;
+  /**
+   * Whether a body is the machinery's own hold on the turn — `atomaton:hold=validation`
+   * (#965).
+   *
+   * Deliberately its own reader, not folded into `isDispatchMarker` or
+   * `requestedAgent`: those two answer the questions a dispatch asks (is a run coming,
+   * is an ask outstanding, has this ask been superseded by a newer one), and a hold
+   * marker is none of them. Read through them it would change the answers those
+   * questions give about a push ask, which is the identity `commit_and_push` re-validates
+   * against. The one question it answers is the turn's: the machinery holds this node
+   * for a verdict that is coming, so a person's comment here races a run.
+   */
+  isMachineryHold: (body: string) => boolean;
   /**
    * The ask id a body's ending answers, when it answers one (#285).
    *
@@ -227,16 +254,24 @@ export interface ShapedThread<T extends ThreadEntry = ThreadEntry> {
   events: TurnEvent[];
   /**
    * Who holds the turn when the walk ends: the agent while a claim is open, the
-   * person otherwise (#285).
+   * machinery while a request of its own stands unclaimed, and the person after an
+   * ending handed the node back (#965).
    *
    * A claim — `atomaton:took` — is a run saying "I took up this ask", and the ending
    * that answers it hands the ball back. Between them, and only between them, the
-   * ball is with an agent. A request nobody has claimed yet is NOT the agent's by
-   * this answer: the run that will take it has not started, and a person's comment
-   * in that window is kept and reaches that run's context rather than being deleted
-   * on the strength of a turn nobody had taken. The questions that DO care about a
-   * request nobody has taken up ask `requestOutstanding`, which keeps the event
-   * rule — this answer is the guard's, and the guard's alone.
+   * ball is with an agent.
+   *
+   * The machinery's half is the window #965 corrects: a request nobody has claimed —
+   * a person's command whose dispatch went out, a marker the machinery posted, the
+   * hold it takes for a validation — is a run that has been asked for and has not
+   * started. A person's comment there is an interruption of a turn that is coming, and
+   * it is removed with a notice saying whose the turn is. Before #965 this read as the
+   * person's, and the comment was kept with no run to reach.
+   *
+   * The guard is the reader of this answer (`commentWouldBeRemoved`), and the answer is
+   * the whole rule: a comment is removed exactly when the holder is not a person. The
+   * claim outranks the newest event — a claim still open under an ending that answered
+   * another ask is the agent's — and the event rule decides the rest.
    *
    * One ending does not hand the ball back while answering: `waiting` PARKS the
    * turn on the agents working under this node (#208), so the claim it answers
@@ -245,8 +280,11 @@ export interface ShapedThread<T extends ThreadEntry = ThreadEntry> {
    *
    * Read from `holderOf` over the handover the walk leaves (#829): the three states
    * `domain/work/handover.ts` names are what answers it here, not a mapping of its own.
+   * `unclaimed` has two halves and the event rule separates them — a request nobody has
+   * taken up is the machinery's, and one an ending answered is the person's — so the
+   * question this field asks is the same one the walk asked of every comment above.
    */
-  holder: TurnHolder;
+  holder: ThreadHolder;
   /**
    * The claim the walk leaves open, when one is — its ask and the run that took
    * it (#208). The stop receipt reads this to end a PARK: the claim a `waiting`
@@ -279,6 +317,12 @@ function eventOf(entry: Pick<ThreadEntry, "body" | "quoted">, readers: TurnReade
   // spends the request it names.
   if (readers.wrappedUp(entry.body)) return "wrapped-up";
   if (readers.requestedAgent(entry.body) !== "") return "asked";
+  // The machinery's own hold (#965): a validation is running and its verdict decides
+  // what happens next. Spelled `asked` because that is what it is — a request the
+  // machinery put down for a run, which the verdict takes up — and every reader of the
+  // turn vocabulary already answers correctly for it: the turn is the machinery's, and
+  // a person's comment here is an interruption.
+  if (readers.isMachineryHold(entry.body)) return "asked";
   return undefined;
 }
 
@@ -363,11 +407,13 @@ function handoverAfter(event: TurnEvent | undefined): HandoverState | undefined 
  * The last event decides. An empty thread is a person's: nothing has been asked for,
  * so there is nothing for an agent to be doing.
  *
- * The guard no longer asks this — the shaping reads the claims (`ShapedThread.holder`),
- * because the guard's question is "was a run holding the ball", and the claim is what
- * says so. What still asks the event rule is "is a run working OR COMING"
- * (`runInFlight`: a request nobody has claimed yet is a run on its way, and a stop
- * must reach it), and the label's release rule, which reads one ending's meaning.
+ * The guard asks this together with the shaping's holder (#965): `holder` answers for
+ * the claim, which outranks the newest event — a claim still open under an ending that
+ * answered another ask is the agent's — and this rule answers for the machinery's half,
+ * where no claim is open and the newest word is an ask nobody has taken up yet. What
+ * still asks the event rule ALONE is "is a run working OR COMING" (`runInFlight`: a
+ * request nobody has claimed yet is a run on its way, and a stop must reach it), and the
+ * label's release rule, which reads one ending's meaning.
  *
  * `waiting` is the agent's turn (#208): a parked turn is not a returned one. The
  * node's own run ended inside a child-starting call, and the ball sits with the
@@ -629,14 +675,19 @@ export function askStanding(
  *
  * ## What it removes
  *
- * A person's comment that arrived while the ball was already with an agent — the
- * guard's rule, applied to the whole thread in order: walk it oldest first, and drop
- * each such comment as it is reached. It is any human comment, not only a command: a
- * person's remark made mid-run would otherwise sit unseen until the run finished, and
- * the guard removes it for the same reason it removes a command.
+ * A person's comment that arrived while the turn was NOT a person's — a claim the walk
+ * has open, or an event rule that names the agent (#965) — the guard's rule, applied to
+ * the whole thread in order: walk it oldest first, and drop each such comment as it is
+ * reached. It is any human comment, not only a command: a person's remark made mid-turn
+ * would otherwise sit unseen until the turn finished, and the guard removes it for the
+ * same reason it removes a command.
  *
- * A comment that arrives while the ball is with a person is kept — it is the request
- * that starts the next turn, or an ordinary remark that moves nothing.
+ * The machinery's half of that rule is #965's: a request nobody has claimed yet — a
+ * command whose dispatch went out, a marker, the hold a validation takes — is the ball
+ * in the machinery's hands, and a comment landing there races a run that is starting.
+ * The person's half is a returned ending, a failed handover, and the empty thread: a
+ * comment there is the request that starts the next turn, or an ordinary remark that
+ * moves nothing.
  *
  * The machinery's own comments are never removed, whatever they say: a dispatch marker
  * is the machinery taking up a request, and an agent's result is the turn ending.
@@ -653,13 +704,15 @@ export function shapedThread<T extends ThreadEntry>(comments: readonly T[], read
   const kept: T[] = [];
   const events: TurnEvent[] = [];
   // The ask id of the newest claim not yet answered — the claimed-and-unanswered
-  // state. Undefined is a person's turn, whatever the events say: the claim is what
-  // makes the ball the agent's (#285), and an unclaimed ask is a run that has not
-  // started yet rather than one that is working.
+  // state. Undefined is the ball not being a run's, whatever the events say: the claim
+  // is what makes the ball the agent's (#285), and the event rule decides the rest.
   let openClaim: number | undefined;
   let openClaimRun: number | undefined;
   for (const entry of comments) {
-    if (entry.isHuman && openClaim !== undefined) continue;
+    // The comment's own arrival decides it (#206): the claim the walk has open, or the
+    // events BEFORE it leaving a run working or coming. Its own event is not pushed yet,
+    // which is what keeps a person's own command — the request that starts the turn.
+    if (entry.isHuman && (openClaim !== undefined || whoseTurn(events) === "agent")) continue;
     kept.push(entry);
     if (!entry.quoted) {
       // Claims and their answers move the state in the same walk that shapes the
@@ -688,16 +741,20 @@ export function shapedThread<T extends ThreadEntry>(comments: readonly T[], read
   }
   // The handover this walk leaves standing (#829): a claim still open is `claimed`; with
   // none open the ball is not an agent's, and the newest word decides only between the two
-  // ways that can be — a settlement is `wrapped-up`, and everything else is an ask the
-  // machinery is still holding. `holderOf` is what says whose ball each of those is, and a
-  // guard deciding whether a person may write reads only the agent's half: the machinery's
-  // ball is a run that has not started, and a person's comment in that window must reach it.
+  // ways that can be — a settlement is `wrapped-up`, and everything else is an ask.
   const handover: HandoverState =
     openClaim !== undefined ? "claimed" : events[events.length - 1] === "wrapped-up" ? "wrapped-up" : "unclaimed";
+  const holding = holderOf(handover);
   return {
     comments: kept,
     events,
-    holder: holderOf(handover) === "agent" ? "agent" : "person",
+    // `unclaimed` is two states wearing one word (#965): a request nobody has taken up
+    // yet — the machinery's turn, and the window this issue is about — and a request an
+    // ending ANSWERED, which hands the ball back to a person. The event rule is what tells
+    // them apart, and it is the rule the walk applied to every comment above, so the
+    // holder and the shaping cannot disagree about where the ball is. With that, this one
+    // field is the whole answer the guard's removal rule reads.
+    holder: holding === "machine" && whoseTurn(events) === "person" ? "person" : holding,
     ...(openClaim !== undefined ? { openClaim: { ask: openClaim, run: openClaimRun ?? 0 } } : {}),
   };
 }

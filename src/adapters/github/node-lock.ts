@@ -26,6 +26,7 @@ export function lockAbandoned(repo: string, number: string | number, lock: Threa
       claim: lock.claim,
       parked: lock.park !== undefined,
       parkedSince: lock.park?.at ?? "",
+      awaitingChecks: lock.park?.awaitingChecks === true,
       openUnder: lock.park !== undefined ? openUnderOf(repo, number) : 0,
       run:
         lock.claim !== undefined && lock.claim.run > 0

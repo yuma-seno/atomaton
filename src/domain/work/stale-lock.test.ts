@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  AWAITING_CHECKS_GRACE_MINUTES,
   CLAIM_WITHOUT_RUN_MINUTES,
   PARK_COLLECTION_MINUTES,
   claimFreshness,
@@ -166,6 +167,47 @@ describe("lockVerdict, a parked node", () => {
     expect(verdictOf({ claim: claim(9, ago(0.5)), openUnder: 0, run: OVER })).toBe("release");
     // An unanswerable run on an overdue park is undetermined, like everywhere else.
     expect(verdictOf({ claim: claim(9), openUnder: 0, run: UNREAD })).toBe("undetermined");
+  });
+});
+
+describe("a validation's hold is given its own grace (#937, #965)", () => {
+  const awaiting = (sinceMinutes: number): string =>
+    lockVerdict({
+      claim: claim(7),
+      parked: true,
+      parkedSince: ago(sinceMinutes),
+      awaitingChecks: true,
+      openUnder: 0,
+      run: OVER,
+      nowMs: NOW,
+    });
+
+  test("the grace covers the validation's own wait, not the aggregation's", () => {
+    // Forty minutes in: past PARK_COLLECTION_MINUTES, and still inside the validation's
+    // 2400s CI wait under a 45-minute job. Releasing here lets a person's comment through
+    // a turn a verdict is about to act on, which is the interruption the guard exists to
+    // close — measured live on PR #964.
+    expect(awaiting(PARK_COLLECTION_MINUTES + 10)).toBe("hold");
+    expect(awaiting(AWAITING_CHECKS_GRACE_MINUTES - 1)).toBe("hold");
+  });
+
+  test("past it, a validation that really died recovers", () => {
+    // Nothing else releases a hold whose job was killed before it could conclude, so the
+    // grace is also the recovery: past it the comment is kept and reaches the thread.
+    expect(awaiting(AWAITING_CHECKS_GRACE_MINUTES)).toBe("release");
+  });
+
+  test("a park keeps the shorter grace: the same shape, a different wait", () => {
+    // The two are one lock and two waits, and the flag is the only difference.
+    const park = lockVerdict({
+      claim: claim(7),
+      parked: true,
+      parkedSince: ago(PARK_COLLECTION_MINUTES + 10),
+      openUnder: 0,
+      run: OVER,
+      nowMs: NOW,
+    });
+    expect(park).toBe("release");
   });
 });
 
