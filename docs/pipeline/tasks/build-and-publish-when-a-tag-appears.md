@@ -45,6 +45,24 @@ says which branch that commit has to be inside. It means the same thing here as 
 `on_merge` — **which branch's reviewed content this deployment ships** — and with a
 tag it is the only thing saying so.
 
+## Which tag your commands run for
+
+With Atomaton's own `atomaton-deploy.yml` the run is at your default branch, not at the
+tag: it is always started there, and the ref being deployed travels as an input so that
+the tree being deployed cannot decide what deploying means.
+`GITHUB_REF_NAME` inside a tag deployment is therefore your default branch, and a
+script that reads it to learn its version reads `main`. (A `deploy.your_workflow` of
+your own is started at the tag itself, and does see it.)
+
+What the job checked out IS the tag, so the tree is where to ask:
+
+```bash
+TAG=$(git describe --tags --exact-match)
+```
+
+The recovery dispatch (`gh workflow run atomaton-deploy.yml --ref v1.2.3 -f
+target=publish`) checks the same tag out and answers the same way.
+
 ## One entry per platform
 
 An entry is one job on one runner, and `runs_on` sits on the entry because the

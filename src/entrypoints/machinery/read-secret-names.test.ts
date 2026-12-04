@@ -38,19 +38,22 @@ describe("declarationIn", () => {
    * `tools.secrets` and nothing else. A check or a deployment names its credentials
    * on the entry that uses them, and those travel in the matrix its planning job
    * published -- not through this step, whose one job is the agent's own process.
+   *
+   * Parsed input, because parsing a config.yaml is the boundary's job
+   * (`adapters/runner/config.ts`) and what is left here is the one decision.
    */
   test("reads tools.secrets", () => {
-    expect(declarationIn("tools:\n  secrets: [A]\n")).toEqual(["A"]);
+    expect(declarationIn({ tools: { secrets: ["A"] } })).toEqual(["A"]);
   });
 
   test("an absent section declares nothing", () => {
-    expect(declarationIn("{}")).toBeUndefined();
+    expect(declarationIn({})).toBeUndefined();
   });
 
   // Crossing these would put a deployment credential in the agent's own
   // environment, which is the boundary these lists exist to draw.
   test("a deployment's own credentials are not the agent's", () => {
-    const config = "tools:\n  secrets: [A]\ndeploy:\n  on_merge:\n    - name: ship\n      secrets: [C]\n";
+    const config = { tools: { secrets: ["A"] }, deploy: { on_merge: [{ name: "ship", secrets: ["C"] }] } };
     expect(declarationIn(config)).toEqual(["A"]);
   });
 });

@@ -27,19 +27,21 @@
  *     `unprefixed` server's name could not be resolved from its tool names and every
  *     hook it declared, allowlist included, was silently skipped. Each pattern still
  *     matched a tool the server had; none was dead; nothing was reported.
- *   - an allowlist entry is deleted: allowlists keep the named tools, so the server
- *     comes up one tool short, and no pattern is left behind to complain about
+ *   - the narrowing narrows more than it used to: an allowlist entry deleted, or a
+ *     `files` entry moved to `--mode readonly`. Both leave the server one tool short,
+ *     and no pattern is left behind to complain about
  *
  * What both change is the SET of tools the agent ends up holding, and nothing that
  * reads a pattern can see a set. So the second phase asks for the set itself: one
  * `atoma run` per server in `EXACT_TOOL_SETS`, against a stop-immediately LLM on
  * loopback, reading the tool list out of the request the model receives. That request
- * is what the agent is handed — after the core has applied the allowlist, or failed
- * to — which is the one place either defect is visible.
+ * is what the agent is handed — after the core has applied the entry's hooks and the
+ * server has decided its own mode, or failed to — which is the one place either defect
+ * is visible.
  *
  * `atoma validate` cannot answer it: it reports findings and never builds the
- * registry that decides what is advertised. A second reading of the allowlist here
- * would answer only whether this file agrees with itself.
+ * registry that decides what is advertised. A second reading of the entry here would
+ * answer only whether this file agrees with itself.
  *
  * ## Which tree it starts servers from
  *
@@ -82,6 +84,28 @@ import { machineryPath, machineryRoot } from "../../adapters/runner/machinery.ts
 import { defineScript } from "./lib/script-ref.ts";
 
 export const ref = defineScript(import.meta.url);
+
+/**
+ * How long atoma may wait for ONE MCP server to initialise, in seconds.
+ *
+ * atoma's own default is 120, and a cold start on a GitHub runner has already gone
+ * past it: the `atomaton-tools` job on PR #817 spent 2m3s in this step and failed on a
+ * server that would not initialise in time, whose first start loads a 544MB reranker
+ * model. On a fresh runner there is no second start to be fast, so the budget is set
+ * here rather than left to whatever the runner manages.
+ *
+ * 300, and the number is a decision rather than a round figure. Less sits close enough
+ * to the 120 that already failed to be another attempt rather than a fix; 600 puts the
+ * six definitions' worst case at twice the job's own `timeout-minutes: 30`, so the
+ * pathological run would be ended by GitHub rather than by a finding. 300 leaves that
+ * worst case at the job's ceiling — reachable only if every definition's cold start
+ * hangs, where the measured shape is one slow start per runner and a quick one after it.
+ *
+ * The phase below that runs an agent allows this plus thirty: a whole run has to outlast
+ * one server's initialisation, or its own ceiling would cut the run before the server it
+ * is waiting on had been given this much.
+ */
+const MCP_INIT_BUDGET_SECS = 300;
 
 /**
  * A provider that ends the turn without being asked anything.
@@ -142,7 +166,9 @@ function serveStoppingProvider(seen: { tools: string[]; completions: number }) {
  * `--max-runtime-secs` is a ceiling on the loop rather than on a server that will not
  * initialise — atoma's own connection timeout answers that one — but it is what keeps
  * a run that somehow keeps going from spending the job's whole thirty minutes on a
- * question with one answer.
+ * question with one answer. It sits above `MCP_INIT_BUDGET_SECS` for that reason: a
+ * ceiling lower than a server's own budget would cut the run while the server was
+ * still inside the time it was given.
  */
 async function advertisedTools(
   atoma: string,
@@ -181,7 +207,7 @@ async function advertisedTools(
         "--tools-file", toolsFile,
         "--prompt-file", prompt,
         "--max-iterations", "2",
-        "--max-runtime-secs", "120",
+        "--max-runtime-secs", String(MCP_INIT_BUDGET_SECS + 30),
       ],
       {
         stdout: "inherit",
@@ -189,6 +215,7 @@ async function advertisedTools(
         env: {
           ...env,
           [MACHINERY_ROOT_VAR]: machineryRoot() ?? ".",
+          ATOMA_MCP_INIT_TIMEOUT: String(MCP_INIT_BUDGET_SECS),
           // Named so the client resolves, valued so nothing real is reachable. The
           // base URL is the whole of the redirection; the key is a string the local
           // server never looks at.
@@ -324,7 +351,19 @@ export async function main(): Promise<void> {
       // `write-tools-file.ts` writes are `bun run ${ATOMATON_MACHINERY_ROOT}/...`, so
       // an unset variable expands to nothing rather than to this tree, and every
       // server fails to start with a path that begins at the filesystem root.
-      { stdout: "inherit", stderr: "inherit", env: { ...env, [MACHINERY_ROOT_VAR]: machineryRoot() ?? "." } },
+      //
+      // This is the phase that starts the most servers, one definition at a time, so
+      // the init budget reaches every one of them here rather than only where a run
+      // is started.
+      {
+        stdout: "inherit",
+        stderr: "inherit",
+        env: {
+          ...env,
+          [MACHINERY_ROOT_VAR]: machineryRoot() ?? ".",
+          ATOMA_MCP_INIT_TIMEOUT: String(MCP_INIT_BUDGET_SECS),
+        },
+      },
     );
     console.log("::endgroup::");
     if (result.exitCode !== 0) failed += 1;
@@ -345,8 +384,9 @@ export async function main(): Promise<void> {
   const wrong = await checkExactToolSets(atoma, toolsFile, work);
   if (wrong > 0) {
     console.error(
-      `::error::${wrong} server(s) do not advertise the tools they are supposed to. The allowlist that ` +
-        "narrows them is the only thing that does, so this is a capability an agent now has.",
+      `::error::${wrong} server(s) do not advertise the tools they are supposed to. The entry that ` +
+        "narrows them — an allowlist, or the `--mode` the program is started in — is the only thing " +
+        "that does, so this is a capability an agent now has.",
     );
     process.exit(1);
   }

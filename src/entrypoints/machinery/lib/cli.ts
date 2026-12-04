@@ -19,10 +19,15 @@
 /**
  * Read the flags a script knows, ignoring loudly any it does not.
  *
- * For a script a workflow runs from a DIFFERENT release than its own: the job that
- * deliberately checks the default branch out — `plan-deploy.ts`. Its workflow file comes
- * from the branch that was pushed and its script from the default branch, so for one
- * cycle, during an upgrade, the two are different releases.
+ * For a script that a workflow file from ANOTHER tree can run: the planning job of a
+ * deployment, whose checkout is pinned to the default branch so that what may be deployed
+ * is a merged declaration. `plan-deploy.ts` therefore comes from the default branch while
+ * the workflow file that ran it comes from `github.ref` — and a person pressing "Run
+ * workflow" and picking another branch is a real way for those to be one release apart.
+ *
+ * A push used to be the other way, and it no longer is: a `push` reaches
+ * `atomaton-deploy-entry.yml` and starts the deployment at the default branch, so file and
+ * script are the same tree there (#813).
  *
  * `parseArgs` is strict by default and throws `ERR_PARSE_ARGS_UNKNOWN_OPTION` on a
  * flag it has not heard of. Measured, on the self-deploy pull request for v0.1.156:

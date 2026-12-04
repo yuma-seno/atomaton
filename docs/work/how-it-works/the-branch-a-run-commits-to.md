@@ -57,6 +57,12 @@
   checked out. `merge_base_into_branch` deepens the checkout to where the two
   histories meet before merging, so `refusing to merge unrelated histories` is
   never the answer to a merge base that only this clone had truncated.
+- A push GitHub refuses permanently — a credential with no permission to write a
+  path the commit touches, a protected branch — leaves no commit behind. Nothing
+  reached the remote, so the commit is the tool's own to take back:
+  `commit_and_push` removes the commit it just made and keeps its changes staged,
+  and `merge_base_into_branch` restores the worktree to where the merge started.
+  Retrying the same content meets the same refusal, and the error says so.
 - `sync_branch` is the other question and does not answer this one: it
   fast-forwards a branch to its own remote branch, and brings no base in.
 

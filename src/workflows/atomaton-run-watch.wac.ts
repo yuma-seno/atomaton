@@ -1,10 +1,10 @@
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import type { WorkflowRunCompletedEvent } from "@octokit/webhooks-types";
-import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { DefinedJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
 import { githubEvent } from "./actions/github-context.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
-import { scriptCommandWithArgs } from "./actions/script-call.ts";
+import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
+import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { ref as reconcileRunEndingRef } from "../entrypoints/machinery/reconcile-run-ending.ts";
 
@@ -27,6 +27,21 @@ import { ref as reconcileRunEndingRef } from "../entrypoints/machinery/reconcile
  * line of defence, not a replacement: the run's colour still belongs to the inside
  * report alone, because it is decided at completion, before any outside step could
  * speak.
+ *
+ * The run that claimed NOTHING is the second shape it settles (#848): one that was
+ * cancelled, timed out or lost its runner before the claim step leaves the ask it
+ * was started for unclaimed, and the inside writer (`report-pre-claim-failure.ts`)
+ * reaches nothing of a run whose runner vanished — nor of an entry run that died
+ * before the runner was called at all. The record it then posts is that writer's
+ * own — same functions, same tag — and a run that claimed nothing because it had
+ * nothing to do is kept out by the conclusion (green is the no-op) and by the kind
+ * of ask the thread holds (the machinery's own marker belongs to a run dispatched
+ * directly, which may still be queued).
+ *
+ * What stays outside this workflow's reach is a runner run the machinery dispatched
+ * with `GITHUB_TOKEN` — GitHub starts no `workflow_run` for its own token's events,
+ * so a dispatched run that dies before claiming is invisible here, and the inside
+ * writer is its only catcher.
  *
  * The entry workflows are on the list because GitHub records no run for a CALLED
  * workflow — they execute the runner as a reusable workflow, so the first run of
@@ -116,13 +131,12 @@ export const atomatonRunWatch = new Workflow("atomaton-run-watch", {
       // reusable workflow, so the first run of every chain (a person's command, a
       // new issue) exists only as its caller's run, and a caller that was cancelled
       // or timed out would jam its thread with no watch on it at all. A run that
-      // never took a turn — a no-op entry whose event count was zero — writes no
-      // claim; `reconcile-run-ending`'s second gate (`tookTurn`) keeps the watch
-      // silent on those, and it reads the event that started the watched run
-      // (`workflow_run.event`, below) to tell a command-consuming run from one —
-      // an entry run started by a new issue, whose run mints its own ask at claim
-      // time (#636) — that must never claim a person's command as its own. This
-      // workflow's own runs are not in the list and never re-trigger it.
+      // never took a turn writes no claim, and `reconcile-run-ending` settles it only
+      // where the thread says a handover was placed and this run died without taking
+      // it (#848): a no-op entry whose event count was zero ends green and is left
+      // alone, and an entry run started by a new issue mints its own ask at claim
+      // (#636), which is a claim it never wrote. This workflow's own runs are not in
+      // the list and never re-trigger it.
       workflows: ["Atomaton Runner", "Atomaton Entry", "Atomaton Manual Comment"],
       types: ["completed"],
     },
@@ -142,7 +156,7 @@ export const atomatonRunWatch = new Workflow("atomaton-run-watch", {
     // runs deployed after the watched one started. A watch pinned to the watched
     // run's commit would read older formats forever and miss the runs the newest
     // release changed the shape of.
-    new ActionsCheckoutV4({}),
+    defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
     new SetupBunAction({ name: "Setup Bun" }),
     new TypedOutputsStep({
       name: "Reconcile the run's ending",
@@ -164,12 +178,18 @@ export const atomatonRunWatch = new Workflow("atomaton-run-watch", {
         RUN_ID: githubEvent<WorkflowRunCompletedEvent>((e) => e.workflow_run.id),
         RUN_URL: githubEvent<WorkflowRunCompletedEvent>((e) => e.workflow_run.html_url),
         CONCLUSION: githubEvent<WorkflowRunCompletedEvent>((e) => e.workflow_run.conclusion),
+        // When the watched run started — the other end of "was this ask placed before the
+        // run it is read against". A request that arrived afterwards is a later turn's,
+        // with a run of its own queued, so it is not the handover this run was to take
+        // (#848).
+        STARTED_AT: githubEvent<WorkflowRunCompletedEvent>((e) => e.workflow_run.run_started_at),
       },
-      run: `${scriptCommandWithArgs(reconcileRunEndingRef, {
+      run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, reconcileRunEndingRef, {
         "display-title": "\${DISPLAY_TITLE}",
         "run-id": "\${RUN_ID}",
         "run-url": "\${RUN_URL}",
         conclusion: "\${CONCLUSION}",
+        "started-at": "\${STARTED_AT}",
       })}\n`,
     }),
   ]),

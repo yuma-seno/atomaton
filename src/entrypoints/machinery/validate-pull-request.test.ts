@@ -4,11 +4,30 @@ import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { FAKE_GH_IMPL } from "./testing/fake-gh-env.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
-import { parseGithubOutput, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
-import { findExistingCiRun, pickDispatchedRun } from "./validate-pull-request.ts";
+import {
+  makeConfigDir,
+  parseGithubOutput,
+  removeTemp,
+  runWithFakeGh,
+  scriptPath,
+  type FakeGhRule,
+} from "./testing/harness.ts";
+import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
+import { findReusableCiRun, pickDispatchedRun } from "./validate-pull-request.ts";
+
+/**
+ * The workflow this fixture's config resolves to: the script reads `checks.your_workflow`
+ * with the shipped name as its fallback, and the fixture declares no own workflow.
+ *
+ * It was a made-up `ci.yml` until #836 moved the name out of the step and into the
+ * script. That was harmless while nothing compared it -- `ciDispatchArgs` reads the name
+ * to tell a project's own workflow from the shipped one, and the stand-in chose the wrong
+ * arm the moment that landed.
+ */
+const CI = DEFAULT_CI_WORKFLOW;
 
 type Run = Parameters<typeof pickDispatchedRun>[0][number];
-type CiRun = Parameters<typeof findExistingCiRun>[0][number];
+type CiRun = Parameters<typeof findReusableCiRun>[0][number];
 
 function run(overrides: Partial<Run> = {}): Run {
   return {
@@ -16,6 +35,8 @@ function run(overrides: Partial<Run> = {}): Run {
     status: "completed",
     conclusion: "success",
     head_sha: "abc123",
+    // A run of the old form, dispatched AT the head: the title says nothing about it.
+    display_title: "Atomaton Check",
     created_at: "2026-08-15T10:00:00Z",
     event: "workflow_dispatch",
     ...overrides,
@@ -71,46 +92,69 @@ describe("pickDispatchedRun", () => {
     expect(picked?.status).toBe("in_progress");
     expect(picked?.conclusion).toBeNull();
   });
+
+  // The form CI is dispatched in now: the run is on the DEFAULT branch, so `head_sha`
+  // is that branch's head and the pull request's commit is only in the title. A reader
+  // that still matched `head_sha` would never find the run it started, wait out the
+  // timeout, and write a failing check for a commit nothing was wrong with.
+  test("finds a run dispatched from the default branch, which names the head in its title", () => {
+    const fromDefault = run({
+      id: 11,
+      head_sha: "defaultbranchhead",
+      display_title: "Atomaton Check on abc123",
+    });
+    expect(pickDispatchedRun([fromDefault], "abc123", "2026-08-15T09:59:00Z")?.id).toBe(11);
+  });
+
+  // The other pull request's run of the same workflow: same branch, different commit.
+  test("ignores a default-branch dispatch that names a different head", () => {
+    const other = run({ head_sha: "defaultbranchhead", display_title: "Atomaton Check on def456" });
+    expect(pickDispatchedRun([other], "abc123", "2026-08-15T09:59:00Z")).toBeUndefined();
+  });
 });
 
 /**
  * CI is dispatched more than once for the same commit -- `create_pr`,
  * `commit_and_push`, and a person's `/agent` comment each start a validation -- and
- * each used to run CI again from scratch. The commit has not changed between them,
- * so the verdict cannot have, and the second and third runs bought nothing but
- * runner time. This is the reader that lets a validation reuse what is already there.
+ * each used to run CI again from scratch. This is the reader that lets a validation
+ * adopt what is already there instead.
+ *
+ * Only a pass is adopted (#811). What CI checks depends on the default branch as well
+ * as on this tree, so a red run can stay red after main is fixed -- and the head does
+ * not move when main does, so nothing ever asks the question again. A failure is
+ * therefore re-dispatched, not reported again.
  *
  * Its candidate list spans two events, and #471 is why. A person's `/reviewer` on a
  * pull request whose own `pull_request` run had already gone green dispatched a
  * second run for the same commit and posted "CI is running" under a page of green
  * checks. The green was there; this reader was looking at one event only.
  */
-describe("findExistingCiRun", () => {
+describe("findReusableCiRun", () => {
   const ci = "atomaton-check.yml";
 
   test("finds a completed run for this commit and workflow", () => {
-    const found = findExistingCiRun([ciRun({ id: 9 })], ci, "abc123");
+    const found = findReusableCiRun([ciRun({ id: 9 })], ci, "abc123");
     expect(found?.id).toBe(9);
     expect(found?.conclusion).toBe("success");
   });
 
   // The whole point: a run that already exists is reused rather than duplicated.
   test("finds a run that is still going, so it can be waited for", () => {
-    const found = findExistingCiRun([ciRun({ status: "in_progress", conclusion: null })], ci, "abc123");
+    const found = findReusableCiRun([ciRun({ status: "in_progress", conclusion: null })], ci, "abc123");
     expect(found?.status).toBe("in_progress");
   });
 
   // A different commit is a different verdict, and reusing it would report the
   // previous head's result as this one's.
   test("ignores a run for a different commit", () => {
-    expect(findExistingCiRun([ciRun({ head_sha: "def456" })], ci, "abc123")).toBeUndefined();
+    expect(findReusableCiRun([ciRun({ head_sha: "def456" })], ci, "abc123")).toBeUndefined();
   });
 
   // A repository with its own CI names it in `checks.your_workflow`; a run of the
   // shipped workflow is not that project's verdict.
   test("ignores a run of a different workflow", () => {
     const other = ciRun({ path: ".github/workflows/other.yml" });
-    expect(findExistingCiRun([other], ci, "abc123")).toBeUndefined();
+    expect(findReusableCiRun([other], ci, "abc123")).toBeUndefined();
   });
 
   // A `pull_request` run sits on the same commit held at `action_required` -- GitHub
@@ -118,7 +162,7 @@ describe("findExistingCiRun", () => {
   // as a verdict.
   test("ignores a held pull_request run on the same commit", () => {
     const held = ciRun({ event: "pull_request", conclusion: "action_required" });
-    expect(findExistingCiRun([held], ci, "abc123")).toBeUndefined();
+    expect(findReusableCiRun([held], ci, "abc123")).toBeUndefined();
   });
 
   // #471: a person's `/reviewer` arrived on a pull request whose own `pull_request`
@@ -127,21 +171,33 @@ describe("findExistingCiRun", () => {
   // running" under a page of green checks.
   test("reuses a green pull_request run for this commit", () => {
     const green = ciRun({ id: 4, event: "pull_request", status: "completed", conclusion: "success" });
-    expect(findExistingCiRun([green], ci, "abc123")?.conclusion).toBe("success");
+    expect(findReusableCiRun([green], ci, "abc123")?.conclusion).toBe("success");
   });
 
-  // A red pull_request run is a verdict too, and reusing it is what keeps a second
-  // run from re-running the same failure.
-  test("reuses a failed pull_request run for this commit", () => {
-    const red = ciRun({ id: 5, event: "pull_request", status: "completed", conclusion: "failure" });
-    expect(findExistingCiRun([red], ci, "abc123")?.conclusion).toBe("failure");
+  // #811. A failure is a verdict about something, and not necessarily about this tree:
+  // reusing it is what kept a commit red after the default branch it depends on was
+  // fixed. The caller dispatches instead.
+  test("does not reuse a failed run, whichever event produced it", () => {
+    for (const event of ["workflow_dispatch", "pull_request"]) {
+      const red = ciRun({ id: 5, event, status: "completed", conclusion: "failure" });
+      expect(findReusableCiRun([red], ci, "abc123"), event).toBeUndefined();
+    }
+  });
+
+  // The three conclusions GitHub reports as not-failing all count as a pass, so a
+  // commit whose CI was skipped is not dispatched a second time for nothing.
+  test("reuses a run that passed without running", () => {
+    for (const conclusion of ["skipped", "neutral"]) {
+      const passed = ciRun({ event: "pull_request", status: "completed", conclusion });
+      expect(findReusableCiRun([passed], ci, "abc123")?.conclusion, conclusion).toBe(conclusion);
+    }
   });
 
   // A cancelled run was superseded, not judged, so it is no verdict. It must not be
   // waited for either: it is already completed, so there is nothing left to wait on.
   test("ignores a cancelled run", () => {
     const cancelled = ciRun({ event: "pull_request", status: "completed", conclusion: "cancelled" });
-    expect(findExistingCiRun([cancelled], ci, "abc123")).toBeUndefined();
+    expect(findReusableCiRun([cancelled], ci, "abc123")).toBeUndefined();
   });
 
   // A `pull_request` run in flight is not waited for. The held one never counts down,
@@ -149,7 +205,7 @@ describe("findExistingCiRun", () => {
   // dispatch would have answered in minutes.
   test("does not wait for a pull_request run in flight", () => {
     const running = ciRun({ event: "pull_request", status: "in_progress", conclusion: null });
-    expect(findExistingCiRun([running], ci, "abc123")).toBeUndefined();
+    expect(findReusableCiRun([running], ci, "abc123")).toBeUndefined();
   });
 
   // A concluded run answers the question whether or not something else is still
@@ -160,7 +216,18 @@ describe("findExistingCiRun", () => {
       ciRun({ id: 1, event: "pull_request", status: "completed", conclusion: "success", created_at: "2026-08-15T09:00:00Z" }),
       ciRun({ id: 2, status: "in_progress", conclusion: null, created_at: "2026-08-15T10:00:00Z" }),
     ];
-    expect(findExistingCiRun(runs, ci, "abc123")?.id).toBe(1);
+    expect(findReusableCiRun(runs, ci, "abc123")?.id).toBe(1);
+  });
+
+  // The other half of #811: with the failure out of the way, a run somebody already
+  // started is the one worth waiting for. Dispatching a third would duplicate what is
+  // already counting down.
+  test("waits for a run in flight when the only concluded run failed", () => {
+    const runs = [
+      ciRun({ id: 1, status: "completed", conclusion: "failure", created_at: "2026-08-15T10:00:00Z" }),
+      ciRun({ id: 2, status: "in_progress", conclusion: null, created_at: "2026-08-15T11:00:00Z" }),
+    ];
+    expect(findReusableCiRun(runs, ci, "abc123")?.id).toBe(2);
   });
 
   test("takes the newest when the commit has several runs", () => {
@@ -168,7 +235,7 @@ describe("findExistingCiRun", () => {
       ciRun({ id: 1, created_at: "2026-08-15T10:00:00Z" }),
       ciRun({ id: 2, created_at: "2026-08-15T10:05:00Z" }),
     ];
-    expect(findExistingCiRun(runs, ci, "abc123")?.id).toBe(2);
+    expect(findReusableCiRun(runs, ci, "abc123")?.id).toBe(2);
   });
 });
 
@@ -197,13 +264,26 @@ describe("notifyCiWaiting, through the whole script", () => {
       status,
       conclusion,
       head_sha: HEAD,
-      path: ".github/workflows/ci.yml",
+      // The title of a run dispatched for this head; empty when the run is GitHub's own
+      // `pull_request` run, which records the head in `head_sha` and nothing else.
+      display_title: "Atomaton Check on " + HEAD,
+      path: `.github/workflows/${CI}`,
       // Far past any test's clock: `pickDispatchedRun` filters `created_at >= since`,
       // and `since` is the script's own start time.
       created_at: "2099-01-01T00:00:00Z",
       event,
     };
   }
+
+  /**
+   * The red-verdict fixture: a commit whose CI already concluded failure, and whose
+   * re-dispatch concludes failure again.
+   *
+   * Both halves matter since #811. A failure is no longer adopted, so a red conclusion
+   * can only arrive from a run the validation itself dispatched -- and the failed run
+   * already on the commit is the shape the reported incident had.
+   */
+  const redVerdict = { existing: ciActionRun("completed", "failure"), poll: ciActionRun("completed", "failure") };
 
   interface Validation {
     status: number | null;
@@ -219,24 +299,37 @@ describe("notifyCiWaiting, through the whole script", () => {
   /**
    * Run the whole script once.
    *
-   * `existingRun` is what the reuse check (the first runs-list read) sees: a run to
-   * reuse or wait for, or nothing when CI must be dispatched. The second read (the
-   * first poll) always sees the run still going, and the third completed -- never
-   * reached here, because the 1s timeout ends the wait after one poll.
+   * `existing` is what the reuse check (the first runs-list read) sees: a run this
+   * validation may adopt or wait for, or nothing when CI must be dispatched.
    *
-   * `thread` is what the comments read answers, and defaults to an empty thread:
-   * hold `free`, no reviewer named. The hold gate's other arms are reached by
-   * passing a thread with the tags that produce them.
+   * `poll` is what the read inside the wait sees. It is a run still going by default,
+   * because `--timeout-seconds 1` ends the wait after one iteration and that is the one
+   * shape reached here. A test about a red verdict passes it completed: since #811 a
+   * failure is re-asked rather than adopted, so a red conclusion only ever arrives from
+   * a run this call dispatched.
    */
-  function runValidation(
-    existingRun: Record<string, unknown> | undefined,
-    askedByPerson: boolean,
-    thread: unknown[] = [],
-    agents: string[] = [],
-    extraRules: FakeGhRule[] = [],
-    headTreeFiles: Record<string, string> = {},
-  ): Validation {
-    const runsRule = { match: ["actions/runs?head_sha="] };
+  function runValidation(options: {
+    existing?: Record<string, unknown>;
+    poll?: Record<string, unknown>;
+    asked?: boolean;
+    /** The ask comment id the workflow passes as `--ask`: what comes down when nobody is dispatched. */
+    ask?: number;
+    /** The exit code the run is expected to end with. 2 is "the check did not happen" (see the script). */
+    exit?: number;
+    thread?: unknown[];
+    agents?: string[];
+    extraRules?: FakeGhRule[];
+    headTree?: Record<string, string>;
+  } = {}): Validation {
+    const { existing, poll = ciActionRun("in_progress", null), asked = true } = options;
+    const thread = options.thread ?? [];
+    const agents = options.agents ?? [];
+    const extraRules = options.extraRules ?? [];
+    const headTreeFiles = options.headTree ?? {};
+    // One read, scoped to the workflow. It is NOT filtered by `head_sha` any more: the
+    // run this script dispatches is on the default branch, and the commit under test is
+    // in its title.
+    const runsRule = { match: [`actions/workflows/${CI}/runs`] };
     const runs = (list: Record<string, unknown>[]) => JSON.stringify({ total_count: list.length, workflow_runs: list });
     const rules = [
       // A test's own answers come first: first-match-wins, so an override of one of the
@@ -245,9 +338,13 @@ describe("notifyCiWaiting, through the whole script", () => {
       // First-match-wins in the fake, so the more specific rules come first: the
       // comments URL contains `issues/7` as a substring, and the runs URL contains
       // both `workflow` and `run`.
-      { ...runsRule, stdout: runs(existingRun ? [existingRun] : []), attempt: 1 },
-      { ...runsRule, stdout: runs([ciActionRun("in_progress", null)]), attempt: 2 },
-      { ...runsRule, stdout: runs([ciActionRun("completed", "success")]), attempt: 3 },
+      { ...runsRule, stdout: runs(existing ? [existing] : []), attempt: 1 },
+      { ...runsRule, stdout: runs([poll]), attempt: 2 },
+      // The read past the wait: the sweep that adopts a verdict the last poll slept
+      // through. A run still going is the truthful default — the run this validation
+      // dispatched is real but not finished — and a test that wants the sweep to find
+      // a conclusion overrides this rule ahead of it.
+      { ...runsRule, stdout: runs([ciActionRun("in_progress", null)]), attempt: 3 },
       { match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(thread) },
       { match: ["repos/o/r/issues/7"], stdout: "just a body" },
       // Two projections of one pull request, so two rules: the commit and base branch
@@ -259,12 +356,24 @@ describe("notifyCiWaiting, through the whole script", () => {
       { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body: "" }) },
       { match: ["repos/o/r/rules/branches/main"], stdout: "[]" },
       { match: ["repos/o/r/commits/"], stdout: "2099-01-01T00:00:00Z" },
-      // The dispatch itself. `--ref` is what keeps this rule off the runs-list call,
-      // whose URL carries `head_sha` -- the words the obvious `["workflow", "run"]`
-      // rule would also match.
-      { match: ["--ref", "ci.yml"], stdout: "" },
+      // The declaration read that decides WHICH dispatch form is valid: the workflow
+      // GitHub would run, at the default branch. `--yaml` is what keeps this rule off
+      // the dispatch below, which names the same file without asking for the file.
+      {
+        match: ["workflow", "view", CI, "--yaml"],
+        stdout: "on:\n  workflow_dispatch:\n    inputs:\n      pr_head:\n        required: true\n",
+      },
+      // The dispatch itself, in either form the declaration above licenses: the head
+      // commit as an input, or -- where the input is not declared yet -- the branch.
+      { match: ["-f", "pr_head="], stdout: "" },
+      { match: ["workflow", "run", CI, "--repo"], stdout: "" },
     ];
     const dir = mkdtempSync(join(tmpdir(), "atomaton-validate-"));
+    // No `checks.your_workflow`: the SHIPPED check workflow, which is the arm #832
+    // changed -- every dispatch form it can reach is decided by the declaration read
+    // below. A project's own workflow has its own pair of shapes, and
+    // `dispatch-targets.test.ts` is where those are asserted.
+    const configDir = makeConfigDir({});
     try {
       const report = join(dir, "deliverable-report");
       writeFileSync(report, "");
@@ -289,16 +398,16 @@ describe("notifyCiWaiting, through the whole script", () => {
           "--repo", "o/r",
           "--number", "7",
           "--branch", "atomaton/issue-7",
-          "--workflow", "ci.yml",
           "--def-dir", defDir,
           "--deliverable-report", report,
           "--head-tree", headTreeDir,
-          "--asked-by-person", askedByPerson ? "true" : "false",
+          "--asked-by-person", asked ? "true" : "false",
+          ...(options.ask === undefined ? [] : ["--ask", String(options.ask)]),
           "--timeout-seconds", "1",
         ],
-        { rules, env: { GITHUB_OUTPUT: outputFile } },
+        { rules, env: { GITHUB_OUTPUT: outputFile, ATOMATON_MACHINERY_ROOT: configDir } },
       );
-      if (result.status !== 0) throw new Error(`script failed: ${result.stderr}`);
+      if (result.status !== (options.exit ?? 0)) throw new Error(`script failed: ${result.stderr}`);
       const comments = result.ghCalls
         .filter((call) => call[0] === "issue" && call[1] === "comment")
         .map((call) => call[call.indexOf("--body") + 1] ?? "");
@@ -311,6 +420,7 @@ describe("notifyCiWaiting, through the whole script", () => {
       };
     } finally {
       removeTemp(dir);
+      removeTemp(configDir);
     }
   }
 
@@ -318,7 +428,11 @@ describe("notifyCiWaiting, through the whole script", () => {
     bodies.find((body) => body.includes("CI is running on this pull request"));
 
   const dispatchedCi = (calls: string[][]): boolean =>
-    calls.some((call) => call[0] === "workflow" && call[1] === "run" && call.includes("--ref"));
+    calls.some((call) => call[0] === "workflow" && call[1] === "run");
+
+  /** The argv of the one `gh workflow run` this validation issued. */
+  const dispatchArgs = (calls: string[][]): string[] | undefined =>
+    calls.find((call) => call[0] === "workflow" && call[1] === "run");
 
   // The whole point of moving the comment off the workflow side: the most common
   // case for a person's `/agent` on a pull request was a CI run that had already
@@ -326,14 +440,43 @@ describe("notifyCiWaiting, through the whole script", () => {
   // says nothing -- the person's command is the record, and the verdict is seconds
   // old.
   test("a reused run posts nothing", () => {
-    const v = runValidation(ciActionRun("completed", "success"), true);
+    const v = runValidation({ existing: ciActionRun("completed", "success") });
     expect(v.comments).toEqual([]);
     expect(v.out.conclusion).toBe("success");
   });
 
+  /**
+   * The pull request `create_pr` opens with `reviewer: ""` (#821): green CI, no agent
+   * named, a thread nothing else holds. The verdict says so as a step output, and the
+   * workflow moves the turn labels on it — `atomaton/waiting-for-person` on,
+   * `atomaton/in-progress` off — which is the half a board or a filter can read.
+   */
+  test("green with nobody named reports the hand-over to a person", () => {
+    const v = runValidation({ existing: ciActionRun("completed", "success") });
+    expect(v.out.next_agent).toBe("");
+    expect(v.out.hand_to_person).toBe("true");
+  });
+
+  // Red deliberately does NOT report it. The label write runs the hand-off check
+  // (#632), which dispatches a validation for a required check that is failing on the
+  // head — on red, every time — and that validation's verdict would land here again.
+  // Nothing to hand over either where the thread never reported: the checks are a
+  // failure, which is a different thing to tell a person than this output carries.
+
   // Each test below that reaches the poll loop waits out one 10s interval inside the
   // script -- the sleep is hardcoded, so the bound here is 3x it plus startup.
   const WAIT = 30_000;
+
+  test("a red verdict reports no hand-over, so the label write cannot loop", () => {
+    const v = runValidation({ ...redVerdict });
+    expect(v.out.hand_to_person).toBe("false");
+  }, WAIT);
+
+  test("a run that never reported reports no hand-over", () => {
+    const v = runValidation({ asked: false });
+    expect(v.out.conclusion).toBe("");
+    expect(v.out.hand_to_person).toBe("false");
+  }, WAIT);
 
   // #471, as the whole script meets it: a person's `/reviewer` on a pull request
   // whose own `pull_request` run was already green. Nothing is dispatched, nothing is
@@ -341,7 +484,7 @@ describe("notifyCiWaiting, through the whole script", () => {
   // candidate, CI was started a second time, and "CI is running" appeared under a page
   // of green checks.
   test("a green pull_request run on the head is reused instead of dispatched again", () => {
-    const v = runValidation(ciActionRun("completed", "success", "pull_request"), true);
+    const v = runValidation({ existing: ciActionRun("completed", "success", "pull_request") });
     expect(waiting(v.comments), "no wait is left to describe").toBeUndefined();
     expect(v.comments).toEqual([]);
     expect(dispatchedCi(v.ghCalls), "the same head is not run twice").toBe(false);
@@ -353,12 +496,12 @@ describe("notifyCiWaiting, through the whole script", () => {
   // also not be waited on -- it never counts down -- so this dispatches and waits for
   // its own run.
   test("a held pull_request run is not a verdict and does not block a dispatch", () => {
-    const v = runValidation(ciActionRun("completed", "action_required", "pull_request"), true);
+    const v = runValidation({ existing: ciActionRun("completed", "action_required", "pull_request") });
     expect(dispatchedCi(v.ghCalls), "the hold is not a verdict, so CI is dispatched").toBe(true);
   }, WAIT);
 
   test("a run dispatched by this validation is announced, with its run URL", () => {
-    const v = runValidation(undefined, true);
+    const v = runValidation();
     const notice = waiting(v.comments);
     expect(notice, "the waiting comment is posted").toBeDefined();
     expect(notice).toContain(LLM_CONTEXT_TAG.write("exclude"));
@@ -370,8 +513,88 @@ describe("notifyCiWaiting, through the whole script", () => {
     expect(notice).not.toContain("engineer");
   }, WAIT);
 
+  // The dispatch that replaced `--ref <the pull request's branch>`. Dispatching at the
+  // branch runs that branch's own copy of the workflow and of every script it calls, so
+  // a pull request judges itself -- and a self-applied release across a rename broke
+  // exactly there. The default branch's workflow runs instead, and the commit under
+  // test travels as an input.
+  test("CI is dispatched from the default branch, with the head commit as its input", () => {
+    const v = runValidation({ asked: false });
+    const argv = dispatchArgs(v.ghCalls) ?? [];
+    expect(argv, "the run takes its workflow file from the default branch").not.toContain("--ref");
+    expect(argv, "and is told which commit to check out").toContain(`pr_head=${HEAD}`);
+  }, WAIT);
+
+  /**
+   * The release a default branch cannot answer that way: its copy of the check workflow
+   * does not declare `pr_head`, so a dispatch naming it would be refused and a dispatch
+   * AT the pull request's branch would run that branch's own copy of the workflow -- the
+   * pull request judging itself. That fallback was silent (#832), so it is a refusal now:
+   * nothing is started, the required check fails, and the brief says which read answered
+   * what.
+   *
+   * A pull request refused this way must not be mergeable, so the checks are failing and
+   * the brief carries the reason as its sentence -- `dispatch-refused`, not
+   * `deliverable-invalid`: nothing is wrong with this pull request's own `.github/atomaton/`,
+   * and that headline would send its reader to the wrong tree.
+   */
+  test("a default branch that does not declare the input fails the check instead of dispatching at the branch", () => {
+    const v = runValidation({
+      asked: false,
+      extraRules: [
+        { match: ["workflow", "view", CI, "--yaml"], stdout: "on:\n  workflow_dispatch: {}\n" },
+        // One required context, so the mirror loop writes exactly one check.
+        {
+          match: ["repos/o/r/rules/branches/main"],
+          stdout: JSON.stringify([
+            {
+              type: "required_status_checks",
+              parameters: { required_status_checks: [{ context: "atomaton-check" }] },
+            },
+          ]),
+        },
+        { match: ["POST", "check-runs"], stdout: "{}" },
+      ],
+    });
+    expect(dispatchedCi(v.ghCalls), "no form can check this commit out").toBe(false);
+    expect(v.stderr).toContain("::error::");
+    // Failing checks, so the merge is blocked: what a rule set reads is the mirror this
+    // script writes, and there is no CI conclusion behind this one.
+    const written = v.ghCalls.filter((call) => call.includes("POST") && call.join(" ").includes("check-runs"));
+    expect(written.length).toBe(1);
+    expect(written[0]?.join(" ")).toContain("conclusion=failure");
+    // And the reason reaches the thread, as the brief's own sentence: it is the only thing
+    // that says what to do, and it must not be dressed as a defect in the pull request's
+    // `.github/atomaton/`, which is not where the fault is.
+    expect(v.comments.length).toBe(1);
+    expect(v.comments[0]).toContain("does not declare the pr_head input");
+    expect(v.comments[0]).not.toContain("internally consistent");
+    expect(v.out.verdict_passed).toBe("false");
+  }, WAIT);
+
+  /**
+   * The other kind of refusal, and the one that must NOT become the pull request's
+   * verdict: the declaration could not be read at all. No run exists, so nothing is
+   * written on the pull request — a failed read reported as a red check would be this
+   * script inventing a verdict. `atomaton-validate-pr` reserves exit codes above 1 for
+   * exactly this: the check did not happen.
+   */
+  test("a declaration that cannot be read ends the run with exit 2 and writes nothing", () => {
+    const v = runValidation({
+      asked: false,
+      exit: 2,
+      extraRules: [{ match: ["workflow", "view", CI, "--yaml"], code: 1, stdout: "HTTP 404: Not Found" }],
+    });
+    expect(dispatchedCi(v.ghCalls)).toBe(false);
+    expect(v.stderr).toContain("::error::");
+    expect(v.stderr).toContain(`could not read ${CI} at the default branch`);
+    expect(v.comments).toEqual([]);
+    expect(v.ghCalls.some((call) => call.includes("POST") && call.join(" ").includes("check-runs"))).toBe(false);
+    expect(v.out).toEqual({});
+  }, WAIT);
+
   test("a run already going for this commit is announced, with its run URL", () => {
-    const v = runValidation(ciActionRun("in_progress", null), true);
+    const v = runValidation({ existing: ciActionRun("in_progress", null) });
     const notice = waiting(v.comments);
     expect(notice, "the waiting comment is posted").toBeDefined();
     expect(notice).toContain(`https://github.com/o/r/actions/runs/${RUN_ID}`);
@@ -381,12 +604,100 @@ describe("notifyCiWaiting, through the whole script", () => {
   // tool that started the validation already told the agent, and a comment per push
   // would be noise on the thread the agent is working in.
   test("the same run asked for by an agent posts no waiting comment", () => {
-    const v = runValidation(undefined, false);
+    const v = runValidation({ asked: false });
     expect(waiting(v.comments)).toBeUndefined();
-    // What is suppressed is the waiting comment only -- the no-conclusion verdict
-    // still reports.
+    // What is suppressed is the waiting comment only -- the verdict still reports.
+    // With the sweep, the read past the wait finds the dispatched run still going, so
+    // the verdict is no-conclusion and the one comment here says that.
     expect(v.comments.length).toBe(1);
     expect(v.comments[0]).toContain("CI never reported a conclusion");
+  }, WAIT);
+
+  // The empty conclusion still has facts attached: the run it dispatched is real and
+  // visible, so the comment names it instead of the old bare "a human should look",
+  // which read as if nothing was running when in fact the run had just gone quiet.
+  test("a no-conclusion brief names the run that is still going", () => {
+    const v = runValidation({ asked: false });
+    expect(v.comments[0]).toContain("Run still in progress");
+    expect(v.comments[0]).toContain(`https://github.com/o/r/actions/runs/${RUN_ID}`);
+    expect(v.comments[0]).not.toContain("Failing run:");
+  }, WAIT);
+
+  // The measured shape behind the sweep: run 46879864483 on PR #859's first head
+  // took 34m18s against the 1800s its validation waited, expired at ~12:47, and
+  // finished green four minutes after its machinery had posted "a human should look"
+  // -- a failing check was written on a commit that did pass, and nothing ever read
+  // the late verdict. One more read past the wait turns the timing into the verdict.
+  test("a conclusion that arrived after the wait ended is adopted", () => {
+    const v = runValidation({
+      asked: false,
+      extraRules: [
+        // The run, as the sweep past the timeout finds it: same run, finished, green.
+        {
+          match: [`actions/workflows/${CI}/runs`],
+          stdout: JSON.stringify({ total_count: 1, workflow_runs: [ciActionRun("completed", "success")] }),
+          attempt: 3,
+        },
+      ],
+    });
+    expect(v.out.conclusion).toBe("success");
+    expect(v.comments.some((body) => body.includes("CI never reported a conclusion"))).toBe(false);
+  }, WAIT);
+
+  /**
+   * The head carries the verdict whatever the base branch requires (#910).
+   *
+   * The dispatched check run's jobs post their own check runs on the commit the
+   * workflow ran at -- the default branch's -- so the head the pull request holds
+   * never sees them. Where the base branch's ruleset requires nothing,
+   * `requiredContexts` is empty and the mirror loop used to write nothing at all: a
+   * stacked pull request's round could pass CI entirely and leave the head with an
+   * empty list, which every reader that convened on it (`get_check_runs` from a run,
+   * the merge machinery, a person) then reported as "no check ever ran".
+   *
+   * The fixture is the incident's own shape: `rules/branches/main` answers `[]`, the
+   * commit carries no mirror yet, and the write answers OK.
+   */
+  test("the verdict is mirrored on the head even where the base requires no checks", () => {
+    const v = runValidation({
+      existing: ciActionRun("completed", "success"),
+      asked: false,
+      extraRules: [
+        { match: ["repos/o/r/commits/", "filter=all"], stdout: JSON.stringify({ total_count: 0, check_runs: [] }) },
+        { match: ["POST", "check-runs"], stdout: "{}" },
+      ],
+    });
+    expect(v.out.conclusion).toBe("success");
+    const written = v.ghCalls.filter((call) => call.includes("POST") && call.join(" ").includes("check-runs"));
+    expect(written.length).toBe(1);
+    expect(written[0]?.join(" ")).toContain("name=atomaton-check");
+    expect(written[0]?.join(" ")).toContain(`head_sha=${HEAD}`);
+    expect(written[0]?.join(" ")).toContain("external_id=atomaton-mirror");
+    expect(written[0]?.join(" ")).toContain("conclusion=success");
+  }, WAIT);
+
+  // A base branch whose ruleset names a context of its own: that requirement is
+  // mirrored first, and CHECK_JOB_NAME goes beside it, so the machinery's own
+  // verdict is on the head too.
+  test("a base that requires its own context gets that name and the machinery's name mirrored", () => {
+    const v = runValidation({
+      existing: ciActionRun("completed", "success"),
+      asked: false,
+      extraRules: [
+        {
+          match: ["repos/o/r/rules/branches/main"],
+          stdout: JSON.stringify([
+            { type: "required_status_checks", parameters: { required_status_checks: [{ context: "their-ci" }] } },
+          ]),
+        },
+        { match: ["repos/o/r/commits/", "filter=all"], stdout: JSON.stringify({ total_count: 0, check_runs: [] }) },
+        { match: ["POST", "check-runs"], stdout: "{}" },
+      ],
+    });
+    const written = v.ghCalls.filter((call) => call.includes("POST") && call.join(" ").includes("check-runs"));
+    expect(written.length).toBe(2);
+    expect(written.some((call) => call.join(" ").includes("name=their-ci"))).toBe(true);
+    expect(written.some((call) => call.join(" ").includes("name=atomaton-check"))).toBe(true);
   }, WAIT);
 
   /**
@@ -398,14 +709,95 @@ describe("notifyCiWaiting, through the whole script", () => {
    * has not reported on.
    */
   test("a run already holding the thread dispatches nobody and posts nothing", () => {
-    const v = runValidation(ciActionRun("completed", "success"), true, [
-      { id: 1, body: "<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting.", user: { type: "Bot" } },
-      { id: 2, body: "<!-- atomaton:took=1 run=4 -->", user: { type: "Bot" } },
-    ]);
+    const v = runValidation({
+      existing: ciActionRun("completed", "success"),
+      thread: [
+        { id: 1, body: "<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting.", user: { type: "Bot" } },
+        { id: 2, body: "<!-- atomaton:took=1 run=4 -->", user: { type: "Bot" } },
+      ],
+    });
     expect(v.out.conclusion).toBe("success");
     expect(v.out.next_agent).toBe("");
+    // A run holds the turn, so no label claims a person does.
+    expect(v.out.hand_to_person).toBe("false");
     expect(v.comments).toEqual([]);
   }, WAIT);
+
+  /**
+   * The command a verdict dispatches nobody for (#822).
+   *
+   * A person's `/<agent>` on a pull request reaches no runner: this validation is the
+   * only thing that would ever have turned it into one — the dispatch step is gated on
+   * `next_agent`, and nothing else listens for that comment. Where the verdict
+   * dispatches nobody, the command is left behind looking exactly like a request still
+   * waiting for its turn, which is what the reporter of #822 found: a `/reviewer` whose
+   * turn a `/engineer` fifteen seconds later had already taken.
+   *
+   * So the last thing the script does with the ask is take it down, with the verdict's
+   * own summary as the reason. The brief a red verdict posts goes first — it is what
+   * whoever reads the pull request next needs — and only a person's ask is touched:
+   * the take-down checks the author, the body and the thread itself.
+   */
+  describe("the ask a verdict dispatches nobody for", () => {
+    const COMMAND = (id: number) => ({ id, body: "/reviewer", user: { type: "User" } });
+
+    /** The ask's own comment as the API answers one by id, and the DELETE that follows. */
+    const askRules = (id: number): FakeGhRule[] => [
+      // First: the fake is first-match-wins on substrings, and a rule for the comment's
+      // path answers a DELETE on that path as well.
+      { match: ["api", "--method", "DELETE"], stdout: "" },
+      { match: ["api", `repos/o/r/issues/comments/${id}`], stdout: JSON.stringify({ body: "/reviewer", login: "mocha", type: "User" }) },
+    ];
+
+    const removed = (calls: string[][]): boolean => calls.some((call) => call.includes("DELETE"));
+
+    test("a green verdict with nothing to dispatch removes it, and says why", () => {
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        thread: [COMMAND(9)],
+        ask: 9,
+        extraRules: askRules(9),
+      });
+      expect(v.out.next_agent).toBe("");
+      expect(removed(v.ghCalls)).toBe(true);
+      const notice = v.comments.find((body) => body.includes("/reviewer")) ?? "";
+      expect(notice).toContain("atomaton:quotes=9");
+      expect(notice).toContain("@mocha");
+      expect(notice).toContain("nothing was dispatched");
+    }, WAIT);
+
+    test("a red verdict posts its brief first and the take-down after", () => {
+      const v = runValidation({ ...redVerdict, thread: [COMMAND(9)], ask: 9, extraRules: askRules(9) });
+      expect(v.out.next_agent).toBe("");
+      expect(removed(v.ghCalls)).toBe(true);
+      expect(v.comments[0]).toContain("CI concluded failure");
+      expect(v.comments[1]).toContain("atomaton:quotes=9");
+    }, WAIT);
+
+    test("an ask a run took up in the meantime is kept", () => {
+      // The claim is the record of work that started: the comment it answers stays.
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        thread: [COMMAND(9), { id: 10, body: "<!-- atomaton:took=9 run=4 -->", user: { type: "Bot" } }],
+        ask: 9,
+        extraRules: askRules(9),
+      });
+      expect(removed(v.ghCalls)).toBe(false);
+    }, WAIT);
+
+    test("a validation no person asked for removes nothing", () => {
+      // The ask is a `waiting` ending `create_pr` left, or a push's comment: machinery,
+      // and the author check would refuse it anyway. This is the cheap narrowing.
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        thread: [COMMAND(9)],
+        ask: 9,
+        asked: false,
+        extraRules: askRules(9),
+      });
+      expect(removed(v.ghCalls)).toBe(false);
+    }, WAIT);
+  });
 
   /**
    * A red verdict posts its brief -- what CI concluded, and the failing run's URL --
@@ -414,10 +806,23 @@ describe("notifyCiWaiting, through the whole script", () => {
    * one thing left on the pull request.
    */
   test("a red verdict posts its brief and nothing else", () => {
-    const v = runValidation(ciActionRun("completed", "failure"), true);
+    const v = runValidation({ ...redVerdict });
     expect(v.out.next_agent).toBe("");
     expect(v.comments.length).toBe(1);
     expect(v.comments[0]).toContain("CI concluded failure");
+  }, WAIT);
+
+  /**
+   * #811, through the whole script: the failure a commit already carries is not the
+   * answer. Reusing it is what left a pull request red after the default branch it
+   * depends on was fixed, because the head does not move when the default branch does --
+   * a person re-ran the old job by hand to get past it. So CI is dispatched again.
+   */
+  test("a failed run on the head is re-asked instead of reused", () => {
+    const v = runValidation({ ...redVerdict });
+    expect(dispatchedCi(v.ghCalls), "the old failure is not reused").toBe(true);
+    expect(v.stderr).not.toContain("reusing CI run");
+    expect(v.out.conclusion).toBe("failure");
   }, WAIT);
 
   /**
@@ -430,12 +835,11 @@ describe("notifyCiWaiting, through the whole script", () => {
    * the context a run starts with.
    */
   test("a red verdict dispatches the call the thread is waiting with", () => {
-    const v = runValidation(
-      ciActionRun("completed", "failure"),
-      true,
-      [{ id: 1, body: "/engineer", user: { type: "User" } }],
-      ["engineer"],
-    );
+    const v = runValidation({
+      ...redVerdict,
+      thread: [{ id: 1, body: "/engineer", user: { type: "User" } }],
+      agents: ["engineer"],
+    });
     expect(v.out.next_agent).toBe("engineer");
     expect(v.out.summary).not.toContain("Comment /");
     expect(v.comments.length).toBe(1);
@@ -464,8 +868,9 @@ describe("notifyCiWaiting, through the whole script", () => {
       bodies.find((body) => body.includes("waiting for its conflict markers"));
 
     test("says it is waiting and names the files, instead of reporting a failure", () => {
-      const v = runValidation(ciActionRun("completed", "failure"), true, [], [], [], {
-        "src/marked.ts": `const a = 1;\n${MARKED}`,
+      const v = runValidation({
+        ...redVerdict,
+        headTree: { "src/marked.ts": `const a = 1;\n${MARKED}` },
       });
       const notice = markerComment(v.comments);
       expect(notice, "the waiting comment is posted").toBeDefined();
@@ -483,7 +888,7 @@ describe("notifyCiWaiting, through the whole script", () => {
     // The scan changes what is said, not what runs: a marker tree still gets a real
     // check, so it is red rather than merely unjudged.
     test("CI is still dispatched for a marker tree", () => {
-      const v = runValidation(undefined, true, [], [], [], { "src/marked.ts": MARKED });
+      const v = runValidation({ headTree: { "src/marked.ts": MARKED } });
       expect(dispatchedCi(v.ghCalls), "the check still runs").toBe(true);
       expect(markerComment(v.comments), "the waiting comment is posted").toBeDefined();
       // The brief for a run that never reported is replaced, not joined.
@@ -491,14 +896,11 @@ describe("notifyCiWaiting, through the whole script", () => {
     }, WAIT);
 
     test("the mirrored check is still written as failing", () => {
-      const v = runValidation(
-        ciActionRun("completed", "failure"),
-        true,
-        [],
-        [],
-        [required, { match: ["POST", "check-runs"], stdout: "{}" }],
-        { "src/marked.ts": MARKED },
-      );
+      const v = runValidation({
+        ...redVerdict,
+        extraRules: [required, { match: ["POST", "check-runs"], stdout: "{}" }],
+        headTree: { "src/marked.ts": MARKED },
+      });
       const written = v.ghCalls.filter((call) => call.includes("POST") && call.join(" ").includes("check-runs"));
       expect(written.length).toBe(1);
       expect(written[0]?.join(" ")).toContain("conclusion=failure");
@@ -509,8 +911,9 @@ describe("notifyCiWaiting, through the whole script", () => {
     // worse than a red one, and the person reading the pull request needs to know the
     // check they are looking at did not judge the work.
     test("says it is waiting even when the check passed", () => {
-      const v = runValidation(ciActionRun("completed", "success"), true, [], [], [], {
-        "docs/guide.md": MARKED,
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        headTree: { "docs/guide.md": MARKED },
       });
       const notice = markerComment(v.comments);
       expect(notice).toBeDefined();
@@ -520,8 +923,9 @@ describe("notifyCiWaiting, through the whole script", () => {
 
     // A file that only quotes a marker line is prose about conflicts, not a conflict.
     test("a tree with no markers gets the failure brief as before", () => {
-      const v = runValidation(ciActionRun("completed", "failure"), true, [], [], [], {
-        "README.md": "Resolve the `<<<<<<< ours` lines first.\n",
+      const v = runValidation({
+        ...redVerdict,
+        headTree: { "README.md": "Resolve the `<<<<<<< ours` lines first.\n" },
       });
       expect(markerComment(v.comments)).toBeUndefined();
       expect(v.comments.length).toBe(1);
@@ -552,22 +956,137 @@ describe("notifyCiWaiting, through the whole script", () => {
     const posts = (v: Validation): string[][] =>
       v.ghCalls.filter((call) => call.includes("POST") && call.join(" ").includes("check-runs"));
 
+    const patches = (v: Validation): string[][] =>
+      v.ghCalls.filter((call) => call.includes("PATCH") && call.join(" ").includes("check-runs"));
+
+    /** Every write, whichever verb made it. */
+    const writes = (v: Validation): string[][] => [...posts(v), ...patches(v)];
+
+    /** What the list read answers: the check runs already on the commit. */
+    const listed = (runs: Record<string, unknown>[]) => ({
+      match: ["repos/o/r/commits/", "filter=all"],
+      stdout: JSON.stringify({ total_count: runs.length, check_runs: runs }),
+    });
+
+    /** A check run as the list read reports one. The marker is what makes it a mirror. */
+    const listedRun = (id: number, conclusion: string, externalId = "atomaton-mirror") => ({
+      id,
+      name: "atomaton-check",
+      status: "completed",
+      conclusion,
+      external_id: externalId,
+    });
+
     test("a write that fails once is retried, and the check is written", () => {
-      const v = runValidation(ciActionRun("completed", "success"), false, [], [], [
-        required,
-        { match: ["POST", "check-runs"], code: 1, stdout: "HTTP 502", attempt: 1 },
-        { match: ["POST", "check-runs"], stdout: "{}" },
-      ]);
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        asked: false,
+        extraRules: [
+          required,
+          { match: ["POST", "check-runs"], code: 1, stdout: "HTTP 502", attempt: 1 },
+          { match: ["POST", "check-runs"], stdout: "{}" },
+        ],
+      });
       expect(posts(v).length).toBe(2);
       expect(v.stderr).toContain("retrying once");
       expect(v.stderr).toContain('wrote check "atomaton-check" as success');
     }, WAIT);
 
+    /**
+     * #807: a validation used to `POST` a check run every time, so one commit carried a
+     * run per validation and none of them was ever revisited. The verdict a ruleset reads
+     * was therefore not necessarily the newest one — a failing mirror from before a CI
+     * re-run outlived the green re-run, and the merge API answered `Required status check
+     * atomaton-check is failing` with both of them on the head.
+     *
+     * So the mirror of a commit and context is one run, and a later verdict moves it.
+     */
+    test("an existing mirror is moved to the verdict rather than duplicated", () => {
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        asked: false,
+        extraRules: [
+          required,
+          listed([listedRun(11, "failure")]),
+          { match: ["--method", "PATCH"], stdout: "{}" },
+        ],
+      });
+      expect(posts(v).length, "nothing is created").toBe(0);
+      expect(patches(v).length).toBe(1);
+      expect(patches(v)[0]?.join(" ")).toContain("check-runs/11");
+      expect(patches(v)[0]?.join(" ")).toContain("conclusion=success");
+      expect(v.stderr).toContain('updated check "atomaton-check" as success');
+    });
+
+    // A head the old behaviour left with several mirrors is repaired by the next
+    // validation: whichever of them a ruleset reads has to say the same thing, and which
+    // one it reads is not visible from here.
+    test("every stale mirror of the name is brought to the verdict", () => {
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        asked: false,
+        extraRules: [
+          required,
+          listed([
+            listedRun(11, "failure"),
+            listedRun(12, "failure", "atomaton-mirror"),
+            listedRun(13, "success", "atomaton-mirror"),
+            // A job's own run: `external_id` is its UUID, and it is not this script's to write.
+            listedRun(99, "success", "b6b1f2d4-0000-4000-8000-000000000000"),
+          ]),
+          { match: ["--method", "PATCH"], stdout: "{}" },
+        ],
+      });
+      const touched = patches(v).map((call) => call.find((arg) => arg.startsWith("repos/o/r/check-runs/")));
+      expect(touched).toEqual(["repos/o/r/check-runs/11", "repos/o/r/check-runs/12"]);
+    });
+
+    test("a mirror already at the verdict is left alone", () => {
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        asked: false,
+        extraRules: [required, listed([listedRun(11, "success")])],
+      });
+      expect(writes(v).length).toBe(0);
+      expect(v.stderr).toContain('check "atomaton-check" is already success');
+    });
+
+    // The commit the incident was about had no mirror at all under the old name rule, so
+    // creation still has to work — and the run it makes carries the marker a later
+    // validation recognises it by.
+    test("with no mirror on the commit one is created, marked as the mirror", () => {
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        asked: false,
+        extraRules: [required, listed([]), { match: ["POST", "check-runs"], stdout: "{}" }],
+      });
+      expect(posts(v).length).toBe(1);
+      expect(posts(v)[0]?.join(" ")).toContain("external_id=atomaton-mirror");
+      expect(patches(v).length).toBe(0);
+    });
+
+    // A read that cannot answer is not "no mirror yet": the write still has to happen,
+    // or the commit is left with no required check at all (#632).
+    test("a list read that fails still writes the check", () => {
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        asked: false,
+        extraRules: [
+          required,
+          { match: ["repos/o/r/commits/", "filter=all"], code: 1, stdout: "HTTP 404: Not Found" },
+          { match: ["POST", "check-runs"], stdout: "{}" },
+        ],
+      });
+      expect(posts(v).length).toBe(1);
+      expect(v.stderr).toContain("could not list the check runs");
+    });
+
     test("a write that keeps failing is an error naming the check, and the run still ends green", () => {
-      const v = runValidation(ciActionRun("completed", "success"), false, [], [], [
-        required,
-        { match: ["POST", "check-runs"], code: 1, stdout: "HTTP 500" },
-      ]);
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        asked: false,
+        extraRules: [required, { match: ["POST", "check-runs"], code: 1, stdout: "HTTP 500" }],
+      });
       expect(v.status).toBe(0);
       expect(posts(v).length).toBe(2);
       expect(v.stderr).toContain("::error::");

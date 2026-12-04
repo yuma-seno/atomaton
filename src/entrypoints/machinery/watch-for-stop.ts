@@ -73,7 +73,7 @@ export function stopRequested(comments: StopComment[], since: Date): boolean {
     // a removed comment carries that comment verbatim, and a stop tag inside the
     // preserved text is the DELETED author's words on a notice whose own line says the
     // comment will not be acted on -- acting on it would stop a run the notice told
-    // somebody would keep going. Preserved text is always fenced (`lib/removed-comment.ts`),
+    // somebody would keep going. Preserved text is always fenced (`adapters/github/removed-comment.ts`),
     // so the prose is the machinery's own speech.
     //
     // Not `isQuotation`: a stop RECEIPT quotes the removed comment too, and its stop tag

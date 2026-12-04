@@ -68,7 +68,7 @@ import { descendants, nodesToStop, subtree } from "../../domain/work/work-tree.t
 import { openClaimOn } from "../../adapters/github/thread.ts";
 import { readWorkTree, requestStopAcross } from "../../adapters/github/work-tree.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
-import { preservedCommentBlock } from "./lib/removed-comment.ts";
+import { preservedCommentBlock } from "../../adapters/github/removed-comment.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 export interface RequestStopArgs {

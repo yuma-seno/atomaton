@@ -5,9 +5,9 @@
 
 import { TypedOutputsStep } from "../actions/base.ts";
 import { TOOL_USER } from "../../domain/machinery/machinery-layout.ts";
-import { scriptCommandWithArgs } from "../actions/script-call.ts";
+import { EXPORTED_MACHINERY, scriptCommandWithArgs } from "../actions/script-call.ts";
 import { ref as reportCancelledRunRef } from "../../entrypoints/machinery/report-cancelled-run.ts";
-import { ref as reportPreClaimFailureRef } from "../../entrypoints/machinery/report-preclaim-failure.ts";
+import { ref as reportPreClaimFailureRef } from "../../entrypoints/machinery/report-pre-claim-failure.ts";
 import { ref as manageTurnLabelsRef } from "../../entrypoints/machinery/manage-turn-labels.ts";
 import { ref as readRunEndingRef } from "../../entrypoints/machinery/read-run-ending.ts";
 import { ref as summarizeRunRef } from "../../entrypoints/machinery/summarize-run.ts";
@@ -70,11 +70,11 @@ REASK_BUDGET='\${{ steps.atoma.outputs.reask_budget }}'
 
 if [ "$REASK" != "" ]; then
   # atoma read the first file and deleted it, so the second turn gets its own.
-  ${scriptCommandWithArgs(writeCredentialsFileRef, { out: CREDENTIALS_FILE })}
+  ${scriptCommandWithArgs(EXPORTED_MACHINERY, writeCredentialsFileRef, { out: CREDENTIALS_FILE })}
   sudo chown ${TOOL_USER} "${CREDENTIALS_FILE}"
   # The reason travels in rather than being looked for again: \`decide-reask.ts\` is
   # where two turns and no more is held.
-  ASK_RESULT=$(${scriptCommandWithArgs(askAgainRef, {
+  ASK_RESULT=$(${scriptCommandWithArgs(EXPORTED_MACHINERY, askAgainRef, {
     "run-dir": `${RUN_DIR}`,
     "tool-cache": `${TOOL_CACHE}`,
     "tools-file": `${RUN_DIR}/tools.yaml`,
@@ -161,7 +161,7 @@ fi
 # that failure into the ending it owes the thread, and the colour it leaves behind is
 # decided by the flag the failure branch below publishes.
 if [ "$EXIT_CODE" = "2" ] || [ "$EXIT_CODE" = "0" ]; then
-  ${scriptCommandWithArgs(readRunEndingRef, {
+  ${scriptCommandWithArgs(EXPORTED_MACHINERY, readRunEndingRef, {
     // The same two paths atoma was handed, from the same constants, so the file this
     // reads cannot drift from the file that was written.
     session: `${RUN_DIR}/session.json`,
@@ -187,7 +187,7 @@ fi
 # now. The greps there carry weights: \`"op":"dispatch"\` ends in a quote so it
 # cannot match \`"op":"dispatch-elsewhere"\`, which is what keeps one run from
 # reading as both handing off and parking.
-${scriptCommandWithArgs(summarizeRunRef, {
+${scriptCommandWithArgs(EXPORTED_MACHINERY, summarizeRunRef, {
   "run-dir": `${RUN_DIR}`,
   "ending-invalid": "\${ENDING_INVALID}",
 })}
@@ -201,7 +201,23 @@ ${scriptCommandWithArgs(summarizeRunRef, {
   // failure — neither success nor the soft stop — and by nothing else, so its
   // absence is the machinery's, wherever it struck. See the comments in the run
   // above, and "Post result comment" which reads it.
-  ["result", "directive", "ended_because", "reported", "chain_continues", "parked", "changed", "atoma_failed", "ending_invalid"] as const,
+  [
+    "result",
+    "directive",
+    "ended_because",
+    "reported",
+    "chain_continues",
+    "parked",
+    // What the run's own merge-readiness answer said, whether the read itself failed,
+    // and whether it merged: the facts the ending needs and the thread does not carry
+    // (#937, #947). See `summarize-run.ts`'s `lastReadiness`.
+    "readiness_blockers",
+    "readiness_unread",
+    "merged",
+    "changed",
+    "atoma_failed",
+    "ending_invalid",
+  ] as const,
 );
 
 export const tokenUsageStep = new TypedOutputsStep({
@@ -280,7 +296,7 @@ export const postResultCommentStep = new TypedOutputsStep(
     if: `always() && (${finishStep.rawOutcome} == 'success' || ${finishStep.rawOutcome} == 'failure') && ${hasTurn} && ${claimTurnStep.rawOutputs.claimed} == 'true'`,
     shell: "bash",
     env: { GH_TOKEN: "${{ github.token }}" },
-    run: `${scriptCommandWithArgs(postResultCommentRef, {
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, postResultCommentRef, {
       number: "${{ inputs.number }}",
       agent: "${{ inputs.agent }}",
       // Says whether `number` is an issue or a pull request, so the mention
@@ -302,6 +318,12 @@ export const postResultCommentStep = new TypedOutputsStep(
       // said anything. Observed off the session, not inferred from the empty output
       // file -- both look the same there.
       reported: finishStep.outputs.reported,
+      // The ending this comment will write is `awaiting-checks` when these say so, and
+      // that word decides both the tag and the mention: a check that has not landed
+      // (#937), or a readiness answer nobody could read (#947).
+      "readiness-blockers": finishStep.outputs.readiness_blockers,
+      "readiness-unread": finishStep.outputs.readiness_unread,
+      merged: finishStep.outputs.merged,
       // Where this run's own messages begin, so a salvage cannot reach below it into
       // an earlier run's conclusion. See `lastAgentText`.
       "messages-before": buildContextStep.outputs.messages_before,
@@ -383,7 +405,7 @@ export const reportCancelledStep = new TypedOutputsStep({
     ASK: `\${{ inputs.ask || ${claimTurnStep.rawOutputs.ask} }}`,
     RUN_ID: "${{ github.run_id }}",
   },
-  run: `${scriptCommandWithArgs(reportCancelledRunRef, {
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, reportCancelledRunRef, {
     number: "\${NUMBER}",
     agent: "\${AGENT}",
     ask: "\${ASK}",
@@ -392,7 +414,7 @@ export const reportCancelledStep = new TypedOutputsStep({
 });
 
 /**
- * The two steps a run that died before it claimed the turn owes the thread.
+ * The two steps a run that stopped before it claimed the turn owes the thread.
  *
  * Every writer above is gated on the claim, and rightly so: a run that took no turn
  * owes nobody a result comment, and a comment saying otherwise would answer a request
@@ -407,11 +429,18 @@ export const reportCancelledStep = new TypedOutputsStep({
  * comment is the record and the labels are its cache, so a comment that fails must not
  * keep the labels from telling the truth.
  *
- * The gate is the failure and the claim, and neither half alone is enough. The claim's
- * outcome is what keeps a run that LOST the claim race out of this pair — that claim
- * step succeeded, so a later failure in the job cannot strip the label another run is
- * holding — and what keeps a run that DID take the turn out, since that one has its own
- * ending and its own release.
+ * The gate is the run's death and the claim, and neither half alone is enough. The
+ * claim's outcome is what keeps a run that LOST the claim race out of this pair — that
+ * claim step succeeded, because backing off is the correct outcome rather than a fault
+ * — and what keeps a run that DID take the turn out, since that one has its own ending
+ * and its own release.
+ *
+ * `cancelled()` is half of "the run's death" because a cancelled job is a run that
+ * never claimed too, and it was the half missing: `failure()` is false for a job GitHub
+ * cancelled, so the pair never ran, and the `atomaton/in-progress` its predecessor left
+ * stayed on a node nobody was coming to (#847's third row). A cancelled run that DID
+ * claim is still this pair's non-business — its claim step succeeded, and "Report a
+ * cancelled run" closes the claim it took.
  *
  * The run that claimed and then died before the agent is not this pair's either: "Move
  * the turn labels: the work hands back to a person" releases its labels through
@@ -419,25 +448,30 @@ export const reportCancelledStep = new TypedOutputsStep({
  * does not cover it: it took a turn, so its silence is the watch's question rather than
  * a failed setup's.
  */
-const failedBeforeClaim = `always() && failure() && ${claimTurnStep.rawOutcome} != 'success'`;
+const diedBeforeClaim = `always() && (failure() || cancelled()) && ${claimTurnStep.rawOutcome} != 'success'`;
 
 export const preClaimFailureCommentStep = new TypedOutputsStep({
-  name: "Report a run that failed before it claimed the turn",
-  if: failedBeforeClaim,
+  name: "Report a run that stopped before it claimed the turn",
+  if: diedBeforeClaim,
   shell: "bash",
   env: {
     GH_TOKEN: "${{ github.token }}",
     NUMBER: "${{ inputs.number }}",
     AGENT: "${{ inputs.agent }}",
+    // The ask this run was dispatched for, empty on a run started by the node's own
+    // body. Never the minted one: minting happens at claim (#636), and the claim is the
+    // step that did not succeed. The record then carries `ask=0`, which names nothing.
+    ASK: "${{ inputs.ask }}",
     // Empty on a run that died before the notify step, and the script resolves it
     // again from the thread — the same fallback that step makes, through the same
     // function. A failure nobody is told about is the state this exists to end.
     NOTIFY: notifyStep.outputs.notify,
   },
-  run: `${scriptCommandWithArgs(reportPreClaimFailureRef, {
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, reportPreClaimFailureRef, {
     number: "\${NUMBER}",
     agent: "\${AGENT}",
     "run-id": "${{ github.run_id }}",
+    ask: "\${ASK}",
     // The log is where the failing step is named, and the notice cannot name it.
     "run-url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
     notify: "\${NOTIFY}",
@@ -445,8 +479,8 @@ export const preClaimFailureCommentStep = new TypedOutputsStep({
 });
 
 export const preClaimFailureLabelStep = new TypedOutputsStep({
-  name: "Move the turn labels: a run that failed before claiming hands back",
-  if: failedBeforeClaim,
+  name: "Move the turn labels: a run that stopped before claiming hands back",
+  if: diedBeforeClaim,
   shell: "bash",
   env: {
     GH_TOKEN: "${{ github.token }}",
@@ -455,7 +489,7 @@ export const preClaimFailureLabelStep = new TypedOutputsStep({
   // The same single call every other release makes: the in-progress guard comes off
   // and the waiting-for-person label goes on, and a node that closed meanwhile gets
   // neither.
-  run: `${scriptCommandWithArgs(manageTurnLabelsRef, { phase: "with-person", number: "\${NUMBER}" })
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { phase: "with-person", number: "\${NUMBER}" })
 }`,
 });
 
@@ -469,7 +503,7 @@ export const recordRunMetadataStep = new TypedOutputsStep({
   name: "Record run metadata",
   if: `${finishStep.rawOutcome} == 'success' && ${postResultCommentStep.rawOutputs.comment_id} != ''`,
   shell: "bash",
-  run: `${scriptCommandWithArgs(recordRunMetadataRef, {
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, recordRunMetadataRef, {
     session: `${RUN_DIR}/session.json`,
     "comment-id": postResultCommentStep.outputs.comment_id,
     agent: "${{ inputs.agent }}",
@@ -501,7 +535,7 @@ export const saveSessionStep = new TypedOutputsStep({
   name: "Save session to atomaton-data branch",
   if: `always() && ${runAgentStep.rawOutcome} != 'skipped'`,
   shell: "bash",
-  run: `${scriptCommandWithArgs(saveAgentSessionRef, {
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, saveAgentSessionRef, {
     session: `${RUN_DIR}/session.json`,
     type: fetchEventsStep.outputs.session_type,
     number: fetchEventsStep.outputs.session_number,

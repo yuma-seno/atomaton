@@ -21,6 +21,8 @@
  */
 import { gh } from "../../../adapters/github/gh.ts";
 import { dispatchSubAgent } from "../lib/dispatch-sub-agent.ts";
+import { acceptedAddressee } from "../../../domain/work/addressee.ts";
+import { agentResolver, unresolvedAddresseeRefusal } from "../../../adapters/runner/agent-definitions.ts";
 import { parentIssueOf } from "../../../adapters/github/parent-issue.ts";
 import { LLM_CONTEXT_TAG } from "../../../adapters/github/tags.ts";
 import { turnCommentBody, turnHeader } from "../../../adapters/github/turn-comment.ts";
@@ -61,7 +63,13 @@ const LAUNCH_SUB_AGENT_SCHEMA = z.object({
         // 185. Once per atomaton run is where an avoidable rejection costs
         // the most, since the whole plan is in that one call.
         issue: positiveInt("The sub-issue number."),
-        agent: z.string().min(1).describe("The agent to dispatch (e.g., 'engineer')."),
+        agent: z
+          .string()
+          .min(1)
+          .describe(
+            "The agent to dispatch (e.g., 'engineer'). A name with no agent definition is refused, and the " +
+              "error lists the agents that have one.",
+          ),
       }),
     )
     .min(1, "tasks must be a non-empty list of {issue, agent} objects")
@@ -163,9 +171,19 @@ function handleLaunchSubAgent(args: z.infer<typeof LAUNCH_SUB_AGENT_SCHEMA>): Mc
     );
   }
 
+  // One resolver for the whole call: every task's `agent` is a name the model wrote,
+  // and it becomes a destination here or not at all. A task that is refused does not
+  // stop the rest — each is dispatched on its own line, and a batch half launched is
+  // reported as what actually ran.
+  const resolveAgent = agentResolver();
   for (const { issue, agent } of tasks) {
     try {
-      dispatchSubAgent(issue, agent, notify);
+      const resolution = resolveAgent(agent);
+      const refusal = unresolvedAddresseeRefusal(resolution);
+      if (refusal) throw new Error(`${refusal} Pass one of those as \`agent\`.`);
+      const addressee = acceptedAddressee(resolution);
+      if (addressee === undefined) throw new Error(`agent must be a valid lowercase agent name, got: ${agent}`);
+      dispatchSubAgent(issue, addressee, notify);
       dispatched.push(`#${issue}→${agent}`);
     } catch (e) {
       const message = (e as Error).message ?? String(e);

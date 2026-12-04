@@ -1,10 +1,17 @@
 # Which ref a pipeline is read from
 
 **What runs is read from your default branch**, not from the branch, the tag or
-the pull request being worked on. The workflow starts for a push to any ref — it
-has to, or you could not deploy from `develop` — so the ref that starts a run
+the pull request being worked on. A pipeline has to be startable by a push to any
+ref — otherwise you could not deploy from `develop` — so the ref that starts a run
 must not also be the ref that says what that run may do and which secrets it
 holds.
+
+A push is the harder half of that, because GitHub takes a `push` run's workflow
+file from the pushed commit: there is no trigger that runs the default branch's
+copy instead. So the file that receives a push is one that can reach nothing. It
+holds a read-only token, runs a single script from the default branch, and starts
+the real workflow **at the default branch** with the pushed ref as data. A branch
+can therefore replace that entry file, and gain nothing it did not already have.
 
 Your commands still operate on the tree being deployed or reviewed. Only the
 declaration comes from the branch a person approved.
@@ -33,6 +40,32 @@ no `your_workflow`, and neither changes per project. That is the whole point:
 [an agent can write configuration and cannot write a workflow](overview.md), so a
 repository whose pipeline lives in `config.yaml` is one an agent can set up, extend
 and repair, while one whose pipeline lives in workflow YAML always needs a person.
+
+`atomaton-check.yml` has one trigger, `workflow_dispatch`, and it is started **from
+the default branch** with the commit under test as an input (`pr_head`). So the
+check's own workflow file — and every script it runs — comes from the branch that
+decided what runs, and the pull request is only ever a commit checked out at a path.
+That is the same rule as the opening paragraph, applied to the file that starts the
+run rather than to the commands it runs. A person's pull request reaches it through
+`atomaton-pr-entry.yml`, which fires on `pull_request_target` — the trigger that
+reads the base branch's files — and hands the pull request to the validator; nothing
+from the pull request is checked out or executed there.
+
+`atomaton-deploy.yml` has one trigger for the same reason, and it is
+`workflow_dispatch`: it is started at the default branch with the ref to deploy
+(`ref`) and, when a push is what asked for it, the two commits that push delivered
+(`push_before`, `push_after`). `atomaton-deploy-entry.yml` is the file a push
+reaches, and it does nothing but decide whether any `deploy` entry wanted that
+push and hand the coordinates over — with `contents: read` and `actions: write`,
+no secrets, and one script. The deployment's own file, and every script it runs,
+is a merged one, and the branch or tag being deployed is only ever the tree its
+commands operate on.
+
+Both halves arrive in one release and land on the default branch in one merge, so
+a repository never has the new `atomaton-deploy.yml` without its entry file: while
+the entry is missing the deployment still listens for a push itself, and once the
+entry is there the deployment has stopped. Nothing has to be ordered by hand, and
+no push falls between the two.
 
 ## What an agent's own merge does not start
 

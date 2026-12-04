@@ -22,6 +22,8 @@ import { resolveBranch, stackedPrBase } from "../../../../../adapters/github/bra
 import { readOriginBranch } from "../../../../../adapters/github/branch-reads.ts";
 import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
 import { isPrRun, nodeNumber, refusePrRun } from "../../../../../adapters/runner/run-node.ts";
+import { agentResolver, unresolvedAddresseeRefusal } from "../../../../../adapters/runner/agent-definitions.ts";
+import { acceptedAddressee, writtenName } from "../../../../../domain/work/addressee.ts";
 import { dispatchPrValidation } from "../../../../../adapters/actions/dispatch-targets.ts";
 import { amendBranchName, amendPathProblem, baseEditPrBody, editedText } from "../../../../../domain/machinery/base-edit.ts";
 import { buildCommitOnBase, fetchBaseTip, pushCommit, readBaseFile, type StagedFile } from "../../../../../adapters/github/base-edit.ts";
@@ -249,6 +251,31 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
     );
   }
 
+  // Before a single `gh` call: a name nobody can start is refused here, where the
+  // caller can still fix it. Accepted, it went into the body as `/<name>`, validation
+  // found no agent to hand the pull request to, and the pull request stopped with its
+  // checks green and nothing dispatched — the failure was invisible (#820).
+  //
+  // The resolution is also where the argument becomes a destination: `reviewer` is the
+  // name this call writes, and `reviewerAgent` the destination itself. The one case
+  // where the name was not checked is a roster nothing could be read from (#823), and
+  // `unresolvedAddresseeRefusal` has already said so in the log.
+  //
+  // `""` is not an unknown name and is never held against the roster (#821): the
+  // resolver answers `nobody` for it before the roster is read, so the deliberate
+  // hand-over cannot be refused by a check with nothing to look up. An omitted
+  // argument is the same `nobody` through the `?? ""` above, and whitespace is the
+  // same choice spelled badly -- the resolver trims before it decides.
+  const resolution = agentResolver()(a.reviewer ?? "");
+  const refusal = unresolvedAddresseeRefusal(resolution);
+  if (refusal) {
+    mcpFail(`${refusal} Pass one of those as \`reviewer\`, or omit it to leave the review to a person.`);
+  }
+  const reviewer = writtenName(resolution);
+  // What a WRITER may use: the resolved destination, or the name it accepted because
+  // the roster could not be read (#823).
+  const reviewerAgent = acceptedAddressee(resolution);
+
   // Where this pull request aims is part of the tree, not a choice. A sub-issue's
   // pull request targets its parent's branch, so the parent's work accumulates in
   // one place and reaches the base as a single reviewed change; anything else
@@ -256,7 +283,6 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   // lands, since a repo that develops on `develop` cannot have every agent PR aimed
   // at the default branch. With none set, `gh` targets the default branch.
   const base = stackedPrBase(REPO) ?? getBaseBranch();
-  const reviewer = (a.reviewer ?? "").trim();
   body = injectParentIssue(body, reviewer);
   log(`createPr: title=${JSON.stringify(title)}, base=${JSON.stringify(base)}, REPO=${JSON.stringify(REPO)}`);
 
@@ -306,9 +332,10 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   // typing `/reviewer` are the same request, so they are written the same way and
   // resolved by the same code. `injectParentIssue` below puts the line in.
   //
-  // An empty name is a legitimate answer: CI still runs, and nothing is dispatched
-  // afterwards. What it did not handle is a person finding out, which is what
-  // `noticeNobodyIsComing` below is for.
+  // A named agent is written as the line; `""` is the caller's deliberate hand-over to
+  // a person, and writes no line at all (#821). Both are real answers: CI runs either
+  // way, and the difference is whether anyone is dispatched afterwards. What an empty
+  // name did not handle is a person finding out, which is what the notice below is for.
   // Traceability: the reviewer dispatch is fire-and-forget, and (since this call
   // now ends the session immediately, see the returned meta.session_ends below) no
   // further agent text will be posted on the CURRENT issue about this -- record it
@@ -335,7 +362,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   if (node !== undefined) {
     const next = reviewer
       ? `Running CI; \`${reviewer}\` follows if it passes.`
-      : "Running CI. No reviewer was named, so nothing is scheduled afterwards.";
+      : "Running CI. No reviewer was asked for, so a person takes it from here once CI is green.";
     const text = `Atomaton: PR #${num} created (${stdout.trim()}). ${next}`;
     // Posted but NOT recorded yet: whether the session ends is known only once the
     // dispatch answers — the same order `reload_environment` runs in, which posts
@@ -397,17 +424,27 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
 
   // Nobody coming, said out loud on the pull request itself.
   //
-  // Asking is explicit now -- an agent names the reviewer, or a person types
-  // `/reviewer` -- which removed a class of unwanted runs and created one silent
-  // failure: a pull request opened with no reviewer and nobody mentioned just sits.
-  // CI passes, the check goes green, and the work waits for someone who was never
-  // told. The old triggers made that impossible; making asking explicit made
-  // forgetting possible.
+  // Asking is explicit now -- an agent names the reviewer, or passes `""` and the turn
+  // is a person's, or a person types `/reviewer` -- which removed a class of unwanted
+  // runs and created one silent failure: a pull request handed to a person, mentioning
+  // nobody, just sits. CI passes, the check goes green, and the work waits for someone
+  // who was never told. The old triggers made that impossible; making asking explicit
+  // made forgetting possible.
+  //
+  // The notice is the person-facing half of the hand-over; `atomaton/waiting-for-person`
+  // is the label half, written by the validation workflow once CI is green (#821). Both
+  // are needed: the notice says who to ask, the label says whose turn it is.
   //
   // Not tagged `llm-context=exclude`, unlike the confirmation above: this one is a
   // fact about the pull request that a later agent reading the thread should see.
   // The confirmation is bookkeeping; this is "nobody is coming".
-  if (!isAttended({ ...(reviewer ? { next: { agent: reviewer } } : {}), body: body ?? "" })) {
+  //
+  // `reviewerAgent` is absent only when nobody was named. A name accepted unchecked
+  // because the roster could not be read (#823) is still a `/<name>` line in the body,
+  // so it counts here: the line is what a reader of the pull request finds, and the
+  // notice below is about whether anything was asked for, not about what this process
+  // could verify.
+  if (!isAttended({ ...(reviewerAgent ? { next: { agent: reviewerAgent } } : {}), body: body ?? "" })) {
     const openedBy = (process.env.AGENT ?? "").trim() || "an agent";
     const notify = resolveNotify(REPO, num);
     log(`createPr: PR #${num} has no reviewer and mentions nobody; leaving a notice for ${notify || "(nobody resolved)"}`);
@@ -553,7 +590,17 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
   }
   refuseClosingKeywords(a.message, "commit message");
 
-  const reviewer = (a.reviewer ?? "reviewer").trim();
+  // The same refusal `create_pr` makes, for the same reason: this name is written into
+  // the body as `/<name>`, and validation starts nobody it has no definition for (#820).
+  const resolution = agentResolver()(a.reviewer ?? "reviewer");
+  const refusal = unresolvedAddresseeRefusal(resolution);
+  if (refusal) {
+    mcpFail(`${refusal} Pass one of those as \`reviewer\`, or pass an empty name to leave the review to a person.`);
+  }
+  const reviewer = writtenName(resolution);
+  // What a WRITER may use: the resolved destination, or the name it accepted because
+  // the roster could not be read (#823).
+  const reviewerAgent = acceptedAddressee(resolution);
   const tip = fetchBaseTip();
 
   const reads = a.files.map((file) => ({ file, current: readBaseFile(tip.sha, file.path) }));
@@ -619,7 +666,7 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
   // Nobody coming, said out loud. The same silent failure `create_pr` guards against: a
   // pull request with no reviewer and nobody mentioned goes green and waits for somebody
   // who was never told.
-  if (!isAttended({ ...(reviewer === "" ? {} : { next: { agent: reviewer } }), body: fullBody })) {
+  if (!isAttended({ ...(reviewerAgent ? { next: { agent: reviewerAgent } } : {}), body: fullBody })) {
     const openedBy = originAgent || "an agent";
     const notify = resolveNotify(REPO, number);
     log(`openBaseEditPr: PR #${number} names no reviewer and mentions nobody; leaving a notice for ${notify || "(nobody resolved)"}`);

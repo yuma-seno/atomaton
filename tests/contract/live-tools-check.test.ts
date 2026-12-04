@@ -263,3 +263,84 @@ describe("where it is wired", () => {
     }
   });
 });
+
+/**
+ * The time each server is given to initialise.
+ *
+ * atoma's own default is 120 seconds, and a real cold start has already gone past it:
+ * the `atomaton-tools` job on a pull request spent 2m3s in the step and failed with a
+ * server that "did not start", on a runner whose first `search` start loads a 544MB
+ * reranker model. Both places atoma is started here therefore set `ATOMA_MCP_INIT_TIMEOUT`.
+ *
+ * This is a test rather than a grep in an issue because of how the defect reads when it
+ * comes back: lowering the budget, or dropping the variable from one of the two spawns,
+ * leaves a check that still passes on every quick runner and fails on some later cold
+ * one — a red check on somebody else's pull request, months away from the edit.
+ *
+ * The ceiling the second phase runs under is asserted too, and its direction is the
+ * point: a run bounded below the budget a server is given would end the run while the
+ * server was still inside the time it was promised.
+ */
+describe("the time a server is given to initialise", () => {
+  const TS = "src/entrypoints/machinery/check-live-tools.ts";
+  const ATOMA_DEFAULT_SECS = 120;
+
+  /** The one number each file declares, whichever syntax it uses. */
+  function budgetOf(source: string, pattern: RegExp, file: string): number {
+    const found = pattern.exec(source);
+    expect(found, `${file}: the init budget is no longer declared where this reads it`).not.toBeNull();
+    return Number((found as RegExpExecArray)[1]);
+  }
+
+  test("check-live-tools.ts raises atoma's default and hands it to both phases", () => {
+    const source = body(TS);
+    const budget = budgetOf(source, /MCP_INIT_BUDGET_SECS = (\d+)/, TS);
+    expect(
+      budget,
+      `${TS}: atoma's default is ${ATOMA_DEFAULT_SECS}s and a cold start on a fresh runner has ` +
+        "already exceeded it, so a budget at or below the default is the failure again",
+    ).toBeGreaterThan(ATOMA_DEFAULT_SECS);
+
+    // Two spawns: `validate` per definition, and the run that reads one server's set.
+    const handedOver = source.split("ATOMA_MCP_INIT_TIMEOUT: String(MCP_INIT_BUDGET_SECS)").length - 1;
+    expect(
+      handedOver,
+      `${TS}: both atoma processes start MCP servers, so both need ATOMA_MCP_INIT_TIMEOUT`,
+    ).toBe(2);
+
+    const ceiling = source
+      .split("\n")
+      .find((line) => line.includes("--max-runtime-secs") && !/^\s*(\*|\/\*|\/\/)/.test(line)) ?? "";
+    const headroom = /MCP_INIT_BUDGET_SECS \+ (\d+)/.exec(ceiling);
+    expect(
+      headroom,
+      `${TS}: the run's --max-runtime-secs must be derived from the budget and above it, not a bare ` +
+        `number that a raised budget silently overtakes: ${ceiling.trim()}`,
+    ).not.toBeNull();
+    expect(
+      budget + Number((headroom as RegExpExecArray)[1]),
+      `${TS}: a run ceiling at or below the budget would end the run inside the time its server was given`,
+    ).toBeGreaterThan(budget);
+  });
+
+  test("check-live-tools.sh raises it to the same budget", () => {
+    const source = body(CHECK);
+    const budget = budgetOf(source, /MCP_INIT_BUDGET_SECS=(\d+)/, CHECK);
+    expect(
+      budget,
+      `${CHECK}: the release-time check starts the same servers on the same kind of runner`,
+    ).toBeGreaterThan(ATOMA_DEFAULT_SECS);
+    expect(
+      source.includes('ATOMA_MCP_INIT_TIMEOUT="$MCP_INIT_BUDGET_SECS"'),
+      `${CHECK}: the constant is declared and never handed to atoma`,
+    ).toBe(true);
+
+    // One number or two, and the same one on both sides: this script checks `dist/`,
+    // which is the same check the TypeScript above runs on a pull request.
+    expect(
+      budget,
+      `${CHECK} and ${TS} are the same check against the same servers; a budget that differs means ` +
+        "one of them allows a start the other calls a failure",
+    ).toBe(budgetOf(body(TS), /MCP_INIT_BUDGET_SECS = (\d+)/, TS));
+  });
+});

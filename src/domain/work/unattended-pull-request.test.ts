@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { addressed } from "./testing/addressee.ts";
 import { isAttended, mentionsSomeone, unattendedNotice } from "./unattended-pull-request.ts";
 
 describe("whether anybody was asked to look at a new pull request", () => {
   test("a named reviewer is enough", () => {
-    expect(isAttended({ next: { agent: "reviewer" }, body: "" })).toBe(true);
-    expect(isAttended({ next: { agent: "senior-reviewer" }, body: "no mentions here" })).toBe(true);
+    expect(isAttended({ next: { agent: addressed("reviewer") }, body: "" })).toBe(true);
+    expect(isAttended({ next: { agent: addressed("senior-reviewer") }, body: "no mentions here" })).toBe(true);
   });
 
   test("a mention is enough", () => {

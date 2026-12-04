@@ -34,6 +34,7 @@
  * `parse-comment-command.ts`; both reach here as readers, so this module is a fold
  * over strings and nothing else.
  */
+import { holderOf, type HandoverState } from "./handover.ts";
 
 /** One thing that happened on a node, as far as this question is concerned. */
 export type TurnEvent =
@@ -58,6 +59,18 @@ export type TurnEvent =
    * refuse the parent it exists to wake.
    */
   | "waiting"
+  /**
+   * A handover that never completed: no run took the ask, and the machinery said so
+   * (`domain/work/handover.ts`, `atomaton:handover=wrapped-up`).
+   *
+   * The ball is a PERSON's — no turn was taken, so nothing is in flight and nothing is
+   * coming — and that is the whole of what this event says to the readers below. It is
+   * its own event rather than a `returned` because `returned` means an agent finished,
+   * which is the one thing that did not happen: a reader that needs to tell "a run
+   * handed back" from "no run ever took it" has the difference here rather than in a
+   * guess.
+   */
+  | "wrapped-up"
   /** An agent finished and gave the node back to a person. */
   | "returned";
 
@@ -95,6 +108,17 @@ export interface TurnReaders {
    */
   ending: (body: string) => "returned" | "handed-off" | "waiting" | "";
   /**
+   * Whether a body is a handover that never completed (#847) — `atomaton:handover`.
+   *
+   * This is not an ending and is read as its own event (`wrapped-up`): the run that was
+   * to claim the ask is over and claimed nothing, so no turn ended — but the ball is a
+   * person's all the same. Folding it as `returned` would say an agent finished, and
+   * leaving it out would leave the newest word on the thread the `asked` the dead run
+   * was dispatched for, which every reader that honours an open request reads as "a run
+   * is coming" — forever, because no run is.
+   */
+  wrappedUp: (body: string) => boolean;
+  /**
    * The agent a body asks for, or "" when it asks for none.
    *
    * One reader, not two. It used to be paired with an `asksForAgent` that answered
@@ -129,6 +153,21 @@ export interface TurnReaders {
    * record for a turn that claimed no comment).
    */
   answeredAsk: (body: string) => number | undefined;
+  /**
+   * The ask a body records as SUPERSEDED, when it is the take-down notice that closed
+   * it (#827).
+   *
+   * `claim` and `answeredAsk` are the two records an ask's life can leave while a run
+   * owns it. This is the third: the machinery removed a person's command because a
+   * newer claim took the turn, and the notice replacing that command names the ask it
+   * closed. `undefined` for a body that records no supersession.
+   *
+   * The record rides on a body that is ALSO a quotation (`QUOTES_TAG`, the preserved
+   * text of the removed command), so a reader collecting it does so before the
+   * `quoted` skip — and reads it through `readProse`, which keeps a tag quoted inside
+   * the preserved text from counting.
+   */
+  supersededAsk: (body: string) => number | undefined;
   /**
    * The agent an ending's result tag names, or "" when it names none (#285).
    *
@@ -203,6 +242,9 @@ export interface ShapedThread<T extends ThreadEntry = ThreadEntry> {
    * turn on the agents working under this node (#208), so the claim it answers
    * stays open across the park and the holder stays the agent until the
    * aggregation re-invokes the node or a `/stop` ends the park.
+   *
+   * Read from `holderOf` over the handover the walk leaves (#829): the three states
+   * `domain/work/handover.ts` names are what answers it here, not a mapping of its own.
    */
   holder: TurnHolder;
   /**
@@ -231,6 +273,11 @@ function eventOf(entry: Pick<ThreadEntry, "body" | "quoted">, readers: TurnReade
   if (entry.quoted) return undefined;
   const ending = readers.ending(entry.body);
   if (ending !== "") return ending;
+  // A handover that never completed moves the ball to a person without a turn ending:
+  // see `TurnReaders.wrappedUp`. Read after the ending, because an ending is the
+  // stronger claim about what a body is, and before the request, because the record
+  // spends the request it names.
+  if (readers.wrappedUp(entry.body)) return "wrapped-up";
   if (readers.requestedAgent(entry.body) !== "") return "asked";
   return undefined;
 }
@@ -284,6 +331,32 @@ export function newestEventBody(
 }
 
 /**
+ * The handover an event leaves standing, or nothing when the event leaves none.
+ *
+ * `asked` and `handed-off` put a request down that nobody has claimed yet — the machinery
+ * holds the ball until a run takes it (`unclaimed`); `waiting` is a claim still open,
+ * parked on work under the node (`claimed`); and `wrapped-up` is the settlement itself
+ * (`domain/work/handover.ts`). `returned` leaves none: the handover it completed has been
+ * answered, and a thread with no event on it never had one.
+ *
+ * This is the one place a turn event is said in the handover's terms, so that the question
+ * below asks `holderOf` for the holder instead of mapping the events itself.
+ */
+function handoverAfter(event: TurnEvent | undefined): HandoverState | undefined {
+  switch (event) {
+    case "asked":
+    case "handed-off":
+      return "unclaimed";
+    case "waiting":
+      return "claimed";
+    case "wrapped-up":
+      return "wrapped-up";
+    default:
+      return undefined;
+  }
+}
+
+/**
  * Whose turn the events leave a node in — the EVENT rule, kept for the two questions
  * that are not the guard's (#285).
  *
@@ -301,10 +374,20 @@ export function newestEventBody(
  * machinery until the aggregation re-invokes the node — so a person's comment made
  * during the wait is an interruption the guard removes, with a notice saying when to
  * come back, rather than a turn the person holds.
+ *
+ * `wrapped-up` is a person's, and it is the one event here that no run produced: a
+ * handover that never completed took no turn, so nothing is working and nothing is
+ * coming (#847). It falls through beside `returned` deliberately — the two differ in
+ * what they say about a run, not about whose the ball is, and whose it is comes from
+ * `holderOf` rather than from a second mapping written here.
  */
 export function whoseTurn(events: readonly TurnEvent[]): TurnHolder {
-  const last = events[events.length - 1];
-  return last === "asked" || last === "handed-off" || last === "waiting" ? "agent" : "person";
+  const handover = handoverAfter(events[events.length - 1]);
+  // No handover standing is a person's turn. A standing one is whoever `holderOf` names —
+  // and for THIS question the machinery counts as the agent, because an ask nobody has
+  // claimed yet is a run on its way.
+  if (handover === undefined) return "person";
+  return holderOf(handover) === "person" ? "person" : "agent";
 }
 
 /**
@@ -427,6 +510,108 @@ export function askSuperseded(
 }
 
 /**
+ * Whether a request was taken up, answered, or left standing where nobody will claim
+ * it — the question the machinery asks when it takes a person's command off the
+ * thread (#822).
+ *
+ * ## The residue this answers
+ *
+ * Two commands seconds apart: the older one's validation is cancelled by the newer
+ * one's (`cancel-in-progress` on one pull request), or runs to a verdict that
+ * dispatches nobody, or finds the thread already moved on by the time it dispatches.
+ * Three paths, one outcome — nothing took that comment up and nothing ever will, and
+ * it sits on the thread looking exactly like a request still waiting for its turn.
+ * Every reader then reads it as one: `latestRequestedAgent` routes to it, and a
+ * later dispatch refuses itself because an "open" request is in front of it.
+ *
+ * So the comment comes down, and what decides is the thread's own record of what
+ * happened to that ask:
+ *
+ *   - `claimed` — a run said `atomaton:took=<ask>`. It took the request; whatever it
+ *     did next is on the thread, and removing the comment would delete the record of
+ *     work that happened.
+ *   - `answered` — an ending names the ask as the one it answers. Same.
+ *   - `superseded` — the machinery's take-down notice records that a newer claim
+ *     replaced this ask, and the comment carrying it came down (#827). This is a
+ *     WRITE, not the re-derivation below: the claim that took the turn closed the
+ *     older command and said so on the notice. It outranks `newer-ask`/`moved-past`
+ *     for that reason, and loses to `claimed`/`answered` because those name work that
+ *     actually happened to this ask.
+ *   - `newest` — nothing in the thread came after it, so it is still the live
+ *     request and a run may yet claim it. Whether one will is not a fact about the
+ *     thread; a caller that knows otherwise (a validation that concluded without
+ *     dispatching, a closed target) says so itself.
+ *   - `newer-ask` — a newer request on the same node is the one the machinery is
+ *     working with, and this one is behind it.
+ *   - `moved-past` — no newer request, but the machinery acted on something else
+ *     afterwards: a claim, an answer, an ending. The turn went by without it.
+ *
+ * `newer-ask` and `moved-past` are the two DERIVED dead answers, and the difference is
+ * only what the notice tells the author: that a newer command took the turn, or that
+ * the thread had moved on by the time this one could have been acted on. A command
+ * closed by a claim reads `superseded` instead, because that claim wrote the closing
+ * down.
+ *
+ * Read from the SHAPED comments, like `askSuperseded` and for the same reason: a
+ * quotation carries the removed author's tags verbatim, so the notice preserving a
+ * deleted `/reviewer` would otherwise read as a live request (see
+ * `ThreadEntry.quoted`). Pure: comments in, one answer out.
+ */
+export type AskStanding = "claimed" | "answered" | "superseded" | "newest" | "newer-ask" | "moved-past";
+
+export function askStanding(
+  comments: readonly IdentifiedComment[],
+  readers: TurnReaders,
+  /** The ask comment id whose fate is being read. */
+  askId: number,
+): AskStanding {
+  // Claims and answers are collected first: an ask is claimed by a comment that
+  // necessarily comes after it, so deciding in one pass would call a claimed ask
+  // unclaimed for as long as the walk had not reached its claim.
+  const claimedAsks = new Set<number>();
+  const answeredAsks = new Set<number>();
+  const supersededAsks = new Set<number>();
+  for (const entry of comments) {
+    // BEFORE the quotation skip below: the supersession record rides on the take-down
+    // notice, and that notice is itself a quotation of the removed command. The
+    // reader reads prose only, so a tag inside the preserved text (a fence) is not
+    // taken for the machinery speaking.
+    const superseded = readers.supersededAsk(entry.body);
+    if (superseded !== undefined) supersededAsks.add(superseded);
+    if (entry.quoted) continue;
+    const claim = readers.claim(entry.body);
+    if (claim !== undefined) claimedAsks.add(claim.ask);
+    const answer = readers.answeredAsk(entry.body);
+    if (answer !== undefined && answer > 0) answeredAsks.add(answer);
+  }
+  if (claimedAsks.has(askId)) return "claimed";
+  if (answeredAsks.has(askId)) return "answered";
+  if (supersededAsks.has(askId)) return "superseded";
+
+  let newerAsk = false;
+  let actedOnSomethingElse = false;
+  for (const entry of comments) {
+    if (entry.quoted || entry.id <= askId) continue;
+    // A request the machinery would read: a person's `/<agent>` command, or a
+    // dispatch marker. Both are the same event to this question — somebody asked, and
+    // that asking is what the machinery has been working with since.
+    if (readers.requestedAgent(entry.body) !== "" || readers.isDispatchMarker(entry.body)) {
+      newerAsk = true;
+      continue;
+    }
+    if (
+      readers.claim(entry.body) !== undefined ||
+      readers.answeredAsk(entry.body) !== undefined ||
+      readers.ending(entry.body) !== ""
+    ) {
+      actedOnSomethingElse = true;
+    }
+  }
+  if (newerAsk) return "newer-ask";
+  return actedOnSomethingElse ? "moved-past" : "newest";
+}
+
+/**
  * The thread as it will read once the guard has finished with it.
  *
  * ## Why this exists
@@ -501,10 +686,18 @@ export function shapedThread<T extends ThreadEntry>(comments: readonly T[], read
       if (event !== undefined) events.push(event);
     }
   }
+  // The handover this walk leaves standing (#829): a claim still open is `claimed`; with
+  // none open the ball is not an agent's, and the newest word decides only between the two
+  // ways that can be — a settlement is `wrapped-up`, and everything else is an ask the
+  // machinery is still holding. `holderOf` is what says whose ball each of those is, and a
+  // guard deciding whether a person may write reads only the agent's half: the machinery's
+  // ball is a run that has not started, and a person's comment in that window must reach it.
+  const handover: HandoverState =
+    openClaim !== undefined ? "claimed" : events[events.length - 1] === "wrapped-up" ? "wrapped-up" : "unclaimed";
   return {
     comments: kept,
     events,
-    holder: openClaim !== undefined ? "agent" : "person",
+    holder: holderOf(handover) === "agent" ? "agent" : "person",
     ...(openClaim !== undefined ? { openClaim: { ask: openClaim, run: openClaimRun ?? 0 } } : {}),
   };
 }
@@ -574,6 +767,9 @@ export type ThreadHold =
    * an ordinary finish as much as a stop or a limit. The handback IS the decision:
    * the run said its piece and gave the turn away, and machinery reviving the
    * standing request behind the run's back is what deciding for the person means.
+   *
+   * `wrapped-up` — a handover that never completed (#847) — lands here too: no run
+   * took the turn, so nothing is in flight and nothing is coming.
    */
   | { kind: "with-person" }
   /**
@@ -603,6 +799,9 @@ export function threadHold(events: readonly TurnEvent[], openClaim: { ask: numbe
   if (newest === undefined || newest === "asked") return { kind: "free" };
   if (newest === "waiting") return { kind: "parked" };
   if (newest === "handed-off") return { kind: "chain" };
+  // `returned` and `wrapped-up`: the ball is a person's. The ending says so for a run that
+  // finished, and `holderOf` says so for a settlement (#847) — no run took the turn, so
+  // nothing is in flight and machinery reviving the node would decide for the person.
   return { kind: "with-person" };
 }
 

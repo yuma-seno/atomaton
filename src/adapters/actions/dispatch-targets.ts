@@ -8,14 +8,16 @@
  * events has to be dispatched explicitly, and `workflow_dispatch` is the documented
  * exception that still runs.
  *
- * Every stand-in for a suppressed event is here, or is `dispatch.ts`'s
- * `dispatchRunner`, and each names the event it replaces:
+ * Every stand-in for a suppressed event is here, in `dispatch.ts`'s `dispatchRunner`,
+ * or in `entrypoints/machinery/validate-pull-request.ts`'s CI dispatch — the three
+ * modules allowed to call `dispatchWorkflow` — and each names the event it replaces:
  *
  * | stand-in | the event GitHub did not deliver |
  * |---|---|
  * | `dispatchPrValidation` | `pull_request.opened`, for an agent's pull request |
- * | `dispatchCi` | `push` to a pull request's head branch |
+ * | `dispatchCi` | `push` to a pull request's head branch -- the `workflow_dispatch` that names the head commit, for the one script that still starts the checks without a verdict behind them |
  * | `dispatchCd` | `push` to the branch a merge landed on |
+ * | `dispatchDeployForPush` | `push`, for the deploy that must not be started by the pushed tree |
  * | `dispatchTagDeploy` | `push` of a tag a deployment created, and the publish that follows |
  * | `dispatchPostMergeAgent` | `pull_request.closed`, when an agent did the merging |
  * | `dispatchUpdate` | `!upgrade`, and the release the notice just announced |
@@ -23,6 +25,7 @@
  * | `dispatchAgentOnFiledIssue` | `issues.opened`, which GitHub does not deliver for an issue `create_root_issue` creates with the run's own token |
  * | `dispatchConfigFindingAgent` | `issue_comment.created`, which GitHub does not deliver for the `/agent` comment `report-config-findings.ts` used to post |
  * | `dispatchRunner` (`dispatch.ts`) | every hand-off from one agent to the next |
+ * | CI, in `validate-pull-request.ts` | `pull_request.opened` again — the one stand-in that cannot live here, because it has to recognise the run it started |
  *
  * A pull request closed without merging dispatches nobody: the close is told to a
  * person instead (`notify-pr-rejected.ts`), naming the agent whose branch is still
@@ -34,9 +37,11 @@
  * written outside it — two of those in a workflow's own bash, so they ran without
  * `dispatchRunner`'s closed-target guard and wrote no ops-log entry, which is the
  * exact failure `dispatch.ts` was written to make impossible. A count that goes
- * stale is the symptom; `tests/contract/dispatch-sites.test.ts` is what stops the
- * next one being written elsewhere: nothing outside these two modules may start a
- * workflow run.
+ * stale is the symptom; the fix is not a better count.
+ * `tests/contract/dispatch-sites.test.ts` reads the calls rather than the prose:
+ * `dispatchWorkflow` takes a `DispatchableWorkflow` (a type only
+ * `domain/delivery/shipped-workflows.ts` can mint), `adapters/github/gh.ts` refuses a
+ * dispatch argv at the spawn, and the test holds the set of modules that may name one.
  *
  * None of them throws, and each returns whether GitHub accepted it. A dispatch that
  * fails must not fail the action that prompted it — a pull request that exists
@@ -45,24 +50,27 @@
  * `scripts/dispatch-new-tags.ts` fails its job, because a deployment nobody starts
  * is one nobody notices.
  */
-import { dispatchWorkflow } from "../../adapters/github/gh.ts";
-import { runWaitOptions, waitForDispatchRun, type WorkflowRun } from "../../adapters/github/workflow-runs.ts";
+import { dispatchWorkflow, ghRead } from "../../adapters/github/gh.ts";
+import { runWaitOptions, waitForDispatchRunNamed, type WorkflowRun } from "../../adapters/github/workflow-runs.ts";
 import { DISPATCH_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { commentOnWithId } from "../../adapters/github/comments.ts";
 import { getDeploySection, getWorkflowName } from "../../adapters/runner/config.ts";
 import { dispatchRunner, type DispatchOutcome } from "./dispatch.ts";
+import { notifyWorkflowChanges } from "./workflow-change-notice.ts";
 import { reportedFromLine, type ReportingRun } from "../../domain/work/filed-issue.ts";
 import { mentionPrefix } from "../../domain/work/mention.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { isIssueBranch } from "../../adapters/github/branch-placement.ts";
 import { mergeMightDeploy, resolveDeployJobs, type DeployTrigger } from "../../domain/delivery/deploy-jobs.ts";
-import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
+import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW, PR_VALIDATION_WORKFLOW, UPDATE_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 
-// The two shipped workflow names now live in `domain/delivery/shipped-workflows.ts`. They were
-// declared here, in a module that runs `gh` and reads config.yaml, and re-exported from
-// here to a workflow generator and — once `deliverable-integrity.ts` needed them — to a
-// module that must stay pure. The constants are facts about what this template ships, not
-// about dispatching, so they moved to where a pure module can reach them.
+// Every workflow name this module starts is a constant in
+// `domain/delivery/shipped-workflows.ts`, not a string here. They were declared here, in
+// a module that runs `gh` and reads config.yaml, and re-exported from here to a workflow
+// generator and — once `deliverable-integrity.ts` needed them — to a module that must
+// stay pure. The names are facts about what this template ships, not about dispatching,
+// so they moved to where a pure module can reach them. Being `DispatchableWorkflow`
+// there rather than `string` is what makes a name typed at a call site a type error.
 
 function log(message: string): void {
   console.error(`[atomaton-github] ${message}`);
@@ -104,9 +112,15 @@ export function dispatchPrValidation(
   branch: string,
   options: { askedByPerson?: boolean; /** The ask comment id the dispatched run claims (#285) — see `RunnerDispatch.ask`. */ ask?: string | number } = {},
 ): boolean {
+  // Before the dispatch, and inside a function whose verdict it cannot move: a pull
+  // request that edits a workflow is checked against the base branch's definitions, and
+  // this is the one entrance every such pull request passes through — a person's and an
+  // agent's alike. See `workflow-change-notice.ts`, which never throws and never returns
+  // anything for this to read.
+  notifyWorkflowChanges(repo, prNumber);
   return dispatchWorkflow(
     `dispatchPrValidation: validating PR #${prNumber}`,
-    "atomaton-validate-pr.yml",
+    PR_VALIDATION_WORKFLOW,
     [
       "--repo", repo,
       "-f", `number=${prNumber}`,
@@ -163,9 +177,167 @@ export function dispatchPostMergeAgent(repo: string, subIssueNum: number, agent:
   );
 }
 
-/** Kick off the CI workflow against a branch, so a fresh agent pull request gets a check run. */
-export function dispatchCi(branch: string): boolean {
-  return dispatchWorkflow("dispatchCi", getWorkflowName("ci", DEFAULT_CI_WORKFLOW), ["--ref", branch], log);
+/**
+ * The dispatch forms a check workflow can be started in -- or the reason none is.
+ *
+ * Three answers, because the caller has to act on all three differently, and two of
+ * them used to be one: a probe that could not answer fell back into the branch form
+ * and said nothing (#832). `head` names the commit as an input, `branch` runs at the
+ * pull request's branch, and `refused` carries why there is no safe form plus whose
+ * fault that is -- `workflow` is a declaration that cannot be used (the pull request's
+ * verdict is decided by it), `machinery` is this side failing to answer (no verdict may
+ * be invented). The branch form is reachable only for a project's own workflow; see
+ * `ciDispatchArgs`.
+ *
+ * A returned value rather than a throw: `None of them throws` is this module's
+ * contract, and a caller that has to catch is a caller that decides by accident.
+ */
+export type CiDispatchForm =
+  | { readonly form: "head"; readonly args: string[] }
+  | { readonly form: "branch"; readonly args: string[] }
+  | { readonly form: "refused"; readonly kind: "workflow" | "machinery"; readonly reason: string };
+
+/**
+ * Which `gh workflow run` starts a pull request's head as a check run -- and which do
+ * not, and why.
+ *
+ * ## The dispatch names the head; it does not run the pull request's workflow
+ *
+ * A dispatch at `--ref <the pull request's branch>` runs that branch's copy of the
+ * workflow file and of every script it calls, so a pull request judges itself. A
+ * self-applied release across a rename broke on exactly that: the two copies of the
+ * text and of the tool disagreed about a name. The dispatch that replaces it stays on
+ * the default branch and hands the head commit in as `pr_head`, which the workflow
+ * checks out as data (`atomaton-check.wac.ts` states the whole rule).
+ *
+ * ## `--ref` at the branch: a declaration for their workflow, never a fallback for ours
+ *
+ * Two different workflows reach it, for two different reasons:
+ *
+ * - **The project's own** (`checks.your_workflow`). Their workflow is the declaration, and
+ *   `docs/pipeline/tasks/make-a-workflow-of-your-own-work-when-atomaton-starts-it.md` gives
+ *   them two documented shapes, chosen by the same read this function makes of the default
+ *   branch's copy: declaring `pr_head` gets their workflow started there with the head as
+ *   data, and not declaring it gets it started at the pull request's branch, which is the
+ *   file they wrote. Both are valid for their file, so neither is a fallback, and a project
+ *   that marks `pr_head` required cannot be dispatched any other way.
+ * - **The shipped workflow.** `--ref` is not reachable at all. It used to be: the read
+ *   could answer "not there", and the dispatch then quietly went to the pull request's
+ *   branch -- the run in which a pull request judges itself, chosen by a read that failed.
+ *   The read now answers three ways and every answer other than "declares" is a refusal,
+ *   so no path from the shipped workflow reaches `--ref` at the branch, probe or no probe.
+ *
+ * What that costs the shipped side is the window the fallback existed for: a default branch
+ * older than `pr_head` can no longer validate the pull request carrying the release that
+ * adds it. That pull request is refused with the reason spelled out, and the reason says
+ * what a person does instead -- so the release still arrives, by a decision rather than by
+ * a dispatch nobody was told about.
+ */
+export function ciDispatchArgs(repo: string, workflow: string, prHead: string, branch: string): CiDispatchForm {
+  const target = ["--repo", repo];
+
+  if (workflow !== DEFAULT_CI_WORKFLOW) {
+    if (!branch.trim()) {
+      return {
+        form: "refused",
+        kind: "machinery",
+        reason: `no branch was given for ${workflow}, and \`--ref\` with nothing after it starts nothing.`,
+      };
+    }
+    return prHead.trim() && defaultBranchInputDeclaration(repo, workflow, "pr_head") === "declares"
+      ? { form: "head", args: [...target, "-f", `pr_head=${prHead}`] }
+      : { form: "branch", args: [...target, "--ref", branch] };
+  }
+
+  if (!prHead.trim()) {
+    return {
+      form: "refused",
+      kind: "machinery",
+      reason:
+        "no head commit was given. `-f pr_head=` with an empty value would check out the ref the run " +
+        "was dispatched at -- the default branch -- and report a verdict on a tree nobody asked about.",
+    };
+  }
+
+  const declaration = defaultBranchInputDeclaration(repo, workflow, "pr_head");
+  if (declaration === "declares") {
+    return { form: "head", args: [...target, "-f", `pr_head=${prHead}`] };
+  }
+  if (declaration === "absent") {
+    return {
+      form: "refused",
+      kind: "workflow",
+      reason:
+        `the default branch's ${workflow} does not declare the pr_head input, so nothing can check ` +
+        `${prHead} out: a dispatch at ${branch} would run this pull request's own copy of the workflow ` +
+        "and judge itself. Merge this pull request by hand, or bring the release that declares pr_head " +
+        "onto the default branch, and re-run validation.",
+    };
+  }
+  return {
+    form: "refused",
+    kind: "machinery",
+    reason:
+      `could not read ${workflow} at the default branch, so whether it accepts pr_head is unknown. ` +
+      "Nothing was dispatched -- this read used to fall back to the pull request's own branch silently.",
+  };
+}
+
+/**
+ * What the default branch's copy of a workflow says about an input.
+ *
+ * A read of the file GitHub would actually run, never of the pull request's or the
+ * branch's copy: the answer decides which dispatch form is valid, and asking the thing
+ * under test would be the failure both callers exist to avoid.
+ *
+ * Three answers rather than two, because "it is not there" and "I could not look" are
+ * different facts and used to be the same one. For OUR workflow the second was the
+ * dangerous one: it meant the dispatch went at the pull request's branch, and nothing
+ * said a failed read had chosen the form -- so there "absent" and "unreadable" are
+ * refusals, each saying which it was. A project's own workflow reads the same three
+ * answers and uses two: either shape is valid for their file, so both "absent" and
+ * "unreadable" take the branch form, and the read's own log line says when it failed.
+ *
+ * Two callers, and the reasons it can be "absent": a project's own workflow may simply
+ * not declare `pr_head` (the documented second shape), and a default branch older than
+ * the input predates it.
+ */
+function defaultBranchInputDeclaration(
+  repo: string,
+  workflow: string,
+  input: string,
+): "declares" | "absent" | "unreadable" {
+  const viewed = ghRead("workflow", "view", workflow, ...(repo ? ["--repo", repo] : []), "--yaml");
+  if (viewed.code) {
+    log(
+      `defaultBranchInputDeclaration: could not read ${workflow} at the default branch: ${viewed.stderr || viewed.stdout}`,
+    );
+    return "unreadable";
+  }
+  return new RegExp(`^\\s+${input}:\\s*$`, "m").test(viewed.stdout) ? "declares" : "absent";
+}
+
+/**
+ * Start the check workflow for a pull request's head commit.
+ *
+ * It registers NO required context: only the check run `validate-pull-request.ts` writes
+ * through the Checks API counts toward a ruleset, and a job's own check run from a
+ * `workflow_dispatch` run does not (`release.yml` carries the measurement). So anything
+ * recovering a missing context starts `dispatchPrValidation`, not this -- and the only
+ * caller left is `dispatch-ci.ts`.
+ *
+ * A refused form is logged and nothing is started. This returns a boolean like every
+ * other bridge here, and the refusal has no third state: whether a pull request without
+ * its checks is fatal is the caller's to decide, and `dispatch-ci.ts` decides it is.
+ */
+export function dispatchCi(repo: string, prHead: string, branch: string): boolean {
+  const workflow = getWorkflowName("ci", DEFAULT_CI_WORKFLOW);
+  const dispatch = ciDispatchArgs(repo, workflow, prHead, branch);
+  if (dispatch.form === "refused") {
+    log(`dispatchCi: ${dispatch.reason}`);
+    return false;
+  }
+  return dispatchWorkflow("dispatchCi", workflow, dispatch.args, log);
 }
 
 /**
@@ -182,7 +354,7 @@ export function dispatchCi(branch: string): boolean {
 export function dispatchUpdate(repo: string, source: number): boolean {
   return dispatchWorkflow(
     `dispatchUpdate: taking a newer release onto ${repo}`,
-    "atomaton-update.yml",
+    UPDATE_WORKFLOW,
     ["--repo", repo, "-f", `source=${source > 0 ? String(source) : ""}`],
     log,
   );
@@ -271,7 +443,7 @@ export function dispatchCd(baseRef: string): boolean {
   // Asked only when Atomaton's own workflow is the one that would run: a project
   // naming its own deployment workflow has told us nothing about when it deploys,
   // so there is no question to answer here and the dispatch goes out.
-  if (!getWorkflowName("cd")) {
+  if (getWorkflowName("cd") === null) {
     const { jobs, problems } = resolveDeployJobs(getDeploySection());
     if (problems.length === 0 && !mergeMightDeploy(jobs, baseRef)) {
       log(
@@ -281,7 +453,7 @@ export function dispatchCd(baseRef: string): boolean {
     }
   }
 
-  return dispatchDeploy("dispatchCd", "merge", baseRef);
+  return dispatchDeploy("dispatchCd", "merge", branchRef(baseRef));
 }
 
 /**
@@ -304,13 +476,49 @@ export function dispatchCd(baseRef: string): boolean {
  * for the scripts, not for the repository being deployed.
  */
 export function dispatchTagDeploy(repo: string, tag: string): WorkflowRun | null {
-  const { workflow, args } = deployDispatch("tag", tag, repo);
+  const ref = `refs/tags/${tag}`;
+  // `inputs`: this runs inside the deployment run, on the release the default branch has
+  // applied, so the workflow that receives it is the one that declares them.
+  const { workflow, args } = deployDispatch("tag", ref, { repo, form: "inputs" });
   if (!dispatchWorkflow(`dispatchTagDeploy: ${tag}`, workflow, args, log)) return null;
   // The run appearing and the run finishing are different waits. A dispatch that
   // has not shown up in ten minutes is a wrong workflow name or a broken API, not
   // a slow build, so that wait is capped well below the publish's.
   const wait = runWaitOptions();
-  return waitForDispatchRun(repo, workflow, tag, { ...wait, attempts: Math.min(wait.attempts, 60) });
+  // By NAME, not by the branch it runs on: the run is started at the default branch
+  // and the tag is an input, so `--branch` would find any dispatch of this workflow
+  // -- including the merge deployment that may have started a second earlier.
+  return waitForDispatchRunNamed(repo, workflow, ref, { ...wait, attempts: Math.min(wait.attempts, 60) });
+}
+
+/**
+ * Start the deployment for a push that no workflow may start itself.
+ *
+ * A `push` runs the workflow file of the pushed commit, so a branch could carry a
+ * modified `atomaton-deploy.yml` -- with `contents: write`, an OIDC identity and every
+ * credential an entry names -- and deploy with it. `atomaton-deploy-entry.yml` is what
+ * receives the push instead: it holds a read-only token, runs one merged script, and
+ * asks this to start the deployment from the DEFAULT branch, with the pushed ref
+ * travelling as data. See `atomaton-deploy.wac.ts` for the whole rule.
+ *
+ * Only the shipped workflow comes through here. A project that names its own
+ * (`deploy.your_workflow`) has a workflow with its own triggers, and the entry
+ * dispatches nothing for it -- their file listening for its own push is the correct
+ * arrangement, and a dispatch beside it would deploy twice.
+ *
+ * The run is not waited for: a push's deployment is a whole deployment, not a step of
+ * this one, and holding the entry job open for it would hold a runner for an hour to
+ * watch somebody else's work.
+ */
+export function dispatchDeployForPush(repo: string, push: { ref: string; before: string; after: string }): boolean {
+  const trigger: DeployTrigger = push.ref.startsWith("refs/tags/") ? "tag" : "merge";
+  const { workflow, args } = deployDispatch(trigger, push.ref, { repo, push, form: "inputs" });
+  return dispatchWorkflow(`dispatchDeployForPush: ${push.ref}`, workflow, args, log);
+}
+
+/** `refs/heads/<branch>` for a branch name; "" stays "" (nothing was named). */
+function branchRef(branch: string): string {
+  return branch ? `refs/heads/${branch}` : "";
 }
 
 /**
@@ -326,35 +534,96 @@ export function dispatchTagDeploy(repo: string, tag: string): WorkflowRun | null
  *
  * `trigger` is `DeployTrigger` rather than a string, so the value the workflow
  * branches on and the value sent here are the same three names.
+ *
+ * `ref` is a REF (`refs/heads/main`, `refs/tags/v1.0.0`), not a name, because that is
+ * what the shipped workflow's planning job needs to place it: a branch selects
+ * `on_merge`, a tag selects `on_tag`, and the distinction is the prefix. A project's
+ * own workflow gets it back as the name `gh workflow run --ref` takes.
  */
 function dispatchDeploy(context: string, trigger: DeployTrigger, ref: string, repo?: string): boolean {
-  const { workflow, args } = deployDispatch(trigger, ref, repo);
+  const { workflow, args } = deployDispatch(trigger, ref, { repo, form: "probe" });
   return dispatchWorkflow(context, workflow, args, log);
 }
 
-/** The workflow and argv a deployment dispatch uses, shared by both callers. */
+/**
+ * How the shipped workflow is to be started.
+ *
+ * `inputs` when the default branch's copy is known to declare them, which is the case
+ * for every caller whose own existence proves the release is applied: the entry workflow
+ * that receives a push, and `dispatch-new-tags` inside a deployment run, both come from
+ * the release that declares them.
+ *
+ * `probe` for `dispatchCd`, and only for it, because its two callers run on different
+ * trees: `merge.ts` runs from the machinery the default branch deployed, and
+ * `release.yml` runs `dispatch-cd.ts` out of the SOURCE tree -- which is one release
+ * ahead of `.github/` until the update pull request lands, minutes later in the same
+ * release run. That is the window the probe exists for.
+ *
+ * The same read as `ciDispatchArgs`'s, answered the other way round on purpose: a
+ * deployment the probe cannot confirm keeps the old form, and that is safe HERE because
+ * the ref it runs at is the one being deployed -- a merge's branch or a tag -- where
+ * CI's equivalent would hand the pull request its own workflow to judge itself. So CD
+ * folds "absent" and "unreadable" back together, as it did before the read had three
+ * answers; only CI separates them, because only CI has a wrong form to fall into.
+ */
+type DeployForm = "inputs" | "probe";
+
+/** The workflow and argv a deployment dispatch uses, shared by its three callers. */
 function deployDispatch(
   trigger: DeployTrigger,
   ref: string,
-  repo?: string,
-): { readonly workflow: string; readonly args: string[] } {
+  options: { repo?: string; push?: { before: string; after: string }; form: DeployForm },
+): { readonly workflow: DispatchableWorkflow; readonly args: string[] } {
+  const { repo, push } = options;
+  const repoArg = repo ? ["--repo", repo] : [];
+  // `gh workflow run --ref` and `atomaton-deploy.yml`'s input both want the name; a ref
+  // is what the callers have, because that is what the planning job places.
+  const named = ref.replace(/^refs\/(?:heads|tags)\//, "");
   const configured = getWorkflowName("cd");
+  if (configured !== null) {
+    // Their workflow, and the one shape it can be given: `--ref` starts it AT the
+    // branch or tag it names, which is how their own file is reached. No inputs --
+    // nothing in their file was written to read ours.
+    //
+    // No `--ref` was not an option here even when the ref could be guessed: this used
+    // to fall back to `"main"`, in a file that argues a hundred lines above that
+    // guessing a workflow name "would dispatch a workflow that does not exist" -- and
+    // on a repository whose default branch is `develop` the guess made the dispatch
+    // fail, logged as a WARN, so the merge landed and nothing deployed.
+    return { workflow: configured, args: [...repoArg, ...(named ? ["--ref", named] : [])] };
+  }
+  // No `--ref`, and that is the whole of #813 on this workflow: a dispatch AT a ref runs
+  // that ref's copy of the file and of every script it calls, so the tree being deployed
+  // would decide what deploying means. Started at the default branch, both are merged
+  // ones, and the ref travels as an input instead.
+  //
+  // Unless the default branch's copy is the one BEFORE that input existed: GitHub
+  // refuses a dispatch that names an input the workflow does not declare, and that
+  // refusal is a release that cannot deploy. `DeployForm` says which caller may assume
+  // it and which has to ask -- and here "absent" and "unreadable" both take the old
+  // form, which is the one decision CI does not copy (see `DeployForm`).
+  const declaration =
+    options.form === "inputs" ? "declares" : defaultBranchInputDeclaration(repo ?? "", DEFAULT_CD_WORKFLOW, "ref");
+  const withInputs = declaration === "declares";
   return {
-    workflow: configured || DEFAULT_CD_WORKFLOW,
-    args: [
-      ...(repo ? ["--repo", repo] : []),
-      // No `--ref` rather than a guessed one. This used to fall back to `"main"`,
-      // in a file that argues a hundred lines above that guessing a workflow name
-      // "would dispatch a workflow that does not exist" -- and on a repository whose
-      // default branch is `develop`, the guess made the dispatch fail, logged as a
-      // WARN, so the merge landed and nothing deployed. Omitted, `gh workflow run`
-      // uses the repository's real default branch, which is what `getBaseBranch()`
-      // already relies on for the same reason.
-      ...(ref ? ["--ref", ref] : []),
-      // Only the shipped workflow understands why it was started. A project's own
-      // deployment workflow gets the bare dispatch it has always got.
-      ...(configured ? [] : ["-f", `trigger=${trigger}`]),
-    ],
+    workflow: DEFAULT_CD_WORKFLOW,
+    args: withInputs
+      ? [
+          ...repoArg,
+          "-f",
+          `trigger=${trigger}`,
+          "-f",
+          `ref=${ref}`,
+          // Present only when a push carried them: the two ends of the commits that
+          // arrived, which is how a tag the push made reachable is found without
+          // anything being remembered between runs.
+          ...(push ? ["-f", `push_before=${push.before}`, "-f", `push_after=${push.after}`] : []),
+        ]
+      : // The form every repository had before the inputs existed: the workflow the ref
+        // names, told why it was started. It runs that ref's file, which is correct here
+        // only because the ref is the default branch's own -- the one case this fallback
+        // is for.
+        [...repoArg, ...(named ? ["--ref", named] : []), "-f", `trigger=${trigger}`],
   };
 }
 

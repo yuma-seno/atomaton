@@ -265,10 +265,19 @@ Which newer releases are noticed at all. Two values, and an absent key means `al
 means, and what every project noticed before this key existed, so a repository that
 writes nothing keeps the behaviour it had.
 
-`marked` is only the releases whose own notes carry `atomaton:adopt`. The hourly
-comparison still runs, finds a newer release, and then finds no mark behind its notes:
-no notice is written, no update is dispatched, and the run stays green. Silence is the
-answer here and not a failure — a release nobody flagged is the ordinary case.
+`marked` is only the releases whose own notes carry the mark `<!-- atomaton:adopt -->`.
+The hourly comparison still runs, finds a newer release, and then finds no mark behind
+its notes: no notice is written, no update is dispatched, and the run stays green.
+Silence is the answer here and not a failure — a release nobody flagged is the ordinary
+case.
+
+The mark is an HTML comment, so it does not show in the release notes as rendered, and
+only the whole comment counts. The token `atomaton:adopt` on its own is how prose names
+the mark — this page, a comment in `config.yaml`, a release note that describes an
+adoption — and a body that merely mentions the token is not marked. That is deliberate:
+`--generate-notes` builds a release body out of pull request titles and commit subjects,
+so a note quoting one of them that happens to carry the token would otherwise be read as
+a claim nobody made.
 
 The mark is the release's own claim, which is the point of the setting. How far a
 version number moves is a statement about compatibility and nothing about importance: a

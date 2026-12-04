@@ -1,16 +1,17 @@
 import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
-import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { startJob, TypedOutputsStep } from "./actions/base.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
-import { DEFAULT_CI_WORKFLOW } from "../domain/delivery/shipped-workflows.ts";
 import { AGENT_DEFINITIONS_DIR } from "../domain/machinery/machinery-layout.ts";
-import { MACHINERY_ROOT, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
+import { WORKTREE_MACHINERY, machineryPath, scriptCommandWithArgs } from "./actions/script-call.ts";
+import { dataCheckout, defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.ts";
+import { RUN_DIR_EXPR } from "./runner/paths.ts";
+import { ref as expireChecksWaitRef } from "../entrypoints/machinery/expire-checks-wait.ts";
 import { ref as validatePullRequestRef } from "../entrypoints/machinery/validate-pull-request.ts";
 import { ref as validateDeliverableRef } from "../entrypoints/machinery/validate-deliverable.ts";
-import { buildArgv as configValueArgv, ref as getConfigValueRef } from "../entrypoints/machinery/get-config-value.ts";
 import { ref as dispatchAgentRef } from "../entrypoints/machinery/dispatch-agent.ts";
+import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
 
 // Runs CI against an agent's pull request and decides who works next.
 //
@@ -86,7 +87,7 @@ const deliverableStep = new TypedOutputsStep({
   name: "Validate the deliverable this pull request would merge",
   shell: "bash",
   run: `STATUS=0
-${scriptCommandWithArgs(validateDeliverableRef, { root: PR_HEAD_DIR, report: DELIVERABLE_REPORT })} || STATUS=\$?
+${scriptCommandWithArgs(WORKTREE_MACHINERY, validateDeliverableRef, { root: PR_HEAD_DIR, report: DELIVERABLE_REPORT })} || STATUS=\$?
 if [ "\$STATUS" -gt 1 ]; then
   echo "::error::the deliverable could not be validated; see the log above"
   exit 1
@@ -94,38 +95,27 @@ fi
 `,
 });
 
-const configStep = new TypedOutputsStep(
-  {
-    name: "Read the CI workflow name from config",
-    id: "cfg",
-    shell: "bash",
-    // The same fallback as the tool side, by importing it rather than by matching it:
-    // a repository that never set `checks.your_workflow` validates against the workflow that
-    // certainly exists, and there is one name to change if that ever moves.
-    run: `WORKFLOW=$(${scriptCommand(getConfigValueRef, configValueArgv("checks.your_workflow", DEFAULT_CI_WORKFLOW))})
-echo "workflow=\${WORKFLOW}" >> "$GITHUB_OUTPUT"
-`,
-  },
-  ["workflow"] as const,
-);
-
 const validateStep = new TypedOutputsStep(
   {
     name: "Run CI and write its result where the ruleset looks",
     id: "validate",
     shell: "bash",
     env: { GH_TOKEN: "${{ github.token }}" },
-    run: `${scriptCommandWithArgs(validatePullRequestRef, {
+    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, validatePullRequestRef, {
       repo: "${{ github.repository }}",
       number: "${{ inputs.number }}",
       branch: "${{ inputs.branch }}",
-      workflow: configStep.outputs.workflow,
       // The definitions the pull request's own `/<agent>` line is resolved against.
       // The machinery's, not the pull request's: a name is checked against what
       // this repository can actually dispatch, and a pull request that renamed an
       // agent in its own tree has not renamed it here yet.
-      "def-dir": `${MACHINERY_ROOT}/${AGENT_DEFINITIONS_DIR}`,
+      "def-dir": machineryPath(WORKTREE_MACHINERY, AGENT_DEFINITIONS_DIR),
       "asked-by-person": "${{ inputs.asked_by_person }}",
+      // The ask this validation was started for (#822). The dispatch step below has
+      // carried it since #285; the validation itself did not receive it, so a verdict
+      // that dispatched nobody had no way to take the person's command down — and the
+      // command stayed on the thread as a request nobody would answer.
+      ask: "${{ inputs.ask }}",
       "deliverable-report": DELIVERABLE_REPORT,
       // The pull request's own tree, read here for conflict markers. A tree carrying
       // them is waiting for somebody to resolve it rather than failing at the work, and
@@ -133,7 +123,7 @@ const validateStep = new TypedOutputsStep(
       "head-tree": PR_HEAD_DIR,
     })}\n`,
   },
-  ["next_agent", "conclusion", "verdict_passed", "summary"] as const,
+  ["next_agent", "conclusion", "verdict_passed", "hand_to_person", "summary"] as const,
 );
 
 export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
@@ -191,10 +181,10 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
       permissions: { ...ATOMATON_WORKFLOW_PERMISSIONS, checks: "write" },
     },
     [
-      new ActionsCheckoutV4({ name: "Checkout repository" }),
-      new ActionsCheckoutV4({
-        name: "Checkout the pull request's own tree, as data",
-        with: { ref: "${{ inputs.branch }}", path: PR_HEAD_DIR },
+      defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
+      dataCheckout("Checkout the pull request's own tree, as data", {
+        ref: "${{ inputs.branch }}",
+        path: PR_HEAD_DIR,
       }),
       new SetupBunAction({ name: "Setup Bun" }),
       // The version the runner would install by default. A dispatch that overrides
@@ -203,7 +193,6 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
       // that never overrides it gets, and what an adopter's next run will use.
       installAtomaCliStep(ATOMA_DEFAULT_VERSION),
       deliverableStep,
-      configStep,
       validateStep,
       // Through `scripts/dispatch-agent.ts`, and so through `adapters/actions/dispatch.ts`, rather
       // than the `gh workflow run atomaton-runner.yml` written here before. That copy
@@ -226,6 +215,13 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
         shell: "bash",
         env: {
           GH_TOKEN: "${{ github.token }}",
+          // Where the dispatch writes its ops entry: the same path the runner gives its
+          // own steps, so the record lands in a run directory rather than in `/tmp`,
+          // where `adapters/runner/ops-log.ts` puts it when nobody says otherwise.
+          // Unset, this dispatch — and the `dispatch-attempt` entries a refused one
+          // writes (#938) — went to a path nobody reads, on a machine that keeps none of
+          // it. This job has no run directory of its own, so the step creates one.
+          ATOMATON_OPS_LOG: `${RUN_DIR_EXPR}/atomaton_ops.log`,
           AGENT: validateStep.outputs.next_agent,
           NUMBER: "${{ inputs.number }}",
           SUMMARY: validateStep.outputs.summary,
@@ -233,7 +229,8 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
           REPO: "${{ github.repository }}",
           ASK: "${{ inputs.ask }}",
         },
-        run: `${scriptCommandWithArgs(dispatchAgentRef, {
+        run: `mkdir -p "${RUN_DIR_EXPR}"
+${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
           agent: "\${AGENT}",
           number: "\${NUMBER}",
           type: "pr",
@@ -262,6 +259,78 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
           context: "validation of #\${NUMBER} finished: \${SUMMARY}",
         })}
 `,
+      }),
+      // The other half of the dispatch above, and the reason #821 exists: a pull
+      // request opened with `reviewer: ""` names nobody, so the green verdict
+      // dispatches nobody and the pull request sat with no label saying it was a
+      // person's turn. `unattendedNotice` told them on the pull request; the label is
+      // the same fact where a board or a filter reads it.
+      //
+      // The conditions are this step's whole safety argument, so both are on the
+      // verdict rather than re-read here. `next_agent == ''` is "nobody was
+      // dispatched"; `hand_to_person == 'true'` is the script's own answer that the
+      // verdict was GREEN and the thread's ball was free or parked. Red is excluded
+      // deliberately: `applyTurnLabels("with-person")` runs the hand-off check
+      // (#632), which dispatches a validation for a required check that is missing or
+      // failing on the head — on red, every time — and that validation's verdict would
+      // land back here. Green means the mirror this run just wrote is passing, so the
+      // check skips. See `handsToPerson` for the whole rule.
+      //
+      // The label write is `manage-turn-labels`'s own, not a second copy: it removes
+      // `in-progress` as it adds `waiting-for-person`, and it writes nothing on a node
+      // that closed while CI ran (#352).
+      new TypedOutputsStep({
+        name: "Move the turn labels: a green verdict with nobody to start hands the pull request to a person",
+        if:
+          `${validateStep.rawOutputs.next_agent} == '' && ` +
+          `${validateStep.rawOutputs.hand_to_person} == 'true'`,
+        shell: "bash",
+        env: {
+          GH_TOKEN: "${{ github.token }}",
+          NUMBER: "${{ inputs.number }}",
+        },
+        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, manageTurnLabelsRef, { phase: "with-person", number: "\${NUMBER}" })}\n`,
+      }),
+      // The one verdict that leaves nobody to run and a node held for a wait that will
+      // not finish (#937): a validation whose CI never concluded. A machinery-asked
+      // validation is holding a node that ended `awaiting-checks` — the guard is on and
+      // the thread's newest word is `waiting` — so "nobody was dispatched" here means the
+      // wait expires, and the turn is a person's.
+      //
+      // `next_agent == ''` is the fact the notice claims, and it is what keeps the other
+      // two verdicts that reached no CI answer out of here. `conclusion` is empty for
+      // them too — `deliverable-invalid` never ran CI at all and `dispatch-refused` is
+      // what it says — but both of them carry a next agent and the dispatch step above
+      // starts it. Telling a person "nothing is running now" while that run starts, and
+      // writing `waiting-for-person` under a run that is about to write `running`, is two
+      // labels settling in whichever order the runs finish.
+      //
+      // `handsToPerson` is `passed`-only on purpose (red dispatches the fix, and the
+      // hand-off check would loop — see above), so this is where that rule's other side
+      // lives: `expire-checks-wait.ts` hands back with `handoffCheck: false`, for the same
+      // reason red is excluded there.
+      //
+      // Not for a person's command either: `asked_by_person` means somebody typed
+      // `/<agent>`, and #822's take-down already names them — a second notice would be
+      // the same fact twice, with the labels moved under a run that person just asked
+      // for.
+      new TypedOutputsStep({
+        name: "Hand the node back: the checks this wait was for never concluded",
+        if:
+          `${validateStep.rawOutputs.next_agent} == '' && ` +
+          `${validateStep.rawOutputs.conclusion} == '' && ` +
+          `\${{ inputs.asked_by_person }} != 'true'`,
+        shell: "bash",
+        env: {
+          GH_TOKEN: "${{ github.token }}",
+          REPO: "${{ github.repository }}",
+          NUMBER: "${{ inputs.number }}",
+        },
+        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, expireChecksWaitRef, {
+          repo: "\${REPO}",
+          number: "\${NUMBER}",
+          why: "no-conclusion",
+        })}\n`,
       }),
     ],
   ).jobs(),

@@ -6,7 +6,9 @@ import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { NOTICE_MARKER } from "./notify-new-release.ts";
 import { updateBranchFor, updateTitle, pushArgs } from "./update-atomaton.ts";
+import { updateTokenFromEnv } from "../../adapters/github/update-token.ts";
 import { RELEASE_MANIFEST } from "../../domain/machinery/machinery-layout.ts";
+import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { ASSET_NAME } from "./notify-new-release.ts";
 import { removeTemp, runWithFakeGh, scriptPath, hermeticEnv, type FakeGhRule } from "./testing/harness.ts";
 
@@ -154,6 +156,8 @@ function rules(
     openPr?: number;
     notice?: number;
     defaultBranch?: string;
+    /** True for the one release whose default branch does not hold the entry workflow. */
+    noPrEntry?: boolean;
   } = {},
 ): FakeGhRule[] {
   const baseTag = options.baseTag ?? "v0.1.0";
@@ -169,6 +173,42 @@ function rules(
     { match: [`repos/${UPSTREAM_REPO}/releases/latest`], stdout: latest },
     download(baseTag, options.base ?? BASE_FILES),
     download(latest, options.target ?? TARGET_FILES),
+    // Whether the default branch already holds the workflow that hands a pull request
+    // to validation. Answered "yes" by default, which is every update after the release
+    // that adds it; the one release it does not is its own test below. Listed before the
+    // generic repository rule, whose needle this URL also contains.
+    options.noPrEntry
+      ? { match: [`contents/.github/workflows/${PR_ENTRY_WORKFLOW}`], code: 1, stdout: JSON.stringify({ message: "Not Found" }) }
+      : { match: [`contents/.github/workflows/${PR_ENTRY_WORKFLOW}`], stdout: JSON.stringify({ type: "file" }) },
+    // The merge gate's own reads, which `executeMerge` gathers on the way to the same
+    // `gh pr merge` this script used to call. Listed before the generic
+    // `repos/owner/repo` rule below, which every one of these URLs also contains —
+    // answering that with a branch name is what a `check-runs` read chokes on — and
+    // before the rollup poll, whose needle would answer them all.
+    //
+    // A bot-authored pull request, which is the release's shape and one of the two
+    // the machinery may merge. The update's own is authored by the token's owner; the
+    // identity read answers that case, and it is not reached here.
+    {
+      match: ["pr", "view", "isDraft,author"],
+      stdout: JSON.stringify({
+        isDraft: false,
+        author: { is_bot: true, login: "github-actions[bot]" },
+        state: "OPEN",
+        headRefOid: "abc123",
+        headRefName: "atomaton/update-v0.2.0",
+        baseRefName: "main",
+        title: "Update to v0.2.0",
+        labels: [],
+        body: "",
+      }),
+    },
+    { match: ["pr", "view", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+    { match: ["check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
+    { match: ["actions/runs?head_sha="], stdout: JSON.stringify({ workflow_runs: [] }) },
+    { match: ["rules/branches/"], stdout: "[]" },
+    { match: ["/files"], stdout: "" },
+    { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
     { match: [`repos/owner/repo`], stdout: options.defaultBranch ?? "main" },
     { match: ["pr", "list"], stdout: JSON.stringify(options.openPr ? [{ number: options.openPr }] : []) },
     { match: ["pr", "create"], stdout: `https://example.test/owner/repo/pull/9` },
@@ -176,7 +216,7 @@ function rules(
     // The rollup poll: the required check exists, so the wait ends on its first
     // attempt. The answer is the projection `readPullRequest` returns, not a
     // jq'd count -- the read goes through the one module that reads a pull
-    // request, and the filter is this script's.
+    // request, and the filter is `lib/wait-for-required-check.ts`'s.
     { match: ["pr", "view"], stdout: JSON.stringify({ statusCheckRollup: [{ name: "atomaton-check" }] }) },
     { match: ["pr", "checks"], stdout: "" },
     { match: ["pr", "merge"], stdout: "" },
@@ -240,7 +280,7 @@ const run = (
   dir: string,
   extraArgs: string[] = [],
   env: Record<string, string> = {},
-  options: { notice?: number } = {},
+  options: { notice?: number; noPrEntry?: boolean } = {},
   // Prepended, because the rules for a dispatch are MORE specific than the ones
   // above: a `gh api .../issues/9/comments` call would otherwise match the generic
   // `issue comment` rule, whose match is two substrings that argv carries inside one
@@ -339,6 +379,30 @@ describe("a clean update", () => {
     // dispatch follows a clean update: the repository's ordinary chain does the
     // deploying, the way a person's merge would.
     expect(r.ghCalls.filter((call) => call[0] === "workflow")).toEqual([]);
+  });
+
+  // The release that cannot be started by an event, and the reason `apply-to-self`
+  // does not get to report success over an unmergeable pull request. `pull_request_target`
+  // runs the default branch's copy of its workflow, so the release that adds that
+  // workflow cannot be handed over by it -- and the same pull request removes the
+  // `pull_request` trigger that used to do the job. Nothing fires, the required check
+  // never registers, and the wait times out with the tree still on the old release.
+  //
+  // The dispatch is validation rather than the check workflow, because validation is
+  // what writes the mirrored context a ruleset reads.
+  test("the release that adds the entry workflow dispatches validation itself", () => {
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { noPrEntry: true });
+    expect(r.status).toBe(0);
+
+    const sent = r.ghCalls.filter((call) => call[0] === "workflow" && call[1] === "run");
+    expect(sent, "one hand-off, for the pull request this run opened").toHaveLength(1);
+    expect(sent[0]).toContain("atomaton-validate-pr.yml");
+    expect(sent[0]).toContain("number=9");
+    expect(sent[0]).toContain(`branch=${updateBranchFor("v0.2.0")}`);
+    // The read that decides it, named so the test fails if the decision moves to a
+    // different question -- a version number, or the pull request's own tree.
+    expect(r.ghCalls.filter((call) => call.join(" ").includes(`contents/.github/workflows/${PR_ENTRY_WORKFLOW}`))).toHaveLength(1);
   });
 
   test("a notice standing open is closed, with the pull request named", () => {
@@ -494,6 +558,34 @@ describe("a stopped update", () => {
     const toNotice = (comments[0] ?? [])[(comments[0] ?? []).indexOf("--body") + 1] ?? "";
     expect(toNotice).toContain("engineer");
     expect(toNotice).toContain("has been started");
+  });
+
+  /**
+   * The validation-bypass state: `pr-agent` asks for a run and no agent is named.
+   *
+   * `configProblems` refuses the pair, so reaching a run with it means the config was
+   * changed outside a pull request. What matters here is that it cannot be read as
+   * "there is nothing configured, so carry on": the pull request stands, nobody is
+   * started, and the thread that asked is told nothing merges until someone acts. That
+   * is the same stop `pr` mode leaves -- said to a person rather than left as a branch
+   * carrying markers with no account of who is coming.
+   */
+  test("`pr-agent` with no agent named stops at the pull request for a person", () => {
+    const UNSET = "base_branch: main\ndeploy: {}\nupdate:\n  on_new_release: pr-agent\nagents:\n  on_config_finding: engineer\n  on_agent_issue: atomaton\n";
+    const { dir } = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised by the adopter\n" }, "v0.1.0", UNSET);
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 }, dispatchRules());
+    expect(r.status).toBe(0);
+
+    // Nothing merges itself, and no agent was started for the collision.
+    expect(r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "merge")).toEqual([]);
+    expect(r.ghCalls.filter((call) => call[0] === "workflow")).toEqual([]);
+
+    // The thread that asked is told where the decision is, and that nothing happens
+    // without somebody acting on it.
+    const comments = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment");
+    const comment = (comments[0] ?? [])[(comments[0] ?? []).indexOf("--body") + 1] ?? "";
+    expect(comment).toContain("#9");
+    expect(comment).toContain("nothing merges until someone does");
   });
 
   /** The pull request body says an agent is coming, so a reader there is not told to go find one. */
@@ -697,9 +789,13 @@ describe("an update that is nothing but a name", () => {
  */
 describe("the push argv", () => {
   const BRANCH = "atomaton/update-v0.24.0";
+  // Through the boundary, not as a literal: `pushArgs` takes the update lane's own type,
+  // because a push made as the workflow's token starts no `push` event at all.
+  const TOKEN = updateTokenFromEnv({ ATOMATON_UPDATE_TOKEN: "ATOMATON_TOKEN" });
+  if (TOKEN === null) throw new Error("the fixture secret is empty");
 
   test("a GitHub https remote is pushed with the update token, the checkout's header reset", () => {
-    expect(pushArgs("https://github.com/owner/repo", "ATOMATON_TOKEN", BRANCH)).toEqual([
+    expect(pushArgs("https://github.com/owner/repo", TOKEN, BRANCH)).toEqual([
       "-c",
       "http.extraheader=",
       "-c",
@@ -712,7 +808,7 @@ describe("the push argv", () => {
   });
 
   test("a `.git` suffix is not carried into the URL the token is put in", () => {
-    expect(pushArgs("https://github.com/owner/repo.git", "ATOMATON_TOKEN", BRANCH)).toContain(
+    expect(pushArgs("https://github.com/owner/repo.git", TOKEN, BRANCH)).toContain(
       "https://x-access-token:ATOMATON_TOKEN@github.com/owner/repo",
     );
   });
@@ -721,7 +817,7 @@ describe("the push argv", () => {
     // A test's file remote, and an SSH remote the checkout already carries: the
     // update token is not this run's to add there, and no header is reset.
     for (const url of ["/tmp/atomaton-fixture/remote.git", "git@github.com:owner/repo.git"]) {
-      expect(pushArgs(url, "ATOMATON_TOKEN", BRANCH)).toEqual([
+      expect(pushArgs(url, TOKEN, BRANCH)).toEqual([
         "push",
         "--force",
         url,

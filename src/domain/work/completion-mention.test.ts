@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { shouldMentionOnCompletion, type CompletionSignals } from "./completion-mention.ts";
+import { addressed } from "./testing/addressee.ts";
 import { endingOf, type TurnSignals } from "./turn.ts";
 
 /** An ending built the way a run builds it, so these exercise the real derivation. */
@@ -9,7 +10,7 @@ const ended = (overrides: Partial<TurnSignals> = {}) =>
     endedBecause: "completed",
     loopLimitReached: false,
     chainContinues: false,
-    directive: "",
+    directive: undefined,
     reported: true,
     ...overrides,
   });
@@ -33,11 +34,24 @@ describe("shouldMentionOnCompletion", () => {
   });
 
   test("says nothing when the agent handed off to another agent", () => {
-    expect(shouldMentionOnCompletion({ ...base, ending: ended({ directive: "reviewer" }) })).toBe(false);
+    expect(shouldMentionOnCompletion({ ...base, ending: ended({ directive: addressed("reviewer") }) })).toBe(false);
   });
 
   test("says nothing when a tool call already dispatched the next run", () => {
     expect(shouldMentionOnCompletion({ ...base, chainContinues: true })).toBe(false);
+  });
+
+  /**
+   * #937: a turn waiting for the checks its merge needed is not a stopped run. The
+   * machinery armed a validation when it ended, and the verdict that comes back starts
+   * this agent again — so "no agent will be automatically executed next" would be a
+   * false promise made to the person the work belongs to.
+   */
+  test("says nothing when the turn ended waiting for checks", () => {
+    expect(shouldMentionOnCompletion({ ...base, ending: ended({ readinessBlockers: ["checks-pending"] }) })).toBe(false);
+    // Whether or not the run left a report: a quiet run waiting on a check is still a
+    // check that is coming, and the `no-report` override does not reach past it.
+    expect(shouldMentionOnCompletion({ ...base, ending: ended({ readinessBlockers: ["checks-missing"], reported: false }) })).toBe(false);
   });
 
   /**
@@ -95,12 +109,12 @@ describe("shouldMentionOnCompletion", () => {
    * the mention as well, leaving nothing running and nobody told.
    */
   test("still mentions when a stop cancelled the handoff the agent named", () => {
-    expect(shouldMentionOnCompletion({ ...base, ending: ended({ directive: "reviewer", endedBecause: "stopped" }) })).toBe(true);
+    expect(shouldMentionOnCompletion({ ...base, ending: ended({ directive: addressed("reviewer"), endedBecause: "stopped" }) })).toBe(true);
   });
 
   /** A spent budget is the same: the turn ended, and what it planned did not happen. */
   test("still mentions when a spent budget cancelled the handoff", () => {
-    expect(shouldMentionOnCompletion({ ...base, ending: ended({ directive: "reviewer", endedBecause: "runtime" }) })).toBe(true);
+    expect(shouldMentionOnCompletion({ ...base, ending: ended({ directive: addressed("reviewer"), endedBecause: "runtime" }) })).toBe(true);
   });
 
   /**

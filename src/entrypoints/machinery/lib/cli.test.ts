@@ -2,11 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { parseAcrossReleases, toArgv } from "./cli.ts";
 
 /**
- * The two planning scripts are run by a workflow that came from a different tree
- * than they did, so for one cycle during an upgrade the workflow is a release
- * ahead. Measured on the self-deploy pull request for v0.1.156: the new workflow
- * passed `--repo`, the default branch still held v0.1.155's `plan-deploy.ts`, and
- * `parseArgs` threw `ERR_PARSE_ARGS_UNKNOWN_OPTION`.
+ * The planning job of a deployment checks the default branch out to read what may be
+ * deployed, while the workflow file that runs it comes from `github.ref` — so a person
+ * dispatching it at another branch runs a workflow one release ahead of the script.
+ * Measured on the self-deploy pull request for v0.1.156, which was the same disagreement
+ * with a push as its cause: the new workflow passed `--repo`, the default branch still
+ * held v0.1.155's `plan-deploy.ts`, and `parseArgs` threw `ERR_PARSE_ARGS_UNKNOWN_OPTION`.
  */
 describe("parseAcrossReleases", () => {
   test("reads the flags it knows", () => {

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { addressed } from "../../domain/work/testing/addressee.ts";
 import { buildCommentBody, makesCompletionMention } from "./lib/post-result/comment-body.ts";
 import { buildFooter } from "./lib/post-result/footer.ts";
 import { lastAgentText } from "./lib/post-result/run-facts.ts";
@@ -21,6 +22,63 @@ describe("post-result-comment.ts buildCommentBody", () => {
     expect(body).toContain("All done.");
     expect(body).toContain("@octocat");
     expect(body).toContain("_run by [atomaton](http://example.com/run/1)_");
+  });
+
+  /**
+   * #937: the comment a turn waiting for checks leaves says `waiting`, and mentions
+   * nobody.
+   *
+   * Both halves are the thread's next reader's input. `waiting` is what makes
+   * `threadHold` read the node as parked — a person is not holding it, so a green
+   * verdict may dispatch the agent this pull request names. And the mention is the
+   * notification budget: "no agent will be automatically executed next" is false
+   * while the machinery holds the node for the checks it armed.
+   */
+  test("a turn waiting for checks writes `waiting`, and mentions nobody", () => {
+    const args = {
+      agent: "reviewer",
+      notify: "octocat",
+      readinessBlockers: ["checks-pending"],
+      runUrl: "http://example.com/run/1",
+      output: "The required check `test` has not finished, so this merge cannot be decided.",
+    };
+    const body = buildCommentBody(args);
+    expect(body).toContain("<!-- atomaton:ended=waiting answers=0 run=0 -->");
+    expect(body).not.toContain("handoff");
+    expect(body).not.toContain("@octocat");
+    expect(makesCompletionMention(args)).toBe(false);
+    // The report itself still reaches the thread: this is a comment with content, not
+    // a silence.
+    expect(body).toContain("has not finished");
+  });
+
+  /**
+   * The other side of both conditions: a reviewer that delivered a judgement — a
+   * merge, or a directive naming who runs next — keeps the ending and the mention a
+   * finished run has.
+   */
+  test("a reviewer that merged, or handed off, is not waiting for checks", () => {
+    const merged = buildCommentBody({
+      agent: "reviewer",
+      notify: "octocat",
+      readinessBlockers: ["checks-pending"],
+      merged: true,
+      runUrl: "http://example.com/run/1",
+      output: "Merged.",
+    });
+    expect(merged).toContain("<!-- atomaton:ended=done");
+    expect(merged).toContain("@octocat");
+
+    const handedOff = buildCommentBody({
+      agent: "reviewer",
+      notify: "octocat",
+      readinessBlockers: ["checks-pending"],
+      directive: addressed("engineer"),
+      runUrl: "http://example.com/run/1",
+      output: "Three defects.\n\n/engineer",
+    });
+    expect(handedOff).toContain("<!-- atomaton:ended=handoff");
+    expect(handedOff).not.toContain("@octocat");
   });
 
   /**
@@ -103,7 +161,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
     const body = buildCommentBody({
       agent: "atomaton",
       notify: "octocat",
-      directive: "engineer",
+      directive: addressed("engineer"),
       endedBecause: "stopped",
       runUrl: "http://example.com/run/1",
       output: "Handing off.",
@@ -116,7 +174,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
     const body = buildCommentBody({
       agent: "atomaton",
       notify: "octocat",
-      directive: "engineer",
+      directive: addressed("engineer"),
       endedBecause: "runtime",
       runUrl: "http://example.com/run/1",
       output: "Handing off.",
@@ -296,7 +354,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
     const body = buildCommentBody({
       agent: "atomaton",
       notify: "octocat",
-      directive: "engineer",
+      directive: addressed("engineer"),
       runUrl: "http://example.com/run/1",
       output: "Handing off.",
     });
@@ -328,7 +386,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
   test("tags a directive handoff as one, on the node it hands over", () => {
     const body = buildCommentBody({
       agent: "atomaton",
-      directive: "engineer",
+      directive: addressed("engineer"),
       chainContinues: "true",
       runUrl: "http://example.com/run/1",
       output: "Handing off.",

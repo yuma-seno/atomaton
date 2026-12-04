@@ -5,11 +5,17 @@
  *
  * Accepts a standalone "/engineer" line and the common
  * markdown-mangled form "/`engineer`". A candidate is only accepted if it
- * names a real agent (a matching .md file exists in --def-dir) -- this
- * guards against false positives like a model writing "/agent reviewer"
- * (matching "agent", not a real agent name) instead of the expected
- * "/reviewer", which would otherwise dispatch a doomed-to-fail run for a
- * non-existent agent definition.
+ * RESOLVES against the roster in --def-dir -- this guards against false positives
+ * like a model writing "/agent reviewer" (matching "agent", not a real agent name)
+ * instead of the expected "/reviewer", which would otherwise dispatch a
+ * doomed-to-fail run for a non-existent agent definition.
+ *
+ * The name leaves this script as the resolved one, and that is not a re-check: the
+ * line is TEXT becoming a value, so this is where `domain/work/addressee.ts` resolves
+ * it. Downstream steps read the name back as a serial step output and resolve it
+ * again at the point it becomes an `Addressee` — a process boundary cannot carry the
+ * type, and a textual output that could claim "already resolved" would be the
+ * unchecked string this replaced.
  *
  * That tolerance stays even though the prompt now states the line must be bare.
  * It was considered for removal on the theory that a strict reader would force
@@ -23,10 +29,11 @@
  * Writes `directive=<name-or-empty>` to $GITHUB_OUTPUT.
  */
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { AGENT_NAME_PATTERN } from "../../domain/work/agent-name.ts";
 import { lineForms } from "../../domain/work/comment-command.ts";
+import { addresseeName, addresseeOf } from "../../domain/work/addressee.ts";
+import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 
@@ -39,27 +46,14 @@ export const ref = defineScript<ExtractDirectiveArgs>(import.meta.url);
 
 const COMMAND_RE = new RegExp(`^\\/(${AGENT_NAME_PATTERN})$`);
 
-/**
- * Whether a definition exists for `name`, which is what makes a name dispatchable.
- *
- * The same check `extractDirective` makes before accepting a line, exposed because
- * a name can arrive as a bare value rather than as text to be read -- a person's
- * command carries the name it typed, and it has to clear the same bar a line does.
- * A name with no definition would fail at `gh workflow run`, which is the moment
- * there is nowhere left to report it.
- */
-export function hasAgentDefinition(name: string, defDir: string): boolean {
-  return name !== "" && existsSync(join(defDir, `${name}.md`));
-}
-
 export function extractDirective(output: string, defDir: string): string {
+  const resolve = agentResolver(defDir);
   for (const rawLine of output.split("\n")) {
     for (const candidate of lineForms(rawLine)) {
       const match = COMMAND_RE.exec(candidate);
-      if (match) {
-        const agent = match[1]!;
-        if (hasAgentDefinition(agent, defDir)) return agent;
-      }
+      if (!match) continue;
+      const agent = addresseeOf(resolve(match[1]!));
+      if (agent) return addresseeName(agent);
     }
   }
   return "";

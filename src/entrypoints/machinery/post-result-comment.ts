@@ -11,6 +11,8 @@
  *   post-result-comment.ts --number N --agent NAME [--notify LOGIN]
  *     [--directive NAME] [--chain-continues true|false]
  *     [--ended-because completed|runtime|iterations|stopped|loop|failed]
+ *     [--readiness-blockers checks-pending] [--readiness-unread true]
+ *     [--merged true]
  *     [--outcome success|failure] [--atoma-failed true]
  *     --run-url URL [--ending-comment PATH]
  * Writes `comment_id=<id>` to $GITHUB_OUTPUT when a comment is posted.
@@ -62,12 +64,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { gh } from "../../adapters/github/gh.ts";
 import { readEndingComment } from "../../adapters/github/ending-comment.ts";
+import { addresseeOf } from "../../domain/work/addressee.ts";
 import { loopAbortFromSession } from "../../domain/work/loop-continuation.ts";
 import { toolTroubleLine } from "../../domain/record/tool-trouble.ts";
 import { toolCallTally } from "../../domain/record/tool-tally.ts";
 import { escapeUnknownMentions } from "../../domain/work/mention.ts";
 import { calledHumans } from "../../domain/work/ending-calls.ts";
 import { redact } from "../../shared/redaction.ts";
+import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 import { readCalleesFile } from "./lib/callees.ts";
 import { logExcerptFrom } from "./lib/failure-notice.ts";
 import { isTrue } from "./lib/flags.ts";
@@ -97,6 +101,26 @@ export interface PostResultCommentArgs {
    * session says which of the two happened; this carries that answer.
    */
   reported?: string;
+  /**
+   * The blockers this run's own merge-readiness answer reported, comma-separated, and
+   * whether it merged — the two facts that make the ending `awaiting-checks` (#937).
+   *
+   * Read from the ops log by `summarize-run.ts` and passed through here because the
+   * comment is where the ending is WRITTEN: its tag has to say `waiting` so the
+   * thread's ball reads as the machinery's, and the mention it would otherwise carry
+   * ("no agent will be executed next") would be false — a validation is armed and the
+   * verdict it brings back starts this agent again.
+   */
+  "readiness-blockers"?: string;
+  /**
+   * Whether that readiness read FAILED rather than answering (#947).
+   *
+   * The same ending follows, and the comment is where the ending is written: a turn
+   * nobody could get an answer for still has the ball in the machinery's hands, so its
+   * tag must say `waiting` and the mention must stay silent.
+   */
+  "readiness-unread"?: string;
+  merged?: string;
   "messages-before"?: string | number;
   /** "true" when this run pushed a commit, opened a pull request, or merged one. */
   changed?: string;
@@ -213,6 +237,9 @@ function main(): void {
       "chain-continues": { type: "string" },
       "ended-because": { type: "string" },
       reported: { type: "string" },
+      "readiness-blockers": { type: "string" },
+      "readiness-unread": { type: "string" },
+      merged: { type: "string" },
       "messages-before": { type: "string" },
       "run-url": { type: "string" },
       changed: { type: "string" },
@@ -414,15 +441,23 @@ function main(): void {
   // run did, which no thread can change. On a pull request that is the read that costs
   // nothing on the ordinary review.
   const facts = nodeFacts(values.number, values.type, cutShort(values["ended-because"]));
+  // `--directive` arrives as the name `summarize-run.ts` wrote to a step output. A
+  // process boundary cannot carry an `Addressee`, so it is resolved here, once, and
+  // every question below reads the destination: the mention decision and the comment's
+  // own advice cannot then disagree about whether the run handed off.
+  const directive = addresseeOf(agentResolver()(values.directive ?? ""));
   const mentionSignals = {
     notify: values.notify,
-    directive: values.directive,
+    directive,
     chainContinues: values["chain-continues"],
     // The ending this script resolved, not the flag it was handed: a crash carries no
     // `--ended-because` at all, and a mention decision that read the absent flag would
     // file the failure with the runs that finished.
     endedBecause,
     reported: isTrue(values.reported),
+    readinessBlockers: (values["readiness-blockers"] ?? "").split(",").map((kind) => kind.trim()).filter(Boolean),
+    readinessUnread: isTrue(values["readiness-unread"]),
+    merged: isTrue(values.merged),
     agentCalledHuman: called.length === 1,
     isSubIssue: facts.isSubIssue,
     issueClosed: facts.issueClosed,

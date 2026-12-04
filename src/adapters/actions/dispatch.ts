@@ -29,17 +29,30 @@
  * the number it was dispatching onto, and a guard that each of them has to remember is
  * one the fifth will not have. See #827.
  */
-import { dispatchWorkflow, gh } from "../../adapters/github/gh.ts";
-import { logDispatch } from "../../adapters/runner/ops-log.ts";
+import { dispatchWorkflowAttempt, gh } from "../../adapters/github/gh.ts";
+import { dispatchableWorkflow, RUNNER_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
+import { logDispatch, logOp } from "../../adapters/runner/ops-log.ts";
 import { nodeNumber } from "../runner/run-node.ts";
 import { readTargetState } from "../../adapters/github/target-state.ts";
-import { checkDispatchMarker, isAskSuperseded, type MarkerCheck } from "../../adapters/github/thread.ts";
+import { checkDispatchMarker, endingWalkReaders, isAskSuperseded, listComments, type MarkerCheck } from "../../adapters/github/thread.ts";
 import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
-import { dispatchFailedNotice, dispatchRefusedNotice, dispatchUnconfirmedNotice, mayStartWorkOn, type TargetState } from "../../domain/work/closed-target.ts";
+import { classifyDispatchRejection, dispatchFailedNotice, dispatchRefusedNotice, dispatchUnconfirmedNotice, mayStartWorkOn, type TargetState } from "../../domain/work/closed-target.ts";
+import { wrapUpHandover, type WrapUp } from "../../domain/work/handover.ts";
+import { handoverRecordBody } from "../github/handover-record.ts";
+import { takeDownPersonCommand } from "../github/removed-comment.ts";
 
-/** The reusable workflow every agent run enters through. */
-function runnerWorkflow(): string {
-  return process.env.ATOMATON_DISPATCH_WORKFLOW || "atomaton-runner.yml";
+/**
+ * The reusable workflow every agent run enters through.
+ *
+ * `ATOMATON_DISPATCH_WORKFLOW` overrides it, and nothing in this repository sets it:
+ * it is a seam a test could point the hand-off at a second runner workflow with,
+ * without one having to be shipped. It is not configuration — a project that wanted
+ * its own runner namespace has no such key in config.yaml — so when it IS set, the
+ * value is passed through `dispatchableWorkflow` like every other name Atomaton
+ * starts: a name declared here, rather than a way around the declaration.
+ */
+function runnerWorkflow(): DispatchableWorkflow {
+  return dispatchableWorkflow(process.env.ATOMATON_DISPATCH_WORKFLOW || RUNNER_WORKFLOW);
 }
 
 export interface RunnerDispatch {
@@ -233,18 +246,21 @@ export interface RunnerDispatch {
    * refused — the target is closed, the marker cannot be confirmed, GitHub rejects the
    * call — the promise breaks, and the thread's newest word would stay "a hand-off":
    * `runInFlight` reads it as a run working or coming, forever, and `stop-on-close`
-   * stops that phantom on every close. So the refusal writes the ending itself:
-   * `ended=refused` answering the ask the successor would have claimed, `run` naming
-   * the run that made the promise (the dispatch runs in its job). The tag goes on the
-   * refusal notice the refusal already posts, and the label the run kept for the
-   * hand-off comes off with it.
+   * stops that phantom on every close. So the refusal withdraws it on the thread, and the
+   * label the run kept for the hand-off comes off with it.
+   *
+   * How it is withdrawn is not the same for all three, and #938 is why: two of them are
+   * decided before anything was started (`ended=refused`, answering the ask the successor
+   * would have claimed), and the third — GitHub refusing the call — is a handover that
+   * never completed, written as the `wrapped-up` record `domain/work/handover.ts` owns.
+   * `settleHandover` and `refuseRejectedDispatch` carry that argument.
    *
    * `answers` is the `ask` this dispatch names — for the runner's hand-off that is the
    * result comment the successor was to claim, and for validation the request the
-   * pull request carries. The tag is written only when BOTH ids are known; a refusal
-   * that cannot name them stays a plain notice, which is the right shape for callers
-   * whose thread is not held open by a promise — the aggregation's re-invocation of
-   * a parent is the one that remains.
+   * pull request carries. It is used only when BOTH ids are known; a refusal that cannot
+   * name them stays a plain notice, which is the right shape for callers whose thread is
+   * not held open by a promise — the aggregation's re-invocation of a parent is the one
+   * that remains.
    *
    * Set by the runner's `Dispatch next agent` step and by validation's dispatch;
    * nowhere else.
@@ -254,13 +270,13 @@ export interface RunnerDispatch {
 }
 
 /**
- * The chain identity a refused hand-off writes its ending with (#194).
+ * The chain identity a refused hand-off settles with (#194).
  *
- * `answers` names the ask the refused successor would have claimed; `run` names the
- * run whose hand-off it was — the job the refusing dispatch runs inside, not a run
- * that exists on GitHub for the successor. The pair is the same shape every ending
- * carries, because the readers are the same readers: nothing about `refused` is a
- * special case except the verb.
+ * `answers` names the ask the refused successor would have claimed; `run` names the run
+ * whose hand-off it was — the job the refusing dispatch runs inside, not a run that
+ * exists on GitHub for the successor. The pair is the same shape every record of a
+ * promise keeps, because the readers are the same readers: `handoverOf` by the ask,
+ * `handoverOfRun` by the run, `ended=refused` by the ask.
  */
 export interface RefusalEnding {
   answers: number;
@@ -274,6 +290,12 @@ export interface RefusalEnding {
  * person-facing escalation it has always been, and the thread keeps whatever state it
  * had. `llm-context=exclude` because the notice is machinery bookkeeping addressed to
  * a person — the same envelope the stop receipt and the dispatch marker travel in.
+ *
+ * The two refusals that still use it — a closed target, and a marker the thread would not
+ * confirm — never reached the call that starts a run, so the promise is withdrawn as an
+ * ending: the ask nothing will claim is answered `refused`. The third, GitHub refusing
+ * that call, goes through `settleHandover` instead: the call was made and no run came to
+ * take the ask, which is the `wrapped-up` handover rather than a turn that ended (#938).
  */
 function refusalEndingLines(d: RunnerDispatch): string[] {
   if (d.refusalEnding === undefined) return [];
@@ -366,7 +388,40 @@ function refuseClosedTarget(d: RunnerDispatch, state: TargetState): "refused-clo
   } else {
     log(`${d.context}: refused to dispatch onto #${d.number} (not open); notice posted`);
   }
+  // And the request itself comes down (#822). Nothing will be dispatched onto a closed
+  // node, so the command that asked for this run is a request nobody will answer: it
+  // would sit on the thread looking exactly like a live one, and the next reader —
+  // `latestRequestedAgent`, a guard, a person — would read it as one. After the
+  // refusal notice, so the notice explaining the refusal is the one above it.
+  takeDownAsk(d, "Nothing is started on a closed issue or pull request, so this command was never going to run.");
   return "refused-closed";
+}
+
+/**
+ * Take down the person's command this dispatch named as its ask, when it will never be
+ * acted on (#822).
+ *
+ * Shared by the two refusals that establish it — a closed target, and an ask the thread
+ * has already moved past — so the removal shape is one definition
+ * (`adapters/github/removed-comment.ts`) and not two. Every guard lives there: the
+ * author must be a person, the body must carry a command, and the thread is read again
+ * before the delete. An ask that is a machinery comment — a marker, a hand-off, the
+ * `waiting` ending that opened a pull request — is kept by those checks, which is what
+ * makes this safe to call on every dispatch's ask.
+ *
+ * `reason` is the caller's sentence for a fact the thread does not carry; omitted, the
+ * thread's own standing is the reason and only an ask it has moved past comes down.
+ */
+function takeDownAsk(d: RunnerDispatch, reason?: string): void {
+  const askId = Number(d.ask);
+  if (!Number.isInteger(askId) || askId <= 0) return;
+  takeDownPersonCommand({
+    ...(d.repo === undefined ? {} : { repo: d.repo }),
+    number: d.number,
+    askId,
+    ...(reason === undefined ? {} : { reason }),
+    log: d.log ?? ((message: string) => console.error(message)),
+  });
 }
 
 /**
@@ -616,7 +671,11 @@ function refuseUnconfirmed(d: RunnerDispatch, why: string): "unconfirmed" {
  *
  * A refused dispatch posts nothing: the person already holds the judgement, and a
  * notice restating it is the confusion #283 reports rather than a cure. One log line
- * is the account.
+ * is the account. The exception is a person's command that will never be run — the
+ * `newer-open-ask` refusal, and a closed target — where the take-down notice
+ * (`adapters/github/removed-comment.ts`) is the one thing posted: what the person
+ * holds is a command nobody will act on, and leaving it on the thread is what made a
+ * `/reviewer` sit unanswerable after a newer `/engineer` took the turn (#822).
  *
  * ## Why the read is probed before it is trusted
  *
@@ -690,7 +749,183 @@ function refuseSupersededAsk(d: RunnerDispatch): "superseded" | undefined {
     `${d.context}: the ask this dispatch answers on #${d.number} is no longer waiting ` +
       `(${why}), so ${d.agent} was not started`,
   );
+  // `newer-open-ask` is the one reason that settles the ask's own fate: a newer request
+  // took the turn, so nothing will ever be dispatched for this one (#822), and it would
+  // otherwise stay on the thread as a live-looking request. The other reasons are the
+  // thread having done something WITH this ask — a hand-off, a `waiting` park, the
+  // dispatched agent's own verdict — and there the comment is the record of work that
+  // started, which stays.
+  if (why === "newer-open-ask") takeDownAsk(d);
   return "superseded";
+}
+
+/**
+ * How long the dispatch waits before each further attempt, and so how many there are.
+ *
+ * Two waits, three attempts. Widening, like the marker check's, because the point is to
+ * outlast a blip rather than to sit out an outage: a run holds a runner while this sleeps,
+ * and the person waiting for the ball to move is on the same clock.
+ *
+ * #914 is the failure this is for: the dispatch after a green validation was refused, and
+ * nothing tried again — #848's run watch picks up a dispatched run that died before it
+ * claimed, but a call that was never accepted starts no run for any watch to see (#938).
+ */
+const DISPATCH_RETRY_DELAY_MS: readonly number[] = [1_000, 2_000];
+
+/** What `startRun` has to say: whether a run was started, and when not, why and how often. */
+type StartRun =
+  | { readonly started: true }
+  | { readonly started: false; readonly cause: string; readonly attempts: number };
+
+/**
+ * Start the runner workflow, retrying the refusals a second call can clear.
+ *
+ * The refusal is classified from the text `gh` printed (`classifyDispatchRejection`): a
+ * rate limit, a 5xx or a transport failure is tried again within the bound above, and a
+ * `403`, a `404`, a `422`, a bad token or anything unrecognised is not, because those are
+ * the same on the next call and the person is better told sooner.
+ *
+ * ## Why a second attempt cannot start a second run
+ *
+ * A rejected call did not start anything, and the one shape that could — GitHub refusing
+ * the RESPONSE after accepting the dispatch — is caught downstream: a second run on one
+ * ask backs off at the claim, because the ask it would take is already claimed or being
+ * claimed (`claim-turn.ts`). This module does not re-verify that between attempts: a run
+ * dispatched a second ago has not claimed yet, so a claim check in that window would
+ * answer "no" whatever the truth was.
+ *
+ * ## What is written, and what is not
+ *
+ * Every REFUSED attempt gets a `dispatch-attempt` entry, so a dispatch that took three
+ * tries and one that took a single call are told apart in the ops log. The attempt that
+ * was accepted writes no entry of its own: `dispatchRunner` writes the `dispatch` or
+ * `dispatch-elsewhere` entry below for the dispatch as a whole, and one call producing two
+ * entries meaning one thing is what that name's exact matching exists to avoid.
+ */
+function startRun(d: RunnerDispatch, args: string[]): StartRun {
+  const log = d.log ?? ((message: string) => console.error(message));
+  const attempts = DISPATCH_RETRY_DELAY_MS.length + 1;
+  for (let attempt = 1; ; attempt++) {
+    const call = dispatchWorkflowAttempt(d.context, runnerWorkflow(), args, d.log);
+    if (call.ok) return { started: true };
+    const rejection = classifyDispatchRejection(call.error);
+    logOp("dispatch-attempt", {
+      target: d.type,
+      agent: d.agent,
+      number: Number(d.number),
+      attempt,
+      rejection,
+    });
+    const delay = DISPATCH_RETRY_DELAY_MS[attempt - 1];
+    if (rejection === "permanent" || delay === undefined) {
+      log(
+        `${d.context}: GitHub rejected the dispatch of ${d.agent} on #${d.number} ` +
+          `(${rejection === "permanent" ? "permanently" : `still, after ${attempts} attempts`}), so nothing was started`,
+      );
+      return { started: false, cause: call.error, attempts: attempt };
+    }
+    log(
+      `${d.context}: the dispatch of ${d.agent} on #${d.number} was refused transiently ` +
+        `(attempt ${attempt} of ${attempts}), waiting ${delay}ms and trying again`,
+    );
+    Bun.sleepSync(delay);
+  }
+}
+
+/**
+ * Whether the thread owes a `wrapped-up` record for the handover this refusal broke (#847).
+ *
+ * The fact is a handover that did not complete: the machinery put an ask down, no run
+ * claimed it, and the call that would have started one was refused. That is the state
+ * `domain/work/handover.ts` names, so the record is decided by its one writer rather than
+ * by an ending of this module's own — a turn ending says how a TURN ended, and no turn was
+ * taken here.
+ *
+ * `taker` is `{read: true, finished: true}`, and neither half is a guess: the run that was
+ * to claim this ask does not exist, because the call that would have started it was
+ * refused, and the job that made the call is about to end. It is the fact
+ * `report-pre-claim-failure.ts` states from inside the dying job, reached from the other
+ * side — there the gate is the claim step not having run, here it is the refusal.
+ *
+ * `undefined` when the thread could not be read. `wrapUpHandover` will not declare a
+ * handover dead on a read nobody could make, and a record written on this side of a failed
+ * read could settle an ask a run did claim after all.
+ */
+function settleHandover(d: RunnerDispatch, ending: RefusalEnding): WrapUp | undefined {
+  const log = d.log ?? ((message: string) => console.error(message));
+  try {
+    return wrapUpHandover({
+      bodies: listComments(d.repo ?? "{owner}/{repo}", d.number).map((comment) => comment.body ?? ""),
+      readers: endingWalkReaders,
+      ask: ending.answers,
+      run: ending.run,
+      taker: { read: true, finished: true },
+    });
+  } catch (e) {
+    log(`${d.context}: could not read the thread on #${d.number}, so the handover of #${ending.answers} was not recorded: ${e}`);
+    return undefined;
+  }
+}
+
+/**
+ * Settle a hand-off whose dispatch GitHub refused, and put the cause on the thread.
+ *
+ * The third way a hand-off's promise breaks (#194), and the one where a person can do
+ * something — but only if they are told what happened. Three things go on the thread, or
+ * two:
+ *
+ *   - the marker this dispatch posted comes back down. It is a phantom ask: no run will
+ *     ever claim it, and leaving it is the "a run is coming" that #194 is about.
+ *   - the handover is settled through `settleHandover` — `wrapped-up`, decided by the one
+ *     writer, which is also what stops a record being written beside a claim.
+ *   - the notice, which quotes what `gh` printed. When the settlement could not be made —
+ *     the thread would not read — the notice goes alone rather than being lost with it.
+ *
+ * A refusal GitHub reported while a run HAS the ask is not a failed handover at all: the
+ * response was lost, the run went out, and it will speak for itself. Nothing is declared
+ * and no notice is posted there, because "nothing will retry this, start it by hand" would
+ * be false about a run that is working.
+ *
+ * The outcome stays `failed` in every case: nothing was dispatched by this call, and the
+ * step that made it has to report that.
+ */
+function refuseRejectedDispatch(
+  d: RunnerDispatch,
+  markerId: string | undefined,
+  failed: { readonly cause: string; readonly attempts: number },
+): "failed" {
+  const log = d.log ?? ((message: string) => console.error(message));
+  const ending = d.refusalEnding;
+  // No chain identity: the caller holds its own account of a dispatch that failed — the
+  // aggregation answers `dispatch-failed` and takes its marker back itself — and a notice
+  // here would be a second one about one event.
+  if (ending === undefined) return "failed";
+  if (markerId !== undefined) {
+    gh("api", "--method", "DELETE", `repos/${d.repo ?? "{owner}/{repo}"}/issues/comments/${markerId}`);
+  }
+
+  const settlement = settleHandover(d, ending);
+  if (settlement !== undefined && !settlement.write && (settlement.why === "taken" || settlement.why === "answered")) {
+    log(
+      `${d.context}: GitHub reported an error for the dispatch of ${d.agent} on #${d.number}, but the ask ` +
+        `#${ending.answers} was ${settlement.why === "taken" ? "claimed" : "answered"} anyway, so nothing was declared failed`,
+    );
+    return "failed";
+  }
+
+  const notice = dispatchFailedNotice({
+    agent: d.agent,
+    number: Number(d.number),
+    context: d.context,
+    notify: d.notify ?? "",
+    rejection: failed.cause,
+    attempts: failed.attempts,
+  });
+  // The record's writer is also the audience tag's, so the notice does not write a second
+  // one over it: a comment carrying both would say whose words those are twice.
+  const body = settlement?.write === true ? handoverRecordBody(settlement.record, notice) : withLLMContext("exclude", notice);
+  gh("issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body);
+  return "failed";
 }
 
 /**
@@ -758,29 +993,8 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
     // Empty when a person or the machinery started the run -- see `dispatchedBy`.
     "--field", `dispatched_by=${d.dispatchedBy ?? ""}`,
   ];
-  if (!dispatchWorkflow(d.context, runnerWorkflow(), args, d.log)) {
-    // GitHub rejected the dispatch itself. For a hand-off this is the promise breaking
-    // like any other refusal (#194): the marker this dispatch posted is a phantom ask
-    // that nothing will ever claim, so it comes back down, and the ending goes up —
-    // otherwise the thread's newest word stays "a hand-off", read by every later
-    // reader as a run working or coming.
-    if (d.refusalEnding !== undefined) {
-      if (markerId !== undefined) {
-        gh("api", "--method", "DELETE", `repos/${d.repo ?? "{owner}/{repo}"}/issues/comments/${markerId}`);
-      }
-      const body = [
-        ...refusalEndingLines(d),
-        dispatchFailedNotice({
-          agent: d.agent,
-          number: Number(d.number),
-          context: d.context,
-          notify: d.notify ?? "",
-        }),
-      ].join("\n");
-      gh("issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body);
-    }
-    return "failed";
-  }
+  const start = startRun(d, args);
+  if (!start.started) return refuseRejectedDispatch(d, markerId, start);
   // The default classification compares the target with this run's own node
   // (`run-node.ts`): onto it moves the turn on, under it starts work and leaves this
   // node waiting. `continuesChain` overrides it for the dispatch that is the run's

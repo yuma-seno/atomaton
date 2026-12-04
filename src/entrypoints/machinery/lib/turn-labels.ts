@@ -38,6 +38,13 @@
  * `with-person` also looks at the pull request's head commit (`lib/handoff-validation.ts`):
  * a required status check missing from it is a merge the person cannot make and
  * nothing else will repair (#632). That runs after the labels and cannot fail them.
+ *
+ * `handoffCheck: false` is for the one caller that must not run it: a hand-back from a
+ * validation that wrote the failing mirror itself (#937). The check exists to dispatch
+ * a validation for a head whose required check is not passing, and that verdict just
+ * made it not passing — so the check would start another validation of the same wait,
+ * whose verdict would hand back again. The caller says so rather than the rule
+ * inferring it, because "who wrote that check" is not something a label writer can see.
  */
 import { gh } from "../../../adapters/github/gh.ts";
 import { getLabel } from "../../../adapters/runner/config.ts";
@@ -52,7 +59,18 @@ export type TurnLabelPhase =
   /** The node is closed (#352): both come off, neither goes on. */
   | "closed";
 
-export function applyTurnLabels(phase: TurnLabelPhase, repo: string, number: string): void {
+export function applyTurnLabels(
+  phase: TurnLabelPhase,
+  repo: string,
+  number: string,
+  options: {
+    /**
+     * Whether `with-person` runs the hand-off check (#632). Absent is yes; `false` is a
+     * caller whose own verdict is what left the head's required check failing.
+     */
+    handoffCheck?: boolean;
+  } = {},
+): void {
   const inProgress = getLabel("in_progress");
   const waitingForPerson = getLabel("waiting_for_person");
   const edit = (action: "--add-label" | "--remove-label", label: string) =>
@@ -124,5 +142,5 @@ export function applyTurnLabels(phase: TurnLabelPhase, repo: string, number: str
   // running side. A pull request handed over with a required check missing from its
   // head is one the person cannot merge and nothing will repair (#632); see
   // `lib/handoff-validation.ts` for what is checked and what is deliberately not.
-  if (state.known) ensureMergeableAtHandoff(state.kind, repo, number);
+  if (state.known && options.handoffCheck !== false) ensureMergeableAtHandoff(state.kind, repo, number);
 }

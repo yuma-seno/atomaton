@@ -3,12 +3,14 @@
  * decide-turn-ending.ts — reads the signals a finished run left behind into the one
  * name for how the turn ended, and publishes what each following step needs of it.
  *
- * Three outputs, and each is exactly one step's condition:
+ * Four outputs, and each is exactly one step's condition:
  *
  *   should_release   the at-most-one-turn guard comes off this node
  *   dispatch_to      the agent to start now, or empty
  *   chain_over_to    the agent that WOULD have started, but the chain's limit
  *                    stopped it, or empty
+ *   arm_checks       the machinery arms a wait for the checks this turn needed, and
+ *                    nothing else in the run did
  *
  * They are published rather than derived in the workflow because the workflow is
  * where the previous version of `dispatch_to` lived — `DISPATCH_NEXT_GUARD`, a
@@ -37,9 +39,19 @@
  *   decide-turn-ending.ts --outcome success
  *     [--ended-because runtime] [--loop-limit-reached true]
  *     [--chain-continues true] [--directive AGENT_NAME] [--reported true]
+ *     [--parked true] [--readiness-blockers checks-pending]
+ *     [--readiness-unread true] [--merged true]
  */
 import { parseArgs } from "node:util";
-import { endingOf, nextToDispatch, refusedByChainLimit, shouldReleaseGuard } from "../../domain/work/turn.ts";
+import { addresseeName, addresseeOf } from "../../domain/work/addressee.ts";
+import {
+  armsChecksWait,
+  endingOf,
+  nextToDispatch,
+  refusedByChainLimit,
+  shouldReleaseGuard,
+} from "../../domain/work/turn.ts";
+import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
@@ -65,6 +77,24 @@ export interface DecideTurnEndingArgs {
    * means not parked — the honest answer for every caller that predates the park.
    */
   parked?: string;
+  /**
+   * The blockers the run's own merge-readiness answer reported, comma-separated, as
+   * `summarize-run.ts` read them off the ops log (#937).
+   *
+   * The kinds, not prose: whether a turn ended waiting for a required check is a
+   * comparison of kinds, and `domain/work/turn.ts` owns it.
+   */
+  "readiness-blockers"?: string;
+  /**
+   * Whether that readiness read FAILED rather than answering (#947), as
+   * `summarize-run.ts` read the ops log's `read: "failed"` entry.
+   *
+   * Its own argument, not an empty blocker list: an empty list says the merge is ready,
+   * and the two facts decide the same ending from opposite premises.
+   */
+  "readiness-unread"?: string;
+  /** Whether the run merged — a judgement delivered, whatever an earlier answer said. */
+  merged?: string;
 }
 
 export const ref = defineScript<DecideTurnEndingArgs>(import.meta.url);
@@ -78,6 +108,9 @@ function main(): void {
       "loop-limit-reached": { type: "string" },
       "chain-continues": { type: "string" },
       parked: { type: "string" },
+      "readiness-blockers": { type: "string" },
+      "readiness-unread": { type: "string" },
+      merged: { type: "string" },
       directive: { type: "string" },
       reported: { type: "string" },
     },
@@ -86,21 +119,35 @@ function main(): void {
     console.error("decide-turn-ending: --outcome missing/empty -- treating as a failed turn (releases the guard)");
   }
 
+  // `--directive` is the name `extract-directive.ts` resolved and wrote to a step
+  // output: a process boundary cannot carry an `Addressee`, so the value is born again
+  // here, against the same roster. This is not the reader re-checking what a writer
+  // checked -- it is the one place this process turns a name into a destination, and
+  // it cannot drop a hand-off: the step that produced the name only emits one that
+  // resolved against the same definitions directory.
+  const directive = addresseeOf(agentResolver()(values.directive ?? ""));
+
   const ending = endingOf({
     succeeded: values.outcome === "success",
     endedBecause: values["ended-because"] ?? "",
     loopLimitReached: isTrue(values["loop-limit-reached"]),
     chainContinues: isTrue(values["chain-continues"]),
     parked: isTrue(values.parked),
-    directive: values.directive ?? "",
+    directive,
     reported: isTrue(values.reported),
+    readinessBlockers: (values["readiness-blockers"] ?? "").split(",").map((kind) => kind.trim()).filter(Boolean),
+    readinessUnread: isTrue(values["readiness-unread"]),
+    merged: isTrue(values.merged),
   });
 
+  const dispatched = nextToDispatch(ending);
+  const refused = refusedByChainLimit(ending);
   const published = {
     ended: ending.ended,
     should_release: String(shouldReleaseGuard(ending)),
-    dispatch_to: nextToDispatch(ending)?.agent ?? "",
-    chain_over_to: refusedByChainLimit(ending)?.agent ?? "",
+    dispatch_to: dispatched === undefined ? "" : addresseeName(dispatched.agent),
+    chain_over_to: refused === undefined ? "" : addresseeName(refused.agent),
+    arm_checks: String(armsChecksWait(ending)),
   };
 
   writeStepOutput(published);

@@ -96,6 +96,104 @@ describe("decide-turn-ending.ts", () => {
    * could be tested. These assert the published half; `domain/work/turn.ts` holds
    * the rule.
    */
+  /**
+   * #937: a turn that ended waiting for the checks its merge needed publishes the
+   * ending and the one thing a step has to do about it — arm the wait.
+   *
+   * The three outputs are the whole wiring: the ending names the hold, `should_release`
+   * is what keeps `waiting-for-person` off the node, and `arm_checks` is the release
+   * step's condition. `dispatch_to` stays empty because the ending itself starts
+   * nothing; the validation it arms is what starts the next run.
+   */
+  describe("waiting for checks", () => {
+    test("the ending holds the node and arms the wait once", () => {
+      const { out } = run(["--outcome", "success", "--readiness-blockers", "checks-pending", "--reported", "true"]);
+      expect(out.ended).toBe("awaiting-checks");
+      expect(out.should_release).toBe("false");
+      expect(out.dispatch_to).toBe("");
+      expect(out.chain_over_to).toBe("");
+      expect(out.arm_checks).toBe("true");
+    });
+
+    /**
+     * Both landing kinds arm, `checks-missing` included — and it is the one that
+     * matters most: the readiness call dispatches a validation itself for a check that
+     * has never run, and that dispatch names no ask, so a green verdict from it starts
+     * nobody. Arming over it is what leaves the wait with a dispatch that can deliver.
+     */
+    test("both landing kinds arm, and the readiness call's own dispatch does not stand the arm down", () => {
+      for (const blockers of ["checks-missing", "checks-pending", "checks-missing,checks-pending"]) {
+        const { out } = run(["--outcome", "success", "--readiness-blockers", blockers, "--reported", "true"]);
+        expect(out.ended, blockers).toBe("awaiting-checks");
+        expect(out.arm_checks, blockers).toBe("true");
+      }
+    });
+
+    test("a judgement delivered is not a wait, so nothing is armed", () => {
+      const merged = run([
+        "--outcome", "success",
+        "--readiness-blockers", "checks-pending",
+        "--merged", "true",
+        "--reported", "true",
+      ]);
+      expect(merged.out.ended).toBe("finished");
+      expect(merged.out.arm_checks).toBe("false");
+
+      const handedOff = run([
+        "--outcome", "success",
+        "--readiness-blockers", "checks-pending",
+        "--directive", "engineer",
+      ]);
+      expect(handedOff.out.ended).toBe("handed-off");
+      expect(handedOff.out.dispatch_to).toBe("engineer");
+      expect(handedOff.out.arm_checks, "a hand-off already named who runs next").toBe("false");
+    });
+
+    /** A run that never asked, or asked and was told it could merge, waits for nothing. */
+    test("nothing is armed when no readiness answer said a check is missing", () => {
+      expect(run(["--outcome", "success"]).out.arm_checks).toBe("false");
+      expect(run(["--outcome", "success", "--readiness-blockers", ""]).out.arm_checks).toBe("false");
+      expect(run(["--outcome", "success", "--readiness-blockers", "checks-failing"]).out.arm_checks).toBe("false");
+    });
+
+    /**
+     * #947: a readiness read that FAILED arms the same wait.
+     *
+     * It has no blocker kind to wait for and no verdict to deliver, so read as an empty
+     * answer it would fall out as `finished` with the ball in nobody's hands. It is its
+     * own argument here because an empty blocker list means the opposite — the merge is
+     * ready.
+     */
+    test("a readiness read that failed holds the node and arms the wait too", () => {
+      const unread = run(["--outcome", "success", "--readiness-unread", "true", "--reported", "true"]);
+      expect(unread.out.ended).toBe("awaiting-checks");
+      expect(unread.out.should_release).toBe("false");
+      expect(unread.out.dispatch_to).toBe("");
+      expect(unread.out.arm_checks).toBe("true");
+
+      // A run that said nothing is the wait, not `no-report`: the ending is decided
+      // above the report question, and the ball is the machinery's either way.
+      expect(run(["--outcome", "success", "--readiness-unread", "true", "--reported", "false"]).out.ended).toBe(
+        "awaiting-checks",
+      );
+
+      // A judgement delivered still outranks it, and an explicit `false` is the answer
+      // the flag did not give.
+      const merged = run([
+        "--outcome",
+        "success",
+        "--readiness-unread",
+        "true",
+        "--merged",
+        "true",
+        "--reported",
+        "true",
+      ]);
+      expect(merged.out.arm_checks).toBe("false");
+      expect(run(["--outcome", "success", "--readiness-unread", "false"]).out.arm_checks).toBe("false");
+    });
+  });
+
   describe("who runs next", () => {
     test("a hand-off publishes who to start, and nothing to explain away", () => {
       const { out } = run(["--outcome", "success", "--directive", "reviewer"]);

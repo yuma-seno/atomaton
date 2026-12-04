@@ -17422,6 +17422,27 @@ function attachReportChannel(next) {
     deliver(next, level, message);
 }
 
+// src/adapters/mcp/hardening.ts
+var state = { kind: "not-run" };
+function noteHardened() {
+  state = { kind: "ran" };
+}
+function refuseHardening(reason) {
+  state = { kind: "refused", reason };
+}
+function hardeningState() {
+  return state;
+}
+function hardeningRefusal() {
+  const current = hardeningState();
+  if (current.kind === "ran")
+    return;
+  if (current.kind === "refused") {
+    return `${current.reason} No tool call is answered from this process.`;
+  }
+  return "this server did not call hardenCredentialHolder at startup, so it never made itself " + "unreadable to its peers: `tools/lib/harden.ts` must be called before the server serves. " + "No tool call is answered from here until it is.";
+}
+
 // src/domain/work/agent-name.ts
 var AGENT_NAME_PATTERN = "[a-z][a-z0-9-]*";
 var AGENT_NAME_RE = new RegExp(`^${AGENT_NAME_PATTERN}$`);
@@ -17600,6 +17621,22 @@ var TOOK_TAG = makeCompoundTag("took", String.raw`(\d+) run=(\d+)`, (match) => {
     return;
   return { ask: Number(ask), run: Number(run) };
 }, ({ ask, run }) => `${ask} run=${run}`, ({ ask }) => `atomaton:took=${ask}`);
+var HANDOVER_TAG = makeCompoundTag("handover", String.raw`(wrapped-up) ask=(\d+) run=(\d+)`, (match) => {
+  const state = match[1];
+  const ask = match[2];
+  const run = match[3];
+  if (state !== "wrapped-up" || ask === undefined || run === undefined)
+    return;
+  return { state, ask: Number(ask), run: Number(run) };
+}, ({ state, ask, run }) => `${state} ask=${ask} run=${run}`, ({ state }) => `atomaton:handover=${state}`);
+var SUPERSEDE_TAG = makeCompoundTag("supersede", String.raw`(\d+) by=(\d+) run=(\d+)`, (match) => {
+  const supersede = match[1];
+  const by = match[2];
+  const run = match[3];
+  if (supersede === undefined || by === undefined || run === undefined)
+    return;
+  return { supersede: Number(supersede), by: Number(by), run: Number(run) };
+}, ({ supersede, by, run }) => `${supersede} by=${by} run=${run}`, ({ supersede }) => `atomaton:supersede=${supersede}`);
 var PARENT_ISSUE_TAG = numericTag("parent-issue");
 var NOTIFY_TAG = stringTag("notify", LOGIN_PATTERN);
 var ORIGIN_AGENT_TAG = stringTag("origin-agent", AGENT_NAME_PATTERN);
@@ -17609,6 +17646,7 @@ var CHANGED_TAG = stringTag("changed", "yes|no");
 var LLM_CONTEXT_TAG = stringTag("llm-context", "include|exclude");
 var AGGREGATED_TAG = numericTag("aggregated");
 var SUB_RESULT_TAG = numericTag("sub-result");
+var WORKFLOW_NOTICE_TAG = stringTag("workflow-notice", "posted");
 var QUOTES_TAG = numericTag("quotes");
 function proseOnly(text) {
   return fenceSegments(text).map((segment) => segment.code ? `
@@ -17756,6 +17794,11 @@ async function serveMcpServer(options) {
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: options.tools }));
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args = {} } = request.params;
+    const refusal = options.hardening === "exempt" ? undefined : hardeningRefusal();
+    if (refusal !== undefined) {
+      options.log(`Refusing ${name}: ${refusal}`);
+      return { content: [{ type: "text", text: `Error: ${refusal}` }], isError: true };
+    }
     try {
       const { text, meta, images } = await options.dispatch(name, args);
       return {
@@ -17900,6 +17943,7 @@ function inspect(directory) {
   }
 }
 function hardenCredentialHolder(log) {
+  noteHardened();
   try {
     const { dlopen, FFIType } = __require("bun:ffi");
     const { symbols } = dlopen("libc.so.6", {
@@ -17923,7 +17967,10 @@ function hardenCredentialHolder(log) {
     return;
   const after = pathWithoutWorldWritable(before, (entry) => inspect(entry) !== "safe");
   if (after === "") {
-    report("warning", "every PATH entry looked writable, which cannot be right; PATH was left alone");
+    const reason = `nothing on PATH was safe to keep (${writable.length} world-writable, ${unreadable.length} ` + "that could not be inspected), so there was no narrowing left that gives this process a " + "directory to resolve `gh` or `git` from.";
+    log(reason);
+    report("warning", reason);
+    refuseHardening(reason);
     return;
   }
   process.env.PATH = after;

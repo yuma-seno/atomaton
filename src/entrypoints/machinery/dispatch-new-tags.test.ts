@@ -18,8 +18,30 @@ interface FakeRun {
   readonly view: string;
 }
 
+/**
+ * The dispatched run, as this script now finds it: by the NAME `run-name` gives it.
+ * The run holds the default branch, whatever ref it deploys, so `--branch` cannot
+ * tell one deployment from another (#813).
+ */
+const named = (id: number, ref: string, status: string, conclusion: string | null) => ({
+  databaseId: id,
+  status,
+  conclusion,
+  displayTitle: `Atomaton Deploy tag ${ref}`,
+});
+
+/**
+ * A page with another ref's run on it as well, because that is what the real one looks
+ * like: every dispatch of this workflow shares the default branch, so the only thing
+ * telling two deployments apart is the name. The run that is not the tag asked for is
+ * here to be walked past, not found.
+ */
 const successRun = (id = 7): FakeRun => ({
-  list: JSON.stringify([{ databaseId: id, status: "in_progress", conclusion: null }]),
+  list: JSON.stringify([
+    named(id + 1, "refs/tags/v1.1.0", "queued", null),
+    named(id, "refs/tags/v1.0.0", "in_progress", null),
+    named(id + 2, "refs/heads/main", "completed", "success"),
+  ]),
   view: JSON.stringify({ databaseId: id, status: "completed", conclusion: "success" }),
 });
 
@@ -65,8 +87,24 @@ function dispatch(
   }
 }
 
+/**
+ * The refs this script dispatched a deployment for.
+ *
+ * The ref is an INPUT now, not `--ref`: the run is started at the default branch so
+ * that the workflow and its scripts are merged ones, and the ref being deployed
+ * travels as data (#813).
+ */
 const dispatched = (calls: string[][]) =>
-  calls.filter((call) => call[0] === "workflow").map((call) => call[call.indexOf("--ref") + 1]);
+  calls
+    .filter((call) => call[0] === "workflow")
+    .map((call) => {
+      const at = call.indexOf("-f");
+      const input = at >= 0 ? call.slice(at + 1).find((arg) => arg.startsWith("ref=")) : undefined;
+      return input ? input.slice("ref=".length) : "";
+    });
+
+/** The dispatch argv, for the shipped workflow. */
+const sent = (calls: string[][]) => calls.find((call) => call[0] === "workflow") ?? [];
 
 /** The polls of the dispatched run, which is what the wait's bound is spent on. */
 const views = (calls: string[][]) => calls.filter((call) => call[0] === "run" && call[1] === "view");
@@ -92,7 +130,9 @@ function waiting(view: FakeGhRule[], env: Record<string, string> = {}) {
         { match: ["api", "matching-refs/tags"], stdout: refs("v1.0.0") },
         {
           match: ["run", "list"],
-          stdout: JSON.stringify([{ databaseId: 42, status: "in_progress", conclusion: null }]),
+          stdout: JSON.stringify([
+            { databaseId: 42, status: "in_progress", conclusion: null, displayTitle: "Atomaton Deploy tag refs/tags/v1.0.0" },
+          ]),
         },
         ...view,
         { match: ["workflow", "run"], stdout: "" },
@@ -118,7 +158,7 @@ describe("dispatch-new-tags.ts", () => {
   test("a tag the deployment created starts a deploy run for that tag", () => {
     const r = dispatch(JSON.stringify(["v1.0.0"]), refs("v1.0.0", "v1.1.0"));
     expect(r.status).toBe(0);
-    expect(dispatched(r.ghCalls)).toEqual(["v1.1.0"]);
+    expect(dispatched(r.ghCalls)).toEqual(["refs/tags/v1.1.0"]);
     const run = r.ghCalls.find((call) => call[0] === "workflow") ?? [];
     expect(run).toContain("atomaton-deploy.yml");
     expect(run).toContain("trigger=tag");
@@ -143,7 +183,13 @@ describe("dispatch-new-tags.ts", () => {
   test("several are dispatched, one run each", () => {
     const r = dispatch("[]", refs("v1.0.0", "v1.1.0"));
     expect(r.status).toBe(0);
-    expect(dispatched(r.ghCalls)).toEqual(["v1.0.0", "v1.1.0"]);
+    expect(dispatched(r.ghCalls)).toEqual(["refs/tags/v1.0.0", "refs/tags/v1.1.0"]);
+    // Each dispatch names its own ref, and none says `--ref`: the run is started at the
+    // default branch so that the workflow and its scripts are merged ones (#813).
+    for (const call of r.ghCalls.filter((candidate) => candidate[0] === "workflow")) {
+      expect(call.join(" ")).not.toContain("--ref");
+      expect(call).toContain("trigger=tag");
+    }
   });
 
   /**
@@ -192,7 +238,7 @@ describe("dispatch-new-tags.ts", () => {
 
   test("a tag deployment that ended red fails this job", () => {
     const r = dispatch("[]", refs("v1.0.0"), {}, {
-      list: JSON.stringify([{ databaseId: 9, status: "in_progress", conclusion: null }]),
+      list: JSON.stringify([named(9, "refs/tags/v1.0.0", "in_progress", null)]),
       view: JSON.stringify({ databaseId: 9, status: "completed", conclusion: "failure" }),
     });
     expect(r.status).toBe(1);
@@ -248,7 +294,7 @@ describe("dispatch-new-tags.ts", () => {
         }
       })();
       expect(r.status).toBe(1);
-      expect(dispatched(r.ghCalls)).toEqual(["v1.0.0", "v1.1.0"]);
+      expect(dispatched(r.ghCalls)).toEqual(["refs/tags/v1.0.0", "refs/tags/v1.1.0"]);
       expect(r.stderr.match(/::error::/g)).toHaveLength(2);
     });
 

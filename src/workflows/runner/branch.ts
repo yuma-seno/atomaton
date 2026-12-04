@@ -3,7 +3,7 @@
  */
 
 import { TypedOutputsStep } from "../actions/base.ts";
-import { scriptCommandWithArgs } from "../actions/script-call.ts";
+import { EXPORTED_MACHINERY, scriptCommandWithArgs } from "../actions/script-call.ts";
 import { ref as resolveIssueBranchRef } from "../../entrypoints/machinery/resolve-issue-branch.ts";
 import { ref as resolvePrBranchRef } from "../../entrypoints/machinery/resolve-pr-branch.ts";
 import { ref as restoreWorkspaceRef } from "../../entrypoints/machinery/restore-workspace.ts";
@@ -15,7 +15,7 @@ export const restoreWorkspaceStep = new TypedOutputsStep(
     id: "workspace",
     shell: "bash",
     env: { GH_TOKEN: "${{ github.token }}" },
-    run: `${scriptCommandWithArgs(restoreWorkspaceRef, {
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, restoreWorkspaceRef, {
       type: "${{ inputs.type }}",
       number: "${{ inputs.number }}",
       dest: WORKSPACE_DIR,
@@ -32,12 +32,12 @@ export const resolveIssueBranchStep = new TypedOutputsStep(
     if: "inputs.type == 'issue'",
     shell: "bash",
     env: { GH_TOKEN: "${{ github.token }}" },
-    run: `${scriptCommandWithArgs(resolveIssueBranchRef, {
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, resolveIssueBranchRef, {
       repo: "${{ github.repository }}",
       issue: "${{ inputs.number }}",
     })}\n`,
   },
-  ["branch"] as const,
+  ["branch", "base"] as const,
 );
 
 /**
@@ -62,7 +62,7 @@ export const resolvePrBranchStep = new TypedOutputsStep(
     if: "inputs.type == 'pr'",
     shell: "bash",
     env: { GH_TOKEN: "${{ github.token }}" },
-    run: `${scriptCommandWithArgs(resolvePrBranchRef, {
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, resolvePrBranchRef, {
       repo: "${{ github.repository }}",
       number: "${{ inputs.number }}",
     })}\n`,

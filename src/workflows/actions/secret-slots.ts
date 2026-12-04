@@ -28,7 +28,7 @@ import {
   SECRET_SLOTS,
 } from "../../domain/delivery/declared-secrets.ts";
 import { CONFIG_FILE } from "../../domain/machinery/machinery-layout.ts";
-import { scriptCommandWithArgs } from "./script-call.ts";
+import { scriptFile, type MachineryTree } from "./script-call.ts";
 import { ref as readSecretNamesRef } from "../../entrypoints/machinery/read-secret-names.ts";
 import { TypedOutputsStep } from "./base.ts";
 
@@ -73,8 +73,16 @@ export const SECRET_NAMES_STEP_ID = "secret-names";
  * The rationale lives here rather than in the emitted shell: an adopter reading
  * the generated workflow needs to know what the line does, not which bug it
  * replaced.
+ *
+ * ## A script the machinery root does not hold
+ *
+ * The path is the deployed one, derived from the script's own `ref` and resolved
+ * against the `tree` the caller names, so the only way to miss it is a machinery
+ * root older than this text. That degrades exactly the way an unreadable
+ * declaration does above -- no credentials reach the run, a warning says what was
+ * searched, and the run is not failed. One failure shape per log, not two.
  */
-export function secretNamesStep(): TypedOutputsStep<"names"> {
+export function secretNamesStep(tree: MachineryTree): TypedOutputsStep<"names"> {
   const trustedConfig = "$RUNNER_TEMP/atomaton-declared-secrets.yaml";
   return new TypedOutputsStep(
     {
@@ -100,7 +108,15 @@ else
   echo "::warning::Could not read ${CONFIG_FILE} from \${DEFAULT_BRANCH} (absent, or the fetch failed); this run reaches no declared credentials."
 fi
 
-${scriptCommandWithArgs(readSecretNamesRef, { config: trustedConfig })}
+SCRIPT=${scriptFile(tree, readSecretNamesRef)}
+if [ ! -f "$SCRIPT" ]; then
+  # Nothing would read the declaration file on this path, so the empty answer goes
+  # where this step's answers go: the output the slots read.
+  echo "::warning::no read-secret-names script at $SCRIPT; this run reaches no declared credentials."
+  echo "names=[]" >> "$GITHUB_OUTPUT"
+  exit 0
+fi
+bun run "$SCRIPT" --config "$TRUSTED_CONFIG"
 `,
     },
     ["names"] as const,

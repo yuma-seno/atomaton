@@ -2,13 +2,15 @@ import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-wo
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { DefinedJob, JobCondition, TypedOutputsStep } from "./actions/base.ts";
 import { COMMANDS_VAR, matrixJob, matrixSecretEnv, RUN_DECLARED_COMMANDS } from "./actions/declared-job.ts";
-import { MACHINERY_ROOT, scriptCommand } from "./actions/script-call.ts";
+import { EXPORTED_MACHINERY, WORKTREE_MACHINERY } from "./actions/script-call.ts";
+import { dataCheckout, defaultBranchCheckout, machinerySteps } from "./actions/machinery-checkout.ts";
+import { scriptArrivalRun } from "./actions/script-arrival.ts";
 import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.ts";
 import { renameSecretSlots } from "./actions/secret-slots.ts";
 import { PR_TREE_VAR } from "../domain/delivery/declared-secrets.ts";
+import { CHECK_JOB_NAME } from "../domain/delivery/required-check.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { environmentSetupStep } from "./actions/environment-setup.ts";
-import { MACHINERY_ROOT_VAR } from "../domain/machinery/machinery-layout.ts";
 import { ref as checkLiveToolsRef } from "../entrypoints/machinery/check-live-tools.ts";
 import { ref as planChecksRef } from "../entrypoints/machinery/plan-checks.ts";
 
@@ -45,25 +47,36 @@ import { ref as planChecksRef } from "../entrypoints/machinery/plan-checks.ts";
 // resolves to the released file rather than to whatever the pull request put at that
 // path. An entry that wants to execute the change is an entry that names no secret.
 //
-// ## Two triggers, because the two kinds of pull request arrive differently
+// ## One trigger, dispatched from this branch, checking that branch's pull request
 //
-// An agent's pull request is opened with GITHUB_TOKEN. For its own token's events
-// GitHub still creates the `pull_request` run, but an approval-required one: it sits
-// at `action_required`, never executes, and settles as `failure` if the pull request
-// merges unapproved. That run is not CI. The real check is the `workflow_dispatch`
-// run `validate-pull-request.ts` starts, mirrored onto the head commit where a
-// ruleset can see it; approving the held one just runs the same jobs again.
-// (GitHub Actions docs: "Triggering a workflow".)
+// `workflow_dispatch` is the only trigger, and where it is dispatched from is the
+// rule this workflow rests on: the default branch, with the pull request's head
+// commit handed in as `pr_head`. A `workflow_dispatch` run takes its
+// workflow file from the ref it was dispatched at, so dispatching at the pull
+// request's branch would put that branch's copy of this file -- and of every script
+// it calls -- in charge of judging itself. That is what a self-applied release broke
+// on once already: the rename landed on both sides at different times, and the
+// pull request's text called the default branch's tool by a name it no longer had.
+// Here the machinery and this file are always the same tree, and the pull request is
+// only ever a `ref:` to check out.
 //
-// A person's pull request does fire `pull_request`, and nothing was dispatching
-// this workflow for one. Since this is what `checks.your_workflow` defaults to, that
-// left a repository with no CI at all for its human contributors -- a required check
-// that never ran, and a merge refused for a missing check until someone dispatched it
-// by hand. So `pull_request` stays listed: dropping `opened` would silence a person's
-// first check, the failure this workflow exists to prevent.
-
-/** The name a required status check refers to. Pinned to the shipped ruleset by a contract test. */
-export const CHECK_JOB_NAME = "atomaton-check";
+// So the pull request's tree is DATA. Three of the jobs below check it out at
+// `inputs.pr_head` to run a project's commands in it, and none of them reads a
+// decision out of it; the planning job never checks it out at all. It asks that commit
+// one question -- what happened to a script the machinery does not have -- by reading
+// one blob out of the object database (`scriptArrivalRun`), which is a fetch and a
+// `cat-file`, not a checkout and not a command.
+//
+// ## How a person's pull request arrives
+//
+// An agent's pull request is opened with GITHUB_TOKEN, and GitHub holds the
+// `pull_request` run such an event would start at `action_required` -- so nothing
+// dispatches this workflow for one, and `create_pr` and `commit_and_push` dispatch
+// validation themselves. A person's pull request has no such dispatch behind it, so
+// `atomaton-pr-entry` listens on `pull_request_target` and hands it to
+// `dispatch-pr-validation.ts`; validation is what starts this workflow, from the
+// default branch, for both kinds of pull request. Nothing here needs to tell them
+// apart.
 
 /** One matrix entry per `checks` entry that names no secret. */
 const CHECKS_JOB_NAME = "checks";
@@ -71,54 +84,73 @@ const CHECKS_JOB_NAME = "checks";
 const CREDENTIALLED_CHECKS_JOB_NAME = "credentialled-checks";
 /** Atomaton's own check, which is nobody's configuration to remove. */
 const TOOLS_JOB_NAME = "atomaton-tools";
+/** The step inside it that runs the guard, which is what a degrade is recorded on. */
+const TOOLS_CHECK_STEP_ID = "check-tools";
 
 /** Publishes both matrices. One job, because there is one list to read. */
 const PLAN_JOB = "plan-checks";
 const PLAN_STEP_ID = "plan";
 const SPLIT_STEP_ID = "split";
 
-/** Where the machinery is checked out, before it is moved out of the work tree. */
-const MACHINERY_DIR = "atomaton-machinery";
+/**
+ * The pull request's head commit, as the dispatch names it.
+ *
+ * A commit SHA rather than a branch name, and that is the containment: the tree
+ * checked out is a fixed thing, it is fetched by `actions/checkout` and nothing else,
+ * and no job here can be pointed at a branch that has since moved.
+ *
+ * Empty is not a hole: `actions/checkout` treats an empty `ref:` as the ref the run was
+ * dispatched at -- the branch this workflow was started from before the input existed --
+ * and the one dispatch that arrives without the input is a person's manual one. See the
+ * input's own comment.
+ */
+const PR_HEAD_REF = "${{ inputs.pr_head }}";
+
+/**
+ * Where that head is read from inside a `run:`.
+ *
+ * The same value the checkouts take as their `ref:`, handed to a step as a variable so
+ * the shell can ask whether that commit carries a script the machinery is missing. Empty
+ * is an inputless dispatch (a person's manual run), which is a failure rather than a
+ * skip -- see `scriptArrivalRun`.
+ */
+const PR_HEAD_VAR = "PR_HEAD";
+
 /** Where the pull request is put for a credentialed check's commands to read. */
 const PR_TREE_DIR = ".atomaton-pull-request";
-/** Where it ends up: outside the work tree, so a project's own commands cannot see it. */
-const MACHINERY_ABS = "\${RUNNER_TEMP}/atomaton-machinery";
 
 /**
  * Read `checks` from the default branch and publish it as a step output.
  *
- * The planner is the machinery's, from the same checkout the config comes from: the
- * workflow file that runs is the pull request's (a `workflow_dispatch` run takes its
- * workflow from the ref it was dispatched at), and running the pull request's copy of
- * the planner would be the pull request deciding what runs.
+ * The planner is the machinery's, from the same checkout the config comes from --
+ * both the default branch's, because that is the ref this workflow is dispatched at.
+ * The pull request's own copy of the planner is never reached: this job does not
+ * check the pull request out at all.
+ *
+ * The one run where the planner is not on the default branch is the pull request that
+ * CARRIES it: here, and in every adopter applying a release, the change is judged by a
+ * default branch older than the file. `scriptArrivalRun` measures that claim against the
+ * pull request's own commit rather than taking it on trust -- a change that has the
+ * script at its deployed path may skip with an empty list, and any other change fails --
+ * and the skip is published as `degraded` for the verdict to count. An empty answer and
+ * an unaskable question used to look identical afterwards; only one of them is a project
+ * with no such check.
  */
-const planStep = new TypedOutputsStep<"jobs">(
+const planStep = new TypedOutputsStep<"jobs" | "degraded">(
   {
     name: "Read `checks`",
     id: PLAN_STEP_ID,
     shell: "bash",
-    run: [
-      `PLANNER="${MACHINERY_ROOT}/${planChecksRef.runtimePath}"`,
-      // The default branch may predate this script, and says so rather than answering
-      // as though it had looked. It happens once, in the repository that builds the
-      // deliverable: the workflow and the script arrive in one release for everyone
-      // else, but here the pull request carrying both is checked by a default branch
-      // that has neither yet.
-      //
-      // `[]` is what it publishes, because there is nothing to run and the job that
-      // collects verdicts reads a skipped matrix as a pass. The warning is what keeps
-      // that from being silent: an empty answer and an unaskable question look
-      // identical afterwards, and only one of them is a project with no such check.
-      'if [ ! -f "$PLANNER" ]; then',
-      '  echo "::warning::$PLANNER is not on the default branch yet, so no check could be planned. This is expected once, on the change that adds it."',
-      `  echo "jobs=[]" >> "\$GITHUB_OUTPUT"`,
-      "  exit 0",
-      "fi",
-      'bun run "$PLANNER"',
-      "",
-    ].join("\n"),
+    env: { [PR_HEAD_VAR]: PR_HEAD_REF },
+    run: scriptArrivalRun(WORKTREE_MACHINERY, planChecksRef, {
+      prHeadVar: PR_HEAD_VAR,
+      blocked: "no check could be planned",
+      reason: "this change carries it",
+      output: "degraded",
+      degraded: [`echo "jobs=[]" >> "\$GITHUB_OUTPUT"`],
+    }),
   },
-  ["jobs"],
+  ["jobs", "degraded"],
 );
 
 /**
@@ -146,7 +178,7 @@ const splitStep = new TypedOutputsStep<"uncredentialled" | "credentialled">(
 );
 
 /** Publishes each matrix. A separate job, because `strategy` is read before any step runs. */
-const planChecksJob = new DefinedJob<{ uncredentialled: string; credentialled: string }>(
+const planChecksJob = new DefinedJob<{ uncredentialled: string; credentialled: string; degraded: string }>(
   PLAN_JOB,
   {
     "runs-on": "ubuntu-latest",
@@ -155,48 +187,18 @@ const planChecksJob = new DefinedJob<{ uncredentialled: string; credentialled: s
     outputs: {
       uncredentialled: `\${{ steps.${SPLIT_STEP_ID}.outputs.uncredentialled }}`,
       credentialled: `\${{ steps.${SPLIT_STEP_ID}.outputs.credentialled }}`,
+      // Carried out of the job so the verdict can count it. A job output is the only
+      // surface another job reads, and a degrade recorded nowhere else is a warning.
+      degraded: `\${{ steps.${PLAN_STEP_ID}.outputs.degraded }}`,
     },
   },
   [
-    new ActionsCheckoutV4({
-      name: "Checkout the default branch, which decides what runs",
-      with: { ref: "${{ github.event.repository.default_branch }}" },
-    }),
+    defaultBranchCheckout("Checkout the default branch, which decides what runs"),
     new SetupBunAction({ name: "Setup Bun" }),
     planStep,
     splitStep,
   ],
 );
-
-/**
- * The machinery, for a job whose working tree is the pull request.
- *
- * Two checkouts, because the two trees play two parts: the pull request's is where the
- * project's commands run, and the default branch's — the machinery — is what
- * `environment.setup_commands` are read from and where the tool servers' own files
- * live. This is the shape `atomaton-runner` already had for the same reason.
- *
- * It is not used by `credentialled-checks`, which needs no second checkout: there the
- * default branch IS the working tree, and an unset `ATOMATON_MACHINERY_ROOT` resolves
- * to it.
- *
- * Straight back out of the work tree, as the runner does: `actions/checkout` cannot
- * write outside `GITHUB_WORKSPACE`, and a project's own commands (`git status`, a
- * linter run over `.`) must see the repository and nothing else.
- */
-function machinerySteps() {
-  return [
-    new ActionsCheckoutV4({
-      name: "Checkout the delivery machinery from the default branch",
-      with: { ref: "${{ github.event.repository.default_branch }}", path: MACHINERY_DIR },
-    }),
-    new TypedOutputsStep({
-      name: "Move the machinery out of the work tree",
-      shell: "bash",
-      run: `rm -rf "${MACHINERY_ABS}"\nmv "${MACHINERY_DIR}" "${MACHINERY_ABS}"\necho "${MACHINERY_ROOT_VAR}=${MACHINERY_ABS}" >> "\$GITHUB_ENV"\n`,
-    }),
-  ];
-}
 
 /**
  * Checks routinely need a token: `gh` for anything, a package manager reaching a
@@ -265,10 +267,15 @@ const checksJob = matrixJob(
   planChecksJob,
   { ...CHECK_MATRIX, output: "uncredentialled" },
   [
-    new ActionsCheckoutV4({ name: "Checkout the pull request" }),
+    new ActionsCheckoutV4({ name: "Checkout the pull request", with: { ref: PR_HEAD_REF } }),
+    // Two trees, because the two play two parts: the pull request's is where the
+    // project's commands run, and the default branch's -- the machinery -- is what
+    // `environment.setup_commands` are read from and where the tool servers' own files
+    // live. Which of the two every script below comes from is an argument at its call
+    // site, so this job cannot read a script out of the tree it is judging.
     ...machinerySteps(),
     new SetupBunAction({ name: "Setup Bun" }),
-    environmentSetupStep(),
+    environmentSetupStep(EXPORTED_MACHINERY),
     runWithoutCredentials(),
   ],
 );
@@ -287,13 +294,10 @@ const credentialledChecksJob = matrixJob(
   planChecksJob,
   { ...CHECK_MATRIX, output: "credentialled" },
   [
-    new ActionsCheckoutV4({
-      name: "Checkout the default branch, whose commands these are",
-      with: { ref: "${{ github.event.repository.default_branch }}" },
-    }),
-    new ActionsCheckoutV4({ name: "Checkout the pull request, as data", with: { path: PR_TREE_DIR } }),
+    defaultBranchCheckout("Checkout the default branch, whose commands these are"),
+    dataCheckout("Checkout the pull request, as data", { ref: PR_HEAD_REF, path: PR_TREE_DIR }),
     new SetupBunAction({ name: "Setup Bun" }),
-    environmentSetupStep(),
+    environmentSetupStep(WORKTREE_MACHINERY),
     runCredentialledChecks(),
   ],
 );
@@ -314,25 +318,45 @@ const credentialledChecksJob = matrixJob(
  * judged, and starting them would be the change deciding what this check is allowed to
  * see. The pull request's tree is checked out beside it because the end-to-end suite
  * below runs there.
+ *
+ * `degraded` is published so the verdict counts a run in which the guard could not run
+ * at all: the job is not a matrix, so a step output and a job output are the only way
+ * that state reaches the job that decides the required context.
  */
-const toolsJob = new DefinedJob(
+const toolsJob = new DefinedJob<{ degraded: string }>(
   TOOLS_JOB_NAME,
   {
     "runs-on": "ubuntu-latest",
     "timeout-minutes": 30,
     permissions: { contents: "read" },
+    outputs: { degraded: `\${{ steps.${TOOLS_CHECK_STEP_ID}.outputs.degraded }}` },
   },
   [
-    new ActionsCheckoutV4({ name: "Checkout the pull request, as the tree under test" }),
+    new ActionsCheckoutV4({ name: "Checkout the pull request, as the tree under test", with: { ref: PR_HEAD_REF } }),
     ...machinerySteps(),
     new SetupBunAction({ name: "Setup Bun" }),
-    environmentSetupStep(),
+    environmentSetupStep(EXPORTED_MACHINERY),
     installAtomaCliStep(ATOMA_DEFAULT_VERSION),
-    new TypedOutputsStep({
-      name: "Check the tool servers against their guards",
-      shell: "bash",
-      run: `${scriptCommand(checkLiveToolsRef)}\n`,
-    }),
+    new TypedOutputsStep<"degraded">(
+      {
+        name: "Check the tool servers against their guards",
+        id: TOOLS_CHECK_STEP_ID,
+        shell: "bash",
+        env: { [PR_HEAD_VAR]: PR_HEAD_REF },
+        // The same one-release disagreement the plan step resolves, measured the same
+        // way. Here the machinery is the moved checkout: `machinerySteps()` above put
+        // its path in `ATOMATON_MACHINERY_ROOT`, and `scriptArrivalRun` measures against
+        // that tree, which may predate this script entirely, with the pull request
+        // being where the script arrives.
+        run: scriptArrivalRun(EXPORTED_MACHINERY, checkLiveToolsRef, {
+          prHeadVar: PR_HEAD_VAR,
+          blocked: "the tool-server guard could not run",
+          reason: "this change carries it",
+          output: "degraded",
+        }),
+      },
+      ["degraded"],
+    ),
     // The end-to-end suite, in the one job that has the CLI installed.
     //
     // `bun run test` does not include `tests/e2e`, and until this step NOTHING ran it:
@@ -391,13 +415,19 @@ const toolsJob = new DefinedJob(
  * a matrix entry is reported as `credentialled-checks (cloud-names)`. A required
  * context that stops existing is not a check that fails — it is every pull request
  * waiting on a name nothing reports, and an administrator is needed to undo it. So
- * the name lives here, where nothing can rename it.
+ * the name is a constant this job is keyed by, and the shipped ruleset is written
+ * from the same one (`domain/delivery/required-check.ts`).
  *
  * `if: always()`, because a job skipped by a failed dependency reports nothing, which
  * a required check cannot distinguish from success that has not arrived yet. The
  * verdict is read from the results instead, and `skipped` is a pass: it is what an
  * empty matrix produces, and an empty matrix is a project that declared no such
  * check rather than a check that did not run.
+ *
+ * What it adds to that is the count. A job that skipped because a script was not on the
+ * machinery root publishes `degraded`, and the numbers below are how many jobs did —
+ * zero on an ordinary run, which is what makes "none of this ran" a state that can be
+ * read rather than a warning to be remembered.
  */
 export const checkResultJob = new DefinedJob(
   CHECK_JOB_NAME,
@@ -420,12 +450,22 @@ export const checkResultJob = new DefinedJob(
         CHECKS_RESULT: `\${{ needs.${CHECKS_JOB_NAME}.result }}`,
         CREDENTIALLED_CHECKS_RESULT: `\${{ needs.${CREDENTIALLED_CHECKS_JOB_NAME}.result }}`,
         TOOLS_RESULT: `\${{ needs.${TOOLS_JOB_NAME}.result }}`,
+        // Empty unless that job skipped for a measured reason, so the two numbers below
+        // are zero on every ordinary run and one on exactly the runs that degraded.
+        PLAN_DEGRADED: planChecksJob.outputs.degraded,
+        TOOLS_DEGRADED: toolsJob.outputs.degraded,
       },
       run: [
         'echo "reading the list of checks:      $PLAN_RESULT"',
         'echo "the checks that named no secret:  $CHECKS_RESULT"',
         'echo "the checks that named secrets:   $CREDENTIALLED_CHECKS_RESULT"',
         'echo "Atomaton\'s own tool check:        $TOOLS_RESULT"',
+        "plans_degraded=0",
+        'if [ -n "$PLAN_DEGRADED" ]; then plans_degraded=1; fi',
+        "tools_degraded=0",
+        'if [ -n "$TOOLS_DEGRADED" ]; then tools_degraded=1; fi',
+        'echo "degraded plans:       $plans_degraded${PLAN_DEGRADED:+ ($PLAN_DEGRADED)}"',
+        'echo "degraded tool checks: $tools_degraded${TOOLS_DEGRADED:+ ($TOOLS_DEGRADED)}"',
         'for result in "$PLAN_RESULT" "$CHECKS_RESULT" "$CREDENTIALLED_CHECKS_RESULT" "$TOOLS_RESULT"; do',
         '  case "$result" in',
         "    success|skipped) ;;",
@@ -440,12 +480,35 @@ export const checkResultJob = new DefinedJob(
 
 export const atomatonCheck = new Workflow("atomaton-check", {
   name: "Atomaton Check",
+  // The pull request this run judges, in the run's own title.
+  //
+  // A dispatch at the default branch leaves the run's `head_sha` naming the default
+  // branch's head, so the commit under test is not readable from the run record any
+  // more -- and the validation that started it has to recognise the run it started.
+  // `gh workflow run` returns nothing identifying, so the title is where the one
+  // value that says which pull request this is goes. `run-name` is evaluated before
+  // any job runs and may read `inputs` (GitHub Actions docs, "Defining run-name").
+  "run-name": "Atomaton Check on ${{ inputs.pr_head }}",
   on: {
-    workflow_dispatch: {},
-    // The default set, written out: a person's pull request when it opens, when
-    // it is pushed to, and when it comes back from closed. Marking a draft ready
-    // changes no code, so the check already on that commit still stands.
-    pull_request: { types: ["opened", "synchronize", "reopened"] },
+    workflow_dispatch: {
+      inputs: {
+        pr_head: {
+          // NOT `required`. Every machine dispatch names this input: `ciDispatchArgs`
+          // starts the shipped workflow only in its head form, `-f pr_head=<sha>`, and
+          // refuses outright when the default branch's copy predates the input -- the
+          // route that dispatched a carrying pull request at its own branch with no
+          // inputs is closed. The one dispatch that can arrive without the input is a
+          // person's, from the Actions tab. Empty therefore means "the ref this was
+          // dispatched at", which is what `actions/checkout` does with an empty `ref:` --
+          // the behaviour this workflow had before the input existed.
+          description:
+            "The pull request's head commit SHA. The tree this run checks, checked out " +
+            "as data -- never the branch the workflow itself is read from. Empty checks " +
+            "out the ref the run was dispatched at.",
+          type: "string",
+        },
+      },
+    },
   } as unknown as GWT.Workflow["on"],
   // Reading the repository and running commands in it. Nothing here writes to
   // GitHub: the check run a ruleset reads is written by atomaton-validate-pr, which

@@ -4,7 +4,19 @@
  * `src/entrypoints/machinery/**` and Atomaton-tool-invoked `src/entrypoints/tools/**`
  * alike) -- see build-dist.ts for how this stays true in the deployed
  * output despite living in one shared place at dev time.
+ *
+ * ## The one argv this module refuses to run
+ *
+ * Starting a workflow run is `dispatchWorkflow`'s, and nothing else in the
+ * repository may build that command: GitHub starts no run for an event its own
+ * token triggered, so every dispatch has to stand in for an event, refuse a closed
+ * target and write an ops-log entry, and a dispatch written elsewhere does none of
+ * the three. A test cannot hold that — it reads what was typed, and `gh api
+ * .../actions/workflows/<file>/dispatches` starts the same run without the words the
+ * test matches on — so the refusal is here, on the argv, where every shape arrives.
  */
+import type { DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
+import type { UpdateToken } from "./update-token.ts";
 
 export interface RunResult {
   code: number;
@@ -12,11 +24,12 @@ export interface RunResult {
   stderr: string;
 }
 
-function run(cmd: string[]): RunResult {
+function run(cmd: string[], env?: Record<string, string | undefined>): RunResult {
   const proc = Bun.spawnSync({
     cmd,
     stdout: "pipe",
     stderr: "pipe",
+    ...(env === undefined ? {} : { env }),
   });
   return {
     code: proc.exitCode ?? 1,
@@ -54,9 +67,74 @@ function ghCommand(): string[] {
   return fake ? [process.execPath, fake] : ["gh"];
 }
 
-/** Run the `gh` CLI. Inherits GH_TOKEN from the parent environment. */
+/** Run the `gh` CLI. Refuses an argv that starts a workflow run — see `refuseDispatch`. */
 export function gh(...args: string[]): RunResult {
-  return run([...ghCommand(), ...args]);
+  return runGh(args);
+}
+
+/**
+ * The REST path that starts a `workflow_dispatch` without saying `workflow run`.
+ *
+ * `gh api repos/{owner}/{repo}/actions/workflows/<file>/dispatches` is the documented
+ * way to do what `gh workflow run` does, and it is the shape a scan for the two words
+ * misses. Matched with its trailing boundary so a READ of the same workflows — `...
+ * /actions/workflows/<file>/runs`, which `merge-signals.ts` and
+ * `validate-pull-request.ts` both make — is not caught by it.
+ */
+const REST_DISPATCH = /(?:^|\/)actions\/workflows\/[^/]+\/dispatches(?:[?#]|$)/;
+
+/**
+ * Throw when an argv handed to a generic `gh` wrapper would start a workflow run.
+ *
+ * The interface this backs: `dispatchWorkflow` is the one way to dispatch, its
+ * workflow argument is a `DispatchableWorkflow` (so a name cannot be typed into the
+ * call), and this is what catches the argv that reaches `gh` another way — a REST
+ * path, or a subcommand assembled from parts. Without it the rule would be a test
+ * over source text, which is a rule the next caller satisfies by writing the same
+ * thing in a form the test does not match.
+ *
+ * Only the shapes that DISPATCH are refused. `gh workflow view`, `gh workflow list`,
+ * `gh run list` and `gh api .../workflows/<file>/runs` all run: reading what a
+ * workflow is and what it did is not starting one.
+ */
+function refuseDispatch(args: readonly string[]): void {
+  // Anywhere in the argv rather than at positions 0 and 1: `gh --repo o/r workflow
+  // run …` is the same command with a flag in front of the subcommand.
+  const runs = args.some((arg, index) => arg === "workflow" && args[index + 1] === "run");
+  const rest = args.find((arg) => REST_DISPATCH.test(arg));
+  if (!runs && rest === undefined) return;
+  const shape = runs ? "`gh workflow run`" : `\`gh api ${rest}\``;
+  throw new Error(
+    `${shape} would start a workflow run behind dispatchWorkflow's back. Dispatch through ` +
+      "`dispatchWorkflow` (adapters/github/gh.ts). Its callers are the stand-ins in " +
+      "`adapters/actions/dispatch-targets.ts`, `dispatch.ts` for an agent hand-off and " +
+      "`entrypoints/machinery/validate-pull-request.ts` for CI, and they are what refuse a " +
+      "closed target, write the ops-log entry and stand in for the event GitHub did not deliver. " +
+      "An argv built here does none of that.",
+  );
+}
+
+/**
+ * Run one `gh` argv that may not be a dispatch, decoding what it said.
+ *
+ * Every exported wrapper but `ghBytes` comes through here — `ghRead`, `ghJson`,
+ * `ghPaginated` and both GraphQL entry points all call `gh` — so the refusal above
+ * reaches every path that starts a process.
+ */
+function runGh(args: string[], env?: Record<string, string | undefined>): RunResult {
+  refuseDispatch(args);
+  return run([...ghCommand(), ...args], env);
+}
+
+/**
+ * Run the one argv `dispatchWorkflow` builds.
+ *
+ * Deliberately not `runGh`: `refuseDispatch` refuses exactly this argv, and that is
+ * the design — the check exists to catch a dispatch written anywhere else, and the
+ * dispatch itself arrives here.
+ */
+function runDispatch(argv: string[]): RunResult {
+  return run([...ghCommand(), ...argv]);
 }
 
 /**
@@ -69,23 +147,22 @@ export function gh(...args: string[]): RunResult {
  * requires and the deploy the merge chains to are exactly those events. The
  * token is an identity that starts runs; the workflow's token is not.
  *
+ * The parameter is `UpdateToken` and not `string`, so the two can no longer be
+ * swapped by a caller who reached for the variable that happened to be in scope: see
+ * `update-token.ts`. What this function does with it is the first of the two places the
+ * credential exists as text -- the child's `GH_TOKEN`.
+ *
+ * ONE attempt, deliberately, like `ghGraphql` and for the same reason: a write that
+ * came back 502 may well have been applied, and a second attempt would apply it twice.
+ * A token-bearing READ is `ghReadAs`, which retries.
+ *
  * The environment is built for one process and dies with it, the same rule
  * `gitRunWith` states: assigning `GH_TOKEN` into `process.env` would leave every
  * later `gh` in this script acting as the token, which is a decision the caller
  * makes per call or not at all.
  */
-export function ghAs(token: string, ...args: string[]): RunResult {
-  const proc = Bun.spawnSync({
-    cmd: [...ghCommand(), ...args],
-    stdout: "pipe",
-    stderr: "pipe",
-    env: { ...process.env, GH_TOKEN: token },
-  });
-  return {
-    code: proc.exitCode ?? 1,
-    stdout: proc.stdout ? proc.stdout.toString("utf8").trim() : "",
-    stderr: proc.stderr ? proc.stderr.toString("utf8").trim() : "",
-  };
+export function ghAs(token: UpdateToken, ...args: string[]): RunResult {
+  return runGh(args, { ...process.env, GH_TOKEN: token });
 }
 
 /**
@@ -102,21 +179,54 @@ export function ghAs(token: string, ...args: string[]): RunResult {
  * the invariants here are the kind a second attempt breaks -- one comment per run,
  * one dispatch per handoff. So the retry has to be asked for, by a caller that knows
  * its call changes nothing.
- *
+ */
+export function ghRead(...args: string[]): RunResult {
+  return retryRead(args, () => gh(...args));
+}
+
+/**
  * Three attempts, widening, because the point is to outlast a blip rather than to
  * sit out an outage: a run holds a runner while it sleeps.
  */
-export function ghRead(...args: string[]): RunResult {
-  let result = gh(...args);
-  for (const delay of [2_000, 6_000]) {
+const READ_RETRY_DELAY_MS: readonly number[] = [2_000, 6_000];
+
+/**
+ * The retry every read shares, whoever it is read as.
+ *
+ * One body rather than a second loop beside this one, because the two reads differ
+ * only in the environment of the child: the delays, `looksTransient` and the warning
+ * line are the same statement about the same failure, and a copy would let the
+ * token-bearing read drift into being a slightly different read.
+ *
+ * `argv` is passed rather than the built result so the warning names what was asked
+ * even on the first attempt, and `attempt` is a thunk so a retry re-runs exactly the
+ * call that failed.
+ */
+function retryRead(argv: readonly string[], attempt: () => RunResult): RunResult {
+  let result = attempt();
+  for (const delay of READ_RETRY_DELAY_MS) {
     if (result.code === 0 || !looksTransient(result)) return result;
     console.error(
-      `::warning::gh ${args.slice(0, 2).join(" ")} failed transiently, retrying: ${result.stderr || result.stdout}`,
+      `::warning::gh ${argv.slice(0, 2).join(" ")} failed transiently, retrying: ${result.stderr || result.stdout}`,
     );
     Bun.sleepSync(delay);
-    result = gh(...args);
+    result = attempt();
   }
   return result;
+}
+
+/**
+ * Run a READ as `token`, retrying the way `ghRead` does.
+ *
+ * The update lane's reads are reads. `ghAs` is one attempt because it is used for
+ * writes, so a 504 while listing the pull requests open on the update branch used to
+ * come back as a failure -- and a failed read there is answered with `0`, which means
+ * "no pull request is open". Both halves of that are the point: the retry is what
+ * `ghRead` already had, and the caller is not allowed to fall back to the ambient
+ * identity when it has no token.
+ */
+export function ghReadAs(token: UpdateToken, ...args: string[]): RunResult {
+  return retryRead(args, () => ghAs(token, ...args));
 }
 
 /**
@@ -142,6 +252,7 @@ export function looksTransient(result: RunResult): boolean {
  * downloaded asset — has to come through here instead.
  */
 export function ghBytes(...args: string[]): { code: number; bytes: Uint8Array } {
+  refuseDispatch(args);
   const proc = Bun.spawnSync({ cmd: [...ghCommand(), ...args], stdout: "pipe", stderr: "pipe" });
   return { code: proc.exitCode ?? 1, bytes: proc.stdout ?? new Uint8Array() };
 }
@@ -380,19 +491,62 @@ export function ghPaginated<T = unknown>(...args: string[]): T[] {
  * `permissions` block rather than in a PAT threaded through here — a PAT reaches a
  * call site and the permission reaches the job, and only the second is visible to
  * whoever reads the workflow.
+ *
+ * ## The name is a type, not a string
+ *
+ * `workflow` is a `DispatchableWorkflow`, obtainable only from
+ * `dispatchableWorkflow` at one of the three places a name is chosen, so
+ * `dispatchWorkflow(ctx, "something.yml")` does not compile. That is the interface;
+ * `refuseDispatch` above is the backstop for the argv that reaches `gh` some other
+ * way, and `tests/contract/dispatch-sites.test.ts` is the review-time half.
  */
 export function dispatchWorkflow(
   context: string,
-  workflow: string,
+  workflow: DispatchableWorkflow,
   args: string[] = [],
   log: (message: string) => void = (m) => console.error(m),
 ): boolean {
+  return dispatchWorkflowAttempt(context, workflow, args, log).ok;
+}
+
+/** What one `workflow_dispatch` call came back with — see `dispatchWorkflowAttempt`. */
+export interface DispatchAttempt {
+  /** GitHub accepted the dispatch: a run was started. */
+  readonly ok: boolean;
+  /**
+   * What `gh` printed when it refused, verbatim, and `""` when it did not. `stderr ||
+   * stdout` because a fake or a future `gh` may use either.
+   *
+   * Kept rather than reduced to an exit code, because the reason is what a person is
+   * told and what decides whether a second attempt can help: a rate limit clears, a
+   * missing permission does not. `dispatchRunner` is the one caller that needs it.
+   */
+  readonly error: string;
+}
+
+/**
+ * The same call as `dispatchWorkflow`, answering with what `gh` said instead of a boolean.
+ *
+ * `dispatchWorkflow` is "did it take", and every stand-in but one only needs that.
+ * `dispatchRunner` needs the reason: it classifies a refusal as transient or permanent
+ * to decide whether to try again, and quotes the text to a person when it gives up. A
+ * boolean cannot carry either, and returning an object from `dispatchWorkflow` itself
+ * would have made `if (!dispatchWorkflow(…))` — the shape all six of its callers write
+ * — compile and always take the truthy branch.
+ */
+export function dispatchWorkflowAttempt(
+  context: string,
+  workflow: DispatchableWorkflow,
+  args: string[] = [],
+  log: (message: string) => void = (m) => console.error(m),
+): DispatchAttempt {
   const argv = ["workflow", "run", workflow, ...args];
-  const { code, stdout, stderr } = gh(...argv);
+  const { code, stdout, stderr } = runDispatch(argv);
   if (code) {
-    log(`${context}: WARN failed to dispatch ${workflow}: ${stderr || stdout}`);
-    return false;
+    const error = stderr || stdout;
+    log(`${context}: WARN failed to dispatch ${workflow}: ${error}`);
+    return { ok: false, error };
   }
   log(`${context}: dispatched ${workflow}`);
-  return true;
+  return { ok: true, error: "" };
 }

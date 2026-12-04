@@ -20,7 +20,7 @@ The deliverable:
   proposes touching a path the release does not ship, so nothing copies them
   anywhere. Governed, like `.github/`. The secret scan used to live here
   too and now ships to every adopter as
-  `.github/atomaton-runtime/scripts/scan_secrets.ts`; this repository runs the shipped
+  `.github/atomaton-runtime/scripts/scan-secrets.ts`; this repository runs the shipped
   one, so a defect in it fails here before it reaches anybody else.
 
 This repository's own:
@@ -123,19 +123,27 @@ release, when `package.json` declares no version yet, so that one names a versio
 
 **Marking a release the template wants adopted promptly.** A release that closes
 something an adopter should not keep running — a vulnerability, a defect in a shipped
-path — says so in its own notes, by carrying the line
+path — says so in its own notes, by carrying this HTML comment:
 
 ```markdown
-`atomaton:adopt` — take this one promptly.
+<!-- atomaton:adopt -->
 ```
 
+Press **Run workflow** on **Release** with `adopt` set to true and the mark is appended
+for you; a release cut any other way gets it from **Edit release** on its page. It is a
+comment, so the notes stay the plain prose they are written as, and the notice machinery
+— which reads the raw body — still finds it.
+
 `update.detection_scope: marked` is what an adopter sets to be told about only these,
-so the line is the whole mechanism: a release whose body carries it is noticed by such
-a tree, and one whose body does not is not. `--generate-notes` writes that body, so the
-line is added after the release is published — **Edit release** on its page, and append
-it. The token is `ADOPT_MARKER` in
-`src/entrypoints/machinery/notify-new-release.ts`, matched as a substring, so the
-sentence around it may change and the token may not.
+so the mark is the whole mechanism: a release whose body carries it is noticed by such
+a tree, and one whose body does not is not. Only the whole comment counts. The token
+`atomaton:adopt` on its own is how prose names the mark — this line, a config comment, a
+release note describing an adoption — and a body that merely mentions it is not marked.
+That is deliberate: `--generate-notes` writes pull request titles and commit subjects
+into the body, so notes quoting one that happens to carry the token would otherwise be
+read as a claim nobody made. What the mark is spelled as lives in
+`src/domain/machinery/release-mark.ts`; the notice reads it from there rather than
+keeping a second copy.
 
 Whether a release is worth interrupting every adopter for is a judgement about the
 release, made by the person cutting it, which is why it is this step and not something
@@ -258,9 +266,10 @@ needed a mirror in `self/`. Three-way merging makes upstream removals ordinary t
 matches), and needs no mirror, so `self/` is gone with the rebuild that required
 it.
 
-**The update's own merge is the one that is exempt from `governed_paths`, and that
-is the design.** The rule is about agent merges, and `merge_pr` enforces it; the
-update's merge consults neither. What stands where a person would: every changed
+**The update's own merge is exempt from `governed_paths`, as is the release's,
+and that is the design.** The rule is about agent merges, and `merge_pr`
+enforces it; the update's merge consults the same judgement, as a `machinery`
+merge. What stands where a person would: every changed
 path is named in the update's pull request body (the plan's output is that list),
 and the release it applies was published by a person's button or asked for with
 `!upgrade`. A conflicted application stops at its pull request, where a person

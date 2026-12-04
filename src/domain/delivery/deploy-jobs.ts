@@ -243,7 +243,7 @@ export function resolveDeployJobs(deploy: unknown): DeployJobsResolution {
 
 /** What a run knows about why it started. */
 export interface DeployRequest {
-  /** `github.ref` — `refs/tags/<name>` or `refs/heads/<name>`. */
+  /** The ref being deployed — `refs/tags/<name>` or `refs/heads/<name>`. */
   readonly ref: string;
   /**
    * The repository's default branch, which is what an `on_merge` entry naming no
@@ -257,8 +257,8 @@ export interface DeployRequest {
    * The project's question, and the only thing about the run's origin the selector
    * reads: a commit that arrived can deploy the entries shipping the branch it landed
    * on, and can make a tag reachable; a run somebody asked for deploys the one entry
-   * it names, and adds no commits. Which events count as a commit arriving is the
-   * caller's to translate — it is the one that reads the event's name.
+   * it names, and adds no commits. The caller answers it — the planner, from whether it
+   * was handed the two ends of a push, because the run is a dispatch either way.
    */
   readonly pushed: boolean;
   /** A dispatch's `trigger` input: `merge` when `dispatchCd` sent it. */

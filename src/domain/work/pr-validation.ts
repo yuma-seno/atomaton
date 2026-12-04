@@ -27,11 +27,30 @@
  * said. What tells a person what failed is the failure comment this domain's caller
  * posts; what continues the work is the call the thread carries, red or green.
  */
+import { addresseeName, type Addressee } from "./addressee.ts";
 import type { ThreadHold } from "./thread.ts";
 import type { NextTurn } from "./turn.ts";
 
 /** Conclusions GitHub reports for a completed run that should count as passing. */
 const PASSING = new Set(["success", "skipped", "neutral"]);
+
+/**
+ * Whether a conclusion is a pass.
+ *
+ * Named rather than left as the set, because the same vocabulary answers three
+ * questions: the verdict below, the standing verdict on a check run
+ * (`domain/delivery/standing-verdict.ts`), and `validate-pull-request.ts` adopting an
+ * existing CI run instead of asking CI again only where that run passed (#811). One set
+ * of words, one place they are compared.
+ *
+ * It lives in this inner context because what a run's conclusion word MEANS is settled
+ * here first, and a check run carries the same field and the same words. The arrow
+ * therefore runs delivery → work, which is the allowed direction; a copy in delivery
+ * would have had this module import outward to reach it.
+ */
+export function conclusionPassed(conclusion: string | null): boolean {
+  return PASSING.has((conclusion ?? "").trim().toLowerCase());
+}
 
 /**
  * What this validation run concluded, as one of four distinguishable answers.
@@ -42,8 +61,12 @@ const PASSING = new Set(["success", "skipped", "neutral"]);
  * `no-conclusion`        the run timed out, was cancelled, or could not be found.
  * `deliverable-invalid`  the pull request would merge a `.github/atomaton/` that
  *                        cannot start a run, so CI was never dispatched.
+ * `dispatch-refused`     no dispatch form was valid for this commit, so CI was never
+ *                        started and there is no run to judge. Failing checks and a brief
+ *                        like the one above, and the reason names what is wrong -- it is
+ *                        not the pull request's `.github/atomaton/`.
  */
-export type ValidationVerdict = "passed" | "failed" | "no-conclusion" | "deliverable-invalid";
+export type ValidationVerdict = "passed" | "failed" | "no-conclusion" | "deliverable-invalid" | "dispatch-refused";
 
 export interface ValidationOutcome {
   /**
@@ -102,17 +125,23 @@ export interface ValidationOutcome {
  * call is waiting (`free` or `parked`), and `engineerAgent` is never dispatched at
  * all -- it is the name the failure comment offers, the agent a person can ask for.
  *
- * Either may be empty, and empty is a real answer: nobody was named. The verdict
- * then dispatches nobody, and the failure comment is the only thing left that can
- * say who a person could ask for the work.
+ * Either may be absent, and absent is a real answer: nobody was named, or the name the
+ * thread carried has no definition. The verdict then dispatches nobody, and the
+ * failure comment is the only thing left that can say who a person could ask for the
+ * work.
+ *
+ * Both are destinations rather than names, resolved where they were read -- the
+ * `/<agent>` line and the `atomaton:origin-agent` tag are both strings out of a pull
+ * request. Read as `string`, an unresolvable name arrived here indistinguishable from
+ * a live one, and the routing below then decided whether to hand the turn to it.
  */
 export interface ValidationInput {
   /** GitHub's own conclusion for the dispatched run. Empty means it never reached one. */
   conclusion: string;
   /** The agent the thread's newest call names: the body's `/<agent>` line, or a comment's. */
-  reviewerAgent: string;
+  reviewerAgent?: Addressee;
   /** The agent that opened the pull request, from `atomaton:origin-agent` -- the name the failure comment offers. */
-  engineerAgent: string;
+  engineerAgent?: Addressee;
   /**
    * Where the ball sits when the verdict lands, from `threadHold`.
    *
@@ -136,6 +165,17 @@ export interface ValidationInput {
    * hand anyone. Here there is one, and its author is the agent that just wrote it.
    */
   deliverableProblems?: readonly string[];
+  /**
+   * Why the check workflow could not be started, when `ciDispatchArgs` refused every
+   * form. Absent is the normal case.
+   *
+   * Separate from `deliverableProblems` on purpose: both mean "CI was not run", and the
+   * headline this domain renders for the other one is `.github/atomaton/ is not
+   * internally consistent` -- which is false here. A refusal is about the DEFAULT
+   * branch's copy of the workflow, or about a read that failed, and a brief claiming the
+   * pull request's own tree is broken sends its reader to the wrong tree.
+   */
+  dispatchRefused?: string;
 }
 
 /**
@@ -164,11 +204,11 @@ export function contextsPassed(verdict: ValidationVerdict): boolean {
  *
  * An unset `reviewerAgent` or `engineerAgent` is a project that has not named one,
  * and a hand-off to the empty string is the bug that shape invites: it reads as a
- * dispatch right up to the moment something tries to run an agent called "".
+ * dispatch right up to the moment something tries to run an agent called "". The
+ * absent case is now absent all the way down — there is no name to spell "".
  */
-function handTo(agent: string): { next?: NextTurn } {
-  const named = agent.trim();
-  return named === "" ? {} : { next: { agent: named } };
+function handTo(agent: Addressee | undefined): { next?: NextTurn } {
+  return agent === undefined ? {} : { next: { agent } };
 }
 
 /**
@@ -178,9 +218,8 @@ function handTo(agent: string): { next?: NextTurn } {
  * verdict; it is the name a person needs when the verdict dispatches nobody. Empty,
  * the whole clause goes: a person's own pull request has nobody to suggest.
  */
-function askFor(engineerAgent: string): string {
-  const named = engineerAgent.trim();
-  return named === "" ? "" : ` Comment /${named} on this pull request to ask for it.`;
+function askFor(engineerAgent: Addressee | undefined): string {
+  return engineerAgent === undefined ? "" : ` Comment /${addresseeName(engineerAgent)} on this pull request to ask for it.`;
 }
 
 /**
@@ -220,7 +259,22 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   // the only thing that can carry a name.
   const handedOn = next.next !== undefined;
 
-  // Judged first, and treated as the red CI run it stands in for: failing checks so
+  // No form was valid, so there is no run and no conclusion -- and the reason is the whole
+  // of what this verdict knows. Judged like the broken deliverable below (failing checks,
+  // a brief) but with its own name and its own sentence, because the two are different
+  // faults: that one is the pull request's declared machinery, this one is the workflow
+  // it would be checked by. The caller has already refused to dispatch; this is what the
+  // pull request is told and what blocks its merge.
+  const dispatchRefused = (input.dispatchRefused ?? "").trim();
+  if (dispatchRefused) {
+    return {
+      verdict: "dispatch-refused",
+      ...next,
+      summary: handedOn ? dispatchRefused : `${dispatchRefused}${askFor(engineerAgent)}`,
+    };
+  }
+
+  // Judged next, and treated as the red CI run it stands in for: failing checks so
   // the merge is blocked, a comment so whoever acts next has the problems at once.
   // Failing the workflow step instead would have written no check at all, which
   // leaves the required context pending forever — a pull request only a human can
@@ -238,7 +292,7 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   }
 
   const normalised = conclusion.trim().toLowerCase();
-  const passed = PASSING.has(normalised);
+  const passed = conclusionPassed(conclusion);
 
   if (passed) {
     if (handedOn) {
@@ -278,4 +332,32 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
       ? `CI concluded ${normalised}.`
       : `CI concluded ${normalised}. Nobody was dispatched to fix it.${askFor(engineerAgent)}`,
   };
+}
+
+/**
+ * Whether a verdict leaves the pull request waiting for a person, with nobody to start.
+ *
+ * The case it names is exactly one: green, and nobody to dispatch. A pull request
+ * opened with `reviewer: ""` -- the deliberate none (#821) -- carries no `/<agent>`
+ * line, so `next` is absent however green CI is, and under `free` or `parked` that
+ * absence is the whole story: the work is done and it waits for a person. That is a
+ * fact the label `atomaton/waiting-for-person` can carry and the thread cannot show
+ * at a glance; the label write lives in the validation workflow, this decides it.
+ *
+ * Every other hold is NOT this state, and says so: a run in flight, a chain already
+ * carrying the call, a person who already holds the turn, or a thread that could not
+ * be read. In all of those the labels record a turn some other actor took, and
+ * writing this one would claim a hand-over the validation never made.
+ *
+ * Red is excluded for a second reason, and it is the reason nobody may relax this:
+ * `applyTurnLabels("with-person", ...)` runs `ensureMergeableAtHandoff` (#632), which
+ * dispatches a validation when a required check is missing from — or failing on — the
+ * head commit. On a red verdict that is every time, so the label write would start a
+ * validation whose verdict lands here again: a loop with CI at the bottom of it. Green
+ * is different because the mirror this script just wrote for the head is passing, so
+ * the hand-off check skips and the write is the last word.
+ */
+export function handsToPerson(outcome: ValidationOutcome, hold: ThreadHold): boolean {
+  const mayStart = hold.kind === "free" || hold.kind === "parked";
+  return outcome.verdict === "passed" && outcome.next === undefined && mayStart;
 }

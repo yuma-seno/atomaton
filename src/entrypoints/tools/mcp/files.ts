@@ -25,6 +25,33 @@
  * sets `unprefixed: true`; see `ToolDef::unprefixed` in the core for why two servers
  * cannot both claim a name and what happens when they try.
  *
+ * ## Two modes, and the entry that starts this server says which
+ *
+ * `--mode readwrite` offers all six; `--mode readonly` offers `read`, `grep`, `glob`
+ * and `list`, and refuses `edit` and `write` in the handler as well as leaving them
+ * out of the list. `files` and `files_readonly` in `tools/defaults.yaml` are this one
+ * program in those two modes.
+ *
+ * It used to be a `tool_allowlist` on the read-only entry, and the mode replaces it
+ * because of where the promise lived. An allowlist says which of the tools a registry
+ * advertises; the promise was "this program cannot write", and a list is a statement
+ * about a registry that a person has to keep in step with the program. One entry
+ * written a line wrong left a server advertised as changing nothing that could change
+ * a file, and nothing reported it: the list matched what it matched. A mode is the
+ * program's own answer, so the two spellings that had to agree — the entry's list and
+ * the program's tool table — are now one, and a start that does not say which mode it
+ * is refuses to start (below).
+ *
+ * The mode is required and has no default. Half the starts of this program are meant
+ * to write, so a default would be right for one of them and silently wrong for the
+ * other; a start that cannot say which server it is, is not the server its entry
+ * describes.
+ *
+ * A project may still put a `tool_allowlist` on a `files` entry in its own config and
+ * narrow it further. That composes on top of the mode rather than replacing it: the
+ * mode decides what a read-only server cannot do at all, and a project's list decides
+ * what one deployment keeps back.
+ *
  * ## The rule every result here follows
  *
  * A result that left something out says what to ask for to get the rest. A truncation
@@ -32,8 +59,18 @@
  * agent changed `head: 40` to `head: 760` because nothing told it that the number it
  * was changing does not decide how much comes back.
  */
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, existsSync } from "node:fs";
-import { isAbsolute, resolve, relative, sep, dirname } from "node:path";
+import {
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  readdirSync,
+  statSync,
+  existsSync,
+  realpathSync,
+  lstatSync,
+  readlinkSync,
+} from "node:fs";
+import { isAbsolute, resolve, relative, sep, dirname, basename } from "node:path";
 import { spawnSync } from "node:child_process";
 import { buildMcpTools, defineMcpTool, serveMcpServer, z, type McpToolResult } from "../../../adapters/mcp/mcp-tool.ts";
 import { TOOL_OUTPUT_BUDGET } from "../../../shared/tool-output.ts";
@@ -47,6 +84,132 @@ function log(message: string): void {
 
 hardenCredentialHolder(log);
 
+/** What this program can be started as, and the only two values `--mode` has. */
+type Mode = "readwrite" | "readonly";
+
+/**
+ * Stop before serving anything, saying why on stderr.
+ *
+ * Exit 2 rather than 1, the same as every other server here that refuses its own
+ * arguments: 1 is a tool call that failed, and this is a server that never started.
+ */
+function refuseStart(reason: string): never {
+  console.error(`[atomaton-files] ${reason}`);
+  process.exit(2);
+}
+
+/**
+ * The mode from the command line, which is required and must be exactly one value.
+ *
+ * Read by hand rather than with `parseArgs`, because the three failures worth
+ * distinguishing — no `--mode`, more than one, a value that is not a mode — each get a
+ * sentence naming what to pass, and a thrown parse error names the argv position
+ * instead.
+ */
+function modeFrom(argv: readonly string[]): Mode {
+  const spelled = argv.filter((arg) => arg === "--mode" || arg.startsWith("--mode="));
+  if (spelled.length !== 1) {
+    refuseStart(
+      `--mode must be given exactly once, and this start gave it ${spelled.length} time(s). ` +
+        "Pass `--mode readwrite` or `--mode readonly`: which tools this server offers is what the " +
+        "mode decides, so a start that does not name one would be a server guessing at which of the " +
+        "two entries started it — and a read-only entry that guessed wrong can change files.",
+    );
+  }
+  const given = spelled[0] as string;
+  const value = given.includes("=")
+    ? given.slice(given.indexOf("=") + 1)
+    : (argv[argv.indexOf(given) + 1] ?? "");
+  if (value !== "readwrite" && value !== "readonly") {
+    refuseStart(
+      `--mode '${value}' is not a mode this server has. It has two: 'readwrite', which offers ` +
+        "read, grep, glob, edit, write and list, and 'readonly', which offers the four that read.",
+    );
+  }
+  return value;
+}
+
+/** The mode this process was started in, decided once at startup. */
+const MODE: Mode = modeFrom(Bun.argv.slice(2));
+
+/**
+ * What a write attempt is answered with in `readonly` mode.
+ *
+ * Leaving `edit` and `write` out of the tool list is the first latch; this is the
+ * second, in the handler that would otherwise write. A call that reaches it is a call
+ * the advertised list did not offer, and the answer says what this server is rather
+ * than reporting a change it did not make.
+ */
+const READONLY_REFUSAL =
+  "This server was started with `--mode readonly`, so it cannot change a file: `edit` and `write` " +
+  "are not offered here and neither is performed. An agent that may change the tree, or one started " +
+  "as `files`, is the one to make this change.";
+
+/**
+ * How many links one path may be resolved through, which is the depth the kernel stops
+ * following them at. Past it the path is refused rather than answered: a loop that
+ * `realpathSync` will not resolve is not a path anything here can safely bound.
+ */
+const MAX_LINK_HOPS = 40;
+
+/**
+ * A path with every symlink in it resolved, whether or not the path itself exists.
+ *
+ * `realpathSync` answers for a path that is there. It refuses one that is not — and
+ * that refusal covers two different shapes which have to be told apart, because only
+ * one of them is safe to append lexically. A shape that is a symlink with no file
+ * behind it (a dangling link) is the one a write follows out of the tree: the link is
+ * in the tree and the file it creates is not. So a component `realpathSync` refuses is
+ * `lstat`ed, and when it is a link its target is resolved against the link's own
+ * directory and the same question asked of the result, bounded at the depth the kernel
+ * itself stops following links.
+ *
+ * Only a component that is not there at all is appended lexically, and that tail cannot
+ * hide a link: no component of it exists, so none of it is a symbolic link, and a write
+ * under a parent that cannot be opened fails at the IO rather than reaching through it.
+ *
+ * What this does not cover is an ancestor the kernel refuses to read -- a directory
+ * without execute permission, EACCES -- because nothing can be resolved through it.
+ * That case ends as an error with no content, which is the answer this check wants,
+ * so what is left uncovered is a reach discipline rather than a hole in a boundary.
+ *
+ * A second uncovered case is the tree changing between this call and the IO that
+ * follows it (TOCTOU), which is deliberately out of scope here.
+ */
+function canonize(path: string, hops = 0): string {
+  const tail: string[] = [];
+  let at = path;
+  for (;;) {
+    try {
+      return resolve(realpathSync(at), ...tail);
+    } catch {
+      // Not resolvable as a whole. Whether that is "a link to nothing" or "not there"
+      // decides the answer, and only the component itself can say which.
+    }
+    const link = linkTarget(at);
+    if (link !== null) {
+      if (hops >= MAX_LINK_HOPS) {
+        throw new Error(`'${path}' cannot be resolved: too many levels of symbolic links.`);
+      }
+      const target = isAbsolute(link) ? link : resolve(dirname(at), link);
+      return canonize(resolve(target, ...tail), hops + 1);
+    }
+    const above = dirname(at);
+    if (above === at) return resolve(at, ...tail);
+    tail.unshift(basename(at));
+    at = above;
+  }
+}
+
+/** What the symlink at `path` points at, or null when what is there is not a link. */
+function linkTarget(path: string): string | null {
+  try {
+    return lstatSync(path).isSymbolicLink() ? readlinkSync(path) : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Where this server will look.
  *
@@ -54,8 +217,11 @@ hardenCredentialHolder(log);
  * alone, so `/tmp/atomaton-workspace` was reachable from the shell and from nothing
  * else — while the prompt template told every agent it was "an ordinary directory, on
  * the same filesystem, at the same path for every tool". That sentence is true now.
+ *
+ * Canonicalized once, at startup: the comparison in `within` is between two resolved
+ * paths, so the roots have to be resolved the same way a path handed in is.
  */
-const ROOTS = [resolve(process.cwd()), WORKSPACE_PATH];
+const ROOTS = [resolve(process.cwd()), WORKSPACE_PATH].map(canonize);
 
 /** Lines returned by one `read` when the caller does not say. */
 const DEFAULT_READ_LINES = 400;
@@ -66,27 +232,42 @@ const DEFAULT_MAX_MATCHES = 60;
 /**
  * A path inside one of the roots, or an error naming what is allowed.
  *
- * Resolved before comparing, so `../` cannot walk out of the tree, and compared with a
+ * Resolved before comparing, so `../` cannot walk out of the tree; canonicalized
+ * before comparing, so a symlink inside the tree cannot land outside it -- the lexical
+ * step alone checks the spelling of a path, never where it ends up. Compared with a
  * separator appended so that `/tmp/atomaton-workspace-other` does not pass as the
  * workspace.
+ *
+ * **What comes back is the path the caller then reads, writes or lists with, and that
+ * is the whole reason this one check binds the IO** rather than merely describing the
+ * argument it was given. The consequence worth knowing: a write through a symlink
+ * inside the tree lands at the file the link names — which, the link being inside the
+ * tree, is a place this function has already checked.
  */
 function within(path: string): string {
   const full = isAbsolute(path) ? resolve(path) : resolve(process.cwd(), path);
+  const real = canonize(full);
   const inside = ROOTS.some(
-    (root) => full === root || full.startsWith(root.endsWith(sep) ? root : root + sep),
+    (root) => real === root || real.startsWith(root.endsWith(sep) ? root : root + sep),
   );
   if (!inside) {
     throw new Error(
       `'${path}' is outside the directories this tool can reach. They are: ${ROOTS.join(", ")}.`,
     );
   }
-  return full;
+  return real;
 }
 
 /** How a path is shown back: relative to the work tree when it is inside it. */
 function shown(full: string): string {
   const rel = relative(process.cwd(), full);
   return rel && !rel.startsWith("..") ? rel.split(sep).join("/") : full;
+}
+
+/** Whether `one` holds `other` as a strict subtree -- other sits beneath it, not at it. */
+function contains(one: string, other: string): boolean {
+  const rel = relative(one, other);
+  return rel !== "" && !isAbsolute(rel) && !rel.split(sep).includes("..");
 }
 
 const READ_SCHEMA = z.object({
@@ -263,7 +444,7 @@ const GREP_SCHEMA = z.object({
     .int()
     .min(1)
     .optional()
-    .describe(`How many lines to return. Default ${DEFAULT_MAX_MATCHES}. With context set, the surrounding lines count towards it. The result says when it stopped early.`),
+    .describe(`How many lines to show. Default ${DEFAULT_MAX_MATCHES}. With context set, the surrounding lines count towards it. The count line reports how many lines matched in total; the result says when showing stopped early, and why.`),
   case_sensitive: z.boolean().optional().default(true).describe("Match case. Default true."),
 });
 
@@ -295,15 +476,19 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
   const asked = a.path === undefined ? ["."] : Array.isArray(a.path) ? a.path : [a.path];
   const limit = a.max_matches ?? DEFAULT_MAX_MATCHES;
 
+  const fulls = asked.map((one) => within(one));
   // grep is given relative paths so that it prints relative paths, rather than being
   // given absolute ones and having the prefix cut off afterwards. Cutting at the first
   // colon is what a line like `C:\repo\file.ts:9:...` breaks, and the runner being
   // Linux is not a reason to write something that is wrong anywhere else.
-  const targets = asked.map((one) => {
-    const full = within(one);
+  const places = fulls.map((full) => {
     const rel = relative(process.cwd(), full);
-    return rel === "" ? "." : rel.startsWith("..") ? full : rel.split(sep).join("/");
+    return {
+      full,
+      spelled: rel === "" ? "." : rel.startsWith("..") ? full : rel.split(sep).join("/"),
+    };
   });
+  const targets = places.map((one) => one.spelled);
 
   // The skip set, decided before the flags are: a caller's own `exclude` replaces the
   // defaults rather than extending them, so `exclude: ["min.js"]` searches node_modules
@@ -418,11 +603,56 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
   // holds is the slice below; this only stops one pathological file filling the buffer.
   args.push(`-m${limit + 1}`, "-e", a.pattern, "--");
 
+  // grep searches each operand in turn and keeps no record of the places it has
+  // already reached, so an operand sitting inside another operand's subtree was
+  // searched twice over (#919): named as the file it is, and again when the
+  // recursion of the one holding it reached it. The count said one more than the
+  // tree agreed to, with no line in the answer to blame. An operand is dropped
+  // only when the traversal of the operand holding it reaches it -- a hold alone
+  // proves less, and two shapes that drop would have swallowed answers back:
+  //   - a place that does not exist stays on the argv, because the miss is grep's
+  //     to report (the path-glob branch says the same by throwing) and a silent
+  //     whole-tree answer would have read as the tree agreeing to it;
+  //   - a place the skip flags keep out of the traversal stays too: a name a skip
+  //     glob matches is a descent --exclude-dir stops for directories and
+  //     --exclude for the file's own, so what sits behind that name is reached
+  //     only by the operand naming it, and the flags still apply to it.
+  // Operands naming the identical place stay doubled, the way shell grep doubles
+  // them, and that shape is this ticket's out. The walk above (a path-shaped glob)
+  // needs none of this: it names files by whole path into a Set, which is already
+  // the union, and a file named directly is searched even when the glob would keep
+  // its siblings out.
+  let batches: string[][];
+  if (chunks) {
+    batches = chunks;
+  } else {
+    // Tested the way the walk branch tests its own candidates: per path name,
+    // the name the two flag forms match, not which spelling reached it.
+    const skipGlobs = skips.map((skip) => new Bun.Glob(skip));
+    const reached = (holder: string, one: string): boolean => {
+      const rel = relative(holder, one);
+      return rel !== "" && rel.split(sep).every((part) => !skipGlobs.some((skip) => skip.match(part)));
+    };
+    batches = [
+      places
+        .filter((one, i) => {
+          // Not held: grep gets it, as the only place its answers can come from.
+          const holder = places.find((other, j) => j !== i && contains(other.full, one.full));
+          if (!holder) return true;
+          // Held but missing: the miss is grep's to name, not ours to swallow.
+          if (!existsSync(one.full)) return true;
+          // Held and present: dropped only when the traversal reaches it.
+          return !reached(holder.full, one.full);
+        })
+        .map((one) => one.spelled),
+    ];
+  }
+
   // grep exits 1 for "no matches", which is an answer rather than a failure. Anything
   // above that is the tool failing, and saying so matters: a broken search and a clean
   // repository return the same empty result otherwise.
   let found: string[] = [];
-  for (const operands of chunks ?? [targets]) {
+  for (const operands of batches) {
     const run = spawnSync("grep", [...args, ...operands], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
     if (run.error) throw new Error(`grep could not be run: ${run.error.message}`);
     if (run.status !== null && run.status > 1) {
@@ -439,8 +669,24 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
 
   const kept: string[] = [];
   let used = 0;
+  const firstLineCut = 2000;
   for (const line of found.slice(0, limit)) {
-    if (used + line.length + 1 > TOOL_OUTPUT_BUDGET) break;
+    if (used + line.length + 1 > TOOL_OUTPUT_BUDGET) {
+      // The first matching line alone is wider than the whole output budget, as a
+      // minified bundle's line is. Showing nothing keeps the budget, but then the body
+      // is empty while the search did match, and the count line and the truncation note
+      // disagree about it: a caller reading "0" there takes it as no match and stops
+      // searching. A cut of that one line is what the budget can afford, and the marker
+      // says how much of it is missing. Only the first line: once a line has been shown,
+      // the budget really is spent.
+      if (kept.length === 0) {
+        const head = `${line.slice(0, firstLineCut)} ... [line truncated for display: showing first ${firstLineCut} of ${line.length} chars]`;
+        kept.push(head);
+        used += head.length + 1;
+        continue;
+      }
+      break;
+    }
     kept.push(line);
     used += line.length + 1;
   }
@@ -452,8 +698,12 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
       : "";
   // Lines, not matches: with context set, most of them are the lines around one.
   const what = a.context ? "line(s), match and context," : "matching line(s)";
-  log(`grep ${a.pattern} -> ${kept.length} line(s)${dropped > 0 ? `, ${dropped} dropped` : ""}`);
-  return { text: `${kept.length} ${what} under ${targets.join(", ")}${skipNote}:\n\n${kept.join("\n")}${note}` };
+  // The count is what the search found, not what the budget left: the note below counts
+  // the same lines, so a count of shown lines made the two numbers disagree -- "0
+  // matching line(s)" beside "4 or more further lines" -- and the smaller one reads as
+  // no match. Shown + dropped is found, whichever of them is zero.
+  log(`grep ${a.pattern} -> ${found.length} matched, ${kept.length} shown${dropped > 0 ? `, ${dropped} dropped` : ""}`);
+  return { text: `${found.length} ${what} under ${targets.join(", ")}${skipNote}:\n\n${kept.join("\n")}${note}` };
 }
 
 const GLOB_SCHEMA = z.object({
@@ -541,6 +791,7 @@ const EDIT_SCHEMA = z.object({
  * literal.
  */
 function editFile(a: z.infer<typeof EDIT_SCHEMA>): McpToolResult {
+  if (MODE === "readonly") throw new Error(READONLY_REFUSAL);
   const full = within(a.path);
   if (!existsSync(full)) throw new Error(`'${a.path}' does not exist. Use write to create it.`);
   const before = readFileSync(full, "utf8");
@@ -571,6 +822,7 @@ const WRITE_SCHEMA = z.object({
 
 /** Write a file whole, creating the directories above it. */
 function writeWholeFile(a: z.infer<typeof WRITE_SCHEMA>): McpToolResult {
+  if (MODE === "readonly") throw new Error(READONLY_REFUSAL);
   const full = within(a.path);
   mkdirSync(dirname(full), { recursive: true });
   const existed = existsSync(full);
@@ -609,7 +861,8 @@ function listDirectory(a: z.infer<typeof LIST_SCHEMA>): McpToolResult {
   return { text: `${shown(full)}:\n\n${rows.join("\n") || "(empty)"}` };
 }
 
-const { tools, dispatch } = buildMcpTools([
+/** Every tool this program has, whether or not the mode it was started in offers it. */
+const ALL_TOOLS = [
   defineMcpTool({
     name: "read",
     description:
@@ -652,9 +905,26 @@ const { tools, dispatch } = buildMcpTools([
     schema: LIST_SCHEMA,
     handler: listDirectory,
   }),
-]);
+];
+
+/** The names `readonly` withholds — the pair that changes a file. */
+const WRITING_TOOLS: ReadonlySet<string> = new Set(["edit", "write"]);
+
+/**
+ * Every handler, and the tools this mode advertises.
+ *
+ * The dispatch is built from all six even in `readonly`, where the list is four: a
+ * call to a name that is not advertised then reaches the handler that answers for it,
+ * and the answer says this server cannot write rather than that no such tool exists.
+ * "Unknown tool: edit" is true of the advertised list and false about the program,
+ * and it invites a caller to try `write` instead.
+ */
+const { tools: ADVERTISED, dispatch } = buildMcpTools(ALL_TOOLS);
+const tools =
+  MODE === "readonly" ? ADVERTISED.filter((tool) => !WRITING_TOOLS.has(tool.name)) : ADVERTISED;
 
 async function main(): Promise<void> {
+  log(`started --mode ${MODE}: offering ${tools.map((tool) => tool.name).join(", ")}`);
   await serveMcpServer({ name: "atomaton-files-mcp", version: "1.0.0", tools, dispatch, log });
 }
 if (import.meta.main) void main();

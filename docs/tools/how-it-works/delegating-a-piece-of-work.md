@@ -41,8 +41,13 @@ They are one program, `mcp/delegate.ts`, started with a different roster key. Th
 pair exists because **a sub-run's servers must be a subset of its caller's**. The
 reviewer holds `files_readonly` and nothing that writes; if it could delegate to a
 sub-run holding `files`, the read-only promise would be one tool call away from
-being false. So the reviewer is given `delegate_readonly`, and the rule is visible
-in `tools/defaults.yaml` rather than enforced by a check at run time.
+being false. So the reviewer is given `delegate_readonly`.
+
+The rule is checked when the delegate is called, not left to the two files agreeing:
+`mcp/delegate.ts` reads the calling agent's own `mcp_servers` from its definition and
+refuses the call when the folder's `tools.yaml` names a server outside it — and refuses
+when it cannot tell what the caller holds. A run whose definition could not be read is
+a run with no answer to the question, which is not a pass.
 
 `delegate_readonly`'s sub-run has no `shell` either, and that is the same rule
 rather than an omission: a shell is a way to write.
@@ -85,9 +90,12 @@ names both files when they disagree.
 
 The sub-run's tools file is its own, and is **not** selected out of
 `tools/defaults.yaml`. That file is the servers every agent run starts with, hooks
-and all, and a sub-run that inherited them would inherit the next routing rule
-added there — `shell-guard` sends `gh` to the `github` server's tools, which a delegate does not
-have, so the first such rule would break every delegate.
+and all, and those hooks describe an agent's run: `files-guard` counts a search
+streak, and `workspace-guard` reports on a workspace a sub-run is not asked to
+manage. What a sub-run's `shell` does need is the command guard, with every refusal
+naming only tools the sub-run actually holds — so `delegate/tools.yaml` declares
+`delegate-shell-guard.ts` itself, the same rules in a sub-run's words. A sub-run that
+inherited the parent's file would inherit whatever that file gained next.
 
 ## The credentials
 

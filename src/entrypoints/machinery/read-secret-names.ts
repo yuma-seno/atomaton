@@ -32,10 +32,16 @@
  *
  * ## Failure behaviour
  *
- * No `--config`, or a file that cannot be read, declares nothing and says so.
+ * No `--config`, or a file that is NOT THERE, declares nothing and says so.
  * Both fail closed: the run continues with no credentials rather than stopping,
  * and never falls back to the working tree, which is the thing a pull request
  * controls.
+ *
+ * A file that is there and will not parse is the third case, and it fails the run.
+ * It used to declare nothing as well -- "the declaration could not be read" and "no
+ * declaration was made" arrived as the same answer, so a config with a broken line
+ * silently handed the run fewer credentials than the project asked for. Absence is an
+ * answer; corruption is not.
  *
  * `--config` is deliberately NOT required, though the workflow always passes it.
  * Requiring it made a deployment break itself: the release that first passed
@@ -64,8 +70,8 @@
  * Usage:
  *   read-secret-names.ts [--config <path>]
  */
-import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { readConfigFile } from "../../adapters/runner/config.ts";
 import { resolveDeclaredSecrets, TOOL_SECRETS } from "../../domain/delivery/declared-secrets.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
@@ -77,14 +83,16 @@ export interface ReadSecretNamesArgs {
 
 export const ref = defineScript<ReadSecretNamesArgs>(import.meta.url);
 
-/** `tools.secrets` as this text declares it, or undefined when it declares none. */
-export function declarationIn(configText: string): unknown {
-  // Parsed here rather than through `adapters/runner/config.ts` on purpose: this text comes
-  // from the default branch's object store, not from a file on disk, and the
-  // separation is what keeps a missing ATOMATON_MACHINERY_ROOT from downgrading a
-  // credential decision to the working tree.
-  const config = Bun.YAML.parse(configText) as { tools?: { secrets?: unknown } };
-  return config.tools?.secrets;
+/**
+ * `tools.secrets` as this config declares it, or undefined when it declares none.
+ *
+ * The file is read by `adapters/runner/config.ts`'s boundary and never by resolving a
+ * path here: what arrives is the default branch's copy, handed over by the caller, and
+ * the separation from that boundary's own path is what keeps a missing
+ * ATOMATON_MACHINERY_ROOT from downgrading a credential decision to the working tree.
+ */
+export function declarationIn(config: unknown): unknown {
+  return (config as { tools?: { secrets?: unknown } } | undefined)?.tools?.secrets;
 }
 
 function main(): void {
@@ -95,10 +103,17 @@ function main(): void {
       "::warning::read-secret-names: no --config given, so no credentials are declared for this run. The workflow should pass the default branch's config.yaml.",
     );
   } else {
-    try {
-      declared = declarationIn(readFileSync(values.config, "utf8"));
-    } catch (error) {
-      console.error(`No credential declaration could be read (${(error as Error).message}); declaring none.`);
+    const config = readConfigFile(values.config);
+    if (config.status === "broken") {
+      console.error(
+        `::error::${values.config}: could not be read, so which credentials this run may reach is unknown: ${config.reason}`,
+      );
+      process.exit(1);
+    }
+    if (config.status === "read") {
+      declared = declarationIn(config.config);
+    } else {
+      console.error(`::warning::${values.config} is not there; declaring no credentials for this run.`);
     }
   }
 

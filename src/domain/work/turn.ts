@@ -37,9 +37,20 @@
  * here and treated alike by the guard, which is what that argument asks for.
  */
 
+import type { Addressee } from "./addressee.ts";
+
 /** Who a turn named to run next. Always on the same node: a directive hands the node over, it does not move the work. */
 export interface NextTurn {
-  readonly agent: string;
+  /**
+   * The destination, already resolved against the roster.
+   *
+   * It was a bare `string`, which is how a name nobody can start reached the
+   * dispatch step: `next` was built from whatever the closing line said, and the
+   * reader that started the run was the first place the name was checked. The value
+   * is now an `Addressee` — `domain/work/addressee.ts` — so a turn cannot name a
+   * destination that does not exist.
+   */
+  readonly agent: Addressee;
 }
 
 /**
@@ -96,6 +107,30 @@ export type Ending =
    * of the parked turn, not a new one. See `domain/work/thread.ts`'s `waiting`.
    */
   | "parked"
+  /**
+   * The merge this turn was asked to make is held by required checks that have not
+   * landed — or by an answer nobody could read — and the turn ended without delivering
+   * a verdict.
+   *
+   * `parked`'s sibling (#937). A park waits on work UNDER the node; this waits on a
+   * check run on the node's own head, which the machinery is holding the ticket to
+   * collect: one Validate PR dispatch was armed when the turn ended, and the verdict
+   * that comes back calls the same agent again.
+   *
+   * The two conditions are both required, and both are read rather than guessed. The
+   * run's own `check_merge_readiness` answer named `checks-missing`/`checks-pending`
+   * and nothing else (a check that will land, rather than a merge that is refused), or
+   * the read itself failed and named nothing at all (`readinessUnread`, #947) — the same
+   * "nobody knows yet" from the other side, and one an empty blocker list would have
+   * written as "the merge is ready". And the run delivered no judgement of its own — no
+   * directive (`next` below is what a hand-off is), no merge. A reviewer that returned
+   * findings, merged, or handed the work on has answered; nothing here is waiting for a
+   * check.
+   *
+   * The guard is held, exactly as for `parked` and `handed-off`: the node is still
+   * somebody's, and `atomaton/waiting-for-person` would say the opposite.
+   */
+  | "awaiting-checks"
   /**
    * It ran to an ordinary end and left no report: a last turn of tool calls and no
    * words.
@@ -176,8 +211,42 @@ export interface TurnSignals {
    * concept is a run that demonstrably did not park, which is the same answer.
    */
   parked?: boolean;
-  /** The agent's closing line naming who goes next, or empty. */
-  directive: string;
+  /**
+   * The blockers the turn's own merge-readiness answer reported, when it asked.
+   *
+   * Read from the ops log, where `check_merge_readiness` records its answer
+   * (`entrypoints/tools/mcp/lib/github/pr-read.ts`): the kinds, and nothing a prose
+   * scan would have to interpret. Absent when the run never asked, or asked and was
+   * told the merge was ready — the same answer for both, because neither leaves a
+   * check to wait for.
+   */
+  readinessBlockers?: readonly string[];
+  /**
+   * Whether the turn's own merge-readiness read failed rather than answering (#947).
+   *
+   * The other half of an answer that could not be given, and deliberately separate from
+   * `readinessBlockers`: an empty blocker list is the answer "the merge is ready", while
+   * a read that refused knows nothing at all. Read from the ops log's `read: "failed"`
+   * entry, which `check_merge_readiness` writes before it raises.
+   */
+  readinessUnread?: boolean;
+  /**
+   * Whether the turn carried out a merge (`"op":"merge_pr"` in the ops log).
+   *
+   * Beside the blockers rather than derived from them: a reviewer that asked, was
+   * told a check had not landed, and merged once it had, did deliver its judgement —
+   * and its last readiness answer belongs to the state before it did.
+   */
+  merged?: boolean;
+  /**
+   * The agent the closing line named to go next, resolved against the roster — or
+   * absent when it named nobody, which is the ordinary case.
+   *
+   * Resolved where the text became a value, not here: this module is pure, and a
+   * name that had to be looked up (or silently dropped) after the fact is what
+   * `domain/work/addressee.ts` exists to end.
+   */
+  directive?: Addressee;
   /**
    * Did the run leave a report — did the last thing it said have words in it?
    *
@@ -224,8 +293,7 @@ export interface TurnSignals {
  * left with exactly the runs where nothing continues AND nothing was said.
  */
 export function endingOf(signals: TurnSignals): TurnEnding {
-  const named = signals.directive.trim();
-  const next = named === "" ? undefined : { agent: named };
+  const next = signals.directive === undefined ? undefined : { agent: signals.directive };
 
   if (!signals.succeeded || signals.endedBecause === "failed") return { ended: "failed" };
   if (signals.endedBecause === "loop") return { ended: "looped" };
@@ -251,17 +319,57 @@ export function endingOf(signals: TurnSignals): TurnEnding {
   // thread where nothing ever would. `finished` is what happened to THIS node — it
   // handed back — and `continues` carries the other fact to the two readers of it.
   const continues = signals.chainContinues ? ({ continues: true } as const) : {};
+  // Below the hand-off, deliberately: a directive IS a judgement delivered, so a turn
+  // that named somebody has answered and is not waiting on a check. Below the chain
+  // limit too — that refusal is a sentence a person reads, and the check it might also
+  // have been waiting for is no longer what holds the node.
+  //
+  // `readinessUnread` is the same sentence from the other side (#947): the readiness read
+  // refused, so there is no blocker kind to compare, and an empty list there would read
+  // as "the merge is ready" — the opposite of what happened. The ball goes to the
+  // validation the machinery arms, which reads it again.
+  if (!signals.merged && (signals.readinessUnread === true || waitingOnChecks(signals.readinessBlockers)))
+    return { ended: "awaiting-checks", ...continues };
   if (!signals.reported) return { ended: "no-report", ...continues };
   return { ended: "finished", ...continues };
 }
 
 /**
+ * The blocker kinds that mean "not yet" rather than "no".
+ *
+ * `checks-missing` is a required check that has not run on the head; `checks-pending`
+ * is one that is running, or that a run in flight has not registered yet;
+ * `checks-stale` is one whose mirror holds an older verdict than CI's own run of the
+ * same name. All three are answered by another validation of the same head — the
+ * stale one is exactly what a re-validation rewrites (`merge-readiness.ts`'s
+ * `needsValidationDispatch`, which stacks the blocker independently of the others).
+ * Every other kind is a decision — a red check, a conflict, a branch policy, a
+ * person's merge — that waiting cannot change.
+ */
+export const CHECKS_NOT_YET_LANDED: readonly string[] = ["checks-missing", "checks-pending", "checks-stale"];
+
+/**
+ * Whether a merge-readiness answer is waiting for checks rather than refusing a merge.
+ *
+ * Empty is not waiting: an answer with no blockers says the merge is ready, which is
+ * the opposite of this. Only a list made ENTIRELY of landing kinds counts —
+ * one `checks-failing` beside them and the turn has a real defect to report, which is
+ * a judgement rather than a wait.
+ */
+export function waitingOnChecks(blockers: readonly string[] | undefined): boolean {  if (blockers === undefined || blockers.length === 0) return false;
+  return blockers.every((kind) => CHECKS_NOT_YET_LANDED.includes(kind));
+}
+
+/**
  * Whether the at-most-one-turn-per-node guard should be released.
  *
- * Two endings hold it. `handed-off` is work actively going on THIS node, possibly
+ * Three endings hold it. `handed-off` is work actively going on THIS node, possibly
  * after the run that held it stopped. `parked` is work going on UNDER this node —
  * the run stopped inside a child-starting call, and the aggregation re-invocation
- * is what continues it (#208). Every other ending has handed back — to a person,
+ * is what continues it (#208). `awaiting-checks` is the machinery holding the node
+ * for a check it armed a validation for — or for a readiness answer nobody could read,
+ * which the same validation reads again (#947): the turn is not over, and a person is
+ * not the one who will take it next. Every other ending has handed back — to a person,
  * or to nobody — and a node nothing is working on must not stay locked.
  *
  * `continues` holds it too, and that arm is deliberately the same answer as before
@@ -277,7 +385,32 @@ export function endingOf(signals: TurnSignals): TurnEnding {
  */
 export function shouldReleaseGuard(ending: TurnEnding): boolean {
   if (ending.continues === true) return false;
-  return ending.ended !== "handed-off" && ending.ended !== "parked";
+  return ending.ended !== "handed-off" && ending.ended !== "parked" && ending.ended !== "awaiting-checks";
+}
+
+/**
+ * Whether the machinery still has to arm the wait for this turn.
+ *
+ * The ending does not dispatch the recovery itself: the runner's release step
+ * dispatches one Validate PR for it, and the wait lives in that run. One arm per
+ * ending, which is this predicate's whole content — a step runs once per run, so
+ * "armed once" is a property of the shape rather than of a flag.
+ *
+ * The ending covers both shapes of "not known yet": a check that has not landed, and a
+ * readiness read that failed (#947). Both are settled by one validation of the same
+ * head — a check that lands, and a re-read of the answer nobody could read.
+ *
+ * It is deliberately NOT suppressed by an earlier dispatch. `check_merge_readiness`
+ * starts a validation itself for a required check that has never run
+ * (`needsCiDispatch`), and that dispatch carries no ask — so when its verdict is green
+ * the run it would start is refused for naming no ask comment (`adapters/actions/
+ * dispatch.ts`'s `refuseSupersededAsk`), and the pull request keeps the hold with
+ * nothing running. Two runs in `atomaton-validate-<number>` cancel each other on that
+ * group, so arming over it costs a cancelled start and is the only way the wait ends
+ * with a dispatch that can actually deliver (#937 review).
+ */
+export function armsChecksWait(ending: TurnEnding): boolean {
+  return ending.ended === "awaiting-checks";
 }
 
 /** Who to start now, when this turn handed off to somebody and the chain may continue. */

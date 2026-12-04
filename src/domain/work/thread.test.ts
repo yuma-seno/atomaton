@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  askStanding,
   askSuperseded,
   latestRequestedAgent,
   requestOutstanding,
@@ -41,7 +42,16 @@ const readers: TurnReaders = {
     const m = /ANSWERS (\d+)/.exec(body);
     return m ? Number(m[1]) : undefined;
   },
+  // `SUPERSEDE <ask>` simulates the take-down notice's closing record (#827), read the
+  // way the real reader reads `atomaton:supersede=<ask> by=... run=...` off its prose.
+  supersededAsk: (body) => {
+    const m = /^SUPERSEDE (\d+)/.exec(body);
+    return m ? Number(m[1]) : undefined;
+  },
   endingAgent: (body) => /BY (\S+)/.exec(body)?.[1] ?? "",
+  // `WRAPPED <ask> RUN <run>` simulates the handover record of a run that never claimed
+  // (#847): not an ending, and still the ball back with a person.
+  wrappedUp: (body) => body.startsWith("WRAPPED"),
 };
 
 const events = (bodies: string[]) => turnEvents(bodies, readers);
@@ -483,7 +493,12 @@ describe("quoted entries", () => {
       const m = /atomaton:ended=\S+ answers=(\d+)/.exec(body);
       return m ? Number(m[1]) : undefined;
     },
+    supersededAsk: (body) => {
+      const m = /atomaton:supersede=(\d+) by=/.exec(body);
+      return m ? Number(m[1]) : undefined;
+    },
     endingAgent: (body) => /atomaton:agent=(\S+)/.exec(body)?.[1] ?? "",
+    wrappedUp: (body) => body.includes("atomaton:handover=wrapped-up"),
   };
 
   // A `/agent` line inside the quoted text must not name the next agent: that would
@@ -609,5 +624,170 @@ describe("askSuperseded", () => {
       quoted: true,
     };
     expect(askSuperseded([at(A, human("/reviewer")), notice], readers, A, "reviewer")).toBeUndefined();
+  });
+});
+
+/**
+ * What became of one ask (#822): the question the machinery asks before taking a
+ * person's command off the thread. A command nothing took up and nothing answered is
+ * residue — it reads as a request still waiting for its turn, and every later reader
+ * treats it as one. `newest` is the arm that is not the thread's to decide: a request
+ * with nothing after it may still be claimed, and only a caller that knows better (a
+ * validation that concluded, a closed target) takes it down.
+ */
+describe("askStanding", () => {
+  const at = (id: number, entry: ThreadEntry): IdentifiedComment => ({ id, ...entry });
+
+  const A = 101;
+
+  test("a request with nothing after it is still the newest", () => {
+    expect(askStanding([at(A, human("/reviewer"))], readers, A)).toBe("newest");
+  });
+
+  test("a run that took the ask leaves it claimed — it is the record of work that started", () => {
+    const thread = [at(A, human("/reviewer")), at(102, machine(`CLAIM ${A} RUN 7`))];
+    expect(askStanding(thread, readers, A)).toBe("claimed");
+  });
+
+  test("an ending that names the ask leaves it answered", () => {
+    const thread = [at(A, human("/reviewer")), at(102, machine(`RESULT done ANSWERS ${A}`))];
+    expect(askStanding(thread, readers, A)).toBe("answered");
+  });
+
+  // #827: the claim that takes the turn closes the older command and says so on the
+  // notice it posts in its place. The closing is a record, not a guess about what the
+  // thread did afterwards -- which matters because the command it closed is gone.
+  test("a take-down notice's record supersedes the ask it closed", () => {
+    const thread = [at(A, human("/reviewer")), at(102, machine(`SUPERSEDE ${A}`))];
+    expect(askStanding(thread, readers, A)).toBe("superseded");
+  });
+
+  test("the record is read even though the notice carrying it is a quotation", () => {
+    // The notice is itself `quoted` (it preserves the removed command inside a fence),
+    // so a reader that skipped quotations before collecting would lose the record.
+    const notice: IdentifiedComment = { id: 102, body: `SUPERSEDE ${A}`, isHuman: false, quoted: true };
+    expect(askStanding([at(A, human("/reviewer")), notice], readers, A)).toBe("superseded");
+  });
+
+  test("the record outranks the derived 'a newer command took the turn'", () => {
+    const thread = [at(A, human("/reviewer")), at(102, human("/engineer")), at(103, machine(`SUPERSEDE ${A}`))];
+    expect(askStanding(thread, readers, A)).toBe("superseded");
+  });
+
+  test("a claim on the ask is still the stronger record", () => {
+    const thread = [at(A, human("/reviewer")), at(102, machine(`SUPERSEDE ${A}`)), at(103, machine(`CLAIM ${A} RUN 8`))];
+    expect(askStanding(thread, readers, A)).toBe("claimed");
+  });
+
+  test("an ending on the ask is stronger than the supersession record too", () => {
+    const thread = [at(A, human("/reviewer")), at(102, machine(`SUPERSEDE ${A}`)), at(103, machine(`RESULT done ANSWERS ${A}`))];
+    expect(askStanding(thread, readers, A)).toBe("answered");
+  });
+
+  test("a record naming another ask leaves this one alone", () => {
+    const thread = [at(A, human("/reviewer")), at(102, machine("SUPERSEDE 55"))];
+    expect(askStanding(thread, readers, A)).toBe("newest");
+  });
+
+  test("a newer command on the same node is the reason the older one is behind", () => {
+    // #822's repro shape, at the moment the newer command's run claims: the older
+    // `/reviewer` is fifteen seconds ahead of the `/engineer` nobody is waiting on.
+    const thread = [at(A, human("/reviewer")), at(102, human("/engineer"))];
+    expect(askStanding(thread, readers, A)).toBe("newer-ask");
+  });
+
+  test("a newer dispatch marker is a newer request too", () => {
+    const thread = [at(A, human("/reviewer")), at(102, machine("DISPATCH engineer"))];
+    expect(askStanding(thread, readers, A)).toBe("newer-ask");
+  });
+
+  test("a newer command that has since been answered is still what took the turn", () => {
+    const thread = [
+      at(A, human("/reviewer")),
+      at(102, human("/engineer")),
+      at(103, machine("CLAIM 102 RUN 7")),
+      at(104, machine("RESULT done ANSWERS 102")),
+    ];
+    expect(askStanding(thread, readers, A)).toBe("newer-ask");
+  });
+
+  test("no newer request, but the thread acted: it moved past the command", () => {
+    const thread = [at(A, human("/reviewer")), at(102, machine("RESULT done ANSWERS 9"))];
+    expect(askStanding(thread, readers, A)).toBe("moved-past");
+  });
+
+  test("a claim on another ask after it is the machinery moving on", () => {
+    const thread = [at(A, human("/reviewer")), at(102, machine("CLAIM 9 RUN 7"))];
+    expect(askStanding(thread, readers, A)).toBe("moved-past");
+  });
+
+  test("a quotation after it is read as nothing — the notice preserving a removed command is not a command", () => {
+    const notice: IdentifiedComment = {
+      id: 102,
+      body: "A comment was removed. As it was written:\n\n/reviewer",
+      isHuman: false,
+      quoted: true,
+    };
+    expect(askStanding([at(A, human("/reviewer")), notice], readers, A)).toBe("newest");
+  });
+
+  test("an ask somebody else's run answered does not make this one answered", () => {
+    const thread = [at(A, human("/reviewer")), at(102, machine("RESULT done ANSWERS 55"))];
+    expect(askStanding(thread, readers, A)).toBe("moved-past");
+  });
+});
+
+/**
+ * The reads that must agree once a handover has been declared failed (#847).
+ *
+ * A run that stopped before claiming leaves a record saying so — not an ending, because
+ * no turn was taken. The failure this pins is the one that follows from that: each of
+ * these readers used to be kept honest by the `ended=done` the machinery wrote in the
+ * turn's vocabulary instead, so if the new record is not read by ALL of them, one of them
+ * keeps saying "a run is working or coming" on a node where nothing is running — the
+ * state the guard then acts on by deleting what a person writes next.
+ *
+ * `WRAPPED <ask> RUN <run>` is the record, as the stubs above read it.
+ */
+describe("a handover that never completed", () => {
+  const asked = human("/engineer");
+  const record = machine("WRAPPED 5 RUN 7");
+  const thread = [asked, record];
+
+  test("it is a turn event of its own — not the turn's ending", () => {
+    expect(events(["/engineer", "WRAPPED 5 RUN 7"])).toEqual(["asked", "wrapped-up"]);
+  });
+
+  test("every reader of the ball puts it with the person", () => {
+    const shaped = shapedThread(thread, readers);
+    expect(whoseTurn(shaped.events)).toBe("person");
+    expect(requestOutstanding(shaped.events)).toBe(false);
+    expect(shaped.holder).toBe("person");
+    expect(shaped.openClaim).toBeUndefined();
+    expect(threadHold(shaped.events, shaped.openClaim)).toEqual({ kind: "with-person" });
+  });
+
+  /**
+   * And the guard stops treating the node as a live run's: a person's comment arriving
+   * after the record is kept, which is exactly what the record exists for. Before it,
+   * the newest word was the `asked` the dead run was dispatched for, and the guard
+   * deleted what the person wrote next.
+   */
+  test("a person's comment after the record is the person's, not an interruption", () => {
+    expect(shapedThread([...thread, human("anything happening?")], readers).comments).toHaveLength(3);
+  });
+
+  /**
+   * The ask itself is untouched: nothing took it and nothing answered it, so the person's
+   * request is still the live one and still theirs to reissue. Reading the machinery's
+   * own record as a newer request would say somebody else had asked something.
+   */
+  test("the ask it failed to hand over is still the newest request, not a newer one", () => {
+    const A = 101;
+    const settled: IdentifiedComment[] = [
+      { id: A, ...asked },
+      { id: 102, ...record },
+    ];
+    expect(askStanding(settled, readers, A)).toBe("newest");
   });
 });

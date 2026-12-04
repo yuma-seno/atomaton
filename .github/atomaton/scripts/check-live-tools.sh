@@ -242,6 +242,14 @@ bun run "$MACHINERY/.github/atomaton-runtime/scripts/write-tools-file.ts" \
 # Every definition the artifact ships, rather than a chosen one: a server only the
 # orchestrator names is still a server this release hands an adopter. One failure
 # does not stop the loop, so a single run reports everything that is wrong.
+
+# How long atoma may wait for ONE MCP server to initialise, in seconds -- the same
+# budget `check-live-tools.ts` sets, and for the reasons written there. atoma's own
+# default is 120, which a cold start on a fresh runner has already exceeded: the
+# `atomaton-tools` job on PR #817 spent 2m3s in this step and failed on a server whose
+# first start loads a 544MB reranker model.
+MCP_INIT_BUDGET_SECS=300
+
 status=0
 checked=0
 for def in "$DEFS_DIR"/*.md; do
@@ -258,7 +266,11 @@ for def in "$DEFS_DIR"/*.md; do
   # empty string rather than refusing, which is what lets a check run without a
   # secret. `GITHUB_REPOSITORY` is left alone: the `github` server refuses to start
   # without it, and it names a repository rather than granting anything.
-  ATOMATON_MACHINERY_ROOT="$MACHINERY" env -u GH_TOKEN "$BIN" validate \
+  # `ATOMA_MCP_INIT_TIMEOUT` is the budget above, which reaches the server starts
+  # `validate` performs; `env -u` strips only `GH_TOKEN`.
+  ATOMATON_MACHINERY_ROOT="$MACHINERY" \
+    ATOMA_MCP_INIT_TIMEOUT="$MCP_INIT_BUDGET_SECS" \
+    env -u GH_TOKEN "$BIN" validate \
     --agent-def "$def" \
     --tools-file "$TOOLS" \
     --with-live-tools || status=$?

@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { contextsPassed, decideValidationOutcome } from "./pr-validation.ts";
+import { addresseeName } from "./addressee.ts";
+import { contextsPassed, decideValidationOutcome, handsToPerson } from "./pr-validation.ts";
+import { addressed } from "./testing/addressee.ts";
 import type { ThreadHold } from "./thread.ts";
 
 /** The two agents, named once: every case here routes between the same pair. */
-const agents = { reviewerAgent: "reviewer", engineerAgent: "engineer" };
+const agents = { reviewerAgent: addressed("reviewer"), engineerAgent: addressed("engineer") };
 
 /**
  * The hold every case shares unless it says otherwise. A thread whose newest word
@@ -20,7 +22,7 @@ describe("decideValidationOutcome", () => {
     const outcome = decide("success");
     expect(outcome.verdict).toBe("passed");
     expect(contextsPassed(outcome.verdict)).toBe(true);
-    expect(outcome.next?.agent).toBe("reviewer");
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
     // The dispatched run's brief says what happened, and carries no line addressed
     // to a person: the agent reads that context, not a person on the pull request.
     expect(outcome.summary).not.toContain("Comment /");
@@ -32,7 +34,7 @@ describe("decideValidationOutcome", () => {
     for (const conclusion of ["skipped", "neutral"]) {
       const outcome = decide(conclusion);
       expect(outcome.verdict, conclusion).toBe("passed");
-      expect(outcome.next?.agent, conclusion).toBe("reviewer");
+      expect(outcome.next && addresseeName(outcome.next.agent), conclusion).toBe("reviewer");
       expect(contextsPassed(outcome.verdict), conclusion).toBe(true);
     }
   });
@@ -46,7 +48,7 @@ describe("decideValidationOutcome", () => {
     const outcome = decide("failure");
     expect(outcome.verdict).toBe("failed");
     expect(contextsPassed(outcome.verdict)).toBe(false);
-    expect(outcome.next?.agent).toBe("reviewer");
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
     expect(outcome.summary).toContain("failure");
   });
 
@@ -55,11 +57,11 @@ describe("decideValidationOutcome", () => {
   test("a red verdict starts the agent the thread named, not the opener", () => {
     const outcome = decideValidationOutcome({
       conclusion: "failure",
-      reviewerAgent: "engineer",
-      engineerAgent: "atomaton",
+      reviewerAgent: addressed("engineer"),
+      engineerAgent: addressed("atomaton"),
       hold: { kind: "free" },
     });
-    expect(outcome.next?.agent).toBe("engineer");
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("engineer");
   });
 
   // The dispatch context is the brief the run starts with, so a line addressed to
@@ -112,7 +114,7 @@ describe("decideValidationOutcome", () => {
   });
 
   test("conclusions are matched case- and space-insensitively", () => {
-    expect(decide("  SUCCESS ").next?.agent).toBe("reviewer");
+    expect(decide("  SUCCESS ").next && addresseeName(decide("  SUCCESS ").next!.agent)).toBe("reviewer");
   });
 });
 
@@ -127,7 +129,7 @@ describe("where the ball sits decides whether a green verdict starts anything", 
   // and the machinery is the promised collector. The standing request runs.
   test("a parked turn is the machinery keeping its own promise", () => {
     const outcome = decide("success", { kind: "parked" });
-    expect(outcome.next?.agent).toBe("reviewer");
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
   });
 
   // A run is still working on this node. Starting another over it is what put two
@@ -196,14 +198,14 @@ describe("a red verdict meets the same gate as a green one", () => {
   });
 
   test("a parked turn is collected on red as it is on green", () => {
-    expect(decide("failure", { kind: "parked" }).next?.agent).toBe("reviewer");
+    expect(addresseeName(decide("failure", { kind: "parked" }).next!.agent)).toBe("reviewer");
   });
 
   test("a call that names nobody starts nobody", () => {
     const outcome = decideValidationOutcome({
       conclusion: "failure",
-      reviewerAgent: "",
-      engineerAgent: "engineer",
+      reviewerAgent: undefined,
+      engineerAgent: addressed("engineer"),
       hold: free,
     });
     expect(outcome.verdict).toBe("failed");
@@ -235,7 +237,7 @@ describe("a deliverable that cannot start a run", () => {
     const outcome = decideWith(problems);
     expect(outcome.verdict).toBe("deliverable-invalid");
     expect(contextsPassed(outcome.verdict)).toBe(false);
-    expect(outcome.next?.agent).toBe("reviewer");
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
     // The dispatched run's brief carries the count and no instruction to a person;
     // the problems themselves are the failure comment's.
     expect(outcome.summary).not.toContain("Comment /");
@@ -289,35 +291,158 @@ describe("a deliverable that cannot start a run", () => {
 });
 
 /**
+ * A check workflow that cannot be dispatched, so there is no run and no conclusion.
+ *
+ * The same outcome as a broken deliverable -- failing checks, so the merge is blocked,
+ * and a brief -- but not the same sentence: this fault is one the pull request's own
+ * `.github/atomaton/` has nothing to do with, and a headline saying it is internally
+ * inconsistent sends whoever reads it to the wrong tree.
+ */
+describe("a dispatch no form could make", () => {
+  const reason =
+    "the default branch's atomaton-check.yml does not declare the pr_head input, so nothing can check 4f2a1c0 out.";
+
+  test("blocks the merge, and says the reason rather than a deliverable defect", () => {
+    const outcome = decideValidationOutcome({ conclusion: "", ...agents, hold: free, dispatchRefused: reason });
+    expect(outcome.verdict).toBe("dispatch-refused");
+    expect(contextsPassed(outcome.verdict)).toBe(false);
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
+    expect(outcome.summary).toContain("does not declare the pr_head input");
+    expect(outcome.summary).not.toContain("internally consistent");
+  });
+
+  test("an empty conclusion is not read as a run that never reported", () => {
+    expect(decideValidationOutcome({ conclusion: "", ...agents, hold: free }).verdict).toBe("no-conclusion");
+  });
+
+  test("where nobody is waiting, the reason names who can be asked", () => {
+    const outcome = decideValidationOutcome({
+      conclusion: "",
+      ...agents,
+      hold: { kind: "with-person" },
+      dispatchRefused: reason,
+    });
+    expect(outcome.next).toBeUndefined();
+    expect(outcome.summary).toContain("/engineer");
+  });
+
+  test("whitespace is not a reason", () => {
+    expect(decideValidationOutcome({ conclusion: "", ...agents, hold: free, dispatchRefused: "  " }).verdict).toBe(
+      "no-conclusion",
+    );
+  });
+
+  test("a deliverable problem still reads as the deliverable's", () => {
+    const outcome = decideValidationOutcome({
+      conclusion: "",
+      ...agents,
+      hold: free,
+      deliverableProblems: ["engineer.md: mcp_servers 'shell': not found in tools file"],
+    });
+    expect(outcome.verdict).toBe("deliverable-invalid");
+  });
+});
+
+/**
  * A role nobody is configured for.
  *
  * `nextAgent: string` could hold `""` and did at every hand-back, so a role left
  * unnamed produced the same value as a deliberate stop — and the only thing
  * separating them was a `!= ''` in the workflow. `next` being absent says it once,
- * in the type, and the check it used to need is gone with it.
+ * in the type, and so does the input: `reviewerAgent` is a resolved destination or it
+ * is not there at all. The `""` and the whitespace-only name it used to be tested with
+ * are now `nobody` at the resolution (`domain/work/addressee.test.ts`), so they cannot
+ * reach this function to be spelled as a name.
  */
 describe("a role with nobody in it", () => {
   test("hands off to nobody rather than to an agent called \"\"", () => {
     const outcome = decideValidationOutcome({
       conclusion: "success",
-      reviewerAgent: "",
-      engineerAgent: "engineer",
+      reviewerAgent: undefined,
+      engineerAgent: addressed("engineer"),
       hold: free,
     });
     expect(outcome.verdict).toBe("passed");
     expect(outcome.next).toBeUndefined();
   });
 
-  test("whitespace is not a name either", () => {
+  test("a name nothing could resolve is not one either", () => {
     const outcome = decideValidationOutcome({
       conclusion: "failure",
-      reviewerAgent: "reviewer",
-      engineerAgent: "   ",
+      reviewerAgent: addressed("reviewer"),
+      engineerAgent: undefined,
       hold: { kind: "with-person" },
     });
     expect(outcome.verdict).toBe("failed");
     expect(outcome.next).toBeUndefined();
     // And the mention suggests nobody: there is no name to suggest.
     expect(outcome.summary).not.toContain("/engineer");
+  });
+});
+
+/**
+ * Whether the turn labels move to a person when a verdict lands (#821).
+ *
+ * The state this names is one: green, nobody to dispatch, and a thread whose ball is
+ * free or parked. The pull request `create_pr` opens with `reviewer: ""` is exactly
+ * that, and the label is what says so where a filter or a board reads it.
+ *
+ * Everything else is `false`, and two of the arms are why this is tested as a table
+ * rather than left inside the workflow's `if:`. A red verdict would run
+ * `ensureMergeableAtHandoff` on a head whose required check is failing — a validation
+ * per write, whose verdict lands here again: a loop. And a hold that names a run, a
+ * chain or a person means somebody else took the turn; the label would claim a
+ * hand-over the validation never made.
+ */
+describe("a verdict that hands the pull request to a person", () => {
+  const nobodyToStart = (conclusion: string, hold: ThreadHold = free) =>
+    decideValidationOutcome({ conclusion, reviewerAgent: undefined, engineerAgent: addressed("engineer"), hold });
+
+  test("green with nobody named, on a free thread", () => {
+    expect(handsToPerson(nobodyToStart("success"), free)).toBe(true);
+  });
+
+  // The `create_pr` shape: this validation is the collection of the park, and the park
+  // promised the machinery would come back. It did, and nobody is left to run.
+  test("green with nobody named, collecting a parked turn", () => {
+    expect(handsToPerson(nobodyToStart("success", { kind: "parked" }), { kind: "parked" })).toBe(true);
+  });
+
+  test("red is not this state, whatever the thread says", () => {
+    for (const hold of [free, { kind: "parked" as const }] as ThreadHold[]) {
+      expect(handsToPerson(nobodyToStart("failure", hold), hold), hold.kind).toBe(false);
+    }
+  });
+
+  test("a run that never reported is not this state", () => {
+    expect(handsToPerson(nobodyToStart("", { kind: "free" }), free)).toBe(false);
+  });
+
+  test("a deliverable that cannot start a run is not this state", () => {
+    const outcome = decideValidationOutcome({
+      conclusion: "success",
+      reviewerAgent: undefined,
+      engineerAgent: addressed("engineer"),
+      hold: free,
+      deliverableProblems: ["engineer.md: mcp_servers 'shell': not found in tools file"],
+    });
+    expect(handsToPerson(outcome, free)).toBe(false);
+  });
+
+  // Somebody else holds the ball: a run, a chain, a person, or a thread nobody could
+  // read. The label records a turn an actor took, and none of these is this one.
+  test("a thread whose ball is elsewhere is not this state", () => {
+    for (const kind of ["in-flight", "chain", "with-person", "unreadable"] as const) {
+      const outcome = nobodyToStart("success", { kind });
+      expect(handsToPerson(outcome, { kind }), kind).toBe(false);
+    }
+  });
+
+  // Green with an agent named is the ordinary dispatch: that agent takes the turn, and
+  // no label says a person holds it.
+  test("green with an agent to start is not this state", () => {
+    const outcome = decide("success");
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
+    expect(handsToPerson(outcome, free)).toBe(false);
   });
 });

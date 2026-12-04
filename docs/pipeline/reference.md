@@ -59,9 +59,18 @@ See [what a check may reach](boundaries.md#a-check-that-needs-a-credential).
 default check. It is safe to inherit on a repository with years of history
 because it scans the range the branch **adds**, not the history: an old finding
 is not something this pull request can fix, and failing every pull request over
-one teaches people to ignore the check. If it cannot reach gitleaks — a rate
-limit, an outage — it warns rather than fails, because "GitHub was busy" must not
-read as "this pull request added a credential".
+one teaches people to ignore the check.
+
+The scan is **fail-closed**: a check that did not look is never reported as a
+branch that was clean. When it cannot name the base to compare against, cannot
+fetch it, gets no merge base, or cannot resolve and download gitleaks, the check
+fails and its error line names which of those it was. "GitHub was busy" is still
+not "this pull request added a credential" — the difference is carried inside the
+failure, which says that nothing was scanned, rather than used to keep the check
+green. Re-running recovers it once the far end answers. A branch that adds no
+commit is the other answer, and it is counted rather than assumed: the log says
+`0 commits: nothing this branch adds` and the check passes, which is what a check
+run on the base branch itself looks like.
 
 Why a credential is safe on any entry is
 [three separate facts](boundaries.md#a-check-that-needs-a-credential), and the

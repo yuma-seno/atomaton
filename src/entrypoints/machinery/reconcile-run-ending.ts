@@ -53,23 +53,55 @@
  *     speak.
  *
  * The notice waits for both halves: claimed and unreported. A run that never
- * claimed took no turn the thread can name, and stays silent whatever happened to
- * it — that is the estimate-erasing half of #285: the three-condition guess at
- * "was this MY turn" is gone, because the thread now answers it by comparison.
- * Every run that works a node claims one, including a body-started run, which
- * mints its own ask at claim time (#636) — so the adjudication reads out of an
- * entry run's thread the same way it reads out of a command's.
+ * claimed took no turn the thread can name — that is the estimate-erasing half of
+ * #285: the three-condition guess at "was this MY turn" is gone, because the thread
+ * now answers it by comparison. Every run that works a node claims one, including a
+ * body-started run, which mints its own ask at claim time (#636) — so the
+ * adjudication reads out of an entry run's thread the same way it reads out of a
+ * command's.
  *
  * The notice itself closes what it reports: it is an ending carrying
  * `answers=<ask> run=<this watch's id>`, so the ask the dead run claimed reads as
  * answered after it, and no later watch — this run's own re-run, or any other —
  * posts the same notice again. Once per ask, which is the whole of #252's residue.
  *
+ * ## The other death: a handover nobody took (#848)
+ *
+ * "Claimed nothing" used to be silence whatever happened to the run. It is not one
+ * shape. A run that dies BEFORE the claim leaves the ask it was started for at the end
+ * of the thread and the label saying a successor is working, and the inside writer
+ * (`report-pre-claim-failure.ts`) reaches it only when a step of its own still runs —
+ * never for a runner that vanished, and never for an entry run that died before the
+ * runner was called. So the watch asks the thread a second question for that shape, and
+ * writes the SAME record the inside writer writes (`handoverRecordBody` +
+ * `handoverFailureNotice`, `atomaton:handover=wrapped-up ask=<ask> run=<run>`), because
+ * one death settled by two vocabularies is what #847 ended.
+ *
+ * It is not a guess at "was this MY turn" back by another road. Three comparisons
+ * decide it, and a run that claimed nothing because it had NOTHING TO DO — the
+ * `new_event_count == 0` path that ends green with every agent step skipped — fails
+ * the first of them:
+ *
+ *   - the run died: `failure`, `cancelled`, `timed_out`, `startup_failure`, `stale`.
+ *     A green run that claimed nothing did what it was for, and so does a conclusion
+ *     this file has not seen.
+ *   - the request it was to take was placed before it started, and is a person's
+ *     command — not one of the machinery's own markers, whose dispatch started the
+ *     runner directly, so the entry run completing here is not its run and one may
+ *     still be queued.
+ *   - the settlement is not on the thread already: no ending and no record carrying
+ *     this run's id, no claim on the ask, no ending answering it.
+ *
+ * What it still cannot see, and says so in the docs: a run whose ask is minted at
+ * claim (#636, a node's body) never names an ask before it claims, and a runner run
+ * the machinery dispatched fires no `workflow_run` at all. Both are the inside
+ * writer's ground alone.
+ *
  * ## What it deliberately does not do
  *
  * It does not ask WHY the run went silent (that is #12/#11's ground), does not
  * re-dispatch anything, does not close the issue, and does not change the guard's
- * rule. It posts one notice and, best-effort, removes one label.
+ * rule. It posts one notice and, best-effort, moves the labels.
  *
  * ## The title
  *
@@ -104,24 +136,29 @@
  *
  * Usage:
  *   reconcile-run-ending.ts --display-title "agent on #N" | "#N"
- *     [--run-id ID] [--run-url URL] [--conclusion WORD]
+ *     [--run-id ID] [--run-url URL] [--conclusion WORD] [--started-at ISO]
  *
  * Requires GITHUB_REPOSITORY (owner/repo) in the environment.
  */
 import { parseArgs } from "node:util";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
+import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
+import { resolveNotify } from "../../adapters/github/notify.ts";
 import { endingWalkReaders, readRunWatchThread, readers, type RunWatchThread } from "../../adapters/github/thread.ts";
 import { turnHeader } from "../../adapters/github/turn-comment.ts";
 import { recoveryLines } from "../../domain/work/comment-command.ts";
+import { handoverFailureNotice, wrapUpHandover } from "../../domain/work/handover.ts";
 import { requestOutstanding } from "../../domain/work/thread.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import {
+  askAwaitingRun,
   askUnanswered,
   endingLeftBy,
   lastEndingComment,
   parseRunTitle,
   releasesLabel,
+  runDied,
   turnClaimedBy,
 } from "../../domain/work/run-report.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -140,6 +177,14 @@ export interface ReconcileRunEndingArgs {
   "run-url"?: string;
   /** The watched run's conclusion; `skipped` means no run happened to reconcile. */
   conclusion?: string;
+  /**
+   * When the watched run started — `github.event.workflow_run.run_started_at`.
+   *
+   * The second end of "was this ask placed before the run it is settled against": an
+   * ask that arrived while the run was dying belongs to a later turn, whose own run is
+   * queued. Unreadable lands on silence, like every unreadable input here.
+   */
+  "started-at"?: string;
 }
 
 export const ref = defineScript<ReconcileRunEndingArgs>(import.meta.url);
@@ -183,6 +228,150 @@ export function missingEndingNotice(
   return lines.join("\n");
 }
 
+/**
+ * The settlement of a handover nobody took, written from OUTSIDE the run (#848).
+ *
+ * `report-pre-claim-failure.ts` settles this same fact from inside — and it is a step,
+ * so it speaks only for a job that gets to run it. Three deaths reach nothing there: the
+ * job killed before that `always()` step could run (a cancel that takes its runner away
+ * first), the job whose runner vanished (no step of it runs at all), and, the shape an
+ * ENTRY run is, the run that died before the runner was ever called — in which no inside
+ * writer was deployed at all. Every one of them leaves the ask the run was started for
+ * at the end of the thread, `atomaton/in-progress` saying a successor is working, and
+ * nothing coming to answer either. That is #791's shape, and the watched run's
+ * completion is the only signal anything is wrong.
+ *
+ * What it must NOT settle is a run that claimed nothing because it had nothing to do.
+ * The `new_event_count == 0` path ends green with the claim, the agent and the ending
+ * all skipped by design — a notice for it would declare a handover dead that nobody
+ * had placed. The three comparisons below are what keep it out, and each is a
+ * comparison the thread or the event already answers, never an estimate:
+ *
+ *   - the run DIED (`runDied`): a green run that claimed nothing is the no-op, and it
+ *     is the same line the inside writer draws — its gate is a death too.
+ *   - the ask was PLACED before this run started, and is a person's (`askAwaitingRun`):
+ *     a machinery marker is a dispatch that started the runner directly, so the entry
+ *     run the watch is watching is not the run for it and one may still be queued.
+ *   - the settlement is not already on the thread (`endingLeftBy`, then
+ *     `wrapUpHandover`): a record naming this ask or this run, a claim on the ask, an
+ *     ending answering it — all of them mean one death, one post, whichever writer
+ *     reached it first.
+ *
+ * Silence is the answer to every one of those, and it is spoken in the log: a watch
+ * that says why it did nothing is the only way the shape it skipped can be read later.
+ *
+ * One residual is left, and it is not removable from here: the event carries no id of
+ * the comment a run was started for, so "the request this run was to take" is the newest
+ * request the thread placed before the run began. A node whose per-node concurrency has
+ * a request's own run still QUEUED can therefore have that request settled for a
+ * different run that died in front of it — one comment that is wrong, and the real run's
+ * own ending closes the ask afterwards. Requiring the conclusion to be a death keeps it
+ * to runs that stopped; the alternative, settling nothing that cannot name its own ask,
+ * is the silence this branch exists to end.
+ */
+function settleHandoverNeverTaken(args: {
+  repo: string;
+  number: number;
+  watchRunId: number;
+  agent: string | undefined;
+  runUrl: string;
+  conclusion: string | undefined;
+  startedAt: string | undefined;
+  thread: RunWatchThread;
+}): void {
+  const { repo, number, watchRunId, runUrl, thread } = args;
+
+  // Has this run already said its piece? An ending carrying its run id, or the record
+  // the inside writer posted before the job came down — #847's point is that these are
+  // one fact and not two vocabularies for it.
+  if (endingLeftBy(thread.dated, watchRunId, endingWalkReaders)) {
+    console.error(`reconcile-run-ending: run ${watchRunId} already settled on #${number}; nothing to do`);
+    return;
+  }
+
+  if (!runDied(args.conclusion)) {
+    console.error(
+      `reconcile-run-ending: run ${watchRunId} claimed no ask on #${number} and did not die ` +
+        `("${args.conclusion ?? ""}"); a run with nothing to do is not a failed handover`,
+    );
+    return;
+  }
+
+  const ask = askAwaitingRun(thread.entries, readers, args.startedAt);
+  if (ask === undefined) {
+    // Nothing was asked for before this run began: a run started by a node's body, whose
+    // ask is minted only at the claim that never happened, or a run of a comment that
+    // asked for nothing. Neither can be told from a no-op from outside, and both are the
+    // inside writer's ground — the asymmetry `docs/work/how-it-works/how-a-run-ends.md`
+    // names.
+    console.error(
+      `reconcile-run-ending: no request was placed on #${number} before run ${watchRunId} started; nothing to settle`,
+    );
+    return;
+  }
+  if (ask.marker) {
+    // The machinery placed this one, so the dispatch that posted it started the runner
+    // directly — and that run, not the entry run completing here, is the one that owes
+    // the claim. It may be queued. Settling it would hand the node to a person while an
+    // agent was picking it up, which is the false declaration `wrapUpHandover`'s
+    // `taker-still-live` refuses from inside.
+    console.error(
+      `reconcile-run-ending: the request run ${watchRunId} failed beside on #${number} is the machinery's ` +
+        `own marker (${ask.id}); the run dispatched for it owns the claim, so nothing is settled`,
+    );
+    return;
+  }
+
+  // The read before the write, over the same contract the inside writer uses: a claim on
+  // the ask is a handover that completed, an ending answering it is a run that reported,
+  // a record naming either id is the settlement that exists.
+  const decision = wrapUpHandover({
+    bodies: thread.dated.map((comment) => comment.body),
+    readers: endingWalkReaders,
+    ask: ask.id,
+    run: watchRunId,
+    // This script runs BECAUSE the watched run is over: the completion that fired it is
+    // the fact, so the taker is finished and nothing here has to read the run again.
+    taker: { read: true, finished: true },
+  });
+  if (!decision.write) {
+    console.error(`reconcile-run-ending: no handover to settle on #${number} (${decision.why}); nothing to do`);
+    return;
+  }
+
+  // The agent the recovery lines name — the title's when the run was the runner's own,
+  // otherwise the thread's (the person's command, or the marker's) — and who to tell,
+  // resolved the same way the inside writer resolves it.
+  const agent = args.agent ?? (mostRecentAgentOn(repo, number) || "atomaton");
+  let notify = "";
+  try {
+    notify = resolveNotify(repo, number);
+  } catch (error) {
+    console.error(`::warning::could not resolve who to notify: ${(error as Error).message}`);
+  }
+
+  // The inside writer's own two functions: one wording for the one fact, so a person
+  // reading the thread cannot tell which side of the run wrote it.
+  const body = handoverRecordBody(decision.record, handoverFailureNotice(agent, runUrl, notify).join("\n"));
+  const posted = commentOnDetailed(repo, number, body);
+  if (!posted.ok) {
+    console.error(
+      `::error::reconcile-run-ending: could not settle the failed handover on #${number}: ${posted.stderr || posted.stdout}`,
+    );
+    process.exitCode = 1;
+    return;
+  }
+  console.error(`reconcile-run-ending: settled the handover run ${watchRunId} never took on #${number} (ask ${ask.id})`);
+
+  // Unconditionally, and NOT through `releasesLabel`: that rule holds the label for a
+  // run whose claim is still open, and a handover nobody took has no claim to hold it.
+  // The predecessor's `handoff` ending is precisely the shape that leaves
+  // `atomaton/in-progress` on a node nothing is working, and the record just posted is
+  // the thread's own statement that the ball is a person's. A node that closed meanwhile
+  // gets neither label, which `applyTurnLabels` reads for itself.
+  applyTurnLabels("with-person", repo, String(number));
+}
+
 function main(): void {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
@@ -191,6 +380,7 @@ function main(): void {
       "run-id": { type: "string" },
       "run-url": { type: "string" },
       conclusion: { type: "string" },
+      "started-at": { type: "string" },
     },
   });
 
@@ -238,7 +428,23 @@ function main(): void {
   // notice; anything else is silence.
   const claimedAsk = turnClaimedBy(thread.dated, watchRunId, endingWalkReaders);
   if (claimedAsk === undefined) {
-    console.error(`reconcile-run-ending: run ${watchRunId} claimed no ask on #${number}; nothing to do`);
+    // No claim: this run took no turn. That used to be silence whatever happened to
+    // it — a run the thread cannot name owes the thread nothing — but a handover the
+    // machinery placed and nobody took is exactly what a cancel, a timeout or a lost
+    // runner leaves behind when it happens before the claim step (#848). The inside
+    // writer cannot speak for that death (`failure()` is false for a cancelled job,
+    // and a vanished runner reaches no step at all), so the outside one asks the
+    // thread whether it owes a settlement.
+    settleHandoverNeverTaken({
+      repo,
+      number,
+      watchRunId,
+      agent: titledAgent,
+      runUrl: values["run-url"] ?? "",
+      conclusion: values.conclusion,
+      startedAt: values["started-at"],
+      thread,
+    });
     return;
   }
   if (endingLeftBy(thread.dated, watchRunId, endingWalkReaders)) {

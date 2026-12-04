@@ -114,9 +114,11 @@
 import { parseArgs } from "node:util";
 import { gh, mustSucceed } from "../../adapters/github/gh.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
-import { DISPATCH_TAG, TOOK_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { DISPATCH_TAG, TOOK_TAG, proseOnly, withLLMContext } from "../../adapters/github/tags.ts";
 import { listComments } from "../../adapters/github/thread.ts";
 import { readRunStatus } from "../../adapters/github/run-status.ts";
+import { commandsIn } from "../../domain/work/comment-command.ts";
+import { takeDownPersonCommand } from "../../adapters/github/removed-comment.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 
@@ -171,6 +173,56 @@ function readComments(repo: string, number: number): { id: number; body: string;
     body: comment.body ?? "",
     human: actorOfUserType(comment.user?.type) === "person",
   }));
+}
+
+/**
+ * Take down the older commands this claim proves nobody will act on (#822).
+ *
+ * A claim is the moment the machinery knows which request the turn went to, and every
+ * person's command OLDER than the ask just claimed is now behind it — a newer request
+ * took the turn, or the thread moved on past it, both `askStanding`'s
+ * (`domain/work/thread.ts`), so the same judgement the other take-down sites use and
+ * not a second one.
+ *
+ * This is the site that heals the residue nothing else can see. A validation cancelled
+ * by `cancel-in-progress` — a second command arriving while the first still waited for
+ * CI — writes no verdict and posts nothing, so no other site ever runs for the command
+ * it was going to dispatch. The claim of the run that DID start is what proves the
+ * older command was left behind.
+ *
+ * The ask being claimed is never touched (the walk stops at it), and the take-down
+ * keeps anything claimed or answered itself, which is what stops a command another run
+ * is working from being deleted under it.
+ *
+ * This is also the one site that RECORDS the replacement (#827): it passes the ask it
+ * just claimed and this run's id, and the take-down's notice then carries
+ * `atomaton:supersede=<removed ask> by=<claimed ask> run=<run>`. That tag is how the
+ * closing survives past the comment: `askStanding` reads it back as `superseded`
+ * instead of deriving the same thing from what came after the (now deleted) command.
+ */
+function takeDownOlderCommands(
+  repo: string,
+  number: number,
+  ask: number,
+  run: number,
+  comments: readonly { id: number; body: string; human: boolean }[],
+  log: (message: string) => void,
+): void {
+  for (const comment of comments) {
+    if (comment.id >= ask) break;
+    // The cheap half of the take-down's own checks, from the listing this run already
+    // has: a comment carrying no command is never a candidate. The take-down repeats
+    // them on a fresh read, because this listing is already seconds old.
+    if (!comment.human || commandsIn(proseOnly(comment.body)).length === 0) continue;
+    try {
+      takeDownPersonCommand({ repo, number, askId: comment.id, supersededBy: { ask, run }, log });
+    } catch (e) {
+      // The claim is the turn's identity and the sweep is housekeeping: a removal that
+      // threw must not cost the run its claim, which would leave a claim no ending ever
+      // closes. Half a sweep is logged and the claim goes ahead.
+      log(`taking down comment #${comment.id} failed, and the claim goes ahead: ${e}`);
+    }
+  }
 }
 
 /**
@@ -302,6 +354,20 @@ async function main(): Promise<void> {
     console.error(`claim-turn: claimed=${claimed ? "true" : "false"} (ask=${askId}, run=${runId})`);
   };
 
+  /**
+   * Claim held: the sweep of older commands, then the output the runner carries.
+   *
+   * One wrapper rather than a call at each of the three paths that reach it, so a
+   * fourth cannot claim the turn without sweeping — the residue this removes is
+   * exactly what a forgotten call would leave. It takes the listing the race check has
+   * just read: a second read of the same thread would be one round trip spent on the
+   * same question, on the path a run takes before it does any work.
+   */
+  const claimHeld = (thread: readonly { id: number; body: string; human: boolean }[]): void => {
+    takeDownOlderCommands(repo, number, ask, runId, thread, (message) => console.error(`claim-turn: ${message}`));
+    record(true, ask);
+  };
+
   if (!Number.isInteger(number) || number <= 0) throw new Error("--number must be a positive number");
   // Whether the ask was minted here rather than arriving in `--ask` — the only
   // arrival that needs the visibility poll above.
@@ -378,11 +444,10 @@ async function main(): Promise<void> {
       if (nowOurs === undefined || nowOurs.run !== runId) {
         throw new Error(`the takeover of the claim on #${number} did not read back as this run's`);
       }
-      const outcome = raceOutcome(readComments(repo, number), { id: ask, ask }, (run) =>
-        runFinishedOn(repo, run),
-      );
+      const thread = readComments(repo, number);
+      const outcome = raceOutcome(thread, { id: ask, ask }, (run) => runFinishedOn(repo, run));
       if (outcome === "held") {
-        record(true, ask);
+        claimHeld(thread);
         return;
       }
       const restored = patchCommentBody(repo, ask, original);
@@ -423,11 +488,10 @@ async function main(): Promise<void> {
     // somebody wrote) is older and holds, and this run takes its line back —
     // unless that older claim's run is finished and never answered, which the
     // heal inside `raceOutcome` ignores.
-    const outcome = raceOutcome(readComments(repo, number), { id: ask, ask }, (run) =>
-      runFinishedOn(repo, run),
-    );
+    const thread = readComments(repo, number);
+    const outcome = raceOutcome(thread, { id: ask, ask }, (run) => runFinishedOn(repo, run));
     if (outcome === "held") {
-      record(true, ask);
+      claimHeld(thread);
       return;
     }
     const restored = patchCommentBody(repo, ask, original);
@@ -462,11 +526,10 @@ async function main(): Promise<void> {
   }
   if (!visible) throw new Error(`the claim on #${number} never became visible, so the race check cannot be trusted`);
 
-  const outcome = raceOutcome(readComments(repo, number), { id: claimId, ask }, (run) =>
-    runFinishedOn(repo, run),
-  );
+  const thread = readComments(repo, number);
+  const outcome = raceOutcome(thread, { id: claimId, ask }, (run) => runFinishedOn(repo, run));
   if (outcome === "held") {
-    record(true, ask);
+    claimHeld(thread);
     return;
   }
 

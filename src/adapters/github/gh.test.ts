@@ -17,7 +17,21 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { mustSucceed } from "./gh.ts";
+import { gh, ghAs, ghRead, mustSucceed } from "./gh.ts";
+import { updateTokenFromEnv } from "./update-token.ts";
+
+/**
+ * A token for a test that only needs one of the type.
+ *
+ * Through the boundary rather than cast: `UpdateToken` cannot be written by hand, which
+ * is the property these tests sit beside, and a cast here would be the one exception the
+ * next reader copies.
+ */
+function aToken(secret = "a-token") {
+  const token = updateTokenFromEnv({ ATOMATON_UPDATE_TOKEN: secret });
+  if (token === null) throw new Error("the fixture secret is empty");
+  return token;
+}
 
 const GH = join(import.meta.dir, "gh.ts");
 
@@ -100,5 +114,57 @@ describe("mustSucceed", () => {
 
   test("a command that exited 0 throws nothing", () => {
     expect(() => mustSucceed({ code: 0, stdout: "the answer", stderr: "a warning" }, "read the tree")).not.toThrow();
+  });
+});
+
+describe("a dispatch written outside dispatchWorkflow", () => {
+  /**
+   * `ATOMATON_FAKE_GH` points at a module that does not exist, so a guard that let one
+   * of these through would fail on the spawn rather than start a run of the real
+   * workflow — on a developer's machine with their own token.
+   */
+  function withNoGh<T>(body: () => T): T {
+    const before = process.env.ATOMATON_FAKE_GH;
+    process.env.ATOMATON_FAKE_GH = "/nonexistent/atomaton-refused-dispatch.ts";
+    try {
+      return body();
+    } finally {
+      if (before === undefined) delete process.env.ATOMATON_FAKE_GH;
+      else process.env.ATOMATON_FAKE_GH = before;
+    }
+  }
+
+  /** The subcommand, which is what the old source scan matched on. */
+  test("`gh workflow run` is refused, and the refusal names the surface", () => {
+    expect(() => withNoGh(() => gh("workflow", "run", "atomaton-runner.yml"))).toThrow(/dispatchWorkflow/);
+  });
+
+  /** The REST form, which is what a scan for those two words could not see. */
+  test("the REST form of the same dispatch is refused", () => {
+    expect(() =>
+      withNoGh(() =>
+        gh("api", "--method", "POST", "repos/o/r/actions/workflows/atomaton-runner.yml/dispatches", "-f", "ref=main"),
+      ),
+    ).toThrow(/dispatchWorkflow/);
+  });
+
+  /** Every wrapper that starts a process goes through it, not only `gh`. */
+  test("a wrapper with a token is refused too", () => {
+    expect(() => withNoGh(() => ghAs(aToken(), "workflow", "run", "atomaton-runner.yml"))).toThrow(/dispatchWorkflow/);
+  });
+
+  /** A persistent flag in front of the subcommand is the same command. */
+  test("a flag before the subcommand does not hide it", () => {
+    expect(() => withNoGh(() => gh("--repo", "o/r", "workflow", "run", "atomaton-runner.yml"))).toThrow(
+      /dispatchWorkflow/,
+    );
+  });
+
+  /** Reading a workflow's runs is not starting one, and is not refused. */
+  test("a read of the same workflow is not a dispatch", () => {
+    const result = withNoGh(() => ghRead("api", "repos/o/r/actions/workflows/atomaton-check.yml/runs"));
+    // The fake does not exist, so the spawn fails — a `code` rather than a throw, which
+    // is the whole assertion: the argv was allowed to reach the process.
+    expect(result.code).not.toBe(0);
   });
 });

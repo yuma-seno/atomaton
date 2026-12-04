@@ -1,7 +1,7 @@
 import { Workflow } from "@github-actions-workflow-ts/lib";
-import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
-import { scriptCommandWithArgs } from "./actions/script-call.ts";
+import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
+import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { ref as updateAtomatonRef } from "../entrypoints/machinery/update-atomaton.ts";
 
@@ -25,10 +25,13 @@ import { ref as updateAtomatonRef } from "../entrypoints/machinery/update-atomat
 // workflows and GitHub refuses a push that updates one without it; when it is
 // missing the run fails loudly and changes nothing, because the person who started
 // it is standing there and silence is not an answer. It is also the identity the
-// pull request is opened and merged as -- GitHub starts no `pull_request` run for a
-// pull request this workflow's token opened, and no `push` for a merge it made, and
-// the check the ruleset requires and the deploy the merge chains to are exactly
-// those events. See `update-atomaton.ts`'s own comment for the whole argument.
+// pull request is opened and merged as -- GitHub holds the `pull_request_target` run
+// of a pull request this workflow's token opened, and starts no `push` for a merge it
+// made, and the check the ruleset requires and the deploy the merge chains to arrive
+// by exactly those two. The release that has neither is the one adding
+// `atomaton-pr-entry.yml`, whose `pull_request_target` run cannot be seen before it
+// merges; `update-atomaton.ts` dispatches the validation itself there. See that
+// script's own comment for the whole argument.
 //
 // ## One update at a time
 //
@@ -86,7 +89,7 @@ export const atomatonUpdate = new Workflow("atomaton-update", {
       // token stays configured in git, but the update never pushes with it — the
       // script builds the push URL from the update token itself, so the token
       // GitHub gave this run cannot create a branch even in principle.
-      new ActionsCheckoutV4({}),
+      defaultBranchCheckout("Checkout the default branch, the tree the update lands on"),
       new SetupBunAction({ name: "Setup Bun" }),
       new TypedOutputsStep({
         name: "Take the newest release onto this tree",
@@ -97,7 +100,7 @@ export const atomatonUpdate = new Workflow("atomaton-update", {
           REPO: "${{ github.repository }}",
           SOURCE: "${{ inputs.source }}",
         },
-        run: `${scriptCommandWithArgs(updateAtomatonRef, { repo: "\${REPO}", source: "\${SOURCE}" })}\n`,
+        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, updateAtomatonRef, { repo: "\${REPO}", source: "\${SOURCE}" })}\n`,
       }),
     ],
   ).jobs(),

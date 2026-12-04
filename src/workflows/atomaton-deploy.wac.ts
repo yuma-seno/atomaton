@@ -2,7 +2,8 @@ import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-wo
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { DefinedJob, JobCondition, TypedOutputsStep } from "./actions/base.ts";
 import { COMMANDS_VAR, matrixJob, matrixSecretEnv, RUN_DECLARED_COMMANDS } from "./actions/declared-job.ts";
-import { MACHINERY_ROOT, scriptCommandWithArgs } from "./actions/script-call.ts";
+import { WORKTREE_MACHINERY, scriptCommandWithArgs, scriptFile } from "./actions/script-call.ts";
+import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { renameSecretSlots } from "./actions/secret-slots.ts";
 import { SetupBunAction } from "./actions/third-party.ts";
 import { environmentSetupStep } from "./actions/environment-setup.ts";
@@ -28,26 +29,44 @@ import { ref as planDeployRef } from "../entrypoints/machinery/plan-deploy.ts";
 // declared order, and a stop at the first failure. With one deployment already
 // broken, continuing puts more of the estate in an unknown state rather than less.
 //
-// ## Two triggers, for the events GitHub does and does not send
+// ## One trigger, started at the default branch
 //
-// A pushed tag or branch arrives as an event, and `on:` takes no expression -- a
-// pattern an agent can edit cannot live there. So this listens for every tag and
-// every branch, and `plan-deploy.ts` decides whether any entry wanted that ref. A
-// push nobody deploys plans an empty matrix, skips, and is green; a red run per
-// unrelated push would teach people to ignore the red.
+// A pushed tag or branch used to arrive here as a `push`, and `on:` takes no
+// expression -- a pattern an agent can edit cannot live there -- so this listened for
+// every tag and every branch and `plan-deploy.ts` decided whether any entry wanted
+// that ref. What that cost is the rule #672 states: a `push` run takes its workflow
+// file, and every script the file names, from the PUSHED tree. So a branch could
+// carry a modified deployment -- this job holds `contents: write`, an OIDC identity
+// and every credential an entry named -- and deploy with it, whatever the
+// configuration on the default branch said.
 //
-// An agent merges with GITHUB_TOKEN, which fires no `push`, so `dispatchCd` starts
-// this run explicitly with `trigger=merge`. It reads the same lists before
-// dispatching and does not start a run when nothing deploys on a merge there, so
-// that path costs nothing when unused.
+// The push is received one layer out now, by `atomaton-deploy-entry.yml`: it holds a
+// read-only token, runs one merged script, and starts THIS workflow with the ref as
+// data. So the run has one trigger, `workflow_dispatch`, and `gh workflow run`
+// without `--ref` starts it at the default branch -- the file and every script are
+// merged ones, and the tree being deployed is only ever what the commands operate on.
+// The same is true of the other two callers: `dispatchCd` after an agent's merge
+// (GITHUB_TOKEN fires no `push` at all) and `dispatchTagDeploy` for a tag a
+// deployment created (its own token fires none either).
 //
-// `branches: ["**"]`, where it used to be `["main", "master"]` with the job
-// narrowing it again to the real default branch. That pair was the whole of
-// `deploy`'s branch handling, and it meant `on_merge` could only ever mean the
-// default branch: a project deploying a staging environment from `develop` wrote
-// the configuration, and a person's merge to `develop` started no run at all. The
-// branch an entry answers to is now the entry's own `branches:`, read from the
-// default branch by the planning job below.
+// `--ref` for the ref under deploy, not the ref of the run, is what makes the two
+// separable. `push_before`/`push_after` are the two ends of what a push delivered:
+// present only on that path, and what tells the planner a commit arrived and which
+// commits they were -- a tag a merge made reachable is found from that pair rather
+// than from anything remembered between runs.
+//
+// Nothing here reads an event payload: a dispatch carries none, so the two values
+// every path needs -- the ref and the delta -- are inputs. A push nobody deploys
+// still plans an empty matrix and is green; that decision is now made before the run
+// is started (`dispatch-deploy-entry.ts`), so an unrelated push costs a job of a few
+// seconds rather than a deployment run.
+//
+// The two halves land together. The entry workflow and these inputs are one release,
+// applied by one update pull request, so a repository is never left with this workflow
+// stopped and no entry file to start it: before the update the old file still listens
+// for a push, and after it the entry does. `dispatchCd` covers the one caller that runs
+// a source tree newer than the tree the default branch has applied -- `release.yml`, in
+// the minutes between its own merge and the update (see `deployDispatch`).
 //
 // Schedules are absent on purpose: a cron expression can only be written in `on:`,
 // so it cannot come from configuration, and a fixed daily cron that checks the time
@@ -86,28 +105,30 @@ const planJob = new DefinedJob<{ jobs: string; tags_before: string }>(
     },
   },
   [
-    new ActionsCheckoutV4({
-      name: "Checkout the default branch, which decides what may be deployed",
-      with: { ref: "${{ github.event.repository.default_branch }}" },
-    }),
+    defaultBranchCheckout("Checkout the default branch, which decides what may be deployed"),
     new SetupBunAction({ name: "Setup Bun" }),
     new TypedOutputsStep({
       name: "Read `deploy` and select what this run is for",
       id: PLAN_STEP_ID,
       shell: "bash",
       env: {
-        ATOMATON_DEPLOY_REF: "${{ github.ref }}",
-        ATOMATON_DEPLOY_EVENT: "${{ github.event_name }}",
+        // The ref to deploy, which is NOT the ref this run is on: the run is at the
+        // default branch, and the branch or tag being deployed is data. Empty means
+        // the ref the run was started at, which is what a person picking a branch in
+        // the Actions tab is choosing.
+        ATOMATON_DEPLOY_REF: "${{ inputs.ref || github.ref }}",
         ATOMATON_DEPLOY_TRIGGER: "${{ inputs.trigger }}",
         ATOMATON_DEPLOY_TARGET_INPUT: "${{ inputs.target }}",
         ATOMATON_DEFAULT_BRANCH: "${{ github.event.repository.default_branch }}",
         ATOMATON_REPO: "${{ github.repository }}",
-        // The other end of this push. A tag can become deployable without any event
-        // naming it -- tag a commit on a branch, merge the branch, and the tag now
-        // points inside the protected branch -- and `before...after` is exactly the
-        // commits that arrived, so nothing has to be remembered between runs. Empty
-        // for a dispatch, which added no commits.
-        ATOMATON_PUSH_BEFORE: "${{ github.event.before }}",
+        // The two ends of what a push delivered. A tag can become deployable without
+        // any event naming it -- tag a commit on a branch, merge the branch, and the
+        // tag now points inside the protected branch -- and `before...after` is
+        // exactly the commits that arrived, so nothing has to be remembered between
+        // runs. Both empty for a dispatch, which added no commits: that pair is what
+        // tells the planner a push is what it is looking at.
+        ATOMATON_PUSH_BEFORE: "${{ inputs.push_before }}",
+        ATOMATON_PUSH_AFTER: "${{ inputs.push_after }}",
         // To read the branch's rules, which is how this job finds out whether the
         // commit being deployed had to pass through a pull request. Nothing declared
         // reaches this job, so there is no credential here to shadow.
@@ -124,20 +145,20 @@ const planJob = new DefinedJob<{ jobs: string; tags_before: string }>(
       // question could not be asked" look identical afterwards, and only one of them
       // is a repository that deploys nothing here.
       run: [
-        `PLANNER="${MACHINERY_ROOT}/${planDeployRef.runtimePath}"`,
+        `PLANNER=${scriptFile(WORKTREE_MACHINERY, planDeployRef)}`,
         'if [ ! -f "$PLANNER" ]; then',
         '  echo "::warning::$PLANNER is not on the default branch yet, so nothing could be planned and nothing was deployed. This is expected once, on the upgrade that adds it."',
         `  echo "jobs=[]" >> "\$GITHUB_OUTPUT"`,
         "  exit 0",
         "fi",
-        scriptCommandWithArgs(planDeployRef, {
+        scriptCommandWithArgs(WORKTREE_MACHINERY, planDeployRef, {
           ref: "${ATOMATON_DEPLOY_REF}",
           "default-branch": "${ATOMATON_DEFAULT_BRANCH}",
-          event: "${ATOMATON_DEPLOY_EVENT}",
           trigger: "${ATOMATON_DEPLOY_TRIGGER}",
           target: "${ATOMATON_DEPLOY_TARGET_INPUT}",
           repo: "${ATOMATON_REPO}",
           before: "${ATOMATON_PUSH_BEFORE}",
+          after: "${ATOMATON_PUSH_AFTER}",
         }),
         "",
       ].join("\n"),
@@ -203,7 +224,7 @@ const deployJob = matrixJob(
       with: { ref: "${{ matrix.ref }}" },
     }),
     new SetupBunAction({ name: "Setup Bun" }),
-    environmentSetupStep(),
+    environmentSetupStep(WORKTREE_MACHINERY),
     runStep,
   ],
 );
@@ -249,10 +270,7 @@ const dispatchNewTagsJob = new DefinedJob(
     permissions: { contents: "read", actions: "write" },
   },
   [
-    new ActionsCheckoutV4({
-      name: "Checkout the default branch, for the script",
-      with: { ref: "${{ github.event.repository.default_branch }}" },
-    }),
+    defaultBranchCheckout("Checkout the default branch, for the script"),
     new SetupBunAction({ name: "Setup Bun" }),
     new TypedOutputsStep({
       name: "Deploy any tag these deployments created",
@@ -265,13 +283,18 @@ const dispatchNewTagsJob = new DefinedJob(
         // element argv. See the script.
         [TAGS_BEFORE_VAR]: `\${{ needs.${PLAN_JOB}.outputs.tags_before }}`,
       },
-      run: `${scriptCommandWithArgs(dispatchNewTagsRef, { repo: "${ATOMATON_REPO}" })}\n`,
+      run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchNewTagsRef, { repo: "${ATOMATON_REPO}" })}\n`,
     }),
   ],
 );
 
 export const atomatonDeploy = new Workflow("atomaton-deploy", {
   name: "Atomaton Deploy",
+  // Which ref this run is about, in the run's own name. That is how a dispatch is
+  // found again: every run of this workflow records the default branch as its head,
+  // so `dispatchTagDeploy` -- which waits for the deployment it started -- has the
+  // name to match on and nothing else. The ref is last, and matches from the end.
+  "run-name": "Atomaton Deploy ${{ inputs.trigger }} ${{ inputs.ref || github.ref }}",
   on: {
     workflow_dispatch: {
       inputs: {
@@ -292,22 +315,39 @@ export const atomatonDeploy = new Workflow("atomaton-deploy", {
           type: "string",
           default: "demand",
         },
+        ref: {
+          description:
+            "The branch or tag to deploy, as `refs/heads/<branch>` or `refs/tags/<tag>`. " +
+            "Leave it empty to deploy the ref this run was started at.",
+          required: false,
+          type: "string",
+          default: "",
+        },
+        push_before: {
+          description: "Leave this alone. The commit a push started from, on the run Atomaton starts for one.",
+          required: false,
+          type: "string",
+          default: "",
+        },
+        push_after: {
+          description: "Leave this alone. The commit a push delivered, on the run Atomaton starts for one.",
+          required: false,
+          type: "string",
+          default: "",
+        },
       },
     },
-    // Every tag and every branch, filtered by `deploy` at run time -- see above.
-    //
-    // `**`, not `*`. This filter is meant to start the run for every ref and let
-    // `plan-deploy.ts` decide whether any entry wanted that one -- but GitHub's `*`
-    // does not cross `/`, so a validated `tags: ["release/*"]` entry never started a
-    // run at all, and `branches: ["feature/*"]` would not either. `**` matches the
-    // separator too.
-    push: { tags: ["**"], branches: ["**"] },
   } as unknown as GWT.Workflow["on"],
   // Deployments queue rather than cancel. Cancelling one half way through leaves the
   // target in a state nobody chose, which is worse than waiting. At the workflow
   // level rather than the job's, because the job is a matrix now: a group evaluated
   // per entry would have the entries queueing behind each other, which is what
   // `max-parallel` is for and not what this is for.
-  concurrency: { group: "atomaton-deploy-${{ github.ref }}", "cancel-in-progress": false },
+  //
+  // Grouped by the ref being deployed rather than by the ref the run is on: every
+  // dispatch runs at the default branch, so `github.ref` alone would put one queue in
+  // front of every branch's and every tag's deployment. A tag deploy waiting behind a
+  // merge deploy of an unrelated branch is a wait nobody chose.
+  concurrency: { group: "atomaton-deploy-${{ inputs.ref || github.ref }}", "cancel-in-progress": false },
   permissions: { contents: "read" },
 } as unknown as GWT.Workflow).addJobs([planJob, deployJob, dispatchNewTagsJob]);

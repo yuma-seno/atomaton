@@ -7,11 +7,19 @@
  * before this existed, that was 6 independently hand-copied object literals
  * with no compiler link between them, free to silently drift apart (e.g. one
  * file's permissions getting tightened/loosened without the others noticing).
- * `atomaton-pr-closed` is the one legitimate exception (`pull-requests: "read"` --
- * its PR metadata stays read-only, and since #352 its close jobs also strip the
- * turn labels, which is `issues: write` from the shared set, not PR access) --
- * spread `ATOMATON_WORKFLOW_PERMISSIONS` and override just that key there, rather
- * than duplicating the whole object.
+ * Three are legitimate exceptions, and two of them are one key: `atomaton-pr-closed`
+ * drops `pull-requests` to `read` (its PR metadata stays read-only, and since #352 its
+ * close jobs also strip the turn labels, which is `issues: write` from the shared set,
+ * not PR access), and `atomaton-pr-entry` drops `contents` to `read` (it starts a
+ * workflow and comments, and writes nothing to the repository -- on a
+ * `pull_request_target` trigger that difference is what a future edit could reach).
+ * Spread `ATOMATON_WORKFLOW_PERMISSIONS` and override just that key there, rather than
+ * duplicating the whole object.
+ *
+ * `atomaton-deploy-entry` declares its own two keys instead (`contents: read`,
+ * `actions: write`) and must not be given the shared set: a `push` run takes its
+ * workflow file from the pushed commit, so every permission it holds is one a pushed
+ * copy of that file holds, and it has no reason to reach issues or pull requests at all.
  */
 import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 

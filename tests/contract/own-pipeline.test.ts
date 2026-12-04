@@ -19,10 +19,13 @@
  */
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { resolveDeployJobs } from "../../src/domain/delivery/deploy-jobs.ts";
 import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
+
+const RELEASE = ".github/atomaton/scripts/publish-release.sh";
 
 /** The live configuration, which is what the runner reads. */
 function deployCommands(): string[] {
@@ -96,5 +99,96 @@ describe("the release scripts and where they think they are", () => {
       `${path} works out the repository root by counting \`..\` from its own location, ` +
         `so it breaks the next time it moves. Ask git: \`git rev-parse --show-toplevel\``,
     ).toBeUndefined();
+  });
+});
+
+/** A checkout the publish is run against, and what it asked GitHub for. */
+interface Checkout {
+  dir: string;
+  /** Every `gh` invocation the run made, as argv joined by a space. */
+  ghCalls: () => string[];
+}
+
+/**
+ * A checkout of `version`'s tree, at `tag` when one is given.
+ *
+ * `gh` and `bun` are stubs on the PATH: `gh` refuses every request (there is no
+ * release) and logs what it was asked, and `bun` fails, which stops the script at the
+ * first line after the tag it resolved and leaves the build itself out of this.
+ */
+function checkout(options: { version: string; tag?: string }): Checkout {
+  const dir = mkdtempSync(join(tmpdir(), "atomaton-publish-"));
+  const bin = join(dir, "bin");
+  const log = join(dir, "gh.log");
+  mkdirSync(bin);
+  writeFileSync(log, "");
+  writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\necho "$*" >> ${JSON.stringify(log)}\nexit 1\n`, {
+    mode: 0o755,
+  });
+  writeFileSync(join(bin, "bun"), "#!/usr/bin/env bash\nexit 1\n", { mode: 0o755 });
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "fixture", version: options.version }));
+  for (const args of [
+    ["init", "-q"],
+    ["add", "-A"],
+    ["-c", "user.email=fixture@example.com", "-c", "user.name=fixture", "commit", "-qm", "fixture"],
+    ...(options.tag ? [["tag", options.tag]] : []),
+  ]) {
+    const done = spawnSync("git", args, { cwd: dir, encoding: "utf8", env: hermeticEnv() });
+    if (done.status !== 0) throw new Error(`git ${args.join(" ")} in the fixture failed: ${done.stderr}`);
+  }
+  return {
+    dir,
+    ghCalls: () =>
+      readFileSync(log, "utf8")
+        .split("\n")
+        .filter((line) => line !== ""),
+  };
+}
+
+/** Run the publish in `dir`, with the ref the run started at as its environment. */
+function publish(dir: string, env: Record<string, string>) {
+  return spawnSync("bash", [resolve(RELEASE)], {
+    cwd: dir,
+    encoding: "utf8",
+    env: { ...hermeticEnv(), PATH: `${join(dir, "bin")}:${process.env.PATH ?? ""}`, ...env },
+  });
+}
+
+/**
+ * Which tag a publish builds for, run rather than read.
+ *
+ * The v0.34.0 release failed here with `'main' is not a release tag`: the deploy
+ * workflow is always started at the default branch and carries the tag as an input, so
+ * `GITHUB_REF_NAME` inside a tag deployment is `main`. The tag is the tree the job
+ * checked out. That is a fact about a checkout, so these tests make one and run the
+ * script against it — a source-text assertion would have to name `git describe` and
+ * would pass for a script that asked it and then threw the answer away.
+ */
+describe("the tag a publish builds for", () => {
+  test("it is the tag the tree is at, not the ref the run was started at", () => {
+    const fixture = checkout({ version: "1.2.3", tag: "v1.2.3" });
+    try {
+      // What the deploy job's run actually holds: the default branch, with the tag
+      // travelling as the `ref` input rather than as the run's own ref.
+      const run = publish(fixture.dir, { GITHUB_REF: "refs/heads/main", GITHUB_REF_NAME: "main" });
+      expect(`${run.stdout}${run.stderr}`).toContain("v1.2.3 has no release yet; building it.");
+      expect(fixture.ghCalls()[0], "the release it looks for is the tag's").toBe("release view v1.2.3");
+    } finally {
+      rmSync(fixture.dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a tree that is at no tag has nothing to publish, whatever the run's ref says", () => {
+    const fixture = checkout({ version: "1.2.3" });
+    try {
+      // The ref is the tag, which is the one thing that would be true of a run
+      // started at it — and it is not what decides.
+      const run = publish(fixture.dir, { GITHUB_REF: "refs/tags/v1.2.3", GITHUB_REF_NAME: "v1.2.3" });
+      expect(run.status, "a checkout with no tag behind it must not reach a release").toBe(1);
+      expect(`${run.stdout}${run.stderr}`).toContain("is not at a tag");
+      expect(fixture.ghCalls(), "nothing was asked about a release").toEqual([]);
+    } finally {
+      rmSync(fixture.dir, { recursive: true, force: true });
+    }
   });
 });

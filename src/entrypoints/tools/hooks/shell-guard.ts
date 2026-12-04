@@ -33,13 +33,45 @@
  *      exists that works properly. Their value is iterations not wasted.
  *   2. HARDENING — exactly one rule, for the one real threat nothing else
  *      covers. Honest about being partial. See PROCESS_ENVIRONMENT_READ.
+ *
+ * ## Where the guard runs
+ *
+ * The rules are about the act of running a command, so they hold wherever the
+ * `shell` server runs: an agent's own run and a delegated sub-run alike. What changes
+ * between the two is only what a refusal is allowed to name. A routing refusal exists
+ * to send the reader to the tool that does the job, so it can name only tools the run
+ * it is talking to actually has — and a sub-run holds no `github` and no `fetch`. Its
+ * wording names the files tools and the caller that delivers the work instead, because
+ * a refusal naming a tool a run does not have is the worst refusal there is (#264).
+ * Mutating raw `git` stays refused in both: the reasons (delivery through one path,
+ * and a work tree the caller and the sub-run share) are the same in both, and only the
+ * tool named as the substitute differs.
  */
 import { resolve, sep } from "node:path";
 import { classifyShellAct, nextStreak, refusalReason } from "../../../domain/work/search-streak.ts";
 import { readStreak, streakFile, writeStreak } from "../lib/search-streak-file.ts";
 
 /**
- * Commands that have a proper route through an MCP tool.
+ * Which run is asking, and therefore which tools a refusal may send it to.
+ *
+ * Two values, not a capability set: the two surfaces are the agent's own run and a
+ * delegated sub-run, and a refuser that answered a third case with a subset would be
+ * guessing at what it holds.
+ */
+export type GuardScope = "agent" | "delegate";
+
+/**
+ * The refusals that read the same in both scopes, because they name the act rather
+ * than a tool: neither run goes to another host.
+ */
+const OTHER_HOSTS: Record<string, string> = {
+  ssh: "ssh is disabled: this run works on the checked-out repository, not on other hosts.",
+  scp: "scp is disabled: this run works on the checked-out repository, not on other hosts.",
+  rsync: "rsync is disabled: this run works on the checked-out repository, not on other hosts.",
+};
+
+/**
+ * Commands that have a proper route through an MCP tool, per scope.
  *
  * Not prohibitions — redirections. Each reason names the replacement, because
  * the agent reads it and picks again.
@@ -50,14 +82,25 @@ import { readStreak, streakFile, writeStreak } from "../lib/search-streak-file.t
  * 401 whether or not this rule exists. What the rule saves is the iterations
  * the agent would spend discovering that. The `github` server's tools hold the
  * token and enforce merge readiness; that enforcement lives there, not here.
+ *
+ * Written out per scope rather than as one list the delegate's is spread from: a
+ * routed name added for the agent must be considered for the sub-run too, because the
+ * wording that sends an agent to `fetch` sends a run with no `fetch` nowhere. Only
+ * the entries that name no tool at all are shared.
  */
-const ROUTING_RULES: Record<string, string> = {
-  gh: "gh CLI is disabled. Use the github tools -- create_pr, create_sub_issue, merge_pr and the rest -- for GitHub operations.",
-  curl: "curl is disabled. Use fetch, which returns the page as text.",
-  wget: "wget is disabled. Use fetch.",
-  ssh: "ssh is disabled: this run works on the checked-out repository, not on other hosts.",
-  scp: "scp is disabled: this run works on the checked-out repository, not on other hosts.",
-  rsync: "rsync is disabled: this run works on the checked-out repository, not on other hosts.",
+const ROUTING_RULES: Record<GuardScope, Record<string, string>> = {
+  agent: {
+    gh: "gh CLI is disabled. Use the github tools -- create_pr, create_sub_issue, merge_pr and the rest -- for GitHub operations.",
+    curl: "curl is disabled. Use fetch, which returns the page as text.",
+    wget: "wget is disabled. Use fetch.",
+    ...OTHER_HOSTS,
+  },
+  delegate: {
+    gh: "gh is disabled here. A delegated run holds no GitHub tool and no GitHub credential. Report what you were looking for; the caller decides where it is read.",
+    curl: "curl is disabled here. A delegated run has no fetch tool: report the URL and what it should answer, and the caller fetches or decides otherwise.",
+    wget: "wget is disabled here. A delegated run has no fetch tool: report the URL and what it should answer, and the caller fetches or decides otherwise.",
+    ...OTHER_HOSTS,
+  },
 };
 
 /** Wrappers that run the command named after them, so the name to judge is further along. */
@@ -462,7 +505,36 @@ function outsideRepository(workingDirectory: string): string | undefined {
  * with JSON on stdin, which exercises the argument parsing in `main` as well. It
  * was exported for tests that called it directly, and those are gone.
  */
-function checkInvocation(invocation: ShellInvocation): GuardVerdict {
+/**
+ * Why a mutating git command is refused, in the words of what this scope can do.
+ *
+ * The agent's own run has two answers, because there are two different situations
+ * there: `commit`/`push`/`checkout` and the rest of the everyday ones have a route
+ * through the `github` tools, while `config`, `stash`, `clean` and `bisect` do not,
+ * and naming a family of tools with nothing in it for them is worse than naming none.
+ *
+ * Neither answer survives into a delegated run, which holds no `github` tool at all:
+ * every mutating subcommand gets one refusal, and it names the two things the sub-run
+ * does have -- the files tools, and the caller that commits what it leaves. The
+ * routing distinction is therefore the agent scope's alone.
+ */
+function gitRefusal(scope: GuardScope, subcommand: string): string {
+  if (scope === "delegate") {
+    return (
+      `Raw 'git ${subcommand}' is disabled in a delegated run. Nothing here delivers git changes: ` +
+      `change files with the files tools and report; the caller commits and pushes what you leave. ` +
+      `Read-only inspection (status, diff, log) runs normally.`
+    );
+  }
+  const routed = ROUTED_GIT_COMMANDS.has(subcommand);
+  return routed
+    ? `Raw 'git ${subcommand}' is disabled. Use the github tools for Git mutations and branch synchronization.` +
+      (ROUTED_GIT_ADVICE[subcommand] ?? "")
+    : `Raw 'git ${subcommand}' is disabled, and there is no MCP tool for it: this run does not do that. `
+      + `Commit with commit_and_push; read-only inspection (status, diff, log) runs normally.`;
+}
+
+function checkInvocation(invocation: ShellInvocation, scope: GuardScope): GuardVerdict {
   const cwd = invocation.workingDirectory?.trim();
   if (cwd) {
     const reason = outsideRepository(cwd);
@@ -470,28 +542,13 @@ function checkInvocation(invocation: ShellInvocation): GuardVerdict {
   }
 
   const gitCommand = findMutatingGitCommand(invocation.command);
-  if (gitCommand) {
-    // Two different answers, because there are two different situations and the
-    // single blanket message sent an agent hunting for a tool that does not
-    // exist. `commit`/`push`/`checkout` and the rest of the everyday ones have a
-    // route; `config`, `stash`, `clean` and `bisect` do not, and saying so is
-    // more useful than naming a family of tools with nothing in it for them.
-    const routed = ROUTED_GIT_COMMANDS.has(gitCommand);
-    return {
-      allow: false,
-      reason: routed
-        ? `Raw 'git ${gitCommand}' is disabled. Use the github tools for Git mutations and branch synchronization.` +
-          (ROUTED_GIT_ADVICE[gitCommand] ?? "")
-        : `Raw 'git ${gitCommand}' is disabled, and there is no MCP tool for it: this run does not do that. `
-          + `Commit with commit_and_push; read-only inspection (status, diff, log) runs normally.`,
-    };
-  }
+  if (gitCommand) return { allow: false, reason: gitRefusal(scope, gitCommand) };
 
   const [environPattern, environReason] = PROCESS_ENVIRONMENT_READ;
   if (environPattern.test(invocation.command)) return { allow: false, reason: environReason };
 
   for (const program of invokedPrograms(invocation.command)) {
-    const reason = ROUTING_RULES[program];
+    const reason = ROUTING_RULES[scope][program];
     if (reason) return { allow: false, reason };
   }
   return ALLOWED;
@@ -515,6 +572,11 @@ function checkInvocation(invocation: ShellInvocation): GuardVerdict {
  * reading "18 searches". A search would have counted 18, 19, 20, 21. They were not
  * searches — the rule was answering "open something" to an agent that had stopped
  * searching and was trying to get on with the work. #706 holds the run's account.
+ *
+ * Agent scope only. The streak is a run-level count kept beside the run's own ops log,
+ * and a sub-run is not a run: it has its own ten-minute limit, it is not the thing that
+ * goes on searching without opening, and the counter belongs to the caller's run rather
+ * than the sub-run's. So a delegated guard neither reads nor writes it.
  */
 function streakRefusal(command: string): string | undefined {
   const file = streakFile();
@@ -524,7 +586,18 @@ function streakRefusal(command: string): string | undefined {
   return act === "search" ? refusalReason(streak) : undefined;
 }
 
-async function main(): Promise<void> {
+/**
+ * The hook entry point: JSON on stdin, one verdict on stdout.
+ *
+ * `scope` is the only thing that differs between the agent's own run and a delegated
+ * sub-run, and it is a parameter rather than a second program because everything else
+ * — the rules, the reading of a command line, the verdict format — is one
+ * implementation. The executable that passes `"delegate"` is
+ * `delegate-shell-guard.ts`, because a hook declaration carries a script path and
+ * nothing else, so which scope a sub-run's shell gets has to be decided by which
+ * script the file names.
+ */
+export async function main(scope: GuardScope = "agent"): Promise<void> {
   let data: { arguments?: Record<string, unknown> };
   try {
     const raw = await new Response(Bun.stdin.stream()).text();
@@ -536,14 +609,17 @@ async function main(): Promise<void> {
 
   const args = data.arguments ?? {};
   const command = String(args.command ?? args.cmd ?? args.shell ?? "");
-  const { allow, reason } = checkInvocation({
-    command,
-    workingDirectory: typeof args.working_directory === "string" ? args.working_directory : undefined,
-  });
+  const { allow, reason } = checkInvocation(
+    {
+      command,
+      workingDirectory: typeof args.working_directory === "string" ? args.working_directory : undefined,
+    },
+    scope,
+  );
 
   // Only on a command the rules above allowed: a refusal for the wrong reason is
   // worse than a late one, and a command blocked outright never reached a search.
-  const refusal = allow ? streakRefusal(command) : undefined;
+  const refusal = allow && scope === "agent" ? streakRefusal(command) : undefined;
   if (refusal !== undefined) {
     console.log(JSON.stringify({ allow: false, reason: `shell-guard: ${refusal}` }));
     return;

@@ -1,9 +1,13 @@
 import { describe, expect, test } from "bun:test";
+import { addresseeName } from "./addressee.ts";
+import { addressed } from "./testing/addressee.ts";
 import {
+  armsChecksWait,
   endingOf,
   nextToDispatch,
   refusedByChainLimit,
   shouldReleaseGuard,
+  waitingOnChecks,
   type TurnSignals,
 } from "./turn.ts";
 
@@ -13,7 +17,7 @@ function signals(overrides: Partial<TurnSignals> = {}): TurnSignals {
     endedBecause: "completed",
     loopLimitReached: false,
     chainContinues: false,
-    directive: "",
+    directive: undefined,
     reported: true,
     ...overrides,
   };
@@ -26,7 +30,7 @@ describe("endingOf", () => {
     expect(endingFor({ succeeded: false }).ended).toBe("failed");
     // A directive from a run that crashed is not a hand-off. Nothing below the
     // failure is known to have been meant.
-    expect(endingFor({ succeeded: false, directive: "engineer" }).ended).toBe("failed");
+    expect(endingFor({ succeeded: false, directive: addressed("engineer") }).ended).toBe("failed");
   });
 
   test("a person stopping it is its own ending, not a limit", () => {
@@ -63,7 +67,72 @@ describe("endingOf", () => {
     // A park beats the chain limits and a hand-off: the children are already
     // running, and the limits catch the re-invoked parent instead.
     expect(endingFor({ parked: true, loopLimitReached: true }).ended).toBe("parked");
-    expect(endingFor({ parked: true, directive: "reviewer" }).ended).toBe("parked");
+    expect(endingFor({ parked: true, directive: addressed("reviewer") }).ended).toBe("parked");
+  });
+
+  /**
+   * #937: a merge that cannot be decided yet, and a turn that delivered no judgement,
+   * is a wait the machinery holds — not a finished run.
+   *
+   * Both conditions, and each one alone is tested below, because the shape this
+   * replaces was "the reviewer ends and the node goes back to a person" for every
+   * blocker the merge had.
+   */
+  test("a merge held by checks that have not landed ends the turn waiting for them", () => {
+    const ending = endingFor({ readinessBlockers: ["checks-missing"], reported: false });
+    expect(ending.ended).toBe("awaiting-checks");
+    expect(ending.next, "nothing is dispatched by the ending itself").toBeUndefined();
+    expect(endingFor({ readinessBlockers: ["checks-pending"] }).ended).toBe("awaiting-checks");
+    expect(endingFor({ readinessBlockers: ["checks-pending", "checks-missing"] }).ended).toBe("awaiting-checks");
+    // A stale mirror is the third not-yet: the re-validation is what rewrites it
+    // (#933 review — a reviewer told only `checks-stale` was handed to a person,
+    // with nobody to re-judge once the mirror moved).
+    expect(endingFor({ readinessBlockers: ["checks-stale"] }).ended).toBe("awaiting-checks");
+  });
+
+  /**
+   * #947: a readiness read that failed is the same "nobody knows yet" from the other
+   * side. It leaves no blocker kind — an empty list, which the merge-ready answer also
+   * leaves — so it travels as its own signal and holds the turn for the validation that
+   * reads the answer again.
+   */
+  test("a readiness read that failed holds the turn for the validation that reads it again", () => {
+    const unread = endingFor({ readinessUnread: true, readinessBlockers: [], reported: false });
+    expect(unread.ended, "the silence is the wait's, not `no-report`'s").toBe("awaiting-checks");
+    expect(shouldReleaseGuard(unread)).toBe(false);
+    expect(armsChecksWait(unread)).toBe(true);
+
+    // A judgement delivered still outranks it: a run that merged or handed off has
+    // answered, whatever it could not read on the way there.
+    expect(endingFor({ readinessUnread: true, merged: true }).ended).toBe("finished");
+    expect(endingFor({ readinessUnread: true, directive: addressed("engineer") }).ended).toBe("handed-off");
+    // And the signal is not "waiting" when it is absent or false: a run that asked
+    // nothing, or was answered, is where it was.
+    expect(endingFor({ readinessUnread: false, reported: false }).ended).toBe("no-report");
+    expect(endingFor({}).ended).toBe("finished");
+  });
+
+  /** A judgement delivered is not a wait, whatever the readiness answer said. */
+  test("a directive, a merge, or a blocker that is a decision all finish the turn", () => {
+    expect(endingFor({ readinessBlockers: ["checks-pending"], directive: addressed("engineer") }).ended).toBe("handed-off");
+    expect(endingFor({ readinessBlockers: ["checks-pending"], merged: true }).ended).toBe("finished");
+    // Red, conflicting, a policy or a person's review: waiting changes none of them,
+    // and the turn has something to report rather than something to wait for.
+    expect(endingFor({ readinessBlockers: ["checks-failing"] }).ended).toBe("finished");
+    expect(endingFor({ readinessBlockers: ["checks-failing", "checks-pending"] }).ended).toBe("finished");
+    // Stale beside red is a defect to return, and the stale half alone is the wait.
+    expect(endingFor({ readinessBlockers: ["checks-stale", "checks-failing"] }).ended).toBe("finished");
+    expect(endingFor({ readinessBlockers: [] }).ended).toBe("finished");
+    expect(endingFor({}).ended).toBe("finished");
+  });
+
+  /**
+   * The chain's own ceiling is a sentence a person reads, naming who would have run.
+   * Filing that as a wait would also hold the guard past the notice that says the
+   * chain stopped.
+   */
+  test("a ceiling outranks a wait for checks", () => {
+    expect(endingFor({ readinessBlockers: ["checks-pending"], loopLimitReached: true }).ended).toBe("chain-over");
   });
 
   /** Two different ceilings. A person goes and looks at different things. */
@@ -73,9 +142,9 @@ describe("endingOf", () => {
   });
 
   test("naming the next agent is a hand-off", () => {
-    const ending = endingFor({ directive: "reviewer" });
+    const ending = endingFor({ directive: addressed("reviewer") });
     expect(ending.ended).toBe("handed-off");
-    expect(ending.next).toEqual({ agent: "reviewer" });
+    expect(ending.next).toEqual({ agent: addressed("reviewer") });
   });
 
   /**
@@ -97,17 +166,22 @@ describe("endingOf", () => {
 
   /** A directive still is: the agent it names runs on THIS node. */
   test("and a directive beside it is still a hand-off", () => {
-    const ending = endingFor({ chainContinues: true, directive: "reviewer" });
+    const ending = endingFor({ chainContinues: true, directive: addressed("reviewer") });
     expect(ending.ended).toBe("handed-off");
-    expect(ending.next).toEqual({ agent: "reviewer" });
+    expect(ending.next).toEqual({ agent: addressed("reviewer") });
   });
 
   test("nothing continuing at all is finished", () => {
     expect(endingFor().ended).toBe("finished");
   });
 
-  test("whitespace is not a name", () => {
-    expect(endingFor({ directive: "   " }).ended).toBe("finished");
+  /**
+   * Whitespace is not a name, and it no longer reaches here to be trimmed: it is
+   * `nobody` at the resolution (`domain/work/addressee.test.ts`), so a turn either
+   * names a destination or names none. What this pins is the absence.
+   */
+  test("a turn that named nobody is finished", () => {
+    expect(endingFor({ directive: undefined }).ended).toBe("finished");
   });
 
   /**
@@ -127,7 +201,7 @@ describe("endingOf", () => {
    * a run that reported nothing.
    */
   test("a hand-off is a hand-off whether or not the agent wrote a closing line", () => {
-    expect(endingFor({ reported: false, directive: "reviewer" }).ended).toBe("handed-off");
+    expect(endingFor({ reported: false, directive: addressed("reviewer") }).ended).toBe("handed-off");
     // And a dispatch elsewhere is still silence — `no-report` with the run it started
     // recorded beside it, rather than a hand-off nobody on this node can answer.
     expect(endingFor({ reported: false, chainContinues: true }).ended).toBe("no-report");
@@ -156,7 +230,7 @@ describe("shouldReleaseGuard", () => {
   test("releases on every ending that handed back", () => {
     for (const overrides of [
       { succeeded: false },
-      { succeeded: false, directive: "engineer" },
+      { succeeded: false, directive: addressed("engineer") },
       { endedBecause: "stopped" },
       { endedBecause: "runtime" },
       { endedBecause: "loop" },
@@ -173,12 +247,16 @@ describe("shouldReleaseGuard", () => {
 
   test("stays held only while work is still going", () => {
     expect(shouldReleaseGuard(endingFor({ chainContinues: true }))).toBe(false);
-    expect(shouldReleaseGuard(endingFor({ directive: "reviewer" }))).toBe(false);
-    expect(shouldReleaseGuard(endingFor({ chainContinues: true, directive: "reviewer" }))).toBe(false);
+    expect(shouldReleaseGuard(endingFor({ directive: addressed("reviewer") }))).toBe(false);
+    expect(shouldReleaseGuard(endingFor({ chainContinues: true, directive: addressed("reviewer") }))).toBe(false);
     // A park is the second holder (#208): the children it started are running under
     // this node, and the aggregation re-invocation is the collection of the turn,
     // not a new one.
     expect(shouldReleaseGuard(endingFor({ parked: true }))).toBe(false);
+    // The third (#937): the machinery armed a validation for this head and calls the
+    // agent back when it lands. Releasing here would write `waiting-for-person` while
+    // a run is on its way, which is the outcome the ending exists to prevent.
+    expect(shouldReleaseGuard(endingFor({ readinessBlockers: ["checks-pending"] }))).toBe(false);
   });
 
   /**
@@ -202,7 +280,7 @@ describe("shouldReleaseGuard", () => {
   /** A ceiling reached mid-chain ends the turn even though something was in flight. */
   test("a ceiling beats work in flight", () => {
     expect(shouldReleaseGuard(endingFor({ endedBecause: "runtime", chainContinues: true }))).toBe(true);
-    expect(shouldReleaseGuard(endingFor({ loopLimitReached: true, directive: "reviewer" }))).toBe(true);
+    expect(shouldReleaseGuard(endingFor({ loopLimitReached: true, directive: addressed("reviewer") }))).toBe(true);
   });
 });
 
@@ -212,17 +290,17 @@ describe("shouldReleaseGuard", () => {
  */
 describe("who runs next", () => {
   test("a hand-off names who to start", () => {
-    expect(nextToDispatch(endingFor({ directive: "reviewer" }))).toEqual({ agent: "reviewer" });
+    expect(nextToDispatch(endingFor({ directive: addressed("reviewer") }))?.agent).toEqual(addressed("reviewer"));
   });
 
   test("nothing is started on any other ending", () => {
     for (const overrides of [
-      { succeeded: false, directive: "reviewer" },
-      { endedBecause: "stopped", directive: "reviewer" },
-      { endedBecause: "runtime", directive: "reviewer" },
-      { endedBecause: "loop", directive: "reviewer" },
-      { endedBecause: "context_limit", directive: "reviewer" },
-      { loopLimitReached: true, directive: "reviewer" },
+      { succeeded: false, directive: addressed("reviewer") },
+      { endedBecause: "stopped", directive: addressed("reviewer") },
+      { endedBecause: "runtime", directive: addressed("reviewer") },
+      { endedBecause: "loop", directive: addressed("reviewer") },
+      { endedBecause: "context_limit", directive: addressed("reviewer") },
+      { loopLimitReached: true, directive: addressed("reviewer") },
       { chainContinues: true },
       { reported: false },
       {},
@@ -236,24 +314,24 @@ describe("who runs next", () => {
    * was named, and this is where the chain stops rather than taking them.
    */
   test("the chain's limit names who would have run", () => {
-    expect(refusedByChainLimit(endingFor({ loopLimitReached: true, directive: "reviewer" }))).toEqual({
-      agent: "reviewer",
+    expect(refusedByChainLimit(endingFor({ loopLimitReached: true, directive: addressed("reviewer") }))).toEqual({
+      agent: addressed("reviewer"),
     });
   });
 
   test("this run's own ceiling is not that refusal", () => {
-    expect(refusedByChainLimit(endingFor({ endedBecause: "runtime", directive: "reviewer" }))).toBeUndefined();
+    expect(refusedByChainLimit(endingFor({ endedBecause: "runtime", directive: addressed("reviewer") }))).toBeUndefined();
   });
 
   test("a hand-off that happened is not a refusal", () => {
-    expect(refusedByChainLimit(endingFor({ directive: "reviewer" }))).toBeUndefined();
+    expect(refusedByChainLimit(endingFor({ directive: addressed("reviewer") }))).toBeUndefined();
   });
 
   /** Exactly one of the two can ever be answered, or a step would both run and be explained away. */
   test("no ending both dispatches and refuses", () => {
     for (const overrides of [
-      { directive: "reviewer" },
-      { loopLimitReached: true, directive: "reviewer" },
+      { directive: addressed("reviewer") },
+      { loopLimitReached: true, directive: addressed("reviewer") },
       { chainContinues: true },
       { succeeded: false },
       {},
@@ -264,5 +342,50 @@ describe("who runs next", () => {
         JSON.stringify(overrides),
       ).toBe(false);
     }
+  });
+});
+
+/**
+ * When the machinery has to arm the wait (#937).
+ *
+ * One arm per ending, and it is not suppressed by a dispatch that already happened:
+ * the readiness call's own dispatch names no ask, so a green verdict would start
+ * nobody — the wait has to end in a dispatch that can deliver, and the two runs cancel
+ * each other on `atomaton-validate-<number>`.
+ */
+describe("armsChecksWait", () => {
+  test("arms the wait for a turn that ended needing checks, all landing kinds", () => {
+    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-pending"] }))).toBe(true);
+    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-missing"] }))).toBe(true);
+    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-stale"] }))).toBe(true);
+    // And for the same wait with no blocker to name: the read itself failed (#947), so
+    // the validation is what reads the answer again.
+    expect(armsChecksWait(endingFor({ readinessUnread: true }))).toBe(true);
+  });
+
+  test("arms nothing for any turn that delivered something", () => {
+    expect(armsChecksWait(endingFor({}))).toBe(false);
+    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-pending"], merged: true }))).toBe(false);
+    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-pending"], directive: addressed("engineer") }))).toBe(false);
+    expect(armsChecksWait(endingFor({ readinessBlockers: ["checks-failing"] }))).toBe(false);
+  });
+});
+
+/** What counts as a wait: the kinds another validation can answer. */
+describe("waitingOnChecks", () => {
+  test("is the landing kinds and nothing else", () => {
+    expect(waitingOnChecks(undefined)).toBe(false);
+    expect(waitingOnChecks([])).toBe(false);
+    expect(waitingOnChecks(["checks-missing"])).toBe(true);
+    expect(waitingOnChecks(["checks-pending"])).toBe(true);
+    // The stale mirror is the third kind a re-validation answers — it is what the
+    // re-validation is FOR (#933 review): the blocker arrives with
+    // `needsValidationDispatch`, and the dispatch rewrites the mirror.
+    expect(waitingOnChecks(["checks-stale"])).toBe(true);
+    for (const kind of ["checks-failing", "conflicting", "behind", "draft", "blocked", "not-open", "human-authored"]) {
+      expect(waitingOnChecks([kind]), kind).toBe(false);
+    }
+    // A stale mirror beside a red check is a defect to return, not a wait.
+    expect(waitingOnChecks(["checks-stale", "checks-failing"])).toBe(false);
   });
 });

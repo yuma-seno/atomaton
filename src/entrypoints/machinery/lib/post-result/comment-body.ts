@@ -7,6 +7,7 @@
  * the same one.
  */
 import { AGENT_TAG, CHANGED_TAG, ENDED_TAG } from "../../../../adapters/github/tags.ts";
+import type { Addressee } from "../../../../domain/work/addressee.ts";
 import { isMerged, type TargetState } from "../../../../domain/work/closed-target.ts";
 import { shouldMentionOnCompletion } from "../../../../domain/work/completion-mention.ts";
 import { loopAbortLines, type LoopAbort } from "../../../../domain/work/loop-continuation.ts";
@@ -139,18 +140,24 @@ function continuation(
  * two copies this file used to hold — one for the mention, one for the tag.
  */
 function endingHere(args: {
-  directive?: string;
+  directive?: Addressee;
   chainContinues?: string;
   endedBecause?: string;
   reported?: boolean;
+  readinessBlockers?: readonly string[];
+  readinessUnread?: boolean;
+  merged?: boolean;
 }): TurnEnding {
   return endingOf({
     succeeded: true,
     endedBecause: args.endedBecause ?? "",
     loopLimitReached: false,
     chainContinues: isTrue(args.chainContinues),
-    directive: args.directive ?? "",
+    directive: args.directive,
     reported: args.reported === true,
+    readinessBlockers: args.readinessBlockers,
+    readinessUnread: args.readinessUnread === true,
+    merged: args.merged === true,
   });
 }
 
@@ -165,10 +172,13 @@ function endingHere(args: {
  */
 export function makesCompletionMention(signals: {
   notify?: string;
-  directive?: string;
+  directive?: Addressee;
   chainContinues?: string;
   endedBecause?: string;
   reported?: boolean;
+  readinessBlockers?: readonly string[];
+  readinessUnread?: boolean;
+  merged?: boolean;
   agentCalledHuman?: boolean;
   isSubIssue?: boolean;
   issueClosed?: boolean;
@@ -186,7 +196,7 @@ export function makesCompletionMention(signals: {
 export function buildCommentBody(args: {
   agent: string;
   notify?: string;
-  directive?: string;
+  directive?: Addressee;
   chainContinues?: string;
   endedBecause?: string;
   /**
@@ -197,6 +207,14 @@ export function buildCommentBody(args: {
    * too many rather than a silent run filed as a success.
    */
   reported?: boolean;
+  /**
+   * What the run's own merge-readiness answer said it was waiting for, whether the read
+   * itself failed, and whether the run merged anyway — how the ending knows this turn is
+   * `awaiting-checks` (#937, #947). Read from the ops log; see `domain/work/turn.ts`.
+   */
+  readinessBlockers?: readonly string[];
+  readinessUnread?: boolean;
+  merged?: boolean;
   runUrl: string;
   /**
    * The ask this run claimed and its own run id (#285), written onto the ending tag.
