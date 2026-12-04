@@ -293,7 +293,7 @@ export function checksWaitWrite(state: ChecksWaitState): ChecksWaitWrite {
 
 /**
  * The head's required checks, one verdict each — the facts rule 3 of
- * `checksWaitStands` reads. `undefined` when any read that feeds it failed, which the
+ * `checksWaitWrite` reads. `undefined` when any read that feeds it failed, which the
  * rule treats as "not concluded" and leaves the hand-back standing.
  *
  * The contexts are the base branch's rules, the same read `ensureMergeableAtHandoff`
