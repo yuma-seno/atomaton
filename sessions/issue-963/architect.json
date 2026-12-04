@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #963: 実行中のまま固まった run を検知する仕組みがなく、in-progress のまま何時間も放置される\n**Labels:** atomaton/in-progress\n\nhisho Issue #38 で実際に起きたことです。engineer の run（47345903951）が 13:39:58Z にターンを claim して以降、「Run agent」のステップの中で1時間以上、何の出力もなく止まり続けました。push もコメントもなく、その日に走った他の run は全て数分で終わっています。結局、人が気づいて API からキャンセルするまで、Issue は atomaton/in-progress のまま放置されました。\n\n仕組み側の事情はこうです。エージェントのジョブには240分の予算があり、期限はエージェント自身が守る前提になっています。run watch（reconcile-run-ending）が面倒を見るのは「終わったのに報告がない run」だけで、実行中の run は対象外です。つまり、エージェントがクラッシュもせず終了もせず固まった場合、それは「長く働いている run」と区別がつかず、4時間のジョブタイムアウトまで誰にも気づかれません。しかもタイムアウトで殺されると、prepare.ts 自身のコメントにあるとおり、セッション保存も終了処理も届きません。\n\nあるべき姿は、claim されたターンは「終わる」「生きていることが外から分かる」「settlement される」のどれかであり続けることです。生きている証拠が観測できない run を、in-progress の表示のまま何時間も置かないでください。検知の仕組み（エージェント側の定期的な生存信号でも、watch 側の停滞判定でも）は設計に任せますが、検知はジョブ予算より十分に早く働き、本当に長く働いている run を誤って殺さないことが条件です。\n\n受け入れ基準：エージェントのステップで固まった run が、ジョブタイムアウト（240分）より十分に早く検知され、ノードに報告が残って人へ戻ること。生存信号がある run は検知対象にならないこと。hisho #38 の時系列（claim から1時間超・出力なし）をテストで固定すること。",
+      "content": "Issue #963: 実行中のまま固まった run を検知する仕組みがなく、in-progress のまま何時間も放置される\n**Labels:** atomaton/waiting-for-person\n\nhisho Issue #38 で実際に起きたことです。engineer の run（47345903951）が 13:39:58Z にターンを claim して以降、「Run agent」のステップの中で1時間以上、何の出力もなく止まり続けました。push もコメントもなく、その日に走った他の run は全て数分で終わっています。結局、人が気づいて API からキャンセルするまで、Issue は atomaton/in-progress のまま放置されました。\n\n仕組み側の事情はこうです。エージェントのジョブには240分の予算があり、期限はエージェント自身が守る前提になっています。run watch（reconcile-run-ending）が面倒を見るのは「終わったのに報告がない run」だけで、実行中の run は対象外です。つまり、エージェントがクラッシュもせず終了もせず固まった場合、それは「長く働いている run」と区別がつかず、4時間のジョブタイムアウトまで誰にも気づかれません。しかもタイムアウトで殺されると、prepare.ts 自身のコメントにあるとおり、セッション保存も終了処理も届きません。\n\nあるべき姿は、claim されたターンは「終わる」「生きていることが外から分かる」「settlement される」のどれかであり続けることです。生きている証拠が観測できない run を、in-progress の表示のまま何時間も置かないでください。検知の仕組み（エージェント側の定期的な生存信号でも、watch 側の停滞判定でも）は設計に任せますが、検知はジョブ予算より十分に早く働き、本当に長く働いている run を誤って殺さないことが条件です。\n\n受け入れ基準：エージェントのステップで固まった run が、ジョブタイムアウト（240分）より十分に早く検知され、ノードに報告が残って人へ戻ること。生存信号がある run は検知対象にならないこと。hisho #38 の時系列（claim から1時間超・出力なし）をテストで固定すること。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-12-04T14:46:05Z",
@@ -43,13 +43,29 @@
     {
       "role": "user",
       "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "/architect\n前回の続きです。固まった run の検知と、人への差し戻しまで含めて進めてください。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-04T14:58:38Z",
+        "event_type": "issue_comment",
+        "id": 7415144293,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "architect",
-      "event_count": 3,
-      "snapshot_hash": "b0892ba090f35e582514a894ee8aee84b3843f3acb23dc2d57497768cc6705c8",
+      "event_count": 4,
+      "snapshot_hash": "5252522844a75fb558ad6ba640b41031c716c524debfab722166e774b38b19da",
       "version": 1
     }
   },
@@ -64,6 +80,17 @@
       "seconds": 10,
       "server_calls": {},
       "started": "2026-12-04T14:51:35Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-04T15:00:20Z",
+      "ended_because": "failed",
+      "iterations": 0,
+      "loop_recoveries": 0,
+      "messages": 7,
+      "seconds": 9,
+      "server_calls": {},
+      "started": "2026-12-04T15:00:11Z"
     }
   ]
 }
