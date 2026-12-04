@@ -1,0 +1,159 @@
+/**
+ * atoma-launch.test.ts — the wait is bounded and the output arrives while it lasts.
+ *
+ * Every case here is driven through `runBounded` with a command of its own, so what
+ * is being tested is the spawn itself rather than atoma: that a child's output is on
+ * disk before it ends, that an append-mode log keeps the earlier turn's text, and
+ * that a child which never comes back is stopped at the ceiling with what it wrote
+ * still there.
+ */
+import { describe, expect, test } from "bun:test";
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { LAUNCH_HEADROOM_SECS, TIMED_OUT, launchCeilingSecs, runBounded } from "./atoma-launch.ts";
+
+/** Two files in a directory of their own, as the caller would have supplied them. */
+function files(): { outFile: string; logsFile: string } {
+  const dir = mkdtempSync(join(tmpdir(), "atoma-launch-"));
+  return { outFile: join(dir, "atomaton_output.txt"), logsFile: join(dir, "atomaton_logs.txt") };
+}
+
+function bounds(over: Partial<Parameters<typeof runBounded>[1]> & { outFile: string; logsFile: string }) {
+  return {
+    ceilingSecs: 20,
+    killGraceSecs: 1,
+    appendLogs: false,
+    mirror: (_chunk: Buffer) => {},
+    ...over,
+  };
+}
+
+describe("atoma's output while the run lasts", () => {
+  test("stdout is written as it arrives, not once the child ends", async () => {
+    const { outFile, logsFile } = files();
+    const started = runBounded(["bash", "-c", "printf first; sleep 0.5; printf second"], bounds({ outFile, logsFile }));
+
+    // Mid-flight: the child is still in its sleep, and the first chunk is already on
+    // disk. This is the fact a hung run needs — evidence before the wait is over.
+    await Bun.sleep(250);
+    expect(readFileSync(outFile, "utf8")).toBe("first");
+
+    expect(await started).toBe(0);
+    expect(readFileSync(outFile, "utf8")).toBe("firstsecond");
+  });
+
+  test("stderr is written as it arrives, and mirrored to the step's own log", async () => {
+    const { outFile, logsFile } = files();
+    const mirrored: string[] = [];
+    const started = runBounded(
+      ["bash", "-c", "printf note >&2; sleep 0.5; printf end >&2"],
+      bounds({ outFile, logsFile, mirror: (chunk: Buffer) => { mirrored.push(chunk.toString()); } }),
+    );
+
+    await Bun.sleep(250);
+    expect(readFileSync(logsFile, "utf8")).toBe("note");
+
+    expect(await started).toBe(0);
+    expect(readFileSync(logsFile, "utf8")).toBe("noteend");
+    // The same bytes, in the same order, in the step's log — which is where a person
+    // looks while the job is still running.
+    expect(mirrored).toEqual(["note", "end"]);
+  });
+
+  test("a second turn's log is appended to, and the first turn's output is not", async () => {
+    const { outFile, logsFile } = files();
+    writeFileSync(outFile, "first turn's report");
+    writeFileSync(logsFile, "earlier turn\n");
+
+    expect(
+      await runBounded(["bash", "-c", "printf again; printf more >&2"], bounds({ outFile, logsFile, appendLogs: true })),
+    ).toBe(0);
+    expect(readFileSync(logsFile, "utf8")).toBe("earlier turn\nmore");
+    // `outFile` is this run's report and is rewritten either way.
+    expect(readFileSync(outFile, "utf8")).toBe("again");
+  });
+
+  test("a first turn's log is replaced", async () => {
+    const { outFile, logsFile } = files();
+    writeFileSync(logsFile, "stale\n");
+
+    expect(await runBounded(["bash", "-c", "printf fresh >&2"], bounds({ outFile, logsFile }))).toBe(0);
+    expect(readFileSync(logsFile, "utf8")).toBe("fresh");
+  });
+
+  test("an output file exists even when the child writes nothing", async () => {
+    const { outFile, logsFile } = files();
+    writeFileSync(outFile, "stale");
+    expect(await runBounded(["bash", "-c", "true"], bounds({ outFile, logsFile }))).toBe(0);
+    expect(readFileSync(outFile, "utf8")).toBe("");
+  });
+});
+
+describe("a run that does not come back", () => {
+  /**
+   * The shape of the reported hang: the child starts, writes something, and then
+   * stops — for hours, in the real one. Here it stops for longer than the ceiling,
+   * which is all the difference a test needs.
+   */
+  test("is ended at the ceiling, with what it wrote still there", async () => {
+    const { outFile, logsFile } = files();
+
+    const status = await runBounded(
+      ["bash", "-c", "printf partial; sleep 30"],
+      bounds({ outFile, logsFile, ceilingSecs: 0.3, killGraceSecs: 0.3 }),
+    );
+
+    expect(status).toBe(TIMED_OUT);
+    expect(readFileSync(outFile, "utf8")).toBe("partial");
+    expect(readFileSync(logsFile, "utf8")).toContain("no exit within 0.3s");
+  });
+
+  test("is killed outright when it outlasts SIGTERM", async () => {
+    const { outFile, logsFile } = files();
+    const startedAt = Date.now();
+
+    // `trap '' TERM` holds the shell the signal cannot end, so this reaches the
+    // SIGKILL after the grace — and still ends the wait rather than sitting in it.
+    const status = await runBounded(
+      ["bash", "-c", "trap '' TERM; printf up; while :; do sleep 0.05; done"],
+      bounds({ outFile, logsFile, ceilingSecs: 0.2, killGraceSecs: 0.3 }),
+    );
+
+    expect(status).toBe(TIMED_OUT);
+    expect(readFileSync(outFile, "utf8")).toBe("up");
+    expect(Date.now() - startedAt).toBeLessThan(5_000);
+  });
+
+  test("its exit status is distinct from every other this file produces", () => {
+    // 0 and 2 are endings atoma writes; 126, 127 and 143 are the exec failures and
+    // the stop watcher below. A reader has to be able to tell the ceiling apart.
+    expect([0, 1, 2, 126, 127, 143]).not.toContain(TIMED_OUT);
+  });
+});
+
+describe("a command that never started", () => {
+  test("is 127 when it cannot be found", async () => {
+    const { outFile, logsFile } = files();
+    expect(await runBounded(["atomaton-no-such-command"], bounds({ outFile, logsFile }))).toBe(127);
+    expect(readFileSync(logsFile, "utf8")).toContain("atomaton-no-such-command:");
+  });
+
+  test("is 126 when it cannot be executed", async () => {
+    const { outFile, logsFile } = files();
+    const file = join(mkdtempSync(join(tmpdir(), "atoma-launch-")), "not-executable");
+    writeFileSync(file, "#!/bin/sh\ntrue\n");
+    chmodSync(file, 0o644);
+
+    expect(await runBounded([file], bounds({ outFile, logsFile }))).toBe(126);
+  });
+});
+
+describe("the ceiling above atoma's own budget", () => {
+  test("is the budget plus the headroom, never at or below the budget", () => {
+    for (const budget of [300, 3_600, 14_100]) {
+      expect(launchCeilingSecs(budget)).toBe(budget + LAUNCH_HEADROOM_SECS);
+      expect(launchCeilingSecs(budget)).toBeGreaterThan(budget);
+    }
+  });
+});

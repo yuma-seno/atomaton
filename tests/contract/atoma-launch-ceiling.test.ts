@@ -1,0 +1,81 @@
+/**
+ * atoma-launch-ceiling.test.ts — the wait on atoma is bounded above its budget, and
+ * below the job's own time.
+ *
+ * The defect this holds shut is silent in both directions. A ceiling at or below the
+ * budget ends runs that are still inside the time they were given; a ceiling at or
+ * above the job's timeout is a bound that never arrives, because GitHub kills the job
+ * first and a killed job reaches none of the steps that save the session or say what
+ * happened. Neither shows up on a green run, so the numbers are pinned here rather
+ * than left to whoever next raises the budget.
+ *
+ * Both neighbours are read from their own files: prepare.ts owns the reserve the job
+ * keeps for what follows the agent, and atoma's default is the time it allows one MCP
+ * server to initialise — work that happens before its loop and therefore outside the
+ * budget it is given.
+ */
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { JOB_TIMEOUT_MINUTES } from "../../src/workflows/runner/prepare.ts";
+
+const LAUNCH = "src/entrypoints/machinery/lib/atoma-launch.ts";
+const PREPARE = "src/workflows/runner/prepare.ts";
+
+/** The file without its comments: a number named in prose is not the number used. */
+function code(path: string): string {
+  return readFileSync(path, "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .split("\n")
+    .filter((line) => !/^\s*\/\//.test(line))
+    .join("\n");
+}
+
+function numberIn(source: string, pattern: RegExp, file: string, what: string): number {
+  const found = pattern.exec(source);
+  expect(found, `${file}: ${what} is no longer declared where this reads it`).not.toBeNull();
+  return Number((found as RegExpExecArray)[1]);
+}
+
+describe("the wait on atoma", () => {
+  const source = code(LAUNCH);
+  const headroom = numberIn(source, /LAUNCH_HEADROOM_SECS = (\d+)/, LAUNCH, "the headroom");
+  // atoma's own default, quoted from `check-live-tools.ts`'s decision to raise it.
+  const ATOMA_DEFAULT_SECS = 120;
+  const reserve = numberIn(code(PREPARE), /RESERVED_FOR_WHAT_FOLLOWS_SECS = (\d+)/, PREPARE, "the job's reserve");
+
+  test("is a ceiling derived from the budget, not a number beside it", () => {
+    expect(
+      source,
+      `${LAUNCH}: the ceiling must be the budget plus the headroom, so raising the budget raises it too`,
+    ).toContain("return budgetSecs + LAUNCH_HEADROOM_SECS;");
+    expect(
+      source,
+      `${LAUNCH}: the ceiling is the function's answer; a second spelling elsewhere is a second ceiling`,
+    ).toContain("ceilingSecs: launchCeilingSecs(opts.budgetSecs)");
+  });
+
+  test("sits above the budget, and above the time a server may take before the loop", () => {
+    expect(
+      headroom,
+      `${LAUNCH}: a headroom of ${headroom}s is not above atoma's ${ATOMA_DEFAULT_SECS}s server ` +
+        "initialisation, which runs outside the budget, so a working run would be cut during it",
+    ).toBeGreaterThan(ATOMA_DEFAULT_SECS);
+  });
+
+  test("leaves the job's own reserve for the steps after the agent", () => {
+    expect(
+      headroom,
+      `${LAUNCH}: ${headroom}s of headroom spends ${PREPARE}'s ${reserve}s reserve, and the steps that ` +
+        "save the session and report the ending have to run inside what is left",
+    ).toBeLessThan(reserve);
+    expect(headroom + reserve).toBeLessThan(JOB_TIMEOUT_MINUTES * 60);
+  });
+
+  test("is not a spawnSync, which waits for as long as the child lives", () => {
+    expect(
+      source.includes("spawnSync"),
+      `${LAUNCH}: the unbounded wait is what left a hung run in the step until the job timeout; ` +
+        "the child has to be spawned and its wait bounded here",
+    ).toBe(false);
+  });
+});
