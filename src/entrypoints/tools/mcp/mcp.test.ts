@@ -16,7 +16,7 @@ import { removeTemp } from "../../../entrypoints/machinery/testing/harness.ts";
 import { readers } from "../../../adapters/github/thread.ts";
 import { turnEvents, whoseTurn } from "../../../domain/work/thread.ts";
 import { parseCommentCommand } from "../../../domain/work/comment-command.ts";
-import { proseOnly } from "../../../adapters/github/tags.ts";
+import { HOLD_TAG, proseOnly } from "../../../adapters/github/tags.ts";
 
 /**
  * Point this server's `gh` at the fake, and leave the real one unusable.
@@ -3534,6 +3534,9 @@ describe("mcp/github.ts", () => {
         expect(answer.ci_dispatched).toBe(false);
         // No dispatch: a run is going for this commit, so the recovery has nothing to do.
         expect(readFileSync(log, "utf8")).not.toContain('"workflow","run"');
+        // And no hold (#971): the marker says the machinery holds this pull request for a
+        // run it started, and this answer started none.
+        expect(readFileSync(log, "utf8")).not.toContain("hold=validation");
       } finally {
         removeTemp(dir);
         removeTemp(configDir);
@@ -3735,6 +3738,143 @@ describe("mcp/github.ts", () => {
         // answer, and it is not the run that writes the mirror.
         expect(answer.ci_dispatched).toBe(false);
         expect(readFileSync(log, "utf8")).toContain("atomaton-validate-pr.yml");
+      } finally {
+        removeTemp(dir);
+        removeTemp(configDir);
+      }
+    });
+
+    /**
+     * The hold the other two dispatchers already post (#971).
+     *
+     * A validation this tool starts names no ask, so nothing has claimed anything ON the
+     * pull request while it runs — the same window `create_pr` opens: a comment a person
+     * leaves there reads as a person's turn and is kept, and a verdict already on its way
+     * lands on a thread that moved under it. Read through the reader the guard uses
+     * rather than against the prose: the marker is the promise, the wording is not.
+     */
+    test("a dispatch puts the same validation hold on the pull request that create_pr does", async () => {
+      const configDir = makeConfigDir({ merge: { policy: "auto" } });
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-readiness-hold-"));
+      const log = join(dir, "gh.log");
+      try {
+        const r = await call(
+          "check_merge_readiness",
+          {},
+          [
+            {
+              match: ["pr", "view", "802", "isDraft,author"],
+              stdout: JSON.stringify({
+                isDraft: false,
+                author: { is_bot: true },
+                state: "OPEN",
+                headRefOid: "abc123",
+                headRefName: "atomaton/issue-300",
+                baseRefName: "main",
+                title: "Deliver #300",
+                labels: [],
+              }),
+            },
+            { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
+            { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
+            { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
+            { match: ["actions/workflows/atomaton-check.yml/runs"], stdout: JSON.stringify({ workflow_runs: [] }) },
+            {
+              match: ["rules/branches/main"],
+              stdout: JSON.stringify([
+                {
+                  type: "required_status_checks",
+                  parameters: { required_status_checks: [{ context: "atomaton-check" }] },
+                },
+              ]),
+            },
+            { match: ["pulls/802/files"], stdout: "" },
+            { match: ["workflow", "run"], stdout: "" },
+            { match: ["pr", "comment"], stdout: "" },
+          ],
+          { TYPE: "pr", NUMBER: "802", ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+        );
+        const answer = JSON.parse(r.result.content[0].text) as { ci_dispatched: boolean };
+        expect(answer.ci_dispatched).toBe(true);
+
+        const calls = readFileSync(log, "utf8")
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line) as string[]);
+        const hold = calls.findIndex((argv) => argv[0] === "pr" && argv[1] === "comment");
+        const dispatch = calls.findIndex((argv) => argv[0] === "workflow" && argv[1] === "run");
+        expect(hold, "the hold is posted").toBeGreaterThanOrEqual(0);
+        expect(hold, "and only after the dispatch it stands for").toBeGreaterThan(dispatch);
+        const argv = calls[hold] ?? [];
+        const body = argv[argv.indexOf("--body") + 1] ?? "";
+        expect(readers.isMachineryHold(body), "the guard reads this as the machinery's turn").toBe(true);
+        expect(HOLD_TAG.readProse(body)).toBe("validation");
+        // Excluded from the next run's context, as the other two sites write it.
+        expect(body).toContain("atomaton:llm-context=exclude");
+      } finally {
+        removeTemp(dir);
+        removeTemp(configDir);
+      }
+    });
+
+    /**
+     * A dispatch GitHub refused leaves no hold (#971).
+     *
+     * The marker says the machinery has asked for a run here. A refused dispatch is a run
+     * nobody started, and a marker left standing for it is the newest turn event for good:
+     * the guard would remove every comment a person writes on that pull request, with a
+     * notice telling them to wait for something that is not coming.
+     */
+    test("a refused dispatch leaves no hold on the pull request", async () => {
+      const configDir = makeConfigDir({ merge: { policy: "auto" } });
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-readiness-nohold-"));
+      const log = join(dir, "gh.log");
+      try {
+        const r = await call(
+          "check_merge_readiness",
+          {},
+          [
+            {
+              match: ["pr", "view", "802", "isDraft,author"],
+              stdout: JSON.stringify({
+                isDraft: false,
+                author: { is_bot: true },
+                state: "OPEN",
+                headRefOid: "abc123",
+                headRefName: "atomaton/issue-300",
+                baseRefName: "main",
+                title: "Deliver #300",
+                labels: [],
+              }),
+            },
+            { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
+            { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
+            { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
+            { match: ["actions/workflows/atomaton-check.yml/runs"], stdout: JSON.stringify({ workflow_runs: [] }) },
+            {
+              match: ["rules/branches/main"],
+              stdout: JSON.stringify([
+                {
+                  type: "required_status_checks",
+                  parameters: { required_status_checks: [{ context: "atomaton-check" }] },
+                },
+              ]),
+            },
+            { match: ["pulls/802/files"], stdout: "" },
+            // GitHub refusing the dispatch. The fake answers on stdout whatever the code.
+            { match: ["workflow", "run"], code: 1, stdout: "HTTP 404: Not Found" },
+            { match: ["pr", "comment"], stdout: "" },
+          ],
+          { TYPE: "pr", NUMBER: "802", ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+        );
+        const answer = JSON.parse(r.result.content[0].text) as { ci_dispatched: boolean };
+        expect(answer.ci_dispatched).toBe(false);
+        const calls = readFileSync(log, "utf8")
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line) as string[]);
+        expect(calls.some((argv) => argv[0] === "pr" && argv[1] === "comment")).toBe(false);
+        expect(readFileSync(log, "utf8")).not.toContain("hold=validation");
       } finally {
         removeTemp(dir);
         removeTemp(configDir);

@@ -299,9 +299,10 @@ describe("the wiring in the generated workflows (#937)", () => {
    *
    * `check_merge_readiness` starts a validation itself for a required check that has
    * never run, and that dispatch names no ask — so on a green verdict the run it would
-   * start is refused for naming no ask comment, and the pull request keeps the hold with
-   * nothing running. There is therefore no "already watched" suppression anywhere: the
-   * arm step's only gate is the ending's own output, and it always carries an ask.
+   * start is refused for naming no ask comment, and the hold that tool posted stands on
+   * the pull request with nothing running. There is therefore no "already watched"
+   * suppression anywhere: the arm step's only gate is the ending's own output, and it
+   * always carries an ask.
    */
   test("the arm is not suppressed by the tool's own mid-turn dispatch, and always carries an ask", () => {
     const decide = runners.find((step) => step.name === "Decide how this turn ended");
