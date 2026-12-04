@@ -1,0 +1,395 @@
+diff --git a/src/adapters/github/removed-comment.test.ts b/src/adapters/github/removed-comment.test.ts
+index a1e91f20..2bea223e 100644
+--- a/src/adapters/github/removed-comment.test.ts
++++ b/src/adapters/github/removed-comment.test.ts
+@@ -3,6 +3,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+ import { importable, runWithFakeGh, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
++import { takeDownDuringPark } from "./removed-comment.ts";
++import { QUOTES_TAG } from "./tags.ts";
++import type { WatchComment } from "../../domain/work/run-report.ts";
+ 
+ /**
+  * removed-comment.test.ts — taking a person's command off the thread (#822).
+@@ -262,3 +265,118 @@ describe("takeDownPersonCommand", () => {
+     expect(r.ghCalls.some((c) => c[0] === "issue" && c[1] === "comment" && !c.includes("--repo"))).toBe(true);
+   });
+ });
++
++/**
++ * `takeDownDuringPark` — the take-down record a hand-back to a person still owes its
++ * author (#967). Pure, so it is tested in process: it reads no `gh`, it reads the
++ * comments it is handed.
++ */
++describe("takeDownDuringPark", () => {
++  /** A comment as the watch carries it, with the shaping's own quotation rule. */
++  function entry(opts: { id: number; body: string; human?: boolean }): WatchComment {
++    const isHuman = opts.human ?? false;
++    return { id: opts.id, body: opts.body, isHuman, quoted: !isHuman && QUOTES_TAG.has(opts.body), createdAt: "" };
++  }
++
++  /** The park the expiry ends: a `waiting` ending, the thread's newest turn event. */
++  const PARK = entry({ id: 5, body: "<!-- atomaton:ended=waiting answers=3 run=1 -->" });
++
++  /** The guard's notice for a comment taken down during the park, quoting what it removed. */
++  function guardNotice(quotedId: number, author: string): WatchComment {
++    return entry({
++      id: 9,
++      body: [
++        "<!-- atomaton:llm-context=exclude -->",
++        `<!-- atomaton:quotes=${quotedId} -->`,
++        `@${author} Your comment was removed because this node's agent parked the turn on the agents working under it, and the ball comes back when they finish and the parent resumes. Nothing here reaches anyone before then, so please comment again once the parent has picked the work back up.`,
++      ].join("\n"),
++    });
++  }
++
++  test("the newest take-down during the park, its author named", () => {
++    expect(takeDownDuringPark([PARK, guardNotice(2, "mocha")])).toEqual({ author: "mocha" });
++  });
++
++  test("the newest of two take-downs, both unanswered", () => {
++    expect(takeDownDuringPark([PARK, guardNotice(2, "mocha"), guardNotice(6, "octocat")])).toEqual({ author: "octocat" });
++  });
++
++  /**
++   * A claim is not a turn event, so the newest event alone does not say the park is
++   * still standing: the run that picks the parked work back up (#208) claims it
++   * without moving the newest event off `waiting`. The take-downs written under that
++   * claim are the resumed run's, and the hand-back this reader feeds is not the one
++   * that follows them.
++   */
++  test("a take-down under a resumed run's claim is the resumed run's, not the park's", () => {
++    const resumed = entry({ id: 13, body: "<!-- atomaton:took=3 run=9 -->" });
++    expect(takeDownDuringPark([PARK, resumed, guardNotice(2, "mocha")])).toBeUndefined();
++  });
++
++  test("a take-down the resume followed stands down with it", () => {
++    const resumed = entry({ id: 13, body: "<!-- atomaton:took=3 run=9 -->" });
++    expect(takeDownDuringPark([PARK, guardNotice(2, "mocha"), resumed])).toBeUndefined();
++  });
++
++  /** The #827 sweep's notice: the removed command was replaced by one the machinery took up. */
++  test("a supersede record is a command the machinery took up, not one to re-post", () => {
++    const sweep = entry({
++      id: 14,
++      body: [
++        "<!-- atomaton:llm-context=exclude -->",
++        "<!-- atomaton:quotes=2 -->",
++        "<!-- atomaton:supersede=2 by=11 run=5 -->",
++        "@mocha Your `/reviewer` command will never be run.",
++      ].join("\n"),
++    });
++    expect(takeDownDuringPark([PARK, sweep])).toBeUndefined();
++  });
++
++  test("a person's word after the notice answers it", () => {
++    const comments = [PARK, guardNotice(2, "mocha"), entry({ id: 12, body: "thanks — waiting for the subtree", human: true })];
++    expect(takeDownDuringPark(comments)).toBeUndefined();
++  });
++
++  test("a take-down before the park's ending is not this hand-back's", () => {
++    expect(takeDownDuringPark([guardNotice(2, "mocha"), PARK])).toBeUndefined();
++  });
++
++  test("a thread whose newest event is not a park has no answer", () => {
++    const comments = [PARK, guardNotice(2, "mocha"), entry({ id: 6, body: "<!-- atomaton:ended=done answers=0 run=0 -->" })];
++    expect(takeDownDuringPark(comments)).toBeUndefined();
++  });
++
++  test("an empty thread has no answer", () => {
++    expect(takeDownDuringPark([])).toBeUndefined();
++  });
++
++  test("a stop receipt quotes a command that was acted on, not one that was discarded", () => {
++    const receipt = entry({
++      id: 11,
++      body: [
++        "<!-- atomaton:llm-context=exclude -->",
++        "<!-- atomaton:quotes=2 -->",
++        "<!-- atomaton:stop=requested -->",
++        "Atomaton: stop requested.",
++      ].join("\n"),
++    });
++    expect(takeDownDuringPark([PARK, receipt])).toBeUndefined();
++  });
++
++  test("a quotation of a comment still on the page is not a removal", () => {
++    const stillThere = entry({ id: 2, body: "/reviewer\nplease", human: true });
++    expect(takeDownDuringPark([stillThere, PARK, guardNotice(2, "mocha")])).toBeUndefined();
++  });
++
++  test("a notice that names nobody is answered unaddressed", () => {
++    const anonymous = entry({
++      id: 9,
++      body: [
++        "<!-- atomaton:llm-context=exclude -->",
++        "<!-- atomaton:quotes=2 -->",
++        "Your comment could not be removed, and will not be acted on, because the ball is with an agent.",
++      ].join("\n"),
++    });
++    expect(takeDownDuringPark([PARK, anonymous])).toEqual({ author: "" });
++  });
++});
+diff --git a/src/adapters/github/removed-comment.ts b/src/adapters/github/removed-comment.ts
+index b8c3aaf8..171db09b 100644
+--- a/src/adapters/github/removed-comment.ts
++++ b/src/adapters/github/removed-comment.ts
+@@ -62,11 +62,17 @@
+ import { gh, ghRead } from "./gh.ts";
+ import { commentOn } from "./comments.ts";
+ import { actorOfUserType } from "./actor.ts";
+-import { LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly, SUPERSEDE_TAG } from "./tags.ts";
++import { LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly, STOP_TAG, SUPERSEDE_TAG } from "./tags.ts";
+ import { readers, readAskState } from "./thread.ts";
+-import { askStanding, type AskStanding } from "../../domain/work/thread.ts";
++import {
++  askStanding,
++  newestEventEntry,
++  shapedThread,
++  type AskStanding,
++} from "../../domain/work/thread.ts";
+ import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
+-import { mentionPrefix } from "../../domain/work/mention.ts";
++import { mentionPrefix, mentionsIn } from "../../domain/work/mention.ts";
++import type { WatchComment } from "../../domain/work/run-report.ts";
+ 
+ /**
+  * Ceiling on the preserved text, so the notice stays well under GitHub's 65,536-character
+@@ -302,3 +308,84 @@ export function takeDownPersonCommand(opts: {
+   );
+   return deleted ? "removed" : "failed";
+ }
++
++/**
++ * The take-down a hand-back to a person still owes its author (#967).
++ */
++export interface UnaddressedTakeDown {
++  /**
++   * The login the take-down notice addressed — the removed command's author, or `""`
++   * when the notice named nobody, which the caller reads as "say it unaddressed".
++   */
++  author: string;
++}
++
++/**
++ * The newest take-down of a person's command that a hand-back to a person has not
++ * accounted for (#967).
++ *
++ * A person's command taken down while the ball was with the machinery is gone from the
++ * thread, and its author was told why at the moment of the removal — but the notice
++ * that later hands the turn back says only "the turn is yours". An author who takes
++ * that at its word believes the removed command is queued and waiting: hisho PR #52's
++ * chain ran on exactly that gap, the guard's notice saying wait and a later notice
++ * saying the turn was theirs with the command between the two already deleted.
++ *
++ * This reads the record the take-down notice is — the `atomaton:quotes` tag naming the
++ * comment whose text it preserves (#822) — and answers the newest one the thread has
++ * not moved past, which the expiry hand-back (`expire-checks-wait.ts`) turns into one
++ * sentence: your command from during the wait was taken down; re-post it.
++ *
++ * The scoping is the park, because that is the hand-back this answers:
++ *
++ *   - the park must still be the ball the thread leaves: the newest turn event is a
++ *     `waiting` ending — the parked turn the expiry ends (#937) — and no claim follows
++ *     it. A claim is not a turn event (`eventOf` folds only an ending, a wrapped-up
++ *     handover and a requested agent), so a run that picks the parked work back up
++ *     (#208) leaves the newest event on the park's own ending while it works — the
++ *     same fact `openClaimOn`'s `claimed` flag reads — and the take-downs written
++ *     under it are the resumed run's, not the park's. A take-down written before the
++ *     claim stands down with them: its re-post moment is the resume the claim names,
++ *     not the hand-back this feeds. The supersede record (#827) is excluded beside
++ *     them: it is the claim sweep closing an ask a newer command replaced, and
++ *     "re-post this" is the wrong word for a command the machinery took up.
++ *   - only notices written after that ending. A take-down during an ordinary run is
++ *     that run's own hand-back to acknowledge, which is a different writer.
++ *   - no person's comment after the notice. A command re-posted during the park is
++ *     taken down again in its turn, so the newest notice is the one still standing; a
++ *     person's word after it means they were on the thread after the removal, and the
++ *     sentence would tell them what they had just read.
++ *   - the quoted comment must be gone from the listing. Every writer of the tag quotes
++ *     a comment it deleted, so this is a check rather than a necessity — it is what
++ *     keeps a future notice that quotes a live comment from reading as a removal.
++ *   - a stop receipt quotes the removed `!stop` too, and a stop is acted on rather
++ *     than discarded: STOP_TAG excludes it.
++ *
++ * The author comes from the notice's own opening mention — the removed comment is
++ * gone, so the notice is where whose it was is written — and code is skipped on that
++ * read (`mentionsIn`), so the command lines inside the preserved block never name
++ * anybody. Pure: comments in, one record or nothing out.
++ */
++export function takeDownDuringPark(comments: readonly WatchComment[]): UnaddressedTakeDown | undefined {
++  const shaped = shapedThread(comments, readers);
++  if (shaped.events[shaped.events.length - 1] !== "waiting") return undefined;
++  const park = newestEventEntry(comments, readers);
++  if (park === undefined) return undefined;
++
++  let last: UnaddressedTakeDown | undefined;
++  for (const entry of comments.slice(comments.indexOf(park) + 1)) {
++    if (entry.isHuman) {
++      last = undefined;
++      continue;
++    }
++    // A claim after the park's ending is the parent picking the work back up (#208):
++    // the take-downs from there on are the resumed run's, and the hand-back this
++    // reader feeds is not the one that follows them.
++    if (readers.claim(entry.body) !== undefined) return undefined;
++    if (!entry.quoted || STOP_TAG.has(entry.body) || SUPERSEDE_TAG.has(entry.body)) continue;
++    const quotedId = QUOTES_TAG.readProse(entry.body);
++    if (quotedId === undefined || comments.some((comment) => comment.id === quotedId)) continue;
++    last = { author: mentionsIn(entry.body)[0] ?? "" };
++  }
++  return last;
++}
+diff --git a/src/entrypoints/machinery/expire-checks-wait.test.ts b/src/entrypoints/machinery/expire-checks-wait.test.ts
+index ae93e145..09f90d17 100644
+--- a/src/entrypoints/machinery/expire-checks-wait.test.ts
++++ b/src/entrypoints/machinery/expire-checks-wait.test.ts
+@@ -98,3 +98,68 @@ describe("expire-checks-wait.ts", () => {
+     expect(r.ghCalls).toEqual([]);
+   });
+ });
++
++/**
++ * #967: a person's command taken down while the node was parked is gone from the
++ * thread, and the hand-back that ends the park is the moment to say so. Without the
++ * sentence the author reads "the turn is yours" over a command they believe is queued
++ * and waiting — the chain hisho PR #52 ran on, a guard notice saying wait and a later
++ * notice saying the turn was theirs with the command between the two already deleted.
++ */
++describe("the hand-back's acknowledgment of a take-down during the wait (#967)", () => {
++  test("says the removed command is not queued: it was taken down, and re-posting is the way", () => {
++    const body = checksWaitExpiredNotice("octocat", "not-armed", 7, { author: "octocat" });
++    expect(body).toContain("Your comment written during the wait was taken down");
++    expect(body).toContain("Comment again if you still want that run");
++  });
++
++  test("addresses the removed command's author when the hand-back went to somebody else", () => {
++    const body = checksWaitExpiredNotice("octocat", "not-armed", 7, { author: "mocha" });
++    expect(body).toContain("@mocha — the comment you wrote during the wait was taken down");
++  });
++
++  test("nothing taken down, nothing said", () => {
++    expect(checksWaitExpiredNotice("octocat", "not-armed", 7)).not.toContain("taken down");
++  });
++
++  /**
++   * End to end, through the thread read: a guard notice quoting the removed command,
++   * written after the `waiting` ending the expiry ends, with nothing from the person
++   * after it. The comments rule is listed first because `/issues/7` matches it too.
++   */
++  test("acknowledges a command the guard took down during the park the expiry ends", () => {
++    const comments = [
++      { id: 3, body: "<!-- atomaton:ended=waiting answers=2 run=1 -->", user: { type: "Bot" }, created_at: "2026-01-01T00:00:00Z" },
++      {
++        id: 4,
++        body: [
++          "<!-- atomaton:llm-context=exclude -->",
++          "<!-- atomaton:quotes=2 -->",
++          "@mocha Your comment was removed because this node's agent parked the turn on the agents working under it, and the ball comes back when they finish and the parent resumes. Nothing here reaches anyone before then, so please comment again once the parent has picked the work back up.",
++        ].join("\n"),
++        user: { type: "Bot" },
++        created_at: "2026-01-01T00:01:00Z",
++      },
++    ];
++    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), ["--repo", "o/r", "--number", "7", "--why", "not-armed"], {
++      rules: [{ match: ["api", "repos/o/r/issues/7/comments"], stdout: JSON.stringify(comments) }, OPEN_PR],
++    });
++    expect(r.status, r.stderr).toBe(0);
++    const call = r.ghCalls.find((c) => c.includes("comment")) ?? [];
++    const text = call[call.indexOf("--body") + 1] ?? "";
++    expect(text).toContain("@mocha — the comment you wrote during the wait was taken down");
++    expect(text).toContain("Comment again if you still want that run");
++  });
++
++  /** A thread that cannot be read is a notice without the sentence, not without the hand-back. */
++  test("posts the notice without the acknowledgment when the thread cannot be read", () => {
++    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), ["--repo", "o/r", "--number", "7", "--why", "not-armed"], {
++      rules: [OPEN_PR],
++    });
++    expect(r.status, r.stderr).toBe(0);
++    const call = r.ghCalls.find((c) => c.includes("comment")) ?? [];
++    const text = call[call.indexOf("--body") + 1] ?? "";
++    expect(text).toContain("the turn is yours");
++    expect(text).not.toContain("taken down");
++  });
++});
+diff --git a/src/entrypoints/machinery/expire-checks-wait.ts b/src/entrypoints/machinery/expire-checks-wait.ts
+index 02b36f7f..a83a5855 100644
+--- a/src/entrypoints/machinery/expire-checks-wait.ts
++++ b/src/entrypoints/machinery/expire-checks-wait.ts
+@@ -48,6 +48,8 @@ import { commentOnDetailed } from "../../adapters/github/comments.ts";
+ import { resolveNotify } from "../../adapters/github/notify.ts";
+ import { withLLMContext } from "../../adapters/github/tags.ts";
+ import { turnHeader } from "../../adapters/github/turn-comment.ts";
++import { readRunWatchThread } from "../../adapters/github/thread.ts";
++import { takeDownDuringPark, type UnaddressedTakeDown } from "../../adapters/github/removed-comment.ts";
+ import { applyTurnLabels } from "./lib/turn-labels.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ 
+@@ -76,7 +78,7 @@ const WHY: Record<ExpiryReason, string> = {
+  * mention when it is not: a body with no `@` still says the turn is theirs, and inventing
+  * a login to address would notify somebody who never asked.
+  */
+-export function checksWaitExpiredNotice(notify: string, why: ExpiryReason, number: string | number): string {
++export function checksWaitExpiredNotice(notify: string, why: ExpiryReason, number: string | number, takenDown?: UnaddressedTakeDown): string {
+   const who = notify === "" ? "" : `@${notify} — `;
+   const lines = [
+     ...turnHeader({ ended: "done", audience: "person" }),
+@@ -85,6 +87,7 @@ export function checksWaitExpiredNotice(notify: string, why: ExpiryReason, numbe
+     "Nothing is running now and nothing is queued to start, so the turn is yours.",
+     "The head commit's required checks are what to look at; `/<agent>` asks for the next",
+     "run once you have decided what it should be.",
++    ...(takenDown === undefined ? [] : ["", takenDownDuringParkLine(notify, takenDown)]),
+   ];
+   // `exclude` is the audience that keeps it out of a later run's context: a notice
+   // addressed to a person is not something the machinery was told. `missingEndingNotice`
+@@ -92,6 +95,26 @@ export function checksWaitExpiredNotice(notify: string, why: ExpiryReason, numbe
+   return withLLMContext("exclude", lines.join("\n"));
+ }
+ 
++/**
++ * The sentence that says what became of a command written during the wait (#967).
++ *
++ * The guard took it down while the node was parked, its author was told then, and the
++ * re-post is the way to still get the run. The sentence does not promise a moment for
++ * it: the expiry's hand-back does not close the parked claim (#208's own question), so
++ * inside the hold window the guard refuses a re-post the same way it refused the
++ * first — and its refusal notice is what names the moment to come back. Addressed to
++ * the removed command's author when the take-down notice named one and it is not the
++ * person the node was handed back to, and left to the opening mention when it is the
++ * same person or the notice named nobody.
++ */
++function takenDownDuringParkLine(notify: string, takenDown: UnaddressedTakeDown): string {
++  const author = takenDown.author.trim();
++  if (author !== "" && author !== notify) {
++    return `@${author} — the comment you wrote during the wait was taken down; the take-down notice on the thread preserves what it said. Comment again if you still want that run — and if the guard removes that comment too, the machinery is still holding the node, and its notice says when to comment again.`;
++  }
++  return "Your comment written during the wait was taken down; the take-down notice on the thread preserves what it said. Comment again if you still want that run — and if the guard removes that comment too, the machinery is still holding the node, and its notice says when to comment again.";
++}
++
+ function main(): void {
+   const { values } = parseArgs({
+     args: Bun.argv.slice(2),
+@@ -118,7 +141,20 @@ function main(): void {
+   } catch (error) {
+     console.error(`::warning::could not resolve who to notify: ${(error as Error).message}`);
+   }
+-  const posted = commentOnDetailed(repo, Number(number), checksWaitExpiredNotice(notify, why, number));
++
++  // #967: a person's command taken down while the node was parked is gone from the
++  // thread, and this hand-back is the moment to say so — the person reading "the turn
++  // is yours" otherwise reads the removed command as queued and waiting. Best-effort
++  // like the notify read: a thread that cannot be read leaves the notice without the
++  // sentence rather than without the hand-back.
++  let takenDown: UnaddressedTakeDown | undefined;
++  try {
++    takenDown = takeDownDuringPark(readRunWatchThread(repo, Number(number)).entries);
++  } catch (error) {
++    console.error(`::warning::could not read the thread for a take-down to acknowledge: ${(error as Error).message}`);
++  }
++
++  const posted = commentOnDetailed(repo, Number(number), checksWaitExpiredNotice(notify, why, number, takenDown));
+   if (!posted.ok) console.error(`::warning::could not post the expiry notice: ${posted.stderr || posted.stdout}`);
+ 
+   applyTurnLabels("with-person", repo, number, { handoffCheck: false });
