@@ -61339,5 +61339,53 @@
         "started": "2026-12-04T06:25:05Z"
       }
     ]
+  },
+  {
+    "path": "sessions/pr-957/atomaton.json",
+    "agent": "atomaton",
+    "messages": 36,
+    "calls": 16,
+    "failed": 0,
+    "refused": 0,
+    "skills": [],
+    "reported": true,
+    "tools": {
+      "bash": 10,
+      "grep": 1,
+      "read": 2,
+      "edit": 1,
+      "commit_and_push": 1,
+      "get_check_runs": 1
+    },
+    "acts": {
+      "other": 8,
+      "search": 2
+    },
+    "runs": [
+      {
+        "compactions": 0,
+        "ended": "2026-12-04T08:05:22Z",
+        "ended_because": "completed",
+        "iterations": 13,
+        "loop_recoveries": 0,
+        "messages": 36,
+        "seconds": 159,
+        "server_calls": {
+          "files": {
+            "edit": 1,
+            "grep": 1,
+            "read": 2
+          },
+          "github": {
+            "commit_and_push": 1,
+            "get_check_runs": 1
+          },
+          "shell": {
+            "bash": 10
+          }
+        },
+        "started": "2026-12-04T08:02:43Z"
+      }
+    ]
   }
 ]
