@@ -580,6 +580,36 @@ describe("post-result-comment.ts buildCommentBody", () => {
     });
     expect(body).not.toContain("Counted from the session");
   });
+
+  /**
+   * #972: the report is the one text in this comment the machinery did not write.
+   *
+   * The tags this file writes are its own, in their own places, and one of them is the
+   * ending. The agent's text is beside them, and when it quotes the wire form to
+   * explain it — PR #969's ending quoted the `took` marker while describing a test
+   * fixture — the marker reached the thread in prose and the guard read it as a claim:
+   * the node then read as an agent's for as long as the thread lasts, and two of a
+   * person's commands were taken down. A fence is somebody explaining the format, so
+   * that sample stays.
+   */
+  test("strips a marker the run's report quotes, and leaves a fenced sample", () => {
+    const marker = "<!-- atomaton:took=999 run=3 -->";
+    const body = buildCommentBody({
+      agent: "atomaton",
+      runUrl: "http://example.com/run/1",
+      output: [
+        `I used the wire form \`${marker}\` as a fixture.`,
+        "",
+        "```html",
+        marker,
+        "```",
+      ].join("\n"),
+    });
+
+    // Exactly the one in the fence: the quoted one is gone.
+    expect(body.match(/atomaton:took/g)).toHaveLength(1);
+    expect(body).toContain("I used the wire form");
+  });
 });
 
 describe("post-result-comment.ts main", () => {
