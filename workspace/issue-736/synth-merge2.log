@@ -1,8 +1,0 @@
-$ bun run src/synth-workflows.ts && bun run src/build-dist.ts
-[github-actions-workflow-ts] wac.config.ts config file found in root dir
-[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-check.yml:
-[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-deploy.yml:
-SyntaxError: Export named 'ref' not found in module '/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/post-result-comment.ts'.
-
-Bun v1.4.2 (Linux x64)
-error: script "synth" exited with code 1
