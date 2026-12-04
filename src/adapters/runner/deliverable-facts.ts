@@ -43,9 +43,9 @@ export function agentNamesIn(agentDir: string): string[] {
     .sort();
 }
 
-/** File names in `workflowDir`, `.yml` and `.yaml` alike — a dispatch accepts either. */
+/** File names in `workflowDir`, `.yml` and `.yaml` alike — a dispatch accepts either, sorted so two reports read alike. */
 export function workflowFilesIn(workflowDir: string): string[] {
-  return entriesIn(workflowDir, "workflow files cannot be listed").filter(
-    (file) => file.endsWith(".yml") || file.endsWith(".yaml"),
-  );
+  return entriesIn(workflowDir, "workflow files cannot be listed")
+    .filter((file) => file.endsWith(".yml") || file.endsWith(".yaml"))
+    .sort();
 }
