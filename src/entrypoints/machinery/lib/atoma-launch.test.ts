@@ -8,7 +8,7 @@
  * still there.
  */
 import { describe, expect, test } from "bun:test";
-import type { ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -191,24 +191,39 @@ describe("a run that does not come back", () => {
 
 describe("stopping the child", () => {
   /**
-   * The shape EPERM takes on a hosted runner: the pid is not this user's any more.
-   * The fallback is the grant the run already holds — the same `sudo -n -u` that
-   * started atoma — asked to kill the process GROUP as that user, so a `sudo` above
-   * atoma that is root's does not have to be signalable for atoma to be.
+   * The state a hosted runner is in, and the reason the grant cannot be a fallback.
+   *
+   * The `sudo` this run spawns is setuid, so only its effective and saved uid become
+   * root's while its REAL uid stays the runner user's — and `kill(2)` allows a signal
+   * when the sender's real uid matches the target's. The group signal is therefore
+   * DELIVERED and returns success, having reached `sudo` alone: atoma, which that
+   * `sudo` became or started, is the tool user's and stays running.
+   *
+   * So this holds a live child this user's group signal DOES stop, and requires the
+   * grant to be issued for it anyway. A stop that returns once the group signal has
+   * succeeded — which is what the runner's `sudo` makes it look like — writes nothing
+   * into `recorded`, and this test goes red.
    */
-  test("goes through the tool user's grant when the signal is not this user's", () => {
+  test("goes through the tool user's grant even for a child this user can signal", () => {
     const dir = mkdtempSync(join(tmpdir(), "atoma-launch-"));
     const recorded = join(dir, "argv.txt");
-    writeFileSync(join(dir, "sudo"), `#!/bin/bash\nprintf '%s\\n' "$@" > ${JSON.stringify(recorded)}\n`);
+    writeFileSync(join(dir, "sudo"), `#!/bin/bash\nprintf '%s\\n' "$@" >> ${JSON.stringify(recorded)}\n`);
     chmodSync(join(dir, "sudo"), 0o755);
 
-    const gone = Bun.spawnSync({ cmd: ["bash", "-c", "true"] });
+    const child = spawn("bash", ["-c", "sleep 30"], { stdio: "ignore", detached: true });
     const path = process.env.PATH;
     process.env.PATH = `${dir}:${path}`;
     try {
-      stopProcess({ pid: gone.pid } as unknown as ChildProcess, "SIGTERM");
+      stopProcess(child, "SIGTERM");
     } finally {
       process.env.PATH = path;
+      // The fake `sudo` signalled nothing, so the child is still here; take the group
+      // down. Harmless when the real group signal above already did.
+      try {
+        process.kill(-child.pid!, "SIGKILL");
+      } catch {
+        child.kill("SIGKILL");
+      }
     }
 
     expect(readFileSync(recorded, "utf8").trim().split("\n")).toEqual([
@@ -219,7 +234,7 @@ describe("stopping the child", () => {
       "-s",
       "SIGTERM",
       "--",
-      `-${gone.pid}`,
+      `-${child.pid}`,
     ]);
   });
 });

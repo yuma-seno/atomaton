@@ -297,29 +297,38 @@ export function execFailureStatus(error: NodeJS.ErrnoException): number {
 /**
  * Stop the child, and what it started.
  *
- * Two attempts, because the process this spawned is usually not one this user may
- * signal. `detached` put it in a group of its own, so a group signal is one call and
- * reaches the tool servers too — and that is the whole of it wherever this process
- * owns the child (a self-hosted runner running as root, a test's own `bash`).
+ * Two signals, and BOTH are issued every time, because neither reaches everything on
+ * its own.
  *
- * On a hosted runner it does not. The runner's user starts `sudo -n -u TOOL_USER`,
- * so the child becomes the tool user while the `sudo` above it is root's: EPERM for
- * both, and a signal that silently fails here is the hang this file exists to end.
- * The second attempt is the grant the run already holds to start atoma at all —
- * `sudo -n -u TOOL_USER` — used to signal the GROUP as that user. `kill` succeeds if
- * it reached anything, which is atoma and the servers that user owns; the root-owned
- * `sudo` above them is not its to end and does not need to be.
+ * The group signal from here is the whole story wherever this process owns the child
+ * — a self-hosted runner running as root, a test's own `bash`. `detached` gave the
+ * child a group of its own, so one call reaches everything in it.
  *
- * Exported because this shape is asserted: a stop that only signals as the runner's
- * own user is a ceiling that never fires on the runner it was written for.
+ * On a hosted runner it is not, and the reason is the opposite of a permission error.
+ * The `sudo` this spawned is setuid, so only its effective and saved uid become
+ * root's while its REAL uid stays the runner user's — and `kill(2)` allows a signal
+ * when the sender's real uid matches the target's. So the group signal is DELIVERED
+ * and returns success, having reached `sudo` alone: atoma, which that `sudo` became
+ * or started, belongs to the tool user and is not this user's to signal. A stop that
+ * succeeds against the wrapper looks like a stop and is not one.
+ *
+ * So the same signal is also issued through the grant this run already holds to start
+ * atoma at all — `sudo -n -u TOOL_USER` — as the tool user, to the group. The group
+ * id is the pid `detached` gave the child and it outlives its leader: as long as
+ * anything `sudo` started is still in that group, `kill -s SIGKILL -- -<pgid>` as the
+ * tool user reaches atoma and the servers that user owns. `kill` succeeds if it
+ * reached anything, and the root-owned `sudo` it cannot signal does not need ending.
+ *
+ * Exported because this shape is asserted: `atoma-launch.test.ts` holds a live child
+ * of this user's — one the group signal stops — and requires the grant to be issued
+ * for it anyway. A conditional fallback passes that test and fails on the runner.
  */
 export function stopProcess(child: ChildProcess, signal: NodeJS.Signals): void {
   if (child.pid === undefined) return;
   try {
     process.kill(-child.pid, signal);
-    return;
   } catch {
-    // Not this user's to signal. Fall through to the grant.
+    // Not this user's group, or already gone. The grant below is what is left.
   }
   spawnSync("sudo", ["-n", "-u", TOOL_USER, "kill", "-s", signal, "--", `-${child.pid}`], {
     stdio: "ignore",

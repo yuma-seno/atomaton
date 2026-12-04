@@ -86,10 +86,12 @@ describe("the wait on atoma", () => {
   /**
    * The stop, and why it is asserted here rather than described.
    *
-   * The child becomes the tool user and the `sudo` above it is root's, while this
-   * process is the runner's — so `process.kill` is EPERM, and a ceiling whose only
-   * stop is that call never fires on the runner it was written for. It looks correct
-   * on every test that owns its child, which is all of them.
+   * The `sudo` this run spawns is setuid, so its real uid stays the runner user's and
+   * a group signal from here is delivered to it — succeeding — while atoma, which
+   * that `sudo` became or started, is the tool user's and is not this user's to
+   * signal. A stop that reads the group signal's success as a stop never reaches
+   * atoma, and looks correct on every test that owns its child. The grant has to be
+   * issued as well, which `atoma-launch.test.ts` pins with a live child.
    */
   test("stops the child through the grant the run already holds", () => {
     expect(
