@@ -8,10 +8,12 @@
  * still there.
  */
 import { describe, expect, test } from "bun:test";
+import type { ChildProcess } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LAUNCH_HEADROOM_SECS, TIMED_OUT, launchCeilingSecs, runBounded } from "./atoma-launch.ts";
+import { TOOL_USER } from "../../../domain/machinery/machinery-layout.ts";
+import { LAUNCH_HEADROOM_SECS, TIMED_OUT, launchCeilingSecs, runBounded, stopProcess } from "./atoma-launch.ts";
 
 /** Two files in a directory of their own, as the caller would have supplied them. */
 function files(): { outFile: string; logsFile: string } {
@@ -25,6 +27,8 @@ function bounds(over: Partial<Parameters<typeof runBounded>[1]> & { outFile: str
     killGraceSecs: 1,
     appendLogs: false,
     mirror: (_chunk: Buffer) => {},
+    // The real stop, so the children these tests spawn are ended the way atoma is.
+    stop: stopProcess,
     ...over,
   };
 }
@@ -129,6 +133,94 @@ describe("a run that does not come back", () => {
     // 0 and 2 are endings atoma writes; 126, 127 and 143 are the exec failures and
     // the stop watcher below. A reader has to be able to tell the ceiling apart.
     expect([0, 1, 2, 126, 127, 143]).not.toContain(TIMED_OUT);
+  });
+
+  test("is signalled at the ceiling, then killed after the grace", async () => {
+    const { outFile, logsFile } = files();
+    const signals: string[] = [];
+
+    const status = await runBounded(
+      ["bash", "-c", "trap '' TERM; printf up; while :; do sleep 0.05; done"],
+      bounds({
+        outFile,
+        logsFile,
+        ceilingSecs: 0.2,
+        killGraceSecs: 0.2,
+        stop: (child, signal) => {
+          signals.push(signal);
+          stopProcess(child, signal);
+        },
+      }),
+    );
+
+    expect(signals).toEqual(["SIGTERM", "SIGKILL"]);
+    expect(status).toBe(TIMED_OUT);
+  });
+
+  /**
+   * The bound is a promise about the STEP, not about the child. On the runner the
+   * process this spawned belongs to another user, so a signal from here is EPERM —
+   * and a child that cannot be stopped keeps its handle open, which holds the parent
+   * until the child's own exit: the four-hour hang with a ceiling drawn around it.
+   * So this runs in a process of its own, and the assertion is that it finishes.
+   */
+  test("ends the step even when nothing answers the signal", async () => {
+    const { outFile, logsFile } = files();
+    const script = join(mkdtempSync(join(tmpdir(), "atoma-launch-")), "unreachable.ts");
+    writeFileSync(
+      script,
+      [
+        `import { runBounded } from ${JSON.stringify(join(import.meta.dir, "atoma-launch.ts"))};`,
+        `const status = await runBounded(["bash", "-c", "sleep 30"], {`,
+        `  ceilingSecs: 0.2, killGraceSecs: 0.2, appendLogs: false, mirror: () => {}, stop: () => {},`,
+        `  outFile: ${JSON.stringify(outFile)}, logsFile: ${JSON.stringify(logsFile)},`,
+        `});`,
+        `console.log("status", status);`,
+        ``,
+      ].join("\n"),
+    );
+
+    const run = Bun.spawnSync({ cmd: [process.execPath, "run", script], timeout: 20_000 });
+    expect(
+      run.exitCode,
+      "the step never ended: the child nothing could stop held the process open",
+    ).toBe(0);
+    expect(run.stdout.toString()).toContain(`status ${TIMED_OUT}`);
+  }, 30_000);
+});
+
+describe("stopping the child", () => {
+  /**
+   * The shape EPERM takes on a hosted runner: the pid is not this user's any more.
+   * The fallback is the grant the run already holds — the same `sudo -n -u` that
+   * started atoma — asked to kill the process GROUP as that user, so a `sudo` above
+   * atoma that is root's does not have to be signalable for atoma to be.
+   */
+  test("goes through the tool user's grant when the signal is not this user's", () => {
+    const dir = mkdtempSync(join(tmpdir(), "atoma-launch-"));
+    const recorded = join(dir, "argv.txt");
+    writeFileSync(join(dir, "sudo"), `#!/bin/bash\nprintf '%s\\n' "$@" > ${JSON.stringify(recorded)}\n`);
+    chmodSync(join(dir, "sudo"), 0o755);
+
+    const gone = Bun.spawnSync({ cmd: ["bash", "-c", "true"] });
+    const path = process.env.PATH;
+    process.env.PATH = `${dir}:${path}`;
+    try {
+      stopProcess({ pid: gone.pid } as unknown as ChildProcess, "SIGTERM");
+    } finally {
+      process.env.PATH = path;
+    }
+
+    expect(readFileSync(recorded, "utf8").trim().split("\n")).toEqual([
+      "-n",
+      "-u",
+      TOOL_USER,
+      "kill",
+      "-s",
+      "SIGTERM",
+      "--",
+      `-${gone.pid}`,
+    ]);
   });
 });
 

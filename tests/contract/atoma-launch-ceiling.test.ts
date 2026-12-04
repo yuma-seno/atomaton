@@ -72,10 +72,30 @@ describe("the wait on atoma", () => {
   });
 
   test("is not a spawnSync, which waits for as long as the child lives", () => {
+    expect(source, `${LAUNCH}: atoma has to be spawned, so its wait can end independently`).toContain(
+      "const child = spawn(argv[0]!, argv.slice(1), {",
+    );
+    // `spawnSync` is still in this file for one short thing — the `sudo kill` that
+    // stops the child, asserted below. It must never again be the way atoma starts.
     expect(
-      source.includes("spawnSync"),
-      `${LAUNCH}: the unbounded wait is what left a hung run in the step until the job timeout; ` +
-        "the child has to be spawned and its wait bounded here",
+      source.includes("spawnSync(argv[0]!"),
+      `${LAUNCH}: the unbounded wait is what left a hung run in the step until the job timeout`,
     ).toBe(false);
+  });
+
+  /**
+   * The stop, and why it is asserted here rather than described.
+   *
+   * The child becomes the tool user and the `sudo` above it is root's, while this
+   * process is the runner's — so `process.kill` is EPERM, and a ceiling whose only
+   * stop is that call never fires on the runner it was written for. It looks correct
+   * on every test that owns its child, which is all of them.
+   */
+  test("stops the child through the grant the run already holds", () => {
+    expect(
+      source,
+      `${LAUNCH}: the signal has to go through \`sudo -n -u TOOL_USER\`, the grant that started atoma`,
+    ).toContain('"-u", TOOL_USER, "kill"');
+    expect(source, `${LAUNCH}: the ceiling path must use it`).toContain("stop: stopProcess");
   });
 });
