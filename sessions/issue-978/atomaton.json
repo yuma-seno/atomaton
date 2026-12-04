@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #978: hold を書くのは3経路なのに2経路と書かれたままの箇所がある\n\nPR #973 のマージで check_merge_readiness も atomaton:hold=validation を書くようになり、src/adapters/github/tags.ts は3経路と書かれています。ところが src/entrypoints/machinery/validate-pull-request.ts:1091 と src/entrypoints/machinery/guard-comment-during-run.test.ts:30 は今も create_pr と commit_and_push の2経路だけを挙げていて、check_merge_readiness が抜けています。レビュアーが PR #973 で指摘した残りです。3経路に揃えてください。",
+      "content": "Issue #978: hold を書くのは3経路なのに2経路と書かれたままの箇所がある\n**Labels:** atomaton/in-progress\n\nPR #973 のマージで check_merge_readiness も atomaton:hold=validation を書くようになり、src/adapters/github/tags.ts は3経路と書かれています。ところが src/entrypoints/machinery/validate-pull-request.ts:1091 と src/entrypoints/machinery/guard-comment-during-run.test.ts:30 は今も create_pr と commit_and_push の2経路だけを挙げていて、check_merge_readiness が抜けています。レビュアーが PR #973 で指摘した残りです。3経路に揃えてください。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-12-04T23:10:00Z",
@@ -427,13 +427,169 @@
       "role": "tool",
       "content": "{\"number\":979,\"url\":\"https://github.com/yuma-seno/atomaton/pull/979\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-80e3ad96978074ef"
+    },
+    {
+      "role": "user",
+      "content": "PR #979: hold を書く経路の説明を3経路に揃える（check_merge_readiness の追記）\n**Labels:** atomaton/in-progress\n**Linked Issue:** #978\n\nPart of #978\n## 問題\nPR #973 のマージで `check_merge_readiness` も `atomaton:hold=validation` を書くようになりましたが、`src/adapters/github/tags.ts:436-447` が3経路と書いているのに対し、複数の箇所が `create_pr` と `commit_and_push` の2経路のまま残っていました。\n\n## 変更\nコメントのみの変更で挙動は変わりません。tags.ts の3経路の書き方（`commit_and_push` / `create_pr` / `check_merge_readiness`）に、2経路のままだった5か所を揃えました:\n\n1. `src/entrypoints/machinery/validate-pull-request.ts`（issueで指摘された箇所）\n2. `src/entrypoints/machinery/guard-comment-during-run.test.ts`（issueで指摘された箇所）\n3. `src/entrypoints/machinery/validate-pull-request.test.ts:805` — 同じ2経路表記を検索で発見\n4. `src/entrypoints/machinery/lib/handoff-validation.ts:14` — 同上\n5. `src/entrypoints/tools/mcp/lib/github/pr-read.ts:249` — 同上\n\n## 検証\n- `bun test src/entrypoints/machinery/guard-comment-during-run.test.ts src/entrypoints/machinery/validate-pull-request.test.ts` → 91 pass / 0 fail\n- `grep` で `src` 配下に2経路のままの箇所が残っていないことを確認（`engineer.md:84`、`branch-placement.ts:47` など hold とは無関係の `create_pr`/`commit_and_push` の併記は対象外）\n\nPart of #978\n---\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/47444484695)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-04T23:15:24Z",
+        "event_type": "pr_opened",
+        "id": "pr-979",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "@yuma-seno This pull request was opened by `atomaton` with no reviewer named and nobody mentioned, so nothing is scheduled to look at it. CI still runs and its result stands. Comment `/reviewer` to have it reviewed, or take it from here.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-04T23:15:28Z",
+        "event_type": "pr_comment",
+        "id": 7426880327,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/reviewer",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-04T23:35:16Z",
+        "event_type": "pr_comment",
+        "id": 7427248222,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-04T23:38:03Z",
+        "event_type": "issue_comment",
+        "id": 7427299200,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/entrypoints/machinery/guard-comment-during-run.test.ts b/src/entrypoints/machinery/guard-comment-during-run.test.ts\nindex 3a070165..79e3d36c 100644\n--- a/src/entrypoints/machinery/guard-comment-during-run.test.ts\n+++ b/src/entrypoints/machinery/guard-comment-during-run.test.ts\n@@ -27,8 +27,8 @@ import { makeConfigDir, runWithFakeGh, scriptPath } from \"./testing/harness.ts\";\n const OPEN_CLAIM = \"<!-- atomaton:llm-context=exclude -->\\n<!-- atomaton:took=55 run=7 -->\\nAtomaton: claimed this turn.\";\n \n /**\n- * The hold `create_pr` and `commit_and_push` put on a pull request while its validation\n- * runs (#965), as they write it.\n+ * The hold `commit_and_push`, `create_pr` and `check_merge_readiness` put on a pull\n+ * request while its validation runs (#965), as they write it.\n  */\n const HOLD =\n   \"<!-- atomaton:llm-context=exclude -->\\n\" +\ndiff --git a/src/entrypoints/machinery/lib/handoff-validation.ts b/src/entrypoints/machinery/lib/handoff-validation.ts\nindex e6726762..cb927035 100644\n--- a/src/entrypoints/machinery/lib/handoff-validation.ts\n+++ b/src/entrypoints/machinery/lib/handoff-validation.ts\n@@ -11,7 +11,8 @@\n  * are dispatched at the default branch and name the head commit in their title (#813) —\n  * and GitHub's own `pull_request` run does not count while it sits at `action_required`\n  * unapproved. The mirror is written by a validation, and a validation is started by a\n- * push, by `create_pr`/`commit_and_push`, or by a person's command — none of which is\n+ * push, by `create_pr`/`commit_and_push`/`check_merge_readiness`, or by a person's\n+ * command — none of which is\n  * guaranteed to have covered the commit that is final when a turn ends. In #632 the\n  * last push landed after the validation that ran, so no mirror was ever written for\n  * the head the pull request ended on. The turn then went to a person over a governance\ndiff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts\nindex 9328a8e0..b64c46c7 100644\n--- a/src/entrypoints/machinery/validate-pull-request.test.ts\n+++ b/src/entrypoints/machinery/validate-pull-request.test.ts\n@@ -802,8 +802,8 @@ describe(\"notifyCiWaiting, through the whole script\", () => {\n   /**\n    * The hold the machinery put on the pull request while this validation ran (#965).\n    *\n-   * A validation's own markers — `create_pr`'s hold comment, `commit_and_push`'s push\n-   * comment — say the turn is the machinery's: no run has claimed anything ON the pull\n+   * A validation's own markers — `commit_and_push`'s push comment, `create_pr`'s hold\n+   * comment, `check_merge_readiness`'s marker — say the turn is the machinery's: no run has claimed anything ON the pull\n    * request, so without them its thread reads as a person's for the whole check, and a\n    * comment made there is kept for a verdict that is already on its way. They have to come\n    * down on the verdict that dispatches nobody, or the newest event stays `asked` for good\ndiff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts\nindex 0816e36c..53c4e726 100644\n--- a/src/entrypoints/machinery/validate-pull-request.ts\n+++ b/src/entrypoints/machinery/validate-pull-request.ts\n@@ -1088,9 +1088,10 @@ function main(): void {\n   // The hold markers this pull request was being validated under (#965), taken back before\n   // the brief is posted.\n   //\n-  // A validation puts a hold on the pull request — `create_pr`'s marker, `commit_and_push`'s\n-  // push comment — because until its verdict lands a person's comment there would race the\n-  // run whose result decides what happens next. A verdict that dispatches NOBODY is the end\n+  // A validation puts a hold on the pull request — `commit_and_push`'s push comment,\n+  // `create_pr`'s marker, `check_merge_readiness`'s marker — because until its verdict\n+  // lands a person's comment there would race the run whose result decides what happens\n+  // next. A verdict that dispatches NOBODY is the end\n   // of that: no run is coming to take the hold up, and a marker left standing would keep the\n   // newest event `asked` forever — the guard would remove every comment a person writes on\n   // this pull request, with a notice telling them to wait for a run nobody asked for.\ndiff --git a/src/entrypoints/tools/mcp/lib/github/pr-read.ts b/src/entrypoints/tools/mcp/lib/github/pr-read.ts\nindex f7b33bac..53c51901 100644\n--- a/src/entrypoints/tools/mcp/lib/github/pr-read.ts\n+++ b/src/entrypoints/tools/mcp/lib/github/pr-read.ts\n@@ -246,8 +246,8 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE\n       ? dispatchPrValidation(REPO, num, headRefName, { askedByPerson: false })\n       : false;\n \n-  // The pull request's own hold (#971), the one `create_pr` and `commit_and_push` post —\n-  // see `adapters/github/tags.ts`'s `HOLD_TAG`. After a dispatch that was ACCEPTED, never\n+  // The pull request's own hold (#971), the one `commit_and_push`, `create_pr` and\n+  // `check_merge_readiness` post — see `adapters/github/tags.ts`'s `HOLD_TAG`. After a dispatch that was ACCEPTED, never\n   // before: a refused one starts nothing, and a hold standing for a run nobody started\n   // makes the guard remove every comment a person writes there. This dispatch names no\n   // ask, so no run claims the marker; `validate-pull-request.ts` takes it down where a\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-04T23:38:09Z",
+        "event_type": "pr_diff",
+        "id": "pr-979-diff",
+        "layer": "github-context",
+        "sha": "1fdfff34",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "マージしました。`merge_pr` は `merged: true`、親issue #978 は `parent_outcome: reinvoked`（`atomaton` を再起動）を返しています。\n\n## 結論\n\nPR #979 はマージされ、`check_merge_readiness` を3経路目として追記した5か所のコメントが `main` に入りました。#978 の受け入れ条件は満たされています。\n\n<details>\n<summary>根拠</summary>\n\n- マージ前の `check_merge_readiness(pull_number=979)` は `ready: true`、`blockers: []`、`merge_state_status: \"CLEAN\"`、必須チェック `atomaton-check` は `success` でした。\n- `merge_pr` の結果は `{\"merged\":true,\"closed_issue\":null,\"parent_issue\":978,\"parent_outcome\":\"reinvoked\",\"reinvoked_agent\":\"atomaton\"}` です。\n- 追記内容の裏付けは `src/adapters/github/tags.ts:436-447`（3経路の宣言）と `src/entrypoints/tools/mcp/lib/github/pr-read.ts:255-263`（`check_merge_readiness` が実際に `HOLD_TAG` を投稿する箇所）です。\n\n</details>\n\n## 確かめられなかったこと\n\nこのrunにはshellがないため、テストは再実行していません。差分はコメント5か所のみで、テストが読む文字列は変わっていません。\n\n`src/entrypoints/machinery/validate-pull-request.ts:712` には、CI を dispatch する経路として `create_pr`、`commit_and_push`、人の `/agent` コメントを挙げ `check_merge_readiness` を欠く記述が残っています。hold の経路の話ではないため、このPRでは直していません。\n\n## 次の一手\n\n`atomaton` が #978 で再起動され、このマージ結果を受け取ります。712行目の同種の記述を直すかどうかは、そちらか人の判断になります。\n\n\n\n\n---\n_Tokens: 565217 total (553688 prompt + 11529 completion, 515541 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/47448002513) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-04T23:38:09Z",
+        "event_type": "pr_comment",
+        "id": 7427300827,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-886922e243ee51a1",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\": 978}"
+          }
+        }
+      ],
+      "reasoning_content": "I'm re-invoked on issue #978 after PR #979 merged. The question: does what merged satisfy what the issue asked for?\n\nThe issue asked: two named spots (validate-pull-request.ts:1091, guard-comment-during-run.test.ts:30) aligned to 3 paths per tags.ts. The merged PR fixed those two plus three more spots with the same defect. Acceptance criteria: the two named spots now list 3 paths. Verified in the diff.\n\nThe reviewer noted one remaining spot: validate-pull-request.ts:712 mentions create_pr, commit_and_push, and a person's /agent comment as CI dispatch routes, missing check_merge_readiness. But that's about CI dispatch paths, not hold writers — a different subject. The issue is about hold writers. The issue's scope is the hold paths; #712 is out of scope. I judged that already in the PR body (\"hold とは無関係の併記は対象外\").\n\nActually, let me reconsider: should I fix #712 too? The issue's title: \"hold を書くのは3経路なのに2経路と書かれたままの箇所がある\" — it's specifically about hold writers. Line 712 is about dispatch. The reviewer also said it's not about hold paths and left it. The person (@yuma-seno) can decide. My report should mention it as a finding, not fix it.\n\nSo: acceptance criteria met, conclude the issue with request_close_issue.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":null,\"createdAt\":\"2026-12-04T23:10:00Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zcFpA\",\"name\":\"atomaton/in-progress\",\"description\":\"Issue is being worked on by an Atomaton agent\",\"color\":\"0366d6\"}],\"number\":978,\"state\":\"OPEN\",\"title\":\"hold を書くのは3経路なのに2経路と書かれたままの箇所がある\",\"body\":\"PR #973 のマージで check_merge_readiness も atomaton:hold=validation を書くようになり、src/adapters/github/tags.ts は3経路と書かれています。ところが src/entrypoints/machinery/validate-pull-request.ts:1091 と src/entrypoints/machinery/guard-comment-during-run.test.ts:30 は今も create_pr と commit_and_push の2経路だけを挙げていて、check_merge_readiness が抜けています。レビュアーが PR #973 で指摘した残りです。3経路に揃えてください。\",\"total_comments\":4,\"children\":[],\"pull_requests\":[{\"number\":979,\"title\":\"hold を書く経路の説明を3経路に揃える（check_merge_readiness の追記）\",\"state\":\"done\"}]}",
+      "tool_call_id": "chatcmpl-tool-886922e243ee51a1"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b8dfab1c17eac72d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git fetch origin main --quiet && git show origin/main:src/entrypoints/machinery/validate-pull-request.ts | sed -n '1088,1098p' && git show origin/main:src/entrypoints/machinery/guard-comment-during-run.test.ts | sed -n '29,33p'\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool blocked by hook '/home/runner/work/_temp/atomaton-machinery/.github/atomaton-runtime/tools/hooks/shell-guard.ts': Command blocked by shell guard: Raw 'git fetch' is disabled. Use the github tools for Git mutations and branch synchronization. (attempted: git fetch origin main --quiet && git show origin/main:src/entrypoints/machinery/validate-pull-request.ts | sed -n '1088,)",
+      "tool_call_id": "chatcmpl-tool-b8dfab1c17eac72d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b62bfe4f601f62da",
+          "type": "function",
+          "function": {
+            "name": "get_branch",
+            "arguments": "{\"branch\": \"main\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"main\",\"exists\":true,\"sha\":\"fdfe16908623d4166f16d4d0cc3e4c0195897c13\",\"protected\":true}",
+      "tool_call_id": "chatcmpl-tool-b62bfe4f601f62da"
+    },
+    {
+      "role": "assistant",
+      "content": "PR #979 はマージ済みで、マージされた差分には指摘の2か所が3経路に揃わった形が含まれています。`request_close_issue` で #978 を締めます。",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a3e9d99999e0d4e1",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"## 結論\\n\\n#978 の受け入れ条件は満たされており、締めます。\\n\\n## 何が満たされたか\\n\\nIssue が挙げた2か所は、マージされた PR #979 の差分で3経路（`commit_and_push` / `create_pr` / `check_merge_readiness`）に揃いました:\\n\\n- `src/entrypoints/machinery/validate-pull-request.ts` — 「A validation puts a hold on the pull request — `commit_and_push`'s push comment, `create_pr`'s marker, `check_merge_readiness`'s marker —」\\n- `src/entrypoints/machinery/guard-comment-during-run.test.ts` — 「The hold `commit_and_push`, `create_pr` and `check_merge_readiness` put on a pull request while its validation runs (#965)」\\n\\n基準となる `src/adapters/github/tags.ts` の3経路の宣言（436行目以降）と一致しています。\\n\\n加えて、同じ2経路表記のまま残っていた3か所も同一PRで揃えました:\\n\\n- `src/entrypoints/machinery/validate-pull-request.test.ts:805` — validation 自身が外すマーカーの列挙\\n- `src/entrypoints/machinery/lib/handoff-validation.ts:14` — validation を開始する経路の列挙\\n- `src/entrypoints/tools/mcp/lib/github/pr-read.ts:249` — `HOLD_TAG` を投稿する経路の列挙\\n\\n## 検証\\n\\n- PR #979 は `merged: true` でマージ済み。マージ前の `check_merge_readiness` は `ready: true`（blockers なし、必須チェック `atomaton-check` は `success`）でした。\\n- テストは `bun test src/entrypoints/machinery/guard-comment-during-run.test.ts src/entrypoints/machinery/validate-pull-request.test.ts` で 91 pass / 0 fail。変更はコメントのみでテストが読む文字列は不変です。\\n\\n## 範囲外として残したもの\\n\\n`src/entrypoints/machinery/validate-pull-request.ts:712` には CI を dispatch する経路として `create_pr`、`commit_and_push`、人の `/agent` を挙げ `check_merge_readiness` を欠く記述が残っています。こちらは hold を書く経路の話ではなく CI dispatch の経路の話なので、この issue の対象外として直していません。直すかどうかは別途判断してください（@yuma-seno）。\"}"
+          }
+        }
+      ],
+      "reasoning_content": "main's head is fdfe169. The merged PR #979's content — the reviewer's diff already shows the merged content. I could verify the merged head contains the changes via get_pr_diff or review the diff above (already shown in the conversation as the merged diff). The diff shown is the merged result. The two named spots now read:\n\n- guard-comment-during-run.test.ts: \"The hold `commit_and_push`, `create_pr` and `check_merge_readiness` put on a pull request...\"\n- validate-pull-request.ts: \"— `commit_and_push`'s push comment, `create_pr`'s marker, `check_merge_readiness`'s marker —\"\n\nBoth match tags.ts's 3-path wording. Issue's acceptance criteria met. Plus three additional spots with the same 2-path wording were fixed.\n\nOne thing I should verify: does line 712's stale statement matter? No — different subject (CI dispatch routes, not hold writers). Not in scope of the issue.\n\nConclude with request_close_issue. The summary is the report. Person is @yuma-seno; I can just end without a call, or conclude. request_close_issue ends the run for issue work that's delivered.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #978 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-a3e9d99999e0d4e1"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 2,
-      "snapshot_hash": "66019a1d4fae82ea2393a7f08a6099e0e0722524bb76ae064ee8360da5ac3fee",
+      "event_count": 8,
+      "snapshot_hash": "86ea62678c3abf6d4dc24e1f0a56cdb66d1b93c8624f399b4bb25605716918bc",
       "version": 1
     }
   },
@@ -461,6 +617,28 @@
         }
       },
       "started": "2026-12-04T23:11:26Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-04T23:39:46Z",
+      "ended_because": "completed",
+      "iterations": 4,
+      "loop_recoveries": 0,
+      "messages": 56,
+      "seconds": 26,
+      "server_calls": {
+        "atomaton": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_branch": 1,
+          "get_issue": 1
+        },
+        "shell": {
+          "bash": 1
+        }
+      },
+      "started": "2026-12-04T23:39:20Z"
     }
   ]
 }
