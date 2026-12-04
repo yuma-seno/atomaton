@@ -1,0 +1,604 @@
+diff --git a/src/entrypoints/machinery/ask-again.ts b/src/entrypoints/machinery/ask-again.ts
+index d1cf7825..bb502ee0 100644
+--- a/src/entrypoints/machinery/ask-again.ts
++++ b/src/entrypoints/machinery/ask-again.ts
+@@ -57,7 +57,7 @@ function sibling(script: string, args: string[]): void {
+   }
+ }
+ 
+-function main(): void {
++async function main(): Promise<void> {
+   const { values } = parseArgs({
+     args: Bun.argv.slice(2),
+     options: {
+@@ -109,7 +109,7 @@ function main(): void {
+   // No prompt: the note is a user message in the session now, and a run with
+   // no prompt source continues from the session -- the documented path, and
+   // the reason this does not use `--prompt-file`.
+-  const secondExit = launchAtoma({
++  const secondExit = await launchAtoma({
+     agent,
+     machineryRoot: root,
+     toolsFile: values["tools-file"]!,
+@@ -170,4 +170,4 @@ function main(): void {
+   process.stdout.write(`exit_code=${exitCode}\nending_invalid=${endingInvalid}\n`);
+ }
+ 
+-if (import.meta.main) main();
++if (import.meta.main) await main();
+diff --git a/src/entrypoints/machinery/launch-atoma.ts b/src/entrypoints/machinery/launch-atoma.ts
+index a61f9687..2d56daaa 100644
+--- a/src/entrypoints/machinery/launch-atoma.ts
++++ b/src/entrypoints/machinery/launch-atoma.ts
+@@ -36,7 +36,7 @@ export interface LaunchAtomaArgs {
+ 
+ export const ref = defineScript<LaunchAtomaArgs>(import.meta.url);
+ 
+-function main(): void {
++async function main(): Promise<void> {
+   const { values } = parseArgs({
+     args: Bun.argv.slice(2),
+     options: {
+@@ -80,7 +80,7 @@ function main(): void {
+   console.error(`launch-atoma: agent time budget: ${budget} seconds`);
+ 
+   const root = machineryRoot() ?? ".";
+-  const exitCode = launchAtoma({
++  const exitCode = await launchAtoma({
+     agent,
+     machineryRoot: root,
+     toolsFile: values["tools-file"]!,
+@@ -96,7 +96,10 @@ function main(): void {
+       runDir: values["run-dir"]!,
+     }),
+   });
+-  process.exit(exitCode);
++  // The code rather than `process.exit`: the step's log is written as atoma's output
++  // arrives, and an exit taken in this turn can cut a write still in flight. The
++  // files are already on disk by here, which is what a killed job would not have.
++  process.exitCode = exitCode;
+ }
+ 
+-if (import.meta.main) main();
++if (import.meta.main) await main();
+diff --git a/src/entrypoints/machinery/lib/atoma-launch.test.ts b/src/entrypoints/machinery/lib/atoma-launch.test.ts
+new file mode 100644
+index 00000000..c90fc405
+--- /dev/null
++++ b/src/entrypoints/machinery/lib/atoma-launch.test.ts
+@@ -0,0 +1,159 @@
++/**
++ * atoma-launch.test.ts — the wait is bounded and the output arrives while it lasts.
++ *
++ * Every case here is driven through `runBounded` with a command of its own, so what
++ * is being tested is the spawn itself rather than atoma: that a child's output is on
++ * disk before it ends, that an append-mode log keeps the earlier turn's text, and
++ * that a child which never comes back is stopped at the ceiling with what it wrote
++ * still there.
++ */
++import { describe, expect, test } from "bun:test";
++import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { LAUNCH_HEADROOM_SECS, TIMED_OUT, launchCeilingSecs, runBounded } from "./atoma-launch.ts";
++
++/** Two files in a directory of their own, as the caller would have supplied them. */
++function files(): { outFile: string; logsFile: string } {
++  const dir = mkdtempSync(join(tmpdir(), "atoma-launch-"));
++  return { outFile: join(dir, "atomaton_output.txt"), logsFile: join(dir, "atomaton_logs.txt") };
++}
++
++function bounds(over: Partial<Parameters<typeof runBounded>[1]> & { outFile: string; logsFile: string }) {
++  return {
++    ceilingSecs: 20,
++    killGraceSecs: 1,
++    appendLogs: false,
++    mirror: (_chunk: Buffer) => {},
++    ...over,
++  };
++}
++
++describe("atoma's output while the run lasts", () => {
++  test("stdout is written as it arrives, not once the child ends", async () => {
++    const { outFile, logsFile } = files();
++    const started = runBounded(["bash", "-c", "printf first; sleep 0.5; printf second"], bounds({ outFile, logsFile }));
++
++    // Mid-flight: the child is still in its sleep, and the first chunk is already on
++    // disk. This is the fact a hung run needs — evidence before the wait is over.
++    await Bun.sleep(250);
++    expect(readFileSync(outFile, "utf8")).toBe("first");
++
++    expect(await started).toBe(0);
++    expect(readFileSync(outFile, "utf8")).toBe("firstsecond");
++  });
++
++  test("stderr is written as it arrives, and mirrored to the step's own log", async () => {
++    const { outFile, logsFile } = files();
++    const mirrored: string[] = [];
++    const started = runBounded(
++      ["bash", "-c", "printf note >&2; sleep 0.5; printf end >&2"],
++      bounds({ outFile, logsFile, mirror: (chunk: Buffer) => { mirrored.push(chunk.toString()); } }),
++    );
++
++    await Bun.sleep(250);
++    expect(readFileSync(logsFile, "utf8")).toBe("note");
++
++    expect(await started).toBe(0);
++    expect(readFileSync(logsFile, "utf8")).toBe("noteend");
++    // The same bytes, in the same order, in the step's log — which is where a person
++    // looks while the job is still running.
++    expect(mirrored).toEqual(["note", "end"]);
++  });
++
++  test("a second turn's log is appended to, and the first turn's output is not", async () => {
++    const { outFile, logsFile } = files();
++    writeFileSync(outFile, "first turn's report");
++    writeFileSync(logsFile, "earlier turn\n");
++
++    expect(
++      await runBounded(["bash", "-c", "printf again; printf more >&2"], bounds({ outFile, logsFile, appendLogs: true })),
++    ).toBe(0);
++    expect(readFileSync(logsFile, "utf8")).toBe("earlier turn\nmore");
++    // `outFile` is this run's report and is rewritten either way.
++    expect(readFileSync(outFile, "utf8")).toBe("again");
++  });
++
++  test("a first turn's log is replaced", async () => {
++    const { outFile, logsFile } = files();
++    writeFileSync(logsFile, "stale\n");
++
++    expect(await runBounded(["bash", "-c", "printf fresh >&2"], bounds({ outFile, logsFile }))).toBe(0);
++    expect(readFileSync(logsFile, "utf8")).toBe("fresh");
++  });
++
++  test("an output file exists even when the child writes nothing", async () => {
++    const { outFile, logsFile } = files();
++    writeFileSync(outFile, "stale");
++    expect(await runBounded(["bash", "-c", "true"], bounds({ outFile, logsFile }))).toBe(0);
++    expect(readFileSync(outFile, "utf8")).toBe("");
++  });
++});
++
++describe("a run that does not come back", () => {
++  /**
++   * The shape of the reported hang: the child starts, writes something, and then
++   * stops — for hours, in the real one. Here it stops for longer than the ceiling,
++   * which is all the difference a test needs.
++   */
++  test("is ended at the ceiling, with what it wrote still there", async () => {
++    const { outFile, logsFile } = files();
++
++    const status = await runBounded(
++      ["bash", "-c", "printf partial; sleep 30"],
++      bounds({ outFile, logsFile, ceilingSecs: 0.3, killGraceSecs: 0.3 }),
++    );
++
++    expect(status).toBe(TIMED_OUT);
++    expect(readFileSync(outFile, "utf8")).toBe("partial");
++    expect(readFileSync(logsFile, "utf8")).toContain("no exit within 0.3s");
++  });
++
++  test("is killed outright when it outlasts SIGTERM", async () => {
++    const { outFile, logsFile } = files();
++    const startedAt = Date.now();
++
++    // `trap '' TERM` holds the shell the signal cannot end, so this reaches the
++    // SIGKILL after the grace — and still ends the wait rather than sitting in it.
++    const status = await runBounded(
++      ["bash", "-c", "trap '' TERM; printf up; while :; do sleep 0.05; done"],
++      bounds({ outFile, logsFile, ceilingSecs: 0.2, killGraceSecs: 0.3 }),
++    );
++
++    expect(status).toBe(TIMED_OUT);
++    expect(readFileSync(outFile, "utf8")).toBe("up");
++    expect(Date.now() - startedAt).toBeLessThan(5_000);
++  });
++
++  test("its exit status is distinct from every other this file produces", () => {
++    // 0 and 2 are endings atoma writes; 126, 127 and 143 are the exec failures and
++    // the stop watcher below. A reader has to be able to tell the ceiling apart.
++    expect([0, 1, 2, 126, 127, 143]).not.toContain(TIMED_OUT);
++  });
++});
++
++describe("a command that never started", () => {
++  test("is 127 when it cannot be found", async () => {
++    const { outFile, logsFile } = files();
++    expect(await runBounded(["atomaton-no-such-command"], bounds({ outFile, logsFile }))).toBe(127);
++    expect(readFileSync(logsFile, "utf8")).toContain("atomaton-no-such-command:");
++  });
++
++  test("is 126 when it cannot be executed", async () => {
++    const { outFile, logsFile } = files();
++    const file = join(mkdtempSync(join(tmpdir(), "atoma-launch-")), "not-executable");
++    writeFileSync(file, "#!/bin/sh\ntrue\n");
++    chmodSync(file, 0o644);
++
++    expect(await runBounded([file], bounds({ outFile, logsFile }))).toBe(126);
++  });
++});
++
++describe("the ceiling above atoma's own budget", () => {
++  test("is the budget plus the headroom, never at or below the budget", () => {
++    for (const budget of [300, 3_600, 14_100]) {
++      expect(launchCeilingSecs(budget)).toBe(budget + LAUNCH_HEADROOM_SECS);
++      expect(launchCeilingSecs(budget)).toBeGreaterThan(budget);
++    }
++  });
++});
+diff --git a/src/entrypoints/machinery/lib/atoma-launch.ts b/src/entrypoints/machinery/lib/atoma-launch.ts
+index 3b99bb15..8de73b5f 100644
+--- a/src/entrypoints/machinery/lib/atoma-launch.ts
++++ b/src/entrypoints/machinery/lib/atoma-launch.ts
+@@ -18,9 +18,31 @@
+  * stalled run is offered — come through `launchAtoma`, so they cannot drift: the
+  * argv, the environment, and the redirections are one function. The caller owns
+  * the files (`--out`, `--logs`) and the budget; this owns the exec.
++ *
++ * ## Why the wait is bounded, and why the output is streamed
++ *
++ * This was `spawnSync`, which waits for as long as the child lives and hands back
++ * its output only once it has ended. atoma's `--max-runtime-secs` bounds its loop
++ * and not the start-up path around it, so a run that stopped before the loop had
++ * no limit at all: it was waited on until the JOB's own four-hour timeout killed
++ * the job, and a killed job reaches none of the steps that save the session or
++ * write the ending. The step simply went quiet, and the issue stayed claimed.
++ *
++ * Two things close that, and neither is a second watchdog:
++ *
++ *   - the wait ends at `budgetSecs + LAUNCH_HEADROOM_SECS`, a bounded distance
++ *     past the budget atoma was given, leaving the job's own reserve for the steps
++ *     after the agent;
++ *   - the child's output is written as it arrives — to `--out` and `--logs`, and
++ *     mirrored to the step's log — so a run that hangs leaves how far it got
++ *     instead of leaving nothing.
++ *
++ * The exit status of a run cut by the ceiling is `TIMED_OUT`, which no other
++ * ending here produces, so what happened is readable from the code as well as
++ * from the log.
+  */
+-import { spawnSync } from "node:child_process";
+-import { appendFileSync, writeFileSync } from "node:fs";
++import { spawn, type ChildProcess } from "node:child_process";
++import { closeSync, openSync, writeSync } from "node:fs";
+ import { join } from "node:path";
+ import {
+   AGENT_DEFINITIONS_DIR,
+@@ -29,6 +51,46 @@ import {
+   TOOL_USER,
+ } from "../../../domain/machinery/machinery-layout.ts";
+ 
++/**
++ * How far past its own budget atoma may run before this ends it.
++ *
++ * Two numbers decide it, and it has to fit between them.
++ *
++ * Below: atoma's own `--max-runtime-secs` bounds the loop and nothing before it —
++ * `check-live-tools.ts` says the same in its own words — so the time atoma allows
++ * an MCP server to initialise (its default is 120 seconds) is legitimate work that
++ * sits outside the budget. A ceiling at the budget would cut a run that is working.
++ *
++ * Above: `prepare.ts` keeps 300 seconds of the job for what happens after the agent
++ * stops — saving the session, posting the result comment, dispatching what comes
++ * next — and a ceiling that spent all of it would leave a run cut here with no room
++ * to say so. That reserve is why this number is smaller than it looks: 180 leaves it
++ * 120.
++ *
++ * The gap is a ceiling on the WAIT, not a second budget. An ordinary run ends at its
++ * own budget, seconds inside this; only a run that never comes back reaches it.
++ */
++export const LAUNCH_HEADROOM_SECS = 180;
++
++/**
++ * The exit status of a run this ended at the ceiling.
++ *
++ * `timeout(1)`'s number for a command it had to end, chosen so the classification
++ * reads it as what it is: not `0` or `2` (an ending atoma wrote into the session),
++ * and not one of the codes this file maps a failed exec onto — 126, 127 for the
++ * shell, 143 for the stop watcher's SIGTERM. A reader of the code alone can tell
++ * this apart from the person who stopped the run.
++ */
++export const TIMED_OUT = 124;
++
++/** How long a signalled child has to go away before it is killed outright. */
++const KILL_GRACE_SECS = 10;
++
++/** The ceiling above atoma's own budget, in seconds. */
++export function launchCeilingSecs(budgetSecs: number): number {
++  return budgetSecs + LAUNCH_HEADROOM_SECS;
++}
++
+ export interface LaunchOpts {
+   /** The agent's name — selects the definition file. */
+   agent: string;
+@@ -50,7 +112,7 @@ export interface LaunchOpts {
+ }
+ 
+ /** One run of atoma. Returns its exit code and writes nothing to stdout. */
+-export function launchAtoma(opts: LaunchOpts): number {
++export async function launchAtoma(opts: LaunchOpts): Promise<number> {
+   const argv = [
+     "sudo", "-n", "-u", TOOL_USER, "env", ...opts.envEntries,
+     "atoma", "run",
+@@ -65,29 +127,171 @@ export function launchAtoma(opts: LaunchOpts): number {
+     "--credentials-file", opts.credentialsFile,
+     "--tools-file", opts.toolsFile,
+   ];
+-  const run = spawnSync(argv[0]!, argv.slice(1), {
+-    encoding: "buffer",
++  return runBounded(argv, {
++    ceilingSecs: launchCeilingSecs(opts.budgetSecs),
++    killGraceSecs: KILL_GRACE_SECS,
++    outFile: opts.outFile,
++    logsFile: opts.logsFile,
++    appendLogs: opts.appendLogs,
++    // The step's own log. stderr rather than stdout because this script prints
++    // nothing on stdout: the runner's step reads its exit code, and anything written
++    // there would be read as a result by whoever next captures it.
++    mirror: (chunk) => {
++      process.stderr.write(chunk);
++    },
+   });
+-  // A spawn that never happened has no exit code, and reading its absence as 0
+-  // would report "atoma succeeded" — the exact lie the inline bash's
+-  // `|| EXIT_CODE=$?` could not tell. The shell's own conventions name the two
+-  // ways an exec can fail (not found, not executable); reuse them so the logs
+-  // read the way the old step's did.
+-  let status = run.status;
+-  if (run.error) {
+-    const code = (run.error as NodeJS.ErrnoException).code === "ENOENT" ? 127 : (run.error as NodeJS.ErrnoException).code === "EACCES" ? 126 : 1;
+-    const line = `${argv[0]}: ${run.error.message}`;
+-    if (opts.appendLogs) appendFileSync(opts.logsFile, `${line}\n`);
+-    else writeFileSync(opts.logsFile, `${line}\n`);
+-    status = code;
+-  } else if (status === null && run.signal === "SIGTERM") {
+-    // Killed rather than exited — the stop watcher's SIGTERM. The shell reports
+-    // 128+n; keep that spelling so the ending classification reads the same
+-    // numbers it always has.
+-    status = 143;
++}
++
++/** Where one child's output goes, and how long it may take. */
++export interface Bounds {
++  /** Wall-clock ceiling for the child, in seconds. */
++  ceilingSecs: number;
++  /** How long to wait after SIGTERM before SIGKILL. */
++  killGraceSecs: number;
++  /** The child's stdout, rewritten by every run. */
++  outFile: string;
++  /** The child's stderr; the earlier turn's text stays when `appendLogs` is set. */
++  logsFile: string;
++  appendLogs: boolean;
++  /** Where each chunk is relayed as it arrives — the step's own log. */
++  mirror: (chunk: Buffer) => void;
++}
++
++/**
++ * Run one child to its end or to the ceiling, streaming its output as it arrives.
++ *
++ * Everything about the exec that is not atoma's argv lives here, so the tests can
++ * drive it with a command of their own rather than with atoma.
++ */
++export async function runBounded(argv: string[], bounds: Bounds): Promise<number> {
++  // Opened once, not appended per chunk: a write per syscall is also how the
++  // append/overwrite rule stays exactly what it was — `outFile` is this run's, and
++  // `logsFile` keeps the earlier turn's only when the caller says so.
++  const outFd = openSync(bounds.outFile, "w");
++  const logsFd = openSync(bounds.logsFile, bounds.appendLogs ? "a" : "w");
++  try {
++    return await watchChild(argv, bounds, outFd, logsFd);
++  } finally {
++    closeSync(outFd);
++    closeSync(logsFd);
++  }
++}
++
++function watchChild(argv: string[], bounds: Bounds, outFd: number, logsFd: number): Promise<number> {
++  const child = spawn(argv[0]!, argv.slice(1), {
++    // stdin closed rather than piped: atoma reads the session, never stdin, and a
++    // pipe nobody writes to is a wait with no end — the shape this whole function
++    // exists to bound.
++    stdio: ["ignore", "pipe", "pipe"],
++    // Its own process group, so a kill reaches what the command started and not only
++    // the `sudo` this spawned. Without it, a grandchild holding the pipes keeps the
++    // process from ever being closed, and the step waits again one level down —
++    // measured: a `bash` whose subshell held the pipe never emitted `close`.
++    //
++    // What that costs: a job cancelled from outside no longer reaches atoma through
++    // the runner's process group, so it stops at its own budget instead of at once.
++    // A step that could not end at all is the failure being fixed here, and this is
++    // the trade taken for it.
++    detached: true,
++  });
++
++  const relay = (fd: number) => (chunk: Buffer) => {
++    writeSync(fd, chunk);
++    bounds.mirror(chunk);
++  };
++  child.stdout?.on("data", relay(outFd));
++  child.stderr?.on("data", relay(logsFd));
++
++  return new Promise<number>((resolve) => {
++    const timers: NodeJS.Timeout[] = [];
++    let settled = false;
++    let timedOut = false;
++    let spawnError: NodeJS.ErrnoException | undefined;
++
++    const note = (line: string) => {
++      const chunk = Buffer.from(`${line}\n`);
++      writeSync(logsFd, chunk);
++      bounds.mirror(chunk);
++    };
++
++    const settle = (status: number) => {
++      if (settled) return;
++      settled = true;
++      for (const timer of timers) clearTimeout(timer);
++      resolve(status);
++    };
++
++    child.on("error", (error) => {
++      // A spawn that never happened has no exit code, and reading its absence as 0
++      // would report "atoma succeeded" — the exact lie the inline bash's
++      // `|| EXIT_CODE=$?` could not tell. The shell's own conventions name the two
++      // ways an exec can fail (not found, not executable); reuse them so the logs
++      // read the way the old step's did.
++      spawnError = error as NodeJS.ErrnoException;
++      note(`${argv[0]}: ${error.message}`);
++      settle(execFailureStatus(spawnError));
++    });
++
++    child.on("close", (code, signal) => {
++      if (timedOut) return settle(TIMED_OUT);
++      if (spawnError) return settle(execFailureStatus(spawnError));
++      if (code === null && signal === "SIGTERM") {
++        // Killed rather than exited — the stop watcher's SIGTERM. The shell reports
++        // 128+n; keep that spelling so the ending classification reads the same
++        // numbers it always has.
++        return settle(143);
++      }
++      settle(code ?? 1);
++    });
++
++    timers.push(
++      setTimeout(() => {
++        timedOut = true;
++        note(
++          `atoma-launch: no exit within ${bounds.ceilingSecs}s, the ceiling above its own ` +
++            `budget; stopping it here so the step ends with what it wrote rather than with nothing`,
++        );
++        signalGroup(child, "SIGTERM");
++        timers.push(
++          setTimeout(() => {
++            signalGroup(child, "SIGKILL");
++            // The group is gone and something outside it still holds the pipes. End
++            // the wait here, on the ceiling's terms, rather than on a file
++            // descriptor nobody will close.
++            timers.push(
++              setTimeout(() => {
++                child.stdout?.destroy();
++                child.stderr?.destroy();
++                settle(TIMED_OUT);
++              }, 5_000),
++            );
++          }, bounds.killGraceSecs * 1_000),
++        );
++      }, bounds.ceilingSecs * 1_000),
++    );
++  });
++}
++
++/** The exit status a failed exec is reported as, in the shell's own numbers. */
++export function execFailureStatus(error: NodeJS.ErrnoException): number {
++  if (error.code === "ENOENT") return 127;
++  if (error.code === "EACCES") return 126;
++  return 1;
++}
++
++/**
++ * Signal the process group `detached` gave the child, falling back to the child
++ * itself when there is no group to signal — which is the case only when the spawn
++ * failed and `pid` was never set.
++ */
++function signalGroup(child: ChildProcess, signal: NodeJS.Signals): void {
++  if (child.pid !== undefined) {
++    try {
++      process.kill(-child.pid, signal);
++      return;
++    } catch {
++      // No group of that pid any more; fall through to whatever the pid still is.
++    }
+   }
+-  writeFileSync(opts.outFile, run.stdout?.toString() ?? "");
+-  if (opts.appendLogs) appendFileSync(opts.logsFile, run.stderr?.toString() ?? "");
+-  else writeFileSync(opts.logsFile, run.stderr?.toString() ?? "");
+-  return status ?? 1;
++  child.kill(signal);
+ }
+diff --git a/tests/contract/atoma-launch-ceiling.test.ts b/tests/contract/atoma-launch-ceiling.test.ts
+new file mode 100644
+index 00000000..33431094
+--- /dev/null
++++ b/tests/contract/atoma-launch-ceiling.test.ts
+@@ -0,0 +1,81 @@
++/**
++ * atoma-launch-ceiling.test.ts — the wait on atoma is bounded above its budget, and
++ * below the job's own time.
++ *
++ * The defect this holds shut is silent in both directions. A ceiling at or below the
++ * budget ends runs that are still inside the time they were given; a ceiling at or
++ * above the job's timeout is a bound that never arrives, because GitHub kills the job
++ * first and a killed job reaches none of the steps that save the session or say what
++ * happened. Neither shows up on a green run, so the numbers are pinned here rather
++ * than left to whoever next raises the budget.
++ *
++ * Both neighbours are read from their own files: prepare.ts owns the reserve the job
++ * keeps for what follows the agent, and atoma's default is the time it allows one MCP
++ * server to initialise — work that happens before its loop and therefore outside the
++ * budget it is given.
++ */
++import { describe, expect, test } from "bun:test";
++import { readFileSync } from "node:fs";
++import { JOB_TIMEOUT_MINUTES } from "../../src/workflows/runner/prepare.ts";
++
++const LAUNCH = "src/entrypoints/machinery/lib/atoma-launch.ts";
++const PREPARE = "src/workflows/runner/prepare.ts";
++
++/** The file without its comments: a number named in prose is not the number used. */
++function code(path: string): string {
++  return readFileSync(path, "utf8")
++    .replace(/\/\*[\s\S]*?\*\//g, "")
++    .split("\n")
++    .filter((line) => !/^\s*\/\//.test(line))
++    .join("\n");
++}
++
++function numberIn(source: string, pattern: RegExp, file: string, what: string): number {
++  const found = pattern.exec(source);
++  expect(found, `${file}: ${what} is no longer declared where this reads it`).not.toBeNull();
++  return Number((found as RegExpExecArray)[1]);
++}
++
++describe("the wait on atoma", () => {
++  const source = code(LAUNCH);
++  const headroom = numberIn(source, /LAUNCH_HEADROOM_SECS = (\d+)/, LAUNCH, "the headroom");
++  // atoma's own default, quoted from `check-live-tools.ts`'s decision to raise it.
++  const ATOMA_DEFAULT_SECS = 120;
++  const reserve = numberIn(code(PREPARE), /RESERVED_FOR_WHAT_FOLLOWS_SECS = (\d+)/, PREPARE, "the job's reserve");
++
++  test("is a ceiling derived from the budget, not a number beside it", () => {
++    expect(
++      source,
++      `${LAUNCH}: the ceiling must be the budget plus the headroom, so raising the budget raises it too`,
++    ).toContain("return budgetSecs + LAUNCH_HEADROOM_SECS;");
++    expect(
++      source,
++      `${LAUNCH}: the ceiling is the function's answer; a second spelling elsewhere is a second ceiling`,
++    ).toContain("ceilingSecs: launchCeilingSecs(opts.budgetSecs)");
++  });
++
++  test("sits above the budget, and above the time a server may take before the loop", () => {
++    expect(
++      headroom,
++      `${LAUNCH}: a headroom of ${headroom}s is not above atoma's ${ATOMA_DEFAULT_SECS}s server ` +
++        "initialisation, which runs outside the budget, so a working run would be cut during it",
++    ).toBeGreaterThan(ATOMA_DEFAULT_SECS);
++  });
++
++  test("leaves the job's own reserve for the steps after the agent", () => {
++    expect(
++      headroom,
++      `${LAUNCH}: ${headroom}s of headroom spends ${PREPARE}'s ${reserve}s reserve, and the steps that ` +
++        "save the session and report the ending have to run inside what is left",
++    ).toBeLessThan(reserve);
++    expect(headroom + reserve).toBeLessThan(JOB_TIMEOUT_MINUTES * 60);
++  });
++
++  test("is not a spawnSync, which waits for as long as the child lives", () => {
++    expect(
++      source.includes("spawnSync"),
++      `${LAUNCH}: the unbounded wait is what left a hung run in the step until the job timeout; ` +
++        "the child has to be spawned and its wait bounded here",
++    ).toBe(false);
++  });
++});
