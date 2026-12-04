@@ -1,0 +1,13 @@
+diff --git a/src/entrypoints/machinery/report-pre-claim-failure.ts b/src/entrypoints/machinery/report-pre-claim-failure.ts
+index 6b6c3ae7..d127a453 100644
+--- a/src/entrypoints/machinery/report-pre-claim-failure.ts
++++ b/src/entrypoints/machinery/report-pre-claim-failure.ts
+@@ -145,7 +145,7 @@ function main(): void {
+   });
+   if (!decision.write) {
+     console.error(
+-      `report_pre_claim_failure: no handover to settle on #${number} (${decision.why}); nothing to do`,
++      `report-pre-claim-failure: no handover to settle on #${number} (${decision.why}); nothing to do`,
+     );
+     return;
+   }
