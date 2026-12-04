@@ -1499,13 +1499,357 @@
       "role": "tool",
       "content": "{\"number\":962,\"url\":\"https://github.com/yuma-seno/atomaton/pull/962\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-a29434d1ed808fc3"
+    },
+    {
+      "role": "user",
+      "content": "PR #962: Refuse an issue body that is missing, empty, or whitespace\n**Labels:** atomaton/in-progress\n**Linked Issue:** #960\n\n/reviewer\n\nPart of #960\n`create_sub_issue` and `create_root_issue` no longer create an issue from a call that leaves `body` out, passes `\"\"`, or passes only whitespace. The call is refused before any GitHub operation — no `gh label create`, no duplicate search, no `issue create` — and the refusal says the body is what was left out, what that body is for in this tool's words, and that the same call made complete is the whole of the recovery.\n\nThe defect (#960) was a real run: its first `create_sub_issue` carried only a title, the child was created and linked under the parent, no agent was ever started on it, and the parent's aggregation waited on a child nobody would close. The schema description was part of the cause — it said \"Defaults to an empty body\".\n\n**Behaviour**\n\n- `body` that trims to `\"\"` is refused on both creating tools: `An issue needs a body, and nothing was created: …` followed by the per-tool reason (`A sub-issue's body is the work order the agent started on it is given, so a child created without one is a task nobody can pick up.`) and the recovery.\n- A body with content is created exactly as before — the `--body` argument is now unconditional, which is the only change to the created call.\n- The check is in `checkedIssueBody` rather than in the shared schema's `body` being required. A schema refusal runs before the handler, so `create_sub_issue` on a pull request run would be told its body is missing instead of being pointed at `create_root_issue` — the answer that run actually needs. The reasoning is written beside the function.\n- `ISSUE_ARGS_SCHEMA`'s `body` description and both tools' descriptions now say the body is required and why, instead of inviting an empty one.\n- `create_root_issue` is included: a body-less root issue is the same empty work order, it is dispatched to an agent under `agents.on_agent_issue`, and the duplicate path posts its body as a comment.\n\n**Verification**\n\n- `bun run typecheck` — exit 0.\n- `bun run synth` — exit 0.\n- `bun run test` — 3231 pass, 0 fail (240 files).\n- New tests: six cases in `src/entrypoints/tools/mcp/mcp.test.ts` (`create_sub_issue`/`create_root_issue` × omitted/empty/whitespace) assert `isError`, that the text contains `needs a body` and `nothing was created`, and that the fake `gh` log file was never created — the stronger claim that nothing reached GitHub at all.\n- Existing tests that created an issue from a title-only call now pass a body (`malformed gh output`, label provisioning, the root-issue runs, the turn-label refusals), so each still fails for the defect it names rather than for the missing body. The pull-request-run and no-node refusals are left body-less on purpose: they fire before the body check, and that ordering is what the tests hold.\n\n**Note on when this is live**\n\nThis is `src/`, so the deployed copy under `.github/atomaton-runtime/tools/` keeps the old behaviour until the next release is applied. `dist/` is generated and untracked; nothing generated is in this pull request.\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/47351730899)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-04T14:23:38Z",
+        "event_type": "pr_opened",
+        "id": "pr-962",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-04T14:33:59Z",
+        "event_type": "issue_comment",
+        "id": 7414523380,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/entrypoints/tools/mcp/github.ts b/src/entrypoints/tools/mcp/github.ts\nindex 73c61f0a..0d1ad838 100644\n--- a/src/entrypoints/tools/mcp/github.ts\n+++ b/src/entrypoints/tools/mcp/github.ts\n@@ -66,13 +66,13 @@ import { mergePr } from \"./lib/github/merge.ts\";\n const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([\n   defineMcpTool({\n     name: \"create_sub_issue\",\n-    description: \"Create a GitHub issue and link it under the issue THIS RUN is working on, as a child of it. Use this for durable work items and for the sub-issues a decomposition is made of; the new issue is always linked under the current issue and always carries the sub-issue label, and the call is refused on a pull request run and on a run with no current issue. To file an issue that is nobody's child -- a defect in the tools, or a decision somebody has to make -- use create_root_issue. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. This mutates GitHub and records the operation in Atomaton's audit log.\",\n+    description: \"Create a GitHub issue and link it under the issue THIS RUN is working on, as a child of it. Use this for durable work items and for the sub-issues a decomposition is made of; the new issue is always linked under the current issue and always carries the sub-issue label, and the call is refused on a pull request run and on a run with no current issue. To file an issue that is nobody's child -- a defect in the tools, or a decision somebody has to make -- use create_root_issue. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: a child's body is the work order the agent started on it is given. This mutates GitHub and records the operation in Atomaton's audit log.\",\n     schema: ISSUE_ARGS_SCHEMA,\n     handler: createSubIssue,\n   }),\n   defineMcpTool({\n     name: \"create_root_issue\",\n-    description: \"Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. Use this to report a defect in the tools or the environment, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. An open issue that already carries the same title is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away — the machinery's own filing produces no event any workflow would react to. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the title.\",\n+    description: \"Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. Use this to report a defect in the tools or the environment, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. An open issue that already carries the same title is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away — the machinery's own filing produces no event any workflow would react to. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: the body is what the person triaging it reads and what an agent started on it is given. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the title.\",\n     schema: ISSUE_ARGS_SCHEMA,\n     handler: createRootIssue,\n   }),\ndiff --git a/src/entrypoints/tools/mcp/lib/github/issues.ts b/src/entrypoints/tools/mcp/lib/github/issues.ts\nindex 1f802943..8a010bb3 100644\n--- a/src/entrypoints/tools/mcp/lib/github/issues.ts\n+++ b/src/entrypoints/tools/mcp/lib/github/issues.ts\n@@ -37,19 +37,37 @@ import { log, REPO, mcpFail, ghJsonOrThrow, resolveIssueId, ISSUE_NUMBER_ARG, IS\n import { notifyTagPrefix, refuseCommandLines, withCheckedMentions } from \"./bodies.ts\";\n \n /**\n- * The body of an issue an agent wrote, with the three checks both creating tools apply.\n+ * The body of an issue an agent wrote, with the four checks both creating tools apply.\n  *\n  * One function, so `create_sub_issue` and `create_root_issue` cannot come to disagree\n- * about what an agent may write into an issue body: an issue body is read for a command\n- * by `resolve-entry-agent.ts` when the issue is opened, so a command on a line of its\n- * own would start a run nobody asked for; the notify tag decides who is told about the\n- * work, so the run being reported on may not write one; and a mention has to be checked\n- * before GitHub notifies a stranger.\n+ * about what an agent may write into an issue body: an issue needs a body at all, and\n+ * `why` says what that body is for in the tool's own words; an issue body is read for a\n+ * command by `resolve-entry-agent.ts` when the issue is opened, so a command on a line\n+ * of its own would start a run nobody asked for; the notify tag decides who is told\n+ * about the work, so the run being reported on may not write one; and a mention has to\n+ * be checked before GitHub notifies a stranger.\n  *\n  * `instead` names the route the writer meant, and differs between the two: a child is\n  * started with `launch_sub_agent`, and a root issue is not dispatched by an agent at all.\n+ *\n+ * The empty body is refused here rather than by `ISSUE_ARGS_SCHEMA`, where `body` could\n+ * be required outright: a schema refusal is answered before the handler, so a\n+ * `create_sub_issue` on a pull request run -- which has no body and is decomposing\n+ * nothing -- would be told its body is missing instead of being pointed at\n+ * `create_root_issue`. The refusal that names another tool is the one that run needs.\n  */\n-function checkedIssueBody(body: string, instead: string): string {\n+function checkedIssueBody(body: string, instead: string, why: string): string {\n+  // Refused before anything is created, so the same call made complete is all it takes.\n+  // A child filed with only a title is the expensive case: it is linked under the\n+  // parent, no agent is ever started on it, and the parent's aggregation waits on a\n+  // child nobody will close (#960).\n+  if (body.trim() === \"\") {\n+    mcpFail(\n+      \"An issue needs a body, and nothing was created: \" +\n+        why +\n+        \" Write the work into `body` and make the call again with the complete issue.\",\n+    );\n+  }\n   refuseCommandLines(body, \"issue body\", instead);\n   return notifyTagPrefix(body, \"Issue\") + withCheckedMentions(body);\n }\n@@ -120,7 +138,12 @@ export async function createSubIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Prom\n \n   // The route the writer meant is `launch_sub_agent`, which is also what the parent's\n   // aggregation waits on.\n-  const body = checkedIssueBody(a.body ?? \"\", \"Use `launch_sub_agent` to start an agent on a sub-issue.\");\n+  const body = checkedIssueBody(\n+    a.body ?? \"\",\n+    \"Use `launch_sub_agent` to start an agent on a sub-issue.\",\n+    \"A sub-issue's body is the work order the agent started on it is given, so a child \" +\n+      \"created without one is a task nobody can pick up.\",\n+  );\n   let labels = a.labels ?? [];\n   // The caller's own labels, before the sub-issue label is appended: that one is the\n   // machinery's and is not a turn, so it is not what this refusal is about.\n@@ -136,8 +159,7 @@ export async function createSubIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Prom\n   if (ensured.code) mcpFail(`Failed to ensure sub-issue label '${subIssueLabel}': ${ensured.stderr || ensured.stdout}`);\n   if (!labels.includes(subIssueLabel)) labels = [...labels, subIssueLabel];\n \n-  const cmd = [\"issue\", \"create\", \"--repo\", REPO, \"--title\", title];\n-  if (body) cmd.push(\"--body\", body);\n+  const cmd = [\"issue\", \"create\", \"--repo\", REPO, \"--title\", title, \"--body\", body];\n   for (const l of labels) cmd.push(\"--label\", l);\n \n   const { code, stdout, stderr } = gh(...cmd);\n@@ -221,6 +243,8 @@ export async function createRootIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Pro\n     a.body ?? \"\",\n     \"A root issue is filed for a person to triage rather than dispatched from here, \" +\n       \"so describe the work in prose.\",\n+    \"A root issue's body is what the person triaging it reads, and what an agent started \" +\n+      \"on it is given.\",\n   );\n \n   // Asked for rather than merely not added. A caller passing the label by hand would\n@@ -249,8 +273,7 @@ export async function createRootIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Pro\n     return linkToExisting(duplicate, title, body);\n   }\n \n-  const cmd = [\"issue\", \"create\", \"--repo\", REPO, \"--title\", title];\n-  if (body) cmd.push(\"--body\", body);\n+  const cmd = [\"issue\", \"create\", \"--repo\", REPO, \"--title\", title, \"--body\", body];\n   for (const l of labels) cmd.push(\"--label\", l);\n \n   const { code, stdout, stderr } = gh(...cmd);\ndiff --git a/src/entrypoints/tools/mcp/lib/github/plumbing.ts b/src/entrypoints/tools/mcp/lib/github/plumbing.ts\nindex ad33bab2..fb3edffa 100644\n--- a/src/entrypoints/tools/mcp/lib/github/plumbing.ts\n+++ b/src/entrypoints/tools/mcp/lib/github/plumbing.ts\n@@ -247,7 +247,14 @@ export function prContextNumber(args: { pull_number?: number }): number {\n  */\n export const ISSUE_ARGS_SCHEMA = z.object({\n   title: z.string().min(1).describe(\"Concise issue title.\"),\n-  body: z.string().optional().describe(\"Issue body in GitHub-flavored Markdown. Defaults to an empty body.\"),\n+  body: z\n+    .string()\n+    .optional()\n+    .describe(\n+      \"Issue body in GitHub-flavored Markdown. Required in substance: an issue with no body -- omitted, \" +\n+        \"empty, or whitespace only -- is refused rather than created, because the body is the work the \" +\n+        \"issue exists to carry.\",\n+    ),\n   labels: stringArray(\"Existing repository label names to apply. Defaults to no extra labels.\").optional(),\n });\n \ndiff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts\nindex b2115748..070038a8 100644\n--- a/src/entrypoints/tools/mcp/mcp.test.ts\n+++ b/src/entrypoints/tools/mcp/mcp.test.ts\n@@ -2508,7 +2508,7 @@ describe(\"mcp/github.ts\", () => {\n       \"github.ts\",\n       {\n         jsonrpc: \"2.0\", id: 3, method: \"tools/call\",\n-        params: { name: \"create_sub_issue\", arguments: { title: \"Test\" } },\n+        params: { name: \"create_sub_issue\", arguments: { title: \"Test\", body: \"Do the thing.\" } },\n       },\n       {\n         ...fakeGhSeam(),\n@@ -2530,7 +2530,7 @@ describe(\"mcp/github.ts\", () => {\n       \"github.ts\",\n       {\n         jsonrpc: \"2.0\", id: 3, method: \"tools/call\",\n-        params: { name: \"create_root_issue\", arguments: { title: \"Test\" } },\n+        params: { name: \"create_root_issue\", arguments: { title: \"Test\", body: \"Do the thing.\" } },\n       },\n       {\n         ...fakeGhSeam(),\n@@ -2541,6 +2541,55 @@ describe(\"mcp/github.ts\", () => {\n     expect(r.result.content[0].text).toContain(\"gh issue create: unexpected output\");\n   });\n \n+  /**\n+   * An issue with no body is a work order nobody received (#960).\n+   *\n+   * A run's first `create_sub_issue` omitted `body`, which the schema then allowed: the\n+   * child was created, linked under the parent, and never started -- and it stayed open\n+   * holding the parent's aggregation on a node no agent would ever close. Making the\n+   * same call complete is the whole of the recovery, so the refusal has to say that the\n+   * body is what is missing and that nothing was created.\n+   *\n+   * Nothing reaching `gh` at all is the stronger claim than \"no issue\": it also covers\n+   * the sub-issue label the child would have been provisioned, and the duplicate search\n+   * a root issue would have run.\n+   */\n+  for (const tool of [\"create_sub_issue\", \"create_root_issue\"] as const) {\n+    for (const [what, body] of [\n+      [\"omitted\", undefined],\n+      [\"empty\", \"\"],\n+      [\"whitespace only\", \" \\n\\t \"],\n+    ] as const) {\n+      test(`${tool} refuses a body that is ${what}, and creates nothing`, async () => {\n+        const dir = mkdtempSync(join(tmpdir(), \"atomaton-empty-body-\"));\n+        const log = join(dir, \"gh.log\");\n+        try {\n+          const r = await sendRequest(\n+            \"github.ts\",\n+            {\n+              jsonrpc: \"2.0\", id: 60, method: \"tools/call\",\n+              params: {\n+                name: tool,\n+                arguments: { title: \"A child with no work order\", ...(body === undefined ? {} : { body }) },\n+              },\n+            },\n+            // A run on an issue, so neither tool is refused for the run it sits on.\n+            { ...fakeGhSeam(), NUMBER: \"1\", FAKE_GH_LOG: log },\n+          );\n+          expect(r.result.isError).toBe(true);\n+          const text = r.result.content[0].text;\n+          // In words, because that is the acceptance criterion: the caller is told the\n+          // body is what it left out, not merely that the call was invalid.\n+          expect(text).toContain(\"needs a body\");\n+          expect(text).toContain(\"nothing was created\");\n+          expect(existsSync(log), \"the refusal is before any gh call\").toBe(false);\n+        } finally {\n+          removeTemp(dir);\n+        }\n+      });\n+    }\n+  }\n+\n   /**\n    * The tag decides who hears about this work, so an agent that can write it can\n    * redirect the report of its own failure or address it to a name nobody reads.\n@@ -2708,7 +2757,7 @@ describe(\"mcp/github.ts\", () => {\n         \"github.ts\",\n         {\n           jsonrpc: \"2.0\", id: 4, method: \"tools/call\",\n-          params: { name: \"create_sub_issue\", arguments: { title: \"Child task\" } },\n+          params: { name: \"create_sub_issue\", arguments: { title: \"Child task\", body: \"Do the thing.\" } },\n         },\n         {\n           ...fakeGhSeam(),\n@@ -2783,7 +2832,10 @@ describe(\"mcp/github.ts\", () => {\n           \"github.ts\",\n           {\n             jsonrpc: \"2.0\", id: 4, method: \"tools/call\",\n-            params: { name: \"create_root_issue\", arguments: { title: \"A defect in the search server\" } },\n+            params: {\n+              name: \"create_root_issue\",\n+              arguments: { title: \"A defect in the search server\", body: \"It returns nothing for a known query.\" },\n+            },\n           },\n           {\n             ...fakeGhSeam(),\n@@ -2821,7 +2873,7 @@ describe(\"mcp/github.ts\", () => {\n         jsonrpc: \"2.0\", id: 37, method: \"tools/call\",\n         params: {\n           name: \"create_root_issue\",\n-          arguments: { title: \"Orphan\", labels: [\"atomaton/sub-issue\"] },\n+          arguments: { title: \"Orphan\", body: \"Do the thing.\", labels: [\"atomaton/sub-issue\"] },\n         },\n       },\n       {\n@@ -2846,7 +2898,10 @@ describe(\"mcp/github.ts\", () => {\n           \"github.ts\",\n           {\n             jsonrpc: \"2.0\", id: 44, method: \"tools/call\",\n-            params: { name: tool, arguments: { title: \"A turn that never happened\", labels: [label] } },\n+            params: {\n+              name: tool,\n+              arguments: { title: \"A turn that never happened\", body: \"Do the thing.\", labels: [label] },\n+            },\n           },\n           {\n             ...fakeGhSeam(),\n@@ -2876,7 +2931,10 @@ describe(\"mcp/github.ts\", () => {\n         \"github.ts\",\n         {\n           jsonrpc: \"2.0\", id: 46, method: \"tools/call\",\n-          params: { name: \"create_root_issue\", arguments: { title: \"Renamed\", labels: [\"custom/waiting\"] } },\n+          params: {\n+            name: \"create_root_issue\",\n+            arguments: { title: \"Renamed\", body: \"Do the thing.\", labels: [\"custom/waiting\"] },\n+          },\n         },\n         { ...fakeGhSeam(), ATOMATON_MACHINERY_ROOT: configDir },\n       );\n@@ -2897,7 +2955,7 @@ describe(\"mcp/github.ts\", () => {\n         \"github.ts\",\n         {\n           jsonrpc: \"2.0\", id: 45, method: \"tools/call\",\n-          params: { name: \"create_root_issue\", arguments: { title: \"A defect\", labels: [\"bug\"] } },\n+          params: { name: \"create_root_issue\", arguments: { title: \"A defect\", body: \"Do the thing.\", labels: [\"bug\"] } },\n         },\n         {\n           ...fakeGhSeam(),\n@@ -2982,7 +3040,7 @@ describe(\"mcp/github.ts\", () => {\n       try {\n         const r = await sendRequest(\n           \"github.ts\",\n-          { jsonrpc: \"2.0\", id: 50, method: \"tools/call\", params: { name: \"create_root_issue\", arguments: { title: \"A defect\" } } },\n+          { jsonrpc: \"2.0\", id: 50, method: \"tools/call\", params: { name: \"create_root_issue\", arguments: { title: \"A defect\", body: \"It fails on an empty tree.\" } } },\n           {\n             ...fakeGhSeam(),\n             NUMBER: \"21\",\n@@ -3017,7 +3075,7 @@ describe(\"mcp/github.ts\", () => {\n       try {\n         const r = await sendRequest(\n           \"github.ts\",\n-          { jsonrpc: \"2.0\", id: 51, method: \"tools/call\", params: { name: \"create_root_issue\", arguments: { title: \"A defect\" } } },\n+          { jsonrpc: \"2.0\", id: 51, method: \"tools/call\", params: { name: \"create_root_issue\", arguments: { title: \"A defect\", body: \"It fails on an empty tree.\" } } },\n           {\n             ...fakeGhSeam(),\n             TYPE: \"issue\",\n@@ -3081,7 +3139,7 @@ describe(\"mcp/github.ts\", () => {\n       try {\n         const r = await sendRequest(\n           \"github.ts\",\n-          { jsonrpc: \"2.0\", id: 52, method: \"tools/call\", params: { name: \"create_root_issue\", arguments: { title: \"A defect\" } } },\n+          { jsonrpc: \"2.0\", id: 52, method: \"tools/call\", params: { name: \"create_root_issue\", arguments: { title: \"A defect\", body: \"It fails on an empty tree.\" } } },\n           {\n             ...fakeGhSeam(),\n             NUMBER: \"21\",\n@@ -3177,7 +3235,7 @@ describe(\"mcp/github.ts\", () => {\n       try {\n         const r = await sendRequest(\n           \"github.ts\",\n-          { jsonrpc: \"2.0\", id: 54, method: \"tools/call\", params: { name: \"create_root_issue\", arguments: { title: \"A defect\" } } },\n+          { jsonrpc: \"2.0\", id: 54, method: \"tools/call\", params: { name: \"create_root_issue\", arguments: { title: \"A defect\", body: \"It fails on an empty tree.\" } } },\n           {\n             ...fakeGhSeam(),\n             NUMBER: \"21\",\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-04T14:34:14Z",
+        "event_type": "pr_diff",
+        "id": "pr-962-diff",
+        "layer": "github-context",
+        "sha": "2d2873c5",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "**Verdict.** No merge-blocking defect: PR #962 is merged. All four acceptance criteria hold — an issue-creating call whose `body` is omitted, `\"\"`, or whitespace-only is refused before any GitHub operation, the refusal says a body is needed, and creation with a body is unchanged.\n\n<details>\n<summary>Evidence — the refusal, its ordering, the tests, and the checks I ran</summary>\n\n- The guard is one place for both tools: `src/entrypoints/tools/mcp/lib/github/issues.ts:64` (`if (body.trim() === \"\")`) raising `An issue needs a body, and nothing was created: …` at `issues.ts:65-69`.\n- Ordering is what makes \"nothing was created\" true. In `createSubIssue`, `checkedIssueBody` (`issues.ts:141`) precedes `gh label create` (`issues.ts:152`) and `gh issue create` (`issues.ts:162`); in `createRootIssue` it (`issues.ts:242`) precedes the duplicate search (`issues.ts:270`) and `gh issue create` (`issues.ts:276`).\n- `create_sub_issue`'s pull-request refusal (`issues.ts:117`) and no-node refusal (`issues.ts:131`) still fire before the body check, which is why `body` stayed `.optional()` in `plumbing.ts:250` and the reasoning is written beside the function. `mcp.test.ts:2732` still calls it title-only on a PR run and asserts the `create_root_issue` pointer, so that ordering is held.\n- Tests at `mcp.test.ts:2557-2591`: six cases (both tools × omitted/empty/whitespace) assert `isError`, the text contains `needs a body` and `nothing was created`, and `FAKE_GH_LOG` was never created. `src/entrypoints/machinery/testing/bin/gh:41-51` appends that log on every invocation, so a missing file is proof no `gh` call happened at all.\n- Normal creation: `--body` is now unconditional (`issues.ts:162`, `issues.ts:276`) and the guard above guarantees it is non-empty; the existing label-provisioning test (`mcp.test.ts:2752`) still exercises the created argv.\n- Head `2d2873c5f628de224781297ba7823a5c0e4c3ca5` has `atomaton-check` completed/success; that job runs `scan-secrets`, `typecheck`, `synth`, `test` (`.github/atomaton/config.yaml:50-53`).\n- Mandatory checks: nothing exported or configurable was removed — `ISSUE_ARGS_SCHEMA` has exactly its two consumers (`github.ts:70`, `github.ts:76`), and no title-only creation path into `createSubIssue`/`createRootIssue` exists elsewhere. No agent definition, `tools.servers`, workflow or runner file is in the diff. No generated output is committed: `dist/` is untracked, and `.github/atomaton-runtime/tools/mcp/github.ts:18336` still carries the old text, which is the intended release lag. No credential, new route, or untrusted-input sink changed.\n</details>\n\n**What I could not establish.** This run has no shell, so I did not run `bun run test` or `bun run typecheck` myself; the PR's 3231-pass figure rests on the green required check at the head commit rather than on my own measurement. I also did not read every shipped skill under `src/content/` for prose claiming a body is optional — the only surviving `Defaults to an empty body` match is the stale runtime copy at `.github/atomaton-runtime/tools/mcp/github.ts:18336`, which the next release replaces.\n\n**What happens next.** The change is on `main`, and the machinery reports it re-invoked `engineer` on #960. Because this is `src/`, this repository's own runtime keeps the old behaviour until a release is applied; nothing else is outstanding for the reviewer.\n\n\n---\n_Tokens: 1236655 total (1217617 prompt + 19038 completion, 1117070 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/47354556706) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-04T14:34:14Z",
+        "event_type": "pr_comment",
+        "id": 7414529943,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-92166cf3d1bd4033",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton; git log --oneline -3; echo ===; git status --porcelain | head; echo ===; git branch --show-current\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-9c570acec1d37975",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton; sed -n '55,75p' src/entrypoints/tools/mcp/lib/github/issues.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The situation: PR #962 merged. I'm invoked on issue #960 to judge whether what merged satisfies the acceptance criteria. Let me verify against the merged branch (main) — read the current state of the files.\n\nAcceptance criteria:\n1. 本文なしの create_sub_issue が Issue を作らずに拒否されること。\n2. 拒否の文面が「本文が必要」であることを伝えること。\n3. 本文入りの通常の作成が従来どおり動くこと。\n4. テストで固定すること。\n\nLet me check the merged head on the branch. The PR base: the run is on issue #960 — is #960 a sub-issue? It says \"Part of #960\" in the PR body... interesting, the PR says \"Part of #960\" which is the issue itself. So PR merged into... The reviewer said it's on main. Let me verify the files on the current checkout (which should be at the base branch after merge? Actually my run starts on... the branch for issue #960?).\n\nLet me check git state, and verify the code exists in the current tree, plus check runs on the merge.\n\nLet me do the verification: read issues.ts current contents around the guard, and confirm tests exist. Then request_close_issue.\n\nLet me check what branch I'm on and whether the change is present.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_2f4d46fc-e0c2-42f8-a6b1-6a4c8c2ba136",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"a52bb7f Merge pull request #962 from yuma-seno/atomaton/issue-960\\n===\\n===\\nmain\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":1855}",
+      "tool_call_id": "chatcmpl-tool-92166cf3d1bd4033"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\" * `create_sub_issue` on a pull request run -- which has no body and is decomposing\\n * nothing -- would be told its body is missing instead of being pointed at\\n * `create_root_issue`. The refusal that names another tool is the one that run needs.\\n */\\nfunction checkedIssueBody(body: string, instead: string, why: string): string {\\n  // Refused before anything is created, so the same call made complete is all it takes.\\n  // A child filed with only a title is the expensive case: it is linked under the\\n  // parent, no agent is ever started on it, and the parent's aggregation waits on a\\n  // child nobody will close (#960).\\n  if (body.trim() === \\\"\\\") {\\n    mcpFail(\\n      \\\"An issue needs a body, and nothing was created: \\\" +\\n        why +\\n        \\\" Write the work into `body` and make the call again with the complete issue.\\\",\\n    );\\n  }\\n  refuseCommandLines(body, \\\"issue body\\\", instead);\\n  return notifyTagPrefix(body, \\\"Issue\\\") + withCheckedMentions(body);\\n}\\n\\n/**\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":135}",
+      "tool_call_id": "chatcmpl-tool-9c570acec1d37975"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-acd093ab088c3c20",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton; grep -n \\\"checkedIssueBody\\\\|gh(\\\\s*$\\\\|\\\\\\\"label\\\\\\\", \\\\\\\"create\\\\\\\"\\\\|\\\\\\\"issue\\\\\\\", \\\\\\\"create\\\\\\\"\\\\|findOpenIssueWithTitle\\\" src/entrypoints/tools/mcp/lib/github/issues.ts | sed -n '1,40p'\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-b66b829cb9673b3d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton; grep -n \\\"refuses a body that is\\\" src/entrypoints/tools/mcp/mcp.test.ts; echo ===; grep -n \\\"needs a body\\\\|nothing was created\\\" src/entrypoints/tools/mcp/mcp.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The merge is on main and checked out. The guard is present.\n\nNow verify each acceptance criterion against the merged head:\n\n1. Refused before creating an issue — need to confirm ordering in the merged code (checkedIssueBody before `gh label create` / `issue create`). And run the tests myself against this head to be independent of the reviewer's claim.\n\n2. Refusal text conveys body required: \"An issue needs a body, and nothing was created\".\n\n3. Normal creation with a body still works: test exists.\n\n4. Tests fix it: the six tests.\n\nLet me run the specific tests myself plus typecheck. Run `bun run synth` needed for pretest — run `bun test` with pretest via `bun run test`? Full suite took 287s. I can run the mcp test file after synth. Let's do: bun run synth && bun test src/entrypoints/tools/mcp/mcp.test.ts -t \"body\". That gives independent measurement of the acceptance tests. Full suite was already green in the PR check; but I'm the post-merge judge — checking the new tests plus line positions is enough. Actually running just the focused tests is a real measurement; let me do that.\n\nAlso verify ordering lines in merged file: grep line numbers.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_e1947fed-9255-483c-a840-63638438e078",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"31:import { findOpenIssueWithTitle } from \\\"../../../../../adapters/github/duplicate-issue.ts\\\";\\n59:function checkedIssueBody(body: string, instead: string, why: string): string {\\n141:  const body = checkedIssueBody(\\n152:  const ensured = gh(\\n153:    \\\"label\\\", \\\"create\\\", subIssueLabel,\\n162:  const cmd = [\\\"issue\\\", \\\"create\\\", \\\"--repo\\\", REPO, \\\"--title\\\", title, \\\"--body\\\", body];\\n242:  const body = checkedIssueBody(\\n270:  const duplicate = findOpenIssueWithTitle(REPO, title);\\n276:  const cmd = [\\\"issue\\\", \\\"create\\\", \\\"--repo\\\", REPO, \\\"--title\\\", title, \\\"--body\\\", body];\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":141}",
+      "tool_call_id": "chatcmpl-tool-acd093ab088c3c20"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"2563:      test(`${tool} refuses a body that is ${what}, and creates nothing`, async () => {\\n===\\n2551:   * body is what is missing and that nothing was created.\\n2583:          expect(text).toContain(\\\"needs a body\\\");\\n2584:          expect(text).toContain(\\\"nothing was created\\\");\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":140}",
+      "tool_call_id": "chatcmpl-tool-b66b829cb9673b3d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9d37a741a3ce7b61",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton; bun test src/entrypoints/tools/mcp/mcp.test.ts -t \\\"refuses a body that is\\\" 2>&1 | tail -12\", \"timeout_seconds\": 300}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Ordering verified on the merged head:\n- createSubIssue: checkedIssueBody at 141, `gh label create` at 152, `issue create` at 162.\n- createRootIssue: checkedIssueBody at 242, duplicate search at 270, `issue create` at 276.\n\nNow run the acceptance tests myself. Need synth first (pretest) for delegate tests, but for the body tests I run only -t \"body\" which doesn't need dist... The server spawn may need config; hermeticEnv. Running without synth should be fine for these tests (they don't read dist). Let me run `bun test src/entrypoints/tools/mcp/mcp.test.ts -t \"refuses a body that is\"`.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_7c1bfc43-d0b6-4380-aa41-913f8e539639",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"(pass) mcp/github.ts > create_sub_issue refuses a body that is omitted, and creates nothing [92.43ms]\\n(pass) mcp/github.ts > create_sub_issue refuses a body that is empty, and creates nothing [92.43ms]\\n(pass) mcp/github.ts > create_sub_issue refuses a body that is whitespace only, and creates nothing [90.79ms]\\n(pass) mcp/github.ts > create_root_issue refuses a body that is omitted, and creates nothing [89.11ms]\\n(pass) mcp/github.ts > create_root_issue refuses a body that is empty, and creates nothing [89.95ms]\\n(pass) mcp/github.ts > create_root_issue refuses a body that is whitespace only, and creates nothing [88.30ms]\\n\\n 6 pass\\n 197 filtered out\\n 0 fail\\n 24 expect() calls\\nRan 6 tests across 1 file. [561.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":705}",
+      "tool_call_id": "chatcmpl-tool-9d37a741a3ce7b61"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-87f9c450d0231265",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton; bun test src/entrypoints/tools/mcp/mcp.test.ts -t \\\"provisions the sub-issue label\\\" 2>&1 | tail -4; bun test src/entrypoints/tools/mcp/mcp.test.ts -t \\\"unlabelled, unlinked issue\\\" 2>&1 | tail -5; bun test src/entrypoints/tools/mcp/mcp.test.ts -t \\\"still accepts an ordinary project label\\\" 2>&1 | tail -4\", \"timeout_seconds\": 300}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All six pass on the merged head (measured myself, exit 0).\n\nNow criterion 3 — normal creation with a body still works. Which merged tests cover it? The label-provisioning test (create_sub_issue with body), the root-issue runs, the ordinary-label test. Let me run those to confirm they pass on the merged head, measuring rather than trusting.\n\nRun -t \"provisions the sub-issue label\" and -t \"creates an unlabelled, unlinked issue\" and -t \"still accepts an ordinary project label\".",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c5d4022a-39f2-4531-83a8-23e9b7249bbc",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\" 202 filtered out\\n 0 fail\\n 6 expect() calls\\nRan 1 test across 1 file. [156.00ms]\\n 2 pass\\n 201 filtered out\\n 0 fail\\n 12 expect() calls\\nRan 2 tests across 1 file. [271.00ms]\\n 202 filtered out\\n 0 fail\\n 2 expect() calls\\nRan 1 test across 1 file. [129.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":705}",
+      "tool_call_id": "chatcmpl-tool-87f9c450d0231265"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8ceee720f6911c47",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton; grep -n \\\"Required in substance\\\" src/entrypoints/tools/mcp/lib/github/plumbing.ts; grep -n \\\"A call with no body\\\" src/entrypoints/tools/mcp/github.ts; sed -n '2544,2546p' src/entrypoints/tools/mcp/mcp.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All four criteria verified on the merged head:\n\n1. Refusal without creating: the six tests assert `existsSync(log)` false — no gh call at all. Plus ordering lines.\n2. Refusal text says body needed: \"An issue needs a body, and nothing was created: …\".\n3. Normal creation works: 4 tests pass (label provisioning, root unlabelled × 2 run types, ordinary label).\n4. Tests fix it: `mcp.test.ts:2544-2591`.\n\nAlso `create_root_issue` included (the parent's delegated decision) — done.\n\nSo request_close_issue. Write the summary: acceptance criteria met, with anchors, what I measured.\n\nI should keep the report format per instructions (the summary is the comment). The role table says: \"A pull request you opened has merged and what merged satisfies the issue → request_close_issue\". And the summary argument is the body of the comment. The instructions say when a call ends the session, the report goes in that call's argument. So write the full report into `summary`.\n\nNote the parts: conclusion, how I know, what I could not establish, what happens next. And no directive line (the call ends the session; no /agent line). Since request_close_issue is the call, I should not include a mention or slash line... Right: \"one agent, as a line holding nothing but /name\" is the ending convention, but the outcome here is `request_close_issue`, which ends the session. Don't add a dispatch line.\n\nWhat could I not establish? I did not re-run the full suite (3231 tests) on the merged head; I ran the six new tests plus the four normal-creation tests. That's an honest gap. Also: the deployed runtime under `.github/atomaton-runtime/` still has the old behaviour until the next release is applied — so the live agents are not yet protected. That's worth stating in \"what happens next\": a release application is what makes it live for this repository's own runs; the issue's acceptance criteria are about the source, which is met.\n\nWait — is that a concern for \"issue satisfied\"? The acceptance criteria are about the tool's behaviour; the tool source is fixed and ships in the next release. I'll state it as a note, not a blocker.\n\nLet me get precise line numbers for anchors: issues.ts:64 (guard), 66-69 message, 141/152/162 sub ordering, 242/270/276 root ordering, plumbing.ts:250-256 description, github.ts:69/75 descriptions, mcp.test.ts:2544-2591 tests.\n\nLet me double check plumbing line numbers and github.ts lines in merged head.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_fa1b413d-d024-4ec8-829b-e73ed09af3bd",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"254:      \\\"Issue body in GitHub-flavored Markdown. Required in substance: an issue with no body -- omitted, \\\" +\\n69:    description: \\\"Create a GitHub issue and link it under the issue THIS RUN is working on, as a child of it. Use this for durable work items and for the sub-issues a decomposition is made of; the new issue is always linked under the current issue and always carries the sub-issue label, and the call is refused on a pull request run and on a run with no current issue. To file an issue that is nobody's child -- a defect in the tools, or a decision somebody has to make -- use create_root_issue. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: a child's body is the work order the agent started on it is given. This mutates GitHub and records the operation in Atomaton's audit log.\\\",\\n75:    description: \\\"Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. Use this to report a defect in the tools or the environment, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. An open issue that already carries the same title is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away — the machinery's own filing produces no event any workflow would react to. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: the body is what the person triaging it reads and what an agent started on it is given. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the title.\\\",\\n  /**\\n   * An issue with no body is a work order nobody received (#960).\\n   *\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":141}",
+      "tool_call_id": "chatcmpl-tool-8ceee720f6911c47"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ba0dfbe38d44b12a",
+          "type": "function",
+          "function": {
+            "name": "load_skill",
+            "arguments": "{\"skill_name\": \"japanese\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All anchors confirmed. Now write the close summary.\n\nKeep the four parts. Verbose allowed but concise. Write in Japanese? The thread's language is Japanese (the issue is Japanese, parent's comments Japanese). The report goes on a Japanese thread. The `japanese` skill: \"Load before writing for a person in Japanese — the run's report...\" The instruction says: \"Writing for a person — a report, a question, a handoff — in a language the catalog has a writing skill for? Load it first, and write in the thread's language.\"\n\nThe thread is Japanese. The reviewer's comment was English though (the reviewer wrote English). Hmm. The issue itself is Japanese, parent's instructions Japanese. My previous PR body was English. The comment on the merged PR was English from reviewer. \"write in the thread's language\" — the thread here is issue #960, written in Japanese. So I should write in Japanese and load the japanese skill.\n\nLet me load it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_f5259b68-9853-4a92-8a3e-a42a41e60db2",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "# Skill: japanese\n\n# 人に向けて日本語で書く\n\n## 何に効き、何が優先するか\n\nこのrunが**人に向けて書く日本語**すべてが対象になる — 報告コメント、質問、相談、プルリクエストの本文、サブIssueの本文、次の担当への引き継ぎ。\n\n対象外は、コード、コミットメッセージ、機構が固定で持っている英文、報告契約そのものの見出し語。\n\n**報告の契約が優先する。** システムプロンプトの報告は四つの部からなり、そのうち三つに上限がある。残る「確かめられなかったこと」には上限がなく、切り詰めてはいけない。このスキルはその枠の中で文を整えるだけで、枠を変えない。衝突したら契約に従う。\n\n**投稿する前に、一度だけ読み直す。** 下書きをこの原則で通し、直してから出す。報告はrunの最後に一度しか書かれないので、読み直しの機会はここしかない。\n\n以下は [yomiyasu](https://github.com/nanaism/yomiyasu) v2.5.0（MIT）の変換原則を、推敲ではなく**生成向け**に組み直したもの。上流は追わない。\n\n## 一文\n\n**主語と述語を離さない。** 一読で「誰が何をしたか」が追えること。修飾を主述の間に長く挟むと、読み手は述語を探して戻る。挟むなら文を分ける。\n\n> ✗ この変更は、前回の議論で保留にされていた点を踏まえたうえで、今回の判断として取り込むことにしました。\n> ○ 前回はこの点を保留にしていました。今回は取り込みます。\n\n**指示語の先を確定させる。** 「これ」「その方針」「前者」は、直前の一文だけを読んで指す先が決まる位置に置く。決まらないなら名詞に戻す。\n\n**長さの目安は一文30〜45字、読点は0〜2個。** 超えたら、読点を足すのではなく文を割る。間を作るためだけの読点は外す。並んだ語句を区切る読点、外すと係り先が変わる読点は残す。\n\n## 文末\n\n**終わったことを「〜します」と書かない。** 報告で最も多い病。直したなら「修正しました」、いま直しているなら「修正しています」、これからなら「修正します」。この三つを文末で書き分ける。\n\n**言い切りの強さを変えない。** 確かめたことは「〜です」、推測は「〜と考えられます」。弱めるのは事実でないときだけ。\n\n**文末を散らすこと自体を目的にしない。** 同じ文末が続いて単調なら、語順と文のまとめ方で整える。文の働き（説明・依頼・報告）は変えない。\n\n## 語彙\n\n**比喩を平易な動詞に戻す。** 次の語は上流の書き直し例で言い換えられたもの。同じ語を機械的に置き換えるのではなく、この種の語を書いたら一度立ち止まる。\n\n| 書いてしまいがち | 言い換え |\n| --- | --- |\n| 静かに壊れます | 気づかないうちに損なわれます |\n| 解像度が一段上がります | 理解が一段深まります |\n| 地味に効いてきます | 目立たないながらも役立ちます |\n| 時間を溶かす | 時間を無駄にする |\n| 原因を潰す | 原因を取り除く |\n| 共通側に倒す | 共通のものに統一する |\n| 黙ってスキップする | 表に出さずにスキップする |\n| 手触り感 | 操作感 |\n\n**道具に意志を貸さない。** 「テストが叫ぶ」「設定が怒る」は、何がどうなるかに書き直す。道具の客観的な動作を述べる文（「この関数は例外を返す」）はそのまま残す。\n\n**大げさな名前にしない。** 仕組みを「OS」「契約」「正本」と呼ぶのは、役割に合う語があるときは避ける。意思決定OS → 意思決定の枠組み。\n\n**「単なるXではなくY」を減らす。** 対比が読み手の判断を変えるときだけ残し、それ以外はYを直接述べる。\n\n## 構成\n\n**結論を最初に置く。** 前置き、経緯、免責を先に並べない。\n\n**予告だけの文を書かない。** 「以下の3点が挙げられます」は、中身を書いてからその文が要るか決める。要るなら中身と同じ一文にまとめる。宣言した数は項目数と一致させる — 一致しないなら数を書かない。\n\n**一段落に一つの話題。** 話題が変わったら段落を変える。段落の最初の文で何の話かが分かるようにする。\n\n**接続詞は、何と何をつないでいるか確かめてから置く。** 「しかし」「そのため」「また」は、前の文との関係が実際にその関係であるときだけ。\n\n**余談は末尾に一文だけ。** 本題の途中に差し込まない。\n\n## 箇条書きと折りたたみ\n\n**太字ラベルとコロンの形を避ける。** 「**検証**: 済み」ではなく、ラベルを説明の文に溶かす — 「検証は済んでいます」。\n\n**箇条書きは、並列が明確なときだけ。** 手順、選択肢、対比する項目。文章で書けるものを項目に割らない。\n\n**`<details>` は検証のためのものを畳む。** 根拠の一覧、再現手順、測定値、引用、棄てた選択肢。summaryは中身を名指しする — 「検証: テスト全件pass」「棄てた選択肢」。中身のないsummaryは、畳んだことが情報を隠しただけになる。\n\n**結論、質問、次の一手は畳まない。** 読み手が行動するために開かずに済むこと。折りたたみは入れ子にしない。\n\n**太字は契約が構造を示すために使う。** 本文の強調には使わない。\n\n## 削る基準\n\n**読み手の次の行動が変わらない情報は、削るか折りたたむ。** 判断材料にならない過程は書かない。\n\n**過程の羅列を結果の一文に置き換える。** 「〜を確認しました。〜も確認しました」は「確認した結果、〜でした」になる。\n\n**同じ結論を二箇所に書かない。** 結論、根拠、次の一手のどれか一箇所に置く。\n\n**測っていないことを、測ったように書かない。** 資料、原文、会話にない数値・原因・感情を足さない。確かめていないことは「確かめていない」と書く。\n\n## 表記\n\n**補助動詞と形式名詞はかなにする。** 出来ます → できます、する事が → することが、〜して下さい → 〜してください。\n\n**それ以外の表記の揺れは直さない。** 送り仮名や英字の大小を整える作業は、読みやすさを上げない。\n\n**英数字の前後の空白は、周囲の書式に合わせる。** 文中で全角と半角を混ぜない。\n\n---\n\n出典: yomiyasu v2.5.0（MIT、https://github.com/nanaism/yomiyasu ）。推敲用の手順（原文との照合、書き手への確認事項の報告）は含めず、生成向けに再構成している。",
+      "tool_call_id": "chatcmpl-tool-ba0dfbe38d44b12a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-af380debff62e51a",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"main\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now write the close summary in Japanese, following the four parts and the skill.\n\nContent:\n\n結論: マージされた変更は #960 の受け入れ基準をすべて満たしています。本文なし・空文字・空白のみの `create_sub_issue` と `create_root_issue` は GitHub に何も触れずに拒否され、本文入りの作成は従来どおりです。\n\n根拠 (fold):\n- ガード: `src/entrypoints/tools/mcp/lib/github/issues.ts:64`\n- メッセージ: `issues.ts:66-69` \"An issue needs a body, and nothing was created: …\"\n- 順序: sub は checkedIssueBody 141 → label create 152 → issue create 162。root は 242 → 270 (duplicate search) → 276。\n- スキーマ/説明: `plumbing.ts:254`, `github.ts:69`, `github.ts:75`\n- テスト: `mcp.test.ts:2544-2591` 6ケース。assert: isError, \"needs a body\", \"nothing was created\", `existsSync(log)` false。\n- 自分で実行: `bun test ... -t \"refuses a body that is\"` → 6 pass 0 fail、exit 0。通常作成: label provision 1 pass、root unlabelled 2 pass、ordinary label 1 pass、いずれも exit 0。\n\n確かめられなかったこと:\n- 全 suite (3231) は自分では回していない。マージ後の head で回したのは新しい6件と通常作成の4件だけ。PR の check は緑だった（確認: get_check_runs? I could check but it's in the thread). I'll state honestly.\n- `.github/atomaton-runtime/tools/mcp/github.ts` はリリース適用まで旧挙動のまま（生成物なので手を入れない）。つまりこのリポジトリ自身の run は次のリリース適用まで守られない。\n\n次の一手: なし（作業完了）。リリース適用で live になる。person の判断: リリースを切るかどうかは人の判断。\n\nShould I mention this? \"このリポジトリ自身の稼働コピーが次リリース適用まで旧挙動\" — that's the one thing a person may want to act on. Say it once.\n\nWait: should I verify whether `get_check_runs` green? The reviewer's comment says head has atomaton-check success. I can check via tool to be accurate — it's cheap and gives me a measured claim. Let's do it on the merge commit sha a52bb7f (or main). Then write.\n\nAlso note: is `#2`-style leftover (the empty child from the incident) something to clean up? That was on the コンバン Issue #1's repo, not here. Not our node.\n\nLet me check runs for main.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_a660b743-06b0-4cf5-8339-312e35799974",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "[{\"name\":\"dispatch-new-tags\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/47355294844/job/145118282195\"},{\"name\":\"deploy (tag-release)\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/47355294844/job/145118187376\"},{\"name\":\"run\",\"status\":\"in_progress\",\"conclusion\":null,\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/47355308617/job/145118133183\"},{\"name\":\"plan-deploy\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/47355294844/job/145118084215\"}]",
+      "tool_call_id": "chatcmpl-tool-af380debff62e51a"
+    },
+    {
+      "role": "assistant",
+      "content": "Four criteria verified against the merged head. Concluding the issue.\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-98ab9e024cdf1bab",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"マージされた #962 は #960 の受け入れ基準を四つとも満たしています。本文が未指定・空文字・空白のみの `create_sub_issue` と `create_root_issue` は GitHub に一切触れずに拒否され、拒否文は本文が必要だと伝え、本文入りの作成は従来どおり動きます。\\n\\n<details>\\n<summary>根拠（ガードの位置・作成順序・テスト・マージ後に実行したコマンド）</summary>\\n\\n- ガードは両ツールが通る一箇所です。`src/entrypoints/tools/mcp/lib/github/issues.ts:64` の `if (body.trim() === \\\"\\\")` が `issues.ts:66` で `An issue needs a body, and nothing was created: …` を投げます。\\n- 「何も作らない」は順序で担保されています。`createSubIssue` は本文チェック（`issues.ts:141`）→ ラベル作成（`issues.ts:152`）→ `issue create`（`issues.ts:162`）の順、`createRootIssue` は本文チェック（`issues.ts:242`）→ 重複検索（`issues.ts:270`）→ `issue create`（`issues.ts:276`）の順です。\\n- 空本文を誘っていた記述も直っています。スキーマは `plumbing.ts:254` で \\\"Required in substance\\\"、ツール説明は `github.ts:69` と `github.ts:75`。\\n- テストは `src/entrypoints/tools/mcp/mcp.test.ts:2544` 以降の6ケース（両ツール × 未指定・空文字・空白のみ）です。拒否メッセージに加えて `FAKE_GH_LOG` のファイルが作られていないこと、つまり `gh` 呼び出しがゼロだったことを固定しています（`mcp.test.ts:2585`）。\\n- マージ後の head（`a52bb7f`）で自分で実行しました。上記6件は `6 pass / 0 fail`、exit 0。本文入りの通常作成は `provisions the sub-issue label` が1件、`creates an unlabelled, unlinked issue` が2件、`still accepts an ordinary project label` が1件で、すべて pass、各 exit 0 でした。\\n</details>\\n\\n確かめられなかったことが二つあります。マージ後の head では全 suite（3231件）を回しておらず、測ったのは上の10件だけです（pull request 時点の check は緑でした）。もう一つは `.github/atomaton-runtime/` の稼働コピーがリリース適用まで旧挙動のままで、そこは生成物なので触っていません。\\n\\n次はリリースを適用するかどうかで、それは人の判断です。適用すればこのリポジトリ自身の run も、本文のない子 Issue を作れなくなります。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Checks on main are the deploy pipeline, not the PR check. The PR head check was verified by the reviewer. I could check the merge commit's PR check: get_check_runs on the PR head sha. But I don't know the head sha of PR #962. Not necessary — I measured the tests myself on the merged tree, which is the stronger evidence for the criteria.\n\nLet me now write the close summary. Keep it: conclusion first (2 sentences max), evidence folded, what I could not establish (no ceiling), next step (≤3 sentences).\n\nNote the skill: avoid \"**検証**:\" labels; avoid bold labels with colons; fold evidence; conclusion not folded; no dispatch line.\n\nDraft:\n\n---\nマージされた #962 は #960 の受け入れ基準を四つとも満たしています。本文が未指定・空文字・空白のみの `create_sub_issue` と `create_root_issue` は GitHub に一切触れずに拒否され、拒否文は本文が必要だと伝え、本文入りの作成は従来どおり動きます。\n\n<details>\n<summary>根拠（ガードの位置・順序・テスト・実行したコマンド）</summary>\n\n- ガードは両ツール共通の一箇所です。`src/entrypoints/tools/mcp/lib/github/issues.ts:64` の `if (body.trim() === \"\")` が `issues.ts:66` で `An issue needs a body, and nothing was created: …` を投げます。\n- 「何も作らない」は順序で担保されています。`createSubIssue` は本文チェック（`issues.ts:141`）→ ラベル作成（`issues.ts:152`）→ `issue create`（`issues.ts:162`）の順、`createRootIssue` は（`issues.ts:242`）→ 重複検索（`issues.ts:270`）→ `issue create`（`issues.ts:276`）の順です。\n- 空本文を誘っていた記述も直っています。`plumbing.ts:254` は \"Required in substance\"、ツール説明は `github.ts:69` と `github.ts:75`。\n- テストは `src/entrypoints/tools/mcp/mcp.test.ts:2544` 以降の6ケース（両ツール×未指定・空文字・空白のみ）で、拒否メッセージに加えて `FAKE_GH_LOG` のファイルが作られていないこと（= `gh` 呼び出しがゼロ）を固定しています（`mcp.test.ts:2585`）。\n- マージ後の head（`a52bb7f`）で自分で実行しました。上記6件は `6 pass / 0 fail`、exit 0。本文入りの通常作成は `provisions the sub-issue label` 1件、`creates an unlabelled, unlinked issue` 2件、`still accepts an ordinary project label` 1件がすべて pass（各 exit 0）。\n</details>\n\n確かめられなかったことが二つあります。全 suite（3231件）はマージ後の head では回しておらず、測ったのは上記の10件だけです（PR 時点の check は緑でした）。もう一つは、`.github/atomaton-runtime/` の稼働コピーがリリース適用まで旧挙動のままで、そこは生成物なので触っていません。\n\n次はリリースを適用するかどうかで、それは人の判断です。適用すればこのリポジトリ自身の run も空本文の子 Issue を作れなくなります。\n---\n\nHmm, \"確かめられなかったこと\" — I wrote \"二つあります\" then listed. Fine.\n\nAlso the last part: \"次はリリースの適用で、それは人の判断です。\" Good, 2 sentences.\n\nWait: request_close_issue summary is posted as comment and parent's aggregation reads it. Fine.\n\nOne more check: does `request_close_issue` need no mention? Right, no dispatch line.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d86751ec-6e45-4ce5-a6f5-134634b69bfd",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #960 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-98ab9e024cdf1bab"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 3,
-      "snapshot_hash": "4bd304df2f95b5aadab5abb2f39bd2b8ab898f7d72838a407d43c77618374d9b",
+      "event_count": 7,
+      "snapshot_hash": "b12fdd89703821c44daf4619b51b3460e16805344435c8fc798b6cc388f05003",
       "version": 1
     }
   },
@@ -1532,6 +1876,27 @@
         }
       },
       "started": "2026-12-04T14:15:12Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-04T14:35:53Z",
+      "ended_because": "completed",
+      "iterations": 8,
+      "loop_recoveries": 0,
+      "messages": 138,
+      "seconds": 23,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_check_runs": 1
+        },
+        "shell": {
+          "bash": 7
+        }
+      },
+      "started": "2026-12-04T14:35:30Z"
     }
   ]
 }
