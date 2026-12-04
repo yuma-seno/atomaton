@@ -19,7 +19,7 @@
  *
  * The record's own composition — its tags, the mention fallback, the recovery lines —
  * is held where it is written, in
- * `src/entrypoints/machinery/report_pre_claim_failure.test.ts`. Only the wiring is here.
+ * `src/entrypoints/machinery/report-pre-claim-failure.test.ts`. Only the wiring is here.
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -54,7 +54,7 @@ describe("a run that stopped before it claimed the turn", () => {
 
   test("it posts the ending through the script that owns its words", () => {
     const step = steps.find((s) => s.name === REPORT);
-    expect(step?.run ?? "").toContain("report_pre_claim_failure.ts");
+    expect(step?.run ?? "").toContain("report-pre-claim-failure.ts");
     // The run's identity and the log the notice has to link: a comment that names
     // neither says "something failed" about a node and a run nobody can find.
     for (const flag of ["--number", "--agent", "--run-id", "--run-url"]) {

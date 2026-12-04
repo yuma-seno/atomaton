@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * scan_secrets.ts — scan this branch's own commits for leaked credentials.
+ * scan-secrets.ts — scan this branch's own commits for leaked credentials.
  *
  * Shipped as a default check, and it is the one kind of verification a template
  * can hand every adopter: a credential is a credential in every language, so
@@ -42,7 +42,7 @@
  * to look are different answers, and only one of them means go ahead).
  *
  * Usage:
- *   scan_secrets.ts
+ *   scan-secrets.ts
  */
 import { gh, gitRun, type RunResult } from "../../adapters/github/gh.ts";
 import { baseBranch as repositoryBaseBranch } from "../../adapters/github/branch-reads.ts";

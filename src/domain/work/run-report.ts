@@ -78,7 +78,7 @@ export interface EndingWalkReaders extends Pick<TurnReaders, "ending"> {
    * The handover record a body carries, when it is one (#847) — `HANDOVER_TAG.read`.
    *
    * The settlement of a run that died before claiming, written from inside by
-   * `report_pre_claim_failure.ts`. It is an ending's substitute and not an ending:
+   * `report-pre-claim-failure.ts`. It is an ending's substitute and not an ending:
    * `endingLeftBy` counts it, because "has this run already settled" is the question
    * that keeps two writers from posting one death twice; `lastEndingComment` and
    * `askUnanswered` do not, because a settlement answers no ask and ends no turn.

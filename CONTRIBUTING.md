@@ -20,7 +20,7 @@ The deliverable:
   proposes touching a path the release does not ship, so nothing copies them
   anywhere. Governed, like `.github/`. The secret scan used to live here
   too and now ships to every adopter as
-  `.github/atomaton-runtime/scripts/scan_secrets.ts`; this repository runs the shipped
+  `.github/atomaton-runtime/scripts/scan-secrets.ts`; this repository runs the shipped
   one, so a defect in it fails here before it reaches anybody else.
 
 This repository's own:

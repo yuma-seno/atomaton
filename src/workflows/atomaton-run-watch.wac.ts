@@ -30,7 +30,7 @@ import { ref as reconcileRunEndingRef } from "../entrypoints/machinery/reconcile
  *
  * The run that claimed NOTHING is the second shape it settles (#848): one that was
  * cancelled, timed out or lost its runner before the claim step leaves the ask it
- * was started for unclaimed, and the inside writer (`report_pre_claim_failure.ts`)
+ * was started for unclaimed, and the inside writer (`report-pre-claim-failure.ts`)
  * reaches nothing of a run whose runner vanished — nor of an entry run that died
  * before the runner was called at all. The record it then posts is that writer's
  * own — same functions, same tag — and a run that claimed nothing because it had

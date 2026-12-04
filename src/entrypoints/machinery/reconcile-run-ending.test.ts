@@ -301,7 +301,7 @@ describe("reconcile-run-ending.ts", () => {
   /**
    * #848: the death no step of the dying run can reach.
    *
-   * `report_pre_claim_failure.ts` settles a pre-claim death when a step of its own still
+   * `report-pre-claim-failure.ts` settles a pre-claim death when a step of its own still
    * runs; a runner that vanished runs none, and an ENTRY run that died before the runner
    * was called has no inside writer deployed at all. Both leave the ask the run was
    * started for unclaimed at the end of the thread and `atomaton/in-progress` saying a

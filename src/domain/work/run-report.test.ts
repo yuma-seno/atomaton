@@ -196,7 +196,7 @@ describe("releasesLabel", () => {
 /**
  * The pre-claim death's two comparisons (#848).
  *
- * `report_pre_claim_failure.ts` settles a handover nobody took from inside, and it
+ * `report-pre-claim-failure.ts` settles a handover nobody took from inside, and it
  * reaches only a job that failed under a step of its own. A cancelled job and one whose
  * runner vanished reach nothing, so the watch asks the thread the same question from
  * outside — and the two functions here are what keep it from answering for a run that

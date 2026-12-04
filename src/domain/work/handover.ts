@@ -52,7 +52,7 @@
  * it up.
  *
  * The caller supplies the read, because it is the caller that knows how to make it. From
- * inside the dying run the fact is the job coming down (`report_pre_claim_failure.ts`
+ * inside the dying run the fact is the job coming down (`report-pre-claim-failure.ts`
  * runs only after the claim step did not succeed, so this run will never claim); from
  * outside it is what GitHub says about the run (`adapters/github/run-status.ts`).
  *
