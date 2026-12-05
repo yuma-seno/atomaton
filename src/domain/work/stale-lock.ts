@@ -12,22 +12,33 @@
  * step later: the turn is held open for a resume the aggregation is supposed to deliver,
  * and if that resume never comes the node waits for a parent that is not coming.
  *
+ * The same shape exists with no claim at all, and that is #985's node: a request the
+ * machinery put down — a person's command whose dispatch went out, a marker, a hand-off's
+ * result comment — that no run ever took up. Nothing on the thread is wrong, nothing is
+ * claimed, and the guard still removes every comment a person writes, because the ball is
+ * the machinery's and a run is "coming". It is coming from a dispatch that did not fire,
+ * so nothing but a read can ever say so.
+ *
  * ## Run facts first, the clock only where a run cannot answer
  *
  * The evidence that a lock is dead is the RUN, not the clock: a claim names the run that
  * took it, and GitHub says whether that run has finished. Finished + no release is the
  * whole of "nobody is coming", and it needs no timer — a run that ended ten seconds ago
  * is as dead as one that ended ten days ago. So run facts are the primary signal, and
- * the timer exists for the two states run facts cannot speak to:
+ * the timer exists for the states run facts cannot speak to:
  *
  *   - a claim whose `run` is 0 — an older format, or one written outside any run.
  *     `CLAIM_WITHOUT_RUN_MINUTES` is then the only thing saying "this has sat too long".
  *   - a park. Its run has ALWAYS finished by definition (it ended inside a
  *     child-starting call), so "the run is over" says nothing about whether the
  *     aggregation is about to collect it. `PARK_COLLECTION_MINUTES` is that grace.
+ *   - an ask nobody has claimed. There is no run to ask about, so the question is
+ *     whether one EXISTS for the node — the outside read — and the grace behind it is
+ *     the window in which a dispatch's run is real and not yet visible
+ *     (`ASK_RUN_GRACE_MINUTES`).
  *
- * Both constants are far longer than the thing they wait for, because the two errors are
- * not symmetric: holding a dead lock one read longer costs nothing but the read, while
+ * All three constants are far longer than the thing they wait for, because the two errors
+ * are not symmetric: holding a dead lock one read longer costs nothing but the read, while
  * releasing a live one removes the guard from a node a run is working on — the
  * interruption the guard exists to close.
  *
@@ -44,7 +55,8 @@
  * the drift is exactly the disagreement that costs a person their comment or leaves a
  * node locked: one caller releasing what another still calls live. So the judgement
  * lives here and every caller asks it — the dispatch hold and the guard through
- * `lockVerdict`, the claim path through `claimFreshness`.
+ * `lockVerdict`, the claim path through `claimFreshness`, and the machinery's unclaimed
+ * ask through the same `lockVerdict` and its `askFreshness` (#985).
  *
  * Pure: instants arrive as arguments (`nowMs`), never from the clock.
  */
@@ -52,9 +64,10 @@
 /**
  * How a lock's liveness reads.
  *
- * - `fresh` — something may still be holding it: the run is not finished, or the claim is
- *   too recent to call.
- * - `stale` — the run that took the turn has finished and nothing released it.
+ * - `fresh` — something may still be holding it: the run is not finished, the claim is
+ *   too recent to call, or a run for the node is queued or on its way.
+ * - `stale` — the run that took the turn has finished and nothing released it, or nothing
+ *   at all took the ask and nothing is left that could.
  * - `unknown` — the question could not be answered (an unreadable run, an unreadable
  *   time). Not an answer, and neither caller acts on it.
  */
@@ -107,6 +120,23 @@ export const PARK_COLLECTION_MINUTES = 30;
  */
 export const AWAITING_CHECKS_GRACE_MINUTES = 50;
 
+/**
+ * How long an ask that nothing has claimed is trusted before "no run is coming" is
+ * believed (#985).
+ *
+ * The window is not the clock's: a dispatched run is the evidence, and the two reads that
+ * would see it both miss a legitimate one for a while. The Actions run index lags a
+ * dispatch by seconds, and a pull request's command goes through validation first — a run
+ * whose title names no node (`atomaton-manual-comment` writes the workflow's own name on
+ * a pull request, deliberately, see its `run-name`), so it is invisible to the read that
+ * answers this. The second is the longer wait, and it is the same wait
+ * `AWAITING_CHECKS_GRACE_MINUTES` already bounds — a validation holding a node for its
+ * CI, whose wait defaults to 2400s under a 45-minute job ceiling — so the number is taken
+ * from there rather than restated. Two numbers for one wait drift, and the drift here is
+ * a person's comment and a dispatch decided against a run that was coming.
+ */
+export const ASK_RUN_GRACE_MINUTES = AWAITING_CHECKS_GRACE_MINUTES;
+
 /** The claim a node's thread leaves open: which ask, which run, and when it was taken. */
 export interface ClaimLock {
   /** The ask comment id the run claimed. */
@@ -115,6 +145,56 @@ export interface ClaimLock {
   readonly run: number;
   /** When the claim was written, as GitHub's `created_at`. Empty when the read had none. */
   readonly at: string;
+}
+
+/**
+ * What is known about a run for a node that has not finished — or why it could not be read.
+ *
+ * The same two answers as `RunStatusRead`, for the same reason: a read that failed is not
+ * "no run", so it is its own answer rather than either of the others. `live` is the
+ * question a lock asks of a run that has not taken the turn: GitHub lists it queued or in
+ * progress, so somebody may still arrive.
+ */
+export type RunPresenceRead =
+  | { readonly read: true; readonly live: boolean }
+  | { readonly read: false; readonly why: string };
+
+/**
+ * A request standing on a node's thread with no run claiming it — `handover.ts`'s
+ * `unclaimed`, the state the guard reads as the machinery's ball — and what the thread and
+ * GitHub say became of it (#985).
+ *
+ * Every field is a comparison against a record the thread carries, never an estimate: the
+ * ask's id is what a claim, an ending and a settlement name, and the flags are what those
+ * records say about THAT id. Collapsing any of them into a time would be the guess this
+ * file exists to remove.
+ *
+ * Which ask stands is not a field, and cannot be: the read that produces this takes the
+ * NEWEST request on the thread, so an ask with a newer request behind it is not this one
+ * at all — that newer ask is the ball, and it is judged on its own facts. That is a
+ * precondition of the shape, not something to check again here: a caller that judged an
+ * ask it found earlier would be judging a dead letter, and the freshness it gets back says
+ * so about the wrong comment.
+ */
+export interface StandingAsk {
+  /** The ask comment's id — the name every record about it carries. */
+  readonly ask: number;
+  /** When it was written, as GitHub's `created_at`. Empty when the read had none. */
+  readonly at: string;
+  /** A run took it — `atomaton:took=<ask>`. From here the claim's own judgement decides. */
+  readonly claimed: boolean;
+  /**
+   * An ending answers it — `atomaton:ended=<verb> answers=<ask>`, whatever the verb.
+   *
+   * `refused` counts, and that is the point of reading the record rather than the verb: a
+   * refused dispatch wrote the ending itself and gave the node back, so there is nothing
+   * waiting here.
+   */
+  readonly answered: boolean;
+  /** A `wrapped-up` handover record names it — the run that was to take it is over and took nothing. */
+  readonly settled: boolean;
+  /** What GitHub says about a run for this node. */
+  readonly run: RunPresenceRead;
 }
 
 /** `at` in minutes before `nowMs`, or `undefined` when it cannot be read. */
@@ -146,6 +226,34 @@ export function claimFreshness(claim: ClaimLock, run: RunStatusRead, nowMs: numb
   return age >= CLAIM_WITHOUT_RUN_MINUTES ? "stale" : "fresh";
 }
 
+/**
+ * Whether a run may still take up an ask nobody has claimed (#985).
+ *
+ * The state this answers is the one `claimFreshness` cannot: there is no claim to ask a
+ * run about, so the thread's records say nothing happened to the ask, and the question is
+ * whether anything is coming. Four facts, each a record rather than a wait:
+ *
+ *   - something already took it or closed it — a claim, an ending answering it (a refusal
+ *     included), a settlement naming it. `fresh`, because the ask is not stranded; what
+ *     its taker owes the thread is `claimFreshness`'s and `wrapUpHandover`'s.
+ *   - a run for the node is queued or running. `fresh`, however old the ask is: the run is
+ *     the answer, and a queued one has not started failing yet.
+ *   - nothing is left but the clock, and the ask is older than `ASK_RUN_GRACE_MINUTES`.
+ *     That is the only `stale`: no claim, no answer, no settlement, no newer ask, no run.
+ *
+ * A read that did not answer lands on `unknown`, never on `stale` — a failed run listing
+ * is not an empty one, and releasing a live ask hands a node away from a run that is
+ * coming. The same goes for an ask whose time cannot be read: it may be a second old.
+ */
+export function askFreshness(ask: StandingAsk, nowMs: number): LockFreshness {
+  if (ask.claimed || ask.answered || ask.settled) return "fresh";
+  if (!ask.run.read) return "unknown";
+  if (ask.run.live) return "fresh";
+  const age = ageMinutes(ask.at, nowMs);
+  if (age === undefined) return "unknown";
+  return age >= ASK_RUN_GRACE_MINUTES ? "stale" : "fresh";
+}
+
 /** Whether a park has sat past the grace the aggregation is given for it, or the longer
  * one a validation's hold gets (#965 — see `AWAITING_CHECKS_GRACE_MINUTES`). */
 export function parkOverdue(
@@ -160,11 +268,11 @@ export function parkOverdue(
 /**
  * What a reader of one node's lock should do with it.
  *
- * - `release` — the run is over and nothing is coming: the guard keeps the person's
- *   comment, the dispatch hold treats the ask as free, and the next run's own ending
- *   closes the thread.
- * - `hold` — something may still hold it, or a park's collection is legitimately still on
- *   its way. Every reader keeps the thread's word.
+ * - `release` — the run is over, or the machinery's ask has nothing left that could take
+ *   it up, and nothing is coming: the guard keeps the person's comment, the dispatch hold
+ *   treats the ask as free, and the next run's own ending closes the thread.
+ * - `hold` — something may still hold it, a park's collection is legitimately still on
+ *   its way, or a run for the node is queued. Every reader keeps the thread's word.
  * - `undetermined` — the question could not be answered. Every reader stays on the side
  *   that acts on nothing: deleting or dispatching on a guess is the harm, and silence
  *   here must not read as "there was nothing to do".
@@ -196,6 +304,22 @@ export type LockVerdict = "release" | "hold" | "undetermined";
  * and its open-work checks above. And an UNANSWERABLE claim — an unreadable run, an
  * unreadable time — lands on `undetermined`, never on `release`: `unknown` is not `stale`,
  * because acting on a guess here is a live run's node handed away.
+ *
+ * ## The third lock: an ask nothing has claimed (#985)
+ *
+ * A node with no claim is two states, not one. It is a person's turn — nothing is working
+ * and nothing is coming — and it is also the MACHINERY's: a request was put down (a
+ * person's command whose dispatch went out, a marker, a hand-off's result comment) and no
+ * run has taken it up yet. `holderOf` names that one `machine`, and the guard removes a
+ * person's comment under it because a run is coming (#965).
+ *
+ * That is right while a run is coming, and a dispatch that never fires leaves the state
+ * standing forever: the guard removes what a person writes, and no run arrives to end it
+ * — #984's node, stuck for over an hour with the ball in the machinery's hands. So the
+ * caller that read the standing ask passes it, and `askFreshness` answers the same
+ * question this function answers for a claim: is there still something here, or is the
+ * lock dead? `standing` absent is the caller not having read that question, and the answer
+ * stays the person's — the exchange every caller had before this existed.
  */
 export function lockVerdict(args: {
   /** The open claim, or `undefined` when the thread leaves none. */
@@ -221,6 +345,14 @@ export function lockVerdict(args: {
    * leaf issue's `create_pr` park as "nothing is open" while its pull request is in review.
    */
   readonly openUnder: number | undefined;
+  /**
+   * The request standing on the thread with no claim on it, and what became of it (#985)
+   * — `undefined` when the caller did not read it, or read that nothing asks for a run.
+   *
+   * Only consulted when there is no claim and no park: with either of those the lock is
+   * theirs, and this ask has nothing holding the node.
+   */
+  readonly standing?: StandingAsk;
   /** What GitHub says about the claim's run. Ignored when there is no claim. */
   readonly run: RunStatusRead;
   readonly nowMs: number;
@@ -237,9 +369,14 @@ export function lockVerdict(args: {
     const parkedClaim = claimFreshness(args.claim, args.run, args.nowMs);
     return parkedClaim === "fresh" ? "hold" : parkedClaim === "unknown" ? "undetermined" : "release";
   }
-  // Nothing claims the turn, so no reader holds it: there is no lock to release, and
-  // a person's comment reaches a node whose turn nothing holds.
-  if (args.claim === undefined) return "hold";
+  // Nothing claims the turn. Two states wear that, and only one of them has a lock: the
+  // machinery's, where a request stands that no run has taken up, is released when
+  // nothing is coming for it; a person's holds nothing at all, so the answer is `hold`.
+  if (args.claim === undefined) {
+    if (args.standing === undefined) return "hold";
+    const freshness = askFreshness(args.standing, args.nowMs);
+    return freshness === "fresh" ? "hold" : freshness === "unknown" ? "undetermined" : "release";
+  }
   const freshness = claimFreshness(args.claim, args.run, args.nowMs);
   if (freshness === "unknown") return "undetermined";
   return freshness === "fresh" ? "hold" : "release";

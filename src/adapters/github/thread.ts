@@ -799,7 +799,20 @@ export interface AskStateRead {
    * answer's basis: it is on its way out, and a claim or an ask read off it would be
    * read off a comment that no longer exists.
    */
-  comments: IdentifiedComment[];
+  comments: AskComment[];
+}
+
+/**
+ * A comment as the ask reads need it: an id to match records by, a body to read, and when
+ * it was written.
+ *
+ * The time is here because one ask question is the clock's — how long an unclaimed ask has
+ * stood (#985) — and it is the `created_at` of the comment itself, which is the write that
+ * started the wait.
+ */
+export interface AskComment extends IdentifiedComment {
+  /** When the comment was written, as GitHub's `created_at`; "" when the read had none. */
+  readonly createdAt: string;
 }
 
 /**
@@ -821,8 +834,9 @@ export function readAskState(
 ): AskStateRead {
   const comments = listComments(repo, number);
   const probe = probeId === undefined ? undefined : String(probeId);
-  const entries: IdentifiedComment[] = comments.map((comment) => ({
+  const entries: AskComment[] = comments.map((comment) => ({
     id: comment.id,
+    createdAt: comment.created_at ?? "",
     ...entryOf(comment),
   }));
   return {

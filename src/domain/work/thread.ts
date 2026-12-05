@@ -459,6 +459,24 @@ export function requestOutstanding(events: readonly TurnEvent[]): boolean {
   return events[events.length - 1] === "asked";
 }
 
+/**
+ * Whether a body is a request on this node: a person's `/<agent>` command, or a marker
+ * from a dispatch that already went out.
+ *
+ * The one spelling of the pair. Every question about "somebody asked here" asks it —
+ * `latestRequestedAgent` by the command alone, `askSuperseded` and `askStanding` by both,
+ * and the standing-ask read (#985) to find the newest one — so a reader that needs it
+ * reaches for this instead of writing the pair a fourth time. The two are read together
+ * because they are the same event to every reader: a dispatch marker IS a request, which
+ * is why `requestOutstanding` counts either as `asked`.
+ */
+export function isRequest(
+  body: string,
+  readers: Pick<TurnReaders, "requestedAgent" | "isDispatchMarker">,
+): boolean {
+  return readers.requestedAgent(body) !== "" || readers.isDispatchMarker(body);
+}
+
 /** One comment as the ask check reads it: a body, whose it is, and its GitHub id. */
 export type IdentifiedComment = ThreadEntry & { readonly id: number };
 
@@ -517,7 +535,7 @@ export function askSuperseded(
   const asks: { id: number; marker: boolean }[] = [];
   for (const entry of comments) {
     if (entry.quoted) continue;
-    if (readers.requestedAgent(entry.body) !== "" || readers.isDispatchMarker(entry.body)) {
+    if (isRequest(entry.body, readers)) {
       asks.push({ id: entry.id, marker: readers.isDispatchMarker(entry.body) });
     }
     const claim = readers.claim(entry.body);
@@ -641,7 +659,7 @@ export function askStanding(
     // A request the machinery would read: a person's `/<agent>` command, or a
     // dispatch marker. Both are the same event to this question — somebody asked, and
     // that asking is what the machinery has been working with since.
-    if (readers.requestedAgent(entry.body) !== "" || readers.isDispatchMarker(entry.body)) {
+    if (isRequest(entry.body, readers)) {
       newerAsk = true;
       continue;
     }
