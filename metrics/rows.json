@@ -57331,6 +57331,67 @@
     "runs": []
   },
   {
+    "path": "sessions/issue-985/engineer.json",
+    "agent": "engineer",
+    "messages": 203,
+    "calls": 101,
+    "failed": 4,
+    "refused": 0,
+    "skills": [
+      "conventions",
+      "japanese"
+    ],
+    "reported": false,
+    "tools": {
+      "read": 22,
+      "bash": 50,
+      "edit": 17,
+      "write": 3,
+      "load_skill": 2,
+      "get_pr": 2,
+      "list_prs": 1,
+      "get_issue": 1,
+      "get_branch": 1,
+      "commit_and_push": 1,
+      "create_pr": 1
+    },
+    "acts": {
+      "other": 44,
+      "edit": 6
+    },
+    "runs": [
+      {
+        "compactions": 1,
+        "ended": "2026-12-05T01:14:32Z",
+        "ended_because": "completed",
+        "iterations": 124,
+        "loop_recoveries": 0,
+        "messages": 203,
+        "seconds": 1114,
+        "server_calls": {
+          "files": {
+            "edit": 17,
+            "grep": 4,
+            "read": 47,
+            "write": 3
+          },
+          "github": {
+            "commit_and_push": 1,
+            "create_pr": 1,
+            "get_branch": 1,
+            "get_issue": 4,
+            "get_pr": 2,
+            "list_prs": 1
+          },
+          "shell": {
+            "bash": 55
+          }
+        },
+        "started": "2026-12-05T00:55:58Z"
+      }
+    ]
+  },
+  {
     "path": "sessions/pr-235/engineer.json",
     "agent": "engineer",
     "messages": 59,
