@@ -711,10 +711,10 @@ function notifyCiWaiting(repo: string, number: string, askedByPerson: boolean, r
  *
  * A run that already passed on this commit is reused rather than duplicated. CI is
  * dispatched more than once for the same commit -- `create_pr`, `commit_and_push`,
- * a person's `/agent` comment, and `check_merge_readiness` each start a validation -- and each used to run CI
- * again from scratch. A pass is the one answer that cannot have changed between them; a
- * failure is re-asked, because what it says may be about the default branch rather than
- * about this tree. See `findReusableCiRun`.
+ * a person's `/agent` comment, and `check_merge_readiness` each start a validation --
+ * and each used to run CI again from scratch. A pass is the one answer that cannot have
+ * changed between them; a failure is re-asked, because what it says may be about the
+ * default branch rather than about this tree. See `findReusableCiRun`.
  *
  * When there is something to wait for -- a run already going, or one this call
  * dispatched -- it says so through `notifyCiWaiting`, which holds the rules for when
