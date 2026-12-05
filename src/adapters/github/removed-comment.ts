@@ -62,11 +62,17 @@
 import { gh, ghRead } from "./gh.ts";
 import { commentOn } from "./comments.ts";
 import { actorOfUserType } from "./actor.ts";
-import { HOLD_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly, SUPERSEDE_TAG } from "./tags.ts";
+import { HOLD_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly, STOP_TAG, SUPERSEDE_TAG } from "./tags.ts";
 import { listComments, readers, readAskState, type Comment } from "./thread.ts";
-import { askStanding, type AskStanding } from "../../domain/work/thread.ts";
+import {
+  askStanding,
+  newestEventEntry,
+  shapedThread,
+  type AskStanding,
+} from "../../domain/work/thread.ts";
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
-import { mentionPrefix } from "../../domain/work/mention.ts";
+import { mentionPrefix, mentionsIn } from "../../domain/work/mention.ts";
+import type { WatchComment } from "../../domain/work/run-report.ts";
 
 /**
  * Ceiling on the preserved text, so the notice stays well under GitHub's 65,536-character
@@ -301,6 +307,87 @@ export function takeDownPersonCommand(opts: {
       `its author was told why no run will start from it`,
   );
   return deleted ? "removed" : "failed";
+}
+
+/**
+ * The take-down a hand-back to a person still owes its author (#967).
+ */
+export interface UnaddressedTakeDown {
+  /**
+   * The login the take-down notice addressed — the removed command's author, or `""`
+   * when the notice named nobody, which the caller reads as "say it unaddressed".
+   */
+  author: string;
+}
+
+/**
+ * The newest take-down of a person's command that a hand-back to a person has not
+ * accounted for (#967).
+ *
+ * A person's command taken down while the ball was with the machinery is gone from the
+ * thread, and its author was told why at the moment of the removal — but the notice
+ * that later hands the turn back says only "the turn is yours". An author who takes
+ * that at its word believes the removed command is queued and waiting: hisho PR #52's
+ * chain ran on exactly that gap, the guard's notice saying wait and a later notice
+ * saying the turn was theirs with the command between the two already deleted.
+ *
+ * This reads the record the take-down notice is — the `atomaton:quotes` tag naming the
+ * comment whose text it preserves (#822) — and answers the newest one the thread has
+ * not moved past, which the expiry hand-back (`expire-checks-wait.ts`) turns into one
+ * sentence: your command from during the wait was taken down; re-post it.
+ *
+ * The scoping is the park, because that is the hand-back this answers:
+ *
+ *   - the park must still be the ball the thread leaves: the newest turn event is a
+ *     `waiting` ending — the parked turn the expiry ends (#937) — and no claim follows
+ *     it. A claim is not a turn event (`eventOf` folds only an ending, a wrapped-up
+ *     handover and a requested agent), so a run that picks the parked work back up
+ *     (#208) leaves the newest event on the park's own ending while it works — the
+ *     same fact `openClaimOn`'s `claimed` flag reads — and the take-downs written
+ *     under it are the resumed run's, not the park's. A take-down written before the
+ *     claim stands down with them: its re-post moment is the resume the claim names,
+ *     not the hand-back this feeds. The supersede record (#827) is excluded beside
+ *     them: it is the claim sweep closing an ask a newer command replaced, and
+ *     "re-post this" is the wrong word for a command the machinery took up.
+ *   - only notices written after that ending. A take-down during an ordinary run is
+ *     that run's own hand-back to acknowledge, which is a different writer.
+ *   - no person's comment after the notice. A command re-posted during the park is
+ *     taken down again in its turn, so the newest notice is the one still standing; a
+ *     person's word after it means they were on the thread after the removal, and the
+ *     sentence would tell them what they had just read.
+ *   - the quoted comment must be gone from the listing. Every writer of the tag quotes
+ *     a comment it deleted, so this is a check rather than a necessity — it is what
+ *     keeps a future notice that quotes a live comment from reading as a removal.
+ *   - a stop receipt quotes the removed `!stop` too, and a stop is acted on rather
+ *     than discarded: STOP_TAG excludes it.
+ *
+ * The author comes from the notice's own opening mention — the removed comment is
+ * gone, so the notice is where whose it was is written — and code is skipped on that
+ * read (`mentionsIn`), so the command lines inside the preserved block never name
+ * anybody. Pure: comments in, one record or nothing out.
+ */
+export function takeDownDuringPark(comments: readonly WatchComment[]): UnaddressedTakeDown | undefined {
+  const shaped = shapedThread(comments, readers);
+  if (shaped.events[shaped.events.length - 1] !== "waiting") return undefined;
+  const park = newestEventEntry(comments, readers);
+  if (park === undefined) return undefined;
+
+  let last: UnaddressedTakeDown | undefined;
+  for (const entry of comments.slice(comments.indexOf(park) + 1)) {
+    if (entry.isHuman) {
+      last = undefined;
+      continue;
+    }
+    // A claim after the park's ending is the parent picking the work back up (#208):
+    // the take-downs from there on are the resumed run's, and the hand-back this
+    // reader feeds is not the one that follows them.
+    if (readers.claim(entry.body) !== undefined) return undefined;
+    if (!entry.quoted || STOP_TAG.has(entry.body) || SUPERSEDE_TAG.has(entry.body)) continue;
+    const quotedId = QUOTES_TAG.readProse(entry.body);
+    if (quotedId === undefined || comments.some((comment) => comment.id === quotedId)) continue;
+    last = { author: mentionsIn(entry.body)[0] ?? "" };
+  }
+  return last;
 }
 
 /**

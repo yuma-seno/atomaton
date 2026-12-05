@@ -3,7 +3,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { importable, runWithFakeGh, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
-import { ENDED_TAG, TOOK_TAG } from "./tags.ts";
+import { takeDownDuringPark } from "./removed-comment.ts";
+import { ENDED_TAG, QUOTES_TAG, TOOK_TAG } from "./tags.ts";
+import type { WatchComment } from "../../domain/work/run-report.ts";
 
 /**
  * removed-comment.test.ts — taking a person's command off the thread (#822).
@@ -261,6 +263,121 @@ describe("takeDownPersonCommand", () => {
     });
     expect(r.outcome).toBe("removed");
     expect(r.ghCalls.some((c) => c[0] === "issue" && c[1] === "comment" && !c.includes("--repo"))).toBe(true);
+  });
+});
+
+/**
+ * `takeDownDuringPark` — the take-down record a hand-back to a person still owes its
+ * author (#967). Pure, so it is tested in process: it reads no `gh`, it reads the
+ * comments it is handed.
+ */
+describe("takeDownDuringPark", () => {
+  /** A comment as the watch carries it, with the shaping's own quotation rule. */
+  function entry(opts: { id: number; body: string; human?: boolean }): WatchComment {
+    const isHuman = opts.human ?? false;
+    return { id: opts.id, body: opts.body, isHuman, quoted: !isHuman && QUOTES_TAG.has(opts.body), createdAt: "" };
+  }
+
+  /** The park the expiry ends: a `waiting` ending, the thread's newest turn event. */
+  const PARK = entry({ id: 5, body: "<!-- atomaton:ended=waiting answers=3 run=1 -->" });
+
+  /** The guard's notice for a comment taken down during the park, quoting what it removed. */
+  function guardNotice(quotedId: number, author: string): WatchComment {
+    return entry({
+      id: 9,
+      body: [
+        "<!-- atomaton:llm-context=exclude -->",
+        `<!-- atomaton:quotes=${quotedId} -->`,
+        `@${author} Your comment was removed because this node's agent parked the turn on the agents working under it, and the ball comes back when they finish and the parent resumes. Nothing here reaches anyone before then, so please comment again once the parent has picked the work back up.`,
+      ].join("\n"),
+    });
+  }
+
+  test("the newest take-down during the park, its author named", () => {
+    expect(takeDownDuringPark([PARK, guardNotice(2, "mocha")])).toEqual({ author: "mocha" });
+  });
+
+  test("the newest of two take-downs, both unanswered", () => {
+    expect(takeDownDuringPark([PARK, guardNotice(2, "mocha"), guardNotice(6, "octocat")])).toEqual({ author: "octocat" });
+  });
+
+  /**
+   * A claim is not a turn event, so the newest event alone does not say the park is
+   * still standing: the run that picks the parked work back up (#208) claims it
+   * without moving the newest event off `waiting`. The take-downs written under that
+   * claim are the resumed run's, and the hand-back this reader feeds is not the one
+   * that follows them.
+   */
+  test("a take-down under a resumed run's claim is the resumed run's, not the park's", () => {
+    const resumed = entry({ id: 13, body: "<!-- atomaton:took=3 run=9 -->" });
+    expect(takeDownDuringPark([PARK, resumed, guardNotice(2, "mocha")])).toBeUndefined();
+  });
+
+  test("a take-down the resume followed stands down with it", () => {
+    const resumed = entry({ id: 13, body: "<!-- atomaton:took=3 run=9 -->" });
+    expect(takeDownDuringPark([PARK, guardNotice(2, "mocha"), resumed])).toBeUndefined();
+  });
+
+  /** The #827 sweep's notice: the removed command was replaced by one the machinery took up. */
+  test("a supersede record is a command the machinery took up, not one to re-post", () => {
+    const sweep = entry({
+      id: 14,
+      body: [
+        "<!-- atomaton:llm-context=exclude -->",
+        "<!-- atomaton:quotes=2 -->",
+        "<!-- atomaton:supersede=2 by=11 run=5 -->",
+        "@mocha Your `/reviewer` command will never be run.",
+      ].join("\n"),
+    });
+    expect(takeDownDuringPark([PARK, sweep])).toBeUndefined();
+  });
+
+  test("a person's word after the notice answers it", () => {
+    const comments = [PARK, guardNotice(2, "mocha"), entry({ id: 12, body: "thanks — waiting for the subtree", human: true })];
+    expect(takeDownDuringPark(comments)).toBeUndefined();
+  });
+
+  test("a take-down before the park's ending is not this hand-back's", () => {
+    expect(takeDownDuringPark([guardNotice(2, "mocha"), PARK])).toBeUndefined();
+  });
+
+  test("a thread whose newest event is not a park has no answer", () => {
+    const comments = [PARK, guardNotice(2, "mocha"), entry({ id: 6, body: "<!-- atomaton:ended=done answers=0 run=0 -->" })];
+    expect(takeDownDuringPark(comments)).toBeUndefined();
+  });
+
+  test("an empty thread has no answer", () => {
+    expect(takeDownDuringPark([])).toBeUndefined();
+  });
+
+  test("a stop receipt quotes a command that was acted on, not one that was discarded", () => {
+    const receipt = entry({
+      id: 11,
+      body: [
+        "<!-- atomaton:llm-context=exclude -->",
+        "<!-- atomaton:quotes=2 -->",
+        "<!-- atomaton:stop=requested -->",
+        "Atomaton: stop requested.",
+      ].join("\n"),
+    });
+    expect(takeDownDuringPark([PARK, receipt])).toBeUndefined();
+  });
+
+  test("a quotation of a comment still on the page is not a removal", () => {
+    const stillThere = entry({ id: 2, body: "/reviewer\nplease", human: true });
+    expect(takeDownDuringPark([stillThere, PARK, guardNotice(2, "mocha")])).toBeUndefined();
+  });
+
+  test("a notice that names nobody is answered unaddressed", () => {
+    const anonymous = entry({
+      id: 9,
+      body: [
+        "<!-- atomaton:llm-context=exclude -->",
+        "<!-- atomaton:quotes=2 -->",
+        "Your comment could not be removed, and will not be acted on, because the ball is with an agent.",
+      ].join("\n"),
+    });
+    expect(takeDownDuringPark([PARK, anonymous])).toEqual({ author: "" });
   });
 });
 

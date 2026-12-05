@@ -109,6 +109,7 @@ import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { turnHeader } from "../../adapters/github/turn-comment.ts";
 import { readRunWatchThread, readers } from "../../adapters/github/thread.ts";
+import { takeDownDuringPark, type UnaddressedTakeDown } from "../../adapters/github/removed-comment.ts";
 import { readBranchRules } from "../../adapters/github/branch-rules.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
@@ -152,7 +153,7 @@ const WHY: Record<ExpiryReason, string> = {
  * mention when it is not: a body with no `@` still says the turn is theirs, and inventing
  * a login to address would notify somebody who never asked.
  */
-export function checksWaitExpiredNotice(notify: string, why: ExpiryReason, number: string | number, head = ""): string {
+export function checksWaitExpiredNotice(notify: string, why: ExpiryReason, number: string | number, head = "", takenDown?: UnaddressedTakeDown): string {
   const who = notify === "" ? "" : `@${notify} — `;
   const lines = [
     // The one identity the notice carries (#961): the head it was posted for, so a
@@ -165,6 +166,7 @@ export function checksWaitExpiredNotice(notify: string, why: ExpiryReason, numbe
     "Nothing is running now and nothing is queued to start, so the turn is yours.",
     "The head commit's required checks are what to look at; `/<agent>` asks for the next",
     "run once you have decided what it should be.",
+    ...(takenDown === undefined ? [] : ["", takenDownDuringParkLine(notify, takenDown)]),
   ];
   return lines.join("\n");
 }
@@ -178,13 +180,19 @@ export function checksWaitExpiredNotice(notify: string, why: ExpiryReason, numbe
  * is the thread's newest word. So the record carries the same tags the notice does —
  * the head, so a third expiry finds it and repeats none of this either; the `ended=done`
  * that lifts the park — and one sentence saying why it says nothing else.
+ *
+ * A take-down the park between two expiries produced rides on the record when there was
+ * one: the first notice's prose was about the earlier wait, so this is not a repetition
+ * but the one word about a command this park took down (#967) — and the same head's
+ * successive waits are where hisho PR #52 posted the take-downs this feature answers.
  */
-export function checksWaitReturnRecord(head: string): string {
+export function checksWaitReturnRecord(head: string, takenDown?: UnaddressedTakeDown): string {
   const lines = [
     EXPIRY_HEAD_TAG.write(head),
     ...turnHeader({ ended: "done", audience: "person" }),
     "An expiry notice for this commit is already on the thread above; this wait expired the same way, and the turn stays with a person.",
     "This record repeats none of that notice — it closes this newer wait so nothing is left parked on it.",
+    ...(takenDown === undefined ? [] : ["", takenDownDuringParkLine("", takenDown)]),
   ];
   return lines.join("\n");
 }
@@ -311,6 +319,26 @@ function checksOnHead(repo: string, pr: { headRefOid?: string; baseRefName?: str
   return contexts.map((context) => standingVerdict(checks, context));
 }
 
+/**
+ * The sentence that says what became of a command written during the wait (#967).
+ *
+ * The guard took it down while the node was parked, its author was told then, and the
+ * re-post is the way to still get the run. The sentence does not promise a moment for
+ * it: the expiry's hand-back does not close the parked claim (#208's own question), so
+ * inside the hold window the guard refuses a re-post the same way it refused the
+ * first — and its refusal notice is what names the moment to come back. Addressed to
+ * the removed command's author when the take-down notice named one and it is not the
+ * person the node was handed back to, and left to the opening mention when it is the
+ * same person or the notice named nobody.
+ */
+function takenDownDuringParkLine(notify: string, takenDown: UnaddressedTakeDown): string {
+  const author = takenDown.author.trim();
+  if (author !== "" && author !== notify) {
+    return `@${author} — the comment you wrote during the wait was taken down; the take-down notice on the thread preserves what it said. Comment again if you still want that run — and if the guard removes that comment too, the machinery is still holding the node, and its notice says when to comment again.`;
+  }
+  return "Your comment written during the wait was taken down; the take-down notice on the thread preserves what it said. Comment again if you still want that run — and if the guard removes that comment too, the machinery is still holding the node, and its notice says when to comment again.";
+}
+
 function main(): void {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
@@ -340,6 +368,16 @@ function main(): void {
   } catch (e) {
     console.error(`::warning::could not read the thread on #${num}: ${(e as Error).message}`);
   }
+
+  // #967: a person's command taken down while the node was parked is gone from the
+  // thread, and a hand-back is the moment to say so — the person reading "the turn is
+  // yours" otherwise reads the removed command as queued and waiting. From the SAME
+  // read the stand-down judged, not a second listing; an unreadable thread stands the
+  // whole expiry down (#964's rule 1), so the sentence adds nothing there and the
+  // narrowing below is for the reader's type, not a fallback. Computed before the
+  // decision, because both writes that can follow carry it: the full notice, and the
+  // return record a later expiry for the same head posts instead of the prose.
+  const takenDown = thread === undefined ? undefined : takeDownDuringPark(thread);
 
   let checks: StandingVerdict[] | undefined;
   let head = "";
@@ -388,8 +426,10 @@ function main(): void {
     // hand-back itself — the turn cannot stay parked on a `waiting` ending nothing
     // will answer, or the guard reads the node as the machinery's and takes a person's
     // next comment down while nothing runs. So the record closes the turn as returned
-    // and the labels move, without a word of the notice repeated.
-    const recorded = commentOnDetailed(repo, num, checksWaitReturnRecord(head));
+    // and the labels move, without a word of the notice repeated — unless the park
+    // between the two expiries took a person's command down, which is new information
+    // the notice never carried (#967).
+    const recorded = commentOnDetailed(repo, num, checksWaitReturnRecord(head, takenDown));
     if (!recorded.ok) console.error(`::warning::could not post the hand-back record: ${recorded.stderr || recorded.stdout}`);
     applyTurnLabels("with-person", repo, number, { handoffCheck: false });
     console.error(`the head of #${num} already has its expiry notice; recorded the hand-back without repeating it`);
@@ -404,7 +444,7 @@ function main(): void {
   } catch (error) {
     console.error(`::warning::could not resolve who to notify: ${(error as Error).message}`);
   }
-  const posted = commentOnDetailed(repo, num, checksWaitExpiredNotice(notify, why, number, head));
+  const posted = commentOnDetailed(repo, num, checksWaitExpiredNotice(notify, why, number, head, takenDown));
   if (!posted.ok) console.error(`::warning::could not post the expiry notice: ${posted.stderr || posted.stdout}`);
 
   applyTurnLabels("with-person", repo, number, { handoffCheck: false });
