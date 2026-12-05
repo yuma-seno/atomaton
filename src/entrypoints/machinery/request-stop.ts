@@ -51,6 +51,30 @@
  * park would hold the node shut forever — the guard would keep removing everything
  * said there.
  *
+ * ## A wait no run will ever end (#987)
+ *
+ * The park above has a claim on its thread: a run took the turn, ended inside a
+ * child-starting call, and the person's stop answers that claim. The other shape has
+ * no claim at all — a request the machinery put down (a person's command, a dispatch
+ * marker, a hand-off's result comment) that no run ever took up. Nothing is polling
+ * for the stop then, and nothing ever will, so before this the receipt was the last
+ * word: the label kept saying `atomaton/in-progress`, and the guard kept removing what
+ * a person wrote there because the ball was the machinery's and the machinery was not
+ * coming (#984).
+ *
+ * What the stop writes for it is `domain/work/handover.ts`'s `wrapped-up` record, not an
+ * ending: no turn was ever taken, so there is no turn to end, and the ending vocabulary
+ * says a run took one. The record is the fact exactly — `ask` names the request nothing
+ * took, and `run=0` names no run because none existed, the same honest zero `answers=0`
+ * uses. It is also the record the guard already reads as the ball being a person's, so
+ * the label and the guard agree about the node from the moment it lands.
+ *
+ * Whether the request really is dead is #985's device and not a second reading here:
+ * `askFreshness`, whose `stale` is the one answer that says nothing is coming for an
+ * unclaimed ask. `fresh` (a run exists, or the dispatch window has not passed) and
+ * `unknown` (a read that failed) write nothing and leave the stop waiting for a run,
+ * which is what it did before this existed.
+ *
  * ## Why it says the comment was deleted
  *
  * Because the existing in-progress guard also deletes comments, and says so. Someone
@@ -66,6 +90,10 @@ import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG, proseOnly } from "../
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
 import { descendants, nodesToStop, subtree } from "../../domain/work/work-tree.ts";
 import { openClaimOn } from "../../adapters/github/thread.ts";
+import { standingAskOn } from "../../adapters/github/node-lock.ts";
+import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
+import { askFreshness, type StandingAsk } from "../../domain/work/stale-lock.ts";
+import type { WrappedUpHandover } from "../../domain/work/handover.ts";
 import { readWorkTree, requestStopAcross } from "../../adapters/github/work-tree.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { preservedCommentBlock } from "../../adapters/github/removed-comment.ts";
@@ -179,6 +207,42 @@ export function parkEndedNotice(park: { ask: number; run: number }): string {
 }
 
 /**
+ * The settlement a stop writes when the node's last request never reached a run (#987),
+ * from the ask #985's device read.
+ *
+ * `askFreshness` is the whole decision, and the reason this is not a second reading:
+ * `stale` is the one answer that says no run is coming for an ask nobody claimed — no
+ * claim, no ending, no settlement, no run for the node queued or running, and the
+ * dispatch window passed. `fresh` and `unknown` return nothing, so a run that exists
+ * (or a read that failed) leaves the stop waiting for it, exactly as before.
+ *
+ * The record is `wrapped-up` and not an ending, because no run took this turn: an
+ * ending would say one had, and the readers that treat an answered ask as a completed
+ * handover would believe it (`domain/work/handover.ts`). `run=0` names no run, which is
+ * the truth here — none existed — and is the same honest zero `answers=0` uses.
+ */
+export function strandedAskExit(standing: StandingAsk | undefined, nowMs: number): WrappedUpHandover | undefined {
+  if (standing === undefined) return undefined;
+  if (askFreshness(standing, nowMs) !== "stale") return undefined;
+  return { state: "wrapped-up", ask: standing.ask, run: 0 };
+}
+
+/**
+ * The comment that hands a node back whose request no run ever took up (#987).
+ *
+ * Its own comment after the receipt, for the reason the park's ending is: the receipt
+ * quotes the stopped comment when that comment carried more commands, and the thread
+ * reads a quotation whole — a record inside one would reach no reader.
+ */
+export function strandedAskNotice(record: WrappedUpHandover): string {
+  return handoverRecordBody(
+    record,
+    "Atomaton: the request this node was waiting on never reached a run — your stop ended the wait. " +
+      "Nothing is running on this node. Comment again to start new work.",
+  );
+}
+
+/**
  * The receipt, as the person who typed `/stop` will read it.
  *
  * A receipt, and deliberately not a record. The run posts its own result comment
@@ -245,6 +309,20 @@ export function stopRequestedNotice(commenter: string, deleted: boolean, alsoRea
   return lines.join("\n");
 }
 
+/**
+ * The run making this read — Actions' `GITHUB_RUN_ID` — so #985's device does not count
+ * the stop's own workflow as the run that is coming.
+ *
+ * It matters here more than anywhere: a `/stop` on an issue is handled by a step of
+ * `atomaton-manual-comment`, whose run is titled `#N` for the node it is about, so the
+ * listing `liveRunForNode` reads contains the asker itself. Counting it would answer "a
+ * run is coming" always, and the branch this exists for would never fire.
+ */
+function ownRunId(): number | undefined {
+  const id = Number(process.env.GITHUB_RUN_ID ?? "");
+  return Number.isFinite(id) && id > 0 ? id : undefined;
+}
+
 function main(): void {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
@@ -306,6 +384,23 @@ function main(): void {
     park = undefined;
   }
 
+  // And the other shape: a request no run ever took up (#987), read through #985's
+  // device so this is not a second judgement about the same thread. Read only when the
+  // park did not answer — a park's claim is the newer fact and ends with its own record,
+  // and asking both questions about one node is how the two writers would come to
+  // disagree about it.
+  let stranded: WrappedUpHandover | undefined;
+  if (park === undefined) {
+    try {
+      stranded = strandedAskExit(standingAskOn(repo, number, ownRunId()), Date.now());
+    } catch (e) {
+      console.error(
+        `::warning::could not read the standing request on #${number}, so this stop could not end a wait no run was coming for: ${e}`,
+      );
+      stranded = undefined;
+    }
+  }
+
   const result = requestStopAcross(
     repo,
     root,
@@ -333,6 +428,14 @@ function main(): void {
     gh("issue", "comment", String(number), "--body", parkEndedNotice(park));
     applyTurnLabels("with-person", repo, String(number));
     console.error(`#${number} was parked; the stop ended the park and returned the turn.`);
+  } else if (stranded !== undefined) {
+    // The same shape as the park's ending and for the same reason: its own comment, so
+    // the receipt's quotation cannot carry it out of every reader's sight. The record
+    // says no run took the request, which is what makes the guard keep the person's next
+    // comment rather than remove it for a run that is not coming.
+    gh("issue", "comment", String(number), "--body", strandedAskNotice(stranded));
+    applyTurnLabels("with-person", repo, String(number));
+    console.error(`#${number}'s last request never reached a run; the stop ended the wait and returned the turn.`);
   }
 
   console.error(`Stop requested across #${root}: ${result.stopped.length ? result.stopped.map((n) => `#${n}`).join(", ") : "no run was holding anything"}`);

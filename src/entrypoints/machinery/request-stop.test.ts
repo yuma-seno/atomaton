@@ -1,7 +1,19 @@
 import { describe, expect, test } from "bun:test";
-import { commandsAfterStop, parkEndedNotice, parkExit, stopRequestedNotice } from "./request-stop.ts";
+import { rmSync } from "node:fs";
+import {
+  commandsAfterStop,
+  parkEndedNotice,
+  parkExit,
+  stopRequestedNotice,
+  strandedAskExit,
+  strandedAskNotice,
+} from "./request-stop.ts";
 import { stopRequested } from "./watch-for-stop.ts";
-import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
+import { makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { ENDED_TAG, HANDOVER_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
+import { readers } from "../../adapters/github/thread.ts";
+import { shapedThread } from "../../domain/work/thread.ts";
+import type { StandingAsk } from "../../domain/work/stale-lock.ts";
 
 describe("request-stop.ts", () => {
   // The notice IS the request: the running job polls for this tag. A notice that
@@ -199,5 +211,272 @@ describe("parkEndedNotice", () => {
   // stay shut.
   test("is not a quotation, so the readers see the ending", () => {
     expect(parkEndedNotice({ ask: 5, run: 0 })).not.toContain(QUOTES_TAG.marker);
+  });
+});
+
+/**
+ * #987: the other shape a stop meets — a request the machinery put down that no run
+ * ever took up. There is no claim to end (that is the park above), so the stop ends the
+ * WAIT instead, with the record `domain/work/handover.ts` owns. The one thing it must
+ * never do is guess: a run that exists, and a read that failed, both leave the node
+ * alone and the stop waiting for the run it believes is coming.
+ */
+describe("strandedAskExit", () => {
+  const NOW = Date.parse("2026-09-06T12:00:00Z");
+  const ask = (over: Partial<StandingAsk> = {}): StandingAsk => ({
+    ask: 500,
+    at: new Date(NOW - 90 * 60_000).toISOString(),
+    claimed: false,
+    answered: false,
+    settled: false,
+    run: { read: true, live: false },
+    ...over,
+  });
+
+  test("an ask nothing took, with no run coming and the window passed, is settled", () => {
+    expect(strandedAskExit(ask(), NOW)).toEqual({ state: "wrapped-up", ask: 500, run: 0 });
+  });
+
+  test("a run for the node holds the stop, however old the ask is", () => {
+    expect(strandedAskExit(ask({ run: { read: true, live: true } }), NOW)).toBeUndefined();
+  });
+
+  // The dispatch window is the one thing the clock is for: a run dispatched seconds ago
+  // is not visible to the listing yet, and settling it would hand a node to a person
+  // while the run it was waiting for starts.
+  test("inside the dispatch window nothing is settled", () => {
+    expect(strandedAskExit(ask({ at: new Date(NOW - 5 * 60_000).toISOString() }), NOW)).toBeUndefined();
+  });
+
+  // Each of these means the ask is not stranded: something took it, answered it, or
+  // recorded a handover that never completed. `fresh` is the judgement's word for it.
+  for (const [name, over] of [
+    ["a claim on it", { claimed: true }],
+    ["an ending answering it", { answered: true }],
+    ["a settlement naming it", { settled: true }],
+  ] as const) {
+    test(`${name} is not a wait to end`, () => {
+      expect(strandedAskExit(ask(over), NOW)).toBeUndefined();
+    });
+  }
+
+  // A read that failed is not an answer, and this is the direction that matters: an
+  // unknown run must not be settled as if the listing had come back empty.
+  test("a run listing nobody could read settles nothing", () => {
+    expect(strandedAskExit(ask({ run: { read: false, why: "gh exited 1" } }), NOW)).toBeUndefined();
+  });
+
+  test("an ask whose time cannot be read settles nothing", () => {
+    expect(strandedAskExit(ask({ at: "" }), NOW)).toBeUndefined();
+  });
+
+  test("a node with no ask on it is nothing to settle", () => {
+    expect(strandedAskExit(undefined, NOW)).toBeUndefined();
+  });
+});
+
+describe("strandedAskNotice", () => {
+  const notice = () => strandedAskNotice({ state: "wrapped-up", ask: 500, run: 0 });
+
+  test("carries the record that says the handover never completed", () => {
+    expect(HANDOVER_TAG.readProse(notice())).toEqual({ state: "wrapped-up", ask: 500, run: 0 });
+  });
+
+  // Not the turn's ending: no run took the turn this would have ended, and an ending
+  // answering the ask reads to every later reader as a completed handover.
+  test("is not written in the turn's vocabulary", () => {
+    expect(ENDED_TAG.readProse(notice())).toBeUndefined();
+    expect(STOP_TAG.has(notice())).toBe(false);
+  });
+
+  test("is for the person, and nobody else's words", () => {
+    expect(LLM_CONTEXT_TAG.read(notice())).toBe("exclude");
+    expect(notice()).not.toContain(QUOTES_TAG.marker);
+    expect(notice()).toContain("Nothing is running on this node");
+  });
+
+  /**
+   * What the choice of record buys: the thread now says the ball is a person's, which
+   * is what stops the guard removing what they write next. Read through the real readers
+   * and the same shaping the guard uses, so this is the readers' answer and not a
+   * restatement of the tag.
+   */
+  test("leaves the thread a person's turn, as `wrapped-up` and not as a returned ending", () => {
+    const shaped = shapedThread(
+      [
+        { id: 500, body: "<!-- atomaton:dispatch=engineer -->", isHuman: false },
+        { id: 503, body: notice(), isHuman: false },
+      ],
+      readers,
+    );
+    expect(shaped.events[shaped.events.length - 1]).toBe("wrapped-up");
+    expect(shaped.holder).toBe("person");
+  });
+});
+
+/**
+ * The flow, on a fake `gh`: what a `/stop` on #984's node leaves behind. The reads are
+ * the shape a node with a dispatch marker and no claim has, answered by the fake in
+ * argv order — the comments listing before the issue it is under, because the listing's
+ * path contains the issue's.
+ */
+describe("request-stop.ts on a request no run ever took up (#987)", () => {
+  const ARGS = ["--number", "987", "--comment-id", "9001", "--commenter", "octocat"];
+  const NOW = Date.now();
+  const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+
+  /** The machinery's ask: a dispatch marker, and no run ever claimed it. */
+  const ASK = 500;
+  const ask = (ageMinutes: number) => ({
+    id: ASK,
+    body: "<!-- atomaton:dispatch=engineer -->",
+    created_at: minutesAgo(ageMinutes),
+    user: { type: "Bot" },
+  });
+  /** A run that took the ask and is still working: its own ending will answer it. */
+  const CLAIM = { id: 501, body: "<!-- atomaton:took=500 run=4000 -->", created_at: minutesAgo(80), user: { type: "Bot" } };
+  /** A parked turn (#208): the shape the existing exit owns. */
+  const PARKED = [
+    ask(90),
+    CLAIM,
+    {
+      id: 502,
+      body: "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=500 run=4000 -->\nWaiting on the children.",
+      created_at: minutesAgo(85),
+      user: { type: "Bot" },
+    },
+  ];
+
+  const thread = (comments: unknown[], code = 0) => ({
+    match: ["api", "issues/987/comments"],
+    stdout: JSON.stringify(comments),
+    code,
+  });
+  const NODE = {
+    match: ["api", "issues/987"],
+    stdout: JSON.stringify({ state: "open", labels: [{ name: "atomaton/in-progress" }] }),
+  };
+  const NO_PRS = { match: ["pr", "list", "parent-issue="], stdout: "[]" };
+  const NO_LINKS = {
+    match: ["api", "graphql"],
+    stdout: JSON.stringify({
+      data: {
+        repository: {
+          issueOrPullRequest: {
+            __typename: "Issue",
+            parent: null,
+            subIssues: { nodes: [] },
+            closedByPullRequestsReferences: { nodes: [] },
+            timelineItems: { nodes: [] },
+          },
+        },
+      },
+    }),
+  };
+  const runs = (listed: unknown[], code = 0) => ({ match: ["run", "list"], stdout: JSON.stringify(listed), code });
+  const WRITES = [
+    { match: ["--method", "DELETE"] },
+    { match: ["issue", "comment"] },
+    { match: ["issue", "edit"] },
+    { match: ["label"] },
+  ];
+
+  function stop(comments: unknown[], listed: unknown[], opts: { runCode?: number; env?: Record<string, string> } = {}) {
+    const configDir = makeConfigDir({});
+    try {
+      return runWithFakeGh(scriptPath("request-stop.ts"), ARGS, {
+        cwd: configDir,
+        env: { GITHUB_REPOSITORY: "owner/repo", ...opts.env },
+        rules: [thread(comments), NODE, NO_PRS, NO_LINKS, runs(listed, opts.runCode), ...WRITES],
+      });
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  }
+
+  /** Every comment body this run posted, in order: the receipt first. */
+  const posted = (r: ReturnType<typeof stop>) =>
+    r.ghCalls
+      .filter((call) => call[0] === "issue" && call[1] === "comment")
+      .map((call) => call[call.indexOf("--body") + 1] ?? "");
+  const labelCalls = (r: ReturnType<typeof stop>) =>
+    r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit").map((call) => call.join(" "));
+
+  test("settles the wait as a handover that never completed, and gives the node back", () => {
+    const r = stop([ask(90)], []);
+    expect(r.status).toBe(0);
+    const bodies = posted(r);
+    // The receipt, then the record: the record is its own comment so the receipt's
+    // quotation cannot carry it out of every reader's sight.
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]).toContain(STOP_TAG.write("requested"));
+    const record = bodies[1] ?? "";
+    expect(HANDOVER_TAG.readProse(record)).toEqual({ state: "wrapped-up", ask: ASK, run: 0 });
+    expect(ENDED_TAG.readProse(record)).toBeUndefined();
+    expect(LLM_CONTEXT_TAG.read(record)).toBe("exclude");
+    expect(labelCalls(r).some((call) => call.includes("--add-label") && call.includes("atomaton/waiting-for-person"))).toBe(true);
+    expect(labelCalls(r).some((call) => call.includes("--remove-label") && call.includes("atomaton/in-progress"))).toBe(true);
+  });
+
+  /**
+   * The run handling the `/stop` is itself a run listed for the node — `atomaton-manual-comment`
+   * titles an issue's run `#987` — so counting it would answer "a run is coming" with the
+   * run that is asking, and the branch would never fire. #985's review found exactly this
+   * defect in the read; this pins the caller that has to pass its own id to it.
+   */
+  test("the stop's own run is not the run that is coming", () => {
+    const own = 47457775402;
+    const r = stop([ask(90)], [{ databaseId: own, displayTitle: "#987", status: "in_progress" }], {
+      env: { GITHUB_RUN_ID: String(own) },
+    });
+    expect(r.status).toBe(0);
+    expect(HANDOVER_TAG.readProse(posted(r)[1] ?? "")).toEqual({ state: "wrapped-up", ask: ASK, run: 0 });
+  });
+
+  // A run for the node is the answer, and a queued one has not started failing yet.
+  test("a queued run is the one to wait for, so nothing is settled", () => {
+    const r = stop([ask(90)], [{ databaseId: 7, displayTitle: "engineer on #987", status: "queued" }]);
+    expect(r.status).toBe(0);
+    expect(posted(r)).toHaveLength(1);
+    expect(r.ghCalls.some((call) => call.includes("--add-label"))).toBe(false);
+  });
+
+  test("a run that took the ask is the one to wait for, so nothing is settled", () => {
+    const r = stop([ask(90), CLAIM], []);
+    expect(r.status).toBe(0);
+    expect(posted(r)).toHaveLength(1);
+    expect(r.ghCalls.some((call) => call.includes("--add-label"))).toBe(false);
+  });
+
+  // A read that failed is not an answer: the run listing's failure is `unknown`, so the
+  // stop leaves the node exactly as it was rather than declaring a wait it could not
+  // judge to be over.
+  test("a run listing nobody could read settles nothing", () => {
+    const r = stop([ask(90)], [], { runCode: 1 });
+    expect(r.status).toBe(0);
+    expect(posted(r)).toHaveLength(1);
+    expect(r.ghCalls.some((call) => call.includes("--add-label"))).toBe(false);
+  });
+
+  test("inside the dispatch window nothing is settled", () => {
+    const r = stop([ask(5)], []);
+    expect(r.status).toBe(0);
+    expect(posted(r)).toHaveLength(1);
+  });
+
+  /**
+   * A parked node and a dead ask can look alike from outside — both are "nobody is
+   * running" — and the park has an exit of its own that answers a claim the dead-ask
+   * path cannot. The park wins, and the device is not even asked: the run listing is
+   * never read.
+   */
+  test("a parked node ends through the park's own exit, and only that", () => {
+    const r = stop(PARKED, []);
+    expect(r.status).toBe(0);
+    const bodies = posted(r);
+    expect(bodies).toHaveLength(2);
+    expect(ENDED_TAG.readProse(bodies[1] ?? "")).toEqual({ verb: "stopped", answers: ASK, run: 0 });
+    expect(HANDOVER_TAG.has(bodies[1] ?? "")).toBe(false);
+    expect(r.ghCalls.some((call) => call[0] === "run")).toBe(false);
   });
 });
