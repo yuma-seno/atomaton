@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #984: handoff の dispatch が発火しないと、ノードが「機械が保持」のまま固まり人の介入も取り下げられる\n\nkonban Issue #16 で実際に起きました。engineer のターンが 2026-12-05T00:09:36Z に ended=handoff で終わり、次のターンが ask されたのに、dispatch が発火せず run が始まりませんでした。その後1時間以上、ノードは「機械がボールを持っている」扱いのままで、ガードは人のコメントを「a run has been asked for here and has not taken it up yet」として取り下げ続けます（00:33:39Z の取り下げなど）。通常の再起動コメントも取り下げられるため、人が介入して立て直す手段がありません。\n\n!stop は 00:37:49Z に「stop requested」として受理されましたが、その後6分以上経ってもターンの確定は進まず、ラベルは atomaton/in-progress のままです。止める対象の run が存在しないため、stop の確定が起きていません。\n\n期待する形：handoff の ask に対する dispatch が発火しなかった場合に、その状態が放置されず、機械がボールを持ち続けるなら実際に run が始まること。少なくとも、ask が古くなったノードでは人のコメントが取り下げられずに済むか、!stop が実在しない run に対してもターンを人に返せること。",
+      "content": "Issue #984: handoff の dispatch が発火しないと、ノードが「機械が保持」のまま固まり人の介入も取り下げられる\n**Labels:** atomaton/in-progress\n\nkonban Issue #16 で実際に起きました。engineer のターンが 2026-12-05T00:09:36Z に ended=handoff で終わり、次のターンが ask されたのに、dispatch が発火せず run が始まりませんでした。その後1時間以上、ノードは「機械がボールを持っている」扱いのままで、ガードは人のコメントを「a run has been asked for here and has not taken it up yet」として取り下げ続けます（00:33:39Z の取り下げなど）。通常の再起動コメントも取り下げられるため、人が介入して立て直す手段がありません。\n\n!stop は 00:37:49Z に「stop requested」として受理されましたが、その後6分以上経ってもターンの確定は進まず、ラベルは atomaton/in-progress のままです。止める対象の run が存在しないため、stop の確定が起きていません。\n\n期待する形：handoff の ask に対する dispatch が発火しなかった場合に、その状態が放置されず、機械がボールを持ち続けるなら実際に run が始まること。少なくとも、ask が古くなったノードでは人のコメントが取り下げられずに済むか、!stop が実在しない run に対してもターンを人に返せること。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-12-05T00:44:31Z",
@@ -940,13 +940,94 @@
       "role": "tool",
       "content": "{\"dispatched\":[\"#985→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
       "tool_call_id": "chatcmpl-tool-938d692c77fc9f9c"
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #985**\n\n#985 の受け入れ基準は満たされています。判定装置 `askFreshness` と `lockVerdict` の 1 枝、それを駆動する外側の読み、行列テストが `atomaton/issue-984` に入りました。\n\n## 基準ごとの判定\n\n- **行列テスト**：`src/domain/work/stale-lock.test.ts:253` 以降の 8 件が、死んでいる（未請求・応答なし・未決着・run なし）、生きている（queued run あり／claim あり／その ask に答える ending あり／wrapped-up 記録あり）、unknown（run 一覧の読み失敗／時刻が読めない）を返します。adapter 側の 21 件（`src/adapters/github/node-lock.test.ts`）が、記録の照合と run の在否を実物の経路で固定しています。\n- **dispatch 直後の lag**：`src/domain/work/stale-lock.test.ts:295` が、猶予の 1 分前までは `hold`、猶予に達したら `release` を返すことを固定しています。届いたばかりの ask を死と呼ばない、という基準そのものです。\n- **1 つの決定として並ぶ**：`lockVerdict` に `standing?` を足し、claim も park も無い枝で 1 回だけ `askFreshness` を読む形にしました（`src/domain/work/stale-lock.ts:366`）。新しい verdict 型も、2 つ目の判定関数の綴りも作っていません。\n- **`bun test` green**：`bun run test` は 3327 pass / 0 fail（243 files）、`bun run typecheck` は exit 0。`atomaton-check` は merge された head `284ec91` で completed / success です（[runs/145492092999](https://github.com/yuma-seno/atomaton/runs/145492092999)）。\n- **`bun run synth`**：13 workflow・79 machinery script・14 tool script を生成し、`dist/` は gitignore なので commit していません。\n- **制約**：変更は `src/**` の 7 ファイルのみ、`package.json` の version は不変、scheduled sweep の復活なし。`gh run list` が要る `actions: read` は PR 本文に書き、consumer の 2 workflow が `ATOMATON_WORKFLOW_PERMISSIONS`（`src/workflows/actions/permissions.ts:25`）で `actions: write` を持つことを確認しました。\n\n## 判断として残しておくこと\n\n「より新しい dispatch マーカーが無い」は判定の入力にしていません。最新の依頼を取る読み（`src/adapters/github/node-lock.ts:148` の `newestRequest`）がその事実そのもので、古い ask は判定に渡りません。判定側にもう 1 つ比較を置くと、綴りが 2 箇所に分かれます。\n\n## 確かめられなかったこと\n\nmerge commit は `034b361` で、この commit には check run がありません。CI の緑は PR head `284ec91` に対するもので、merged tree はこのセッションの clone に object が無いため読んでも走らせてもいません（`git cat-file -e 034b361^{commit}` と `git cat-file -e 284ec91^{commit}` がどちらも absent）。競合が無く clean に merge されたことはレビューの `check_merge_readiness` が `ready: true` と報告していますが、私は再確認していません。実 GitHub への読み（`gh run list --workflow` の file name 解決、`databaseId` と `GITHUB_RUN_ID` の一致）も未測定です。\n\n## 残る仕事\n\n#986 と #987 が、`standingAskOn` と `lockVerdict` を呼ぶときに `ownRunId` へ `GITHUB_RUN_ID` を渡して繋ぎます。そこまで装置は production の経路から踏まれないので、#984 の実障害が実際に解けるかは、その 2 つが着地したあとの run で確かめることになります。\n\nLinked pull requests:\n- #988 未請求の機械保持 ask が死んだことを判定する共通の装置（stale-lock） (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-05T02:36:50Z",
+        "event_type": "issue_comment",
+        "id": 7430403114,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #985). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-05T02:36:53Z",
+        "event_type": "issue_comment",
+        "id": 7430403639,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9f583aa6d552c124",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\": 986}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-92a93670a57367f0",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\": 987}"
+          }
+        }
+      ],
+      "reasoning_content": "I'm re-invoked on #984. #985 (the judgement) landed. Now #986 and #987 are pending on that prerequisite — launch them now. Verify their state first: check issues 986/987 open, not launched.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":null,\"createdAt\":\"2026-12-05T00:54:31Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zfP2Q\",\"name\":\"atomaton/sub-issue\",\"description\":\"Child delivery task managed by Atomaton\",\"color\":\"8250df\"}],\"number\":986,\"state\":\"OPEN\",\"title\":\"人のコメントが死んだ ask の上でも効く（guard が取り下げない・dispatch が先へ進む）\",\"body\":\"konban Issue #16 の副症状のうち「人が介入できない」の二段構えを潰す sub-issue です。機械保持が固まったノードで、人のコメント（通常の再起動コマンドを含む）が1時間以上取り下げられ続けました。guard は holder が person でないコメントを一律に取り下げ（`src/adapters/github/thread.ts:553-566`）、未請求の機械保持には古さの判定が無いので永久に取り下げます。さらに、コメントが残った場合でも、dispatch 側の outstanding チェック（`src/adapters/actions/dispatch.ts:515-607` `refuseOutstandingRequest`）が死んだ ask を「未応答の要求」として数え続けるため、人の `/agent` は refused-outstanding で拒まれます。両方を直さないと、症状が別の形で残ります。\\n\\n## スコープ\\n\\n- guard（`src/entrypoints/machinery/guard-comment-during-run.ts` ／ `commentWouldBeRemoved`）：holder が machine で、開いた ask が先行 sub-issue（#985）の判定で dead のとき、人のコメントを取り下げない。unknown のときは現行（取り下げ）のまま。\\n- dispatch（`refuseOutstandingRequest`）：outstanding と読めた ask が #985 の判定で dead のとき、拒まず先へ進む。その際、死んだ ask をスレッドから後始末する：\\n  - それが人のコマンドなら `takeDownPersonCommand`（#822 の既存の形）。理由に「実行する run が存在しない」ことを書く。\\n  - それが機械の ask（マーカー／handoff の result コメント）なら、`domain/work/handover.ts` の wrapped-up 記録で始末する。作者 run の id は ending の `run=` から取り、無ければ 0。\\n- 同系統の他の読み手（`runInFlight`、`latestRequestOn`）が dead ask をどう扱うかを点検し、guard と矛盾しないことを PR 説明に書く（scope 外の変更はしない）。\\n\\n## 制約\\n\\n- #985 の判定装置を使う。判定の綴りをこの sub-issue で複製しない。\\n- run が queued／in_progress のノードでは現行どおり取り下げ・拒否のまま（誤って二重 run を作らない）。\\n- 変更は `src/**` のみ。`package.json` の version は触らない。\\n\\n## 受け入れ基準\\n\\n- テスト：死んだ handoff ask（`ended=handoff` の result コメントが最新語、claim 無し、run 無し）のスレッドで、人のコメントが `commentWouldBeRemoved` で removed=false。\\n- テスト：同じスレッドでの dispatch が refused-outstanding にならず、後始末（take-down または wrapped-up 記録）が出て、dispatch が進む。\\n- テスト：queued run があるノードでは取り下げと拒否が現行どおり。\\n\\n## 検証\\n\\n`bun test`（該当テスト）が green。\\n\\n## 依存\\n\\n#985（判定装置）の先着。\\n\\n## クローズ条件\\n\\nこの sub-issue の PR が #984 のブランチに merge され、上記テストが merged head で green であること。atomaton がその事実をもってクローズを判断する。\",\"total_comments\":0,\"parent\":{\"number\":984,\"title\":\"handoff の dispatch が発火しないと、ノードが「機械が保持」のまま固まり人の介入も取り下げられる\",\"state\":\"open\"},\"children\":[],\"pull_requests\":[]}",
+      "tool_call_id": "chatcmpl-tool-9f583aa6d552c124"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":null,\"createdAt\":\"2026-12-05T00:54:44Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zfP2Q\",\"name\":\"atomaton/sub-issue\",\"description\":\"Child delivery task managed by Atomaton\",\"color\":\"8250df\"}],\"number\":987,\"state\":\"OPEN\",\"title\":\"!stop が実在しない run を待たずにターンを人に返す\",\"body\":\"konban Issue #16 の副症状のうち stop 側です。!stop が受理され（stop requested）、その後も確定が起きず、ラベルが `atomaton/in-progress` のままでした。stop の確定は run が STOP_TAG を読んで `stopped` を書くことで起きるので、止める対象の run が存在しない場合には何も起きません。park（#208）には `parkExit`（`src/entrypoints/machinery/request-stop.ts:156-161`）という「run を待たずにターンを返す」形が既にありますが、未請求の機械保持には効いていません。\\n\\n## スコープ\\n\\n- `request-stop.ts`：開いた ask が先行 sub-issue（#985）の判定で dead のとき、park の拡張と同じ形で、stop 受領の後続としてターンを確定させる。書くのは既存の語彙に倣う二択のどちらか（実装で選び、選んだ理由を PR に書く）：\\n  - `ended=stopped answers=<ask> run=0`（park 終了と同じ形。書いたのは run ではなく人、という意味を保つ）\\n  - `domain/work/handover.ts` の wrapped-up 記録（「受け取るはずの run は来なかった」の意味）\\n  そのうえでラベルを with-person に動かす。\\n- run が存在する（判定が fresh／unknown）ノードでは現行のまま：stop は run に届くのを待つ。\\n- 領収書（`stopRequestedNotice`）の文言は現状維持。確定は領収書の後の別コメントとして既存の park 終了（`parkEndedNotice`）の形に倣う。\\n\\n## 制約\\n\\n- #985 の判定装置を使い、判定の綴りを複製しない。\\n- park の終了（#208）と二重書きしない（parked と dead の両方に該当し得る場合は park の既存経路を優先する）。\\n- 変更は `src/**` のみ。`package.json` の version は触らない。\\n\\n## 受け入れ基準\\n\\n- テスト：死んだ ask のノードへの !stop が、確定（ending または wrapped-up 記録）を書き、ラベルを with-person に動かす。\\n- テスト：claim のある生きた run・queued run・unknown のノードでは確定を書かない（現行）。\\n- テスト：parked ノードでは既存の `parkExit` 経路だけが動く。\\n\\n## 検証\\n\\n`bun test`（該当テスト）が green。\\n\\n## 依存\\n\\n#985（判定装置）の先着。\\n\\n## クローズ条件\\n\\nこの sub-issue の PR が #984 のブランチに merge され、上記テストが merged head で green であること。atomaton がその事実をもってクローズを判断する。\",\"total_comments\":0,\"parent\":{\"number\":984,\"title\":\"handoff の dispatch が発火しないと、ノードが「機械が保持」のまま固まり人の介入も取り下げられる\",\"state\":\"open\"},\"children\":[],\"pull_requests\":[]}",
+      "tool_call_id": "chatcmpl-tool-92a93670a57367f0"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-89bed297ff7dc051",
+          "type": "function",
+          "function": {
+            "name": "launch_sub_agent",
+            "arguments": "{\"tasks\": [{\"agent\": \"engineer\", \"issue\": 986}, {\"agent\": \"engineer\", \"issue\": 987}]}"
+          }
+        }
+      ],
+      "reasoning_content": "#985 landed (merged into atomaton/issue-984, PR #988 merged). #986 and #987 are open, never launched. Their prerequisite is satisfied. Launch both now to engineer, in one call.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"dispatched\":[\"#986→engineer\",\"#987→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
+      "tool_call_id": "chatcmpl-tool-89bed297ff7dc051"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 2,
-      "snapshot_hash": "8da3a77293d1f1a5c9fff43840a87b1556728125233bff1c03c96d25caac1cae",
+      "event_count": 4,
+      "snapshot_hash": "ac1044b8d81b462658ee51629777a89a41a9dc3017bfa5ce108a62e9fa8c9d44",
       "version": 1
     }
   },
@@ -977,6 +1058,24 @@
         }
       },
       "started": "2026-12-05T00:45:57Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-05T02:38:23Z",
+      "ended_because": "completed",
+      "iterations": 2,
+      "loop_recoveries": 0,
+      "messages": 102,
+      "seconds": 23,
+      "server_calls": {
+        "atomaton": {
+          "launch_sub_agent": 1
+        },
+        "github": {
+          "get_issue": 2
+        }
+      },
+      "started": "2026-12-05T02:38:00Z"
     }
   ]
 }
