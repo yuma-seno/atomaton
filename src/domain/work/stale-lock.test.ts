@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  ASK_RUN_GRACE_MINUTES,
   AWAITING_CHECKS_GRACE_MINUTES,
   CLAIM_WITHOUT_RUN_MINUTES,
   PARK_COLLECTION_MINUTES,
@@ -7,7 +8,9 @@ import {
   lockVerdict,
   parkOverdue,
   type ClaimLock,
+  type RunPresenceRead,
   type RunStatusRead,
+  type StandingAsk,
 } from "./stale-lock.ts";
 
 /**
@@ -245,5 +248,108 @@ describe("the verdict the guard reads, `lockVerdict === 'release'`", () => {
     // reaches a node whose turn nothing holds.
     expect(parked({ claim: claim(7, ago(PARK_COLLECTION_MINUTES + 1)), openUnder: 0 })).toBe("release");
     expect(parked({ openUnder: 0 })).toBe("release");
+  });
+});
+
+/**
+ * The third lock (#985): a request the machinery put down that no run has taken up.
+ *
+ * There is no claim to ask a run about, so the evidence is the thread's own records plus
+ * one outside read — is a run for this node queued or running. Every case below is one of
+ * those facts, and the ones that matter most are the two that must never release: a run
+ * that exists and a read that failed. #984's node was stuck for over an hour because
+ * nothing could say "no run is coming", and every reader acted on the thread's word.
+ */
+describe("the machinery's standing ask (#985)", () => {
+  const NO_RUN: RunPresenceRead = { read: true, live: false };
+  const RUN_QUEUED: RunPresenceRead = { read: true, live: true };
+  const PRESENCE_UNREAD: RunPresenceRead = { read: false, why: "HTTP 403: Resource not accessible" };
+
+  const standing = (over: Partial<StandingAsk> = {}): StandingAsk => ({
+    ask: 60,
+    at: ago(ASK_RUN_GRACE_MINUTES + 1),
+    claimed: false,
+    answered: false,
+    settled: false,
+    run: NO_RUN,
+    ...over,
+  });
+
+  const verdictOf = (ask: StandingAsk | undefined): string =>
+    lockVerdict({ claim: undefined, parked: false, parkedSince: "", openUnder: 0, run: UNREAD, standing: ask, nowMs: NOW });
+
+  test("an ask nothing took, nothing closed, and no run is coming for is released", () => {
+    // The incident's shape: a hand-off's result comment, no claim on it, no ending
+    // answering it, no run for the node — and the guard removing every comment a person
+    // wrote for over an hour.
+    expect(verdictOf(standing())).toBe("release");
+  });
+
+  test("a run for the node holds it, however old the ask is", () => {
+    // Queued or running is the answer, and the clock does not get to overrule it: a run
+    // waiting behind the node's own earlier run has not failed at anything yet.
+    expect(verdictOf(standing({ run: RUN_QUEUED, at: ago(3 * 24 * 60) }))).toBe("hold");
+  });
+
+  test("inside the dispatch window, an ask with no run yet is not called dead", () => {
+    // What a just-dispatched ask looks like: the comment is there, and the Actions run
+    // index has not caught up. Reading this as dead is a live run's node handed away.
+    expect(verdictOf(standing({ at: ago(0), run: NO_RUN }))).toBe("hold");
+    expect(verdictOf(standing({ at: ago(ASK_RUN_GRACE_MINUTES - 1) }))).toBe("hold");
+    // And past it, the same facts are the death: the grace is the whole difference.
+    expect(verdictOf(standing({ at: ago(ASK_RUN_GRACE_MINUTES) }))).toBe("release");
+  });
+
+  test("something that took the ask, or closed it, is not a stranded ask", () => {
+    // Each is a record naming the ask's id, and each means the machinery's ball is not
+    // where this question looks: a claim's own judgement decides, an answer already gave
+    // the node back (a refused dispatch writes one), a settlement says the run that was
+    // to take it is over.
+    expect(verdictOf(standing({ claimed: true }))).toBe("hold");
+    expect(verdictOf(standing({ answered: true }))).toBe("hold");
+    expect(verdictOf(standing({ settled: true }))).toBe("hold");
+  });
+
+  test("a run listing that could not be read is undetermined, never released", () => {
+    // An unreadable answer is not "no run": `unknown` is not `stale`, the same rule the
+    // claim path holds, and the readers act on neither.
+    expect(verdictOf(standing({ run: PRESENCE_UNREAD }))).toBe("undetermined");
+  });
+
+  test("an ask whose time cannot be read is undetermined", () => {
+    // It may be a second old. The direction of every unreadable fact in this file.
+    expect(verdictOf(standing({ at: "" }))).toBe("undetermined");
+    expect(verdictOf(standing({ at: "yesterday" }))).toBe("undetermined");
+  });
+
+  test("with no ask read at all, the node is a person's and nothing is released", () => {
+    // The answer every caller had before this existed, and the one a caller that did not
+    // read the standing ask still gets: nothing claims the turn, so there is no lock.
+    expect(verdictOf(undefined)).toBe("hold");
+  });
+
+  test("a claim and a park outrank the ask, which is not holding the node then", () => {
+    // One decision, not three: with a claim open the claim's arms answer, and with a park
+    // the park's do — the standing ask is only consulted where it is the whole story.
+    const claimed = lockVerdict({
+      claim: claim(7),
+      parked: false,
+      parkedSince: "",
+      openUnder: 0,
+      standing: standing(),
+      run: OVER,
+      nowMs: NOW,
+    });
+    expect(claimed).toBe("release");
+    const parked = lockVerdict({
+      claim: undefined,
+      parked: true,
+      parkedSince: ago(PARK_COLLECTION_MINUTES + 1),
+      openUnder: 0,
+      standing: standing(),
+      run: OVER,
+      nowMs: NOW,
+    });
+    expect(parked).toBe("release");
   });
 });
