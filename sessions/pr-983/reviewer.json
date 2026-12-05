@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "PR #983: validate-pull-request のコメントに check_merge_readiness の dispatch 経路を加える\n\n/reviewer\n\nIssue #978 の対応で範囲外として残っていた箇所です。`validate-pull-request.ts` の2か所のコメントが、検証を dispatch する経路として `create_pr`・`commit_and_push`・人の `/agent` だけを挙げていて、PR #973 で加わった `check_merge_readiness` が抜けていました（同ファイルの hold の説明には入っています）。2か所とも揃えました。変更はコメントだけです。",
+      "content": "PR #983: validate-pull-request のコメントに check_merge_readiness の dispatch 経路を加える\n**Labels:** atomaton/waiting-for-person\n\n/reviewer\n\nIssue #978 の対応で範囲外として残っていた箇所です。`validate-pull-request.ts` の2か所のコメントが、検証を dispatch する経路として `create_pr`・`commit_and_push`・人の `/agent` だけを挙げていて、PR #973 で加わった `check_merge_readiness` が抜けていました（同ファイルの hold の説明には入っています）。2か所とも揃えました。変更はコメントだけです。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-12-05T00:03:27Z",
@@ -18,14 +18,14 @@
     },
     {
       "role": "user",
-      "content": "```diff\ndiff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts\nindex 53c4e726..87e8f1b3 100644\n--- a/src/entrypoints/machinery/validate-pull-request.ts\n+++ b/src/entrypoints/machinery/validate-pull-request.ts\n@@ -369,8 +369,9 @@ function waitable(run: CiRun): boolean {\n  * A CI run this validation may adopt instead of asking CI again, if one does.\n  *\n  * CI is dispatched more than once for the same head. `create_pr` starts a\n- * validation, `commit_and_push` starts another, and a person's `/agent` comment\n- * starts a third -- and each of those used to run CI again from scratch. Where the\n+ * validation, `commit_and_push` starts another, a person's `/agent` comment\n+ * starts a third, and `check_merge_readiness` starts one when it finds\n+ * validation missing -- and each of those used to run CI again from scratch. Where the\n  * commit already carries a PASS, the second and third runs bought nothing but runner\n  * time.\n  *\n@@ -710,7 +711,7 @@ function notifyCiWaiting(repo: string, number: string, askedByPerson: boolean, r\n  *\n  * A run that already passed on this commit is reused rather than duplicated. CI is\n  * dispatched more than once for the same commit -- `create_pr`, `commit_and_push`,\n- * and a person's `/agent` comment each start a validation -- and each used to run CI\n+ * a person's `/agent` comment, and `check_merge_readiness` each start a validation -- and each used to run CI\n  * again from scratch. A pass is the one answer that cannot have changed between them; a\n  * failure is re-asked, because what it says may be about the default branch rather than\n  * about this tree. See `findReusableCiRun`.\n```",
+      "content": "```diff\ndiff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts\nindex b64c46c7..de66cc6e 100644\n--- a/src/entrypoints/machinery/validate-pull-request.test.ts\n+++ b/src/entrypoints/machinery/validate-pull-request.test.ts\n@@ -115,9 +115,9 @@ describe(\"pickDispatchedRun\", () => {\n \n /**\n  * CI is dispatched more than once for the same commit -- `create_pr`,\n- * `commit_and_push`, and a person's `/agent` comment each start a validation -- and\n- * each used to run CI again from scratch. This is the reader that lets a validation\n- * adopt what is already there instead.\n+ * `commit_and_push`, a person's `/agent` comment, and `check_merge_readiness` each\n+ * start a validation -- and each used to run CI again from scratch. This is the\n+ * reader that lets a validation adopt what is already there instead.\n  *\n  * Only a pass is adopted (#811). What CI checks depends on the default branch as well\n  * as on this tree, so a red run can stay red after main is fixed -- and the head does\ndiff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts\nindex 53c4e726..60874921 100644\n--- a/src/entrypoints/machinery/validate-pull-request.ts\n+++ b/src/entrypoints/machinery/validate-pull-request.ts\n@@ -369,8 +369,9 @@ function waitable(run: CiRun): boolean {\n  * A CI run this validation may adopt instead of asking CI again, if one does.\n  *\n  * CI is dispatched more than once for the same head. `create_pr` starts a\n- * validation, `commit_and_push` starts another, and a person's `/agent` comment\n- * starts a third -- and each of those used to run CI again from scratch. Where the\n+ * validation, `commit_and_push` starts another, a person's `/agent` comment\n+ * starts a third, and `check_merge_readiness` starts one when it finds\n+ * validation missing -- and each of those used to run CI again from scratch. Where the\n  * commit already carries a PASS, the second and third runs bought nothing but runner\n  * time.\n  *\n@@ -710,10 +711,10 @@ function notifyCiWaiting(repo: string, number: string, askedByPerson: boolean, r\n  *\n  * A run that already passed on this commit is reused rather than duplicated. CI is\n  * dispatched more than once for the same commit -- `create_pr`, `commit_and_push`,\n- * and a person's `/agent` comment each start a validation -- and each used to run CI\n- * again from scratch. A pass is the one answer that cannot have changed between them; a\n- * failure is re-asked, because what it says may be about the default branch rather than\n- * about this tree. See `findReusableCiRun`.\n+ * a person's `/agent` comment, and `check_merge_readiness` each start a validation --\n+ * and each used to run CI again from scratch. A pass is the one answer that cannot have\n+ * changed between them; a failure is re-asked, because what it says may be about the\n+ * default branch rather than about this tree. See `findReusableCiRun`.\n  *\n  * When there is something to wait for -- a run already going, or one this call\n  * dispatched -- it says so through `notifyCiWaiting`, which holds the rules for when\n```",
       "atoma_metadata": {
         "author": "github",
-        "created_at": "2026-12-05T00:34:58Z",
+        "created_at": "2026-12-05T01:03:02Z",
         "event_type": "pr_diff",
         "id": "pr-983-diff",
         "layer": "github-context",
-        "sha": "803cbbcd",
+        "sha": "448b62d9",
         "source": "github"
       }
     },
@@ -760,6 +760,10 @@
     {
       "role": "assistant",
       "content": "レビューはこれで完了です。この PR に対して私が打つ変更はありません（人が開いた PR で、`Opened by` 行もないため、返送先のエージェントへの directive も書きません）。指摘は前のメッセージの2点のままです。\n\n**結論**: 追記した事実関係は正しく、`check_merge_readiness` が検証を dispatch する経路として実在します。ただしこの PR が揃えようとした「同じ commit への再 dispatch」の列挙はテスト側の1か所が3経路のままで、新しい行だけがこのファイルの折り返し幅から外れています。\n\n1. `src/entrypoints/machinery/validate-pull-request.test.ts:117` の `describe` の説明（`findReusableCiRun`）が「`create_pr`, `commit_and_push`, and a person's `/agent` comment each start a validation」のままで、この PR が直した `src/entrypoints/machinery/validate-pull-request.ts:369` と食い違います。`check_merge_readiness` の追記が必要です。\n2. `src/entrypoints/machinery/validate-pull-request.ts:714` はこのファイルで唯一95文字以上ある ` * ` 行です（`^ \\* .{92,}` の一致がこの1行で、他の散文は94文字以下）。折り返しが必要です。\n\n<details><summary>根拠: 追記の正しさと、直っていない箇所</summary>\n\n- dispatch の分岐は `src/entrypoints/tools/mcp/lib/github/pr-read.ts:244` の `(readiness.needsCiDispatch || readiness.needsValidationDispatch)`。\n- 同じ4経路を列挙済みなのは `src/entrypoints/machinery/lib/handoff-validation.ts:13`。\n- 3経路のままなのは `src/entrypoints/machinery/validate-pull-request.test.ts:117-118`。\n- 折り返しの外れ値は `src/entrypoints/machinery/validate-pull-request.ts:714` の1行のみ。\n\n</details>\n\n**確かめられなかったこと**: `bun test` は実行していません（変更はコメント行だけ、head の `atomaton-check` は success）。`src/adapters/actions/workflow-change-notice.ts:22`、`src/workflows/atomaton-check.wac.ts:74`、`src/workflows/atomaton-pr-entry.wac.ts:43` も `check_merge_readiness` を挙げていませんが、いずれも「PR が最初にどう届くか」の説明でこの PR の問いとは別なので、ブロッカーには数えていません。docs/ に同じ列挙は見つけられませんでした。\n\n**状態**: `check_merge_readiness` は `human-authored` のみを返し、`atomaton-check` は success、`merge_state_status` は CLEAN です。上の2行は人の手元の修正で、マージも人によるものです。",
+      "atoma_metadata": {
+        "agent": "reviewer",
+        "github_comment_id": 7428470678
+      },
       "provider_items": [
         {
           "content": [
@@ -774,9 +778,198 @@
           "type": "reasoning"
         }
       ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "/reviewer\n\n指摘の2点（テスト側の列挙と714行目の折り返し）を直して push しました。再審査をお願いします。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-05T01:02:18Z",
+        "event_type": "pr_comment",
+        "id": 7428872637,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9a075117d8b078c7",
+          "type": "function",
+          "function": {
+            "name": "get_pr_diff",
+            "arguments": "{}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-96196b61184f78af",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/entrypoints/machinery/validate-pull-request.test.ts:110-132\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-88e3920dc8ccf044",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/entrypoints/machinery/validate-pull-request.ts:705-725\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-b4fb54bd63c5a385",
+          "type": "function",
+          "function": {
+            "name": "get_issue_comments",
+            "arguments": "{\"issue_number\": 983}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The person pushed fixes. I need to re-review: check the current diff, verify the test comment and the wrap, and then merge readiness. This is a human-authored PR so merge is theirs (`human-authored` blocker). But the gate's outcome table: \"No defects, but it reports blockers → act by kind\" — `human-authored` → \"say it is ready for them to merge; do not retry\".\n\nSo: fetch diff, read the two sites, check readiness. Let me batch get_pr_diff and then read. Actually get_pr_diff first, then read the file. Can batch get_pr_diff + read of the file lines + test lines, since I know the paths. And get_issue_comments to check new comments.\n\nLet's do: get_pr_diff, read test 110-130, read ts 705-720, get_issue_comments(983).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_a0469de1-6be7-43b4-8188-f68bb6d96322",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"saved_to\":\"/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-983.diff\",\"files_changed\":2,\"insertions\":10,\"deletions\":9,\"truncated\":false,\"dropped\":0}",
+      "tool_call_id": "chatcmpl-tool-9a075117d8b078c7"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/machinery/validate-pull-request.test.ts lines 110-132 of 1161\n\n110\t  test(\"ignores a default-branch dispatch that names a different head\", () => {\n111\t    const other = run({ head_sha: \"defaultbranchhead\", display_title: \"Atomaton Check on def456\" });\n112\t    expect(pickDispatchedRun([other], \"abc123\", \"2026-08-15T09:59:00Z\")).toBeUndefined();\n113\t  });\n114\t});\n115\t\n116\t/**\n117\t * CI is dispatched more than once for the same commit -- `create_pr`,\n118\t * `commit_and_push`, a person's `/agent` comment, and `check_merge_readiness` each\n119\t * start a validation -- and each used to run CI again from scratch. This is the\n120\t * reader that lets a validation adopt what is already there instead.\n121\t *\n122\t * Only a pass is adopted (#811). What CI checks depends on the default branch as well\n123\t * as on this tree, so a red run can stay red after main is fixed -- and the head does\n124\t * not move when main does, so nothing ever asks the question again. A failure is\n125\t * therefore re-dispatched, not reported again.\n126\t *\n127\t * Its candidate list spans two events, and #471 is why. A person's `/reviewer` on a\n128\t * pull request whose own `pull_request` run had already gone green dispatched a\n129\t * second run for the same commit and posted \"CI is running\" under a page of green\n130\t * checks. The green was there; this reader was looking at one event only.\n131\t */\n132\tdescribe(\"findReusableCiRun\", () => {\n\n[1029 more lines. Continue with read(path: \"src/entrypoints/machinery/validate-pull-request.test.ts:133\"), or add offset: 133 to this call.]",
+      "tool_call_id": "chatcmpl-tool-96196b61184f78af"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/machinery/validate-pull-request.ts lines 705-725 of 1179\n\n705\t  if (!posted.ok) log(`WARN could not post the CI-waiting comment: ${posted.stderr}`);\n706\t}\n707\t\n708\t/**\n709\t * Dispatch CI and wait for it, or reuse a run that already passed, returning what\n710\t * it concluded.\n711\t *\n712\t * A run that already passed on this commit is reused rather than duplicated. CI is\n713\t * dispatched more than once for the same commit -- `create_pr`, `commit_and_push`,\n714\t * a person's `/agent` comment, and `check_merge_readiness` each start a validation --\n715\t * and each used to run CI again from scratch. A pass is the one answer that cannot have\n716\t * changed between them; a failure is re-asked, because what it says may be about the\n717\t * default branch rather than about this tree. See `findReusableCiRun`.\n718\t *\n719\t * When there is something to wait for -- a run already going, or one this call\n720\t * dispatched -- it says so through `notifyCiWaiting`, which holds the rules for when\n721\t * that comment is worth a person's thread and when it is noise.\n722\t *\n723\t * The wait itself only ever follows a `workflow_dispatch` run, which is what\n724\t * `waitable` decides and why: a `pull_request` run of an agent's pull request is a\n725\t * hold that never counts down. Its concluded shape is a verdict and is reused, where it\n\n[454 more lines. Continue with read(path: \"src/entrypoints/machinery/validate-pull-request.ts:726\"), or add offset: 726 to this call.]",
+      "tool_call_id": "chatcmpl-tool-88e3920dc8ccf044"
+    },
+    {
+      "role": "tool",
+      "content": "{\"issue\":{\"number\":983,\"kind\":\"pull_request\",\"title\":\"validate-pull-request のコメントに check_merge_readiness の dispatch 経路を加える\",\"state\":\"OPEN\",\"total_comments\":7,\"children\":[],\"pull_requests\":[]},\"showing\":\"comment(s) 3-7 of 7; pass from/to to read the rest\",\"comments\":[{\"index\":3,\"id\":\"IC_kwDOUudl8s8AAAABusTrwA\",\"author\":{\"login\":\"github-actions\"},\"authorAssociation\":\"CONTRIBUTOR\",\"body\":\"Atomaton: claimed this turn.\",\"createdAt\":\"2026-12-05T00:36:31Z\",\"includesCreatedEdit\":false,\"isMinimized\":false,\"minimizedReason\":\"\",\"reactionGroups\":[],\"url\":\"https://github.com/yuma-seno/atomaton/pull/983#issuecomment-7428434880\",\"viewerDidAuthor\":true},{\"index\":4,\"id\":\"IC_kwDOUudl8s8AAAABusV3lg\",\"author\":{\"login\":\"github-actions\"},\"authorAssociation\":\"CONTRIBUTOR\",\"body\":\"レビューはこれで完了です。この PR に対して私が打つ変更はありません（人が開いた PR で、`Opened by` 行もないため、返送先のエージェントへの directive も書きません）。指摘は前のメッセージの2点のままです。\\n\\n**結論**: 追記した事実関係は正しく、`check_merge_readiness` が検証を dispatch する経路として実在します。ただしこの PR が揃えようとした「同じ commit への再 dispatch」の列挙はテスト側の1か所が3経路のままで、新しい行だけがこのファイルの折り返し幅から外れています。\\n\\n1. `src/entrypoints/machinery/validate-pull-request.test.ts:117` の `describe` の説明（`findReusableCiRun`）が「`create_pr`, `commit_and_push`, and a person's `/agent` comment each start a validation」のままで、この PR が直した `src/entrypoints/machinery/validate-pull-request.ts:369` と食い違います。`check_merge_readiness` の追記が必要です。\\n2. `src/entrypoints/machinery/validate-pull-request.ts:714` はこのファイルで唯一95文字以上ある ` * ` 行です（`^ \\\\* .{92,}` の一致がこの1行で、他の散文は94文字以下）。折り返しが必要です。\\n\\n<details><summary>根拠: 追記の正しさと、直っていない箇所</summary>\\n\\n- dispatch の分岐は `src/entrypoints/tools/mcp/lib/github/pr-read.ts:244` の `(readiness.needsCiDispatch || readiness.needsValidationDispatch)`。\\n- 同じ4経路を列挙済みなのは `src/entrypoints/machinery/lib/handoff-validation.ts:13`。\\n- 3経路のままなのは `src/entrypoints/machinery/validate-pull-request.test.ts:117-118`。\\n- 折り返しの外れ値は `src/entrypoints/machinery/validate-pull-request.ts:714` の1行のみ。\\n\\n</details>\\n\\n**確かめられなかったこと**: `bun test` は実行していません（変更はコメント行だけ、head の `atomaton-check` は success）。`src/adapters/actions/workflow-change-notice.ts:22`、`src/workflows/atomaton-check.wac.ts:74`、`src/workflows/atomaton-pr-entr\\n\\n[1493 of 2187 characters shown; 694 dropped from the end. Read the rest with from: 4, body_offset: 1493]\",\"createdAt\":\"2026-12-05T00:38:17Z\",\"includesCreatedEdit\":false,\"isMinimized\":false,\"minimizedReason\":\"\",\"reactionGroups\":[],\"url\":\"https://github.com/yuma-seno/atomaton/pull/983#issuecomment-7428470678\",\"viewerDidAuthor\":true},{\"index\":5,\"id\":\"IC_kwDOUudl8s8AAAABusuZvQ\",\"author\":{\"login\":\"yuma-seno\"},\"authorAssociation\":\"OWNER\",\"body\":\"/reviewer\\n\\n指摘の2点（テスト側の列挙と714行目の折り返し）を直して push しました。再審査をお願いします。\",\"createdAt\":\"2026-12-05T01:02:18Z\",\"includesCreatedEdit\":false,\"isMinimized\":false,\"minimizedReason\":\"\",\"reactionGroups\":[],\"url\":\"https://github.com/yuma-seno/atomaton/pull/983#issuecomment-7428872637\",\"viewerDidAuthor\":false},{\"index\":6,\"id\":\"IC_kwDOUudl8s8AAAABusvI6g\",\"author\":{\"login\":\"github-actions\"},\"authorAssociation\":\"CONTRIBUTOR\",\"body\":\"Atomaton: CI is running on this pull request (https://github.com/yuma-seno/atomaton/actions/runs/47458701421). Its result decides who works next.\",\"createdAt\":\"2026-12-05T01:03:02Z\",\"includesCreatedEdit\":false,\"isMinimized\":false,\"minimizedReason\":\"\",\"reactionGroups\":[],\"url\":\"https://github.com/yuma-seno/atomaton/pull/983#issuecomment-7428884714\",\"viewerDidAuthor\":true},{\"index\":7,\"id\":\"IC_kwDOUudl8s8AAAABus14rw\",\"author\":{\"login\":\"github-actions\"},\"authorAssociation\":\"CONTRIBUTOR\",\"body\":\"Atomaton: claimed this turn.\",\"createdAt\":\"2026-12-05T01:09:41Z\",\"includesCreatedEdit\":false,\"isMinimized\":false,\"minimizedReason\":\"\",\"reactionGroups\":[],\"url\":\"https://github.com/yuma-seno/atomaton/pull/983#issuecomment-7428995247\",\"viewerDidAuthor\":true}]}",
+      "tool_call_id": "chatcmpl-tool-b4fb54bd63c5a385"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8d4ed363ea4a8bde",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-983.diff\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-8942d92281470090",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"path\": \"src/entrypoints/machinery\", \"pattern\": \"^ \\\\* .{92,}\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-9a2c2997312c6887",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Both fixes are in. Now read the full new diff to confirm nothing else changed, and verify the wrap widths of the new lines (all ≤94?), especially line 714 which is now \" * a person's `/agent` comment, and `check_merge_readiness` each start a validation --\" — length? ~87. Good.\n\nLet me read the diff file and check line lengths in the diff and the file. Then run check_merge_readiness.\n\nAlso count review rounds: this is round 2. Fine.\n\nLet me read the diff file (small) and grep for `^ \\* .{92,}` again.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_366563d8-5b04-4700-94bf-b489e1fbdbd2",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-983.diff lines 1-48 of 48\n\n1\tdiff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts\n2\tindex b64c46c7..de66cc6e 100644\n3\t--- a/src/entrypoints/machinery/validate-pull-request.test.ts\n4\t+++ b/src/entrypoints/machinery/validate-pull-request.test.ts\n5\t@@ -115,9 +115,9 @@ describe(\"pickDispatchedRun\", () => {\n6\t \n7\t /**\n8\t  * CI is dispatched more than once for the same commit -- `create_pr`,\n9\t- * `commit_and_push`, and a person's `/agent` comment each start a validation -- and\n10\t- * each used to run CI again from scratch. This is the reader that lets a validation\n11\t- * adopt what is already there instead.\n12\t+ * `commit_and_push`, a person's `/agent` comment, and `check_merge_readiness` each\n13\t+ * start a validation -- and each used to run CI again from scratch. This is the\n14\t+ * reader that lets a validation adopt what is already there instead.\n15\t  *\n16\t  * Only a pass is adopted (#811). What CI checks depends on the default branch as well\n17\t  * as on this tree, so a red run can stay red after main is fixed -- and the head does\n18\tdiff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts\n19\tindex 53c4e726..60874921 100644\n20\t--- a/src/entrypoints/machinery/validate-pull-request.ts\n21\t+++ b/src/entrypoints/machinery/validate-pull-request.ts\n22\t@@ -369,8 +369,9 @@ function waitable(run: CiRun): boolean {\n23\t  * A CI run this validation may adopt instead of asking CI again, if one does.\n24\t  *\n25\t  * CI is dispatched more than once for the same head. `create_pr` starts a\n26\t- * validation, `commit_and_push` starts another, and a person's `/agent` comment\n27\t- * starts a third -- and each of those used to run CI again from scratch. Where the\n28\t+ * validation, `commit_and_push` starts another, a person's `/agent` comment\n29\t+ * starts a third, and `check_merge_readiness` starts one when it finds\n30\t+ * validation missing -- and each of those used to run CI again from scratch. Where the\n31\t  * commit already carries a PASS, the second and third runs bought nothing but runner\n32\t  * time.\n33\t  *\n34\t@@ -710,10 +711,10 @@ function notifyCiWaiting(repo: string, number: string, askedByPerson: boolean, r\n35\t  *\n36\t  * A run that already passed on this commit is reused rather than duplicated. CI is\n37\t  * dispatched more than once for the same commit -- `create_pr`, `commit_and_push`,\n38\t- * and a person's `/agent` comment each start a validation -- and each used to run CI\n39\t- * again from scratch. A pass is the one answer that cannot have changed between them; a\n40\t- * failure is re-asked, because what it says may be about the default branch rather than\n41\t- * about this tree. See `findReusableCiRun`.\n42\t+ * a person's `/agent` comment, and `check_merge_readiness` each start a validation --\n43\t+ * and each used to run CI again from scratch. A pass is the one answer that cannot have\n44\t+ * changed between them; a failure is re-asked, because what it says may be about the\n45\t+ * default branch rather than about this tree. See `findReusableCiRun`.\n46\t  *\n47\t  * When there is something to wait for -- a run already going, or one this call\n48\t  * dispatched -- it says so through `notifyCiWaiting`, which holds the rules for when",
+      "tool_call_id": "chatcmpl-tool-8d4ed363ea4a8bde"
+    },
+    {
+      "role": "tool",
+      "content": "11 matching line(s) under src/entrypoints/machinery:\n\nsrc/entrypoints/machinery/write-tools-file.ts:41: * `tools/` directory of the tree the hook scripts live in. See `domain/machinery/tools-file.ts`\nsrc/entrypoints/machinery/testing/bin/gh:12: *   FAKE_GH_RESPONSES = JSON array of { match: string[]; stdout?: string; code?: number; writes?: {name,from}[] }.\nsrc/entrypoints/machinery/report-config-findings.ts:11: *     ATOMA_CONFIG_FINDING: kind=dead_guard severity=warn server=web pattern=webhooks tools=fetch,hooks\nsrc/entrypoints/machinery/report-config-findings.ts:12: *     ATOMA_CONFIG_FINDING: kind=duplicate_tool severity=error tool=read servers=files,files_ro\nsrc/entrypoints/machinery/prune-atomaton-data.ts:5: * See `domain/machinery/atomaton-data-pruning.ts` for why the rule is the issue's state rather than\nsrc/entrypoints/machinery/prune-atomaton-data.test.ts:12: * A unit test of `domain/machinery/atomaton-data-pruning.ts` checks the decision and can never see\nsrc/entrypoints/machinery/notify-limit-reached.ts:30: * Usage: notify-limit-reached.ts --number N --agent AGENT [--notify LOGIN] [--ended-because runtime|iterations|loop]\nsrc/entrypoints/machinery/stop-on-close.ts:23: * `domain/machinery/atomaton-data-pruning.ts` is built around it (\"the agent closes it and the\nsrc/entrypoints/machinery/write-metrics-report.ts:6: * cost is a few seconds on a job that took minutes. See `domain/record/metrics.ts` for what is\nsrc/entrypoints/machinery/dispatch-agent.ts:8: * called for — and both were invisible to `adapters/actions/dispatch.ts`, which exists to make\nsrc/entrypoints/machinery/lib/script-ref.ts:20: * `build-dist.ts` bundles each script in `src/entrypoints/machinery/` separately, and a bundled",
+      "tool_call_id": "chatcmpl-tool-8942d92281470090"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":983,\"ready\":false,\"blockers\":[{\"kind\":\"human-authored\",\"detail\":\"a person opened this pull request; review it and report, but leave the merge to them\"}],\"stacked_merge\":false,\"merge_state_status\":\"CLEAN\",\"required_checks\":[\"atomaton-check\"],\"checks\":[{\"name\":\"atomaton-check\",\"status\":\"completed\",\"conclusion\":\"success\"},{\"name\":\"hand-off\",\"status\":\"completed\",\"conclusion\":\"success\"}],\"ci_dispatched\":false,\"validation_dispatched\":false,\"summary\":\"Not mergeable:\\n1. [human-authored] a person opened this pull request; review it and report, but leave the merge to them\"}",
+      "tool_call_id": "chatcmpl-tool-9a2c2997312c6887"
+    },
+    {
+      "role": "assistant",
+      "content": "**結論**: 指摘した2点はどちらも直っていて、レビュー上のブロッカーはありません。あとは人がマージするだけの状態です。\n\n1. `src/entrypoints/machinery/validate-pull-request.test.ts:117-120` の `findReusableCiRun` の説明が4経路（`create_pr`、`commit_and_push`、人の `/agent`、`check_merge_readiness`）になり、`src/entrypoints/machinery/validate-pull-request.ts:369` の関数コメントと一致しました。\n2. `src/entrypoints/machinery/validate-pull-request.ts:713-717` は折り返され、`^ \\* .{92,}` に一致する ` * ` 行は `src/entrypoints/machinery/` の2ファイル（`validate-pull-request.ts`、`validate-pull-request.test.ts`）から無くなりました。\n\n<details><summary>根拠: 再審査で見たもの</summary>\n\n- 今回の diff は2ファイル・10 insertions／9 deletions で、追加・削除された行はすべてコメント行です（`/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-983.diff`）。\n- 追記した事実関係は前回どおり `src/entrypoints/tools/mcp/lib/github/pr-read.ts:244` の `(readiness.needsCiDispatch || readiness.needsValidationDispatch)` と整合します。\n- `check_merge_readiness(pull_number=983)` の結果: `atomaton-check` は success、`hand-off` は success、`merge_state_status` は `CLEAN`、`stacked_merge: false`。blockers は `[{\"kind\":\"human-authored\", ...}]` の1件だけです。\n\n</details>\n\n**確かめられなかったこと**: `bun test` はこの run では実行していません（shell を持たない run です）。代わりに、diff の全行がコメント行であることと、head の `atomaton-check` が success であることを確認しました。\n\n**次に何が起きるか**: この PR は人が開いたものなので、マージは人の操作です（`merge_pr` は `human-authored` で拒否される種類のブロッカーで、再試行するものではありません）。レビューとして残っている指摘はありません。",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Both findings are addressed:\n1. Test doc at 117-120 now lists four routes.\n2. Line 714 rewrapped; no ` * ` line in `src/entrypoints/machinery/validate-pull-request.ts` exceeds 94 chars now (the grep across the dir shows other files with long lines, but not validate-pull-request.ts).\n\nWait — the grep was over the whole directory; none of the hits is validate-pull-request.ts, so both edited files are clean of long prose lines. Good. Let me also verify the test file specifically — no hits from validate-pull-request.test.ts either. Good.\n\nAny new defects introduced? The diff is comment-only, consistent in both files. Check that the test file's block still reads well: \"CI is dispatched more than once for the same commit -- `create_pr`, `commit_and_push`, a person's `/agent` comment, and `check_merge_readiness` each start a validation -- and each used to run CI again from scratch.\" Good.\n\nOne thing: in the .ts hunk at 369, line \" * validation missing -- and each of those used to run CI again from scratch. Where the\" — 89 chars, fine.\n\nAlso check the other files are unchanged since last review (diff has exactly 2 files / 10 insertions / 9 deletions: comment-only). Verified.\n\nCI: atomaton-check success, hand-off success. merge_state_status CLEAN. Blocker: human-authored only.\n\nOutcome table: \"No defects, but it reports blockers\" → human-authored row: \"the merge is a person's...; say it is ready for them to merge; do not retry.\" So do NOT call merge_pr (it would refuse). Report: ready for a person to merge.\n\nNo directive line (no `Opened by`). So end with a report and no call. But the machinery will tell the person. Good.\n\nHmm — should I mention that `merge_pr` refused? I didn't call it; check_merge_readiness said human-authored. Fine.\n\nReport in Japanese, compact:\n\n結論: 2点とも直っていて、レビュー上のブロッカーはありません。マージは人の手元です（human-authored）。\n\n根拠 fold:\n- test.ts:117-120 の列挙が4経路。\n- validate-pull-request.ts:713-717 の折り返し、`^ \\* .{92,}` がこのファイルに一致なし（ディレクトリ全体でも2ファイルに一致なし）。\n- diff は2ファイル・コメント行のみ（10 insertions / 9 deletions）。\n- CI: atomaton-check success, hand-off success, merge_state_status CLEAN.\n\n確かめられなかったこと: bun test は実行していない。ただしコメント行のみ。ロジックに触れていないのでテストへの影響なし（これは推測？ コメント変更のみなのでテスト結果に影響しない — 事実として、diff の全行がコメント行。それ以上のことは言わない）。\n\n次: 人がマージするだ��。No directive.\n\nAlso count rounds: this is round 2 of review; no need to mention.\n\nMake sure no sentence announcing a future tool call.\n\nWrite it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_351cc269-f5ae-46be-82f5-4977e387ca27",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "Your last message ended the run, and this run changed nothing: no commit was pushed, and no pull request was opened or merged.\n\nA message that calls no tool ends the run, so a step your message announced never happened. If work remains, make that tool call now.\n\nIf the run is complete without a change -- you investigated and nothing needs editing -- say so and give the grounds: that is a finished report. Do not end on a sentence that introduces a next step."
+    },
+    {
+      "role": "assistant",
+      "content": "再審査は完了しています。この run が変更を打たないのが正しい結末です。\n\n**結論**: 前回指摘した2点はどちらも直っており、レビュー上のブロッカーはありません。`check_merge_readiness` の blockers は `human-authored` の1件だけで、これは「人が開いた PR なので人がマージする」という種類のものであり、`merge_pr` を呼ぶ対象ではありません（呼んでも同じ理由で拒否されます）。\n\n**根拠**:\n- `src/entrypoints/machinery/validate-pull-request.test.ts:117-120` の列挙は4経路になり、`src/entrypoints/machinery/validate-pull-request.ts:369` の関数コメントと一致しています。\n- `src/entrypoints/machinery/validate-pull-request.ts:713-717` は折り返され、`^ \\* .{92,}` に一致する ` * ` 行は `validate-pull-request.ts` と `validate-pull-request.test.ts` から無くなっています。\n- head の `atomaton-check` は success、`hand-off` は success、`merge_state_status` は `CLEAN`、diff は2ファイル・コメント行のみです。\n\n**確かめられなかったこと**: `bun test` は実行していません（shell を持たない run です）。diff の全行がコメント行であることと、CI の結果が success であることを根拠にしています。\n\n**状態**: レビューは終わっていて、指摘は残っていません。マージはこの PR を開いた人の操作として残っています。",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The machinery says the run changed nothing and if the run is complete without a change, say so and give grounds. My outcome is: no defects, blocker `human-authored` → \"say it is ready for them to merge; do not retry\". The run is complete without a change. I should give a brief finish, no next-step sentence.\n\nKeep it short and final.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d022802b-f322-4ab0-aa12-c8cfe2421f70",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
       "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7428470678,
+        "github_comment_id": 7429003897,
         "agent": "reviewer"
       }
     }
@@ -784,11 +977,11 @@
   "metadata": {
     "github_context": {
       "agent": "reviewer",
-      "event_count": 3,
-      "snapshot_hash": "32633b2b5a9f00d544ecb42123f878610e62ff328ef156e3337ef0b6e40d0722",
-      "version": 1,
+      "event_count": 4,
+      "session_number": "983",
+      "snapshot_hash": "7e7c1e58374f1cf74f6651ab2c3ef930c812b5fe9d55848b9c8ddfee2d44f440",
       "type": "pr",
-      "session_number": "983"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -830,6 +1023,38 @@
       "seconds": 6,
       "server_calls": {},
       "started": "2026-12-05T00:38:11Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-05T01:10:01Z",
+      "ended_because": "completed",
+      "iterations": 3,
+      "loop_recoveries": 0,
+      "messages": 66,
+      "seconds": 13,
+      "server_calls": {
+        "files_readonly": {
+          "grep": 1,
+          "read": 3
+        },
+        "github": {
+          "check_merge_readiness": 1,
+          "get_issue_comments": 1,
+          "get_pr_diff": 1
+        }
+      },
+      "started": "2026-12-05T01:09:48Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-05T01:10:05Z",
+      "ended_because": "completed",
+      "iterations": 1,
+      "loop_recoveries": 0,
+      "messages": 68,
+      "seconds": 4,
+      "server_calls": {},
+      "started": "2026-12-05T01:10:01Z"
     }
   ]
 }
