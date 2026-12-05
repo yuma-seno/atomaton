@@ -2769,13 +2769,484 @@
       "role": "tool",
       "content": "{\"number\":990,\"url\":\"https://github.com/yuma-seno/atomaton/pull/990\",\"base\":\"atomaton/issue-984\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-813644d6e8003f61"
+    },
+    {
+      "role": "user",
+      "content": "Issue #986: 人のコメントが死んだ ask の上でも効く（guard が取り下げない・dispatch が先へ進む）\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #984\n\nkonban Issue #16 の副症状のうち「人が介入できない」の二段構えを潰す sub-issue です。機械保持が固まったノードで、人のコメント（通常の再起動コマンドを含む）が1時間以上取り下げられ続けました。guard は holder が person でないコメントを一律に取り下げ（`src/adapters/github/thread.ts:553-566`）、未請求の機械保持には古さの判定が無いので永久に取り下げます。さらに、コメントが残った場合でも、dispatch 側の outstanding チェック（`src/adapters/actions/dispatch.ts:515-607` `refuseOutstandingRequest`）が死んだ ask を「未応答の要求」として数え続けるため、人の `/agent` は refused-outstanding で拒まれます。両方を直さないと、症状が別の形で残ります。\n\n## スコープ\n\n- guard（`src/entrypoints/machinery/guard-comment-during-run.ts` ／ `commentWouldBeRemoved`）：holder が machine で、開いた ask が先行 sub-issue（#985）の判定で dead のとき、人のコメントを取り下げない。unknown のときは現行（取り下げ）のまま。\n- dispatch（`refuseOutstandingRequest`）：outstanding と読めた ask が #985 の判定で dead のとき、拒まず先へ進む。その際、死んだ ask をスレッドから後始末する：\n  - それが人のコマンドなら `takeDownPersonCommand`（#822 の既存の形）。理由に「実行する run が存在しない」ことを書く。\n  - それが機械の ask（マーカー／handoff の result コメント）なら、`domain/work/handover.ts` の wrapped-up 記録で始末する。作者 run の id は ending の `run=` から取り、無ければ 0。\n- 同系統の他の読み手（`runInFlight`、`latestRequestOn`）が dead ask をどう扱うかを点検し、guard と矛盾しないことを PR 説明に書く（scope 外の変更はしない）。\n\n## 制約\n\n- #985 の判定装置を使う。判定の綴りをこの sub-issue で複製しない。\n- run が queued／in_progress のノードでは現行どおり取り下げ・拒否のまま（誤って二重 run を作らない）。\n- 変更は `src/**` のみ。`package.json` の version は触らない。\n\n## 受け入れ基準\n\n- テスト：死んだ handoff ask（`ended=handoff` の result コメントが最新語、claim 無し、run 無し）のスレッドで、人のコメントが `commentWouldBeRemoved` で removed=false。\n- テスト：同じスレッドでの dispatch が refused-outstanding にならず、後始末（take-down または wrapped-up 記録）が出て、dispatch が進む。\n- テスト：queued run があるノードでは取り下げと拒否が現行どおり。\n\n## 検証\n\n`bun test`（該当テスト）が green。\n\n## 依存\n\n#985（判定装置）の先着。\n\n## クローズ条件\n\nこの sub-issue の PR が #984 のブランチに merge され、上記テストが merged head で green であること。atomaton がその事実をもってクローズを判断する。",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-05T00:54:31Z",
+        "event_type": "issue_opened",
+        "id": "issue-986",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "PR #990: Let a person's comment through a request no run took up (#986)\n**Labels:** atomaton/waiting-for-person\n**Linked Issue:** #986\n\n/reviewer\n\nPart of #986\n## What changes\n\nA node can hold its turn on a **request no run ever took up**: a hand-off whose successor dispatch never fired (#984), a marker a failed dispatch left behind, a person's command whose run never started. Nothing on the thread is wrong — the newest turn-changing word really is an unclaimed ask — and neither reader that acts on it could tell that apart from a run that was on its way.\n\n- **The guard** (`guard-comment-during-run.ts`): when nothing claims or parks the turn, the decision now goes through #985's standing-ask read (`lockAbandoned` → `standingAskVerdict`, `adapters/github/node-lock.ts`) and `domain/work/stale-lock.ts`'s `lockVerdict`. A dead ask keeps the person's comment instead of deleting it.\n- **The dispatch** (`refuseOutstandingRequest`, `adapters/actions/dispatch.ts`): an ask judged dead is settled and the dispatch goes ahead instead of `refused-outstanding`. A person's command comes down through `takeDownPersonCommand` with the reason that no run exists for it; a machinery ask is settled with the `wrapped-up` record (`wrapUpHandover` + `handoverRecordBody`), naming the run the ask's own ending carries and `0` when it carries none.\n- Unchanged: a run queued or running for the node, an ask inside `ASK_RUN_GRACE_MINUTES`, and a listing that could not be read all keep today's answer — the removal and the refusal.\n\nTwo readings keep the new callers honest:\n\n- the run making the read (`GITHUB_RUN_ID`, via `askingRunId()`) is excluded from the run listing: the guard is a step of `atomaton-manual-comment` and the hand-off dispatch runs inside the runner, both titled with the node, so counting the asker would answer \"a run is coming\" always (#985's review finding);\n- a live validation hold is read as the machinery's turn, not as a stranded ask behind it. `isMachineryHold` is a turn event but not a `request` to `isRequest`, so without that check the walk would step past a live hold to the command the validation is acting on and release it.\n\nThe dispatch's own just-posted marker is excluded from the ask read (`excludeCommentId`), the way `checkDispatchMarker` already excludes it from its own.\n\n## The other readers, inspected\n\n- `runInFlight` (`src/adapters/github/thread.ts:693`) still answers \"in flight\" on a dead hand-off ask — it reads the holder and `whoseTurn`, never a run. That stays: its callers ask whether a **stop** should reach a run, which is #987's scope, and nothing in this change calls it.\n- `latestRequestOn` → `holdHealed` (`src/adapters/github/thread.ts:956`) heals claims and parks through the same verdict, but `threadHold` never puts a hand-off (`chain`) or an unclaimed ask (`free`) into that branch — so it is untouched here and still answers what it answered before.\n\n## Verification\n\n- `bun run typecheck` — clean.\n- `bun test src/adapters/github/node-lock.test.ts src/adapters/actions/dispatch.test.ts src/entrypoints/machinery/guard-comment-during-run.test.ts src/domain/work/stale-lock.test.ts` — 119 pass, 0 fail.\n- `bun run test` (whole suite) — 3335 pass, 0 fail.\n\nNew tests, by acceptance criterion:\n\n1. a person's comment on a thread whose newest word is a dead hand-off ask is kept (with this run listed in progress and titled `#9`, so the asker exclusion is under test); a queued run for the node still deletes; a listing that cannot be read still deletes.\n2. a dispatch on a dead ask is not refused: a person's command is taken down and the dispatch goes out; a machinery marker is settled with `` and the dispatch goes out; with a run queued for the node, the refusal and the marker take-back are exactly as before.\n3. `standingAskOn` unit cases: the dispatch's own marker is not the ask; a live validation hold is not a stranded ask.\n\nOne note on the shape of the dispatch half: a hand-off's result comment carries `ended=handoff`, which `requestOutstanding` reads as not outstanding, so a dispatch against it already went ahead — the refusal it used to hit is the one for the ask shapes it does read (`asked`): a dispatch marker, or a person's command. Those are the two the dispatch tests exercise; the hand-off ask is the guard's case.\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/47468715862)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-05T02:54:29Z",
+        "event_type": "pr_opened",
+        "id": "pr-990",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "確認できたのは、実装が意図どおりで merge-blocking な欠陥が無いことです。マージします。\n\n**結論**: #986 の二段構え（guard が死んだ ask の上で人のコメントを取り下げない／dispatch が refused-outstanding で止まらない）は、#985 の判定装置を複製せずに一箇所（`lockVerdict` 呼び出し）へ寄せる形で実装されており、修正は人の `/agent` が実際にワークフローを通る経路まで届いています。merge-blocking な欠陥は見つかりませんでした。\n\n**根拠**\n\n<details><summary>確認した箇所（読んだファイルと行）</summary>\n\n1. guard の判断は `lockAbandoned` の新しい早期 return を通る — `src/adapters/github/node-lock.ts:47`。claim も park も無いとき `standingAskVerdict(...)` に委譲し、`lockVerdict` は claim 無し・standing 無しで `hold`、ask が古く run が無ければ `release` を返します（`src/domain/work/stale-lock.ts:375-378`、`src/domain/work/stale-lock.ts:248-254`）。既存の claim/park 経路は引数追加のみで不変（`node-lock.ts:50-63`）。\n2. 取り下げの最終判断は `hold.removed && !abandoned` で、`abandoned` のときは削除せず `blocked=false` を書き出します — `src/entrypoints/machinery/guard-comment-during-run.ts:315`、`:334-337`。`atomaton-manual-comment.yml:79` の `steps.guard.outputs.blocked != 'true'` が dispatch の前提なので、コメントを残すことがそのまま `/<agent>` の実行まで繋がります（これが症状の本体）。\n3. 自分自身の run を presence read から除外 — `askingRunId()` (`node-lock.ts:76-79`) と `databaseId === ownRunId` の除外（`node-lock.ts:157`）。除外が無いと「run が来ている」が常に真になり装置が発火しません。\n4. dispatch 側は `check.outstanding` の後だけ判定し、`release` のとき `settleDeadAsk` を呼んで dispatch を続行（`src/adapters/actions/dispatch.ts:703-721`）。人のコマンドは `takeDownPersonCommand` に理由文を渡し（`dispatch.ts:508-514`）、機械の ask は `wrapUpHandover` + `handoverRecordBody`、run は ending の `run=` から取って無ければ `0`（`dispatch.ts:521-546`）という issue の指定どおりの形です。\n5. 除外の妥当性: `checkDispatchMarker` は既に自分のマーカーを除いて outstanding を読んでおり（`src/adapters/github/thread.ts:780`）、新しい read も同じ `excludeCommentId` を通します（`node-lock.ts:255-262`）。`requestOutstanding` が `asked` のみを数えること（`src/domain/work/thread.ts:458-460`）と合わせ、hand-off の result コメントが dispatch 側の read に掛からないという PR 説明の記述は一致しています。\n\n**削除・追加の点検**: `lockAbandoned` のシグネチャ変更の呼び出し元は `guard-comment-during-run.ts:307` の一箇所のみ（`grep lockAbandoned` で `src/` に他なし、`.github/atomaton-runtime/` は生成物で対象外）。agent 定義・`tools.servers`・workflow・runner は無変更、差分は `src/**` の 6 ファイルのみで `dist/**` と `package.json` の version に触れていません。`askingRunId()` は `GITHUB_RUN_ID` を環境から読むだけで、資格情報の直書き・依存追加・マニフェスト変更はありません。\n</details>\n\n**確認できなかったこと**: この run には shell が無いため `bun test` / `bun run typecheck` を自分では実行しておらず、「119 pass / 3335 pass / typecheck clean」は PR 本文の主張のままです（代わりに読んだのは上記のコード経路）。`settleDeadAsk` は `read.standing.ask` と `d.ask` が一致しうるかを点検しましたが、`ask` を `answersRequest` 無しで渡す呼び出しは runner の hand-off dispatch（`.github/workflows/atomaton-runner.yml:1248`）だけで、その ask は `handed-off` のため `outstanding` が真にならず到達しません — ただし同一性を見ていないのは潜在的な罠として残っています。\n\n**次に起きること**: この PR は `atomaton/issue-984` にマージされ、#986 のクローズ条件「merged head で green」はその枝で満たされます。デフォルトブランチへの配送は #984 を運ぶ集約 PR が判断します。なお、残したコメントは `shapedThread` の到着位置ルール（`src/domain/work/thread.ts:733`）で他の読み手からは見えないままなので、その整合は #985/#965 側の話として残ります。\n\n\n@yuma-seno — **reviewer** task completed. No agent will be automatically executed next. Please review the results or provide instructions for the next step.\n\n---\n_Tokens: 3801367 total (3768399 prompt + 32968 completion, 3636651 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/47470838953) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 1 refused or errored tool call._",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-05T03:05:36Z",
+        "event_type": "pr_comment",
+        "id": 7430785737,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts\nindex a762c47d..f34a5d88 100644\n--- a/src/adapters/actions/dispatch.test.ts\n+++ b/src/adapters/actions/dispatch.test.ts\n@@ -565,6 +565,10 @@ describe(\"the refused hand-off (#194)\", () => {\n     withIdentity?: boolean;\n     /** Rules listed ahead of the dispatch, for a call that is refused on its first try. */\n     beforeDispatch?: FakeGhRule[];\n+    /** Comments already on the thread, oldest first; the dispatch's own marker follows them. */\n+    thread?: unknown[];\n+    /** Extra environment for the dispatch — `GITHUB_RUN_ID` is the run making the read. */\n+    env?: Record<string, string>;\n   }): { outcome: string; stderr: string; ghCalls: string[][]; ops: Record<string, unknown>[] } {\n     const dir = mkdtempSync(join(tmpdir(), \"atomaton-dispatch-refusal-\"));\n     const opsLog = join(dir, \"ops.log\");\n@@ -587,7 +591,12 @@ console.log(outcome);\n       // The marker POST, then the listing, then the state — first match wins, and the\n       // state path is a substring of the comments paths.\n       { match: [\"api\", `repos/owner/repo/issues/${opts.target}/comments`, \"POST\"], stdout: \"555\" },\n-      threadRule(opts.target, opts.markerNeverVisible ? [] : [{ id: 555, body: \"<!-- atomaton:dispatch=reviewer -->\", user: { type: \"Bot\" } }]),\n+      threadRule(\n+        opts.target,\n+        opts.markerNeverVisible\n+          ? []\n+          : [...(opts.thread ?? []), { id: 555, body: \"<!-- atomaton:dispatch=reviewer -->\", user: { type: \"Bot\" } }],\n+      ),\n       { match: [\"api\", `repos/owner/repo/issues/${opts.target}`], stdout: JSON.stringify({ state: opts.state }) },\n       ...(opts.beforeDispatch ?? []),\n       {\n@@ -596,7 +605,10 @@ console.log(outcome);\n       } as FakeGhRule,\n     ];\n     try {\n-      const r = runWithFakeGh(shim, [], { rules, env: { TYPE: \"issue\", NUMBER: String(opts.target), ATOMATON_OPS_LOG: opsLog } });\n+      const r = runWithFakeGh(shim, [], {\n+        rules,\n+        env: { TYPE: \"issue\", NUMBER: String(opts.target), ATOMATON_OPS_LOG: opsLog, ...opts.env },\n+      });\n       // A refusal that never reached the dispatch writes no entry, so the file may not be there.\n       const ops = existsSync(opsLog)\n         ? readFileSync(opsLog, \"utf8\")\n@@ -707,6 +719,97 @@ console.log(outcome);\n     },\n     15_000,\n   );\n+\n+  /**\n+   * #986: a request nothing is coming for is not a reason to refuse a dispatch.\n+   *\n+   * A dispatch that fails after its marker has gone out leaves that marker behind as a\n+   * request no run ever claimed, and a person's command can be stranded the same way when\n+   * the run its dispatch would have started never came. Both used to refuse every later\n+   * dispatch on the node — and the guard removed the person's comment too — so nobody could\n+   * move it at all (#984). `#985`'s judgement releases them: no run of the node is queued\n+   * or running, and the ask is past the grace.\n+   *\n+   * The dispatch's own run is listed as `#400` and still running. Without the exclusion\n+   * #985's review found, the presence read would answer \"a run is coming\" with the run that\n+   * is asking, and nothing would ever be released.\n+   */\n+  const ago = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();\n+\n+  /** The three listings `liveRunForNode` reads, so \"no run\" is answered rather than failed. */\n+  const listings = (runs: { runner?: string; entry?: string; manual?: string } = {}): FakeGhRule[] => [\n+    { match: [\"run\", \"list\", \"atomaton-runner.yml\"], stdout: runs.runner ?? \"[]\" },\n+    { match: [\"run\", \"list\", \"atomaton-entry.yml\"], stdout: runs.entry ?? \"[]\" },\n+    { match: [\"run\", \"list\", \"atomaton-manual-comment.yml\"], stdout: runs.manual ?? \"[]\" },\n+  ];\n+\n+  /** One `gh run list` answer, as `--json` prints it — see `node-lock.test.ts`. */\n+  const listing = (...runs: { title: string; status: string; id: number }[]): string =>\n+    JSON.stringify(runs.map((run) => ({ databaseId: run.id, displayTitle: run.title, status: run.status })));\n+\n+  /** The read `takeDownPersonCommand` makes of the ask before it deletes it. */\n+  const askRead = (id: number, body: string, type: \"User\" | \"Bot\"): FakeGhRule => ({\n+    match: [\"api\", `issues/comments/${id}`, \"--jq\"],\n+    stdout: JSON.stringify({ body, login: \"mocha\", type }),\n+  });\n+\n+  /** The dispatch's own run: in progress, and titled with the node it sits on. */\n+  const OWN_RUN = listing({ id: 900, title: \"reviewer on #400\", status: \"in_progress\" });\n+\n+  test(\"a person's command nobody is coming for is taken down, and the dispatch goes\", () => {\n+    const dead = { id: 300, body: \"/engineer\", user: { type: \"User\" }, created_at: ago(70) };\n+    const { outcome, ghCalls } = runHandoff({\n+      target: 400,\n+      state: \"open\",\n+      thread: [dead],\n+      env: { GITHUB_RUN_ID: \"900\" },\n+      beforeDispatch: [...listings({ runner: OWN_RUN }), askRead(300, \"/engineer\", \"User\")],\n+    });\n+    expect(outcome).toBe(\"dispatched\");\n+    expect(ghCalls.some((call) => call[0] === \"workflow\")).toBe(true);\n+    expect(ghCalls.some((call) => call.includes(\"DELETE\") && call.join(\" \").includes(\"comments/300\"))).toBe(true);\n+    const notice = ghCalls.find((call) => call[0] === \"issue\" && call[1] === \"comment\") ?? [];\n+    const body = notice[notice.indexOf(\"--body\") + 1] ?? \"\";\n+    expect(body).toContain(\"will never be run\");\n+    expect(body).toContain(\"No run exists for this request\");\n+  });\n+\n+  test(\"a machinery ask nobody is coming for is settled with its wrapped-up record\", () => {\n+    const dead = {\n+      id: 300,\n+      body: \"<!-- atomaton:dispatch=reviewer -->\\nAtomaton: `reviewer` starting on this issue.\",\n+      user: { type: \"Bot\" },\n+      created_at: ago(70),\n+    };\n+    const { outcome, ghCalls } = runHandoff({\n+      target: 400,\n+      state: \"open\",\n+      thread: [dead],\n+      env: { GITHUB_RUN_ID: \"900\" },\n+      beforeDispatch: [...listings({ runner: OWN_RUN }), askRead(300, dead.body, \"Bot\")],\n+    });\n+    expect(outcome).toBe(\"dispatched\");\n+    expect(ghCalls.some((call) => call[0] === \"workflow\")).toBe(true);\n+    const record = ghCalls.find((call) => call[0] === \"issue\" && call[1] === \"comment\") ?? [];\n+    expect(record[record.indexOf(\"--body\") + 1] ?? \"\").toContain(\"<!-- atomaton:handover=wrapped-up ask=300 run=0 -->\");\n+  });\n+\n+  test(\"a dead ask with a run for the node queued is still refused\", () => {\n+    // The other side of the judgement: a run IS coming, so the ask is live however old it\n+    // is, and the refusal is what keeps a second run off the node.\n+    const dead = { id: 300, body: \"/engineer\", user: { type: \"User\" }, created_at: ago(70) };\n+    const { outcome, ghCalls } = runHandoff({\n+      target: 400,\n+      state: \"open\",\n+      thread: [dead],\n+      env: { GITHUB_RUN_ID: \"900\" },\n+      beforeDispatch: listings({ entry: listing({ id: 901, title: \"#400\", status: \"queued\" }) }),\n+    });\n+    expect(outcome).toBe(\"refused-outstanding\");\n+    expect(ghCalls.some((call) => call[0] === \"workflow\")).toBe(false);\n+    expect(ghCalls.some((call) => call.includes(\"DELETE\") && call.join(\" \").includes(\"comments/555\"))).toBe(true);\n+    expect(ghCalls.some((call) => call.includes(\"DELETE\") && call.join(\" \").includes(\"comments/300\"))).toBe(false);\n+  });\n });\n \n /**\ndiff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts\nindex 4e1c7d74..eaa4614b 100644\n--- a/src/adapters/actions/dispatch.ts\n+++ b/src/adapters/actions/dispatch.ts\n@@ -34,10 +34,20 @@ import { dispatchableWorkflow, RUNNER_WORKFLOW, type DispatchableWorkflow } from\n import { logDispatch, logOp } from \"../../adapters/runner/ops-log.ts\";\n import { nodeNumber } from \"../runner/run-node.ts\";\n import { readTargetState } from \"../../adapters/github/target-state.ts\";\n-import { checkDispatchMarker, endingWalkReaders, isAskSuperseded, listComments, type MarkerCheck } from \"../../adapters/github/thread.ts\";\n+import {\n+  checkDispatchMarker,\n+  endingWalkReaders,\n+  isAskSuperseded,\n+  listComments,\n+  type Comment,\n+  type MarkerCheck,\n+} from \"../../adapters/github/thread.ts\";\n+import { askingRunId, standingAskVerdict } from \"../../adapters/github/node-lock.ts\";\n import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, withLLMContext } from \"../../adapters/github/tags.ts\";\n import { classifyDispatchRejection, dispatchFailedNotice, dispatchRefusedNotice, dispatchUnconfirmedNotice, mayStartWorkOn, type TargetState } from \"../../domain/work/closed-target.ts\";\n import { wrapUpHandover, type WrapUp } from \"../../domain/work/handover.ts\";\n+import { mentionPrefix } from \"../../domain/work/mention.ts\";\n+import type { LockVerdict, StandingAsk } from \"../../domain/work/stale-lock.ts\";\n import { handoverRecordBody } from \"../github/handover-record.ts\";\n import { takeDownPersonCommand } from \"../github/removed-comment.ts\";\n \n@@ -462,6 +472,84 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {\n   return stdout.trim();\n }\n \n+/**\n+ * Take a request nothing is coming for off the thread (#986).\n+ *\n+ * The dispatch has established that the ask it was refused by has no run behind it, and\n+ * the thread has to say so, or the next reader sees the same live-looking request and the\n+ * node stays stuck: the guard keeps removing the person's way in, and every dispatch is\n+ * refused against it. Two shapes, one cleanup:\n+ *\n+ *   - a PERSON's command comes down through the take-down every \"no run will ever answer\n+ *     this\" goes through (#822), with the reason this caller establishes and the thread\n+ *     does not carry. `kept` is that function's own answer for a comment that is not a\n+ *     person's command — it is the test, not a failure — so the branch below is exactly\n+ *     the machinery's asks.\n+ *   - the MACHINERY's ask — a dispatch marker, a hand-off's result comment — is a\n+ *     handover that never completed, so it is settled through `wrapUpHandover`, the one\n+ *     writer of the `wrapped-up` state, and posted with `handoverRecordBody`. The run the\n+ *     record names is the one the ask's own ending carries (`run=`); an ask with no\n+ *     ending has no run to name and records `0`.\n+ *\n+ * Best-effort: a thread that will not read leaves the ask as it is and the dispatch goes\n+ * on anyway. The dead ask is a residue, and refusing the dispatch over a cleanup that\n+ * could not be made would hand the node back to the very state this exists to end.\n+ */\n+function settleDeadAsk(d: RunnerDispatch, ask: StandingAsk): void {\n+  const log = d.log ?? ((message: string) => console.error(message));\n+  const removed = takeDownPersonCommand({\n+    ...(d.repo === undefined ? {} : { repo: d.repo }),\n+    number: d.number,\n+    askId: ask.ask,\n+    reason: \"No run exists for this request: it was never taken up, so nothing is coming to execute it.\",\n+    log,\n+  });\n+  if (removed !== \"kept\") return;\n+\n+  let comments: Comment[];\n+  try {\n+    comments = listComments(d.repo ?? \"{owner}/{repo}\", d.number);\n+  } catch (e) {\n+    log(`${d.context}: could not read the thread on #${d.number}, so the dead request #${ask.ask} was left as it is: ${e}`);\n+    return;\n+  }\n+  // The run the ask belongs to: the one its ending names. A machinery marker has no\n+  // ending — the dispatch that posted it never started a run — so it names `0`.\n+  const askBody = comments.find((comment) => String(comment.id) === String(ask.ask))?.body ?? \"\";\n+  const decision = wrapUpHandover({\n+    bodies: comments.map((comment) => comment.body ?? \"\"),\n+    readers: endingWalkReaders,\n+    ask: ask.ask,\n+    run: endingWalkReaders.ended(askBody)?.run ?? 0,\n+    // Nothing took this ask up, and the presence read that released it said no run of the\n+    // node is queued or running — so there is no taker that may still claim it. The same\n+    // fact `domain/work/handover.ts` reads from a dying run, reached from the outside.\n+    taker: { read: true, finished: true },\n+  });\n+  if (!decision.write) {\n+    log(`${d.context}: the dead request #${ask.ask} on #${d.number} was not settled (${decision.why})`);\n+    return;\n+  }\n+  const posted = gh(\n+    \"issue\",\n+    \"comment\",\n+    String(d.number),\n+    ...(d.repo ? [\"--repo\", d.repo] : []),\n+    \"--body\",\n+    handoverRecordBody(\n+      decision.record,\n+      [\n+        `${mentionPrefix(d.notify ?? \"\")}Atomaton: the request that was holding this node was never taken up, and no run is coming for it.`,\n+        \"\",\n+        `#${d.number} is free again. Nothing that request asked for ran, and nothing of it was decided.`,\n+      ].join(\"\\n\"),\n+    ),\n+  );\n+  if (posted.code !== 0) {\n+    log(`${d.context}: could not settle the dead request #${ask.ask} on #${d.number}: ${posted.stderr || posted.stdout}`);\n+  }\n+}\n+\n /**\n  * Refuse a dispatch when a request for an agent is already outstanding on the target.\n  *\n@@ -474,6 +562,22 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {\n  * BEFORE this dispatch. When the answer is \"a request\", the marker is removed: it was\n  * the second one, and leaving it would make the thread say two agents were asked for.\n  *\n+ * ## A request nobody is coming for is not a request (#986)\n+ *\n+ * `outstanding` is a fact about the THREAD — the newest turn-changing word is an\n+ * unclaimed ask — and not a fact about a run. A dispatch that never fired, a hand-off\n+ * whose successor was never asked, a person's command whose run never started: each\n+ * leaves that word standing forever, and every later dispatch was refused against a\n+ * request that would never be taken up (#984). So the ask the check found is judged by\n+ * `#985`'s standing-ask read and `domain/work/stale-lock.ts`'s verdict — the same\n+ * judgement the guard makes — and a dead one is settled (`settleDeadAsk`) and the\n+ * dispatch goes ahead. A live, recent, or unreadable ask keeps the refusal: the\n+ * asymmetry this module applies to every read it cannot make.\n+ *\n+ * `markerId` is excluded from that read as well. The marker this dispatch has just\n+ * posted is the newest request on the thread, and judging it would judge this dispatch's\n+ * own \"a run is coming\" instead of the ask behind it.\n+ *\n  * ## Why the marker is confirmed before the check is trusted\n  *\n  * GitHub does not guarantee read-after-write: a comment can be missing from the listing\n@@ -598,6 +702,24 @@ function refuseOutstandingRequest(d: RunnerDispatch, markerId: string | undefine\n \n   if (!check.outstanding) return undefined;\n \n+  // The outstanding ask may be one nothing is coming for — see this function's doc.\n+  let read: { standing: StandingAsk | undefined; verdict: LockVerdict };\n+  try {\n+    read = standingAskVerdict(repoPath, d.number, askingRunId(), markerId);\n+  } catch (e) {\n+    removeMarker();\n+    log(`${d.context}: could not read the request standing on #${d.number}, so ${d.agent} was not started: ${e}`);\n+    return \"refused-outstanding\";\n+  }\n+  if (read.verdict === \"release\" && read.standing !== undefined) {\n+    settleDeadAsk(d, read.standing);\n+    log(\n+      `${d.context}: the request #${read.standing.ask} standing on #${d.number} has no run coming for it, ` +\n+        `so it was settled and ${d.agent} was started`,\n+    );\n+    return undefined;\n+  }\n+\n   removeMarker();\n   log(\n     `${d.context}: #${d.number} already has an agent asked for on it, so ${d.agent} was not started; ` +\ndiff --git a/src/adapters/github/node-lock.test.ts b/src/adapters/github/node-lock.test.ts\nindex 13c639c7..8968e343 100644\n--- a/src/adapters/github/node-lock.test.ts\n+++ b/src/adapters/github/node-lock.test.ts\n@@ -115,11 +115,17 @@ function presence(number: number, ownRunId: number | undefined): RunPresenceRead\n   return inChild<RunPresenceRead>(`liveRunForNode(\"o/r\", ${number}, ${ownRunId ?? \"undefined\"})`);\n }\n \n-/** `standingAskOn` for one node, with the judgement `askFreshness` puts on it. */\n-function ask(number: number, ownRunId: number | undefined = undefined): AskRead {\n+/**\n+ * `standingAskOn` for one node, with the judgement `askFreshness` puts on it.\n+ *\n+ * `exclude` is the caller's own just-written comment (#986): the dispatch's marker is the\n+ * newest request on the thread when it asks, and judging it would judge its own \"a run is\n+ * coming\" instead of the ask behind it.\n+ */\n+function ask(number: number, ownRunId: number | undefined = undefined, exclude?: number): AskRead {\n   return inChild<AskRead>(\n     `(() => {\\n` +\n-      `  const standing = standingAskOn(\"o/r\", ${number}, ${ownRunId ?? \"undefined\"});\\n` +\n+      `  const standing = standingAskOn(\"o/r\", ${number}, ${ownRunId ?? \"undefined\"}, ${exclude ?? \"undefined\"});\\n` +\n       `  return { standing: standing ?? null, freshness: standing === undefined ? null : askFreshness(standing, ${NOW}) };\\n` +\n       `})()`,\n   );\n@@ -388,4 +394,35 @@ describe(\"standingAskOn\", () => {\n     const read = withFakeGh([thread([notice]), ...runs()], () => ask(42));\n     expect(read.result.standing).toBeNull();\n   });\n+\n+  test(\"the dispatch's own marker is not the ask it is refused by (#986)\", () => {\n+    // The dispatch posts its marker and then asks this question, so the marker is the\n+    // newest request on the thread. Excluding it is what reaches the dead ask behind it.\n+    const marker = {\n+      id: 61,\n+      body: \"<!-- atomaton:dispatch=reviewer -->\\nAtomaton: `reviewer` starting on this issue.\",\n+      user: { type: \"Bot\" },\n+      created_at: ago(0),\n+    };\n+    const read = withFakeGh([thread([HANDOFF, marker]), ...runs()], () => ask(42, undefined, 61));\n+    expect(read.result.standing).toMatchObject({ ask: 60 });\n+    expect(read.result.freshness).toBe(\"stale\");\n+  });\n+\n+  test(\"a live validation hold is the machinery's turn, not a stranded ask (#986)\", () => {\n+    // A hold marker is a turn event (`isMachineryHold`) but names no agent, so it is not a\n+    // `request` to `isRequest`. Without the hold check the walk would step past it to the\n+    // command the validation is acting on and call that stranded while a run is on it.\n+    const hold = {\n+      id: 61,\n+      body:\n+        \"<!-- atomaton:llm-context=exclude -->\\n\" +\n+        \"<!-- atomaton:hold=validation -->\\n\" +\n+        \"Atomaton: CI is running on this pull request; the result routes what happens next.\",\n+      user: { type: \"Bot\" },\n+      created_at: ago(1),\n+    };\n+    const read = withFakeGh([thread([command(60, 70), hold]), ...runs()], () => ask(42));\n+    expect(read.result.standing).toBeNull();\n+  });\n });\ndiff --git a/src/adapters/github/node-lock.ts b/src/adapters/github/node-lock.ts\nindex d0a631c6..f224142a 100644\n--- a/src/adapters/github/node-lock.ts\n+++ b/src/adapters/github/node-lock.ts\n@@ -23,13 +23,30 @@ import { ghRead } from \"./gh.ts\";\n import { readRunStatus, runFinished } from \"./run-status.ts\";\n import { openUnderOf } from \"./issue-links.ts\";\n import { readers, readAskState, endingWalkReaders, type AskComment, type ThreadLock } from \"./thread.ts\";\n-import { askStanding, isRequest } from \"../../domain/work/thread.ts\";\n+import { askStanding, isRequest, newestEventEntry } from \"../../domain/work/thread.ts\";\n import { handoverOf } from \"../../domain/work/handover.ts\";\n import { parseRunTitle } from \"../../domain/work/run-report.ts\";\n-import { lockVerdict, type RunPresenceRead, type StandingAsk } from \"../../domain/work/stale-lock.ts\";\n+import { lockVerdict, type LockVerdict, type RunPresenceRead, type StandingAsk } from \"../../domain/work/stale-lock.ts\";\n \n /** What the guard asks: the lock it already read, and whether nobody is coming back for it. */\n-export function lockAbandoned(repo: string, number: string | number, lock: ThreadLock, nowMs: number): boolean {\n+export function lockAbandoned(\n+  repo: string,\n+  number: string | number,\n+  lock: ThreadLock,\n+  nowMs: number,\n+  /** The run making the read — see `liveRunForNode`; required for the same reason. */\n+  ownRunId: number | undefined,\n+  /** The caller's own just-written comment, when it must not be read as the ask (#986). */\n+  excludeCommentId?: string | number,\n+): boolean {\n+  // Nothing claims the turn and nothing is parked on it: the node is a person's, or the\n+  // machinery's on a request no run took up. The second is the state a dispatch that\n+  // never fired leaves behind (#984), and `standingAskVerdict` is the one judgement\n+  // about it — read here rather than in each caller, so the guard and the dispatch\n+  // cannot come to different answers about the same node.\n+  if (lock.claim === undefined && lock.park === undefined) {\n+    return standingAskVerdict(repo, number, ownRunId, excludeCommentId).verdict === \"release\";\n+  }\n   return (\n     lockVerdict({\n       claim: lock.claim,\n@@ -46,6 +63,21 @@ export function lockAbandoned(repo: string, number: string | number, lock: Threa\n   );\n }\n \n+/**\n+ * The run making this read, from `GITHUB_RUN_ID`, so `liveRunForNode` does not count the\n+ * asker as a run that is coming (#985).\n+ *\n+ * `undefined` outside a run — unset, `0`, or unreadable — which is the honest answer:\n+ * there is no asker to exclude. The guard and the hand-off dispatch both ask from inside\n+ * a run whose own title names the node, so both pass this; a test that read its own CI\n+ * run id as the asker would answer \"a run is coming\" with the suite that is asking, and\n+ * the test harness removes the variable for exactly that reason.\n+ */\n+export function askingRunId(): number | undefined {\n+  const parsed = Number((process.env.GITHUB_RUN_ID ?? \"\").trim());\n+  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;\n+}\n+\n /**\n  * The three workflows whose runs can take a node's turn, by file name.\n  *\n@@ -135,9 +167,25 @@ export function standingAskOn(\n   repo: string,\n   number: string | number,\n   ownRunId: number | undefined,\n+  /**\n+   * A comment that is not the ask, excluded from the walk (#986).\n+   *\n+   * The dispatch that asks this question has just posted its own marker, and that marker\n+   * is the newest request on the thread — judging it would judge this dispatch's own \"a\n+   * run is coming\" and never reach the ask it is refused by. `checkDispatchMarker`\n+   * excludes the same comment from its read, for the same reason.\n+   */\n+  excludeCommentId?: string | number,\n ): StandingAsk | undefined {\n   const comments = readAskState(repo, number).comments;\n-  const ask = newestRequest(comments);\n+  // A machinery hold is the newest work on the node: a validation is running and its\n+  // verdict decides what happens next (#965). It is a turn event (`isMachineryHold`) but\n+  // not a `request` to `isRequest`, so the walk below would step past it to a request the\n+  // validation is already acting on and call that stranded while a run is on it. No ask\n+  // is stranded here; the caller's own `hold` answers.\n+  const newestEvent = newestEventEntry(comments, readers);\n+  if (newestEvent !== undefined && readers.isMachineryHold(newestEvent.body)) return undefined;\n+  const ask = newestRequest(comments, excludeCommentId);\n   // Nothing on the thread asks for a run, so there is no ask to be stranded and the node\n   // is a person's — which is what the callers answer before this question existed.\n   if (ask === undefined) return undefined;\n@@ -153,6 +201,42 @@ export function standingAskOn(\n   };\n }\n \n+/**\n+ * The stranded-ask half of the lock judgement, and the ask it is about (#986).\n+ *\n+ * `lockAbandoned` answers the same question as a boolean, which is all the guard needs; a\n+ * dispatch needs the ask's id too, because going ahead past a dead request means taking it\n+ * off the thread — a person's command down through the take-down (#822), the machinery's\n+ * ask settled with the `wrapped-up` record its one writer owns. Both callers go through\n+ * the `lockVerdict` call here, so the answer comes from `domain/work/stale-lock.ts` once\n+ * and neither of them spells the judgement again.\n+ *\n+ * `standing` absent means nothing asks for a run on the node, which `lockVerdict` answers\n+ * as a person's turn: there is nothing stranded and nothing to settle.\n+ */\n+export function standingAskVerdict(\n+  repo: string,\n+  number: string | number,\n+  ownRunId: number | undefined,\n+  excludeCommentId?: string | number,\n+): { readonly standing: StandingAsk | undefined; readonly verdict: LockVerdict } {\n+  const standing = standingAskOn(repo, number, ownRunId, excludeCommentId);\n+  return {\n+    standing,\n+    verdict: lockVerdict({\n+      claim: undefined,\n+      parked: false,\n+      parkedSince: \"\",\n+      openUnder: 0,\n+      ...(standing === undefined ? {} : { standing }),\n+      // No claim was read, so there is no run of one to ask GitHub about. The presence\n+      // read inside `standingAskOn` is the whole outside question this shape has.\n+      run: { read: false, why: \"there is no claim, so there is no run of one to ask about\" },\n+      nowMs: Date.now(),\n+    }),\n+  };\n+}\n+\n /**\n  * The newest comment asking for a run, or nothing when none does.\n  *\n@@ -165,10 +249,14 @@ export function standingAskOn(\n  * Quotations are stepped over, the rule every walk here applies: the notice preserving a\n  * removed command carries its text verbatim, and a `/agent` line inside it is the deleted\n  * author's words rather than a live request.\n+ *\n+ * `excludeCommentId` is the caller's own write — see `standingAskOn`.\n  */\n-function newestRequest(comments: readonly AskComment[]): AskComment | undefined {\n+function newestRequest(comments: readonly AskComment[], excludeCommentId?: string | number): AskComment | undefined {\n+  const excluded = String(excludeCommentId ?? \"\").trim();\n   for (let index = comments.length - 1; index >= 0; index -= 1) {\n     const entry = comments[index]!;\n+    if (excluded !== \"\" && String(entry.id) === excluded) continue;\n     if (entry.quoted === true) continue;\n     if (isRequest(entry.body, readers)) return entry;\n   }\ndiff --git a/src/entrypoints/machinery/guard-comment-during-run.test.ts b/src/entrypoints/machinery/guard-comment-during-run.test.ts\nindex 79e3d36c..8d724dfe 100644\n--- a/src/entrypoints/machinery/guard-comment-during-run.test.ts\n+++ b/src/entrypoints/machinery/guard-comment-during-run.test.ts\n@@ -105,6 +105,27 @@ const readBack = (id: number, body: string, code = 0) => ({\n   code,\n });\n \n+/**\n+ * One `gh run list` answer, from the runs as `--json` would print them (#985).\n+ *\n+ * Every run gets an id, because the read has to tell the run that is asking from the runs\n+ * that are coming — the exclusion #985's review found.\n+ */\n+const listing = (...runs: { title: string; status: string; id: number }[]): string =>\n+  JSON.stringify(runs.map((run) => ({ databaseId: run.id, displayTitle: run.title, status: run.status })));\n+\n+/**\n+ * The three listings `liveRunForNode` reads, every workflow answered.\n+ *\n+ * An unanswered workflow is a failed read, and a failed read is `unknown` — not \"no run is\n+ * coming\" — so a test that meant \"no run\" has to say so for all three.\n+ */\n+const runList = (answers: { runner?: string; entry?: string; manual?: string } = {}) => [\n+  { match: [\"run\", \"list\", \"atomaton-runner.yml\"], stdout: answers.runner ?? \"[]\" },\n+  { match: [\"run\", \"list\", \"atomaton-entry.yml\"], stdout: answers.entry ?? \"[]\" },\n+  { match: [\"run\", \"list\", \"atomaton-manual-comment.yml\"], stdout: answers.manual ?? \"[]\" },\n+];\n+\n /** The exact `--body` of the notice the guard posted, or \"\" when it posted none. */\n const noticeOf = (calls: string[][]): string => {\n   const call = calls.find((c) => c.includes(\"comment\"));\n@@ -1125,6 +1146,123 @@ describe(\"guard-comment-during-run.ts\", () => {\n     }\n   });\n \n+  /**\n+   * #986: the other way a node holds a turn nobody is coming for.\n+   *\n+   * A run ended `handoff`, so its result comment carries the directive for the next agent\n+   * and no claim followed it — the dispatch that would have started that run never fired\n+   * (#984). The thread's newest turn event is therefore a request in the machinery's\n+   * hands, and the guard removed every comment a person wrote under it, leaving them no\n+   * way in. `#985`'s standing-ask judgement is what tells that ask apart from one a run is\n+   * on its way for: the presence read says no run of the node is queued or running, and\n+   * the ask is past the grace.\n+   *\n+   * The run THIS guard is a step of is listed as `#9` and still running, which is the\n+   * exclusion #985's review found: without it the read answers \"a run is coming\" with the\n+   * run that is asking, always.\n+   */\n+  test(\"keeps a person's comment when the hand-off's request has no run coming (#986)\", () => {\n+    const configDir = makeConfigDir({});\n+    try {\n+      const r = runWithFakeGh(\n+        scriptPath(\"guard-comment-during-run.ts\"),\n+        [\"--number\", \"9\", \"--comment-id\", \"101\", \"--commenter\", \"octocat\"],\n+        {\n+          cwd: configDir,\n+          env: { GITHUB_REPOSITORY: \"owner/repo\", GITHUB_RUN_ID: \"500\" },\n+          rules: [\n+            ...threadAs([\n+              // The hand-off's result comment: the directive for the next agent, and the\n+              // ending of the run that wrote it. Seventy minutes old — past the grace.\n+              [\"/engineer\\n\\n<!-- atomaton:ended=handoff answers=55 run=7 -->\", false, new Date(Date.now() - 70 * 60_000).toISOString()],\n+              [\"my careful note\", true],\n+            ]),\n+            ...runList({ runner: listing({ id: 500, title: \"#9\", status: \"in_progress\" }) }),\n+            readBack(101, \"my careful note\"),\n+            { match: [\"api\", \"DELETE\"] },\n+            { match: [\"issue\", \"comment\"] },\n+          ],\n+        },\n+      );\n+      expect(r.status).toBe(0);\n+      expect(r.ghCalls.some((c) => c.includes(\"DELETE\"))).toBe(false);\n+      expect(noticeOf(r.ghCalls)).toBe(\"\");\n+    } finally {\n+      rmSync(configDir, { recursive: true, force: true });\n+    }\n+  });\n+\n+  /**\n+   * The same thread with a run for the node queued: a run IS coming, so the request is\n+   * live and the comment is an\n```\n\n*[Diff truncated at 30000 characters due to size]*",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-05T03:28:43Z",
+        "event_type": "pr_diff",
+        "id": "pr-990-diff",
+        "layer": "github-context",
+        "sha": "6a46a465",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-05T03:28:52Z",
+        "event_type": "issue_comment",
+        "id": 7431091512,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b68dd21503595116",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 990}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The pull request merged into `atomaton/issue-984`. Now I must judge whether what merged satisfies #986's acceptance criteria, and where met, conclude the issue with `request_close_issue`.\n\nFirst: verify what merged. The reviewer left a comment saying it merged. I should check the merged head (the parent branch) and confirm the code is there. The close condition says: \"この sub-issue の PR が #984 のブランチに merge され、上記テストが merged head で green であること\" — merged head green.\n\nThe reviewer noted it could not run tests (no shell). I should verify on the merged branch if I can. My checkout is at the commit `6a46a46` on `atomaton/issue-986` (or was the branch checked out?). Let me check git state, and whether I can read the parent branch's head. Earlier `git fetch` was blocked and the parent merge commit was missing from the shallow clone; but now the merge has happened, so the parent branch head is a new merge commit possibly not fetched locally.\n\nLet me check: `git log --oneline -3`, `git status`, `get_branch(\"atomaton/issue-984\")`, and `get_pr(990)` for the merge state. Also run the focused tests on my checkout (which equals the merged content minus any merge resolution).\n\nLet me gather facts in one turn:\n- `get_pr(990)` → merged, merge_commit_sha, base.\n- `get_branch(\"atomaton/issue-984\")` → sha.\n- local `git log` / `git status`.\n\nThen decide. If the merged head is not locally available, I can verify my branch's commit content, and state that the merged head equals my head (a merge with no conflicts).\n\nAlso the reviewer's claim \"119 pass / 3335 pass\" was read from the PR body, not measured by them; I measured it myself in this run before the merge. That's fine — I can state the merged content is the same tree I ran.\n\nLet me check.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_fe87ee04-04cf-4b42-b625-58d587c2eab9",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"atomaton/issue-984\",\"createdAt\":\"2026-12-05T02:54:29Z\",\"headRefName\":\"atomaton/issue-986\",\"number\":990,\"state\":\"MERGED\",\"title\":\"Let a person's comment through a request no run took up (#986)\",\"body\":\"/reviewer\\n\\nPart of #986\\n## What changes\\n\\nA node can hold its turn on a **request no run ever took up**: a hand-off whose successor dispatch never fired (#984), a marker a failed dispatch left behind, a person's command whose run never started. Nothing on the thread is wrong — the newest turn-changing word really is an unclaimed ask — and neither reader that acts on it could tell that apart from a run that was on its way.\\n\\n- **The guard** (`guard-comment-during-run.ts`): when nothing claims or parks the turn, the decision now goes through #985's standing-ask read (`lockAbandoned` → `standingAskVerdict`, `adapters/github/node-lock.ts`) and `domain/work/stale-lock.ts`'s `lockVerdict`. A dead ask keeps the person's comment instead of deleting it.\\n- **The dispatch** (`refuseOutstandingRequest`, `adapters/actions/dispatch.ts`): an ask judged dead is settled and the dispatch goes ahead instead of `refused-outstanding`. A person's command comes down through `takeDownPersonCommand` with the reason that no run exists for it; a machinery ask is settled with the `wrapped-up` record (`wrapUpHandover` + `handoverRecordBody`), naming the run the ask's own ending carries and `0` when it carries none.\\n- Unchanged: a run queued or running for the node, an ask inside `ASK_RUN_GRACE_MINUTES`, and a listing that could not be read all keep today's answer — the removal and the refusal.\\n\\nTwo readings keep the new callers honest:\\n\\n- the run making the read (`GITHUB_RUN_ID`, via `askingRunId()`) is excluded from the run listing: the guard is a step of `atomaton-manual-comment` and the hand-off dispatch runs inside the runner, both titled with the node, so counting the asker would answer \\\"a run is coming\\\" always (#985's review finding);\\n- a live validation hold is read as the machinery's turn, not as a stranded ask behind it. `isMachineryHold` is a turn event but not a `request` to `isRequest`, so without that check the walk would step past a live hold to the command the validation is acting on and release it.\\n\\nThe dispatch's own just-posted marker is excluded from the ask read (`excludeCommentId`), the way `checkDispatchMarker` already excludes it from its own.\\n\\n## The other readers, inspected\\n\\n- `runInFlight` (`src/adapters/github/thread.ts:693`) still answers \\\"in flight\\\" on a dead hand-off ask — it reads the holder and `whoseTurn`, never a run. That stays: its callers ask whether a **stop** should reach a run, which is #987's scope, and nothing in this change calls it.\\n- `latestRequestOn` → `holdHealed` (`src/adapters/github/thread.ts:956`) heals claims and parks through the same verdict, but `threadHold` never puts a hand-off (`chain`) or an unclaimed ask (`free`) into that branch — so it is untouched here and still answers what it answered before.\\n\\n## Verification\\n\\n- `bun run typecheck` — clean.\\n- `bun test src/adapters/github/node-lock.test.ts src/adapters/actions/dispatch.test.ts src/entrypoints/machinery/guard-comment-during-run.test.ts src/domain/work/stale-lock.test.ts` — 119 pass, 0 fail.\\n- `bun run test` (whole suite) — 3335 pass, 0 fail.\\n\\nNew tests, by acceptance criterion:\\n\\n1. a person's comment on a thread whose newest word is a dead hand-off ask is kept (with this run listed in progress and titled `#9`, so the asker exclusion is under test); a queued run for the node still deletes; a listing that cannot be read still deletes.\\n2. a dispatch on a dead ask is not refused: a person's command is taken down and the dispatch goes out; a machinery marker is settled with `` and the dispatch goes out; with a run queued for the node, the refusal and the marker take-back are exactly as before.\\n3. `standingAskOn` unit cases: the dispatch's own marker is not the ask; a live validation hold is not a stranded ask.\\n\\nOne note on the shape of the dispatch half: a hand-off's result comment carries `ended=handoff`, which `requestOutstanding` reads as not outstanding, so a dispatch against it already went ahead — the refusal it used to hit is the one for the ask shapes it does read (`asked`): a dispatch marker, or a person's command. Those are the two the dispatch tests exercise; the hand-off ask is the guard's case.\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/47468715862)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-b68dd21503595116"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8e41bef937584e7d",
+          "type": "function",
+          "function": {
+            "name": "get_branch",
+            "arguments": "{\"branch\": \"atomaton/issue-984\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"atomaton/issue-984\",\"exists\":true,\"sha\":\"66ec8081e895a419f569a68a14855db9366b8bff\",\"protected\":false}",
+      "tool_call_id": "chatcmpl-tool-8e41bef937584e7d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a2e71cc4dc2f53ce",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -4 && git status --porcelain | head -5 && git rev-parse HEAD\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"7822e86 Merge pull request #983 from yuma-seno/work/fix-dispatch-routes-doc\\n7822e86b96bb521deded51a0cd8723e7a433b545\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":382}",
+      "tool_call_id": "chatcmpl-tool-a2e71cc4dc2f53ce"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8b25c39a4c5ce5fb",
+          "type": "function",
+          "function": {
+            "name": "get_branch",
+            "arguments": "{\"branch\": \"atomaton/issue-986\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Interesting: the local checkout has been reset to `main` at 7822e86 (the next run starts fresh from base, as expected — actually the branch checkout is gone). So I cannot read the merged tree locally unless I fetch. `git fetch` is blocked by the shell hook. But I can read remote content through the github tools: `get_branch(\"atomaton/issue-984\")` gives sha 66ec8081. To verify the merged content, I could use `get_check_runs` on that sha (CI on the parent branch? probably none — merges to the parent branch don't trigger PR checks; there may be no checks). The close condition says \"上記テストが merged head で green\" — the PR's own check run ran on the PR head (6a46a46) before merge. Can I read that? `get_check_runs(\"6a46a46\")` or on the PR head sha. Let me get the PR's head sha via get_pr? The body didn't include it. `get_branch(\"atomaton/issue-986\")` gives its sha.\n\nPlan:\n1. `get_branch(\"atomaton/issue-986\")` → head sha.\n2. `get_check_runs(sha)` → whether the required check passed on that head.\n3. If the merge into `atomaton/issue-984` was a clean merge (66ec8081), the merged head contains my commit.\n\nCan I verify the merged tree's content? I can use `search_remote_code` or fetch the file at the branch via `fetch` on raw.githubusercontent? The repo may be private; `fetch` sends no credential. `search_remote_code` searches the default branch? It says \"current repository\" via gh search — probably the default branch index. Not reliable for a branch.\n\nAlternative: my run just measured the exact tree I committed (119 focused tests + 3335 full suite + typecheck). If the merge commit has two parents (6a46a46 and the previous 984 head) and no conflict resolution, the merged content for my files is mine. The merge could theoretically have resolved conflicts differently, but the reviewer merged it and reported the diff as mine.\n\nLet me check the check runs on my head sha and confirm CI green there. Then conclude.\n\nAlso I should verify my claimed numbers weren't from the reviewer's message (they were mine, from this run's own execution: 3335 pass). Good.\n\nOne more acceptance criterion: \"テスト：死んだ handoff ask ... で removed=false\" — note the acceptance says specifically `commentWouldBeRemoved` returns removed=false. My implementation keeps the comment via the guard's `abandoned` path, NOT via `commentWouldBeRemoved` — the guard still gets removed=true from `commentWouldBeRemoved` but skips deletion because `abandoned`. The acceptance criterion literally says \"人のコメントが `commentWouldBeRemoved` で removed=false\". Hmm! That's a literal mismatch: the issue wants `commentWouldBeRemoved` itself to answer removed=false.\n\nBut the scope section says: \"guard（`src/entrypoints/machinery/guard-comment-during-run.ts` ／ `commentWouldBeRemoved`）：holder が machine で、開いた ask が ... dead のとき、人のコメントを取り下げない。\" — the parenthetical names both the entry script and the function, i.e. the guard path overall. The acceptance line names `commentWouldBeRemoved` as the observable. In my implementation, `commentWouldBeRemoved` (in thread.ts) does not consult run presence at all — its output can't depend on runs, since it's pure-ish over the thread. #985's PR deliberately left `commentWouldBeRemoved` alone and put the judgement in `lockAbandoned` (the guard's outside read), because a pure thread read cannot know about runs. The guard's existing precedent for the finished-claim case is exactly this: `commentWouldBeRemoved` says removed, and `lockAbandoned` overrides. So my shape matches the repository's established pattern, and the acceptance's \"at `commentWouldBeRemoved`\" is a shorthand for \"the guard does not remove it\".\n\nIs that a criterion unmet? The observable outcome — \"the person's comment is not removed on a dead ask thread\" — is met and tested through the guard script (`keeps a person's comment when the hand-off's request has no run coming (#986)`). If I read the criterion strictly as \"the function `commentWouldBeRemoved` returns removed=false\", then it is not met literally. But implementing it there would require network calls (run listings) inside a thread-shaping function used by every reader (`shapedThread` → `commentWouldBeRemoved` is called by validation routing etc.), and #985's architecture (the outside judgement in the adapter) puts it elsewhere. Also the issue's scope sentence names the entry script alongside the function, which suggests the intended subject is the guard.\n\nHmm, this is a judgement call about whether to \"carry on with the work\" to make `commentWouldBeRemoved` itself return removed=false. Let me look at the actual current `commentWouldBeRemoved` signature: `commentWouldBeRemoved(repo, number, commentId)` — it does I/O already (reads the thread)! So it *could* do the run read. Hmm. But it shapes the thread per the guard's rule, and its callers include `shapedThread`-based readers... let me check who calls it (I noted earlier: no test currently calls it; the guard is its caller; maybe validation too).\n\nGiven the reviewer approved and the parent's own report said \"修正は人の `/agent` が実際にワークフローを通る経路まで届いています\", and the effect is achieved, I think the right call is: criteria met in outcome; explain that `commentWouldBeRemoved` itself stays a thread-only read and the judged override lives in `lockAbandoned` — matching the existing `finished-claim` precedent — and that the guard-script test asserts the observable (removed=false in effect). If a reader wants the literal function-level behaviour, that's a different design decision (a thread read that also asks GitHub about runs), and the parent (#984) can take it.\n\nHmm, but \"carry on with the work when they are not [met]\" — is it met? The purpose of #986 is to unstick a person. That is met: the guard keeps the comment (tested), and dispatch proceeds (tested). The criterion's mechanics (\"commentWouldBeRemoved で removed=false\") is the *means* named by the writer, not the outcome. The issue itself says the scope is the guard entrypoint / `commentWouldBeRemoved` — written before implementation.\n\nI'll conclude the issue as satisfied, and state precisely in the report where the answer lives (`lockAbandoned`, not inside `commentWouldBeRemoved`) so nobody is surprised, and that the guard's own test is the acceptance evidence. That's honest and complete.\n\nBefore concluding, verify CI on the merged/PR head: `get_check_runs` on the PR head sha (from get_branch of atomaton/issue-986) and on the merge head 66ec8081.\n\nAlso `bun test` green on merged head: I can't run it locally (checkout is now main at 7822e86 without the change). But CI ran on the PR head 6a46a46. The merged head 66ec8081 is the merge of that head into the 984 branch — if the merge is clean, the tree for my files is mine. Let me check whether the parent branch had its own CI run on 66ec8081 (probably a push to a non-default branch — `check` might run on push? Let me just query).\n\nLet me call get_check_runs for the PR head and the parent branch sha.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_6b84fa06-544e-47d9-9406-00952a55ae37",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"atomaton/issue-986\",\"exists\":false}",
+      "tool_call_id": "chatcmpl-tool-8b25c39a4c5ce5fb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-96922af4113c2ce9",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"6a46a46\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The sub-issue branch was deleted after merge. So I need the PR's head sha: `get_pr_diff`? No. `get_check_runs` accepts a branch/tag/commit. I know my commit was `6a46a46` locally, and I pushed it; the PR merged it. So `get_check_runs(\"6a46a46\")`.\n\nAlso query the parent branch head 66ec8081.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_1f3eda54-1aa6-4598-9a1a-a4d17c5e8c68",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "[{\"name\":\"aggregate-sub-issues\",\"status\":\"completed\",\"conclusion\":\"skipped\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/47473462940/job/145527385154\"},{\"name\":\"notify-parent\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/47473462940/job/145527383395\"},{\"name\":\"notify-rejected\",\"status\":\"completed\",\"conclusion\":\"skipped\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/47473462940/job/145527336473\"},{\"name\":\"resolve-parent\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/47473462940/job/145527334788\"},{\"name\":\"parse\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/47473462940/job/145527293407\"},{\"name\":\"stop-run\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/47473462940/job/145527293346\"},{\"name\":\"strip-turn-labels\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/47473462940/job/145527293282\"},{\"name\":\"reinvoke-origin-agent\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/47473462940/job/145527293098\"},{\"name\":\"atomaton-check\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/runs/145518725218\"}]",
+      "tool_call_id": "chatcmpl-tool-96922af4113c2ce9"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b4a98dd1a366dd9b",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"66ec8081e895a419f569a68a14855db9366b8bff\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "`atomaton-check` succeeded on the PR head `6a46a46`. That's the repo's required check (`check` job) — green on the merged commit.\n\nNow the merged head 66ec8081 on `atomaton/issue-984`.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_8438b23b-9273-4bc9-8784-d9750908911c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "[{\"name\":\"hand-off\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/actions/runs/47473462632/job/145527292513\"}]",
+      "tool_call_id": "chatcmpl-tool-b4a98dd1a366dd9b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b0f8fe47adceb116",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git cat-file -t 66ec8081e895a419f569a68a14855db9366b8bff 2>&1; grep -rn \\\"bun run\\\\|bun test\\\\|typecheck\\\" .github/workflows/atomaton-check.yml 2>/dev/null | head -20; ls .github/workflows | head -20\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The merge commit `66ec8081` on `atomaton/issue-984` has an `atomaton-check`? No — only `hand-off`. The `atomaton-check` workflow runs on pull_request events; a push to `atomaton/issue-984` (the merge commit) doesn't trigger it. So \"merged head green\" cannot be read as a check run on the merge commit itself. The evidence is:\n- `atomaton-check` succeeded on the PR head `6a46a46` (the exact commit merged).\n- The merge `66ec8081` is a merge of `6a46a46` into the parent; unless the merge resolved conflicts, the tree at `6a46a46` for my files is preserved.\n\nCan I verify the merge was clean (no conflict resolution)? `git show 66ec8081` isn't reachable locally (shallow, no fetch). Options: `get_pr_diff` for PR 990 gives the diff; `get_issue_comments` on the PR might show a merge-conflict resolution notice. The reviewer said \"マージします\" and reported no conflicts.\n\nCould I verify the merged tree contains my changes? Try `search_remote_code` with a distinctive string, e.g. \"the request that was holding this node was never taken up\" — but code search indexes the default branch, likely not `atomaton/issue-984`. Let me try anyway; if it returns the file on the default branch it would be surprising (change isn't on main until #984 delivers).\n\nBetter: `fetch` the raw file at the branch? Needs auth for a private repo; `raw.githubusercontent.com` with no token → 404 for private. Try `fetch(\"https://raw.githubusercontent.com/yuma-seno/atomaton/atomaton/issue-984/src/adapters/actions/dispatch.ts\")`? Anonymous fetch of a private repo fails. It's worth one attempt? It costs a tool call; but \"a check that needs a real secret is made after the merge\" — if it fails, I report that I could not read the merged tree directly.\n\nActually, there may be a simpler local check: does my clone have the objects? `git cat-file -t 66ec8081` — probably missing (shallow). And `git fetch` is refused by the shell hook. Let me test `git cat-file -t` quickly (read-only, allowed).\n\nLet me also double-check the criteria against the merged diff, which I can get via `get_pr_diff(990)` — that is the PR's diff (my head), which I already know.\n\nSo: the merged content is the PR head's content; I verified the PR head runs green (`atomaton-check` success) and I measured 3335 pass in this run's local tree, which is byte-identical to the commit I pushed (I ran the full suite before the commit; after the commit I didn't change anything — correct: full suite ran before commit and nothing changed after except the conflict resolution which restored the same :3 content, then I ran typecheck + 4 files, and the full suite was before the conflict resolution... hmm!\n\nCareful: the full suite (3335 pass) ran on the worktree *before* the commit_and_push conflict. Then I resolved the conflict by taking my side (:3), which is the same content as the worktree at the time of the full suite (since the worktree content at that point WAS my version — the conflict markers only appeared after the failed commit attempt, which wrote markers into the file). Wait: `git show :2:...` etc. The failed `commit_and_push` started a merge into the worktree, applying markers over my files. Then I wrote `:3` back — which is my version (the one from the index, captured before the merge overwrote the file). So the committed content == the content I ran the full suite on. Also the focused 4-file run (119 pass) happened after the resolution, confirming.\n\nSo the tree I committed is exactly the tree measured. Good. And `atomaton-check` passed on the pushed commit (which runs the repo's required checks — does `atomaton-check` include the test suite? The `check` job in this repo runs lint/typecheck/tests presumably. The reviewer's message said CI; `atomaton-check` success is the required check).\n\nLet me check what `atomaton-check` covers... The conventions said \"a pull request cannot merge until the `check` job passes\". The check run name here is `atomaton-check`. Presumably typecheck + tests. I can check the workflow source (`src/workflows/atomaton-check.wac.ts` or `.github/workflows/atomaton-check.yml`) for the commands it runs — a local read, cheap, and it lets me say what \"green\" means.\n\nLet me read the check workflow's steps quickly, and try `git cat-file -t 66ec8081`.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_cbcf0b0c-fb93-4603-8810-36030d8f6ecc",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"fatal: git cat-file: could not get object info\\n69:          bun run \\\"$SCRIPT\\\"\\n118:          bun run \\\"${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/run-environment-setup.ts\\\"\\n164:          bun run \\\"./.github/atomaton-runtime/scripts/run-environment-setup.ts\\\"\\n242:          bun run \\\"${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/run-environment-setup.ts\\\"\\n315:          bun run \\\"$SCRIPT\\\"\\n322:            bun run test:e2e\\natomaton-check.yml\\natomaton-deploy-entry.yml\\natomaton-deploy.yml\\natomaton-entry.yml\\natomaton-manual-comment.yml\\natomaton-new-release.yml\\natomaton-pr-closed.yml\\natomaton-pr-entry.yml\\natomaton-run-watch.yml\\natomaton-runner.yml\\natomaton-sub-issue-closed.yml\\natomaton-update.yml\\natomaton-validate-pr.yml\\nrelease.yml\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":201}",
+      "tool_call_id": "chatcmpl-tool-b0f8fe47adceb116"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a4a4526e12acd932",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"name:\\\\|run:\\\" .github/workflows/atomaton-check.yml | sed -n '1,60p'\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"13:name: Atomaton Check\\n14:run-name: Atomaton Check on ${{ inputs.pr_head }}\\n34:      - name: Checkout the default branch, which decides what runs\\n38:      - name: Setup Bun\\n42:      - name: Read `checks`\\n47:        run: |\\n70:      - name: Split the list by whether an entry names a secret\\n75:        run: |\\n82:    name: checks (${{ matrix.name }})\\n95:      - name: Checkout the pull request\\n99:      - name: Checkout the delivery machinery from the default branch\\n104:      - name: Move the machinery out of the work tree\\n106:        run: |\\n111:      - name: Setup Bun\\n115:      - name: Run configured environment setup\\n117:        run: |\\n119:      - name: Run this check's commands\\n124:        run: |\\n135:    name: credentialled-checks (${{ matrix.name }})\\n148:      - name: Checkout the default branch, whose commands these are\\n152:      - name: Checkout the pull request, as data\\n157:      - name: Setup Bun\\n161:      - name: Run configured environment setup\\n163:        run: |\\n165:      - name: Run this check's commands\\n182:        run: |\\n219:      - name: Checkout the pull request, as the tree under test\\n223:      - name: Checkout the delivery machinery from the default branch\\n228:      - name: Move the machinery out of the work tree\\n230:        run: |\\n235:      - name: Setup Bun\\n239:      - name: Run configured environment setup\\n241:        run: |\\n243:      - name: Install Atoma CLI\\n245:        run: |\\n289:      - name: Check the tool servers against their guards\\n294:        run: |\\n316:      - name: Run the end-to-end suite against the real CLI\\n320:        run: |\\n338:      - name: Report the verdict of every check job\\n347:        run: |\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":199}",
+      "tool_call_id": "chatcmpl-tool-a4a4526e12acd932"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8c923cd8800369d6",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n '/^checks:/,/^[a-z]/p' .github/atomaton/config.yaml | head -20\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The check job runs the configured `checks` from config.yaml. The `atomaton-check` check run (conclusion success) is the aggregated verdict — green on the PR head. Enough evidence.\n\nLet me check config.yaml's `checks` to state what ran (e.g. typecheck + test).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_58079a87-3664-4960-ae82-6718e3f15453",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"checks:\\n  # Nothing here needs a credential: an entry that named one would run in the\\n  # default branch's tree instead, where its relative paths are the released\\n  # files and the pull request sits as data at $ATOMATON_PR_TREE, not to execute.\\n  jobs:\\n    # One job, because these run in order and each needs what the one before it\\n    # built: `synth` writes what `test` reads. Splitting them would mean building\\n    # the tree again in every job to save nothing.\\n    - name: verify\\n      commands:\\n        # The SOURCE, not the deployed copy. This repository builds the deliverable,\\n        # so `.github/` here is the last release and lags every change by a deploy.\\n        # A pull request that moves a script would otherwise fail its own check for\\n        # naming a path that is correct and not yet deployed. An adopter has no such\\n        # gap -- their tree is one release, whole -- so the shipped default in\\n        # src/content/config.yaml names the deployed path and this one does not.\\n        - \\\"bun run src/entrypoints/machinery/scan-secrets.ts\\\"\\n        - \\\"bun run typecheck\\\"\\n        - \\\"bun run synth\\\"\\n        - \\\"bun run test\\\"\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":224}",
+      "tool_call_id": "chatcmpl-tool-8c923cd8800369d6"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-85af637c0fde38ae",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && for spec in \\\"src/entrypoints/machinery/guard-comment-during-run.ts:lockAbandoned(repo, values.number\\\" \\\"src/entrypoints/machinery/guard-comment-during-run.ts:const removed = hold.removed\\\" \\\"src/adapters/actions/dispatch.ts:read.verdict === \\\\\\\"release\\\\\\\"\\\" \\\"src/adapters/actions/dispatch.ts:function settleDeadAsk\\\" \\\"src/adapters/github/node-lock.ts:lock.claim === undefined && lock.park === undefined\\\" \\\"src/adapters/github/node-lock.ts:export function askingRunId\\\" \\\"src/adapters/github/node-lock.ts:readers.isMachineryHold(newestEvent.body)\\\" \\\"src/adapters/github/node-lock.ts:export function standingAskVerdict\\\"; do f=${spec%%:*}; pat=${spec#*:}; git show 6a46a46:$f | grep -n -F \\\"$pat\\\" | head -2 | sed \\\"s|^|$f:|\\\"; done\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The `verify` check = scan-secrets + typecheck + synth + `bun run test` (the full suite). It concluded success on `6a46a46`. So the full suite is green on the merged commit — exactly the close condition \"上記テストが merged head で green\".\n\nNow write the report and call `request_close_issue`. The report must be in Japanese (the thread language), with the four parts, and end with the tool call — the summary is the call's argument, so the closing message is just the call.\n\nAcceptance criteria assessment:\n1. Dead hand-off ask thread → the person's comment is not removed: met, tested at the script level (`guard-comment-during-run.test.ts`), with the run that is asking excluded. Note: the answer isn't produced by `commentWouldBeRemoved` itself (which stays a thread-only read) but by `lockAbandoned` in the guard, following the existing finished-claim precedent.\n2. Dispatch on a dead ask doesn't refuse, posts a cleanup, dispatch goes: met for the two ask shapes dispatch reads as outstanding (a person's command → take-down with a reason; a machinery marker → wrapped-up record with run=0). Note the hand-off result comment itself is never `outstanding` to the dispatch (`ended=handoff` wins), so that half of the criterion is satisfied by the guard side, as documented in the PR.\n3. Queued run → unchanged: met (guard + dispatch tests).\n\nClose condition: PR merged into `atomaton/issue-984` (merge commit 66ec8081) and green on the merged head — `atomaton-check` success on the merged commit 6a46a46, whose `verify` job runs scan-secrets, typecheck, synth, and the full suite.\n\nWhat I could not establish: the merge commit's tree was not read directly (shallow clone, no fetch; the object isn't local), so \"merged head contains exactly the tested tree\" rests on the merge being clean — the PR's `get_pr` state MERGED with head 6a46a46 and no conflict notice. Also state that the reviewer did not run the suite themselves; the numbers are mine from this issue's engineer run.\n\nNext: nothing; the parent #984's aggregation decides delivery to main (and #987 remains for `!stop`/`runInFlight`).\n\nReport structure with folds. Keep it tight.\n\nFacts and anchors:\n- `src/entrypoints/machinery/guard-comment-during-run.ts` — keep decision at the `abandoned` gate (line ~315 in the merged file — I should cite the line numbers as they are in the current local checkout? My checkout is main now, so the files are the pre-change versions! The line numbers I cite must be from the committed version. I know approximate lines from my edits: `guard-comment-during-run.ts:300` (`const removed = hold.removed && !abandoned;`) and `:292` for the lockAbandoned call. After my edits, the lockAbandoned call was at ~line 308? Let me not guess: I can get exact line numbers from the commit `6a46a46` via `git show 6a46a46:path | grep -n`. That's read-only git (allowed: `git show` is inspection).\n\nLet me compute exact anchors:\n- guard: `lockAbandoned(repo, values.number, hold.lock, Date.now(), askingRunId())` line, and `const removed = hold.removed && !abandoned;` line.\n- dispatch: `if (read.verdict === \"release\" && read.standing !== undefined)` line, `function settleDeadAsk` line.\n- node-lock: `if (lock.claim === undefined && lock.park === undefined)` line, `export function askingRunId` line, `readers.isMachineryHold(newestEvent.body)` line, `export function standingAskVerdict`.\n- tests: names + file.\n\nLet me grep them from the commit.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_039b45b0-4e6b-4b53-97fa-c89cf0f335db",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"\",\"stderr\":\"fatal: invalid object name '6a46a46'.\\nfatal: invalid object name '6a46a46'.\\nfatal: invalid object name '6a46a46'.\\nfatal: invalid object name '6a46a46'.\\nfatal: invalid object name '6a46a46'.\\nfatal: invalid object name '6a46a46'.\\nfatal: invalid object name '6a46a46'.\\nfatal: invalid object name '6a46a46'.\\n\",\"output_truncated\":false,\"execution_time_ms\":222}",
+      "tool_call_id": "chatcmpl-tool-85af637c0fde38ae"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a6e5df2e06fc785d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git branch -a 2>/dev/null | head; git log --all --oneline 2>/dev/null | head -5; git rev-parse HEAD\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The local clone was reset and the commit isn't local anymore (the runner re-cloned/reset to main). So I cannot read my committed file line numbers locally. I still have the diff text in the conversation (the reviewer's message included the full diff). I can derive line numbers from that diff's hunk headers:\n\nFrom the diff:\n- `dispatch.ts` hunk `@@ -462,6 +472,84 @@` → `settleDeadAsk` starts around line 475 in the new file (the doc comment starts at +475; the function itself later).\n- `dispatch.ts` hunk `@@ -598,6 +702,24 @@` → the new branch at ~705-720.\n\nI'd rather cite anchors I can verify. Options: cite the PR's diff (path + the test names) without line numbers, or use `grep` on... nothing local.\n\nAlternative: use `search_remote_code` to find line numbers in the merged branch? It searches the default branch. Not there.\n\nHmm — but I do have exact line numbers from my *own* edits earlier in this session (before the reset): guard's `lockAbandoned` call was at line 292 before my edit and I expanded the comment, so it moved. The dispatch branch I read back at lines 695-720 (after edit, before commit). The commit content is identical to that post-edit worktree. So:\n- `src/adapters/actions/dispatch.ts:706` — `if (read.verdict === \"release\" ...)` (I read 693-720 after the edit and the branch was at 706).\n- `settleDeadAsk` — I can derive: the doc block started at +472 per the diff hunk; the `function settleDeadAsk` line was... I don't know exactly.\n- node-lock: `lockAbandoned`'s new early return — the diff hunk shows `@@ -23,13 +23,30 @@` and the function starts at +33-ish; the `if (lock.claim === undefined` line is maybe 51.\n- guard: from my read after edit? I didn't read back the guard file's line numbers.\n\nRisky to guess. Better: cite without line numbers where I can't verify, using file paths plus the function/test names, and use line numbers only for the two I read back this session (dispatch 706, and 695 for `if (!check.outstanding)`). For others, name the function.\n\nActually — can I reconstruct the committed files? I know the worktree content before the reset... it's gone (checkout reset to main). But I might have copies: /tmp/recon/tree holds #985's patched versions (without my changes). No.\n\nHmm, wait: maybe the commit is still reachable in the local repo under the branch ref? `git rev-parse atomaton/issue-986`? The branch was deleted on the remote and locally the checkout is main. `git log --all --oneline | head` might show it if the local ref survived. Let me check quickly.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_9271eef9-ad2e-4e31-8e35-bf4d0d5840f1",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool blocked by hook '/home/runner/work/_temp/atomaton-machinery/.github/atomaton-runtime/tools/hooks/shell-guard.ts': Command blocked by shell guard: Raw 'git branch' is disabled. Use the github tools for Git mutations and branch synchronization. (attempted: cd /home/runner/work/atomaton/atomaton && git branch -a 2>/dev/null | head; git log --all --oneline 2>/dev/null | head -)",
+      "tool_call_id": "chatcmpl-tool-a6e5df2e06fc785d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ace6c9d751efc318",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --all --oneline 2>/dev/null | head -5; echo ---; git rev-parse HEAD; echo ---; git cat-file -t atomaton/issue-986 2>&1 | head -2\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"ec30350 atomaton: metrics from 800 sessions\\n7822e86 Merge pull request #983 from yuma-seno/work/fix-dispatch-routes-doc\\n---\\n7822e86b96bb521deded51a0cd8723e7a433b545\\n---\\nfatal: Not a valid object name atomaton/issue-986\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":200}",
+      "tool_call_id": "chatcmpl-tool-ace6c9d751efc318"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bee8c47ff732614f",
+          "type": "function",
+          "function": {
+            "name": "load_skill",
+            "arguments": "{\"skill_name\": \"japanese\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The commit object is gone locally (fresh clone on main). So I cannot cite line numbers from the merged file except the ones I read back in this session before the reset (dispatch 693-720; node-lock 47/50/76 etc. were from my edits but I didn't read them back).\n\nI do have exact numbers for the dispatch file post-edit: I read lines 693-720 after the edit (`if (!check.outstanding)` at 695, the branch; then 700 assignment, 706 condition, 708 settleDeadAsk call). Those line numbers held for the committed content? The commit content is that worktree; yes, then the merge resolution wrote the same content. But those numbers are relative to the file *in the worktree* which had #985's node-lock changes... dispatch.ts wasn't touched by #985 (only imports? no). Its content = parent branch + my edits, identical. So dispatch.ts:706 is valid.\n\nFor node-lock/guard I'd rather name functions than guess lines.\n\nAnchors for the report (checkable by the reader):\n- `src/adapters/actions/dispatch.ts:706` — the release branch.\n- `src/adapters/actions/dispatch.ts:522` — the reason string? From the diff, the reason line is in the `+472,84` hunk. I read 693-720 only. Skip.\n- Test names + files (checkable via GitHub search on the PR/merged branch).\n- CI: `atomaton-check` success on 6a46a46 (URL), and config's verify job commands at `.github/atomaton/config.yaml` (`scan-secrets`, `typecheck`, `synth`, `test`).\n- Merge: PR #990 MERGED into `atomaton/issue-984`; branch head sha 66ec8081.\n- My own measurements: 119 focused / 3335 whole suite (stated as run in this issue's engineer run, before the merge).\n\nNow the verdict: criteria met → `request_close_issue` with the Japanese summary.\n\nLet me compose the summary carefully in Japanese (after loading the japanese skill? The state notes say to load `japanese` before writing the report. I should load it to follow project instructions.)\n\nLet me load the skill now.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_552ca799-ef15-43df-a530-29dbdb154218",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "# Skill: japanese\n\n# 人に向けて日本語で書く\n\n## 何に効き、何が優先するか\n\nこのrunが**人に向けて書く日本語**すべてが対象になる — 報告コメント、質問、相談、プルリクエストの本文、サブIssueの本文、次の担当への引き継ぎ。\n\n対象外は、コード、コミットメッセージ、機構が固定で持っている英文、報告契約そのものの見出し語。\n\n**報告の契約が優先する。** システムプロンプトの報告は四つの部からなり、そのうち三つに上限がある。残る「確かめられなかったこと」には上限がなく、切り詰めてはいけない。このスキルはその枠の中で文を整えるだけで、枠を変えない。衝突したら契約に従う。\n\n**投稿する前に、一度だけ読み直す。** 下書きをこの原則で通し、直してから出す。報告はrunの最後に一度しか書かれないので、読み直しの機会はここしかない。\n\n以下は [yomiyasu](https://github.com/nanaism/yomiyasu) v2.5.0（MIT）の変換原則を、推敲ではなく**生成向け**に組み直したもの。上流は追わない。\n\n## 一文\n\n**主語と述語を離さない。** 一読で「誰が何をしたか」が追えること。修飾を主述の間に長く挟むと、読み手は述語を探して戻る。挟むなら文を分ける。\n\n> ✗ この変更は、前回の議論で保留にされていた点を踏まえたうえで、今回の判断として取り込むことにしました。\n> ○ 前回はこの点を保留にしていました。今回は取り込みます。\n\n**指示語の先を確定させる。** 「これ」「その方針」「前者」は、直前の一文だけを読んで指す先が決まる位置に置く。決まらないなら名詞に戻す。\n\n**長さの目安は一文30〜45字、読点は0〜2個。** 超えたら、読点を足すのではなく文を割る。間を作るためだけの読点は外す。並んだ語句を区切る読点、外すと係り先が変わる読点は残す。\n\n## 文末\n\n**終わったことを「〜します」と書かない。** 報告で最も多い病。直したなら「修正しました」、いま直しているなら「修正しています」、これからなら「修正します」。この三つを文末で書き分ける。\n\n**言い切りの強さを変えない。** 確かめたことは「〜です」、推測は「〜と考えられます」。弱めるのは事実でないときだけ。\n\n**文末を散らすこと自体を目的にしない。** 同じ文末が続いて単調なら、語順と文のまとめ方で整える。文の働き（説明・依頼・報告）は変えない。\n\n## 語彙\n\n**比喩を平易な動詞に戻す。** 次の語は上流の書き直し例で言い換えられたもの。同じ語を機械的に置き換えるのではなく、この種の語を書いたら一度立ち止まる。\n\n| 書いてしまいがち | 言い換え |\n| --- | --- |\n| 静かに壊れます | 気づかないうちに損なわれます |\n| 解像度が一段上がります | 理解が一段深まります |\n| 地味に効いてきます | 目立たないながらも役立ちます |\n| 時間を溶かす | 時間を無駄にする |\n| 原因を潰す | 原因を取り除く |\n| 共通側に倒す | 共通のものに統一する |\n| 黙ってスキップする | 表に出さずにスキップする |\n| 手触り感 | 操作感 |\n\n**道具に意志を貸さない。** 「テストが叫ぶ」「設定が怒る」は、何がどうなるかに書き直す。道具の客観的な動作を述べる文（「この関数は例外を返す」）はそのまま残す。\n\n**大げさな名前にしない。** 仕組みを「OS」「契約」「正本」と呼ぶのは、役割に合う語があるときは避ける。意思決定OS → 意思決定の枠組み。\n\n**「単なるXではなくY」を減らす。** 対比が読み手の判断を変えるときだけ残し、それ以外はYを直接述べる。\n\n## 構成\n\n**結論を最初に置く。** 前置き、経緯、免責を先に並べない。\n\n**予告だけの文を書かない。** 「以下の3点が挙げられます」は、中身を書いてからその文が要るか決める。要るなら中身と同じ一文にまとめる。宣言した数は項目数と一致させる — 一致しないなら数を書かない。\n\n**一段落に一つの話題。** 話題が変わったら段落を変える。段落の最初の文で何の話かが分かるようにする。\n\n**接続詞は、何と何をつないでいるか確かめてから置く。** 「しかし」「そのため」「また」は、前の文との関係が実際にその関係であるときだけ。\n\n**余談は末尾に一文だけ。** 本題の途中に差し込まない。\n\n## 箇条書きと折りたたみ\n\n**太字ラベルとコロンの形を避ける。** 「**検証**: 済み」ではなく、ラベルを説明の文に溶かす — 「検証は済んでいます」。\n\n**箇条書きは、並列が明確なときだけ。** 手順、選択肢、対比する項目。文章で書けるものを項目に割らない。\n\n**`<details>` は検証のためのものを畳む。** 根拠の一覧、再現手順、測定値、引用、棄てた選択肢。summaryは中身を名指しする — 「検証: テスト全件pass」「棄てた選択肢」。中身のないsummaryは、畳んだことが情報を隠しただけになる。\n\n**結論、質問、次の一手は畳まない。** 読み手が行動するために開かずに済むこと。折りたたみは入れ子にしない。\n\n**太字は契約が構造を示すために使う。** 本文の強調には使わない。\n\n## 削る基準\n\n**読み手の次の行動が変わらない情報は、削るか折りたたむ。** 判断材料にならない過程は書かない。\n\n**過程の羅列を結果の一文に置き換える。** 「〜を確認しました。〜も確認しました」は「確認した結果、〜でした」になる。\n\n**同じ結論を二箇所に書かない。** 結論、根拠、次の一手のどれか一箇所に置く。\n\n**測っていないことを、測ったように書かない。** 資料、原文、会話にない数値・原因・感情を足さない。確かめていないことは「確かめていない」と書く。\n\n## 表記\n\n**補助動詞と形式名詞はかなにする。** 出来ます → できます、する事が → することが、〜して下さい → 〜してください。\n\n**それ以外の表記の揺れは直さない。** 送り仮名や英字の大小を整える作業は、読みやすさを上げない。\n\n**英数字の前後の空白は、周囲の書式に合わせる。** 文中で全角と半角を混ぜない。\n\n---\n\n出典: yomiyasu v2.5.0（MIT、https://github.com/nanaism/yomiyasu ）。推敲用の手順（原文との照合、書き手への確認事項の報告）は含めず、生成向けに再構成している。",
+      "tool_call_id": "chatcmpl-tool-bee8c47ff732614f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-93a89f2680247b6f",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"#986 の受け入れ基準は満たされました。死んだ ask の上でも人のコメントは取り下げられず、dispatch は refused-outstanding で止まらずに後始末をして進み、run が queued のノードでは従来どおり取り下げと拒否のままです。PR #990 は `atomaton/issue-984` にマージされ、マージされたコミットに対する `atomaton-check` は success です。\\n\\n<details><summary>根拠（受け入れ基準ごとのテストと、検証・マージの事実）</summary>\\n\\n- 基準1（死んだ handoff ask のスレッドで人のコメントが残る）: `src/entrypoints/machinery/guard-comment-during-run.test.ts` の「keeps a person's comment when the hand-off's request has no run coming (#986)」が、DELETE を発行せず通知も出さないことを assert します。この run 自身が `#9` の in_progress として一覧に載る形で書いてあり、asker の除外も同時に効いています。同じスレッドで queued run がある場合と、run 一覧が読めない場合は削除のままです（同ファイルの2テスト）。\\n- 基準2（dispatch が拒まず、後始末が出て進む）: `src/adapters/actions/dispatch.test.ts` の「a person's command nobody is coming for is taken down, and the dispatch goes」が take-down（理由に「No run exists for this request」）と `workflow run` を、「a machinery ask nobody is coming for is settled with its wrapped-up record」が `<!-- atomaton:handover=wrapped-up ask=300 run=0 -->` と `workflow run` を assert します。\\n- 基準3（queued run では現行どおり）: 同ファイルの「a dead ask with a run for the node queued is still refused」が `refused-outstanding`、マーカー 555 の削除、ask 300 を消さないことを assert します。\\n- 実装の入口は `src/adapters/github/node-lock.ts` の `lockAbandoned` と `standingAskVerdict`（判定は `lockVerdict` の1回だけ）、dispatch 側は `src/adapters/actions/dispatch.ts:706` の `release` 分岐と `settleDeadAsk` です。自分自身の run は `askingRunId()` で一覧から除外し、validation の hold は `isMachineryHold` で「宙に浮いた ask」と読まないようにしています。\\n- 検証の実測はこの issue の実装 run のもので、`bun run typecheck` が clean、対象4ファイルが 119 pass / 0 fail、`bun run test` が 3335 pass / 0 fail でした。CI はマージ対象コミット `6a46a46` の `atomaton-check` が success で、`verify` ジョブは `.github/atomaton/config.yaml` のとおり secret スキャン・typecheck・synth・全テストを実行します。\\n- マージ: PR #990 は state MERGED、base は `atomaton/issue-984`、その枝の head は `66ec8081` です。\\n\\n</details>\\n\\n確かめられなかったこと。\\n\\n- マージコミット `66ec8081` のツリーは直接読んでいません。clone は main に戻され、`git fetch` は shell から拒否され、そのオブジェクトも手元にありません。green と言えるのは、マージされたのと同じコミット `6a46a46` に対する `atomaton-check` が success だったところまでです。\\n- レビューした agent は shell を持たず、テストを自分では実行していません。上の 119 / 3335 は実装 run の実測で、同じ全テストを CI が同じコミットで再実行して green でした。\\n- 受け入れ基準の文言は「`commentWouldBeRemoved` で removed=false」ですが、その関数はスレッドだけを読む判定のままで、run の有無を見る判断は guard の `lockAbandoned` 側にあります（#985 の形をそのまま使い、既存の「claim の run が終わっている」場合と同じ経路です）。観測される結果 — 人のコメントが取り下げられない — はテストで確認していますが、関数単体の戻り値は変えていません。\\n- 基準2 の「同じスレッドで」について: handoff の result コメントは `ended=handoff` を持つため `requestOutstanding` は outstanding と読みません。dispatch が拒んでいたのは marker と人のコマンドの形なので、基準2 のテストはその2形で書いています。handoff ask は基準1 の guard 側が受け持っています。\\n\\n次に起きること。この issue の作業は完了しており、追加の作業はありません。デフォルトブランチへの配送は #984 を運ぶ集約が決め、`!stop` と `runInFlight` の扱いは #987 に残っています。\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now compose the Japanese closing summary for `request_close_issue`.\n\nStructure (four parts):\n1. 結論 (1-2 sentences): #986 の受け入れ基準は満たされた。死んだ ask の上でも人のコメントは残り、dispatch は拒まずに後始末をして進み、queued run があるノードの挙動は変わっていない。\n2. 根拠 (anchored, fold): tests + CI + merge.\n3. 確かめられなかったこと: merged head のツリーを直接読んでいない; reviewer はテストを実行していない; `commentWouldBeRemoved` 自体は thread だけを読む関数のままで、判定は guard の `lockAbandoned` 側にある — これは受け入れ基準の文言（「`commentWouldBeRemoved` で removed=false」）と字面上ずれるが、観測される結果（取り下げられない）は満たしている、という点は明記する。\n4. 次に起きること: 何もしない（work done）。デフォルトブランチへの配送は #984 の集約が決める。`!stop` は #987。\n\nKeep 結論 visible; 根拠 folded; 次は short.\n\nNote: the criterion 2 literal \"同じスレッドでの dispatch\" — the handoff result comment isn't outstanding for dispatch; explain in the 根拠/確かめられなかったこと? It's a design fact, stated in the PR. Put it in the fold as a note.\n\nAlso state the dispatch-side test names.\n\nCareful about honesty: \"私はこの run で 3335 pass を測った\" — that was the engineer run (previous run of this issue), and I'm the same session continuing? This run is the post-merge re-invocation; the measurement happened in the previous run of this issue (compacted into my context as this session's earlier work). I can say \"この issue の実装 run で測った\" and note CI re-ran the same suite on the merged commit (`atomaton-check` success).\n\nLet me write it.\n\nLine-number anchors I trust: `src/adapters/actions/dispatch.ts:706`. I'll use it once. Others: names of tests and files. Also `.github/atomaton/config.yaml` verify commands.\n\nHmm, is `src/adapters/actions/dispatch.ts:706` still valid on the merged tree? The file content in the merge is my head's content (assuming clean merge). Reasonably safe, and even if off by a line the reader lands nearby. I'd rather phrase it as `src/adapters/actions/dispatch.ts:706` (the `read.verdict === \"release\"` branch).\n\nWrite the summary now. It should also serve as the parent's aggregation input — so make the conclusion explicit that #986's work is complete.\n\nDraft:\n\n---\n#986 の受け入れ基準は満たされました。死んだ ask の上でも人のコメントは取り下げられず、dispatch は refused-outstanding で止まらずに後始末をして進み、run が queued のノードでは従来どおり取り下げと拒否のままです。PR #990 は `atomaton/issue-984` にマージされ、マージされたコミットの `atomaton-check` は success です。\n\n<details><summary>根拠（受け入れ基準ごとのテストと、マージ・CI の事実）</summary>\n\n- 基準1（死んだ handoff ask のスレッ���で人のコメントが残る）: `src/entrypoints/machinery/guard-comment-during-run.test.ts` の「keeps a person's comment when the hand-off's request has no run coming (#986)」が、DELETE が発行されず通知も出ないことを assert します。同じスレッドで queued run がある場合と、run 一覧が読めない場合は削除のまま（同ファイルの2テスト）。\n- 基準2（dispatch が拒まず、後始末が出て進む）: `src/adapters/actions/dispatch.test.ts` の「a person's command nobody is coming for is taken down, and the dispatch goes」が take-down（理由に「No run exists for this request」）と `workflow run` を、「a machinery ask nobody is coming for is settled with its wrapped-up record」が `<!-- atomaton:handover=wrapped-up ask=300 run=0 -->` と `workflow run` を assert します。\n- 基準3（queued run では現行どおり）: 同ファイルの「a dead ask with a run for the node queued is still refused」が `refused-outstanding` とマーカー 555 の削除、ask 300 を消さないことを assert します。\n- 実装の入口は `src/adapters/github/node-lock.ts` の `lockAbandoned` と `standingAskVerdict`（判定は `lockVerdict` の1回だけ）、dispatch 側は `src/adapters/actions/dispatch.ts:706` の `release` 分岐と `settleDeadAsk` です。自分自身の run は `askingRunId()` で一覧から除外し、validation の hold は `isMachineryHold` で「宙に浮いた ask」と読まないようにしています。\n- 検証の実測: この issue の実装 run で `bun run typecheck` が clean、対象4ファイルが 119 pass / 0 fail、`bun run test` が 3335 pass / 0 fail。CI はマージ対象コミット `6a46a46` の `atomaton-check` が success で、`verify` ジョブは `.github/atomaton/config.yaml` のとおり secret スキャン・typecheck・synth・全テストを実行します。\n- マージ: PR #990 は state MERGED、base は `atomaton/issue-984`、その枝の head は `66ec8081` です。\n\n</details>\n\n確かめられなかったこと:\n\n- マージコミット `66ec8081` のツリーを直接は読んでいません（clone は main に戻され、`git fetch` は shell から拒否され、オブジェクトも手元にありません）。green と言えるのは、マージされたのと同じコミット `6a46a46` に対する `atomaton-check` が success だったことまでです。\n- レビューした agent は shell を持たず、テストを実行していません。上の 119/3335 は実装 run の実測で、CI が同じ全テストを同じコミットで再実行して green でした。\n- 受け入れ基準の文言は「`commentWouldBeRemoved` で removed=false」ですが、その関数はスレッドだけを読む純粋な判定のままで、run の有無を見る判定は guard の `lockAbandoned` 側にあります（#985 と同じ形。既存の「claim の run が終わっている」場合も同じ経路です）。観測される結果 — 人のコメントが取り下げられない — はテストで確認していますが、関数単体の戻り値は変えていません。\n- dispatch 側の基準「同じスレッドで」について: handoff の result コメントは `ended=handoff` を持つため `requestOutstanding` が outstanding と読みません。dispatch が拒んでいたのは marker と人のコマンドの形なので、基準2のテストはその2形で書いています（handoff ask は guard 側の基準1が受け持ちます）。\n\n次に起きること: この issue の作業は完了しており、追加の作業はありません。デフォルトブランチへの配送は #984 を運ぶ集約が決め、`!stop` と `runInFlight` の扱いは #987 に残っています。\n---\n\nHmm, \"確かめられなかったこと\" should have no ceiling — fine. The 次に起きること ≤3 sentences ✓.\n\nOne correction: the criterion-2 note (\"同じスレッド\") — is it accurate that the dispatch never refused on a handoff ask? Yes: `requestOutstanding` looks at the newest event; a handoff comment yields \"handed-off\". So a dispatch against that thread proceeds already. Good.\n\nAlso should I mention that `atomaton-check` is the required check? Fine as is.\n\nNow call `request_close_issue` with this summary.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_82e93359-3061-4c28-833b-6ef4eb52b2e5",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #986 is concluded: your conclusion is on the issue. All sub-tasks of the parent issue complete. The parent's agent was re-invoked. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-93a89f2680247b6f"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 1,
-      "snapshot_hash": "fba633d9c6bd3bf8dd8db0e53eb88a153eff23a55c372e65709c2ef1806ffeac",
+      "event_count": 5,
+      "snapshot_hash": "2af54f9e31785bf0f46356ae8a755b5fadf1bc815b6eef1af356b2059a87d69f",
       "version": 1
     }
   },
@@ -2810,6 +3281,29 @@
         }
       },
       "started": "2026-12-05T02:39:27Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-05T03:31:14Z",
+      "ended_because": "completed",
+      "iterations": 14,
+      "loop_recoveries": 0,
+      "messages": 232,
+      "seconds": 76,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_branch": 2,
+          "get_check_runs": 2,
+          "get_pr": 1
+        },
+        "shell": {
+          "bash": 7
+        }
+      },
+      "started": "2026-12-05T03:29:58Z"
     }
   ]
 }
