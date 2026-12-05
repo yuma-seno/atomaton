@@ -499,16 +499,4 @@ describe("the hand-back's acknowledgment of a take-down during the wait (#967)",
     expect(text).toContain("@mocha — the comment you wrote during the wait was taken down");
     expect(text).toContain("Comment again if you still want that run");
   });
-
-  /** A thread that cannot be read is a notice without the sentence, not without the hand-back. */
-  test("posts the notice without the acknowledgment when the thread cannot be read", () => {
-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), ["--repo", "o/r", "--number", "7", "--why", "not-armed"], {
-      rules: [OPEN_PR],
-    });
-    expect(r.status, r.stderr).toBe(0);
-    const call = r.ghCalls.find((c) => c.includes("comment")) ?? [];
-    const text = call[call.indexOf("--body") + 1] ?? "";
-    expect(text).toContain("the turn is yours");
-    expect(text).not.toContain("taken down");
-  });
 });

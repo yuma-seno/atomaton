@@ -372,10 +372,11 @@ function main(): void {
   // #967: a person's command taken down while the node was parked is gone from the
   // thread, and a hand-back is the moment to say so — the person reading "the turn is
   // yours" otherwise reads the removed command as queued and waiting. From the SAME
-  // read the stand-down judged, not a second listing; a thread that could not be read
-  // leaves the sentence off rather than the hand-back. Computed before the decision,
-  // because both writes that can follow carry it: the full notice, and the return
-  // record a later expiry for the same head posts instead of the prose.
+  // read the stand-down judged, not a second listing; an unreadable thread stands the
+  // whole expiry down (#964's rule 1), so the sentence adds nothing there and the
+  // narrowing below is for the reader's type, not a fallback. Computed before the
+  // decision, because both writes that can follow carry it: the full notice, and the
+  // return record a later expiry for the same head posts instead of the prose.
   const takenDown = thread === undefined ? undefined : takeDownDuringPark(thread);
 
   let checks: StandingVerdict[] | undefined;
