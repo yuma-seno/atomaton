@@ -110,25 +110,35 @@ function inChild<T>(expression: string): T {
   return JSON.parse(proc.stdout.toString()) as T;
 }
 
-/** `liveRunForNode` for one node. */
-function presence(number: number): RunPresenceRead {
-  return inChild<RunPresenceRead>(`liveRunForNode("o/r", ${number})`);
+/** `liveRunForNode` for one node, from a given run. */
+function presence(number: number, ownRunId: number | undefined): RunPresenceRead {
+  return inChild<RunPresenceRead>(`liveRunForNode("o/r", ${number}, ${ownRunId ?? "undefined"})`);
 }
 
 /** `standingAskOn` for one node, with the judgement `askFreshness` puts on it. */
-function ask(number: number): AskRead {
+function ask(number: number, ownRunId: number | undefined = undefined): AskRead {
   return inChild<AskRead>(
     `(() => {\n` +
-      `  const standing = standingAskOn("o/r", ${number});\n` +
+      `  const standing = standingAskOn("o/r", ${number}, ${ownRunId ?? "undefined"});\n` +
       `  return { standing: standing ?? null, freshness: standing === undefined ? null : askFreshness(standing, ${NOW}) };\n` +
       `})()`,
   );
 }
 
-/** One `gh run list` answer, from the runs as `--json` would print them. */
-function listing(...runs: { title: string; status: string }[]): string {
-  return JSON.stringify(runs.map((run) => ({ displayTitle: run.title, status: run.status })));
+/**
+ * One `gh run list` answer, from the runs as `--json` would print them.
+ *
+ * Every run gets an id, because the read has to tell the run that is asking from the runs
+ * that are coming. `id` defaults to one no case here asks with.
+ */
+function listing(...runs: { title: string; status: string; id?: number }[]): string {
+  return JSON.stringify(
+    runs.map((run) => ({ databaseId: run.id ?? 999, displayTitle: run.title, status: run.status })),
+  );
 }
+
+/** The run making the read, in the cases that ask from inside a run of the node's own. */
+const ASKING = 500;
 
 /** The three listings, every workflow answered — an unanswered one is a failed read. */
 function runs(answers: { runner?: string; entry?: string; manual?: string } = {}): Rule[] {
@@ -172,19 +182,19 @@ describe("liveRunForNode", () => {
   test("a run titled for the node that has not finished is a run that may still come", () => {
     const queued = withFakeGh(
       runs({ runner: listing({ title: "engineer on #42", status: "queued" }) }),
-      () => presence(42),
+      () => presence(42, undefined),
     );
     expect(queued.result).toEqual({ read: true, live: true });
     // The entry workflows' own shape: the node alone, no agent in the title. A person's
     // command's first run exists only as its caller's, so this is the same fact.
-    const entry = withFakeGh(runs({ entry: listing({ title: "#42", status: "in_progress" }) }), () => presence(42));
+    const entry = withFakeGh(runs({ entry: listing({ title: "#42", status: "in_progress" }) }), () => presence(42, undefined));
     expect(entry.result).toEqual({ read: true, live: true });
   });
 
   test("a finished run is not one that may still take the turn", () => {
     const read = withFakeGh(
       runs({ runner: listing({ title: "engineer on #42", status: "completed" }) }),
-      () => presence(42),
+      () => presence(42, undefined),
     );
     expect(read.result).toEqual({ read: true, live: false });
   });
@@ -197,12 +207,12 @@ describe("liveRunForNode", () => {
       { title: "Atomaton Check on 0d5c1f2", status: "in_progress" },
       { title: "Atomaton Manual Comment", status: "in_progress" },
     );
-    const read = withFakeGh(runs({ runner: other, entry: other, manual: other }), () => presence(42));
+    const read = withFakeGh(runs({ runner: other, entry: other, manual: other }), () => presence(42, undefined));
     expect(read.result).toEqual({ read: true, live: false });
   });
 
   test("the runner and both entry workflows are asked by file name", () => {
-    const read = withFakeGh(runs(), () => presence(42));
+    const read = withFakeGh(runs(), () => presence(42, undefined));
     const workflows = read.calls.map((argv) => argv[argv.indexOf("--workflow") + 1]);
     expect(workflows).toEqual(["atomaton-runner.yml", "atomaton-entry.yml", "atomaton-manual-comment.yml"]);
   });
@@ -210,16 +220,55 @@ describe("liveRunForNode", () => {
   test("a listing that failed is not 'no run'", () => {
     const read = withFakeGh(
       [{ match: ["run", "list", "atomaton-runner.yml"], code: 1, stderr: "HTTP 403: Resource not accessible\n" }],
-      () => presence(42),
+      () => presence(42, undefined),
     );
     expect(read.result).toEqual({ read: false, why: "HTTP 403: Resource not accessible" });
   });
 
   test("a listing that is not JSON is not 'no run' either", () => {
     const read = withFakeGh([{ match: ["run", "list", "atomaton-runner.yml"], stdout: "not json" }], () =>
-      presence(42),
+      presence(42, undefined),
     );
     expect(read.result).toEqual({ read: false, why: "the run listing was not JSON" });
+  });
+});
+
+describe("liveRunForNode, from inside a run of the node's own", () => {
+  test("the run that is asking is not a run that is coming", () => {
+    // #984's shape after the first attempt: an issue command starts atomaton-manual-comment,
+    // whose run is titled `#N`, and the guard is a step INSIDE it. Counting it would answer
+    // "a run is coming" with the run that is asking, and the device would never fire.
+    const read = withFakeGh(
+      runs({ manual: listing({ id: ASKING, title: "#42", status: "in_progress" }) }),
+      () => presence(42, ASKING),
+    );
+    expect(read.result).toEqual({ read: true, live: false });
+  });
+
+  test("another run for the same node still counts", () => {
+    const read = withFakeGh(
+      runs({
+        manual: listing(
+          { id: ASKING, title: "#42", status: "in_progress" },
+          { id: 501, title: "engineer on #42", status: "queued" },
+        ),
+      }),
+      () => presence(42, ASKING),
+    );
+    expect(read.result).toEqual({ read: true, live: true });
+  });
+
+  test("an excluded asker does not hide another node's run either", () => {
+    const read = withFakeGh(
+      runs({
+        manual: listing(
+          { id: ASKING, title: "#42", status: "in_progress" },
+          { id: 501, title: "#43", status: "in_progress" },
+        ),
+      }),
+      () => presence(42, ASKING),
+    );
+    expect(read.result).toEqual({ read: true, live: false });
   });
 });
 
@@ -235,6 +284,16 @@ describe("standingAskOn", () => {
       run: { read: true, live: false },
     });
     expect(read.result.freshness).toBe("stale");
+  });
+
+  test("the dead ask stays dead when the only run is the one asking", () => {
+    // The end-to-end of the review's finding: the guard's own run is the only run GitHub
+    // lists for the node, so the ask must still read as stranded once the grace has passed.
+    const own = runs({ manual: listing({ id: ASKING, title: "#42", status: "in_progress" }) });
+    expect(withFakeGh([thread([HANDOFF]), ...own], () => ask(42, ASKING)).result.freshness).toBe("stale");
+    // And the same listing, read from outside a run, is a run that holds it — which is what
+    // makes the exclusion a decision rather than a filter that hides the answer.
+    expect(withFakeGh([thread([HANDOFF]), ...own], () => ask(42, undefined)).result.freshness).toBe("fresh");
   });
 
   test("a run for the node holds the same ask", () => {

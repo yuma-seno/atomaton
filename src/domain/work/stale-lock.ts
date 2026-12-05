@@ -171,7 +171,10 @@ export type RunPresenceRead =
  *
  * Which ask stands is not a field, and cannot be: the read that produces this takes the
  * NEWEST request on the thread, so an ask with a newer request behind it is not this one
- * at all — that newer ask is the ball, and it is judged on its own facts.
+ * at all — that newer ask is the ball, and it is judged on its own facts. That is a
+ * precondition of the shape, not something to check again here: a caller that judged an
+ * ask it found earlier would be judging a dead letter, and the freshness it gets back says
+ * so about the wrong comment.
  */
 export interface StandingAsk {
   /** The ask comment's id — the name every record about it carries. */
