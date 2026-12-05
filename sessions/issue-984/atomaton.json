@@ -955,7 +955,7 @@
     },
     {
       "role": "user",
-      "content": "Atomaton: All sub-tasks completed (last: #985). Re-invoking the parent's agent for aggregation.",
+      "content": "Atomaton: All sub-tasks completed (last: #985). Re-invoking the parent's agent for aggregation.\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-05T02:36:53Z",
@@ -1021,13 +1021,125 @@
       "role": "tool",
       "content": "{\"dispatched\":[\"#986→engineer\",\"#987→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
       "tool_call_id": "chatcmpl-tool-89bed297ff7dc051"
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #987**\n\n#987 の受け入れ基準は merged head で満たされています。`!stop` が、run が一度も取りに来なかった ask を持つノードで `wrapped-up ask=<ask> run=0` を領収書の後の別コメントとして書き、ラベルを `atomaton/waiting-for-person` に移します。claim のある生きた run・queued run・unknown では何も書かず、parked では既存の `parkExit` 経路だけが動きます。\n\n**根拠**\n\n- PR #989 は state `MERGED`、base は `atomaton/issue-984` です。この PR の全変更は 2 ファイル 384 行（`src/**` のみ、`package.json` は触っていません）。\n- マージ後に `atomaton/issue-984` が持つファイルは、PR の diff が示す post-image と同じ blob でした。`request-stop.ts` は `2ab7ea9f7204aeebb6fec06238d5ac9f14994255`、`request-stop.test.ts` は `2d8726aeb271e9b29b78c5c52503a22d1651d568` で、GitHub の contents API と、diff を当て直した手元のファイルの `git hash-object` が一致しています。\n- その同一バイトの内容に対して、前の run が `bun run test` で 3347 pass / 0 fail（243 files）、`bun test src/entrypoints/machinery/request-stop.test.ts` で 43 pass / 0 fail、`bun run typecheck` で exit 0 を確認しました。\n- 基準ごとのテストは `src/entrypoints/machinery/request-stop.test.ts:405`（死んだ ask で記録が書かれ、`waiting-for-person` が付き `in-progress` が外れる）、`:437`（queued）、`:444`（claim）、`:454`（run 一覧が読めない）、`:461`（猶予の内側）、`:473`（parked では park の ending だけが書かれ、`gh run list` を一度も読まない）です。\n- 判定は #985 の装置そのものです。`src/entrypoints/machinery/request-stop.ts:224` の `strandedAskExit` は `askFreshness` の三値だけを見て `stale` のときだけ記録を返し、`:393` は park が成立したら装置を読まず、`:321` が `GITHUB_RUN_ID` を渡して依頼中の run 自身を除外します。記録は `:237` で `handoverRecordBody` を通すので、ending の語彙では書かれません。\n\n<details><summary>確かめられなかったこと</summary>\n\nmerge commit 自体には check run がありません（`get_check_runs` は `0a1358f` に対して `[]`）。非既定ブランチへの push に CI を走らせるものは無いためで、merged head での green は「PR head と同じバイトの内容が CI と前の run の suite で green」という同一性からの判断です。merge commit を checkout して `bun test` を走らせたわけではありません。この run の作業ツリーは main に戻っており、`git fetch` はシェルから使えません。\n\n実 GitHub に対して `!stop` を撃つ実地確認もしていません。`GITHUB_RUN_ID` と `gh run list --json databaseId` が同じ値であること、50 分の猶予の妥当性は #985 の前提を引き継いでいます。人のコメントが取り下げられなくなるのは #986 の guard/dispatch 接続が着地してからで、この issue の範囲外です。\n\n</details>\n\n**次に起きること** — #987 の作業は完了です。#984 の集約がこの sub-issue の完了を読み、親ブランチの内容を既定ブランチへ届ける段で親側が判断します。\n\nLinked pull requests:\n- #989 !stop が実在しない run を待たずにターンを人に返す (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-05T03:06:43Z",
+        "event_type": "issue_comment",
+        "id": 7430800052,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #986**\n\n#986 の受け入れ基準は満たされました。死んだ ask の上でも人のコメントは取り下げられず、dispatch は refused-outstanding で止まらずに後始末をして進み、run が queued のノードでは従来どおり取り下げと拒否のままです。PR #990 は `atomaton/issue-984` にマージされ、マージされたコミットに対する `atomaton-check` は success です。\n\n<details><summary>根拠（受け入れ基準ごとのテストと、検証・マージの事実）</summary>\n\n- 基準1（死んだ handoff ask のスレッドで人のコメントが残る）: `src/entrypoints/machinery/guard-comment-during-run.test.ts` の「keeps a person's comment when the hand-off's request has no run coming (#986)」が、DELETE を発行せず通知も出さないことを assert します。この run 自身が `#9` の in_progress として一覧に載る形で書いてあり、asker の除外も同時に効いています。同じスレッドで queued run がある場合と、run 一覧が読めない場合は削除のままです（同ファイルの2テスト）。\n- 基準2（dispatch が拒まず、後始末が出て進む）: `src/adapters/actions/dispatch.test.ts` の「a person's command nobody is coming for is taken down, and the dispatch goes」が take-down（理由に「No run exists for this request」）と `workflow run` を、「a machinery ask nobody is coming for is settled with its wrapped-up record」が `` と `workflow run` を assert します。\n- 基準3（queued run では現行どおり）: 同ファイルの「a dead ask with a run for the node queued is still refused」が `refused-outstanding`、マーカー 555 の削除、ask 300 を消さないことを assert します。\n- 実装の入口は `src/adapters/github/node-lock.ts` の `lockAbandoned` と `standingAskVerdict`（判定は `lockVerdict` の1回だけ）、dispatch 側は `src/adapters/actions/dispatch.ts:706` の `release` 分岐と `settleDeadAsk` です。自分自身の run は `askingRunId()` で一覧から除外し、validation の hold は `isMachineryHold` で「宙に浮いた ask」と読まないようにしています。\n- 検証の実測はこの issue の実装 run のもので、`bun run typecheck` が clean、対象4ファイルが 119 pass / 0 fail、`bun run test` が 3335 pass / 0 fail でした。CI はマージ対象コミット `6a46a46` の `atomaton-check` が success で、`verify` ジョブは `.github/atomaton/config.yaml` のとおり secret スキャン・typecheck・synth・全テストを実行します。\n- マージ: PR #990 は state MERGED、base は `atomaton/issue-984`、その枝の head は `66ec8081` です。\n\n</details>\n\n確かめられなかったこと。\n\n- マージコミット `66ec8081` のツリーは直接読んでいません。clone は main に戻され、`git fetch` は shell から拒否され、そのオブジェクトも手元にありません。green と言えるのは、マージされたのと同じコミット `6a46a46` に対する `atomaton-check` が success だったところまでです。\n- レビューした agent は shell を持たず、テストを自分では実行していません。上の 119 / 3335 は実装 run の実測で、同じ全テストを CI が同じコミットで再実行して green でした。\n- 受け入れ基準の文言は「`commentWouldBeRemoved` で removed=false」ですが、その関数はスレッドだけを読む判定のままで、run の有無を見る判断は guard の `lockAbandoned` 側にあります（#985 の形をそのまま使い、既存の「claim の run が終わっている」場合と同じ経路です）。観測される結果 — 人のコメントが取り下げられない — はテストで確認していますが、関数単体の戻り値は変えていません。\n- 基準2 の「同じスレッドで」について: handoff の result コメントは `ended=handoff` を持つため `requestOutstanding` は outstanding と読みません。dispatch が拒んでいたのは marker と人のコマンドの形なので、基準2 のテストはその2形で書いています。handoff ask は基準1 の guard 側が受け持っています。\n\n次に起きること。この issue の作業は完了しており、追加の作業はありません。デフォルトブランチへの配送は #984 を運ぶ集約が決め、`!stop` と `runInFlight` の扱いは #987 に残っています。\n\nLinked pull requests:\n- #990 Let a person's comment through a request no run took up (#986) (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-05T03:31:10Z",
+        "event_type": "issue_comment",
+        "id": 7431126572,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #986). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-05T03:31:12Z",
+        "event_type": "issue_comment",
+        "id": 7431126973,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8834fdb8207c5837",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\": 985}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-8d8bec95e604e142",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git -C /home/runner/work/atomaton/atomaton status --porcelain && git -C /home/runner/work/atomaton/atomaton branch --show-current && git -C /home/runner/work/atomaton/atomaton log --oneline -5\"}"
+          }
+        }
+      ],
+      "reasoning_content": "All three children (#985, #986, #987) are done and merged into `atomaton/issue-984`. Now, as the parent, I aggregate: verify children's work satisfies the parent outcome, then deliver — call `create_pr` for this issue's branch, or `/engineer` when it needs work first.\n\nLet me verify: children closed? #985, #986, #987 all have merged PRs (#988, #989, #990) into atomaton/issue-984. Their reports say merged. Let me verify branch state: check the branch has the work, clean worktree. Per aggregation step 5: \"Deliver the accumulated work. Each child merged into this issue's own branch rather than into the base, so the base has none of it yet — call create_pr(title=..., body=...) to open that branch's pull request, or hand the delivery to /engineer when it needs work first.\"\n\nSo: verify the branch is clean/behind-or-equal, then create_pr from atomaton/issue-984 to base (main). Also I should judge whether the children's work satisfies the parent's ask (the invariant). The children delivered:\n- #985: dead-ask judgement (askFreshness/lockVerdict).\n- #986: guard keeps person's comments on dead ask; dispatch proceeds past dead ask with cleanup.\n- #987: !stop settles a dead ask and returns turn to person.\n\nParent outcome: no state where nobody holds the ball and a person can't intervene. Covered: guard no longer retracts on dead asks, restart commands work, stop works. Passive auto-heal (no person) not delivered — sweep was deliberately removed; I flagged this as a decision left to the person. That's within the issue's \"少なくとも\" minimum, and the primary ask is satisfied at every interaction point.\n\nBefore create_pr: sync_branch / merge base into branch? The delivery: create_pr requires clean worktree and local/remote HEAD equality. Also the branch may be behind base (main) — check_merge_readiness would flag \"branch behind base\" as blocker. I could call merge_base_into_branch to bring main in. Let me first check the branch state.\n\nSteps this turn:\n1. Verify children closed + branch state (get_issue for 985/986/987 already shown done; check branch).\n2. get_branch(atomaton/issue-984), git status.\n3. Possibly merge_base_into_branch if behind.\n4. create_pr with reviewer... reviewer param: name an agent (\"reviewer\") or \"\"? Default \"reviewer\" agent exists. The machinery: create_pr dispatches CI validation; then reviewer. I'll use default reviewer.\n\nThen after CI/review... the session: create_pr with validation_dispatched true ends the session (re-invoked later). Let me do the checks.\n\nLet me check worktree status and branch equality.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":\"2026-12-05T02:36:48Z\",\"createdAt\":\"2026-12-05T00:54:16Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zfP2Q\",\"name\":\"atomaton/sub-issue\",\"description\":\"Child delivery task managed by Atomaton\",\"color\":\"8250df\"},{\"id\":\"LA_kwDOUudl8s8AAAAC4zfeDA\",\"name\":\"atomaton/launched\",\"description\":\"Atomaton has dispatched an agent for this sub-task\",\"color\":\"1f883d\"}],\"number\":985,\"state\":\"CLOSED\",\"title\":\"未請求の機械保持 ask が死んだことを判定する共通の装置（stale-lock の拡張）\",\"body\":\"konban Issue #16 の実障害の土台になる部分です。機械が dispatch した runner run には `workflow_run` イベントが発生しない（GITHUB_TOKEN の再帰防止）ため、`Atomaton Run Watch` は machinery 起動の chain を一切監視できません（`src/workflows/atomaton-run-watch.wac.ts:41-44`, `118-126`）。削除済みの scheduled sweep の代わりに設計上は「read で治る」ことが前提ですが、read 側の治しは claim（`atomaton:took`）・park・awaiting-checks のみが対象で（`src/domain/work/stale-lock.ts`）、**claim も run も無い未請求の機械保持**は何も判定していません。その結果、handoff の ask（`ended=handoff` の result コメント、後継 run がこれを claim する）の dispatch が発火しないと、guard は holder=machine のまま人のコメントを永久に取り下げます（`src/adapters/github/thread.ts:553-566`）。\\n\\n## スコープ\\n\\n`domain/work/stale-lock.ts` の一族に、未請求の機械的 ask（人のコマンド、dispatch マーカー、handoff の result コメント）が「死んだ」（どの run も来ない）ことを判定する装置を追加する。消費者は後続の sub-issue（guard・dispatch・stop）で、この先に着地させる。\\n\\n判定の証拠はスレッドと run の事実のみ、推測なし：\\n\\n- その ask に対する claim（`atomaton:took`）が無い。\\n- それに答える ending / `ended=refused` / wrapped-up 記録が無い。\\n- それより新しい dispatch マーカーが無い（最新の要求が別に立っていれば、それは生きている）。\\n- このノードの runner run が GitHub 上に queued / in_progress で存在しない。`adapters/github/workflow-runs.ts` の run-name 読みを再利用し、タイトルは runner の \\\"`agent` on `#N`\\\" と entry の \\\"`#N`\\\" の二形に合わせる（`reconcile-run-ending.ts` の `parseRunTitle` と同じ語彙）。\\n- dispatch 受付直後は run 記録の API index が遅れることがあるため、短いリトライ／猶予で「死んだ」と誤判定しないこと。\\n\\n作法は既存の stale-lock に従うこと：\\n\\n- 読めない読みは第三の答え `unknown` とし、消費者は変化しない（既存の `LockFreshness` と同じ三分）。\\n- run の状態の読みは caller が渡す形にする（`RunStatusRead` と同じ分離）。pure 関数は domain に、GitHub を触る wrapper は adapter に置く。\\n- `domain/work/handover.ts` の三状態（`unclaimed` が機械のボール）と矛盾させない。\\n\\n## 制約\\n\\n- 変更は `src/**` のみ。`package.json` の version は触らない。\\n- scheduled sweep の復活はしない（削除は意図的な決定。`atomaton-run-watch.wac.ts` のモジュールコメントを参照）。\\n- 判定に Actions 読みを足す場合、消費者側 workflow の token permission（actions:read）が足りることを PR で確認して書く。\\n\\n## 受け入れ基準\\n\\n- 単体テスト：死んだ／生きている（queued run あり・claim あり・新しいマーカーあり）／unknown（読み失敗）が、証拠の組合せごとに正しく返る。\\n- 「dispatch 直後の lag」のテスト：run 記録がまだ見えない窓で dead を返さない。\\n- 判定は claim・park・awaiting-checks の既存判定と一つの決定として並ぶ（綴りの分岐が増えない）。\\n\\n## 検証\\n\\n`bun test`（該当テスト）が green。`bun run synth` で dist への影響を確認（コミット不要）。\\n\\n## 依存\\n\\nなし。これが先に着地し、後続二つの sub-issue がこの装置を輸入する。\\n\\n## クローズ条件\\n\\nこの sub-issue の PR が #984 のブランチに merge され、上記の単体テストが merged head で green であること。atomaton がその事実をもってクローズを判断する。\",\"total_comments\":4,\"parent\":{\"number\":984,\"title\":\"handoff の dispatch が発火しないと、ノードが「機械が保持」のまま固まり人の介入も取り下げられる\",\"state\":\"open\"},\"children\":[],\"pull_requests\":[{\"number\":988,\"title\":\"未請求の機械保持 ask が死んだことを判定する共通の装置（stale-lock）\",\"state\":\"done\"}]}",
+      "tool_call_id": "chatcmpl-tool-8834fdb8207c5837"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"atomaton/issue-984\\n66ec808 Merge pull request #990 from yuma-seno/atomaton/issue-986\\n0a1358f Merge pull request #989 from yuma-seno/atomaton/issue-987\\n6a46a46 Let a person's comment through a request no run took up (#986)\\n5461933 !stop ends a wait no run will ever take up (#987)\\n034b361 Merge pull request #988 from yuma-seno/atomaton/issue-985\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":355}",
+      "tool_call_id": "chatcmpl-tool-8d8bec95e604e142"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8bca4074d5323fa9",
+          "type": "function",
+          "function": {
+            "name": "sync_branch",
+            "arguments": "{}"
+          }
+        }
+      ],
+      "reasoning_content": "All three children closed, branch `atomaton/issue-984` clean at 66ec808. Now deliver: create_pr. The base is main (configured base branch). Before that, sync_branch to ensure local/remote equality, or just call create_pr which requires clean worktree and exact local/remote HEAD equality. Let me sync first to be safe.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"atomaton/issue-984\",\"status\":\"up_to_date\",\"ahead\":0,\"behind\":0}",
+      "tool_call_id": "chatcmpl-tool-8bca4074d5323fa9"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-85afd8124efc1108",
+          "type": "function",
+          "function": {
+            "name": "create_pr",
+            "arguments": "{\"body\": \"## 何が直るか\\n\\nhandoff の ask に対する dispatch が発火しなかったとき、ノードが「機械がボールを持っている」状態のまま固まり、人の介入が取り下げられていた障害（konban Issue #16 で実測）を、誰もボールを持っていない状態が無い形に直します。\\n\\n## 仕組みの変更\\n\\n- **死んだ ask の判定（#985 / PR #988）**：claim も run も無い未請求の機械保持（人のコマンド、dispatch マーカー、handoff の result コメント）が「どの run も来ない」ことを、スレッドと GitHub Actions の run 一覧の事実から判定する装置を `domain/work/stale-lock.ts` に追加。既存の claim・park・awaiting-checks 判定と一つの決定（`lockVerdict`）に並び、読めない読みは `unknown` で現行維持。dispatch 受付直後の run 記録の index lag は猶予で誤判定しない。\\n- **人のコメントが効く（#986 / PR #990）**：guard は開いた ask が dead のとき人のコメントを取り下げない。dispatch の outstanding チェックも拒まず先へ進み、死んだ ask を後始末する（人のコマンドは take-down、機械の ask は wrapped-up 記録）。queued run があるノードでは現行どおり。\\n- **!stop がターンを返す（#987 / PR #989）**：stop の確定は run が読むしかなく、run が存在しないと永久に確定しなかった。開いた ask が dead のとき、!stop が領収書の後の別コメントで `wrapped-up ask=<ask> run=0` を書き、ラベルを `atomaton/waiting-for-person` に移す。park では既存の `parkExit` 経路だけが動く。\\n\\n## 意図していないこと\\n\\n人の介入なしに dead ask を巻き取る自動回復は入れていません。machinery 起動の runner run には `workflow_run` イベントが発生せず、外から回復する唯一の定期装置（scheduled sweep）は意図的に削除された決定のためです。この変更で人の最初のコメントは必ず効くようになります。\\n\\n## 検証\\n\\n- 3 つの sub-issue の PR がそれぞれ `atomaton/issue-984` に merge 済み。CI の `atomaton-check` は各 PR head で success。\\n- `bun run test` は 3347 pass / 0 fail、`bun run typecheck` は exit 0（#989 のマージ内容に対する実測）。\\n\\nPart of #984\", \"reviewer\": \"reviewer\", \"title\": \"handoff の dispatch が発火しなくても、ノードが固まらず人の介入が必ず効く（#984）\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":991,\"url\":\"https://github.com/yuma-seno/atomaton/pull/991\",\"base\":\"\",\"validation_dispatched\":true}",
+      "tool_call_id": "chatcmpl-tool-85afd8124efc1108"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 4,
-      "snapshot_hash": "ac1044b8d81b462658ee51629777a89a41a9dc3017bfa5ce108a62e9fa8c9d44",
+      "event_count": 7,
+      "snapshot_hash": "f797f123fe0726ca8a2a660c47974e72332136765e3bc14fcbea6d923c7a6bae",
       "version": 1
     }
   },
@@ -1076,6 +1188,26 @@
         }
       },
       "started": "2026-12-05T02:38:00Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-05T03:32:54Z",
+      "ended_because": "completed",
+      "iterations": 3,
+      "loop_recoveries": 0,
+      "messages": 113,
+      "seconds": 37,
+      "server_calls": {
+        "github": {
+          "create_pr": 1,
+          "get_issue": 1,
+          "sync_branch": 1
+        },
+        "shell": {
+          "bash": 1
+        }
+      },
+      "started": "2026-12-05T03:32:17Z"
     }
   ]
 }
