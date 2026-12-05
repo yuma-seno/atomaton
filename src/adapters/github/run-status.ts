@@ -35,6 +35,19 @@ import type { RunStatusRead } from "../../domain/work/stale-lock.ts";
  */
 const FINISHED_STATUS = "completed";
 
+/**
+ * Whether GitHub's status word means the run is over.
+ *
+ * The one comparison, named because two reads need it now: the status of one run
+ * (`readRunStatus`) and whether a node has any run that has not finished
+ * (`node-lock.ts`'s `liveRunForNode`, #985). Every other word GitHub reports — `queued`,
+ * `in_progress`, `requested`, `waiting`, `pending` — is a run that is not over, and a
+ * second comparison written by hand is where one of them gets missed.
+ */
+export function runFinished(status: string): boolean {
+  return status === FINISHED_STATUS;
+}
+
 /** GitHub's own answer for one run — `--jq .status` — as whether the run is over. */
 export function readRunStatus(repo: string, runId: number): RunStatusRead {
   const read = ghRead("api", `repos/${repo}/actions/runs/${runId}`, "--jq", ".status");
@@ -47,5 +60,5 @@ export function readRunStatus(repo: string, runId: number): RunStatusRead {
   // Reading it as a live run would hold a dead lock forever, and reading it as finished
   // would release a live one, so it is neither.
   if (status === "") return { read: false, why: "the run read returned no status" };
-  return { read: true, finished: status === FINISHED_STATUS };
+  return { read: true, finished: runFinished(status) };
 }

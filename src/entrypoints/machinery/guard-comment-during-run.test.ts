@@ -105,6 +105,27 @@ const readBack = (id: number, body: string, code = 0) => ({
   code,
 });
 
+/**
+ * One `gh run list` answer, from the runs as `--json` would print them (#985).
+ *
+ * Every run gets an id, because the read has to tell the run that is asking from the runs
+ * that are coming — the exclusion #985's review found.
+ */
+const listing = (...runs: { title: string; status: string; id: number }[]): string =>
+  JSON.stringify(runs.map((run) => ({ databaseId: run.id, displayTitle: run.title, status: run.status })));
+
+/**
+ * The three listings `liveRunForNode` reads, every workflow answered.
+ *
+ * An unanswered workflow is a failed read, and a failed read is `unknown` — not "no run is
+ * coming" — so a test that meant "no run" has to say so for all three.
+ */
+const runList = (answers: { runner?: string; entry?: string; manual?: string } = {}) => [
+  { match: ["run", "list", "atomaton-runner.yml"], stdout: answers.runner ?? "[]" },
+  { match: ["run", "list", "atomaton-entry.yml"], stdout: answers.entry ?? "[]" },
+  { match: ["run", "list", "atomaton-manual-comment.yml"], stdout: answers.manual ?? "[]" },
+];
+
 /** The exact `--body` of the notice the guard posted, or "" when it posted none. */
 const noticeOf = (calls: string[][]): string => {
   const call = calls.find((c) => c.includes("comment"));
@@ -1120,6 +1141,123 @@ describe("guard-comment-during-run.ts", () => {
       );
       expect(r.status).toBe(0);
       expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/102"))).toBe(true);
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  });
+
+  /**
+   * #986: the other way a node holds a turn nobody is coming for.
+   *
+   * A run ended `handoff`, so its result comment carries the directive for the next agent
+   * and no claim followed it — the dispatch that would have started that run never fired
+   * (#984). The thread's newest turn event is therefore a request in the machinery's
+   * hands, and the guard removed every comment a person wrote under it, leaving them no
+   * way in. `#985`'s standing-ask judgement is what tells that ask apart from one a run is
+   * on its way for: the presence read says no run of the node is queued or running, and
+   * the ask is past the grace.
+   *
+   * The run THIS guard is a step of is listed as `#9` and still running, which is the
+   * exclusion #985's review found: without it the read answers "a run is coming" with the
+   * run that is asking, always.
+   */
+  test("keeps a person's comment when the hand-off's request has no run coming (#986)", () => {
+    const configDir = makeConfigDir({});
+    try {
+      const r = runWithFakeGh(
+        scriptPath("guard-comment-during-run.ts"),
+        ["--number", "9", "--comment-id", "101", "--commenter", "octocat"],
+        {
+          cwd: configDir,
+          env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "500" },
+          rules: [
+            ...threadAs([
+              // The hand-off's result comment: the directive for the next agent, and the
+              // ending of the run that wrote it. Seventy minutes old — past the grace.
+              ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 -->", false, new Date(Date.now() - 70 * 60_000).toISOString()],
+              ["my careful note", true],
+            ]),
+            ...runList({ runner: listing({ id: 500, title: "#9", status: "in_progress" }) }),
+            readBack(101, "my careful note"),
+            { match: ["api", "DELETE"] },
+            { match: ["issue", "comment"] },
+          ],
+        },
+      );
+      expect(r.status).toBe(0);
+      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
+      expect(noticeOf(r.ghCalls)).toBe("");
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  });
+
+  /**
+   * The same thread with a run for the node queued: a run IS coming, so the request is
+   * live and the comment is an interruption, exactly as before #986.
+   */
+  test("keeps deleting while a run for the node is queued (#986)", () => {
+    const configDir = makeConfigDir({});
+    try {
+      const r = runWithFakeGh(
+        scriptPath("guard-comment-during-run.ts"),
+        ["--number", "9", "--comment-id", "101", "--commenter", "octocat"],
+        {
+          cwd: configDir,
+          env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "500" },
+          rules: [
+            ...threadAs([
+              ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 -->", false, new Date(Date.now() - 70 * 60_000).toISOString()],
+              ["my careful note", true],
+            ]),
+            ...runList({ entry: listing({ id: 501, title: "#9", status: "queued" }) }),
+            readBack(101, "my careful note"),
+            { match: ["api", "DELETE"] },
+            { match: ["issue", "comment"] },
+          ],
+        },
+      );
+      expect(r.status).toBe(0);
+      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/101"))).toBe(true);
+      expect(noticeOf(r.ghCalls)).toContain("@octocat");
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  });
+
+  /**
+   * A run listing nobody could read is not "no run is coming". Removing a live run's
+   * comments is the harm this guard exists to prevent, so the unreadable answer keeps the
+   * old behaviour — the same asymmetry every read here has.
+   */
+  test("keeps deleting when the node's run listing cannot be read (#986)", () => {
+    const configDir = makeConfigDir({});
+    try {
+      const r = runWithFakeGh(
+        scriptPath("guard-comment-during-run.ts"),
+        ["--number", "9", "--comment-id", "101", "--commenter", "octocat"],
+        {
+          cwd: configDir,
+          env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "500" },
+          rules: [
+            ...threadAs([
+              ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 -->", false, new Date(Date.now() - 70 * 60_000).toISOString()],
+              ["my careful note", true],
+            ]),
+            {
+              match: ["run", "list", "atomaton-runner.yml"],
+              code: 1,
+              stdout: "HTTP 403: Resource not accessible by integration",
+            },
+            ...runList({}),
+            readBack(101, "my careful note"),
+            { match: ["api", "DELETE"] },
+            { match: ["issue", "comment"] },
+          ],
+        },
+      );
+      expect(r.status).toBe(0);
+      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(true);
     } finally {
       rmSync(configDir, { recursive: true, force: true });
     }
