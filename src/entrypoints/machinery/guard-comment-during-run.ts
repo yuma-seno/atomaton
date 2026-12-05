@@ -76,7 +76,7 @@ import { commentOn } from "../../adapters/github/comments.ts";
 import { LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly } from "../../adapters/github/tags.ts";
 import { commentWouldBeRemoved, type ThreadLock } from "../../adapters/github/thread.ts";
 import type { ThreadHolder } from "../../domain/work/thread.ts";
-import { lockAbandoned } from "../../adapters/github/node-lock.ts";
+import { askingRunId, lockAbandoned } from "../../adapters/github/node-lock.ts";
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
 import { mentionPrefix } from "../../domain/work/mention.ts";
 import { preservedCommentBlock } from "../../adapters/github/removed-comment.ts";
@@ -280,16 +280,31 @@ function main(): void {
   // the comment AND lets the dispatch go: the node has no live turn, so the comment is an
   // ordinary turn starter rather than an interruption.
   //
+  // ## The same question with no claim at all (#986)
+  //
+  // The other way a node holds a turn nobody is coming for is a REQUEST — the hand-off's
+  // result comment, a dispatch marker, a person's command — that no run took up, because
+  // the dispatch that would have started one never fired (#984). `lockAbandoned` asks
+  // `#985`'s standing-ask judgement for that shape too, with this run excluded from the
+  // run listing that answers it, so the comment is kept there as well: the person's next
+  // command is the very thing the guard was removing, and it is the only way the node gets
+  // unstuck.
+  //
   // Deliberately only the ANSWERED `release` counts. A run status that could not be read is
   // not "finished" — removing a live run's comments is the harm this guard exists to
   // prevent — and a park whose collection may still be coming, or with work still open
   // under it, is not released either: the aggregation resumes a live park and reads what
-  // was written during the wait. `domain/work/stale-lock.ts` is the one judgement, shared
-  // with the dispatch hold (`latestRequestOn`) and the claim path.
+  // was written during the wait. A request whose run listing could not be answered, or
+  // that is younger than the grace, keeps the current answer too: `unknown` is not `dead`.
+  // `domain/work/stale-lock.ts` is the one judgement, shared with the dispatch hold
+  // (`latestRequestOn`) and the claim path.
   let abandoned = false;
   if (hold.removed && hold.lock !== undefined) {
     try {
-      abandoned = lockAbandoned(repo, values.number, hold.lock, Date.now());
+      // The run this guard is a step of is one of the runs the listing can show, and its
+      // title names this very node — counting it would answer "a run is coming" with the
+      // read that is asking (#985's review finding).
+      abandoned = lockAbandoned(repo, values.number, hold.lock, Date.now(), askingRunId());
     } catch (e) {
       // `lockAbandoned` answers false for a failed run read; this catches anything
       // unexpected, and it keeps the comment: the conservative side is the one that does
@@ -302,9 +317,13 @@ function main(): void {
   // deleted for that reason whatever the lock is doing — a separate refusal, and a line
   // claiming "this comment is kept" beside a deletion would be wrong.
   if (hold.removed && abandoned && !several) {
+    const stale =
+      hold.holder === "machine"
+        ? "the request standing on the node has no run behind it"
+        : "the run that claimed the node's turn has finished with its claim still standing";
     console.error(
-      `The run that claimed #${values.number}'s turn has finished with its claim still standing, ` +
-        "so the lock is stale and this comment is kept — the next dispatch heals the thread on read",
+      `#${values.number}'s lock is stale — ${stale} — so the lock is abandoned and this ` +
+        "comment is kept; the next dispatch heals the thread on read",
     );
   }
   // A parked hold reads differently from a running one, and the person who wrote

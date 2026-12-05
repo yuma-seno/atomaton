@@ -565,6 +565,10 @@ describe("the refused hand-off (#194)", () => {
     withIdentity?: boolean;
     /** Rules listed ahead of the dispatch, for a call that is refused on its first try. */
     beforeDispatch?: FakeGhRule[];
+    /** Comments already on the thread, oldest first; the dispatch's own marker follows them. */
+    thread?: unknown[];
+    /** Extra environment for the dispatch — `GITHUB_RUN_ID` is the run making the read. */
+    env?: Record<string, string>;
   }): { outcome: string; stderr: string; ghCalls: string[][]; ops: Record<string, unknown>[] } {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-dispatch-refusal-"));
     const opsLog = join(dir, "ops.log");
@@ -587,7 +591,12 @@ console.log(outcome);
       // The marker POST, then the listing, then the state — first match wins, and the
       // state path is a substring of the comments paths.
       { match: ["api", `repos/owner/repo/issues/${opts.target}/comments`, "POST"], stdout: "555" },
-      threadRule(opts.target, opts.markerNeverVisible ? [] : [{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }]),
+      threadRule(
+        opts.target,
+        opts.markerNeverVisible
+          ? []
+          : [...(opts.thread ?? []), { id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }],
+      ),
       { match: ["api", `repos/owner/repo/issues/${opts.target}`], stdout: JSON.stringify({ state: opts.state }) },
       ...(opts.beforeDispatch ?? []),
       {
@@ -596,7 +605,10 @@ console.log(outcome);
       } as FakeGhRule,
     ];
     try {
-      const r = runWithFakeGh(shim, [], { rules, env: { TYPE: "issue", NUMBER: String(opts.target), ATOMATON_OPS_LOG: opsLog } });
+      const r = runWithFakeGh(shim, [], {
+        rules,
+        env: { TYPE: "issue", NUMBER: String(opts.target), ATOMATON_OPS_LOG: opsLog, ...opts.env },
+      });
       // A refusal that never reached the dispatch writes no entry, so the file may not be there.
       const ops = existsSync(opsLog)
         ? readFileSync(opsLog, "utf8")
@@ -707,6 +719,97 @@ console.log(outcome);
     },
     15_000,
   );
+
+  /**
+   * #986: a request nothing is coming for is not a reason to refuse a dispatch.
+   *
+   * A dispatch that fails after its marker has gone out leaves that marker behind as a
+   * request no run ever claimed, and a person's command can be stranded the same way when
+   * the run its dispatch would have started never came. Both used to refuse every later
+   * dispatch on the node — and the guard removed the person's comment too — so nobody could
+   * move it at all (#984). `#985`'s judgement releases them: no run of the node is queued
+   * or running, and the ask is past the grace.
+   *
+   * The dispatch's own run is listed as `#400` and still running. Without the exclusion
+   * #985's review found, the presence read would answer "a run is coming" with the run that
+   * is asking, and nothing would ever be released.
+   */
+  const ago = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
+
+  /** The three listings `liveRunForNode` reads, so "no run" is answered rather than failed. */
+  const listings = (runs: { runner?: string; entry?: string; manual?: string } = {}): FakeGhRule[] => [
+    { match: ["run", "list", "atomaton-runner.yml"], stdout: runs.runner ?? "[]" },
+    { match: ["run", "list", "atomaton-entry.yml"], stdout: runs.entry ?? "[]" },
+    { match: ["run", "list", "atomaton-manual-comment.yml"], stdout: runs.manual ?? "[]" },
+  ];
+
+  /** One `gh run list` answer, as `--json` prints it — see `node-lock.test.ts`. */
+  const listing = (...runs: { title: string; status: string; id: number }[]): string =>
+    JSON.stringify(runs.map((run) => ({ databaseId: run.id, displayTitle: run.title, status: run.status })));
+
+  /** The read `takeDownPersonCommand` makes of the ask before it deletes it. */
+  const askRead = (id: number, body: string, type: "User" | "Bot"): FakeGhRule => ({
+    match: ["api", `issues/comments/${id}`, "--jq"],
+    stdout: JSON.stringify({ body, login: "mocha", type }),
+  });
+
+  /** The dispatch's own run: in progress, and titled with the node it sits on. */
+  const OWN_RUN = listing({ id: 900, title: "reviewer on #400", status: "in_progress" });
+
+  test("a person's command nobody is coming for is taken down, and the dispatch goes", () => {
+    const dead = { id: 300, body: "/engineer", user: { type: "User" }, created_at: ago(70) };
+    const { outcome, ghCalls } = runHandoff({
+      target: 400,
+      state: "open",
+      thread: [dead],
+      env: { GITHUB_RUN_ID: "900" },
+      beforeDispatch: [...listings({ runner: OWN_RUN }), askRead(300, "/engineer", "User")],
+    });
+    expect(outcome).toBe("dispatched");
+    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(true);
+    expect(ghCalls.some((call) => call.includes("DELETE") && call.join(" ").includes("comments/300"))).toBe(true);
+    const notice = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
+    const body = notice[notice.indexOf("--body") + 1] ?? "";
+    expect(body).toContain("will never be run");
+    expect(body).toContain("No run exists for this request");
+  });
+
+  test("a machinery ask nobody is coming for is settled with its wrapped-up record", () => {
+    const dead = {
+      id: 300,
+      body: "<!-- atomaton:dispatch=reviewer -->\nAtomaton: `reviewer` starting on this issue.",
+      user: { type: "Bot" },
+      created_at: ago(70),
+    };
+    const { outcome, ghCalls } = runHandoff({
+      target: 400,
+      state: "open",
+      thread: [dead],
+      env: { GITHUB_RUN_ID: "900" },
+      beforeDispatch: [...listings({ runner: OWN_RUN }), askRead(300, dead.body, "Bot")],
+    });
+    expect(outcome).toBe("dispatched");
+    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(true);
+    const record = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
+    expect(record[record.indexOf("--body") + 1] ?? "").toContain("<!-- atomaton:handover=wrapped-up ask=300 run=0 -->");
+  });
+
+  test("a dead ask with a run for the node queued is still refused", () => {
+    // The other side of the judgement: a run IS coming, so the ask is live however old it
+    // is, and the refusal is what keeps a second run off the node.
+    const dead = { id: 300, body: "/engineer", user: { type: "User" }, created_at: ago(70) };
+    const { outcome, ghCalls } = runHandoff({
+      target: 400,
+      state: "open",
+      thread: [dead],
+      env: { GITHUB_RUN_ID: "900" },
+      beforeDispatch: listings({ entry: listing({ id: 901, title: "#400", status: "queued" }) }),
+    });
+    expect(outcome).toBe("refused-outstanding");
+    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+    expect(ghCalls.some((call) => call.includes("DELETE") && call.join(" ").includes("comments/555"))).toBe(true);
+    expect(ghCalls.some((call) => call.includes("DELETE") && call.join(" ").includes("comments/300"))).toBe(false);
+  });
 });
 
 /**
