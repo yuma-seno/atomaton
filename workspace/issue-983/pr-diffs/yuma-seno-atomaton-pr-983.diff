@@ -1,5 +1,22 @@
+diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
+index b64c46c7..de66cc6e 100644
+--- a/src/entrypoints/machinery/validate-pull-request.test.ts
++++ b/src/entrypoints/machinery/validate-pull-request.test.ts
+@@ -115,9 +115,9 @@ describe("pickDispatchedRun", () => {
+ 
+ /**
+  * CI is dispatched more than once for the same commit -- `create_pr`,
+- * `commit_and_push`, and a person's `/agent` comment each start a validation -- and
+- * each used to run CI again from scratch. This is the reader that lets a validation
+- * adopt what is already there instead.
++ * `commit_and_push`, a person's `/agent` comment, and `check_merge_readiness` each
++ * start a validation -- and each used to run CI again from scratch. This is the
++ * reader that lets a validation adopt what is already there instead.
+  *
+  * Only a pass is adopted (#811). What CI checks depends on the default branch as well
+  * as on this tree, so a red run can stay red after main is fixed -- and the head does
 diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
-index 53c4e726..87e8f1b3 100644
+index 53c4e726..60874921 100644
 --- a/src/entrypoints/machinery/validate-pull-request.ts
 +++ b/src/entrypoints/machinery/validate-pull-request.ts
 @@ -369,8 +369,9 @@ function waitable(run: CiRun): boolean {
@@ -14,12 +31,18 @@ index 53c4e726..87e8f1b3 100644
   * commit already carries a PASS, the second and third runs bought nothing but runner
   * time.
   *
-@@ -710,7 +711,7 @@ function notifyCiWaiting(repo: string, number: string, askedByPerson: boolean, r
+@@ -710,10 +711,10 @@ function notifyCiWaiting(repo: string, number: string, askedByPerson: boolean, r
   *
   * A run that already passed on this commit is reused rather than duplicated. CI is
   * dispatched more than once for the same commit -- `create_pr`, `commit_and_push`,
 - * and a person's `/agent` comment each start a validation -- and each used to run CI
-+ * a person's `/agent` comment, and `check_merge_readiness` each start a validation -- and each used to run CI
-  * again from scratch. A pass is the one answer that cannot have changed between them; a
-  * failure is re-asked, because what it says may be about the default branch rather than
-  * about this tree. See `findReusableCiRun`.
+- * again from scratch. A pass is the one answer that cannot have changed between them; a
+- * failure is re-asked, because what it says may be about the default branch rather than
+- * about this tree. See `findReusableCiRun`.
++ * a person's `/agent` comment, and `check_merge_readiness` each start a validation --
++ * and each used to run CI again from scratch. A pass is the one answer that cannot have
++ * changed between them; a failure is re-asked, because what it says may be about the
++ * default branch rather than about this tree. See `findReusableCiRun`.
+  *
+  * When there is something to wait for -- a run already going, or one this call
+  * dispatched -- it says so through `notifyCiWaiting`, which holds the rules for when
