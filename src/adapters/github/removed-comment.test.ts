@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { importable, runWithFakeGh, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
 import { takeDownDuringPark } from "./removed-comment.ts";
-import { QUOTES_TAG } from "./tags.ts";
+import { ENDED_TAG, QUOTES_TAG, TOOK_TAG } from "./tags.ts";
 import type { WatchComment } from "../../domain/work/run-report.ts";
 
 /**
@@ -378,5 +378,83 @@ describe("takeDownDuringPark", () => {
       ].join("\n"),
     });
     expect(takeDownDuringPark([PARK, anonymous])).toEqual({ author: "" });
+  });
+});
+
+/**
+ * The hold markers a verdict took back, and the claims that keep one (#965).
+ *
+ * The push comment `commit_and_push` writes is BOTH the machinery's hold marker and the
+ * ask the re-validated run takes up, so a marker a claim names is the record of a run
+ * that started rather than a wait nobody is coming for. That is also why the claim read
+ * here has to be the machinery's own (#972): the ask an agent quotes while explaining
+ * how a claim works is the id of a hold marker, so a `took` inside a turn's ending
+ * would keep a marker alive for a run that does not exist, and `isMachineryHold` would
+ * keep the node's turn with the machinery — the guard then refusing a person's comment
+ * with "the machinery holds the turn".
+ */
+describe("takeDownUnclaimedHoldMarkers", () => {
+  /** A hold marker as `validate-pull-request.ts` posts one. */
+  function hold(id: number, body = "<!-- atomaton:hold=validation -->\nAtomaton: CI is running."): unknown {
+    return { id, body, user: { type: "Bot" } };
+  }
+
+  /** The ids this read deleted, oldest first. */
+  function removedFor(rules: FakeGhRule[]): number[] {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-holds-"));
+    const shim = join(dir, "shim.ts");
+    writeFileSync(
+      shim,
+      `import { takeDownUnclaimedHoldMarkers } from "${importable(join(LIB_DIR, "removed-comment.ts"))}";
+console.log(takeDownUnclaimedHoldMarkers({ repo: "owner/repo", number: 7, log: (m) => console.error(m) }));
+`,
+    );
+    try {
+      const r = runWithFakeGh(shim, [], { rules });
+      if (r.status !== 0) throw new Error(`child failed: ${r.stderr}`);
+      return r.ghCalls
+        .filter((call) => call.includes("DELETE"))
+        .map((call) => Number(call[call.length - 1]!.split("/").pop()));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  const listing = (comments: unknown[]): FakeGhRule => ({
+    match: ["api", "repos/owner/repo/issues/7/comments"],
+    stdout: JSON.stringify(comments),
+  });
+  const DELETE_ANY: FakeGhRule = { match: ["api", "--method", "DELETE"], stdout: "" };
+
+  test("a marker no run has taken up is taken down", () => {
+    expect(removedFor([DELETE_ANY, listing([hold(30)])])).toEqual([30]);
+  });
+
+  test("a marker a claim names is kept — the run that started is the record", () => {
+    const claim = { id: 31, body: TOOK_TAG.write({ ask: 30, run: 5 }), user: { type: "Bot" } };
+    expect(removedFor([DELETE_ANY, listing([hold(30), claim])])).toEqual([]);
+  });
+
+  /** The finding: the quoted ask is this marker's own id, and it is not a claim. */
+  test("a claim quoted inside a turn's ending does not keep the marker", () => {
+    const ending = {
+      id: 32,
+      body: [
+        ENDED_TAG.write({ verb: "done", answers: 31, run: 5 }),
+        "",
+        `The claim form is \`${TOOK_TAG.write({ ask: 30, run: 9 })}\` and the guard reads it.`,
+      ].join("\n"),
+      user: { type: "Bot" },
+    };
+    expect(removedFor([DELETE_ANY, listing([hold(30), ending])])).toEqual([30]);
+  });
+
+  test("a person quoting the claim form does not keep it either", () => {
+    const person = {
+      id: 33,
+      body: `A claim looks like \`${TOOK_TAG.write({ ask: 30, run: 9 })}\`.`,
+      user: { type: "User" },
+    };
+    expect(removedFor([DELETE_ANY, listing([hold(30), person])])).toEqual([30]);
   });
 });

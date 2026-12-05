@@ -314,6 +314,11 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
       // `/<agent>`, and #822's take-down already names them — a second notice would be
       // the same fact twice, with the labels moved under a run that person just asked
       // for.
+      //
+      // The ask rides along (#961): the wait's own ending is the comment it names, and
+      // the expiry re-reads the thread against it before it says a person's turn came —
+      // a wait that went stale behind a newer dispatch, claim or verdict stands down
+      // instead of posting a notice nothing running disagrees with.
       new TypedOutputsStep({
         name: "Hand the node back: the checks this wait was for never concluded",
         if:
@@ -325,11 +330,13 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
           GH_TOKEN: "${{ github.token }}",
           REPO: "${{ github.repository }}",
           NUMBER: "${{ inputs.number }}",
+          ASK: "${{ inputs.ask }}",
         },
         run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, expireChecksWaitRef, {
           repo: "\${REPO}",
           number: "\${NUMBER}",
           why: "no-conclusion",
+          ask: "\${ASK}",
         })}\n`,
       }),
     ],

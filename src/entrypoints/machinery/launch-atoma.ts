@@ -36,7 +36,7 @@ export interface LaunchAtomaArgs {
 
 export const ref = defineScript<LaunchAtomaArgs>(import.meta.url);
 
-function main(): void {
+async function main(): Promise<void> {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
     options: {
@@ -80,7 +80,7 @@ function main(): void {
   console.error(`launch-atoma: agent time budget: ${budget} seconds`);
 
   const root = machineryRoot() ?? ".";
-  const exitCode = launchAtoma({
+  const exitCode = await launchAtoma({
     agent,
     machineryRoot: root,
     toolsFile: values["tools-file"]!,
@@ -96,7 +96,10 @@ function main(): void {
       runDir: values["run-dir"]!,
     }),
   });
-  process.exit(exitCode);
+  // The code rather than `process.exit`: the step's log is written as atoma's output
+  // arrives, and an exit taken in this turn can cut a write still in flight. The
+  // files are already on disk by here, which is what a killed job would not have.
+  process.exitCode = exitCode;
 }
 
-if (import.meta.main) main();
+if (import.meta.main) await main();

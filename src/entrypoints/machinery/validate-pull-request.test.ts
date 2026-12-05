@@ -800,6 +800,68 @@ describe("notifyCiWaiting, through the whole script", () => {
   });
 
   /**
+   * The hold the machinery put on the pull request while this validation ran (#965).
+   *
+   * A validation's own markers — `commit_and_push`'s push comment, `create_pr`'s hold
+   * comment, `check_merge_readiness`'s marker — say the turn is the machinery's: no run has claimed anything ON the pull
+   * request, so without them its thread reads as a person's for the whole check, and a
+   * comment made there is kept for a verdict that is already on its way. They have to come
+   * down on the verdict that dispatches nobody, or the newest event stays `asked` for good
+   * and EVERY later comment is removed with a notice to wait for a run nobody asked for.
+   */
+  describe("the hold the validation ran under", () => {
+    const HOLD = (id: number) => ({
+      id,
+      body:
+        "<!-- atomaton:llm-context=exclude -->\n" +
+        "<!-- atomaton:hold=validation -->\n" +
+        "Atomaton: CI is running on this pull request; the result routes what happens next.",
+      user: { type: "Bot" },
+    });
+    const askingRules: FakeGhRule[] = [{ match: ["api", "--method", "DELETE"], stdout: "" }];
+    const deleted = (calls: string[][], id: number): boolean =>
+      calls.some((call) => call.includes("DELETE") && call.join(" ").includes(`comments/${id}`));
+
+    test("a verdict that dispatches nobody takes it down", () => {
+      // Green, and nothing to dispatch: the pull request's turn is a person's again, so
+      // the marker that said otherwise is taken back.
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        thread: [HOLD(11)],
+        extraRules: askingRules,
+      });
+      expect(v.out.next_agent).toBe("");
+      expect(deleted(v.ghCalls, 11)).toBe(true);
+    }, WAIT);
+
+    test("a hold a run claimed is the record of a run that started, and stays", () => {
+      // `commit_and_push`'s push comment is both the hold and the ask the re-validated
+      // run claims: deleting it would erase what the re-push did.
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        thread: [HOLD(11), { id: 12, body: "<!-- atomaton:took=11 run=4 -->\nAtomaton: claimed this turn.", user: { type: "Bot" } }],
+        extraRules: askingRules,
+      });
+      expect(v.out.next_agent).toBe("");
+      expect(deleted(v.ghCalls, 11)).toBe(false);
+    }, WAIT);
+
+    test("a verdict that dispatches an agent leaves the hold to the run it starts", () => {
+      // A request that survived the hold (written before it, or the guard's own race), so
+      // the verdict dispatches. The hold stays where it is: the run it starts is the
+      // machinery still holding this pull request's turn.
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        thread: [{ id: 9, body: "/reviewer", user: { type: "User" } }, HOLD(11)],
+        agents: ["reviewer"],
+        extraRules: askingRules,
+      });
+      expect(v.out.next_agent).toBe("reviewer");
+      expect(deleted(v.ghCalls, 11)).toBe(false);
+    }, WAIT);
+  });
+
+  /**
    * A red verdict posts its brief -- what CI concluded, and the failing run's URL --
    * and nothing else. It used to be followed by a second comment telling a person
    * that no agent had been dispatched; that comment is gone, and the brief is the

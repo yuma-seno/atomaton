@@ -34,7 +34,7 @@
  * reader belongs beside the other modules that read a thread, not in either caller.
  */
 import { gh, ghRead, mustSucceed, splitConcatenatedJson } from "./gh.ts";
-import { AGENT_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, isQuotation, proseOnly, QUOTES_TAG, STOP_TAG, SUPERSEDE_TAG, TOOK_TAG } from "./tags.ts";
+import { AGENT_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, isResultComment, proseOnly, QUOTES_TAG, STOP_TAG, SUPERSEDE_TAG, TOOK_TAG, withoutTags } from "./tags.ts";
 import { readRunStatus } from "./run-status.ts";
 import { openUnderOf } from "./issue-links.ts";
 import { addresseeName, addresseeOf, type Addressee, type AddresseeResolver } from "../../domain/work/addressee.ts";
@@ -54,12 +54,38 @@ import {
   type ShapedThread,
   type ThreadEntry,
   type ThreadHold,
+  type ThreadHolder,
   type TurnEvent,
   type TurnHolder,
   type TurnReaders,
 } from "../../domain/work/thread.ts";
 import type { DatedComment, EndingWalkReaders, WatchComment } from "../../domain/work/run-report.ts";
 import type { ClaimLock } from "../../domain/work/stale-lock.ts";
+
+/**
+ * The claim a body carries, or nothing when that body is an ending (#972).
+ *
+ * The machinery gives a claim and an ending to DIFFERENT comments: the claim step
+ * writes a `took` tag and nothing else (`claim-turn.ts`), and every body that ends a
+ * turn writes an `ended` tag and nothing else of the turn's (`turn-comment.ts`, the
+ * result comment). No writer produces both, so a `took` tag under an ending is a
+ * QUOTATION — an agent's report naming the marker it was just reading, or a person
+ * explaining the format — and reading it as a claim opens one nothing will ever close:
+ * the ending's `answers` name the real ask, the fake claim sits open, `holder` stays
+ * the agent's, and the guard removes every person's comment from then on.
+ *
+ * PR #969 is the measured case: a result comment whose report quoted the `took` form
+ * while describing a test fixture, beside the ending it legitimately wrote, left the
+ * thread reading as an agent's for hours and had two of a person's commands taken down.
+ *
+ * The ending is read first and wins. Both walks that read a claim — `readers` below and
+ * `endingWalkReaders` — go through here, so the shaping and the run watch cannot come
+ * to different conclusions about the same body.
+ */
+function claimOf(body: string): { ask: number; run: number } | undefined {
+  if (ENDED_TAG.readProse(body) !== undefined) return undefined;
+  return TOOK_TAG.readProse(body);
+}
 
 /**
  * The readers, from the modules that own each format.
@@ -97,7 +123,7 @@ export const readers: TurnReaders = {
   // backed off — and reads as undefined, which is the honest "answers nothing"
   // rather than a matchable id. A body-started run answers the marker it minted
   // (#636), so a real run's ending always names a real ask.
-  claim: (body) => TOOK_TAG.readProse(body),
+  claim: claimOf,
   answeredAsk: (body) => {
     const answers = ENDED_TAG.readProse(body)?.answers;
     return answers !== undefined && answers > 0 ? answers : undefined;
@@ -111,6 +137,11 @@ export const readers: TurnReaders = {
   // — so it is asked here rather than folded into `ending`: the turn vocabulary stays
   // the turn's, and the fold gets its own event from this.
   wrappedUp: (body) => HANDOVER_TAG.readProse(body) !== undefined,
+  // The machinery's own hold on the turn (#965): a validation is running on this node
+  // and its verdict decides what happens next. Prose-only, like every read here, and
+  // deliberately its own reader — see `TurnReaders.isMachineryHold` for why it is not
+  // folded into the two questions a dispatch asks.
+  isMachineryHold: (body) => HOLD_TAG.hasProse(body),
 };
 
 /**
@@ -130,8 +161,10 @@ export const endingWalkReaders: EndingWalkReaders = {
   quoted: isQuotation,
   // The turn's identity (#285): the claim and the ending record, read from the same
   // tags the shaping's readers read — one wire format, one parse, and the same
-  // prose-only read (`readers`' comment).
-  claim: (body) => TOOK_TAG.readProse(body),
+  // prose-only read (`readers`' comment). The claim goes through `claimOf` for the
+  // same reason the shaping does: a `took` on a body that ends a turn is a quotation
+  // the watch must not read as "this run took the turn" (#972).
+  claim: claimOf,
   ended: (body) => ENDED_TAG.readProse(body),
   // The handover record (#847): a settlement as well as an ending's substitute, so the
   // walks that ask "has this run already said its piece" see the one inside writer and
@@ -170,19 +203,29 @@ function isHumanComment(comment: Comment): boolean {
 /**
  * A comment as the shaping needs it, including whether it is a quotation.
  *
- * The ONE place `quoted` is read. A quotation is the machinery's notice that preserves
- * a removed person's comment (`atomaton:quotes`, see `guard-comment-during-run.ts`),
- * and the words inside it are the removed author's -- so the readers must not take
- * them for the machinery speaking, which is the `quoted` the domain folds on. Read
- * from the tag, and only on a NON-human comment: a person writing the same tag in
- * their own text is prose about the machinery, and their commands stay theirs.
+ * The ONE place `quoted` is read, and the one place a person's tags are dropped. A
+ * quotation is the machinery's notice that preserves a removed person's comment
+ * (`atomaton:quotes`, see `guard-comment-during-run.ts`), and the words inside it are
+ * the removed author's -- so the readers must not take them for the machinery speaking,
+ * which is the `quoted` the domain folds on. Read from the tag, and only on a NON-human
+ * comment: a person writing the same tag in their own text is prose about the machinery,
+ * and their commands stay theirs.
+ *
+ * A person's body is handed on with its tags removed (#972), for the reason the `quoted`
+ * decision already gives: a tag is only a record where the machinery wrote it.
  */
 function entryOf(comment: Comment): ThreadEntry & { at?: string } {
   const isHuman = isHumanComment(comment);
   const body = comment.body ?? "";
   return {
-    body,
+    // Every writer of a turn tag is the machinery, so a tag in a person's comment is a
+    // quotation of the format — this repository's threads quote it constantly — and it
+    // must not be read as the machinery speaking (#972). `withoutTags` steps over
+    // fenced blocks, which is where a person's sample of the format usually is.
+    body: isHuman ? withoutTags(body) : body,
     isHuman,
+    // Read from the body as posted: a machinery comment's tags are its own, and a
+    // person's comment is never one of these notices.
     quoted: !isHuman && QUOTES_TAG.has(body),
     at: comment.created_at,
   };
@@ -334,8 +377,9 @@ function readThread(repo: string, number: string | number, excludeCommentId?: st
  * Whether the guard's shaping removes a comment — the question the guard itself asks.
  *
  * The rule is `shapedThread`'s, applied to the whole thread in order: a person's comment
- * is removed when the ball was already with an agent WHEN IT ARRIVED. So the comment is
- * judged at its own position in that walk, not by removing it and asking whose turn the
+ * is removed when the turn was NOT a person's WHEN IT ARRIVED — a claim open, or the
+ * event rule naming a run working or coming (#965). The comment is judged at its own
+ * position in that walk, not by removing it and asking whose turn the
  * rest leaves. Judged by exclusion, a `/agent` command posted seconds AFTER the comment
  * being judged moved the turn first, and an ordinary comment written on a person's turn
  * was deleted for racing a run that started after it was written (#206).
@@ -358,12 +402,32 @@ export interface WouldBeRemoved {
   removed: boolean;
   /**
    * Whether the hold this comment hit is a PARK — the newest turn event is a
-   * `waiting` ending, so the node's agent is not running but is parked on the
-   * agents working under it (#208). The guard's notice says so: "wait for the
-   * subtree" reads differently from "a run is going right now", and the person
-   * who wrote during a park needs the resume moment, not the run, named.
+   * `waiting` ending from a session-ending tool, so the node's agent is not running but is
+   * parked on the agents working under it (#208). The guard's notice says so: "wait for the
+   * subtree" reads differently from "a run is going right now", and the person who wrote
+   * during a park needs the resume moment, not the run, named.
+   *
+   * False for the same `waiting` shape written by `post-result-comment` — the node is held
+   * for a validation's checks, not for a subtree, and `awaitingChecks` is that one.
    */
   parked: boolean;
+  /**
+   * Whether the hold is a validation waiting on its checks (#937, #965).
+   *
+   * The same shape as a park and a different wait: nothing is running under the node, and
+   * the verdict that ends the wait is a check's. Telling a person "the parent resumes when
+   * the children finish" would name a resume that is not coming.
+   */
+  awaitingChecks: boolean;
+  /**
+   * Who holds the turn, so the notice can name it (#965).
+   *
+   * The guard's notice says whose ball the comment hit. `agent` and `machine` are
+   * different waits — a run that has claimed the turn, and a run that has been asked for
+   * and has not taken it up — and telling a person to wait for the second as though it
+   * were the first is the message this field exists to correct.
+   */
+  holder: ThreadHolder;
   /**
    * The lock this answer rests on: which run took the turn, and whether a park holds it.
    *
@@ -400,8 +464,14 @@ export interface ThreadLock {
    * `answers` is the ask the parked ending holds open: the claim can be gone (a person
    * taking it away by hand was, before this, the only way out of a stuck one) and the park
    * still names what an ending that finishes it has to answer.
+   *
+   * `awaitingChecks` says the wait is a VALIDATION's rather than an aggregation's (#937,
+   * #965): the ending is the result comment `post-result-comment` writes for a turn that
+   * ended holding the node for its merge's checks, told apart from a park by
+   * `atomaton:changed` (`isResultComment`). The two waits have different lengths, so
+   * `stale-lock.ts` gives this one a grace of its own.
    */
-  park?: { readonly at: string; readonly answers: number };
+  park?: { readonly at: string; readonly answers: number; readonly awaitingChecks: boolean };
 }
 
 /**
@@ -444,12 +514,18 @@ function newestWith<T extends DatedEntry>(entries: readonly T[], which: (body: s
 }
 
 /** The newest `waiting` ending's time and the ask it holds open — a park's own record. */
-function newestWaiting<T extends DatedEntry>(entries: readonly T[]): { at: string; answers: number } | undefined {
+function newestWaiting<T extends DatedEntry>(
+  entries: readonly T[],
+): { at: string; answers: number; awaitingChecks: boolean } | undefined {
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entry = entries[index]!;
     if (entry.quoted) continue;
     const ended = ENDED_TAG.readProse(entry.body);
-    if (ended?.verb === "waiting") return { at: entry.at ?? "", answers: ended.answers };
+    // `awaitingChecks` is read from the writer, not the word (#937, #965): the same
+    // `waiting` verb is a park when a session-ending tool wrote it and a validation's
+    // hold when `post-result-comment` wrote it, and only the latter carries
+    // `atomaton:changed` beside the agent tag.
+    if (ended?.verb === "waiting") return { at: entry.at ?? "", answers: ended.answers, awaitingChecks: isResultComment(entry.body) };
   }
   return undefined;
 }
@@ -469,11 +545,24 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com
   const shaped = shapedThread(entries, readers);
   const lock = lockOf(entries, shaped);
   const listed = entries.find((entry) => String(entry.id) === String(commentId));
+  // The `waiting` ending's two shapes are two different waits (#965): a park on the agents
+  // working under this node, and a validation holding the node for its checks. The notice
+  // names the resume the person is actually waiting for, so they are answered separately.
+  const awaitingChecks = lock.park?.awaitingChecks === true;
+  const parked = lock.park !== undefined && !awaitingChecks;
+  // The guard's rule is the holder, and the holder is the union (#965): the agent while a
+  // claim is open, the machinery while a request of its own stands unclaimed, and a person
+  // otherwise. Only `person` keeps the comment — every other holder is a turn its author
+  // would race. Before #965 this was `holder === "agent" || whoseTurn`, where the shaping's
+  // holder answered for the claim and the event rule for the rest; the shaping now answers
+  // both, from the one walk, so there is nothing left for a second rule to disagree with.
+  //
   // Read-after-write lag: the comment being judged is newer than the listing, so it has no
   // position of its own. Judge it as the latest arrival — whose turn the whole listed
   // thread leaves. The same rule as `keptCommentIds`, over the walk already made.
-  if (listed === undefined) return { removed: shaped.holder === "agent", parked: lock.park !== undefined, lock };
-  return { removed: !shaped.comments.includes(listed), parked: lock.park !== undefined, lock };
+  if (listed === undefined)
+    return { removed: shaped.holder !== "person", parked, awaitingChecks, holder: shaped.holder, lock };
+  return { removed: !shaped.comments.includes(listed), parked, awaitingChecks, holder: shaped.holder, lock };
 }
 
 /**
@@ -570,9 +659,11 @@ export function openClaimStopState(
  * request or a hand-off is the newest word". The second is what keeps a request
  * nobody has claimed yet counting as in flight: a run is coming (the dispatch went
  * out, the runner is starting), and a stop should reach it and a resume should not
- * start a second one. The guard's own question drops that second clause — an
- * unclaimed request is not a run HOLDING the ball, and a person's comment in that
- * window is kept — but this question is "should you expect a run", which is wider.
+ * start a second one. The guard's answer reaches the same two facts through one field
+ * since #965 (`ShapedThread.holder`, which is a run's whenever either clause says so),
+ * so its rule and this one cannot drift apart; the two clauses are spelled out here
+ * because the `merged` narrowing below drops one of them, and it drops exactly the
+ * event rule's.
  *
  * Throws when the thread cannot be read. A caller deciding whether to stop or resume
  * work must not read a failed read as "nothing is running".
@@ -865,6 +956,7 @@ function holdHealed(
     claim: lock.claim,
     parked: lock.park !== undefined,
     parkedSince: lock.park?.at ?? "",
+    awaitingChecks: lock.park?.awaitingChecks === true,
     openUnder: lock.park !== undefined ? openUnderOf(repo, number) : 0,
     run:
       lock.claim !== undefined && lock.claim.run > 0

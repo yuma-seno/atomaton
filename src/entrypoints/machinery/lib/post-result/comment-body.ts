@@ -6,7 +6,7 @@
  * which lives in `footer.ts` because the comment a session-ending tool posted carries
  * the same one.
  */
-import { AGENT_TAG, CHANGED_TAG, ENDED_TAG } from "../../../../adapters/github/tags.ts";
+import { AGENT_TAG, CHANGED_TAG, ENDED_TAG, withoutTags } from "../../../../adapters/github/tags.ts";
 import type { Addressee } from "../../../../domain/work/addressee.ts";
 import { isMerged, type TargetState } from "../../../../domain/work/closed-target.ts";
 import { shouldMentionOnCompletion } from "../../../../domain/work/completion-mention.ts";
@@ -408,7 +408,14 @@ export function buildCommentBody(args: {
   // Nothing rather than an empty string when there is nothing to show -- a failed run
   // that said nothing gets its body from the notice above, and a blank line in its
   // place would be spacing pretending to be content.
-  if (args.output.trim() !== "") lines.push(args.output, "");
+  //
+  // The agent's report is the one part of this comment the machinery did not write, so
+  // its tags are stripped (#972): a report that quotes a marker — PR #969's ending
+  // quoted the `took` form while describing a fixture — otherwise puts it on the thread
+  // in prose, where the guard reads it as a claim, and the node then reads as an
+  // agent's for as long as the thread lasts. A fenced sample survives, so a report that
+  // shows the format still shows it.
+  if (args.output.trim() !== "") lines.push(withoutTags(args.output), "");
 
   // Directly under what the agent wrote, because that is what it is about, and
   // above the run footer, which nobody reads for this.

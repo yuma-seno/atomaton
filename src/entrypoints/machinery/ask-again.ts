@@ -57,7 +57,7 @@ function sibling(script: string, args: string[]): void {
   }
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
     options: {
@@ -109,7 +109,7 @@ function main(): void {
   // No prompt: the note is a user message in the session now, and a run with
   // no prompt source continues from the session -- the documented path, and
   // the reason this does not use `--prompt-file`.
-  const secondExit = launchAtoma({
+  const secondExit = await launchAtoma({
     agent,
     machineryRoot: root,
     toolsFile: values["tools-file"]!,
@@ -170,4 +170,4 @@ function main(): void {
   process.stdout.write(`exit_code=${exitCode}\nending_invalid=${endingInvalid}\n`);
 }
 
-if (import.meta.main) main();
+if (import.meta.main) await main();

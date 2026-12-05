@@ -461,7 +461,19 @@ describe("the dead ask a refusal proves nothing will run (#822)", () => {
     // #822's repro: `/reviewer` at 09:29:58 and `/engineer` at 09:30:13 on one pull
     // request. The validation for the reviewer's ask lands, finds a newer request on
     // the thread, and dispatches nobody — so nothing was ever going to act on it.
-    const comments = [COMMAND(1, "reviewer"), COMMAND(3, "engineer")];
+    //
+    // The newer command arrives while the ball is a PERSON's here, and since #965 that
+    // is the only way it can arrive at all: a comment written while a request of the
+    // machinery's stands unclaimed — the 09:29:58 `/reviewer`'s own window — is removed
+    // by the guard, with a notice. So it is a run that took the turn in between (the
+    // claim and its answer below) that leaves a person free to supersede the old ask,
+    // and the take-down is still what the thread needs to be told about.
+    const comments = [
+      COMMAND(1, "reviewer"),
+      CLAIM(2, 99, 7),
+      { id: 3, body: "<!-- atomaton:ended=done answers=99 run=7 -->\nAtomaton: did the other thing.", user: { type: "Bot" } },
+      COMMAND(5, "engineer"),
+    ];
     const { outcome, ghCalls } = runAnswers({
       target: 300,
       ask: 1,

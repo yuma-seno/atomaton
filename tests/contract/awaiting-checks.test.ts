@@ -299,9 +299,10 @@ describe("the wiring in the generated workflows (#937)", () => {
    *
    * `check_merge_readiness` starts a validation itself for a required check that has
    * never run, and that dispatch names no ask — so on a green verdict the run it would
-   * start is refused for naming no ask comment, and the pull request keeps the hold with
-   * nothing running. There is therefore no "already watched" suppression anywhere: the
-   * arm step's only gate is the ending's own output, and it always carries an ask.
+   * start is refused for naming no ask comment, and the hold that tool posted stands on
+   * the pull request with nothing running. There is therefore no "already watched"
+   * suppression anywhere: the arm step's only gate is the ending's own output, and it
+   * always carries an ask.
    */
   test("the arm is not suppressed by the tool's own mid-turn dispatch, and always carries an ask", () => {
     const decide = runners.find((step) => step.name === "Decide how this turn ended");
@@ -351,6 +352,12 @@ describe("the wiring in the generated workflows (#937)", () => {
     expect(runnerExpiry).toBeDefined();
     expect(runnerExpiry?.if).toContain("steps.arm-checks-wait.outcome == 'failure'");
     expect(runnerExpiry?.if, "a skipped arm is not a failed one").toContain("always()");
+    // The ask is the fact the expiry re-reads the thread against (#961): the result
+    // comment carrying the `waiting` ending is what makes the wait identifiable, and
+    // a wait that is no longer the thread's newest word stands down instead of
+    // telling a person the turn is theirs.
+    expect(runnerExpiry?.run).toContain("--ask");
+    expect(runnerExpiry?.env?.ASK).toBe("${{ steps.post-result.outputs.comment_id }}");
   });
 
   /**
@@ -371,6 +378,11 @@ describe("the wiring in the generated workflows (#937)", () => {
     expect(validationExpiry?.if).toContain("steps.validate.outputs.conclusion == ''");
     // Not for a person's command: #822's take-down already names them.
     expect(validationExpiry?.if).toContain("asked_by_person");
+    // The wait's own identity, carried into the expiry so the re-read (#961) can tell
+    // this wait from a newer one: an ask-less validation stands down rather than
+    // guessing whose turn it is.
+    expect(validationExpiry?.run).toContain("--ask");
+    expect(validationExpiry?.env?.ASK).toBe("${{ inputs.ask }}");
 
     // The `next_agent` clause is not decoration — the other two verdicts that reached no
     // CI answer carry a next agent, and the dispatch step above them starts it.

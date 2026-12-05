@@ -141,7 +141,7 @@ import { ORIGIN_AGENT_TAG, withLLMContext } from "../../adapters/github/tags.ts"
 import type { ThreadHold } from "../../domain/work/thread.ts";
 import type { ThreadRequest } from "../../adapters/github/thread.ts";
 import { latestRequestOn } from "../../adapters/github/thread.ts";
-import { takeDownPersonCommand } from "../../adapters/github/removed-comment.ts";
+import { takeDownPersonCommand, takeDownUnclaimedHoldMarkers } from "../../adapters/github/removed-comment.ts";
 import { findConflictMarkers } from "./lib/conflict-markers.ts";
 import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 import { getWorkflowName } from "../../adapters/runner/config.ts";
@@ -1084,6 +1084,23 @@ function main(): void {
   // would otherwise be written anywhere readable from the head (#910).
   const conclusionForContexts = contextsPassed(outcome.verdict) ? "success" : "failure";
   for (const name of mirrorNames(requiredContexts)) writeCheckRun(repo, headSha, name, conclusionForContexts);
+
+  // The hold markers this pull request was being validated under (#965), taken back before
+  // the brief is posted.
+  //
+  // A validation puts a hold on the pull request — `commit_and_push`'s push comment,
+  // `create_pr`'s marker, `check_merge_readiness`'s marker — because until its verdict
+  // lands a person's comment there would race the run whose result decides what happens
+  // next. A verdict that dispatches NOBODY is the end
+  // of that: no run is coming to take the hold up, and a marker left standing would keep the
+  // newest event `asked` forever — the guard would remove every comment a person writes on
+  // this pull request, with a notice telling them to wait for a run nobody asked for.
+  //
+  // A marker a run has claimed stays: the push comment is also the ask the re-validated run
+  // took up, so deleting it would erase the record of work that started.
+  if (outcome.next === undefined) {
+    takeDownUnclaimedHoldMarkers({ repo, number: values.number ?? "", log });
+  }
 
   // Posted whenever CI did not pass: the failing-run URL and the problem list are
   // what whoever acts next needs, whether that is the run this verdict dispatches or

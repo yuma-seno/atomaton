@@ -166,12 +166,19 @@ describe.skipIf(!atomaAvailable)("E2E: the aggregation branch of request_close_i
       //     branch rather than the dispatch branch. Its body is deliberately untagged:
       //     an `atomaton:aggregated` here would be the gate's own idempotency read
       //     answering `already-aggregated` before it ever ran.
+      //
+      // All three carry `user.type: "Bot"` because all three are the machinery's own
+      // comments, and the shaping asks who wrote one (#965): a comment with no `user`
+      // reads as a PERSON's (`actorOfUserType(undefined)` is a person), so the `waiting`
+      // ending would be removed as a comment racing its own turn, the parent would read
+      // as an unclaimed request, and the gate would stand down. The real API always
+      // returns `user`, so the fixture is what was wrong, not the rule.
       {
         match: ["api", `issues/${PARENT}/comments`, "--paginate"],
         stdout: JSON.stringify([
-          { id: 555, body: "<!-- atomaton:dispatch=atomaton -->" },
-          { id: 556, body: "<!-- atomaton:ended=waiting answers=0 run=0 -->" },
-          { id: 777, body: "a comment with no tag on it" },
+          { id: 555, body: "<!-- atomaton:dispatch=atomaton -->", user: { type: "Bot" } },
+          { id: 556, body: "<!-- atomaton:ended=waiting answers=0 run=0 -->", user: { type: "Bot" } },
+          { id: 777, body: "a comment with no tag on it", user: { type: "Bot" } },
         ]),
       },
       // `resolveNotify`'s read of PARENT, which needs a user to address and gets one

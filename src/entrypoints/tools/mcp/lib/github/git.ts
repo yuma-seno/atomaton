@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { gh, gitRun, nothingToCommit } from "../../../../../adapters/github/gh.ts";
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { report } from "../../../../../adapters/mcp/mcp-report.ts";
-import { withLLMContext } from "../../../../../adapters/github/tags.ts";
+import { HOLD_TAG, withLLMContext } from "../../../../../adapters/github/tags.ts";
 import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { branchForCommit, resolveBranch, stackedPrBase } from "../../../../../adapters/github/branch-placement.ts";
 import { baseBranch, checkedOutBranch } from "../../../../../adapters/github/branch-reads.ts";
@@ -262,18 +262,28 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
       // claim can hold it, and two validations for one push race on it the way two
       // validations for one command race on the command.
       let pushAsk: string | undefined;
+      let pushBody: string | undefined;
       if (pr) {
         const sha = gitRun("rev-parse", "--short", "HEAD");
         const head = sha.code === 0 ? sha.stdout.trim() : "";
+        // The hold (#965): while the validation this comment dispatches is running,
+        // nothing has claimed anything ON the pull request — the run it starts claims
+        // this comment — so without this the pull request's thread reads as a person's
+        // and a comment there is kept for a run that is already going. See
+        // `adapters/github/tags.ts`'s `HOLD_TAG`.
+        pushBody = withLLMContext(
+          "exclude",
+          `${HOLD_TAG.write("validation")}\nAtomaton: pushed ${head} to this pull request. Running CI; the result routes what happens next.`,
+        );
         const posted = gh(
           "api", `repos/${REPO}/issues/${pr.number}/comments`, "--method", "POST",
-          "-f", `body=${withLLMContext("exclude", `Atomaton: pushed ${head} to this pull request. Running CI; the result routes what happens next.`)}`,
+          "-f", `body=${pushBody}`,
           "--jq", ".id",
         );
         if (posted.code === 0) pushAsk = posted.stdout.trim() || undefined;
         else report("warning", "could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched");
       }
-      if (pr && pushAsk !== undefined) {
+      if (pr && pushAsk !== undefined && pushBody !== undefined) {
         // This function's boolean says whether the PUSH moved the remote, not whether
         // the dispatch was sent: a false here means the push is out and nothing will
         // validate it, so the pushing run is told through the report channel (#917).
@@ -282,7 +292,17 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
         // carries no ask, so the agent hand-off this push was starting is restartable
         // only by a run that names `ask=${pushAsk}` — no tool in the run takes one,
         // which is what the person's command below is the fallback for.
-        if (!dispatchPrValidation(REPO, pr.number, branch, { ask: pushAsk }))
+        if (!dispatchPrValidation(REPO, pr.number, branch, { ask: pushAsk })) {
+          // The hold comes off with the dispatch that never happened (#965): the marker
+          // says the machinery holds this pull request for a validation, and there is
+          // none. Left standing it would be the newest turn event for good, and the
+          // guard would remove every comment a person writes there waiting for a run
+          // nobody started. The comment itself stays — it is the ask id the recovery
+          // below names.
+          const cleared = gh(
+            "api", `repos/${REPO}/issues/comments/${pushAsk}`, "--method", "PATCH",
+            "-f", `body=${pushBody.replace(`${HOLD_TAG.write("validation")}\n`, "")}`,
+          ).code === 0;
           report(
             "warning",
             `CI validation for PR #${pr.number} was NOT dispatched after this push: the push is out on ${branch}, ` +
@@ -292,8 +312,14 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
               `which is GitHub still computing the newly pushed head. That tool dispatches no ask, so it does ` +
               `not restart the agent hand-off this push was meant to start: a run that claims the push comment ` +
               `is what does, and no tool here dispatches one — ask the person this work belongs to to run ` +
-              `gh workflow run atomaton-validate-pr.yml -f number=${pr.number} -f branch=${branch} -f ask=${pushAsk}.`,
+              `gh workflow run atomaton-validate-pr.yml -f number=${pr.number} -f branch=${branch} -f ask=${pushAsk}.` +
+              (cleared
+                ? ""
+                : " The push comment still says this pull request is held for a validation, and it could not be " +
+                  "edited: until a validation runs, a comment a person posts there is removed with a notice " +
+                  `to wait. Removing comment #${pushAsk} clears it.`),
           );
+        }
       }
     } catch {
       // This call's result is `{ok: true}` and validation was not started. An

@@ -62,12 +62,12 @@ describe("dispatch-if-siblings-done.ts", () => {
             {
               match: ["api", "issues/5/comments", "--paginate"],
               stdout: JSON.stringify([
-                { id: 1, body: "<!-- atomaton:dispatch=atomaton -->" },
-                { id: 2, body: "<!-- atomaton:ended=waiting answers=0 run=0 -->" },
+                { id: 1, body: "<!-- atomaton:dispatch=atomaton -->", user: { type: "Bot" } },
+                { id: 2, body: "<!-- atomaton:ended=waiting answers=0 run=0 -->", user: { type: "Bot" } },
                 // The marker this gate is about to write, id 556, as the freshness
                 // probe must find it. Neutral: a body claiming `atomaton:aggregated`
                 // would be the idempotency read answering `already-aggregated` first.
-                { id: 556, body: "a comment with no tag on it" },
+                { id: 556, body: "a comment with no tag on it", user: { type: "Bot" } },
               ]),
             },
             { match: ["workflow", "run"] },

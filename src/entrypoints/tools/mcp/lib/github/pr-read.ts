@@ -5,6 +5,7 @@
  */
 
 import { gh } from "../../../../../adapters/github/gh.ts";
+import { HOLD_TAG, withLLMContext } from "../../../../../adapters/github/tags.ts";
 import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { capText, fitItems } from "../../../../../shared/tool-output.ts";
 import { readPullRequestDiff, readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
@@ -14,7 +15,7 @@ import { decideMergeReadiness, formatBlockers, type MergeSignals } from "../../.
 import { gatherMergeSignals } from "../../../../../adapters/github/merge-signals.ts";
 import { readTargetState } from "../../../../../adapters/github/target-state.ts";
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
-import { REPO, mcpFail, ghJsonOrThrow, ghJsonPagesOrThrow, PR_CONTEXT_NUMBER_ARG_SCHEMA, prContextNumber, LIST_PRS_SCHEMA, SEARCH_CODE_SCHEMA, GET_BRANCH_SCHEMA, GET_CHECK_RUNS_SCHEMA, PER_ITEM_BUDGET, pick } from "./plumbing.ts";
+import { REPO, log, mcpFail, ghJsonOrThrow, ghJsonPagesOrThrow, PR_CONTEXT_NUMBER_ARG_SCHEMA, prContextNumber, LIST_PRS_SCHEMA, SEARCH_CODE_SCHEMA, GET_BRANCH_SCHEMA, GET_CHECK_RUNS_SCHEMA, PER_ITEM_BUDGET, pick } from "./plumbing.ts";
 
 export function getPr(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): string {
   const pr = readPullRequestOrThrow<{ body?: unknown }>(REPO, prContextNumber(a), [
@@ -244,6 +245,22 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
     (readiness.needsCiDispatch || readiness.needsValidationDispatch) && headRefName
       ? dispatchPrValidation(REPO, num, headRefName, { askedByPerson: false })
       : false;
+
+  // The pull request's own hold (#971), the one `commit_and_push`, `create_pr` and
+  // `check_merge_readiness` post — see `adapters/github/tags.ts`'s `HOLD_TAG`. After a dispatch that was ACCEPTED, never
+  // before: a refused one starts nothing, and a hold standing for a run nobody started
+  // makes the guard remove every comment a person writes there. This dispatch names no
+  // ask, so no run claims the marker; `validate-pull-request.ts` takes it down where a
+  // verdict dispatches nobody.
+  if (dispatched) {
+    const holdBody = withLLMContext(
+      "exclude",
+      `${HOLD_TAG.write("validation")}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
+    );
+    if (gh("pr", "comment", String(num), "--repo", REPO, "--body", holdBody).code !== 0) {
+      log(`checkMergeReadiness: could not post the validation hold on PR #${num}; a comment made there while CI runs is kept`);
+    }
+  }
 
   // The answer, recorded where the runner can read it (#937).
   //

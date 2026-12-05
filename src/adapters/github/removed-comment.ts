@@ -62,8 +62,8 @@
 import { gh, ghRead } from "./gh.ts";
 import { commentOn } from "./comments.ts";
 import { actorOfUserType } from "./actor.ts";
-import { LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly, STOP_TAG, SUPERSEDE_TAG } from "./tags.ts";
-import { readers, readAskState } from "./thread.ts";
+import { HOLD_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly, STOP_TAG, SUPERSEDE_TAG } from "./tags.ts";
+import { listComments, readers, readAskState, type Comment } from "./thread.ts";
 import {
   askStanding,
   newestEventEntry,
@@ -388,4 +388,67 @@ export function takeDownDuringPark(comments: readonly WatchComment[]): Unaddress
     last = { author: mentionsIn(entry.body)[0] ?? "" };
   }
   return last;
+}
+
+/**
+ * Take back the machinery's own hold markers that no run will ever take up (#965).
+ *
+ * A hold marker (`HOLD_TAG`) says the machinery has asked for a run on this node — a
+ * validation is running, and its verdict decides what happens next. The turn is the
+ * machinery's while it stands, so the guard removes a person's comment there with a
+ * notice saying to wait. That is right while a verdict is coming and wrong the moment
+ * none is: the newest event would stay `asked` forever, and every comment a person wrote
+ * on the pull request would be removed for a run nobody started.
+ *
+ * The caller knows the case it is in — `validate-pull-request.ts` calls this where its
+ * verdict dispatches nobody — so the judgement is not repeated here. What is here is the
+ * part a caller must not have to remember: a marker a run has CLAIMED is kept. The push
+ * comment `commit_and_push` writes is both the hold and the ask the re-validated run
+ * takes up, and deleting it would erase the record of work that started.
+ *
+ * The machinery's own comments only, read from the same listing every reader uses. A
+ * read that fails removes nothing: a failed read is not "no hold is live".
+ *
+ * Returns how many were removed.
+ */
+export function takeDownUnclaimedHoldMarkers(opts: {
+  repo: string;
+  number: number | string;
+  log?: (message: string) => void;
+}): number {
+  const log = opts.log ?? ((message: string) => console.error(message));
+  let comments: Comment[];
+  try {
+    comments = listComments(opts.repo, opts.number);
+  } catch (e) {
+    log(`the thread on #${opts.number} could not be read, so no hold marker was taken down: ${e}`);
+    return 0;
+  }
+  // Every ask a run has taken up. A hold marker named here is the record of a run that
+  // started, not a wait nobody is coming for.
+  //
+  // Read through `readers.claim`, the one definition of what a claim is (#972): a
+  // `took` marker quoted in an agent's report is not one. And a person's comment names
+  // no claim either — every writer of one is the machinery — which `entryOf` already
+  // applies to the shaping and this read has to apply for itself, because it walks the
+  // raw listing.
+  const claimed = new Set<number>();
+  for (const comment of comments) {
+    if (actorOfUserType(comment.user?.type) === "person") continue;
+    const took = readers.claim(comment.body ?? "");
+    if (took !== undefined) claimed.add(took.ask);
+  }
+  let removed = 0;
+  for (const comment of comments) {
+    if (actorOfUserType(comment.user?.type) === "person") continue;
+    if (!HOLD_TAG.hasProse(comment.body ?? "")) continue;
+    if (claimed.has(comment.id)) continue;
+    if (gh("api", "--method", "DELETE", `repos/${opts.repo}/issues/comments/${comment.id}`).code !== 0) {
+      log(`hold marker #${comment.id} on #${opts.number} could not be removed`);
+      continue;
+    }
+    removed += 1;
+  }
+  if (removed > 0) log(`took down ${removed} hold marker(s) on #${opts.number}: no verdict is coming to take them up`);
+  return removed;
 }

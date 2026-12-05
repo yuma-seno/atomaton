@@ -36,7 +36,7 @@
  * each one explaining which. Naming the reader rather than the tag keeps the decision,
  * instead of its encoding, at the call site; see `LLM_CONTEXT_TAG`.
  */
-import { AGENT_TAG, ENDED_TAG, LLM_CONTEXT_TAG } from "./tags.ts";
+import { AGENT_TAG, ENDED_TAG, LLM_CONTEXT_TAG, withoutTags } from "./tags.ts";
 
 /**
  * The endings a turn comment may carry, as `ENDED_TAG` spells them.
@@ -117,7 +117,14 @@ export function turnHeader(h: TurnCommentHeader): string[] {
  *
  * Pure. A caller that wants to compose further around it — a `<details>` fold, a footer
  * — uses `turnHeader` instead, so it does not keep a second copy of the tag order.
+ *
+ * The caller's `body` is the one text here the machinery did not write, so its tags are
+ * stripped (#972). An agent's report that quotes the wire form to explain it — PR #969's
+ * ending quoted the `took` marker while describing a test fixture — otherwise puts that
+ * marker on the thread in prose, where the guard reads it as a claim and the node reads
+ * as an agent's forever. A fenced sample survives, so a report that shows the format in
+ * a fence still shows it.
  */
 export function turnCommentBody(h: TurnCommentHeader & { body: string }): string {
-  return [...turnHeader(h), h.body].join("\n");
+  return [...turnHeader(h), withoutTags(h.body)].join("\n");
 }

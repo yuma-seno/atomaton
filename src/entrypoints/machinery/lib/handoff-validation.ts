@@ -11,7 +11,8 @@
  * are dispatched at the default branch and name the head commit in their title (#813) —
  * and GitHub's own `pull_request` run does not count while it sits at `action_required`
  * unapproved. The mirror is written by a validation, and a validation is started by a
- * push, by `create_pr`/`commit_and_push`, or by a person's command — none of which is
+ * push, by `create_pr`/`commit_and_push`/`check_merge_readiness`, or by a person's
+ * command — none of which is
  * guaranteed to have covered the commit that is final when a turn ends. In #632 the
  * last push landed after the validation that ran, so no mirror was ever written for
  * the head the pull request ended on. The turn then went to a person over a governance
@@ -272,8 +273,12 @@ function ensure(kind: NodeType, repoArg: string, number: string): void {
  * rather than dispatching another, while the other direction hands a person the #632
  * merge again with nothing running that would fix it. The read is retried by `ghRead`
  * before it gets here, so only a real outage reaches this.
+ *
+ * Exported because the expiry that hands a node back reads the same list for a
+ * different question (#961): whether the head's required checks have all concluded
+ * passing, which is the one fact that stands its hand-back down.
  */
-function readChecks(repo: string, sha: string): ReportedCheckRun[] {
+export function readChecks(repo: string, sha: string): ReportedCheckRun[] {
   const { code, stdout, stderr } = ghRead("api", `repos/${repo}/commits/${sha}/check-runs?filter=all&per_page=100`);
   if (code) {
     log(`WARN could not read the check runs on ${sha.slice(0, 7)}: ${stderr || stdout}`);

@@ -52,6 +52,9 @@ const readers: TurnReaders = {
   // `WRAPPED <ask> RUN <run>` simulates the handover record of a run that never claimed
   // (#847): not an ending, and still the ball back with a person.
   wrappedUp: (body) => body.startsWith("WRAPPED"),
+  // `HOLD` simulates the machinery's own hold on the turn (#965): a validation it
+  // started, whose run has taken nothing up yet.
+  isMachineryHold: (body) => body.startsWith("HOLD"),
 };
 
 const events = (bodies: string[]) => turnEvents(bodies, readers);
@@ -211,11 +214,34 @@ describe("shapedThread", () => {
     expect(bodies([human("please look at this")])).toEqual(["please look at this"]);
   });
 
-  // #285's rewrite of the unclaimed window: a request nobody has CLAIMED is not a
-  // run holding the ball — the run that will take it has not started. A person's
-  // comment there is kept, and reaches that run's context rather than vanishing.
-  test("a person's comment after an unclaimed command is kept", () => {
-    expect(bodies([human("/engineer"), human("wait, actually")])).toEqual(["/engineer", "wait, actually"]);
+  // #965 overturns #285's answer for this thread. A request nobody has CLAIMED is still
+  // a run that is coming: the dispatch went out when the command was read, and a comment
+  // landing between the two would be kept now and act as an interruption of the run that
+  // then claims it. The person is told whose turn it is instead.
+  test("a person's comment after an unclaimed command is removed (#965)", () => {
+    expect(bodies([human("/engineer"), human("wait, actually")])).toEqual(["/engineer"]);
+    expect(shapedThread([human("/engineer"), human("wait, actually")], readers).holder).toBe("machine");
+  });
+
+  // The machinery's own hold — a validation it started — is the same window, with no
+  // command of its own on this node to read (#965). It reads as `asked`, the ball is the
+  // machinery's, and a comment there races the verdict.
+  test("a person's comment while the machinery holds a validation is removed", () => {
+    const shaped = shapedThread([machine("HOLD"), human("one more thing")], readers);
+    expect(shaped.comments.map((entry) => entry.body)).toEqual(["HOLD"]);
+    expect(shaped.events).toEqual(["asked"]);
+    expect(shaped.holder).toBe("machine");
+  });
+
+  // The other side of the same line: with the ball back with a person, a comment under a
+  // stale hold marker is theirs. `returned` is what a verdict that dispatched an agent
+  // leaves behind, and the marker it never took up is still further up the thread.
+  test("a comment after the machinery's hold has been answered is kept", () => {
+    expect(bodies([machine("HOLD"), machine("RESULT done ANSWERS 5"), human("/reviewer")])).toEqual([
+      "HOLD",
+      "RESULT done ANSWERS 5",
+      "/reviewer",
+    ]);
   });
 
   // The machinery's own comments are never removed, whatever they say: a dispatch
@@ -258,14 +284,20 @@ describe("shapedThread", () => {
     ).toEqual(["CLAIM 5 RUN 7", "CLAIM 6 RUN 8", "RESULT done ANSWERS 5"]);
   });
 
-  // The holder, out of the same walk: the agent exactly while a claim is open.
+  // The holder, out of the same walk: the agent exactly while a claim is open, the
+  // machinery while its own request stands unclaimed (#965), and the person after the
+  // claim is answered.
   test("the holder is the agent while a claim is open and the person after its answer", () => {
     const open = shapedThread([machine("CLAIM 5 RUN 7")], readers);
     expect(open.holder).toBe("agent");
     const closed = shapedThread([machine("CLAIM 5 RUN 7"), machine("RESULT done ANSWERS 5")], readers);
     expect(closed.holder).toBe("person");
-    const empty = shapedThread([human("/engineer")], readers);
-    expect(empty.holder).toBe("person");
+    // A person's own command is a request the machinery acts on: the run that takes it
+    // up has not started, and until it does the turn is the machinery's.
+    const asked = shapedThread([human("/engineer")], readers);
+    expect(asked.holder).toBe("machine");
+    // Reading the body does not move the turn, so an untouched node is a person's.
+    expect(shapedThread([], readers).holder).toBe("person");
   });
 
   // #208, 案1: a `waiting` ending PARKS the turn — the claim it answers stays open
@@ -426,10 +458,15 @@ describe("threadHold", () => {
     expect(hold([machine("RESULT done BY engineer")])).toEqual({ kind: "with-person" });
   });
 
-  // A person's command is a real event: it takes the ball back, including from the
-  // machinery's park. A dispatch after this fulfils THEIR call.
-  test("a person's command after a park takes the ball back", () => {
-    expect(hold([machine("WAITING"), human("/reviewer")])).toEqual({ kind: "free" });
+  // A person's command is a real event that takes the ball back — EXCEPT during a park,
+  // where it never becomes an event at all (#965): the park holds the turn, the guard
+  // removes the comment with a notice saying the parent has to resume first, and what is
+  // left beside the park is the removed comment's quotation. So the park stands, and the
+  // request in the removed comment is one the person has to make again.
+  test("a person's command during a park is removed, and the park stands", () => {
+    expect(hold([machine("WAITING"), human("/reviewer")])).toEqual({ kind: "parked" });
+    const shaped = shapedThread([machine("WAITING"), human("/reviewer")], readers);
+    expect(shaped.comments.map((entry) => entry.body)).toEqual(["WAITING"]);
   });
 
   // ...but a remark is not a command. The park stands; the collection happens as
@@ -499,6 +536,7 @@ describe("quoted entries", () => {
     },
     endingAgent: (body) => /atomaton:agent=(\S+)/.exec(body)?.[1] ?? "",
     wrappedUp: (body) => body.includes("atomaton:handover=wrapped-up"),
+    isMachineryHold: (body) => body.includes("atomaton:hold=validation"),
   };
 
   // A `/agent` line inside the quoted text must not name the next agent: that would
@@ -522,6 +560,16 @@ describe("quoted entries", () => {
       "asked",
       "returned",
     ]);
+  });
+
+  // The same reasoning for the machinery's hold (#965): a notice quoting a body that
+  // carried `atomaton:hold=validation` must not take the hold back up, or the deleted
+  // comment's text would speak for the machinery.
+  test("a quotation is not a hold, even when the quoted text carries the tag", () => {
+    const notice = quoted("A comment was removed. It said:\n\n<!-- atomaton:hold=validation -->");
+    expect(shapedThread([notice], lineReaders).events).toEqual([]);
+    expect(shapedThread([notice], lineReaders).holder).toBe("person");
+    expect(shapedThread([{ ...notice, quoted: undefined }], lineReaders).events).toEqual(["asked"]);
   });
 });
 

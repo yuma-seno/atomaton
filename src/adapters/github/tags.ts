@@ -390,6 +390,17 @@ export const ORIGIN_AGENT_TAG = stringTag("origin-agent", AGENT_NAME_PATTERN);
 export const DISPATCH_TAG = stringTag("dispatch", AGENT_NAME_PATTERN);
 /** Tags a posted result comment with which agent generated it (used by reconcile-github-session.ts to exclude an agent's own past comments from its future shared context). */
 export const AGENT_TAG = stringTag("agent", AGENT_NAME_PATTERN);
+/**
+ * The head commit an expiry notice was posted for (#961).
+ *
+ * The one identity the expiry's notice carries, so a later expiry of a different wait
+ * on the SAME head can see that the person was already told and stand down — hisho PR
+ * #52 posted five expiry notices on one pull request, two of them 28 seconds apart,
+ * because each successive wait's expiry could only see its own ask. A push changes the
+ * head, and a wait on the new head is a question the person has not been asked about:
+ * the value is the SHA, so a notice for an older commit never stands a newer one down.
+ */
+export const EXPIRY_HEAD_TAG = stringTag("expiry-head", "[0-9a-f]{7,40}");
 
 /**
  * Whether the run that posted this comment changed anything.
@@ -406,6 +417,39 @@ export const LLM_CONTEXT_TAG = stringTag("llm-context", "include|exclude");
 export const AGGREGATED_TAG = numericTag("aggregated");
 /** Progress marker: which sub-issue's completion a progress comment reports on. Write-only (nothing parses it back); written as plain `N`. */
 export const SUB_RESULT_TAG = numericTag("sub-result");
+
+/**
+ * The machinery holds this node's turn for a validation it started (#965).
+ *
+ * A validation runs on a pull request while nothing has claimed anything ON that pull
+ * request: `create_pr` posts its `waiting` ending on the ISSUE, and the run it dispatches
+ * claims that comment — so the pull request's own thread was empty for the whole check,
+ * and a person's comment there was read as a person's turn and kept. A verdict then
+ * landed minutes later on a thread that had moved under it.
+ *
+ * `atomaton:hold=validation` is the missing fact: the machinery has asked for a run here
+ * and it has not taken the turn up yet. Read by `TurnReaders.isMachineryHold` — and read
+ * NARROWLY, deliberately. It is not a dispatch marker and it names no agent, so the
+ * questions a dispatch asks (`askSuperseded`'s run-coming branch, the outstanding-request
+ * ordering check) do not see it, and a push ask keeps exactly the identity it had.
+ *
+ * Written by the three things that can start a validation:
+ *
+ *   - `commit_and_push`'s push comment, which is also the ask the re-validated run
+ *     claims — the claim closes the hold the way a claim closes an ask, and the tag
+ *     comes off if the dispatch it was posted for did not happen.
+ *   - `create_pr`, on the pull request, AFTER the dispatch succeeded. Posted before, a
+ *     refused dispatch would leave a hold nothing will ever take up, and the guard
+ *     would remove every person's comment on that pull request for good.
+ *   - `check_merge_readiness`, on the pull request, under the same rule: it starts a
+ *     validation of its own for a required context nothing has written, and the window
+ *     that opens is the same one. Its dispatch names no ask, so no run claims the
+ *     marker — the verdict's take-down below is the only end it has.
+ *
+ * The other end of its life is `validate-pull-request.ts`: a verdict that dispatches
+ * nobody deletes the unclaimed hold markers, because nothing is coming to take them.
+ */
+export const HOLD_TAG = stringTag("hold", "validation");
 
 /**
  * The notice saying a pull request edits `.github/workflows/`, and so that those edits
