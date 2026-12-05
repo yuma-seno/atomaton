@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #986: 人のコメントが死んだ ask の上でも効く（guard が取り下げない・dispatch が先へ進む）\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #984\n\nkonban Issue #16 の副症状のうち「人が介入できない」の二段構えを潰す sub-issue です。機械保持が固まったノードで、人のコメント（通常の再起動コマンドを含む）が1時間以上取り下げられ続けました。guard は holder が person でないコメントを一律に取り下げ（`src/adapters/github/thread.ts:553-566`）、未請求の機械保持には古さの判定が無いので永久に取り下げます。さらに、コメントが残った場合でも、dispatch 側の outstanding チェック（`src/adapters/actions/dispatch.ts:515-607` `refuseOutstandingRequest`）が死んだ ask を「未応答の要求」として数え続けるため、人の `/agent` は refused-outstanding で拒まれます。両方を直さないと、症状が別の形で残ります。\n\n## スコープ\n\n- guard（`src/entrypoints/machinery/guard-comment-during-run.ts` ／ `commentWouldBeRemoved`）：holder が machine で、開いた ask が先行 sub-issue（#985）の判定で dead のとき、人のコメントを取り下げない。unknown のときは現行（取り下げ）のまま。\n- dispatch（`refuseOutstandingRequest`）：outstanding と読めた ask が #985 の判定で dead のとき、拒まず先へ進む。その際、死んだ ask をスレッドから後始末する：\n  - それが人のコマンドなら `takeDownPersonCommand`（#822 の既存の形）。理由に「実行する run が存在しない」ことを書く。\n  - それが機械の ask（マーカー／handoff の result コメント）なら、`domain/work/handover.ts` の wrapped-up 記録で始末する。作者 run の id は ending の `run=` から取り、無ければ 0。\n- 同系統の他の読み手（`runInFlight`、`latestRequestOn`）が dead ask をどう扱うかを点検し、guard と矛盾しないことを PR 説明に書く（scope 外の変更はしない）。\n\n## 制約\n\n- #985 の判定装置を使う。判定の綴りをこの sub-issue で複製しない。\n- run が queued／in_progress のノードでは現行どおり取り下げ・拒否のまま（誤って二重 run を作らない）。\n- 変更は `src/**` のみ。`package.json` の version は触らない。\n\n## 受け入れ基準\n\n- テスト：死んだ handoff ask（`ended=handoff` の result コメントが最新語、claim 無し、run 無し）のスレッドで、人のコメントが `commentWouldBeRemoved` で removed=false。\n- テスト：同じスレッドでの dispatch が refused-outstanding にならず、後始末（take-down または wrapped-up 記録）が出て、dispatch が進む。\n- テスト：queued run があるノードでは取り下げと拒否が現行どおり。\n\n## 検証\n\n`bun test`（該当テスト）が green。\n\n## 依存\n\n#985（判定装置）の先着。\n\n## クローズ条件\n\nこの sub-issue の PR が #984 のブランチに merge され、上記テストが merged head で green であること。atomaton がその事実をもってクローズを判断する。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-986",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-05T00:54:31Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "fba633d9c6bd3bf8dd8db0e53eb88a153eff23a55c372e65709c2ef1806ffeac",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
