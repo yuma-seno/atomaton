@@ -369,8 +369,9 @@ function waitable(run: CiRun): boolean {
  * A CI run this validation may adopt instead of asking CI again, if one does.
  *
  * CI is dispatched more than once for the same head. `create_pr` starts a
- * validation, `commit_and_push` starts another, and a person's `/agent` comment
- * starts a third -- and each of those used to run CI again from scratch. Where the
+ * validation, `commit_and_push` starts another, a person's `/agent` comment
+ * starts a third, and `check_merge_readiness` starts one when it finds
+ * validation missing -- and each of those used to run CI again from scratch. Where the
  * commit already carries a PASS, the second and third runs bought nothing but runner
  * time.
  *
@@ -710,7 +711,7 @@ function notifyCiWaiting(repo: string, number: string, askedByPerson: boolean, r
  *
  * A run that already passed on this commit is reused rather than duplicated. CI is
  * dispatched more than once for the same commit -- `create_pr`, `commit_and_push`,
- * and a person's `/agent` comment each start a validation -- and each used to run CI
+ * a person's `/agent` comment, and `check_merge_readiness` each start a validation -- and each used to run CI
  * again from scratch. A pass is the one answer that cannot have changed between them; a
  * failure is re-asked, because what it says may be about the default branch rather than
  * about this tree. See `findReusableCiRun`.
