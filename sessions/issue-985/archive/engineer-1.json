@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #985: 未請求の機械保持 ask が死んだことを判定する共通の装置（stale-lock の拡張）\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #984\n\nkonban Issue #16 の実障害の土台になる部分です。機械が dispatch した runner run には `workflow_run` イベントが発生しない（GITHUB_TOKEN の再帰防止）ため、`Atomaton Run Watch` は machinery 起動の chain を一切監視できません（`src/workflows/atomaton-run-watch.wac.ts:41-44`, `118-126`）。削除済みの scheduled sweep の代わりに設計上は「read で治る」ことが前提ですが、read 側の治しは claim（`atomaton:took`）・park・awaiting-checks のみが対象で（`src/domain/work/stale-lock.ts`）、**claim も run も無い未請求の機械保持**は何も判定していません。その結果、handoff の ask（`ended=handoff` の result コメント、後継 run がこれを claim する）の dispatch が発火しないと、guard は holder=machine のまま人のコメントを永久に取り下げます（`src/adapters/github/thread.ts:553-566`）。\n\n## スコープ\n\n`domain/work/stale-lock.ts` の一族に、未請求の機械的 ask（人のコマンド、dispatch マーカー、handoff の result コメント）が「死んだ」（どの run も来ない）ことを判定する装置を追加する。消費者は後続の sub-issue（guard・dispatch・stop）で、この先に着地させる。\n\n判定の証拠はスレッドと run の事実のみ、推測なし：\n\n- その ask に対する claim（`atomaton:took`）が無い。\n- それに答える ending / `ended=refused` / wrapped-up 記録が無い。\n- それより新しい dispatch マーカーが無い（最新の要求が別に立っていれば、それは生きている）。\n- このノードの runner run が GitHub 上に queued / in_progress で存在しない。`adapters/github/workflow-runs.ts` の run-name 読みを再利用し、タイトルは runner の \"`agent` on `#N`\" と entry の \"`#N`\" の二形に合わせる（`reconcile-run-ending.ts` の `parseRunTitle` と同じ語彙）。\n- dispatch 受付直後は run 記録の API index が遅れることがあるため、短いリトライ／猶予で「死んだ」と誤判定しないこと。\n\n作法は既存の stale-lock に従うこと：\n\n- 読めない読みは第三の答え `unknown` とし、消費者は変化しない（既存の `LockFreshness` と同じ三分）。\n- run の状態の読みは caller が渡す形にする（`RunStatusRead` と同じ分離）。pure 関数は domain に、GitHub を触る wrapper は adapter に置く。\n- `domain/work/handover.ts` の三状態（`unclaimed` が機械のボール）と矛盾させない。\n\n## 制約\n\n- 変更は `src/**` のみ。`package.json` の version は触らない。\n- scheduled sweep の復活はしない（削除は意図的な決定。`atomaton-run-watch.wac.ts` のモジュールコメントを参照）。\n- 判定に Actions 読みを足す場合、消費者側 workflow の token permission（actions:read）が足りることを PR で確認して書く。\n\n## 受け入れ基準\n\n- 単体テスト：死んだ／生きている（queued run あり・claim あり・新しいマーカーあり）／unknown（読み失敗）が、証拠の組合せごとに正しく返る。\n- 「dispatch 直後の lag」のテスト：run 記録がまだ見えない窓で dead を返さない。\n- 判定は claim・park・awaiting-checks の既存判定と一つの決定として並ぶ（綴りの分岐が増えない）。\n\n## 検証\n\n`bun test`（該当テスト）が green。`bun run synth` で dist への影響を確認（コミット不要）。\n\n## 依存\n\nなし。これが先に着地し、後続二つの sub-issue がこの装置を輸入する。\n\n## クローズ条件\n\nこの sub-issue の PR が #984 のブランチに merge され、上記の単体テストが merged head で green であること。atomaton がその事実をもってクローズを判断する。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-985",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-05T00:54:16Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "52ce7d84b1e2602b60156212ca6e50d0fbc904fa1188b74c0c8a717bc3cb3ae5",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
