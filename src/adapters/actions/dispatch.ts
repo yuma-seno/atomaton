@@ -34,10 +34,20 @@ import { dispatchableWorkflow, RUNNER_WORKFLOW, type DispatchableWorkflow } from
 import { logDispatch, logOp } from "../../adapters/runner/ops-log.ts";
 import { nodeNumber } from "../runner/run-node.ts";
 import { readTargetState } from "../../adapters/github/target-state.ts";
-import { checkDispatchMarker, endingWalkReaders, isAskSuperseded, listComments, type MarkerCheck } from "../../adapters/github/thread.ts";
+import {
+  checkDispatchMarker,
+  endingWalkReaders,
+  isAskSuperseded,
+  listComments,
+  type Comment,
+  type MarkerCheck,
+} from "../../adapters/github/thread.ts";
+import { askingRunId, standingAskVerdict } from "../../adapters/github/node-lock.ts";
 import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { classifyDispatchRejection, dispatchFailedNotice, dispatchRefusedNotice, dispatchUnconfirmedNotice, mayStartWorkOn, type TargetState } from "../../domain/work/closed-target.ts";
 import { wrapUpHandover, type WrapUp } from "../../domain/work/handover.ts";
+import { mentionPrefix } from "../../domain/work/mention.ts";
+import type { LockVerdict, StandingAsk } from "../../domain/work/stale-lock.ts";
 import { handoverRecordBody } from "../github/handover-record.ts";
 import { takeDownPersonCommand } from "../github/removed-comment.ts";
 
@@ -463,6 +473,84 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
 }
 
 /**
+ * Take a request nothing is coming for off the thread (#986).
+ *
+ * The dispatch has established that the ask it was refused by has no run behind it, and
+ * the thread has to say so, or the next reader sees the same live-looking request and the
+ * node stays stuck: the guard keeps removing the person's way in, and every dispatch is
+ * refused against it. Two shapes, one cleanup:
+ *
+ *   - a PERSON's command comes down through the take-down every "no run will ever answer
+ *     this" goes through (#822), with the reason this caller establishes and the thread
+ *     does not carry. `kept` is that function's own answer for a comment that is not a
+ *     person's command — it is the test, not a failure — so the branch below is exactly
+ *     the machinery's asks.
+ *   - the MACHINERY's ask — a dispatch marker, a hand-off's result comment — is a
+ *     handover that never completed, so it is settled through `wrapUpHandover`, the one
+ *     writer of the `wrapped-up` state, and posted with `handoverRecordBody`. The run the
+ *     record names is the one the ask's own ending carries (`run=`); an ask with no
+ *     ending has no run to name and records `0`.
+ *
+ * Best-effort: a thread that will not read leaves the ask as it is and the dispatch goes
+ * on anyway. The dead ask is a residue, and refusing the dispatch over a cleanup that
+ * could not be made would hand the node back to the very state this exists to end.
+ */
+function settleDeadAsk(d: RunnerDispatch, ask: StandingAsk): void {
+  const log = d.log ?? ((message: string) => console.error(message));
+  const removed = takeDownPersonCommand({
+    ...(d.repo === undefined ? {} : { repo: d.repo }),
+    number: d.number,
+    askId: ask.ask,
+    reason: "No run exists for this request: it was never taken up, so nothing is coming to execute it.",
+    log,
+  });
+  if (removed !== "kept") return;
+
+  let comments: Comment[];
+  try {
+    comments = listComments(d.repo ?? "{owner}/{repo}", d.number);
+  } catch (e) {
+    log(`${d.context}: could not read the thread on #${d.number}, so the dead request #${ask.ask} was left as it is: ${e}`);
+    return;
+  }
+  // The run the ask belongs to: the one its ending names. A machinery marker has no
+  // ending — the dispatch that posted it never started a run — so it names `0`.
+  const askBody = comments.find((comment) => String(comment.id) === String(ask.ask))?.body ?? "";
+  const decision = wrapUpHandover({
+    bodies: comments.map((comment) => comment.body ?? ""),
+    readers: endingWalkReaders,
+    ask: ask.ask,
+    run: endingWalkReaders.ended(askBody)?.run ?? 0,
+    // Nothing took this ask up, and the presence read that released it said no run of the
+    // node is queued or running — so there is no taker that may still claim it. The same
+    // fact `domain/work/handover.ts` reads from a dying run, reached from the outside.
+    taker: { read: true, finished: true },
+  });
+  if (!decision.write) {
+    log(`${d.context}: the dead request #${ask.ask} on #${d.number} was not settled (${decision.why})`);
+    return;
+  }
+  const posted = gh(
+    "issue",
+    "comment",
+    String(d.number),
+    ...(d.repo ? ["--repo", d.repo] : []),
+    "--body",
+    handoverRecordBody(
+      decision.record,
+      [
+        `${mentionPrefix(d.notify ?? "")}Atomaton: the request that was holding this node was never taken up, and no run is coming for it.`,
+        "",
+        `#${d.number} is free again. Nothing that request asked for ran, and nothing of it was decided.`,
+      ].join("\n"),
+    ),
+  );
+  if (posted.code !== 0) {
+    log(`${d.context}: could not settle the dead request #${ask.ask} on #${d.number}: ${posted.stderr || posted.stdout}`);
+  }
+}
+
+/**
  * Refuse a dispatch when a request for an agent is already outstanding on the target.
  *
  * A node holds one turn. A person's command, or a marker from a dispatch that already
@@ -473,6 +561,22 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
  * The marker posted just above is excluded from the read, so the question is what came
  * BEFORE this dispatch. When the answer is "a request", the marker is removed: it was
  * the second one, and leaving it would make the thread say two agents were asked for.
+ *
+ * ## A request nobody is coming for is not a request (#986)
+ *
+ * `outstanding` is a fact about the THREAD — the newest turn-changing word is an
+ * unclaimed ask — and not a fact about a run. A dispatch that never fired, a hand-off
+ * whose successor was never asked, a person's command whose run never started: each
+ * leaves that word standing forever, and every later dispatch was refused against a
+ * request that would never be taken up (#984). So the ask the check found is judged by
+ * `#985`'s standing-ask read and `domain/work/stale-lock.ts`'s verdict — the same
+ * judgement the guard makes — and a dead one is settled (`settleDeadAsk`) and the
+ * dispatch goes ahead. A live, recent, or unreadable ask keeps the refusal: the
+ * asymmetry this module applies to every read it cannot make.
+ *
+ * `markerId` is excluded from that read as well. The marker this dispatch has just
+ * posted is the newest request on the thread, and judging it would judge this dispatch's
+ * own "a run is coming" instead of the ask behind it.
  *
  * ## Why the marker is confirmed before the check is trusted
  *
@@ -597,6 +701,24 @@ function refuseOutstandingRequest(d: RunnerDispatch, markerId: string | undefine
   }
 
   if (!check.outstanding) return undefined;
+
+  // The outstanding ask may be one nothing is coming for — see this function's doc.
+  let read: { standing: StandingAsk | undefined; verdict: LockVerdict };
+  try {
+    read = standingAskVerdict(repoPath, d.number, askingRunId(), markerId);
+  } catch (e) {
+    removeMarker();
+    log(`${d.context}: could not read the request standing on #${d.number}, so ${d.agent} was not started: ${e}`);
+    return "refused-outstanding";
+  }
+  if (read.verdict === "release" && read.standing !== undefined) {
+    settleDeadAsk(d, read.standing);
+    log(
+      `${d.context}: the request #${read.standing.ask} standing on #${d.number} has no run coming for it, ` +
+        `so it was settled and ${d.agent} was started`,
+    );
+    return undefined;
+  }
 
   removeMarker();
   log(

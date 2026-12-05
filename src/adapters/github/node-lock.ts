@@ -23,13 +23,30 @@ import { ghRead } from "./gh.ts";
 import { readRunStatus, runFinished } from "./run-status.ts";
 import { openUnderOf } from "./issue-links.ts";
 import { readers, readAskState, endingWalkReaders, type AskComment, type ThreadLock } from "./thread.ts";
-import { askStanding, isRequest } from "../../domain/work/thread.ts";
+import { askStanding, isRequest, newestEventEntry } from "../../domain/work/thread.ts";
 import { handoverOf } from "../../domain/work/handover.ts";
 import { parseRunTitle } from "../../domain/work/run-report.ts";
-import { lockVerdict, type RunPresenceRead, type StandingAsk } from "../../domain/work/stale-lock.ts";
+import { lockVerdict, type LockVerdict, type RunPresenceRead, type StandingAsk } from "../../domain/work/stale-lock.ts";
 
 /** What the guard asks: the lock it already read, and whether nobody is coming back for it. */
-export function lockAbandoned(repo: string, number: string | number, lock: ThreadLock, nowMs: number): boolean {
+export function lockAbandoned(
+  repo: string,
+  number: string | number,
+  lock: ThreadLock,
+  nowMs: number,
+  /** The run making the read — see `liveRunForNode`; required for the same reason. */
+  ownRunId: number | undefined,
+  /** The caller's own just-written comment, when it must not be read as the ask (#986). */
+  excludeCommentId?: string | number,
+): boolean {
+  // Nothing claims the turn and nothing is parked on it: the node is a person's, or the
+  // machinery's on a request no run took up. The second is the state a dispatch that
+  // never fired leaves behind (#984), and `standingAskVerdict` is the one judgement
+  // about it — read here rather than in each caller, so the guard and the dispatch
+  // cannot come to different answers about the same node.
+  if (lock.claim === undefined && lock.park === undefined) {
+    return standingAskVerdict(repo, number, ownRunId, excludeCommentId).verdict === "release";
+  }
   return (
     lockVerdict({
       claim: lock.claim,
@@ -44,6 +61,21 @@ export function lockAbandoned(repo: string, number: string | number, lock: Threa
       nowMs,
     }) === "release"
   );
+}
+
+/**
+ * The run making this read, from `GITHUB_RUN_ID`, so `liveRunForNode` does not count the
+ * asker as a run that is coming (#985).
+ *
+ * `undefined` outside a run — unset, `0`, or unreadable — which is the honest answer:
+ * there is no asker to exclude. The guard and the hand-off dispatch both ask from inside
+ * a run whose own title names the node, so both pass this; a test that read its own CI
+ * run id as the asker would answer "a run is coming" with the suite that is asking, and
+ * the test harness removes the variable for exactly that reason.
+ */
+export function askingRunId(): number | undefined {
+  const parsed = Number((process.env.GITHUB_RUN_ID ?? "").trim());
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
 }
 
 /**
@@ -135,9 +167,25 @@ export function standingAskOn(
   repo: string,
   number: string | number,
   ownRunId: number | undefined,
+  /**
+   * A comment that is not the ask, excluded from the walk (#986).
+   *
+   * The dispatch that asks this question has just posted its own marker, and that marker
+   * is the newest request on the thread — judging it would judge this dispatch's own "a
+   * run is coming" and never reach the ask it is refused by. `checkDispatchMarker`
+   * excludes the same comment from its read, for the same reason.
+   */
+  excludeCommentId?: string | number,
 ): StandingAsk | undefined {
   const comments = readAskState(repo, number).comments;
-  const ask = newestRequest(comments);
+  // A machinery hold is the newest work on the node: a validation is running and its
+  // verdict decides what happens next (#965). It is a turn event (`isMachineryHold`) but
+  // not a `request` to `isRequest`, so the walk below would step past it to a request the
+  // validation is already acting on and call that stranded while a run is on it. No ask
+  // is stranded here; the caller's own `hold` answers.
+  const newestEvent = newestEventEntry(comments, readers);
+  if (newestEvent !== undefined && readers.isMachineryHold(newestEvent.body)) return undefined;
+  const ask = newestRequest(comments, excludeCommentId);
   // Nothing on the thread asks for a run, so there is no ask to be stranded and the node
   // is a person's — which is what the callers answer before this question existed.
   if (ask === undefined) return undefined;
@@ -154,6 +202,42 @@ export function standingAskOn(
 }
 
 /**
+ * The stranded-ask half of the lock judgement, and the ask it is about (#986).
+ *
+ * `lockAbandoned` answers the same question as a boolean, which is all the guard needs; a
+ * dispatch needs the ask's id too, because going ahead past a dead request means taking it
+ * off the thread — a person's command down through the take-down (#822), the machinery's
+ * ask settled with the `wrapped-up` record its one writer owns. Both callers go through
+ * the `lockVerdict` call here, so the answer comes from `domain/work/stale-lock.ts` once
+ * and neither of them spells the judgement again.
+ *
+ * `standing` absent means nothing asks for a run on the node, which `lockVerdict` answers
+ * as a person's turn: there is nothing stranded and nothing to settle.
+ */
+export function standingAskVerdict(
+  repo: string,
+  number: string | number,
+  ownRunId: number | undefined,
+  excludeCommentId?: string | number,
+): { readonly standing: StandingAsk | undefined; readonly verdict: LockVerdict } {
+  const standing = standingAskOn(repo, number, ownRunId, excludeCommentId);
+  return {
+    standing,
+    verdict: lockVerdict({
+      claim: undefined,
+      parked: false,
+      parkedSince: "",
+      openUnder: 0,
+      ...(standing === undefined ? {} : { standing }),
+      // No claim was read, so there is no run of one to ask GitHub about. The presence
+      // read inside `standingAskOn` is the whole outside question this shape has.
+      run: { read: false, why: "there is no claim, so there is no run of one to ask about" },
+      nowMs: Date.now(),
+    }),
+  };
+}
+
+/**
  * The newest comment asking for a run, or nothing when none does.
  *
  * `isRequest` — a person's command or the machinery's marker — the same pair the
@@ -165,10 +249,14 @@ export function standingAskOn(
  * Quotations are stepped over, the rule every walk here applies: the notice preserving a
  * removed command carries its text verbatim, and a `/agent` line inside it is the deleted
  * author's words rather than a live request.
+ *
+ * `excludeCommentId` is the caller's own write — see `standingAskOn`.
  */
-function newestRequest(comments: readonly AskComment[]): AskComment | undefined {
+function newestRequest(comments: readonly AskComment[], excludeCommentId?: string | number): AskComment | undefined {
+  const excluded = String(excludeCommentId ?? "").trim();
   for (let index = comments.length - 1; index >= 0; index -= 1) {
     const entry = comments[index]!;
+    if (excluded !== "" && String(entry.id) === excluded) continue;
     if (entry.quoted === true) continue;
     if (isRequest(entry.body, readers)) return entry;
   }

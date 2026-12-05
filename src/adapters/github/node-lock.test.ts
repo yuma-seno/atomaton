@@ -115,11 +115,17 @@ function presence(number: number, ownRunId: number | undefined): RunPresenceRead
   return inChild<RunPresenceRead>(`liveRunForNode("o/r", ${number}, ${ownRunId ?? "undefined"})`);
 }
 
-/** `standingAskOn` for one node, with the judgement `askFreshness` puts on it. */
-function ask(number: number, ownRunId: number | undefined = undefined): AskRead {
+/**
+ * `standingAskOn` for one node, with the judgement `askFreshness` puts on it.
+ *
+ * `exclude` is the caller's own just-written comment (#986): the dispatch's marker is the
+ * newest request on the thread when it asks, and judging it would judge its own "a run is
+ * coming" instead of the ask behind it.
+ */
+function ask(number: number, ownRunId: number | undefined = undefined, exclude?: number): AskRead {
   return inChild<AskRead>(
     `(() => {\n` +
-      `  const standing = standingAskOn("o/r", ${number}, ${ownRunId ?? "undefined"});\n` +
+      `  const standing = standingAskOn("o/r", ${number}, ${ownRunId ?? "undefined"}, ${exclude ?? "undefined"});\n` +
       `  return { standing: standing ?? null, freshness: standing === undefined ? null : askFreshness(standing, ${NOW}) };\n` +
       `})()`,
   );
@@ -386,6 +392,37 @@ describe("standingAskOn", () => {
       created_at: ago(1),
     };
     const read = withFakeGh([thread([notice]), ...runs()], () => ask(42));
+    expect(read.result.standing).toBeNull();
+  });
+
+  test("the dispatch's own marker is not the ask it is refused by (#986)", () => {
+    // The dispatch posts its marker and then asks this question, so the marker is the
+    // newest request on the thread. Excluding it is what reaches the dead ask behind it.
+    const marker = {
+      id: 61,
+      body: "<!-- atomaton:dispatch=reviewer -->\nAtomaton: `reviewer` starting on this issue.",
+      user: { type: "Bot" },
+      created_at: ago(0),
+    };
+    const read = withFakeGh([thread([HANDOFF, marker]), ...runs()], () => ask(42, undefined, 61));
+    expect(read.result.standing).toMatchObject({ ask: 60 });
+    expect(read.result.freshness).toBe("stale");
+  });
+
+  test("a live validation hold is the machinery's turn, not a stranded ask (#986)", () => {
+    // A hold marker is a turn event (`isMachineryHold`) but names no agent, so it is not a
+    // `request` to `isRequest`. Without the hold check the walk would step past it to the
+    // command the validation is acting on and call that stranded while a run is on it.
+    const hold = {
+      id: 61,
+      body:
+        "<!-- atomaton:llm-context=exclude -->\n" +
+        "<!-- atomaton:hold=validation -->\n" +
+        "Atomaton: CI is running on this pull request; the result routes what happens next.",
+      user: { type: "Bot" },
+      created_at: ago(1),
+    };
+    const read = withFakeGh([thread([command(60, 70), hold]), ...runs()], () => ask(42));
     expect(read.result.standing).toBeNull();
   });
 });
