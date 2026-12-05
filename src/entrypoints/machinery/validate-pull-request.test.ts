@@ -115,9 +115,9 @@ describe("pickDispatchedRun", () => {
 
 /**
  * CI is dispatched more than once for the same commit -- `create_pr`,
- * `commit_and_push`, and a person's `/agent` comment each start a validation -- and
- * each used to run CI again from scratch. This is the reader that lets a validation
- * adopt what is already there instead.
+ * `commit_and_push`, a person's `/agent` comment, and `check_merge_readiness` each
+ * start a validation -- and each used to run CI again from scratch. This is the
+ * reader that lets a validation adopt what is already there instead.
  *
  * Only a pass is adopted (#811). What CI checks depends on the default branch as well
  * as on this tree, so a red run can stay red after main is fixed -- and the head does
