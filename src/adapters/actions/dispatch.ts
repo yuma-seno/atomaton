@@ -43,6 +43,7 @@ import {
   type MarkerCheck,
 } from "../../adapters/github/thread.ts";
 import { askingRunId, standingAskVerdict } from "../../adapters/github/node-lock.ts";
+import { resolveRepoSlug } from "../../adapters/github/repo-slug.ts";
 import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { classifyDispatchRejection, dispatchFailedNotice, dispatchRefusedNotice, dispatchUnconfirmedNotice, mayStartWorkOn, type TargetState } from "../../domain/work/closed-target.ts";
 import { wrapUpHandover, type WrapUp } from "../../domain/work/handover.ts";
@@ -487,9 +488,8 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
  *     the machinery's asks.
  *   - the MACHINERY's ask — a dispatch marker, a hand-off's result comment — is a
  *     handover that never completed, so it is settled through `wrapUpHandover`, the one
- *     writer of the `wrapped-up` state, and posted with `handoverRecordBody`. The run the
- *     record names is the one the ask's own ending carries (`run=`); an ask with no
- *     ending has no run to name and records `0`.
+ *     writer of the `wrapped-up` state, and posted with `handoverRecordBody`. The record
+ *     names no run (`run=0`), because there is no run that took this ask up.
  *
  * Best-effort: a thread that will not read leaves the ask as it is and the dispatch goes
  * on anyway. The dead ask is a residue, and refusing the dispatch over a cleanup that
@@ -513,14 +513,16 @@ function settleDeadAsk(d: RunnerDispatch, ask: StandingAsk): void {
     log(`${d.context}: could not read the thread on #${d.number}, so the dead request #${ask.ask} was left as it is: ${e}`);
     return;
   }
-  // The run the ask belongs to: the one its ending names. A machinery marker has no
-  // ending — the dispatch that posted it never started a run — so it names `0`.
-  const askBody = comments.find((comment) => String(comment.id) === String(ask.ask))?.body ?? "";
   const decision = wrapUpHandover({
     bodies: comments.map((comment) => comment.body ?? ""),
     readers: endingWalkReaders,
     ask: ask.ask,
-    run: endingWalkReaders.ended(askBody)?.run ?? 0,
+    // `0`, because no run took this ask up: `wrapped-up`'s `run` is the run that did not
+    // (`HandoverSettlement`). A hand-off's result comment carries the ending of the run
+    // that handed OFF, which answered the ask before this one — recording that id here
+    // would name a run that ended normally, and `handoverOfRun` reads a record by run id,
+    // so `endingLeftBy` would answer "settled" about it (#991's review).
+    run: 0,
     // Nothing took this ask up, and the presence read that released it said no run of the
     // node is queued or running — so there is no taker that may still claim it. The same
     // fact `domain/work/handover.ts` reads from a dying run, reached from the outside.
@@ -619,13 +621,10 @@ function settleDeadAsk(d: RunnerDispatch, ask: StandingAsk): void {
 function refuseOutstandingRequest(d: RunnerDispatch, markerId: string | undefined, ownMarker: boolean): "refused-outstanding" | "unconfirmed" | undefined {
   const log = d.log ?? ((message: string) => console.error(message));
   // The repository as a `gh` path segment, the same way `postDispatchMarker` writes it.
-  // A caller that did not name one (the runner's own hand-off, via `dispatch-agent.ts`)
-  // used to get `""` here and `"{owner}/{repo}"` there -- so the marker POST succeeded
-  // against the checkout's repository while every READ went to `repos//issues/...` and
-  // came back 404. The dispatch then reported `refused-outstanding`, which is the one
-  // answer that looks benign: the log says the node already had an agent asked for it,
-  // and no run is started. `gh` fills the placeholder in from the checkout, which is
-  // the same repository the POST reached.
+  // A caller that named none — the runner's own hand-off, via `dispatch-agent.ts` — gets
+  // the placeholder, which `gh api` fills in from the checkout: the same repository the
+  // POST reached. The judgement below is handed a real slug instead, for the one read here
+  // that is not `gh api`; see there.
   const repoPath = d.repo ?? "{owner}/{repo}";
   const removeMarker = (): void => {
     if (markerId === undefined) return;
@@ -703,9 +702,18 @@ function refuseOutstandingRequest(d: RunnerDispatch, markerId: string | undefine
   if (!check.outstanding) return undefined;
 
   // The outstanding ask may be one nothing is coming for — see this function's doc.
+  //
+  // The judgement is handed a real repository, not the placeholder: it reads the thread
+  // through `gh api` and also asks `gh run list --repo` whether a run of the node is
+  // coming, and that one takes a slug. The runner's own hand-off passes no `--repo`, so
+  // the placeholder used to reach the listing, fail, and read `unknown` — refused, on the
+  // very path #984 measured (#991's review). `resolveRepoSlug` is this repository's one
+  // spelling of "which repository is this"; nothing resolved keeps the placeholder, which
+  // is the unreadable answer it already was.
+  const judgedIn = d.repo ?? resolveRepoSlug() ?? repoPath;
   let read: { standing: StandingAsk | undefined; verdict: LockVerdict };
   try {
-    read = standingAskVerdict(repoPath, d.number, askingRunId(), markerId);
+    read = standingAskVerdict(judgedIn, d.number, askingRunId(), markerId);
   } catch (e) {
     removeMarker();
     log(`${d.context}: could not read the request standing on #${d.number}, so ${d.agent} was not started: ${e}`);
@@ -817,7 +825,8 @@ function refuseUnconfirmed(d: RunnerDispatch, why: string): "unconfirmed" {
 function refuseSupersededAsk(d: RunnerDispatch): "superseded" | undefined {
   const log = d.log ?? ((message: string) => console.error(message));
   // The repository as a `gh` path segment, the same way `postDispatchMarker` writes
-  // it, for the same reason `refuseOutstandingRequest` does.
+  // it. Only `gh api` reads this one, which fills the placeholder in from the checkout;
+  // the run listing `refuseOutstandingRequest` reads is the one that needs a real slug.
   const repoPath = d.repo ?? "{owner}/{repo}";
 
   const askId = Number(d.ask);

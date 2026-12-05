@@ -567,6 +567,11 @@ describe("the refused hand-off (#194)", () => {
     beforeDispatch?: FakeGhRule[];
     /** Comments already on the thread, oldest first; the dispatch's own marker follows them. */
     thread?: unknown[];
+    /**
+     * The `--repo` this dispatch names. `null` is the runner's own hand-off step, which
+     * passes none — `dispatch-agent.ts` reads `--repo` and the step does not give it one.
+     */
+    repo?: string | null;
     /** Extra environment for the dispatch — `GITHUB_RUN_ID` is the run making the read. */
     env?: Record<string, string>;
   }): { outcome: string; stderr: string; ghCalls: string[][]; ops: Record<string, unknown>[] } {
@@ -581,7 +586,7 @@ const outcome = dispatchRunner({
   agent: "reviewer",
   type: "issue",
   number: ${opts.target},
-  repo: "owner/repo",
+  repo: ${opts.repo === null ? "undefined" : JSON.stringify(opts.repo ?? "owner/repo")},
   ${opts.withIdentity ? 'refusalEnding: { answers: 900, run: 42 },' : ""}
 });
 console.log(outcome);
@@ -809,6 +814,102 @@ console.log(outcome);
     expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
     expect(ghCalls.some((call) => call.includes("DELETE") && call.join(" ").includes("comments/555"))).toBe(true);
     expect(ghCalls.some((call) => call.includes("DELETE") && call.join(" ").includes("comments/300"))).toBe(false);
+  });
+
+  /**
+   * #991's first review finding: the path #984 measured is the runner's own hand-off, whose
+   * step passes no `--repo` (`atomaton-runner.yml`, "Dispatch next agent"), so `d.repo` is
+   * `undefined` and `{owner}/{repo}` used to reach the judgement. `gh api` fills that
+   * placeholder in; `gh run list --repo` does not, so the listing failed, the dead ask read
+   * `unknown`, and the dispatch was refused — the node still stuck on the shape this work
+   * exists for.
+   *
+   * The repository is therefore resolved before the judgement, from `GITHUB_REPOSITORY`
+   * (which GitHub sets for every step) or the checkout's origin. The ask here is a dispatch
+   * marker, the shape a failed dispatch leaves behind and the one #986 settles; the thread
+   * is read at the placeholder path by the cleanup, and the judgement's listing is read
+   * against a slug `gh` can answer.
+   */
+  test("a dispatch with no --repo still releases the dead ask, read against the repository it runs in", () => {
+    const dead = {
+      id: 300,
+      body: "<!-- atomaton:dispatch=reviewer -->\nAtomaton: `reviewer` starting on this issue.",
+      user: { type: "Bot" },
+      created_at: ago(70),
+    };
+    const threadWithMarker = [dead, { id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }];
+    const { outcome, ghCalls } = runHandoff({
+      target: 400,
+      state: "open",
+      repo: null,
+      thread: [dead],
+      env: { GITHUB_RUN_ID: "901", GITHUB_REPOSITORY: "owner/repo" },
+      beforeDispatch: [
+        // The calls still written as `gh` paths, in the order `gh` sees them: the marker
+        // POST, the thread the check and the cleanup read, and the target's state. The
+        // comments path contains the state path, so it is listed first.
+        { match: ["api", "repos/{owner}/{repo}/issues/400/comments", "POST"], stdout: "555" },
+        { match: ["api", "repos/{owner}/{repo}/issues/400/comments"], stdout: JSON.stringify(threadWithMarker) },
+        { match: ["api", "repos/{owner}/{repo}/issues/400"], stdout: JSON.stringify({ state: "open" }) },
+        { match: ["issue", "comment", "400"], stdout: "" },
+        // `gh` answers `--repo {owner}/{repo}` with a 404: the placeholder is `gh api`'s
+        // alone. This is the read that made every dead ask on the hand-off path `unknown`.
+        { match: ["run", "list", "{owner}/{repo}"], code: 1, stdout: "HTTP 404: Not Found" },
+        ...listings(),
+        askRead(300, dead.body, "Bot"),
+      ],
+    });
+    expect(outcome).toBe("dispatched");
+    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(true);
+    // The judgement's own read, against a repository `gh` can resolve — not the placeholder.
+    const listCalls = ghCalls.filter((call) => call[0] === "run" && call[1] === "list");
+    expect(listCalls).toHaveLength(3);
+    for (const call of listCalls) expect(call[call.indexOf("--repo") + 1]).toBe("owner/repo");
+    const record = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
+    expect(record[record.indexOf("--body") + 1] ?? "").toContain("<!-- atomaton:handover=wrapped-up ask=300 run=0 -->");
+  });
+
+  /**
+   * #991's second review finding: the record names the run that never took the ask, and
+   * `0` when no run did. A hand-off's result comment carries the ending of the run that
+   * handed OFF — `run=900`, answering the ask BEFORE it — and that id must not reach this
+   * record: `handoverOfRun` reads a record by run id, so `endingLeftBy` would answer
+   * "settled" about a run that ended normally.
+   *
+   * The ending cannot be read off the ask itself: `requestOutstanding` is `events.at(-1) ===
+   * "asked"`, and a body carrying an ending folds to that ending, never to `asked` — so a
+   * dispatch settles only an ask that carries none. What this pins is the reachable form of
+   * the same trap: an ending elsewhere on the thread, whose run id a future reader might
+   * reach for.
+   */
+  test("a run that ended elsewhere on the thread is not the run the settled record names", () => {
+    const handedOff = {
+      id: 280,
+      body: "/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=900 -->",
+      user: { type: "Bot" },
+      created_at: ago(80),
+    };
+    const dead = {
+      id: 300,
+      body: "<!-- atomaton:dispatch=reviewer -->\nAtomaton: `reviewer` starting on this issue.",
+      user: { type: "Bot" },
+      created_at: ago(70),
+    };
+    const { outcome, ghCalls } = runHandoff({
+      target: 400,
+      state: "open",
+      thread: [handedOff, dead],
+      env: { GITHUB_RUN_ID: "901" },
+      beforeDispatch: [
+        { match: ["issue", "comment", "400"], stdout: "" },
+        ...listings(),
+        askRead(300, dead.body, "Bot"),
+      ],
+    });
+    expect(outcome).toBe("dispatched");
+    const record = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
+    expect(record[record.indexOf("--body") + 1] ?? "").toContain("<!-- atomaton:handover=wrapped-up ask=300 run=0 -->");
+    expect(record[record.indexOf("--body") + 1] ?? "").not.toContain("run=900");
   });
 });
 
