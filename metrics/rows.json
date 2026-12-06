@@ -263,6 +263,19 @@
     "runs": []
   },
   {
+    "path": "sessions/issue-1001/archive/atomaton-3.json",
+    "agent": "atomaton",
+    "messages": 3,
+    "calls": 0,
+    "failed": 0,
+    "refused": 0,
+    "skills": [],
+    "reported": false,
+    "tools": {},
+    "acts": {},
+    "runs": []
+  },
+  {
     "path": "sessions/issue-1004/atomaton.json",
     "agent": "atomaton",
     "messages": 36,
@@ -358,6 +371,52 @@
           }
         },
         "started": "2026-12-06T12:41:32Z"
+      }
+    ]
+  },
+  {
+    "path": "sessions/issue-1004/reviewer.json",
+    "agent": "reviewer",
+    "messages": 76,
+    "calls": 44,
+    "failed": 1,
+    "refused": 0,
+    "skills": [
+      "conventions"
+    ],
+    "reported": true,
+    "tools": {
+      "load_skill": 1,
+      "read": 23,
+      "grep": 16,
+      "get_pr": 1,
+      "get_pr_reviews": 1,
+      "list_pr_review_comments": 1,
+      "get_check_runs": 1
+    },
+    "acts": {},
+    "runs": [
+      {
+        "compactions": 0,
+        "ended": "2026-12-06T13:08:38Z",
+        "ended_because": "completed",
+        "iterations": 25,
+        "loop_recoveries": 0,
+        "messages": 76,
+        "seconds": 323,
+        "server_calls": {
+          "files_readonly": {
+            "grep": 16,
+            "read": 23
+          },
+          "github": {
+            "get_check_runs": 1,
+            "get_pr": 1,
+            "get_pr_reviews": 1,
+            "list_pr_review_comments": 1
+          }
+        },
+        "started": "2026-12-06T13:03:15Z"
       }
     ]
   },
