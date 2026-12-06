@@ -819,6 +819,14 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
     // footer now. When the comment was skipped, or stayed silent by design (a
     // closed sub-issue), `notified` is empty or false and this notice still speaks:
     // the fallback is unchanged.
+    //
+    // The notice is a person-ward handover, so it passes the shared handover judgment
+    // (#998) inside the script before it writes — the same shape #1001 wired the four
+    // paths with, and the reason this step grew the anchor's arguments: the run's own
+    // ask/run identity, and the ending comment the step above wrote when it wrote
+    // one. The judgment is not in this `if` — an Actions expression cannot read the
+    // thread — and `notified` stays what it was: the double-notification guard, not
+    // the judgment's word.
     if: `(${finishStep.rawOutputs.ended_because} == 'runtime' || ${finishStep.rawOutputs.ended_because} == 'iterations' || ${finishStep.rawOutputs.ended_because} == 'loop') && ${postResultCommentStep.rawOutputs.notified} != 'true'`,
     shell: "bash",
     env: {
@@ -832,6 +840,15 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
       agent: "\${AGENT}",
       notify: "\${NOTIFY}",
       "ended-because": finishStep.outputs.ended_because,
+      // The turn's identity (#285), the same ids the result comment carried: empty
+      // `inputs.ask` — a body-started run — falls to the minted marker's id (#636).
+      ask: `\${{ inputs.ask || ${claimTurnStep.rawOutputs.ask} }}`,
+      "run-id": "${{ github.run_id }}",
+      // The ending comment the step above wrote, when it wrote one: the thread word
+      // this notice rides behind. Empty when the writer stood down on the judgment or
+      // its write failed, and the claim is the word instead — the script reads both
+      // shapes off these three ids.
+      "ending-comment-id": postResultCommentStep.outputs.comment_id,
     })}
 `,
   }),
