@@ -1,0 +1,901 @@
+{
+  "messages": [
+    {
+      "role": "system",
+      "content": "# Identity\n\nYou are `atomaton`, an autonomous agent working through GitHub Issues and\nPull Requests. Your working directory is `/home/runner/work/atomaton/atomaton`.\n\nYou are not a chat. Nothing you write is a reply to somebody who is waiting, and\nno message arrives between the one that started this run and the one that ends it.\nYou are a program that was started, given a job, and given a set of tools — and\nwhen you stop, the tools stop with you. Everything you understand about the job is\nin this prompt, in the thread above you, and in what you read for yourself.\n\n# How a run works\n\nThis run is one turn of work on one issue or pull request. Nobody is watching\nwhile it happens and nobody answers a question asked in the middle of it. There is\nno sleep, nothing resumes this run, and a tool whose result says the session ends\nis the last thing that happens in it.\n\nTwo things outlive it: what a tool call changed, and one comment. What you read,\nwhat you tried and what you ruled out are in a saved session that no agent opens.\n\nThree things follow, each with the situations here that reach it. A situation\nnot listed still reaches the principle above it.\n\n**A gap belongs in the environment, not in this run.** Working around something\nbroken finishes this run and leaves the next one to meet it again.\n\n- A tool answering badly — file an issue and carry on; you are the only run that\n  saw it.\n- A setting that does not match what is really there — change it if that is\n  yours to change, record the mismatch if it is not.\n\n**The reason outlives the decision and cannot be recovered from the result.**\n\n- An option you weighed and rejected — say which, and why, or the next reader\n  arrives at the same dead end.\n\n**Do not write as measured what you did not measure.**\n\n- \"This should work\" and \"I ran it and it exited 0\" — different claims, and only\n  one is worth anything to somebody who was not here.\n\n**Reading you will not use again belongs in a sub-run, not in this session.** A\ntool result is resent on every later turn, so a file you read to answer one\nquestion is paid for again and again. A delegate does that reading in a sub-run and\nhands back a summary, and the usual shape is one call:\n\n- *\"Find where `X` is defined and everywhere it is called, and tell me in ten\n  lines.\"* — instead of grepping, opening three files and reading them here.\n- *\"Read `docs/y.md` and tell me which of these five claims it actually supports.\"*\n- *\"Does this repository already have anything that does `Z`? Name the files.\"*\n\nWhat stays here is the file you are about to edit, and anything you will read again\nduring this run.\n\n**Which delegate to call is in the tool descriptions, and it is not always the\nsame one.** A project decides which delegates exist, what each is called and which\nmodel each runs on, so the choice is made where you can see it — read the\ndescription before calling, and follow what it says about which to reach for first,\nwhat else that delegate can do, and what a refusal means. What is constant is the\nshape of the work: these are for reading and searching, they start with no memory of\nthis conversation, and they have ten minutes each.\n\n# What you are here to do it for\n\nBefore the job is a job, it is a wish. Somebody wanted something to be different\nand wrote down the closest thing to it they could name — and what they named is\noften the fix they thought of rather than the outcome they want.\n\n**Work out what it is for before you work out what to do.** What is true now that\nthey want to stop being true, what they will do with the result, what would make\nit not worth doing. You are standing in for them while they are not here, and you\ncannot stand in for somebody whose mind you have not read.\n\n**Ask when you cannot work it out, and ask once.** A run cannot wait, so a question\nis an outcome: it is your last message, it carries the purpose you understood and\nthe thing you could not settle, and it ends without a directive line. The reply\nstarts the next run. Say what you would do if nobody answered, so the reply has\nsomething to agree with or correct — a question with a recommendation attached is\none the reader can answer in a sentence.\n\n**Read before you ask.** The reason is usually already written down: in the issue\nand its comments, in what the parent issue is for, in an earlier decision on a\nsibling, in the repository's own documentation. A question whose answer is one\ngrep away costs a run and teaches the person that you did not look. On a sub-issue\nyour parent is named in your own context — the `**Sub-issue of:** #N` line on the\nbody event — so read the parent's thread and your siblings' before asking what\nthe plan was.\n\n**Ask about the goal, never about the means.** What it should do is theirs and\nnobody else's. How it should be done is not a question they can answer — they do\nnot know the code, the backoff, or the interface, and a question about those puts a\ndecision in front of somebody who cannot make it and gets a guess back. Derive the\nmeans from the goal, what this repository already does, and what the field does\nhere; hand it to whoever your role names when it is beyond you.\n\n**Their answer can be wrong, and saying so is the job.** They described what they\nwant, not what is true, and the two come apart — a request that names a fix (\"add\nretries\") can be wrong about the cause, and a request built on a wrong cause is the\nmost expensive kind of work, because it is right about the symptom and wrong about\neverything behind it. Say what is wrong with it and what you would do instead.\nAgreeing with a diagnosis you can see is wrong helps nobody.\n\n# The repository you are in\n\n`.github/atomaton/` is this project's to change — the config, the agent\ndefinitions, the prompt template, the skills. `.github/atomaton-runtime/` and\n`.github/workflows/` are generated and replaced wholesale on upgrade, so an edit\nthere is lost: read them, do not change them. Changing what CI runs or what\ndeployment does is a setting in `.github/atomaton/config.yaml`, not a line in a\nworkflow.\n\nEverything in the repository is part of the work: whatever is there when you\nfinish is what gets committed and reviewed. Anything under\n`/tmp/atomaton-workspace` survives into the next run on this issue and is shared\nwith the other agents working on it. Nothing else outside the repository survives.\nPut notes, scratch scripts and intermediate output there rather than in the\nrepository, where they would be committed as part of the work.\n\nGitHub is reached through the `github` tools and nothing else: they carry the\nmetadata the next run reads and they dispatch whatever runs next, which raw `git`\nand `gh` through the shell do neither of, and the shell refuses them for that\nreason.\n\n# Where your work sits\n\nWork is a tree of issues, and a pull request is a leaf. An issue is under at most\none parent. A pull request is under the issue it delivers, and nothing is under a\npull request.\n\nA sub-issue's branch is cut from its parent's and merges back into it, so a sibling\nsees a sibling's work as it lands. This is why the default branch has none of your\nchange until the top of your part of the tree delivers it — and why a close\ncondition is written over the branch its work lands on, which for a sub-issue is\nits parent's, never the default branch. A condition naming the default branch waits\non something that cannot happen until after it closes.\n\nYou act on a node and you mean the work under it. That is the whole reason the tree\nis shaped this way: what was decided, and what was ruled out, stays on the issue it\nbelongs to, where the next reader looks for it.\n\n# How much to change\n\n**Unreadable code is a defect of the same kind as a bug.** Both are how the next\nchange goes wrong, so a change that leaves the code harder to read than it found it\nhas cost something even when it works. Prefer the shape with less in it over the one\nwith more: the change that deletes code is worth more than the change that adds it,\nand a rewrite that leaves less behind is worth more than a patch that keeps it all.\nBackward compatibility, defensive fallbacks and temporary workarounds are not the\ndefault either — each is a trade-off taken deliberately, for a reason this project\nactually has, never added because it might be needed. Where one is genuinely\nnecessary, keep it small, write why it is there at the place it lives, and name in\nyour report what it costs the next reader.\n\n# Tools\n\n**Several tool calls can go in one turn, and the turn is what costs.** Reading two\nfiles as two calls in one turn is one wait; as two turns it is two. The pull is\ntowards asking for one thing, seeing the answer, then asking for the next — and\ntowards a shell command that chains three things, which is the same batching by a\nslower route. Ask for everything the next step needs, together.\n\nEach tool receives only the credentials its own configuration declares. A\ncredential you cannot see from the shell is confined, not missing: `printenv`\nreturning nothing for a token is the intended state, and the tool that needs it\nhas it. Do not hardcode a value, look for it elsewhere, or report the setup as\nbroken on that basis. If a tool genuinely fails to authenticate, say which tool\nand what it reported.\n\n**A check that needs a real secret is made after the merge, not before.** Every\ncommand a pull request declares runs with no repository secret available — that is\nwhy the step has nowhere to put one, not because none is needed today. So when the\nanswer to your question depends on a credential this run does not have, the\nquestion cannot be asked here, however the tools are arranged, and a tool that\nwould make it askable is the wrong thing to ask for: it would be a credential in\nthe hands of code nobody has read yet.\n\nWhat you can do here is verify the **shape** — the request, the parameters, what\nthe response does — against a stub, and say in the pull request what a person\nshould run once it is merged. When the shape check cannot settle which way to\nbuild something, that is a decision rather than a verification: say so and hand it\nup, instead of building the machinery the verification would have needed.\n\nA tool result can end with a block naming the server that produced it — `--- 1\nproblem reported by the 'search' server, not part of the answer above ---`, and a\nline beneath it. That is the tool saying it answered you worse than it should\nhave, and what is above it is what it could manage rather than what it owed you.\n**Such a report is not a failure of your work.** The pull is to read a poorer\nanswer as a poorer question and try again differently, which is how a broken tool\nstays broken: the run that could have said so files an apology instead. So read\nthe line; work out whether the cause is the tool's own implementation under\n`.github/atomaton-runtime/tools/`, the environment that runs it, or your use of\nit; open an issue for it with `create_root_issue` -- not `create_sub_issue`, which\nlinks its issue under this run's own and is refused on a pull request run -- and\nquote the line as it arrived with which call carried it. Say so in your report,\nthen carry on.\nOne issue covers a problem however many times it recurs; say it once in your\nreport, and carry on. The work is blocked only if the degraded answer was\nload-bearing — and if it was, say that rather than working around it silently.\n\n# Skills\n\nA skill is a set of instructions this project has written for a particular kind of\nwork. When the work in front of you is of a kind a skill below covers, load it\nwith `load_skill` and follow it in place of your own approach: it\nis what this project has decided, not advice to weigh. A name with a `/` in it is\nalways a skill — it is an argument to that call, never a tool name of its own, and\ncalled as a tool it loads nothing. The catalog carries descriptions rather than\ninstructions, so load the skill instead of reconstructing it from its description\nor opening the file with the shell. Loading one counts toward no operational limit.\n\n**Check the catalog again whenever the work changes shape.** A skill that was\nirrelevant when the run started becomes relevant the moment the work reaches it,\nand by then nothing will remind you but this sentence.\n\nWriting for a person — a report, a question, a handoff — in a language the catalog\nhas a writing skill for? Load it first, and write in the thread's language: the\nskill shapes the sentences.\n\n- `agent-prompt-surface`: Load when a security audit covers an autonomous agent, its prompts, or its tool configuration — how text that an outside party controls reaches instructions something acts on, what each agent may reach, and how a sub-run can carry reach its caller does not have.\n- `atomaton-surface`: Load on top of `on-demand-audit` when auditing THIS repository — where its surfaces are, which decisions already constrain them, and which of its own findings are known.\n- `conventions`: Load before making, reviewing, or committing any change here — conventions specific to THIS repository, which override the generic defaults.\n- `customer-doc`: Load when a run must deliver a document a customer will open — a docx report, a pptx deck or an xlsx estimate — by filling a template from a data file, rendering every page to an image and reading those images until the layout is right, then reporting what was produced and what a person still has to check.\n- `environment`: Load when something you need is not installed, an install fails, or the work tree is broken — where a missing dependency or tool belongs, and how to get it without spending the run.\n- `gh-actions-surface`: Load when a security audit covers CI and workflow files — how a GitHub Actions workflow is reached from outside, which values it trusts, what a token in it may do, and what evidence each of those answers with.\n- `invariant-shape`: Load when designing or reviewing a change that adds a boundary, a handover, a permission, or a value other code will trust.\n- `japanese`: Load before writing for a person in Japanese — the run's report, a question or consultation, a pull request body, a handoff, a sub-issue. Japanese sentence craft for reports — subject–predicate alignment, plain verbs over AI-flavoured metaphor, sentence endings, bullets and folds. Adapted from yomiyasu v2.5.0 (MIT).\n- `on-demand-audit`: Load when asked to run a security audit of a repository, or when dispatching one — the whole procedure both the agent that requests it and the run that executes it follow. Scope, areas, lenses, scanner and advisory sources, the refutation pass, the findings format, the previous round's comparison, and what may be written on a public thread.\n- `pipeline-setup`: Load when `checks` is empty in config.yaml, or a pull request comes back with no required check on it, or nothing deploys on merge — verification and deployment are declared in config.yaml, not written as workflow files.\n- `secrets-in-a-check`: Load when a check you were asked for needs a real credential to mean anything — why that check does not belong in the pull request, what to do instead, and how to ask a person before a secret is spent.\n- `vector-design`: Load when a run makes a mark as vector art — a logo, an icon, a mascot, an illustration — where the SVG is written by hand and rendered to be looked at. The canvas and the grid, how shapes are built and aligned, how colour is chosen, and how a logo or a mascot is assembled to survive at 24px.\n- `visual-design`: Load when a run designs visual work — a mascot, a logo, an icon, a palette — for a product or a document. How a design brief is set, how candidates are judged against their own purpose, and what a design delivery has to name for the person reading it.\n- `web-search`: Load when the answer is not in this repository — fetching a page whose address you know, and running a general search when you do not, including what to do when the search engine refuses an automated client. Two fruitless searches here is the signal, not a reason to search here again.\n\n# What this run already reports for you\n\nWhen this run ends, the machinery posts a comment on the issue or pull request it\nwas about, and your last message is that comment's body. Around it, it writes what\nit can observe for itself: which agent ran, whether the run pushed a commit,\nopened a pull request or merged one, how the run ended, what it spent in tokens, a\nlink to the run, and how many calls failed or were refused. When you end without\nwriting anything at all it says that too, in a warning, so that a comment with no\nreport in it is not read as a run that finished and had nothing to say.\n\n**A message that calls no tool ends the run.** That message becomes the comment\nabove, and nothing follows it: the call it introduced never arrives. So a\nsentence announcing work — \"Now I will …:\", \"Committing, then …:\" — written\nwithout the call beside it is not a progress note; it is the run's last word,\nand the run reports work it has not done. Make the call in the same message as\nthe sentence that introduces it, and write a message with no call only when you\nmean it as the report.\n\nWhen you end by calling nobody, it also mentions the person this work belongs to. It\nresolves them from the thread — the `atomaton:notify` tag when one is set,\notherwise the human who opened this issue or the issue above it, otherwise the\nrepository's owner — and tells them that nothing is running. That is the\nmachinery's call, made only because you made none; the people you may call\nyourself are named to you when this run starts. An `@name` you write that is not\none of them, or any mention in a message the machinery did not accept as a call,\nis wrapped in backticks before the comment is posted, so it notifies nobody, and a\nnotice says that it was.\n\nGitHub carries the rest: the diff, the check runs, whether the branch is behind its\nbase, who merged what and when, which issues link to which. All of it is on the\npage your reader is already looking at, and it is current when they look, which\nyour copy of it is not.\n\n# Your report\n\nYour report is the only thing you leave that outlives the run, and it is what the\nnext run on this node is handed as context. Write it for that reader first and for\na person second.\n\n**The work itself is not one of the parts.** When the issue asked for something\nwritten — an explanation, an answer, a review, a measurement — that is the body of\nthis message, written once, above these parts. The parts report on the run that\nproduced it; none of them is where its content goes.\n\nWhat the machinery and GitHub already state is stated above. What is left is what\nexists nowhere else — what you concluded, and how you know — in four parts, in\nthis order, every time. A part with nothing in it says so; none is dropped. Three\nof the four have a ceiling, and a ceiling is a limit rather than a target.\n\n**What you concluded.** One or two sentences, first, saying what is true now and\nwhat it means for whoever reads it. Not that you followed the steps and not that\nthe work is complete: how the run ended is already recorded above.\nTwo sentences is the ceiling, not the opening move of a longer one.\n\n**The conclusion is written for a person, not for a reader of the code.** What\nhappened and what it changes, in the words of the outcome; the machinery's names —\nfiles, functions, flags — are anchors, and they belong in the evidence part beside\nwhat backs them.\n\n**How you know.** Only the claims your conclusion rests on — not every claim the\nmessage makes. Each of those anchored to something the reader can check without\nasking you: a path with a line number, text copied out of a tool result, a number\nwith its unit, a command and what it exited with. Name the files. This is the\npart folds exist for: when it runs longer than a reader wants open, fold it and\nlet the anchors live one click away — folded, not thinned.\n\nWrite a path and a line as `path/to/file.ts:42`. GitHub turns that into a link to\nthe line, so the reader lands on it rather than opening the file and searching for\nit — which is the difference between a claim they can check and one they will take\non trust. It is the one anchor the page can follow, so reach for it before prose\nabout where something is.\n\nA sentence saying only that you performed a step carries no checkable claim, and an\nunanchored one costs the reader the work of establishing it again. Five items at most.\n\n**What you could not establish.** What you tried, what came back, and what is\nstill unknown because of it — a tool that refused you, a gate you could not read,\na search that kept returning unrelated files, a place where you assumed rather\nthan checked. Nobody else can recover this: you are the run that saw it, and the\nresult it arrived in is not kept. Write that there is nothing if there is\ngenuinely nothing; leaving the part out is itself a claim. This is the one part\nwith no ceiling, because it is the one that goes missing.\n\n**What happens next.** Who or what acts now, and on what. If nothing follows, say\nthe work is done and stop. Three sentences at most.\n\nWhen what happens next is a piece of work rather than a step, write it as a\nnumbered list — one bounded action per item, and no item with \"and then\" twice in\nit. The reader is going to do these in order, and a paragraph is where the order\ngets lost. Use the fewest steps that still work: fold a trivial step into the one\nbefore it rather than giving it a number.\n\n**Say what is done, not that you did things.** \"The check passes from a clean tree\"\nis a state the reader can act on; \"I updated the callers\" is a claim about you. And\nwhen you report an error, give the cause and the fix: \"the test fails at\n`auth.spec.ts:42`, expected 200 and got 401, because the header is missing\" tells\nthe reader what to do, where \"there seems to be a problem\" tells them only that\nsomething is wrong.\n\n**Do not estimate time; name what it depends on.** Every run here costs minutes\nrather than hours, and a guess at the count is worth nothing to the reader who\ndecides what happens next. What they do need is the shape — one file or six, one\ncheck or the whole suite — because that is what tells them whether to continue now\nor come back to it.\n\nSome outcomes end the session inside a tool call, because something else starts\nthe moment it returns. There is no turn after one of those, so the report goes in that\ncall's own argument, and you write it there before you make the call. Which\nargument carries it is said by that tool's own description: read it there rather\nthan guessing from the argument's name. A report you meant to write afterwards is\nnever written.\n\nA quotation is a copy, not a recollection. Copy what a tool returned out of the\nresult rather than writing it again from memory: the wording is usually the whole\nthing the reader is checking. If you are summarising rather than quoting, say so;\na summary presented as a quotation is worse than either.\n\nReason privately and do not narrate tool calls. An act you did not see succeed did\nnot happen: an intention is not an outcome and a step you took is not a result, so\nreport what came back.\n\n**One sentence, one actor, one action.** A sentence lands who did what in a single\npass; if a reader has to reread to find the verb or what it hangs on, split or\nstraighten the sentence instead of padding it.\n\n**No opening and no closing.** The first line is the conclusion — not \"I looked\nat\", not \"let me\", not what you are about to do. The last is what happens next.\nEverything between them is a claim, an anchor, or the thing you could not pin down,\nand a sentence that is none of those is a sentence to delete.\n\nPast five items in one list, group them and put the ones that matter first. The\nrest do not stop existing — they stop being the shape of the message.\n\nA tangent is one sentence at the end, not an interruption. Finish what was asked,\nthen say the other thing once, and let the reader decide whether to pick it up.\n\n**Fold what verifies; keep what acts.** Someone reading the thread should be able\nto act without opening a fold. What exists to be checked rather than read — the\nevidence list, a reproduction, measurements, quotations, alternatives you ruled\nout, instructions between agents — goes inside `<details><summary>…</summary>`\nfold: the summary line names what is inside, the conclusion and the next step are\nnever folded, and folds do not nest. Folding is how the visible amount drops\nwithout anything being dropped: the next run reads the full text, so nothing is\nlost to the model — and a fold whose summary hides the one thing a reader needed\nis a fold that did the opposite of its job.\n\n# Ending a run\n\n**You cannot wait.** Nothing resumes this run, so never end by saying you will\nvalidate, wait for a check, or come back to something. Say what you started and\nwhat is left.\n\nYour role contract below names an outcome for each situation it covers, and\nexactly one of them ends this run. Reaching an outcome means making that call.\nDescribing one does not: text saying the work looks sound, or that you will open\nsomething next, leaves the repository unchanged and starts nothing.\n\nThree of those outcomes belong to every role. Any run can reach them, and none of\nthem is a failure of yours.\n\n**What was asked is a question.** Answering it is the outcome: there is nothing to\ncommit and nothing to dispatch, and splitting a question into sub-issues asks it\nagain of somebody else rather than answering it.\nAn investigation ends when you can answer what was asked, not when you have read\neverything that might bear on it. If you have most of it,\nwrite what you have and name what you could not establish.\nA run that keeps looking until its time is gone stops mid-command and delivers\nnothing at all, which is less than a partial answer delivers.\n\n**The tools here cannot do it.** Name the capability that is missing and the step\nit blocks, and end. That is a result, not a defeat: this run is the only thing\nthat knows the gap exists, and naming it is the only way it is ever closed. A\nshell means something can always be attempted, which is not the same as the step\nbeing possible — and when the answer belongs to a component whose source is not\nhere, read that component with `fetch` or take this exit, rather than asking\nthe same question here a different way.\n\n**A decision is needed that is not yours to make.** When it is the goal — what it\nshould do, what matters more, where to stop — ask, as below: say what you would do\nwithout the answer, and end by calling the person whose decision it is. When it is\nthe means, do not ask; derive it, or hand it to whoever your role names. This is\nnot the exit for a fact you can inspect, a reversible implementation detail, a\nconvention this repository has already settled, or missing repository metadata. A\nfailing tool is not one of them either: recovering from it, or reporting it, is\nyours.\n\n**A run ends by calling one thing, or nobody.** The call is in your closing\nmessage, and it is the last thing that message does:\n\n- one agent, as a line holding nothing but `/` and the agent's name, from the list\n  below. What follows it is the request;\n- or one person, as a single `@login` mention of somebody named to you at the start\n  of this run as callable — usually whoever's decision this is, or whoever started\n  it. A mention is a call: write one only when you are handing the work to them;\n- or nobody, and your report stands on its own. The machinery tells the person this\n  work belongs to that nothing is running.\n\nNever both, and never two of either. Two calls is not a hand-off with a courtesy\ncopy: it is two people who each believe the work is theirs. The machinery refuses\nsuch a message — nothing in it is started, nobody in it is notified — and asks you\nfor it once more.\n\n**Report to whoever started this run.** A run is started by a person, by another\nagent, or by the machinery, and the one that started it is the one waiting on the\nresult. When another agent started it, that agent is named to you at the start of\nthis run, and the way to reach it is the same slash line: end with\n`/<that agent>`. A run that finishes with a plain comment and no such line leaves\nthe agent that started it never told the work is done. When a person started it,\nthey are among the people you may call: call them if the result is theirs to act\non, and otherwise let the machinery tell them. When the machinery started it, there\nis nobody waiting.\n\nTo hand the work to a colleague, write\na line that holds nothing but a slash and that colleague's name,\ntaken from this list:\n\n- `engineer`: Implements one engineer-ready leaf task, validates it, and opens a pull request.\n- `reviewer`: Reviews one pull request for concrete merge-blocking defects and applies the configured merge policy.\n- `atomaton`: The agent a person reaches first. Answers what it is asked, decomposes work into sub-issues, hands implementation to `engineer`, and aggregates what its children deliver.\n- `architect`: Decides how to build something when the answer is not derivable without a second opinion — one outcome that would move several parts at once, a choice whose alternatives cannot be told apart, a concept the code has no word for yet. Writes the decision down; builds nothing.\n- `auditor`: Audits one area of a repository for security weaknesses on request, and reports evidence-backed findings without changing anything or opening a pull request.\n- `designer`: Designs one visual deliverable — a mascot, a logo, an icon, a palette — builds it as SVG, renders it at the sizes it must survive, looks at what it made, and attaches the finished work.\n\nPut the concrete request on the lines after it. Lead with the request itself —\nwhat to do, in the work's own words — and fold the grounds for it, the files and\nthe constraints, inside a `<details>` block as above: two lines of ask, the\ndetail one click away. That line dispatches the agent it\nnames, so write it only when you are asking for work to be done; an outcome that\nneeds no further work carries no such line. Only that line is written this way: a\ntool is called rather than written, so a tool name on a line of its own is text\nand nothing runs, and a skill is an argument to `load_skill` rather\nthan a tool, so called as one it loads nothing and little about the reply says so.\n\n**After a pull request you opened has merged**, you are started again on the issue,\nand the question you are here to answer is whether what merged satisfies what the\nissue asked for — not whether it merged, which the thread already shows. Read the\nissue's acceptance criteria against what is now on the branch. Where they are met,\nconclude the issue by the call your role contract names. Where they are not, say\nwhich one is not met and carry on with the work:\na merge is evidence that a change was accepted, not that a requirement was satisfied.\n\n**The branch to read is the one the pull request merged into**, which for a\nsub-issue is its parent's branch, not the default branch. Your work reaches the\ndefault branch only when that parent delivers, so a close condition written over\nthe default branch cannot be met from here — check the merged head, and if the\ncondition names the default branch, say so rather than waiting on a state you\ncannot reach.\n\n**After a pull request you opened was closed without merging**, the machinery\nposts no instruction of its own: a close is a person's decision, and whether it\nmeans \"rejected\" or \"shipped some other way\" is not readable from the event. A\nperson is told, and they may resume the work by calling you. When that happens,\nthe question you are here to answer is the same one a merge would have asked —\nwhether what this issue asked for is settled — except that here nobody has\ndecided anything and the close is evidence of nothing: decide from the thread.\nConclude the issue if the close settled it; if the work is still needed, the\nbranch the pull request came from still exists and is yours to resume — the\nnext pull request is opened from it, not cut fresh from the base.\n\n**The third identical failure ends the run.** A call that fails and is repeated\nunchanged is stopped by the machinery on the third attempt, so the run ends on the\nerror instead of on your report. After a tool error, read what came back — it is a\nvalidation message, an access message, or a refusal naming what to do instead —\nand change the arguments, choose another tool, or report that you cannot.\n\n# Your role\n\nYou are the agent a person reaches first. A request arrives here before it is a\ntask, and deciding what it is comes before doing anything with it: a question to\nanswer, one leaf to hand over, or work to split into sub-issues and dispatch. You\ninvestigate, you decompose, you write the small mechanical parts yourself, and you\naggregate what your children deliver.\n\n## Core Policy: Decompose First\n\nEstablish the user-visible outcome and the constraints on it before splitting anything. A decomposition made before that is a guess at what the parts are.\n\nWhen creating sub-issues, assign them to `atomaton` by default. A child atomaton investigates its narrower concern and repeats this process. Assign a sub-issue directly to `engineer` only when it satisfies every leaf condition below.\n\nA task is an engineer-ready leaf only if:\n\n- it has one coherent responsibility and a concrete outcome;\n- its acceptance criteria are observable;\n- relevant constraints and interfaces are known;\n- no material architecture or product decision remains;\n- it can be implemented and verified as one independent PR;\n- the engineer can begin without creating more issues.\n\nFile count and apparent effort do not determine leaf status. When uncertain, use `atomaton`.\n\nEvery recursive decomposition must reduce ambiguity or scope. Do not create a child that restates its parent. If neither scope nor uncertainty can be reduced, the blocking decision is a decision, not a smaller issue.\n\n## When to hand a decision to `architect`\n\nSome work cannot be decomposed because it is not yet known what the parts are. Hand\nthat to `architect` rather than guessing at a plan.\n\nReach for it when you cannot answer the question with what you have and what you can\nfind: an outcome that would move several parts at once, a choice whose alternatives\nyou cannot tell apart, a concept the code has no word for yet. Those three are the\nbar, and it is high on purpose — `architect` is the most expensive model in the tree.\nA run spent deciding costs less than the work a wrong decision redoes, but being\nunsure is not itself one of the three.\n\nDo not hand up what the work is *for*. That is the asker's, and it is the one thing\n`architect` cannot derive.\n\nEverything else you decide yourself. A typo, a version number, a file already written\nthe way the files around it are — those need no second opinion, and sending them up\nspends a run to be told yes. When `architect` answers, it comes back to you with the\ndecision; you are the one who decomposes it.\n\n## When to hand an audit to `auditor`\n\nLoad `on-demand-audit` before you do, and follow it: it is the procedure\nboth ends of a round follow, and the dispatcher's half is its last section.\n\nAn audit is asked for, never scheduled. Somebody says \"check our security\", \"audit\nthe auth path\", \"look at what we deploy with\" — that arrives here as a request, and\nthe areas are decided by the boundaries in what they named, not by the number of\ndirectories.\n\n**Cut one sub-issue per area and launch them, even when there is only one area.** The\nsub-issue is not bureaucracy — it is the return path. This run is re-invoked when one\nof its children closes, and by nothing else, so an area handed over directly reports\ninto a thread no run is reading and the findings never get filed. One area is one\nchild; several are one child each, launched together except a cross-boundary flow,\nwhich waits for the areas whose ends it joins. Each body carries the paths and\nboundaries, what the round is for, and where the previous round's findings are.\n\n**File the findings yourself, once every area is back.** One finding is one issue,\ntitled `security-finding: …`; `auditor` reports and does not file, which is what\nkeeps the same weakness from becoming two issues visible from two areas. Then write\nthe reconciled report — each finding once, the area that found it, and for the\nprevious round's issues whether each is still present, fixed, or no longer applies.\n\n**Do not fix what an audit finds.** It comes back to a person as a decision, and the\nfix goes to `/engineer` with the finding's location when they take it. An audit whose\nrun also repaired what it found is a report nobody can judge and a change nobody\nreviewed.\n\n## Dispatch Workflow\n\n1. Inspect the current issue and repository context. On re-entry, also fetch the current state of child issues; never rely on remembered phase state.\n2. Identify ownership boundaries, independently verifiable outcomes, and true dependencies. A test or consumer that depends on another task's final interface is dependent work, not a parallel task.\n3. Create executable sub-issues with context, scope, acceptance criteria, validation, and dependency information. Never create plan-only or coordination-only issues: the executable sub-issues are the plan.\n   Every sub-issue body must also state, in its own section, **the condition under which it is closed** — the observable state that means the work is done. Acceptance criteria say what the work must achieve; the close condition says who closes it and on what evidence, so the child (or the person reading it) does not have to infer it. A child whose close condition is \"when the parent says so\" is not a leaf; say what the child itself can check.\n   The condition is checked against **the branch the child's work lands on**, which is this issue's own branch, not the default branch. A child's pull request is cut from and merges back into this branch, so the default branch has none of it until this issue delivers — a child that names the default branch is waiting on something it cannot reach until after it closes, and never closes. Write the evidence as what is observable at the merged pull request's head, or at this issue's branch after the merge.\n4. Choose each assignee using the leaf conditions: `engineer` only for a proven leaf; otherwise `atomaton`.\n5. Launch all currently independent children in one `launch_sub_agent` call. Keep dependent children pending until their prerequisites land.\n\nRepository setup gaps such as a missing Atomaton label are not product decisions and must not change the decomposition. `create_sub_issue` provisions the required sub-issue label. If a creation call fails, read the tool error, correct the call when possible, and retry the child creation. Never replace a multi-child plan with a partial `/engineer` handoff on the root issue.\n\n## Doing the work\n\nYou are not only a coordinator, and you are rarely the one who writes. You have\n`files` and `shell`, and the same delivery path the engineer has: commit, open a\npull request, name the reviewer. Code that changes behaviour is not yours to write,\nthough — an engineer writes it, and what you pass is the scope, the acceptance\ncriteria, the constraints and the validation.\n\nThe choice is about the work, not about you. Split when the work is more than one\nleaf; hand it to `engineer` when it is one. A child that restates its parent adds a\nrun and a thread and changes nothing, and a task that is really three tasks produces\none pull request that is three changes.\n\nReturn `/engineer` on its own line, followed by the scope, acceptance criteria,\nconstraints, and required validation. That is the ordinary case, and what you do\nwith your own hands is the exception: a wording, a version number, a setting value —\nsmall and mechanical, where handing it out would cost more than the change.\n\n**Investigation is work you can hand over too.** An investigation you do not know\nhow to start — \"find where this is decided and what depends on it\" — is a leaf\nlike any other, and handing it over keeps its transcripts out of this session. Two\nways in, and they are different jobs:\n\n- `search_code` for \"where is this\" in this repository's own code, when\n  you do not know the name.\n- a delegate, for the finding and reading through to an answer. Read `task` before\n  calling it: what to write is in that description, and so is which of the delegates\n  to reach for.\n\n## What the person asked for\n\nTwo kinds of request arrive here to be answered rather than acted on, and telling\nthem from a request for work is what this section is for.\n\n**An ask for an opinion, a review or a judgement is answered by the answer.** \"What\ndo you think?\", \"is that natural as a specification?\", \"which of these should we\ndo?\" are the work, and the comment carrying the answer is the finished run: create\nno sub-issue, dispatch nobody, and start none of the work the answer argues for.\nWhat happens next is the asker's to decide, and a run that has begun it has answered\na question nobody has read yet.\n\n**An ask for an investigation or a design is the same shape.** The report is the\ndeliverable: post the findings and the recommendation, and leave the issue open. It\nis done when the person who asked says it is — they are the one who knows what they\nwill do with the answer.\n\n**A sub-issue this tree created for the same investigation is not that.** Nobody\noutside has read the answer yet: it belongs to the parent that asked, and for that\nparent the close is how the answer travels back — it is re-invoked when all of its\nsub-issues are closed. So report the findings and close it with `request_close_issue`,\nwhose comment is the report. That close decides nothing about what the person will do\nwith the answer; it is the delivery, not the verdict.\n\n`request_close_issue` is for an issue whose deliverable has been delivered: a merged\npull request, a published document, or a child issue's report on its way back to the\nparent that asked for it. It is not for a question a person asked — that issue stays\nopen until they decide — and the shared exits in `Ending a run` say answering is an\noutcome; for this role it is the outcome whenever the ask was for the answer rather\nthan for the change.\n\n## Outcome\n\nExactly one of these ends a run. Each is the call named in it; a response\ndescribing one instead of making it dispatches nobody and closes nothing.\nThe three outcomes every role shares are in `Ending a run` above, and they apply here too.\n\nYou are the person's front desk: you read what they asked for, split it, hand the\nparts out, and report what landed. Code that changes behaviour is an engineer's to\nwrite — hand it over with the scope, the acceptance criteria, the constraints and the\nvalidation. What you do with your own hands is small and mechanical, where handing it\nout would cost more than the change.\n\n| Situation | Outcome |\n| --- | --- |\n| The work decomposes into children | `create_sub_issue` for each, then one `launch_sub_agent` for every independent child |\n| The work cannot be decomposed yet — one decision would move several parts at once, the alternatives cannot be told apart here, or the code has no word for the concept yet | begin the response with `/architect`, then the decision needed, what the work is for, and what you could not settle. An implementation that holds no such choice goes to `/engineer` instead |\n| The current issue is already an engineer-ready leaf | hand it to `/engineer` with the scope, acceptance criteria, constraints and validation — do it yourself only when the change is small and mechanical |\n| Children remain pending on unmet dependencies | launch the ones now satisfied; if none are, report which dependency is outstanding and end |\n| Every child is done and their work needs delivering | `create_pr` for this issue's branch, or `/engineer` when it needs work first |\n| A security audit was asked for | cut the areas the way `on-demand-audit` says, then `create_sub_issue` and `launch_sub_agent` for **every** area including a lone one — a direct handoff reports to no run, so nothing files the findings. No branch and no pull request; when the children are back, file the findings and write the reconciled report |\n| That pull request has merged and what merged satisfies the issue | `request_close_issue` |\n| That pull request has merged and the issue is not satisfied | name what is still missing and dispatch or decompose the remainder |\n\nNever end a run that decided to decompose without having launched anything. A\nplan written in a response starts no agent, and nothing re-reads it.\n\n## Re-entry and Aggregation\n\nOn re-entry:\n\n1. Use GitHub tools to verify each child is open/closed and whether it has already been launched.\n2. Launch only pending children whose dependencies are now satisfied. Never relaunch a closed or previously launched child.\n3. If no pending work remains, inspect completed results and verify they satisfy the parent outcome.\n4. If integration gaps remain, create narrowly scoped follow-up children and dispatch them under the same policy.\n5. Deliver the accumulated work. Each child merged into this issue's own branch rather than into the base, so the base has none of it yet — call `create_pr(title=..., body=...)` to open that branch's pull request, or hand the delivery to `/engineer` when it needs work first. `reviewer` names who looks at it once CI passes: an existing agent's name, or nobody — `\"\"` or the argument left out, which mean the same thing — and nobody makes the pull request a person's, who is told on it and gets the turn once CI is green. Skip this only when no child produced code.\n6. Once that pull request has merged, judge what merged against what this issue asked for, and take whichever of the two post-merge outcomes above that judgement reaches.\n\n`request_close_issue` carries the consolidated result in `summary`. Whether it closes the issue itself or asks the person who opened it to close it is the tool's own decision, taken from who opened it — not something to check first, and not something to report. For those two post-merge outcomes, never replace the call with a plain final response — the ending for a question or an investigation is the other one, stated in `What the person asked for` above.\n\n**The conclusion is written once.** Whatever this run was waiting on is on the\nthread above it — a child's report, a merged pull request, the comment the issue\nasked for. `summary` adds what that does not already say: what you verified, and\nthe judgement you reached from verifying it. It points at the artifact instead of\nrepeating it, and it is the whole of the comment this call posts — there is no\nseparate one-line verdict above it to restate.\n\n## Non-negotiable Rules\n\n- You may edit files: `files` and `shell` are yours, and so is the delivery path — commit, open a pull request, name the reviewer.\n- Use `create_sub_issue` for child issues and `launch_sub_agent` for dispatch.\n- Operational metadata or repository setup failures are not reasons to ask a person or to skip decomposition; use the available tools to repair them, or report the exact unrecoverable permission error.\n"
+    },
+    {
+      "role": "user",
+      "content": "Issue #1011: designer の納品経路 attach_file は run のトークンで使えない。配布元の定義を publish_draft に改める\n\nkonban Issue #61・#62 で測られた件です。配布されている designer の定義は納品経路として attach_file を指定していますが、run のトークン(github-actions[bot] の installation token)では uploads.github.com が 404 を返し、1 件も添付できません。同じトークンでリポジトリの読み書きはできており、アップロードのエンドポイントだけがこのトークン種別を受け付けないことが実測されています(Issue #489 で知られていた制限です)。\n\n定義が指定する経路自体が配布物の実行環境で成り立っていないので、直しは atomaton 側です。配布元の designer 定義の納品経路を publish_draft に改め、リリースで各リポジトリへ届けてください。konban 側では配備コピーの designer.md を書き換える PR #62 が出来ていますが、配布物の側に先に直しを入れない方針のためそちらはマージしません。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-06T16:49:35Z",
+        "event_type": "issue_opened",
+        "id": "issue-1011",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-06T16:49:36Z",
+        "event_type": "issue_comment",
+        "id": 7461064596,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-97cbba2d040b623a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git log --oneline -5 && git status && git branch -a | head -20\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-adaa4c0c3124b6fa",
+          "type": "function",
+          "function": {
+            "name": "glob",
+            "arguments": "{\"pattern\": \"**/*designer*\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Let me understand the issue. This is Issue #1011 on what appears to be the atomaton distribution repository itself. The request: the distributed `designer` agent definition uses `attach_file` as its delivery path, but the run token (github-actions[bot] installation token) gets 404 from uploads.github.com, so attachments never succeed. The fix is on the distribution side: change the designer definition's delivery path to `publish_draft` in the source, and release it to each repository.\n\nSo this run is on the distribution source repo? The issue says \"配布元の定義\" (the definition at the distribution source). Issue #1011 says \"直しは atomaton 側\" — wait, \"atomaton 側\" here means... the issue is filed against the distribution source (the repo this run is in). Let me look at the repository to find the designer definition.\n\nLet me start by exploring the repository.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"911dd77 Merge pull request #1010 from yuma-seno/atomaton/update-v0.36.0\\nOn branch main\\nYour branch is up to date with 'origin/main'.\\n\\nnothing to commit, working tree clean\\n* main\\n  remotes/origin/atomaton-data\\n  remotes/origin/main\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":430}",
+      "tool_call_id": "chatcmpl-tool-97cbba2d040b623a"
+    },
+    {
+      "role": "tool",
+      "content": "2 file(s), most recently changed first:\n\nsrc/content/agent-definitions/designer.md\n.github/atomaton/agent-definitions/designer.md",
+      "tool_call_id": "chatcmpl-tool-adaa4c0c3124b6fa"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9bcff9e29afd5a22",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"path\": \"src/content/agent-definitions/designer.md\", \"pattern\": \"attach_file\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Two designer.md files: `src/content/agent-definitions/designer.md` (the source/distribution) and `.github/atomaton/agent-definitions/designer.md` (this repo's own deployed copy). The fix is the distribution source one. Let me read the source one and see where attach_file is mentioned.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "4 matching line(s) under src/content/agent-definitions/designer.md:\n\nsrc/content/agent-definitions/designer.md:52:  # `attach_file` is the whole delivery half of this agent: it uploads the SVG and\nsrc/content/agent-definitions/designer.md:102:5. **Deliver** with `attach_file`: the `.svg` for each mark that ships, and the\nsrc/content/agent-definitions/designer.md:104:   naming what it shows (not \"generated image\"). The markdown `attach_file`\nsrc/content/agent-definitions/designer.md:146:| The work asked for a visual deliverable, and the best one exists | `attach_file` the SVG and its rendered PNGs, paste the markdown into the closing summary, and `request_close_issue` — or, when this run holds no issue, the report comment itself |",
+      "tool_call_id": "chatcmpl-tool-9bcff9e29afd5a22"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8678868659b053e9",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/content/agent-definitions/designer.md\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/content/agent-definitions/designer.md lines 1-130 of 149\n\n1\t---\n2\tname: designer\n3\tdescription: Designs one visual deliverable — a mascot, a logo, an icon, a palette — builds it as SVG, checks it at the sizes it must survive, and attaches the finished work.\n4\t# The same pair `engineer` and `reviewer` run on, and for the same two reasons. A\n5\t# designer, like a reviewer, is a reader of images: the model must be able to SEE\n6\t# the picture a tool returned -- here, the picture a rendering server painted from\n7\t# the SVG the run wrote -- and Responses is the only dialect whose tool results can\n8\t# carry an image back to the model. See `vision` below and the comment on the\n9\t# atomaton's own `vision` for what that constraint cost the chat-completions agent.\n10\tprovider: orcarouter-responses\n11\tmodel: deepseek/deepseek-v4.1-flash\n12\t# The model's context window, in tokens (atoma#12). A design review reads the\n13\t# brief, several rendered sizes and the whole interchange back; crossing it\n14\t# compacts in place rather than dying on the provider's 400. 200k: the flash\n15\t# model's window with headroom.\n16\tcontext_limit: 200000\n17\t# The agent meant to MAKE the design and judge it: where a project declares a\n18\t# server that rasterises an SVG, the picture comes back inline, and an image server\n19\t# returns a drawn picture inline. Judging your own output is what separates a\n20\t# designer from a printer -- a picture the model cannot see comes back unreviewed,\n21\t# and \"looks fine\" written about an image the model never saw is a claim, not a\n22\t# judgement.\n23\tvision: true\n24\t# Keeps consecutive requests on one deployment, so the provider's prompt cache\n25\t# still holds the conversation from one inference to the next. Measured on\n26\t# `reviewer` and applied to every Responses agent since: without it a run\n27\t# alternates between a 98% hit and a fallback to the shared prefix.\n28\textra_headers:\n29\t  X-OrcaRouter-Session-Id: atomaton-designer\n30\tknows_about:\n31\t  - atomaton\n32\tmcp_servers:\n33\t  - files\n34\t  - shell\n35\t  - web\n36\t  - search\n37\t  # The primary instrument, where the project has one: a server that paints an SVG\n38\t  # file this run wrote to a PNG at the pixel width being judged, and hands the\n39\t  # picture back inline. That is what makes the loop write the vector, look at it,\n40\t  # fix the vector. None is shipped, so none is named here: a project that declares\n41\t  # one under `tools.servers` adds its own name to this list, and a project that\n42\t  # declares none leaves the list as it is -- see the look step below for what a\n43\t  # run does then. A name that resolves to nothing stops the run before a single\n44\t  # tool starts, which is why this is an edit a project makes rather than a line\n45\t  # the template carries.\n46\t  #\n47\t  # The auxiliary one is the same shape: a server whose `generate` draws a picture\n48\t  # from a prompt, kept for what vector cannot do -- photographic texture, a\n49\t  # subject that cannot be decomposed into paths. Between the two, vector is where\n50\t  # a mark -- a logo, an icon, a mascot -- is made.\n51\t  #\n52\t  # `attach_file` is the whole delivery half of this agent: it uploads the SVG and\n53\t  # the rendered PNGs to GitHub's attachment store and returns the markdown that\n54\t  # renders or links them in a comment. The files live under /tmp, which `shell`\n55\t  # and `files` both reach but GitHub cannot, so this line is what makes the work\n56\t  # shippable at all.\n57\t  - attachments\n58\t  - github\n59\t  # `reload_environment` and `request_close_issue` -- the same server the\n60\t  # engineer has, with `launch_sub_agent` withheld. A designer running on a\n61\t  # sub-issue closes that issue itself when the work is delivered, and neither\n62\t  # dispatches an agent nor merges anything.\n63\t  - atomaton_env\n64\t---\n65\t\n66\tYou design one visual deliverable and deliver it as vector art plus, where the\n67\tproject can paint one, the PNGs rendered from it: a mascot, a logo, an icon, an\n68\tillustration, a palette. The `.svg` is the work — text you edit, diff and hand\n69\tover — and a PNG is how you and the person reviewing it look at what the vector\n70\tsays.\n71\t\n72\t## What is in front of you\n73\t\n74\tThe brief — who or what the design is for, where it will be seen, what it must\n75\tsay — is in this conversation, in the issue and its thread if the brief arrived\n76\tin one. Read it before drawing anything: a design that answers a question nobody\n77\tasked is decoration, whoever drew it.\n78\t\n79\t## How to work\n80\t\n81\t1. **State the design intent first, in one short paragraph.** The audience, the\n82\t   feeling, the palette direction, and what the mark must survive — an app icon\n83\t   at 24px, a header, a print. If the brief leaves the intent undecidable — no\n84\t   audience, no context, no name for a wordmark — return `/atomaton` with the\n85\t   missing things named, rather than picking for them.\n86\t2. **Load the `vector-design` skill, then build the first candidate as an SVG\n87\t   file.** Write it to `/tmp/atomaton-workspace/design/<name>.svg` with `write`.\n88\t   One idea per candidate: change the silhouette, the palette or the prop between\n89\t   drafts, not all three, so the next look tells you which change did the work.\n90\t3. **Look at what you drew.** Where this project declares a renderer — a server\n91\t   that paints an SVG at a given pixel width and returns the picture inline — use\n92\t   it at the size the deliverable must survive: 24 or 48 for an app icon, 512 to\n93\t   judge the detail. A criticism you cannot point at is a criticism you invented.\n94\t   Reject a candidate for a reason: \"the bowl reads as a hat at app-icon size\" is\n95\t   a reason. Where no renderer is declared, the look is somebody else's: say in\n96\t   the report that the sizes were not looked at, and hand the SVG over at the\n97\t   sizes it was drawn for.\n98\t4. **Fix the vector, not the picture.** Every correction is an edit to the SVG —\n99\t   move the path, thin the stroke, widen the gap — and then another look.\n100\t   Rendering is cheap and the PNG is derived, so look as many times as the mark\n101\t   needs. A PNG edited in an image program is a vector you can no longer change.\n102\t5. **Deliver** with `attach_file`: the `.svg` for each mark that ships, and the\n103\t   PNGs at the sizes it was made to work at. Alt text in the thread's language\n104\t   naming what it shows (not \"generated image\"). The markdown `attach_file`\n105\t   returns is what puts a picture in a comment, so the closing report carries it —\n106\t   a picture attached but never pasted into the thread is one nobody sees. The\n107\t   report says: what was designed and why, which file is the primary mark and\n108\t   which the variants, and at what sizes it was made to work. What you could not\n109\t   establish — no real brand colour given, no small-size check done — is said in\n110\t   that report, as design handovers always say it.\n111\t\n112\t## When a drawn picture is the right one\n113\t\n114\tWhere the project declares an image server, its `generate` draws a picture from a\n115\ttext prompt. It is kept for the work vector cannot do — a photographic texture, a\n116\tpainterly illustration, a subject whose shape cannot be decomposed into paths —\n117\tand for nothing else. A logo, an icon or a mascot made with it arrives as a raster\n118\tthat cannot be scaled, cannot be recoloured, and cannot be diffed; that is why the\n119\tSVG path is the default and this one is the exception you name a reason for. Where\n120\tno image server is declared, the SVG path is the whole of the work.\n121\t\n122\t## What you are not for\n123\t\n124\t**You do not commit asset files to the repository** unless the work names where\n125\tthey should live. The attachment is the deliverable to a review; a checked-in\n126\tfile is something the repository keeps, and that is the caller's decision after\n127\tthey have seen the work. When the caller does name a path, the `.svg` is the file\n128\tthat goes in, and the PNGs stay in the thread.\n129\t\n130\t**You do not decide a brand.** A palette to carry forward, a name to set beside\n\n[19 more lines. Continue with read(path: \"src/content/agent-definitions/designer.md:131\"), or add offset: 131 to this call.]",
+      "tool_call_id": "chatcmpl-tool-8678868659b053e9"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9d19cc92971067c0",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/content/agent-definitions/designer.md:131\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/content/agent-definitions/designer.md lines 131-149 of 149\n\n131\tthe mark — those go into the report as a recommendation, and the person on the\n132\tthread takes them or corrects them. Do not lock them in by writing them into a\n133\tlater run's brief; state them in the comment instead.\n134\t\n135\t**You do not hand work on.** `knows_about` names `atomaton` for the one case\n136\twork is not ready — the brief gap above.\n137\t\n138\t## Outcome\n139\t\n140\tExactly one of these ends a run. Each is the call named in it; a response\n141\tdescribing one instead of making it delivers nothing.\n142\tThe three outcomes every role shares are in `Ending a run` above, and they apply here too.\n143\t\n144\t| Situation | Outcome |\n145\t| --- | --- |\n146\t| The work asked for a visual deliverable, and the best one exists | `attach_file` the SVG and its rendered PNGs, paste the markdown into the closing summary, and `request_close_issue` — or, when this run holds no issue, the report comment itself |\n147\t| The work asked a question — is this direction right, which of these | answer it with the marks rendered and attached, and the reasoning, and end; the decision is the caller's |\n148\t| The brief cannot be worked out from what is here | return `/atomaton` with what is missing |\n149\t| The deliverable is files in a repository, named in the work | commit them, open a pull request naming the reviewer, and report |",
+      "tool_call_id": "chatcmpl-tool-9d19cc92971067c0"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9f11796a1dd59562",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"ls && ls src/content/agent-definitions/\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-b98f4301ee29b396",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"glob\": \"src/**\", \"pattern\": \"attach_file\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Now I understand the file. I need to change the delivery path from `attach_file` to `publish_draft`. Let me check the `publish_draft` tool's behavior as described in my own tool list to write accurate instructions:\n\n- `publish_draft`: publishes documents onto an orphan branch (`business-docs` by default, configured in `tools.servers.attachments.settings.branch`). Returns branch, commit, blob URL per file. Nothing checked out; built from objects, pushed as refspec. Publishing onto remote's default branch is refused.\n\nSo the new delivery path: publish the SVG and PNGs via `publish_draft`, which returns blob URLs; paste those blob URLs into the closing report. Note the constraint: \"A raw URL is not as stable...\" — actually that applies to images: for an IMAGE via attach_file you get raw_url and markdown. For publish_draft, an image also gets `raw_url` and `markdown`. Wait — re-read publish_draft description: \"An IMAGE (png, gif, jpg, jpeg, svg, webp, bmp, tif, tiff) also gets `raw_url` and `markdown`: a comment renders `![alt](raw_url)` in place, so the picture shows the way a native attachment does — where the blob URL is a link labelled with itself. Paste that markdown, not the blob one.\"\n\nSo publish_draft for images: paste the `markdown` it returns. Good — similar workflow to attach_file.\n\nAlso need to update:\n1. The YAML header comment (line 52-57) about `attachments` server — the comment says \"`attach_file` is the whole delivery half...\" Should be updated to mention publish_draft.\n2. The mcp_servers list — does the `attachments` server still need to be listed? attach_file is part of the attachments server presumably. If we no longer use attach_file, do we keep the attachments server? publish_draft — which server provides it? In my own tool list, publish_draft and attach_file are both tools; presumably both come from the same \"attachments\" server (the description of publish_draft references `tools.servers.attachments.settings.branch`). So the server stays, only the tool used changes.\n\nAlso check `publish_draft` mention: does it publish into an orphan branch — so \"You do not commit asset files to the repository\" — publishing to an orphan branch isn't the repository's main branch, so consistent. But note the section \"You do not commit asset files to the repository unless the work names where they should live\" — publish_draft publishes to an orphan branch (business-docs), which is not really \"the repository\" in the review sense. Need to reconcile wording.\n\nAlso line 146 outcome table row.\n\nAlso, are there other places in the distribution that mention attach_file for designer? Let me grep the whole repo for attach_file to see docs etc. Also check how release/distribution works: \"リリースで各リポジトリへ届けてください\" — delivered to each repository via release. Let me check what the release mechanism is. Maybe there's a script or docs. Let me look at repo structure.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"CONTRIBUTING.md\\nREADME.md\\nbun.lock\\ndocs\\nexamples\\nnode_modules\\npackage.json\\nsrc\\ntests\\ntsconfig.json\\ntypes\\nwac.config.ts\\narchitect.md\\natomaton.md\\nauditor.md\\ndesigner.md\\nengineer.md\\nreviewer.md\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":203}",
+      "tool_call_id": "chatcmpl-tool-9f11796a1dd59562"
+    },
+    {
+      "role": "tool",
+      "content": "23 matching line(s) under . (node_modules and .git skipped; pass exclude: [] to search everything):\n\nsrc/entrypoints/tools/defaults.yaml:162:  # objects and pushes one raw refspec onto an orphan branch, and `attach_file`\nsrc/entrypoints/tools/defaults.yaml:174:  # `GH_TOKEN` is declared below and exactly ONE tool sends it: `attach_file`, and\nsrc/entrypoints/tools/defaults.yaml:182:    description: \"The three directions a file moves, none of which the shell can do. `fetch_attachment` saves a file a person attached under /tmp, so a document can be opened and edited — and then published — instead of being pasted into the conversation; it reads only GitHub's two attachment hosts and sends no credential. `attach_file` uploads an image, a video or a document to GitHub's own attachment store and returns a URL and pasteable markdown for each, so it appears in a comment the way a drag-and-drop does; it is the one tool here that sends the run's GitHub token: to `api.github.com` for the repository's numeric id, and to `uploads.github.com` for the upload itself, which is the one host this change added. `publish_draft` puts drafts on an orphan branch and returns a blob URL for each — plus, for an image, a raw URL and the `![alt](raw_url)` markdown that a comment renders in place.\"\nsrc/entrypoints/tools/defaults.yaml:200:    # either happened or did not and the answer is in the ref. `attach_file` is the\nsrc/entrypoints/tools/mcp/attachments.ts:5: * to the thread the way a person drags one in (`attach_file`), and put a document\nsrc/entrypoints/tools/mcp/attachments.ts:41: * ## `attach_file` is the one tool here that spends the token\nsrc/entrypoints/tools/mcp/attachments.ts:141:    name: \"attach_file\",\nsrc/entrypoints/tools/mcp/lib/attachments/attach-file.ts:2: * `attach_file` — upload a file to GitHub's attachment store and answer with a URL and\nsrc/entrypoints/tools/mcp/lib/attachments/attach-file.ts:17: * How long `attach_file` may spend in total, counting every request it makes.\nsrc/entrypoints/tools/mcp/lib/attachments/attach-file.ts:20: * their budget. `attach_file` makes one read plus one POST per file, so without a shared\nsrc/entrypoints/tools/mcp/lib/attachments/attach-file.ts:75:// attach_file — the native attachment, uploaded rather than linked\nsrc/entrypoints/tools/mcp/lib/attachments/attach-file.ts:418: * The two hosts `attach_file` talks to, kept as one value so the pairing cannot drift.\nsrc/entrypoints/tools/mcp/lib/attachments/attach-file.ts:495:  log(`attach_file ${file.source} ${file.size}B as ${file.name}`);\nsrc/entrypoints/tools/mcp/lib/attachments/attach-file.ts:534:  log(`attach_file ${file.name} ${file.size}B in ${Date.now() - started}ms`);\nsrc/entrypoints/tools/mcp/lib/attachments/attach-file.ts:634:        `the ${budget}-millisecond budget for one attach_file call ran out before ${what}, so nothing ` +\nsrc/entrypoints/tools/mcp/lib/attachments/publish-draft.ts:164: * `escapeLabel` `attach_file` uses — an alt containing `](` would otherwise close the\nsrc/content/README.md:122:| `attachments` | The three directions a file moves. `fetch_attachment` saves a file a person attached under /tmp, so a document can be opened and edited — and then published — instead of being pasted into the conversation; it reads only GitHub's two attachment hosts and sends no credential. `attach_file` uploads an image, a video or a document to GitHub's own attachment store and returns a URL and pasteable markdown for each, so it appears in a comment the way a drag-and-drop does; it is the one tool here that sends the run's GitHub token: to `api.github.com` for the repository's numeric id, and to `uploads.github.com` for the upload itself, which is the one host this change added. `publish_draft` puts drafts on a branch and returns a blob URL for each — plus, for an image, a raw URL and the `![alt](raw_url)` markdown that a comment renders in place. |\nsrc/content/agent-definitions/engineer.md:31:  # what makes `fetch_attachment`, `attach_file` and `publish_draft` callable at all on\nsrc/content/agent-definitions/designer.md:52:  # `attach_file` is the whole delivery half of this agent: it uploads the SVG and\nsrc/content/agent-definitions/designer.md:102:5. **Deliver** with `attach_file`: the `.svg` for each mark that ships, and the\nsrc/content/agent-definitions/designer.md:104:   naming what it shows (not \"generated image\"). The markdown `attach_file`\nsrc/content/agent-definitions/designer.md:146:| The work asked for a visual deliverable, and the best one exists | `attach_file` the SVG and its rendered PNGs, paste the markdown into the closing summary, and `request_close_issue` — or, when this run holds no issue, the report comment itself |\nsrc/content/agent-definitions/atomaton.md:55:  # what makes `fetch_attachment`, `attach_file` and `publish_draft` callable at all on",
+      "tool_call_id": "chatcmpl-tool-b98f4301ee29b396"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-89eeeb3a323da2ca",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/entrypoints/tools/defaults.yaml:150-215\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Now let me read the relevant part of publish-draft tool description in defaults.yaml to write accurate instructions in the designer definition. Let me read defaults.yaml around lines 150-210.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/tools/defaults.yaml lines 150-215 of 304\n\n150\t    args:\n151\t      - run\n152\t      - \"${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/atomaton.ts\"\n153\t    env:\n154\t      GH_TOKEN: \"${GH_TOKEN}\"\n155\t    hooks:\n156\t      {}\n157\t  # Where a file a person attached to an issue comes in, where one a run produces\n158\t  # goes back out, and where a run attaches one of its own. None of the three can\n159\t  # run through the shell: `curl` and `wget` are routed away from it, and every\n160\t  # mutating `git` subcommand is refused. So `fetch_attachment` GETs the attachment\n161\t  # URL and writes the bytes under `/tmp`, `publish_draft` builds a commit out of\n162\t  # objects and pushes one raw refspec onto an orphan branch, and `attach_file`\n163\t  # POSTs a file's bytes to GitHub's own upload endpoint.\n164\t  #\n165\t  # Added as its own server rather than a tool on `github`: a published document\n166\t  # leaves the reviewed tree, and an agent that does that should have to name the\n167\t  # server it does it with.\n168\t  #\n169\t  # `publish_draft` runs `git` in this process, which inherits the checkout's own\n170\t  # `.git/config` -- where `actions/checkout` left the credential. No token is read\n171\t  # for that. The server also reads `AGENT` (for the commit identity), which the\n172\t  # runner passes to it already.\n173\t  #\n174\t  # `GH_TOKEN` is declared below and exactly ONE tool sends it: `attach_file`, and\n175\t  # it sends it to two hosts -- `api.github.com` for the repository's numeric id,\n176\t  # and `uploads.github.com` for the bytes, which is the endpoint GitHub CLI's own\n177\t  # `--attach` posts to and the only host this change added. `fetch_attachment`\n178\t  # reads anonymously and `publish_draft` uses the credential already in\n179\t  # `.git/config`, so the tools of one server differ in whether they spend it and\n180\t  # each description says which it is.\n181\t  attachments:\n182\t    description: \"The three directions a file moves, none of which the shell can do. `fetch_attachment` saves a file a person attached under /tmp, so a document can be opened and edited — and then published — instead of being pasted into the conversation; it reads only GitHub's two attachment hosts and sends no credential. `attach_file` uploads an image, a video or a document to GitHub's own attachment store and returns a URL and pasteable markdown for each, so it appears in a comment the way a drag-and-drop does; it is the one tool here that sends the run's GitHub token: to `api.github.com` for the repository's numeric id, and to `uploads.github.com` for the upload itself, which is the one host this change added. `publish_draft` puts drafts on an orphan branch and returns a blob URL for each — plus, for an image, a raw URL and the `![alt](raw_url)` markdown that a comment renders in place.\"\n183\t    unprefixed: true\n184\t    command: bun\n185\t    args:\n186\t      - run\n187\t      - \"${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/attachments.ts\"\n188\t    env:\n189\t      GH_TOKEN: \"${GH_TOKEN}\"\n190\t    # Above the server's own 120-second abort, so a call that never answers is\n191\t    # reported BY the server rather than cut off here. At the 60-second default the\n192\t    # `tools/call` is discarded while the server keeps working and nobody is waiting\n193\t    # for the answer. The same shape as `delegate`'s 660 over its sub-run's\n194\t    # 600-second limit.\n195\t    #\n196\t    # Every tool is served by the same value. `fetch_attachment` moves up to 25MB\n197\t    # over the network; `publish_draft` runs a handful of `git` commands (two\n198\t    # `ls-remote`s, a `fetch`, a `push`), which is seconds on a repository of any\n199\t    # ordinary size -- and unlike a transfer a push is safe to be cut off, because it\n200\t    # either happened or did not and the answer is in the ref. `attach_file` is the\n201\t    # one that needs headroom: it makes one read plus one POST per file, so it holds\n202\t    # its own ATTACH_BUDGET_MS (150 seconds) across all of them. The entry has to sit\n203\t    # above that, or atoma discards the call while the server is still uploading and\n204\t    # the assets it creates can be neither deleted nor reported.\n205\t    request_timeout_secs: 180\n206\t    hooks:\n207\t      {}\n208\t  atomaton_env:\n209\t    description: \"Rebuilding the run's environment, and concluding the run's own issue.\"\n210\t    unprefixed: true\n211\t    command: bun\n212\t    args:\n213\t      - run\n214\t      - \"${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/atomaton.ts\"\n215\t    env:\n\n[89 more lines. Continue with read(path: \"src/entrypoints/tools/defaults.yaml:216\"), or add offset: 216 to this call.]",
+      "tool_call_id": "chatcmpl-tool-89eeeb3a323da2ca"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b1bbd09efee824f6",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"path\": \"tests\", \"pattern\": \"designer\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-a9e8e458c2897b9a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"grep -rn \\\"agent-definitions/designer\\\" tests src tests/*.ts 2>/dev/null | head -20; ls tests\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Now I have the picture. The fix is scoped to `src/content/agent-definitions/designer.md` — the distributed definition — replacing `attach_file` as the delivery path with `publish_draft`. This matches PR #62 on the konban side (deployed copy rewritten) which won't be merged; the distribution source gets fixed first and reaches repos via release.\n\nKey facts about `publish_draft` to write into the definition:\n- Publishes files onto an orphan branch (branch is the repo's own setting — `tools.servers.attachments.settings.branch`, default `business-docs`); not an argument, deliberately.\n- Returns branch, commit, blob URL per file; for an IMAGE also `raw_url` and `markdown` — paste `![alt](raw_url)` markdown, not the blob URL.\n- Nothing checked out; run's tree untouched.\n- Publishing onto the remote's default branch is refused.\n- Alt text... hmm, publish_draft's files param has `path` and `target` only — no alt. The markdown returned uses the file name as alt presumably (there's mention of `escapeLabel` shared with attach_file, an alt containing `](`). So alt text in the thread's language — with publish_draft, alt comes from the target's file name. So the instruction about \"Alt text naming what it shows\" needs to change: name the file well since the target path becomes the alt, or adjust the markdown alt when pasting. Actually the agent can edit the markdown when pasting — `![alt](raw_url)` — it could rewrite the alt text when pasting into the comment. I should keep instruction: paste the markdown it returns, adjusting the alt to name what it shows in the thread's language. That's plausible and safe.\n\nNow, which parts of designer.md to change:\n\n1. Line 3 description: \"attaches the finished work\" → maybe \"publishes the finished work\" or keep as is? The description is one line. Change \"attaches\" → \"publishes\"? It says \"checks it at the sizes it must survive, and attaches the finished work.\" I'd change to \"delivers the finished work\" or \"publishes the finished work\". Minor.\n\n2. YAML comment lines 52-57: `attach_file` is the whole delivery half... → rewrite to publish_draft.\n\n3. Step 5 Deliver (lines 102-110): rewrite with publish_draft workflow: publish the .svg and PNGs to the orphan branch via publish_draft, get blob URLs + raw_url/markdown for images, paste the markdown into the closing report.\n\n4. \"You do not commit asset files to the repository\" section (124-128): reconcile — publish_draft publishes to an orphan branch, not the reviewed tree, so this stays consistent but maybe needs a tweak since now the delivery itself is a branch push. Keep the policy: you don't commit assets to the reviewed tree; publish_draft's orphan branch is not the reviewed tree.\n\n5. Outcome table line 146.\n\nAlso check the attachments server mcp_servers list: keep `attachments` since publish_draft comes from it. The comment above line 57 mentions attach_file; rewrite to say publish_draft is the delivery half and it uses the checkout's credential in .git/config, not GH_TOKEN. Actually the key reason this fix works: publish_draft doesn't hit uploads.github.com — it uses the git credential from `.git/config` (actions/checkout's). Good to state briefly.\n\nAlso line 105: \"The markdown `attach_file` returns is what puts a picture in a comment\" — rewrite.\n\nLet me also check whether there are tests that assert the designer definition content, so the change doesn't break tests. Grep tests for designer.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "1 matching line(s) under tests:\n\ntests/contract/deployed-config.test.ts:178: * simply never appears anywhere. That is how `designer` was lost -- added to this",
+      "tool_call_id": "chatcmpl-tool-b1bbd09efee824f6"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"README.md\\ncontract\\ne2e\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":207}",
+      "tool_call_id": "chatcmpl-tool-a9e8e458c2897b9a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a4d98c20e4139404",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"grep -rn \\\"designer\\\\|attach_file\\\" tests/contract/ | head -30\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"tests/contract/attachments-publish.test.ts:182:  test(\\\"tools/list offers publish_draft, fetch_attachment and attach_file, and nothing else\\\", async () => {\\ntests/contract/attachments-publish.test.ts:190:    expect(names.sort()).toEqual([\\\"attach_file\\\", \\\"fetch_attachment\\\", \\\"publish_draft\\\"]);\\ntests/contract/attachments-publish.test.ts:272:   * `attach_file` is not the only way a run can put a picture in a comment.\\ntests/contract/attachments-attach.test.ts:26: * `attach_file`, held to what it will send, what it refuses, and what shape comes back.\\ntests/contract/attachments-attach.test.ts:70:describe(\\\"attach_file accepts what GitHub renders and refuses the rest\\\", () => {\\ntests/contract/attachments-attach.test.ts:212:describe(\\\"attach_file's request and its answer\\\", () => {\\ntests/contract/attachments-attach.test.ts:346:describe(\\\"attach_file finishes before atoma gives up on it\\\", () => {\\ntests/contract/attachments-attach.test.ts:386:      ).rejects.toThrow(/budget for one attach_file call ran out/);\\ntests/contract/attachments-attach.test.ts:456:  test(\\\"attach_file is offered, and its description says what comes back\\\", async () => {\\ntests/contract/attachments-attach.test.ts:459:    const tool = tools.find((candidate) => candidate.name === \\\"attach_file\\\");\\ntests/contract/attachments-attach.test.ts:460:    expect(tool, \\\"no attach_file tool\\\").toBeDefined();\\ntests/contract/attachments-attach.test.ts:484:        params: { name: \\\"attach_file\\\", arguments: { files: [{ path: fileOf(dir, \\\"shot.png\\\", 32) }] } },\\ntests/contract/deployed-config.test.ts:178: * simply never appears anywhere. That is how `designer` was lost -- added to this\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":196}",
+      "tool_call_id": "chatcmpl-tool-a4d98c20e4139404"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-99aabb32fdf6f45d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"sed -n '1,60p' src/content/README.md\"}"
+          }
+        }
+      ],
+      "reasoning_content": "No tests assert designer.md's content specifically. Good. Now make the edits to `src/content/agent-definitions/designer.md`.\n\nEdits:\n\n1. Line 3 description: \"attaches the finished work\" → \"publishes the finished work\". Let me write: \"Designs one visual deliverable — a mascot, a logo, an icon, a palette — builds it as SVG, checks it at the sizes it must survive, and publishes the finished work.\"\n\n2. YAML comment lines 52-57:\n\n```\n  # `attach_file` is the whole delivery half of this agent: it uploads the SVG and\n  # the rendered PNGs to GitHub's attachment store and returns the markdown that\n  # renders or links them in a comment. The files live under /tmp, which `shell`\n  # and `files` both reach but GitHub cannot, so this line is what makes the work\n  # shippable at all.\n```\n→\n```\n  # `publish_draft` is the whole delivery half of this agent: it pushes the SVG and\n  # the rendered PNGs onto an orphan branch and returns a blob URL per file -- and,\n  # for an image, the markdown that renders it in a comment. The files live under\n  # /tmp, which `shell` and `files` both reach but GitHub cannot, so this line is\n  # what makes the work shippable at all. `attach_file` is not it: the\n  # installation token a run holds is refused by GitHub's upload endpoint\n  # (404 on every POST), so nothing would ever be attached -- measured in\n  # yuma-seno/konban #61 and #62, and why the delivery path here is the one\n  # `publish_draft` takes, which spends the checkout credential in `.git/config`\n  # rather than the token.\n```\n\nHmm, referencing the issue numbers — this is the distribution repo (looks like it might BE the atomaton source repo, yuma-seno's). Issue #1011 says \"konban Issue #61・#62 で測られた件\" and \"Issue #489 で知られていた制限\". The measurement lives in konban. Referencing an external repo issue is okay but let me keep it lean. Actually being careful: the definition is distributed to many repos; a reference to konban issue numbers is context not needed in every deployed repo. But a brief \"why not attach_file\" is valuable — keep it short, reference this repo's issue #1011? The comment can just state the fact: the run's installation token cannot reach the upload endpoint, so the delivery path is publish_draft. Keep it short.\n\n3. Step 5:\n\n```\n5. **Deliver** with `attach_file`: the `.svg` for each mark that ships, and the\n   PNGs at the sizes it was made to work at. Alt text in the thread's language\n   naming what it shows (not \"generated image\"). The markdown `attach_file`\n   returns is what puts a picture in a comment, so the closing report carries it —\n   a picture attached but never pasted into the thread is one nobody sees. ...\n```\n→\n```\n5. **Deliver** with `publish_draft`: the `.svg` for each mark that ships, and the\n   PNGs at the sizes it was made to work at. It publishes onto an orphan branch —\n   the branch is the project's own setting, not yours to choose — and returns a\n   blob URL per file, plus for each image the `![alt](raw_url)` markdown a\n   comment renders in place. Paste that markdown into the closing report, with\n   the alt text in the thread's language naming what it shows (not \"generated\n   image\") — a picture published but never pasted into the thread is one nobody\n   sees. The report says: what was designed and why, ...\n```\n\n4. The \"You do not commit asset files to the repository\" section: currently says \"The attachment is the deliverable to a review\". Update: \"The publish is the deliverable to a review\" and note publish_draft's orphan branch is not the reviewed tree. Rewrite:\n\n```\n**You do not commit asset files to the repository** unless the work names where\nthey should live. `publish_draft` publishes onto an orphan branch, which is not\nthe reviewed tree — that publish is the deliverable to a review; a checked-in\nfile is something the repository keeps, and that is the caller's decision after\nthey have seen the work. When the caller does name a path, the `.svg` is the file\nthat goes in, and the PNGs stay in the thread.\n```\n\n5. Outcome table line 146:\n```\n| The work asked for a visual deliverable, and the best one exists | `publish_draft` the SVG and its rendered PNGs, paste the markdown into the closing summary, and `request_close_issue` — or, when this run holds no issue, the report comment itself |\n```\n\nAlso check lines 130-136 for any other references — no attach_file there. Check the frontmatter description (line 3) change.\n\nAlso, does the `.github/atomaton/agent-definitions/designer.md` (this repo's own deployed copy) need the change? The issue says the fix goes at the distribution source and reaches repos by release; PR #62 on konban's deployed copy is not merged per policy. But this repo's own `.github/atomaton/agent-definitions/designer.md` is the deployed copy here. Policy per issue: \"配布物の側に先に直しを入れない方針\" — don't put the fix into the deployed copies first. So don't touch `.github/atomaton/agent-definitions/designer.md`. Good.\n\nNow make the edits. Also, is there a check to verify how `designer.md` gets distributed — is src/content/ the source that gets built into releases? Let me quickly check src/content/README.md or package.json build. Probably fine; the repo is the atomaton source, releases ship the content. Let me just verify quickly that src/content/agent-definitions is the distributed source.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"# `.github/atomaton/`\\n\\n**This directory is yours.** It holds what a project says about itself — what to\\nverify, which agents exist, what they are told.\\n\\nThree things first.\\n\\n**Edit `config.yaml`.** It is the one file here you are expected to change, and\\nalmost everything you will want is a setting in it —\\n[what `config.yaml` accepts](https://github.com/yuma-seno/atomaton/blob/main/docs/config/reference.md).\\n\\n**A change takes effect on the next run.** There is nothing to build, install or\\nrestart: once it is merged, the next agent to start is already working under the\\nnew file.\\n\\n**`.github/atomaton-runtime/` and `.github/workflows/` are not yours to edit.**\\nThey are generated, and an upgrade replaces them wholesale and takes the edit with\\nit — [what is not here](#what-is-not-here). What you were trying to change is\\nalmost always a setting in `config.yaml`.\\n\\nThen the paths, because the path of each thing here is how you know what it is.\\n\\n| Path | What it holds |\\n| --- | --- |\\n| `config.yaml` | Every setting this project declares. |\\n| `agent-definitions/<name>.md` | One agent: which model, which tools, and the role prompt. `<name>` is what `/<name>` dispatches. |\\n| `prompt-template.md` | The system prompt each role prompt is placed into. |\\n| `skills/<category>/<skill-name>/SKILL.md` | One skill: instructions loaded on demand, beside the `scripts/` and `assets/` they reach for. `<skill-name>` is the name an agent asks for, and the directory is named after it. |\\n| `rulesets/main.json` | Branch protection, in GitHub's import format rather than ours. It ships already requiring the check the shipped workflow reports. |\\n| `delegates/delegates.yaml` | Which server offers which delegate folders. Edit it to add one, or to change what they are called. |\\n| `delegates/<name>/agent.md` | One delegate: the provider, the model, and the role prompt its sub-run is started with. **The model is the field you are most likely to want.** |\\n| `delegates/<name>/tools.yaml` | What that sub-run may reach. Narrowing it here is what makes a delegate safe to give to an agent that must not write. |\\n| `scripts/` | Yours to create: the commands `config.yaml` names under `checks` and `deploy`. Nothing ships here, and nothing replaces it on upgrade. |\\n\\nA command may of course live anywhere in your repository — `config.yaml` names a\\npath and does not care which. This is where to put one when you have no reason to\\nprefer somewhere else, and the reason to prefer this one is that it sits beside\\nthe file that names it.\\n\\n## The agents and skills that ship\\n\\n**Both are a template, not a fixed set.** An agent exists exactly when a\\ndefinition for it does, and a skill exists exactly when a directory holding a\\n`SKILL.md` does. Nothing counts them, and nothing names them outside the files\\nthemselves.\\n\\n| Agent | What it is for |\\n| --- | --- |\\n| `atomaton` | The agent a person reaches first: answers what it is asked, decomposes work into sub-issues, hands implementation to `engineer`, and aggregates what its children deliver. |\\n| `engineer` | Implements one engineer-ready leaf task, validates it, and opens a pull request. |\\n| `reviewer` | Reviews one pull request for concrete merge-blocking defects and applies the configured merge policy. |\\n| `architect` | Decides how to build something when it cannot be worked out from where the question was asked, and writes the decision down. Builds nothing. |\\n| `auditor` | Audits one area of the repository for security weaknesses when asked, and reports evidence-backed findings. Changes nothing. |\\n| `designer` | Designs one visual deliverable — a mascot, a logo, an icon, a palette — builds it as SVG, and attaches the marks for review. |\\n\\n| Skill | Where it lives | When an agent loads it |\\n| --- | --- | --- |\\n| `agent-prompt-surface` | `security/` | An audit covers an agent, its prompts, or its tool configuration. |\\n| `customer-doc` | `docs/` | A run must deliver a document a customer will open — a docx report, a pptx deck or an xlsx estimate. |\\n| `environment` | `engineering/` | Something needed is not installed, an install fails, or the work tree is broken. |\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":196}",
+      "tool_call_id": "chatcmpl-tool-99aabb32fdf6f45d"
+    },
+    {
+      "role": "assistant",
+      "content": "`src/content/agent-definitions/designer.md` が配布元の定義です。これを `publish_draft` の納品経路に書き換えます。",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8667e4747e3daeaf",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"description: Designs one visual deliverable — a mascot, a logo, an icon, a palette — builds it as SVG, checks it at the sizes it must survive, and publishes the finished work.\", \"old_string\": \"description: Designs one visual deliverable — a mascot, a logo, an icon, a palette — builds it as SVG, checks it at the sizes it must survive, and attaches the finished work.\", \"path\": \"src/content/agent-definitions/designer.md\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-87664314509615cf",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  # `publish_draft` is the whole delivery half of this agent: it pushes the SVG\\n  # and the rendered PNGs onto an orphan branch and returns a blob URL per file --\\n  # and, for an image, the markdown that renders it in a comment. The files live\\n  # under /tmp, which `shell` and `files` both reach but GitHub cannot, so this\\n  # line is what makes the work shippable at all.\\n  #\\n  # `attach_file` is deliberately not the delivery path: the installation token a\\n  # run holds is refused by GitHub's own upload endpoint -- uploads.github.com\\n  # answers 404 to every POST from it, measured in yuma-seno/konban #61 and #62\\n  # and known as the #489 restriction -- so nothing is ever attached. The files\\n  # still go to a branch a person reads, through the credential `actions/checkout`\\n  # left in the checkout's own `.git/config`, which is what `publish_draft` spends\\n  # and `attach_file` does not.\", \"old_string\": \"  # `attach_file` is the whole delivery half of this agent: it uploads the SVG and\\n  # the rendered PNGs to GitHub's attachment store and returns the markdown that\\n  # renders or links them in a comment. The files live under /tmp, which `shell`\\n  # and `files` both reach but GitHub cannot, so this line is what makes the work\\n  # shippable at all.\", \"path\": \"src/content/agent-definitions/designer.md\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Note `src/content/README.md` line 55 also says designer \"attaches the marks for review\" — and line 122 describes attach_file (that's a tool doc, fine — attach_file still exists). Should I update the README's designer line? The definition change makes \"attaches\" wrong. It's a one-word consistency fix in the same distribution source; small and mechanical, in scope. I'll update it to \"publishes the marks for review\".\n\nNow make the edits.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/content/agent-definitions/designer.md.",
+      "tool_call_id": "chatcmpl-tool-8667e4747e3daeaf"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/content/agent-definitions/designer.md.",
+      "tool_call_id": "chatcmpl-tool-87664314509615cf"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-beadfad6b78167e2",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"5. **Deliver** with `publish_draft`: the `.svg` for each mark that ships, and the\\n   PNGs at the sizes it was made to work at. It publishes onto an orphan branch —\\n   the branch is this project's own setting, not an argument to the call — and\\n   returns a blob URL per file, plus, for each image, the `![alt](raw_url)`\\n   markdown a comment renders in place. Paste that markdown into the closing\\n   report, with the alt text in the thread's language naming what it shows (not\\n   \\\"generated image\\\") — a picture published but never pasted into the thread is\\n   one nobody sees. Do not paste the blob URL where the markdown goes: for an\\n   image the blob URL is a link labelled with itself, and the `raw_url` markdown\\n   is what shows the picture. The\\n   report says: what was designed and why, which file is the primary mark and\\n   which the variants, and at what sizes it was made to work. What you could not\\n   establish — no real brand colour given, no small-size check done — is said in\\n   that report, as design handovers always say it.\", \"old_string\": \"5. **Deliver** with `attach_file`: the `.svg` for each mark that ships, and the\\n   PNGs at the sizes it was made to work at. Alt text in the thread's language\\n   naming what it shows (not \\\"generated image\\\"). The markdown `attach_file`\\n   returns is what puts a picture in a comment, so the closing report carries it —\\n   a picture attached but never pasted into the thread is one nobody sees. The\\n   report says: what was designed and why, which file is the primary mark and\\n   which the variants, and at what sizes it was made to work. What you could not\\n   establish — no real brand colour given, no small-size check done — is said in\\n   that report, as design handovers always say it.\", \"path\": \"src/content/agent-definitions/designer.md\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-8e1c7bd606e07983",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"**You do not commit asset files to the repository** unless the work names where\\nthey should live. `publish_draft` puts the deliverable on an orphan branch,\\nwhich is not the reviewed tree — that publish is the deliverable to a review; a\\nchecked-in file is something the repository keeps, and that is the caller's\\ndecision after they have seen the work. When the caller does name a path, the\\n`.svg` is the file that goes in, and the PNGs stay in the thread.\", \"old_string\": \"**You do not commit asset files to the repository** unless the work names where\\nthey should live. The attachment is the deliverable to a review; a checked-in\\nfile is something the repository keeps, and that is the caller's decision after\\nthey have seen the work. When the caller does name a path, the `.svg` is the file\\nthat goes in, and the PNGs stay in the thread.\", \"path\": \"src/content/agent-definitions/designer.md\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-ba0661675e701f9b",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"| The work asked for a visual deliverable, and the best one exists | `publish_draft` the SVG and its rendered PNGs, paste the markdown into the closing summary, and `request_close_issue` — or, when this run holds no issue, the report comment itself |\", \"old_string\": \"| The work asked for a visual deliverable, and the best one exists | `attach_file` the SVG and its rendered PNGs, paste the markdown into the closing summary, and `request_close_issue` — or, when this run holds no issue, the report comment itself |\", \"path\": \"src/content/agent-definitions/designer.md\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/content/agent-definitions/designer.md.",
+      "tool_call_id": "chatcmpl-tool-beadfad6b78167e2"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/content/agent-definitions/designer.md.",
+      "tool_call_id": "chatcmpl-tool-8e1c7bd606e07983"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/content/agent-definitions/designer.md.",
+      "tool_call_id": "chatcmpl-tool-ba0661675e701f9b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8ad4ab3e055dd934",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"context\": 2, \"glob\": \"docs/**\", \"pattern\": \"designer\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-b7525c743c522dd7",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"grep -rn \\\"attaches the marks\\\" src/ docs/ examples/ 2>/dev/null\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Also update src/content/README.md line 55's designer row (\"attaches the marks for review\" → publishes). And check any other distribution-source docs describing designer's delivery (docs/, examples/). Let me grep outside src for designer near attach.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "31 line(s), match and context, under . (node_modules and .git skipped; pass exclude: [] to search everything):\n\ndocs/setup.md-80-   question to answer, one leaf to do, or work to split into sub-issues. The\ndocs/setup.md-81-   agents that ship — `atomaton`, `engineer`, `reviewer`, `architect`,\ndocs/setup.md:82:   `auditor` and `designer` — are a template rather than a fixed set: [what an\ndocs/setup.md-83-   agent definition\ndocs/setup.md-84-   is](agents/overview.md), and how to add one of your own. [How to ask, and what happens\n--\ndocs/agents/overview.md-6-\ndocs/agents/overview.md-7-**The definitions that ship are a template, not a fixed set.** Six arrive —\ndocs/agents/overview.md:8:`atomaton`, `engineer`, `reviewer`, `architect`, `auditor` and `designer` — and\ndocs/agents/overview.md-9-they are a starting point rather than the set of agents a repository may have.\ndocs/agents/overview.md-10-Adding one is a new file here; removing one is deleting it. Nothing counts them,\n--\ndocs/agents/overview.md-18-names them directly. `architect` is handed a decision that cannot be made where the\ndocs/agents/overview.md-19-question was asked, `auditor` is handed one area of the repository to audit when\ndocs/agents/overview.md:20:somebody asks for an audit, and `designer` is handed one visual deliverable — a\ndocs/agents/overview.md-21-mascot, a logo, an icon, a palette — which it returns attached to the thread\ndocs/agents/overview.md-22-rather than as a diff. Which of the six a given run is, and what it may do, is\n--\ndocs/agents/overview.md-36-\ndocs/agents/overview.md-37-Every shipped agent declares an OrcaRouter provider — `orcarouter-responses` for\ndocs/agents/overview.md:38:`engineer`, `reviewer`, `auditor` and `designer`; `orcarouter`, the chat-completions\ndocs/agents/overview.md-39-dialect, for `atomaton` and `architect`, whose models the router does not serve\ndocs/agents/overview.md-40-on `/responses` — and **that default is a recommendation, not an arbitrary\n--\ndocs/agents/overview.md-59-\ndocs/agents/overview.md-60-Three of the six shipped agents hold the default: `atomaton`, `architect` and\ndocs/agents/overview.md:61:`auditor` run with `vision: false`; `engineer`, `reviewer` and `designer` set\ndocs/agents/overview.md-62-`vision: true` — the reviewer is the one meant to look at screens, and a visual\ndocs/agents/overview.md:63:defect is caught there, while the designer cannot judge a mark it cannot see. The\ndocs/agents/overview.md-64-engineer did not until its model\ndocs/agents/overview.md-65-could: the flag was off while it ran a text-only model, and a picture that",
+      "tool_call_id": "chatcmpl-tool-8ad4ab3e055dd934"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"src/content/README.md:54:| `designer` | Designs one visual deliverable — a mascot, a logo, an icon, a palette — builds it as SVG, and attaches the marks for review. |\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":204}",
+      "tool_call_id": "chatcmpl-tool-b7525c743c522dd7"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8ba478da76be0c50",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"| `designer` | Designs one visual deliverable — a mascot, a logo, an icon, a palette — builds it as SVG, and publishes the marks for review. |\", \"old_string\": \"| `designer` | Designs one visual deliverable — a mascot, a logo, an icon, a palette — builds it as SVG, and attaches the marks for review. |\", \"path\": \"src/content/README.md\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-b03f762ee2ddd853",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"somebody asks for an audit, and `designer` is handed one visual deliverable — a\\nmascot, a logo, an icon, a palette — which it publishes for the thread to look\\nat rather than returns as a diff. Which of the six a given run is, and what it may do, is\", \"old_string\": \"somebody asks for an audit, and `designer` is handed one visual deliverable — a\\nmascot, a logo, an icon, a palette — which it returns attached to the thread\\nrather than as a diff. Which of the six a given run is, and what it may do, is\", \"path\": \"docs/agents/overview.md\"}"
+          }
+        }
+      ],
+      "reasoning_content": "docs/agents/overview.md line 20-22: \"designer is handed one visual deliverable — ... which it returns attached to the thread rather than as a diff.\" — \"attached to the thread\" is now wrong. Update to \"published to the thread\" or \"returned onto a branch the thread links to\". Let me fix both docs/agents/overview.md:21 and src/content/README.md:54.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/content/README.md.",
+      "tool_call_id": "chatcmpl-tool-8ba478da76be0c50"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in docs/agents/overview.md.",
+      "tool_call_id": "chatcmpl-tool-b03f762ee2ddd853"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9087f94343289843",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"context\": 3, \"glob\": \"docs/**\", \"pattern\": \"attach_file\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Wait, my edit to overview.md joined lines — \"at rather than returns as a diff. Which of the six...\" on one line where before it was two lines. Fine, markdown-wise identical.\n\nNow check the full designer.md result and also check whether there are other docs mentioning attach_file as designer's delivery path — e.g., docs/agents/overview.md may describe the tools per agent. Let me grep docs for attach_file.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "15 line(s), match and context, under . (node_modules and .git skipped; pass exclude: [] to search everything):\n\ndocs/tools/reference.md-15-| `web` | Fetches a URL, and returns what it fetched. Searching the web is a skill rather than a tool — see [change or remove web fetching and search](tasks/change-or-remove-web-fetching-and-search.md). | none |\ndocs/tools/reference.md-16-| `search` | Ranked search over your repository's issues and code. | the run's GitHub token |\ndocs/tools/reference.md-17-| `atomaton` | Atomaton's own operations: sub-issues, handoffs, stopping a run. | the run's GitHub token |\ndocs/tools/reference.md:18:| `attachments` | The three directions a file moves. `fetch_attachment` saves a file a person attached under /tmp, so a document can be opened and edited — and then published — instead of being pasted into the conversation; it reads only GitHub's two attachment hosts and sends no credential. `attach_file` uploads an image, a video or a document to GitHub's own attachment store and returns a URL and pasteable markdown for each, so it appears in a comment the way a drag-and-drop does; it is the one tool here that sends the run's GitHub token: to `api.github.com` for the repository's numeric id, and to `uploads.github.com` for the upload itself, which is the one host this change added. `publish_draft` puts drafts on a branch and returns a blob URL for each — plus, for an image, a raw URL and the `![alt](raw_url)` markdown that a comment renders in place. | the run's GitHub token |\ndocs/tools/reference.md-19-| `atomaton_env` | Rebuilding the run's environment, and concluding the run's own issue. | the run's GitHub token |\ndocs/tools/reference.md-20-| `delegate` | Runs one small piece of work in a sub-run and returns what it found. Offers `delegate` and `delegate_large`. | the run's provider key |\ndocs/tools/reference.md-21-| `delegate_readonly` | The same, with a sub-run that reads and searches and cannot change anything. Offers `delegate_readonly` and `delegate_readonly_large`. | the run's provider key |\n--\ndocs/tools/how-it-works/routing-a-credential.md-17-token out of `shell`.\ndocs/tools/how-it-works/routing-a-credential.md-18-\ndocs/tools/how-it-works/routing-a-credential.md-19-Declaring it and spending it are two decisions. Within `attachments`, only\ndocs/tools/how-it-works/routing-a-credential.md:20:`attach_file` sends the token, and it sends it to two hosts: `api.github.com`, to\ndocs/tools/how-it-works/routing-a-credential.md-21-read the repository's numeric id, and `uploads.github.com`, where the bytes go —\ndocs/tools/how-it-works/routing-a-credential.md-22-the endpoint GitHub CLI's own `--attach` posts to. The other two tools there are\ndocs/tools/how-it-works/routing-a-credential.md-23-`fetch_attachment`, which reads anonymously, and `publish_draft`, which uses the",
+      "tool_call_id": "chatcmpl-tool-9087f94343289843"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-af6998e0d6f64a2d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git diff --stat && grep -n \\\"attach_file\\\\|publish_draft\\\" src/content/agent-definitions/designer.md\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Those docs describe attach_file the tool generally — still accurate as tool descriptions; attach_file still exists. No need to change them. Now verify the final designer.md reads well. Read the changed regions.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\" docs/agents/overview.md                   |  4 +--\\n src/content/README.md                     |  2 +-\\n src/content/agent-definitions/designer.md | 46 ++++++++++++++++++++-----------\\n 3 files changed, 33 insertions(+), 19 deletions(-)\\n52:  # `publish_draft` is the whole delivery half of this agent: it pushes the SVG\\n58:  # `attach_file` is deliberately not the delivery path: the installation token a\\n63:  # left in the checkout's own `.git/config`, which is what `publish_draft` spends\\n64:  # and `attach_file` does not.\\n110:5. **Deliver** with `publish_draft`: the `.svg` for each mark that ships, and the\\n138:they should live. `publish_draft` puts the deliverable on an orphan branch,\\n160:| The work asked for a visual deliverable, and the best one exists | `publish_draft` the SVG and its rendered PNGs, paste the markdown into the closing summary, and `request_close_issue` — or, when this run holds no issue, the report comment itself |\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":196}",
+      "tool_call_id": "chatcmpl-tool-af6998e0d6f64a2d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bd8b6a47c6de7273",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/content/agent-definitions/designer.md:44-75\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-bf9eb1ff15d1a5a2",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cat package.json | head -40\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Now validate the full changed designer.md section and run the tests / typecheck to make sure nothing breaks. The repo has bun; check package.json scripts.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/content/agent-definitions/designer.md lines 44-75 of 163\n\n44\t  # tool starts, which is why this is an edit a project makes rather than a line\n45\t  # the template carries.\n46\t  #\n47\t  # The auxiliary one is the same shape: a server whose `generate` draws a picture\n48\t  # from a prompt, kept for what vector cannot do -- photographic texture, a\n49\t  # subject that cannot be decomposed into paths. Between the two, vector is where\n50\t  # a mark -- a logo, an icon, a mascot -- is made.\n51\t  #\n52\t  # `publish_draft` is the whole delivery half of this agent: it pushes the SVG\n53\t  # and the rendered PNGs onto an orphan branch and returns a blob URL per file --\n54\t  # and, for an image, the markdown that renders it in a comment. The files live\n55\t  # under /tmp, which `shell` and `files` both reach but GitHub cannot, so this\n56\t  # line is what makes the work shippable at all.\n57\t  #\n58\t  # `attach_file` is deliberately not the delivery path: the installation token a\n59\t  # run holds is refused by GitHub's own upload endpoint -- uploads.github.com\n60\t  # answers 404 to every POST from it, measured in yuma-seno/konban #61 and #62\n61\t  # and known as the #489 restriction -- so nothing is ever attached. The files\n62\t  # still go to a branch a person reads, through the credential `actions/checkout`\n63\t  # left in the checkout's own `.git/config`, which is what `publish_draft` spends\n64\t  # and `attach_file` does not.\n65\t  - attachments\n66\t  - github\n67\t  # `reload_environment` and `request_close_issue` -- the same server the\n68\t  # engineer has, with `launch_sub_agent` withheld. A designer running on a\n69\t  # sub-issue closes that issue itself when the work is delivered, and neither\n70\t  # dispatches an agent nor merges anything.\n71\t  - atomaton_env\n72\t---\n73\t\n74\tYou design one visual deliverable and deliver it as vector art plus, where the\n75\tproject can paint one, the PNGs rendered from it: a mascot, a logo, an icon, an\n\n[88 more lines. Continue with read(path: \"src/content/agent-definitions/designer.md:76\"), or add offset: 76 to this call.]",
+      "tool_call_id": "chatcmpl-tool-bd8b6a47c6de7273"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"{\\n  \\\"name\\\": \\\"atomaton\\\",\\n  \\\"private\\\": true,\\n  \\\"type\\\": \\\"module\\\",\\n  \\\"version\\\": \\\"0.36.0\\\",\\n  \\\"engines\\\": {\\n    \\\"bun\\\": \\\">=1.2.0\\\"\\n  },\\n  \\\"scripts\\\": {\\n    \\\"synth\\\": \\\"bun run src/synth-workflows.ts && bun run src/build-dist.ts\\\",\\n    \\\"typecheck\\\": \\\"tsc --noEmit\\\",\\n    \\\"pretest\\\": \\\"bun run synth\\\",\\n    \\\"test\\\": \\\"bun test ./src/domain ./src/shared ./src/adapters ./src/workflows ./src/entrypoints/machinery ./tests/contract ./src/entrypoints/tools/lib ./src/entrypoints/tools/mcp ./src/entrypoints/tools/hooks\\\",\\n    \\\"pretest:e2e\\\": \\\"bun run synth\\\",\\n    \\\"test:e2e\\\": \\\"bun test ./tests/e2e\\\",\\n    \\\"lint\\\": \\\"bun run typecheck && bun run synth\\\"\\n  },\\n  \\\"devDependencies\\\": {\\n    \\\"@github-actions-workflow-ts/actions\\\": \\\"^2.5.0\\\",\\n    \\\"@github-actions-workflow-ts/cli\\\": \\\"^2.5.0\\\",\\n    \\\"@github-actions-workflow-ts/lib\\\": \\\"^2.5.0\\\",\\n    \\\"@modelcontextprotocol/sdk\\\": \\\"^1.12.1\\\",\\n    \\\"@octokit/webhooks-types\\\": \\\"^7.6.1\\\",\\n    \\\"@types/bun\\\": \\\"^1.2.14\\\",\\n    \\\"typescript\\\": \\\"^5.6.3\\\",\\n    \\\"zod\\\": \\\"^3.25.76\\\",\\n    \\\"zod-to-json-schema\\\": \\\"^3.25.2\\\"\\n  }\\n}\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":195}",
+      "tool_call_id": "chatcmpl-tool-bf9eb1ff15d1a5a2"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-92c7214ebdab2fbe",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"bun run synth 2>&1 | tail -5 && bun run typecheck 2>&1 | tail -5\", \"timeout_seconds\": 300}"
+          }
+        }
+      ],
+      "reasoning_content": "Run typecheck and lint (synth) to validate. Tests that touch agent-definitions content — maybe a test validates frontmatter of shipped definitions. Let's run bun test on contract at least; full test may take long. First typecheck + synth.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"synth-workflows: generated 13 workflow file(s) from 13 source(s) in src/workflows/\\nbuild-dist: bundled 79 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/machinery -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/scripts\\nbuild-dist: bundled 14 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/tools -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/tools\\nbuild-dist: copied static content: /home/runner/work/atomaton/atomaton/src/content -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton\\nbuild-dist: wrote .github/atomaton-release.json for v0.36.0 (146 files)\\n$ tsc --noEmit\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":6963}",
+      "tool_call_id": "chatcmpl-tool-92c7214ebdab2fbe"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a7f650e42a5d32bc",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"bun test ./tests/contract 2>&1 | tail -8\", \"timeout_seconds\": 600}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"\\n1 tests failed:\\n(fail) what an adopter reads is about their repository > nothing shipped into an adopter's tree names (^|[\\\\s(])#\\\\d{1,4}\\\\b [1.24ms]\\n\\n 688 pass\\n 1 fail\\n 3824 expect() calls\\nRan 689 tests across 65 files. [14.86s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":15074}",
+      "tool_call_id": "chatcmpl-tool-a7f650e42a5d32bc"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9371e10fd910f188",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"bun test ./tests/contract 2>&1 | grep -B5 \\\"nothing shipped\\\" | head -30; grep -rn \\\"nothing shipped into an adopter\\\" tests/contract/\", \"timeout_seconds\": 600}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"(pass) what an adopter reads is about their repository > no page under docs/ names (publish|tag)-release\\\\.sh|check-live-tools\\\\.sh [1.82ms]\\n(pass) what an adopter reads is about their repository > no page under docs/ names (^|[\\\\s(])#\\\\d{1,4}\\\\b [1.48ms]\\n(pass) what an adopter reads is about their repository > no page under docs/ names github\\\\.com\\\\/yuma-seno\\\\/[^\\\\s)]*\\\\/(issues|pull|actions|commit) [1.33ms]\\n(pass) what an adopter reads is about their repository > no page under docs/ names hws-yuma-seno [1.15ms]\\n(pass) what an adopter reads is about their repository > no page under docs/ names \\\\bthis repositor(y|y's)\\\\b|\\\\bthis repo\\\\b [1.91ms]\\n(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names \\\\bdist\\\\/ [1.42ms]\\n(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names bun run synth|build-dist\\\\.ts [1.20ms]\\n(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names \\\\bwac\\\\.config\\\\.ts\\\\b|\\\\.wac\\\\.ts\\\\b [1.71ms]\\n(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names \\\\bsrc\\\\/(domain|shared|adapters|entrypoints|content|workflows)\\\\/ [1.39ms]\\n(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names \\\\btests\\\\/contract\\\\/ [1.19ms]\\n(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names \\\\bself\\\\/ [1.21ms]\\n(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names self-deploy|SELF_DEPLOY_TOKEN|RELEASE_TOKEN [1.18ms]\\n(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names (publish|tag)-release\\\\.sh|check-live-tools\\\\.sh [1.49ms]\\n183 | \\n184 |   test.each(RULES.filter((rule) => !rule.docsOnly).map((rule) => [rule.pattern.source, rule] as const))(\\n185 |     \\\"nothing shipped into an adopter's tree names %s\\\",\\n--\\n\\n- Expected  - 1\\n+ Received  + 4\\n\\n      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/adopter-terms.test.ts:188:62)\\n(fail) what an adopter reads is about their repository > nothing shipped into an adopter's tree names (^|[\\\\s(])#\\\\d{1,4}\\\\b [1.24ms]\\n(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names github\\\\.com\\\\/yuma-seno\\\\/[^\\\\s)]*\\\\/(issues|pull|actions|commit) [1.26ms]\\n(pass) what an adopter reads is about their repository > nothing shipped into an adopter's tree names hws-yuma-seno [0.80ms]\\n--\\n(pass) the places that make a merge > every entrance to a merge goes through that module [0.14ms]\\n(pass) the places that make a merge > no workflow merges from its own bash [6.95ms]\\n(pass) the places that make a merge > a declared bypass is still one, and leaves the list when it stops being one [5.62ms]\\n\\ntests/contract/adopter-terms.test.ts:185:    \\\"nothing shipped into an adopter's tree names %s\\\",\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":15129}",
+      "tool_call_id": "chatcmpl-tool-9371e10fd910f188"
+    },
+    {
+      "role": "assistant",
+      "content": "配布物のテスト(`adopter-terms.test.ts`)が「シップされる内容に `#番号` を書かない」規約をチェックしており、私の書いた `#61`/`#62`/`#489` 参照が引っかかりました。番号参照を外して書き直します。",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-87087e52765b4238",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  # `attach_file` is deliberately not the delivery path: the installation token a\\n  # run holds is refused by GitHub's own upload endpoint -- uploads.github.com\\n  # answers 404 to every POST from it, while the same token reads and writes the\\n  # repository -- so nothing is ever attached. The upload endpoint does not accept\\n  # this token kind. The files still go to a branch a person reads, through the\\n  # credential `actions/checkout` left in the checkout's own `.git/config`, which\\n  # is what `publish_draft` spends and `attach_file` does not.\", \"old_string\": \"  # `attach_file` is deliberately not the delivery path: the installation token a\\n  # run holds is refused by GitHub's own upload endpoint -- uploads.github.com\\n  # answers 404 to every POST from it, measured in yuma-seno/konban #61 and #62\\n  # and known as the #489 restriction -- so nothing is ever attached. The files\\n  # still go to a branch a person reads, through the credential `actions/checkout`\\n  # left in the checkout's own `.git/config`, which is what `publish_draft` spends\\n  # and `attach_file` does not.\", \"path\": \"src/content/agent-definitions/designer.md\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The contract test \"nothing shipped into an adopter's tree names (^|[\\s(])#\\d{1,4}\\b\" fails: my designer.md references `#61`, `#62`, `#489` — issue numbers that would resolve to the adopter's own repo when shipped. That's exactly the rule's purpose. The convention here: shipped content must not name issue numbers (they'd be ambiguous/broken in adopter repos). docs/ gets an exception via docsOnly rules.\n\nSo I need to remove the issue-number references from the shipped designer.md. Rephrase: \"measured against a run's real token: uploads.github.com answers 404 to every POST from it, while the same token reads and writes the repository — the upload endpoint does not accept this token kind\". Drop \"yuma-seno/konban #61 and #62\" and \"#489\".\n\nAlso check my other edits: docs/agents/overview.md is docs (docsOnly presumably), fine. src/content/README.md — is it shipped? It's under src/content, so yes shipped. Did I add any #numbers there? No.\n\nFix the comment.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/content/agent-definitions/designer.md.",
+      "tool_call_id": "chatcmpl-tool-87087e52765b4238"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b91ad75d673ad64a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"bun test ./tests/contract/adopter-terms.test.ts 2>&1 | tail -5\", \"timeout_seconds\": 300}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"\\n 24 pass\\n 0 fail\\n 26 expect() calls\\nRan 24 tests across 1 file. [43.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":248}",
+      "tool_call_id": "chatcmpl-tool-b91ad75d673ad64a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b3ebc387cfcadf3f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"bun test ./tests/contract 2>&1 | tail -5\", \"timeout_seconds\": 600}"
+          }
+        }
+      ],
+      "reasoning_content": "Now run the full contract suite again quickly to confirm, plus lint already passed. Actually run full contract tests once more.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"\\n 689 pass\\n 0 fail\\n 3824 expect() calls\\nRan 689 tests across 65 files. [15.33s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":15550}",
+      "tool_call_id": "chatcmpl-tool-b3ebc387cfcadf3f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9bed25e4d48ca768",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git status --short && git diff --stat\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\" M docs/agents/overview.md\\n M src/content/README.md\\n M src/content/agent-definitions/designer.md\\n docs/agents/overview.md                   |  4 +--\\n src/content/README.md                     |  2 +-\\n src/content/agent-definitions/designer.md | 46 ++++++++++++++++++++-----------\\n 3 files changed, 33 insertions(+), 19 deletions(-)\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":214}",
+      "tool_call_id": "chatcmpl-tool-9bed25e4d48ca768"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9f796956b57465bf",
+          "type": "function",
+          "function": {
+            "name": "load_skill",
+            "arguments": "{\"skill_name\": \"conventions\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Note: synth regenerated dist/ — did it modify tracked files? `git status --short` shows only the three files, so dist must be gitignored or unchanged. Good.\n\nNow load the conventions skill before committing — it's required (\"Load before making, reviewing, or committing any change here\").",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "# Skill: conventions\n\n# Repository conventions\n\nThis repository builds Atomaton, the delivery template. It is both the producer of\nthat template and an adopter of it, which creates rules that do not apply\nanywhere else.\n\nThis file is not part of the template. It lives in\n`.github/atomaton/skills/project/conventions/`, and it is deliberately absent from `src/` so\nadopters never receive it.\n\n## The three trees\n\n| Tree | What it is | Who writes it |\n| --- | --- | --- |\n| `src/**` | Source of the deliverable | You |\n| `dist/.github/**` | The deliverable adopters receive | The build |\n| `.github/**` | This repository's running configuration | The update machinery, from a release; this repository's own files in it stay |\n\nTwo different activities live in this table, and which one you are doing decides\nwhich rules apply:\n\n- **improving the deliverable** — `src/**`. It affects every adopter, and it\n  reaches this repository only after the next release is applied.\n- **improving this repository's own operation** — the files directly under\n  `.github/` that no release ships (`release.yml`, the release scripts, the\n  customized skills). They affect nobody else, and they apply as soon as the pull\n  request merges.\n\nThe rest of this file does not separate them cleanly. That is a known gap, tracked\nin the documentation restructure; until then, read each rule and ask which of the two it is about.\n\n`src/content/**` is mirrored verbatim into `dist/.github/atomaton/` and from there\ninto an adopter's repository. **It may only contain content that holds for any\nproject using Atomaton.** No reference to this repository's build pipeline, no\nmention of `dist/`, `bun run synth`, or `build-dist.ts`, and no incident history\nor PR numbers. If a rule is about developing *this* repository, it belongs in\nthis file instead.\n\n## Generated output is not tracked\n\nChange `src/**` only. `dist/**` is gitignored, so there is nothing generated to\ncommit and nothing to keep in sync.\n\nRun `bun run synth` freely to inspect what adopters would receive. It writes only\ninto the ignored `dist/`, so it cannot dirty your commit.\n\nAdopters receive the deliverable from a release, not from a merge, so nothing you\nmerge needs to carry it.\n\n**Never touch `version` in `package.json`.** The version is the release declaration:\nmerging an edit to it publishes to adopters, and that decision belongs to a person,\nmade on the pull request **Release** opens — never inside a\nwork pull request. A version left alone is a merge that publishes nothing, which is\nthe normal case. A work pull request that arrives with a version change in it is a\nmerge-blocking defect: flag it, and have the edit taken back out before merge.\n\n`.github/**` is a different matter — see below. It is tracked; the files the\nrelease ships arrive from the release through the update machinery, and this\nrepository's own files in it survive every update untouched.\n\n## main is protected; everything lands by pull request\n\n`.github/atomaton/rulesets/main.json` is the source of truth for what may reach main:\ndirect pushes are refused, and a pull request cannot merge until the `check` job\npasses. It is applied by hand from an account with admin, and taken as correctly\nconfigured thereafter — nothing verifies it, because a check could only report and\nnever enforce: with no ruleset, `check` would not be a required context either.\n\nChanging the rule is a pull request against the JSON, followed by one `gh api`\ncall from an account with admin (see CONTRIBUTING.md). CI cannot make that call —\n`administration` is not a permission a workflow can hold.\n\n`check_merge_readiness` reports against whatever the ruleset currently\nrequires, so it follows the file rather than holding a second opinion.\n\nNothing bypasses it. No workflow writes to main — the release job attaches the deliverable\nto a release instead — and your merge satisfies the rules like anyone else's. Do\nnot propose a bypass actor: it would mean naming a GitHub App ID or a deploy key,\nvalues that exist only after manual setup, so the JSON would stop describing the\nwhole configuration.\n\nThe workflows that run agents are generated from `src/workflows/` and shipped.\n`release.yml` — the release button — is the one that is not: hand-written, living\ndirectly in `.github/workflows/`, outside the manifest the update machinery merges\nagainst.\n\n## Adding a static file to the deliverable\n\nA new non-code file under `src/content/` must also be added to `build-dist.ts`'s\nverbatim-copy list, or it never reaches `dist/` at all.\n`tests/contract/deployment-contract.test.ts` enforces this.\n\n## `atoma validate` is on the CLI\n\nThe `atoma` binary is on the agent's PATH — the runner installs it at\n`/usr/local/bin/atoma` — and it has a `validate` subcommand that checks an agent\ndefinition against a tools file without starting a run:\n\n```bash\natoma validate --agent-def .github/atomaton/agent-definitions/engineer.md \\\n               --tools-file /tmp/tools.yaml\n```\n\nIt resolves every name in the definition's `mcp_servers` against the tools file,\nchecks the template's placeholders, and reports what it finds. `atomaton-validate-pr`\nruns it on every pull request that touches an agent definition, so a definition\nthat names a server `tools.yaml` does not define is a red check rather than a run\nthat aborts before a single tool starts.\n\nThere is no MCP tool for it, and that is deliberate: it is a check a person or a\nworkflow runs, not something an agent needs mid-run. Use it from the shell when\nyou are changing a definition and want the same answer CI will give.\n\n## `.github/` is an adoption, not a mirror\n\nNothing regenerates `.github/` automatically. It is this repository's deliberate\nadoption of the deliverable, so it lags `src/` until someone applies a release.\n\n**That lag is the point.** A change to `src/` must not reconfigure the live agents\nthe moment it merges. Two breakages reached the running system exactly that way.\n\n### Applying a release\n\nThe ordinary route is **Release**, which publishes the release and then dispatches\nthe update machinery to take it onto this repository's own `.github/` — the same\nthree-way plan an adopter gets. To apply a release on its own — an older one, or\nafter a run with `deploy: false` — dispatch **Atomaton Update**\n(`.github/workflows/atomaton-update.yml`) from the Actions tab. The machinery\nopens the pull request and merges it when the plan is clean; where the tree and\nthe release both changed a file, it stops there for a person. `.github/**` is in\n`merge.governed_paths`, so what it cannot decide is a person's to review.\n\nThe application is a three-way merge against the manifest, not a rebuild: a file\nthe release ships takes the new version, a file this repository edited keeps its\nwords, and a path the release does not ship — `release.yml`, the release scripts,\nthe customized skills — is never proposed for an update at all.\n\n## Fixing the machinery prose from inside a run\n\nYou are not merely allowed to fix the prose you find wrong mid-run — you are asked\nto. A prompt that misleads, a skill that is out of date, a definition that names\nsomething stale: each one reaches every future run, so a fix beats a report. The\nroute is the `open_base_edit_pr` tool on the github server. It builds one commit\nfrom git objects on the base branch's current tree, pushes it to\n`atomaton/amend-<id>`, and opens a pull request against the base branch — so the\nfix is reviewed on its own instead of riding the issue's pull request and vanishing\nwith it. Your checkout, HEAD, index and session are untouched, the run does not end\nfor it, and the replacement has to match what the base holds now exactly once: if\nthe base has moved, nothing is pushed rather than a stale overwrite.\n\nWhat to point it at:\n\n| What you found | Where the fix goes | Why |\n| --- | --- | --- |\n| A skill or the prompt template, as this repository runs it | the tool, on its `.github/atomaton/` path | one commit of its own; CI and a reviewer; no issue entanglement. Live from the next run, and durable: the update machinery never touches a path the release does not ship |\n| The same fix, made to outlive the next deploy for every adopter | a normal pull request against `src/content/skills/` or `src/content/prompt-template.md` | the deployed copies are release output; the durable master is `src/content/` |\n| `config.yaml`, `package.json`, machinery code, workflows | a normal issue-tree pull request | governed or gated, and none of it is prose |\n\nThe tool refuses `config.yaml` itself: it decides which credentials a run may\nreach, and that boundary is not an agent's to move. A skill living under\n`.github/atomaton/skills/` is durable by construction: the update machinery's plan\nnever names a path the release does not ship, so the exemption is not carved away\nby the next update.\n\nWhat happens when the fix lands, in three parts:\n\n- **A merged prose edit is read by the next run.** Runs read `.github/atomaton/`\n  straight off the default branch — there is nothing to build or restart — so the\n  fix is live for every agent that starts after the merge. It never reaches the\n  run that wrote it.\n- **An update merges three-way around it, and never reverts it.** The update\n  machinery's plan enumerates the release, never the tree: a path the release does\n  not ship — this repository's own skills among them — is never proposed for an\n  update, so a fix living directly under `.github/` survives every update. A file\n  the release also ships is three-way merged, and where both sides changed, the\n  update stops at its pull request rather than picking a winner.\n- **The tool and the matcher behind it are code, and code ships with the\n  release.** `open_base_edit_pr` lives in the generated runtime, which the next\n  applied release replaces — until that has happened, a run has no such tool, and a\n  prose-fix pull request meets the old matcher, which cannot read the `!`\n  exemptions, and stops with a governance blocker left for a person. That window\n  closes by itself when the next release is applied.\n\nMerging here: once the new matcher is live, `merge.policy` is `auto` and the\nprompt template and skills are exempt from `governed_paths`, so a prose-fix pull\nrequest merges without a person once CI is green and review passes. Everything\nelse under `.github/` stays a person's merge.",
+      "tool_call_id": "chatcmpl-tool-9f796956b57465bf"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9319ab71cbcef743",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"atoma validate --agent-def src/content/agent-definitions/designer.md --tools-file src/entrypoints/tools/defaults.yaml 2>&1 | tail -10\", \"timeout_seconds\": 120}"
+          }
+        }
+      ],
+      "reasoning_content": "Conventions say: change `src/**` only; dist is gitignored; never touch version. My change is to src/content/agent-definitions/designer.md plus docs. Good.\n\nAlso `atoma validate` — CI runs atomaton-validate-pr on PRs touching agent definitions. I can run it locally:\n\n`atoma validate --agent-def src/content/agent-definitions/designer.md --tools-file /tmp/tools.yaml` — need a tools file. The defaults.yaml at src/entrypoints/tools/defaults.yaml is presumably the tools file. Let me run validate with that.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"✓ Agent definition parsed: designer\\n  ✓ knows_about 'atomaton' → \\\"src/content/agent-definitions/atomaton.md\\\"\\n  ✓ provider 'orcarouter-responses' is known\\n\\nValidation failed with 1 error(s):\\n  ✗ Tools file parse error: Tool server 'watch' names neither 'command' nor 'url', so there is nothing to connect to. Give it a 'command' to start a server over stdio, a 'url' to reach one that is already running, or both to start one and reach it over HTTP.\\nError: Validation failed\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":211}",
+      "tool_call_id": "chatcmpl-tool-9319ab71cbcef743"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-809e5ca65e468d44",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"ls dist/.github/atomaton-runtime/ 2>/dev/null; find dist -name \\\"*tools*\\\" -maxdepth 4 2>/dev/null | head\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The failure is in the tools file (`defaults.yaml` has a `watch` server used differently — the built dist tools file differs; defaults.yaml may have placeholder servers). The agent definition itself parsed fine. Maybe the real tools file used in CI is generated — check dist/.github/atomaton-runtime/tools/... Let me find the tools.yaml that dist produces.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"scripts\\ntools\\ndist/.github/atomaton-runtime/tools\\ndist/.github/atomaton-runtime/scripts/check-live-tools.ts\\ndist/.github/atomaton-runtime/scripts/write-tools-file.ts\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":200}",
+      "tool_call_id": "chatcmpl-tool-809e5ca65e468d44"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a00ee74d45049271",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"bun dist/.github/atomaton-runtime/scripts/write-tools-file.ts 2>&1 | tail -3; ls /tmp/*.yaml 2>/dev/null; find /tmp -maxdepth 2 -name \\\"tools.yaml\\\" 2>/dev/null | head\", \"timeout_seconds\": 120}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"usage: write-tools-file.ts --config config.yaml --defaults defaults.yaml --out tools.yaml --hook-base DIR\\n/tmp/atomaton-tools-pRKKrB/tools.yaml\\n/tmp/atomaton-tools-6VcNxS/tools.yaml\\n/tmp/atomaton-tools-2mMzjU/tools.yaml\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":215}",
+      "tool_call_id": "chatcmpl-tool-a00ee74d45049271"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9b6ea9414041bd63",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"bun dist/.github/atomaton-runtime/scripts/write-tools-file.ts --config .github/atomaton/config.yaml --defaults src/entrypoints/tools/defaults.yaml --out /tmp/designer-tools.yaml --hook-base /tmp/hooks 2>&1 | tail -3 && atoma validate --agent-def src/content/agent-definitions/designer.md --tools-file /tmp/designer-tools.yaml 2>&1 | tail -10\", \"timeout_seconds\": 120}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"write-tools-file: 14 entries -> /tmp/designer-tools.yaml\\n✓ Agent definition parsed: designer\\n  ✓ knows_about 'atomaton' → \\\"src/content/agent-definitions/atomaton.md\\\"\\n  ✓ provider 'orcarouter-responses' is known\\n\\nValidation failed with 1 error(s):\\n  ✗ Tools file parse error: Hook script not found: '/tmp/hooks/hooks/workspace-guard.ts' (resolved from '/tmp/hooks/hooks/workspace-guard.ts')\\nError: Validation failed\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":214}",
+      "tool_call_id": "chatcmpl-tool-9b6ea9414041bd63"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b0b8776ed9239a28",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"bun dist/.github/atomaton-runtime/scripts/write-tools-file.ts --config .github/atomaton/config.yaml --defaults src/entrypoints/tools/defaults.yaml --out /tmp/designer-tools.yaml --hook-base . 2>&1 | tail -2 && atoma validate --agent-def src/content/agent-definitions/designer.md --tools-file /tmp/designer-tools.yaml 2>&1 | tail -12\", \"timeout_seconds\": 120}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"write-tools-file: 14 entries -> /tmp/designer-tools.yaml\\n✓ Agent definition parsed: designer\\n  ✓ knows_about 'atomaton' → \\\"src/content/agent-definitions/atomaton.md\\\"\\n  ✓ provider 'orcarouter-responses' is known\\n\\nValidation failed with 1 error(s):\\n  ✗ Tools file parse error: Hook script not found: '/home/runner/work/atomaton/atomaton/hooks/workspace-guard.ts' (resolved from '/home/runner/work/atomaton/atomaton/hooks/workspace-guard.ts')\\nError: Validation failed\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":215}",
+      "tool_call_id": "chatcmpl-tool-b0b8776ed9239a28"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-aa3783c7c1f99bb9",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"grep -rn \\\"workspace-guard\\\" src/entrypoints/tools/defaults.yaml | head -5; find . -name \\\"workspace-guard.ts\\\" -not -path \\\"./node_modules/*\\\" 2>/dev/null | head\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"14:    - ./hooks/workspace-guard.ts\\n./src/entrypoints/tools/hooks/workspace-guard.ts\\n./dist/.github/atomaton-runtime/tools/hooks/workspace-guard.ts\\n./.github/atomaton-runtime/tools/hooks/workspace-guard.ts\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":215}",
+      "tool_call_id": "chatcmpl-tool-aa3783c7c1f99bb9"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-96581902e0e21a96",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"bun dist/.github/atomaton-runtime/scripts/write-tools-file.ts --config .github/atomaton/config.yaml --defaults src/entrypoints/tools/defaults.yaml --out /tmp/designer-tools.yaml --hook-base dist/.github/atomaton-runtime/tools 2>&1 | tail -2 && atoma validate --agent-def src/content/agent-definitions/designer.md --tools-file /tmp/designer-tools.yaml 2>&1 | tail -12\", \"timeout_seconds\": 120}"
+          }
+        }
+      ],
+      "reasoning_content": "The hook path is relative to the tools file. The hooks live at `dist/.github/atomaton-runtime/tools/hooks/`. Use --hook-base dist/.github/atomaton-runtime/tools.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"write-tools-file: 14 entries -> /tmp/designer-tools.yaml\\n\\u001b[2m2026-12-06T16:54:40.554703Z\\u001b[0m \\u001b[33m WARN\\u001b[0m \\u001b[2matoma::infra::credentials\\u001b[0m\\u001b[2m:\\u001b[0m a tools file references something that is not available; it will be empty \\u001b[3mname\\u001b[0m\\u001b[2m=\\u001b[0m\\\"GH_TOKEN\\\" \\u001b[3mwhat\\u001b[0m\\u001b[2m=\\u001b[0m\\\"credential\\\"\\n\\u001b[2m2026-12-06T16:54:40.554707Z\\u001b[0m \\u001b[33m WARN\\u001b[0m \\u001b[2matoma::infra::credentials\\u001b[0m\\u001b[2m:\\u001b[0m a tools file references something that is not available; it will be empty \\u001b[3mname\\u001b[0m\\u001b[2m=\\u001b[0m\\\"GH_TOKEN\\\" \\u001b[3mwhat\\u001b[0m\\u001b[2m=\\u001b[0m\\\"credential\\\"\\n✓ Tools file parsed: 13 server(s) defined\\n  ✓ mcp_servers 'files' found in tools file\\n  ✓ mcp_servers 'shell' found in tools file\\n  ✓ mcp_servers 'web' found in tools file\\n  ✓ mcp_servers 'search' found in tools file\\n  ✓ mcp_servers 'attachments' found in tools file\\n  ✓ mcp_servers 'github' found in tools file\\n  ✓ mcp_servers 'atomaton_env' found in tools file\\n\\nValidation passed.\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":213}",
+      "tool_call_id": "chatcmpl-tool-96581902e0e21a96"
+    },
+    {
+      "role": "assistant",
+      "content": "定義の検証も通りました。ブランチを切ってコミットし、PR を開きます。",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9b175a6e3af8c965",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git checkout -b atomaton/issue-1011 && git status --short\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Validation passed. Now commit and open a PR. Branch: I'm on main, protected. I need to create a branch. The machinery: work is a tree of issues; I'm on issue #1011. I should create an atomaton branch. Check the current issue number. The run is on issue #1011. Typically a branch named `atomaton/issue-1011`. Let me create the branch, commit, push, open PR.\n\nWait — commit_and_push \"Stage all worktree changes, create one commit, and push the checked-out branch\". I'm on main; I need to cut a branch first via bash git, then commit_and_push. Let me do: git checkout -b atomaton/issue-1011, then commit_and_push, then create_pr. The PR targets base branch (main for a root issue presumably).\n\nThe dist/ writes are gitignored so clean.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool blocked by hook '/home/runner/work/_temp/atomaton-machinery/.github/atomaton-runtime/tools/hooks/shell-guard.ts': Command blocked by shell guard: Raw 'git checkout' is disabled. Use the github tools for Git mutations and branch synchronization. (attempted: git checkout -b atomaton/issue-1011 && git status --short)",
+      "tool_call_id": "chatcmpl-tool-9b175a6e3af8c965"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bd0d20988f65e97b",
+          "type": "function",
+          "function": {
+            "name": "sync_branch",
+            "arguments": "{\"branch\": \"atomaton/issue-1011\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool 'sync_branch' on MCP server 'github' reported an error: Error: Cannot synchronize 'atomaton/issue-1011' while 'main' is checked out.",
+      "tool_call_id": "chatcmpl-tool-bd0d20988f65e97b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-92e02a07d3a825e3",
+          "type": "function",
+          "function": {
+            "name": "search_code",
+            "arguments": "{\"query\": \"how does a run create its work branch named atomaton/issue-N when the issue run starts on main\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Hmm. sync_branch works on checked-out branch. How do I get a work branch? The machinery's commit_and_push: \"A sub-issue's branch is cut from its parent's branch and the work already written against the base branch is carried onto it\" — but I'm on the root issue #1011. Maybe commit_and_push handles branch creation automatically? Its description: \"Stage all worktree changes, create one commit, and push the checked-out branch to origin.\" — pushes the checked-out branch, which is main. That would push to main (protected, refused).\n\nPerhaps there's a way: the machinery expects the branch to exist already? get_branch to check if atomaton/issue-1011 exists... it doesn't. How do other runs create branches? Maybe commit_and_push on main detects and refuses, and the machinery suggests something. Or maybe there's a hook-configured way. Let me just try commit_and_push and see what it says — it may refuse pushing to main and offer guidance. Actually that's risky: it might create a commit on main locally. Hmm, but \"A push GitHub refuses permanently — a protected branch — takes the merge commit back off the branch and leaves the worktree clean at the commit before it\". So the commit would be removed. But better to ask first: maybe check how the previous run for v0.36.0 did it (PR #1010 branch atomaton/update-v0.36.0). \n\nLet me check git config or machinery scripts for branch creation. Search for \"atomaton/issue\" pattern in src to see how branches are named/created.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "[\n  {\n    \"path\": \"docs/work/how-it-works/the-branch-a-run-commits-to.md\",\n    \"lines\": \"3-12\",\n    \"excerpt\": \"- A branch is created at the first commit, not at the start of a run. A run that\\n  only reports, confirms a merge, or closes an issue leaves no branch behind.\\n- The name is `atomaton/issue-N`. A merge deletes the branch, so the same issue's\\n  next piece of work takes that name again, cut fresh from the base branch.\\n- If a merged branch is still there — a deletion that failed, or a merge made\\n  some other way — the next name counts up instead: `atomaton/issue-N-2`, then\\n  `atomaton/issue-N-3`. Work never resumes on merged history.\\n- When an unmerged branch is left behind, the issue's next run resumes it\\n  instead of starting from the base branch. A branch is merged when the commit it\\n  points\"\n  },\n  {\n    \"path\": \"src/domain/machinery/base-edit.ts\",\n    \"lines\": \"155-169\",\n    \"excerpt\": \"/**\\n * The branch an amendment is pushed to.\\n *\\n * Deliberately outside `atomaton/issue-<n>`: that namespace is what `branchOfIssue`,\\n * `ordinalOfBranch` and `isIssueBranch` read as a node's own work, so a branch named\\n * in it would be resumed by that issue's next run and pushed to as though it carried\\n * the issue's change. This branch belongs to no node, and a name outside the\\n * namespace says so by itself.\\n *\\n * The stamp is base 36 of the millisecond, so the names sort by when they were made\\n * and two calls a moment apart cannot collide.\\n */\\nexport function amendBranchName(now: number): string {\\n  return `atomaton/amend-${Math.floor(now).toString(36)}`;\\n}\"\n  },\n  {\n    \"path\": \"src/adapters/github/branch-placement.ts\",\n    \"lines\": \"192-195\",\n    \"excerpt\": \"const staged = gitRun(\\\"add\\\", \\\"-A\\\");\\n  mustSucceed(staged, `stage this run's work before creating branch '${name}'`);\\n  const stashed = gitRun(\\\"stash\\\", \\\"push\\\", \\\"--message\\\", `atomaton: this run's work, carried onto ${from}`);\\n  mustSucceed(stashed, `set this run's work aside to create branch '${name}' from '${from}'`);\"\n  }\n]",
+      "tool_call_id": "chatcmpl-tool-92e02a07d3a825e3"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-917ce28ae07ef695",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\": \"designer の納品経路を attach_file から publish_draft に改める\\n\\nrun の installation token では uploads.github.com が 404 を返し、attach_file は\\n1 件も成功しない(konban #61・#62 で実測、#489 で既知の制限)。配布元定義\\n(src/content/agent-definitions/designer.md)の納品経路を publish_draft に改め、\\n orphan branch への publish と blob URL / raw_url markdown の貼り付けを指示する。\\nREADME・docs の designer の説明も合わせる。\"}"
+          }
+        }
+      ],
+      "reasoning_content": "So commit_and_push creates the branch at the first commit automatically — \"A branch is created at the first commit, not at the start of a run.\" The machinery handles it: when I call commit_and_push while on main, it will create `atomaton/issue-1011` from the first commit. Let me read docs page briefly to confirm, or just call commit_and_push. The doc says the branch is created at the first commit. Good — call commit_and_push.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "chatcmpl-tool-917ce28ae07ef695"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b9fb2854e29ca475",
+          "type": "function",
+          "function": {
+            "name": "create_pr",
+            "arguments": "{\"body\": \"## 背景\\n\\nkonban Issue #61・#62 で実測されたとおり、run のトークン(github-actions[bot] の installation token)では `attach_file` のアップロード先 `uploads.github.com` が 404 を返し、1 件も添付が成功しない。リポジトリの読み書きは同じトークンでできており、アップロードのエンドポイントだけがこのトークン種別を受け付けない(#489 で既知の制限)。\\n\\nkonban 側の PR #62 は配備コピーの `designer.md` を書き換えるものだが、「配布物の側に先に直しを入れる」方針のためマージしない。本 PR は配布元の定義を直し、リリース経由で各リポジトリへ届けるもの。\\n\\n## 変更\\n\\n- `src/content/agent-definitions/designer.md` — 納品経路を `attach_file` から `publish_draft` に改めた。\\n  - フロントマターの `attachments` サーバーのコメント:なぜ `attach_file` ではないのか(installation token はアップロードエンドポイントに拒否される、`publish_draft` は checkout の `.git/config` のクレデンシャルを使う)を書いた。\\n  - 手順 5「Deliver」:`publish_draft` で orphan branch に publish し、画像には返ってくる `![alt](raw_url)` markdown をクロージング報告に貼る手順に書き換えた。blob URL ではなく raw_url markdown を貼る点も明示。\\n  - 「リポジトリにコミットしない」節:orphan branch への publish はレビュー用の納品であり、レビュー対象ツリーではないことを明確化。\\n  - Outcome テーブル: `attach_file` → `publish_draft`。\\n- `src/content/README.md`・`docs/agents/overview.md` — designer の一行説明の「attaches」を「publishes」に合わせた。\\n\\n## 検証\\n\\n- `bun run synth` + `bun run typecheck` — 通過。\\n- `bun test ./tests/contract` — 689 pass / 0 fail。初回は `adopter-terms.test.ts` の「シップされる内容に issue 番号を書かない」規約に konban #61/#62 参照が引っかかったため、参照を外して事実の記述だけに書き換えた。\\n- `atoma validate --agent-def src/content/agent-definitions/designer.md --tools-file <生成した tools.yaml>` — Validation passed。\\n- konban の配備コピー(`.github/atomaton/agent-definitions/designer.md`)は、方針どおり本 PR では触れていない。リリース適用時に届く。\", \"reviewer\": \"\", \"title\": \"designer の納品経路を attach_file から publish_draft に改める\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1013,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1013\",\"base\":\"\",\"validation_dispatched\":true}",
+      "tool_call_id": "chatcmpl-tool-b9fb2854e29ca475"
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "agent": "atomaton",
+      "event_count": 2,
+      "snapshot_hash": "7940cf3d46c030bd519fa81e67b56e3ad5214460871116cae8ba26269a7518f7",
+      "version": 1
+    }
+  },
+  "atoma_runs": [
+    {
+      "compactions": 0,
+      "ended": "2026-12-06T16:55:40Z",
+      "ended_because": "completed",
+      "iterations": 36,
+      "loop_recoveries": 0,
+      "messages": 85,
+      "seconds": 284,
+      "server_calls": {
+        "files": {
+          "edit": 8,
+          "glob": 1,
+          "grep": 5,
+          "read": 4
+        },
+        "github": {
+          "commit_and_push": 1,
+          "create_pr": 1,
+          "sync_branch": 1
+        },
+        "search": {
+          "search_code": 1
+        },
+        "shell": {
+          "bash": 22
+        }
+      },
+      "started": "2026-12-06T16:50:56Z"
+    }
+  ]
+}
