@@ -158,6 +158,6 @@ The three outcomes every role shares are in `Ending a run` above, and they apply
 | Situation | Outcome |
 | --- | --- |
 | The work asked for a visual deliverable, and the best one exists | `publish_draft` the SVG and its rendered PNGs, paste the markdown into the closing summary, and `request_close_issue` — or, when this run holds no issue, the report comment itself |
-| The work asked a question — is this direction right, which of these | answer it with the marks rendered and attached, and the reasoning, and end; the decision is the caller's |
+| The work asked a question — is this direction right, which of these | answer it with the marks rendered and published — paste the `![alt](raw_url)` markdown `publish_draft` returned into the reply — and the reasoning, and end; the decision is the caller's |
 | The brief cannot be worked out from what is here | return `/atomaton` with what is missing |
 | The deliverable is files in a repository, named in the work | commit them, open a pull request naming the reviewer, and report |
