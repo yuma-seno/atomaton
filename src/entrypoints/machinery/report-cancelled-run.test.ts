@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runWithFakeGh, parseGithubOutput, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 import { AGENT_TAG, ENDED_TAG, LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import { recoveryLines } from "../../domain/work/comment-command.ts";
 
@@ -27,18 +30,27 @@ describe("report-cancelled-run.ts", () => {
     stdout: JSON.stringify([{ id: 55, body: "/engineer", created_at: "2024-01-01T00:00:00Z", user: { type: "User" } }]),
   };
   const openNode = { match: ["api", "repos/owner/repo/issues/9"], stdout: '{"state":"open"}' };
-  // The ending POST last: its argv carries `issue comment`, which is a substring of
-  // the comment reads too, so the reads must have their rules first.
-  const endingPost = (code = 0) => ({ match: ["issue", "comment"], code });
+  // The ending POST, through the comments API the way the result step posts, so the
+  // id comes back directly. Its argv carries the comments URL the thread read and the
+  // state read both substring-match (`api` + `repos/.../issues/9`), so this rule must
+  // sit between them: the thread read has `--paginate` and the state read has none of
+  // `--method`, and only this rule asks for `--method`.
+  const endingPost = (code = 0, stdout = "886") => ({ match: ["--method", "POST"], code, stdout });
+  const bodyOf = (r: { ghCalls: string[][] }) => {
+    const call = r.ghCalls.find((c) => c.includes("-f")) ?? [];
+    return (call[call.indexOf("-f") + 1] ?? "").replace(/^body=/, "");
+  };
 
-  test("posts a `stopped` ending answering the claim, tagged for a person", () => {
+  test("posts a `stopped` ending answering the claim, tagged for a person, and publishes its id", () => {
+    const dir = mkdtempSync(join(tmpdir(), "cancelled-run-"));
+    try {
+    const githubOutput = join(dir, "github-output.txt");
     const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
-      env: { GITHUB_REPOSITORY: "owner/repo" },
-      rules: [standingThread, openNode, endingPost()],
+      env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: githubOutput },
+      rules: [standingThread, endingPost(), openNode],
     });
     expect(r.status).toBe(0);
-    const call = r.ghCalls.find((c) => c.includes("comment")) ?? [];
-    const body = call[call.indexOf("--body") + 1] ?? "";
+    const body = bodyOf(r);
     // The identity is the whole point: an ending that does not name the ask and run
     // the claim carries answers nothing, and the claim survives it.
     expect(ENDED_TAG.readProse(body)).toEqual({ verb: "stopped", answers: 55, run: 4359 });
@@ -52,12 +64,19 @@ describe("report-cancelled-run.ts", () => {
     for (const line of recoveryLines("engineer")) {
       expect(body).toContain(line);
     }
+    // The id is the release step's anchor on a cancellation (#998): the ending THIS
+    // run wrote is the word its label move rides behind, so it has to reach the
+    // workflow, the same way the result step publishes its `comment_id`.
+    expect(parseGithubOutput(readFileSync(githubOutput, "utf8"))).toEqual({ comment_id: "886" });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("turns red when the comment does not land — the log is the only record left", () => {
     const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
       env: { GITHUB_REPOSITORY: "owner/repo" },
-      rules: [standingThread, openNode, endingPost(1)],
+      rules: [standingThread, endingPost(1), openNode],
     });
     expect(r.status).toBe(1);
     expect(r.stderr).toContain("::error::");
@@ -65,7 +84,7 @@ describe("report-cancelled-run.ts", () => {
     // The judgment's two reads (the thread, the node state) precede the one POST: the
     // handover is judged before it is written, and the write that failed is the
     // thread's only loss.
-    expect(r.ghCalls.filter((call) => call.includes("comment")).length).toBe(1);
+    expect(r.ghCalls.filter((call) => call.includes("--method")).length).toBe(1);
   });
 
   /**
@@ -87,12 +106,12 @@ describe("report-cancelled-run.ts", () => {
             { id: 56, body: "<!-- atomaton:took=55 run=99 -->", created_at: "2024-01-01T00:00:10Z", user: { type: "Bot" } },
           ]),
         },
-        openNode,
         endingPost(),
+        openNode,
       ],
     });
     expect(r.status).toBe(0);
-    expect(r.ghCalls.some((call) => call.includes("comment"))).toBe(false);
+    expect(r.ghCalls.some((call) => call.includes("--method"))).toBe(false);
     expect(r.stderr).toContain("stands down");
   });
 
@@ -117,22 +136,22 @@ describe("report-cancelled-run.ts", () => {
             },
           ]),
         },
-        openNode,
         endingPost(),
+        openNode,
       ],
     });
     expect(r.status).toBe(0);
-    expect(r.ghCalls.some((call) => call.includes("comment"))).toBe(false);
+    expect(r.ghCalls.some((call) => call.includes("--method"))).toBe(false);
   });
 
   /** A closed node is nobody's turn to hand to a person (#352), through the judgment. */
   test("a node that closed stands the closing down", () => {
     const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
       env: { GITHUB_REPOSITORY: "owner/repo" },
-      rules: [standingThread, { match: ["api", "repos/owner/repo/issues/9"], stdout: '{"state":"closed"}' }, endingPost()],
+      rules: [standingThread, endingPost(), { match: ["api", "repos/owner/repo/issues/9"], stdout: '{"state":"closed"}' }],
     });
     expect(r.status).toBe(0);
-    expect(r.ghCalls.some((call) => call.includes("comment"))).toBe(false);
+    expect(r.ghCalls.some((call) => call.includes("--method"))).toBe(false);
   });
 
   /**
@@ -144,10 +163,10 @@ describe("report-cancelled-run.ts", () => {
   test("a thread nobody could read stands the closing down, and the step exits clean", () => {
     const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
       env: { GITHUB_REPOSITORY: "owner/repo" },
-      rules: [{ ...standingThread, code: 1 }, openNode, endingPost()],
+      rules: [{ ...standingThread, code: 1 }, endingPost(), openNode],
     });
     expect(r.status).toBe(0);
-    expect(r.ghCalls.some((call) => call.includes("comment"))).toBe(false);
+    expect(r.ghCalls.some((call) => call.includes("--method"))).toBe(false);
     expect(r.stderr).toContain("::warning::could not read the thread");
   });
 
@@ -162,7 +181,7 @@ describe("report-cancelled-run.ts", () => {
     });
     expect(r.status).toBe(0);
     expect(r.ghCalls).toHaveLength(1);
-    expect(ENDED_TAG.readProse(r.ghCalls[0]?.[r.ghCalls[0].indexOf("--body") + 1] ?? "")).toEqual({
+    expect(ENDED_TAG.readProse(bodyOf(r))).toEqual({
       verb: "stopped",
       answers: 0,
       run: 0,

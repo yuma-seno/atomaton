@@ -64,4 +64,24 @@ describe("the cancelled run's inside report", () => {
     expect(step?.run ?? "").toContain("--ask");
     expect(step?.run ?? "").toContain("--run-id");
   });
+
+  /**
+   * The release step's anchor is the ending THIS run wrote (#998): on the ordinary
+   * endings the result step's comment, on a cancellation this report. The label move
+   * passes the shared handover judgment before it writes, and the judgment checks
+   * the anchor against the thread's newest turn event — a cancellation ending posted
+   * but not anchored would stand a clean hand-back down, leaving `atomaton/in-progress`
+   * on a node whose turn came back. Both writers publish `comment_id`, and the step
+   * must take whichever wrote.
+   */
+  test("the release step anchors on the ending this run wrote, whichever writer wrote it", () => {
+    const release = steps.find((s) => s.name?.startsWith("Move the turn labels"));
+    expect(release, "the runner's release step").toBeDefined();
+    expect(release?.run ?? "").toContain("--ending-comment-id");
+    const anchor = release?.env?.ENDING_COMMENT ?? "";
+    // The result step's comment on the ordinary endings...
+    expect(anchor).toContain("steps.post-result.outputs.comment_id");
+    // ...and the cancellation report's on a cancelled run, both through `||`.
+    expect(anchor).toContain("steps.report-cancelled.outputs.comment_id");
+  });
 });
