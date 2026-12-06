@@ -1,0 +1,518 @@
+diff --git a/src/entrypoints/tools/mcp/lib/fetch-body.test.ts b/src/entrypoints/tools/mcp/lib/fetch-body.test.ts
+new file mode 100644
+index 00000000..08142ab0
+--- /dev/null
++++ b/src/entrypoints/tools/mcp/lib/fetch-body.test.ts
+@@ -0,0 +1,148 @@
++/**
++ * fetch-body.test.ts — the file a long `fetch` leaves behind, and how its part is found.
++ *
++ * A unit test rather than a call through the server, for the reason `pr-diff.test.ts` gives:
++ * the interesting case cannot be reached through one. A body past the file budget does not fit
++ * in a fixture an HTTP server would serve, and the wrap width cannot be exercised at all through
++ * the tool's own 8,000-character cut — `saveFetchBody` takes the text, which is what makes both
++ * testable.
++ */
++import { describe, expect, test } from "bun:test";
++import { readFileSync, rmSync } from "node:fs";
++import { MAX_FILE_BYTES } from "../../../../domain/work/workspace-size.ts";
++import {
++  FETCH_BODY_DIR,
++  FETCH_BODY_FILE_BUDGET,
++  FETCH_BODY_LINE_WIDTH,
++  fetchBodyPath,
++  saveFetchBody,
++} from "./fetch-body.ts";
++
++/** The file one call leaves, removed afterwards whatever the test did. */
++function withSavedBody(request: { url: string; method: string; body?: string }, body: (path: string) => void): void {
++  const path = fetchBodyPath(request);
++  try {
++    body(path);
++  } finally {
++    rmSync(path, { force: true });
++  }
++}
++
++/** Characters that are half of a pair — what a cut through an emoji leaves behind. */
++function unpairedSurrogates(text: string): number {
++  let count = 0;
++  for (let i = 0; i < text.length; i += 1) {
++    const code = text.charCodeAt(i);
++    const first = code >= 0xd800 && code <= 0xdbff;
++    const second = code >= 0xdc00 && code <= 0xdfff;
++    const next = text.charCodeAt(i + 1);
++    if (first && next >= 0xdc00 && next <= 0xdfff) {
++      i += 1;
++      continue;
++    }
++    if (first || second) count += 1;
++  }
++  return count;
++}
++
++const REQUEST = { url: "https://files.example.com/api/v1/items?page=2", method: "GET" };
++
++describe("saving a fetched body", () => {
++  test("the head is the file's front and the line named holds the very next character", () => {
++    const text = Array.from({ length: 900 }, (_, i) => `{"name":"file-${i}.ts","size":${i * 7}}`).join("\n");
++    expect(text.length).toBeGreaterThan(20_000); // over the tool's budget, so this is the saved case
++
++    withSavedBody(REQUEST, (path) => {
++      const saved = saveFetchBody(REQUEST, text);
++      expect(saved.saved_to).toBe(path);
++      expect(saved.saved_to.startsWith(`${FETCH_BODY_DIR}/files.example.com-api-v1-items-`)).toBe(true);
++      // The query is hashed rather than written down: it is where a token ends up.
++      expect(saved.chars).toBe(text.length);
++      expect(saved.dropped).toBe(0);
++
++      const lines = readFileSync(path, "utf8").split("\n");
++      expect(lines.length).toBe(saved.lines);
++      // Every break in this body is one the response has, so the file with its separators is the
++      // response — nothing dropped, nothing invented.
++      expect(lines.join("\n")).toBe(text);
++      // Where the result stops, and where the line it names begins: the head is the lines above
++      // the named one plus the break that ends the last of them, and the named line holds the
++      // next character of the response.
++      const head = lines.slice(0, saved.continue_at - 1);
++      expect(text.slice(0, saved.shown)).toBe(`${head.join("\n")}\n`);
++      expect(lines.slice(saved.continue_at - 1).join("\n")).toBe(text.slice(saved.shown));
++      expect(saved.shown).toBeLessThanOrEqual(8_000);
++      expect(saved.shown).toBeGreaterThan(8_000 - FETCH_BODY_LINE_WIDTH);
++    });
++  });
++
++  test("a body with no line breaks at all is still readable, line by line", () => {
++    // The reported case: a minified JSON listing is one enormous line, and `read` answers a
++    // file whose first line is over its own budget with "continue at line 1" — the offset it
++    // was just given — so opening the file without breaking it would fix nothing.
++    const text = `[{"path":"${"a/very/long/path/".repeat(2_000)}"}]`;
++    expect(text.includes("\n")).toBe(false);
++
++    withSavedBody({ url: "https://api.example.com/tree", method: "GET" }, (path) => {
++      const saved = saveFetchBody({ url: "https://api.example.com/tree", method: "GET" }, text);
++      const lines = readFileSync(path, "utf8").split("\n");
++
++      expect(saved.lines).toBeGreaterThan(1);
++      for (const line of lines) expect(line.length).toBeLessThanOrEqual(FETCH_BODY_LINE_WIDTH);
++      // The response holds no break of its own, so its characters are the file's lines with the
++      // inserts taken back out — and the head and the line named split them with no gap and no
++      // overlap.
++      expect(lines.join("")).toBe(text);
++      expect(lines.slice(0, saved.continue_at - 1).join("")).toBe(text.slice(0, saved.shown));
++      expect(lines.slice(saved.continue_at - 1).join("")).toBe(text.slice(saved.shown));
++    });
++  });
++
++  test("a line is never broken through a character, whatever the width", () => {
++    const text = `${"x".repeat(FETCH_BODY_LINE_WIDTH - 1)}🙂${"y".repeat(20_000)}`;
++    withSavedBody({ url: "https://emoji.example.com/list", method: "GET" }, (path) => {
++      saveFetchBody({ url: "https://emoji.example.com/list", method: "GET" }, text);
++      const file = readFileSync(path, "utf8");
++      expect(unpairedSurrogates(file)).toBe(0);
++      expect(file.split("\n").join("")).toBe(text);
++    });
++  });
++
++  test("a second call overwrites the same file, and a different request gets its own", () => {
++    const later = `{"files":["${"z".repeat(9_000)}"]}`;
++    withSavedBody({ url: "https://api.example.com/search", method: "POST", body: "q=one" }, (path) => {
++      const first = saveFetchBody({ url: "https://api.example.com/search", method: "POST", body: "q=one" }, "x".repeat(9_000));
++      expect(first.saved_to).toBe(path);
++      const again = saveFetchBody({ url: "https://api.example.com/search", method: "POST", body: "q=one" }, later);
++      expect(again.saved_to).toBe(path);
++      expect(readFileSync(path, "utf8").split("\n").join("")).toBe(later);
++
++      // One URL, two bodies: the same path for both would hand the second answer to a caller
++      // reading what it saved from the first.
++      const other = fetchBodyPath({ url: "https://api.example.com/search", method: "POST", body: "q=two" });
++      expect(other).not.toBe(path);
++      expect(other.startsWith(`${FETCH_BODY_DIR}/`)).toBe(true);
++    });
++  });
++
++  // The workspace measures a file with `statSync().size`, so the ceiling is bytes and a budget
++  // counted in characters has to assume the dearest character. Japanese is that case here rather
++  // than the corner: at three bytes each, a body this size is what fills the ceiling exactly.
++  test("past the workspace's file ceiling the file stops and says what it dropped", () => {
++    const text = "あ".repeat(FETCH_BODY_FILE_BUDGET + 100_000);
++    withSavedBody({ url: "https://big.example.com/everything", method: "GET" }, (path) => {
++      const saved = saveFetchBody({ url: "https://big.example.com/everything", method: "GET" }, text);
++      const file = readFileSync(path, "utf8");
++
++      expect(saved.dropped).toBeGreaterThan(0);
++      // The counts describe the response, not the part that fitted — and the file says so
++      // itself, because a capped body that reads as complete is how an absent entry is
++      // reported as an absent file.
++      expect(saved.chars).toBe(text.length);
++      expect(file.length).toBeLessThanOrEqual(FETCH_BODY_FILE_BUDGET);
++      // The bound that matters: the file the workspace will carry on to the next run.
++      expect(Buffer.byteLength(file, "utf8")).toBeLessThanOrEqual(MAX_FILE_BYTES);
++      expect(file).toContain(`[${saved.dropped} characters dropped from the end;`);
++    });
++  }, 30_000);
++});
+diff --git a/src/entrypoints/tools/mcp/lib/fetch-body.ts b/src/entrypoints/tools/mcp/lib/fetch-body.ts
+new file mode 100644
+index 00000000..2522532a
+--- /dev/null
++++ b/src/entrypoints/tools/mcp/lib/fetch-body.ts
+@@ -0,0 +1,197 @@
++/**
++ * fetch-body.ts — a fetched response too long to return, on disk, and what stands in for it.
++ *
++ * ## Why a file
++ *
++ * A tool result is resent on every later inference of the run, so a page returned whole is
++ * paid for on every turn. `fetch` cut the text at `TOOL_OUTPUT_BUDGET` and said
++ * `[truncated at 8000 characters]`, which named no way to see the rest. A JSON listing keeps
++ * its later entries after the cut, so what was lost was exactly what was being looked for —
++ * konban #17 spent about six calls working around one cut. A file is not resent: the head
++ * stays in the result, the file sits where `read` and `grep` reach it, and the rest costs one
++ * call when it is wanted. Same shape as `get_pr_diff`'s saved diff (Issue #923).
++ *
++ * ## Why the file is wrapped
++ *
++ * `read` returns lines and stops when one line would take the whole of its own 8,000-character
++ * budget. Measured: a file holding one 30,000-character line is answered with
++ * `lines 1-0 of 1` and `Continue with read(path: "...:1")` — the offset the caller just used,
++ * so no offset ever gets past it. That is a minified JSON body exactly, and a minified body is
++ * the case the defect was reported against. So a line longer than `FETCH_BODY_LINE_WIDTH` is
++ * broken when it is written: nothing is dropped, and reading from the line the result names
++ * resumes at the next character of the response. The cost, and it is worth knowing: the file
++ * is not byte-for-byte the response, so a value copied out of it may have a line break in it.
++ *
++ * ## Where the file goes
++ *
++ * Under `WORKSPACE_PATH`, and that is a constraint rather than a preference: an agent's `read`
++ * and `grep` reach the checkout and `WORKSPACE_PATH` and nothing else (`mcp/files.ts`'s
++ * `ROOTS` is built from the same constant). A file anywhere else is one this tool wrote and
++ * its own caller cannot open.
++ *
++ * One name per REQUEST, overwritten on every call — the reasoning `pr-diff.ts` gives: the
++ * second call answers about the URL as it is at that call, so there is never a stale copy to
++ * read by accident, and one path is the whole of what a caller has to remember. The method
++ * and body are part of the name as well as the URL, unlike the diff: two POSTs to one URL are
++ * two different answers, and the same path for both would hand a caller the wrong one.
++ */
++import { createHash } from "node:crypto";
++import { mkdirSync, writeFileSync } from "node:fs";
++import { WORKSPACE_PATH } from "../../../../domain/work/workspace.ts";
++import { MAX_FILE_BYTES } from "../../../../domain/work/workspace-size.ts";
++import { capText, TOOL_OUTPUT_BUDGET } from "../../../../shared/tool-output.ts";
++
++/** The directory the bodies are saved in, under the one path an agent can read them from. */
++export const FETCH_BODY_DIR = `${WORKSPACE_PATH}/fetch`;
++
++/**
++ * How much of a body the file may hold, in characters.
++ *
++ * Derived from the ceiling the workspace enforces, in the unit the workspace enforces it in:
++ * `workspace-guard` measures a file with `statSync().size`, so the limit is BYTES, and one
++ * file over it costs the whole workspace its carry into the next run
++ * (`domain/work/workspace-size.ts`). A UTF-16 code unit is at most three UTF-8 bytes, and
++ * `capText` returns at most the budget in code units, so a budget of a third of the ceiling
++ * cannot be written past it whatever the body holds — a Japanese page is three bytes a
++ * character where ASCII is one.
++ *
++ * The cost, and it is the price of a bound a reader can count in the characters they see: a
++ * body past this keeps only its front, and an ASCII page is written a third of the size the
++ * workspace would have carried. The file says so in its own marker.
++ */
++export const FETCH_BODY_FILE_BUDGET = Math.floor(MAX_FILE_BYTES / 3);
++
++/**
++ * Longest line written to a saved body, in characters.
++ *
++ * Well under `read`'s 8,000-character budget, so no line can stall a read, and small enough
++ * that a caller starting at a line is within a few hundred characters of the part it wants.
++ */
++export const FETCH_BODY_LINE_WIDTH = 500;
++
++/** The request a saved body belongs to. Its text is what names the file. */
++export interface FetchBodyRequest {
++  url: string;
++  method: string;
++  body?: string;
++}
++
++/** What one call to `fetch` saved, and where the text it did not return starts. */
++export interface SavedFetchBody {
++  saved_to: string;
++  /** Characters in the response, whole — whether or not the file holds them all. */
++  chars: number;
++  /** Lines in the file, counted the way `read` counts them. */
++  lines: number;
++  /** Characters of the response the result shows: the head's length, and the index the rest starts at. */
++  shown: number;
++  /** 1-based line of the file that holds the response from character `shown` on. */
++  continue_at: number;
++  /** Characters of the response the file does not hold, past the workspace's ceiling. */
++  dropped: number;
++}
++
++/** One line of the wrapped text, and the character of the response it begins at. */
++interface WrappedLine {
++  text: string;
++  start: number;
++}
++
++/** Whether a UTF-16 code unit is the first half of a surrogate pair. */
++function isHighSurrogate(code: number): boolean {
++  return code >= 0xd800 && code <= 0xdbff;
++}
++
++/**
++ * `text` broken into lines no longer than `width`, with the character each line begins at.
++ *
++ * A break falls where the response already has one, and wherever a line would otherwise run
++ * past `width`. The pieces in order are the response — a line's `text` is the response at its
++ * `start` — and never is a pair split: half an emoji is not text any reader can put back
++ * together.
++ */
++function wrap(text: string, width: number): WrappedLine[] {
++  const lines: WrappedLine[] = [];
++  let at = 0;
++  for (const paragraph of text.split("\n")) {
++    let from = 0;
++    do {
++      let to = Math.min(from + width, paragraph.length);
++      if (to < paragraph.length && isHighSurrogate(paragraph.charCodeAt(to - 1))) to -= 1;
++      lines.push({ text: paragraph.slice(from, to), start: at + from });
++      from = to;
++    } while (from < paragraph.length);
++    at += paragraph.length + 1;
++  }
++  return lines;
++}
++
++/** The file one request's body is saved to, under the workspace. */
++export function fetchBodyPath(request: FetchBodyRequest): string {
++  const url = new URL(request.url);
++  const slug = `${url.host}${url.pathname}`
++    .toLowerCase()
++    .replace(/[^a-z0-9.]+/g, "-")
++    .replace(/^[-.]+|[-.]+$/g, "")
++    .slice(0, 60)
++    .replace(/[-.]+$/, "");
++  // The query is left out of the slug and hashed instead: it is where a token ends up, and a
++  // filename is a thing that gets quoted in a comment.
++  const digest = createHash("sha256")
++    .update(`${request.method} ${request.url}\n${request.body ?? ""}`)
++    .digest("hex")
++    .slice(0, 12);
++  return `${FETCH_BODY_DIR}/${slug === "" ? "" : `${slug}-`}${digest}.txt`;
++}
++
++/**
++ * Save `text` as this request's file, and say what the result may show and where the rest is.
++ *
++ * `shown` is where the head ends, and it is a line start of the file by construction: a caller
++ * reading from `continue_at` picks up at the next character of the response with nothing
++ * repeated and nothing skipped. That is worth up to one line width short of the budget, which
++ * is the trade the other way round from a cut mid-line. `continue_at` is inside the file
++ * whatever `dropped` says, because the head is a tool result, far below the file's ceiling.
++ *
++ * No fallback to the text when the write fails: a caller handed the text after being told the
++ * result is a path is the failure this file exists to end. The error names the path and the
++ * reason, which is what a caller can act on.
++ */
++export function saveFetchBody(
++  request: FetchBodyRequest,
++  text: string,
++  budget: number = TOOL_OUTPUT_BUDGET,
++): SavedFetchBody {
++  const wrapped = wrap(text, FETCH_BODY_LINE_WIDTH);
++
++  // The last line start at or before the budget. A budget narrower than one line leaves none,
++  // and the head is then a plain cut with the first line named — the degenerate case, since
++  // the tool's budget is sixteen line widths.
++  let boundary = 0;
++  for (let i = 1; i < wrapped.length; i += 1) {
++    if (wrapped[i]!.start > budget) break;
++    boundary = i;
++  }
++  const shown = boundary === 0 ? Math.min(budget, text.length) : wrapped[boundary]!.start;
++
++  const saved_to = fetchBodyPath(request);
++  const kept = capText(wrapped.map((line) => line.text).join("\n"), FETCH_BODY_FILE_BUDGET, "head");
++  try {
++    mkdirSync(FETCH_BODY_DIR, { recursive: true });
++    writeFileSync(saved_to, kept.text);
++  } catch (error) {
++    throw new Error(`the response from ${request.url} could not be saved to ${saved_to}: ${(error as Error).message}`);
++  }
++
++  const fileLines = kept.text.split("\n");
++  if (fileLines.length > 0 && fileLines[fileLines.length - 1] === "") fileLines.pop();
++
++  return {
++    saved_to,
++    chars: text.length,
++    lines: fileLines.length,
++    shown,
++    continue_at: boundary + 1,
++    dropped: kept.dropped,
++  };
++}
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index 6350fd91..7174fbf8 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
+ // includes the run's own `TYPE` and `NUMBER`. See `hermeticEnv`.
+ import { hermeticEnv, makeConfigDir } from "../../../entrypoints/machinery/testing/harness.ts";
+ import { WORKSPACE_PATH } from "../../../domain/work/workspace.ts";
++import { fetchBodyPath } from "./lib/fetch-body.ts";
+ 
+ const SCRIPTS_DIR = join(process.cwd(), "src/entrypoints/tools/mcp");
+ import { FAKE_GH_IMPL } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
+@@ -6180,6 +6181,80 @@ describe("mcp/web.ts", () => {
+       expect(r.result.content[0].text, url).toContain("http");
+     }
+   });
++
++  /** Something on a port the OS picks, answering every request with `body`. */
++  function serve(body: string): { url: string; stop: () => void } {
++    const server = Bun.serve({
++      port: 0,
++      hostname: "127.0.0.1",
++      fetch: () => new Response(body, { headers: { "content-type": "application/json" } }),
++    });
++    return { url: `http://127.0.0.1:${server.port}/api/files`, stop: () => void server.stop(true) };
++  }
++
++  /** The path the result names, and the line it says to continue from. */
++  function savedIn(text: string): { path: string; continueAt: number } {
++    const path = new RegExp(`${WORKSPACE_PATH}/fetch/\\S+?\\.txt`).exec(text)?.[0];
++    const continueAt = /continue with read\(path: "[^"]*:(\d+)"\)/.exec(text)?.[1];
++    if (!path || !continueAt) throw new Error(`the result named no saved file: ${text.slice(-500)}`);
++    return { path, continueAt: Number(continueAt) };
++  }
++
++  // The defect this exists for, in the shape it was reported: a listing is one JSON line, the
++  // part being looked for is after the cut, and re-fetching the URL was the only way to see
++  // it. What has to hold is that the file's line the result names continues at the very next
++  // character — nothing dropped between the head and it, nothing shown twice.
++  test("a response over the budget is saved, and reading from the line it names continues it", async () => {
++    const listing = `[${Array.from({ length: 1_200 }, (_, i) => `{"name":"file-${i}.ts","size":${i}}`).join(",")}]`;
++    expect(listing.length).toBeGreaterThan(23_000);
++    const site = serve(listing);
++    const request = { url: site.url, method: "GET" };
++    try {
++      const r = await sendRequest("web.ts", {
++        jsonrpc: "2.0",
++        id: 6,
++        method: "tools/call",
++        params: { name: "fetch", arguments: { url: site.url } },
++      });
++      const text: string = r.result.content[0].text;
++      expect(r.result.isError).toBeFalsy();
++
++      const { path, continueAt } = savedIn(text);
++      const shown = Number(/Showing the first (\d+) of (\d+) characters/.exec(text)?.[1]);
++      expect(Number(/Showing the first (\d+) of (\d+) characters/.exec(text)?.[2])).toBe(listing.length);
++      // The head is the response's own front, character for character.
++      expect(text.slice(0, shown)).toBe(listing.slice(0, shown));
++
++      // The listing has no break of its own, so the file's lines with the inserted breaks taken
++      // back out are the response: the head is its front, and the named line is exactly what
++      // follows — which is what makes one `read` enough where a re-fetch used to be.
++      const lines = readFileSync(path, "utf8").split("\n");
++      expect(lines.slice(0, continueAt - 1).join("")).toBe(listing.slice(0, shown));
++      expect(lines.slice(continueAt - 1).join("")).toBe(listing.slice(shown));
++      expect(lines[lines.length - 1]).toContain('"name":"file-1199.ts"');
++    } finally {
++      site.stop();
++      rmSync(fetchBodyPath(request), { force: true });
++    }
++  }, 30_000);
++
++  test("a response that fits is returned as it is, and writes no file", async () => {
++    const site = serve('{"ok":true}');
++    const request = { url: site.url, method: "GET" };
++    try {
++      const r = await sendRequest("web.ts", {
++        jsonrpc: "2.0",
++        id: 7,
++        method: "tools/call",
++        params: { name: "fetch", arguments: { url: site.url } },
++      });
++      expect(r.result.content[0].text).toBe('{"ok":true}');
++      expect(existsSync(fetchBodyPath(request))).toBe(false);
++    } finally {
++      site.stop();
++      rmSync(fetchBodyPath(request), { force: true });
++    }
++  });
+ });
+ 
+ describe("mcp/files.ts", () => {
+diff --git a/src/entrypoints/tools/mcp/web.ts b/src/entrypoints/tools/mcp/web.ts
+index cdcb18bb..057d60ec 100644
+--- a/src/entrypoints/tools/mcp/web.ts
++++ b/src/entrypoints/tools/mcp/web.ts
+@@ -14,13 +14,16 @@
+  * as something it can look at rather than as base64 in the prose.
+  *
+  * Bounds the response. A page with no limit can spend an entire context window
+- * in one call.
++ * in one call. What does not fit is not discarded: it is saved in the workspace
++ * and the result names the file, so a listing's tail is one `read` away rather
++ * than gone — see `lib/fetch-body.ts`.
+  */
+ import { buildMcpTools, defineMcpTool, serveMcpServer, z, type McpToolResult } from "../../../adapters/mcp/mcp-tool.ts";
+ import { htmlToMarkdown } from "../../../shared/html-to-markdown.ts";
+ import { MAX_IMAGE_BYTES, sniffMimeType } from "../../../adapters/github/issue-images.ts";
+ import { TOOL_OUTPUT_BUDGET } from "../../../shared/tool-output.ts";
+ import { hardenCredentialHolder } from "../lib/harden.ts";
++import { FETCH_BODY_FILE_BUDGET, saveFetchBody } from "./lib/fetch-body.ts";
+ 
+ /** Longest text returned from one fetch. */
+ // One budget for every tool, from `shared/tool-output.ts`. This was 60,000 here, 50,000
+@@ -147,17 +150,32 @@ async function fetchUrl(a: z.infer<typeof FETCH_SCHEMA>): Promise<McpToolResult>
+   const body = await response.text();
+   const isHtml = declared.includes("html") || /^\s*<(!doctype|html)\b/i.test(body);
+   const text = a.raw || !isHtml ? body : htmlToMarkdown(body);
+-  const clipped = text.length > MAX_TEXT_CHARS;
++  const over = text.length > MAX_TEXT_CHARS;
+ 
+   log(
+     `fetch: ${response.status}, ${body.length}B in -> ${text.length} chars out` +
+-      `${clipped ? " (clipped)" : ""}, ${Date.now() - started}ms`,
++      `${over ? " (over budget, saved)" : ""}, ${Date.now() - started}ms`,
+   );
+ 
++  if (!over) return { text };
++
++  // Over the budget the head is returned and the whole text goes to a file the caller can
++  // read. The head ends where a line of that file begins, so the `read` this note names
++  // resumes at the next character — nothing dropped between them and nothing repeated.
++  const saved = saveFetchBody({ url: a.url, method: a.method, body: a.body }, text, MAX_TEXT_CHARS);
++  log(`fetch: saved ${saved.chars} chars to ${saved.saved_to}, ${saved.lines} lines`);
++
+   return {
+     text:
+-      text.slice(0, MAX_TEXT_CHARS) +
+-      (clipped ? `\n\n[truncated at ${MAX_TEXT_CHARS} characters]` : ""),
++      text.slice(0, saved.shown) +
++      `\n\n[Showing the first ${saved.shown} of ${saved.chars} characters. The whole response is saved at ` +
++      `${saved.saved_to}, ${saved.lines} lines: continue with read(path: "${saved.saved_to}:${saved.continue_at}"), ` +
++      `or read from near the end of the file when the end is what you want.` +
++      (saved.dropped > 0
++        ? ` The response is past what one workspace file may hold, so the file itself stops at ` +
++          `${FETCH_BODY_FILE_BUDGET} characters and says so.`
++        : "") +
++      "]",
+   };
+ }
+ 
+@@ -165,7 +183,7 @@ const { tools, dispatch } = buildMcpTools([
+   defineMcpTool({
+     name: "fetch",
+     description:
+-      "Fetch a URL and return its content. HTML is converted to Markdown so the result is readable prose rather than markup; pass raw: true to get the body unchanged. A URL that resolves to an image is returned as an image for models that can read one. Supports POST with a form-encoded body for endpoints that require it. An unreachable host, or a status outside 2xx, is an error rather than a result. A successful call is not an answer: a login wall, a consent page, a bot check and a service's front page each arrive as a 200 with an ordinary content-type. Read what came back and check that it is what the URL promised — a result list with no links in it, a documentation page with no documentation, an image announcement whose bytes are not an image are all a fetch that failed without saying so. Report such a response as the answer you did not get, never as the answer.",
++      "Fetch a URL and return its content. HTML is converted to Markdown so the result is readable prose rather than markup; pass raw: true to get the body unchanged. A URL that resolves to an image is returned as an image for models that can read one. Supports POST with a form-encoded body for endpoints that require it. A response longer than the tool budget is saved in full under the workspace: the result carries its beginning and the file's path, and the rest is read from that path with the read tool, either from the line the result names or from near the end of the file — so a listing whose tail matters costs one read, never another fetch. An unreachable host, or a status outside 2xx, is an error rather than a result. A successful call is not an answer: a login wall, a consent page, a bot check and a service's front page each arrive as a 200 with an ordinary content-type. Read what came back and check that it is what the URL promised — a result list with no links in it, a documentation page with no documentation, an image announcement whose bytes are not an image are all a fetch that failed without saying so. Report such a response as the answer you did not get, never as the answer.",
+     schema: FETCH_SCHEMA,
+     handler: fetchUrl,
+   }),
