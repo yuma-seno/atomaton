@@ -2238,6 +2238,25 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
     expect(r.post).toHaveLength(0);
   });
 
+  test("a hold the machinery armed after the ask stands the person's handover down", () => {
+    const r = run(PERSON_ARGS, [
+      listing([
+        askCommand,
+        // A machinery hold for a validation its own tool dispatched: a turn event
+        // newer than the ask, so the thread's newest word is not the handover's —
+        // "nothing runs next" beside a hold in flight says something false. The
+        // hold is the anchor's word only for the `awaiting-checks` park, whose
+        // machinery sentence expects it; a person-ward mention does not.
+        { id: 801, body: "<!-- atomaton:hold=validation -->\nAtomaton: a validation is running.", created_at: minutesAt(10), user: { type: "Bot" } },
+      ]),
+      post,
+      openNode,
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.post).toHaveLength(0);
+    expect(r.stderr).toContain("stands down");
+  });
+
   test("a thread nobody could read stands the person's handover down", () => {
     const r = run(PERSON_ARGS, [listing([], 1), post, openNode]);
     expect(r.status).toBe(0);

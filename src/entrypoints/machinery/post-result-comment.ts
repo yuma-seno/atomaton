@@ -542,9 +542,13 @@ function main(): void {
     // the newest-expected event is what keeps the park from standing down on its own
     // machinery — while anything newer than THAT (a person's command, a newer
     // dispatch, a newer turn's ending) still stands it down. On every other ending
-    // the hold is not this handover's word: a turn that says "nothing runs next"
-    // beside a hold in flight IS saying something false, and the ask is the word.
-    const hold = thread?.filter((entry) => entry.id > askId && readers.isMachineryHold(entry.body)).at(-1);
+    // the hold is not this handover's word, and the ask is: a hold is a turn event,
+    // so a turn that says "nothing runs next" beside a hold in flight IS saying
+    // something false — and the ask's newest-event rule is what reads it so.
+    const hold =
+      ending.ended === "awaiting-checks"
+        ? thread?.filter((entry) => entry.id > askId && readers.isMachineryHold(entry.body)).at(-1)
+        : undefined;
     const verdict = handbackStands({
       thread,
       readers,
