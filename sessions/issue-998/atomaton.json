@@ -853,7 +853,7 @@
     },
     {
       "role": "user",
-      "content": "Atomaton: All sub-tasks completed (last: #1001). Re-invoking the parent's agent for aggregation.",
+      "content": "Atomaton: All sub-tasks completed (last: #1001). Re-invoking the parent's agent for aggregation.\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-06T17:26:17Z",
@@ -972,13 +972,102 @@
       "role": "tool",
       "content": "{\"dispatched\":[\"#1016→atomaton\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
       "tool_call_id": "chatcmpl-tool-9d13beae476fa099"
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1016**\n\nPR #1017 が親ブランチ `atomaton/issue-998` にマージされ、limit notice が共有判定を通る5つ目の経路になりました。受け入れ基準は5つのうち4つが書かれたとおりに満たされ、残る1つ(結論済みチェック)はこの経路では意図的に満たさない形にしています — 判断は親に返します。\n\n## 受け入れ基準の判定\n\n- **limit notice 経路が共有判定を通る** — 満たす。`notify-limit-reached.ts` が投稿前に `handbackStands` を呼び、立退きでは何も投稿せず終了します。経路側でルールを再実装していないこと(基準4)も同じ差分で確認済みです。\n- **新しい claim・新しい dispatch で通知が出ない(テストで固定)** — 満たす。claim は傍らの別 claim とマーカー上書きの2形態、dispatch、閉じたノード、読めないスレッド、ending の後の新しいコマンド、それぞれにテストがあります。closed node での立退きは新しい挙動で、これもテストで固定しました。\n- **結論済みのチェックで通知が出ない** — **書かれたとおりには満たさない**。判定の呼び出しは `checks: undefined` / scope `none` です。理由: limit ending は `spent`/`looped` で(`endingOf` は awaiting-checks の分岐の前に両方を返す)、ランナーはこの ending の後ろに待ちを立てません(`armsChecksWait` は awaiting-checks park のみ)。判定が.Dispatchする検証フローはこのランを始めた時点で自分を使い切っているので、head のチェックの背後に機械側の持ち主はいません。`concluded` を宣言すると、チェックが一度でも結論した PR 上の通知 — 判定がDispatchした検証ラン自身の通知を含む — が全部消えます。同じ選択はマージ済みの `report-cancelled-run.ts` が先例です。**この規定を親の規則として強制するかどうかは #998 の判断です。**\n- **競合が無ければ従来どおり** — 満たす。standing thread、ending 錨、読みラグ、claim 無しの各テストで従来の投稿が変わらず残っています。\n- **`bun run lint` が通る** — 満たす。マージ前 head で `bun test` 4ディレクトリ = 2373 pass / 0 fail、`bun run lint` = exit 0 を実測。マージ後 head の必須チェックは reviewer が success を確認済みです。\n\n## 立退いたときの post-result-comment 側の残った状態(#998 の趣旨と矛盾しない)\n\n立退きでは ending も投稿されず、thread の最新語はターンを取った新しい claim または dispatch です。通知は turn コメントを書かない設計なので ending の重複もなく、ball の所在を嘘にする語は thread に残りません。reviewer もマージ済み head で同じ結論を報告しています。\n\n## 親 #998 に返す事項\n\n1. **結論済みチェックの基準の扱い**(上の3番目)。このままでよいか、親として規則に足すかの判断です。\n2. **第6の経路の候補: ランナーのラベル移動が判定を通っていない**。`removeLabelStep`(`src/workflows/runner/loop.ts:136`)は release ending のたびに `claimed` だけで `with-person` へラベルを動かし、`applyTurnLabels` はスレッドを読みません。立退きと同じ状態 — 新しい claim がターンを取った後にこのランが limit で終わる — で、死んだランが生きている claim の上に `waiting-for-person` を押します。#998 の「ラベル移動の前にも判定」の形をした未スコープの隙間で、#1000/#1001/#1016 のどれにも入っていません。ここでは直さず親に戻します。\n\nLinked pull requests:\n- #1017 limit notice の経路(notified != true の発火)を共有判定に配線する (#1016) (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-06T18:13:19Z",
+        "event_type": "issue_comment",
+        "id": 7462294259,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #1016). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-06T18:13:21Z",
+        "event_type": "issue_comment",
+        "id": 7462294769,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "子から返ってきた2つの事項を確認してから進めます。まず第6経路の実体を読みます。",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-af51180fc1a63801",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\": 80, \"offset\": 100, \"path\": \"src/workflows/runner/loop.ts\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The #1016 child came back with two questions for the parent:\n\n1. **結論済みチェックの扱い**: limit notice path doesn't check concluded checks (checks: undefined, scope none) because limit endings never arm a checks wait, and the validation flow that the judgment would dispatch is the same run's own flow — dispatching a concluded-check check here would erase all notices on any PR where checks once concluded, including the very validation run's own notice. Precedent: report-cancelled-run.ts (merged in #1001). Decision: is this the rule for the parent?\n\n2. **第6の経路**: `removeLabelStep` (src/workflows/runner/loop.ts:136) moves labels to with-person on every release ending based on `claimed` alone, without the judgment — a dead run ending in limit overwrites waiting-for-person over a live claim. Unscoped gap.\n\nBoth are brought back to the parent. My job now as the parent's agent:\n\n- Verify the reasoning on point 1 myself (read the relevant code briefly).\n- Decide: point 1 is arguably a derivable fact, not a goal decision. The child's argument: for paths where the machinery holds nothing behind the checks (no armed wait), the \"concluded checks\" stand-down would misfire — it would stand down notices that are genuinely the person's turn. The #998 issue text says \"結論済みのチェックのいずれかがある引き渡しは、何も投稿せず\" — but the intent (from #961/#998) is: don't tell the person \"your turn\" when the machinery still owns the ball. In expire-checks-wait, concluded-passing checks meant a later verdict's flow owns the hand-off. For limit endings, the machinery doesn't own the ball behind checks — the check conclusions belong to a flow that already handed back or that isn't waiting on this run. Hmm, wait — actually careful: if checks concluded while this run was working (e.g. CI went green), and the run ends in limit, the person is still the right holder? The hand-off check (#632 ensureMergeableAtHandoff) dispatches a validation at hand-back for a failing check. If checks are passing and the run hands back... the person holds the ball, nothing machinery-side stands behind. So not checking concluded checks is correct there. But if checks are failing, ensureMergeableAtHandoff would dispatch a validation — the machinery dispatches, so the ball goes back to machinery anyway.\n\nThe child's point: the \"concluded\" criterion as implemented in the judgment (any check with a verdict, presumably passing on no-conclusion path only?) — in expire-checks-wait it's scoped: passing checks on no-conclusion path only. For limit path, applying \"concluded\" generally would stand down every notice on a PR where checks ever concluded. So the child chose scope none.\n\nIs this a decision for the person (@yuma-seno) or derivable? The #998 rule as written says \"結論済みのチェックのいずれかがある引き渡しは、何も投稿せずラベルも動かさない\" — literally ALL handovers with a concluded check. The child's scoped application deviates from the literal rule for a good reason. This is a deviation from the person's stated rule — the rule as stated may be wrong about the cause (the intent is \"don't hand the ball to a person when the machinery still holds it\"). Per my principles: \"Their answer can be wrong, and saying so is the job.\" The goal is stated; the literal condition is the person's proposed mechanism. I could decide this myself as a means-derivation: the goal is ball-location truthfulness; concluded checks matter only where a machinery flow stands behind them. expire-checks-wait already scoped it that way (passing on no-conclusion only, because the verdict flow owns the hand-off). Applying the same scoping principle to limit/cancelled paths is consistent derivation, not a new rule.\n\nBut wait — there's a subtlety: on a limit ending, if required checks are failing, `applyTurnLabels(\"with-person\")` runs the handoff check (#632) which dispatches a validation — machinery keeps the ball. If checks passing — person holds. Either way the limit notice being posted doesn't contradict ball location... The notice says \"review and comment /agent to retry\" — fine.\n\nSo I judge: the child's scoped choice is right and consistent with #961's scoping (rule 2 was scoped to no-conclusion deliberately). The precedent (report-cancelled-run) was already merged in #1001. I'll record this decision on the thread as the parent's decision, not escalate to the person. Hmm — but should I? The issue text literally names the three conditions. The deviation is in how \"concluded checks\" maps per path. #961's rule 2 was already scoped (\"on the no-conclusion path only\") and the person's #998 text summarizes it as \"結論済みのチェック\". The summary lost the scoping. I'll adopt the scoping principle: the concluded-checks stand-down applies where a machinery flow stands behind the checks (the wait's own verdict flow); on paths where nothing machinery-side waits on the checks, it doesn't apply. This is derivable from #961's own implementation. I'll record it in the delivery PR body and my report.\n\n2. **The 6th path (removeLabelStep)**: This is a genuine unscoped handover path — a follow-up child. Let me verify it first. Read loop.ts:136 area.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/workflows/runner/loop.ts lines 100-179 of 378\n\n100\t// the syntax `docs/work/how-it-works/what-keeps-two-runs-off-one-issue.md` forbids,\n101\t// beside the paragraph forbidding it.\n102\t//\n103\t// `always()`, because the first thing it decides is whether a lock comes off, and\n104\t// that has to be decided even when \"Run agent\" failed or was skipped entirely.\n105\texport const turnEndingStep = new TypedOutputsStep(\n106\t  {\n107\t    name: \"Decide how this turn ended\",\n108\t    id: \"turn-ending\",\n109\t    if: \"always()\",\n110\t    shell: \"bash\",\n111\t    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, decideTurnEndingRef, {\n112\t      outcome: finishStep.outcome,\n113\t      \"ended-because\": finishStep.outputs.ended_because,\n114\t      \"loop-limit-reached\": loopControlStep.outputs.loop_limit_reached,\n115\t      \"chain-continues\": finishStep.outputs.chain_continues,\n116\t      parked: finishStep.outputs.parked,\n117\t      directive: finishStep.outputs.directive,\n118\t      reported: finishStep.outputs.reported,\n119\t      // Whether this turn ended waiting for a required check, or for a readiness answer\n120\t      // nobody could read (#937, #947). The step below is the one that arms the wait.\n121\t      \"readiness-blockers\": finishStep.outputs.readiness_blockers,\n122\t      \"readiness-unread\": finishStep.outputs.readiness_unread,\n123\t      merged: finishStep.outputs.merged,\n124\t    })}\\n`,\n125\t  },\n126\t  [\"ended\", \"should_release\", \"dispatch_to\", \"chain_over_to\", \"arm_checks\"] as const,\n127\t);\n128\t\n129\texport const removeLabelStep = new TypedOutputsStep({\n130\t  name: \"Move the turn labels: the work hands back to a person\",\n131\t  // `claimed`, because only a run that TOOK the turn may move the labels: the\n132\t  // release condition's `should_release` is true for every failed ending too, and\n133\t  // a run that lost the claim race or did nothing (agent step skipped) would\n134\t  // otherwise strip the in-progress label another run — a parked parent included\n135\t  // — is still holding, and stamp waiting-for-person over it (#223's review).\n136\t  if: `always() && ${turnEndingStep.rawOutputs.should_release} == 'true' && ${claimTurnStep.rawOutputs.claimed} == 'true'`,\n137\t  shell: \"bash\",\n138\t  env: {\n139\t    GH_TOKEN: \"${{ github.token }}\",\n140\t    NUMBER: \"${{ inputs.number }}\",\n141\t  },\n142\t  // One call moves both labels, because they are complements: the in-progress guard\n143\t  // comes off and the waiting-for-person label goes on (#223). The exceptions that\n144\t  // also release — a failure, a run that said nothing — end with a person being\n145\t  // mentioned, so the person-ball label is true in every case this step runs for.\n146\t  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { phase: \"with-person\", number: \"\\${NUMBER}\" })\n147\t}`,\n148\t});\n149\t\n150\t// A closed node carries neither turn label (#352) — and this is the one strip the\n151\t// runner can make that the release step above cannot reach: the endings that keep\n152\t// the guard (`handed-off`, `parked`) skip that step by design, so a run that closed\n153\t// its own node inside one of them — `merge_pr` merging the pull request it is\n154\t// reviewing, `request_close_issue` closing the issue it is concluding — would\n155\t// otherwise leave `in-progress` on work that is over (#348 wore it for exactly that\n156\t// reason). `always()` and unconditional on the ending, because \"is the node closed\"\n157\t// is the script's question to read, not this step's to guess: it strips only a node\n158\t// the read says is closed, and on a node the read says is open — the ordinary\n159\t// hand-back whose release above just applied `waiting-for-person`, the park whose\n160\t// skipped release left `in-progress` holding — it writes nothing.\n161\texport const stripClosedLabelsStep = new TypedOutputsStep({\n162\t  name: \"Take the turn labels off the node if it closed (#352)\",\n163\t  if: \"always()\",\n164\t  shell: \"bash\",\n165\t  env: {\n166\t    GH_TOKEN: \"${{ github.token }}\",\n167\t    NUMBER: \"${{ inputs.number }}\",\n168\t  },\n169\t  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { phase: \"closed\", number: \"\\${NUMBER}\" })\n170\t}`,\n171\t});\n172\t\n173\t/**\n174\t * Hand this run's work to the agent its directive named.\n175\t *\n176\t * Through `scripts/dispatch-agent.ts`, and so through `adapters/actions/dispatch.ts`, rather than\n177\t * the `gh workflow run atomaton-runner.yml` this step used to write itself. That copy\n178\t * refused no closed target, wrote no ops-log entry and sent no `reload_count` -- the\n179\t * three things `dispatchRunner` exists to make unforgettable, missing from the\n\n[199 more lines. Continue with read(path: \"src/workflows/runner/loop.ts:180\"), or add offset: 180 to this call.]",
+      "tool_call_id": "chatcmpl-tool-af51180fc1a63801"
+    },
+    {
+      "role": "assistant",
+      "content": "第6経路を確認しました(`loop.ts:136` — `should_release` と `claimed` だけでラベルを動かし、判定を通らない)。追従子を作って起動します。",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b5a8618cdfd00e05",
+          "type": "function",
+          "function": {
+            "name": "create_sub_issue",
+            "arguments": "{\"body\": \"**Sub-issue of:** #998\\n**先に:** #1000(共有判定 `handbackStands`、`src/domain/work/handback.ts`)・#1001(4経路の配線)・#1016(limit notice 経路)がこのブランチに着いていること。契約は `handback.ts` の doc コメント。\\n\\n#998 の決まり:人宛ての引き渡しは全経路、投稿とラベル移動の前に「現在の保持者を読み直す」単一の判定を通ること。新しい claim・新しい dispatch・結論済みのチェックのいずれかがある引き渡しは、**何も投稿せずラベルも動かさない**。\\n\\n## 隙間(#1016 が親に戻した第6の経路)\\n\\n`src/workflows/runner/loop.ts:129-148` の `removeLabelStep` は、release ending のたびに `turnEndingStep.should_release == 'true' && claimTurnStep.claimed == 'true'` だけで `manage-turn-labels` に `phase: \\\"with-person\\\"` を渡し、ラベルを `in-progress` オフ / `waiting-for-person` オンに動かす。スレッドを読み直さない(#1000/#1001 の判定を通らない)。\\n\\n形のある隙間:新しい claim がターンを取った後にこのランが limit などで終わると、死んだランが生きている claim の上に `waiting-for-person` を押す。#998 の「ラベル移動の前にも判定」がそのまま当たる未スコープの経路で、#1000/#1001/#1016 のどれにも入っていない。\\n\\n## やること\\n\\n- `removeLabelStep` のラベル移動の前に共有判定を通す。判定の錨はこのラン自身の claim(#285 の ask/run id — `claimTurnStep` が持つもの)。立退き(新しい claim・新しい dispatch・結論済みチェック)ではラベルを動かさない。\\n- 判定をどこで実行するか(ステップの前段に machinery step を足すか、`manage-turn-labels.ts` 自身に判定を通すか)は既存の段取りから読み取って決めること。判定を経路側で再実装しない。\\n- 判定が立退いた場合、`in-progress` も `waiting-for-person` も動かないこと — 新しい保持者が置いた状態のまま残ること(テストで固定)。\\n- 競合が無い場合は従来どおりラベルが動くこと(テストで固定)。\\n- `stripClosedLabelsStep`(loop.ts:161)は閉じたノードを読んで動く別の判定なので、ここでは触れない。\\n- 立退きのとき、判定が吐く理由をステップログに残すこと(#961 の expire と同じ作法:立退いた理由が後から読めること)。\\n\\n## 受け入れ基準\\n\\n- `removeLabelStep` のラベル移動が共有判定を通ること。新しい claim・新しい dispatch・結論済みのチェックがあるとき、ラベルが動かないこと(テストで固定)。\\n- 競合が無い場合、従来どおりラベルが動くこと(テストで固定)。\\n- 判定の呼び出しは共有判定への呼び出しだけで、経路側でルールを再実装しないこと。\\n- `bun run lint`(typecheck + synth)が通る。\\n\\n## 検証\\n\\n- `bun test ./src/entrypoints/machinery ./src/domain ./src/adapters ./src/workflows`\\n- `bun run lint`\\n\\n## 閉条件\\n\\nこの issue のブランチのマージ済み PR head で、上の受け入れ基準が観測できること。立退き・非立退きの両系列のテストが並んでいることで閉じる。\\n\\n## 制約\\n\\n- `src/**` のみ。`package.json` の `version` に触らない。`src/content/**` にリポジトリ固有の話を書かない。\", \"title\": \"removeLabelStep(ランナーのラベル移動)を共有判定に配線する\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Confirmed: `removeLabelStep` (loop.ts:129-148) moves labels to `with-person` on every release ending, gated only by `should_release` and `claimed` — no thread re-read, no judgment. The scenario: a newer claim took the turn (e.g., the machinery dispatched a validation... actually can a newer claim coexist? The run held the claim; a newer claim would be a later run... in the window between run end and label move, a new ask could dispatch and its run could claim — then this dying run stamps waiting-for-person over it). Also dispatch-agent was wired (#1001), but this label move is a separate path.\n\nHmm wait — but is there an interplay: the result comment (post-result-comment) now stands down; but the label move (removeLabelStep) still happens unconditionally. So a stood-down hand-back can still leave waiting-for-person on. That's the \"ラベルも動かさない\" half of the rule violated by the 6th path.\n\nThis is a real gap. Create a follow-up child and dispatch.\n\nAlso decision 1 (concluded checks scoping): I'll record the parent's decision on the thread — as the delivery PR body + my aggregation. It's a means-derivation consistent with #961's scoping. I don't need to bother the person.\n\nActually, should I consider whether the removeLabelStep fix belongs in a follow-up child before delivering the parent branch? Yes — same as #1016, cut from the parent branch, merges back into it, then the parent PR delivers everything.\n\nLet me create the sub-issue. Content: removeLabelStep at loop.ts:136; the label move must pass the judgment before applying with-person; anchor = this run's claim (ask/run id from claimTurnStep? The claim has run id). Also note stripClosedLabelsStep is fine (reads closed state). Also should check the interplay: when the judgment stands down, the labels stay as the newer holder set them — the run should not move them. Also careful: `manage-turn-labels.ts` script with phase with-person → applyTurnLabels(\"with-person\") — the judgment call would need thread reads; the wiring is in the workflow step or in the script. The child (atomaton) will decompose/decide — it's an atomaton child so it can investigate. Actually should this be engineer or atomaton? The wiring needs investigation of where to put the read (step env vs script args). #1001's pattern is established (post-result-comment wiring). It's likely a leaf, but there's one decision: where to run the judgment (a new machinery step vs inside manage-turn-labels with a flag). #1001 precedent: wiring done in machinery scripts. I'll assign to atomaton per default policy (it can decompose if needed).\n\nWrite the sub-issue.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1018,\"url\":\"https://github.com/yuma-seno/atomaton/issues/1018\",\"parent\":998}",
+      "tool_call_id": "chatcmpl-tool-b5a8618cdfd00e05"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a12945d2bae79676",
+          "type": "function",
+          "function": {
+            "name": "launch_sub_agent",
+            "arguments": "{\"tasks\": [{\"agent\": \"atomaton\", \"issue\": 1018}]}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"dispatched\":[\"#1018→atomaton\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
+      "tool_call_id": "chatcmpl-tool-a12945d2bae79676"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 6,
-      "snapshot_hash": "07c28363a914b22b18746e6d73c23903824859e8222ec9993824113dd35794fa",
+      "event_count": 8,
+      "snapshot_hash": "53177b379eb97e902dae5f30e861787f3b37401291240b0b0ffca254bbc100a1",
       "version": 1
     }
   },
@@ -1055,6 +1144,27 @@
         }
       },
       "started": "2026-12-06T17:27:29Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-06T18:15:30Z",
+      "ended_because": "completed",
+      "iterations": 3,
+      "loop_recoveries": 0,
+      "messages": 106,
+      "seconds": 64,
+      "server_calls": {
+        "atomaton": {
+          "launch_sub_agent": 1
+        },
+        "files": {
+          "read": 1
+        },
+        "github": {
+          "create_sub_issue": 1
+        }
+      },
+      "started": "2026-12-06T18:14:26Z"
     }
   ]
 }
