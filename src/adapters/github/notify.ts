@@ -152,3 +152,32 @@ export function resolveNotify(repo: string, number: number): string {
   if (owner) log(`no requester found for #${number}; falling back to the repository owner @${owner}`);
   return owner;
 }
+
+/**
+ * `resolveNotify` per node, asked once, and not at all when nobody acted.
+ *
+ * The `actor` gate is not a cache concern. With nobody to compare there is nothing to
+ * resolve, and these are API calls made on a path that has just read a whole tree.
+ *
+ * An answer of `""` is read by every caller as "not the same person", so a requester
+ * nobody could resolve delivers the comment rather than suppressing it.
+ * `resolveNotify` already answers `""` rather than throwing; the catch keeps that
+ * promise true if it ever stops doing so, because suppression is the direction that
+ * leaves a person waiting on news that never comes.
+ */
+export function requesterLookup(repo: string, actor: string): (node: number) => string {
+  if (actor.trim() === "") return () => "";
+  const found = new Map<number, string>();
+  return (node) => {
+    const had = found.get(node);
+    if (had !== undefined) return had;
+    let requester = "";
+    try {
+      requester = resolveNotify(repo, node);
+    } catch {
+      requester = "";
+    }
+    found.set(node, requester);
+    return requester;
+  };
+}

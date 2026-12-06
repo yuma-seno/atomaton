@@ -592,6 +592,18 @@ export function withLLMContext(value: "include" | "exclude", body: string): stri
   return `${LLM_CONTEXT_TAG.write(value)}\n${body}`;
 }
 
+/**
+ * The stop request with no receipt around it: the tag a running job polls for, and
+ * nothing a person has to read.
+ *
+ * The comment is the channel — a run learns of a stop only by polling its own thread
+ * for `STOP_TAG` — so a receipt that would only repeat the run's own report still
+ * posts this. `domain/work/stop-receipt.ts` decides when that happens.
+ */
+export function stopRequestTagsOnly(): string {
+  return withLLMContext("exclude", STOP_TAG.write("requested"));
+}
+
 // `readAnyParentTag` was here: `PARENT_TAG.read(text) ?? PARENT_ISSUE_TAG.read(text)`,
 // for a walk that did not know whether it held an issue or a pull request. With one
 // tag left there is nothing to choose between, and the one caller that walks upward
