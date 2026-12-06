@@ -785,7 +785,7 @@
     },
     {
       "role": "user",
-      "content": "Atomaton: All sub-tasks completed (last: #1000). Re-invoking the parent's agent for aggregation.",
+      "content": "Atomaton: All sub-tasks completed (last: #1000). Re-invoking the parent's agent for aggregation.\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-06T12:17:40Z",
@@ -838,13 +838,147 @@
       "role": "tool",
       "content": "{\"dispatched\":[\"#1001→atomaton\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
       "tool_call_id": "chatcmpl-tool-820608d1abe3894c"
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1001**\n\nPR #1007 のマージ済み head で #1001 の受け入れ基準を全て確認し、この issue を閉じます。\n\n**確認したこと(マージ済み diff — get_pr_diff #1007、base `atomaton/issue-998`、9 files / +991):**\n\n1. **4経路の配線** — いずれも判定を再実装せず `handbackStands` を呼ぶだけの形。\n   - `post-result-comment.ts`:person 宛て mention と `awaiting-checks` park が投稿前に判定を通る。hold は park のときだけ錨になり、mention の隣の hold は ask の newest-event 規則で立退く(レビュー指摘の修正済み — diff 内で `const hold = ending.ended === \"awaiting-checks\" ? ...` を確認)。\n   - `report-cancelled-run.ts`:`stopped` closing が判定を通る。anchor は自身の ask/run。\n   - `dispatch-agent.ts`:`unconfirmed`/`failed` のラベル移動が判定を通り、`refused-closed` は #352 の bend として例外であることが呼び出し箇所に書かれている。\n   - `request-stop.ts`:stranded-ask exit が判定を通る(anchor = stranded ask、run 0)。park exit は例外として理由が呼び出し箇所に記載。\n2. **テスト(各経路に立退き+非立退きの両系列)** — post-result(立退き: dispatch・claim・hold・unreadable thread・checks 結論済み park・park より新しい event / 非立退き: 投稿・park 投稿)、report-cancelled(立退き: claim・dispatch・closed node・unreadable / 非立退き: 投稿、投稿失敗時は赤)、dispatch-agent(立退き: #1040 の corner・newer dispatch・no record・unconfirmed+claim / 非立退き: record が最新のときラベル移動×2)、request-stop(立退き: claim in window・newer dispatch・unreadable / 非立退き: 投稿+ラベル、**park 例外テスト**「the park ends even with a newer turn parked on the thread」)。\n3. **検証** — マージ前 head で `bun test ./src/entrypoints/machinery ./src/domain ./src/adapters` = 2362 pass / 0 fail、`bun run lint` = exit 0 を実行済み。マージ後 head の required check も reviewer が success を確認済み。\n\n**親 issue へ持ち帰る事項(この issue の範囲外):** 立退いた person 宛て投稿でも `atomaton-runner.wac.ts` の limit notice gate(`notified != 'true'`)が発火する未scope経路が残る(#998 の第5の経路)。PR 本文にも記載済み。\n\nLinked pull requests:\n- #1007 Wire the shared handover judgment into the four remaining person-ward paths (#1001) (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-06T17:26:14Z",
+        "event_type": "issue_comment",
+        "id": 7461601799,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #1001). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-06T17:26:17Z",
+        "event_type": "issue_comment",
+        "id": 7461602353,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8b3aeef400e368da",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\": 1000}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-abd66e2124a77978",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\": 1001}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-a198e38c0639476b",
+          "type": "function",
+          "function": {
+            "name": "list_prs",
+            "arguments": "{\"state\": \"open\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Both children are done. Now aggregation: deliver this issue's accumulated work. Both sub-issues' PRs merged into `atomaton/issue-998` (the parent's branch is this issue's own branch). Wait — #998's branch: sub-issues cut from parent's branch `atomaton/issue-998` and merged back into it. So now the parent branch holds both. I should call `create_pr` for this issue's branch (targeting the configured base branch, presumably main) — per re-entry step 5: \"Deliver the accumulated work. Each child merged into this issue's own branch rather than into the base, so the base has none of it yet — call create_pr... to open that branch's pull request\".\n\nBut first verify: are both sub-issues closed? The machinery says all sub-tasks completed (#1000 and #1001). The re-entry policy says verify child open/closed via GitHub tools. Both reports say PRs are \"done\". Let me verify #1000/#1001 closed and check the branch state, then create the PR.\n\nAlso there's the carry-over item: the 5th path (limit notice gate in atomaton-runner.wac.ts) — an unscoped path where the machinery still posts to a person. That's a follow-up gap. Per re-entry step 4: \"If integration gaps remain, create narrowly scoped follow-up children and dispatch them under the same policy.\" This 5th path is exactly a handover path not covered — the issue says 全経路. So create a follow-up sub-issue for it and dispatch, OR include in the delivery? It's a real gap against the issue's close condition (all paths). I should create a follow-up child and dispatch it, and not close the parent yet. Hmm, but that means this run ends with another launch — fine.\n\nLet me check the state first: verify #1000/#1001 closed, check branch, check PR list.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":\"2026-12-06T12:17:36Z\",\"createdAt\":\"2026-12-06T10:34:21Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zfP2Q\",\"name\":\"atomaton/sub-issue\",\"description\":\"Child delivery task managed by Atomaton\",\"color\":\"8250df\"},{\"id\":\"LA_kwDOUudl8s8AAAAC4zfeDA\",\"name\":\"atomaton/launched\",\"description\":\"Atomaton has dispatched an agent for this sub-task\",\"color\":\"1f883d\"}],\"number\":1000,\"state\":\"CLOSED\",\"title\":\"#998 の引き渡し判定を一つの共有判定にまとめ、#961 の期限切れ経路をそれに載せる\",\"body\":\"**Sub-issue of:** #998\\n\\n#998 の決まり:人宛ての引き渡しは全経路、投稿とラベル移動の前に「現在の保持者を読み直す」単一の判定を通ること。新しい claim・新しい dispatch・結論済みのチェックのいずれかがある引き渡しは、何も投稿せずラベルも動かさない。\\n\\nこの子の仕事は、その判定を一つの共有モジュールにして、既に #961 の修正で判定を持っている経路をそれに載せること。残りの経路への配線は兄弟 issue の仕事なので、ここでは触れない(ただし判定のインターフェイスは兄弟がそのまま使える形にすること)。\\n\\n## 現状の判定の居場所\\n\\n- **handover の settlement(済)**: `wrapUpHandover` (`src/domain/work/handover.ts`) — 内側の `report-pre-claim-failure.ts` と外側の `reconcile-run-ending.ts` が同じ判定を共有している。\\n- **取り下げ通知(済)**: `takeDownDuringPark` (`src/adapters/github/removed-comment.ts:369`)。\\n- **期限切れ経路(#961 修正済だがローカル実装)**: `checksWaitWrite` (`src/entrypoints/machinery/expire-checks-wait.ts:270`) — ルール 1–5 と dedupe。呼び出し側が読みを集めて渡す純関数。#961 の時系列(hisho PR #45、必須チェック成功済みでの誤通知)がテストで固定されている (`expire-checks-wait.test.ts`)。\\n\\n## この子がやること\\n\\n1. `checksWaitWrite` の判定を一般化して、`src/domain/work/` 配下に**一つの**共有純関数として置く。形は `wrapUpHandover` と同じ:読みは呼び出し側が集め、読めなかった事実は渡す値として渡す。立退き条件は #998 の3つ(新しい claim、新しい dispatch、結論済みのチェック)+ 既に済んでいる条件(ノード閉鎖、自分の ending が thread の最新でない)を expire 側のルールから引き継ぐ。\\n2. `expire-checks-wait.ts` を共有判定に載せ替える。挙動は変えない:`expire-checks-wait.test.ts` が固定している #961 の時系列(`no-conclusion` のみ passing 判定で立退き、`not-armed` では立たない、ask 無しの扱い、読みラグの方向など)が全部通ること。\\n3. 共有判定の契約(どの読みを渡すか、引き渡し側の「錨」= 自分の ask/claim/ending をどう名乗るか)を doc コメントに書く。兄弟 issue が `post-result-comment.ts`・`report-cancelled-run.ts`・`dispatch-agent.ts`・`request-stop.ts` を配線するとき、その説明だけで配線できること。\\n\\n## 判定が内側の書き手でも使えること\\n\\n共有判定は外側の expire だけでなく、実行中ランナーの内側から呼ぶ書き手(`post-result-comment` の `waiting` ending など)にも使える形にする。錨は #285 の ask/run id — 各経路が自分の ending や claim をどう名乗るかは、`adapters/github/thread.ts` の `readers` が既に読める語彙で済むはず。うまく一般化できない場合は、その理由を判定の doc コメントに書いて、兄弟に渡す形を明示すること。\\n\\n## 受け入れ基準\\n\\n- 共有判定が一つ存在し、`expire-checks-wait.ts` がそれを呼ぶ形になっている。\\n- `bun test` の既存の `expire-checks-wait.test.ts` が**無修正で**通る(挙動不変の証拠)。判定の一般化で新しい場合分けを足したなら、その分のテストを判定側に足す。\\n- 判定が内側の書き手の契約(錨の名乗り方)を文書化している。\\n- `bun run lint`(typecheck + synth)が通る。\\n\\n## 検証\\n\\n- `bun test ./src/entrypoints/machinery ./src/domain ./src/adapters`\\n- `bun run lint`\\n\\n## 閉条件\\n\\nこの issue のブランチ(親ブランチから切られる)のマージ済み PR head で、上の受け入れ基準が観測できること。エンジニア自身が `bun test` と `bun run lint` を通し、差分に判定の doc コメントがあることで閉じる。\\n\\n## 制約\\n\\n- `src/**` のみを変える。`dist/**` は追跡されない。`package.json` の `version` は絶対に触らない。\\n- `src/content/**` にこのリポジトリ固有の話(PR番号、hisho の履歴)は書かない。\\n- 済みの二つの判定(`wrapUpHandover`、`takeDownDuringPark`)を書き直さない。#998 は「済」と言っている。\",\"total_comments\":7,\"parent\":{\"number\":998,\"title\":\"人への引き渡しは、現在の保持者を確認する単一の判定を通る\",\"state\":\"open\"},\"children\":[],\"pull_requests\":[{\"number\":1003,\"title\":\"#998 の引き渡し判定を共有判定 handbackStands にまとめ、expire-checks-wait をそれに載せ替える\",\"state\":\"done\"}]}",
+      "tool_call_id": "chatcmpl-tool-8b3aeef400e368da"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":\"2026-12-06T17:26:13Z\",\"createdAt\":\"2026-12-06T10:34:42Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zfP2Q\",\"name\":\"atomaton/sub-issue\",\"description\":\"Child delivery task managed by Atomaton\",\"color\":\"8250df\"},{\"id\":\"LA_kwDOUudl8s8AAAAC4zfeDA\",\"name\":\"atomaton/launched\",\"description\":\"Atomaton has dispatched an agent for this sub-task\",\"color\":\"1f883d\"}],\"number\":1001,\"state\":\"CLOSED\",\"title\":\"判定を持たない引き渡し経路(post-result-comment・report-cancelled-run・dispatch-agent・request-stop)を共有判定に配線する\",\"body\":\"**Sub-issue of:** #998\\n**先に:** #1000(共有判定)がこのブランチに着いていること。その doc コメントに書かれた契約(渡す読み、錨の名乗り方)に従って配線する。\\n\\n#998 の決まり:人宛ての引き渡しは全経路、投稿とラベル移動の前に「現在の保持者を読み直す」単一の判定を通ること。新しい claim・新しい dispatch・結論済みのチェックのいずれかがある引き渡しは、**何も投稿せずラベルも動かさない**。\\n\\n#1000 が判定を共有モジュールにした。この子の仕事は、判定をまだ通っていない引き渡し経路に配線すること。\\n\\n## 配線する経路(読み直しが無いことを確認済み)\\n\\n1. **`post-result-comment.ts`** — ランの ending を書く。`waiting` ending は人への引き渡しを意味するが、投稿時に thread を読み直していない(`readRunWatchThread`/`shapedThread` の呼び出しがこのファイルに無い)。#961 と同じ秒単位の窓:実行の決定から投稿までの間に、人の新しいコマンド(= 新しい ask → dispatch が来る)、新しい dispatch marker、チェックの結論が入れば、古い見方の「あなたの番です」が投稿される。判定の錨はこのラン自身の claim(#285 の ask/run id)。\\n2. **`report-cancelled-run.ts`** — `stopped` ending と recovery lines を人宛てに投稿するが、thread を一切読まない。同じ錨(自身の ask/run id)。\\n3. **`dispatch-agent.ts:204-206`** — refusal の後で `applyTurnLabels(\\\"with-person\\\")` を動かす。特に `unconfirmed`:dispatch が実は始まっているかもしれないのにラベルが人側に動く。refusal ending は #194 の ask/run id を持っていて錨になる。投稿は既存の refusal 記録が担当するので、ラベル移動の前に判定を通す。\\n4. **`request-stop.ts:423-438`** — park exit と stranded-ask exit が人宛ての通知 + `applyTurnLabels(\\\"with-person\\\")` を書く。stranded-ask exit は `standingAskOn` の読みで判定しているが、判定の3条件(新しい claim・新しい dispatch・結論済みチェック)を通していない。park exit は `/stop` という人の明示的な行為の直後に最新の claim を読み直している — 人の明示的な行為が機械の dispatch と競合したときどちらが勝つかは、`/stop` が勝つのが正しい。**この例外は黙って省略せず、呼び出し箇所に理由を書いて document すること。** stranded-ask exit には判定を通す。\\n\\n## 配線しない(既に済み)\\n\\n- `reconcile-run-ending.ts` の settlement(`wrapUpHandover`)と取り下げ通知(`takeDownDuringPark`)- #998 が「済」と言っているもの。\\n- `expire-checks-wait.ts` - #1000 が載せ替えた。\\n\\n## 受け入れ基準\\n\\n- 上の4経路それぞれで、新しい claim・新しい dispatch・結論済みのチェックがある引き渡しが、投稿もラベル移動もしないこと。各経路につき少なくとも1つのテストで固定する(#961 の時系列テストと同じ作り方:事象の順序を並べて、立退くことを断言する)。\\n- 判定を通らない経路(競合が無い場合)の従来の挙動が変わらないこと。\\n- `/stop` の park exit の例外は、呼び出し箇所に理由を書いた上で、テストで固定すること。\\n- `bun run lint`(typecheck + synth)が通る。\\n\\n## 検証\\n\\n- `bun test ./src/entrypoints/machinery ./src/domain ./src/adapters`\\n- `bun run lint`\\n\\n## 閉条件\\n\\nこの issue のブランチのマージ済み PR head で、上の受け入れ基準が観測できること。4経路のテストが並んでいて、立退きと非立退きの両方の系列が断言されていることで閉じる。\\n\\n## 制約\\n\\n- `src/**` のみ。`package.json` の `version` に触らない。`src/content/**` にリポジトリ固有の話を書かない。\\n- 判定を呼ぶだけで済む形にすること:各経路で判定のルールを再実装しない。それができない理由が見つかったら、黙ってローカル実装を足さず、理由を書いて親 issue に戻す。\",\"total_comments\":4,\"parent\":{\"number\":998,\"title\":\"人への引き渡しは、現在の保持者を確認する単一の判定を通る\",\"state\":\"open\"},\"children\":[],\"pull_requests\":[{\"number\":1007,\"title\":\"Wire the shared handover judgment into the four remaining person-ward paths (#1001)\",\"state\":\"done\"}]}",
+      "tool_call_id": "chatcmpl-tool-abd66e2124a77978"
+    },
+    {
+      "role": "tool",
+      "content": "[{\"baseRefName\":\"main\",\"headRefName\":\"atomaton/issue-1011\",\"number\":1013,\"state\":\"OPEN\",\"title\":\"designer の納品経路を attach_file から publish_draft に改める\"}]",
+      "tool_call_id": "chatcmpl-tool-a198e38c0639476b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-956ca180c39189f1",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"context\": 6, \"glob\": \"src/workflows/atomaton-runner.wac.ts\", \"max_matches\": 30, \"pattern\": \"notified\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Both children closed; their PRs merged into `atomaton/issue-998`. The open PR #1013 is unrelated (issue 1011's branch).\n\nNow the carry-over from #1001: the 5th path — the limit notice gate in `atomaton-runner.wac.ts` (`notified != 'true'`) can still fire on a stood-down post, posting a person-facing notice outside the judgment. That's an integration gap against #998's \"全経路\" rule. Per re-entry step 4: create a narrowly scoped follow-up child and dispatch it under the same policy.\n\nBefore creating it, let me understand the gap: notify-limit-reached.ts posts a person-facing notice (\"Comment /agent to retry\") when post-result-comment's `notified` output != true — including when the result comment stood down (didn't post). So a stood-down hand-back still produces a person-facing post via the limit notice. Need to verify this is real. The child report says it's in the PR body as recorded. I'll trust the report but state it.\n\nWait — but should this follow-up be a child of #998, dispatched now, before delivering the parent PR? The parent's delivery: children merged into `atomaton/issue-998`; the base (main) has none yet. Step 5: create_pr for this issue's branch. Order: I could create the follow-up child first (its branch would be cut from the parent branch atomaton/issue-998 — which is fine; the parent PR targets main and the follow-up's PR merges back into the parent's branch). If I create the parent PR first and the follow-up then lands, the parent branch moves and the PR updates. Either order works; but better to create the follow-up first so its work can land on the parent branch before the parent PR merges? Actually a PR from atomaton/issue-998 to main would then include the follow-up too. That's fine and normal in this tree: children land on the parent branch, parent delivers all at once.\n\nSo: create follow-up sub-issue (5th path: limit notice gate), dispatch to atomaton. Then next re-entry: deliver parent branch via create_pr.\n\nHmm — but wait: is the 5th path genuinely a handover path? notify-limit-reached posts \"the run reached its limit... Comment /agent to retry\" addressed to the person. If the result comment was stood down (a newer dispatch exists), the machinery holds the ball but the limit notice tells the person their turn — exactly the #998 violation. Yes, it's a handover path.\n\nBut hold on — is the limit notice only on limit endings? The gate `notified != 'true'` fires when the result comment didn't name the person. If the result comment was stood down AND the run reached its limit AND nobody else is named → notice posts. Narrower window, but real. Also — the ending `limit` is a waiting-style hand-back; if the result comment was stood down, the thread's newest word stays the run's... actually if post-result-comment stands down entirely, the ending isn't written at all — leaving the claim parked. Hmm, that's a deeper question the child should handle: what does standing down the result comment leave behind? The judgment with `justWritten`... The #1000 contract has a `justWritten` flag. The child engineer will handle details; my sub-issue should name the outcome, not the implementation.\n\nActually, let me quickly look at the runner gate to write an accurate sub-issue. Let me grep atomaton-runner.wac.ts for notified.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "15 line(s), match and context, under . (node_modules and .git skipped; pass exclude: [] to search everything):\n\nsrc/workflows/atomaton-runner.wac.ts-814-    //\nsrc/workflows/atomaton-runner.wac.ts-815-    // And only when the result comment did NOT name the person. For a runtime or\nsrc/workflows/atomaton-runner.wac.ts-816-    // iteration limit that comment already mentions the same login and says to\nsrc/workflows/atomaton-runner.wac.ts-817-    // resume or retry, and this notice then repeated both — two notifications for\nsrc/workflows/atomaton-runner.wac.ts-818-    // one event. The tally it used to be the only carrier of is on that comment's\nsrc/workflows/atomaton-runner.wac.ts-819-    // footer now. When the comment was skipped, or stayed silent by design (a\nsrc/workflows/atomaton-runner.wac.ts:820:    // closed sub-issue), `notified` is empty or false and this notice still speaks:\nsrc/workflows/atomaton-runner.wac.ts-821-    // the fallback is unchanged.\nsrc/workflows/atomaton-runner.wac.ts:822:    if: `(${finishStep.rawOutputs.ended_because} == 'runtime' || ${finishStep.rawOutputs.ended_because} == 'iterations' || ${finishStep.rawOutputs.ended_because} == 'loop') && ${postResultCommentStep.rawOutputs.notified} != 'true'`,\nsrc/workflows/atomaton-runner.wac.ts-823-    shell: \"bash\",\nsrc/workflows/atomaton-runner.wac.ts-824-    env: {\nsrc/workflows/atomaton-runner.wac.ts-825-      GH_TOKEN: \"${{ github.token }}\",\nsrc/workflows/atomaton-runner.wac.ts-826-      NUMBER: \"${{ inputs.number }}\",\nsrc/workflows/atomaton-runner.wac.ts-827-      NOTIFY: notifyStep.outputs.notify,\nsrc/workflows/atomaton-runner.wac.ts-828-      AGENT: \"${{ inputs.agent }}\",",
+      "tool_call_id": "chatcmpl-tool-956ca180c39189f1"
+    },
+    {
+      "role": "assistant",
+      "content": "子の報告にある第5経路の隙間を確認しました(`atomaton-runner.wac.ts:822` の limit notice gate)。絞り込みの追従子として作り、起動します。",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-88650688586eb47a",
+          "type": "function",
+          "function": {
+            "name": "create_sub_issue",
+            "arguments": "{\"body\": \"**Sub-issue of:** #998\\n**先に:** #1000(共有判定 `handbackStands`、`src/domain/work/handback.ts`)と #1001(4経路の配線)がこのブランチに着いていること。契約は `handback.ts` の doc コメント。\\n\\n#998 の決まり:人宛ての引き渡しは全経路、投稿とラベル移動の前に「現在の保持者を読み直す」単一の判定を通ること。新しい claim・新しい dispatch・結論済みのチェックのいずれかがある引き渡しは、**何も投稿せずラベルも動かさない**。\\n\\n## 隙間(#1001 の報告で見つかった第5の経路)\\n\\n`src/workflows/atomaton-runner.wac.ts:822` の limit notice ステップは、`post-result-comment` の `notified` 出力が `'true'` でないときに発火する。#1001 の配線後、`post-result-comment` が判定で立退いた場合(何も投稿しない)も `notified` は `'true'` にならないので、このステップが発火して `notify-limit-reached.ts` が人宛ての「Comment `/agent` to retry」通知を**判定を通らずに**投稿する。#998 の形をした古い見方の投稿が残る:`post-result-comment` は「ball は機械の手持ち」を正しく言わなかったのに、この通知が「レビューして `/agent` で再試行」と人にボールを渡す。\\n\\n## やること\\n\\n- limit notice の発火条件と、その内側(`notify-limit-reached.ts` または発火条件側)に共有判定を通す配線を足す。判定の錨は limit ending のラン自身の ask/run id(#285)。\\n- どちら側に判定を置くか(ワークフローの `if` 条件を広げてステップ内で判定するか、ステップの前段で判定するか)は、既にある前段ステップの形(`post-result-comment` の outputs を受け取る既存の段取り)から読み取って決めること。判定を2回実行する形や、判定を迂回する出力の形にしないこと。\\n- `notify-limit-reached.ts` 単体のテストと、ワークフロー条件が絡むなら `src/workflows/` 側のテストで、立退き(新しい claim/dispatch/結論済みチェック)で通知が出ないこと、競合が無ければ従来どおり出ることを固定する。\\n- 判定が立退いた場合の `post-result-comment` 側の残った状態(ending も投稿されず thread の最新語が何になるか)を一読し、**その状態が #998 の趣旨(古い見方の投稿が無く、ball の所在が嘘でない)と矛盾しないこと**を確認する。矛盾する形(limit ending で ending が一つも書かれず claim が立ったまま、等)を見つけたら、それを黙って直さず、親 #998 の thread に戻す。\\n\\n## 配線しない(既に済み)\\n\\n`reconcile-run-ending.ts` の settlement(`wrapUpHandover`)、取り下げ通知(`takeDownDuringPark`)、`expire-checks-wait.ts`(#1000)、post-result-comment・report-cancelled-run・dispatch-agent・request-stop(#1001)。\\n\\n## 受け入れ基準\\n\\n- limit notice 経路が共有判定を通ること。新しい claim・新しい dispatch・結論済みのチェックがあるとき、limit 通知が投稿されないこと(テストで固定)。\\n- 競合が無い場合、従来どおり通知が出ること(テストで固定)。\\n- 判定の呼び出しは共有判定への呼び出しだけで、経路側でルールを再実装しないこと。\\n- `bun run lint`(typecheck + synth)が通る。\\n\\n## 検証\\n\\n- `bun test ./src/entrypoints/machinery ./src/domain ./src/adapters ./src/workflows`\\n- `bun run lint`\\n\\n## 閉条件\\n\\nこの issue のブランチのマージ済み PR head で、上の受け入れ基準が観測できること。limit 経路の立退き・非立退きの両系列のテストが並んでいることで閉じる。\\n\\n## 制約\\n\\n- `src/**` のみ。`package.json` の `version` に触らない。`src/content/**` にリポジトリ固有の話を書かない。\", \"title\": \"limit notice の経路(notified != true の発火)を共有判定に配線する\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Confirmed: the limit notice fires when `post-result-comment`'s `notified` output != 'true' — which includes the case where the result comment was stood down by the new judgment (it posts nothing, so `notified` isn't 'true'), and the limit notice then posts a person-facing \"Comment /agent to retry\" outside the judgment. The child (#1001's report) named this as out of scope.\n\nCreate the follow-up sub-issue and dispatch it. Then when it closes, I'll re-enter and deliver the parent branch via create_pr.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1016,\"url\":\"https://github.com/yuma-seno/atomaton/issues/1016\",\"parent\":998}",
+      "tool_call_id": "chatcmpl-tool-88650688586eb47a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9d13beae476fa099",
+          "type": "function",
+          "function": {
+            "name": "launch_sub_agent",
+            "arguments": "{\"tasks\": [{\"agent\": \"atomaton\", \"issue\": 1016}]}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"dispatched\":[\"#1016→atomaton\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
+      "tool_call_id": "chatcmpl-tool-9d13beae476fa099"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 4,
-      "snapshot_hash": "7161050017b8a5c30b482950400a15da47c55aec073bd7aa2776b2aa98731274",
+      "event_count": 6,
+      "snapshot_hash": "07c28363a914b22b18746e6d73c23903824859e8222ec9993824113dd35794fa",
       "version": 1
     }
   },
@@ -898,6 +1032,29 @@
         }
       },
       "started": "2026-12-06T12:18:48Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-06T17:28:32Z",
+      "ended_because": "completed",
+      "iterations": 4,
+      "loop_recoveries": 0,
+      "messages": 97,
+      "seconds": 63,
+      "server_calls": {
+        "atomaton": {
+          "launch_sub_agent": 1
+        },
+        "files": {
+          "grep": 1
+        },
+        "github": {
+          "create_sub_issue": 1,
+          "get_issue": 2,
+          "list_prs": 1
+        }
+      },
+      "started": "2026-12-06T17:27:29Z"
     }
   ]
 }
