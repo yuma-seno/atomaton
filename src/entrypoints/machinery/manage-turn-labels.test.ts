@@ -538,7 +538,7 @@ describe("manage-turn-labels.ts", () => {
     test("the move reads the thread and the state, and never the head's checks", () => {
       const r = runAnchor(["--ending-comment-id", "900"], [thread([ask, ending]), stateOpen, ...labelRulesOnly]);
       expect(r.status).toBe(0);
-      expect(r.ghCalls.some((c) => c.includes("check-runs") || c[0] === "pr")).toBe(false);
+      expect(r.ghCalls.some((c) => c.join(" ").includes("check-runs") || c[0] === "pr")).toBe(false);
     });
 
     /**
