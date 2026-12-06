@@ -6,9 +6,25 @@
  * `notify-new-release.ts`) computes a plan and renders it read-only; this script
  * runs the same plan for real, on the checkout the workflow ran it in:
  *
- *     plan → apply to the tree → branch → commit → push → pull request
+ *     plan → apply to the tree → branch → commit → read the remote head
+ *        → absent:         push → pull request
+ *        → the same tree:  stand down (the other run for this release got there)
+ *        → a different one: stop, and leave the branch and its pull request alone
  *        → no conflict: wait for the checks, merge, close the notice
  *        → conflicts:   stop at the pull request, report where and why
+ *
+ * ## Why the push reads the branch's remote head first
+ *
+ * One release can be noticed twice: the release workflow applies it inline, and the
+ * notice for a new release dispatches the same update for the same tag. Both runs
+ * compute the same plan from the same base, so both commit the same TREE under
+ * different commits — and the push below is a `--force`, which for the second run
+ * means replacing the first's commit for no change at all, and replacing whatever a
+ * resolver has committed onto that branch with it. So the remote head is read before
+ * the push. A tree identical to this run's own is the same plan already applied: the
+ * run stands down without pushing and carries on to the pull request, whose checks
+ * and merge still apply. A tree that differs is content this run did not produce:
+ * the branch is not this run's to rewrite, and nothing upstream is touched.
  *
  * Nothing here decides policy. Whether a path is take/add/delete/merge is the
  * plan's answer (`domain/machinery/update-plan.ts`); whether a merge collides is
@@ -364,6 +380,28 @@ function pushBranch(branch: string, token: UpdateToken): { ok: true } | { fail: 
   return "fail" in pushed ? pushed : { ok: true };
 }
 
+/**
+ * The tree the remote `branch` carries, or `null` when the remote does not have it.
+ *
+ * `FETCH_HEAD` is the answer rather than a remote-tracking ref: this is the only read
+ * of the branch and it should leave nothing behind. Tags are not followed for the
+ * same reason — the commit's tree is all that is asked.
+ *
+ * A fetch that fails because the ref is not there is the ordinary first push. Any
+ * other failure is a red run: this is about to replace whatever that ref points at,
+ * and a ref it could not read is not one it may overwrite. `git` words the missing
+ * ref as "couldn't find remote ref", whatever the branch is called.
+ */
+function remoteBranchTree(branch: string): { tree: string | null } | { fail: string } {
+  const fetched = git(["fetch", "--quiet", "--no-tags", "origin", `refs/heads/${branch}`]);
+  if (fetched.code !== 0) {
+    if (/find remote ref/i.test(fetched.stderr)) return { tree: null };
+    return { fail: `could not read ${branch} from origin: ${fetched.stderr.trim() || `git exited ${fetched.code}`}` };
+  }
+  const tree = gitOrFail(["rev-parse", "FETCH_HEAD^{tree}"], "read the fetched branch's tree");
+  return "fail" in tree ? tree : { tree: tree.stdout.trim() };
+}
+
 /** The repository's default branch, as the pull request's base. */
 function defaultBranch(repo: string): string | null {
   const result = ghRead("api", `repos/${repo}`, "--jq", ".default_branch");
@@ -509,10 +547,45 @@ function main(): void {
     process.exit(1);
   }
 
-  const pushed = pushBranch(branch, token);
-  if ("fail" in pushed) {
-    console.error(`::error::${pushed.fail}. The commit exists locally as ${branch}; nothing has been opened upstream.`);
+  // The push is a `--force`, which is right for a branch nobody else has filled and
+  // destructive for one somebody has. Two runs for one release are the ordinary case
+  // (the release applies it inline and the notice dispatches the same update), so the
+  // remote head is read before it is written: the same tree means this plan is already
+  // there under an earlier run's commit, and a different one means the branch carries
+  // content this run did not produce.
+  const remote = remoteBranchTree(branch);
+  if ("fail" in remote) {
+    console.error(`::error::${remote.fail}. Nothing was pushed; the commit exists locally as ${branch}.`);
     process.exit(1);
+  }
+  if (remote.tree === null) {
+    const pushed = pushBranch(branch, token);
+    if ("fail" in pushed) {
+      console.error(`::error::${pushed.fail}. The commit exists locally as ${branch}; nothing has been opened upstream.`);
+      process.exit(1);
+    }
+  } else {
+    const local = gitOrFail(["rev-parse", "HEAD^{tree}"], "read the tree this run committed");
+    if ("fail" in local) {
+      console.error(`::error::${local.fail}. Nothing was pushed; the commit exists locally as ${branch}.`);
+      process.exit(1);
+    }
+    if (local.stdout.trim() === remote.tree) {
+      // The same plan from the same base produces the same tree under a different
+      // commit, so the second run for a release sees exactly this. Its own commit is
+      // not worth replacing the first one's: the pull request, its checks and its
+      // merge are the work, and they already describe this tree.
+      log(`${branch} already carries this plan's tree; standing down instead of pushing a second commit for it`);
+    } else {
+      // A resolver's committed work, or an application from a different base. The
+      // branch is not this run's to rewrite — and rewriting the pull request's body
+      // from this run's plan would describe a tree the branch does not hold.
+      log(
+        `WARN ${branch} holds a tree this run did not produce, so nothing was pushed and no pull request was ` +
+          "touched; nothing upstream changed. Delete the branch and run the update again to re-apply the plan.",
+      );
+      return;
+    }
   }
 
   const base = defaultBranch(repo);

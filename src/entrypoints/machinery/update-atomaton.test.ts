@@ -779,6 +779,96 @@ describe("an update that is nothing but a name", () => {
 });
 
 /**
+ * The branch the push lands on, read before it is written.
+ *
+ * One release can be noticed twice — the release workflow applies it inline and the
+ * notice dispatches the same update — and both runs commit the same tree under
+ * different commits. The push is a `--force`, so without reading the branch first the
+ * second run replaces the first's commit, and a resolver's commit on that branch with
+ * it. That is a tree nobody can tell apart and a commit nobody can use: a run checked
+ * out on the losing one has no way to publish. #1026 measured it.
+ */
+describe("the branch the push lands on", () => {
+  const BRANCH = updateBranchFor("v0.2.0");
+
+  test("a second run for the same release stands down instead of replacing the first commit", () => {
+    // Two checkouts of the same tree, as the two entrances have: the trees are
+    // identical and the commits that apply them are not.
+    const first = fixtureRepo(BASE_FILES, "v0.1.0");
+    expect(run(first.dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }).status).toBe(0);
+    const tip = pushedTip(first.bare, BRANCH);
+    expect(tip).not.toBeNull();
+
+    const second = fixtureRepo(BASE_FILES, "v0.1.0");
+    // The two entrances run in their own checkouts, so their base commits are never the
+    // same object even when the tree is: amend keeps the tree and moves the commit.
+    gitIn(second.dir, [
+      "-c", "user.name=fixture", "-c", "user.email=fixture@example.test",
+      "commit", "-q", "--amend", "-m", "seed, second checkout",
+    ]);
+    gitIn(second.dir, ["remote", "set-url", "origin", first.bare]);
+    const r = run(second.dir, [], { ATOMATON_UPDATE_TOKEN: "tok" });
+    expect(r.status).toBe(0);
+
+    // The shape that made the force-push destructive: same tree, different commit.
+    expect(gitIn(second.dir, ["rev-parse", "HEAD"]).trim()).not.toBe(tip ?? "");
+    expect(gitIn(second.dir, ["rev-parse", "HEAD^{tree}"]).trim()).toBe(
+      gitIn(first.dir, ["rev-parse", "HEAD^{tree}"]).trim(),
+    );
+
+    expect(pushedTip(first.bare, BRANCH), "the first run's commit is still the branch").toBe(tip);
+    expect(r.stderr).toContain("standing down");
+
+    // The stand-down is at the push, not at the pull request: the same tree is already
+    // on its way, so this run carries on to the pull request and its checks.
+    expect(r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "create")).toHaveLength(1);
+  });
+
+  test("a branch carrying a commit this run did not make is left alone", () => {
+    const { dir, bare } = fixtureRepo(BASE_FILES, "v0.1.0");
+    // A resolver's work on the update branch, which this run's plan cannot reproduce:
+    // rewriting it would throw the resolution away.
+    gitIn(dir, ["switch", "-q", "-c", BRANCH]);
+    writeFileSync(join(dir, CHECK), "check: resolved by hand\n");
+    gitIn(dir, [
+      "-c", "user.name=resolver", "-c", "user.email=resolver@example.test",
+      "commit", "-q", "-am", "resolve the collision",
+    ]);
+    gitIn(dir, ["push", "--quiet", "origin", BRANCH]);
+    gitIn(dir, ["switch", "-q", "main"]);
+    const tip = pushedTip(bare, BRANCH);
+    expect(tip).not.toBeNull();
+
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" });
+    expect(r.status).toBe(0);
+    expect(pushedTip(bare, BRANCH), "the resolver's commit is still the branch").toBe(tip);
+    expect(r.stderr).toContain("holds a tree this run did not produce");
+    // Nothing describes a tree the branch does not hold: no pull request was opened
+    // or rewritten from this run's plan.
+    expect(r.ghCalls.filter((call) => call[0] === "pr" && (call[1] === "create" || call[1] === "edit"))).toEqual([]);
+  });
+
+  test("a branch the origin does not hold yet is pushed, as it always was", () => {
+    const { dir, bare } = fixtureRepo(BASE_FILES, "v0.1.0");
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" });
+    expect(r.status).toBe(0);
+    expect(pushedTip(bare, BRANCH)).toBe(gitIn(dir, ["rev-parse", "HEAD"]).trim());
+  });
+
+  test("an origin that cannot be read is a red run, not a push over what it holds", () => {
+    const { dir, bare } = fixtureRepo(BASE_FILES, "v0.1.0");
+    // Not a missing branch: the remote itself is unreadable, so what the branch holds
+    // is unknown — and a ref this run could not read is not one it may replace.
+    gitIn(dir, ["remote", "set-url", "origin", join(dir, "not-a-repository.git")]);
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain(`could not read ${BRANCH} from origin`);
+    expect(pushedTip(bare, BRANCH)).toBeNull();
+    expect(r.ghCalls.filter((call) => call[0] === "pr")).toEqual([]);
+  });
+});
+
+/**
  * The push argv, asserted as argv.
  *
  * The fixture above pushes to a bare repository over a file path, which takes the
