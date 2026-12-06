@@ -264,7 +264,7 @@ describe("reconcile-run-ending.ts", () => {
     const r = run(argv(), rulesFor({ comments }));
     expect(r.status).toBe(0);
     expect(postedNotice(r)).toBeDefined();
-    expect(r.ghCalls.some((c) => c.includes("check-runs") || c[0] === "pr")).toBe(false);
+    expect(r.ghCalls.some((c) => c.join(" ").includes("check-runs") || c[0] === "pr")).toBe(false);
   });
 
   /**
