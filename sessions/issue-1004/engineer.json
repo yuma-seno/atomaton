@@ -1705,14 +1705,424 @@
       "role": "tool",
       "content": "{\"number\":1005,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1005\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-a16a992b790f92a3"
+    },
+    {
+      "role": "user",
+      "content": "PR #1005: fetch: save a response over the budget, and name the file so its tail is one read away\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1004\n\n/reviewer\n\nPart of #1004\n`fetch` no longer discards what it cannot return. A response past the 8,000-character budget is written whole to `/tmp/atomaton-workspace/fetch/<host+path>-<hash>.txt`, and the result carries the response's beginning plus that path, the number of lines, and the line to continue from — readable with the existing `read` tool's offset. No new argument on `fetch`; `MAX_TEXT_CHARS` and the schema are unchanged apart from the description.\n\n### What the caller sees\n\n```\nShowing the first 8000 of 40981 characters. The whole response is saved at\n/tmp/atomaton-workspace/fetch/127.0.0.1-46351-api-files-c3236f73cca3.txt, 82 lines:\ncontinue with read(path: \".../127.0.0.1-46351-api-files-c3236f73cca3.txt:17\"), or read\nfrom near the end of the file when the end is what you want.\n```\n\nA response within the budget is returned exactly as before and writes nothing.\n\n### Two decisions taken against the letter of the issue, and why\n\n**The saved file's lines are wrapped at 500 characters.** `read` returns lines and stops when one line would take the whole of its own 8,000-character budget. Measured against the real `read` tool: a file holding one 30,000-character line is answered with `lines 1-0 of 1` and `Continue with read(path: \"...:1\")` — the offset it was just given, so no offset ever gets past it. A minified JSON body is exactly that shape, and a minified body is what konban #17 reported. Opening the file verbatim would therefore have fixed nothing for that case. The cost is that the file is not byte-for-byte the response (a value copied out of it may have a line break in it), which is stated in `src/entrypoints/tools/mcp/lib/fetch-body.ts`.\n\n**The head ends at a line start of the file, not at exactly `MAX_TEXT_CHARS`.** `read`'s offset counts lines, so a head cut mid-line cannot be resumed exactly: resuming at the line containing the cut repeats up to a line, resuming at the next line drops part of one. Ending the head up to 500 characters early buys a continuation with nothing dropped and nothing repeated, and the result states how many characters it actually showed rather than claiming the budget.\n\nThe file name also hashes the method and the POST body along with the URL: two POSTs to one URL are two different answers, and one shared path would hand a caller the wrong one. Same request, same path, overwritten — `pr-diff.ts`'s reasoning.\n\n### Verification\n\n- `bun test src/entrypoints/tools/mcp/lib/fetch-body.test.ts` — 5 pass: head/tail seam is exact for a listing with natural breaks and for a minified single-line body; no line exceeds the wrap width; an emoji is never split across lines; a second call overwrites and a different POST body gets its own path; a body past the 900,000-character workspace ceiling keeps its front and the file records the drop.\n- `bun test src/entrypoints/tools/mcp/mcp.test.ts -t \"mcp/web.ts\"` — 6 pass, including two new round trips against a local `Bun.serve`: a 41k-character minified listing comes back as a head plus a path, the file's named line continues at exactly the next character, and its last line holds the listing's last entry; a short body is returned unchanged and writes no file.\n- End to end by hand, `fetch` then the real `read` at the named offset: `read` answered `lines 17-31 of 82` and its text was a prefix of the response from character 8000.\n- `bun run typecheck`, `bun run src/entrypoints/machinery/scan-secrets.ts`, `bun run synth`, and the full `bun run test` — 3415 pass, 0 fail.\n\nNot checked: the file is created by the `web` server's own OS user. In production the tool servers run as one non-root user and the workspace is written by others there already (the `pr-diffs` directory), so this should hold the same way, but this run only proves it on the test runner, where both are the same user.\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/47650591554)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-06T12:54:07Z",
+        "event_type": "pr_opened",
+        "id": "pr-1005",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n\nOne merge-blocking defect: the character budget that is meant to keep a saved fetch body under the workspace's 1 MB single-file ceiling does not hold it for multibyte text, so a large Japanese response is written past the limit — which costs the whole workspace its carry into the next run — and the constant's comment says the opposite.\n\n**Failing behaviour.** `FETCH_BODY_FILE_BUDGET = 900_000` (`src/entrypoints/tools/mcp/lib/fetch-body.ts:55`) counts characters. The workspace counts bytes: `workspace-guard` takes `statSync(path).size` (`src/entrypoints/tools/hooks/workspace-guard.ts:70`) and compares it with `MAX_FILE_BYTES = 1024 * 1024` (`src/domain/work/workspace-size.ts:48`). A response of 349,526 or more 3-byte UTF-8 characters — that is, any Japanese page of that size — is written as a file over 1 MB; `overLimitNotice` then fires on every later tool call with “Nothing you have put there will reach the next run on this issue: … one file is over the 1.0 MB single-file limit”, and the next run restores the last workspace version that did fit (`workspace-size.ts:22`) — the agent's notes, scratch scripts and any saved diff with it.\n\n**The comment is what would stop the next reader from finding this.** `fetch-body.ts:49-53` says “900,000 characters is under that ceiling with room for a body written mostly in Japanese, which weighs about three times its length.” Three times 900,000 is 2.7 MB: above the ceiling, not room under it. `pr-diff.ts:37-40` states the same fact honestly (“which is the price of a bound a reader can count in the characters they can see”); the copy kept the number and dropped the acknowledgement. The difference is not cosmetic here: pr-diff's premise is that a diff is mostly ASCII, while `fetch` takes arbitrary web content, and in this repository Japanese pages are the ordinary case rather than the corner.\n\n**Correction.**\n\n1. Derive the budget from the ceiling instead of asserting one: `Math.floor(MAX_FILE_BYTES / 3)` (349,525), imported from `src/domain/work/workspace-size.ts`, is a character count no UTF-8 string can push past 1,048,576 bytes — one UTF-16 code unit encodes to at most 3 bytes, and `capText` returns at most the budget in characters (3 × 349,525 = 1,048,575).\n2. Rewrite the comment to state the bound and its cost: a body larger than this keeps only its first ~350k characters, and the file's own marker records the drop.\n3. Extend the ceiling test at `src/entrypoints/tools/mcp/lib/fetch-body.test.ts:138` with a multibyte body and assert `Buffer.byteLength(file) <= MAX_FILE_BYTES`. The assertion there is on `file.length`, which is exactly why this passed.\n\n<details>\n<summary>What I read, and everything else that checked out</summary>\n\n- **Scope matches the issue.** No paging argument (`web.ts:57-79`), `MAX_TEXT_CHARS` untouched (`web.ts:32`, used at `:153`), description updated (`web.ts:186`), and the description still names “A successful call is not an answer”, which `tests/contract/external-claims.test.ts:47` reads out of that file.\n- **Nothing removed has a consumer.** The only remaining `[truncated at …]` is the generated runtime copy at `.github/atomaton-runtime/tools/mcp/web.ts:18045-18050`, which the release replaces wholesale; nothing under `src/**` or `tests/**` reads the old marker or the old `(clipped)` log word.\n- **The seam is right.** `wrap`/`saveFetchBody` (`fetch-body.ts:106-120`, `158-190`) end the head exactly at a line start and name that line, and `read` resumes at it: `read` stops only on a line that alone exceeds its budget (`files.ts:370`), which the 500-character wrap prevents; `rangeInPath` (`files.ts:310-321`) parses the `path:line` form the note uses.\n- **The filename cannot leave the workspace.** The slug keeps only `[a-z0-9.-]`, with the query and request body hashed rather than written (`fetch-body.ts:123-138`), so a URL cannot walk out of `FETCH_BODY_DIR` and a token in a query never reaches a filename.\n- **Nothing generated or governed was touched**: no agent definition, no `tools.servers`, no workflow, no `dist`/runtime output, no lockfile; `atomaton-check` on the head commit is green.\n\n</details>\n\n**What I could not establish.** I did not run the suite — this run has no shell — so the tests are judged by reading their assertions plus the green required check on the head commit. The ownership question the pull request names itself (the `web` server's OS user writing into a shared workspace) remains unverified; the `pr-diffs` directory is the same shape but proves the pattern, not the permission. I also did not check whether a peer can pre-place `/tmp/atomaton-workspace/fetch` as a symlink and have this write follow it: that is the shape `pr-diff.ts` already has, it is outside this gate's four security shapes, and it belongs to an audit rather than to this review.\n\n**What happens next.** The budget, its comment and its test are corrected on this branch, and I re-review the result.\n\n\n---\n_Tokens: 1962979 total (1918282 prompt + 44697 completion, 1805340 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/47652606353) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 1 refused or errored tool call._",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-06T13:08:39Z",
+        "event_type": "pr_comment",
+        "id": 7457921375,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/entrypoints/tools/mcp/lib/fetch-body.test.ts b/src/entrypoints/tools/mcp/lib/fetch-body.test.ts\nnew file mode 100644\nindex 00000000..e07927ee\n--- /dev/null\n+++ b/src/entrypoints/tools/mcp/lib/fetch-body.test.ts\n@@ -0,0 +1,142 @@\n+/**\n+ * fetch-body.test.ts — the file a long `fetch` leaves behind, and how its part is found.\n+ *\n+ * A unit test rather than a call through the server, for the reason `pr-diff.test.ts` gives:\n+ * the interesting case cannot be reached through one. A body past the 900,000-character file\n+ * budget does not fit in a fixture an HTTP server would serve, and the wrap width cannot be\n+ * exercised at all through the tool's own 8,000-character cut — `saveFetchBody` takes the text,\n+ * which is what makes both testable.\n+ */\n+import { describe, expect, test } from \"bun:test\";\n+import { readFileSync, rmSync } from \"node:fs\";\n+import {\n+  FETCH_BODY_DIR,\n+  FETCH_BODY_FILE_BUDGET,\n+  FETCH_BODY_LINE_WIDTH,\n+  fetchBodyPath,\n+  saveFetchBody,\n+} from \"./fetch-body.ts\";\n+\n+/** The file one call leaves, removed afterwards whatever the test did. */\n+function withSavedBody(request: { url: string; method: string; body?: string }, body: (path: string) => void): void {\n+  const path = fetchBodyPath(request);\n+  try {\n+    body(path);\n+  } finally {\n+    rmSync(path, { force: true });\n+  }\n+}\n+\n+/** Characters that are half of a pair — what a cut through an emoji leaves behind. */\n+function unpairedSurrogates(text: string): number {\n+  let count = 0;\n+  for (let i = 0; i < text.length; i += 1) {\n+    const code = text.charCodeAt(i);\n+    const first = code >= 0xd800 && code <= 0xdbff;\n+    const second = code >= 0xdc00 && code <= 0xdfff;\n+    const next = text.charCodeAt(i + 1);\n+    if (first && next >= 0xdc00 && next <= 0xdfff) {\n+      i += 1;\n+      continue;\n+    }\n+    if (first || second) count += 1;\n+  }\n+  return count;\n+}\n+\n+const REQUEST = { url: \"https://files.example.com/api/v1/items?page=2\", method: \"GET\" };\n+\n+describe(\"saving a fetched body\", () => {\n+  test(\"the head is the file's front and the line named holds the very next character\", () => {\n+    const text = Array.from({ length: 900 }, (_, i) => `{\"name\":\"file-${i}.ts\",\"size\":${i * 7}}`).join(\"\\n\");\n+    expect(text.length).toBeGreaterThan(20_000); // over the tool's budget, so this is the saved case\n+\n+    withSavedBody(REQUEST, (path) => {\n+      const saved = saveFetchBody(REQUEST, text);\n+      expect(saved.saved_to).toBe(path);\n+      expect(saved.saved_to.startsWith(`${FETCH_BODY_DIR}/files.example.com-api-v1-items-`)).toBe(true);\n+      // The query is hashed rather than written down: it is where a token ends up.\n+      expect(saved.chars).toBe(text.length);\n+      expect(saved.dropped).toBe(0);\n+\n+      const lines = readFileSync(path, \"utf8\").split(\"\\n\");\n+      expect(lines.length).toBe(saved.lines);\n+      // Every break in this body is one the response has, so the file with its separators is the\n+      // response — nothing dropped, nothing invented.\n+      expect(lines.join(\"\\n\")).toBe(text);\n+      // Where the result stops, and where the line it names begins: the head is the lines above\n+      // the named one plus the break that ends the last of them, and the named line holds the\n+      // next character of the response.\n+      const head = lines.slice(0, saved.continue_at - 1);\n+      expect(text.slice(0, saved.shown)).toBe(`${head.join(\"\\n\")}\\n`);\n+      expect(lines.slice(saved.continue_at - 1).join(\"\\n\")).toBe(text.slice(saved.shown));\n+      expect(saved.shown).toBeLessThanOrEqual(8_000);\n+      expect(saved.shown).toBeGreaterThan(8_000 - FETCH_BODY_LINE_WIDTH);\n+    });\n+  });\n+\n+  test(\"a body with no line breaks at all is still readable, line by line\", () => {\n+    // The reported case: a minified JSON listing is one enormous line, and `read` answers a\n+    // file whose first line is over its own budget with \"continue at line 1\" — the offset it\n+    // was just given — so opening the file without breaking it would fix nothing.\n+    const text = `[{\"path\":\"${\"a/very/long/path/\".repeat(2_000)}\"}]`;\n+    expect(text.includes(\"\\n\")).toBe(false);\n+\n+    withSavedBody({ url: \"https://api.example.com/tree\", method: \"GET\" }, (path) => {\n+      const saved = saveFetchBody({ url: \"https://api.example.com/tree\", method: \"GET\" }, text);\n+      const lines = readFileSync(path, \"utf8\").split(\"\\n\");\n+\n+      expect(saved.lines).toBeGreaterThan(1);\n+      for (const line of lines) expect(line.length).toBeLessThanOrEqual(FETCH_BODY_LINE_WIDTH);\n+      // The response holds no break of its own, so its characters are the file's lines with the\n+      // inserts taken back out — and the head and the line named split them with no gap and no\n+      // overlap.\n+      expect(lines.join(\"\")).toBe(text);\n+      expect(lines.slice(0, saved.continue_at - 1).join(\"\")).toBe(text.slice(0, saved.shown));\n+      expect(lines.slice(saved.continue_at - 1).join(\"\")).toBe(text.slice(saved.shown));\n+    });\n+  });\n+\n+  test(\"a line is never broken through a character, whatever the width\", () => {\n+    const text = `${\"x\".repeat(FETCH_BODY_LINE_WIDTH - 1)}🙂${\"y\".repeat(20_000)}`;\n+    withSavedBody({ url: \"https://emoji.example.com/list\", method: \"GET\" }, (path) => {\n+      saveFetchBody({ url: \"https://emoji.example.com/list\", method: \"GET\" }, text);\n+      const file = readFileSync(path, \"utf8\");\n+      expect(unpairedSurrogates(file)).toBe(0);\n+      expect(file.split(\"\\n\").join(\"\")).toBe(text);\n+    });\n+  });\n+\n+  test(\"a second call overwrites the same file, and a different request gets its own\", () => {\n+    const later = `{\"files\":[\"${\"z\".repeat(9_000)}\"]}`;\n+    withSavedBody({ url: \"https://api.example.com/search\", method: \"POST\", body: \"q=one\" }, (path) => {\n+      const first = saveFetchBody({ url: \"https://api.example.com/search\", method: \"POST\", body: \"q=one\" }, \"x\".repeat(9_000));\n+      expect(first.saved_to).toBe(path);\n+      const again = saveFetchBody({ url: \"https://api.example.com/search\", method: \"POST\", body: \"q=one\" }, later);\n+      expect(again.saved_to).toBe(path);\n+      expect(readFileSync(path, \"utf8\").split(\"\\n\").join(\"\")).toBe(later);\n+\n+      // One URL, two bodies: the same path for both would hand the second answer to a caller\n+      // reading what it saved from the first.\n+      const other = fetchBodyPath({ url: \"https://api.example.com/search\", method: \"POST\", body: \"q=two\" });\n+      expect(other).not.toBe(path);\n+      expect(other.startsWith(`${FETCH_BODY_DIR}/`)).toBe(true);\n+    });\n+  });\n+\n+  test(\"past the workspace's file ceiling the file stops and says what it dropped\", () => {\n+    const text = \"y\".repeat(FETCH_BODY_FILE_BUDGET + 100_000);\n+    withSavedBody({ url: \"https://big.example.com/everything\", method: \"GET\" }, (path) => {\n+      const saved = saveFetchBody({ url: \"https://big.example.com/everything\", method: \"GET\" }, text);\n+      const file = readFileSync(path, \"utf8\");\n+\n+      expect(saved.dropped).toBeGreaterThan(0);\n+      // The counts describe the response, not the part that fitted — and the file says so\n+      // itself, because a capped body that reads as complete is how an absent entry is\n+      // reported as an absent file.\n+      expect(saved.chars).toBe(text.length);\n+      expect(file.length).toBeLessThanOrEqual(FETCH_BODY_FILE_BUDGET);\n+      expect(file).toContain(`[${saved.dropped} characters dropped from the end;`);\n+    });\n+  }, 30_000);\n+});\ndiff --git a/src/entrypoints/tools/mcp/lib/fetch-body.ts b/src/entrypoints/tools/mcp/lib/fetch-body.ts\nnew file mode 100644\nindex 00000000..b77c0768\n--- /dev/null\n+++ b/src/entrypoints/tools/mcp/lib/fetch-body.ts\n@@ -0,0 +1,190 @@\n+/**\n+ * fetch-body.ts — a fetched response too long to return, on disk, and what stands in for it.\n+ *\n+ * ## Why a file\n+ *\n+ * A tool result is resent on every later inference of the run, so a page returned whole is\n+ * paid for on every turn. `fetch` cut the text at `TOOL_OUTPUT_BUDGET` and said\n+ * `[truncated at 8000 characters]`, which named no way to see the rest. A JSON listing keeps\n+ * its later entries after the cut, so what was lost was exactly what was being looked for —\n+ * konban #17 spent about six calls working around one cut. A file is not resent: the head\n+ * stays in the result, the file sits where `read` and `grep` reach it, and the rest costs one\n+ * call when it is wanted. Same shape as `get_pr_diff`'s saved diff (Issue #923).\n+ *\n+ * ## Why the file is wrapped\n+ *\n+ * `read` returns lines and stops when one line would take the whole of its own 8,000-character\n+ * budget. Measured: a file holding one 30,000-character line is answered with\n+ * `lines 1-0 of 1` and `Continue with read(path: \"...:1\")` — the offset the caller just used,\n+ * so no offset ever gets past it. That is a minified JSON body exactly, and a minified body is\n+ * the case the defect was reported against. So a line longer than `FETCH_BODY_LINE_WIDTH` is\n+ * broken when it is written: nothing is dropped, and reading from the line the result names\n+ * resumes at the next character of the response. The cost, and it is worth knowing: the file\n+ * is not byte-for-byte the response, so a value copied out of it may have a line break in it.\n+ *\n+ * ## Where the file goes\n+ *\n+ * Under `WORKSPACE_PATH`, and that is a constraint rather than a preference: an agent's `read`\n+ * and `grep` reach the checkout and `WORKSPACE_PATH` and nothing else (`mcp/files.ts`'s\n+ * `ROOTS` is built from the same constant). A file anywhere else is one this tool wrote and\n+ * its own caller cannot open.\n+ *\n+ * One name per REQUEST, overwritten on every call — the reasoning `pr-diff.ts` gives: the\n+ * second call answers about the URL as it is at that call, so there is never a stale copy to\n+ * read by accident, and one path is the whole of what a caller has to remember. The method\n+ * and body are part of the name as well as the URL, unlike the diff: two POSTs to one URL are\n+ * two different answers, and the same path for both would hand a caller the wrong one.\n+ */\n+import { createHash } from \"node:crypto\";\n+import { mkdirSync, writeFileSync } from \"node:fs\";\n+import { WORKSPACE_PATH } from \"../../../../domain/work/workspace.ts\";\n+import { capText, TOOL_OUTPUT_BUDGET } from \"../../../../shared/tool-output.ts\";\n+\n+/** The directory the bodies are saved in, under the one path an agent can read them from. */\n+export const FETCH_BODY_DIR = `${WORKSPACE_PATH}/fetch`;\n+\n+/**\n+ * How much of a body the file may hold, in characters.\n+ *\n+ * The workspace refuses to carry a single file past 1 MB (`domain/work/workspace-size.ts`),\n+ * and one file over it costs the whole workspace its carry into the next run. 900,000\n+ * characters is under that ceiling with room for a body written mostly in Japanese, which\n+ * weighs about three times its length. A body past this still loses its tail — the workspace\n+ * constraint speaking, not this tool's choice — and the file says so in its own marker.\n+ */\n+export const FETCH_BODY_FILE_BUDGET = 900_000;\n+\n+/**\n+ * Longest line written to a saved body, in characters.\n+ *\n+ * Well under `read`'s 8,000-character budget, so no line can stall a read, and small enough\n+ * that a caller starting at a line is within a few hundred characters of the part it wants.\n+ */\n+export const FETCH_BODY_LINE_WIDTH = 500;\n+\n+/** The request a saved body belongs to. Its text is what names the file. */\n+export interface FetchBodyRequest {\n+  url: string;\n+  method: string;\n+  body?: string;\n+}\n+\n+/** What one call to `fetch` saved, and where the text it did not return starts. */\n+export interface SavedFetchBody {\n+  saved_to: string;\n+  /** Characters in the response, whole — whether or not the file holds them all. */\n+  chars: number;\n+  /** Lines in the file, counted the way `read` counts them. */\n+  lines: number;\n+  /** Characters of the response the result shows: the head's length, and the index the rest starts at. */\n+  shown: number;\n+  /** 1-based line of the file that holds the response from character `shown` on. */\n+  continue_at: number;\n+  /** Characters of the response the file does not hold, past the workspace's ceiling. */\n+  dropped: number;\n+}\n+\n+/** One line of the wrapped text, and the character of the response it begins at. */\n+interface WrappedLine {\n+  text: string;\n+  start: number;\n+}\n+\n+/** Whether a UTF-16 code unit is the first half of a surrogate pair. */\n+function isHighSurrogate(code: number): boolean {\n+  return code >= 0xd800 && code <= 0xdbff;\n+}\n+\n+/**\n+ * `text` broken into lines no longer than `width`, with the character each line begins at.\n+ *\n+ * A break falls where the response already has one, and wherever a line would otherwise run\n+ * past `width`. The pieces in order are the response — a line's `text` is the response at its\n+ * `start` — and never is a pair split: half an emoji is not text any reader can put back\n+ * together.\n+ */\n+function wrap(text: string, width: number): WrappedLine[] {\n+  const lines: WrappedLine[] = [];\n+  let at = 0;\n+  for (const paragraph of text.split(\"\\n\")) {\n+    let from = 0;\n+    do {\n+      let to = Math.min(from + width, paragraph.length);\n+      if (to < paragraph.length && isHighSurrogate(paragraph.charCodeAt(to - 1))) to -= 1;\n+      lines.push({ text: paragraph.slice(from, to), start: at + from });\n+      from = to;\n+    } while (from < paragraph.length);\n+    at += paragraph.length + 1;\n+  }\n+  return lines;\n+}\n+\n+/** The file one request's body is saved to, under the workspace. */\n+export function fetchBodyPath(request: FetchBodyRequest): string {\n+  const url = new URL(request.url);\n+  const slug = `${url.host}${url.pathname}`\n+    .toLowerCase()\n+    .replace(/[^a-z0-9.]+/g, \"-\")\n+    .replace(/^[-.]+|[-.]+$/g, \"\")\n+    .slice(0, 60)\n+    .replace(/[-.]+$/, \"\");\n+  // The query is left out of the slug and hashed instead: it is where a token ends up, and a\n+  // filename is a thing that gets quoted in a comment.\n+  const digest = createHash(\"sha256\")\n+    .update(`${request.method} ${request.url}\\n${request.body ?? \"\"}`)\n+    .digest(\"hex\")\n+    .slice(0, 12);\n+  return `${FETCH_BODY_DIR}/${slug === \"\" ? \"\" : `${slug}-`}${digest}.txt`;\n+}\n+\n+/**\n+ * Save `text` as this request's file, and say what the result may show and where the rest is.\n+ *\n+ * `shown` is where the head ends, and it is a line start of the file by construction: a caller\n+ * reading from `continue_at` picks up at the next character of the response with nothing\n+ * repeated and nothing skipped. That is worth up to one line width short of the budget, which\n+ * is the trade the other way round from a cut mid-line. `continue_at` is inside the file\n+ * whatever `dropped` says, because the head is a tool result, far below the file's ceiling.\n+ *\n+ * No fallback to the text when the write fails: a caller handed the text after being told the\n+ * result is a path is the failure this file exists to end. The error names the path and the\n+ * reason, which is what a caller can act on.\n+ */\n+export function saveFetchBody(\n+  request: FetchBodyRequest,\n+  text: string,\n+  budget: number = TOOL_OUTPUT_BUDGET,\n+): SavedFetchBody {\n+  const wrapped = wrap(text, FETCH_BODY_LINE_WIDTH);\n+\n+  // The last line start at or before the budget. A budget narrower than one line leaves none,\n+  // and the head is then a plain cut with the first line named — the degenerate case, since\n+  // the tool's budget is sixteen line widths.\n+  let boundary = 0;\n+  for (let i = 1; i < wrapped.length; i += 1) {\n+    if (wrapped[i]!.start > budget) break;\n+    boundary = i;\n+  }\n+  const shown = boundary === 0 ? Math.min(budget, text.length) : wrapped[boundary]!.start;\n+\n+  const saved_to = fetchBodyPath(request);\n+  const kept = capText(wrapped.map((line) => line.text).join(\"\\n\"), FETCH_BODY_FILE_BUDGET, \"head\");\n+  try {\n+    mkdirSync(FETCH_BODY_DIR, { recursive: true });\n+    writeFileSync(saved_to, kept.text);\n+  } catch (error) {\n+    throw new Error(`the response from ${request.url} could not be saved to ${saved_to}: ${(error as Error).message}`);\n+  }\n+\n+  const fileLines = kept.text.split(\"\\n\");\n+  if (fileLines.length > 0 && fileLines[fileLines.length - 1] === \"\") fileLines.pop();\n+\n+  return {\n+    saved_to,\n+    chars: text.length,\n+    lines: fileLines.length,\n+    shown,\n+    continue_at: boundary + 1,\n+    dropped: kept.dropped,\n+  };\n+}\ndiff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts\nindex 6350fd91..7174fbf8 100644\n--- a/src/entrypoints/tools/mcp/mcp.test.ts\n+++ b/src/entrypoints/tools/mcp/mcp.test.ts\n@@ -8,6 +8,7 @@ import { pathToFileURL } from \"node:url\";\n // includes the run's own `TYPE` and `NUMBER`. See `hermeticEnv`.\n import { hermeticEnv, makeConfigDir } from \"../../../entrypoints/machinery/testing/harness.ts\";\n import { WORKSPACE_PATH } from \"../../../domain/work/workspace.ts\";\n+import { fetchBodyPath } from \"./lib/fetch-body.ts\";\n \n const SCRIPTS_DIR = join(process.cwd(), \"src/entrypoints/tools/mcp\");\n import { FAKE_GH_IMPL } from \"../../../entrypoints/machinery/testing/fake-gh-env.ts\";\n@@ -6180,6 +6181,80 @@ describe(\"mcp/web.ts\", () => {\n       expect(r.result.content[0].text, url).toContain(\"http\");\n     }\n   });\n+\n+  /** Something on a port the OS picks, answering every request with `body`. */\n+  function serve(body: string): { url: string; stop: () => void } {\n+    const server = Bun.serve({\n+      port: 0,\n+      hostname: \"127.0.0.1\",\n+      fetch: () => new Response(body, { headers: { \"content-type\": \"application/json\" } }),\n+    });\n+    return { url: `http://127.0.0.1:${server.port}/api/files`, stop: () => void server.stop(true) };\n+  }\n+\n+  /** The path the result names, and the line it says to continue from. */\n+  function savedIn(text: string): { path: string; continueAt: number } {\n+    const path = new RegExp(`${WORKSPACE_PATH}/fetch/\\\\S+?\\\\.txt`).exec(text)?.[0];\n+    const continueAt = /continue with read\\(path: \"[^\"]*:(\\d+)\"\\)/.exec(text)?.[1];\n+    if (!path || !continueAt) throw new Error(`the result named no saved file: ${text.slice(-500)}`);\n+    return { path, continueAt: Number(continueAt) };\n+  }\n+\n+  // The defect this exists for, in the shape it was reported: a listing is one JSON line, the\n+  // part being looked for is after the cut, and re-fetching the URL was the only way to see\n+  // it. What has to hold is that the file's line the result names continues at the very next\n+  // character — nothing dropped between the head and it, nothing shown twice.\n+  test(\"a response over the budget is saved, and reading from the line it names continues it\", async () => {\n+    const listing = `[${Array.from({ length: 1_200 }, (_, i) => `{\"name\":\"file-${i}.ts\",\"size\":${i}}`).join(\",\")}]`;\n+    expect(listing.length).toBeGreaterThan(23_000);\n+    const site = serve(listing);\n+    const request = { url: site.url, method: \"GET\" };\n+    try {\n+      const r = await sendRequest(\"web.ts\", {\n+        jsonrpc: \"2.0\",\n+        id: 6,\n+        method: \"tools/call\",\n+        params: { name: \"fetch\", arguments: { url: site.url } },\n+      });\n+      const text: string = r.result.content[0].text;\n+      expect(r.result.isError).toBeFalsy();\n+\n+      const { path, continueAt } = savedIn(text);\n+      const shown = Number(/Showing the first (\\d+) of (\\d+) characters/.exec(text)?.[1]);\n+      expect(Number(/Showing the first (\\d+) of (\\d+) characters/.exec(text)?.[2])).toBe(listing.length);\n+      // The head is the response's own front, character for character.\n+      expect(text.slice(0, shown)).toBe(listing.slice(0, shown));\n+\n+      // The listing has no break of its own, so the file's lines with the inserted breaks taken\n+      // back out are the response: the head is its front, and the named line is exactly what\n+      // follows — which is what makes one `read` enough where a re-fetch used to be.\n+      const lines = readFileSync(path, \"utf8\").split(\"\\n\");\n+      expect(lines.slice(0, continueAt - 1).join(\"\")).toBe(listing.slice(0, shown));\n+      expect(lines.slice(continueAt - 1).join(\"\")).toBe(listing.slice(shown));\n+      expect(lines[lines.length - 1]).toContain('\"name\":\"file-1199.ts\"');\n+    } finally {\n+      site.stop();\n+      rmSync(fetchBodyPath(request), { force: true });\n+    }\n+  }, 30_000);\n+\n+  test(\"a response that fits is returned as it is, and writes no file\", async () => {\n+    const site = serve('{\"ok\":true}');\n+    const request = { url: site.url, method: \"GET\" };\n+    try {\n+      const r = await sendRequest(\"web.ts\", {\n+        jsonrpc: \"2.0\",\n+        id: 7,\n+        method: \"tools/call\",\n+        params: { name: \"fetch\", arguments: { url: site.url } },\n+      });\n+      expect(r.result.content[0].text).toBe('{\"ok\":true}');\n+      expect(existsSync(fetchBodyPath(request))).toBe(false);\n+    } finally {\n+      site.stop();\n+      rmSync(fetchBodyPath(request), { force: true });\n+    }\n+  });\n });\n \n describe(\"mcp/files.ts\", () => {\ndiff --git a/src/entrypoints/tools/mcp/web.ts b/src/entrypoints/tools/mcp/web.ts\nindex cdcb18bb..057d60ec 100644\n--- a/src/entrypoints/tools/mcp/web.ts\n+++ b/src/entrypoints/tools/mcp/web.ts\n@@ -14,13 +14,16 @@\n  * as something it can look at rather than as base64 in the prose.\n  *\n  * Bounds the response. A page with no limit can spend an entire context window\n- * in one call.\n+ * in one call. What does not fit is not discarded: it is saved in the workspace\n+ * and the result names the file, so a listing's tail is one `read` away rather\n+ * than gone — see `lib/fetch-body.ts`.\n  */\n import { buildMcpTools, defineMcpTool, serveMcpServer, z, type McpToolResult } from \"../../../adapters/mcp/mcp-tool.ts\";\n import { htmlToMarkdown } from \"../../../shared/html-to-markdown.ts\";\n import { MAX_IMAGE_BYTES, sniffMimeType } from \"../../../adapters/github/issue-images.ts\";\n import { TOOL_OUTPUT_BUDGET } from \"../../../shared/tool-output.ts\";\n import { hardenCredentialHolder } from \"../lib/harden.ts\";\n+import { FETCH_BODY_FILE_BUDGET, saveFetchBody } from \"./lib/fetch-body.ts\";\n \n /** Longest text returned from one fetch. */\n // One budget for every tool, from `shared/tool-output.ts`. This was 60,000 here, 50,000\n@@ -147,17 +150,32 @@ async function fetchUrl(a: z.infer<typeof FETCH_SCHEMA>): Promise<McpToolResult>\n   const body = await response.text();\n   const isHtml = declared.includes(\"html\") || /^\\s*<(!doctype|html)\\b/i.test(body);\n   const text = a.raw || !isHtml ? body : htmlToMarkdown(body);\n-  const clipped = text.length > MAX_TEXT_CHARS;\n+  const over = text.length > MAX_TEXT_CHARS;\n \n   log(\n     `fetch: ${response.status}, ${body.length}B in -> ${text.length} chars out` +\n-      `${clipped ? \" (clipped)\" : \"\"}, ${Date.now() - started}ms`,\n+      `${over ? \" (over budget, saved)\" : \"\"}, ${Date.now() - started}ms`,\n   );\n \n+  if (!over) return { text };\n+\n+  // Over the budget the head is returned and the whole text goes to a file the caller can\n+  // read. The head ends where a line of that file begins, so the `read` this note names\n+  // resumes at the next character — nothing dropped between them and nothing repeated.\n+  const saved = saveFetchBody({ url: a.url, method: a.method, body: a.body }, text, MAX_TEXT_CHARS);\n+  log(`fetch: saved ${saved.chars} chars to ${saved.saved_to}, ${saved.lines} lines`);\n+\n   return {\n     text:\n-      text.slice(0, MAX_TEXT_CHARS) +\n-      (clipped ? `\\n\\n[truncated at ${MAX_TEXT_CHARS} characters]` : \"\"),\n+      text.slice(0, saved.shown) +\n+      `\\n\\n[Showing the first ${saved.shown} of ${saved.chars} characters. The whole response is saved at ` +\n+      `${saved.saved_to}, ${saved.lines} lines: continue with read(path: \"${saved.saved_to}:${saved.continue_at}\"), ` +\n+      `or read from near the end of the file when the end is what you want.` +\n+      (saved.dropped > 0\n+        ? ` The response is past what one workspace file may hold, so the file itself stops at ` +\n+          `${FETCH_BODY_FILE_BUDGET} characters and says so.`\n+        : \"\") +\n+      \"]\",\n   };\n }\n \n@@ -165,7 +183,7 @@ const { tools, dispatch } = buildMcpTools([\n   defineMcpTool({\n     name: \"fetch\",\n     description:\n-      \"Fetch a URL and return its content. HTML is converted to Markdown so the result is readable prose rather than markup; pass raw: true to get the body unchanged. A URL that resolves to an image is returned as an image for models that can read one. Supports POST with a form-encoded body for endpoints that require it. An unreachable host, or a status outside 2xx, is an error rather than a result. A successful call is not an answer: a login wall, a consent page, a bot check and a service's front page each arrive as a 200 with an ordinary content-type. Read what came back and check that it is what the URL promised — a result list with no links in it, a documentation page with no documentation, an image announcement whose bytes are not an image are all a fetch that failed without saying so. Report such a response as the answer you did not get, never as the answer.\",\n+      \"Fetch a URL and return its content. HTML is converted to Markdown so the result is readable prose rather than markup; pass raw: true to get the body unchanged. A URL that resolves to an image is returned as an image for models that can read one. Supports POST with a form-encoded body for endpoints that require it. A response longer than the tool budget is saved in full under the workspace: the result carries its beginning and the file's path, and the rest is read from that path with the read tool, either from the line the result names or from near the end of the file — so a listing whose tail matters costs one read, never another fetch. An unreachable host, or a status outside 2xx, is an error rather than a result. A successful call is not an answer: a login wall, a consent page, a bot check and a service's front page each arrive as a 200 with an ordinary content-type. Read what came back and check that it is what the URL promised — a result list with no links in it, a documentation page with no documentation, an image announcement whose bytes are not an image are all a fetch that failed without saying so. Report such a response as the answer you did not get, never as the answer.\",\n     schema: FETCH_SCHEMA,\n     handler: fetchUrl,\n   }),\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-06T13:09:25Z",
+        "event_type": "pr_diff",
+        "id": "pr-1005-diff",
+        "layer": "github-context",
+        "sha": "a165cdc4",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9838f477a3755101",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/domain/work/workspace-size.ts\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-bc51434e57e78928",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 55,110p src/entrypoints/tools/hooks/workspace-guard.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The reviewer found a real defect: `FETCH_BODY_FILE_BUDGET = 900_000` characters can exceed the 1 MB byte ceiling for multibyte text, and my comment claimed \"room\" wrongly.\n\nLet me verify the facts in the repo:\n- `src/domain/work/workspace-size.ts` MAX_FILE_BYTES = 1024*1024, and `workspace-guard.ts` measures `statSync(path).size`.\n\nFix: derive budget from `MAX_FILE_BYTES / 3` = 349,525. Import MAX_FILE_BYTES from workspace-size.ts and compute.\n\nCheck: is MAX_FILE_BYTES exported from `src/domain/work/workspace-size.ts`? Let me read it. Also check whether there's a helper for this already.\n\nCareful: does pruning to 349,525 chars hurt? It means a Japanese page over ~350k chars loses the tail. Acceptable per review.\n\nAlso: capText's note is added on top? capText returns text ≤ budget (note inside budget), so file ≤ 349,525 chars → bytes ≤ 3 × 349,525 = 1,048,575 ≤ 1,048,576 ✓ (UTF-16 code unit → at most 3 bytes in UTF-8; a surrogate pair is 2 code units → 4 bytes = 2 bytes per unit ✓). Good.\n\nThen update the comment, and the test: multibyte body + assert `Buffer.byteLength(file) <= MAX_FILE_BYTES`. Also the existing test uses `file.length <= FETCH_BODY_FILE_BUDGET`.\n\nAlso need to check: is there anything else that asserts 900_000? The test imports FETCH_BODY_FILE_BUDGET, uses `FETCH_BODY_FILE_BUDGET + 100_000` chars of \"y\" → dropped>0 ✓ (still true at 349,525 + 100,000).\n\nLet me now look at workspace-size.ts and workspace-guard.ts to confirm, then implement.\n\nAlso re-examine: does `capText` guarantee ≤ budget characters? Yes: room = budget - noteLen; text.slice(0, room).length = min(room, len); plus note of length ≤ noteLen (computed with text.length digits which is ≥ actual) → total ≤ budget. In the head case: `text.slice(0, room) + note(...).trimEnd()`. ✓\n\nBut careful: the joined wrapped text has inserted \"\\n\"s, so the full text length may exceed budget → capText caps at budget chars → bytes ≤ 3×budget ✓.\n\nLet me also double check the guard's actual ceiling measurement: read workspace-size.ts.\n\nThen: after the fix, re-run the specific tests + typecheck, then commit & push, then update the PR body (the body's \"Verification\" and the wrap/ceiling mentions — the body doesn't mention 900k explicitly. It says \"a body past the 900,000-character workspace ceiling keeps its front\". Yes it does mention 900,000-character in the verification bullet. Must update with update_pr.)\n\nThen create_pr? No — the PR exists (#1005); push and update_pr. Wait: is this run on the PR? The prompt shows the PR #1005 and reviewer's review; the run instructions say \"If a review requests changes, inspect the current pull request and address only concrete findings, then validate, commit, and update the same pull request.\" And then dispatch reviewer again? The loop: after commit, create_pr dispatches validation... but create_pr requires a PR not exist? Actually `create_pr` \"Create a pull request from the checked-out Atomaton branch\" — the branch already has a PR. Hmm. The re-entry guidance says \"validate, commit, and update the same pull request\". So: commit_and_push, then update_pr, and then... the closing message should dispatch /reviewer again to re-review. Since validation runs on push presumably (the workflow triggers on the PR), and the reviewer needs dispatching — the closing message can end with `/reviewer` asking for re-review.\n\nHmm, but the role table says the outcome for \"a review requests changes\" is: inspect, address, validate, commit, update the same pull request. And the closing message: to hand work to a colleague, `/reviewer`. The reviewer said \"The budget, its comment and its test are corrected on this branch, and I re-review the result.\" So dispatch /reviewer.\n\nLet me first do the code work.\n\nAlso I should double check the second part of the review: nothing else to fix. Let me check workspace-size.ts.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_353f1e86-7539-4258-87b9-77a7498bfd33",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/domain/work/workspace-size.ts lines 1-102 of 102\n\n1\t/**\n2\t * workspace-size.ts — when the scratch workspace has grown past what will be kept.\n3\t *\n4\t * ## Why this is checked during the run and not when the workspace is saved\n5\t *\n6\t * Saving happens after the agent has finished. A limit enforced there is correct and\n7\t * useless: the run that wrote the 900 MB file is over, its `/tmp` is gone with the job,\n8\t * and the next run restores the last version that *did* fit — so the agent that is told\n9\t * has nothing to delete and did nothing wrong. The condition has to be reported while\n10\t * the files still exist and the agent can still remove them.\n11\t *\n12\t * So this runs from an `after_tool` hook on every tool, and what it produces is a notice\n13\t * appended to whatever result the agent was already reading. Every tool, because an\n14\t * agent may write a large file through one server and then spend twenty calls in\n15\t * another; a hook on the writing server alone would say nothing for those twenty.\n16\t *\n17\t * ## What the numbers are, and what they are not\n18\t *\n19\t * Measured over every issue this repository has run: the whole `workspace/` tree on\n20\t * `atomaton-data` is **five files and 142 bytes**. The limits below are not tuned against\n21\t * that distribution, because there is nothing there to tune against — they are set where\n22\t * a legitimate use cannot reach and an accident lands immediately.\n23\t *\n24\t * ```text\n25\t *   total       5 MB    ~37,000x the measured usage; one build artifact exceeds it\n26\t *   one file    1 MB    separates \"a big thing\" from \"many small things\", which\n27\t *                       have different causes and different fixes\n28\t *   files        200    a copied node_modules trips this before it trips the bytes\n29\t * ```\n30\t *\n31\t * The three exist separately because the notice has to say what to do, and \"delete the\n32\t * 900 MB bundle\" and \"you have copied a dependency tree in here\" are different\n33\t * sentences.\n34\t */\n35\t\n36\t/** Everything the limits are compared against, and everything the notice quotes. */\n37\texport interface WorkspaceUsage {\n38\t  bytes: number;\n39\t  files: number;\n40\t  /** The largest files, biggest first, so the notice can name them. */\n41\t  largest: { path: string; bytes: number }[];\n42\t}\n43\t\n44\t/** Total size of the workspace, above which nothing in it is carried forward. */\n45\texport const MAX_TOTAL_BYTES = 5 * 1024 * 1024;\n46\t\n47\t/** Size of a single file, above which that file alone is the problem. */\n48\texport const MAX_FILE_BYTES = 1024 * 1024;\n49\t\n50\t/** How many files may be there, whatever they weigh. */\n51\texport const MAX_FILES = 200;\n52\t\n53\t/** How many of the largest files the notice names. Enough to act on, not a listing. */\n54\tconst NAMED = 3;\n55\t\n56\tfunction readable(bytes: number): string {\n57\t  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;\n58\t  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;\n59\t  return `${bytes} bytes`;\n60\t}\n61\t\n62\t/**\n63\t * What to tell the agent, or nothing.\n64\t *\n65\t * Phrased as a consequence rather than as a rule: \"nothing you put there will reach the\n66\t * next run\" is a fact about its work, where \"the workspace exceeds its limit\" is a fact\n67\t * about our configuration. Measured elsewhere in this repository, a refusal that said\n68\t * what to do instead was followed and one that only said no was not.\n69\t */\n70\texport function overLimitNotice(usage: WorkspaceUsage, path: string): string | undefined {\n71\t  const reasons: string[] = [];\n72\t  if (usage.bytes > MAX_TOTAL_BYTES) {\n73\t    reasons.push(`it holds ${readable(usage.bytes)}, over the ${readable(MAX_TOTAL_BYTES)} limit`);\n74\t  }\n75\t  if (usage.files > MAX_FILES) {\n76\t    reasons.push(`it holds ${usage.files} files, over the limit of ${MAX_FILES}`);\n77\t  }\n78\t  const huge = usage.largest.filter((f) => f.bytes > MAX_FILE_BYTES);\n79\t  if (huge.length > 0) {\n80\t    const subject = huge.length === 1 ? \"one file is\" : `${huge.length} files are`;\n81\t    reasons.push(`${subject} over the ${readable(MAX_FILE_BYTES)} single-file limit`);\n82\t  }\n83\t  if (reasons.length === 0) return undefined;\n84\t\n85\t  const named = usage.largest\n86\t    .slice(0, NAMED)\n87\t    .map((f) => `  ${readable(f.bytes).padStart(9)}  ${f.path}`)\n88\t    .join(\"\\n\");\n89\t\n90\t  return [\n91\t    `--- ${path} is over its limit; this is not part of the answer above ---`,\n92\t    `Nothing you have put there will reach the next run on this issue: ${reasons.join(\", and \")}.`,\n93\t    \"\",\n94\t    \"The largest are:\",\n95\t    named,\n96\t    \"\",\n97\t    `Delete what the next run does not need. ${path} is an ordinary directory, so the ` +\n98\t      \"tools you already use remove a file there. Build output, dependency trees and logs do not \" +\n99\t      \"belong in it; notes, scratch scripts and intermediate results do. If what is there is only \" +\n100\t      \"useful to you now, leave it and let it go when this run ends.\",\n101\t  ].join(\"\\n\");\n102\t}",
+      "tool_call_id": "chatcmpl-tool-9838f477a3755101"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"      continue;\\n    }\\n    for (const entry of entries) {\\n      if (usage.files >= WALK_CEILING) break;\\n      const path = join(dir, entry.name);\\n      if (entry.isDirectory()) {\\n        stack.push(path);\\n        continue;\\n      }\\n      // Symlinks are counted as the link, not as what they point at: following them\\n      // would let one into a size that is not in the workspace at all, and would\\n      // loop on a cycle.\\n      if (!entry.isFile()) continue;\\n      let size;\\n      try {\\n        size = statSync(path).size;\\n      } catch {\\n        continue;\\n      }\\n      usage.files += 1;\\n      usage.bytes += size;\\n      usage.largest.push({ path, bytes: size });\\n      if (usage.largest.length > KEEP_LARGEST * 4) {\\n        usage.largest.sort((a, b) => b.bytes - a.bytes);\\n        usage.largest.length = KEEP_LARGEST;\\n      }\\n    }\\n  }\\n\\n  usage.largest.sort((a, b) => b.bytes - a.bytes);\\n  usage.largest.length = Math.min(usage.largest.length, KEEP_LARGEST);\\n  return usage;\\n}\\n\\nasync function main(): Promise<void> {\\n  // The payload is read and discarded. Nothing here depends on which tool ran: the\\n  // question is about the directory's state, and the answer is the same whoever asked.\\n  // It is still read, because leaving stdin unread closes the pipe under the writer.\\n  try {\\n    await new Response(Bun.stdin.stream()).text();\\n  } catch {\\n    // Nothing to do with it either way.\\n  }\\n\\n  try {\\n    const notice = overLimitNotice(measure(WORKSPACE_PATH), WORKSPACE_PATH);\\n    if (notice !== undefined) {\\n      console.error(`[workspace-guard] the workspace is over its limit; telling the agent`);\\n      console.log(JSON.stringify({ notice }));\\n    }\\n  } catch (error) {\\n    // Never the agent's problem. The run log is where this belongs.\\n    console.error(`[workspace-guard] could not measure ${WORKSPACE_PATH}: ${(error as Error).message}`);\\n  }\\n}\\n\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":293}",
+      "tool_call_id": "chatcmpl-tool-bc51434e57e78928"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b4c9e077ce2aedf2",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -rn \\\"900_000\\\\|900,000\\\" src/entrypoints/tools/mcp/ | head\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed: `MAX_FILE_BYTES = 1024*1024`, measured with `statSync().size` (bytes). So the fix:\n\n```ts\nimport { MAX_FILE_BYTES } from \"../../../../domain/work/workspace-size.ts\";\n\n/**\n * How much of a body the file may hold, in characters.\n *\n * The workspace refuses to carry a single file past `MAX_FILE_BYTES` and measures it with\n * `statSync().size`, so the bound has to be counted in the bytes the file weighs rather than\n * the characters it shows. A UTF-8 byte costs at most three UTF-16 code units... \n */\nexport const FETCH_BODY_FILE_BUDGET = Math.floor(MAX_FILE_BYTES / 3);\n```\n\nMAX_FILE_BYTES/3 = 1048576/3 = 349525.33 → 349525. 3×349525 = 1,048,575 ≤ 1,048,576 ✓.\n\nComment rewrite: state the bound, how it is derived, and the cost.\n\nAlso: what about the \"one file over the cropped limit costs the whole workspace\" — mention the cost: a body over ~350k characters keeps only its front, and that includes a Japanese page of about a third that many characters... hmm careful: 349,525 characters of Japanese = 3 bytes each = 1,048,575 bytes ✓ so the char budget is exactly the byte limit for 3-byte text. For ASCII text, 349,525 chars is only 350 KB — well under, so ASCII bodies are cut earlier than the ceiling requires. That's the price of a bound counted in characters: uniform, and safe for every body.\n\nShould I be cleverer — cap by bytes? capText counts characters. I could compute a budget from the text's own weight... e.g. compute budget as min(chars allowed by bytes). But keeping it simple is right: the constant bound is derived and safe for all input, and the comment states the cost. The reviewer asked exactly for that.\n\nNow the \"why the head\" and note text in web.ts mentions `FETCH_BODY_FILE_BUDGET` characters — with the new number, the note sentence \"The response is past what one workspace file may hold, so the file itself stops at 349525 characters and says so.\" Fine.\n\nAlso update the \"Why the file is wrapped\" doc? No change needed.\n\nTest changes:\n- The ceiling test: build a multibyte body: `\"あ\".repeat(FETCH_BODY_FILE_BUDGET + 100_000)` (~450k chars, 1.3MB in memory — fine). Assert:\n  - `Buffer.byteLength(file) <= MAX_FILE_BYTES`\n  - `file.length <= FETCH_BODY_FILE_BUDGET`\n  - dropped > 0, marker present.\n  Also keep a mostly-ASCII case? The multibyte case is the strict one. I'll test the multibyte body (the defect) and assert both byte and char bounds.\n\nImport MAX_FILE_BYTES into the test.\n\nAlso update the test file's header doc which says \"past the 900,000-character file budget\" → \"past the file budget\".\n\nAnd my earlier text in `fetch-body.test.ts` header mentions 900,000. Update.\n\nAlso check other places referencing 900,000: `fetch-body.ts` doc \"past the 900,000-character file budget\"? The header doc doesn't mention 900k anymore (it did? \"A body past this still loses its tail\"). Let me grep for 900.\n\nLet me implement.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_c62051f7-0458-41f4-b01c-042f4d51f0e1",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"src/entrypoints/tools/mcp/lib/github/pr-diff.ts:38: * mostly ASCII, so 900,000 characters is under that ceiling with room to spare — a diff\\nsrc/entrypoints/tools/mcp/lib/github/pr-diff.ts:42:export const PR_DIFF_FILE_BUDGET = 900_000;\\nsrc/entrypoints/tools/mcp/lib/github/pr-diff.test.ts:5: * be reached through one: a diff past the 900,000-character budget is several times the\\nsrc/entrypoints/tools/mcp/lib/github/pr-diff.test.ts:87:   * The case the 900,000 exists for: a diff larger than a workspace file may be. What has\\nsrc/entrypoints/tools/mcp/lib/fetch-body.test.ts:5: * the interesting case cannot be reached through one. A body past the 900,000-character file\\nsrc/entrypoints/tools/mcp/lib/fetch-body.ts:50: * and one file over it costs the whole workspace its carry into the next run. 900,000\\nsrc/entrypoints/tools/mcp/lib/fetch-body.ts:55:export const FETCH_BODY_FILE_BUDGET = 900_000;\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":198}",
+      "tool_call_id": "chatcmpl-tool-b4c9e077ce2aedf2"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ae134f9b0ddd083b",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"/**\\n * How much of a body the file may hold, in characters.\\n *\\n * Derived from the ceiling the workspace enforces, in the unit the workspace enforces it in:\\n * `workspace-guard` measures a file with `statSync().size`, so the limit is BYTES, and one\\n * file over it costs the whole workspace its carry into the next run\\n * (`domain/work/workspace-size.ts`). A UTF-16 code unit is at most three UTF-8 bytes, and\\n * `capText` returns at most the budget in code units, so a budget of a third of the ceiling\\n * cannot be written past it whatever the body holds — a Japanese page is three bytes a\\n * character where ASCII is one.\\n *\\n * The cost, and it is the price of a bound a reader can count in the characters they see: a\\n * body over 349,525 characters keeps only its front, so an ASCII page is written a third of\\n * the size the workspace would have carried. The file says so in its own marker.\\n */\\nexport const FETCH_BODY_FILE_BUDGET = Math.floor(MAX_FILE_BYTES / 3);\", \"old_string\": \"/**\\n * How much of a body the file may hold, in characters.\\n *\\n * The workspace refuses to carry a single file past 1 MB (`domain/work/workspace-size.ts`),\\n * and one file over it costs the whole workspace its carry into the next run. 900,000\\n * characters is under that ceiling with room for a body written mostly in Japanese, which\\n * weighs about three times its length. A body past this still loses its tail — the workspace\\n * constraint speaking, not this tool's choice — and the file says so in its own marker.\\n */\\nexport const FETCH_BODY_FILE_BUDGET = 900_000;\", \"path\": \"src/entrypoints/tools/mcp/lib/fetch-body.ts\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-a14265717d6bd899",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"import { WORKSPACE_PATH } from \\\"../../../../domain/work/workspace.ts\\\";\\nimport { MAX_FILE_BYTES } from \\\"../../../../domain/work/workspace-size.ts\\\";\\nimport { capText, TOOL_OUTPUT_BUDGET } from \\\"../../../../shared/tool-output.ts\\\";\", \"old_string\": \"import { WORKSPACE_PATH } from \\\"../../../../domain/work/workspace.ts\\\";\\nimport { capText, TOOL_OUTPUT_BUDGET } from \\\"../../../../shared/tool-output.ts\\\";\", \"path\": \"src/entrypoints/tools/mcp/lib/fetch-body.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/tools/mcp/lib/fetch-body.ts.",
+      "tool_call_id": "chatcmpl-tool-ae134f9b0ddd083b"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/tools/mcp/lib/fetch-body.ts.",
+      "tool_call_id": "chatcmpl-tool-a14265717d6bd899"
+    },
+    {
+      "role": "assistant",
+      "content": "Now the test — a multibyte body bounded in bytes, which is what the previous assertion missed:\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bb7b2af231a20119",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/entrypoints/tools/mcp/lib/fetch-body.test.ts:130-142\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/tools/mcp/lib/fetch-body.test.ts lines 130-142 of 142\n\n130\t      const saved = saveFetchBody({ url: \"https://big.example.com/everything\", method: \"GET\" }, text);\n131\t      const file = readFileSync(path, \"utf8\");\n132\t\n133\t      expect(saved.dropped).toBeGreaterThan(0);\n134\t      // The counts describe the response, not the part that fitted — and the file says so\n135\t      // itself, because a capped body that reads as complete is how an absent entry is\n136\t      // reported as an absent file.\n137\t      expect(saved.chars).toBe(text.length);\n138\t      expect(file.length).toBeLessThanOrEqual(FETCH_BODY_FILE_BUDGET);\n139\t      expect(file).toContain(`[${saved.dropped} characters dropped from the end;`);\n140\t    });\n141\t  }, 30_000);\n142\t});",
+      "tool_call_id": "chatcmpl-tool-bb7b2af231a20119"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b0c8e779da6b0072",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && python3 - <<'EOF'\\nimport pathlib\\np = pathlib.Path(\\\"src/entrypoints/tools/mcp/lib/fetch-body.test.ts\\\")\\ns = p.read_text()\\n\\ns = s.replace(\\\"\\\"\\\" * the interesting case cannot be reached through one. A body past the 900,000-character file\\n * budget does not fit in a fixture an HTTP server would serve, and the wrap width cannot be\\n * exercised at all through the tool's own 8,000-character cut — `saveFetchBody` takes the text,\\n * which is what makes both testable.\\\"\\\"\\\",\\n\\\"\\\"\\\" * the interesting case cannot be reached through one. A body past the file budget does not fit\\n * in a fixture an HTTP server would serve, and the wrap width cannot be exercised at all through\\n * the tool's own 8,000-character cut — `saveFetchBody` takes the text, which is what makes both\\n * testable.\\\"\\\"\\\")\\n\\ns = s.replace(\\\"\\\"\\\"import { readFileSync, rmSync } from \\\"node:fs\\\";\\\"\\\"\\\",\\n\\\"\\\"\\\"import { readFileSync, rmSync } from \\\"node:fs\\\";\\nimport { MAX_FILE_BYTES } from \\\"../../../../domain/work/workspace-size.ts\\\";\\\"\\\"\\\")\\n\\ns = s.replace(\\\"\\\"\\\"  test(\\\"past the workspace's file ceiling the file stops and says what it dropped\\\", () => {\\n    const text = \\\"y\\\".repeat(FETCH_BODY_FILE_BUDGET + 100_000);\\\"\\\"\\\",\\n\\\"\\\"\\\"  // The workspace measures a file with `statSync().size`, so the ceiling is bytes and a budget\\n  // counted in characters has to assume the dearest character. Japanese is that case here rather\\n  // than the corner: at three bytes each, a body this size is what fills the ceiling exactly.\\n  test(\\\"past the workspace's file ceiling the file stops and says what it dropped\\\", () => {\\n    const text = \\\"あ\\\".repeat(FETCH_BODY_FILE_BUDGET + 100_000);\\\"\\\"\\\")\\n\\ns = s.replace(\\\"\\\"\\\"      expect(saved.chars).toBe(text.length);\\n      expect(file.length).toBeLessThanOrEqual(FETCH_BODY_FILE_BUDGET);\\\"\\\"\\\",\\n\\\"\\\"\\\"      expect(saved.chars).toBe(text.length);\\n      expect(file.length).toBeLessThanOrEqual(FETCH_BODY_FILE_BUDGET);\\n      // The bound that matters: the file the workspace will carry on to the next run.\\n      expect(Buffer.byteLength(file, \\\"utf8\\\")).toBeLessThanOrEqual(MAX_FILE_BYTES);\\\"\\\"\\\")\\np.write_text(s)\\nEOF\\nbun test src/entrypoints/tools/mcp/lib/fetch-body.test.ts 2>&1 | tail -12\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"\\nsrc/entrypoints/tools/mcp/lib/fetch-body.test.ts:\\n(pass) saving a fetched body > the head is the file's front and the line named holds the very next character [2.38ms]\\n(pass) saving a fetched body > a body with no line breaks at all is still readable, line by line [0.45ms]\\n(pass) saving a fetched body > a line is never broken through a character, whatever the width [0.97ms]\\n(pass) saving a fetched body > a second call overwrites the same file, and a different request gets its own [0.43ms]\\n(pass) saving a fetched body > past the workspace's file ceiling the file stops and says what it dropped [3.66ms]\\n\\n 5 pass\\n 0 fail\\n 97 expect() calls\\nRan 5 tests across 1 file. [21.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":246}",
+      "tool_call_id": "chatcmpl-tool-b0c8e779da6b0072"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b3335092bf95ec56",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run typecheck 2>&1 | tail -3 && bun test src/entrypoints/tools/mcp/mcp.test.ts -t \\\"mcp/web.ts\\\" 2>&1 | tail -6\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Passing. But does the new test actually *fail* on the old budget? Let me verify the assertion is load-bearing: temporarily compute with 900_000 and see byte length. Quick check: a file of 900,000 \"あ\" chars = 2.7 MB > 1 MB → the assertion would fail ✓ (obvious). But let me actually confirm that `capText(text, 349525, \"head\")` on あ text yields byte length ≤ 1,048,576 — that's implied by 3 × 349,525. The test passes, confirming ✓.\n\nHmm, but there's a subtlety I should verify: the wrapped text is prefixed by nothing and the cap applies to the *joined* text. Bytes = 3 per あ. 349,525 × 3 = 1,048,575 ✓.\n\nBut wait: is the capText result length exactly ≤ budget including note? The test asserts both. ✓ passed.\n\nNow, should the ceiling test also keep an ASCII check? Not necessary.\n\nAlso update the \"wrap width\"/other comments that referenced the ceiling \"far below the file ceiling\" — still true (8,000 vs 349,525) ✓.\n\nNow also check the `web.ts` note: mentions `FETCH_BODY_FILE_BUDGET` in the dropped case ✓ (now 349525).\n\nAlso let me re-run typecheck, scan-secrets, and the web.ts server tests (unchanged but cheap), plus the full suite? The full suite takes ~400s. Worth it for a budget change — yes, run it (the change touches a constant used in one module; but budget affects nothing else). I'll run typecheck + the mcp test file + full `bun run test` to be safe.\n\nActually, the diff is small; full test suite run costs ~7 min of wall time but I have budget. Let's run it to be able to say the suite passes on the new head.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_4e8ed8a8-e0d7-4afa-8c7a-4dd53d2022cb",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"$ tsc --noEmit\\n\\n 6 pass\\n 202 filtered out\\n 0 fail\\n 21 expect() calls\\nRan 6 tests across 1 file. [1059.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":7519}",
+      "tool_call_id": "chatcmpl-tool-b3335092bf95ec56"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-98dff8ba80ecdecc",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run src/entrypoints/machinery/scan-secrets.ts 2>&1 | tail -3 && bun run test 2>&1 | tail -6\", \"timeout_seconds\": 1500}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"Scanning 6ecf1ad90c20eea9b173b63317aedfb84306c1ba..HEAD\\n::error::could not resolve the latest gitleaks release (gh exited 4); the scan did not run, so nothing was looked at and nothing was found — this is not a credential in this branch. Re-run this check to scan the branch.\\n(pass) shell-guard.ts > unparseable input is refused [9.45ms]\\n\\n 3415 pass\\n 0 fail\\n 10946 expect() calls\\nRan 3415 tests across 245 files. [394.14s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":407928}",
+      "tool_call_id": "chatcmpl-tool-98dff8ba80ecdecc"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9813da9e9deeaac0",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git diff --stat && git diff src/entrypoints/tools/mcp/lib/fetch-body.ts | head -60\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Full suite: 3415 pass on the new tree ✓ (97 expects in the unit file vs 96 — new assertion included).\n\nThe scan-secrets run failed with an environment problem: \"could not resolve the latest gitleaks release (gh exited 4)\". Earlier in this run it said \"0 commits: nothing this branch adds\" — now HEAD has a commit so it tried to resolve gitleaks and `gh` exited 4 (no network/auth in this sandbox for that). This is the tools/environment, not my change. It's a known-shape local failure; CI runs it with credentials. I should report this as something I couldn't establish here (the secret scan did not run locally).\n\nShould I file an issue for it? Per instructions: \"A tool answering badly — file an issue and carry on\". Is this a defect? `gh exited 4` is likely because this sandbox's `gh` is routed/refused... Actually gh is routed to the MCP github tools in the shell, so `gh` from a bun script probably fails. In CI (the real check) it runs with GH token. So local-only limitation, not a repo defect. I'll report it as not established locally rather than filing an issue — it's an environment property (gh access confined to the github tool), documented already. I'll say it in the report.\n\nNow commit and push, then update the PR body, then dispatch /reviewer.\n\nCommit message for the fix.\n\nThen update_pr body: describe the PR as it stands now — including the derived budget and the new test. I'll write the whole body again with the corrections integrated.\n\nLet me commit.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_dda360c4-5bc1-451a-99f5-96bf4f351466",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\" src/entrypoints/tools/mcp/lib/fetch-body.test.ts | 16 +++++++++++-----\\n src/entrypoints/tools/mcp/lib/fetch-body.ts      | 19 +++++++++++++------\\n 2 files changed, 24 insertions(+), 11 deletions(-)\\ndiff --git a/src/entrypoints/tools/mcp/lib/fetch-body.ts b/src/entrypoints/tools/mcp/lib/fetch-body.ts\\nindex b77c0768..2cf712ea 100644\\n--- a/src/entrypoints/tools/mcp/lib/fetch-body.ts\\n+++ b/src/entrypoints/tools/mcp/lib/fetch-body.ts\\n@@ -38,6 +38,7 @@\\n import { createHash } from \\\"node:crypto\\\";\\n import { mkdirSync, writeFileSync } from \\\"node:fs\\\";\\n import { WORKSPACE_PATH } from \\\"../../../../domain/work/workspace.ts\\\";\\n+import { MAX_FILE_BYTES } from \\\"../../../../domain/work/workspace-size.ts\\\";\\n import { capText, TOOL_OUTPUT_BUDGET } from \\\"../../../../shared/tool-output.ts\\\";\\n \\n /** The directory the bodies are saved in, under the one path an agent can read them from. */\\n@@ -46,13 +47,19 @@ export const FETCH_BODY_DIR = `${WORKSPACE_PATH}/fetch`;\\n /**\\n  * How much of a body the file may hold, in characters.\\n  *\\n- * The workspace refuses to carry a single file past 1 MB (`domain/work/workspace-size.ts`),\\n- * and one file over it costs the whole workspace its carry into the next run. 900,000\\n- * characters is under that ceiling with room for a body written mostly in Japanese, which\\n- * weighs about three times its length. A body past this still loses its tail — the workspace\\n- * constraint speaking, not this tool's choice — and the file says so in its own marker.\\n+ * Derived from the ceiling the workspace enforces, in the unit the workspace enforces it in:\\n+ * `workspace-guard` measures a file with `statSync().size`, so the limit is BYTES, and one\\n+ * file over it costs the whole workspace its carry into the next run\\n+ * (`domain/work/workspace-size.ts`). A UTF-16 code unit is at most three UTF-8 bytes, and\\n+ * `capText` returns at most the budget in code units, so a budget of a third of the ceiling\\n+ * cannot be written past it whatever the body holds — a Japanese page is three bytes a\\n+ * character where ASCII is one.\\n+ *\\n+ * The cost, and it is the price of a bound a reader can count in the characters they see: a\\n+ * body over 349,525 characters keeps only its front, so an ASCII page is written a third of\\n+ * the size the workspace would have carried. The file says so in its own marker.\\n  */\\n-export const FETCH_BODY_FILE_BUDGET = 900_000;\\n+export const FETCH_BODY_FILE_BUDGET = Math.floor(MAX_FILE_BYTES / 3);\\n \\n /**\\n  * Longest line written to a saved body, in characters.\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":418}",
+      "tool_call_id": "chatcmpl-tool-9813da9e9deeaac0"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8235f3eaab83d090",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \" * The cost, and it is the price of a bound a reader can count in the characters they see: a\\n * body past this keeps only its front, and an ASCII page is written a third of the size the\\n * workspace would have carried. The file says so in its own marker.\\n */\", \"old_string\": \" * The cost, and it is the price of a bound a reader can count in the characters they see: a\\n * body over 349,525 characters keeps only its front, so an ASCII page is written a third of\\n * the size the workspace would have carried. The file says so in its own marker.\\n */\", \"path\": \"src/entrypoints/tools/mcp/lib/fetch-body.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "One nit in the comment: \"A UTF-16 code unit is at most three UTF-8 bytes\" — technically a code unit in the surrogate range is not valid UTF-8 alone; a surrogate pair encodes to 4 bytes = 2 bytes per code unit ✓ (under 3). And lone surrogates get written as U+FFFD (3 bytes) by Node/bun when encoding to UTF-8 ✓. So ≤3 bytes per code unit holds.\n\n\"a body over 349,525 characters\" — that's a count in a comment about a computed constant; if MAX_FILE_BYTES changes, the number goes stale. Rule: \"State the rule, not the count.\" Better: \"a body over the budget keeps only its front, so an ASCII page is written a third of the size the workspace would have carried.\" Let me remove the concrete number — the rule is in the constant.\n\nLet me fix that, then commit.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d2126fad-c99c-4c1b-931c-c4853a1fecbe",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/tools/mcp/lib/fetch-body.ts.",
+      "tool_call_id": "chatcmpl-tool-8235f3eaab83d090"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-924e515ca081a68e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test src/entrypoints/tools/mcp/lib/fetch-body.test.ts 2>&1 | tail -4 && git add -A && git status --short\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool blocked by hook '/home/runner/work/_temp/atomaton-machinery/.github/atomaton-runtime/tools/hooks/shell-guard.ts': Command blocked by shell guard: Raw 'git add' is disabled. Use the github tools for Git mutations and branch synchronization. (attempted: cd /home/runner/work/atomaton/atomaton && bun test src/entrypoints/tools/mcp/lib/fetch-body.test.ts 2>&1 | tail -4 && gi)",
+      "tool_call_id": "chatcmpl-tool-924e515ca081a68e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b463faa76db094eb",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test src/entrypoints/tools/mcp/lib/fetch-body.test.ts 2>&1 | tail -4 && git status --short\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\" 5 pass\\n 0 fail\\n 97 expect() calls\\nRan 5 tests across 1 file. [21.00ms]\\n M src/entrypoints/tools/mcp/lib/fetch-body.test.ts\\n M src/entrypoints/tools/mcp/lib/fetch-body.ts\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":230}",
+      "tool_call_id": "chatcmpl-tool-b463faa76db094eb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a91403a86589d32e",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\": \"fetch: bound the saved body in bytes, not in an assumed character cost\\n\\nThe file budget was 900,000 characters with a comment claiming that was\\n\\\"under that ceiling with room for a body written mostly in Japanese\\\". Three\\ntimes 900,000 is 2.7 MB: it was over the ceiling, not under it. The workspace\\nmeasures a file with `statSync().size` against 1 MB, so a Japanese response of\\n349,526 characters or more was written past it — and one file over that\\nceiling costs the whole workspace its carry into the next run, notes and saved\\ndiffs with it.\\n\\nDerive the budget from the ceiling instead: `MAX_FILE_BYTES / 3`. A UTF-16\\ncode unit is at most three UTF-8 bytes and `capText` returns at most the\\nbudget in code units, so nothing can be written past the ceiling whatever the\\nbody holds. The cost is stated where the constant is: an ASCII body is now\\nkept at a third of what the workspace would have carried.\\n\\nThe ceiling test asserts `file.length`, which is why it passed. It now writes\\na Japanese body and asserts `Buffer.byteLength(file)` against `MAX_FILE_BYTES`.\\n\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "chatcmpl-tool-a91403a86589d32e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a616b61e0766f4e6",
+          "type": "function",
+          "function": {
+            "name": "update_pr",
+            "arguments": "{\"body\": \"`fetch` no longer discards what it cannot return. A response past the 8,000-character budget is written whole to `/tmp/atomaton-workspace/fetch/<host+path>-<hash>.txt`, and the result carries the response's beginning plus that path, the number of lines, and the line to continue from — readable with the existing `read` tool's offset. No new argument on `fetch`; `MAX_TEXT_CHARS` and the schema are unchanged apart from the description.\\n\\n### What the caller sees\\n\\n```\\nShowing the first 8000 of 40981 characters. The whole response is saved at\\n/tmp/atomaton-workspace/fetch/127.0.0.1-46351-api-files-c3236f73cca3.txt, 82 lines:\\ncontinue with read(path: \\\".../127.0.0.1-46351-api-files-c3236f73cca3.txt:17\\\"), or read\\nfrom near the end of the file when the end is what you want.\\n```\\n\\nA response within the budget is returned exactly as before and writes nothing.\\n\\n### Three decisions worth the reviewer's attention\\n\\n**The saved file's lines are wrapped at 500 characters.** `read` returns lines and stops when one line would take the whole of its own 8,000-character budget. Measured against the real `read` tool: a file holding one 30,000-character line is answered with `lines 1-0 of 1` and `Continue with read(path: \\\"...:1\\\")` — the offset it was just given, so no offset ever gets past it. A minified JSON body is exactly that shape, and a minified body is what konban #17 reported. Opening the file verbatim would therefore have fixed nothing for that case. The cost is that the file is not byte-for-byte the response (a value copied out of it may have a line break in it), which is stated in `src/entrypoints/tools/mcp/lib/fetch-body.ts`.\\n\\n**The head ends at a line start of the file, not at exactly `MAX_TEXT_CHARS`.** `read`'s offset counts lines, so a head cut mid-line cannot be resumed exactly: resuming at the line containing the cut repeats up to a line, resuming at the next line drops part of one. Ending the head up to 500 characters early buys a continuation with nothing dropped and nothing repeated, and the result states how many characters it actually showed rather than claiming the budget.\\n\\n**The file budget is derived from the workspace ceiling in bytes** — corrected after review. It was 900,000 characters with a comment claiming that was under the 1 MB single-file limit \\\"with room for a body written mostly in Japanese\\\"; three times 900,000 is 2.7 MB, so a Japanese response could be written past the ceiling and cost the whole workspace its carry into the next run. It is now `Math.floor(MAX_FILE_BYTES / 3)` from `domain/work/workspace-size.ts`: a UTF-16 code unit is at most three UTF-8 bytes and `capText` returns at most the budget in code units, so the file cannot exceed the ceiling whatever it holds. What that costs — an ASCII body kept at a third of what the workspace would have carried — is stated at the constant, and the ceiling test now writes a Japanese body and asserts `Buffer.byteLength(file)` rather than `file.length`.\\n\\nThe file name also hashes the method and the POST body along with the URL: two POSTs to one URL are two different answers, and one shared path would hand a caller the wrong one. Same request, same path, overwritten — `pr-diff.ts`'s reasoning.\\n\\n### Verification\\n\\n- `bun test src/entrypoints/tools/mcp/lib/fetch-body.test.ts` — 5 pass: head/tail seam is exact for a listing with natural breaks and for a minified single-line body; no line exceeds the wrap width; an emoji is never split across lines; a second call overwrites and a different POST body gets its own path; a Japanese body past the file budget keeps its front, stays under `MAX_FILE_BYTES` in bytes, and the file records the drop.\\n- `bun test src/entrypoints/tools/mcp/mcp.test.ts -t \\\"mcp/web.ts\\\"` — 6 pass, including two new round trips against a local `Bun.serve`: a 41k-character minified listing comes back as a head plus a path, the file's named line continues at exactly the next character, and its last line holds the listing's last entry; a short body is returned unchanged and writes no file.\\n- End to end by hand, `fetch` then the real `read` at the named offset: `read` answered `lines 17-31 of 82` and its text was a prefix of the response from character 8000.\\n- `bun run typecheck` clean, `bun run synth` clean, and the full `bun run test` on this head — 3415 pass, 0 fail.\\n\\nNot established here: `bun run src/entrypoints/machinery/scan-secrets.ts` could not run in this sandbox — it resolves the gitleaks release through `gh`, which is confined to the github tools, and reported `gh exited 4`. The check itself is unchanged by this pull request; CI runs it with a credential. Also unverified: the file is created by the `web` server's own OS user. In production the tool servers run as one non-root user and the workspace is written by others there already (the `pr-diffs` directory), so this should hold the same way, but this run only proves it on the test runner, where both are the same user.\\n\", \"pull_number\": 1005}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1005,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1005\"}",
+      "tool_call_id": "chatcmpl-tool-a616b61e0766f4e6"
+    },
+    {
+      "role": "assistant",
+      "content": "The review's finding was real and is corrected on the branch.\n\n/reviewer\n\nRe-review #1005 at its new head: the file budget is now derived from the workspace's byte ceiling instead of asserting a character count that multibyte text could exceed, and the ceiling test asserts bytes.\n\n<details>\n<summary>The three lines that changed, and what I ran</summary>\n\n- `src/entrypoints/tools/mcp/lib/fetch-body.ts:55` — `FETCH_BODY_FILE_BUDGET = Math.floor(MAX_FILE_BYTES / 3)`, imported from `src/domain/work/workspace-size.ts:48`; the comment now states the derivation (a UTF-16 code unit is at most three UTF-8 bytes, `capText` returns at most the budget in code units) and the cost (an ASCII body is kept at a third of what the workspace would have carried).\n- `src/entrypoints/tools/mcp/lib/fetch-body.test.ts:126` — the ceiling test writes `\"あ\".repeat(budget + 100_000)` and asserts `Buffer.byteLength(file, \"utf8\") <= MAX_FILE_BYTES` alongside the character bound and the in-file drop marker. It fails on the old 900,000 and passes on the new value.\n- `bun test src/entrypoints/tools/mcp/lib/fetch-body.test.ts` 5 pass; `bun test src/entrypoints/tools/mcp/mcp.test.ts -t \"mcp/web.ts\"` 6 pass; `bun run typecheck` clean; full `bun run test` — 3415 pass, 0 fail.\n\n`bun run src/entrypoints/machinery/scan-secrets.ts` could not run here: it resolves the gitleaks release through `gh`, which the sandbox confines to the github tools, and it reported `could not resolve the latest gitleaks release (gh exited 4)`. It scans nothing about this change and CI runs it with a credential, but no local scan of this branch exists.\n\n</details>",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now the closing message: dispatch `/reviewer` for re-review. The reviewer's own review said \"I re-review the result.\"\n\nThe closing message: line with `/reviewer` alone, then the request, with detail folded.\n\nAlso, should I mention the scan-secrets failure as a root issue? It's environment-confined, not a defect (gh in the shell is refused by design). Not filing.\n\nWrite the report per the required four parts. Note: the message contains a `/reviewer` line → that dispatches. Careful: no `@` mentions alongside.\n\nLet me write concisely.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_0ffb0ac9-442c-495b-a9ae-c605115c00f2",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop",
+      "atoma_metadata": {
+        "github_comment_id": 7458062106,
+        "agent": "engineer"
+      }
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 3,
-      "snapshot_hash": "4f85fe73e27f5e29091a7ae557cbca1de1021df777765f4db31eaab9bad45b71",
-      "version": 1
+      "event_count": 6,
+      "snapshot_hash": "93c0fad2c9b5b4b30baa91dd5db9d9268c3de22d8cda846c3a6132a9ace7d5ea",
+      "version": 1,
+      "type": "issue",
+      "session_number": "1004"
     }
   },
   "atoma_runs": [
@@ -1739,6 +2149,29 @@
         }
       },
       "started": "2026-12-06T12:41:32Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-06T13:19:03Z",
+      "ended_because": "completed",
+      "iterations": 14,
+      "loop_recoveries": 0,
+      "messages": 157,
+      "seconds": 507,
+      "server_calls": {
+        "files": {
+          "edit": 3,
+          "read": 2
+        },
+        "github": {
+          "commit_and_push": 1,
+          "update_pr": 1
+        },
+        "shell": {
+          "bash": 8
+        }
+      },
+      "started": "2026-12-06T13:10:36Z"
     }
   ]
 }
