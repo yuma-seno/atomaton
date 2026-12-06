@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1000: #998 の引き渡し判定を一つの共有判定にまとめ、#961 の期限切れ経路をそれに載せる\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #998\n\n**Sub-issue of:** #998\n\n#998 の決まり:人宛ての引き渡しは全経路、投稿とラベル移動の前に「現在の保持者を読み直す」単一の判定を通ること。新しい claim・新しい dispatch・結論済みのチェックのいずれかがある引き渡しは、何も投稿せずラベルも動かさない。\n\nこの子の仕事は、その判定を一つの共有モジュールにして、既に #961 の修正で判定を持っている経路をそれに載せること。残りの経路への配線は兄弟 issue の仕事なので、ここでは触れない(ただし判定のインターフェイスは兄弟がそのまま使える形にすること)。\n\n## 現状の判定の居場所\n\n- **handover の settlement(済)**: `wrapUpHandover` (`src/domain/work/handover.ts`) — 内側の `report-pre-claim-failure.ts` と外側の `reconcile-run-ending.ts` が同じ判定を共有している。\n- **取り下げ通知(済)**: `takeDownDuringPark` (`src/adapters/github/removed-comment.ts:369`)。\n- **期限切れ経路(#961 修正済だがローカル実装)**: `checksWaitWrite` (`src/entrypoints/machinery/expire-checks-wait.ts:270`) — ルール 1–5 と dedupe。呼び出し側が読みを集めて渡す純関数。#961 の時系列(hisho PR #45、必須チェック成功済みでの誤通知)がテストで固定されている (`expire-checks-wait.test.ts`)。\n\n## この子がやること\n\n1. `checksWaitWrite` の判定を一般化して、`src/domain/work/` 配下に**一つの**共有純関数として置く。形は `wrapUpHandover` と同じ:読みは呼び出し側が集め、読めなかった事実は渡す値として渡す。立退き条件は #998 の3つ(新しい claim、新しい dispatch、結論済みのチェック)+ 既に済んでいる条件(ノード閉鎖、自分の ending が thread の最新でない)を expire 側のルールから引き継ぐ。\n2. `expire-checks-wait.ts` を共有判定に載せ替える。挙動は変えない:`expire-checks-wait.test.ts` が固定している #961 の時系列(`no-conclusion` のみ passing 判定で立退き、`not-armed` では立たない、ask 無しの扱い、読みラグの方向など)が全部通ること。\n3. 共有判定の契約(どの読みを渡すか、引き渡し側の「錨」= 自分の ask/claim/ending をどう名乗るか)を doc コメントに書く。兄弟 issue が `post-result-comment.ts`・`report-cancelled-run.ts`・`dispatch-agent.ts`・`request-stop.ts` を配線するとき、その説明だけで配線できること。\n\n## 判定が内側の書き手でも使えること\n\n共有判定は外側の expire だけでなく、実行中ランナーの内側から呼ぶ書き手(`post-result-comment` の `waiting` ending など)にも使える形にする。錨は #285 の ask/run id — 各経路が自分の ending や claim をどう名乗るかは、`adapters/github/thread.ts` の `readers` が既に読める語彙で済むはず。うまく一般化できない場合は、その理由を判定の doc コメントに書いて、兄弟に渡す形を明示すること。\n\n## 受け入れ基準\n\n- 共有判定が一つ存在し、`expire-checks-wait.ts` がそれを呼ぶ形になっている。\n- `bun test` の既存の `expire-checks-wait.test.ts` が**無修正で**通る(挙動不変の証拠)。判定の一般化で新しい場合分けを足したなら、その分のテストを判定側に足す。\n- 判定が内側の書き手の契約(錨の名乗り方)を文書化している。\n- `bun run lint`(typecheck + synth)が通る。\n\n## 検証\n\n- `bun test ./src/entrypoints/machinery ./src/domain ./src/adapters`\n- `bun run lint`\n\n## 閉条件\n\nこの issue のブランチ(親ブランチから切られる)のマージ済み PR head で、上の受け入れ基準が観測できること。エンジニア自身が `bun test` と `bun run lint` を通し、差分に判定の doc コメントがあることで閉じる。\n\n## 制約\n\n- `src/**` のみを変える。`dist/**` は追跡されない。`package.json` の `version` は絶対に触らない。\n- `src/content/**` にこのリポジトリ固有の話(PR番号、hisho の履歴)は書かない。\n- 済みの二つの判定(`wrapUpHandover`、`takeDownDuringPark`)を書き直さない。#998 は「済」と言っている。",
+      "content": "Issue #1000: #998 の引き渡し判定を一つの共有判定にまとめ、#961 の期限切れ経路をそれに載せる\n**Labels:** atomaton/sub-issue, atomaton/launched, atomaton/waiting-for-person\n**Sub-issue of:** #998\n\n**Sub-issue of:** #998\n\n#998 の決まり:人宛ての引き渡しは全経路、投稿とラベル移動の前に「現在の保持者を読み直す」単一の判定を通ること。新しい claim・新しい dispatch・結論済みのチェックのいずれかがある引き渡しは、何も投稿せずラベルも動かさない。\n\nこの子の仕事は、その判定を一つの共有モジュールにして、既に #961 の修正で判定を持っている経路をそれに載せること。残りの経路への配線は兄弟 issue の仕事なので、ここでは触れない(ただし判定のインターフェイスは兄弟がそのまま使える形にすること)。\n\n## 現状の判定の居場所\n\n- **handover の settlement(済)**: `wrapUpHandover` (`src/domain/work/handover.ts`) — 内側の `report-pre-claim-failure.ts` と外側の `reconcile-run-ending.ts` が同じ判定を共有している。\n- **取り下げ通知(済)**: `takeDownDuringPark` (`src/adapters/github/removed-comment.ts:369`)。\n- **期限切れ経路(#961 修正済だがローカル実装)**: `checksWaitWrite` (`src/entrypoints/machinery/expire-checks-wait.ts:270`) — ルール 1–5 と dedupe。呼び出し側が読みを集めて渡す純関数。#961 の時系列(hisho PR #45、必須チェック成功済みでの誤通知)がテストで固定されている (`expire-checks-wait.test.ts`)。\n\n## この子がやること\n\n1. `checksWaitWrite` の判定を一般化して、`src/domain/work/` 配下に**一つの**共有純関数として置く。形は `wrapUpHandover` と同じ:読みは呼び出し側が集め、読めなかった事実は渡す値として渡す。立退き条件は #998 の3つ(新しい claim、新しい dispatch、結論済みのチェック)+ 既に済んでいる条件(ノード閉鎖、自分の ending が thread の最新でない)を expire 側のルールから引き継ぐ。\n2. `expire-checks-wait.ts` を共有判定に載せ替える。挙動は変えない:`expire-checks-wait.test.ts` が固定している #961 の時系列(`no-conclusion` のみ passing 判定で立退き、`not-armed` では立たない、ask 無しの扱い、読みラグの方向など)が全部通ること。\n3. 共有判定の契約(どの読みを渡すか、引き渡し側の「錨」= 自分の ask/claim/ending をどう名乗るか)を doc コメントに書く。兄弟 issue が `post-result-comment.ts`・`report-cancelled-run.ts`・`dispatch-agent.ts`・`request-stop.ts` を配線するとき、その説明だけで配線できること。\n\n## 判定が内側の書き手でも使えること\n\n共有判定は外側の expire だけでなく、実行中ランナーの内側から呼ぶ書き手(`post-result-comment` の `waiting` ending など)にも使える形にする。錨は #285 の ask/run id — 各経路が自分の ending や claim をどう名乗るかは、`adapters/github/thread.ts` の `readers` が既に読める語彙で済むはず。うまく一般化できない場合は、その理由を判定の doc コメントに書いて、兄弟に渡す形を明示すること。\n\n## 受け入れ基準\n\n- 共有判定が一つ存在し、`expire-checks-wait.ts` がそれを呼ぶ形になっている。\n- `bun test` の既存の `expire-checks-wait.test.ts` が**無修正で**通る(挙動不変の証拠)。判定の一般化で新しい場合分けを足したなら、その分のテストを判定側に足す。\n- 判定が内側の書き手の契約(錨の名乗り方)を文書化している。\n- `bun run lint`(typecheck + synth)が通る。\n\n## 検証\n\n- `bun test ./src/entrypoints/machinery ./src/domain ./src/adapters`\n- `bun run lint`\n\n## 閉条件\n\nこの issue のブランチ(親ブランチから切られる)のマージ済み PR head で、上の受け入れ基準が観測できること。エンジニア自身が `bun test` と `bun run lint` を通し、差分に判定の doc コメントがあることで閉じる。\n\n## 制約\n\n- `src/**` のみを変える。`dist/**` は追跡されない。`package.json` の `version` は絶対に触らない。\n- `src/content/**` にこのリポジトリ固有の話(PR番号、hisho の履歴)は書かない。\n- 済みの二つの判定(`wrapUpHandover`、`takeDownDuringPark`)を書き直さない。#998 は「済」と言っている。",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-06T10:34:21Z",
@@ -917,13 +917,543 @@
       "role": "tool",
       "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/expire-checks-wait.ts.",
       "tool_call_id": "chatcmpl-tool-9f42c8d61da77aba"
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-06T11:25:51Z",
+        "event_type": "issue_comment",
+        "id": 7456592104,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "続行します：取り除いた `checksOnHead` を `lib/handoff-validation.ts` に追加し、`expire` スクリプトのヘッダーを更新し、判定テストを追加して、すべてを検証します。",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b3620c87ceb54389",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"import { dispatchPrValidation } from \\\"../../../adapters/actions/dispatch-targets.ts\\\";\\nimport { readBranchRules, type BranchRules } from \\\"../../../adapters/github/branch-rules.ts\\\";\\nimport { ghRead } from \\\"../../../adapters/github/gh.ts\\\";\\nimport {\\n  standingVerdict,\\n  type ReportedCheckRun,\\n} from \\\"../../../domain/delivery/standing-verdict.ts\\\";\\nimport { CHECK_JOB_NAME } from \\\"../../../domain/delivery/required-check.ts\\\";\\nimport { readPullRequest } from \\\"../../../adapters/github/pull-request.ts\\\";\", \"old_string\": \"import { dispatchPrValidation } from \\\"../../../adapters/actions/dispatch-targets.ts\\\";\\nimport { readBranchRules, type BranchRules } from \\\"../../../adapters/github/branch-rules.ts\\\";\\nimport { ghRead } from \\\"../../../adapters/github/gh.ts\\\";\\nimport {\\n  standingVerdict,\\n  type ReportedCheckRun,\\n} from \\\"../../../domain/delivery/standing-verdict.ts\\\";\\nimport { readPullRequest } from \\\"../../../adapters/github/pull-request.ts\\\";\", \"path\": \"src/entrypoints/machinery/lib/handoff-validation.ts\"}"
+          }
+        }
+      ],
+      "reasoning_content": "I'm mid-work on issue #1000. I've written `src/domain/work/handback.ts`, rewired `expire-checks-wait.ts` (imports, ChecksWaitState, checksWaitWrite wrapper, waitAnchor, main with nodeClosed). Still to do:\n\n1. Move `checksOnHead` into `src/entrypoints/machinery/lib/handoff-validation.ts` (I removed it from expire-checks-wait.ts and import `checksOnHead` from the lib, but haven't added it there yet — currently broken).\n2. Update expire-checks-wait.ts header doc comment to reference the shared judgment.\n3. Add tests for the new judgment (`src/domain/work/handback.test.ts`).\n4. Run `bun test ./src/entrypoints/machinery ./src/domain ./src/adapters` and `bun run lint`.\n5. Commit, open PR, report to /atomaton.\n\nAlso my previous message ended with an accidental bare `/atomaton` line with no tool call — that was a mistake in the transcript; I should just continue the work now.\n\nFirst: add checksOnHead to handoff-validation.ts. Need imports there: CHECK_JOB_NAME from domain/delivery/required-check.ts. It already imports standingVerdict, readBranchRules.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/lib/handoff-validation.ts.",
+      "tool_call_id": "chatcmpl-tool-b3620c87ceb54389"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9ce5e8d3fb408441",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\": 25, \"offset\": 277, \"path\": \"src/entrypoints/machinery/lib/handoff-validation.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/machinery/lib/handoff-validation.ts lines 277-301 of 302\n\n277\t *\n278\t * Exported because the expiry that hands a node back reads the same list for a\n279\t * different question (#961): whether the head's required checks have all concluded\n280\t * passing, which is the one fact that stands its hand-back down.\n281\t */\n282\texport function readChecks(repo: string, sha: string): ReportedCheckRun[] {\n283\t  const { code, stdout, stderr } = ghRead(\"api\", `repos/${repo}/commits/${sha}/check-runs?filter=all&per_page=100`);\n284\t  if (code) {\n285\t    log(`WARN could not read the check runs on ${sha.slice(0, 7)}: ${stderr || stdout}`);\n286\t    return [];\n287\t  }\n288\t  try {\n289\t    const { check_runs = [] } = JSON.parse(stdout || \"{}\") as {\n290\t      check_runs?: { name?: string; status?: string; conclusion?: string | null; external_id?: string | null }[];\n291\t    };\n292\t    return check_runs.map((run) => ({\n293\t      name: run.name ?? \"\",\n294\t      status: run.status ?? \"\",\n295\t      conclusion: run.conclusion ?? null,\n296\t      external_id: run.external_id ?? null,\n297\t    }));\n298\t  } catch {\n299\t    log(`WARN the check runs on ${sha.slice(0, 7)} were not JSON`);\n300\t    return [];\n301\t  }\n\n[1 more lines. Continue with read(path: \"src/entrypoints/machinery/lib/handoff-validation.ts:302\"), or add offset: 302 to this call.]",
+      "tool_call_id": "chatcmpl-tool-9ce5e8d3fb408441"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bfb625511cd472d6",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cat >> src/entrypoints/machinery/lib/handoff-validation.ts << 'EOF'\\n\\n/**\\n * The head's required checks, one verdict each — the facts the shared handover\\n * judgment's concluded-checks rule reads (`domain/work/handback.ts`, #998). The\\n * expiry that hands a node back reads it for its `passing` scope (#961); a runner's\\n * own writer reading the same list before it posts a `waiting` ending is why this\\n * lives here beside `readChecks` rather than beside one of its callers.\\n *\\n * `undefined` when any read that feeds it failed, which the judgment treats as \\\"not\\n * concluded\\\" and leaves the handover standing.\\n *\\n * The contexts are the base branch's rules, the same read `ensureMergeableAtHandoff`\\n * repairs against and `merge-readiness.ts` refuses on. A base that requires nothing\\n * still carries the mirror this machinery writes, so that one context is the list.\\n */\\nexport function checksOnHead(repo: string, pr: { headRefOid?: string; baseRefName?: string }): StandingVerdict[] | undefined {\\n  const sha = (pr.headRefOid ?? \\\"\\\").trim();\\n  const base = (pr.baseRefName ?? \\\"\\\").trim();\\n  if (!sha || !base) return undefined;\\n  const rules = readBranchRules(repo, base);\\n  if (!rules.known) return undefined;\\n  const contexts = rules.contexts.length > 0 ? rules.contexts : [CHECK_JOB_NAME];\\n  const checks = readChecks(repo, sha);\\n  return contexts.map((context) => standingVerdict(checks, context));\\n}\\nEOF\\necho done\", \"working_directory\": \"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"done\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":292}",
+      "tool_call_id": "chatcmpl-tool-bfb625511cd472d6"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a552e08c163e793e",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"import {\\n  standingVerdict,\\n  type ReportedCheckRun,\\n  type StandingVerdict,\\n} from \\\"../../../domain/delivery/standing-verdict.ts\\\";\", \"old_string\": \"import {\\n  standingVerdict,\\n  type ReportedCheckRun,\\n} from \\\"../../../domain/delivery/standing-verdict.ts\\\";\", \"path\": \"src/entrypoints/machinery/lib/handoff-validation.ts\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Wait — `StandingVerdict` isn't imported in handoff-validation.ts; it imports `standingVerdict` and `ReportedCheckRun`. Need `type StandingVerdict` in the import. Let me fix.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/lib/handoff-validation.ts.",
+      "tool_call_id": "chatcmpl-tool-a552e08c163e793e"
+    },
+    {
+      "role": "assistant",
+      "content": "Now update the expire script's header doc so the rules section points at the shared judgment:",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-acdf1577abd52633",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \" * ## What it re-reads before it says so (#961, shared with every handover path as #998)\\n *\\n * The expiry fires when a wait's ceiling arrives, and a wait can go stale before that:\\n * a newer dispatch, a newer claim, a newer turn that also ended `awaiting-checks`, a\\n * wait whose required checks have since concluded, or a wait expiring behind an expiry\\n * notice the person has already read. Handing the node to a person with \\\"nothing is\\n * running now and nothing is queued to start\\\" over any of those is the false hand-back\\n * the whole turn model exists to prevent — observed three times on one pull request,\\n * the last of them with the required checks already green, and five times on another,\\n * two of them 28 seconds apart, each one the reason a person's `/reviewer` command was\\n * taken down. So before it writes anything, the expiry re-reads the node through the\\n * shared handover judgment (`domain/work/handback.ts`, #998) and stands down when the\\n * wait is no longer the thread's outstanding business. What it maps into the judgment:\\n *\\n *   - the anchor is the wait's own ending: `--ask` is the comment id that must still\\n *     be the thread's newest turn event, and the ask/run pair is read off that\\n *     comment's ending tag — the turn this wait ends is the run that wrote the park;\\n *   - the checks are scoped `passing` on the `no-conclusion` path only (`not-armed`\\n *     scopes `none`): that verdict writes one failing mirror per required context, so\\n *     passing mirrors were written by a later verdict's flow, which owns the hand-off.\\n *     A `not-armed` expiry belongs to a wait no validation ever ran for, so nothing\\n *     machinery-side stands behind a passing check — CI concluded on its own in the\\n *     window between the readiness read and the expiry, which is the rest of that run,\\n *     not a seconds-wide race — and the hand-back is the state #937 exists to produce,\\n *     not a state to strand. The notice it posts is true there: nothing is running,\\n *     and the checks the person is told to look at have their answer;\\n *   - a `not-armed` expiry vouches its ending was written moments ago (`justWritten`),\\n *     because it fires seconds after that ending was written; a `no-conclusion` expiry\\n *     ran for a while first and does not;\\n *   - a closed node stands the expiry down through the judgment (#352), and the strip\\n *     of the turn labels is the expiry's write;\\n *   - the newer-claim readings the judgment makes over the ask/run pair stand down\\n *     where the pre-#998 local rules could not: a run that claimed the parked ask\\n *     again after the wait's ending, or took it over, is a turn in flight, not one\\n *     nothing is running for.\", \"old_string\": \" * ## What it re-reads before it says so (#961)\\n *\\n * The expiry fires when a wait's ceiling arrives, and a wait can go stale before that:\\n * a newer dispatch, a newer claim, a newer turn that also ended `awaiting-checks`, a\\n * wait whose required checks have since concluded, or a wait expiring behind an expiry\\n * notice the person has already read. Handing the node to a person with \\\"nothing is\\n * running now and nothing is queued to start\\\" over any of those is the false hand-back\\n * the whole turn model exists to prevent — observed three times on one pull request,\\n * the last of them with the required checks already green, and five times on another,\\n * two of them 28 seconds apart, each one the reason a person's `/reviewer` command was\\n * taken down. So before it writes anything, the script re-reads the node and stands\\n * down when the wait is no longer the thread's outstanding business:\\n *\\n *   - the node closed (an issue closed, a pull request merged or dropped) — the turn\\n *     labels come off (#352) and no notice is posted, because a closed node is nobody's\\n *     turn to take;\\n *   - the thread already carries an expiry notice for this head — the person was told,\\n *     and a second notice for the same commit is the repetition hisho PR #52 posted\\n *     five of: successive waits each saw only their own ask, because the notice carried\\n *     no identity to be found by. The notice now carries the head (`expiry-head`), and\\n *     the SHA is what the rule compares, so a push that changed the head makes the next\\n *     expiry a question the person has not been asked about. What the repeat skips is\\n *     the PROSE only: the hand-back itself still happens, as a record without a word of\\n *     the notice repeated — a turn left parked on a `waiting` ending nothing will\\n *     answer is the state #937 exists to remove, notice or no notice;\\n *   - the head's required checks all read `passing`, on the `no-conclusion` path only —\\n *     that verdict writes one failing mirror per required context, so passing mirrors\\n *     were written by a later verdict's flow, which owns the hand-off. The scoping is\\n *     the whole rule: a `not-armed` expiry belongs to a wait no validation ever ran\\n *     for, so nothing machinery-side stands behind a passing check — CI concluded on\\n *     its own in the window between the readiness read and the expiry, which is the\\n *     rest of that run, not a seconds-wide race — and the hand-back is the state #937\\n *     exists to produce, not a state to strand. The notice it posts is true there:\\n *     nothing is running, and the checks the person is told to look at have their\\n *     answer;\\n *   - the thread's newest turn event is newer than this wait's own ending — a newer\\n *     ask, dispatch, claim's hand-off, or a newer turn's own `waiting` ending. The\\n *     wait answers to its ask: the comment id carried in `--ask`, which is the result\\n *     comment that wrote the `waiting` ending this wait was armed for, and the newest\\n *     event must still be that comment for the hand-back to be true.\\n *\\n * A wait that survives all of them is the genuinely abandoned one, and it hands back as\\n * before. The reads are best-effort in the direction the old behavior went: a thread\\n * that cannot be read, an ask that is not visible in the listing yet (the `not-armed`\\n * expiry runs seconds after that ending was written, so absence there is read lag, not\\n * movement), a head or a check list that cannot be read — each leaves the hand-back\\n * standing rather than standing it down, except where the ask-less `no-conclusion`\\n * corner is concerned: a wait whose ending was never carried cannot be identified as\\n * the thread's newest word, and it stands down rather than guessing. A held node a\\n * later event can still reach costs less than a node handed to a person over a state\\n * nobody could read.\", \"path\": \"src/entrypoints/machinery/expire-checks-wait.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/expire-checks-wait.ts.",
+      "tool_call_id": "chatcmpl-tool-acdf1577abd52633"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b998a35c4d439138",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"grep -A5 '\\\"scripts\\\"' package.json | head -15\", \"working_directory\": \"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The dedupe rule description (the expiry-head notice part) got removed — that's now in the `checksWaitWrite` doc comment (which I rewrote to mention the dedupe). Good enough.\n\nNow typecheck to catch errors, then write the judgment tests. Let me run tsc via the lint script — first check what `bun run lint` does.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"  \\\"scripts\\\": {\\n    \\\"synth\\\": \\\"bun run src/synth-workflows.ts && bun run src/build-dist.ts\\\",\\n    \\\"typecheck\\\": \\\"tsc --noEmit\\\",\\n    \\\"pretest\\\": \\\"bun run synth\\\",\\n    \\\"test\\\": \\\"bun test ./src/domain ./src/shared ./src/adapters ./src/workflows ./src/entrypoints/machinery ./tests/contract ./src/entrypoints/tools/lib ./src/entrypoints/tools/mcp ./src/entrypoints/tools/hooks\\\",\\n    \\\"pretest:e2e\\\": \\\"bun run synth\\\",\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":203}",
+      "tool_call_id": "chatcmpl-tool-b998a35c4d439138"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bba0186f3ee8416b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"bun run typecheck 2>&1 | head -30\", \"timeout_seconds\": 240, \"working_directory\": \"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"$ tsc --noEmit\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":6570}",
+      "tool_call_id": "chatcmpl-tool-bba0186f3ee8416b"
+    },
+    {
+      "role": "assistant",
+      "content": "Typecheck に合格しました。次に pinned tests を実行します：",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bde4dfa965c16968",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"bun test src/entrypoints/machinery/expire-checks-wait.test.ts 2>&1 | tail -20\", \"timeout_seconds\": 300, \"working_directory\": \"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Typecheck passes. Now run the expire tests to confirm pinned behavior.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"(pass) expire-checks-wait.ts > required checks already green stand the expiry down [54.42ms]\\n(pass) expire-checks-wait.ts > the failing mirror its own verdict wrote does not stand the expiry down [108.74ms]\\n(pass) expire-checks-wait.ts > a closed node takes the labels off and posts no notice [56.38ms]\\n(pass) expire-checks-wait.ts > an ask the listing does not show yet leaves the hand-back standing [93.15ms]\\n(pass) expire-checks-wait.ts > an ask-less no-conclusion expiry stands down [54.26ms]\\n(pass) expire-checks-wait.ts > an ask-less not-armed expiry hands back as before [94.68ms]\\n(pass) expire-checks-wait.ts > a not-armed expiry hands back over green checks [94.36ms]\\n(pass) expire-checks-wait.ts > a second expiry for a head the thread already has a notice for hands back without repeating the notice [96.05ms]\\n(pass) expire-checks-wait.ts > a third expiry for the same head repeats no prose either [93.76ms]\\n(pass) expire-checks-wait.ts > an ask-less not-armed expiry hands back without repeating the notice [80.50ms]\\n(pass) expire-checks-wait.ts > a notice for an older head does not stand a new head's expiry down [109.22ms]\\n(pass) the hand-back's acknowledgment of a take-down during the wait (#967) > says the removed command is not queued: it was taken down, and re-posting is the way [0.12ms]\\n(pass) the hand-back's acknowledgment of a take-down during the wait (#967) > addresses the removed command's author when the hand-back went to somebody else [0.04ms]\\n(pass) the hand-back's acknowledgment of a take-down during the wait (#967) > nothing taken down, nothing said [0.04ms]\\n(pass) the hand-back's acknowledgment of a take-down during the wait (#967) > acknowledges a command the guard took down during the park the expiry ends [94.13ms]\\n\\n 25 pass\\n 0 fail\\n 80 expect() calls\\nRan 25 tests across 1 file. [1.51s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":1709}",
+      "tool_call_id": "chatcmpl-tool-bde4dfa965c16968"
+    },
+    {
+      "role": "assistant",
+      "content": "すべての pinned tests が修正なしでパスしました。それでは、新しい case rules の judgment-side tests を書きます。まず、`thread.test.ts` がどのようにエントリを構築しているかを確認します：",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a4841810feac7e43",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\": 60, \"offset\": 1, \"path\": \"src/domain/work/thread.test.ts\"}"
+          }
+        }
+      ],
+      "reasoning_content": "All 25 expire tests pass unmodified. Now write the judgment-side tests for the new case rules: `src/domain/work/handback.test.ts`. Use the real `readers` from adapters/github/thread.ts and realistic tag bodies.\n\nTest cases:\n1. newer claim (a): the ask's marker claim taken over by another run → stands down.\n   Thread: ask marker id 800 carrying TOOK_TAG {ask:800, run:99} (taken over in place); ending id 900 `ended=waiting answers=800 run=42`. Anchor: newest=900, ask=800, run=42. The ask entry's claim names run 99 ≠ 42 → stand down.\n   But wait — the marker body: does it carry the dispatch tag too? The claimOf reads TOOK_TAG unless it's an ending. Marker: DISPATCH_TAG + TOOK_TAG. For the newest-event rule: the marker is an \"asked\" event — id 800 < 900 → newest event is 900 ✓. Then rule (a): claim on entry 800 = run 99 ≠ 42 → stand down ✓.\n   \n2. newer claim (b): supersede record naming the ask → stands down.\n   Thread: person command id 800 (`/reviewer`), supersede notice id 901 carrying SUPERSEDE_TAG {supersede: 800, by: 901, run: 99} + QUOTES_TAG (quotation), ending 900 waiting answers 800 run 42... wait, ordering: oldest first. Hmm — realistic order: person command 800, wait's ending 900, then the newer claim happened after? The supersede notice would be written when a newer claim took ask 800 — after 900. So thread: [800 person command, 900 ending, 901 supersede+quotes]. Wait — but the person command would be REMOVED by the shaping? Person's command at 800: posted while the turn was the person's → kept. The ending 900 (waiting → claim open) → the shaping removes human comments AFTER a claim opens... 800 comes before → kept ✓.\n   The supersede notice is machinery (Bot), quoted → not an event → newest event is 900 ✓ → rule (b): supersededAsk(901 body) === 800 → stand down ✓.\n   \n3. newer claim (c): separate claim comment after the anchor word → stands down.\n   Thread: person command 800 (`/engineer`), wait ending 900 (waiting answers 800 run 42), claim comment 905: TOOK_TAG {ask:800, run:99} machinery. Hmm — wait, if run 99 claimed ask 800, the sweep would take down the person's command with a supersede... but for the test, use a different ask? Simpler: claim on a different ask — person command 800 `/engineer` claimed by run 42... hmm, let me construct: the anchor word is the ending 900. A separate claim comment 905 by run 99 for some ask (e.g., took=750 run=99 — an old parked ask). Rule (c): claim after 900 by run 99 ≠ 42 → stand down.\n   \n4. same run's claim after does NOT stand down: claim comment 905 TOOK_TAG {ask:800, run:42} (the runner's own claim of the person's ask, sitting after the marker... wait — for the runner scenario the anchor is the ASK, not an ending. Let me make test 4 the runner shape: anchor newest=800 (the ask/person command), ask=800, run=42. Thread: person command 800, claim comment 901 by run 42, and that's it. The claim is an event? No — claims aren't events; the person's command IS an event (asked). newest event = 800 ✓. Rule (c): claim after 800 by run 42 = anchor.run → skip → stands ✓.\n   \n5. newer dispatch marker after the anchor word (the runner shape) → stands down:\n   Thread: person command 800, wait ending... no — runner shape: thread [800 command, 901 dispatch marker `atomaton:dispatch=reviewer`]. Anchor newest=800, ask=800, run=42. Newest event = 901 (asked) ≠ 800 → stand down ✓.\n   \n6. concluded checks scope \"concluded\": failing also stands down.\n   checks: [CheckVerdict with standing \"failing\"], scope \"concluded\" → stands down.\n   Hmm — StandingVerdict construction: CheckVerdict requires name, standing, evidence, stale. Build helper.\n   \n7. scope \"passing\" + failing → stands (expire's pinned behavior at the judgment level).\n   \n8. nodeClosed → stands down.\n   \n9. anchor absent + justWritten → stands; + !justWritten → stands down.\n   \n10. anchor named but not in listing → stands (read lag).\n   \n11. unreadable thread → stands down.\n\nAlso the \"inner writer\" end-to-end-ish shape: the runner's waiting ending anchor — thread [800 person command (ask), in-place claim... the marker case: ask is a dispatch marker 800 carrying TOOK_TAG {ask:800, run:42} + DISPATCH_TAG]. Anchor newest=800, ask=800, run=42. Newest event: marker (asked) = 800 ✓. Rule (a): claim on 800 names 42 = mine ✓. Rule (c): nothing after. → stands ✓. Good — include this as the \"inner writer proceeds\" test.\n\nLet me check DISPATCH_TAG format quickly and how thread.test.ts constructs entries, to write in house style.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/domain/work/thread.test.ts lines 1-60 of 841\n\n1\timport { describe, expect, test } from \"bun:test\";\n2\timport {\n3\t  askStanding,\n4\t  askSuperseded,\n5\t  latestRequestedAgent,\n6\t  requestOutstanding,\n7\t  shapedThread,\n8\t  threadHold,\n9\t  turnEvents,\n10\t  whoseTurn,\n11\t  type IdentifiedComment,\n12\t  type ThreadEntry,\n13\t  type TurnReaders,\n14\t} from \"./thread.ts\";\n15\t\n16\t/**\n17\t * The readers, stubbed. The real ones live in `adapters/github/tags.ts` and\n18\t * `parse-comment-command.ts`; what this module owns is the fold over their answers,\n19\t * so the tests hand it the answers directly.\n20\t */\n21\tconst readers: TurnReaders = {\n22\t  // `RESULT ...` simulates a result comment: it carries an ending AND the result tag.\n23\t  // `ENDED ...` simulates a body with an ending and NO result tag -- the failure\n24\t  // notice, or a `launch_sub_agent` comment. Both are endings, which is the point.\n25\t  // `ANSWERS <n>` on either simulates the `answers=` field (#285); without one the\n26\t  // ending answers nothing, the way `answers=0` does.\n27\t  ending: (body) => {\n28\t    if (body.startsWith(\"RESULT handoff\") || body.startsWith(\"ENDED handoff\")) return \"handed-off\";\n29\t    if (body.startsWith(\"WAITING\")) return \"waiting\";\n30\t    if (body.startsWith(\"RESULT\") || body.startsWith(\"ENDED\")) return \"returned\";\n31\t    return \"\";\n32\t  },\n33\t  requestedAgent: (body) => (body.startsWith(\"/\") ? body.slice(1).split(/\\s/)[0]! : \"\"),\n34\t  isDispatchMarker: (body) => body.startsWith(\"DISPATCH\"),\n35\t  // The turn's identity stubs (#285): `CLAIM <ask> RUN <run>` simulates a took tag,\n36\t  // `ANSWERS <n>` an ending's answer.\n37\t  claim: (body) => {\n38\t    const m = /^CLAIM (\\d+) RUN (\\d+)/.exec(body);\n39\t    return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;\n40\t  },\n41\t  answeredAsk: (body) => {\n42\t    const m = /ANSWERS (\\d+)/.exec(body);\n43\t    return m ? Number(m[1]) : undefined;\n44\t  },\n45\t  // `SUPERSEDE <ask>` simulates the take-down notice's closing record (#827), read the\n46\t  // way the real reader reads `atomaton:supersede=<ask> by=... run=...` off its prose.\n47\t  supersededAsk: (body) => {\n48\t    const m = /^SUPERSEDE (\\d+)/.exec(body);\n49\t    return m ? Number(m[1]) : undefined;\n50\t  },\n51\t  endingAgent: (body) => /BY (\\S+)/.exec(body)?.[1] ?? \"\",\n52\t  // `WRAPPED <ask> RUN <run>` simulates the handover record of a run that never claimed\n53\t  // (#847): not an ending, and still the ball back with a person.\n54\t  wrappedUp: (body) => body.startsWith(\"WRAPPED\"),\n55\t  // `HOLD` simulates the machinery's own hold on the turn (#965): a validation it\n56\t  // started, whose run has taken nothing up yet.\n57\t  isMachineryHold: (body) => body.startsWith(\"HOLD\"),\n58\t};\n59\t\n60\tconst events = (bodies: string[]) => turnEvents(bodies, readers);\n\n[781 more lines. Continue with read(path: \"src/domain/work/thread.test.ts:61\"), or add offset: 61 to this call.]",
+      "tool_call_id": "chatcmpl-tool-a4841810feac7e43"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a1bca8ce05e97f07",
+          "type": "function",
+          "function": {
+            "name": "write",
+            "arguments": "{\"content\": \"/**\\n * handback.test.ts — the one judgment every person-ward handover passes (#998).\\n *\\n * The expiry's own timeline is pinned in `expire-checks-wait.test.ts` through the\\n * script; this file pins the judgment's rules at the fold, including the ones the\\n * pre-#998 local rules could not make: a newer claim, read in each of the three\\n * shapes a claim is written in. Each case states the thread in the order the listing\\n * returns it, oldest first, and asserts the handover's fate — the same\\n * event-order-and-stand-down shape the #961 timeline tests use.\\n */\\nimport { describe, expect, test } from \\\"bun:test\\\";\\nimport { handbackStands, type HandbackState } from \\\"./handback.ts\\\";\\nimport type { IdentifiedComment, StandingVerdictV, TurnReaders } from \\\"./thread.ts\\\";\\nimport type { StandingVerdict } from \\\"../delivery/standing-verdict.ts\\\";\\n\\n/**\\n * The readers, stubbed. The real ones live in `adapters/github/thread.ts`; what this\\n * module owns is the fold over their answers, so the tests hand it the answers\\n * directly — the same stub vocabulary `thread.test.ts` reads.\\n */\\nconst readers: TurnReaders = {\\n  ending: (body) => {\\n    if (body.startsWith(\\\"WAITING\\\")) return \\\"waiting\\\";\\n    if (body.startsWith(\\\"HANDOFF\\\")) return \\\"handed-off\\\";\\n    if (body.startsWith(\\\"RETURNED\\\")) return \\\"returned\\\";\\n    return \\\"\\\";\\n  },\\n  requestedAgent: (body) => (body.startsWith(\\\"/\\\") ? body.slice(1).split(/\\\\s/)[0]! : \\\"\\\"),\\n  isDispatchMarker: (body) => body.startsWith(\\\"DISPATCH\\\"),\\n  claim: (body) => {\\n    const m = /^CLAIM (\\\\d+) RUN (\\\\d+)/m.exec(body);\\n    return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;\\n  },\\n  answeredAsk: (body) => {\\n    const m = /ANSWERS (\\\\d+)/.exec(body);\\n    return m ? Number(m[1]) : undefined;\\n  },\\n  supersededAsk: (body) => {\\n    const m = /SUPERSEDE (\\\\d+)/.exec(body);\\n    return m ? Number(m[1]) : undefined;\\n  },\\n  endingAgent: (body) => /BY (\\\\S+)/.exec(body)?.[1] ?? \\\"\\\",\\n  wrappedUp: (body) => body.startsWith(\\\"WRAPPED\\\"),\\n  isMachineryHold: (body) => body.startsWith(\\\"HOLD\\\"),\\n};\\n\\nconst entry = (id: number, body: string, isHuman = false): IdentifiedComment => ({ id, body, isHuman });\\n\\n/** A verdict of one standing, for the concluded-checks rule. */\\nconst verdict = (standing: StandingVerdict[\\\"standing\\\"]): StandingVerdict =>\\n  standing === \\\"absent\\\"\\n    ? { name: \\\"check\\\", standing, stale: false }\\n    : { name: \\\"check\\\", standing, stale: false, evidence: { status: \\\"completed\\\", conclusion: standing === \\\"passing\\\" ? \\\"success\\\" : \\\"failure\\\" } };\\n\\n/** The state a handover passes, with every test's common shape filled in. */\\nconst state = (over: Partial<HandbackState>): HandbackState => ({\\n  thread: undefined,\\n  readers,\\n  checks: undefined,\\n  checksScope: \\\"none\\\",\\n  nodeClosed: false,\\n  anchor: {},\\n  justWritten: false,\\n  ...over,\\n});\\n\\ndescribe(\\\"handbackStands\\\", () => {\\n  test(\\\"a thread that could not be read stands the handover down\\\", () => {\\n    const answer = handbackStands(state({ thread: undefined }));\\n    expect(answer.stands).toBe(false);\\n    expect(!answer.stands && answer.why).toContain(\\\"could not be read\\\");\\n  });\\n\\n  test(\\\"a closed node stands the handover down\\\", () => {\\n    const answer = handbackStands(state({ thread: [entry(1, \\\"WAITING ANSWERS 0\\\")], nodeClosed: true }));\\n    expect(answer.stands).toBe(false);\\n    expect(!answer.stands && answer.why).toContain(\\\"closed\\\");\\n  });\\n\\n  describe(\\\"the checks rule, on the scope the caller declared\\\", () => {\\n    const checks = (standing: StandingVerdict[\\\"standing\\\"]) => [verdict(standing)];\\n\\n    test(\\\"a scope that owns the hand-off stands the handover down over a passing check\\\", () => {\\n      for (const scope of [\\\"passing\\\", \\\"concluded\\\"] as const) {\\n        const answer = handbackStands(state({ checks: checks(\\\"passing\\\"), checksScope: scope }));\\n        expect(answer.stands, scope).toBe(false);\\n      }\\n    });\\n\\n    /** The expiry's pinned scoping (#961): its own verdict wrote the failing mirror, so only green stands it down. */\\n    test(\\\"the passing scope leaves a failing check standing\\\", () => {\\n      expect(handbackStands(state({ checks: checks(\\\"failing\\\"), checksScope: \\\"passing\\\" })).stands).toBe(true);\\n    });\\n\\n    /** A run parking the turn on the checks: a failing conclusion also owns the hand-off. */\\n    test(\\\"the concluded scope stands down over a failing check too\\\", () => {\\n      const answer = handbackStands(state({ checks: checks(\\\"failing\\\"), checksScope: \\\"concluded\\\" }));\\n      expect(answer.stands).toBe(false);\\n      expect(!answer.stands && answer.why).toContain(\\\"conclusion\\\");\\n    });\\n\\n    test(\\\"a scope of none, and an unreadable check list, leave the handover standing\\\", () => {\\n      expect(handbackStands(state({ checks: checks(\\\"passing\\\"), checksScope: \\\"none\\\" })).stands).toBe(true);\\n      expect(handbackStands(state({ checks: undefined, checksScope: \\\"concluded\\\" })).stands).toBe(true);\\n    });\\n  });\\n\\n  describe(\\\"the anchor\\\", () => {\\n    test(\\\"an anchor that names nothing stands down, unless the caller vouches it was just written\\\", () => {\\n      expect(handbackStands(state({ anchor: {}, justWritten: false })).stands).toBe(false);\\n      expect(handbackStands(state({ anchor: {}, justWritten: true })).stands).toBe(true);\\n    });\\n\\n    test(\\\"an anchor named but absent from the listing stands — read lag, not movement\\\", () => {\\n      const answer = handbackStands(state({\\n        thread: [entry(10, \\\"WAITING ANSWERS 9\\\")],\\n        anchor: { newest: 900 },\\n        justWritten: false,\\n      }));\\n      expect(answer.stands).toBe(true);\\n    });\\n  });\\n\\n  describe(\\\"the newest-event rule\\\", () => {\\n    /**\\n     * The inner writer's shape (#998's newer dispatch): the run's ending does not\\n     * exist yet, so its claim's ask is the word that must still be the newest event,\\n     * and a dispatch marker newer than it means a run is on its way for the newer\\n     * ask — the handover stands down rather than parking the turn over it.\\n     */\\n    test(\\\"a newer dispatch after the run's ask stands the handover down\\\", () => {\\n      const answer = handbackStands(state({\\n        thread: [entry(800, \\\"/reviewer\\\", true), entry(901, \\\"DISPATCH reviewer\\\")],\\n        anchor: { newest: 800, ask: 800, run: 42 },\\n      }));\\n      expect(answer.stands).toBe(false);\\n      expect(!answer.stands && answer.why).toContain(\\\"newer\\\");\\n    });\\n\\n    test(\\\"the anchor still being the newest event stands the handover\\\", () => {\\n      expect(handbackStands(state({\\n        thread: [entry(800, \\\"/reviewer\\\", true), entry(901, \\\"CLAIM 800 RUN 42\\\")],\\n        anchor: { newest: 800, ask: 800, run: 42 },\\n      })).stands).toBe(true);\\n    });\\n  });\\n\\n  describe(\\\"the newer-claim rule, in each shape a claim is written in\\\", () => {\\n    /**\\n     * In place on the marker: a marker holds one took line, so a takeover is read off\\n     * the ask comment's body. The wait's ending is still the newest event — the claim\\n     * is not one — so only this reading can see the run that took the parked ask.\\n     */\\n    test(\\\"a marker claim naming another run stands the handover down\\\", () => {\\n      const answer = handbackStands(state({\\n        thread: [\\n          entry(800, \\\"DISPATCH atomaton\\\\nCLAIM 800 RUN 99\\\"),\\n          entry(900, \\\"WAITING ANSWERS 800 BY r\\\"),\\n        ],\\n        anchor: { newest: 900, ask: 800, run: 42 },\\n      }));\\n      expect(answer.stands).toBe(false);\\n      expect(!answer.stands && answer.why).toContain(\\\"newer claim\\\");\\n    });\\n\\n    /**\\n     * Beside a person's ask: the sweep's supersede record (#827) rides on a quotation,\\n     * and is read before the quotation skip — the newest event is still the anchor's\\n     * ending, and the record is what names the takeover.\\n     */\\n    test(\\\"a supersede record naming the ask stands the handover down\\\", () => {\\n      const answer = handbackStands(state({\\n        thread: [\\n          entry(800, \\\"/reviewer\\\", true),\\n          entry(900, \\\"WAITING ANSWERS 800 BY r\\\"),\\n          entry(950, \\\"SUPERSEDE 800\\\"),\\n        ],\\n        anchor: { newest: 900, ask: 800, run: 42 },\\n      }));\\n      expect(answer.stands).toBe(false);\\n      expect(!answer.stands && answer.why).toContain(\\\"newer claim\\\");\\n    });\\n\\n    /**\\n     * A separate claim comment after the anchor's word: a claim is not an event, so\\n     * the newest-event rule cannot see it, and position is what orders it.\\n     */\\n    test(\\\"a claim comment after the anchor's word naming another run stands the handover down\\\", () => {\\n      const answer = handbackStands(state({\\n        thread: [\\n          entry(800, \\\"/engineer\\\", true),\\n          entry(900, \\\"WAITING ANSWERS 800 BY r\\\"),\\n          entry(950, \\\"CLAIM 750 RUN 99\\\"),\\n        ],\\n        anchor: { newest: 900, ask: 800, run: 42 },\\n      }));\\n      expect(answer.stands).toBe(false);\\n      expect(!answer.stands && answer.why).toContain(\\\"newer claim\\\");\\n    });\\n\\n    /**\\n     * The run comparison is what keeps a handover from standing down on its own\\n     * identity: a separate claim on a person's ask is how a run records taking it, and\\n     * it sits after the ask by construction.\\n     */\\n    test(\\\"the anchor run's own claim after its ask does not stand the handover down\\\", () => {\\n      const answer = handbackStands(state({\\n        thread: [entry(800, \\\"/engineer\\\", true), entry(901, \\\"CLAIM 800 RUN 42\\\")],\\n        anchor: { newest: 800, ask: 800, run: 42 },\\n      }));\\n      expect(answer.stands).toBe(true);\\n    });\\n\\n    /** A takeover read through the anchor word only — no ask named, any newer claim stands down. */\\n    test(\\\"a claim after the anchor word stands the handover down when no run is named\\\", () => {\\n      const answer = handbackStands(state({\\n        thread: [entry(900, \\\"WAITING ANSWERS 800 BY r\\\"), entry(950, \\\"CLAIM 800 RUN 99\\\")],\\n        anchor: { newest: 900 },\\n      }));\\n      expect(answer.stands).toBe(false);\\n    });\\n  });\\n});\\n\", \"path\": \"src/domain/work/handback.test.ts\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The domain tests stub the readers. I'll do the same in handback.test.ts — stub readers in the house style. Now write the tests.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Wrote src/domain/work/handback.test.ts (9723 characters).",
+      "tool_call_id": "chatcmpl-tool-a1bca8ce05e97f07"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b96b522381ab0cd2",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"bun test src/domain/work/handback.test.ts 2>&1 | tail -25\", \"timeout_seconds\": 300, \"working_directory\": \"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"bun test v1.4.2 (744846f84)\\n\\nsrc/domain/work/handback.test.ts:\\n\\n# Unhandled error between tests\\n-------------------------------\\nerror: Cannot find module './handback.ts' from '/home/runner/work/atomaton/atomaton/src/domain/work/handback.test.ts'\\n-------------------------------\\n\\n\\n 0 pass\\n 1 fail\\n 1 error\\nRan 1 test across 1 file. [4.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":204}",
+      "tool_call_id": "chatcmpl-tool-b96b522381ab0cd2"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a5831c3bf8538993",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"ls -la src/domain/work/handback.* && bun test src/domain/work/handback.test.ts 2>&1 | head -30\", \"timeout_seconds\": 300, \"working_directory\": \"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "reasoning_content": "\"Cannot find module './handback.ts'\" — odd, the file exists. Maybe stale cache? Let me check the file exists.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"-rw-rw-r--+ 1 atomaton-tools atomaton-tools 9741 Dec  6 11:28 src/domain/work/handback.test.ts\\nbun test v1.4.2 (744846f84)\\n\\nsrc/domain/work/handback.test.ts:\\n\\n# Unhandled error between tests\\n-------------------------------\\nerror: Cannot find module './handback.ts' from '/home/runner/work/atomaton/atomaton/src/domain/work/handback.test.ts'\\n-------------------------------\\n\\n\\n 0 pass\\n 1 fail\\n 1 error\\nRan 1 test across 1 file. [4.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":219}",
+      "tool_call_id": "chatcmpl-tool-a5831c3bf8538993"
+    },
+    {
+      "role": "assistant",
+      "content": "`handback.ts` はディスク上で失われました（テストファイルのみが残存しています）。保存した内容をそのまま再作成します：",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b215512631a51632",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git status --short\", \"working_directory\": \"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "reasoning_content": "`handback.ts` is missing! `ls` shows only handback.test.ts. The write earlier reported success (Wrote src/domain/work/handback.ts) and typecheck passed... typecheck passing with expire-checks-wait importing handback.ts — hmm, maybe tsc uses incremental cache. The file got lost? Possibly the `/atomaton` message interlude interfered, or something cleaned it. Let me check git status and recreate the file. I have the full content — I need to rewrite it. I don't have the content saved elsewhere... I wrote it in this session; I'll recreate it verbatim.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\" M src/entrypoints/machinery/expire-checks-wait.ts\\n M src/entrypoints/machinery/lib/handoff-validation.ts\\n?? src/domain/work/handback.test.ts\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":314}",
+      "tool_call_id": "chatcmpl-tool-b215512631a51632"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bd381afa2a5deb65",
+          "type": "function",
+          "function": {
+            "name": "write",
+            "arguments": "{\"content\": \"/**\\n * handback.ts — the one judgment every person-ward handover passes before it writes\\n * (#998).\\n *\\n * ## The rule\\n *\\n * A path that is about to move a node's turn to a person — an expiry notice for a wait\\n * that never concluded, a run's own `waiting` or `stopped` ending, a refusal's label\\n * move, a stop's stranded-ask exit — re-reads the current holder first. The handover\\n * was decided on a read that is already seconds old by the time it writes, and the\\n * state it hands over (\\\"nothing is running and nothing is queued; the turn is yours\\\")\\n * is false the moment something newer took the turn. So the write stands down when the\\n * thread as it stands NOW says any of:\\n *\\n *   - a newer CLAIM holds the turn — a run took up an ask after this handover's word;\\n *   - a newer DISPATCH is on the thread — a marker or a person's command newer than\\n *     this handover's word, which a run is on its way to claim;\\n *   - the head's required CHECKS have their conclusion — the verdict that wrote them\\n *     owns the hand-off, and a handover beside a concluded check answers a question\\n *     that already has its answer;\\n *   - the node is CLOSED — an issue closed, a pull request merged or dropped; a closed\\n *     node is nobody's turn to take;\\n *   - this handover's own word is no longer the thread's newest turn event.\\n *\\n * Any of those: post nothing, move no labels. A held node a later event can still\\n * reach costs less than a node handed to a person over a state nobody could read.\\n *\\n * ## What the caller gathers, and what it passes\\n *\\n * Pure, in the shape `wrapUpHandover` set: the reads are the caller's, so a read that\\n * failed is a fact the caller passes rather than an exception this folds on. Every\\n * read here is best-effort in the hand-over direction — an answer that cannot be got\\n * leaves the handover standing, except where named below.\\n *\\n *   - `thread` — the node's comments, oldest first, as `readRunWatchThread`'s entries:\\n *     id, body, who wrote them. `undefined` when the read failed, which stands the\\n *     handover down: nobody can tell whether it is still the newest word.\\n *   - `readers` — the `TurnReaders` the thread's own vocabulary is read through\\n *     (`adapters/github/thread.ts` exports one). The judgment shapes the thread with\\n *     them, so it cannot disagree with the readers that act on the answer.\\n *   - `checks` — the head's required checks, one verdict per context the base branch\\n *     requires (`lib/handoff-validation.ts`'s `checksOnHead` for a machinery script).\\n *     `undefined` when they could not be read, which is \\\"not concluded\\\" and leaves the\\n *     handover standing.\\n *   - `checksScope` — what a conclusion on the head does to THIS handover: `\\\"none\\\"`\\n *     when nothing machinery-side stands behind the checks (an expiry for a wait no\\n *     validation ever ran for: CI concluded on its own, and the hand-back is the state\\n *     #937 exists to produce), `\\\"passing\\\"` when only a green verdict's flow owns the\\n *     hand-off (an expiry whose own verdict wrote the head's failing mirror: the\\n *     failing mirror is the state that expiry follows up on, so only passing stands it\\n *     down), `\\\"concluded\\\"` when a verdict's flow owns the hand-off whichever way it\\n *     concluded (a run parking the turn on the checks, which are the wait itself).\\n *   - `nodeClosed` — the caller's read of the node's state: `true` when it closed,\\n *     `false` when it is open or the read failed (an unreadable state is not a closed\\n *     one, and the handover stands).\\n *   - `anchor` — how the caller names its own words on the thread; see below.\\n *   - `justWritten` — whether the caller vouches its own words were written moments\\n *     ago. It answers the one corner where the anchor cannot do the work: a handover\\n *     that names no anchor id at all cannot be checked against the thread, and whether\\n *     that absence is read lag or an unidentified handover is a fact about the CALLER,\\n *     not the thread. An expiry fired seconds after the ending it ends was written\\n *     passes `true` (the words are the newest even though it was not told their id);\\n *     one that ran for a while first passes `false` and stands down.\\n *\\n * ## The anchor: how a handover names its own words\\n *\\n * The vocabulary is #285's: an ask comment id, a run id, and the comment a word was\\n * written on. Every path knows some of the three, and each field it knows is a check\\n * the judgment can make; a field left out skips its check rather than guessing.\\n *\\n *   - `newest` — the comment id that must still be the thread's newest turn event:\\n *     an ending already on the thread (an expiry's parked `waiting` ending, a refusal\\n *     record), or the ask a run claimed when the ending it is ABOUT to write does not\\n *     exist yet (an inner writer posting its own ending — its claim's ask is its word,\\n *     because the claim keeps the turn and nothing after it may have moved it).\\n *   - `ask` and `run` — the ask whose claim must still name this handover's run: the\\n *     turn's identity, `atomaton:took=<ask> run=<run>`. A run that ended the turn is\\n *     handing over the turn IT claimed, and the ask it claimed must still be its: a\\n *     newer run that took the ask over — in place on the marker, or beside it with the\\n *     sweep's supersede record (#827) — is the newer claim the rule stands down for.\\n *     An inner writer passes its own #285 identity here (`post-result-comment.ts`'s\\n *     `ask` and `run-id` arguments are exactly it); an expiry reads the pair off the\\n *     anchor ending's own tag (`ended=... answers=<ask> run=<run>`).\\n *\\n * ## What a newer claim looks like, and why it takes three readings\\n *\\n * A claim is not a turn event — `shapedThread` folds claims into the holder, not into\\n * the event list — so \\\"a newer claim\\\" cannot be read off the newest event, and it is\\n * written three ways, each caught where it is visible:\\n *\\n *   - in place on the ask's marker, which holds ONE took line: the ask comment's body\\n *     now names the run that holds the turn, and a run other than the anchor's is a\\n *     takeover;\\n *   - beside a person's ask, which keeps its own command and gains the sweep's\\n *     supersede record (#827) naming the ask the newer claim replaced;\\n *   - as a separate claim comment posted after this handover's word — a claim is not\\n *     an event, so the newest-event rule cannot see it, and position is what orders\\n *     it: any kept comment after the anchor word carrying a claim names a run that\\n *     took the turn after this handover spoke.\\n *\\n * A claim by the anchor's OWN run is not a takeover — a separate claim on a person's\\n * ask is how a run records taking it, and it sits after the ask by construction — so\\n * the run comparison is what keeps a handover from standing down on its own identity.\\n *\\n * ## Read lag, in the one direction the old behaviour went\\n *\\n * GitHub does not guarantee read-after-write: an anchor written seconds ago may be\\n * absent from the listing this read got back. An anchor NAMED but not visible is the\\n * read being behind, not the thread having moved, and the handover stands. An anchor\\n * that is visible but is not the newest event, or an ask whose claim names another\\n * run, is the thread having moved, and it stands down. The asymmetry is deliberate:\\n * a seconds-wide window stands a handover down only on EVIDENCE the thread carries,\\n * never on an absence this read could have caused.\\n *\\n * What the caller does with a stand-down is its own: an expiry posts nothing and\\n * leaves the labels (or strips them, over a closed node); a writer skips its post; a\\n * label move moves nothing. This module answers one question — does the handover\\n * still stand — and the writes around it stay with the paths.\\n */\\nimport { newestEventEntry, shapedThread, type IdentifiedComment, type TurnReaders } from \\\"./thread.ts\\\";\\nimport type { StandingVerdict } from \\\"../delivery/standing-verdict.ts\\\";\\n\\n/** What a conclusion on the head's required checks does to the handover. */\\nexport type ChecksScope =\\n  /** Nothing machinery-side stands behind the checks; a conclusion stands nothing down. */\\n  | \\\"none\\\"\\n  /** Only a green verdict's flow owns the hand-off; passing stands it down. */\\n  | \\\"passing\\\"\\n  /** A verdict's flow owns the hand-off whichever way it concluded. */\\n  | \\\"concluded\\\";\\n\\n/**\\n * How the caller names its own words on the thread. Every field known is a check the\\n * judgment makes; a field left out skips its check rather than guessing — see the\\n * module comment for which check each field buys.\\n */\\nexport interface HandoverAnchor {\\n  /** The comment id that must still be the thread's newest turn event. */\\n  readonly newest?: number;\\n  /** The ask whose claim must still name `run`. */\\n  readonly ask?: number;\\n  /** The run whose claim on `ask` makes this handover the outstanding one. */\\n  readonly run?: number;\\n}\\n\\n/** Everything the judgment reads, gathered by the caller. */\\nexport interface HandbackState {\\n  /**\\n   * The node's comments, oldest first, as `readRunWatchThread`'s entries — or\\n   * `undefined` when the read failed. A thread nobody can read is not a thread whose\\n   * newest word is this handover.\\n   */\\n  readonly thread: readonly IdentifiedComment[] | undefined;\\n  /** The vocabulary the thread is read through; the same one `adapters/github/thread.ts` acts with. */\\n  readonly readers: TurnReaders;\\n  /** The head's required checks, or `undefined` when they could not be read. */\\n  readonly checks: readonly StandingVerdict[] | undefined;\\n  /** What a conclusion on the head does to this handover. */\\n  readonly checksScope: ChecksScope;\\n  /** Whether the node closed; `false` when it is open or the state could not be read. */\\n  readonly nodeClosed: boolean;\\n  /** How this handover names its own words on the thread. */\\n  readonly anchor: HandoverAnchor;\\n  /** Whether the caller vouches its own words were written moments ago. */\\n  readonly justWritten: boolean;\\n}\\n\\n/**\\n * What the judgment says. `stands: true` is the handover proceeding — the caller\\n * writes what it came to write. `stands: false` is the stand-down, with the `why` in\\n * words a run's log can carry: post nothing, move no labels.\\n */\\nexport type Handback =\\n  | { readonly stands: true }\\n  | { readonly stands: false; readonly why: string };\\n\\n/** The ask comment's claim names a run other than the handover's own. */\\nconst NEWER_CLAIM = \\\"a newer claim holds the turn\\\";\\n\\n/**\\n * Whether the handover still stands, from the thread as it reads now (#998).\\n *\\n * The rules, in the order they are asked — each one a fact the thread carries, so a\\n * caller cannot come to a different answer than the readers that act on it:\\n *\\n *   1. An unreadable thread stands down — the conservative answer when nobody can\\n *      tell, the same rule `threadHold`'s `unreadable` arm holds.\\n *   2. A closed node stands down — a closed node is nobody's turn to take.\\n *   3. Concluded checks stand down, on the scope the caller declared — a verdict flow\\n *      owns the hand-off over a check that has its answer.\\n *   4. An anchor that names nothing stands down, unless the caller vouches its words\\n *      were written moments ago — see `justWritten` above.\\n *   5. An anchor named but absent from the listing stands — read lag, not movement.\\n *   6. An anchor that is not the thread's newest turn event stands down — a newer ask,\\n *      dispatch, hand-off, return, or a newer turn's own ending.\\n *   7. A newer claim stands down, in each of the three shapes it is written in.\\n */\\nexport function handbackStands(state: HandbackState): Handback {\\n  if (state.thread === undefined) {\\n    return {\\n      stands: false,\\n      why: \\\"the thread could not be read, so whether this handover is still the newest word could not be judged\\\",\\n    };\\n  }\\n  if (state.nodeClosed) {\\n    return { stands: false, why: \\\"the node is closed, and a closed node is nobody's turn to hand to a person\\\" };\\n  }\\n  const shaped = shapedThread(state.thread, state.readers);\\n  if (state.checksScope !== \\\"none\\\" && state.checks !== undefined && state.checks.length > 0) {\\n    const owned = state.checks.every((verdict) =>\\n      state.checksScope === \\\"concluded\\\"\\n        ? verdict.standing === \\\"passing\\\" || verdict.standing === \\\"failing\\\"\\n        : verdict.standing === \\\"passing\\\",\\n    );\\n    if (owned) {\\n      return {\\n        stands: false,\\n        why:\\n          state.checksScope === \\\"passing\\\"\\n            ? \\\"the head's required checks have concluded passing, so the verdict that wrote them owns the hand-off\\\"\\n            : \\\"the head's required checks have their conclusion, and the verdict that wrote it owns the hand-off\\\",\\n      };\\n    }\\n  }\\n  if (state.anchor.newest === undefined) {\\n    if (state.justWritten) return { stands: true };\\n    return {\\n      stands: false,\\n      why: \\\"the handover names no anchor on the thread, so it cannot be identified as the thread's newest word\\\",\\n    };\\n  }\\n  const anchorIndex = shaped.comments.findIndex((entry) => entry.id === state.anchor.newest);\\n  if (anchorIndex < 0) {\\n    // The anchor is named but not in the listing — the read is behind a write made\\n    // seconds ago, not the thread having moved.\\n    return { stands: true };\\n  }\\n  const newest = newestEventEntry(shaped.comments, state.readers);\\n  if (newest === undefined || newest.id !== state.anchor.newest) {\\n    return { stands: false, why: \\\"the thread's newest turn event is newer than this handover's own word\\\" };\\n  }\\n  if (state.anchor.ask !== undefined) {\\n    // In place on the marker: a marker holds one took line, so the ask comment's body\\n    // names whichever run holds the turn now.\\n    if (state.anchor.run !== undefined) {\\n      const askEntry = shaped.comments.find((entry) => entry.id === state.anchor.ask);\\n      if (askEntry !== undefined && !askEntry.quoted) {\\n        const claim = state.readers.claim(askEntry.body);\\n        if (claim !== undefined && claim.run !== state.anchor.run) return { stands: false, why: NEWER_CLAIM };\\n      }\\n    }\\n    // Beside a person's ask: the sweep's supersede record (#827) names the ask the\\n    // newer claim replaced. Read before any quotation skip, like `askStanding` — the\\n    // record rides on a body that is also a quotation.\\n    if (shaped.comments.some((entry) => state.readers.supersededAsk(entry.body) === state.anchor.ask)) {\\n      return { stands: false, why: NEWER_CLAIM };\\n    }\\n  }\\n  // A separate claim comment after the handover's word: a claim is not an event, so\\n  // the newest-event rule cannot see it, and position is what orders it.\\n  for (const entry of shaped.comments.slice(anchorIndex + 1)) {\\n    if (entry.quoted) continue;\\n    const claim = state.readers.claim(entry.body);\\n    if (claim !== undefined && claim.run !== state.anchor.run) return { stands: false, why: NEWER_CLAIM };\\n  }\\n  return { stands: true };\\n}\\n\", \"path\": \"src/domain/work/handback.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Wrote src/domain/work/handback.ts (14835 characters).",
+      "tool_call_id": "chatcmpl-tool-bd381afa2a5deb65"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a316d6fdbd0ffbeb",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"bun test src/domain/work/handback.test.ts 2>&1 | tail -25\", \"timeout_seconds\": 300, \"working_directory\": \"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"131 |     test(\\\"a newer dispatch after the run's ask stands the handover down\\\", () => {\\n132 |       const answer = handbackStands(state({\\n133 |         thread: [entry(800, \\\"/reviewer\\\", true), entry(901, \\\"DISPATCH reviewer\\\")],\\n134 |         anchor: { newest: 800, ask: 800, run: 42 },\\n135 |       }));\\n136 |       expect(answer.stands).toBe(false);\\n                                  ^\\nerror: expect(received).toBe(expected)\\n\\nExpected: false\\nReceived: true\\n\\n      at <anonymous> (/home/runner/work/atomaton/atomaton/src/domain/work/handback.test.ts:136:29)\\n(fail) handbackStands > the newest-event rule > a newer dispatch after the run's ask stands the handover down [0.32ms]\\n(pass) handbackStands > the newest-event rule > the anchor still being the newest event stands the handover [0.09ms]\\n(pass) handbackStands > the newer-claim rule, in each shape a claim is written in > a marker claim naming another run stands the handover down [0.08ms]\\n(pass) handbackStands > the newer-claim rule, in each shape a claim is written in > a supersede record naming the ask stands the handover down [0.05ms]\\n(pass) handbackStands > the newer-claim rule, in each shape a claim is written in > a claim comment after the anchor's word naming another run stands the handover down [0.05ms]\\n(pass) handbackStands > the newer-claim rule, in each shape a claim is written in > the anchor run's own claim after its ask does not stand the handover down [0.04ms]\\n(pass) handbackStands > the newer-claim rule, in each shape a claim is written in > a claim after the anchor word stands the handover down when no run is named [0.03ms]\\n\\n 10 pass\\n 5 fail\\n 23 expect() calls\\nRan 15 tests across 1 file. [10.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":207}",
+      "tool_call_id": "chatcmpl-tool-a316d6fdbd0ffbeb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9973c5f7e1792a79",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"bun test src/domain/work/handback.test.ts 2>&1 | grep -E '\\\\((pass|fail)\\\\)' \", \"timeout_seconds\": 300, \"working_directory\": \"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "reasoning_content": "5 failures. The dispatch-marker one: thread [800 \"/reviewer\" (human), 901 \"DISPATCH reviewer\"]. The shaped thread removes the person's comment at 800? Walk: entry 800 human, openClaim undefined, whoseTurn([]) === \"person\" → kept. Then event: \"/reviewer\" → requestedAgent → \"asked\". events = [asked]. Then 901 \"DISPATCH reviewer\": isHuman false → kept; event \"asked\". events = [asked, asked]. newestEventEntry = comment 901 ≠ 800 → should stand down...\n\nBut it returned stands:true. Hmm — wait, maybe the shape: `state({...})` in the test didn't pass `thread` properly... The test passes thread: [800, 901]. Rule order: checksScope \"none\", checks undefined → skip. anchor.newest = 800 defined. shaped.comments.findIndex(id===800) → found at 0. newestEventEntry → 901 ≠ 800 → stand down. Should work!\n\nUnless... the shaping REMOVED comment 800 and 901? No wait — hmm, maybe the shaped walk removed 800 (human, but at walk time whoseTurn([]) is \"person\" → kept ✓).\n\nHold on — 5 failures; let me see all failures. The tail only showed the last. Let me rerun and see all failing test names.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"(pass) handbackStands > a thread that could not be read stands the handover down [0.21ms]\\n(pass) handbackStands > a closed node stands the handover down [0.06ms]\\n(pass) handbackStands > the checks rule, on the scope the caller declared > a scope that owns the hand-off stands the handover down over a passing check [0.07ms]\\n(fail) handbackStands > the checks rule, on the scope the caller declared > the passing scope leaves a failing check standing [0.24ms]\\n(fail) handbackStands > the checks rule, on the scope the caller declared > the concluded scope stands down over a failing check too [0.11ms]\\n(fail) handbackStands > the checks rule, on the scope the caller declared > a scope of none, and an unreadable check list, leave the handover standing [0.08ms]\\n(fail) handbackStands > the anchor > an anchor that names nothing stands down, unless the caller vouches it was just written [0.07ms]\\n(pass) handbackStands > the anchor > an anchor named but absent from the listing stands — read lag, not movement [0.33ms]\\n(fail) handbackStands > the newest-event rule > a newer dispatch after the run's ask stands the handover down [0.35ms]\\n(pass) handbackStands > the newest-event rule > the anchor still being the newest event stands the handover [0.09ms]\\n(pass) handbackStands > the newer-claim rule, in each shape a claim is written in > a marker claim naming another run stands the handover down [0.09ms]\\n(pass) handbackStands > the newer-claim rule, in each shape a claim is written in > a supersede record naming the ask stands the handover down [0.05ms]\\n(pass) handbackStands > the newer-claim rule, in each shape a claim is written in > a claim comment after the anchor's word naming another run stands the handover down [0.06ms]\\n(pass) handbackStands > the newer-claim rule, in each shape a claim is written in > the anchor run's own claim after its ask does not stand the handover down [0.04ms]\\n(pass) handbackStands > the newer-claim rule, in each shape a claim is written in > a claim after the anchor word stands the handover down when no run is named [0.03ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":212}",
+      "tool_call_id": "chatcmpl-tool-9973c5f7e1792a79"
+    },
+    {
+      "role": "assistant",
+      "content": "テストの不具合：4つのテストでスレッドの受け渡しが漏れており、私のスタブリーダーがディスパッチマーカーをリクエストとして解析していません。テストファイルを修正しています：",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-872564e8704fb115",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  // The parser behind the real reader accepts both the slash form a person types and\\n  // the dispatch marker the machinery writes, so the stub does too — a marker is a\\n  // request, which is what makes it an `asked` event.\\n  requestedAgent: (body) => {\\n    if (body.startsWith(\\\"/\\\")) return body.slice(1).split(/\\\\s/)[0]!;\\n    if (body.startsWith(\\\"DISPATCH\\\")) return body.split(/\\\\s/)[1] ?? \\\"\\\";\\n    return \\\"\\\";\\n  },\", \"old_string\": \"  requestedAgent: (body) => (body.startsWith(\\\"/\\\") ? body.slice(1).split(/\\\\s/)[0]! : \\\"\\\"),\", \"path\": \"src/domain/work/handback.test.ts\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Interesting pattern: tests that pass `checks` but with `thread: undefined`... wait no. The failing ones:\n- \"passing scope leaves a failing check standing\" — state: checks=[failing], scope passing, thread undefined! I forgot to pass a thread. With thread undefined, rule 1 stands down → stands:false, but test expects true. My test bug: thread defaults to undefined in `state()` helper. I need to pass a thread in those tests.\n- \"concluded scope stands down over failing\" — thread undefined → rule 1 fires first; the `why` assertion expects \"conclusion\" but got \"could not be read\". Test bug again.\n- \"a scope of none, and an unreadable check list, leave the handover standing\" — thread undefined → stands false. Test bug.\n- \"anchor names nothing\" — thread undefined → rule 1 stands down. Test expects justWritten:true → stands. Test bug — needs a thread.\n- \"newer dispatch\" — thread passed... but it returned stands:true?? Hmm wait — that test passed thread: [800, 901]. Why stands:true?\n\nOh! I see — `state()` spread order: `{...defaults, ...over}` — over.thread replaces ✓. Hmm. For the newest-event test... let me debug: anchor {newest: 800, ask: 800, run: 42}; shaped comments [800 \"/reviewer\" kept?, 901 DISPATCH kept]. Wait — comment 901 \"DISPATCH reviewer\": isDispatchMarker → event \"asked\". But ALSO — is comment 800 removed by the shaping? It's human, first entry: openClaim undefined, whoseTurn([]) = \"person\" → kept ✓. newestEventEntry: last event entry = 901? eventOf(901): quoted? undefined (not set) → readers.ending(\"\") → \"\"... wait my stub ending: body \"DISPATCH reviewer\" — doesn't start with WAITING/HANDOFF/RETURNED → \"\". wrappedUp? no. requestedAgent: doesn't start with \"/\" → \"\". isMachineryHold: starts with \"HOLD\"? no. Hmm — eventOf also has... wait, isDispatchMarker isn't consulted by eventOf directly — eventOf checks readers.requestedAgent and isMachineryHold! The DISPATCH marker: requestedAgent(\"\") — the real readers' requestedAgent parses dispatch markers too (parseCommentCommand reads the dispatch tag), but MY STUB doesn't! So \"DISPATCH reviewer\" is not an event in my stub → newest event = 800 → stands:true. Test data bug: use \"/reviewer\" style or make the stub treat DISPATCH as a request... The real `readers.requestedAgent` (parseCommentCommand) does answer for dispatch markers (the comment says \"the parser already accepts both the slash form a person types and the dispatch marker the machinery writes\"). thread.test.ts's stub: requestedAgent only starts with \"/\". And isDispatchMarker separately. eventOf uses requestedAgent and isMachineryHold — so in thread.test.ts, \"DISPATCH\" bodies are NOT events! Interesting — so how does a dispatch marker become an \"asked\" event in production? parseCommentCommand(proseOnly(body)).agent — the dispatch marker carries `atomaton:dispatch=reviewer` and the parser reads it. So in my stub, make requestedAgent also parse DISPATCH bodies. Fix the stub: requestedAgent: body.startsWith(\"/\") ? ... : body.startsWith(\"DISPATCH\") ? \"reviewer-ish\"... but eventOf only calls requestedAgent — DISPATCH markers must be requests through requestedAgent. Fix stub:\n\nrequestedAgent: (body) => {\n  if (body.startsWith(\"/\")) return body.slice(1).split(/\\s/)[0]!;\n  if (body.startsWith(\"DISPATCH\")) return body.split(/\\s/)[1] ?? \"\";\n  return \"\";\n}\n\nAnd for test data, \"/reviewer\" person command works either way.\n\nThen the newer-dispatch test: 901 \"DISPATCH reviewer\" → event \"asked\" → newest 901 ≠ 800 → stand down ✓.\n\nAlso — the marker-claim test passed: entry 800 \"DISPATCH atomaton\\nCLAIM 800 RUN 99\" — in my stub requestedAgent doesn't parse DISPATCH so the marker isn't an event... newest event would be 900 (the WAITING ending) ✓ which is what that test needs anyway. But to be honest, fix the stub so markers are events, and that test still works: newest event = 900 ✓; then rule (a) finds claim run 99 ≠ 42 → stand down ✓. Good.\n\nAlso fix the four tests to pass a thread. Let me rewrite the failing tests:\n\n- checks tests: give a minimal thread, e.g. thread: [entry(1, \"WAITING ANSWERS 0\")], anchor: {newest: 1} — but the checks rule fires BEFORE the anchor rules, so with scope \"passing\"/\"concluded\" + checks owned → stand down regardless of anchor. For the \"passing scope leaves failing standing\" test: needs to reach stands:true → thread + anchor consistent: thread [entry(1,\"WAITING ANSWERS 0\")], anchor {newest: 1}. WAITING is an ending (event) → newest event = 1 ✓. No claims → stands ✓.\n- \"scope of none\": checks passing, scope none → skip rule → continue → anchor {newest:1} → stands ✓. And checks undefined scope concluded → stands ✓.\n- \"anchor names nothing\": thread provided (any), anchor {} → justWritten variants. With thread [entry(1, \"WAITING ANSWERS 0\")], anchor {} → newest undefined → justWritten true → stands; false → stands down ✓.\n- \"read lag\" test already passes thread ✓.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/domain/work/handback.test.ts.",
+      "tool_call_id": "chatcmpl-tool-872564e8704fb115"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a4c61deb5235ff57",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  describe(\\\"the checks rule, on the scope the caller declared\\\", () => {\\n    // A standing thread, so the tests below reach (or pass) the checks rule rather\\n    // than the unreadable-thread one: the anchor word is the thread's newest event.\\n    const standing = {\\n      thread: [entry(1, \\\"WAITING ANSWERS 0\\\")],\\n      anchor: { newest: 1 },\\n    };\\n    const checks = (standing_: StandingVerdict[\\\"standing\\\"]) => [verdict(standing_)];\\n\\n    test(\\\"a scope that owns the hand-off stands the handover down over a passing check\\\", () => {\\n      for (const scope of [\\\"passing\\\", \\\"concluded\\\"] as const) {\\n        const answer = handbackStands(state({ ...standing, checks: checks(\\\"passing\\\"), checksScope: scope }));\\n        expect(answer.stands, scope).toBe(false);\\n      }\\n    });\\n\\n    /** The expiry's pinned scoping (#961): its own verdict wrote the failing mirror, so only green stands it down. */\\n    test(\\\"the passing scope leaves a failing check standing\\\", () => {\\n      expect(handbackStands(state({ ...standing, checks: checks(\\\"failing\\\"), checksScope: \\\"passing\\\" })).stands).toBe(true);\\n    });\\n\\n    /** A run parking the turn on the checks: a failing conclusion also owns the hand-off. */\\n    test(\\\"the concluded scope stands down over a failing check too\\\", () => {\\n      const answer = handbackStands(state({ ...standing, checks: checks(\\\"failing\\\"), checksScope: \\\"concluded\\\" }));\\n      expect(answer.stands).toBe(false);\\n      expect(!answer.stands && answer.why).toContain(\\\"conclusion\\\");\\n    });\\n\\n    test(\\\"a scope of none, and an unreadable check list, leave the handover standing\\\", () => {\\n      expect(handbackStands(state({ ...standing, checks: checks(\\\"passing\\\"), checksScope: \\\"none\\\" })).stands).toBe(true);\\n      expect(handbackStands(state({ ...standing, checks: undefined, checksScope: \\\"concluded\\\" })).stands).toBe(true);\\n    });\\n  });\\n\\n  describe(\\\"the anchor\\\", () => {\\n    test(\\\"an anchor that names nothing stands down, unless the caller vouches it was just written\\\", () => {\\n      const readable = { thread: [entry(1, \\\"WAITING ANSWERS 0\\\")] };\\n      expect(handbackStands(state({ ...readable, anchor: {}, justWritten: false })).stands).toBe(false);\\n      expect(handbackStands(state({ ...readable, anchor: {}, justWritten: true })).stands).toBe(true);\\n    });\", \"old_string\": \"  describe(\\\"the checks rule, on the scope the caller declared\\\", () => {\\n    const checks = (standing: StandingVerdict[\\\"standing\\\"]) => [verdict(standing)];\\n\\n    test(\\\"a scope that owns the hand-off stands the handover down over a passing check\\\", () => {\\n      for (const scope of [\\\"passing\\\", \\\"concluded\\\"] as const) {\\n        const answer = handbackStands(state({ checks: checks(\\\"passing\\\"), checksScope: scope }));\\n        expect(answer.stands, scope).toBe(false);\\n      }\\n    });\\n\\n    /** The expiry's pinned scoping (#961): its own verdict wrote the failing mirror, so only green stands it down. */\\n    test(\\\"the passing scope leaves a failing check standing\\\", () => {\\n      expect(handbackStands(state({ checks: checks(\\\"failing\\\"), checksScope: \\\"passing\\\" })).stands).toBe(true);\\n    });\\n\\n    /** A run parking the turn on the checks: a failing conclusion also owns the hand-off. */\\n    test(\\\"the concluded scope stands down over a failing check too\\\", () => {\\n      const answer = handbackStands(state({ checks: checks(\\\"failing\\\"), checksScope: \\\"concluded\\\" }));\\n      expect(answer.stands).toBe(false);\\n      expect(!answer.stands && answer.why).toContain(\\\"conclusion\\\");\\n    });\\n\\n    test(\\\"a scope of none, and an unreadable check list, leave the handover standing\\\", () => {\\n      expect(handbackStands(state({ checks: checks(\\\"passing\\\"), checksScope: \\\"none\\\" })).stands).toBe(true);\\n      expect(handbackStands(state({ checks: undefined, checksScope: \\\"concluded\\\" })).stands).toBe(true);\\n    });\\n  });\\n\\n  describe(\\\"the anchor\\\", () => {\\n    test(\\\"an anchor that names nothing stands down, unless the caller vouches it was just written\\\", () => {\\n      expect(handbackStands(state({ anchor: {}, justWritten: false })).stands).toBe(false);\\n      expect(handbackStands(state({ anchor: {}, justWritten: true })).stands).toBe(true);\\n    });\", \"path\": \"src/domain/work/handback.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/domain/work/handback.test.ts.",
+      "tool_call_id": "chatcmpl-tool-a4c61deb5235ff57"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9111cd7fe95de25a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"bun test src/domain/work/handback.test.ts 2>&1 | grep -E '\\\\((pass|fail)\\\\)|pass$|fail$'\", \"timeout_seconds\": 300, \"working_directory\": \"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"(pass) handbackStands > a thread that could not be read stands the handover down [0.19ms]\\n(pass) handbackStands > a closed node stands the handover down [0.03ms]\\n(pass) handbackStands > the checks rule, on the scope the caller declared > a scope that owns the hand-off stands the handover down over a passing check [0.42ms]\\n(pass) handbackStands > the checks rule, on the scope the caller declared > the passing scope leaves a failing check standing [0.11ms]\\n(pass) handbackStands > the checks rule, on the scope the caller declared > the concluded scope stands down over a failing check too [0.07ms]\\n(pass) handbackStands > the checks rule, on the scope the caller declared > a scope of none, and an unreadable check list, leave the handover standing [0.05ms]\\n(pass) handbackStands > the anchor > an anchor that names nothing stands down, unless the caller vouches it was just written [0.04ms]\\n(pass) handbackStands > the anchor > an anchor named but absent from the listing stands — read lag, not movement [0.03ms]\\n(pass) handbackStands > the newest-event rule > a newer dispatch after the run's ask stands the handover down [0.11ms]\\n(pass) handbackStands > the newest-event rule > the anchor still being the newest event stands the handover [0.19ms]\\n(pass) handbackStands > the newer-claim rule, in each shape a claim is written in > a marker claim naming another run stands the handover down [0.09ms]\\n(pass) handbackStands > the newer-claim rule, in each shape a claim is written in > a supersede record naming the ask stands the handover down [0.05ms]\\n(pass) handbackStands > the newer-claim rule, in each shape a claim is written in > a claim comment after the anchor's word naming another run stands the handover down [0.05ms]\\n(pass) handbackStands > the newer-claim rule, in each shape a claim is written in > the anchor run's own claim after its ask does not stand the handover down [0.18ms]\\n(pass) handbackStands > the newer-claim rule, in each shape a claim is written in > a claim after the anchor word stands the handover down when no run is named [0.13ms]\\n 15 pass\\n 0 fail\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":205}",
+      "tool_call_id": "chatcmpl-tool-9111cd7fe95de25a"
+    },
+    {
+      "role": "assistant",
+      "content": "すべての判定テストに合格しました。次に、完全な検証コマンドと `lint` を実行します：",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b13ee0eb68736eca",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"bun test ./src/entrypoints/machinery ./src/domain ./src/adapters 2>&1 | tail -6\", \"timeout_seconds\": 900, \"working_directory\": \"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"(pass) the note hardenCredentialHolder leaves > a refusal carries the reason, so the call says why [0.04ms]\\n\\n 2339 pass\\n 0 fail\\n 5618 expect() calls\\nRan 2339 tests across 165 files. [332.68s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":332879}",
+      "tool_call_id": "chatcmpl-tool-b13ee0eb68736eca"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a24d75d74ecd8567",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"bun run lint 2>&1 | tail -8\", \"timeout_seconds\": 900, \"working_directory\": \"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"$ bun run typecheck && bun run synth\\n$ tsc --noEmit\\nsrc/domain/work/handback.test.ts(13,34): error TS2305: Module '\\\"./thread.ts\\\"' has no exported member 'StandingVerdictV'.\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":6273}",
+      "tool_call_id": "chatcmpl-tool-a24d75d74ecd8567"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-997b9a3d3b950117",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"import type { IdentifiedComment, TurnReaders } from \\\"./thread.ts\\\";\", \"old_string\": \"import type { IdentifiedComment, StandingVerdictV, TurnReaders } from \\\"./thread.ts\\\";\", \"path\": \"src/domain/work/handback.test.ts\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Typo in the import in handback.test.ts: `StandingVerdictV` — leftover. Remove it from the import.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/domain/work/handback.test.ts.",
+      "tool_call_id": "chatcmpl-tool-997b9a3d3b950117"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b1874daa986eceeb",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"bun run lint 2>&1 | tail -6\", \"timeout_seconds\": 900, \"working_directory\": \"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-validate-pr.yml:\\nsynth-workflows: generated 13 workflow file(s) from 13 source(s) in src/workflows/\\nbuild-dist: bundled 79 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/machinery -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/scripts\\nbuild-dist: bundled 14 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/tools -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/tools\\nbuild-dist: copied static content: /home/runner/work/atomaton/atomaton/src/content -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton\\nbuild-dist: wrote .github/atomaton-release.json for v0.35.3 (143 files)\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":6998}",
+      "tool_call_id": "chatcmpl-tool-b1874daa986eceeb"
+    },
+    {
+      "role": "assistant",
+      "content": "`lint` がパスしました。コミットして `PR` を開きます:",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-94c59618c3d782c1",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git status --short && git diff --stat\", \"working_directory\": \"/home/runner/work/atomaton/atomaton\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Lint passes (typecheck + synth). Now commit and push, then create the PR. Per the machinery: commit_and_push stages everything — but dist/ is gitignored ✓. Let me verify git status shows only my intended files, then commit and push.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\" M src/entrypoints/machinery/expire-checks-wait.ts\\n M src/entrypoints/machinery/lib/handoff-validation.ts\\n?? src/domain/work/handback.test.ts\\n?? src/domain/work/handback.ts\\n src/entrypoints/machinery/expire-checks-wait.ts    | 66 ++++++++--------------\\n .../machinery/lib/handoff-validation.ts            | 27 +++++++++\\n 2 files changed, 52 insertions(+), 41 deletions(-)\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":213}",
+      "tool_call_id": "chatcmpl-tool-94c59618c3d782c1"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8e465671d549552a",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\": \"#1000: one shared handover judgment, the expiry on it\\n\\n`checksWaitWrite`'s stand-down rules become the shared pure judgment\\n`handbackStands` (`src/domain/work/handback.ts`, #998's one judgment): newer\\nclaim, newer dispatch, concluded checks, node closed, own word no longer the\\nthread's newest — reads gathered by the caller, unreadable facts passed as\\nvalues, in the shape `wrapUpHandover` set. The anchor is #285's vocabulary: the\\ncomment that must still be the thread's newest turn event, and the ask/run pair\\nwhose claim must still name the handing-over run — so an inner writer\\n(`post-result-comment`'s `ask`/`run-id`) and the expiry name their words\\nalike, and the contract lives in the judgment's doc comment.\\n\\nA claim is not a turn event, so the newer-claim rule reads it in the three\\nshapes it is written in: the marker's in-place took line, the sweep's supersede\\nrecord (#827), and a separate claim comment after the anchor's word. The run\\ncomparison keeps a handover from standing down on its own identity.\\n\\n`expire-checks-wait.ts` maps into the judgment and keeps only its own: the\\ndedupe (notice vs return record) and the `why`-scoped reads. `checksOnHead`\\nmoves beside `readChecks` in `lib/handoff-validation.ts`, so the other handover\\npaths read the same list instead of a copy. `#961`'s pinned timeline passes\\nunmodified; the new case rules are pinned on the judgment side.\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "chatcmpl-tool-8e465671d549552a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a169dda288bd2165",
+          "type": "function",
+          "function": {
+            "name": "create_pr",
+            "arguments": "{\"body\": \"## What this does\\n\\n`#998` の引き渡し判定を一つの共有純関数にまとめ、`#961` の期限切れ経路をそれに載せ替える。\\n\\n- **`src/domain/work/handback.ts`(新)** — 共有判定 `handbackStands`。立退き条件は #998 の3つ(新しい claim・新しい dispatch・結論済みのチェック)+ 済みの条件(ノード閉鎖、自分の言葉が thread の最新でない)。形は `wrapUpHandover` と同じ:読みは呼び出し側が集め、読めなかった事実は渡す値として渡す。\\n- **錨(anchor)の契約は doc コメントに書いた** — `newest`(thread の最新ターンイベントであり続けるべきコメント id)+ `ask`/`run`(#285 のターン同一性、ask の claim がまだ自分の run を名乗るべき)。内側の書き手は `post-result-comment.ts` の `ask`/`run-id` 引数がそのまま錨になる。外側の expire は待ち ending のコメント id と、その ending タグから読んだ ask/run を渡す。\\n- **新しい claim は3つの読み方で捉える** — claim はターンイベントではないため:マーカーの in-place took 行、sweep の supersede 記録(#827)、anchor の言葉より後の独立 claim コメント。run 比較が自分自身の claim で立退かないようにする。\\n- **`expire-checks-wait.ts`** — 判定へのマッピング + 自分のもの(dedupe の notice/return-record と `why` による読みの範囲)だけを保持。ノード閉鎖は判定を通してからラベルを剥がす。\\n- **`checksOnHead` を `lib/handoff-validation.ts` へ移動** — 兄弟 issue(#1001)の経路が同じ読みを再実装せずに済むように。\\n\\n## 検証\\n\\n- `bun test ./src/entrypoints/machinery ./src/domain ./src/adapters` — 2339 pass / 0 fail。**`expire-checks-wait.test.ts` は無修正で全25件が通る**(#961 の時系列固定はそのまま挙動不変の証拠)。\\n- 新しい場合分け(3形態の newer claim、nodeClosed、checks scope 2種)は判定側 `src/domain/work/handback.test.ts` の15件で固定。\\n- `bun run lint`(typecheck + synth)が通る。\\n\\n## 制約の遵守\\n\\n- `src/**` のみ。`package.json` の `version` は触っていない。`src/content/**` は触っていない。\\n- 済みの二つの判定(`wrapUpHandover`、`takeDownDuringPark`)は書き換えていない。\\n\\nPart of #1000\", \"reviewer\": \"reviewer\", \"title\": \"#998 の引き渡し判定を共有判定 handbackStands にまとめ、expire-checks-wait をそれに載せ替える\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1003,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1003\",\"base\":\"atomaton/issue-998\",\"validation_dispatched\":true}",
+      "tool_call_id": "chatcmpl-tool-a169dda288bd2165"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 1,
-      "snapshot_hash": "9e56dadb2e9cfecaf50443c7de7f54e89268a5489e35f88cd05444c1d56480f9",
+      "event_count": 2,
+      "snapshot_hash": "0114a7409d43bb798bca90546104c1e875615aebddd5e1cab320c8e196660fad",
       "version": 1
     }
   },
@@ -953,6 +1483,30 @@
         }
       },
       "started": "2026-12-06T10:35:54Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-06T11:36:50Z",
+      "ended_because": "completed",
+      "iterations": 26,
+      "loop_recoveries": 0,
+      "messages": 146,
+      "seconds": 580,
+      "server_calls": {
+        "files": {
+          "edit": 6,
+          "read": 2,
+          "write": 2
+        },
+        "github": {
+          "commit_and_push": 1,
+          "create_pr": 1
+        },
+        "shell": {
+          "bash": 14
+        }
+      },
+      "started": "2026-12-06T11:27:10Z"
     }
   ]
 }
