@@ -11,8 +11,9 @@
  * `commentOn` answers "did it land", which is enough for an action the thread can see
  * either way. `commentOnDetailed` is the same call keeping what GitHub said, for a caller
  * whose comment IS the action and has to describe a failure. `commentOnWithId` is for a
- * comment the caller may have to take back. A caller picks the answer it needs; none of
- * them picks the argv.
+ * comment the caller may have to take back. `updateCommentDetailed` is the same answer for
+ * a comment the caller is EDITING rather than posting. A caller picks the answer it needs;
+ * none of them picks the argv.
  *
  * ## What it does not cover
  *
@@ -97,4 +98,24 @@ export function commentOnWithId(repo: string, number: number | string, body: str
   );
   if (code !== 0) return null;
   return stdout.trim() || null;
+}
+
+/**
+ * Rewrite one existing comment in place, keeping what GitHub said when it did not land.
+ *
+ * `PATCH /issues/comments/{id}`, which is the same endpoint `commentOnWithId` posts to one
+ * level up: a comment's body is replaced, and its place on the thread — and every reader
+ * that already found it — is kept.
+ *
+ * For a caller that must keep ONE comment per fact rather than adding a second. That is
+ * not the same decision as `commentOn`'s "is it worth saying"; the caller has already
+ * decided the comment exists, and this is how it moves to the new answer. See
+ * `REPORT_HEAD_TAG` for the one caller today.
+ *
+ * The id is taken either way round — the thread listing carries a number and
+ * `commentOnWithId` returns a string — so neither caller converts it.
+ */
+export function updateCommentDetailed(repo: string, commentId: number | string, body: string): CommentPost {
+  const result = gh("api", `repos/${repo}/issues/comments/${commentId}`, "--method", "PATCH", "-f", `body=${body}`);
+  return { ...result, ok: result.code === 0 };
 }

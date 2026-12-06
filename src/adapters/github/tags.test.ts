@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { AGGREGATED_TAG, AGENT_TAG, CHANGED_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isResultComment, LLM_CONTEXT_TAG, NOTIFY_TAG, PARENT_ISSUE_TAG, proseOnly, QUOTES_TAG, SUPERSEDE_TAG, withLLMContext, withoutTags } from "./tags.ts";
+import { AGGREGATED_TAG, AGENT_TAG, CHANGED_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isResultComment, LLM_CONTEXT_TAG, NOTIFY_TAG, PARENT_ISSUE_TAG, proseOnly, QUOTES_TAG, REPORT_HEAD_TAG, SUPERSEDE_TAG, withLLMContext, withoutTags } from "./tags.ts";
 
 /**
  * These markers carry state between workflow runs through GitHub, so they live in the
@@ -438,6 +438,49 @@ describe("withLLMContext", () => {
   test("a multi-line body keeps every line it had", () => {
     const written = withLLMContext("exclude", ["one", "", "- two", ""].join("\n"));
     expect(written).toBe(`${LLM_CONTEXT_TAG.write("exclude")}\none\n\n- two\n`);
+  });
+});
+
+/**
+ * The head a validation's report comment is for (#995).
+ *
+ * Validation reports are one comment per head: a re-validation of the same commit edits
+ * the report that is already there, and a new head posts its own. The tag is how the
+ * second run finds the first one's comment, so it has to read back off the body GitHub
+ * hands over — not off the string `write` returned.
+ */
+describe("REPORT_HEAD_TAG", () => {
+  const HEAD = "abc123def4567890abcdef1234567890abcdef12";
+
+  test("the head round-trips through a body GitHub hands back", () => {
+    const body = withLLMContext("include", [REPORT_HEAD_TAG.write(HEAD), "Atomaton: CI concluded failure."].join("\n"));
+    expect(body.split("\n")[1]).toBe(`<!-- atomaton:report-head=${HEAD} -->`);
+    expect(REPORT_HEAD_TAG.readProse(body)).toBe(HEAD);
+  });
+
+  test("two heads do not read as one another", () => {
+    const other = REPORT_HEAD_TAG.write("def456abc1237890abcdef1234567890abcdef12");
+    expect(REPORT_HEAD_TAG.readProse(other)).toBe("def456abc1237890abcdef1234567890abcdef12");
+    expect(REPORT_HEAD_TAG.readProse(other)).not.toBe(HEAD);
+  });
+
+  // Every marker is stripped from the text an agent is given, and a new one joins that
+  // list by existing — nothing has to remember to add it.
+  test("it does not reach the model as part of the conversation", () => {
+    const body = [REPORT_HEAD_TAG.write(HEAD), "Atomaton: CI concluded failure."].join("\n");
+    expect(withoutTags(body)).toBe("Atomaton: CI concluded failure.");
+  });
+
+  // The same reason every reader goes through `proseOnly`: a person explaining the format
+  // writes the tag in a fence, and their sample is not this machinery's record.
+  test("a sample in a fence is not a report's head", () => {
+    const body = ["A person quoting the format:", "```html", REPORT_HEAD_TAG.write(HEAD), "```"].join("\n");
+    expect(REPORT_HEAD_TAG.readProse(body)).toBeUndefined();
+  });
+
+  test("it is not the search form, which GitHub would not match", () => {
+    expect(REPORT_HEAD_TAG.search(HEAD)).toBe(`atomaton:report-head=${HEAD}`);
+    expect(REPORT_HEAD_TAG.search(HEAD)).not.toContain("<!--");
   });
 });
 

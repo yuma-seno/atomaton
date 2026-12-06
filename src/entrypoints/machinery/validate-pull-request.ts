@@ -119,6 +119,10 @@
  * the verdict is still CI's, and a marker tree still fails it — so what a reader of
  * the pull request gets is the red they had, with the reason it is red.
  *
+ * The notice shares the failure brief's slot on the thread: one report comment per head,
+ * edited in place by a re-validation of the same commit, so a tree re-validated while its
+ * markers are still unresolved is told about them once rather than once per round (#995).
+ *
  * Usage:
  *   validate-pull-request.ts --repo owner/name --number N --branch atomaton/issue-N
  *     --def-dir DIR --deliverable-report FILE --head-tree DIR
@@ -126,7 +130,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { commentOnDetailed } from "../../adapters/github/comments.ts";
+import { commentOnDetailed, updateCommentDetailed } from "../../adapters/github/comments.ts";
 import { addresseeName, addresseeOf } from "../../domain/work/addressee.ts";
 import {
   contextsPassed,
@@ -137,10 +141,11 @@ import { dispatchWorkflow, gh, ghRead } from "../../adapters/github/gh.ts";
 import { ciDispatchArgs } from "../../adapters/actions/dispatch-targets.ts";
 import { readBranchRules } from "../../adapters/github/branch-rules.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
-import { ORIGIN_AGENT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import type { ThreadHold } from "../../domain/work/thread.ts";
-import type { ThreadRequest } from "../../adapters/github/thread.ts";
-import { latestRequestOn } from "../../adapters/github/thread.ts";
+import type { Comment, ThreadRequest } from "../../adapters/github/thread.ts";
+import { latestRequestOn, listComments } from "../../adapters/github/thread.ts";
+import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { takeDownPersonCommand, takeDownUnclaimedHoldMarkers } from "../../adapters/github/removed-comment.ts";
 import { findConflictMarkers } from "./lib/conflict-markers.ts";
 import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
@@ -411,6 +416,72 @@ export function findReusableCiRun(runs: CiRun[], workflow: string, headSha: stri
 }
 
 /**
+ * The report comment already standing for this head, or `undefined` when there is none.
+ *
+ * `undefined` also on a read that failed, and the caller then posts a new comment — the
+ * same trade the check-run mirror makes (#632, #807): a duplicate is cheaper than a
+ * verdict nobody can read, and here the reader is whoever decides what happens next.
+ *
+ * Only a comment the machinery wrote is considered. `REPORT_HEAD_TAG` in a person's
+ * comment is their words about the format, and editing a person's comment is not
+ * something a marker in it licenses.
+ */
+function reportCommentFor(repo: string, number: string, headSha: string): number | undefined {
+  let comments: Comment[];
+  try {
+    comments = listComments(repo, number);
+  } catch (error) {
+    log(
+      "WARN could not read this pull request's thread, so the report is posted as a new comment: " +
+        (error as Error).message,
+    );
+    return undefined;
+  }
+  // Oldest first, as the API returns them, so the last match is the newest: a head
+  // validated twice by two overlapping runs can carry more than one, and the later report
+  // is the one to keep moving.
+  const standing = comments.filter(
+    (comment) =>
+      actorOfUserType(comment.user?.type) !== "person" && REPORT_HEAD_TAG.readProse(comment.body ?? "") === headSha,
+  );
+  return standing[standing.length - 1]?.id;
+}
+
+/**
+ * Put one report on the thread — one comment per head, moved to say the newest thing.
+ *
+ * Validation reports on a pull request are the record of a verdict on ONE commit: the
+ * failure brief, and the marker notice that replaces it when the tree is waiting for its
+ * conflict markers to be resolved. Each was posted unconditionally, so a head validated
+ * more than once collected a copy per validation — and the marker notice, re-posted in
+ * full on every re-validation of an unresolved tree, had no duplicate check at all (#995).
+ *
+ * So the head is the slot. A later validation of the same head edits the comment the
+ * earlier one left (`REPORT_HEAD_TAG` finds it), whichever of the two reports it now is —
+ * the marker notice replaces the brief in place, as it does on a fresh head by posting
+ * instead of the brief. A different head posts a new comment, and the old one stays: it is
+ * what that commit was told.
+ *
+ * A failed edit posts instead, with a warning. The alternative — leaving the thread as it
+ * is — would lose the report of the verdict that just landed, which is the one thing a
+ * caller came here to say.
+ */
+function postReport(repo: string, number: string, headSha: string, text: string, what: string): void {
+  const body = withLLMContext("include", [REPORT_HEAD_TAG.write(headSha), text].join("\n"));
+  const standing = reportCommentFor(repo, number, headSha);
+  if (standing !== undefined) {
+    const updated = updateCommentDetailed(repo, standing, body);
+    if (updated.ok) return;
+    log(
+      `WARN could not update this head's ${what} comment ${standing}, so a new one is posted: ` +
+        `${updated.stderr || updated.stdout}`,
+    );
+  }
+  const posted = commentOnDetailed(repo, number, body);
+  if (!posted.ok) log(`WARN could not post the ${what} comment: ${posted.stderr}`);
+}
+
+/**
  * Leave whoever acts next what they need to act on.
  *
  * The failing job's URL rather than its log: whoever picks this up can fetch what
@@ -424,6 +495,7 @@ export function findReusableCiRun(runs: CiRun[], workflow: string, headSha: stri
 function reportFailure(
   repo: string,
   number: string,
+  headSha: string,
   runUrl: string,
   summary: string,
   details: readonly string[] = [],
@@ -434,8 +506,10 @@ function reportFailure(
   // `summary` is also a step output, which is one line by construction, so the list
   // of problems travels here rather than being folded into it. Whoever acts next
   // needs all of them at once: one per round trip costs a model run each.
-  const body = withLLMContext(
-    "include",
+  postReport(
+    repo,
+    number,
+    headSha,
     [
       `Atomaton: ${summary}`,
       ...(details.length > 0 ? ["", ...details.map((detail) => `- ${detail}`)] : []),
@@ -444,9 +518,8 @@ function reportFailure(
     ]
       .filter(Boolean)
       .join("\n"),
+    "failure",
   );
-  const posted = commentOnDetailed(repo, number, body);
-  if (!posted.ok) log(`WARN could not post the failure comment: ${posted.stderr}`);
 }
 
 /** How many marker paths the comment names before it summarises the rest. */
@@ -461,6 +534,9 @@ const LISTED_MARKERS = 20;
  * rather than a review. The failing run's URL is carried when the verdict was red, so
  * a person who wants to read the run still can without it being the headline.
  *
+ * It shares the brief's slot on the thread — one comment per head — because it IS the
+ * same question's answer: `postReport` edits whatever this head's report already is.
+ *
  * The file list is the actionable half: it is what says where to start, and the update
  * machinery's own conflict list lives in the pull request's body — a place a later
  * push rewrites — so this is the one on the thread that is current for this commit.
@@ -470,14 +546,17 @@ const LISTED_MARKERS = 20;
 function reportConflictMarkers(
   repo: string,
   number: string,
+  headSha: string,
   markers: readonly string[],
   failingRunUrl: string,
   runLabel = "Failing run",
 ): void {
   const shown = markers.slice(0, LISTED_MARKERS);
   const rest = markers.length - shown.length;
-  const body = withLLMContext(
-    "include",
+  postReport(
+    repo,
+    number,
+    headSha,
     [
       "Atomaton: this pull request is waiting for its conflict markers to be resolved, so the checks on this tree are not a verdict on the work. Resolve them and push — the checks run their real judgement on the resolved tree.",
       "",
@@ -486,9 +565,8 @@ function reportConflictMarkers(
       ...(rest > 0 ? [`- ...and ${rest} more`] : []),
       ...(failingRunUrl ? ["", `${runLabel}: ${failingRunUrl}`] : []),
     ].join("\n"),
+    "conflict-marker",
   );
-  const posted = commentOnDetailed(repo, number, body);
-  if (!posted.ok) log(`WARN could not post the conflict-marker comment: ${posted.stderr}`);
 }
 
 /** A check run as the list read reports it: an id to address, plus what it concluded. */
@@ -1121,12 +1199,13 @@ function main(): void {
     reportConflictMarkers(
       repo,
       values.number ?? "",
+      headSha,
       conflictMarkers,
       outcome.verdict !== "passed" ? runUrl : "",
       outcome.verdict !== "passed" ? runLabel : "",
     );
   } else if (outcome.verdict !== "passed") {
-    reportFailure(repo, values.number ?? "", runUrl, outcome.summary, deliverableProblems, runLabel);
+    reportFailure(repo, values.number ?? "", headSha, runUrl, outcome.summary, deliverableProblems, runLabel);
   }
 
   // The last thing this run does with the ask it was started for (#822).
