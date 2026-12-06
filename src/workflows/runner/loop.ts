@@ -138,13 +138,30 @@ export const removeLabelStep = new TypedOutputsStep({
   env: {
     GH_TOKEN: "${{ github.token }}",
     NUMBER: "${{ inputs.number }}",
+    // The run's own #285 identity, the judgment's anchor: the ask this run claimed
+    // and the run beside it. A release whose turn something newer took — a newer
+    // claim, a newer dispatch, a newer command — moves no label at all (#998): the
+    // dead run must not stamp waiting-for-person over the state a live holder
+    // left. The ending comment the result step wrote, when it wrote one, is the
+    // thread word this move rides behind; when that writer stood down, the claim is.
+    ASK: claimTurnStep.outputs.ask,
+    RUN_ID: "${{ github.run_id }}",
+    ENDING_COMMENT: postResultCommentStep.outputs.comment_id,
   },
   // One call moves both labels, because they are complements: the in-progress guard
   // comes off and the waiting-for-person label goes on (#223). The exceptions that
   // also release — a failure, a run that said nothing — end with a person being
   // mentioned, so the person-ball label is true in every case this step runs for.
-  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { phase: "with-person", number: "\${NUMBER}" })
-}`,
+  // The judgment the script passes first reads the thread and stands the move down
+  // on a takeover; this step's gate above only says a run that claimed may ASK.
+  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, {
+    phase: "with-person",
+    number: "\${NUMBER}",
+    ask: "\${ASK}",
+    "run-id": "\${RUN_ID}",
+    "ending-comment-id": "\${ENDING_COMMENT}",
+  })}
+`,
 });
 
 // A closed node carries neither turn label (#352) — and this is the one strip the
