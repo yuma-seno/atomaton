@@ -22,7 +22,7 @@
  * and nobody named. #937's decision says a wait that cannot conclude expires and the
  * turn is a person's, and this is that expiry.
  *
- * ## What it re-reads before it says so (#961)
+ * ## What it re-reads before it says so (#961, shared with every handover path as #998)
  *
  * The expiry fires when a wait's ceiling arrives, and a wait can go stale before that:
  * a newer dispatch, a newer claim, a newer turn that also ended `awaiting-checks`, a
@@ -32,47 +32,31 @@
  * the whole turn model exists to prevent — observed three times on one pull request,
  * the last of them with the required checks already green, and five times on another,
  * two of them 28 seconds apart, each one the reason a person's `/reviewer` command was
- * taken down. So before it writes anything, the script re-reads the node and stands
- * down when the wait is no longer the thread's outstanding business:
+ * taken down. So before it writes anything, the expiry re-reads the node through the
+ * shared handover judgment (`domain/work/handback.ts`, #998) and stands down when the
+ * wait is no longer the thread's outstanding business. What it maps into the judgment:
  *
- *   - the node closed (an issue closed, a pull request merged or dropped) — the turn
- *     labels come off (#352) and no notice is posted, because a closed node is nobody's
- *     turn to take;
- *   - the thread already carries an expiry notice for this head — the person was told,
- *     and a second notice for the same commit is the repetition hisho PR #52 posted
- *     five of: successive waits each saw only their own ask, because the notice carried
- *     no identity to be found by. The notice now carries the head (`expiry-head`), and
- *     the SHA is what the rule compares, so a push that changed the head makes the next
- *     expiry a question the person has not been asked about. What the repeat skips is
- *     the PROSE only: the hand-back itself still happens, as a record without a word of
- *     the notice repeated — a turn left parked on a `waiting` ending nothing will
- *     answer is the state #937 exists to remove, notice or no notice;
- *   - the head's required checks all read `passing`, on the `no-conclusion` path only —
- *     that verdict writes one failing mirror per required context, so passing mirrors
- *     were written by a later verdict's flow, which owns the hand-off. The scoping is
- *     the whole rule: a `not-armed` expiry belongs to a wait no validation ever ran
- *     for, so nothing machinery-side stands behind a passing check — CI concluded on
- *     its own in the window between the readiness read and the expiry, which is the
- *     rest of that run, not a seconds-wide race — and the hand-back is the state #937
- *     exists to produce, not a state to strand. The notice it posts is true there:
- *     nothing is running, and the checks the person is told to look at have their
- *     answer;
- *   - the thread's newest turn event is newer than this wait's own ending — a newer
- *     ask, dispatch, claim's hand-off, or a newer turn's own `waiting` ending. The
- *     wait answers to its ask: the comment id carried in `--ask`, which is the result
- *     comment that wrote the `waiting` ending this wait was armed for, and the newest
- *     event must still be that comment for the hand-back to be true.
- *
- * A wait that survives all of them is the genuinely abandoned one, and it hands back as
- * before. The reads are best-effort in the direction the old behavior went: a thread
- * that cannot be read, an ask that is not visible in the listing yet (the `not-armed`
- * expiry runs seconds after that ending was written, so absence there is read lag, not
- * movement), a head or a check list that cannot be read — each leaves the hand-back
- * standing rather than standing it down, except where the ask-less `no-conclusion`
- * corner is concerned: a wait whose ending was never carried cannot be identified as
- * the thread's newest word, and it stands down rather than guessing. A held node a
- * later event can still reach costs less than a node handed to a person over a state
- * nobody could read.
+ *   - the anchor is the wait's own ending: `--ask` is the comment id that must still
+ *     be the thread's newest turn event, and the ask/run pair is read off that
+ *     comment's ending tag — the turn this wait ends is the run that wrote the park;
+ *   - the checks are scoped `passing` on the `no-conclusion` path only (`not-armed`
+ *     scopes `none`): that verdict writes one failing mirror per required context, so
+ *     passing mirrors were written by a later verdict's flow, which owns the hand-off.
+ *     A `not-armed` expiry belongs to a wait no validation ever ran for, so nothing
+ *     machinery-side stands behind a passing check — CI concluded on its own in the
+ *     window between the readiness read and the expiry, which is the rest of that run,
+ *     not a seconds-wide race — and the hand-back is the state #937 exists to produce,
+ *     not a state to strand. The notice it posts is true there: nothing is running,
+ *     and the checks the person is told to look at have their answer;
+ *   - a `not-armed` expiry vouches its ending was written moments ago (`justWritten`),
+ *     because it fires seconds after that ending was written; a `no-conclusion` expiry
+ *     ran for a while first and does not;
+ *   - a closed node stands the expiry down through the judgment (#352), and the strip
+ *     of the turn labels is the expiry's write;
+ *   - the newer-claim readings the judgment makes over the ask/run pair stand down
+ *     where the pre-#998 local rules could not: a run that claimed the parked ask
+ *     again after the wait's ending, or took it over, is a turn in flight, not one
+ *     nothing is running for.
  *
  * ## Why the hand-off check is skipped
  *

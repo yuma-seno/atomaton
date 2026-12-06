@@ -1,0 +1,237 @@
+/**
+ * handback.test.ts — the one judgment every person-ward handover passes (#998).
+ *
+ * The expiry's own timeline is pinned in `expire-checks-wait.test.ts` through the
+ * script; this file pins the judgment's rules at the fold, including the ones the
+ * pre-#998 local rules could not make: a newer claim, read in each of the three
+ * shapes a claim is written in. Each case states the thread in the order the listing
+ * returns it, oldest first, and asserts the handover's fate — the same
+ * event-order-and-stand-down shape the #961 timeline tests use.
+ */
+import { describe, expect, test } from "bun:test";
+import { handbackStands, type HandbackState } from "./handback.ts";
+import type { IdentifiedComment, TurnReaders } from "./thread.ts";
+import type { StandingVerdict } from "../delivery/standing-verdict.ts";
+
+/**
+ * The readers, stubbed. The real ones live in `adapters/github/thread.ts`; what this
+ * module owns is the fold over their answers, so the tests hand it the answers
+ * directly — the same stub vocabulary `thread.test.ts` reads.
+ */
+const readers: TurnReaders = {
+  ending: (body) => {
+    if (body.startsWith("WAITING")) return "waiting";
+    if (body.startsWith("HANDOFF")) return "handed-off";
+    if (body.startsWith("RETURNED")) return "returned";
+    return "";
+  },
+  // The parser behind the real reader accepts both the slash form a person types and
+  // the dispatch marker the machinery writes, so the stub does too — a marker is a
+  // request, which is what makes it an `asked` event.
+  requestedAgent: (body) => {
+    if (body.startsWith("/")) return body.slice(1).split(/\s/)[0]!;
+    if (body.startsWith("DISPATCH")) return body.split(/\s/)[1] ?? "";
+    return "";
+  },
+  isDispatchMarker: (body) => body.startsWith("DISPATCH"),
+  claim: (body) => {
+    const m = /^CLAIM (\d+) RUN (\d+)/m.exec(body);
+    return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;
+  },
+  answeredAsk: (body) => {
+    const m = /ANSWERS (\d+)/.exec(body);
+    return m ? Number(m[1]) : undefined;
+  },
+  supersededAsk: (body) => {
+    const m = /SUPERSEDE (\d+)/.exec(body);
+    return m ? Number(m[1]) : undefined;
+  },
+  endingAgent: (body) => /BY (\S+)/.exec(body)?.[1] ?? "",
+  wrappedUp: (body) => body.startsWith("WRAPPED"),
+  isMachineryHold: (body) => body.startsWith("HOLD"),
+};
+
+const entry = (id: number, body: string, isHuman = false): IdentifiedComment => ({ id, body, isHuman });
+
+/** A verdict of one standing, for the concluded-checks rule. */
+const verdict = (standing: StandingVerdict["standing"]): StandingVerdict =>
+  standing === "absent"
+    ? { name: "check", standing, stale: false }
+    : { name: "check", standing, stale: false, evidence: { status: "completed", conclusion: standing === "passing" ? "success" : "failure" } };
+
+/** The state a handover passes, with every test's common shape filled in. */
+const state = (over: Partial<HandbackState>): HandbackState => ({
+  thread: undefined,
+  readers,
+  checks: undefined,
+  checksScope: "none",
+  nodeClosed: false,
+  anchor: {},
+  justWritten: false,
+  ...over,
+});
+
+describe("handbackStands", () => {
+  test("a thread that could not be read stands the handover down", () => {
+    const answer = handbackStands(state({ thread: undefined }));
+    expect(answer.stands).toBe(false);
+    expect(!answer.stands && answer.why).toContain("could not be read");
+  });
+
+  test("a closed node stands the handover down", () => {
+    const answer = handbackStands(state({ thread: [entry(1, "WAITING ANSWERS 0")], nodeClosed: true }));
+    expect(answer.stands).toBe(false);
+    expect(!answer.stands && answer.why).toContain("closed");
+  });
+
+  describe("the checks rule, on the scope the caller declared", () => {
+    // A standing thread, so the tests below reach (or pass) the checks rule rather
+    // than the unreadable-thread one: the anchor word is the thread's newest event.
+    const standing = {
+      thread: [entry(1, "WAITING ANSWERS 0")],
+      anchor: { newest: 1 },
+    };
+    const checks = (standing_: StandingVerdict["standing"]) => [verdict(standing_)];
+
+    test("a scope that owns the hand-off stands the handover down over a passing check", () => {
+      for (const scope of ["passing", "concluded"] as const) {
+        const answer = handbackStands(state({ ...standing, checks: checks("passing"), checksScope: scope }));
+        expect(answer.stands, scope).toBe(false);
+      }
+    });
+
+    /** The expiry's pinned scoping (#961): its own verdict wrote the failing mirror, so only green stands it down. */
+    test("the passing scope leaves a failing check standing", () => {
+      expect(handbackStands(state({ ...standing, checks: checks("failing"), checksScope: "passing" })).stands).toBe(true);
+    });
+
+    /** A run parking the turn on the checks: a failing conclusion also owns the hand-off. */
+    test("the concluded scope stands down over a failing check too", () => {
+      const answer = handbackStands(state({ ...standing, checks: checks("failing"), checksScope: "concluded" }));
+      expect(answer.stands).toBe(false);
+      expect(!answer.stands && answer.why).toContain("conclusion");
+    });
+
+    test("a scope of none, and an unreadable check list, leave the handover standing", () => {
+      expect(handbackStands(state({ ...standing, checks: checks("passing"), checksScope: "none" })).stands).toBe(true);
+      expect(handbackStands(state({ ...standing, checks: undefined, checksScope: "concluded" })).stands).toBe(true);
+    });
+  });
+
+  describe("the anchor", () => {
+    test("an anchor that names nothing stands down, unless the caller vouches it was just written", () => {
+      const readable = { thread: [entry(1, "WAITING ANSWERS 0")] };
+      expect(handbackStands(state({ ...readable, anchor: {}, justWritten: false })).stands).toBe(false);
+      expect(handbackStands(state({ ...readable, anchor: {}, justWritten: true })).stands).toBe(true);
+    });
+
+    test("an anchor named but absent from the listing stands — read lag, not movement", () => {
+      const answer = handbackStands(state({
+        thread: [entry(10, "WAITING ANSWERS 9")],
+        anchor: { newest: 900 },
+        justWritten: false,
+      }));
+      expect(answer.stands).toBe(true);
+    });
+  });
+
+  describe("the newest-event rule", () => {
+    /**
+     * The inner writer's shape (#998's newer dispatch): the run's ending does not
+     * exist yet, so its claim's ask is the word that must still be the newest event,
+     * and a dispatch marker newer than it means a run is on its way for the newer
+     * ask — the handover stands down rather than parking the turn over it.
+     */
+    test("a newer dispatch after the run's ask stands the handover down", () => {
+      const answer = handbackStands(state({
+        thread: [entry(800, "/reviewer", true), entry(901, "DISPATCH reviewer")],
+        anchor: { newest: 800, ask: 800, run: 42 },
+      }));
+      expect(answer.stands).toBe(false);
+      expect(!answer.stands && answer.why).toContain("newer");
+    });
+
+    test("the anchor still being the newest event stands the handover", () => {
+      expect(handbackStands(state({
+        thread: [entry(800, "/reviewer", true), entry(901, "CLAIM 800 RUN 42")],
+        anchor: { newest: 800, ask: 800, run: 42 },
+      })).stands).toBe(true);
+    });
+  });
+
+  describe("the newer-claim rule, in each shape a claim is written in", () => {
+    /**
+     * In place on the marker: a marker holds one took line, so a takeover is read off
+     * the ask comment's body. The wait's ending is still the newest event — the claim
+     * is not one — so only this reading can see the run that took the parked ask.
+     */
+    test("a marker claim naming another run stands the handover down", () => {
+      const answer = handbackStands(state({
+        thread: [
+          entry(800, "DISPATCH atomaton\nCLAIM 800 RUN 99"),
+          entry(900, "WAITING ANSWERS 800 BY r"),
+        ],
+        anchor: { newest: 900, ask: 800, run: 42 },
+      }));
+      expect(answer.stands).toBe(false);
+      expect(!answer.stands && answer.why).toContain("newer claim");
+    });
+
+    /**
+     * Beside a person's ask: the sweep's supersede record (#827) rides on a quotation,
+     * and is read before the quotation skip — the newest event is still the anchor's
+     * ending, and the record is what names the takeover.
+     */
+    test("a supersede record naming the ask stands the handover down", () => {
+      const answer = handbackStands(state({
+        thread: [
+          entry(800, "/reviewer", true),
+          entry(900, "WAITING ANSWERS 800 BY r"),
+          entry(950, "SUPERSEDE 800"),
+        ],
+        anchor: { newest: 900, ask: 800, run: 42 },
+      }));
+      expect(answer.stands).toBe(false);
+      expect(!answer.stands && answer.why).toContain("newer claim");
+    });
+
+    /**
+     * A separate claim comment after the anchor's word: a claim is not an event, so
+     * the newest-event rule cannot see it, and position is what orders it.
+     */
+    test("a claim comment after the anchor's word naming another run stands the handover down", () => {
+      const answer = handbackStands(state({
+        thread: [
+          entry(800, "/engineer", true),
+          entry(900, "WAITING ANSWERS 800 BY r"),
+          entry(950, "CLAIM 750 RUN 99"),
+        ],
+        anchor: { newest: 900, ask: 800, run: 42 },
+      }));
+      expect(answer.stands).toBe(false);
+      expect(!answer.stands && answer.why).toContain("newer claim");
+    });
+
+    /**
+     * The run comparison is what keeps a handover from standing down on its own
+     * identity: a separate claim on a person's ask is how a run records taking it, and
+     * it sits after the ask by construction.
+     */
+    test("the anchor run's own claim after its ask does not stand the handover down", () => {
+      const answer = handbackStands(state({
+        thread: [entry(800, "/engineer", true), entry(901, "CLAIM 800 RUN 42")],
+        anchor: { newest: 800, ask: 800, run: 42 },
+      }));
+      expect(answer.stands).toBe(true);
+    });
+
+    /** A takeover read through the anchor word only — no ask named, any newer claim stands down. */
+    test("a claim after the anchor word stands the handover down when no run is named", () => {
+      const answer = handbackStands(state({
+        thread: [entry(900, "WAITING ANSWERS 800 BY r"), entry(950, "CLAIM 800 RUN 99")],
+        anchor: { newest: 900 },
+      }));
+      expect(answer.stands).toBe(false);
+    });
+  });
+});
