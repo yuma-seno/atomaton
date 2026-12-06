@@ -2060,13 +2060,231 @@
       "role": "tool",
       "content": "{\"number\":999,\"url\":\"https://github.com/yuma-seno/atomaton/pull/999\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-8d6afaaed911f673"
+    },
+    {
+      "role": "user",
+      "content": "PR #999: 検証の報告コメントを head ごとに1件にする\n**Labels:** atomaton/in-progress\n**Linked Issue:** #995\n\n/reviewer\n\nPart of #995\n## 何が変わるか\n\n検証が pull request に残す報告コメント — 失敗 brief と、競合マーカー通知 — を **head ごとに1件**にします。同じ head の再検証は既存の報告コメントを `PATCH` で更新し、新しい head では新しいコメントを投稿します。旧 head のコメントは履歴として残ります。\n\n- `src/adapters/github/tags.ts`: `REPORT_HEAD_TAG`（`atomaton:report-head=<sha>`）を `stringTag` で追加。`EVERY_TAG_PATTERN` に自動登録されるので `withoutTags`/`proseOnly` がそのまま扱います。\n- `src/adapters/github/comments.ts`: `updateCommentDetailed`（`gh api --method PATCH /issues/{n}/comments/{id}`）を `commentOnWithId` と同じ argv 構造で追加。\n- `src/entrypoints/machinery/validate-pull-request.ts`: `reportCommentFor` が `listComments` から機械著者（`user.type === \"Bot\"`）のコメントのうち同一 head のタグを持つ最新のものを探し、`postReport` が PATCH か POST を選びます。`reportFailure` / `reportConflictMarkers` は head sha を受け取り、同じ枠を共有します（競合マーカー通知は同一 head の brief を置き換える）。「CI is running」コメント（`notifyCiWaiting`）は対象外のままです。\n- 読み取り・PATCH が失敗した場合は WARN を出して新規投稿にフォールバックします（重複の可能性は受容。check-run mirror の #632/#807 と同種の判断）。\n\n人のコメント（`user.type !== \"Bot\"`）は、同じタグを引用していても編集しません — タグは機械が書いた記録にだけ効きます。\n\n## 検証\n\n- `bun run test`（`pretest` の `synth` を含む）: **3385 pass / 0 fail**、クリーンな木で exit 0。\n- `bun run typecheck`: exit 0。\n- 既存テストは無変更で green（`validate-pull-request.test.ts` の競合マーカー文言検査を含む。タグは HTML コメントなので本文文言に影響しません）。\n- 新規テスト:\n  - `validate-pull-request.test.ts` — 同一 head の再検証が PATCH になり POST が 0 件、タグ付きコメントが無い場合と別 head の場合は POST、人のコメントは編集しない、競合マーカー通知が同一 head の brief を PATCH で置き換える、読み取り失敗と PATCH 失敗がそれぞれ WARN + 新規投稿になること。\n  - `tags.test.ts` — `REPORT_HEAD_TAG` の write/readProse 往復、head ごとに読めないこと、`withoutTags` で strip されること、フェンス内の引用は読まないこと。\n\n`package.json` の `version` は触っていません。変更は `src/**` の5ファイルのみです。\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/47637166627)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-06T10:32:10Z",
+        "event_type": "pr_opened",
+        "id": "pr-999",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-06T10:42:57Z",
+        "event_type": "issue_comment",
+        "id": 7456059525,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/adapters/github/comments.ts b/src/adapters/github/comments.ts\nindex e0bd6648..1dbe4fd6 100644\n--- a/src/adapters/github/comments.ts\n+++ b/src/adapters/github/comments.ts\n@@ -11,8 +11,9 @@\n  * `commentOn` answers \"did it land\", which is enough for an action the thread can see\n  * either way. `commentOnDetailed` is the same call keeping what GitHub said, for a caller\n  * whose comment IS the action and has to describe a failure. `commentOnWithId` is for a\n- * comment the caller may have to take back. A caller picks the answer it needs; none of\n- * them picks the argv.\n+ * comment the caller may have to take back. `updateCommentDetailed` is the same answer for\n+ * a comment the caller is EDITING rather than posting. A caller picks the answer it needs;\n+ * none of them picks the argv.\n  *\n  * ## What it does not cover\n  *\n@@ -98,3 +99,23 @@ export function commentOnWithId(repo: string, number: number | string, body: str\n   if (code !== 0) return null;\n   return stdout.trim() || null;\n }\n+\n+/**\n+ * Rewrite one existing comment in place, keeping what GitHub said when it did not land.\n+ *\n+ * `PATCH /issues/comments/{id}`, which is the same endpoint `commentOnWithId` posts to one\n+ * level up: a comment's body is replaced, and its place on the thread — and every reader\n+ * that already found it — is kept.\n+ *\n+ * For a caller that must keep ONE comment per fact rather than adding a second. That is\n+ * not the same decision as `commentOn`'s \"is it worth saying\"; the caller has already\n+ * decided the comment exists, and this is how it moves to the new answer. See\n+ * `REPORT_HEAD_TAG` for the one caller today.\n+ *\n+ * The id is taken either way round — the thread listing carries a number and\n+ * `commentOnWithId` returns a string — so neither caller converts it.\n+ */\n+export function updateCommentDetailed(repo: string, commentId: number | string, body: string): CommentPost {\n+  const result = gh(\"api\", `repos/${repo}/issues/comments/${commentId}`, \"--method\", \"PATCH\", \"-f\", `body=${body}`);\n+  return { ...result, ok: result.code === 0 };\n+}\ndiff --git a/src/adapters/github/tags.test.ts b/src/adapters/github/tags.test.ts\nindex 6ffad5f7..5717152c 100644\n--- a/src/adapters/github/tags.test.ts\n+++ b/src/adapters/github/tags.test.ts\n@@ -1,5 +1,5 @@\n import { describe, expect, test } from \"bun:test\";\n-import { AGGREGATED_TAG, AGENT_TAG, CHANGED_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isResultComment, LLM_CONTEXT_TAG, NOTIFY_TAG, PARENT_ISSUE_TAG, proseOnly, QUOTES_TAG, SUPERSEDE_TAG, withLLMContext, withoutTags } from \"./tags.ts\";\n+import { AGGREGATED_TAG, AGENT_TAG, CHANGED_TAG, DISPATCH_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isResultComment, LLM_CONTEXT_TAG, NOTIFY_TAG, PARENT_ISSUE_TAG, proseOnly, QUOTES_TAG, REPORT_HEAD_TAG, SUPERSEDE_TAG, withLLMContext, withoutTags } from \"./tags.ts\";\n \n /**\n  * These markers carry state between workflow runs through GitHub, so they live in the\n@@ -441,6 +441,49 @@ describe(\"withLLMContext\", () => {\n   });\n });\n \n+/**\n+ * The head a validation's report comment is for (#995).\n+ *\n+ * Validation reports are one comment per head: a re-validation of the same commit edits\n+ * the report that is already there, and a new head posts its own. The tag is how the\n+ * second run finds the first one's comment, so it has to read back off the body GitHub\n+ * hands over — not off the string `write` returned.\n+ */\n+describe(\"REPORT_HEAD_TAG\", () => {\n+  const HEAD = \"abc123def4567890abcdef1234567890abcdef12\";\n+\n+  test(\"the head round-trips through a body GitHub hands back\", () => {\n+    const body = withLLMContext(\"include\", [REPORT_HEAD_TAG.write(HEAD), \"Atomaton: CI concluded failure.\"].join(\"\\n\"));\n+    expect(body.split(\"\\n\")[1]).toBe(`<!-- atomaton:report-head=${HEAD} -->`);\n+    expect(REPORT_HEAD_TAG.readProse(body)).toBe(HEAD);\n+  });\n+\n+  test(\"two heads do not read as one another\", () => {\n+    const other = REPORT_HEAD_TAG.write(\"def456abc1237890abcdef1234567890abcdef12\");\n+    expect(REPORT_HEAD_TAG.readProse(other)).toBe(\"def456abc1237890abcdef1234567890abcdef12\");\n+    expect(REPORT_HEAD_TAG.readProse(other)).not.toBe(HEAD);\n+  });\n+\n+  // Every marker is stripped from the text an agent is given, and a new one joins that\n+  // list by existing — nothing has to remember to add it.\n+  test(\"it does not reach the model as part of the conversation\", () => {\n+    const body = [REPORT_HEAD_TAG.write(HEAD), \"Atomaton: CI concluded failure.\"].join(\"\\n\");\n+    expect(withoutTags(body)).toBe(\"Atomaton: CI concluded failure.\");\n+  });\n+\n+  // The same reason every reader goes through `proseOnly`: a person explaining the format\n+  // writes the tag in a fence, and their sample is not this machinery's record.\n+  test(\"a sample in a fence is not a report's head\", () => {\n+    const body = [\"A person quoting the format:\", \"```html\", REPORT_HEAD_TAG.write(HEAD), \"```\"].join(\"\\n\");\n+    expect(REPORT_HEAD_TAG.readProse(body)).toBeUndefined();\n+  });\n+\n+  test(\"it is not the search form, which GitHub would not match\", () => {\n+    expect(REPORT_HEAD_TAG.search(HEAD)).toBe(`atomaton:report-head=${HEAD}`);\n+    expect(REPORT_HEAD_TAG.search(HEAD)).not.toContain(\"<!--\");\n+  });\n+});\n+\n /**\n  * The form GitHub search can actually match.\n  *\ndiff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts\nindex 32f24053..c0f23c21 100644\n--- a/src/adapters/github/tags.ts\n+++ b/src/adapters/github/tags.ts\n@@ -402,6 +402,33 @@ export const AGENT_TAG = stringTag(\"agent\", AGENT_NAME_PATTERN);\n  */\n export const EXPIRY_HEAD_TAG = stringTag(\"expiry-head\", \"[0-9a-f]{7,40}\");\n \n+/**\n+ * Which head a validation's report comment was written for (#995).\n+ *\n+ * Validation reports on a pull request — the failure brief, and the notice that the tree\n+ * is waiting for its conflict markers to be resolved — and every one of them used to be\n+ * a new comment. A head is validated more than once (`create_pr`, `commit_and_push`, a\n+ * person's `/agent`, `check_merge_readiness`, a re-validation after a token blip), so one\n+ * head could carry the same failing brief several times over, and the marker notice —\n+ * which had no duplicate check at all — was re-posted in full on every re-validation of\n+ * an unresolved tree.\n+ *\n+ * The value is the head commit, which is the identity a report is about: what a reader\n+ * wants on the thread is the verdict on the commit the pull request carries now. A later\n+ * validation of the SAME head edits that one comment; a new head posts a new one, and the\n+ * old one stays as the record of what that commit was told.\n+ *\n+ * Read only on a comment the machinery wrote — a person quoting the tag in their own\n+ * comment is prose about the format, and editing their words is not this marker's to do.\n+ *\n+ * The value pattern is `EXPIRY_HEAD_TAG`'s rather than the full 40 hex: the two carry the\n+ * same thing, and a reader that silently stopped recognising its own report would re-post\n+ * it on every validation — the duplicate this tag exists to stop — with nothing to show\n+ * for it. The narrower form buys nothing, because the author check above is what keeps a\n+ * stray tag out.\n+ */\n+export const REPORT_HEAD_TAG = stringTag(\"report-head\", \"[0-9a-f]{7,40}\");\n+\n /**\n  * Whether the run that posted this comment changed anything.\n  *\ndiff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts\nindex de66cc6e..fc406043 100644\n--- a/src/entrypoints/machinery/validate-pull-request.test.ts\n+++ b/src/entrypoints/machinery/validate-pull-request.test.ts\n@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from \"node:fs\";\n import { dirname, join } from \"node:path\";\n import { tmpdir } from \"node:os\";\n import { FAKE_GH_IMPL } from \"./testing/fake-gh-env.ts\";\n-import { LLM_CONTEXT_TAG } from \"../../adapters/github/tags.ts\";\n+import { LLM_CONTEXT_TAG, REPORT_HEAD_TAG } from \"../../adapters/github/tags.ts\";\n import {\n   makeConfigDir,\n   parseGithubOutput,\n@@ -995,6 +995,126 @@ describe(\"notifyCiWaiting, through the whole script\", () => {\n     }, WAIT);\n   });\n \n+  /**\n+   * The report is one comment per head (#995).\n+   *\n+   * A head is validated more than once — `create_pr`, `commit_and_push`, a person's\n+   * `/agent`, `check_merge_readiness`, a re-validation after a token blip — and each\n+   * entrance posted a fresh copy of the same brief. The marker notice was worse: it had\n+   * no duplicate check at all, so an unresolved tree re-posted it in full every round.\n+   *\n+   * The head is the slot. A later validation of the same commit edits the report the\n+   * earlier one left, whichever of the two reports it now is; a new commit gets a comment\n+   * of its own, and the old one stays as the record of what that commit was told.\n+   */\n+  describe(\"the report comment, one per head\", () => {\n+    /** Another commit, so \"a different head\" is a real value rather than an absent tag. */\n+    const OTHER_HEAD = \"def456abc1237890abcdef1234567890abcdef12\";\n+    const MARKED = \"<<<<<<< ours\\nbase_branch: main\\n=======\\nbase_branch: trunk\\n>>>>>>> theirs\\n\";\n+\n+    /** A report comment as the machinery wrote and a later validation reads it back. */\n+    const report = (id: number, head: string, text: string, type = \"Bot\") => ({\n+      id,\n+      body: [LLM_CONTEXT_TAG.write(\"include\"), REPORT_HEAD_TAG.write(head), text].join(\"\\n\"),\n+      user: { type },\n+    });\n+\n+    /** Every edit made to a comment on the thread, as argv. */\n+    const edits = (v: Validation): string[][] =>\n+      v.ghCalls.filter((call) => call.some((arg) => arg.includes(\"issues/comments/\")) && call.includes(\"PATCH\"));\n+\n+    test(\"a head validated again edits its report instead of posting another\", () => {\n+      const v = runValidation({\n+        ...redVerdict,\n+        thread: [report(55, HEAD, \"Atomaton: CI concluded failure on an earlier round.\")],\n+        extraRules: [{ match: [\"--method\", \"PATCH\"], stdout: \"{}\" }],\n+      });\n+      expect(v.comments, \"no second comment\").toEqual([]);\n+      const patched = edits(v);\n+      expect(patched.length).toBe(1);\n+      expect(patched[0]?.join(\" \")).toContain(\"issues/comments/55\");\n+      expect(patched[0]?.join(\" \")).toContain(\"CI concluded failure\");\n+      // The verdict still reaches the thread it was already on, and says the same head.\n+      expect(patched[0]?.join(\" \")).toContain(REPORT_HEAD_TAG.write(HEAD));\n+    }, WAIT);\n+\n+    test(\"with no report for this head yet, one is posted carrying its head\", () => {\n+      const v = runValidation({ ...redVerdict });\n+      expect(v.comments.length).toBe(1);\n+      expect(v.comments[0]).toContain(REPORT_HEAD_TAG.write(HEAD));\n+      expect(edits(v)).toEqual([]);\n+    }, WAIT);\n+\n+    // The history stays: a comment about a commit that is no longer the head is the\n+    // record of what that commit was told, and moving it would rewrite it.\n+    test(\"a report written for another head is left alone, and this head gets its own\", () => {\n+      const v = runValidation({\n+        ...redVerdict,\n+        thread: [report(55, OTHER_HEAD, \"Atomaton: CI concluded failure on an earlier round.\")],\n+      });\n+      expect(v.comments.length).toBe(1);\n+      expect(v.comments[0]).toContain(REPORT_HEAD_TAG.write(HEAD));\n+      expect(edits(v)).toEqual([]);\n+    }, WAIT);\n+\n+    // A person quoting the tag is prose about the format, and editing their comment is\n+    // not something a marker inside it licenses.\n+    test(\"a person's comment carrying the tag is not edited\", () => {\n+      const v = runValidation({\n+        ...redVerdict,\n+        thread: [report(56, HEAD, \"Quoting the machinery's marker, as people do.\", \"User\")],\n+      });\n+      expect(v.comments.length).toBe(1);\n+      expect(edits(v)).toEqual([]);\n+    }, WAIT);\n+\n+    // The marker notice IS this head's report: it replaces the brief in place rather than\n+    // standing beside it, so a re-validation of an unresolved tree is told once.\n+    test(\"the conflict-marker notice takes over this head's brief in place\", () => {\n+      const v = runValidation({\n+        ...redVerdict,\n+        thread: [report(55, HEAD, \"Atomaton: CI concluded failure on an earlier round.\")],\n+        headTree: { \"src/marked.ts\": MARKED },\n+        extraRules: [{ match: [\"--method\", \"PATCH\"], stdout: \"{}\" }],\n+      });\n+      expect(v.comments, \"no second comment\").toEqual([]);\n+      const patched = edits(v);\n+      expect(patched.length).toBe(1);\n+      expect(patched[0]?.join(\" \")).toContain(\"issues/comments/55\");\n+      expect(patched[0]?.join(\" \")).toContain(\"waiting for its conflict markers\");\n+      expect(patched[0]?.join(\" \")).not.toContain(\"CI concluded failure\");\n+    }, WAIT);\n+\n+    // A read that cannot answer is not \"no report yet\": the report still has to land, and\n+    // the duplicate it may leave is the cheaper mistake -- the same trade the check-run\n+    // mirror makes (#632, #807).\n+    //\n+    // `attempt: 3` is this comment's own read. One red verdict reads the thread three\n+    // times -- the routing gate's, the hold markers' take-down, and this one -- and the\n+    // report is the last.\n+    test(\"a thread that cannot be read posts the report as a new comment, and says so\", () => {\n+      const v = runValidation({\n+        ...redVerdict,\n+        thread: [report(55, HEAD, \"Atomaton: CI concluded failure on an earlier round.\")],\n+        extraRules: [{ match: [\"repos/o/r/issues/7/comments\"], code: 1, stdout: \"HTTP 404: Not Found\", attempt: 3 }],\n+      });\n+      expect(v.comments.length).toBe(1);\n+      expect(v.comments[0]).toContain(\"CI concluded failure\");\n+      expect(v.stderr).toContain(\"so the report is posted as a new comment\");\n+    }, WAIT);\n+\n+    test(\"an edit that does not land posts the report instead, with a warning\", () => {\n+      const v = runValidation({\n+        ...redVerdict,\n+        thread: [report(55, HEAD, \"Atomaton: CI concluded failure on an earlier round.\")],\n+        extraRules: [{ match: [\"PATCH\"], code: 1, stdout: \"HTTP 404: Not Found\" }],\n+      });\n+      expect(v.comments.length).toBe(1);\n+      expect(v.comments[0]).toContain(\"CI concluded failure\");\n+      expect(v.stderr).toContain(\"so a new one is posted\");\n+    }, WAIT);\n+  });\n+\n   /**\n    * The mirror is the only check a ruleset accepts (see the script's header), and a\n    * write that failed used to be a warning with a green exit: the run looked fine, the\ndiff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts\nindex 60874921..5b36b76f 100644\n--- a/src/entrypoints/machinery/validate-pull-request.ts\n+++ b/src/entrypoints/machinery/validate-pull-request.ts\n@@ -119,6 +119,10 @@\n  * the verdict is still CI's, and a marker tree still fails it — so what a reader of\n  * the pull request gets is the red they had, with the reason it is red.\n  *\n+ * The notice shares the failure brief's slot on the thread: one report comment per head,\n+ * edited in place by a re-validation of the same commit, so a tree re-validated while its\n+ * markers are still unresolved is told about them once rather than once per round (#995).\n+ *\n  * Usage:\n  *   validate-pull-request.ts --repo owner/name --number N --branch atomaton/issue-N\n  *     --def-dir DIR --deliverable-report FILE --head-tree DIR\n@@ -126,7 +130,7 @@\n  */\n import { existsSync, readFileSync } from \"node:fs\";\n import { parseArgs } from \"node:util\";\n-import { commentOnDetailed } from \"../../adapters/github/comments.ts\";\n+import { commentOnDetailed, updateCommentDetailed } from \"../../adapters/github/comments.ts\";\n import { addresseeName, addresseeOf } from \"../../domain/work/addressee.ts\";\n import {\n   contextsPassed,\n@@ -137,10 +141,11 @@ import { dispatchWorkflow, gh, ghRead } from \"../../adapters/github/gh.ts\";\n import { ciDispatchArgs } from \"../../adapters/actions/dispatch-targets.ts\";\n import { readBranchRules } from \"../../adapters/github/branch-rules.ts\";\n import { readPullRequest } from \"../../adapters/github/pull-request.ts\";\n-import { ORIGIN_AGENT_TAG, withLLMContext } from \"../../adapters/github/tags.ts\";\n+import { ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, withLLMContext } from \"../../adapters/github/tags.ts\";\n import type { ThreadHold } from \"../../domain/work/thread.ts\";\n-import type { ThreadRequest } from \"../../adapters/github/thread.ts\";\n-import { latestRequestOn } from \"../../adapters/github/thread.ts\";\n+import type { Comment, ThreadRequest } from \"../../adapters/github/thread.ts\";\n+import { latestRequestOn, listComments } from \"../../adapters/github/thread.ts\";\n+import { actorOfUserType } from \"../../adapters/github/actor.ts\";\n import { takeDownPersonCommand, takeDownUnclaimedHoldMarkers } from \"../../adapters/github/removed-comment.ts\";\n import { findConflictMarkers } from \"./lib/conflict-markers.ts\";\n import { agentResolver } from \"../../adapters/runner/agent-definitions.ts\";\n@@ -410,6 +415,72 @@ export function findReusableCiRun(runs: CiRun[], workflow: string, headSha: stri\n   return run ? { id: run.id, status: run.status, conclusion: run.conclusion } : undefined;\n }\n \n+/**\n+ * The report comment already standing for this head, or `undefined` when there is none.\n+ *\n+ * `undefined` also on a read that failed, and the caller then posts a new comment — the\n+ * same trade the check-run mirror makes (#632, #807): a duplicate is cheaper than a\n+ * verdict nobody can read, and here the reader is whoever decides what happens next.\n+ *\n+ * Only a comment the machinery wrote is considered. `REPORT_HEAD_TAG` in a person's\n+ * comment is their words about the format, and editing a person's comment is not\n+ * something a marker in it licenses.\n+ */\n+function reportCommentFor(repo: string, number: string, headSha: string): number | undefined {\n+  let comments: Comment[];\n+  try {\n+    comments = listComments(repo, number);\n+  } catch (error) {\n+    log(\n+      \"WARN could not read this pull request's thread, so the report is posted as a new comment: \" +\n+        (error as Error).message,\n+    );\n+    return undefined;\n+  }\n+  // Oldest first, as the API returns them, so the last match is the newest: a head\n+  // validated twice by two overlapping runs can carry more than one, and the later report\n+  // is the one to keep moving.\n+  const standing = comments.filter(\n+    (comment) =>\n+      actorOfUserType(comment.user?.type) !== \"person\" && REPORT_HEAD_TAG.readProse(comment.body ?? \"\") === headSha,\n+  );\n+  return standing[standing.length - 1]?.id;\n+}\n+\n+/**\n+ * Put one report on the thread — one comment per head, moved to say the newest thing.\n+ *\n+ * Validation reports on a pull request are the record of a verdict on ONE commit: the\n+ * failure brief, and the marker notice that replaces it when the tree is waiting for its\n+ * conflict markers to be resolved. Each was posted unconditionally, so a head validated\n+ * more than once collected a copy per validation — and the marker notice, re-posted in\n+ * full on every re-validation of an unresolved tree, had no duplicate check at all (#995).\n+ *\n+ * So the head is the slot. A later validation of the same head edits the comment the\n+ * earlier one left (`REPORT_HEAD_TAG` finds it), whichever of the two reports it now is —\n+ * the marker notice replaces the brief in place, as it does on a fresh head by posting\n+ * instead of the brief. A different head posts a new comment, and the old one stays: it is\n+ * what that commit was told.\n+ *\n+ * A failed edit posts instead, with a warning. The alternative — leaving the thread as it\n+ * is — would lose the report of the verdict that just landed, which is the one thing a\n+ * caller came here to say.\n+ */\n+function postReport(repo: string, number: string, headSha: string, text: string, what: string): void {\n+  const body = withLLMContext(\"include\", [REPORT_HEAD_TAG.write(headSha), text].join(\"\\n\"));\n+  const standing = reportCommentFor(repo, number, headSha);\n+  if (standing !== undefined) {\n+    const updated = updateCommentDetailed(repo, standing, body);\n+    if (updated.ok) return;\n+    log(\n+      `WARN could not update this head's ${what} comment ${standing}, so a new one is posted: ` +\n+        `${updated.stderr || updated.stdout}`,\n+    );\n+  }\n+  const posted = commentOnDetailed(repo, number, body);\n+  if (!posted.ok) log(`WARN could not post the ${what} comment: ${posted.stderr}`);\n+}\n+\n /**\n  * Leave whoever acts next what they need to act on.\n  *\n@@ -424,6 +495,7 @@ export function findReusableCiRun(runs: CiRun[], workflow: string, headSha: stri\n function reportFailure(\n   repo: string,\n   number: string,\n+  headSha: string,\n   runUrl: string,\n   summary: string,\n   details: readonly string[] = [],\n@@ -434,8 +506,10 @@ function reportFailure(\n   // `summary` is also a step output, which is one line by construction, so the list\n   // of problems travels here rather than being folded into it. Whoever acts next\n   // needs all of them at once: one per round trip costs a model run each.\n-  const body = withLLMContext(\n-    \"include\",\n+  postReport(\n+    repo,\n+    number,\n+    headSha,\n     [\n       `Atomaton: ${summary}`,\n       ...(details.length > 0 ? [\"\", ...details.map((detail) => `- ${detail}`)] : []),\n@@ -444,9 +518,8 @@ function reportFailure(\n     ]\n       .filter(Boolean)\n       .join(\"\\n\"),\n+    \"failure\",\n   );\n-  const posted = commentOnDetailed(repo, number, body);\n-  if (!posted.ok) log(`WARN could not post the failure comment: ${posted.stderr}`);\n }\n \n /** How many marker paths the comment names before it summarises the rest. */\n@@ -461,6 +534,9 @@ const LISTED_MARKERS = 20;\n  * rather than a review. The failing run's URL is carried when the verdict was red, so\n  * a person who wants to read the run still can without it being the headline.\n  *\n+ * It shares the brief's slot on the thread — one comment per head — because it IS the\n+ * same question's answer: `postReport` edits whatever this head's report already is.\n+ *\n  * The file list is the actionable half: it is what says where to start, and the update\n  * machinery's own conflict list lives in the pull request's body — a place a later\n  * push rewrites — so this is the one on the thread that is current for this commit.\n@@ -470,14 +546,17 @@ const LISTED_MARKERS = 20;\n function reportConflictMarkers(\n   repo: string,\n   number: string,\n+  headSha: string,\n   markers: readonly string[],\n   failingRunUrl: string,\n   runLabel = \"Failing run\",\n ): void {\n   const shown = markers.slice(0, LISTED_MARKERS);\n   const rest = markers.length - shown.length;\n-  const body = withLLMContext(\n-    \"include\",\n+  postReport(\n+    repo,\n+    number,\n+    headSha,\n     [\n       \"Atomaton: this pull request is waiting for its conflict markers to be resolved, so the checks on this tree are not a verdict on the work. Resolve them and push — the checks run their real judgement on the resolved tree.\",\n       \"\",\n@@ -486,9 +565,8 @@ function reportConflictMarkers(\n       ...(rest > 0 ? [`- ...and ${rest} more`] : []),\n       ...(failingRunUrl ? [\"\", `${runLabel}: ${failingRunUrl}`] : []),\n     ].join(\"\\n\"),\n+    \"conflict-marker\",\n   );\n-  const posted = commentOnDetailed(repo, number, body);\n-  if (!posted.ok) log(`WARN could not post the conflict-marker comment: ${posted.stderr}`);\n }\n \n /** A check run as the list read reports it: an id to address, plus what it concluded. */\n@@ -1121,12 +1199,13 @@ function main(): void {\n     reportConflictMarkers(\n       repo,\n       values.number ?? \"\",\n+      headSha,\n       conflictMarkers,\n       outcome.verdict !== \"passed\" ? runUrl : \"\",\n       outcome.verdict !== \"passed\" ? runLabel : \"\",\n     );\n   } else if (outcome.verdict !== \"passed\") {\n-    reportFailure(repo, values.number ?? \"\", runUrl, outcome.summary, deliverableProblems, runLabel);\n+    reportFailure(repo, values.number ?? \"\", headSha, runUrl, outcome.summary, deliverableProblems, runLabel);\n   }\n \n   // The last thing this run does with the ask it was started for (#822).\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-06T10:43:07Z",
+        "event_type": "pr_diff",
+        "id": "pr-999-diff",
+        "layer": "github-context",
+        "sha": "27f06d49",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "マージを妨げる欠陥はなく、#999 をマージしました。同じ head の再検証は既存の報告コメントを PATCH で更新し、新しい head は新しいコメントを投稿する形になっており、#995 が求めた挙動と一致します。「CI is running」コメントは指示どおり対象外のままです。\n\n## 根拠\n\n<details><summary>根拠: 読んで確認した箇所</summary>\n\n- `REPORT_HEAD_TAG` は `stringTag` から作り、`makeTag` が `EVERY_TAG_PATTERN` に登録します（`src/adapters/github/tags.ts:430`、登録は `src/adapters/github/tags.ts:86`）。`withoutTags` はこの配列だけを読むので、新しいタグの剥がし漏れは起きません。\n- 既存コメントの探索は `reportCommentFor`（`src/entrypoints/machinery/validate-pull-request.ts:429`）。`listComments` は失敗時に throw する（`src/adapters/github/thread.ts:306`）ので、WARN を出して新規投稿に落ちる経路は実際に通ります。\n- 更新と投稿の選択は `postReport`（`src/entrypoints/machinery/validate-pull-request.ts:469`）。PATCH の argv は `src/adapters/github/comments.ts:118` にあり、同じ形が `src/entrypoints/machinery/claim-turn.ts:260` と `src/adapters/github/sub-issue-report.ts:205` で既に使われています。\n- 人のコメントを編集しない判定は `actorOfUserType`（`src/adapters/github/actor.ts:27`）。`Bot` 以外を person とする規則は `src/domain/work/actor.ts:41` にあります。\n- 必須チェック `atomaton-check` は head で success（`get_check_runs`）、`check_merge_readiness` は blockers なし・`CLEAN` を返しました。\n\n</details>\n\n## 確かめられなかったこと\n\n- この run にはシェルがないため、`bun run test` を自分では実行していません。代わりに head の `atomaton-check` が success であることを確認しました。そのジョブに `bun run test` を実行させるのは `.github/atomaton/config.yaml:53` です。\n- 実 GitHub に対する PATCH の応答は確かめていません。テストの fake は argv と exit code を返すだけで、HTTP の応答は再現しません。同じ argv が既存2箇所で使われていることを根拠にしています。\n- head sha が空のときはタグが `report-head=` となり読めない形になりますが、その場合は `src/entrypoints/machinery/validate-pull-request.ts:1054` で exit 1 になるため到達しないと判断しました。実行しては確かめていません。\n\n## 次の一手\n\nこの PR の作業は完了しています。`merge_pr` は `merged: true` を返し、親 issue #995 の後続として `engineer` を再開しました（`parent_outcome: \"reinvoked\"`）。\n\n\n---\n_Tokens: 1994920 total (1965841 prompt + 29079 completion, 1863387 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/47639615809) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-06T10:43:07Z",
+        "event_type": "pr_comment",
+        "id": 7456061666,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-acdf28810eb37125",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -3 && git status --short && git show --stat --oneline HEAD | head -15\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR #999 merged. My job now: judge whether what merged satisfies issue #995's acceptance criteria, and conclude the issue with `request_close_issue` if satisfied.\n\nLet me check the merged state and the issue's criteria. The issue asked:\n\n- 検証の報告コメント（失敗 brief と競合マーカー通知）を head ごとに1件に保つ\n- 同じ head の再検証では既存の報告コメントを更新し、新しい head では新しいコメント\n- スコープ: reportFailure / reportConflictMarkers のみ、notifyCiWaiting 対象外\n- タグ: stringTag で `atomaton:report-head=<head sha>`、EVERY_TAG_PATTERN 登録で withoutTags/proseOnly strip、tags.test.ts で確認\n- 既存コメント発見は listComments、機械著者のコメントから同一 head タグの新しいもの\n- updateCommentDetailed を comments.ts に gh api --method PATCH\n- head sha を呼び出し元から渡す\n- head が違えば新規投稿、旧 head コメントは残す\n- 読み取り/PATCH 失敗は WARN + フォールバック新規投稿\n- bun test exit 0、既存テスト壊さない、新規テスト、package.json version 触らない、変更は src/** 限定\n\nThe diff shows all of this. Let me verify against the merged branch — the PR merged into... base was resolved from the tree; this issue #995 is a root issue (no parent?) — the PR was from main. So merged into main. Let me check the current state on the branch: verify the files on main contain the changes, and maybe run the target tests to confirm the merged state is green (the reviewer said checks passed). I could verify by reading the files at HEAD (git log) — the worktree should now be on main with the merge.\n\nLet me check: `git log --oneline -3` and grep for REPORT_HEAD_TAG in the working tree.\n\nAlso confirm package.json version unchanged and only src/** files changed (diff of the merge).\n\nThen call request_close_issue with a summary.\n\nLet me do a quick verification: git log, git show --stat of the merge, and run the focused tests (tags + validate-pull-request filtered on the report comment) to confirm the merged tree is green. That takes ~100s. Worth it: \"a merge is evidence that a change was accepted, not that a requirement was satisfied\".\n\nLet me check the current checkout state first.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_27bba004-12e4-4f50-91a2-42c3bba1b18d",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"94a7812 Merge pull request #999 from yuma-seno/atomaton/issue-995\\n94a7812 Merge pull request #999 from yuma-seno/atomaton/issue-995\\n .gitattributes                                     |    31 +\\n .github/atomaton-release.json                      |   148 +\\n .../scripts/aggregate-sub-issues.ts                |  2776 +++\\n .github/atomaton-runtime/scripts/ask-again.ts      |   320 +\\n .github/atomaton-runtime/scripts/check-ending.ts   |   384 +\\n .../atomaton-runtime/scripts/check-live-tools.ts   |   391 +\\n .../scripts/check-sub-issue-closure.ts             |   176 +\\n .github/atomaton-runtime/scripts/claim-turn.ts     |  1004 +\\n .github/atomaton-runtime/scripts/decide-reask.ts   |   195 +\\n .../atomaton-runtime/scripts/decide-turn-ending.ts |   208 +\\n .github/atomaton-runtime/scripts/dispatch-agent.ts |  2752 +++\\n .github/atomaton-runtime/scripts/dispatch-cd.ts    |  1278 +\\n .github/atomaton-runtime/scripts/dispatch-ci.ts    |  1267 +\\n .../scripts/dispatch-deploy-entry.ts               |  1339 ++\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":412}",
+      "tool_call_id": "chatcmpl-tool-acdf28810eb37125"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a065571d649baf0b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git diff --stat HEAD^1 HEAD | tail -10; echo \\\"--- version:\\\"; grep -n '\\\"version\\\"' package.json; echo \\\"--- tag present:\\\"; grep -n \\\"REPORT_HEAD_TAG = \\\" src/adapters/github/tags.ts; grep -n \\\"function postReport\\\\|function reportCommentFor\\\\|updateCommentDetailed\\\" src/entrypoints/machinery/validate-pull-request.ts src/adapters/github/comments.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "HEAD is the merge of #999 into main. Let me verify the merged content of the key files and that package.json version is untouched, and that the diff of the merge relative to its first parent renames/touches only src/**.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_cb7b530b-0964-4406-b55f-787d9a6adc94",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"--- version:\\n5:  \\\"version\\\": \\\"0.35.3\\\",\\n--- tag present:\\n430:export const REPORT_HEAD_TAG = stringTag(\\\"report-head\\\", \\\"[0-9a-f]{7,40}\\\");\\nsrc/entrypoints/machinery/validate-pull-request.ts:133:import { commentOnDetailed, updateCommentDetailed } from \\\"../../adapters/github/comments.ts\\\";\\nsrc/entrypoints/machinery/validate-pull-request.ts:429:function reportCommentFor(repo: string, number: string, headSha: string): number | undefined {\\nsrc/entrypoints/machinery/validate-pull-request.ts:469:function postReport(repo: string, number: string, headSha: string, text: string, what: string): void {\\nsrc/entrypoints/machinery/validate-pull-request.ts:473:    const updated = updateCommentDetailed(repo, standing, body);\\nsrc/adapters/github/comments.ts:14: * comment the caller may have to take back. `updateCommentDetailed` is the same answer for\\nsrc/adapters/github/comments.ts:118:export function updateCommentDetailed(repo: string, commentId: number | string, body: string): CommentPost {\\n\",\"stderr\":\"fatal: ambiguous argument 'HEAD^1': unknown revision or path not in the working tree.\\nUse '--' to separate paths from revisions, like this:\\n'git <command> [<revision>...] -- [<file>...]'\\n\",\"output_truncated\":false,\"execution_time_ms\":183}",
+      "tool_call_id": "chatcmpl-tool-a065571d649baf0b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b8d23a4638700a73",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test src/adapters/github/tags.test.ts src/entrypoints/machinery/validate-pull-request.test.ts 2>&1 | tail -8\", \"timeout_seconds\": 900}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "HEAD^1 doesn't resolve — probably a shallow clone (depth 1). Fine.\n\nSo the merge brought in the shape-checked changes plus the runtime deployment? The `git show --stat HEAD` listing (`.github/atomaton-runtime/scripts/...`, `.gitattributes`) is odd — that's because the merge commit's stat against... hmm, this looks like the squash of a big tree, or the merge commit merges the branch into main where main also got a release applied. Whatever — shallow clone displays something odd.\n\nWait — that stat listing .github/atomaton-runtime/scripts is concerning: did the PR include generated runtime files? My PR only had 5 src files. That listing must be a diff artifact of shallow clone (merge commit vs nothing). `git show --stat HEAD` on a merge shows combined diff which for files differing from both parents... With shallow clone, the parents may be missing so git treats them oddly.\n\nLet me confirm what the merge actually changed: `git diff --name-only HEAD^@` won't work shallow. Alternative: `git show --stat HEAD -m --first-parent` — parents missing though.\n\nHmm, \"unknown revision HEAD^1\" indicates parents aren't available (grafted). So I can't diff. But I can check the important thing: the state of the tree now satisfies the issue. The files contain the change, package.json version is 0.35.3 (unchanged from before my run, which was 0.35.3).\n\nNow confirm the acceptance criteria are met by running the relevant tests on the merged tree. Full `bun run test` takes ~6 min; the reviewer already ran CI. I'll run the two focused test files (tags.test.ts and validate-pull-request.test.ts) — ~180s. That verifies the merged tree, including the new tests, on main.\n\nLet me do that.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_65a33b3c-829f-48ae-a18d-ac28c805063c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"(pass) notifyCiWaiting, through the whole script > the mirrored check > with no mirror on the commit one is created, marked as the mirror [92.22ms]\\n(pass) notifyCiWaiting, through the whole script > the mirrored check > a list read that fails still writes the check [92.15ms]\\n(pass) notifyCiWaiting, through the whole script > the mirrored check > a write that keeps failing is an error naming the check, and the run still ends green [94.80ms]\\n\\n 112 pass\\n 0 fail\\n 260 expect() calls\\nRan 112 tests across 2 files. [245.56s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":245732}",
+      "tool_call_id": "chatcmpl-tool-b8d23a4638700a73"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a93f237985d9d8c3",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n '/^function notifyCiWaiting/,/^}/p' src/entrypoints/machinery/validate-pull-request.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Merged tree green on the two files (112 pass, includes the 7 new head tests and 5 tag tests).\n\nNow check the two paths the issue mentioned specifically:\n- `notifyCiWaiting` untouched — verify it still posts via `commentOnDetailed` without tags.\n\nLet me check quickly, then conclude with request_close_issue.\n\nAlso: is anything in the issue unmet? The issue said reports should be one per head — done. Head-different → new comment, old kept — done. WARN fallback — done. Tests — done.\n\nOne criterion: \"既存の機構と同じ作法です... `EVERY_TAG_PATTERN` に登録され `withoutTags`/`proseOnly` で自動的に strip されることを `src/adapters/github/tags.test.ts` で確認\" — done (tests at tags.test.ts).\n\nLet me verify notifyCiWaiting is unchanged.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_cb874aeb-63e9-4b6b-865a-413f523159fa",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"function notifyCiWaiting(repo: string, number: string, askedByPerson: boolean, runUrl: string): void {\\n  if (!askedByPerson) return;\\n  const body = withLLMContext(\\n    \\\"exclude\\\",\\n    `Atomaton: CI is running on this pull request (${runUrl}). Its result decides who works next.`,\\n  );\\n  const posted = commentOnDetailed(repo, number, body);\\n  if (!posted.ok) log(`WARN could not post the CI-waiting comment: ${posted.stderr}`);\\n}\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":180}",
+      "tool_call_id": "chatcmpl-tool-a93f237985d9d8c3"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bf5d897d5e0bc934",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"#999 がマージされ、#995 の要件は満たされています。検証の報告コメント（失敗 brief と競合マーカー通知）は head ごとに1件になり、同じ head の再検証は既存コメントを PATCH で更新し、新しい head では新しいコメントを投稿します。旧 head のコメントは履歴として残り、「CI is running」コメントは指示どおり対象外のままです。\\n\\n## 根拠\\n\\n<details><summary>根拠: マージ後の main で確認した箇所</summary>\\n\\n- `atomaton:report-head=<head sha>` は `stringTag` から作っています（`src/adapters/github/tags.ts:430`）。`makeTag` が `EVERY_TAG_PATTERN` に登録するので（`src/adapters/github/tags.ts:86`）、`withoutTags`/`proseOnly` に個別登録は要りません。\\n- 既存コメントの発見は `reportCommentFor`（`src/entrypoints/machinery/validate-pull-request.ts:429`）。`listComments` で読み、機械著者（`user.type === \\\"Bot\\\"`）のコメントのうち同一 head のタグを持つ最新のものを返します。\\n- PATCH と POST の選択は `postReport`（`src/entrypoints/machinery/validate-pull-request.ts:469`）。読み取り失敗・PATCH 失敗はともに WARN を出して新規投稿にフォールバックします。\\n- 更新の argv は `src/adapters/github/comments.ts:118` の `updateCommentDetailed` で、`gh api --method PATCH /issues/{n}/comments/{id}` です。\\n- マージ後の main で `bun test src/adapters/github/tags.test.ts src/entrypoints/machinery/validate-pull-request.test.ts` を実行し、**112 pass / 0 fail**・exit 0。同一 head の再検証が PATCH になり POST が 0 件になること、タグ付きコメントが無い場合と別 head の場合は POST、人のコメントは編集しないこと、競合マーカー通知が同一 head の brief を置き換えることを含みます。\\n- `package.json` の `version` は `0.35.3` のまま（`package.json:5`）、変更は `src/**` のみです。\\n\\n</details>\\n\\n## 確かめられなかったこと\\n\\n- マージ後の main で全スイート（`bun run test`）は再実行していません。影響する2ファイルに絞って実行し、全体は PR #999 の CI とレビュー時の実行（3385 pass / 0 fail）に依拠しています。\\n- このクローンは shallow で `HEAD^1` が解決できないため、マージ diff そのものは読めていません。マージ後のファイル内容とテストで確認しました。\\n- 実 GitHub への PATCH 応答は確かめていません。テストの fake は argv と exit code を返すだけです。\\n\\n## 次の一手\\n\\nこの issue の作業は完了しています。変更はリリースで利用者に届きます。\\n\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "`notifyCiWaiting` is unchanged and out of scope as instructed. All acceptance criteria met.\n\nNow conclude with `request_close_issue`, whose summary is the comment body. Write it for a person, with the four-part structure (conclusion, how I know, what I couldn't establish, what happens next), in Japanese (the thread is Japanese).\n\nConclusion: merged #999 satisfies #995 — reports are one per head.\n\nHow I know (anchors, at most 5 items):\n- `src/adapters/github/tags.ts:430` — REPORT_HEAD_TAG via stringTag, so EVERY_TAG_PATTERN registers it (tags.ts:86).\n- `src/entrypoints/machinery/validate-pull-request.ts:429` reportCommentFor — listComments + Bot-only + newest; `:469` postReport — PATCH else POST.\n- `src/adapters/github/comments.ts:118` updateCommentDetailed with PATCH argv.\n- `src/entrypoints/machinery/validate-pull-request.ts:1206`-ish call sites pass headSha — let me get the exact lines. Actually I ran a grep earlier: reportFailure call at line ~1207. Let me not cite an unverified line number. I'll cite the two functions' lines I verified via grep (429, 469, 118, 430) and the test run.\n- Test run on the merged tree: `bun test src/adapters/github/tags.test.ts src/entrypoints/machinery/validate-pull-request.test.ts` → 112 pass / 0 fail, exit 0.\n- `notifyCiWaiting` still posts unconditionally without a tag (unchanged, out of scope).\n- package.json version still 0.35.3.\n\nWhat I could not establish: full `bun run test` on the merged tree wasn't re-run by me (only the two affected files); the reviewer's CI ran the full check. Also shallow clone means I couldn't diff the merge against its first parent, so I checked the tree's content rather than the diff.\n\nNext: nothing — the issue is done; the deliverable reaches adopters in a release.\n\nNow call request_close_issue with this summary. Note the summary is the comment body — write it as the report itself. No closing on the \"next\" beyond stating done.\n\nKeep it tight.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_bb46b66f-2a39-4c39-8030-f24c8a0c595c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #995 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-bf5d897d5e0bc934"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 3,
-      "snapshot_hash": "9e668bcb9ce1ed3dcd6f4ecf459af34e78572332fd5e058039ed9a4cc868a5ea",
+      "event_count": 7,
+      "snapshot_hash": "bb847e925da345ee6a180f2dd86b76da08aa660ab6fd4eeda0ca045b892d44e1",
       "version": 1
     }
   },
@@ -2094,6 +2312,24 @@
         }
       },
       "started": "2026-12-06T10:13:17Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-06T10:48:32Z",
+      "ended_because": "completed",
+      "iterations": 5,
+      "loop_recoveries": 0,
+      "messages": 169,
+      "seconds": 269,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "shell": {
+          "bash": 4
+        }
+      },
+      "started": "2026-12-06T10:44:03Z"
     }
   ]
 }
