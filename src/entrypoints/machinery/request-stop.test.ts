@@ -480,3 +480,167 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
     expect(r.ghCalls.some((call) => call[0] === "run")).toBe(false);
   });
 });
+
+/**
+ * #998: the stranded-ask exit is a handover — "no run ever took the request, so the
+ * turn is a person's" — and it passes the shared handover judgment before it writes.
+ * The park exit is the documented exception: the person's `/stop` is what the
+ * machinery dispatches over, and its test is the one with a newer dispatch marker on
+ * the thread, which the park ends anyway.
+ */
+describe("request-stop.ts and the handover judgment (#998)", () => {
+  const ARGS = ["--number", "987", "--comment-id", "9001", "--commenter", "octocat"];
+  const NOW = Date.now();
+  const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+  const ASK = 500;
+  const ask = { id: ASK, body: "<!-- atomaton:dispatch=engineer -->", created_at: minutesAgo(90), user: { type: "Bot" } };
+
+  // The thread reads, in order: the park's read, the standing-ask read, the
+  // judgment's read. The first two see the node as the stop read it; the third is
+  // where each test puts what arrived in the window.
+  const thread = (attempts: { attempt: number; comments: unknown[] }[], tail: { comments: unknown[]; code?: number } | undefined, code = 0) =>
+    [
+      ...attempts.map(({ attempt, comments }) => ({
+        match: ["api", "issues/987/comments"],
+        attempt,
+        stdout: JSON.stringify(comments),
+      })),
+      ...(tail === undefined ? [] : [{ match: ["api", "issues/987/comments"], stdout: JSON.stringify(tail.comments), code: tail.code ?? 0 }]),
+    ];
+  const NODE = {
+    match: ["api", "issues/987"],
+    stdout: JSON.stringify({ state: "open", labels: [{ name: "atomaton/in-progress" }] }),
+  };
+  const NO_PRS = { match: ["pr", "list", "parent-issue="], stdout: "[]" };
+  const NO_LINKS = {
+    match: ["api", "graphql"],
+    stdout: JSON.stringify({
+      data: { repository: { issueOrPullRequest: { __typename: "Issue", parent: null, subIssues: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] }, timelineItems: { nodes: [] } } } },
+    }),
+  };
+  const runs = (listed: unknown[]) => ({ match: ["run", "list"], stdout: JSON.stringify(listed) });
+  const WRITES = [
+    { match: ["--method", "DELETE"] },
+    { match: ["issue", "comment"] },
+    { match: ["issue", "edit"] },
+    { match: ["label"] },
+  ];
+
+  function stop(attemptComments: { attempt: number; comments: unknown[] }[], tail: { comments: unknown[]; code?: number } | undefined, listed: unknown[]) {
+    const configDir = makeConfigDir({});
+    try {
+      return runWithFakeGh(scriptPath("request-stop.ts"), ARGS, {
+        cwd: configDir,
+        env: { GITHUB_REPOSITORY: "owner/repo" },
+        rules: [...thread(attemptComments, tail), NODE, NO_PRS, NO_LINKS, runs(listed), ...WRITES],
+      });
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  }
+  const posted = (r: ReturnType<typeof stop>) =>
+    r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment").map((call) => call[call.indexOf("--body") + 1] ?? "");
+  const labelCalls = (r: ReturnType<typeof stop>) => r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit");
+
+  test("the stranded-ask handback posts and moves the labels when nothing newer took the turn", () => {
+    const r = stop(
+      // The thread reads, in order: the subtree read, the park's read, the standing-ask
+      // read — all before the judgment, which is the tail.
+      [{ attempt: 1, comments: [ask] }, { attempt: 2, comments: [ask] }, { attempt: 3, comments: [ask] }],
+      { comments: [ask] },
+      [],
+    );
+    expect(r.status).toBe(0);
+    expect(posted(r), "the receipt, then the record").toHaveLength(2);
+    expect(labelCalls(r).some((call) => call.includes("--add-label") && call.includes("atomaton/waiting-for-person"))).toBe(true);
+  });
+
+  test("a run that claimed the ask in the window stands the stranded handback down", () => {
+    const r = stop(
+      [{ attempt: 1, comments: [ask] }, { attempt: 2, comments: [ask] }, { attempt: 3, comments: [ask] }],
+      {
+        comments: [
+          ask,
+          // A claim on the machinery marker: a run took the ask over between the
+          // standing-ask read and the write. The ask holds one took line in place —
+          // the judgment's in-place check is what reads it, against run `0`.
+          { id: 501, body: "<!-- atomaton:took=500 run=99 -->", created_at: minutesAgo(1), user: { type: "Bot" } },
+        ],
+      },
+      [],
+    );
+    expect(r.status).toBe(0);
+    expect(posted(r), "the receipt only — no stranded-ask record over a run in flight").toHaveLength(1);
+    expect(labelCalls(r)).toHaveLength(0);
+    expect(r.stderr).toContain("stands down");
+  });
+
+  test("a newer dispatch on the thread stands the stranded handback down", () => {
+    const r = stop(
+      [{ attempt: 1, comments: [ask] }, { attempt: 2, comments: [ask] }, { attempt: 3, comments: [ask] }],
+      {
+        comments: [
+          ask,
+          {
+            id: 503,
+            body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.",
+            created_at: minutesAgo(1),
+            user: { type: "Bot" },
+          },
+        ],
+      },
+      [],
+    );
+    expect(r.status).toBe(0);
+    expect(posted(r)).toHaveLength(1);
+    expect(labelCalls(r)).toHaveLength(0);
+  });
+
+  test("an unreadable thread stands the stranded handback down", () => {
+    const r = stop(
+      [{ attempt: 1, comments: [ask] }, { attempt: 2, comments: [ask] }, { attempt: 3, comments: [ask] }],
+      { comments: [], code: 1 },
+      [],
+    );
+    expect(r.status).toBe(0);
+    expect(posted(r)).toHaveLength(1);
+    expect(labelCalls(r)).toHaveLength(0);
+  });
+
+  /**
+   * The park's exception: a newer turn parked on the thread (its own `waiting`
+   * ending, the newest event) does not stand the park's ending down. The park exit
+   * is not gated by the judgment — the person's `/stop` is what the machinery
+   * dispatches over — and the ending and the labels write anyway.
+   */
+  test("the park ends even with a newer turn parked on the thread", () => {
+    const parked = [
+      ask,
+      { id: 501, body: "<!-- atomaton:took=500 run=4000 -->", created_at: minutesAgo(80), user: { type: "Bot" } },
+      {
+        id: 502,
+        body: "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=500 run=4000 -->\nWaiting on the children.",
+        created_at: minutesAgo(85),
+        user: { type: "Bot" },
+      },
+      // A newer turn parked after this one: the newest event is a `waiting` ending
+      // that is not the park's — the shape the judgment stands a handover down on.
+      {
+        id: 503,
+        body: "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=505 run=44 -->\nThe newer turn parked on its own wait.",
+        created_at: minutesAgo(1),
+        user: { type: "Bot" },
+      },
+    ];
+    const r = stop(
+      [{ attempt: 1, comments: parked }, { attempt: 2, comments: parked }, { attempt: 3, comments: parked }],
+      { comments: parked },
+      [],
+    );
+    expect(r.status).toBe(0);
+    const bodies = posted(r);
+    expect(bodies).toHaveLength(2);
+    expect(ENDED_TAG.readProse(bodies[1] ?? "")).toEqual({ verb: "stopped", answers: ASK, run: 0 });
+    expect(labelCalls(r).some((call) => call.includes("--add-label") && call.includes("atomaton/waiting-for-person"))).toBe(true);
+  });
+});

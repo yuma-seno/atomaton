@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 import { AGENT_TAG, ENDED_TAG, LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import { recoveryLines } from "../../domain/work/comment-command.ts";
 
@@ -17,9 +17,24 @@ import { recoveryLines } from "../../domain/work/comment-command.ts";
 describe("report-cancelled-run.ts", () => {
   const args = ["--number", "9", "--agent", "engineer", "--ask", "55", "--run-id", "4359"];
 
+  /**
+   * The thread and the node state the shared handover judgment reads before the
+   * ending posts (#998), on a thread where nothing has moved since the claim: the
+   * ask is a person's command, and nothing newer stands on the node.
+   */
+  const standingThread = {
+    match: ["repos/owner/repo/issues/9/comments", "--paginate"],
+    stdout: JSON.stringify([{ id: 55, body: "/engineer", created_at: "2024-01-01T00:00:00Z", user: { type: "User" } }]),
+  };
+  const openNode = { match: ["api", "repos/owner/repo/issues/9"], stdout: '{"state":"open"}' };
+  // The ending POST last: its argv carries `issue comment`, which is a substring of
+  // the comment reads too, so the reads must have their rules first.
+  const endingPost = (code = 0) => ({ match: ["issue", "comment"], code });
+
   test("posts a `stopped` ending answering the claim, tagged for a person", () => {
     const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
-      rules: [{ match: ["issue", "comment"] }],
+      env: { GITHUB_REPOSITORY: "owner/repo" },
+      rules: [standingThread, openNode, endingPost()],
     });
     expect(r.status).toBe(0);
     const call = r.ghCalls.find((c) => c.includes("comment")) ?? [];
@@ -41,13 +56,116 @@ describe("report-cancelled-run.ts", () => {
 
   test("turns red when the comment does not land — the log is the only record left", () => {
     const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
-      rules: [{ match: ["issue", "comment"], code: 1 }],
+      env: { GITHUB_REPOSITORY: "owner/repo" },
+      rules: [standingThread, openNode, endingPost(1)],
     });
     expect(r.status).toBe(1);
     expect(r.stderr).toContain("::error::");
     expect(r.stderr).toContain("could not post the cancelled run's ending");
-    // A run that backs off and claims nothing posts nothing; this script has no such
-    // path, so one call is the whole of its output.
+    // The judgment's two reads (the thread, the node state) precede the one POST: the
+    // handover is judged before it is written, and the write that failed is the
+    // thread's only loss.
+    expect(r.ghCalls.filter((call) => call.includes("comment")).length).toBe(1);
+  });
+
+  /**
+   * #998: the closing is a handover, and it stands down on the thread as it reads
+   * now. A newer run that took the ask over is a turn in flight — its own ending will
+   * close the claim in its own words — and a closing posted over it would hand the
+   * node to a person while a run works.
+   */
+  test("a newer claim on the ask stands the closing down, and nothing posts", () => {
+    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
+      env: { GITHUB_REPOSITORY: "owner/repo" },
+      rules: [
+        {
+          match: ["repos/owner/repo/issues/9/comments", "--paginate"],
+          stdout: JSON.stringify([
+            { id: 55, body: "/engineer", created_at: "2024-01-01T00:00:00Z", user: { type: "User" } },
+            // A separate claim beside a person's ask (#285): another run took the
+            // turn over while this one was dying.
+            { id: 56, body: "<!-- atomaton:took=55 run=99 -->", created_at: "2024-01-01T00:00:10Z", user: { type: "Bot" } },
+          ]),
+        },
+        openNode,
+        endingPost(),
+      ],
+    });
+    expect(r.status).toBe(0);
+    expect(r.ghCalls.some((call) => call.includes("comment"))).toBe(false);
+    expect(r.stderr).toContain("stands down");
+  });
+
+  /**
+   * A newer dispatch is on the thread: a run is coming for it, and "the turn came
+   * back" is false the moment the marker posts. The judgment's newest-event rule is
+   * what stands this down — a marker is an event a listing read can see.
+   */
+  test("a newer dispatch on the thread stands the closing down", () => {
+    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
+      env: { GITHUB_REPOSITORY: "owner/repo" },
+      rules: [
+        {
+          match: ["repos/owner/repo/issues/9/comments", "--paginate"],
+          stdout: JSON.stringify([
+            { id: 55, body: "/engineer", created_at: "2024-01-01T00:00:00Z", user: { type: "User" } },
+            {
+              id: 56,
+              body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.",
+              created_at: "2024-01-01T00:00:10Z",
+              user: { type: "Bot" },
+            },
+          ]),
+        },
+        openNode,
+        endingPost(),
+      ],
+    });
+    expect(r.status).toBe(0);
+    expect(r.ghCalls.some((call) => call.includes("comment"))).toBe(false);
+  });
+
+  /** A closed node is nobody's turn to hand to a person (#352), through the judgment. */
+  test("a node that closed stands the closing down", () => {
+    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
+      env: { GITHUB_REPOSITORY: "owner/repo" },
+      rules: [standingThread, { match: ["api", "repos/owner/repo/issues/9"], stdout: '{"state":"closed"}' }, endingPost()],
+    });
+    expect(r.status).toBe(0);
+    expect(r.ghCalls.some((call) => call.includes("comment"))).toBe(false);
+  });
+
+  /**
+   * An unreadable thread stands the closing down: writing a handover nobody could
+   * verify against the thread is the harm the judgment exists to prevent, and the
+   * claim a cancelled run left is dead on the read — `latestRequestOn` judges it by
+   * this run, which the cancellation finished — so the read-heal is what remains.
+   */
+  test("a thread nobody could read stands the closing down, and the step exits clean", () => {
+    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
+      env: { GITHUB_REPOSITORY: "owner/repo" },
+      rules: [{ ...standingThread, code: 1 }, openNode, endingPost()],
+    });
+    expect(r.status).toBe(0);
+    expect(r.ghCalls.some((call) => call.includes("comment"))).toBe(false);
+    expect(r.stderr).toContain("::warning::could not read the thread");
+  });
+
+  /**
+   * A run that claimed nothing names no anchor, so the judgment is not asked and the
+   * plain record of a run that stopped posts as it always did — the ids arrive as `0`
+   * from the step for the claimless shape (#636).
+   */
+  test("a run that claimed no ask posts the record without reading the thread", () => {
+    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), ["--number", "9", "--agent", "engineer"], {
+      rules: [endingPost()],
+    });
+    expect(r.status).toBe(0);
     expect(r.ghCalls).toHaveLength(1);
+    expect(ENDED_TAG.readProse(r.ghCalls[0]?.[r.ghCalls[0].indexOf("--body") + 1] ?? "")).toEqual({
+      verb: "stopped",
+      answers: 0,
+      run: 0,
+    });
   });
 });

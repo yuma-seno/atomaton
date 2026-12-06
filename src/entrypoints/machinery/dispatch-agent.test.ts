@@ -25,7 +25,7 @@ const closed = {
  * rule's `["api", "issues"]` is a substring of these paths too.
  */
 const marker = { match: ["api", "issues/12/comments", "POST"], stdout: "555" };
-const noRequest = { match: ["api", "issues/12/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->" }]) };
+const noRequest = { match: ["api", "issues/12/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }]) };
 const openTarget = [marker, noRequest, open];
 
 function run(args: string[], rules: FakeGhRule[]) {
@@ -90,7 +90,7 @@ describe("dispatch-agent.ts", () => {
   test("a request already outstanding is refused, and the marker is removed", () => {
     const r = run(HANDOFF, [
       marker,
-      { match: ["api", "issues/12/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->" }, { id: 1, body: "/engineer" }]) },
+      { match: ["api", "issues/12/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }, { id: 1, body: "/engineer" }]) },
       open,
       { match: ["api", "DELETE"] },
       { match: ["workflow", "run"] },
@@ -168,7 +168,22 @@ describe("dispatch-agent.ts", () => {
    */
   test("a rejected dispatch takes its marker back and settles the handover with the cause", () => {
     const r = run([...HANDOFF, "--ask", "900", "--run-id", "42"], [
-      ...openTarget,
+      marker,
+      // The listing reads, in order: the marker's ordering check, then the handover
+      // settlement's read — both before the record exists — then the label phase's
+      // judgment (#998), which must see the record as the thread's newest event to let
+      // the labels move.
+      { match: ["api", "issues/12/comments", "--paginate"], attempt: 1, stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }]) },
+      { match: ["api", "issues/12/comments", "--paginate"], attempt: 2, stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }]) },
+      {
+        match: ["api", "issues/12/comments", "--paginate"],
+        attempt: 3,
+        stdout: JSON.stringify([
+          { id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } },
+          { id: 777, body: "<!-- atomaton:handover=wrapped-up ask=900 run=42 -->\nAtomaton: the handover never completed.", user: { type: "Bot" } },
+        ]),
+      },
+      open,
       { match: ["label"] },
       { match: ["workflow", "run"], code: 1, stdout: "HTTP 403: Resource not accessible by integration" },
     ]);
@@ -209,7 +224,20 @@ describe("dispatch-agent.ts", () => {
 
   test("a refusal that outlasts the bound settles the handover and says how many tries", () => {
     const r = run([...HANDOFF, "--ask", "900", "--run-id", "42"], [
-      ...openTarget,
+      marker,
+      // The listing reads, as above: the ordering check and the settlement before the
+      // record exists, then the judgment's read with the record newest.
+      { match: ["api", "issues/12/comments", "--paginate"], attempt: 1, stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }]) },
+      { match: ["api", "issues/12/comments", "--paginate"], attempt: 2, stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }]) },
+      {
+        match: ["api", "issues/12/comments", "--paginate"],
+        attempt: 3,
+        stdout: JSON.stringify([
+          { id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } },
+          { id: 777, body: "<!-- atomaton:handover=wrapped-up ask=900 run=42 -->\nAtomaton: the handover never completed.", user: { type: "Bot" } },
+        ]),
+      },
+      open,
       { match: ["label"] },
       { match: ["workflow", "run"], code: 1, stdout: "HTTP 503: Service Unavailable" },
     ]);
@@ -249,4 +277,143 @@ describe("dispatch-agent.ts", () => {
       });
     }
   });
+});
+
+/**
+ * #998: the refusal's LABEL move is a handover of its own — `unconfirmed` and
+ * `failed` both say "nobody is coming" on a thread whose newest word may say
+ * otherwise. Both pass `handbackStands` first, anchored on the refusal's own record
+ * (`ended=refused`, or the `wrapped-up` settlement a rejected dispatch writes), and a
+ * stand-down moves no labels. `refused-closed` is the documented exception: its label
+ * move is the #352 bend (both labels off a closed target), not a handover to a person.
+ */
+describe("dispatch-agent.ts and the handover judgment (#998)", () => {
+  function runWithRecordRules(args: string[], listingReads: number, recordListing: unknown[], extra: FakeGhRule[], preListing: unknown = [markerComment(555, "reviewer")]) {
+    const configDir = makeConfigDir({});
+    try {
+      return runWithFakeGh(scriptPath("dispatch-agent.ts"), args, {
+        cwd: configDir,
+        rules: [
+          marker,
+          // The dispatch's own listing reads (the marker's ordering check, the
+          // settlement's read) never see the record; the label phase's judgment is
+          // the `listingReads`-th read, and the ones after it answer the same.
+          ...Array.from({ length: listingReads }, (_, i) => ({
+            match: ["api", "issues/12/comments", "--paginate"],
+            attempt: i + 1,
+            stdout: JSON.stringify(preListing),
+          })),
+          {
+            match: ["api", "issues/12/comments", "--paginate"],
+            attempt: listingReads + 1,
+            stdout: JSON.stringify(recordListing),
+          },
+          { match: ["api", "issues/12/comments", "--paginate"], stdout: JSON.stringify(recordListing) },
+          // The guard is on: with `open` (which carries no labels), the label phase
+          // would skip the removal instead of showing both halves of the move.
+          { match: ["api", "issues"], stdout: '{"state":"open","labels":[{"name":"atomaton/in-progress"}]}' },
+          ...extra,
+        ],
+      });
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  }
+
+  const markerComment = (id: number, agent: string) => ({
+    id,
+    body: `<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=${agent} -->\nAtomaton: \`${agent}\` starting on this issue.`,
+    user: { type: "Bot" },
+  });
+  const record = { id: 777, body: "<!-- atomaton:handover=wrapped-up ask=900 run=42 -->\nAtomaton: the handover never completed.", user: { type: "Bot" } };
+  const FAILED = { match: ["workflow", "run"], code: 1, stdout: "HTTP 403: Resource not accessible by integration" };
+
+  test("a run that claimed the ask after the record stands the label move down (#1040's corner)", () => {
+    const r = runWithRecordRules([...HANDOFF, "--ask", "900", "--run-id", "42"], 2, [
+      markerComment(555, "reviewer"),
+      record,
+      // A separate claim beside the hand-off's ask (#285): another run took the turn
+      // over while the dispatch was being refused. A claim is not a turn event, so the
+      // newest-event rule cannot see it — the judgment's claim scan is what does.
+      { id: 881, body: "<!-- atomaton:took=900 run=99 -->", user: { type: "Bot" } },
+    ], [FAILED, { match: ["label"] }]);
+    expect(r.status).toBe(1);
+    expect(r.ghCalls.some((call) => call[0] === "issue" && call[1] === "edit")).toBe(false);
+    expect(r.stderr).toContain("stands down");
+    expect(r.stderr).toContain("a newer claim holds the turn");
+  });
+
+  test("a newer dispatch on the thread stands the label move down", () => {
+    const r = runWithRecordRules([...HANDOFF, "--ask", "900", "--run-id", "42"], 2, [
+      markerComment(555, "reviewer"),
+      record,
+      markerComment(880, "engineer"),
+    ], [FAILED, { match: ["label"] }]);
+    expect(r.status).toBe(1);
+    expect(r.ghCalls.some((call) => call[0] === "issue" && call[1] === "edit")).toBe(false);
+    expect(r.stderr).toContain("the thread's newest turn event is newer than this handover's own word");
+  });
+
+  /**
+   * The ask was claimed before the dispatch failed, so the settlement records nothing
+   * ("taken") and no notice goes out. No record on the thread means no anchor — and
+   * the judgment's answer to an anchor that names nothing is the stand-down, which is
+   * the correct one here: a run is working, and "the turn came back" would be false.
+   */
+  test("a refusal that wrote no record stands the label move down", () => {
+    const r = runWithRecordRules([...HANDOFF, "--ask", "900", "--run-id", "42"], 2, [
+      markerComment(555, "reviewer"),
+      { id: 881, body: "<!-- atomaton:took=900 run=99 -->", user: { type: "Bot" } },
+    ], [FAILED, { match: ["label"] }]);
+    expect(r.status).toBe(1);
+    expect(r.ghCalls.some((call) => call[0] === "issue" && call[1] === "edit")).toBe(false);
+    expect(r.stderr).toContain("stands down");
+  });
+
+  /**
+   * The marker never became visible, so the dispatch was never started and the
+   * refusal is recorded with `ended=refused` — but the dispatch may still have
+   * happened, which is the corner the judgment exists for: the labels move only when
+   * the record is still the thread's newest word.
+   */
+  const UNCONFIRMED = [...HANDOFF, "--ask", "900", "--run-id", "42"];
+
+  test(
+    "an unconfirmed dispatch whose record is the newest word moves the labels",
+    () => {
+    const r = runWithRecordRules(UNCONFIRMED, 6, [
+      markerComment(555, "reviewer"),
+      {
+        id: 777,
+        body: "<!-- atomaton:ended=refused answers=900 run=42 -->\n<!-- atomaton:llm-context=exclude -->\nAtomaton: the dispatch marker never became visible, so reviewer was not started.",
+        user: { type: "Bot" },
+      },
+    ], [{ match: ["label"] }], []);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("never became visible");
+    const labelEdits = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit");
+    expect(labelEdits.some((c) => c.join(" ").includes("--remove-label") && c.join(" ").includes("atomaton/in-progress"))).toBe(true);
+    expect(labelEdits.some((c) => c.join(" ").includes("--add-label") && c.join(" ").includes("atomaton/waiting-for-person"))).toBe(true);
+    },
+    20_000,
+  );
+
+  test(
+    "an unconfirmed dispatch with a newer claim on the ask moves nothing",
+    () => {
+    const r = runWithRecordRules(UNCONFIRMED, 6, [
+      markerComment(555, "reviewer"),
+      {
+        id: 777,
+        body: "<!-- atomaton:ended=refused answers=900 run=42 -->\n<!-- atomaton:llm-context=exclude -->\nAtomaton: the dispatch marker never became visible, so reviewer was not started.",
+        user: { type: "Bot" },
+      },
+      { id: 881, body: "<!-- atomaton:took=900 run=99 -->", user: { type: "Bot" } },
+    ], [{ match: ["label"] }], []);
+    expect(r.status).toBe(1);
+    expect(r.ghCalls.some((call) => call[0] === "issue" && call[1] === "edit")).toBe(false);
+    expect(r.stderr).toContain("stands down");
+    },
+    20_000,
+  );
 });
