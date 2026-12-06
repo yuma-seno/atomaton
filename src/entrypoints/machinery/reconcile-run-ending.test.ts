@@ -25,6 +25,8 @@ const RUN_ID = 424242;
 const ASK = 55;
 /** When the watched run started — `github.event.workflow_run.run_started_at`. */
 const STARTED_AT = "2026-12-03T05:00:00Z";
+/** A comment placed while the dead run was already dying: a newer turn's word. */
+const LATER = "2026-12-03T05:10:00Z";
 /** A comment's `created_at`: the request was placed a minute before the run began. */
 const PLACED_AT = "2026-12-03T04:59:00Z";
 
@@ -167,6 +169,102 @@ describe("reconcile-run-ending.ts", () => {
     const r = run(argv(), rulesFor({ comments }));
     expect(r.status).toBe(0);
     expect(r.ghCalls.filter((argv) => argv.includes("comment"))).toEqual([]);
+  });
+
+  /**
+   * The shared handover judgment before the notice and before the labels (#998).
+   *
+   * The notice is an inner writer: the ending it is about to write does not exist
+   * yet, so its claim's ask is its word. When the thread has moved past that ask —
+   * a newer dispatch marker, a newer run's claim, a newer run's takeover of the
+   * claimed ask — the run that will work the new word is already coming, and a
+   * notice that handed the node to a person over it would say the ball is nobody's
+   * when it is not. The stand-down writes nothing: the dead ask stays unanswered
+   * and the thread's newest word stays the newer one, which is the honest residue
+   * — no comment claims the turn is a person's, and no label says so either.
+   *
+   * The newer word the machinery actually writes for a person's command is what
+   * these tests pin. The command itself, written beside an open claim, is folded
+   * away by the shared shaping (`shapedThread` — the holder is an agent, and the
+   * command is the guard's to take down), so what survives on the thread is its
+   * dispatch marker, the take-down's supersede record, or the newer run's own
+   * claim — each pinned below, and each read through the same vocabulary every
+   * other handover path reads.
+   */
+
+  test("a newer run's claim stands the notice down", () => {
+    // A newer ask was placed and another run took it up: its claim sits after the
+    // dead run's, and the handover the watch would write names a run that no
+    // longer holds the turn.
+    const comments = [
+      command("/engineer\ndo the thing", ASK),
+      apiComment(claim()),
+      apiComment(claim(90, 99), 91, LATER),
+    ];
+    const r = run(argv(), rulesFor({ comments }));
+    expect(r.status).toBe(0);
+    expect(postedNotice(r)).toBeUndefined();
+    expect(r.ghCalls.some((argv) => argv.includes("--add-label") || argv.includes("--remove-label"))).toBe(false);
+    expect(r.stderr).toContain("stands down");
+  });
+
+  test("a newer dispatch marker stands the notice down", () => {
+    // The machinery's own marker is a dispatch the runner is on its way to claim:
+    // the shape a person's new command takes once the machinery has placed it.
+    const marker = "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.";
+    const comments = [command("/engineer\ndo the thing", ASK), apiComment(claim()), apiComment(marker, 90, LATER)];
+    const r = run(argv(), rulesFor({ comments }));
+    expect(r.status).toBe(0);
+    expect(postedNotice(r)).toBeUndefined();
+    expect(r.ghCalls.some((argv) => argv.includes("--add-label") || argv.includes("--remove-label"))).toBe(false);
+    expect(r.stderr).toContain("stands down");
+  });
+
+  test("a newer run's takeover of the claimed ask stands the notice down", () => {
+    // The sweep's supersede record (#827) beside the dead run's claim: a newer run
+    // took the ask over, and the handover the watch would write names a run that
+    // no longer holds the turn.
+    const supersede = "<!-- atomaton:quotes -->\n```\n/engineer\n```\n<!-- atomaton:supersede=55 by=600 run=99 -->";
+    const comments = [command("/engineer\ndo the thing", ASK), apiComment(claim()), apiComment(supersede, 90, LATER)];
+    const r = run(argv(), rulesFor({ comments }));
+    expect(r.status).toBe(0);
+    expect(postedNotice(r)).toBeUndefined();
+    expect(r.ghCalls.some((argv) => argv.includes("--add-label") || argv.includes("--remove-label"))).toBe(false);
+    expect(r.stderr).toContain("stands down");
+  });
+
+  test("no conflict posts the notice over a thread whose ask is on it", () => {
+    // The no-conflict shape with the ask comment present under its real id — the
+    // production shape the older series above cannot pin, whose comments carry no
+    // ids: the anchor is the newest event, the claim after it is the anchor run's
+    // own, and the notice goes as it always did.
+    const comments = [
+      apiComment(ending("done", 41, 9, "engineer"), 41),
+      command("/engineer\ndo the thing", ASK),
+      apiComment(claim()),
+    ];
+    const r = run(argv(), rulesFor({ comments }));
+    expect(r.status).toBe(0);
+    const body = postedNotice(r);
+    expect(body).toContain(`atomaton:ended=done answers=${ASK} run=${RUN_ID}`);
+    expect(r.ghCalls.some((argv) => argv.includes("--remove-label"))).toBe(true);
+  });
+
+  test("the checks are never read on this path, so a conclusion on them stands nothing down", () => {
+    // #1020's parent decision: the concluded-check stand-down belongs to the expiry
+    // whose machinery-side wait stands behind the checks. This path holds no such
+    // wait — the notice is about a dead run's missing report, not a wait on the
+    // head — so the head's checks are not read at all, and their conclusion owns
+    // no hand-off here. Pinned on the calls: no check-runs read beside the notice.
+    const comments = [
+      apiComment(ending("done", 41, 9, "engineer"), 41),
+      command("/engineer\ndo the thing", ASK),
+      apiComment(claim()),
+    ];
+    const r = run(argv(), rulesFor({ comments }));
+    expect(r.status).toBe(0);
+    expect(postedNotice(r)).toBeDefined();
+    expect(r.ghCalls.some((c) => c.join(" ").includes("check-runs") || c[0] === "pr")).toBe(false);
   });
 
   /**
