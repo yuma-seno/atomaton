@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FAKE_GH_IMPL } from "../../entrypoints/machinery/testing/fake-gh-env.ts";
+import { importable, runWithFakeGh } from "../../entrypoints/machinery/testing/harness.ts";
+import { STOP_TAG } from "./tags.ts";
 
 /**
  * `lastEnding`, as the subtree resume asks it of the real adapter with a fake `gh`
@@ -114,5 +118,193 @@ describe("lastEnding", () => {
     // guess at, and `undefined` -- "nothing says" -- is the answer that starts no
     // work it was not asked for.
     expect(lastEndingStdout("not json at all")).toBeUndefined();
+  });
+});
+
+/**
+ * The receipt gate, through the real adapter: who a subtree-wide stop posts its prose
+ * to, and the three-state answer its caller reads.
+ *
+ * The sentinel receipt is a word no other line would produce, so "the prose was posted"
+ * and "the tags went out instead" are one assertion each rather than a search for a
+ * sentence that might have been reworded.
+ */
+describe("requestStopAcross", () => {
+  const RECEIPT = "RECEIPT-PROSE";
+  const TAGS = join(import.meta.dir, "tags.ts");
+
+  /** A thread whose newest word is a request for an agent: a run is in flight. */
+  const RUNNING = JSON.stringify([{ id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }]);
+  /** Nothing asked for: no run is in flight. */
+  const IDLE = "[]";
+
+  /** A node whose requester resolves to `login` — the same chain a run's report uses. */
+  const node = (login: string) => JSON.stringify({ state: "open", body: `<!-- atomaton:notify=${login} -->` });
+
+  /** The sub-issues GitHub's own links report under #9. */
+  const subIssues = (...numbers: number[]) => ({
+    match: ["api", "graphql"],
+    stdout: JSON.stringify({
+      data: {
+        repository: {
+          issueOrPullRequest: {
+            __typename: "Issue",
+            parent: null,
+            subIssues: {
+              nodes: numbers.map((number) => ({
+                number,
+                title: `#${number}`,
+                state: "OPEN",
+                labels: { nodes: [] },
+              })),
+            },
+            closedByPullRequestsReferences: { nodes: [] },
+            timelineItems: { nodes: [] },
+          },
+        },
+      },
+    }),
+  });
+  const NO_PRS = { match: ["pr", "list", "parent-issue="], stdout: "[]" };
+  const POST = { match: ["issue", "comment"] };
+
+  interface StopRun {
+    result: { stopped: number[]; suppressed: number[]; root: string; problems: string[] };
+    posts: string[];
+  }
+
+  /** `requestStopAcross("o/r", 9, ...)`, in a child process with the fake `gh` answering. */
+  function stop(actor: string, rules: { match: string[]; stdout?: string; code?: number }[]): StopRun {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-stoptree-"));
+    try {
+      const script = join(dir, "call.ts");
+      writeFileSync(
+        script,
+        `const { requestStopAcross } = await import(${JSON.stringify(importable(SRC))});
+const result = requestStopAcross("o/r", 9, { receipt: ${JSON.stringify(RECEIPT)}, actor: ${JSON.stringify(actor)} });
+process.stdout.write(JSON.stringify(result));
+`,
+      );
+      const r = runWithFakeGh(script, [], { env: { GITHUB_REPOSITORY: "o/r" }, rules: [...rules, POST] });
+      if (r.status !== 0) throw new Error(`the adapter failed: ${r.stderr || r.stdout}`);
+      return {
+        result: JSON.parse(r.stdout) as StopRun["result"],
+        posts: r.ghCalls
+          .filter((call) => call[0] === "issue" && call[1] === "comment")
+          .map((call) => call[call.indexOf("--body") + 1] ?? ""),
+      };
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
+  }
+
+  test("the person who acted is sent the tag, not a receipt the run will repeat", () => {
+    const { result, posts } = stop("octocat", [
+      { match: ["api", "issues/9/comments"], stdout: RUNNING },
+      { match: ["api", "issues/9"], stdout: node("octocat") },
+      NO_PRS,
+      subIssues(),
+    ]);
+    // The state the caller's fatal check reads: not a failure, and not a receipt either.
+    expect(result.root).toBe("suppressed");
+    expect(result.suppressed).toEqual([9]);
+    expect(result.stopped).toEqual([9]);
+    // One comment, and it is the channel: the tag the running job polls for.
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toContain(STOP_TAG.write("requested"));
+    expect(posts[0]).not.toContain(RECEIPT);
+    expect(posts[0]).not.toContain("Atomaton:");
+  });
+
+  test("anybody else is told, exactly as before", () => {
+    const { result, posts } = stop("hubot", [
+      { match: ["api", "issues/9/comments"], stdout: RUNNING },
+      { match: ["api", "issues/9"], stdout: node("octocat") },
+      NO_PRS,
+      subIssues(),
+    ]);
+    expect(result.root).toBe("posted");
+    expect(result.suppressed).toEqual([]);
+    expect(posts).toEqual([RECEIPT]);
+  });
+
+  // The issue's premise is "the run's report says it again". With nothing running there
+  // is no such report, and the receipt is the only word the requester gets.
+  test("with nothing running, the receipt is kept even for the person who acted", () => {
+    const { result, posts } = stop("octocat", [
+      { match: ["api", "issues/9/comments"], stdout: IDLE },
+      { match: ["api", "issues/9"], stdout: node("octocat") },
+      NO_PRS,
+      subIssues(),
+    ]);
+    expect(result.root).toBe("posted");
+    expect(result.suppressed).toEqual([]);
+    expect(posts).toEqual([RECEIPT]);
+  });
+
+  /**
+   * The root is idle and two of its descendants run: one for the person who acted, one
+   * for somebody else. The root's receipt would only repeat what the first descendant's
+   * report will say, so nothing is worth posting there; each descendant is decided by
+   * its own requester.
+   */
+  test("a subtree is decided per node, by that node's own requester", () => {
+    const { result, posts } = stop("octocat", [
+      { match: ["api", "issues/9/comments"], stdout: IDLE },
+      { match: ["api", "issues/9"], stdout: node("octocat") },
+      { match: ["api", "issues/10/comments"], stdout: RUNNING },
+      { match: ["api", "issues/10"], stdout: node("octocat") },
+      { match: ["api", "issues/11/comments"], stdout: RUNNING },
+      { match: ["api", "issues/11"], stdout: node("hubot") },
+      NO_PRS,
+      subIssues(10, 11),
+    ]);
+    expect(result.root).toBe("suppressed");
+    expect(result.suppressed).toEqual([9, 10]);
+    expect(result.stopped).toEqual([10, 11]);
+    expect(posts).toHaveLength(2);
+    expect(posts[0]).toContain(STOP_TAG.write("requested"));
+    expect(posts[0]).not.toContain("reached this work");
+    // Somebody else asked for #11 and did not act: the notice is what tells them why a
+    // stop arrived on an issue nobody typed on.
+    expect(posts[1]).toContain("reached this work");
+  });
+
+  // #297's shape: a `/stop` that also carried other commands. The deleted comment's text
+  // and the list of commands nobody acted on exist only on the receipt, so it is posted
+  // however it reads.
+  test("a receipt that says something the run will not is never left off", () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-stoptree-"));
+    try {
+      const script = join(dir, "call.ts");
+      writeFileSync(
+        script,
+        `const { requestStopAcross } = await import(${JSON.stringify(importable(SRC))});
+const result = requestStopAcross("o/r", 9, {
+  receipt: ${JSON.stringify(RECEIPT)},
+  actor: "octocat",
+  rootReceiptOnlyRepeats: false,
+});
+process.stdout.write(JSON.stringify(result));
+`,
+      );
+      const r = runWithFakeGh(script, [], {
+        env: { GITHUB_REPOSITORY: "o/r" },
+        rules: [
+          { match: ["api", "issues/9/comments"], stdout: RUNNING },
+          { match: ["api", "issues/9"], stdout: node("octocat") },
+          NO_PRS,
+          subIssues(),
+          POST,
+        ],
+      });
+      expect(r.status).toBe(0);
+      const result = JSON.parse(r.stdout) as StopRun["result"];
+      expect(result.root).toBe("posted");
+      expect(result.suppressed).toEqual([]);
+      expect(r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment")).toHaveLength(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
   });
 });

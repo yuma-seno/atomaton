@@ -404,17 +404,21 @@ function main(): void {
     }
   }
 
-  const result = requestStopAcross(
-    repo,
-    root,
-    stopRequestedNotice(values.commenter ?? "", deleted, under, extra),
-  );
+  const commenter = values.commenter ?? "";
+  const result = requestStopAcross(repo, root, {
+    receipt: stopRequestedNotice(commenter, deleted, under, extra),
+    actor: commenter,
+    // A receipt that also says what became of a deleted comment's other commands is
+    // the only copy of that, so it is posted whoever reads it (#297).
+    rootReceiptOnlyRepeats: extra === undefined,
+  });
   // Fatal only when the root got nothing. That comment IS the request: without it the
   // run polls, finds nothing, and keeps going, and the person is told a stop is coming
   // that never arrives. A descendant that could not be reached is a warning — the rest
   // of the stop stands, and failing the step would report that none of it happened.
+  // "Suppressed" is neither: the tag landed, and the prose was left off on purpose.
   for (const problem of result.problems) console.error(`::warning::${problem}`);
-  if (!result.rootNotified) process.exit(1);
+  if (result.root === "failed") process.exit(1);
 
   // The park is ended by its own comment, not by a tag on the receipt: a receipt
   // that quotes the stopped comment carries `atomaton:quotes`, and the thread skips
@@ -489,7 +493,12 @@ function main(): void {
     }
   }
 
-  console.error(`Stop requested across #${root}: ${result.stopped.length ? result.stopped.map((n) => `#${n}`).join(", ") : "no run was holding anything"}`);
+  console.error(
+    `Stop requested across #${root}: ${result.stopped.length ? result.stopped.map((n) => `#${n}`).join(", ") : "no run was holding anything"}` +
+      (result.suppressed.length > 0
+        ? `. Receipt left off on ${result.suppressed.map((n) => `#${n}`).join(", ")}: the run's own report reaches the same person.`
+        : ""),
+  );
 }
 
 if (import.meta.main) main();

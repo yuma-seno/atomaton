@@ -644,3 +644,98 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
     expect(labelCalls(r).some((call) => call.includes("--add-label") && call.includes("atomaton/waiting-for-person"))).toBe(true);
   });
 });
+
+/**
+ * Whether the receipt is news to the person who typed `!stop` (#994).
+ *
+ * The `!stop` triggers this comment, and the stopped run reports seconds later,
+ * mentioning the same person. When that person asked for the work, the receipt has
+ * nothing they need — but the tag still has to go out, because a running job learns of
+ * a stop only by polling for it.
+ */
+describe("request-stop.ts and the person who typed it", () => {
+  const NOW = Date.now();
+  /** A run in flight: a dispatch marker, recent enough that no wait is being settled. */
+  const RUNNING_THREAD = JSON.stringify([
+    {
+      id: 700,
+      body: "<!-- atomaton:dispatch=engineer -->",
+      created_at: new Date(NOW - 60_000).toISOString(),
+      user: { type: "Bot" },
+    },
+  ]);
+  const OF_OCTOCAT = {
+    match: ["api", "issues/900"],
+    stdout: JSON.stringify({ state: "open", body: "<!-- atomaton:notify=octocat -->", labels: [] }),
+  };
+  const NO_PRS = { match: ["pr", "list", "parent-issue="], stdout: "[]" };
+  const NO_LINKS = {
+    match: ["api", "graphql"],
+    stdout: JSON.stringify({
+      data: {
+        repository: {
+          issueOrPullRequest: {
+            __typename: "Issue",
+            parent: null,
+            subIssues: { nodes: [] },
+            closedByPullRequestsReferences: { nodes: [] },
+            timelineItems: { nodes: [] },
+          },
+        },
+      },
+    }),
+  };
+  const RULES = [
+    { match: ["api", "issues/900/comments"], stdout: RUNNING_THREAD },
+    OF_OCTOCAT,
+    NO_PRS,
+    NO_LINKS,
+    { match: ["run", "list"], stdout: "[]" },
+    { match: ["--method", "DELETE"] },
+    { match: ["issue", "comment"] },
+    { match: ["issue", "edit"] },
+    { match: ["label"] },
+  ];
+
+  function stop(commenter: string, env: Record<string, string> = {}) {
+    const configDir = makeConfigDir({});
+    try {
+      return runWithFakeGh(
+        scriptPath("request-stop.ts"),
+        ["--number", "900", "--comment-id", "7001", "--commenter", commenter],
+        { cwd: configDir, env: { GITHUB_REPOSITORY: "owner/repo", ...env }, rules: RULES },
+      );
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  }
+
+  const posts = (r: ReturnType<typeof stop>) => {
+    const calls = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment");
+    return { calls, bodies: calls.map((call) => call[call.indexOf("--body") + 1] ?? "") };
+  };
+
+  test("the person the run will report to is sent the tag alone", () => {
+    const r = stop("octocat");
+    // A suppressed receipt is not a failed post: the stop landed, and the step says so.
+    expect(r.status).toBe(0);
+    expect(posts(r).calls).toHaveLength(1);
+    expect(posts(r).bodies[0]).toContain(STOP_TAG.write("requested"));
+    expect(posts(r).bodies[0]).not.toContain("Atomaton:");
+  });
+
+  test("anybody else still gets the receipt", () => {
+    const r = stop("hubot");
+    expect(r.status).toBe(0);
+    expect(posts(r).bodies[0]).toContain("stop requested");
+  });
+
+  // The deleted comment's other commands are preserved on the receipt and exist nowhere
+  // else, so that receipt is posted even when its reader is the person a run will report
+  // to: suppressing it would delete the person's own words without a copy (#297).
+  test("a stop that also carried commands still says what became of them", () => {
+    const r = stop("octocat", { ATOMATON_COMMENT_BODY: "/stop\n/reviewer" });
+    expect(r.status).toBe(0);
+    expect(posts(r).bodies[0]).toContain("not acted on");
+  });
+});

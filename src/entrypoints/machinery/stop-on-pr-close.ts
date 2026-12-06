@@ -36,6 +36,15 @@
  * of `atomaton-pr-closed.wac.ts` records that), so the event structure already answers
  * what the issue path's caller has to pass in.
  *
+ * ## Why the receipt is sometimes written without its prose
+ *
+ * The person who merged or closed the pull request is usually the one this node's run
+ * will mention when it reports, and both comments would then say the same thing about
+ * the act they just performed. The tag still goes out — it is the only channel to a
+ * running job — but the sentence is left off. `GITHUB_ACTOR` is the actor, which
+ * Actions sets for every step, so no workflow change is needed to know who acted.
+ * `domain/work/stop-receipt.ts` holds the rule and the direction it fails in.
+ *
  * ## Why a stop that is already there is not repeated
  *
  * A close can reach the same run twice within a few seconds: this job, and an issue
@@ -53,11 +62,13 @@
  *   stop-on-pr-close.ts --number N --merged true|false
  */
 import { parseArgs } from "node:util";
-import { STOP_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { STOP_TAG, stopRequestTagsOnly, withLLMContext } from "../../adapters/github/tags.ts";
 import { openClaimStopState } from "../../adapters/github/thread.ts";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { looksTransient } from "../../adapters/github/gh.ts";
+import { requesterLookup } from "../../adapters/github/notify.ts";
 import { stopOnPullRequestCloseNotice } from "../../domain/work/closed-target.ts";
+import { receiptRepeatsRunReport } from "../../domain/work/stop-receipt.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
@@ -75,8 +86,13 @@ export const ref = defineScript<StopOnPrCloseArgs>(import.meta.url);
  * `STOP_TAG` is what the running job reads; `LLM_CONTEXT_TAG` keeps this out of the next
  * session, for the same reason `/stop`'s own notice is excluded — it is addressed to a
  * person, and an agent reading it would take it as something it was told.
+ *
+ * `receipt: false` posts the tags alone. That is the case where the person who merged or
+ * closed the pull request is the one the run's own report will mention, so the prose
+ * would be the same news twice — see `domain/work/stop-receipt.ts`.
  */
-export function stopOnPrCloseBody(args: { number: number; merged: boolean }): string {
+export function stopOnPrCloseBody(args: { number: number; merged: boolean; receipt: boolean }): string {
+  if (!args.receipt) return stopRequestTagsOnly();
   return withLLMContext(
     "exclude",
     [STOP_TAG.write("requested"), stopOnPullRequestCloseNotice(args.number, args.merged)].join("\n"),
@@ -134,7 +150,18 @@ function main(): void {
   // retry; anything else fails with GitHub's own words, which is the part this script
   // used to throw away -- `commentOn` answered only "did it land", and the #536 close
   // failed as `Could not post the stop request` with no cause attached.
-  let posted = commentOnDetailed(repo, number, stopOnPrCloseBody({ number, merged }));
+  //
+  // The receipt is left off when it would only repeat what the run is about to say to
+  // the same person — the merge or close is theirs, and the run reports here. Actions
+  // sets `GITHUB_ACTOR` for every step, and GITHUB_TOKEN's own actions raise no
+  // `pull_request_target` cascade (see the header), so this is the person who acted in
+  // every run that reaches this line.
+  const actor = (process.env.GITHUB_ACTOR ?? "").trim();
+  const requester = requesterLookup(repo, actor);
+  const receipt = !receiptRepeatsRunReport({ actor, requester: requester(number), aRunReports: true });
+  const body = stopOnPrCloseBody({ number, merged, receipt });
+
+  let posted = commentOnDetailed(repo, number, body);
   if (!posted.ok) {
     let state2;
     try {
@@ -149,7 +176,7 @@ function main(): void {
     }
     if (looksTransient({ code: 1, stdout: posted.stdout, stderr: posted.stderr })) {
       console.error(`::warning::the stop post failed transiently, retrying once: ${posted.stderr || posted.stdout}`);
-      posted = commentOnDetailed(repo, number, stopOnPrCloseBody({ number, merged }));
+      posted = commentOnDetailed(repo, number, body);
     }
   }
   if (!posted.ok) {

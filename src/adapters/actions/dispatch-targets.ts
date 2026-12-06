@@ -401,8 +401,13 @@ export function dispatchUpdateConflictAgent(repo: string, prNumber: number, agen
         "the others, and name the workflow paths in your report so a person can finish them. A " +
         "conflict that mixes the two kinds is the same: the workflow files stay for the person, " +
         "and you resolve the rest. " +
-        "Nothing merges from here: the repository's checks run on the resolved tree, and the merge is " +
-        "a person's.",
+        "When what is yours to resolve is resolved and the push is on the branch, the pull " +
+        "request goes on the ordinary way: end your run with a line naming `reviewer`, and the " +
+        "repository's checks run on the resolved tree, the reviewer is dispatched when they are " +
+        "green, and the route carries the pull request from there — review, and the merge it " +
+        "leads to. The exception stays the one above: where a conflicted path under " +
+        "`.github/workflows/` kept its markers, the push is refused and the pull request stands " +
+        "for the person who finishes it, so your report names those paths and stops there.",
     }) === "dispatched"
   );
 }
