@@ -1659,14 +1659,14 @@
     },
     {
       "role": "user",
-      "content": "```diff\ndiff --git a/src/entrypoints/machinery/reconcile-run-ending.test.ts b/src/entrypoints/machinery/reconcile-run-ending.test.ts\nindex e63ca1aa..37244770 100644\n--- a/src/entrypoints/machinery/reconcile-run-ending.test.ts\n+++ b/src/entrypoints/machinery/reconcile-run-ending.test.ts\n@@ -25,6 +25,8 @@ const RUN_ID = 424242;\n const ASK = 55;\n /** When the watched run started — `github.event.workflow_run.run_started_at`. */\n const STARTED_AT = \"2026-12-03T05:00:00Z\";\n+/** A comment placed while the dead run was already dying: a newer turn's word. */\n+const LATER = \"2026-12-03T05:10:00Z\";\n /** A comment's `created_at`: the request was placed a minute before the run began. */\n const PLACED_AT = \"2026-12-03T04:59:00Z\";\n \n@@ -169,6 +171,102 @@ describe(\"reconcile-run-ending.ts\", () => {\n     expect(r.ghCalls.filter((argv) => argv.includes(\"comment\"))).toEqual([]);\n   });\n \n+  /**\n+   * The shared handover judgment before the notice and before the labels (#998).\n+   *\n+   * The notice is an inner writer: the ending it is about to write does not exist\n+   * yet, so its claim's ask is its word. When the thread has moved past that ask —\n+   * a newer dispatch marker, a newer run's claim, a newer run's takeover of the\n+   * claimed ask — the run that will work the new word is already coming, and a\n+   * notice that handed the node to a person over it would say the ball is nobody's\n+   * when it is not. The stand-down writes nothing: the dead ask stays unanswered\n+   * and the thread's newest word stays the newer one, which is the honest residue\n+   * — no comment claims the turn is a person's, and no label says so either.\n+   *\n+   * The newer word the machinery actually writes for a person's command is what\n+   * these tests pin. The command itself, written beside an open claim, is folded\n+   * away by the shared shaping (`shapedThread` — the holder is an agent, and the\n+   * command is the guard's to take down), so what survives on the thread is its\n+   * dispatch marker, the take-down's supersede record, or the newer run's own\n+   * claim — each pinned below, and each read through the same vocabulary every\n+   * other handover path reads.\n+   */\n+\n+  test(\"a newer run's claim stands the notice down\", () => {\n+    // A newer ask was placed and another run took it up: its claim sits after the\n+    // dead run's, and the handover the watch would write names a run that no\n+    // longer holds the turn.\n+    const comments = [\n+      command(\"/engineer\\ndo the thing\", ASK),\n+      apiComment(claim()),\n+      apiComment(claim(90, 99), 91, LATER),\n+    ];\n+    const r = run(argv(), rulesFor({ comments }));\n+    expect(r.status).toBe(0);\n+    expect(postedNotice(r)).toBeUndefined();\n+    expect(r.ghCalls.some((argv) => argv.includes(\"--add-label\") || argv.includes(\"--remove-label\"))).toBe(false);\n+    expect(r.stderr).toContain(\"stands down\");\n+  });\n+\n+  test(\"a newer dispatch marker stands the notice down\", () => {\n+    // The machinery's own marker is a dispatch the runner is on its way to claim:\n+    // the shape a person's new command takes once the machinery has placed it.\n+    const marker = \"<!-- atomaton:llm-context=exclude -->\\n<!-- atomaton:dispatch=engineer -->\\nAtomaton: `engineer` starting on this issue.\";\n+    const comments = [command(\"/engineer\\ndo the thing\", ASK), apiComment(claim()), apiComment(marker, 90, LATER)];\n+    const r = run(argv(), rulesFor({ comments }));\n+    expect(r.status).toBe(0);\n+    expect(postedNotice(r)).toBeUndefined();\n+    expect(r.ghCalls.some((argv) => argv.includes(\"--add-label\") || argv.includes(\"--remove-label\"))).toBe(false);\n+    expect(r.stderr).toContain(\"stands down\");\n+  });\n+\n+  test(\"a newer run's takeover of the claimed ask stands the notice down\", () => {\n+    // The sweep's supersede record (#827) beside the dead run's claim: a newer run\n+    // took the ask over, and the handover the watch would write names a run that\n+    // no longer holds the turn.\n+    const supersede = \"<!-- atomaton:quotes -->\\n```\\n/engineer\\n```\\n<!-- atomaton:supersede=55 by=600 run=99 -->\";\n+    const comments = [command(\"/engineer\\ndo the thing\", ASK), apiComment(claim()), apiComment(supersede, 90, LATER)];\n+    const r = run(argv(), rulesFor({ comments }));\n+    expect(r.status).toBe(0);\n+    expect(postedNotice(r)).toBeUndefined();\n+    expect(r.ghCalls.some((argv) => argv.includes(\"--add-label\") || argv.includes(\"--remove-label\"))).toBe(false);\n+    expect(r.stderr).toContain(\"stands down\");\n+  });\n+\n+  test(\"no conflict posts the notice over a thread whose ask is on it\", () => {\n+    // The no-conflict shape with the ask comment present under its real id — the\n+    // production shape the older series above cannot pin, whose comments carry no\n+    // ids: the anchor is the newest event, the claim after it is the anchor run's\n+    // own, and the notice goes as it always did.\n+    const comments = [\n+      apiComment(ending(\"done\", 41, 9, \"engineer\"), 41),\n+      command(\"/engineer\\ndo the thing\", ASK),\n+      apiComment(claim()),\n+    ];\n+    const r = run(argv(), rulesFor({ comments }));\n+    expect(r.status).toBe(0);\n+    const body = postedNotice(r);\n+    expect(body).toContain(`atomaton:ended=done answers=${ASK} run=${RUN_ID}`);\n+    expect(r.ghCalls.some((argv) => argv.includes(\"--remove-label\"))).toBe(true);\n+  });\n+\n+  test(\"the checks are never read on this path, so a conclusion on them stands nothing down\", () => {\n+    // #1020's parent decision: the concluded-check stand-down belongs to the expiry\n+    // whose machinery-side wait stands behind the checks. This path holds no such\n+    // wait — the notice is about a dead run's missing report, not a wait on the\n+    // head — so the head's checks are not read at all, and their conclusion owns\n+    // no hand-off here. Pinned on the calls: no check-runs read beside the notice.\n+    const comments = [\n+      apiComment(ending(\"done\", 41, 9, \"engineer\"), 41),\n+      command(\"/engineer\\ndo the thing\", ASK),\n+      apiComment(claim()),\n+    ];\n+    const r = run(argv(), rulesFor({ comments }));\n+    expect(r.status).toBe(0);\n+    expect(postedNotice(r)).toBeDefined();\n+    expect(r.ghCalls.some((c) => c.includes(\"check-runs\") || c[0] === \"pr\")).toBe(false);\n+  });\n+\n   /**\n    * The inside writer's settlement, seen from outside (#847).\n    *\ndiff --git a/src/entrypoints/machinery/reconcile-run-ending.ts b/src/entrypoints/machinery/reconcile-run-ending.ts\nindex 1eb384da..9626d1a6 100644\n--- a/src/entrypoints/machinery/reconcile-run-ending.ts\n+++ b/src/entrypoints/machinery/reconcile-run-ending.ts\n@@ -65,6 +65,14 @@\n  * answered after it, and no later watch — this run's own re-run, or any other —\n  * posts the same notice again. Once per ask, which is the whole of #252's residue.\n  *\n+ * Before the notice and before the label move, the shared handover judgment runs\n+ * (`domain/work/handback.ts`, #998) — the one gate every person-ward handover\n+ * passes. Its anchor is the inner writer's: the ending is not on the thread yet,\n+ * so the claim's ask is its word. A newer ask, a newer dispatch, or a newer claim\n+ * stands the notice down — the same shape #961/#998 fixed on every other path:\n+ * the run that will work the new word is coming, and a notice that handed the\n+ * node to a person over it would say the ball is nobody's when it is not.\n+ *\n  * ## The other death: a handover nobody took (#848)\n  *\n  * \"Claimed nothing\" used to be silence whatever happened to the run. It is not one\n@@ -149,6 +157,7 @@ import { endingWalkReaders, readRunWatchThread, readers, type RunWatchThread } f\n import { turnHeader } from \"../../adapters/github/turn-comment.ts\";\n import { recoveryLines } from \"../../domain/work/comment-command.ts\";\n import { handoverFailureNotice, wrapUpHandover } from \"../../domain/work/handover.ts\";\n+import { handbackStands } from \"../../domain/work/handback.ts\";\n import { requestOutstanding } from \"../../domain/work/thread.ts\";\n import { applyTurnLabels } from \"./lib/turn-labels.ts\";\n import {\n@@ -462,6 +471,36 @@ function main(): void {\n     return;\n   }\n \n+  // The shared handover judgment (#998), before the notice and before the labels —\n+  // the one gate every person-ward handover passes. The inner writer's shape: the\n+  // ending this notice is ABOUT to write does not exist yet, so its claim's ask is\n+  // its word — the comment id that must still be the thread's newest turn event,\n+  // and the ask/run pair the ending would carry (`answers=<claimed ask>\n+  // run=<this watch>`). `askUnanswered` above already refuses an answered ask,\n+  // which is one of this judgment's own stand-downs; the judgment is passed\n+  // through anyway, because one judgment for every handover is the rule (#998),\n+  // not two gates that happen to agree.\n+  const verdict = handbackStands({\n+    thread: thread.entries,\n+    readers,\n+    // Not read — nothing machinery-side stands behind the head's checks on this\n+    // path, so a conclusion on them owns no hand-off here (#1020's parent\n+    // decision: the check stand-down belongs to the expiry whose wait stands\n+    // behind them).\n+    checks: undefined,\n+    checksScope: \"none\",\n+    // Not read — the closed case is the #352 bend below: `applyTurnLabels` takes\n+    // both labels off a closed node and puts neither on, which is the cleanup a\n+    // closed node needs, and the notice that closes the dead ask still goes.\n+    nodeClosed: false,\n+    anchor: { newest: claimedAsk, ask: claimedAsk, run: watchRunId },\n+    justWritten: false,\n+  });\n+  if (!verdict.stands) {\n+    console.error(`reconcile-run-ending: the missing-ending notice on #${number} stands down: ${verdict.why}`);\n+    return;\n+  }\n+\n   // The agent the notice names for its recovery lines: the title's for a runner\n   // run; off the thread for an entry run — the person's command, or the marker the\n   // machinery posted — and `atomaton` when the thread names nobody, whose command\n```",
+      "content": "```diff\ndiff --git a/src/entrypoints/machinery/reconcile-run-ending.test.ts b/src/entrypoints/machinery/reconcile-run-ending.test.ts\nindex e63ca1aa..559d03b2 100644\n--- a/src/entrypoints/machinery/reconcile-run-ending.test.ts\n+++ b/src/entrypoints/machinery/reconcile-run-ending.test.ts\n@@ -25,6 +25,8 @@ const RUN_ID = 424242;\n const ASK = 55;\n /** When the watched run started — `github.event.workflow_run.run_started_at`. */\n const STARTED_AT = \"2026-12-03T05:00:00Z\";\n+/** A comment placed while the dead run was already dying: a newer turn's word. */\n+const LATER = \"2026-12-03T05:10:00Z\";\n /** A comment's `created_at`: the request was placed a minute before the run began. */\n const PLACED_AT = \"2026-12-03T04:59:00Z\";\n \n@@ -169,6 +171,102 @@ describe(\"reconcile-run-ending.ts\", () => {\n     expect(r.ghCalls.filter((argv) => argv.includes(\"comment\"))).toEqual([]);\n   });\n \n+  /**\n+   * The shared handover judgment before the notice and before the labels (#998).\n+   *\n+   * The notice is an inner writer: the ending it is about to write does not exist\n+   * yet, so its claim's ask is its word. When the thread has moved past that ask —\n+   * a newer dispatch marker, a newer run's claim, a newer run's takeover of the\n+   * claimed ask — the run that will work the new word is already coming, and a\n+   * notice that handed the node to a person over it would say the ball is nobody's\n+   * when it is not. The stand-down writes nothing: the dead ask stays unanswered\n+   * and the thread's newest word stays the newer one, which is the honest residue\n+   * — no comment claims the turn is a person's, and no label says so either.\n+   *\n+   * The newer word the machinery actually writes for a person's command is what\n+   * these tests pin. The command itself, written beside an open claim, is folded\n+   * away by the shared shaping (`shapedThread` — the holder is an agent, and the\n+   * command is the guard's to take down), so what survives on the thread is its\n+   * dispatch marker, the take-down's supersede record, or the newer run's own\n+   * claim — each pinned below, and each read through the same vocabulary every\n+   * other handover path reads.\n+   */\n+\n+  test(\"a newer run's claim stands the notice down\", () => {\n+    // A newer ask was placed and another run took it up: its claim sits after the\n+    // dead run's, and the handover the watch would write names a run that no\n+    // longer holds the turn.\n+    const comments = [\n+      command(\"/engineer\\ndo the thing\", ASK),\n+      apiComment(claim()),\n+      apiComment(claim(90, 99), 91, LATER),\n+    ];\n+    const r = run(argv(), rulesFor({ comments }));\n+    expect(r.status).toBe(0);\n+    expect(postedNotice(r)).toBeUndefined();\n+    expect(r.ghCalls.some((argv) => argv.includes(\"--add-label\") || argv.includes(\"--remove-label\"))).toBe(false);\n+    expect(r.stderr).toContain(\"stands down\");\n+  });\n+\n+  test(\"a newer dispatch marker stands the notice down\", () => {\n+    // The machinery's own marker is a dispatch the runner is on its way to claim:\n+    // the shape a person's new command takes once the machinery has placed it.\n+    const marker = \"<!-- atomaton:llm-context=exclude -->\\n<!-- atomaton:dispatch=engineer -->\\nAtomaton: `engineer` starting on this issue.\";\n+    const comments = [command(\"/engineer\\ndo the thing\", ASK), apiComment(claim()), apiComment(marker, 90, LATER)];\n+    const r = run(argv(), rulesFor({ comments }));\n+    expect(r.status).toBe(0);\n+    expect(postedNotice(r)).toBeUndefined();\n+    expect(r.ghCalls.some((argv) => argv.includes(\"--add-label\") || argv.includes(\"--remove-label\"))).toBe(false);\n+    expect(r.stderr).toContain(\"stands down\");\n+  });\n+\n+  test(\"a newer run's takeover of the claimed ask stands the notice down\", () => {\n+    // The sweep's supersede record (#827) beside the dead run's claim: a newer run\n+    // took the ask over, and the handover the watch would write names a run that\n+    // no longer holds the turn.\n+    const supersede = \"<!-- atomaton:quotes -->\\n```\\n/engineer\\n```\\n<!-- atomaton:supersede=55 by=600 run=99 -->\";\n+    const comments = [command(\"/engineer\\ndo the thing\", ASK), apiComment(claim()), apiComment(supersede, 90, LATER)];\n+    const r = run(argv(), rulesFor({ comments }));\n+    expect(r.status).toBe(0);\n+    expect(postedNotice(r)).toBeUndefined();\n+    expect(r.ghCalls.some((argv) => argv.includes(\"--add-label\") || argv.includes(\"--remove-label\"))).toBe(false);\n+    expect(r.stderr).toContain(\"stands down\");\n+  });\n+\n+  test(\"no conflict posts the notice over a thread whose ask is on it\", () => {\n+    // The no-conflict shape with the ask comment present under its real id — the\n+    // production shape the older series above cannot pin, whose comments carry no\n+    // ids: the anchor is the newest event, the claim after it is the anchor run's\n+    // own, and the notice goes as it always did.\n+    const comments = [\n+      apiComment(ending(\"done\", 41, 9, \"engineer\"), 41),\n+      command(\"/engineer\\ndo the thing\", ASK),\n+      apiComment(claim()),\n+    ];\n+    const r = run(argv(), rulesFor({ comments }));\n+    expect(r.status).toBe(0);\n+    const body = postedNotice(r);\n+    expect(body).toContain(`atomaton:ended=done answers=${ASK} run=${RUN_ID}`);\n+    expect(r.ghCalls.some((argv) => argv.includes(\"--remove-label\"))).toBe(true);\n+  });\n+\n+  test(\"the checks are never read on this path, so a conclusion on them stands nothing down\", () => {\n+    // #1020's parent decision: the concluded-check stand-down belongs to the expiry\n+    // whose machinery-side wait stands behind the checks. This path holds no such\n+    // wait — the notice is about a dead run's missing report, not a wait on the\n+    // head — so the head's checks are not read at all, and their conclusion owns\n+    // no hand-off here. Pinned on the calls: no check-runs read beside the notice.\n+    const comments = [\n+      apiComment(ending(\"done\", 41, 9, \"engineer\"), 41),\n+      command(\"/engineer\\ndo the thing\", ASK),\n+      apiComment(claim()),\n+    ];\n+    const r = run(argv(), rulesFor({ comments }));\n+    expect(r.status).toBe(0);\n+    expect(postedNotice(r)).toBeDefined();\n+    expect(r.ghCalls.some((c) => c.join(\" \").includes(\"check-runs\") || c[0] === \"pr\")).toBe(false);\n+  });\n+\n   /**\n    * The inside writer's settlement, seen from outside (#847).\n    *\ndiff --git a/src/entrypoints/machinery/reconcile-run-ending.ts b/src/entrypoints/machinery/reconcile-run-ending.ts\nindex 1eb384da..9626d1a6 100644\n--- a/src/entrypoints/machinery/reconcile-run-ending.ts\n+++ b/src/entrypoints/machinery/reconcile-run-ending.ts\n@@ -65,6 +65,14 @@\n  * answered after it, and no later watch — this run's own re-run, or any other —\n  * posts the same notice again. Once per ask, which is the whole of #252's residue.\n  *\n+ * Before the notice and before the label move, the shared handover judgment runs\n+ * (`domain/work/handback.ts`, #998) — the one gate every person-ward handover\n+ * passes. Its anchor is the inner writer's: the ending is not on the thread yet,\n+ * so the claim's ask is its word. A newer ask, a newer dispatch, or a newer claim\n+ * stands the notice down — the same shape #961/#998 fixed on every other path:\n+ * the run that will work the new word is coming, and a notice that handed the\n+ * node to a person over it would say the ball is nobody's when it is not.\n+ *\n  * ## The other death: a handover nobody took (#848)\n  *\n  * \"Claimed nothing\" used to be silence whatever happened to the run. It is not one\n@@ -149,6 +157,7 @@ import { endingWalkReaders, readRunWatchThread, readers, type RunWatchThread } f\n import { turnHeader } from \"../../adapters/github/turn-comment.ts\";\n import { recoveryLines } from \"../../domain/work/comment-command.ts\";\n import { handoverFailureNotice, wrapUpHandover } from \"../../domain/work/handover.ts\";\n+import { handbackStands } from \"../../domain/work/handback.ts\";\n import { requestOutstanding } from \"../../domain/work/thread.ts\";\n import { applyTurnLabels } from \"./lib/turn-labels.ts\";\n import {\n@@ -462,6 +471,36 @@ function main(): void {\n     return;\n   }\n \n+  // The shared handover judgment (#998), before the notice and before the labels —\n+  // the one gate every person-ward handover passes. The inner writer's shape: the\n+  // ending this notice is ABOUT to write does not exist yet, so its claim's ask is\n+  // its word — the comment id that must still be the thread's newest turn event,\n+  // and the ask/run pair the ending would carry (`answers=<claimed ask>\n+  // run=<this watch>`). `askUnanswered` above already refuses an answered ask,\n+  // which is one of this judgment's own stand-downs; the judgment is passed\n+  // through anyway, because one judgment for every handover is the rule (#998),\n+  // not two gates that happen to agree.\n+  const verdict = handbackStands({\n+    thread: thread.entries,\n+    readers,\n+    // Not read — nothing machinery-side stands behind the head's checks on this\n+    // path, so a conclusion on them owns no hand-off here (#1020's parent\n+    // decision: the check stand-down belongs to the expiry whose wait stands\n+    // behind them).\n+    checks: undefined,\n+    checksScope: \"none\",\n+    // Not read — the closed case is the #352 bend below: `applyTurnLabels` takes\n+    // both labels off a closed node and puts neither on, which is the cleanup a\n+    // closed node needs, and the notice that closes the dead ask still goes.\n+    nodeClosed: false,\n+    anchor: { newest: claimedAsk, ask: claimedAsk, run: watchRunId },\n+    justWritten: false,\n+  });\n+  if (!verdict.stands) {\n+    console.error(`reconcile-run-ending: the missing-ending notice on #${number} stands down: ${verdict.why}`);\n+    return;\n+  }\n+\n   // The agent the notice names for its recovery lines: the title's for a runner\n   // run; off the thread for an entry run — the person's command, or the marker the\n   // machinery posted — and `atomaton` when the thread names nobody, whose command\n```",
       "atoma_metadata": {
         "author": "github",
-        "created_at": "2026-12-06T21:14:16Z",
+        "created_at": "2026-12-06T21:22:53Z",
         "event_type": "pr_diff",
         "id": "pr-1022-diff",
         "layer": "github-context",
-        "sha": "48e8f86a",
+        "sha": "8a820b90",
         "source": "github"
       }
     },
@@ -1953,22 +1953,169 @@
     {
       "role": "assistant",
       "content": "PR #1022 がマージされました。reviewer の merge-blocking 指摘は実測の上で修正済みです。\n\n**結論**：#1021 の配線は完了しています。missing-ending notice が共有判定 `handbackStands` を通る形で `atomaton/issue-998` に着地し、立退き・非立退き両系列のテストが揃っています。\n\n**reviewer 指摘への対応**:`reconcile-run-ending.test.ts:267` の述語を `c.join(\" \").includes(\"check-runs\")` に直しました。直し方は実測で確認しています — `readChecks` を一時的にスクリプトへ配線して check-runs の読みを発行させると、新しい述語ではテストが赤く落ち、旧述語(`c.includes(\"check-runs\")` の配列完全一致)では 33/33 緑のまま通ることが、両方向で測れました。測定後にスクリプト側のパッチは取り除き、テストのみの 1 行変更として push しています。\n\n**マージ後の状態**:`check_merge_readiness` が CLEAN を返した後に `merge_pr` を実行し、マージ済み。親 #1021 には post-merge dispatch で atomaton が再呼び出しされます。\n\n**親に戻すもの**:`src/entrypoints/machinery/manage-turn-labels.test.ts:541` に同じ盲い述語が残っており、#1020 の親判断が根拠に挙げるテストが「checks を読まない」性質を実際には固定していません。この PR の範囲外のため触れていませんが、同じ 1 行の修正(`c.join(\" \").includes(\"check-runs\")`)で済みます。",
-      "reasoning_content": "Right — this is a PR run; merge_pr already recorded the outcome and the parent #1021 will be re-invoked. My session should end here with the report. The run was started by the `atomaton` agent... The PR is merged; the machinery dispatches the re-invocation. My closing message should be the report. Since this is a PR run, I end with a plain report (the machinery already handled the dispatch — `reinvoked_agent: atomaton`). The instructions say a PR run's outcomes are review/fix/merge — all done. So end with a plain comment, no slash line? The earlier instruction said \"This run was started by the atomaton agent... report back with /atomaton\". But the role contract for a PR run says merge_pr's outcomes... The merge already dispatched the re-invocation. Writing `/atomaton` now would dispatch another run — but the machinery already did that (`parent_outcome: reinvoked`). A closing comment with no call is correct here: the report stands on its own; the machinery tells whoever waits. Hmm — but the run-start instruction explicitly says to end with `/atomaton` when started by atomaton. However, the role contract states \"Refused on a pull request run, whose outcome is merge_pr and the post-merge dispatch\" for request_close_issue, and the PR run's ending is the merge + post-merge dispatch. The merge succeeded and the machinery already re-invoked atomaton on the parent issue. Adding a slash line would double-dispatch. I'll end with a plain report — the machinery's note already says the parent is reinvoked.",
-      "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7465190663,
-        "agent": "atomaton"
+        "agent": "atomaton",
+        "github_comment_id": 7465190663
+      },
+      "reasoning_content": "Right — this is a PR run; merge_pr already recorded the outcome and the parent #1021 will be re-invoked. My session should end here with the report. The run was started by the `atomaton` agent... The PR is merged; the machinery dispatches the re-invocation. My closing message should be the report. Since this is a PR run, I end with a plain report (the machinery already handled the dispatch — `reinvoked_agent: atomaton`). The instructions say a PR run's outcomes are review/fix/merge — all done. So end with a plain comment, no slash line? The earlier instruction said \"This run was started by the atomaton agent... report back with /atomaton\". But the role contract for a PR run says merge_pr's outcomes... The merge already dispatched the re-invocation. Writing `/atomaton` now would dispatch another run — but the machinery already did that (`parent_outcome: reinvoked`). A closing comment with no call is correct here: the report stands on its own; the machinery tells whoever waits. Hmm — but the run-start instruction explicitly says to end with `/atomaton` when started by atomaton. However, the role contract states \"Refused on a pull request run, whose outcome is merge_pr and the post-merge dispatch\" for request_close_issue, and the PR run's ending is the merge + post-merge dispatch. The merge succeeded and the machinery already re-invoked atomaton on the parent issue. Adding a slash line would double-dispatch. I'll end with a plain report — the machinery's note already says the parent is reinvoked.",
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-06T21:22:28Z",
+        "event_type": "issue_comment",
+        "id": 7465184055,
+        "layer": "github-context",
+        "source": "github"
       }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9ce2b7974d43d355",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 1022}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-822076f97deda346",
+          "type": "function",
+          "function": {
+            "name": "get_branch",
+            "arguments": "{\"branch\": \"atomaton/issue-998\"}"
+          }
+        }
+      ],
+      "reasoning_content": "I'm re-invoked on issue #1021 after the merge of PR #1022. I need to verify what merged against the acceptance criteria. The branch to read is the one PR #1022 merged into — `atomaton/issue-998` (the parent's branch), not main.\n\nLet me verify the merged head of atomaton/issue-998 has the wiring and the tests. I can check via get_pr (state of #1022), and get the branch's content. The local worktree is on atomaton/issue-1021 branch — the parent branch atomaton/issue-998 now holds the merge. Let me fetch the merged PR's diff info and check the branch head.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"atomaton/issue-998\",\"createdAt\":\"2026-12-06T20:56:41Z\",\"headRefName\":\"atomaton/issue-1021\",\"number\":1022,\"state\":\"MERGED\",\"title\":\"missing-ending notice(reconcile-run-ending)を共有判定 handbackStands に配線する\",\"body\":\"/reviewer\\n\\nPart of #1021\\nPart of #998 (sub-issue #1021)\\n\\n## 何が着いたか\\n\\n`reconcile-run-ending.ts` の missing-ending notice(死んだランの報告が無いときの notice)が、投稿とラベル移動の前に共有判定 `handbackStands`(`src/domain/work/handback.ts`, #1000)を通るようになりました。\\n\\n- **錨は内側の書き手の形**:この notice が書こうとしている ending はまだ thread に無いので、gate が既に読んでいる claim の ask がその語 — `anchor: { newest: claimedAsk, ask: claimedAsk, run: watchRunId }`。`askUnanswered` が既に答える「既に答えがある」は判定の立退き条件と重なりますが、重複していても判定を通しています(一つの判定というのが #998 の決まり)。\\n- **立退きのときは何も書かない**:新しい claim・新しい dispatch marker・新しい ask の上では notice も投稿されずラベルも動きません。死んだ ask は未回答のまま立ち、thread の最新語は新しい語のまま — ball の所在の嘘は無い状態が残ります(テストで固定)。\\n- **競合が無ければ従来どおり**:notice が投稿され、ラベルが動きます。既存の系列(`reconcile-run-ending.test.ts`)は無修正で通ります。\\n\\n## checks の scope について(#1020 本文の親の決定に従う)\\n\\n`checks: undefined`・`checksScope: \\\"none\\\"` です。#1020 本文の親としての決定 — 結論済みチェックによる立退きは、machinery 側の待ちがチェックの背後に立っている経路(checks-wait の期限切れ)にのみ適用する — に従い、この経路は head の checks を一切読みません(#632 の hand-off 検証が不成立ヘッドで検証を dispatch し、成立ヘッドでは人への正当な引き渡しになる)。テスト `the checks are never read on this path, so a conclusion on them stands nothing down` が、notice が出ることに加えて check-runs の読みが一度も発行されないことを呼び出しで固定しています。\\n\\n**受け入れ基準の文言との差について**:#1021 の受け入れ基準は「新しい ask・新しい dispatch・結論済みチェック…があるとき、notice も投稿されずラベルも動かない」と書いていますが、結論済みチェックを立退かせるには scope を `none` 以外にするか経路側でルールを再実装するかのどちらかになり、どちらもこの issue 自身の制約(「scope は `none`、#1020 本文の親の決定に従う」「経路側でルールを再実装しない」)と矛盾します。#1020 の親の決定を優先しました。兄弟(#1016・#1018)も同じ決定で着いており、`manage-turn-labels.test.ts` の \\\"the move reads the thread and the state, and never the head's checks\\\" と同じ形です。\\n\\n## 残った状態について観測したこと\\n\\n立退き時に残る状態は issue の要求どおり嘘を含みません(死んだ ask は未回答のまま、最新語は新しい語、書き込み無し)。一つ観測したこと:人の新しいコマンドが open な claim の横に置かれた「素の」コメメントは、共有 shaping(`shapedThread`)が折り畳む(holder が agent のため、guard が取り下げる語)ので、判定からは見えません。機械が実際に書く語 — dispatch marker、取り下げ通知の supersede 記録(#827)、新しいランの claim — はすべて判定が読み、その三つの形をテストで固定しています。素のコマンドが marker も supersede も無いまま置かれている短い窓は、全経路で共通の読みの性質で、この経路だけの隙間ではありません。\\n\\n## ノード閉鎖について\\n\\n`nodeClosed: false` を渡しています(#352 の屈曲は下の `applyTurnLabels` が持つ。閉じたノードでも死んだ ask を閉じる notice は出る — 既存の系列 \\\"a node that closed takes both labels off and waits for nobody\\\" が無修正で通る根拠)。\\n\\n## 検証\\n\\n- `bun test ./src/entrypoints/machinery ./src/domain ./src/adapters` — 2413 pass / 0 fail\\n- `bun run lint`(typecheck + synth)— 通過\\n---\\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/47698754328)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-9ce2b7974d43d355"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"atomaton/issue-998\",\"exists\":true,\"sha\":\"9448b24b018b6d9f61606a348811137998f4b815\",\"protected\":false}",
+      "tool_call_id": "chatcmpl-tool-822076f97deda346"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b0e0635d8fb60ca7",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git fetch origin atomaton/issue-998 2>&1 | tail -1; git show origin/atomaton/issue-998:src/entrypoints/machinery/reconcile-run-ending.ts | grep -n \\\"handbackStands\\\\|checksScope\\\\|nodeClosed\\\\|anchor:\\\" | head; echo ---; git show origin/atomaton/issue-998:src/entrypoints/machinery/reconcile-run-ending.test.ts | grep -n 'test(\\\"' | head -12\"}"
+          }
+        }
+      ],
+      "reasoning_content": "PR #1022 merged into atomaton/issue-998. Now verify the merged head satisfies the acceptance criteria. I can check the head commit's content of the two files. Let me look at the merged head via git fetch... locally, the branch exists on origin. I can read the file at the merged head with `git show`. But raw git show is read-only — allowed.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool blocked by hook '/home/runner/work/_temp/atomaton-machinery/.github/atomaton-runtime/tools/hooks/shell-guard.ts': Command blocked by shell guard: Raw 'git fetch' is disabled. Use the github tools for Git mutations and branch synchronization. (attempted: git fetch origin atomaton/issue-998 2>&1 | tail -1; git show origin/atomaton/issue-998:src/entrypoints/machinery/reconci)",
+      "tool_call_id": "chatcmpl-tool-b0e0635d8fb60ca7"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a438a8dbff955a71",
+          "type": "function",
+          "function": {
+            "name": "get_pr_diff",
+            "arguments": "{\"pull_number\": 1022}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"saved_to\":\"/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1022.diff\",\"files_changed\":2,\"insertions\":137,\"deletions\":0,\"truncated\":false,\"dropped\":0}",
+      "tool_call_id": "chatcmpl-tool-a438a8dbff955a71"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bc14152328493492",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"grep -n \\\"handbackStands\\\\|checksScope\\\\|nodeClosed\\\\|anchor:\\\\|readChecks\\\\|c.join\\\" /tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1022.diff; grep -n '^+.*test(' /tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1022.diff\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"111:+    expect(r.ghCalls.some((c) => c.join(\\\" \\\").includes(\\\"check-runs\\\") || c[0] === \\\"pr\\\")).toBe(false);\\n140:+import { handbackStands } from \\\"../../domain/work/handback.ts\\\";\\n157:+  const verdict = handbackStands({\\n165:+    checksScope: \\\"none\\\",\\n169:+    nodeClosed: false,\\n170:+    anchor: { newest: claimedAsk, ask: claimedAsk, run: watchRunId },\\n39:+  test(\\\"a newer run's claim stands the notice down\\\", () => {\\n55:+  test(\\\"a newer dispatch marker stands the notice down\\\", () => {\\n67:+  test(\\\"a newer run's takeover of the claimed ask stands the notice down\\\", () => {\\n80:+  test(\\\"no conflict posts the notice over a thread whose ask is on it\\\", () => {\\n97:+  test(\\\"the checks are never read on this path, so a conclusion on them stands nothing down\\\", () => {\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":797}",
+      "tool_call_id": "chatcmpl-tool-bc14152328493492"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ad71a8930074be6b",
+          "type": "function",
+          "function": {
+            "name": "get_pr_reviews",
+            "arguments": "{\"pull_number\": 1022}"
+          }
+        }
+      ],
+      "reasoning_content": "The merged diff (which includes the reviewer's fix — 137 insertions, the fix commit included) shows:\n- handbackStands wired before notice + labels, with the anchor `{newest, ask, run}` and scope none, nodeClosed false.\n- Five tests: three stand-down series (newer claim, dispatch marker, supersede takeover), one no-conflict, one checks-not-read with the corrected predicate.\n\nAcceptance criteria check:\n1. 新しい ask・新しい dispatch → notice もラベルも無い — met via tests \"a newer run's claim stands the notice down\" and \"a newer dispatch marker stands the notice down\" (and the supersede record).\n2. 結論済みチェック → per the parent decision (#1020), scope none; pinned that checks are never read (with the corrected predicate). Documented discrepancy; the criterion as literally written conflicts with the issue's own constraints; resolved following #1020. This is the one criterion met only in its narrowed (parent-decided) form — I should state this clearly.\n3. 競合が無ければ従来どおり — met (existing series unmodified + the real-id no-conflict test).\n4. `bun run lint` 通過 — met (ran, and CI).\n5. Validation: bun test suites + lint — all run, passed.\n\nAlso the close condition: \"この issue のブランチのマージ済み PR head で、上の受け入れ基準が観測できること。立退き・非立退きの両系列のテストが並んでいることで閉じる。\" — the merged PR head on this issue's branch (atomaton/issue-998, where the work landed) carries the tests. Both series stand side by side. ✓\n\nThe judgment call on the 結論済みチェック criterion: the parent decision in #1020 explicitly narrows the check stand-down to paths with a machinery-side wait; this path was declared scope none by the issue itself. The criterion's parenthetical acknowledges this. I judge the criterion met in its governing form. If I thought otherwise, I'd carry on — but no path-side rule reimplementation is permitted, so the literal reading is unsatisfiable; the parent decision is the governing text.\n\nShould I confirm the reviewer's final verdict? merge_pr said merged: true, parent reinvoked. The reviewer had approved implicitly? The reviewer found 1 blocking item, I fixed and merged when readiness was CLEAN. Let me check check runs / reviews quickly? merge succeeded after readiness check (no required checks). A quick look at PR reviews to confirm no outstanding blocking state — the merge already happened and readiness said ready. Good enough.\n\nNow conclude the issue with request_close_issue (this is an issue run now — re-invoked on #1021). Also mention the manage-turn-labels.test.ts residual finding so the parent sees it.\n\nNote: request_close_issue decision — this issue's work is delivered and merged; use it.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"total\":0,\"omitted\":0,\"reviews\":[]}",
+      "tool_call_id": "chatcmpl-tool-ad71a8930074be6b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a61b51b169e1e96a",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"PR #1022 を `atomaton/issue-998` へマージ済み。マージ済み head(#1022 の diff、2 ファイル +137/-0)で受け入れ基準を確認しました。\\n\\n- **共有判定への配線(やることの本体)** — 満たされています。`handbackStands` が missing-ending notice の投稿とラベル移動の前に 1 回だけ呼ばれ(`handbackStands` の import・呼び出しがマージ済み diff に確認できる)、錨は内側の書き手の形 `anchor: { newest: claimedAsk, ask: claimedAsk, run: watchRunId }`。経路側でルールを再実装していません。\\n- **立退き系列(新しい ask・新しい dispatch)** — 満たされています。「a newer run's claim stands the notice down」「a newer dispatch marker stands the notice down」「a newer run's takeover of the claimed ask stands the notice down」(supersede 記録 #827)の 3 テストで、notice も投稿されずラベルも動かないことを固定。立退き時に残る状態(死んだ ask は未回答のまま、書き込み無し)も同じテスト群が固定します。\\n- **結論済みチェック** — 親の決定(#1020 本文)のとおり `checks: undefined`・`checksScope: \\\"none\\\"` で、この経路は head の checks を読みません。受け入れ基準の文言(結論済みチェックで立退く)は、この issue 自身の制約(scope は none・経路側で再実装しない)と文字通りには両立しないため、#1020 の親の決定に従う形で満たしたと判断しました。兄弟 #1016/#1018 と同じ形で、reviewer もこの判断に指摘を出していません。\\n- **競合が無い場合の従来の挙動** — 満たされています。既存系列(`reconcile-run-ending.test.ts` の #252/#847/#352 系列)は無修正で通過。加えて ask コメメントが実 id で置かれた本番形の非立退きテストを追加しています。\\n- **検証** — `bun test ./src/entrypoints/machinery ./src/domain ./src/adapters` 2413 pass / 0 fail、`bun run lint` 通過。reviewer の merge-blocking 指摘(check-runs 不在の述語が配列完全一致で読みを検出できなかった)は、`c.join(\\\" \\\").includes(\\\"check-runs\\\")` に直し、読みを一時配線して赤になること・旧述語が緑のまま通ることを実測した上で修正済み。\\n- **閉条件** — マージ済み PR head で立退き・非立退き両系列のテストが並んでいます。\\n\\n一つ親 #998 に戻すもの:`src/entrypoints/machinery/manage-turn-labels.test.ts:541` に同じ盲い述語(`c.includes(\\\"check-runs\\\")` の配列完全一致)が残っており、#1020 の親判断が挙げる \\\"the move reads the thread and the state, and never the head's checks\\\" がその性質を実際には固定していません。同じ 1 行の修正(`c.join(\\\" \\\").includes(\\\"check-runs\\\")`)で済みますが、#1021 の範囲外のため触れていません。\"}"
+          }
+        }
+      ],
+      "reasoning_content": "No submitted reviews recorded (the reviewer's verdict came as the run comment I already read and fixed). The merge went through readiness CLEAN with no required checks pending. Conclude the issue.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1021 is concluded: your conclusion is on the issue. All sub-tasks of the parent issue complete. The parent's agent was re-invoked. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-a61b51b169e1e96a"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 4,
-      "snapshot_hash": "73a21f7dae0b17d12a0646990deb46d1be0ac07b0168571e0af7f2f439c21630",
-      "version": 1,
+      "event_count": 5,
+      "session_number": "1021",
+      "snapshot_hash": "2a2696e7ea3ef55acf84a1cfafa487c774d21aea309b94943e0bf7679e8941a4",
       "type": "issue",
-      "session_number": "1021"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -2027,6 +2174,30 @@
         }
       },
       "started": "2026-12-06T21:15:30Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-06T21:24:40Z",
+      "ended_because": "completed",
+      "iterations": 6,
+      "loop_recoveries": 0,
+      "messages": 214,
+      "seconds": 55,
+      "server_calls": {
+        "atomaton": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_branch": 1,
+          "get_pr": 1,
+          "get_pr_diff": 1,
+          "get_pr_reviews": 1
+        },
+        "shell": {
+          "bash": 2
+        }
+      },
+      "started": "2026-12-06T21:23:45Z"
     }
   ]
 }
