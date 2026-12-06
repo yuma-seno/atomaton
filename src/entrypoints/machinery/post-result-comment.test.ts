@@ -8,7 +8,7 @@ import { buildFooter } from "./lib/post-result/footer.ts";
 import { lastAgentText } from "./lib/post-result/run-facts.ts";
 import type { Session } from "../../domain/work/session.ts";
 import { logExcerpt } from "./lib/failure-notice.ts";
-import { runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 describe("post-result-comment.ts buildCommentBody", () => {
   test("mentions notify when there is no directive and the chain does not continue", () => {
@@ -2136,12 +2136,186 @@ describe("post-result-comment.ts on a hard crash", () => {
       const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
         cwd: dir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
-        rules: [{ match: ["api", "comments"], code: 1, stdout: "gh: refused" }],
+        // The thread listing the judgment reads (#998) first — an empty page, which
+        // the anchor reads as a read that has not caught up with the claim yet and
+        // stands the handover on — and then the POST, refused.
+        rules: [
+          { match: ["repos/owner/repo/issues/461/comments", "--paginate"], stdout: "[]" },
+          { match: ["api", "comments"], code: 1, stdout: "gh: refused" },
+        ],
       });
       expect(r.status).not.toBe(0);
       expect(r.stderr).toContain("Failed to post result comment");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+/**
+ * #998: the result comment is a handover when the machinery's sentence hands the turn
+ * to a person, or when the run parks it on the required checks — and both were
+ * decided on reads that are seconds old by the time the comment posts. The shared
+ * handover judgment (`domain/work/handback.ts`) is asked first, and a stand-down
+ * posts nothing: `comment_id` stays empty, and the newer flow's own ending speaks
+ * for the run.
+ */
+describe("post-result-comment.ts and the handover judgment (#998)", () => {
+  const minutesAt = (second: number) => `2024-01-01T00:00:${String(second).padStart(2, "0")}Z`;
+
+  function run(args: string[], rules: FakeGhRule[]) {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
+    try {
+      writeFileSync(join(dir, "atomaton_output.txt"), "Done.");
+      const r = runWithFakeGh(
+        scriptPath("post-result-comment.ts"),
+        ["--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt"), ...args],
+        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules },
+      );
+      const post = r.ghCalls.filter((call) => call.includes("--method") && call.includes("POST"));
+      return { ...r, post, body: post[0]?.join(" ") ?? "" };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  // The machinery's sentence to a person is what makes this comment a handover, so
+  // the gate is `--notify` plus an ending that names a person — a finished run here.
+  const PERSON_ARGS = ["--number", "700", "--type", "issue", "--agent", "engineer", "--notify", "octocat", "--ask", "800", "--run-id", "42"];
+
+  // Rule order matters: the listing read and the POST share their path (`issues/700/
+  // comments`), and the state read shares the issue path — each rule carries the one
+  // needle the others lack, and the listing rule comes first.
+  const listing = (comments: unknown[], code = 0) => ({
+    match: ["repos/owner/repo/issues/700/comments", "--paginate"],
+    stdout: JSON.stringify(comments),
+    code,
+  });
+  /** The ask, as the thread holds it: a person's command the run claimed. */
+  const askCommand = { id: 800, body: "/engineer", created_at: minutesAt(0), user: { type: "User" } };
+  const openNode = { match: ["api", "repos/owner/repo/issues/700"], stdout: '{"state":"open"}' };
+  const post = { match: ["api", "comments"], stdout: "42" };
+
+  test("a person's handover posts when nothing newer stands on the thread", () => {
+    const r = run(PERSON_ARGS, [listing([askCommand]), post, openNode]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.post, "the comment posted").toHaveLength(1);
+    expect(r.body).toContain("@octocat");
+    expect(r.body).toContain("nothing runs next");
+  });
+
+  test("a newer dispatch on the thread stands the person's handover down, and nothing posts", () => {
+    const r = run(PERSON_ARGS, [
+      listing([
+        askCommand,
+        {
+          id: 801,
+          body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.",
+          created_at: minutesAt(10),
+          user: { type: "Bot" },
+        },
+      ]),
+      post,
+      openNode,
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.post, "the newer flow owns the turn").toHaveLength(0);
+    expect(r.stderr).toContain("stands down");
+  });
+
+  test("a newer claim beside the ask stands the person's handover down", () => {
+    const r = run(PERSON_ARGS, [
+      listing([
+        askCommand,
+        // A separate claim beside a person's ask (#285): another run took the turn
+        // over while this one was writing its result.
+        { id: 801, body: "<!-- atomaton:took=800 run=99 -->", created_at: minutesAt(10), user: { type: "Bot" } },
+      ]),
+      post,
+      openNode,
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.post).toHaveLength(0);
+  });
+
+  test("a thread nobody could read stands the person's handover down", () => {
+    const r = run(PERSON_ARGS, [listing([], 1), post, openNode]);
+    expect(r.status).toBe(0);
+    expect(r.post).toHaveLength(0);
+    expect(r.stderr).toContain("::warning::could not read the thread");
+  });
+
+  // The park (#937): the run waiting on its own required checks holds the turn for
+  // the verdict flow the runner arms. The judgment's `concluded` scope is what the
+  // checks read answers, and the run's own hold (`atomaton:hold=validation`, written
+  // by its `check_merge_readiness` after the ask) is the newest event it may expect.
+  const PARK_ARGS = [
+    "--number", "710", "--type", "pr", "--agent", "reviewer", "--ask", "810", "--run-id", "42",
+    "--readiness-blockers", "checks-pending",
+  ];
+  const parkListing = (comments: unknown[]) => ({
+    match: ["repos/owner/repo/issues/710/comments", "--paginate"],
+    stdout: JSON.stringify(comments),
+  });
+  /** The ask the run claimed, as a dispatch marker claimed in place (#285). */
+  const claimedMarker = (id: number) => ({
+    id,
+    body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=reviewer -->\n/reviewer\n<!-- atomaton:took=810 run=42 -->",
+    created_at: minutesAt(0),
+    user: { type: "Bot" },
+  });
+  const hold = (id: number) => ({
+    id,
+    body: "<!-- atomaton:hold=validation -->\nAtomaton: a validation is running.",
+    created_at: minutesAt(10),
+    user: { type: "Bot" },
+  });
+  const PR_VIEW = {
+    match: ["pr", "view", "710"],
+    stdout: '{"state":"open","headRefOid":"abc1234","baseRefName":"main"}',
+  };
+  const BRANCH_RULES = {
+    match: ["rules/branches/main"],
+    stdout: '[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"check"}]}}]',
+  };
+  const checkRuns = (status: string, conclusion?: string) => ({
+    match: ["commits/abc1234/check-runs"],
+    stdout: JSON.stringify({ check_runs: [{ name: "check", status, ...(conclusion === undefined ? {} : { conclusion }) }] }),
+  });
+
+  test("the park posts when the checks are still running and only the run's own hold is newer", () => {
+    const r = run(PARK_ARGS, [parkListing([claimedMarker(810), hold(811)]), PR_VIEW, BRANCH_RULES, checkRuns("in_progress"), post]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.post, "the park is written").toHaveLength(1);
+    expect(r.body).toContain("<!-- atomaton:ended=waiting answers=810 run=42 -->");
+  });
+
+  test("the park stands down when the checks have their conclusion — the verdict owns the hand-off", () => {
+    const r = run(PARK_ARGS, [parkListing([claimedMarker(810), hold(811)]), PR_VIEW, BRANCH_RULES, checkRuns("completed", "success"), post]);
+    expect(r.status).toBe(0);
+    expect(r.post).toHaveLength(0);
+    expect(r.stderr).toContain("stands down");
+  });
+
+  test("the park stands down when something newer than the run's own hold took the turn", () => {
+    const r = run(PARK_ARGS, [
+      parkListing([
+        claimedMarker(810),
+        hold(811),
+        {
+          id: 812,
+          body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this pull request.",
+          created_at: minutesAt(20),
+          user: { type: "Bot" },
+        },
+      ]),
+      PR_VIEW,
+      BRANCH_RULES,
+      checkRuns("in_progress"),
+      post,
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.post).toHaveLength(0);
+    expect(r.stderr).toContain("stands down");
   });
 });

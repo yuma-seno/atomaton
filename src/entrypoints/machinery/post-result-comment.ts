@@ -17,6 +17,10 @@
  *     --run-url URL [--ending-comment PATH]
  * Writes `comment_id=<id>` to $GITHUB_OUTPUT when a comment is posted.
  *
+ * A person-ward ending whose turn something newer took is not posted at all (#998):
+ * the shared handover judgment (`domain/work/handback.ts`) stands it down before the
+ * post, `comment_id` stays empty, and the flow that took the turn speaks for the run.
+ *
  * ## This is the only writer of a run's ending
  *
  * It used to speak only for a run whose "Run agent" step SUCCEEDED. The step can also
@@ -78,9 +82,14 @@ import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 import { cutShort, howItWasCutShort, reachedLimit } from "./lib/post-result/ending.ts";
-import { buildCommentBody, makesCompletionMention } from "./lib/post-result/comment-body.ts";
+import { buildCommentBody, makesCompletionMention, endingHere } from "./lib/post-result/comment-body.ts";
 import { appendFooter } from "./lib/post-result/footer.ts";
 import { lastAgentText, nodeFacts, readSession, tokenUsageLine } from "./lib/post-result/run-facts.ts";
+import { readRunWatchThread, readers } from "../../adapters/github/thread.ts";
+import { readPullRequest } from "../../adapters/github/pull-request.ts";
+import { readTargetState } from "../../adapters/github/target-state.ts";
+import { handbackStands } from "../../domain/work/handback.ts";
+import { checksOnHead } from "./lib/handoff-validation.ts";
 
 export interface PostResultCommentArgs {
   number: string | number;
@@ -219,9 +228,9 @@ export const ref = defineScript<PostResultCommentArgs>(import.meta.url);
  * a `sudo` it was refused, an ending it could not read), or atoma's own exit was a
  * failure and the flag was never written, which is the conservative direction.
  */
-function colourForStepFailure(stepFailed: boolean, atomaFailed: boolean): void {
+function colourForStepFailure(stepFailed: boolean, atomaFailed: boolean, note?: string): void {
   if (!stepFailed || atomaFailed) return;
-  console.error("The machinery failed, not the agent; the notice healed the thread, but the run stays red.");
+  console.error(note ?? "The machinery failed, not the agent; the notice healed the thread, but the run stays red.");
   process.exitCode = 1;
 }
 
@@ -466,6 +475,94 @@ function main(): void {
   // before, and spread in beside them: `mentionLine` receives the whole object and reads
   // these two only for the sentence about continuing.
   const advice = { target: facts.target, parentIssue: facts.parentIssue };
+
+  // ## The handover the comment is, and the judgment it passes (#998)
+  //
+  // Two endings here hand the turn somewhere other than to a run: the machinery's own
+  // sentence hands it to a person (the mention — "no agent will run next, the turn is
+  // yours"), and an `awaiting-checks` park holds it for the verdict flow the runner
+  // arms behind it (`loop.ts`'s `Arm the wait`). Both were decided on reads that are
+  // seconds old by the time the comment posts — the same window #961 closed on the
+  // expiry — and a newer claim, dispatch or check conclusion makes the sentence false.
+  // So both pass the shared handover judgment first (`domain/work/handback.ts`), and a
+  // stand-down posts nothing: `comment_id` stays empty, which is what keeps `Record
+  // run metadata` from building on a comment that was not written, and keeps `Arm the
+  // wait` from arming a wait whose ask does not exist — that step fails loudly when
+  // the ask is missing, and its expiry is what hands the node back.
+  //
+  // The gate is the run's claim. The step only runs when the claim succeeded, so a run
+  // reaching here in production claimed an ask (#285) and `--ask`/`--run-id` carry its
+  // identity; the anchor's word is that ask — the ending this comment is about to
+  // write does not exist yet, and the claim is what keeps the turn. A run that claimed
+  // nothing (`ask=0`) names no anchor, and the judgment is not asked: nothing this run
+  // holds can be moved, and a handover judged on nothing would stand down every run
+  // that reached here without a claim.
+  const askId = Number(values.ask ?? 0) || 0;
+  const runId = Number(values["run-id"] ?? 0) || 0;
+  const ending = endingHere(mentionSignals);
+  const personWard = makesCompletionMention(mentionSignals) || ending.ended === "awaiting-checks";
+  if (personWard && askId > 0) {
+    const repo = process.env.GITHUB_REPOSITORY ?? "";
+    let thread;
+    try {
+      thread = readRunWatchThread(repo, values.number).entries;
+    } catch (error) {
+      console.error(`::warning::could not read the thread on #${values.number}: ${(error as Error).message}`);
+    }
+    // The checks are this handover's own wait only on the park — the `concluded`
+    // scope: the verdict that wrote them owns the hand-off whichever way it went.
+    // Every other ending has nothing machinery-side standing behind them, so they are
+    // not read: the reads would be ones the judgment cannot use.
+    let checks;
+    // An issue's state is already in `facts` (the mention decision read it); a pull
+    // request's is not, and closed there means merged or dropped as much as closed.
+    let nodeClosed = values.type === "issue" ? facts.issueClosed : false;
+    if (ending.ended === "awaiting-checks") {
+      try {
+        const pr = readPullRequest<{ state?: string; headRefOid?: string; baseRefName?: string }>(repo, Number(values.number), [
+          "state",
+          "headRefOid",
+          "baseRefName",
+        ]);
+        if (pr.known) {
+          if ((pr.value.state ?? "").toUpperCase() !== "OPEN") nodeClosed = true;
+          checks = checksOnHead(repo, pr.value);
+        }
+      } catch (error) {
+        console.error(`::warning::could not read #${values.number}'s state and checks: ${(error as Error).message}`);
+      }
+    } else if (values.type !== "issue") {
+      const state = readTargetState(values.number, repo);
+      if (state.known && state.state !== "open") nodeClosed = true;
+    }
+    // The anchor's word: the run's claim on the thread — or the hold its own tool
+    // armed on the way to this park. A hold (`atomaton:hold=validation`) is a turn
+    // event this run itself wrote after its ask, and it did not move the turn: it is
+    // the machinery holding it for the validation the tool dispatched. Naming it as
+    // the newest-expected event is what keeps the park from standing down on its own
+    // machinery — while anything newer than THAT (a person's command, a newer
+    // dispatch, a newer turn's ending) still stands it down. On every other ending
+    // the hold is not this handover's word: a turn that says "nothing runs next"
+    // beside a hold in flight IS saying something false, and the ask is the word.
+    const hold = thread?.filter((entry) => entry.id > askId && readers.isMachineryHold(entry.body)).at(-1);
+    const verdict = handbackStands({
+      thread,
+      readers,
+      checks,
+      checksScope: ending.ended === "awaiting-checks" ? "concluded" : "none",
+      nodeClosed,
+      anchor: { newest: hold?.id ?? askId, ask: askId, ...(runId > 0 ? { run: runId } : {}) },
+      justWritten: false,
+    });
+    if (!verdict.stands) {
+      console.error(`the result comment on #${values.number} stands down: ${verdict.why}`);
+      console.error("the run's ending was not posted: something newer owns the turn, and its flow will speak for it");
+      // The run's colour is still the run's colour: a machinery failure whose ending
+      // was stood down stays red for the same reason it would have with the notice.
+      colourForStepFailure(stepFailed, isTrue(values["atoma-failed"]), "The machinery failed, not the agent; the run stays red even with the ending stood down.");
+      return;
+    }
+  }
 
   const body = buildCommentBody({
     ...mentionSignals,
