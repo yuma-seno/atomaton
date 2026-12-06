@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #996: 「レビュアー未指定なら人が引き取る」の宣言を1箇所に一本化する\n\n人宛て通知の棚卸しで見つけた二重文面です。「レビュアー未指定で、緑の後は人が引き取る」という宣言が、create_pr の waiting コメントと、PR 側のレビュアー未指定通知（unattendedNotice）の両方から出ています。宣言は PR 側の通知に一本化し、create_pr の waiting コメントからは未指定の場合の文面を落としてください。waiting コメントの park の記録としての役割は残してください。",
+      "content": "Issue #996: 「レビュアー未指定なら人が引き取る」の宣言を1箇所に一本化する\n**Labels:** atomaton/in-progress\n\n人宛て通知の棚卸しで見つけた二重文面です。「レビュアー未指定で、緑の後は人が引き取る」という宣言が、create_pr の waiting コメントと、PR 側のレビュアー未指定通知（unattendedNotice）の両方から出ています。宣言は PR 側の通知に一本化し、create_pr の waiting コメントからは未指定の場合の文面を落としてください。waiting コメントの park の記録としての役割は残してください。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-12-06T10:08:28Z",
@@ -587,13 +587,110 @@
       "role": "tool",
       "content": "{\"number\":997,\"url\":\"https://github.com/yuma-seno/atomaton/pull/997\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-8d6ee2c7b4a9e446"
+    },
+    {
+      "role": "user",
+      "content": "PR #997: Say \"person takes over\" in one place: unattendedNotice, not the waiting comment\n**Labels:** atomaton/in-progress\n**Linked Issue:** #996\n\nPart of #996\n## What\n\n`create_pr`'s waiting comment and the PR-side unattended notice both declared that a person takes the turn over once CI is green when no reviewer was named. The declaration now lives only in `unattendedNotice` (`src/domain/work/unattended-pull-request.ts:82`), which is already posted on the pull request itself whenever nobody was named and nobody is mentioned.\n\nThe waiting comment's `next` text for the no-reviewer case drops to `Running CI.` — the `waiting` ending tag that makes it the park record and the ask the validation claims (#285) is unchanged, so the comment's role as the record of the wait is kept in full.\n\n## Why one place\n\n`unattendedNotice` is the notice a person actually finds — it is on the pull request, it names who to reach, and it carries the `/reviewer` instruction. The waiting comment's copy was the same fact said to the same audience from a second writer, which is exactly the drift the notification inventory flagged.\n\n## Validation\n\n- `bun run typecheck` — pass\n- full test suite (`bun test ./src/domain … ./src/entrypoints/tools/hooks`) — 3373 pass, 0 fail\n- `bun run synth` regenerated `dist/`; the installed `.github/atomaton-runtime/` picks the change up on the next release upgrade, as it is generated output and not edited in place\n---\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/47636837220)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-06T10:18:15Z",
+        "event_type": "pr_opened",
+        "id": "pr-997",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "@yuma-seno This pull request was opened by `atomaton` with no reviewer named and nobody mentioned, so nothing is scheduled to look at it. CI still runs and its result stands. Comment `/reviewer` to have it reviewed, or take it from here.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-06T10:18:21Z",
+        "event_type": "pr_comment",
+        "id": 7455757871,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/reviewer",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-06T10:32:21Z",
+        "event_type": "pr_comment",
+        "id": 7455930477,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-06T10:35:37Z",
+        "event_type": "issue_comment",
+        "id": 7455970606,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/entrypoints/tools/mcp/lib/github/pr-write.ts b/src/entrypoints/tools/mcp/lib/github/pr-write.ts\nindex 67989b07..3f386390 100644\n--- a/src/entrypoints/tools/mcp/lib/github/pr-write.ts\n+++ b/src/entrypoints/tools/mcp/lib/github/pr-write.ts\n@@ -360,9 +360,12 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {\n   // `domain/work/thread.ts`.\n   let waitingCommentId: string | undefined;\n   if (node !== undefined) {\n+    // When nobody was named, the wording stops here: who picks the turn up is said\n+    // by `unattendedNotice` on the pull request itself, and the waiting comment is\n+    // the park record, not a second declaration of it.\n     const next = reviewer\n       ? `Running CI; \\`${reviewer}\\` follows if it passes.`\n-      : \"Running CI. No reviewer was asked for, so a person takes it from here once CI is green.\";\n+      : \"Running CI.\";\n     const text = `Atomaton: PR #${num} created (${stdout.trim()}). ${next}`;\n     // Posted but NOT recorded yet: whether the session ends is known only once the\n     // dispatch answers — the same order `reload_environment` runs in, which posts\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-06T10:35:45Z",
+        "event_type": "pr_diff",
+        "id": "pr-997-diff",
+        "layer": "github-context",
+        "sha": "11ac7ec4",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "PR #997 をマージしました。待ちコメントからは未指定時の引き取り文面が消え、「レビュアー未指定なら人は緑の後に引き取る」という宣言は `unattendedNotice` の一文だけになりました。\n\n<details><summary>根拠（差分・grep・CI の結果）</summary>\n\n- `src/entrypoints/tools/mcp/lib/github/pr-write.ts:366-368` — 未指定時は `\"Running CI.\"` だけになり、`waiting` タグ付きコメントの投稿は `pr-write.ts:373-377` にそのまま残っています。park の記録としての役割は保たれています。\n- 旧文面の残存は `.github/atomaton-runtime/tools/mcp/github.ts:22598` のみです。この木はリリースで入る生成物で、`src/**` の変更が次のリリース適用まで反映されないのは既定の運用です（`.github/atomaton/skills/project/conventions/SKILL.md`）。\n- `grep \"No reviewer was asked for\"` はテストとドキュメントに一致0件で、更新が必要な参照はありませんでした。`dist/**` は gitignore 対象なので、差分が `src/` 1ファイルだけなのも規約どおりです。\n- head commit の必須チェック `atomaton-check` は success、`check_merge_readiness` は `ready: true`、blockers は空でした。\n\n</details>\n\n確かめられなかったことは2つあります。このrunにはシェルがないため、PR本文にある `bun run typecheck` とテスト3373件のpassは私自身では実行しておらず、確認できたのはCIのチェック結果だけです。また、`.github/atomaton-runtime/` が次のリリースで実際にこの文面へ置き換わるかは、この木の上では検証できません。\n\n余談ですが、本文に `@login` がある PR は `isAttended` が true になるため `unattendedNotice` 自体が出ません（`pr-write.ts:465`）。その場合だけは引き取りの一文がどこにも出ませんが、Issue #996 が求めた「PR側の通知に一本化し、待ちコメントから落とす」の結果そのものなので、欠陥としては扱っていません。\n\n次は #996 の集約が走ります。親Issue側で残作業がなければ、この枝は完了です。\n\n\n---\n_Tokens: 700095 total (687013 prompt + 13082 completion, 623969 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/47639010226) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-06T10:35:45Z",
+        "event_type": "pr_comment",
+        "id": 7455972123,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8eec69a3152fbbb4",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"PR #997 のマージで #996 は満たされています。\\n\\n- **一本化の宣言は消えていること**: `src/entrypoints/tools/mcp/lib/github/pr-write.ts:363-368` — 未指定時の待ちコメント文面は `\\\"Running CI.\\\"` だけになり、「レビュアー未指定なら人が緑の後に引き取る」の文言が消えています。旧文面はテスト・ドキュメントを含む `src/**` に一致 0 件（マージ前の run で grep 済み）。\\n- **宣言が PR 側通知に残っていること**: 引き取りの宣言は `unattendedNotice`（`src/domain/work/unattended-pull-request.ts:82`）の一文だけになりました。こちらは未指定かつ誰も mention されていない PR に自動で投稿されます。\\n- **park の記録としての役割が保たれていること**: `waiting` 終了タグ付きコメントの投稿と `recordEndingComment`（`pr-write.ts:373-377`）は変更なく残っており、待ちコメントがアグリゲーションが読む ask であり続けます。\\n\\n検証は typecheck pass、テスト 3373 件 pass（0 fail）です。生成物 `.github/atomaton-runtime/` への反映は次のリリース適用まで待つ既定の運用どおりで、この issue の完了条件には含まれません。\"}"
+          }
+        }
+      ],
+      "reasoning_content": "PR #997 merged. Now judge whether what merged satisfies issue #996's ask: consolidate the \"no reviewer → person takes over after green\" declaration to one place — the PR-side unattendedNotice — and drop the wording from create_pr's waiting comment, keeping the waiting comment's park-record role.\n\nThe diff shows exactly that. Verified in earlier run: typecheck pass, full test suite 3373 pass, grep found no other copies. The reviewer's report confirms.\n\nConclusion: criteria met → conclude with request_close_issue. Write the summary in Japanese (thread language; the issue is in Japanese).",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #996 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-8eec69a3152fbbb4"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 2,
-      "snapshot_hash": "a1886221c6a30c78e56fb80a1c98b7d295068ffa8b59c59a67594d1662fddac4",
+      "event_count": 8,
+      "snapshot_hash": "8339a26a5b4575c124f083d18777c3c3adb88a9e73fd0fa3b1c83a7574dbeda2",
       "version": 1
     }
   },
@@ -622,6 +719,21 @@
         }
       },
       "started": "2026-12-06T10:09:50Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-06T10:37:04Z",
+      "ended_because": "completed",
+      "iterations": 1,
+      "loop_recoveries": 0,
+      "messages": 68,
+      "seconds": 12,
+      "server_calls": {
+        "atomaton": {
+          "request_close_issue": 1
+        }
+      },
+      "started": "2026-12-06T10:36:52Z"
     }
   ]
 }
