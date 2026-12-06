@@ -403,6 +403,33 @@ export const AGENT_TAG = stringTag("agent", AGENT_NAME_PATTERN);
 export const EXPIRY_HEAD_TAG = stringTag("expiry-head", "[0-9a-f]{7,40}");
 
 /**
+ * Which head a validation's report comment was written for (#995).
+ *
+ * Validation reports on a pull request — the failure brief, and the notice that the tree
+ * is waiting for its conflict markers to be resolved — and every one of them used to be
+ * a new comment. A head is validated more than once (`create_pr`, `commit_and_push`, a
+ * person's `/agent`, `check_merge_readiness`, a re-validation after a token blip), so one
+ * head could carry the same failing brief several times over, and the marker notice —
+ * which had no duplicate check at all — was re-posted in full on every re-validation of
+ * an unresolved tree.
+ *
+ * The value is the head commit, which is the identity a report is about: what a reader
+ * wants on the thread is the verdict on the commit the pull request carries now. A later
+ * validation of the SAME head edits that one comment; a new head posts a new one, and the
+ * old one stays as the record of what that commit was told.
+ *
+ * Read only on a comment the machinery wrote — a person quoting the tag in their own
+ * comment is prose about the format, and editing their words is not this marker's to do.
+ *
+ * The value pattern is `EXPIRY_HEAD_TAG`'s rather than the full 40 hex: the two carry the
+ * same thing, and a reader that silently stopped recognising its own report would re-post
+ * it on every validation — the duplicate this tag exists to stop — with nothing to show
+ * for it. The narrower form buys nothing, because the author check above is what keeps a
+ * stray tag out.
+ */
+export const REPORT_HEAD_TAG = stringTag("report-head", "[0-9a-f]{7,40}");
+
+/**
  * Whether the run that posted this comment changed anything.
  *
  * `yes` when it pushed a commit, opened a pull request or merged one; `no` when it

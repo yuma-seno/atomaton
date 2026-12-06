@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { FAKE_GH_IMPL } from "./testing/fake-gh-env.ts";
-import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
+import { LLM_CONTEXT_TAG, REPORT_HEAD_TAG } from "../../adapters/github/tags.ts";
 import {
   makeConfigDir,
   parseGithubOutput,
@@ -992,6 +992,126 @@ describe("notifyCiWaiting, through the whole script", () => {
       expect(markerComment(v.comments)).toBeUndefined();
       expect(v.comments.length).toBe(1);
       expect(v.comments[0]).toContain("CI concluded failure");
+    }, WAIT);
+  });
+
+  /**
+   * The report is one comment per head (#995).
+   *
+   * A head is validated more than once — `create_pr`, `commit_and_push`, a person's
+   * `/agent`, `check_merge_readiness`, a re-validation after a token blip — and each
+   * entrance posted a fresh copy of the same brief. The marker notice was worse: it had
+   * no duplicate check at all, so an unresolved tree re-posted it in full every round.
+   *
+   * The head is the slot. A later validation of the same commit edits the report the
+   * earlier one left, whichever of the two reports it now is; a new commit gets a comment
+   * of its own, and the old one stays as the record of what that commit was told.
+   */
+  describe("the report comment, one per head", () => {
+    /** Another commit, so "a different head" is a real value rather than an absent tag. */
+    const OTHER_HEAD = "def456abc1237890abcdef1234567890abcdef12";
+    const MARKED = "<<<<<<< ours\nbase_branch: main\n=======\nbase_branch: trunk\n>>>>>>> theirs\n";
+
+    /** A report comment as the machinery wrote and a later validation reads it back. */
+    const report = (id: number, head: string, text: string, type = "Bot") => ({
+      id,
+      body: [LLM_CONTEXT_TAG.write("include"), REPORT_HEAD_TAG.write(head), text].join("\n"),
+      user: { type },
+    });
+
+    /** Every edit made to a comment on the thread, as argv. */
+    const edits = (v: Validation): string[][] =>
+      v.ghCalls.filter((call) => call.some((arg) => arg.includes("issues/comments/")) && call.includes("PATCH"));
+
+    test("a head validated again edits its report instead of posting another", () => {
+      const v = runValidation({
+        ...redVerdict,
+        thread: [report(55, HEAD, "Atomaton: CI concluded failure on an earlier round.")],
+        extraRules: [{ match: ["--method", "PATCH"], stdout: "{}" }],
+      });
+      expect(v.comments, "no second comment").toEqual([]);
+      const patched = edits(v);
+      expect(patched.length).toBe(1);
+      expect(patched[0]?.join(" ")).toContain("issues/comments/55");
+      expect(patched[0]?.join(" ")).toContain("CI concluded failure");
+      // The verdict still reaches the thread it was already on, and says the same head.
+      expect(patched[0]?.join(" ")).toContain(REPORT_HEAD_TAG.write(HEAD));
+    }, WAIT);
+
+    test("with no report for this head yet, one is posted carrying its head", () => {
+      const v = runValidation({ ...redVerdict });
+      expect(v.comments.length).toBe(1);
+      expect(v.comments[0]).toContain(REPORT_HEAD_TAG.write(HEAD));
+      expect(edits(v)).toEqual([]);
+    }, WAIT);
+
+    // The history stays: a comment about a commit that is no longer the head is the
+    // record of what that commit was told, and moving it would rewrite it.
+    test("a report written for another head is left alone, and this head gets its own", () => {
+      const v = runValidation({
+        ...redVerdict,
+        thread: [report(55, OTHER_HEAD, "Atomaton: CI concluded failure on an earlier round.")],
+      });
+      expect(v.comments.length).toBe(1);
+      expect(v.comments[0]).toContain(REPORT_HEAD_TAG.write(HEAD));
+      expect(edits(v)).toEqual([]);
+    }, WAIT);
+
+    // A person quoting the tag is prose about the format, and editing their comment is
+    // not something a marker inside it licenses.
+    test("a person's comment carrying the tag is not edited", () => {
+      const v = runValidation({
+        ...redVerdict,
+        thread: [report(56, HEAD, "Quoting the machinery's marker, as people do.", "User")],
+      });
+      expect(v.comments.length).toBe(1);
+      expect(edits(v)).toEqual([]);
+    }, WAIT);
+
+    // The marker notice IS this head's report: it replaces the brief in place rather than
+    // standing beside it, so a re-validation of an unresolved tree is told once.
+    test("the conflict-marker notice takes over this head's brief in place", () => {
+      const v = runValidation({
+        ...redVerdict,
+        thread: [report(55, HEAD, "Atomaton: CI concluded failure on an earlier round.")],
+        headTree: { "src/marked.ts": MARKED },
+        extraRules: [{ match: ["--method", "PATCH"], stdout: "{}" }],
+      });
+      expect(v.comments, "no second comment").toEqual([]);
+      const patched = edits(v);
+      expect(patched.length).toBe(1);
+      expect(patched[0]?.join(" ")).toContain("issues/comments/55");
+      expect(patched[0]?.join(" ")).toContain("waiting for its conflict markers");
+      expect(patched[0]?.join(" ")).not.toContain("CI concluded failure");
+    }, WAIT);
+
+    // A read that cannot answer is not "no report yet": the report still has to land, and
+    // the duplicate it may leave is the cheaper mistake -- the same trade the check-run
+    // mirror makes (#632, #807).
+    //
+    // `attempt: 3` is this comment's own read. One red verdict reads the thread three
+    // times -- the routing gate's, the hold markers' take-down, and this one -- and the
+    // report is the last.
+    test("a thread that cannot be read posts the report as a new comment, and says so", () => {
+      const v = runValidation({
+        ...redVerdict,
+        thread: [report(55, HEAD, "Atomaton: CI concluded failure on an earlier round.")],
+        extraRules: [{ match: ["repos/o/r/issues/7/comments"], code: 1, stdout: "HTTP 404: Not Found", attempt: 3 }],
+      });
+      expect(v.comments.length).toBe(1);
+      expect(v.comments[0]).toContain("CI concluded failure");
+      expect(v.stderr).toContain("so the report is posted as a new comment");
+    }, WAIT);
+
+    test("an edit that does not land posts the report instead, with a warning", () => {
+      const v = runValidation({
+        ...redVerdict,
+        thread: [report(55, HEAD, "Atomaton: CI concluded failure on an earlier round.")],
+        extraRules: [{ match: ["PATCH"], code: 1, stdout: "HTTP 404: Not Found" }],
+      });
+      expect(v.comments.length).toBe(1);
+      expect(v.comments[0]).toContain("CI concluded failure");
+      expect(v.stderr).toContain("so a new one is posted");
     }, WAIT);
   });
 
