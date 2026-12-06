@@ -38,6 +38,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { WORKSPACE_PATH } from "../../../../domain/work/workspace.ts";
+import { MAX_FILE_BYTES } from "../../../../domain/work/workspace-size.ts";
 import { capText, TOOL_OUTPUT_BUDGET } from "../../../../shared/tool-output.ts";
 
 /** The directory the bodies are saved in, under the one path an agent can read them from. */
@@ -46,13 +47,19 @@ export const FETCH_BODY_DIR = `${WORKSPACE_PATH}/fetch`;
 /**
  * How much of a body the file may hold, in characters.
  *
- * The workspace refuses to carry a single file past 1 MB (`domain/work/workspace-size.ts`),
- * and one file over it costs the whole workspace its carry into the next run. 900,000
- * characters is under that ceiling with room for a body written mostly in Japanese, which
- * weighs about three times its length. A body past this still loses its tail — the workspace
- * constraint speaking, not this tool's choice — and the file says so in its own marker.
+ * Derived from the ceiling the workspace enforces, in the unit the workspace enforces it in:
+ * `workspace-guard` measures a file with `statSync().size`, so the limit is BYTES, and one
+ * file over it costs the whole workspace its carry into the next run
+ * (`domain/work/workspace-size.ts`). A UTF-16 code unit is at most three UTF-8 bytes, and
+ * `capText` returns at most the budget in code units, so a budget of a third of the ceiling
+ * cannot be written past it whatever the body holds — a Japanese page is three bytes a
+ * character where ASCII is one.
+ *
+ * The cost, and it is the price of a bound a reader can count in the characters they see: a
+ * body past this keeps only its front, and an ASCII page is written a third of the size the
+ * workspace would have carried. The file says so in its own marker.
  */
-export const FETCH_BODY_FILE_BUDGET = 900_000;
+export const FETCH_BODY_FILE_BUDGET = Math.floor(MAX_FILE_BYTES / 3);
 
 /**
  * Longest line written to a saved body, in characters.

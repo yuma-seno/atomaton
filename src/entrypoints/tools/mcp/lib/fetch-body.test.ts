@@ -2,13 +2,14 @@
  * fetch-body.test.ts — the file a long `fetch` leaves behind, and how its part is found.
  *
  * A unit test rather than a call through the server, for the reason `pr-diff.test.ts` gives:
- * the interesting case cannot be reached through one. A body past the 900,000-character file
- * budget does not fit in a fixture an HTTP server would serve, and the wrap width cannot be
- * exercised at all through the tool's own 8,000-character cut — `saveFetchBody` takes the text,
- * which is what makes both testable.
+ * the interesting case cannot be reached through one. A body past the file budget does not fit
+ * in a fixture an HTTP server would serve, and the wrap width cannot be exercised at all through
+ * the tool's own 8,000-character cut — `saveFetchBody` takes the text, which is what makes both
+ * testable.
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
+import { MAX_FILE_BYTES } from "../../../../domain/work/workspace-size.ts";
 import {
   FETCH_BODY_DIR,
   FETCH_BODY_FILE_BUDGET,
@@ -124,8 +125,11 @@ describe("saving a fetched body", () => {
     });
   });
 
+  // The workspace measures a file with `statSync().size`, so the ceiling is bytes and a budget
+  // counted in characters has to assume the dearest character. Japanese is that case here rather
+  // than the corner: at three bytes each, a body this size is what fills the ceiling exactly.
   test("past the workspace's file ceiling the file stops and says what it dropped", () => {
-    const text = "y".repeat(FETCH_BODY_FILE_BUDGET + 100_000);
+    const text = "あ".repeat(FETCH_BODY_FILE_BUDGET + 100_000);
     withSavedBody({ url: "https://big.example.com/everything", method: "GET" }, (path) => {
       const saved = saveFetchBody({ url: "https://big.example.com/everything", method: "GET" }, text);
       const file = readFileSync(path, "utf8");
@@ -136,6 +140,8 @@ describe("saving a fetched body", () => {
       // reported as an absent file.
       expect(saved.chars).toBe(text.length);
       expect(file.length).toBeLessThanOrEqual(FETCH_BODY_FILE_BUDGET);
+      // The bound that matters: the file the workspace will carry on to the next run.
+      expect(Buffer.byteLength(file, "utf8")).toBeLessThanOrEqual(MAX_FILE_BYTES);
       expect(file).toContain(`[${saved.dropped} characters dropped from the end;`);
     });
   }, 30_000);
