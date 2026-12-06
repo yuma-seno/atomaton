@@ -1,0 +1,3138 @@
+diff --git a/src/domain/work/handback.test.ts b/src/domain/work/handback.test.ts
+new file mode 100644
+index 000000000..a97cfac7e
+--- /dev/null
++++ b/src/domain/work/handback.test.ts
+@@ -0,0 +1,234 @@
++/**
++ * handback.test.ts — the one judgment every person-ward handover passes (#998).
++ *
++ * The expiry's own timeline is pinned in `expire-checks-wait.test.ts` through the
++ * script; this file pins the judgment's rules at the fold, including the ones the
++ * pre-#998 local rules could not make: a newer claim, read in each of the three
++ * shapes a claim is written in. Each case states the thread in the order the listing
++ * returns it, oldest first, and asserts the handover's fate — the same
++ * event-order-and-stand-down shape the #961 timeline tests use.
++ */
++import { describe, expect, test } from "bun:test";
++import { handbackStands, type HandbackState } from "./handback.ts";
++import type { IdentifiedComment, TurnReaders } from "./thread.ts";
++import type { CheckStanding } from "./handback.ts";
++
++/**
++ * The readers, stubbed. The real ones live in `adapters/github/thread.ts`; what this
++ * module owns is the fold over their answers, so the tests hand it the answers
++ * directly — the same stub vocabulary `thread.test.ts` reads.
++ */
++const readers: TurnReaders = {
++  ending: (body) => {
++    if (body.startsWith("WAITING")) return "waiting";
++    if (body.startsWith("HANDOFF")) return "handed-off";
++    if (body.startsWith("RETURNED")) return "returned";
++    return "";
++  },
++  // The parser behind the real reader accepts both the slash form a person types and
++  // the dispatch marker the machinery writes, so the stub does too — a marker is a
++  // request, which is what makes it an `asked` event.
++  requestedAgent: (body) => {
++    if (body.startsWith("/")) return body.slice(1).split(/\s/)[0]!;
++    if (body.startsWith("DISPATCH")) return body.split(/\s/)[1] ?? "";
++    return "";
++  },
++  isDispatchMarker: (body) => body.startsWith("DISPATCH"),
++  claim: (body) => {
++    const m = /^CLAIM (\d+) RUN (\d+)/m.exec(body);
++    return m ? { ask: Number(m[1]), run: Number(m[2]) } : undefined;
++  },
++  answeredAsk: (body) => {
++    const m = /ANSWERS (\d+)/.exec(body);
++    return m ? Number(m[1]) : undefined;
++  },
++  supersededAsk: (body) => {
++    const m = /SUPERSEDE (\d+)/.exec(body);
++    return m ? Number(m[1]) : undefined;
++  },
++  endingAgent: (body) => /BY (\S+)/.exec(body)?.[1] ?? "",
++  wrappedUp: (body) => body.startsWith("WRAPPED"),
++  isMachineryHold: (body) => body.startsWith("HOLD"),
++};
++
++const entry = (id: number, body: string, isHuman = false): IdentifiedComment => ({ id, body, isHuman });
++
++/** A verdict of one standing, for the concluded-checks rule — the one field it reads. */
++const verdict = (standing: CheckStanding["standing"]): CheckStanding => ({ standing });
++
++/** The state a handover passes, with every test's common shape filled in. */
++const state = (over: Partial<HandbackState>): HandbackState => ({
++  thread: undefined,
++  readers,
++  checks: undefined,
++  checksScope: "none",
++  nodeClosed: false,
++  anchor: {},
++  justWritten: false,
++  ...over,
++});
++
++describe("handbackStands", () => {
++  test("a thread that could not be read stands the handover down", () => {
++    const answer = handbackStands(state({ thread: undefined }));
++    expect(answer.stands).toBe(false);
++    expect(!answer.stands && answer.why).toContain("could not be read");
++  });
++
++  test("a closed node stands the handover down", () => {
++    const answer = handbackStands(state({ thread: [entry(1, "WAITING ANSWERS 0")], nodeClosed: true }));
++    expect(answer.stands).toBe(false);
++    expect(!answer.stands && answer.why).toContain("closed");
++  });
++
++  describe("the checks rule, on the scope the caller declared", () => {
++    // A standing thread, so the tests below reach (or pass) the checks rule rather
++    // than the unreadable-thread one: the anchor word is the thread's newest event.
++    const standing = {
++      thread: [entry(1, "WAITING ANSWERS 0")],
++      anchor: { newest: 1 },
++    };
++    const checks = (standing_: CheckStanding["standing"]) => [verdict(standing_)];
++
++    test("a scope that owns the hand-off stands the handover down over a passing check", () => {
++      for (const scope of ["passing", "concluded"] as const) {
++        const answer = handbackStands(state({ ...standing, checks: checks("passing"), checksScope: scope }));
++        expect(answer.stands, scope).toBe(false);
++      }
++    });
++
++    /** The expiry's pinned scoping (#961): its own verdict wrote the failing mirror, so only green stands it down. */
++    test("the passing scope leaves a failing check standing", () => {
++      expect(handbackStands(state({ ...standing, checks: checks("failing"), checksScope: "passing" })).stands).toBe(true);
++    });
++
++    /** A run parking the turn on the checks: a failing conclusion also owns the hand-off. */
++    test("the concluded scope stands down over a failing check too", () => {
++      const answer = handbackStands(state({ ...standing, checks: checks("failing"), checksScope: "concluded" }));
++      expect(answer.stands).toBe(false);
++      expect(!answer.stands && answer.why).toContain("conclusion");
++    });
++
++    test("a scope of none, and an unreadable check list, leave the handover standing", () => {
++      expect(handbackStands(state({ ...standing, checks: checks("passing"), checksScope: "none" })).stands).toBe(true);
++      expect(handbackStands(state({ ...standing, checks: undefined, checksScope: "concluded" })).stands).toBe(true);
++    });
++  });
++
++  describe("the anchor", () => {
++    test("an anchor that names nothing stands down, unless the caller vouches it was just written", () => {
++      const readable = { thread: [entry(1, "WAITING ANSWERS 0")] };
++      expect(handbackStands(state({ ...readable, anchor: {}, justWritten: false })).stands).toBe(false);
++      expect(handbackStands(state({ ...readable, anchor: {}, justWritten: true })).stands).toBe(true);
++    });
++
++    test("an anchor named but absent from the listing stands — read lag, not movement", () => {
++      const answer = handbackStands(state({
++        thread: [entry(10, "WAITING ANSWERS 9")],
++        anchor: { newest: 900 },
++        justWritten: false,
++      }));
++      expect(answer.stands).toBe(true);
++    });
++  });
++
++  describe("the newest-event rule", () => {
++    /**
++     * The inner writer's shape (#998's newer dispatch): the run's ending does not
++     * exist yet, so its claim's ask is the word that must still be the newest event,
++     * and a dispatch marker newer than it means a run is on its way for the newer
++     * ask — the handover stands down rather than parking the turn over it.
++     */
++    test("a newer dispatch after the run's ask stands the handover down", () => {
++      const answer = handbackStands(state({
++        thread: [entry(800, "/reviewer", true), entry(901, "DISPATCH reviewer")],
++        anchor: { newest: 800, ask: 800, run: 42 },
++      }));
++      expect(answer.stands).toBe(false);
++      expect(!answer.stands && answer.why).toContain("newer");
++    });
++
++    test("the anchor still being the newest event stands the handover", () => {
++      expect(handbackStands(state({
++        thread: [entry(800, "/reviewer", true), entry(901, "CLAIM 800 RUN 42")],
++        anchor: { newest: 800, ask: 800, run: 42 },
++      })).stands).toBe(true);
++    });
++  });
++
++  describe("the newer-claim rule, in each shape a claim is written in", () => {
++    /**
++     * In place on the marker: a marker holds one took line, so a takeover is read off
++     * the ask comment's body. The wait's ending is still the newest event — the claim
++     * is not one — so only this reading can see the run that took the parked ask.
++     */
++    test("a marker claim naming another run stands the handover down", () => {
++      const answer = handbackStands(state({
++        thread: [
++          entry(800, "DISPATCH atomaton\nCLAIM 800 RUN 99"),
++          entry(900, "WAITING ANSWERS 800 BY r"),
++        ],
++        anchor: { newest: 900, ask: 800, run: 42 },
++      }));
++      expect(answer.stands).toBe(false);
++      expect(!answer.stands && answer.why).toContain("newer claim");
++    });
++
++    /**
++     * Beside a person's ask: the sweep's supersede record (#827) rides on a quotation,
++     * and is read before the quotation skip — the newest event is still the anchor's
++     * ending, and the record is what names the takeover.
++     */
++    test("a supersede record naming the ask stands the handover down", () => {
++      const answer = handbackStands(state({
++        thread: [
++          entry(800, "/reviewer", true),
++          entry(900, "WAITING ANSWERS 800 BY r"),
++          entry(950, "SUPERSEDE 800"),
++        ],
++        anchor: { newest: 900, ask: 800, run: 42 },
++      }));
++      expect(answer.stands).toBe(false);
++      expect(!answer.stands && answer.why).toContain("newer claim");
++    });
++
++    /**
++     * A separate claim comment after the anchor's word: a claim is not an event, so
++     * the newest-event rule cannot see it, and position is what orders it.
++     */
++    test("a claim comment after the anchor's word naming another run stands the handover down", () => {
++      const answer = handbackStands(state({
++        thread: [
++          entry(800, "/engineer", true),
++          entry(900, "WAITING ANSWERS 800 BY r"),
++          entry(950, "CLAIM 750 RUN 99"),
++        ],
++        anchor: { newest: 900, ask: 800, run: 42 },
++      }));
++      expect(answer.stands).toBe(false);
++      expect(!answer.stands && answer.why).toContain("newer claim");
++    });
++
++    /**
++     * The run comparison is what keeps a handover from standing down on its own
++     * identity: a separate claim on a person's ask is how a run records taking it, and
++     * it sits after the ask by construction.
++     */
++    test("the anchor run's own claim after its ask does not stand the handover down", () => {
++      const answer = handbackStands(state({
++        thread: [entry(800, "/engineer", true), entry(901, "CLAIM 800 RUN 42")],
++        anchor: { newest: 800, ask: 800, run: 42 },
++      }));
++      expect(answer.stands).toBe(true);
++    });
++
++    /** A takeover read through the anchor word only — no ask named, any newer claim stands down. */
++    test("a claim after the anchor word stands the handover down when no run is named", () => {
++      const answer = handbackStands(state({
++        thread: [entry(900, "WAITING ANSWERS 800 BY r"), entry(950, "CLAIM 800 RUN 99")],
++        anchor: { newest: 900 },
++      }));
++      expect(answer.stands).toBe(false);
++    });
++  });
++});
+diff --git a/src/domain/work/handback.ts b/src/domain/work/handback.ts
+new file mode 100644
+index 000000000..f991d36b8
+--- /dev/null
++++ b/src/domain/work/handback.ts
+@@ -0,0 +1,276 @@
++/**
++ * handback.ts — the one judgment every person-ward handover passes before it writes
++ * (#998).
++ *
++ * ## The rule
++ *
++ * A path that is about to move a node's turn to a person — an expiry notice for a wait
++ * that never concluded, a run's own `waiting` or `stopped` ending, a refusal's label
++ * move, a stop's stranded-ask exit — re-reads the current holder first. The handover
++ * was decided on a read that is already seconds old by the time it writes, and the
++ * state it hands over ("nothing is running and nothing is queued; the turn is yours")
++ * is false the moment something newer took the turn. So the write stands down when the
++ * thread as it stands NOW says any of:
++ *
++ *   - a newer CLAIM holds the turn — a run took up an ask after this handover's word;
++ *   - a newer DISPATCH is on the thread — a marker or a person's command newer than
++ *     this handover's word, which a run is on its way to claim;
++ *   - the head's required CHECKS have their conclusion — the verdict that wrote them
++ *     owns the hand-off, and a handover beside a concluded check answers a question
++ *     that already has its answer;
++ *   - the node is CLOSED — an issue closed, a pull request merged or dropped; a closed
++ *     node is nobody's turn to take;
++ *   - this handover's own word is no longer the thread's newest turn event.
++ *
++ * Any of those: post nothing, move no labels. A held node a later event can still
++ * reach costs less than a node handed to a person over a state nobody could read.
++ *
++ * ## What the caller gathers, and what it passes
++ *
++ * Pure, in the shape `wrapUpHandover` set: the reads are the caller's, so a read that
++ * failed is a fact the caller passes rather than an exception this folds on. Every
++ * read here is best-effort in the hand-over direction — an answer that cannot be got
++ * leaves the handover standing, except where named below.
++ *
++ *   - `thread` — the node's comments, oldest first, as `readRunWatchThread`'s entries:
++ *     id, body, who wrote them. `undefined` when the read failed, which stands the
++ *     handover down: nobody can tell whether it is still the newest word.
++ *   - `readers` — the `TurnReaders` the thread's own vocabulary is read through
++ *     (`adapters/github/thread.ts` exports one). The judgment shapes the thread with
++ *     them, so it cannot disagree with the readers that act on the answer.
++ *   - `checks` — the head's required checks, one verdict per context the base branch
++ *     requires (`lib/handoff-validation.ts`'s `checksOnHead` for a machinery script).
++ *     `undefined` when they could not be read, which is "not concluded" and leaves the
++ *     handover standing.
++ *   - `checksScope` — what a conclusion on the head does to THIS handover: `"none"`
++ *     when nothing machinery-side stands behind the checks (an expiry for a wait no
++ *     validation ever ran for: CI concluded on its own, and the hand-back is the state
++ *     #937 exists to produce), `"passing"` when only a green verdict's flow owns the
++ *     hand-off (an expiry whose own verdict wrote the head's failing mirror: the
++ *     failing mirror is the state that expiry follows up on, so only passing stands it
++ *     down), `"concluded"` when a verdict's flow owns the hand-off whichever way it
++ *     concluded (a run parking the turn on the checks, which are the wait itself).
++ *   - `nodeClosed` — the caller's read of the node's state: `true` when it closed,
++ *     `false` when it is open or the read failed (an unreadable state is not a closed
++ *     one, and the handover stands).
++ *   - `anchor` — how the caller names its own words on the thread; see below.
++ *   - `justWritten` — whether the caller vouches its own words were written moments
++ *     ago. It answers the one corner where the anchor cannot do the work: a handover
++ *     that names no anchor id at all cannot be checked against the thread, and whether
++ *     that absence is read lag or an unidentified handover is a fact about the CALLER,
++ *     not the thread. An expiry fired seconds after the ending it ends was written
++ *     passes `true` (the words are the newest even though it was not told their id);
++ *     one that ran for a while first passes `false` and stands down.
++ *
++ * ## The anchor: how a handover names its own words
++ *
++ * The vocabulary is #285's: an ask comment id, a run id, and the comment a word was
++ * written on. Every path knows some of the three, and each field it knows is a check
++ * the judgment can make; a field left out skips its check rather than guessing.
++ *
++ *   - `newest` — the comment id that must still be the thread's newest turn event:
++ *     an ending already on the thread (an expiry's parked `waiting` ending, a refusal
++ *     record), or the ask a run claimed when the ending it is ABOUT to write does not
++ *     exist yet (an inner writer posting its own ending — its claim's ask is its word,
++ *     because the claim keeps the turn and nothing after it may have moved it).
++ *   - `ask` and `run` — the ask whose claim must still name this handover's run: the
++ *     turn's identity, `atomaton:took=<ask> run=<run>`. A run that ended the turn is
++ *     handing over the turn IT claimed, and the ask it claimed must still be its: a
++ *     newer run that took the ask over — in place on the marker, or beside it with the
++ *     sweep's supersede record (#827) — is the newer claim the rule stands down for.
++ *     An inner writer passes its own #285 identity here (`post-result-comment.ts`'s
++ *     `ask` and `run-id` arguments are exactly it); an expiry reads the pair off the
++ *     anchor ending's own tag (`ended=... answers=<ask> run=<run>`).
++ *
++ * ## What a newer claim looks like, and why it takes three readings
++ *
++ * A claim is not a turn event — `shapedThread` folds claims into the holder, not into
++ * the event list — so "a newer claim" cannot be read off the newest event, and it is
++ * written three ways, each caught where it is visible:
++ *
++ *   - in place on the ask's marker, which holds ONE took line: the ask comment's body
++ *     now names the run that holds the turn, and a run other than the anchor's is a
++ *     takeover;
++ *   - beside a person's ask, which keeps its own command and gains the sweep's
++ *     supersede record (#827) naming the ask the newer claim replaced;
++ *   - as a separate claim comment posted after this handover's word — a claim is not
++ *     an event, so the newest-event rule cannot see it, and position is what orders
++ *     it: any kept comment after the anchor word carrying a claim names a run that
++ *     took the turn after this handover spoke.
++ *
++ * A claim by the anchor's OWN run is not a takeover — a separate claim on a person's
++ * ask is how a run records taking it, and it sits after the ask by construction — so
++ * the run comparison is what keeps a handover from standing down on its own identity.
++ *
++ * ## Read lag, in the one direction the old behaviour went
++ *
++ * GitHub does not guarantee read-after-write: an anchor written seconds ago may be
++ * absent from the listing this read got back. An anchor NAMED but not visible is the
++ * read being behind, not the thread having moved, and the handover stands. An anchor
++ * that is visible but is not the newest event, or an ask whose claim names another
++ * run, is the thread having moved, and it stands down. The asymmetry is deliberate:
++ * a seconds-wide window stands a handover down only on EVIDENCE the thread carries,
++ * never on an absence this read could have caused.
++ *
++ * What the caller does with a stand-down is its own: an expiry posts nothing and
++ * leaves the labels (or strips them, over a closed node); a writer skips its post; a
++ * label move moves nothing. This module answers one question — does the handover
++ * still stand — and the writes around it stay with the paths.
++ */
++import { newestEventEntry, shapedThread, type IdentifiedComment, type TurnReaders } from "./thread.ts";
++
++/**
++ * What the judgment reads of one required check — `delivery`'s `StandingVerdict` is a
++ * superset of it. A separate shape rather than an import, because the layering this
++ * repository declares runs `work → work` only: `delivery` depends on `work`, so the
++ * arrow cannot turn back here, and the rule below reads one field anyway.
++ */
++export interface CheckStanding {
++  readonly standing: "pending" | "passing" | "failing" | "absent";
++}
++
++/** What a conclusion on the head's required checks does to the handover. */
++export type ChecksScope =
++  /** Nothing machinery-side stands behind the checks; a conclusion stands nothing down. */
++  | "none"
++  /** Only a green verdict's flow owns the hand-off; passing stands it down. */
++  | "passing"
++  /** A verdict's flow owns the hand-off whichever way it concluded. */
++  | "concluded";
++
++/**
++ * How the caller names its own words on the thread. Every field known is a check the
++ * judgment makes; a field left out skips its check rather than guessing — see the
++ * module comment for which check each field buys.
++ */
++export interface HandoverAnchor {
++  /** The comment id that must still be the thread's newest turn event. */
++  readonly newest?: number;
++  /** The ask whose claim must still name `run`. */
++  readonly ask?: number;
++  /** The run whose claim on `ask` makes this handover the outstanding one. */
++  readonly run?: number;
++}
++
++/** Everything the judgment reads, gathered by the caller. */
++export interface HandbackState {
++  /**
++   * The node's comments, oldest first, as `readRunWatchThread`'s entries — or
++   * `undefined` when the read failed. A thread nobody can read is not a thread whose
++   * newest word is this handover.
++   */
++  readonly thread: readonly IdentifiedComment[] | undefined;
++  /** The vocabulary the thread is read through; the same one `adapters/github/thread.ts` acts with. */
++  readonly readers: TurnReaders;
++  /** The head's required checks, or `undefined` when they could not be read. */
++  readonly checks: readonly CheckStanding[] | undefined;
++  /** What a conclusion on the head does to this handover. */
++  readonly checksScope: ChecksScope;
++  /** Whether the node closed; `false` when it is open or the state could not be read. */
++  readonly nodeClosed: boolean;
++  /** How this handover names its own words on the thread. */
++  readonly anchor: HandoverAnchor;
++  /** Whether the caller vouches its own words were written moments ago. */
++  readonly justWritten: boolean;
++}
++
++/**
++ * What the judgment says. `stands: true` is the handover proceeding — the caller
++ * writes what it came to write. `stands: false` is the stand-down, with the `why` in
++ * words a run's log can carry: post nothing, move no labels.
++ */
++export type Handback =
++  | { readonly stands: true }
++  | { readonly stands: false; readonly why: string };
++
++/** The ask comment's claim names a run other than the handover's own. */
++const NEWER_CLAIM = "a newer claim holds the turn";
++
++/**
++ * Whether the handover still stands, from the thread as it reads now (#998).
++ *
++ * The rules, in the order they are asked — each one a fact the thread carries, so a
++ * caller cannot come to a different answer than the readers that act on it:
++ *
++ *   1. An unreadable thread stands down — the conservative answer when nobody can
++ *      tell, the same rule `threadHold`'s `unreadable` arm holds.
++ *   2. A closed node stands down — a closed node is nobody's turn to take.
++ *   3. Concluded checks stand down, on the scope the caller declared — a verdict flow
++ *      owns the hand-off over a check that has its answer.
++ *   4. An anchor that names nothing stands down, unless the caller vouches its words
++ *      were written moments ago — see `justWritten` above.
++ *   5. An anchor named but absent from the listing stands — read lag, not movement.
++ *   6. An anchor that is not the thread's newest turn event stands down — a newer ask,
++ *      dispatch, hand-off, return, or a newer turn's own ending.
++ *   7. A newer claim stands down, in each of the three shapes it is written in.
++ */
++export function handbackStands(state: HandbackState): Handback {
++  if (state.thread === undefined) {
++    return {
++      stands: false,
++      why: "the thread could not be read, so whether this handover is still the newest word could not be judged",
++    };
++  }
++  if (state.nodeClosed) {
++    return { stands: false, why: "the node is closed, and a closed node is nobody's turn to hand to a person" };
++  }
++  const shaped = shapedThread(state.thread, state.readers);
++  if (state.checksScope !== "none" && state.checks !== undefined && state.checks.length > 0) {
++    const owned = state.checks.every((verdict) =>
++      state.checksScope === "concluded"
++        ? verdict.standing === "passing" || verdict.standing === "failing"
++        : verdict.standing === "passing",
++    );
++    if (owned) {
++      return {
++        stands: false,
++        why:
++          state.checksScope === "passing"
++            ? "the head's required checks have concluded passing, so the verdict that wrote them owns the hand-off"
++            : "the head's required checks have their conclusion, and the verdict that wrote it owns the hand-off",
++      };
++    }
++  }
++  if (state.anchor.newest === undefined) {
++    if (state.justWritten) return { stands: true };
++    return {
++      stands: false,
++      why: "the handover names no anchor on the thread, so it cannot be identified as the thread's newest word",
++    };
++  }
++  const anchorIndex = shaped.comments.findIndex((entry) => entry.id === state.anchor.newest);
++  if (anchorIndex < 0) {
++    // The anchor is named but not in the listing — the read is behind a write made
++    // seconds ago, not the thread having moved.
++    return { stands: true };
++  }
++  const newest = newestEventEntry(shaped.comments, state.readers);
++  if (newest === undefined || newest.id !== state.anchor.newest) {
++    return { stands: false, why: "the thread's newest turn event is newer than this handover's own word" };
++  }
++  if (state.anchor.ask !== undefined) {
++    // In place on the marker: a marker holds one took line, so the ask comment's body
++    // names whichever run holds the turn now.
++    if (state.anchor.run !== undefined) {
++      const askEntry = shaped.comments.find((entry) => entry.id === state.anchor.ask);
++      if (askEntry !== undefined && !askEntry.quoted) {
++        const claim = state.readers.claim(askEntry.body);
++        if (claim !== undefined && claim.run !== state.anchor.run) return { stands: false, why: NEWER_CLAIM };
++      }
++    }
++    // Beside a person's ask: the sweep's supersede record (#827) names the ask the
++    // newer claim replaced. Read before any quotation skip, like `askStanding` — the
++    // record rides on a body that is also a quotation.
++    if (shaped.comments.some((entry) => state.readers.supersededAsk(entry.body) === state.anchor.ask)) {
++      return { stands: false, why: NEWER_CLAIM };
++    }
++  }
++  // A separate claim comment after the handover's word: a claim is not an event, so
++  // the newest-event rule cannot see it, and position is what orders it.
++  for (const entry of shaped.comments.slice(anchorIndex + 1)) {
++    if (entry.quoted) continue;
++    const claim = state.readers.claim(entry.body);
++    if (claim !== undefined && claim.run !== state.anchor.run) return { stands: false, why: NEWER_CLAIM };
++  }
++  return { stands: true };
++}
+diff --git a/src/entrypoints/machinery/dispatch-agent.test.ts b/src/entrypoints/machinery/dispatch-agent.test.ts
+index 1c73b410a..15398aec3 100644
+--- a/src/entrypoints/machinery/dispatch-agent.test.ts
++++ b/src/entrypoints/machinery/dispatch-agent.test.ts
+@@ -25,7 +25,7 @@ const closed = {
+  * rule's `["api", "issues"]` is a substring of these paths too.
+  */
+ const marker = { match: ["api", "issues/12/comments", "POST"], stdout: "555" };
+-const noRequest = { match: ["api", "issues/12/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->" }]) };
++const noRequest = { match: ["api", "issues/12/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }]) };
+ const openTarget = [marker, noRequest, open];
+ 
+ function run(args: string[], rules: FakeGhRule[]) {
+@@ -90,7 +90,7 @@ describe("dispatch-agent.ts", () => {
+   test("a request already outstanding is refused, and the marker is removed", () => {
+     const r = run(HANDOFF, [
+       marker,
+-      { match: ["api", "issues/12/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->" }, { id: 1, body: "/engineer" }]) },
++      { match: ["api", "issues/12/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }, { id: 1, body: "/engineer" }]) },
+       open,
+       { match: ["api", "DELETE"] },
+       { match: ["workflow", "run"] },
+@@ -168,7 +168,22 @@ describe("dispatch-agent.ts", () => {
+    */
+   test("a rejected dispatch takes its marker back and settles the handover with the cause", () => {
+     const r = run([...HANDOFF, "--ask", "900", "--run-id", "42"], [
+-      ...openTarget,
++      marker,
++      // The listing reads, in order: the marker's ordering check, then the handover
++      // settlement's read — both before the record exists — then the label phase's
++      // judgment (#998), which must see the record as the thread's newest event to let
++      // the labels move.
++      { match: ["api", "issues/12/comments", "--paginate"], attempt: 1, stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }]) },
++      { match: ["api", "issues/12/comments", "--paginate"], attempt: 2, stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }]) },
++      {
++        match: ["api", "issues/12/comments", "--paginate"],
++        attempt: 3,
++        stdout: JSON.stringify([
++          { id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } },
++          { id: 777, body: "<!-- atomaton:handover=wrapped-up ask=900 run=42 -->\nAtomaton: the handover never completed.", user: { type: "Bot" } },
++        ]),
++      },
++      open,
+       { match: ["label"] },
+       { match: ["workflow", "run"], code: 1, stdout: "HTTP 403: Resource not accessible by integration" },
+     ]);
+@@ -209,7 +224,20 @@ describe("dispatch-agent.ts", () => {
+ 
+   test("a refusal that outlasts the bound settles the handover and says how many tries", () => {
+     const r = run([...HANDOFF, "--ask", "900", "--run-id", "42"], [
+-      ...openTarget,
++      marker,
++      // The listing reads, as above: the ordering check and the settlement before the
++      // record exists, then the judgment's read with the record newest.
++      { match: ["api", "issues/12/comments", "--paginate"], attempt: 1, stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }]) },
++      { match: ["api", "issues/12/comments", "--paginate"], attempt: 2, stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }]) },
++      {
++        match: ["api", "issues/12/comments", "--paginate"],
++        attempt: 3,
++        stdout: JSON.stringify([
++          { id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } },
++          { id: 777, body: "<!-- atomaton:handover=wrapped-up ask=900 run=42 -->\nAtomaton: the handover never completed.", user: { type: "Bot" } },
++        ]),
++      },
++      open,
+       { match: ["label"] },
+       { match: ["workflow", "run"], code: 1, stdout: "HTTP 503: Service Unavailable" },
+     ]);
+@@ -250,3 +278,142 @@ describe("dispatch-agent.ts", () => {
+     }
+   });
+ });
++
++/**
++ * #998: the refusal's LABEL move is a handover of its own — `unconfirmed` and
++ * `failed` both say "nobody is coming" on a thread whose newest word may say
++ * otherwise. Both pass `handbackStands` first, anchored on the refusal's own record
++ * (`ended=refused`, or the `wrapped-up` settlement a rejected dispatch writes), and a
++ * stand-down moves no labels. `refused-closed` is the documented exception: its label
++ * move is the #352 bend (both labels off a closed target), not a handover to a person.
++ */
++describe("dispatch-agent.ts and the handover judgment (#998)", () => {
++  function runWithRecordRules(args: string[], listingReads: number, recordListing: unknown[], extra: FakeGhRule[], preListing: unknown = [markerComment(555, "reviewer")]) {
++    const configDir = makeConfigDir({});
++    try {
++      return runWithFakeGh(scriptPath("dispatch-agent.ts"), args, {
++        cwd: configDir,
++        rules: [
++          marker,
++          // The dispatch's own listing reads (the marker's ordering check, the
++          // settlement's read) never see the record; the label phase's judgment is
++          // the `listingReads`-th read, and the ones after it answer the same.
++          ...Array.from({ length: listingReads }, (_, i) => ({
++            match: ["api", "issues/12/comments", "--paginate"],
++            attempt: i + 1,
++            stdout: JSON.stringify(preListing),
++          })),
++          {
++            match: ["api", "issues/12/comments", "--paginate"],
++            attempt: listingReads + 1,
++            stdout: JSON.stringify(recordListing),
++          },
++          { match: ["api", "issues/12/comments", "--paginate"], stdout: JSON.stringify(recordListing) },
++          // The guard is on: with `open` (which carries no labels), the label phase
++          // would skip the removal instead of showing both halves of the move.
++          { match: ["api", "issues"], stdout: '{"state":"open","labels":[{"name":"atomaton/in-progress"}]}' },
++          ...extra,
++        ],
++      });
++    } finally {
++      rmSync(configDir, { recursive: true, force: true });
++    }
++  }
++
++  const markerComment = (id: number, agent: string) => ({
++    id,
++    body: `<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=${agent} -->\nAtomaton: \`${agent}\` starting on this issue.`,
++    user: { type: "Bot" },
++  });
++  const record = { id: 777, body: "<!-- atomaton:handover=wrapped-up ask=900 run=42 -->\nAtomaton: the handover never completed.", user: { type: "Bot" } };
++  const FAILED = { match: ["workflow", "run"], code: 1, stdout: "HTTP 403: Resource not accessible by integration" };
++
++  test("a run that claimed the ask after the record stands the label move down (#1040's corner)", () => {
++    const r = runWithRecordRules([...HANDOFF, "--ask", "900", "--run-id", "42"], 2, [
++      markerComment(555, "reviewer"),
++      record,
++      // A separate claim beside the hand-off's ask (#285): another run took the turn
++      // over while the dispatch was being refused. A claim is not a turn event, so the
++      // newest-event rule cannot see it — the judgment's claim scan is what does.
++      { id: 881, body: "<!-- atomaton:took=900 run=99 -->", user: { type: "Bot" } },
++    ], [FAILED, { match: ["label"] }]);
++    expect(r.status).toBe(1);
++    expect(r.ghCalls.some((call) => call[0] === "issue" && call[1] === "edit")).toBe(false);
++    expect(r.stderr).toContain("stands down");
++    expect(r.stderr).toContain("a newer claim holds the turn");
++  });
++
++  test("a newer dispatch on the thread stands the label move down", () => {
++    const r = runWithRecordRules([...HANDOFF, "--ask", "900", "--run-id", "42"], 2, [
++      markerComment(555, "reviewer"),
++      record,
++      markerComment(880, "engineer"),
++    ], [FAILED, { match: ["label"] }]);
++    expect(r.status).toBe(1);
++    expect(r.ghCalls.some((call) => call[0] === "issue" && call[1] === "edit")).toBe(false);
++    expect(r.stderr).toContain("the thread's newest turn event is newer than this handover's own word");
++  });
++
++  /**
++   * The ask was claimed before the dispatch failed, so the settlement records nothing
++   * ("taken") and no notice goes out. No record on the thread means no anchor — and
++   * the judgment's answer to an anchor that names nothing is the stand-down, which is
++   * the correct one here: a run is working, and "the turn came back" would be false.
++   */
++  test("a refusal that wrote no record stands the label move down", () => {
++    const r = runWithRecordRules([...HANDOFF, "--ask", "900", "--run-id", "42"], 2, [
++      markerComment(555, "reviewer"),
++      { id: 881, body: "<!-- atomaton:took=900 run=99 -->", user: { type: "Bot" } },
++    ], [FAILED, { match: ["label"] }]);
++    expect(r.status).toBe(1);
++    expect(r.ghCalls.some((call) => call[0] === "issue" && call[1] === "edit")).toBe(false);
++    expect(r.stderr).toContain("stands down");
++  });
++
++  /**
++   * The marker never became visible, so the dispatch was never started and the
++   * refusal is recorded with `ended=refused` — but the dispatch may still have
++   * happened, which is the corner the judgment exists for: the labels move only when
++   * the record is still the thread's newest word.
++   */
++  const UNCONFIRMED = [...HANDOFF, "--ask", "900", "--run-id", "42"];
++
++  test(
++    "an unconfirmed dispatch whose record is the newest word moves the labels",
++    () => {
++    const r = runWithRecordRules(UNCONFIRMED, 6, [
++      markerComment(555, "reviewer"),
++      {
++        id: 777,
++        body: "<!-- atomaton:ended=refused answers=900 run=42 -->\n<!-- atomaton:llm-context=exclude -->\nAtomaton: the dispatch marker never became visible, so reviewer was not started.",
++        user: { type: "Bot" },
++      },
++    ], [{ match: ["label"] }], []);
++    expect(r.status).toBe(1);
++    expect(r.stderr).toContain("never became visible");
++    const labelEdits = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit");
++    expect(labelEdits.some((c) => c.join(" ").includes("--remove-label") && c.join(" ").includes("atomaton/in-progress"))).toBe(true);
++    expect(labelEdits.some((c) => c.join(" ").includes("--add-label") && c.join(" ").includes("atomaton/waiting-for-person"))).toBe(true);
++    },
++    20_000,
++  );
++
++  test(
++    "an unconfirmed dispatch with a newer claim on the ask moves nothing",
++    () => {
++    const r = runWithRecordRules(UNCONFIRMED, 6, [
++      markerComment(555, "reviewer"),
++      {
++        id: 777,
++        body: "<!-- atomaton:ended=refused answers=900 run=42 -->\n<!-- atomaton:llm-context=exclude -->\nAtomaton: the dispatch marker never became visible, so reviewer was not started.",
++        user: { type: "Bot" },
++      },
++      { id: 881, body: "<!-- atomaton:took=900 run=99 -->", user: { type: "Bot" } },
++    ], [{ match: ["label"] }], []);
++    expect(r.status).toBe(1);
++    expect(r.ghCalls.some((call) => call[0] === "issue" && call[1] === "edit")).toBe(false);
++    expect(r.stderr).toContain("stands down");
++    },
++    20_000,
++  );
++});
+diff --git a/src/entrypoints/machinery/dispatch-agent.ts b/src/entrypoints/machinery/dispatch-agent.ts
+index 17ca961f7..fe043a3db 100644
+--- a/src/entrypoints/machinery/dispatch-agent.ts
++++ b/src/entrypoints/machinery/dispatch-agent.ts
+@@ -40,6 +40,10 @@ import { parseArgs } from "node:util";
+ import { isAgentName } from "../../domain/work/agent-name.ts";
+ import { isNodeType } from "../../domain/work/node-type.ts";
+ import { dispatchRunner } from "../../adapters/actions/dispatch.ts";
++import { readRunWatchThread, readers } from "../../adapters/github/thread.ts";
++import type { WatchComment } from "../../domain/work/run-report.ts";
++import { ENDED_TAG, HANDOVER_TAG } from "../../adapters/github/tags.ts";
++import { handbackStands, type HandoverAnchor } from "../../domain/work/handback.ts";
+ import { applyTurnLabels } from "./lib/turn-labels.ts";
+ import { isTrue } from "./lib/flags.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+@@ -115,6 +119,78 @@ export interface DispatchAgentArgs {
+ 
+ export const ref = defineScript<DispatchAgentArgs>(import.meta.url);
+ 
++/**
++ * This dispatch's own refusal record, named as the anchor the shared handover
++ * judgment checks against (#998).
++ *
++ * The refusal record — `ended=refused` answering the chain identity, or the
++ * `wrapped-up` handover record GitHub's rejection settles with (#194, #938) — is
++ * written inside `dispatchRunner`, on a comment whose id the outcome does not carry.
++ * The thread read below is where the id comes from: the last comment carrying the
++ * record with THESE ids is the handover's word, and `newest` is what "no newer event
++ * may have moved the turn" is judged against. `undefined` there means the record is
++ * not in the listing yet — a read behind the write the notice just made — or that no
++ * record was written; both are handed to the judgment as an anchor without `newest`,
++ * which is its own answer (it stands down), rather than a guess about which.
++ */
++export function refusalAnchor(
++  comments: readonly WatchComment[],
++  refusal: { answers: number; run: number },
++): HandoverAnchor {
++  let newest: number | undefined;
++  for (const comment of comments) {
++    if (comment.quoted) continue;
++    const ended = ENDED_TAG.readProse(comment.body);
++    if (ended !== undefined && ended.verb === "refused" && ended.answers === refusal.answers && ended.run === refusal.run) {
++      newest = comment.id;
++      continue;
++    }
++    const handover = HANDOVER_TAG.readProse(comment.body);
++    if (handover !== undefined && handover.ask === refusal.answers && handover.run === refusal.run) newest = comment.id;
++  }
++  return {
++    ...(newest !== undefined ? { newest } : {}),
++    ask: refusal.answers,
++    run: refusal.run,
++  };
++}
++
++/** How long to wait before each re-read of the listing, for the record to show. */
++const READ_DELAYS_MS = [1_000, 2_000];
++
++/**
++ * The record's id and the thread it was read from, re-read until the listing shows
++ * the record. GitHub does not guarantee read-after-write, and the notice was written
++ * moments ago — the same instrument `dispatchRunner`'s marker check and `claim-turn`'s
++ * minted-marker poll run, bounded so a record that is never coming (the notice could
++ * not post, or the ask was taken and no record was owed) costs two seconds and one
++ * answer: the anchor names no `newest`, and the judgment stands the handover down.
++ *
++ * The thread handed back is the one the anchor was read from, so the judgment's rules
++ * all answer about the same listing; a read that failed hands back `undefined`, which
++ * is rule 1's own answer.
++ */
++function refusalHandover(
++  repo: string,
++  number: number,
++  refusal: { answers: number; run: number },
++): { thread: WatchComment[] | undefined; anchor: HandoverAnchor } {
++  let thread: WatchComment[] | undefined;
++  for (let attempt = 0; ; attempt += 1) {
++    try {
++      thread = readRunWatchThread(repo, number).entries;
++      const anchor = refusalAnchor(thread, refusal);
++      if (anchor.newest !== undefined) return { thread, anchor };
++    } catch (error) {
++      console.error(`::warning::could not read the thread on #${number}: ${(error as Error).message}`);
++      thread = undefined;
++    }
++    const delay = READ_DELAYS_MS[attempt];
++    if (delay === undefined) return { thread, anchor: { ask: refusal.answers, run: refusal.run } };
++    Bun.sleepSync(delay);
++  }
++}
++
+ function main(): void {
+   const { values } = parseArgs({
+     args: Bun.argv.slice(2),
+@@ -198,11 +274,50 @@ function main(): void {
+   // The chain is over: the record on the thread says the ball came back, and the labels
+   // move with it — the in-progress guard comes off and the waiting-for-person label goes
+   // on (#223). Nothing else removes them: the run's own release step ran before the
+-  // dispatch and held the label because the turn said `handoff`. When the refusal is the
+-  // target having closed (`refused-closed`), `applyTurnLabels` bends the phase itself
+-  // (#352): the closed target takes both labels off and neither goes on.
+-  if (refusalEnding !== undefined && (outcome === "refused-closed" || outcome === "unconfirmed" || outcome === "failed")) {
+-    applyTurnLabels("with-person", values.repo ?? "", String(number));
++  // dispatch and held the label because the turn said `handoff`.
++  //
++  // ## The label move passes the handover judgment first (#998)
++  //
++  // The refusal is decided, but the LABELS are a handover of their own: `unconfirmed`
++  // and `failed` both say "nobody is coming" on a thread whose newest word may say
++  // otherwise — a racing dispatch's run may have claimed the ask the successor was to
++  // claim, or a newer dispatch may have landed after the refusal was recorded. Both
++  // pass `handbackStands` first, anchored on this refusal's own record; a stand-down
++  // moves no labels, and the node's thread — not the label — is what a later reader
++  // goes by.
++  //
++  // `nodeClosed` is passed `false` with a reason: the closed case is the label phase's
++  // own bend (#352) — `applyTurnLabels` re-reads the state and takes both labels off a
++  // closed target, which is the cleanup a closed node needs. Standing this move down
++  // over closure would leave the guard on a node nobody will ever work; for the same
++  // reason `refused-closed` is not gated at all — its refusal IS the target having
++  // closed, its notice is already on the thread, and its label move is that cleanup,
++  // not a handover to a person.
++  //
++  // The checks are not read: nothing machinery-side stands behind them for a refusal's
++  // label move — a verdict flow's own dispatch decision is what brought this refusal
++  // about, so a check that has its answer cannot own this hand-off.
++  const refusalLabelMove = refusalEnding !== undefined && (outcome === "refused-closed" || outcome === "unconfirmed" || outcome === "failed");
++  if (refusalLabelMove) {
++    if (outcome === "refused-closed") {
++      applyTurnLabels("with-person", values.repo ?? "", String(number));
++    } else {
++      const { thread, anchor } = refusalHandover(values.repo ?? "{owner}/{repo}", number, refusalEnding);
++      const verdict = handbackStands({
++        thread,
++        readers,
++        checks: undefined,
++        checksScope: "none",
++        nodeClosed: false,
++        anchor,
++        justWritten: false,
++      });
++      if (verdict.stands) {
++        applyTurnLabels("with-person", values.repo ?? "", String(number));
++      } else {
++        console.error(`the label move on #${number} stands down: ${verdict.why}`);
++      }
++    }
+   }
+ 
+   if (outcome === "failed") {
+diff --git a/src/entrypoints/machinery/expire-checks-wait.ts b/src/entrypoints/machinery/expire-checks-wait.ts
+index 86c15d0a5..93c63e897 100644
+--- a/src/entrypoints/machinery/expire-checks-wait.ts
++++ b/src/entrypoints/machinery/expire-checks-wait.ts
+@@ -22,7 +22,7 @@
+  * and nobody named. #937's decision says a wait that cannot conclude expires and the
+  * turn is a person's, and this is that expiry.
+  *
+- * ## What it re-reads before it says so (#961)
++ * ## What it re-reads before it says so (#961, shared with every handover path as #998)
+  *
+  * The expiry fires when a wait's ceiling arrives, and a wait can go stale before that:
+  * a newer dispatch, a newer claim, a newer turn that also ended `awaiting-checks`, a
+@@ -32,47 +32,31 @@
+  * the whole turn model exists to prevent — observed three times on one pull request,
+  * the last of them with the required checks already green, and five times on another,
+  * two of them 28 seconds apart, each one the reason a person's `/reviewer` command was
+- * taken down. So before it writes anything, the script re-reads the node and stands
+- * down when the wait is no longer the thread's outstanding business:
++ * taken down. So before it writes anything, the expiry re-reads the node through the
++ * shared handover judgment (`domain/work/handback.ts`, #998) and stands down when the
++ * wait is no longer the thread's outstanding business. What it maps into the judgment:
+  *
+- *   - the node closed (an issue closed, a pull request merged or dropped) — the turn
+- *     labels come off (#352) and no notice is posted, because a closed node is nobody's
+- *     turn to take;
+- *   - the thread already carries an expiry notice for this head — the person was told,
+- *     and a second notice for the same commit is the repetition hisho PR #52 posted
+- *     five of: successive waits each saw only their own ask, because the notice carried
+- *     no identity to be found by. The notice now carries the head (`expiry-head`), and
+- *     the SHA is what the rule compares, so a push that changed the head makes the next
+- *     expiry a question the person has not been asked about. What the repeat skips is
+- *     the PROSE only: the hand-back itself still happens, as a record without a word of
+- *     the notice repeated — a turn left parked on a `waiting` ending nothing will
+- *     answer is the state #937 exists to remove, notice or no notice;
+- *   - the head's required checks all read `passing`, on the `no-conclusion` path only —
+- *     that verdict writes one failing mirror per required context, so passing mirrors
+- *     were written by a later verdict's flow, which owns the hand-off. The scoping is
+- *     the whole rule: a `not-armed` expiry belongs to a wait no validation ever ran
+- *     for, so nothing machinery-side stands behind a passing check — CI concluded on
+- *     its own in the window between the readiness read and the expiry, which is the
+- *     rest of that run, not a seconds-wide race — and the hand-back is the state #937
+- *     exists to produce, not a state to strand. The notice it posts is true there:
+- *     nothing is running, and the checks the person is told to look at have their
+- *     answer;
+- *   - the thread's newest turn event is newer than this wait's own ending — a newer
+- *     ask, dispatch, claim's hand-off, or a newer turn's own `waiting` ending. The
+- *     wait answers to its ask: the comment id carried in `--ask`, which is the result
+- *     comment that wrote the `waiting` ending this wait was armed for, and the newest
+- *     event must still be that comment for the hand-back to be true.
+- *
+- * A wait that survives all of them is the genuinely abandoned one, and it hands back as
+- * before. The reads are best-effort in the direction the old behavior went: a thread
+- * that cannot be read, an ask that is not visible in the listing yet (the `not-armed`
+- * expiry runs seconds after that ending was written, so absence there is read lag, not
+- * movement), a head or a check list that cannot be read — each leaves the hand-back
+- * standing rather than standing it down, except where the ask-less `no-conclusion`
+- * corner is concerned: a wait whose ending was never carried cannot be identified as
+- * the thread's newest word, and it stands down rather than guessing. A held node a
+- * later event can still reach costs less than a node handed to a person over a state
+- * nobody could read.
++ *   - the anchor is the wait's own ending: `--ask` is the comment id that must still
++ *     be the thread's newest turn event, and the ask/run pair is read off that
++ *     comment's ending tag — the turn this wait ends is the run that wrote the park;
++ *   - the checks are scoped `passing` on the `no-conclusion` path only (`not-armed`
++ *     scopes `none`): that verdict writes one failing mirror per required context, so
++ *     passing mirrors were written by a later verdict's flow, which owns the hand-off.
++ *     A `not-armed` expiry belongs to a wait no validation ever ran for, so nothing
++ *     machinery-side stands behind a passing check — CI concluded on its own in the
++ *     window between the readiness read and the expiry, which is the rest of that run,
++ *     not a seconds-wide race — and the hand-back is the state #937 exists to produce,
++ *     not a state to strand. The notice it posts is true there: nothing is running,
++ *     and the checks the person is told to look at have their answer;
++ *   - a `not-armed` expiry vouches its ending was written moments ago (`justWritten`),
++ *     because it fires seconds after that ending was written; a `no-conclusion` expiry
++ *     ran for a while first and does not;
++ *   - a closed node stands the expiry down through the judgment (#352), and the strip
++ *     of the turn labels is the expiry's write;
++ *   - the newer-claim readings the judgment makes over the ask/run pair stand down
++ *     where the pre-#998 local rules could not: a run that claimed the parked ask
++ *     again after the wait's ending, or took it over, is a turn in flight, not one
++ *     nothing is running for.
+  *
+  * ## Why the hand-off check is skipped
+  *
+@@ -110,15 +94,13 @@ import { resolveNotify } from "../../adapters/github/notify.ts";
+ import { turnHeader } from "../../adapters/github/turn-comment.ts";
+ import { readRunWatchThread, readers } from "../../adapters/github/thread.ts";
+ import { takeDownDuringPark, type UnaddressedTakeDown } from "../../adapters/github/removed-comment.ts";
+-import { readBranchRules } from "../../adapters/github/branch-rules.ts";
+ import { readPullRequest } from "../../adapters/github/pull-request.ts";
+-import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
+-import { standingVerdict, type StandingVerdict } from "../../domain/delivery/standing-verdict.ts";
+-import { newestEventEntry, shapedThread } from "../../domain/work/thread.ts";
++import { shapedThread } from "../../domain/work/thread.ts";
+ import type { WatchComment } from "../../domain/work/run-report.ts";
+-import { EXPIRY_HEAD_TAG } from "../../adapters/github/tags.ts";
++import { handbackStands, type CheckStanding, type HandoverAnchor } from "../../domain/work/handback.ts";
++import { EXPIRY_HEAD_TAG, ENDED_TAG } from "../../adapters/github/tags.ts";
+ import { applyTurnLabels } from "./lib/turn-labels.ts";
+-import { readChecks } from "./lib/handoff-validation.ts";
++import { checksOnHead } from "./lib/handoff-validation.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ 
+ /** What the wait was for, and why it will never finish. */
+@@ -215,8 +197,13 @@ export interface ChecksWaitState {
+    * The head's required checks, one verdict per context the base branch requires (the
+    * mirror context when none are) — or `undefined` when they could not be read.
+    */
+-  checks: readonly StandingVerdict[] | undefined;
++  checks: readonly CheckStanding[] | undefined;
+   why: ExpiryReason;
++  /**
++   * Whether the node closed while the wait ran — the caller's read of the pull
++   * request's state, `false` when it is open or the read failed (#352).
++   */
++  nodeClosed?: boolean;
+ }
+ 
+ /**
+@@ -235,88 +222,59 @@ export type ChecksWaitWrite =
+ /**
+  * What this expiry should write (#961).
+  *
+- * Pure: the reads are the caller's, so a read that failed is a fact the caller passes
+- * rather than an exception this folds on. The rules, in the order they are asked:
+- *
+- *   1. An unreadable thread writes nothing — the conservative answer when nobody can
+- *      tell, the same rule `threadHold`'s `unreadable` arm holds.
+- *   2. Required checks that all read `passing` write nothing, on the `no-conclusion`
+- *      path only. That verdict writes one failing mirror per required context, so
+- *      passing mirrors were written by a later verdict's flow, which owns the hand-off.
+- *      The rule is scoped to this reason deliberately: a `not-armed` expiry belongs to
+- *      a wait no validation ever ran for, so nothing machinery-side stands behind a
+- *      passing check — CI concluded on its own between the readiness read and the
+- *      expiry, and the hand-back is the state #937 exists to produce, not a state to
+- *      strand. A verdict that is not passing, a context nothing has run, and a list
+- *      that could not be read all leave the hand-back standing either way — the failing
+- *      mirror a `no-conclusion` verdict writes is exactly what the expiry follows up on.
+- *   3. A wait with no ask cannot be identified as the thread's newest word. A
+- *      `not-armed` expiry runs seconds after its own ending was written, so the
+- *      unidentifiable one there is the read lag and the hand-back stands; a
+- *      `no-conclusion` expiry belongs to a wait whose ending was never carried, and
+- *      nothing on the node says it is the outstanding one, so it writes nothing.
+- *   4. A wait whose ending is not in the listing hands back — the same read lag.
+- *   5. The newest turn event being anything other than this wait's own ending writes
+- *      nothing: a newer ask, dispatch, hand-off, return, or a newer turn's own
+- *      `waiting` ending. A claim alone is not an event — a run that claimed arrived
+- *      through an ask that is, so the ask is what this rule sees.
++ * The stand-down rules are the shared handover judgment's (`domain/work/handback.ts`,
++ * #998): this is the expiry's mapping into it, plus the one thing that is the expiry's
++ * own — the dedupe, which shapes the WRITE (`notice` or `return-record`) rather than
++ * deciding whether the handover proceeds. The rules, as they land here:
+  *
+- * Every hand-back then asks the dedupe question once: does the thread already carry an
+- * expiry notice for this head? It does — `return-record`, the hand-back without the
+- * prose. It does not — `notice`. The SHA is what the rule compares, so a push that
+- * changed the head makes the next expiry a question the person has not been asked
+- * about, and a notice for an older head never stands a newer one down.
++ *   - `why` decides the two facts the judgment takes as the caller's: a `no-conclusion`
++ *     expiry reads its checks and scopes them `passing` (its own verdict wrote the
++ *     head's failing mirror, so only a green one owns the hand-off), and it does not
++ *     vouch its ending was just written; a `not-armed` expiry reads none and does.
++ *   - the anchor is the wait's ending: `--ask` is the comment id that must still be
++ *     the thread's newest turn event, and the ask/run pair is read off that comment's
++ *     own ending tag — the turn this wait ends is the run that wrote the park.
++ *   - a hand-back that survives the judgment is deduped against the head: the thread
++ *     already carrying an expiry notice for this head is the return record, the
++ *     hand-back without the prose; one that does not is the full notice. The SHA is
++ *     what the rule compares, so a push that changed the head makes the next expiry a
++ *     question the person has not been asked about, and a notice for an older head
++ *     never stands a newer one down.
+  */
+ export function checksWaitWrite(state: ChecksWaitState): ChecksWaitWrite {
+-  if (state.thread === undefined) {
+-    return { write: "none", why: "the thread could not be read, so whether this wait is still the newest word could not be judged" };
+-  }
+-  const shaped = shapedThread(state.thread, readers);
+-  if (state.why === "no-conclusion" && state.checks !== undefined && state.checks.length > 0 && state.checks.every((verdict) => verdict.standing === "passing")) {
+-    return { write: "none", why: "the head's required checks have concluded passing, so the verdict that wrote them owns the hand-off" };
+-  }
+-  const handBack = (): ChecksWaitWrite => {
+-    const head = (state.head ?? "").trim();
+-    return head && shaped.comments.some((comment) => EXPIRY_HEAD_TAG.readProse(comment.body) === head)
+-      ? { write: "return-record" }
+-      : { write: "notice" };
+-  };
+-  const ask = state.ask ?? 0;
+-  if (ask <= 0) {
+-    return state.why === "no-conclusion"
+-      ? { write: "none", why: "the wait carries no ask, so it cannot be identified as the thread's newest word" }
+-      : handBack();
+-  }
+-  if (!shaped.comments.some((comment) => comment.id === ask)) {
+-    // The wait's ending is not in the listing yet — the read is behind a write made
+-    // seconds ago, not the thread having moved.
+-    return handBack();
+-  }
+-  const newest = newestEventEntry(shaped.comments, readers);
+-  if (newest === undefined || newest.id !== ask) {
+-    return { write: "none", why: "the thread's newest turn event is newer than this wait's own ending" };
+-  }
+-  return handBack();
++  const verdict = handbackStands({
++    thread: state.thread,
++    readers,
++    checks: state.checks,
++    checksScope: state.why === "no-conclusion" ? "passing" : "none",
++    nodeClosed: state.nodeClosed ?? false,
++    anchor: waitAnchor(state.thread, state.ask),
++    justWritten: state.why === "not-armed",
++  });
++  if (!verdict.stands) return { write: "none", why: verdict.why };
++  const head = (state.head ?? "").trim();
++  const shaped = shapedThread(state.thread!, readers);
++  return head && shaped.comments.some((comment) => EXPIRY_HEAD_TAG.readProse(comment.body) === head)
++    ? { write: "return-record" }
++    : { write: "notice" };
+ }
+ 
+ /**
+- * The head's required checks, one verdict each — the facts rule 2 of
+- * `checksWaitWrite` reads. `undefined` when any read that feeds it failed, which the
+- * rule treats as "not concluded" and leaves the hand-back standing.
+- *
+- * The contexts are the base branch's rules, the same read `ensureMergeableAtHandoff`
+- * repairs against and `merge-readiness.ts` refuses on. A base that requires nothing
+- * still carries the mirror this machinery writes, so that one context is the list.
++ * The wait's anchor, from the listing the decision's reads came from: `--ask` is the
++ * comment id that must still be the thread's newest turn event, and the ask/run pair
++ * is read off that comment's ending tag, where the run that wrote the park named the
++ * ask it was answering. An ending that is not in the listing yet, or that names no
++ * ask (answers=0), leaves the pair out — those checks are skipped, not guessed.
+  */
+-function checksOnHead(repo: string, pr: { headRefOid?: string; baseRefName?: string }): StandingVerdict[] | undefined {
+-  const sha = (pr.headRefOid ?? "").trim();
+-  const base = (pr.baseRefName ?? "").trim();
+-  if (!sha || !base) return undefined;
+-  const rules = readBranchRules(repo, base);
+-  if (!rules.known) return undefined;
+-  const contexts = rules.contexts.length > 0 ? rules.contexts : [CHECK_JOB_NAME];
+-  const checks = readChecks(repo, sha);
+-  return contexts.map((context) => standingVerdict(checks, context));
++function waitAnchor(thread: readonly WatchComment[] | undefined, ask: number | undefined): HandoverAnchor {
++  if (thread === undefined || ask === undefined) return { newest: ask };
++  const ending = thread.find((entry) => entry.id === ask);
++  const identity = ending === undefined ? undefined : ENDED_TAG.readProse(ending.body);
++  return {
++    newest: ask,
++    ...(identity !== undefined && identity.answers > 0 ? { ask: identity.answers } : {}),
++    ...(identity !== undefined && identity.run > 0 ? { run: identity.run } : {}),
++  };
+ }
+ 
+ /**
+@@ -379,8 +337,9 @@ function main(): void {
+   // return record a later expiry for the same head posts instead of the prose.
+   const takenDown = thread === undefined ? undefined : takeDownDuringPark(thread);
+ 
+-  let checks: StandingVerdict[] | undefined;
++  let checks: CheckStanding[] | undefined;
+   let head = "";
++  let nodeClosed = false;
+   try {
+     const pr = readPullRequest<{ state?: string; headRefOid?: string; baseRefName?: string }>(repo, num, [
+       "state",
+@@ -391,17 +350,17 @@ function main(): void {
+       head = (pr.value.headRefOid ?? "").trim();
+       if ((pr.value.state ?? "").toUpperCase() !== "OPEN") {
+         // The node closed while the wait ran: the turn is nobody's to hand to a
+-        // person, so the notice is not posted and the labels come off (#352) — the
+-        // phase this call brings bends to `closed` on the read.
+-        applyTurnLabels("with-person", repo, number, { handoffCheck: false });
+-        console.error(`#${num} is ${pr.value.state}; the expiry wrote no notice`);
+-        return;
++        // person, so nothing is posted and the labels come off (#352) — the phase
++        // this call brings bends to `closed` on the read. The state goes into the
++        // shared handover judgment (`domain/work/handback.ts`), which stands every
++        // handover down over it; the strip is the expiry's write, below.
++        nodeClosed = true;
+       }
+       // The checks are a `no-conclusion` fact only (#961's rule 3): a `not-armed`
+       // expiry belongs to a wait no validation ever ran for, so nothing machinery-side
+       // stands behind whatever CI wrote, and reading the head's checks would be reads
+       // the decision cannot use.
+-      if (why === "no-conclusion") checks = checksOnHead(repo, pr.value);
++      else if (why === "no-conclusion") checks = checksOnHead(repo, pr.value);
+     }
+   } catch (e) {
+     console.error(`::warning::could not read #${num}'s state and checks: ${(e as Error).message}`);
+@@ -414,9 +373,14 @@ function main(): void {
+     head,
+     checks,
+     why,
++    nodeClosed,
+   });
+   if (decision.write === "none") {
+     console.error(`the expiry on #${num} stands down: ${decision.why}`);
++    if (nodeClosed) {
++      applyTurnLabels("with-person", repo, number, { handoffCheck: false });
++      console.error(`#${num} is closed; the labels came off and the expiry wrote no notice`);
++    }
+     return;
+   }
+ 
+diff --git a/src/entrypoints/machinery/lib/handoff-validation.ts b/src/entrypoints/machinery/lib/handoff-validation.ts
+index cb9270354..bb66d554d 100644
+--- a/src/entrypoints/machinery/lib/handoff-validation.ts
++++ b/src/entrypoints/machinery/lib/handoff-validation.ts
+@@ -74,7 +74,9 @@ import { ghRead } from "../../../adapters/github/gh.ts";
+ import {
+   standingVerdict,
+   type ReportedCheckRun,
++  type StandingVerdict,
+ } from "../../../domain/delivery/standing-verdict.ts";
++import { CHECK_JOB_NAME } from "../../../domain/delivery/required-check.ts";
+ import { readPullRequest } from "../../../adapters/github/pull-request.ts";
+ import type { NodeType } from "../../../domain/work/node-type.ts";
+ import { isBranchName, prHead } from "./pr-head-branch.ts";
+@@ -299,3 +301,28 @@ export function readChecks(repo: string, sha: string): ReportedCheckRun[] {
+     return [];
+   }
+ }
++
++/**
++ * The head's required checks, one verdict each — the facts the shared handover
++ * judgment's concluded-checks rule reads (`domain/work/handback.ts`, #998). The
++ * expiry that hands a node back reads it for its `passing` scope (#961); a runner's
++ * own writer reading the same list before it posts a `waiting` ending is why this
++ * lives here beside `readChecks` rather than beside one of its callers.
++ *
++ * `undefined` when any read that feeds it failed, which the judgment treats as "not
++ * concluded" and leaves the handover standing.
++ *
++ * The contexts are the base branch's rules, the same read `ensureMergeableAtHandoff`
++ * repairs against and `merge-readiness.ts` refuses on. A base that requires nothing
++ * still carries the mirror this machinery writes, so that one context is the list.
++ */
++export function checksOnHead(repo: string, pr: { headRefOid?: string; baseRefName?: string }): StandingVerdict[] | undefined {
++  const sha = (pr.headRefOid ?? "").trim();
++  const base = (pr.baseRefName ?? "").trim();
++  if (!sha || !base) return undefined;
++  const rules = readBranchRules(repo, base);
++  if (!rules.known) return undefined;
++  const contexts = rules.contexts.length > 0 ? rules.contexts : [CHECK_JOB_NAME];
++  const checks = readChecks(repo, sha);
++  return contexts.map((context) => standingVerdict(checks, context));
++}
+diff --git a/src/entrypoints/machinery/lib/post-result/comment-body.ts b/src/entrypoints/machinery/lib/post-result/comment-body.ts
+index d08f95571..c037cb057 100644
+--- a/src/entrypoints/machinery/lib/post-result/comment-body.ts
++++ b/src/entrypoints/machinery/lib/post-result/comment-body.ts
+@@ -122,6 +122,11 @@ function continuation(
+ /**
+  * How this turn ended, as far as this comment can know.
+  *
++ * Exported for the one caller that needs the ending beside the mention decision:
++ * the shared handover judgment (#998) is passed before the comment posts, and what
++ * it gates on — the machinery's sentence to a person, and the `awaiting-checks`
++ * park — is read off this ending rather than re-derived from the signals again.
++ *
+  * `succeeded` is true by construction: the workflow only runs this step when the
+  * agent step succeeded. That is not the same as the run succeeding — a run the core
+  * filed `failed` arrives here with the step green, which is the whole shape of #441 —
+@@ -139,7 +144,7 @@ function continuation(
+  * Deriving the ending here rather than re-deriving the parts is what removes the
+  * two copies this file used to hold — one for the mention, one for the tag.
+  */
+-function endingHere(args: {
++export function endingHere(args: {
+   directive?: Addressee;
+   chainContinues?: string;
+   endedBecause?: string;
+diff --git a/src/entrypoints/machinery/manage-turn-labels.test.ts b/src/entrypoints/machinery/manage-turn-labels.test.ts
+index 6065977ad..ee64c07d3 100644
+--- a/src/entrypoints/machinery/manage-turn-labels.test.ts
++++ b/src/entrypoints/machinery/manage-turn-labels.test.ts
+@@ -1,6 +1,6 @@
+ import { describe, expect, test } from "bun:test";
+ import { rmSync } from "node:fs";
+-import { makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
++import { makeConfigDir, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+ 
+ /**
+  * The two labels are complements, and every call moves BOTH (#223): a run takes the
+@@ -53,6 +53,20 @@ const removesOf = (r: ReturnType<typeof run>) =>
+   r.ghCalls.filter((c) => c.includes("--remove-label")).map((c) => c.join(" "));
+ const createsOf = (r: ReturnType<typeof run>) => r.ghCalls.filter((c) => c[0] === "label").map((c) => c.join(" "));
+ 
++/** The same harness as `run`, with the caller's own argv — the anchor tests pass `--ask` and friends. */
++function runArgs(args: string[], rules: FakeGhOpts["rules"], env: Record<string, string> = {}) {
++  const configDir = makeConfigDir({});
++  try {
++    return runWithFakeGh(scriptPath("manage-turn-labels.ts"), args, {
++      cwd: configDir,
++      rules,
++      env,
++    });
++  } finally {
++    rmSync(configDir, { recursive: true, force: true });
++  }
++}
++
+ /**
+  * The #632 shape: an open pull request handed to a person, whose head commit carries no
+  * `atomaton-check` — no mirror, so the ruleset blocks the merge. See
+@@ -269,4 +283,276 @@ describe("manage-turn-labels.ts", () => {
+     expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
+     expect(r.stderr).toContain("WARN");
+   });
++
++  /**
++   * The release move is a person-ward handover, so it passes the shared handover
++   * judgment before it writes (#998) — the runner's release step names the anchor:
++   * the ask this run claimed (`--ask`/`--run-id`, the claim step's identity) and the
++   * ending comment this run's writer wrote — the result step's, or the cancellation
++   * report's. A stand-down moves no
++   * label and logs the why: the newer flow that took the turn left the state it
++   * wants, and that state is what stays.
++   */
++  describe("the judgment before the release move (#998)", () => {
++    const anchorArgs = ["--phase", "with-person", "--number", "42", "--ask", "55", "--run-id", "4359"];
++    const env = { GITHUB_REPOSITORY: "owner/repo" };
++
++    const runAnchor = (extra: string[], rules: FakeGhOpts["rules"], withEnv: Record<string, string> = env) =>
++      runArgs([...anchorArgs, ...extra], rules, withEnv);
++
++    /** The person's ask this run claimed, oldest first. */
++    const ask: Record<string, unknown> = { id: 55, body: "/engineer", created_at: "2024-01-01T00:00:00Z", user: { type: "User" } };
++    /** The ending comment this run's writer wrote on a release ending: the word the move rides behind. */
++    const ending = {
++      id: 900,
++      body: "Atomaton: the hand-off was refused, so the turn is nobody's agent's.\n<!-- atomaton:ended=refused answers=55 run=4359 -->",
++      created_at: "2024-01-01T00:01:00Z",
++      user: { type: "Bot" },
++    };
++    const thread = (comments: Record<string, unknown>[]): FakeGhRule => ({
++      match: ["repos/owner/repo/issues/42/comments", "--paginate"],
++      stdout: JSON.stringify(comments),
++    });
++
++    test("the labels move behind the run's own ending when nothing newer stands on the thread", () => {
++      const r = runAnchor(["--ending-comment-id", "900"], [thread([ask, ending]), stateOpen, ...labelRulesOnly]);
++      expect(r.status).toBe(0);
++      expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
++      expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
++      expect(r.stderr).not.toContain("stands down");
++    });
++
++    /**
++     * A cancellation's real order: the claim, then `report-cancelled-run`'s
++     * `ended=stopped` ending — a turn event newer than the ask, and the run's OWN
++     * word. The anchor must be THAT comment's id: anchored on the claim alone, the
++     * newest-event rule would read the run's own ending as a takeover and stand a
++     * clean cancellation down, leaving `atomaton/in-progress` on a node whose turn
++     * came back (the shape the first review of this wiring caught).
++     */
++    test("a cancelled run's own `stopped` ending anchors the move, and the labels move", () => {
++      const r = runAnchor(
++        ["--ending-comment-id", "900"],
++        [
++          thread([
++            ask,
++            {
++              id: 900,
++              body: "Atomaton: this run was stopped — cancelled from outside — and it posted no report.\n<!-- atomaton:ended=stopped answers=55 run=4359 -->",
++              created_at: "2024-01-01T00:01:00Z",
++              user: { type: "Bot" },
++            },
++          ]),
++          stateOpen,
++          ...labelRulesOnly,
++        ],
++      );
++      expect(r.status).toBe(0);
++      expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
++      expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
++      expect(r.stderr).not.toContain("stands down");
++    });
++
++    /**
++     * The mirror of the test above: the same thread WITHOUT the cancellation
++     * report's id in the anchor — the ask alone against the run's own newer
++     * ending — is exactly the wiring defect this block exists to keep out.
++     */
++    test("the same cancellation thread anchored on the claim alone stands down", () => {
++      const r = runAnchor(
++        [],
++        [
++          thread([
++            ask,
++            {
++              id: 900,
++              body: "Atomaton: this run was stopped — cancelled from outside — and it posted no report.\n<!-- atomaton:ended=stopped answers=55 run=4359 -->",
++              created_at: "2024-01-01T00:01:00Z",
++              user: { type: "Bot" },
++            },
++          ]),
++          stateOpen,
++          ...labelRulesOnly,
++        ],
++      );
++      expect(r.status).toBe(0);
++      expect(addsOf(r)).toEqual([]);
++      expect(removesOf(r)).toEqual([]);
++      expect(r.stderr).toContain("newer than this handover's own word");
++    });
++
++    test("the claim anchors the move when the ending writer stood down", () => {
++      const r = runAnchor([], [thread([ask]), stateOpen, ...labelRulesOnly]);
++      expect(r.status).toBe(0);
++      expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
++      expect(r.stderr).not.toContain("stands down");
++    });
++
++    test("a newer run's claim beside the ask stands the move down, and the why reaches the log", () => {
++      const r = runAnchor(
++        ["--ending-comment-id", "900"],
++        [
++          thread([
++            ask,
++            ending,
++            {
++              id: 950,
++              body: "Atomaton: claimed this turn.\n<!-- atomaton:took=55 run=99 -->",
++              created_at: "2024-01-01T00:02:00Z",
++              user: { type: "Bot" },
++            },
++          ]),
++          stateOpen,
++          ...labelRulesOnly,
++        ],
++      );
++      expect(r.status).toBe(0);
++      expect(addsOf(r)).toEqual([]);
++      expect(removesOf(r)).toEqual([]);
++      expect(r.stderr).toContain("stands down");
++      expect(r.stderr).toContain("a newer claim holds the turn");
++    });
++
++    test("a takeover on the ask's marker stands the move down", () => {
++      const r = runAnchor(
++        ["--ending-comment-id", "900"],
++        [
++          thread([
++            {
++              id: 55,
++              body: "Atomaton: `engineer` starting on this issue.\n<!-- atomaton:took=55 run=99 -->",
++              created_at: "2024-01-01T00:00:00Z",
++              user: { type: "Bot" },
++            },
++            ending,
++          ]),
++          stateOpen,
++          ...labelRulesOnly,
++        ],
++      );
++      expect(r.status).toBe(0);
++      expect(addsOf(r)).toEqual([]);
++      expect(removesOf(r)).toEqual([]);
++    });
++
++    /** The sweep's supersede record (#827) names the ask the newer claim replaced. */
++    test("a supersede record naming this run's ask stands the move down", () => {
++      const r = runAnchor(
++        ["--ending-comment-id", "900"],
++        [
++          thread([
++            ask,
++            ending,
++            {
++              id: 950,
++              body: "<!-- atomaton:quotes -->\n```\n/engineer\n```\n<!-- atomaton:supersede=55 by=600 run=99 -->",
++              created_at: "2024-01-01T00:02:00Z",
++              user: { type: "Bot" },
++            },
++          ]),
++          stateOpen,
++          ...labelRulesOnly,
++        ],
++      );
++      expect(r.status).toBe(0);
++      expect(addsOf(r)).toEqual([]);
++      expect(removesOf(r)).toEqual([]);
++    });
++
++    test("a newer dispatch on the thread stands the move down", () => {
++      const r = runAnchor(
++        ["--ending-comment-id", "900"],
++        [
++          thread([
++            ask,
++            ending,
++            {
++              id: 950,
++              body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.",
++              created_at: "2024-01-01T00:02:00Z",
++              user: { type: "Bot" },
++            },
++          ]),
++          stateOpen,
++          ...labelRulesOnly,
++        ],
++      );
++      expect(r.status).toBe(0);
++      expect(addsOf(r)).toEqual([]);
++      expect(removesOf(r)).toEqual([]);
++    });
++
++    test("a newer person's command after the ending stands the move down", () => {
++      const r = runAnchor(
++        ["--ending-comment-id", "900"],
++        [
++          thread([
++            ask,
++            ending,
++            { id: 950, body: "/engineer", created_at: "2024-01-01T00:02:00Z", user: { type: "User" } },
++          ]),
++          stateOpen,
++          ...labelRulesOnly,
++        ],
++      );
++      expect(r.status).toBe(0);
++      expect(addsOf(r)).toEqual([]);
++      expect(removesOf(r)).toEqual([]);
++    });
++
++    test("an unreadable thread stands the move down, and the step exits clean", () => {
++      const r = runAnchor([], [{ ...thread([]), code: 1 }, stateOpen, ...labelRulesOnly]);
++      expect(r.status).toBe(0);
++      expect(addsOf(r)).toEqual([]);
++      expect(removesOf(r)).toEqual([]);
++      expect(r.stderr).toContain("::warning::could not read the thread");
++    });
++
++    /**
++     * A run that names no ask is not handing the turn over — the claimless shapes
++     * (a strip, a run that never claimed) move the labels as they always did, and
++     * no thread is read for them.
++     */
++    test("a caller that names no anchor moves the labels without reading the thread", () => {
++      const configDir = makeConfigDir({});
++      try {
++        const r = runWithFakeGh(
++          scriptPath("manage-turn-labels.ts"),
++          ["--phase", "with-person", "--number", "42"],
++          { cwd: configDir, rules: [stateOpen, ...labelRulesOnly], env },
++        );
++        expect(r.status).toBe(0);
++        expect(r.ghCalls.some((c) => c.includes("comments"))).toBe(false);
++        expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
++      } finally {
++        rmSync(configDir, { recursive: true, force: true });
++      }
++    });
++
++    /**
++     * The head's checks are not read on this path (`checksScope: "none"`): a verdict
++     * flow's own word is a newer thread event the judgment reads, and the #632
++     * hand-off validation below runs precisely on a head whose checks have NOT
++     * concluded. A green mirror beside this move is the ordinary hand-back.
++     */
++    test("the move reads the thread and the state, and never the head's checks", () => {
++      const r = runAnchor(["--ending-comment-id", "900"], [thread([ask, ending]), stateOpen, ...labelRulesOnly]);
++      expect(r.status).toBe(0);
++      expect(r.ghCalls.some((c) => c.includes("check-runs") || c[0] === "pr")).toBe(false);
++    });
++
++    /**
++     * Closure is not a stand-down here: the #352 bend takes both labels off a closed
++     * node, and standing the move down over it would leave the in-progress guard on
++     * work nobody will touch. So `nodeClosed` is passed `false`, and a closed node
++     * keeps the cleanup.
++     */
++    test("a closed node keeps the #352 bend: both labels come off, neither goes on", () => {
++      const r = runAnchor(["--ending-comment-id", "900"], [thread([ask, ending]), stateClosed, ...labelRulesOnly]);
++      expect(r.status).toBe(0);
++      expect(addsOf(r)).toEqual([]);
++      expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
++      expect(r.stderr).toContain("is closed");
++    });
++  });
+ });
+diff --git a/src/entrypoints/machinery/manage-turn-labels.ts b/src/entrypoints/machinery/manage-turn-labels.ts
+index 957c550f6..a0d4f634f 100644
+--- a/src/entrypoints/machinery/manage-turn-labels.ts
++++ b/src/entrypoints/machinery/manage-turn-labels.ts
+@@ -25,17 +25,63 @@
+  * Best-effort: never fails the calling step, only logs a warning (matching the
+  * previous `2>/dev/null || true` bash behavior).
+  *
++ * ## The judgment before the release move (#998)
++ *
++ * `with-person` is a person-ward handover, so the move passes the shared handover
++ * judgment (`domain/work/handback.ts`) before it writes — the same wiring every
++ * person-ward writer took (#1000, #1001, #1016). The gate is the anchor: a caller
++ * that names no `--ask` asks for nothing (the claimless shapes — a strip, a run
++ * that never claimed — are not handovers this script can check), so the judgment
++ * runs only when the phase is `with-person` and an ask is named. A stand-down
++ * moves no labels and logs the why: the newer flow that took the turn left the
++ * state it wants, and that state is what stays.
++ *
++ * What is NOT read, and why the caller's shape makes it so:
++ *
++ *   - The node's state. `applyTurnLabels` reads it for the #352 bend anyway, and a
++ *     closed node is exactly the state that bend serves: the release that lands on
++ *     a closed node has its labels taken off, which standing down would only
++ *     prevent — the in-progress guard would stay on work nobody will touch. So
++ *     `nodeClosed` is passed `false` and closure stays this phase's own cleanup,
++ *     the same shape the refusal's label move took (`dispatch-agent.ts`).
++ *   - The head's checks. Nothing machinery-side stands behind them for a release
++ *     ending (`checksScope: "none"`): a verdict flow's own word on the thread — the
++ *     dispatch its verdict makes, the claim that took the ask — is a newer thread
++ *     event the judgment already reads, and the `with-person` hand-off validation
++ *     below runs precisely on a head whose checks have NOT concluded (#632). A
++ *     concluded check beside this move is the ordinary hand-back of a PR whose
++ *     mirror is green, not a race.
++ *
+  * Usage:
+  *   manage-turn-labels.ts --phase running|with-person|closed --number N [--repo OWNER/REPO]
++ *     [--ask ID] [--run-id ID] [--ending-comment-id ID]
+  */
+ import { parseArgs } from "node:util";
+ import { applyTurnLabels } from "./lib/turn-labels.ts";
++import { readRunWatchThread, readers } from "../../adapters/github/thread.ts";
++import { handbackStands } from "../../domain/work/handback.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ 
+ export interface ManageTurnLabelsArgs {
+   phase: "running" | "with-person" | "closed";
+   number: string | number;
+   repo?: string;
++  /**
++   * The ask this run claimed (#285), the value the claim step published. The
++   * judgment's anchor: the turn's identity, without which nothing this run holds
++   * can be checked against the thread. Absent or zero, the judgment is not asked.
++   */
++  ask?: string;
++  /** The run id beside the ask, the other half of the claim's identity. */
++  "run-id"?: string;
++  /**
++   * The ending comment THIS run's writer wrote moments ago, when it wrote one: the
++   * result step's on the ordinary endings, the cancellation report's on a cancelled
++   * run. Present, it is the thread word this move rides behind; absent, the claim
++   * is — a claim is not a turn event, but the ask it claims is the word after which
++   * nothing may have moved the turn.
++   */
++  "ending-comment-id"?: string;
+ }
+ 
+ export const ref = defineScript<ManageTurnLabelsArgs>(import.meta.url);
+@@ -49,6 +95,9 @@ function main(): void {
+       phase: { type: "string" },
+       number: { type: "string" },
+       repo: { type: "string" },
++      ask: { type: "string" },
++      "run-id": { type: "string" },
++      "ending-comment-id": { type: "string" },
+     },
+   });
+ 
+@@ -61,6 +110,42 @@ function main(): void {
+     process.exit(2);
+   }
+ 
++  // The judgment before the release move (#998), in the shape the refusal's label
++  // move wired: the thread is the one read this gate makes, a stand-down moves
++  // nothing and says why, and the gate is the anchor — a caller that names no ask
++  // is not handing the turn over, and the phase moves as it always did.
++  const askId = Number(values.ask ?? 0) || 0;
++  if (values.phase === "with-person" && askId > 0) {
++    const repo = values.repo ?? process.env.GITHUB_REPOSITORY ?? "";
++    let thread;
++    try {
++      thread = readRunWatchThread(repo, values.number).entries;
++    } catch (error) {
++      console.error(`::warning::could not read the thread on #${values.number}: ${(error as Error).message}`);
++    }
++    const runId = Number(values["run-id"] ?? 0) || 0;
++    const endingId = Number(values["ending-comment-id"] ?? 0) || 0;
++    const verdict = handbackStands({
++      thread,
++      readers,
++      // Not read — see the doc comment above: nothing machinery-side stands behind
++      // the head's checks for a release ending, and #632's hand-off validation below
++      // is what runs when they have not concluded.
++      checks: undefined,
++      checksScope: "none",
++      // Not read — the closed case is the #352 bend below, and it takes the labels
++      // off a closed node, which is the cleanup a closed node needs.
++      nodeClosed: false,
++      anchor: { newest: endingId > 0 ? endingId : askId, ask: askId, ...(runId > 0 ? { run: runId } : {}) },
++      justWritten: false,
++    });
++    if (!verdict.stands) {
++      console.error(`the label move on #${values.number} stands down: ${verdict.why}`);
++      console.error("something newer holds the turn, and the state it left stays");
++      return;
++    }
++  }
++
+   applyTurnLabels(values.phase as (typeof PHASES)[number], values.repo ?? "", String(values.number));
+ }
+ 
+diff --git a/src/entrypoints/machinery/notify-limit-reached.test.ts b/src/entrypoints/machinery/notify-limit-reached.test.ts
+index 638202afb..0a6766f7f 100644
+--- a/src/entrypoints/machinery/notify-limit-reached.test.ts
++++ b/src/entrypoints/machinery/notify-limit-reached.test.ts
+@@ -1,6 +1,5 @@
+ import { describe, expect, test } from "bun:test";
+-import { join } from "node:path";
+-import { runWithFakeGh, scriptPath } from "./testing/harness.ts";
++import { runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+ 
+ describe("notify-limit-reached.ts", () => {
+   test("mentions the notify login when given", () => {
+@@ -75,4 +74,206 @@ describe("notify-limit-reached.ts", () => {
+     const commentCall = r.ghCalls.find((c) => c.includes("comment"))?.join(" ");
+     expect(commentCall).toContain("ran out of time");
+   });
++
++  /**
++   * The notice is a person-ward handover, so it passes the shared handover judgment
++   * before it writes (#998), in the shape `report-cancelled-run.ts` wired: the run's
++   * own #285 identity is the anchor, the reads are the thread and the node state, and
++   * a stand-down posts nothing — something newer holds the turn and its flow will
++   * speak for the run. `--ask`/`--run-id` are the same ids the claim and the result
++   * comment carried; `--ending-comment-id` is the ending comment the result step
++   * wrote when it wrote one.
++   */
++  describe("the judgment before the notice (#998)", () => {
++    const args = ["--number", "7", "--agent", "engineer", "--notify", "octocat", "--ask", "55", "--run-id", "4359"];
++    const env = { GITHUB_REPOSITORY: "owner/repo" };
++
++    /**
++     * The thread and the node state the judgment reads before the notice posts, on a
++     * thread where nothing has moved since the claim: the ask is a person's command,
++     * and nothing newer stands on the node.
++     */
++    const standingThread: FakeGhRule = {
++      match: ["repos/owner/repo/issues/7/comments", "--paginate"],
++      stdout: JSON.stringify([{ id: 55, body: "/engineer", created_at: "2024-01-01T00:00:00Z", user: { type: "User" } }]),
++    };
++    const openNode: FakeGhRule = { match: ["api", "repos/owner/repo/issues/7"], stdout: '{"state":"open"}' };
++    // The notice POST last: its argv carries `issue comment`, which is a substring of
++    // the comment reads too, so the reads must have their rules first.
++    const endingPost = (code = 0): FakeGhRule => ({ match: ["issue", "comment"], code });
++
++    /**
++     * The ending comment the result step wrote on the no-mention shape: the limit
++     * ending on the thread, answering this run's claim. It is the word the notice
++     * rides behind when it exists.
++     */
++    const endingThread: FakeGhRule = {
++      match: ["repos/owner/repo/issues/7/comments", "--paginate"],
++      stdout: JSON.stringify([
++        { id: 55, body: "/engineer", created_at: "2024-01-01T00:00:00Z", user: { type: "User" } },
++        { id: 900, body: "Atomaton: `engineer` ran out of time.\n<!-- atomaton:ended=limit answers=55 run=4359 -->", created_at: "2024-01-01T00:01:00Z", user: { type: "Bot" } },
++      ]),
++    };
++
++    test("posts the notice behind the claim when nothing newer stands on the thread", () => {
++      const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), args, {
++        env,
++        rules: [standingThread, openNode, endingPost()],
++      });
++      expect(r.status).toBe(0);
++      // The judgment's two reads (the thread, the node state) precede the one POST,
++      // and nothing else: the checks are not read on this path — see the script's doc
++      // comment — so three calls is the whole of the notice's traffic.
++      expect(r.ghCalls).toHaveLength(3);
++      expect(r.ghCalls.filter((call) => call.includes("comment")).length).toBe(1);
++      const call = r.ghCalls.find((c) => c.includes("comment")) ?? [];
++      expect(call[call.indexOf("--body") + 1] ?? "").toContain("@octocat");
++    });
++
++    test("the ending the result step wrote anchors the notice when it is the newest word", () => {
++      const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), [...args, "--ending-comment-id", "900"], {
++        env,
++        rules: [endingThread, openNode, endingPost()],
++      });
++      expect(r.status).toBe(0);
++      expect(r.ghCalls.some((call) => call.includes("comment"))).toBe(true);
++    });
++
++    /**
++     * A newer person's command after the ending took the turn: the ending is no
++     * longer the thread's newest word, and a notice beside it would hand the node to
++     * a person over a run that is coming for the new command.
++     */
++    test("a newer command after the ending stands the notice down", () => {
++      const overtaken: FakeGhRule = {
++        match: ["repos/owner/repo/issues/7/comments", "--paginate"],
++        stdout: JSON.stringify([
++          { id: 55, body: "/engineer", created_at: "2024-01-01T00:00:00Z", user: { type: "User" } },
++          { id: 900, body: "Atomaton: `engineer` ran out of time.\n<!-- atomaton:ended=limit answers=55 run=4359 -->", created_at: "2024-01-01T00:01:00Z", user: { type: "Bot" } },
++          { id: 950, body: "/engineer", created_at: "2024-01-01T00:02:00Z", user: { type: "User" } },
++        ]),
++      };
++      const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), [...args, "--ending-comment-id", "900"], {
++        env,
++        rules: [overtaken, openNode, endingPost()],
++      });
++      expect(r.status).toBe(0);
++      expect(r.ghCalls.some((call) => call.includes("comment"))).toBe(false);
++      expect(r.stderr).toContain("stands down");
++    });
++
++    /** Read lag: an ending named but not yet in the listing is the read behind, not the thread moved. */
++    test("an ending named but absent from the listing still stands", () => {
++      const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), [...args, "--ending-comment-id", "900"], {
++        env,
++        rules: [standingThread, openNode, endingPost()],
++      });
++      expect(r.status).toBe(0);
++      expect(r.ghCalls.some((call) => call.includes("comment"))).toBe(true);
++    });
++
++    /** A separate claim beside a person's ask (#285): another run took the turn over while this one died. */
++    test("a newer claim stands the notice down, and nothing posts", () => {
++      const claimed: FakeGhRule = {
++        match: ["repos/owner/repo/issues/7/comments", "--paginate"],
++        stdout: JSON.stringify([
++          { id: 55, body: "/engineer", created_at: "2024-01-01T00:00:00Z", user: { type: "User" } },
++          { id: 56, body: "<!-- atomaton:took=55 run=99 -->", created_at: "2024-01-01T00:00:10Z", user: { type: "Bot" } },
++        ]),
++      };
++      const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), args, {
++        env,
++        rules: [claimed, openNode, endingPost()],
++      });
++      expect(r.status).toBe(0);
++      expect(r.ghCalls.some((call) => call.includes("comment"))).toBe(false);
++      expect(r.stderr).toContain("stands down");
++    });
++
++    /**
++     * The in-place shape: the ask's own marker now names the run that holds the turn.
++     * The marker is the machinery's comment — the minted marker a body-started run
++     * claims (#636) — because a person's comment has its tags stripped (#972): a
++     * `took` line in a person's body is prose about the format, never a record.
++     */
++    test("a takeover on the ask's marker stands the notice down", () => {
++      const takeover: FakeGhRule = {
++        match: ["repos/owner/repo/issues/7/comments", "--paginate"],
++        stdout: JSON.stringify([
++          {
++            id: 55,
++            body: "Atomaton: `engineer` starting on this issue.\n<!-- atomaton:took=55 run=99 -->",
++            created_at: "2024-01-01T00:00:00Z",
++            user: { type: "Bot" },
++          },
++        ]),
++      };
++      const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), args, {
++        env,
++        rules: [takeover, openNode, endingPost()],
++      });
++      expect(r.status).toBe(0);
++      expect(r.ghCalls.some((call) => call.includes("comment"))).toBe(false);
++    });
++
++    /** A newer dispatch is a turn event the listing read can see; the newest-event rule stands it down. */
++    test("a newer dispatch on the thread stands the notice down", () => {
++      const dispatched: FakeGhRule = {
++        match: ["repos/owner/repo/issues/7/comments", "--paginate"],
++        stdout: JSON.stringify([
++          { id: 55, body: "/engineer", created_at: "2024-01-01T00:00:00Z", user: { type: "User" } },
++          {
++            id: 56,
++            body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.",
++            created_at: "2024-01-01T00:00:10Z",
++            user: { type: "Bot" },
++          },
++        ]),
++      };
++      const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), args, {
++        env,
++        rules: [dispatched, openNode, endingPost()],
++      });
++      expect(r.status).toBe(0);
++      expect(r.ghCalls.some((call) => call.includes("comment"))).toBe(false);
++    });
++
++    /** A closed node is nobody's turn to hand to a person (#352), through the judgment. */
++    test("a node that closed stands the notice down", () => {
++      const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), args, {
++        env,
++        rules: [standingThread, { match: ["api", "repos/owner/repo/issues/7"], stdout: '{"state":"closed"}' }, endingPost()],
++      });
++      expect(r.status).toBe(0);
++      expect(r.ghCalls.some((call) => call.includes("comment"))).toBe(false);
++    });
++
++    /** An unreadable thread stands the notice down: the step exits clean either way. */
++    test("a thread nobody could read stands the notice down, and the step exits clean", () => {
++      const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), args, {
++        env,
++        rules: [{ ...standingThread, code: 1 }, openNode, endingPost()],
++      });
++      expect(r.status).toBe(0);
++      expect(r.ghCalls.some((call) => call.includes("comment"))).toBe(false);
++      expect(r.stderr).toContain("::warning::could not read the thread");
++    });
++
++    /**
++     * A run that claimed nothing names no anchor, so the judgment is not asked and
++     * the notice posts as it always did — the ids arrive as `0` from the step for the
++     * claimless shape (#636).
++     */
++    test("a run that claimed no ask posts the notice without reading the thread", () => {
++      const r = runWithFakeGh(
++        scriptPath("notify-limit-reached.ts"),
++        ["--number", "7", "--agent", "engineer", "--notify", "octocat"],
++        { rules: [endingPost()] },
++      );
++      expect(r.status).toBe(0);
++      expect(r.ghCalls).toHaveLength(1);
++      const call = r.ghCalls[0] ?? [];
++      expect(call[call.indexOf("--body") + 1] ?? "").toContain("@octocat");
++    });
++  });
+ });
+diff --git a/src/entrypoints/machinery/notify-limit-reached.ts b/src/entrypoints/machinery/notify-limit-reached.ts
+index bb20547ce..cb62eea0e 100644
+--- a/src/entrypoints/machinery/notify-limit-reached.ts
++++ b/src/entrypoints/machinery/notify-limit-reached.ts
+@@ -20,6 +20,39 @@
+  * does not reach them — a run cut off before its final turn has a report to salvage,
+  * and a failure has none at all.
+  *
++ * ## The judgment before the notice posts (#998)
++ *
++ * The notice is a person-ward handover: it says the run stopped and asks a person to
++ * retry, which is the ball moving to a person. So it passes the shared handover
++ * judgment (`domain/work/handback.ts`) before it writes — the same wiring
++ * `report-cancelled-run.ts` and the four paths #1001 wired took — and a stand-down
++ * posts nothing: something newer holds the turn, and its flow will speak for the run.
++ *
++ * The anchor is the run's own #285 identity (`--ask`/`--run-id`, the same ids the
++ * claim and the result comment carried), plus `--ending-comment-id` — the ending
++ * comment `post-result-comment` just wrote, when it wrote one. Two shapes, by whether
++ * that comment exists:
++ *
++ *   - It exists (`notified` was false because the comment did not name a person — no
++ *     notify configured, or the mention silenced on a closed node): the ending IS the
++ *     run's word on the thread, and it is the word the notice rides behind.
++ *   - It does not (the ending writer stood down on the same judgment, or its write
++ *     failed): the claim is the run's word — the ask it still holds — and the ask is
++ *     the anchor, the same shape `report-cancelled-run.ts` names.
++ *
++ * The checks are not read, and the scope is `none`: a limit ending is `spent` or
++ * `looped` (`domain/work/turn.ts`'s `endingOf` answers both before its
++ * awaiting-checks branch), so the runner arms no wait behind it (`armsChecksWait` is
++ * the awaiting-checks park alone) and no verdict flow stands behind the head's checks
++ * — the verdict that dispatched this run already spent itself. Reading the checks
++ * here would be the reads the judgment cannot use, and a `concluded` scope would
++ * stand down every notice on a pull request whose checks ever concluded — the
++ * machinery validation runs that the verdict dispatched in the first place included.
++ *
++ * A run that claimed nothing (`ask=0`, the claimless shape #636 names) asks no
++ * judgment either: nothing this run holds can be moved, and a handover judged on
++ * nothing would stand down every run that reached here without a claim.
++ *
+  * The tally is NOT here. It is computed once, by `post-result-comment.ts`, and written
+  * on that comment's footer: two scripts reading the same session to say the same thing
+  * is the duplication this repository keeps deleting, and the copy that drifted would
+@@ -27,10 +60,13 @@
+  * failure path where no result comment is posted, the tally is not on the thread at
+  * all. The sentence above still is.
+  *
+- * Usage: notify-limit-reached.ts --number N --agent AGENT [--notify LOGIN] [--ended-because runtime|iterations|loop]
++ * Usage: notify-limit-reached.ts --number N --agent AGENT [--notify LOGIN] [--ended-because runtime|iterations|loop] [--ask ID] [--run-id ID] [--ending-comment-id ID]
+  */
+ import { parseArgs } from "node:util";
+ import { gh } from "../../adapters/github/gh.ts";
++import { readRunWatchThread, readers } from "../../adapters/github/thread.ts";
++import { readTargetState } from "../../adapters/github/target-state.ts";
++import { handbackStands } from "../../domain/work/handback.ts";
+ import { withLLMContext } from "../../adapters/github/tags.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ 
+@@ -48,6 +84,20 @@ export interface NotifyLimitReachedArgs {
+    * a task that was never too big.
+    */
+   "ended-because"?: string;
++  /**
++   * The ask this run claimed (#285), the same value the claim and the result comment
++   * carried. The judgment's anchor: the turn's identity, without which nothing this
++   * run holds can be checked against the thread.
++   */
++  ask?: string;
++  /** The run id beside the ask, the other half of the claim's identity. */
++  "run-id"?: string;
++  /**
++   * The ending comment `post-result-comment` wrote moments ago, when it wrote one.
++   * Present, it is the thread word this notice rides behind; absent, the claim is —
++   * see the doc comment above for both shapes.
++   */
++  "ending-comment-id"?: string;
+ }
+ 
+ export const ref = defineScript<NotifyLimitReachedArgs>(import.meta.url);
+@@ -66,6 +116,9 @@ function main(): void {
+       agent: { type: "string" },
+       notify: { type: "string" },
+       "ended-because": { type: "string" },
++      ask: { type: "string" },
++      "run-id": { type: "string" },
++      "ending-comment-id": { type: "string" },
+     },
+   });
+ 
+@@ -74,6 +127,50 @@ function main(): void {
+     process.exit(2);
+   }
+ 
++  // The judgment before the notice (#998), in the shape `report-cancelled-run.ts`
++  // wired: the reads are the caller's, a stand-down writes nothing, and the gate is
++  // the claim — a run that named none asks for nothing. A stand-down is not a
++  // failure: the newer flow that took the turn will speak for the run, and the
++  // notice would be a second, older word over it.
++  const askId = Number(values.ask ?? 0) || 0;
++  if (askId > 0) {
++    const repo = process.env.GITHUB_REPOSITORY ?? "";
++    let thread;
++    try {
++      thread = readRunWatchThread(repo, values.number).entries;
++    } catch (error) {
++      console.error(`::warning::could not read the thread on #${values.number}: ${(error as Error).message}`);
++    }
++    let nodeClosed = false;
++    try {
++      const state = readTargetState(values.number, repo);
++      if (state.known && state.state !== "open") nodeClosed = true;
++    } catch (error) {
++      console.error(`::warning::could not read #${values.number}'s state: ${(error as Error).message}`);
++    }
++    // The word this notice rides behind: the ending comment when the ending writer
++    // wrote one, the claim otherwise — both are this run's own words, and neither
++    // may have been overtaken by the time the notice speaks.
++    const endingId = Number(values["ending-comment-id"] ?? 0) || 0;
++    const runId = Number(values["run-id"] ?? 0) || 0;
++    const verdict = handbackStands({
++      thread,
++      readers,
++      // Not read: see the doc comment — a limit ending is a `spent`/`looped` one, and
++      // the runner arms no wait behind it for the verdict flow to own.
++      checks: undefined,
++      checksScope: "none",
++      nodeClosed,
++      anchor: { newest: endingId > 0 ? endingId : askId, ask: askId, ...(runId > 0 ? { run: runId } : {}) },
++      justWritten: false,
++    });
++    if (!verdict.stands) {
++      console.error(`the limit notice on #${values.number} stands down: ${verdict.why}`);
++      console.error("something newer holds the turn, and its flow will speak for the run");
++      return;
++    }
++  }
++
+   // Tagged out of the model's context. This is addressed to a person -- it names
+   // one, and asks them to retry -- and the next run can do nothing with it but
+   // carry it.
+diff --git a/src/entrypoints/machinery/post-result-comment.test.ts b/src/entrypoints/machinery/post-result-comment.test.ts
+index 1f5cbe235..c3d31c17e 100644
+--- a/src/entrypoints/machinery/post-result-comment.test.ts
++++ b/src/entrypoints/machinery/post-result-comment.test.ts
+@@ -8,7 +8,7 @@ import { buildFooter } from "./lib/post-result/footer.ts";
+ import { lastAgentText } from "./lib/post-result/run-facts.ts";
+ import type { Session } from "../../domain/work/session.ts";
+ import { logExcerpt } from "./lib/failure-notice.ts";
+-import { runWithFakeGh, scriptPath } from "./testing/harness.ts";
++import { runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+ 
+ describe("post-result-comment.ts buildCommentBody", () => {
+   test("mentions notify when there is no directive and the chain does not continue", () => {
+@@ -2136,7 +2136,13 @@ describe("post-result-comment.ts on a hard crash", () => {
+       const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
+         cwd: dir,
+         env: { GITHUB_REPOSITORY: "owner/repo" },
+-        rules: [{ match: ["api", "comments"], code: 1, stdout: "gh: refused" }],
++        // The thread listing the judgment reads (#998) first — an empty page, which
++        // the anchor reads as a read that has not caught up with the claim yet and
++        // stands the handover on — and then the POST, refused.
++        rules: [
++          { match: ["repos/owner/repo/issues/461/comments", "--paginate"], stdout: "[]" },
++          { match: ["api", "comments"], code: 1, stdout: "gh: refused" },
++        ],
+       });
+       expect(r.status).not.toBe(0);
+       expect(r.stderr).toContain("Failed to post result comment");
+@@ -2145,3 +2151,190 @@ describe("post-result-comment.ts on a hard crash", () => {
+     }
+   });
+ });
++
++/**
++ * #998: the result comment is a handover when the machinery's sentence hands the turn
++ * to a person, or when the run parks it on the required checks — and both were
++ * decided on reads that are seconds old by the time the comment posts. The shared
++ * handover judgment (`domain/work/handback.ts`) is asked first, and a stand-down
++ * posts nothing: `comment_id` stays empty, and the newer flow's own ending speaks
++ * for the run.
++ */
++describe("post-result-comment.ts and the handover judgment (#998)", () => {
++  const minutesAt = (second: number) => `2024-01-01T00:00:${String(second).padStart(2, "0")}Z`;
++
++  function run(args: string[], rules: FakeGhRule[]) {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
++    try {
++      writeFileSync(join(dir, "atomaton_output.txt"), "Done.");
++      const r = runWithFakeGh(
++        scriptPath("post-result-comment.ts"),
++        ["--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt"), ...args],
++        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules },
++      );
++      const post = r.ghCalls.filter((call) => call.includes("--method") && call.includes("POST"));
++      return { ...r, post, body: post[0]?.join(" ") ?? "" };
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
++  }
++
++  // The machinery's sentence to a person is what makes this comment a handover, so
++  // the gate is `--notify` plus an ending that names a person — a finished run here.
++  const PERSON_ARGS = ["--number", "700", "--type", "issue", "--agent", "engineer", "--notify", "octocat", "--ask", "800", "--run-id", "42"];
++
++  // Rule order matters: the listing read and the POST share their path (`issues/700/
++  // comments`), and the state read shares the issue path — each rule carries the one
++  // needle the others lack, and the listing rule comes first.
++  const listing = (comments: unknown[], code = 0) => ({
++    match: ["repos/owner/repo/issues/700/comments", "--paginate"],
++    stdout: JSON.stringify(comments),
++    code,
++  });
++  /** The ask, as the thread holds it: a person's command the run claimed. */
++  const askCommand = { id: 800, body: "/engineer", created_at: minutesAt(0), user: { type: "User" } };
++  const openNode = { match: ["api", "repos/owner/repo/issues/700"], stdout: '{"state":"open"}' };
++  const post = { match: ["api", "comments"], stdout: "42" };
++
++  test("a person's handover posts when nothing newer stands on the thread", () => {
++    const r = run(PERSON_ARGS, [listing([askCommand]), post, openNode]);
++    expect(r.status, r.stderr).toBe(0);
++    expect(r.post, "the comment posted").toHaveLength(1);
++    expect(r.body).toContain("@octocat");
++    expect(r.body).toContain("nothing runs next");
++  });
++
++  test("a newer dispatch on the thread stands the person's handover down, and nothing posts", () => {
++    const r = run(PERSON_ARGS, [
++      listing([
++        askCommand,
++        {
++          id: 801,
++          body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.",
++          created_at: minutesAt(10),
++          user: { type: "Bot" },
++        },
++      ]),
++      post,
++      openNode,
++    ]);
++    expect(r.status).toBe(0);
++    expect(r.post, "the newer flow owns the turn").toHaveLength(0);
++    expect(r.stderr).toContain("stands down");
++  });
++
++  test("a newer claim beside the ask stands the person's handover down", () => {
++    const r = run(PERSON_ARGS, [
++      listing([
++        askCommand,
++        // A separate claim beside a person's ask (#285): another run took the turn
++        // over while this one was writing its result.
++        { id: 801, body: "<!-- atomaton:took=800 run=99 -->", created_at: minutesAt(10), user: { type: "Bot" } },
++      ]),
++      post,
++      openNode,
++    ]);
++    expect(r.status).toBe(0);
++    expect(r.post).toHaveLength(0);
++  });
++
++  test("a hold the machinery armed after the ask stands the person's handover down", () => {
++    const r = run(PERSON_ARGS, [
++      listing([
++        askCommand,
++        // A machinery hold for a validation its own tool dispatched: a turn event
++        // newer than the ask, so the thread's newest word is not the handover's —
++        // "nothing runs next" beside a hold in flight says something false. The
++        // hold is the anchor's word only for the `awaiting-checks` park, whose
++        // machinery sentence expects it; a person-ward mention does not.
++        { id: 801, body: "<!-- atomaton:hold=validation -->\nAtomaton: a validation is running.", created_at: minutesAt(10), user: { type: "Bot" } },
++      ]),
++      post,
++      openNode,
++    ]);
++    expect(r.status).toBe(0);
++    expect(r.post).toHaveLength(0);
++    expect(r.stderr).toContain("stands down");
++  });
++
++  test("a thread nobody could read stands the person's handover down", () => {
++    const r = run(PERSON_ARGS, [listing([], 1), post, openNode]);
++    expect(r.status).toBe(0);
++    expect(r.post).toHaveLength(0);
++    expect(r.stderr).toContain("::warning::could not read the thread");
++  });
++
++  // The park (#937): the run waiting on its own required checks holds the turn for
++  // the verdict flow the runner arms. The judgment's `concluded` scope is what the
++  // checks read answers, and the run's own hold (`atomaton:hold=validation`, written
++  // by its `check_merge_readiness` after the ask) is the newest event it may expect.
++  const PARK_ARGS = [
++    "--number", "710", "--type", "pr", "--agent", "reviewer", "--ask", "810", "--run-id", "42",
++    "--readiness-blockers", "checks-pending",
++  ];
++  const parkListing = (comments: unknown[]) => ({
++    match: ["repos/owner/repo/issues/710/comments", "--paginate"],
++    stdout: JSON.stringify(comments),
++  });
++  /** The ask the run claimed, as a dispatch marker claimed in place (#285). */
++  const claimedMarker = (id: number) => ({
++    id,
++    body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=reviewer -->\n/reviewer\n<!-- atomaton:took=810 run=42 -->",
++    created_at: minutesAt(0),
++    user: { type: "Bot" },
++  });
++  const hold = (id: number) => ({
++    id,
++    body: "<!-- atomaton:hold=validation -->\nAtomaton: a validation is running.",
++    created_at: minutesAt(10),
++    user: { type: "Bot" },
++  });
++  const PR_VIEW = {
++    match: ["pr", "view", "710"],
++    stdout: '{"state":"open","headRefOid":"abc1234","baseRefName":"main"}',
++  };
++  const BRANCH_RULES = {
++    match: ["rules/branches/main"],
++    stdout: '[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"check"}]}}]',
++  };
++  const checkRuns = (status: string, conclusion?: string) => ({
++    match: ["commits/abc1234/check-runs"],
++    stdout: JSON.stringify({ check_runs: [{ name: "check", status, ...(conclusion === undefined ? {} : { conclusion }) }] }),
++  });
++
++  test("the park posts when the checks are still running and only the run's own hold is newer", () => {
++    const r = run(PARK_ARGS, [parkListing([claimedMarker(810), hold(811)]), PR_VIEW, BRANCH_RULES, checkRuns("in_progress"), post]);
++    expect(r.status, r.stderr).toBe(0);
++    expect(r.post, "the park is written").toHaveLength(1);
++    expect(r.body).toContain("<!-- atomaton:ended=waiting answers=810 run=42 -->");
++  });
++
++  test("the park stands down when the checks have their conclusion — the verdict owns the hand-off", () => {
++    const r = run(PARK_ARGS, [parkListing([claimedMarker(810), hold(811)]), PR_VIEW, BRANCH_RULES, checkRuns("completed", "success"), post]);
++    expect(r.status).toBe(0);
++    expect(r.post).toHaveLength(0);
++    expect(r.stderr).toContain("stands down");
++  });
++
++  test("the park stands down when something newer than the run's own hold took the turn", () => {
++    const r = run(PARK_ARGS, [
++      parkListing([
++        claimedMarker(810),
++        hold(811),
++        {
++          id: 812,
++          body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this pull request.",
++          created_at: minutesAt(20),
++          user: { type: "Bot" },
++        },
++      ]),
++      PR_VIEW,
++      BRANCH_RULES,
++      checkRuns("in_progress"),
++      post,
++    ]);
++    expect(r.status).toBe(0);
++    expect(r.post).toHaveLength(0);
++    expect(r.stderr).toContain("stands down");
++  });
++});
+diff --git a/src/entrypoints/machinery/post-result-comment.ts b/src/entrypoints/machinery/post-result-comment.ts
+index aa3655f10..2e9f9dc28 100644
+--- a/src/entrypoints/machinery/post-result-comment.ts
++++ b/src/entrypoints/machinery/post-result-comment.ts
+@@ -17,6 +17,10 @@
+  *     --run-url URL [--ending-comment PATH]
+  * Writes `comment_id=<id>` to $GITHUB_OUTPUT when a comment is posted.
+  *
++ * A person-ward ending whose turn something newer took is not posted at all (#998):
++ * the shared handover judgment (`domain/work/handback.ts`) stands it down before the
++ * post, `comment_id` stays empty, and the flow that took the turn speaks for the run.
++ *
+  * ## This is the only writer of a run's ending
+  *
+  * It used to speak only for a run whose "Run agent" step SUCCEEDED. The step can also
+@@ -78,9 +82,14 @@ import { isTrue } from "./lib/flags.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { writeStepOutput } from "./lib/step-output.ts";
+ import { cutShort, howItWasCutShort, reachedLimit } from "./lib/post-result/ending.ts";
+-import { buildCommentBody, makesCompletionMention } from "./lib/post-result/comment-body.ts";
++import { buildCommentBody, makesCompletionMention, endingHere } from "./lib/post-result/comment-body.ts";
+ import { appendFooter } from "./lib/post-result/footer.ts";
+ import { lastAgentText, nodeFacts, readSession, tokenUsageLine } from "./lib/post-result/run-facts.ts";
++import { readRunWatchThread, readers } from "../../adapters/github/thread.ts";
++import { readPullRequest } from "../../adapters/github/pull-request.ts";
++import { readTargetState } from "../../adapters/github/target-state.ts";
++import { handbackStands } from "../../domain/work/handback.ts";
++import { checksOnHead } from "./lib/handoff-validation.ts";
+ 
+ export interface PostResultCommentArgs {
+   number: string | number;
+@@ -219,9 +228,9 @@ export const ref = defineScript<PostResultCommentArgs>(import.meta.url);
+  * a `sudo` it was refused, an ending it could not read), or atoma's own exit was a
+  * failure and the flag was never written, which is the conservative direction.
+  */
+-function colourForStepFailure(stepFailed: boolean, atomaFailed: boolean): void {
++function colourForStepFailure(stepFailed: boolean, atomaFailed: boolean, note?: string): void {
+   if (!stepFailed || atomaFailed) return;
+-  console.error("The machinery failed, not the agent; the notice healed the thread, but the run stays red.");
++  console.error(note ?? "The machinery failed, not the agent; the notice healed the thread, but the run stays red.");
+   process.exitCode = 1;
+ }
+ 
+@@ -467,6 +476,98 @@ function main(): void {
+   // these two only for the sentence about continuing.
+   const advice = { target: facts.target, parentIssue: facts.parentIssue };
+ 
++  // ## The handover the comment is, and the judgment it passes (#998)
++  //
++  // Two endings here hand the turn somewhere other than to a run: the machinery's own
++  // sentence hands it to a person (the mention — "no agent will run next, the turn is
++  // yours"), and an `awaiting-checks` park holds it for the verdict flow the runner
++  // arms behind it (`loop.ts`'s `Arm the wait`). Both were decided on reads that are
++  // seconds old by the time the comment posts — the same window #961 closed on the
++  // expiry — and a newer claim, dispatch or check conclusion makes the sentence false.
++  // So both pass the shared handover judgment first (`domain/work/handback.ts`), and a
++  // stand-down posts nothing: `comment_id` stays empty, which is what keeps `Record
++  // run metadata` from building on a comment that was not written, and keeps `Arm the
++  // wait` from arming a wait whose ask does not exist — that step fails loudly when
++  // the ask is missing, and its expiry is what hands the node back.
++  //
++  // The gate is the run's claim. The step only runs when the claim succeeded, so a run
++  // reaching here in production claimed an ask (#285) and `--ask`/`--run-id` carry its
++  // identity; the anchor's word is that ask — the ending this comment is about to
++  // write does not exist yet, and the claim is what keeps the turn. A run that claimed
++  // nothing (`ask=0`) names no anchor, and the judgment is not asked: nothing this run
++  // holds can be moved, and a handover judged on nothing would stand down every run
++  // that reached here without a claim.
++  const askId = Number(values.ask ?? 0) || 0;
++  const runId = Number(values["run-id"] ?? 0) || 0;
++  const ending = endingHere(mentionSignals);
++  const personWard = makesCompletionMention(mentionSignals) || ending.ended === "awaiting-checks";
++  if (personWard && askId > 0) {
++    const repo = process.env.GITHUB_REPOSITORY ?? "";
++    let thread;
++    try {
++      thread = readRunWatchThread(repo, values.number).entries;
++    } catch (error) {
++      console.error(`::warning::could not read the thread on #${values.number}: ${(error as Error).message}`);
++    }
++    // The checks are this handover's own wait only on the park — the `concluded`
++    // scope: the verdict that wrote them owns the hand-off whichever way it went.
++    // Every other ending has nothing machinery-side standing behind them, so they are
++    // not read: the reads would be ones the judgment cannot use.
++    let checks;
++    // An issue's state is already in `facts` (the mention decision read it); a pull
++    // request's is not, and closed there means merged or dropped as much as closed.
++    let nodeClosed = values.type === "issue" ? facts.issueClosed : false;
++    if (ending.ended === "awaiting-checks") {
++      try {
++        const pr = readPullRequest<{ state?: string; headRefOid?: string; baseRefName?: string }>(repo, Number(values.number), [
++          "state",
++          "headRefOid",
++          "baseRefName",
++        ]);
++        if (pr.known) {
++          if ((pr.value.state ?? "").toUpperCase() !== "OPEN") nodeClosed = true;
++          checks = checksOnHead(repo, pr.value);
++        }
++      } catch (error) {
++        console.error(`::warning::could not read #${values.number}'s state and checks: ${(error as Error).message}`);
++      }
++    } else if (values.type !== "issue") {
++      const state = readTargetState(values.number, repo);
++      if (state.known && state.state !== "open") nodeClosed = true;
++    }
++    // The anchor's word: the run's claim on the thread — or the hold its own tool
++    // armed on the way to this park. A hold (`atomaton:hold=validation`) is a turn
++    // event this run itself wrote after its ask, and it did not move the turn: it is
++    // the machinery holding it for the validation the tool dispatched. Naming it as
++    // the newest-expected event is what keeps the park from standing down on its own
++    // machinery — while anything newer than THAT (a person's command, a newer
++    // dispatch, a newer turn's ending) still stands it down. On every other ending
++    // the hold is not this handover's word, and the ask is: a hold is a turn event,
++    // so a turn that says "nothing runs next" beside a hold in flight IS saying
++    // something false — and the ask's newest-event rule is what reads it so.
++    const hold =
++      ending.ended === "awaiting-checks"
++        ? thread?.filter((entry) => entry.id > askId && readers.isMachineryHold(entry.body)).at(-1)
++        : undefined;
++    const verdict = handbackStands({
++      thread,
++      readers,
++      checks,
++      checksScope: ending.ended === "awaiting-checks" ? "concluded" : "none",
++      nodeClosed,
++      anchor: { newest: hold?.id ?? askId, ask: askId, ...(runId > 0 ? { run: runId } : {}) },
++      justWritten: false,
++    });
++    if (!verdict.stands) {
++      console.error(`the result comment on #${values.number} stands down: ${verdict.why}`);
++      console.error("the run's ending was not posted: something newer owns the turn, and its flow will speak for it");
++      // The run's colour is still the run's colour: a machinery failure whose ending
++      // was stood down stays red for the same reason it would have with the notice.
++      colourForStepFailure(stepFailed, isTrue(values["atoma-failed"]), "The machinery failed, not the agent; the run stays red even with the ending stood down.");
++      return;
++    }
++  }
++
+   const body = buildCommentBody({
+     ...mentionSignals,
+     ...advice,
+diff --git a/src/entrypoints/machinery/report-cancelled-run.test.ts b/src/entrypoints/machinery/report-cancelled-run.test.ts
+index 3ca00f182..fe22cf789 100644
+--- a/src/entrypoints/machinery/report-cancelled-run.test.ts
++++ b/src/entrypoints/machinery/report-cancelled-run.test.ts
+@@ -1,5 +1,8 @@
+ import { describe, expect, test } from "bun:test";
+-import { runWithFakeGh, scriptPath } from "./testing/harness.ts";
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { runWithFakeGh, parseGithubOutput, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+ import { AGENT_TAG, ENDED_TAG, LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
+ import { recoveryLines } from "../../domain/work/comment-command.ts";
+ 
+@@ -17,13 +20,37 @@ import { recoveryLines } from "../../domain/work/comment-command.ts";
+ describe("report-cancelled-run.ts", () => {
+   const args = ["--number", "9", "--agent", "engineer", "--ask", "55", "--run-id", "4359"];
+ 
+-  test("posts a `stopped` ending answering the claim, tagged for a person", () => {
++  /**
++   * The thread and the node state the shared handover judgment reads before the
++   * ending posts (#998), on a thread where nothing has moved since the claim: the
++   * ask is a person's command, and nothing newer stands on the node.
++   */
++  const standingThread = {
++    match: ["repos/owner/repo/issues/9/comments", "--paginate"],
++    stdout: JSON.stringify([{ id: 55, body: "/engineer", created_at: "2024-01-01T00:00:00Z", user: { type: "User" } }]),
++  };
++  const openNode = { match: ["api", "repos/owner/repo/issues/9"], stdout: '{"state":"open"}' };
++  // The ending POST, through the comments API the way the result step posts, so the
++  // id comes back directly. Its argv carries the comments URL the thread read and the
++  // state read both substring-match (`api` + `repos/.../issues/9`), so this rule must
++  // sit between them: the thread read has `--paginate` and the state read has none of
++  // `--method`, and only this rule asks for `--method`.
++  const endingPost = (code = 0, stdout = "886") => ({ match: ["--method", "POST"], code, stdout });
++  const bodyOf = (r: { ghCalls: string[][] }) => {
++    const call = r.ghCalls.find((c) => c.includes("-f")) ?? [];
++    return (call[call.indexOf("-f") + 1] ?? "").replace(/^body=/, "");
++  };
++
++  test("posts a `stopped` ending answering the claim, tagged for a person, and publishes its id", () => {
++    const dir = mkdtempSync(join(tmpdir(), "cancelled-run-"));
++    try {
++    const githubOutput = join(dir, "github-output.txt");
+     const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
+-      rules: [{ match: ["issue", "comment"] }],
++      env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: githubOutput },
++      rules: [standingThread, endingPost(), openNode],
+     });
+     expect(r.status).toBe(0);
+-    const call = r.ghCalls.find((c) => c.includes("comment")) ?? [];
+-    const body = call[call.indexOf("--body") + 1] ?? "";
++    const body = bodyOf(r);
+     // The identity is the whole point: an ending that does not name the ask and run
+     // the claim carries answers nothing, and the claim survives it.
+     expect(ENDED_TAG.readProse(body)).toEqual({ verb: "stopped", answers: 55, run: 4359 });
+@@ -37,17 +64,127 @@ describe("report-cancelled-run.ts", () => {
+     for (const line of recoveryLines("engineer")) {
+       expect(body).toContain(line);
+     }
++    // The id is the release step's anchor on a cancellation (#998): the ending THIS
++    // run wrote is the word its label move rides behind, so it has to reach the
++    // workflow, the same way the result step publishes its `comment_id`.
++    expect(parseGithubOutput(readFileSync(githubOutput, "utf8"))).toEqual({ comment_id: "886" });
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
+   });
+ 
+   test("turns red when the comment does not land — the log is the only record left", () => {
+     const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
+-      rules: [{ match: ["issue", "comment"], code: 1 }],
++      env: { GITHUB_REPOSITORY: "owner/repo" },
++      rules: [standingThread, endingPost(1), openNode],
+     });
+     expect(r.status).toBe(1);
+     expect(r.stderr).toContain("::error::");
+     expect(r.stderr).toContain("could not post the cancelled run's ending");
+-    // A run that backs off and claims nothing posts nothing; this script has no such
+-    // path, so one call is the whole of its output.
++    // The judgment's two reads (the thread, the node state) precede the one POST: the
++    // handover is judged before it is written, and the write that failed is the
++    // thread's only loss.
++    expect(r.ghCalls.filter((call) => call.includes("--method")).length).toBe(1);
++  });
++
++  /**
++   * #998: the closing is a handover, and it stands down on the thread as it reads
++   * now. A newer run that took the ask over is a turn in flight — its own ending will
++   * close the claim in its own words — and a closing posted over it would hand the
++   * node to a person while a run works.
++   */
++  test("a newer claim on the ask stands the closing down, and nothing posts", () => {
++    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
++      env: { GITHUB_REPOSITORY: "owner/repo" },
++      rules: [
++        {
++          match: ["repos/owner/repo/issues/9/comments", "--paginate"],
++          stdout: JSON.stringify([
++            { id: 55, body: "/engineer", created_at: "2024-01-01T00:00:00Z", user: { type: "User" } },
++            // A separate claim beside a person's ask (#285): another run took the
++            // turn over while this one was dying.
++            { id: 56, body: "<!-- atomaton:took=55 run=99 -->", created_at: "2024-01-01T00:00:10Z", user: { type: "Bot" } },
++          ]),
++        },
++        endingPost(),
++        openNode,
++      ],
++    });
++    expect(r.status).toBe(0);
++    expect(r.ghCalls.some((call) => call.includes("--method"))).toBe(false);
++    expect(r.stderr).toContain("stands down");
++  });
++
++  /**
++   * A newer dispatch is on the thread: a run is coming for it, and "the turn came
++   * back" is false the moment the marker posts. The judgment's newest-event rule is
++   * what stands this down — a marker is an event a listing read can see.
++   */
++  test("a newer dispatch on the thread stands the closing down", () => {
++    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
++      env: { GITHUB_REPOSITORY: "owner/repo" },
++      rules: [
++        {
++          match: ["repos/owner/repo/issues/9/comments", "--paginate"],
++          stdout: JSON.stringify([
++            { id: 55, body: "/engineer", created_at: "2024-01-01T00:00:00Z", user: { type: "User" } },
++            {
++              id: 56,
++              body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.",
++              created_at: "2024-01-01T00:00:10Z",
++              user: { type: "Bot" },
++            },
++          ]),
++        },
++        endingPost(),
++        openNode,
++      ],
++    });
++    expect(r.status).toBe(0);
++    expect(r.ghCalls.some((call) => call.includes("--method"))).toBe(false);
++  });
++
++  /** A closed node is nobody's turn to hand to a person (#352), through the judgment. */
++  test("a node that closed stands the closing down", () => {
++    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
++      env: { GITHUB_REPOSITORY: "owner/repo" },
++      rules: [standingThread, endingPost(), { match: ["api", "repos/owner/repo/issues/9"], stdout: '{"state":"closed"}' }],
++    });
++    expect(r.status).toBe(0);
++    expect(r.ghCalls.some((call) => call.includes("--method"))).toBe(false);
++  });
++
++  /**
++   * An unreadable thread stands the closing down: writing a handover nobody could
++   * verify against the thread is the harm the judgment exists to prevent, and the
++   * claim a cancelled run left is dead on the read — `latestRequestOn` judges it by
++   * this run, which the cancellation finished — so the read-heal is what remains.
++   */
++  test("a thread nobody could read stands the closing down, and the step exits clean", () => {
++    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
++      env: { GITHUB_REPOSITORY: "owner/repo" },
++      rules: [{ ...standingThread, code: 1 }, endingPost(), openNode],
++    });
++    expect(r.status).toBe(0);
++    expect(r.ghCalls.some((call) => call.includes("--method"))).toBe(false);
++    expect(r.stderr).toContain("::warning::could not read the thread");
++  });
++
++  /**
++   * A run that claimed nothing names no anchor, so the judgment is not asked and the
++   * plain record of a run that stopped posts as it always did — the ids arrive as `0`
++   * from the step for the claimless shape (#636).
++   */
++  test("a run that claimed no ask posts the record without reading the thread", () => {
++    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), ["--number", "9", "--agent", "engineer"], {
++      rules: [endingPost()],
++    });
++    expect(r.status).toBe(0);
+     expect(r.ghCalls).toHaveLength(1);
++    expect(ENDED_TAG.readProse(bodyOf(r))).toEqual({
++      verb: "stopped",
++      answers: 0,
++      run: 0,
++    });
+   });
+ });
+diff --git a/src/entrypoints/machinery/report-cancelled-run.ts b/src/entrypoints/machinery/report-cancelled-run.ts
+index c5be0dd64..727cc416d 100644
+--- a/src/entrypoints/machinery/report-cancelled-run.ts
++++ b/src/entrypoints/machinery/report-cancelled-run.ts
+@@ -32,13 +32,36 @@
+  * `latestRequestOn` for the heal-on-read half and the run watch's history for why
+  * the outside sweep that used to do this job is gone.
+  *
++ * ## The judgment before the ending posts (#998)
++ *
++ * The closing is a handover: it says "the turn came back", and a newer claim or
++ * dispatch between the read that decided the stop and this write makes that false —
++ * the exact shape `domain/work/handback.ts` exists for. So the ending passes the
++ * shared judgment first and a stand-down writes nothing: the newer flow owns the
++ * turn, and its own ending will close the claim in its own words. An unreadable
++ * thread stands the closing down too — the claim a cancelled run left is dead on the
++ * read (`latestRequestOn` judges it by the run, which a cancellation finishes), so
++ * the read-heal this module's doc names is what remains, and writing a handover
++ * nobody could verify against the thread is the harm the judgment exists to prevent.
++ *
++ * The comment's id is written to `$GITHUB_OUTPUT` when it lands. The runner's release
++ * step (#998's label move) names its anchor as "the ending THIS run wrote" — the
++ * result step's on the ordinary endings, this one on a cancellation — and a comment
++ * whose id goes nowhere leaves that anchor on the claim, where the run's own
++ * `stopped` ending stands newer than it and the release wrongly stands down. So the
++ * id travels, the same way the result step publishes its `comment_id`.
++ *
+  * Usage: report-cancelled-run.ts --number N --agent AGENT --ask ID --run-id ID
+  */
+ import { parseArgs } from "node:util";
+ import { gh } from "../../adapters/github/gh.ts";
+ import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
++import { readRunWatchThread, readers } from "../../adapters/github/thread.ts";
++import { readTargetState } from "../../adapters/github/target-state.ts";
++import { handbackStands } from "../../domain/work/handback.ts";
+ import { recoveryLines } from "../../domain/work/comment-command.ts";
+ import { defineScript } from "./lib/script-ref.ts";
++import { writeStepOutput } from "./lib/step-output.ts";
+ 
+ export interface ReportCancelledRunArgs {
+   number: string | number;
+@@ -76,6 +99,44 @@ function main(): void {
+     process.exit(2);
+   }
+ 
++  // The judgment comes before the body: a stand-down writes nothing, so the body is
++  // not built for a handover that will not post. The gate is the claim the run took —
++  // `--ask` is what the ending answers, and a run that claimed nothing (#636's
++  // claimless shape, which the step never runs for but the ids still arrive as `0`)
++  // names no anchor, so the judgment is not asked and the plain record of a run that
++  // stopped posts as it always did.
++  const askId = Number(values.ask ?? 0) || 0;
++  if (askId > 0) {
++    const repo = process.env.GITHUB_REPOSITORY ?? "";
++    let thread;
++    try {
++      thread = readRunWatchThread(repo, values.number).entries;
++    } catch (error) {
++      console.error(`::warning::could not read the thread on #${values.number}: ${(error as Error).message}`);
++    }
++    let nodeClosed = false;
++    try {
++      const state = readTargetState(values.number, repo);
++      if (state.known && state.state !== "open") nodeClosed = true;
++    } catch (error) {
++      console.error(`::warning::could not read #${values.number}'s state: ${(error as Error).message}`);
++    }
++    const verdict = handbackStands({
++      thread,
++      readers,
++      checks: undefined,
++      checksScope: "none",
++      nodeClosed,
++      anchor: { newest: askId, ask: askId, ...(Number(values["run-id"] ?? 0) > 0 ? { run: Number(values["run-id"]) } : {}) },
++      justWritten: false,
++    });
++    if (!verdict.stands) {
++      console.error(`the cancelled run's ending on #${values.number} stands down: ${verdict.why}`);
++      console.error("the claim the run took is dead on the read (`latestRequestOn` judges it by this run), and the newer flow will speak for it");
++      return;
++    }
++  }
++
+   // A turn comment, unlike the limit notice: this one closes the claim the run took
+   // at start, which is exactly what no other writer does on this path. The ending
+   // carries the ask and the run id — the turn's identity closing (#285) — so the
+@@ -92,10 +153,18 @@ function main(): void {
+   // The header carries `llm-context=exclude` already: this is addressed to the person
+   // who stopped the run, and the next run can do nothing with it but carry it.
+   //
+-  // No `--repo`, and not through `commentOn`: this script is given a number and nothing
+-  // else, so the repository comes from the environment `gh` resolves it from. See
+-  // `adapters/github/comments.ts`.
+-  const posted = gh("issue", "comment", values.number, "--body", body);
++  // Through the comments API rather than `gh issue comment`, the way the result step
++  // posts: the id comes back directly, and the id is what the release step's anchor
++  // names. Not through `commentOn`, and no `--repo` flag: this script is given a
++  // number and nothing else, so the repository comes from the environment — the same
++  // read `gh` itself would make.
++  const posted = gh(
++    "api",
++    `repos/${process.env.GITHUB_REPOSITORY}/issues/${values.number}/comments`,
++    "--method", "POST",
++    "-f", `body=${body}`,
++    "--jq", ".id",
++  );
+   if (posted.code !== 0) {
+     // A comment that did not land leaves the claim standing — the exact state this
+     // change exists to remove, with nobody coming to heal it — and the step is the
+@@ -106,7 +175,14 @@ function main(): void {
+         `${posted.stderr || posted.stdout}`,
+     );
+     process.exitCode = 1;
++    return;
+   }
++  // The id is the release step's anchor on a cancellation: the ending this run wrote,
++  // which the label move rides behind. Empty output is the shape a comment that was
++  // stood down leaves — no post, no id, and the claim's ask stays the anchor.
++  const commentId = posted.stdout.trim();
++  writeStepOutput({ comment_id: commentId });
++  console.error(`Posted comment ID: ${commentId}`);
+ }
+ 
+ if (import.meta.main) main();
+diff --git a/src/entrypoints/machinery/request-stop.test.ts b/src/entrypoints/machinery/request-stop.test.ts
+index 2d8726aeb..280285670 100644
+--- a/src/entrypoints/machinery/request-stop.test.ts
++++ b/src/entrypoints/machinery/request-stop.test.ts
+@@ -480,3 +480,167 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
+     expect(r.ghCalls.some((call) => call[0] === "run")).toBe(false);
+   });
+ });
++
++/**
++ * #998: the stranded-ask exit is a handover — "no run ever took the request, so the
++ * turn is a person's" — and it passes the shared handover judgment before it writes.
++ * The park exit is the documented exception: the person's `/stop` is what the
++ * machinery dispatches over, and its test is the one with a newer dispatch marker on
++ * the thread, which the park ends anyway.
++ */
++describe("request-stop.ts and the handover judgment (#998)", () => {
++  const ARGS = ["--number", "987", "--comment-id", "9001", "--commenter", "octocat"];
++  const NOW = Date.now();
++  const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
++  const ASK = 500;
++  const ask = { id: ASK, body: "<!-- atomaton:dispatch=engineer -->", created_at: minutesAgo(90), user: { type: "Bot" } };
++
++  // The thread reads, in order: the park's read, the standing-ask read, the
++  // judgment's read. The first two see the node as the stop read it; the third is
++  // where each test puts what arrived in the window.
++  const thread = (attempts: { attempt: number; comments: unknown[] }[], tail: { comments: unknown[]; code?: number } | undefined, code = 0) =>
++    [
++      ...attempts.map(({ attempt, comments }) => ({
++        match: ["api", "issues/987/comments"],
++        attempt,
++        stdout: JSON.stringify(comments),
++      })),
++      ...(tail === undefined ? [] : [{ match: ["api", "issues/987/comments"], stdout: JSON.stringify(tail.comments), code: tail.code ?? 0 }]),
++    ];
++  const NODE = {
++    match: ["api", "issues/987"],
++    stdout: JSON.stringify({ state: "open", labels: [{ name: "atomaton/in-progress" }] }),
++  };
++  const NO_PRS = { match: ["pr", "list", "parent-issue="], stdout: "[]" };
++  const NO_LINKS = {
++    match: ["api", "graphql"],
++    stdout: JSON.stringify({
++      data: { repository: { issueOrPullRequest: { __typename: "Issue", parent: null, subIssues: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] }, timelineItems: { nodes: [] } } } },
++    }),
++  };
++  const runs = (listed: unknown[]) => ({ match: ["run", "list"], stdout: JSON.stringify(listed) });
++  const WRITES = [
++    { match: ["--method", "DELETE"] },
++    { match: ["issue", "comment"] },
++    { match: ["issue", "edit"] },
++    { match: ["label"] },
++  ];
++
++  function stop(attemptComments: { attempt: number; comments: unknown[] }[], tail: { comments: unknown[]; code?: number } | undefined, listed: unknown[]) {
++    const configDir = makeConfigDir({});
++    try {
++      return runWithFakeGh(scriptPath("request-stop.ts"), ARGS, {
++        cwd: configDir,
++        env: { GITHUB_REPOSITORY: "owner/repo" },
++        rules: [...thread(attemptComments, tail), NODE, NO_PRS, NO_LINKS, runs(listed), ...WRITES],
++      });
++    } finally {
++      rmSync(configDir, { recursive: true, force: true });
++    }
++  }
++  const posted = (r: ReturnType<typeof stop>) =>
++    r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment").map((call) => call[call.indexOf("--body") + 1] ?? "");
++  const labelCalls = (r: ReturnType<typeof stop>) => r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit");
++
++  test("the stranded-ask handback posts and moves the labels when nothing newer took the turn", () => {
++    const r = stop(
++      // The thread reads, in order: the subtree read, the park's read, the standing-ask
++      // read — all before the judgment, which is the tail.
++      [{ attempt: 1, comments: [ask] }, { attempt: 2, comments: [ask] }, { attempt: 3, comments: [ask] }],
++      { comments: [ask] },
++      [],
++    );
++    expect(r.status).toBe(0);
++    expect(posted(r), "the receipt, then the record").toHaveLength(2);
++    expect(labelCalls(r).some((call) => call.includes("--add-label") && call.includes("atomaton/waiting-for-person"))).toBe(true);
++  });
++
++  test("a run that claimed the ask in the window stands the stranded handback down", () => {
++    const r = stop(
++      [{ attempt: 1, comments: [ask] }, { attempt: 2, comments: [ask] }, { attempt: 3, comments: [ask] }],
++      {
++        comments: [
++          ask,
++          // A claim on the machinery marker: a run took the ask over between the
++          // standing-ask read and the write. The ask holds one took line in place —
++          // the judgment's in-place check is what reads it, against run `0`.
++          { id: 501, body: "<!-- atomaton:took=500 run=99 -->", created_at: minutesAgo(1), user: { type: "Bot" } },
++        ],
++      },
++      [],
++    );
++    expect(r.status).toBe(0);
++    expect(posted(r), "the receipt only — no stranded-ask record over a run in flight").toHaveLength(1);
++    expect(labelCalls(r)).toHaveLength(0);
++    expect(r.stderr).toContain("stands down");
++  });
++
++  test("a newer dispatch on the thread stands the stranded handback down", () => {
++    const r = stop(
++      [{ attempt: 1, comments: [ask] }, { attempt: 2, comments: [ask] }, { attempt: 3, comments: [ask] }],
++      {
++        comments: [
++          ask,
++          {
++            id: 503,
++            body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.",
++            created_at: minutesAgo(1),
++            user: { type: "Bot" },
++          },
++        ],
++      },
++      [],
++    );
++    expect(r.status).toBe(0);
++    expect(posted(r)).toHaveLength(1);
++    expect(labelCalls(r)).toHaveLength(0);
++  });
++
++  test("an unreadable thread stands the stranded handback down", () => {
++    const r = stop(
++      [{ attempt: 1, comments: [ask] }, { attempt: 2, comments: [ask] }, { attempt: 3, comments: [ask] }],
++      { comments: [], code: 1 },
++      [],
++    );
++    expect(r.status).toBe(0);
++    expect(posted(r)).toHaveLength(1);
++    expect(labelCalls(r)).toHaveLength(0);
++  });
++
++  /**
++   * The park's exception: a newer turn parked on the thread (its own `waiting`
++   * ending, the newest event) does not stand the park's ending down. The park exit
++   * is not gated by the judgment — the person's `/stop` is what the machinery
++   * dispatches over — and the ending and the labels write anyway.
++   */
++  test("the park ends even with a newer turn parked on the thread", () => {
++    const parked = [
++      ask,
++      { id: 501, body: "<!-- atomaton:took=500 run=4000 -->", created_at: minutesAgo(80), user: { type: "Bot" } },
++      {
++        id: 502,
++        body: "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=500 run=4000 -->\nWaiting on the children.",
++        created_at: minutesAgo(85),
++        user: { type: "Bot" },
++      },
++      // A newer turn parked after this one: the newest event is a `waiting` ending
++      // that is not the park's — the shape the judgment stands a handover down on.
++      {
++        id: 503,
++        body: "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=505 run=44 -->\nThe newer turn parked on its own wait.",
++        created_at: minutesAgo(1),
++        user: { type: "Bot" },
++      },
++    ];
++    const r = stop(
++      [{ attempt: 1, comments: parked }, { attempt: 2, comments: parked }, { attempt: 3, comments: parked }],
++      { comments: parked },
++      [],
++    );
++    expect(r.status).toBe(0);
++    const bodies = posted(r);
++    expect(bodies).toHaveLength(2);
++    expect(ENDED_TAG.readProse(bodies[1] ?? "")).toEqual({ verb: "stopped", answers: ASK, run: 0 });
++    expect(labelCalls(r).some((call) => call.includes("--add-label") && call.includes("atomaton/waiting-for-person"))).toBe(true);
++  });
++});
+diff --git a/src/entrypoints/machinery/request-stop.ts b/src/entrypoints/machinery/request-stop.ts
+index 2ab7ea9f7..63758a095 100644
+--- a/src/entrypoints/machinery/request-stop.ts
++++ b/src/entrypoints/machinery/request-stop.ts
+@@ -89,8 +89,11 @@ import { gh } from "../../adapters/github/gh.ts";
+ import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG, proseOnly } from "../../adapters/github/tags.ts";
+ import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
+ import { descendants, nodesToStop, subtree } from "../../domain/work/work-tree.ts";
+-import { openClaimOn } from "../../adapters/github/thread.ts";
++import { openClaimOn, readRunWatchThread, readers } from "../../adapters/github/thread.ts";
+ import { standingAskOn } from "../../adapters/github/node-lock.ts";
++import { readTargetState } from "../../adapters/github/target-state.ts";
++import { handbackStands } from "../../domain/work/handback.ts";
++import type { WatchComment } from "../../domain/work/run-report.ts";
+ import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
+ import { askFreshness, type StandingAsk } from "../../domain/work/stale-lock.ts";
+ import type { WrappedUpHandover } from "../../domain/work/handover.ts";
+@@ -421,6 +424,16 @@ function main(): void {
+   // meanwhile, `applyTurnLabels` takes both off instead (#352). Best effort, like
+   // every label write.
+   if (park !== undefined) {
++    // ## The deliberate exception to the shared handover judgment (#998)
++    //
++    // The park exit does NOT pass `handbackStands`. A person's `/stop` is what the
++    // machinery dispatches over: `parkExit` re-read the claim moments ago, the ending
++    // it writes closes the turn the claim holds, and a newer dispatch on the thread is
++    // the very thing a stop exists to overrule. Wiring the judgment here would let a
++    // stale dispatch marker out-prioritize the person's stop, which is backwards. The
++    // call site is where the exception is pinned, and the test that fixes it is the
++    // one with a newer dispatch marker on the thread.
++    //
+     // No `--repo`, and not through `commentOn`: the repository here comes from the
+     // environment `gh` resolves it from, which is the argv this call has always run with.
+     // See `adapters/github/comments.ts` for why that is left alone rather than given an
+@@ -433,9 +446,47 @@ function main(): void {
+     // the receipt's quotation cannot carry it out of every reader's sight. The record
+     // says no run took the request, which is what makes the guard keep the person's next
+     // comment rather than remove it for a run that is not coming.
+-    gh("issue", "comment", String(number), "--body", strandedAskNotice(stranded));
+-    applyTurnLabels("with-person", repo, String(number));
+-    console.error(`#${number}'s last request never reached a run; the stop ended the wait and returned the turn.`);
++    //
++    // ## This one passes the shared handover judgment first (#998)
++    //
++    // "No run ever took the request, so the turn is a person's" was decided on the
++    // read that found the ask stranded — seconds old by the time the notice and the
++    // labels write. A run that claimed the ask in the window, or a newer dispatch
++    // somebody put on the thread, makes both false. The anchor is the stranded ask
++    // itself with run `0`: no run ever took it, so the judgment's in-place claim check
++    // (which reads the marker's one took line, and here reads ANY claim as a takeover
++    // against run 0) is the check that can catch the window, and a newer event is
++    // what the newest-event rule catches. A stand-down posts no notice and moves no
++    // labels — the newer flow will speak for the node.
++    let thread: WatchComment[] | undefined;
++    try {
++      thread = readRunWatchThread(repo, number).entries;
++    } catch (e) {
++      console.error(`::warning::could not read the thread on #${number}: ${e}`);
++    }
++    let nodeClosed = false;
++    try {
++      const state = readTargetState(number, repo);
++      if (state.known && state.state !== "open") nodeClosed = true;
++    } catch (e) {
++      console.error(`::warning::could not read #${number}'s state: ${e}`);
++    }
++    const verdict = handbackStands({
++      thread,
++      readers,
++      checks: undefined,
++      checksScope: "none",
++      nodeClosed,
++      anchor: { newest: stranded.ask, ask: stranded.ask, run: 0 },
++      justWritten: false,
++    });
++    if (verdict.stands) {
++      gh("issue", "comment", String(number), "--body", strandedAskNotice(stranded));
++      applyTurnLabels("with-person", repo, String(number));
++      console.error(`#${number}'s last request never reached a run; the stop ended the wait and returned the turn.`);
++    } else {
++      console.error(`#${number}'s stranded-ask handback stands down: ${verdict.why}`);
++    }
+   }
+ 
+   console.error(`Stop requested across #${root}: ${result.stopped.length ? result.stopped.map((n) => `#${n}`).join(", ") : "no run was holding anything"}`);
+diff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts
+index e025118bb..95942d805 100644
+--- a/src/workflows/atomaton-runner.wac.ts
++++ b/src/workflows/atomaton-runner.wac.ts
+@@ -819,6 +819,14 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
+     // footer now. When the comment was skipped, or stayed silent by design (a
+     // closed sub-issue), `notified` is empty or false and this notice still speaks:
+     // the fallback is unchanged.
++    //
++    // The notice is a person-ward handover, so it passes the shared handover judgment
++    // (#998) inside the script before it writes — the same shape #1001 wired the four
++    // paths with, and the reason this step grew the anchor's arguments: the run's own
++    // ask/run identity, and the ending comment the step above wrote when it wrote
++    // one. The judgment is not in this `if` — an Actions expression cannot read the
++    // thread — and `notified` stays what it was: the double-notification guard, not
++    // the judgment's word.
+     if: `(${finishStep.rawOutputs.ended_because} == 'runtime' || ${finishStep.rawOutputs.ended_because} == 'iterations' || ${finishStep.rawOutputs.ended_because} == 'loop') && ${postResultCommentStep.rawOutputs.notified} != 'true'`,
+     shell: "bash",
+     env: {
+@@ -832,6 +840,15 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
+       agent: "\${AGENT}",
+       notify: "\${NOTIFY}",
+       "ended-because": finishStep.outputs.ended_because,
++      // The turn's identity (#285), the same ids the result comment carried: empty
++      // `inputs.ask` — a body-started run — falls to the minted marker's id (#636).
++      ask: `\${{ inputs.ask || ${claimTurnStep.rawOutputs.ask} }}`,
++      "run-id": "${{ github.run_id }}",
++      // The ending comment the step above wrote, when it wrote one: the thread word
++      // this notice rides behind. Empty when the writer stood down on the judgment or
++      // its write failed, and the claim is the word instead — the script reads both
++      // shapes off these three ids.
++      "ending-comment-id": postResultCommentStep.outputs.comment_id,
+     })}
+ `,
+   }),
+diff --git a/src/workflows/runner/loop.ts b/src/workflows/runner/loop.ts
+index 95852436c..96d3da031 100644
+--- a/src/workflows/runner/loop.ts
++++ b/src/workflows/runner/loop.ts
+@@ -17,7 +17,7 @@ import { RUN_DIR, RUN_DIR_EXPR } from "./paths.ts";
+ import { notifyStep } from "./preflight.ts";
+ import { resolvePrBranchStep } from "./branch.ts";
+ import { claimTurnStep } from "./prepare.ts";
+-import { finishStep, postResultCommentStep } from "./report.ts";
++import { finishStep, postResultCommentStep, reportCancelledStep } from "./report.ts";
+ 
+ export const dirtyStep = new TypedOutputsStep(
+   {
+@@ -138,13 +138,32 @@ export const removeLabelStep = new TypedOutputsStep({
+   env: {
+     GH_TOKEN: "${{ github.token }}",
+     NUMBER: "${{ inputs.number }}",
++    // The run's own #285 identity, the judgment's anchor: the ask this run claimed
++    // and the run beside it. A release whose turn something newer took — a newer
++    // claim, a newer dispatch, a newer command — moves no label at all (#998): the
++    // dead run must not stamp waiting-for-person over the state a live holder
++    // left. The ending THIS run wrote is the thread word the move rides behind:
++    // the result step's comment on the ordinary endings, the cancellation report's
++    // on a cancelled run — both publish `comment_id`, and the anchor takes whichever
++    // wrote. When both are empty the writer stood down and the claim is the word.
++    ASK: claimTurnStep.outputs.ask,
++    RUN_ID: "${{ github.run_id }}",
++    ENDING_COMMENT: `\${{ ${postResultCommentStep.rawOutputs.comment_id} || ${reportCancelledStep.rawOutputs.comment_id} }}`,
+   },
+   // One call moves both labels, because they are complements: the in-progress guard
+   // comes off and the waiting-for-person label goes on (#223). The exceptions that
+   // also release — a failure, a run that said nothing — end with a person being
+   // mentioned, so the person-ball label is true in every case this step runs for.
+-  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, { phase: "with-person", number: "\${NUMBER}" })
+-}`,
++  // The judgment the script passes first reads the thread and stands the move down
++  // on a takeover; this step's gate above only says a run that claimed may ASK.
++  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, manageTurnLabelsRef, {
++    phase: "with-person",
++    number: "\${NUMBER}",
++    ask: "\${ASK}",
++    "run-id": "\${RUN_ID}",
++    "ending-comment-id": "\${ENDING_COMMENT}",
++  })}
++`,
+ });
+ 
+ // A closed node carries neither turn label (#352) — and this is the one strip the
+diff --git a/src/workflows/runner/report.ts b/src/workflows/runner/report.ts
+index d86d1a31f..37a035668 100644
+--- a/src/workflows/runner/report.ts
++++ b/src/workflows/runner/report.ts
+@@ -384,12 +384,18 @@ export const postResultCommentStep = new TypedOutputsStep(
+  * So a cancelled run closes its own claim here, before the job comes down: an
+  * `ended=stopped` turn comment answering the ask the run claimed, naming the run.
+  * The thread's newest word becomes the handback, and the label step below — also
+- * `always()` — releases `atomaton/in-progress` on the same read. `claimed` gates
+- * it, because a run that never took the turn owes the thread nothing; `hasTurn` is
+- * not required, since a claim implies the gate that let the claim through.
++ * `always()` — releases `atomaton/in-progress` on the same read, anchored on THIS
++ * comment's id (#998): a cancellation is the run's own ending, the word its release
++ * rides behind. `claimed` gates it, because a run that never took the turn owes the
++ * thread nothing; `hasTurn` is not required, since a claim implies the gate that let
++ * the claim through.
+  */
+ export const reportCancelledStep = new TypedOutputsStep({
+   name: "Report a cancelled run",
++  // The id the release step's anchor reads: the ending THIS run wrote on a
++  // cancellation is the comment whose id the label move rides behind, the same
++  // anchor the result step publishes as `comment_id` on the ordinary endings.
++  id: "report-cancelled",
+   // Either step, because a run can be cancelled in either turn now: the first is
+   // "Run agent"'s, and the second -- the one a re-ask run spends its time in -- is
+   // the re-ask step's. Naming only the first would leave a claim standing on
+@@ -411,7 +417,10 @@ export const reportCancelledStep = new TypedOutputsStep({
+     ask: "\${ASK}",
+     "run-id": "\${RUN_ID}",
+   })}\n`,
+-});
++  // `comment_id` is the anchor the release step names on a cancellation: the ending
++  // this run wrote, which the label move rides behind. The result step publishes the
++  // same output on the ordinary endings, and `removeLabelStep` takes whichever wrote.
++}, ["comment_id"] as const);
+ 
+ /**
+  * The two steps a run that stopped before it claimed the turn owes the thread.
+diff --git a/tests/contract/cancelled-run.test.ts b/tests/contract/cancelled-run.test.ts
+index 5b5ada7f1..3ec01e9a5 100644
+--- a/tests/contract/cancelled-run.test.ts
++++ b/tests/contract/cancelled-run.test.ts
+@@ -64,4 +64,24 @@ describe("the cancelled run's inside report", () => {
+     expect(step?.run ?? "").toContain("--ask");
+     expect(step?.run ?? "").toContain("--run-id");
+   });
++
++  /**
++   * The release step's anchor is the ending THIS run wrote (#998): on the ordinary
++   * endings the result step's comment, on a cancellation this report. The label move
++   * passes the shared handover judgment before it writes, and the judgment checks
++   * the anchor against the thread's newest turn event — a cancellation ending posted
++   * but not anchored would stand a clean hand-back down, leaving `atomaton/in-progress`
++   * on a node whose turn came back. Both writers publish `comment_id`, and the step
++   * must take whichever wrote.
++   */
++  test("the release step anchors on the ending this run wrote, whichever writer wrote it", () => {
++    const release = steps.find((s) => s.name?.startsWith("Move the turn labels"));
++    expect(release, "the runner's release step").toBeDefined();
++    expect(release?.run ?? "").toContain("--ending-comment-id");
++    const anchor = release?.env?.ENDING_COMMENT ?? "";
++    // The result step's comment on the ordinary endings...
++    expect(anchor).toContain("steps.post-result.outputs.comment_id");
++    // ...and the cancellation report's on a cancelled run, both through `||`.
++    expect(anchor).toContain("steps.report-cancelled.outputs.comment_id");
++  });
+ });
+diff --git a/tests/contract/comment-read-sites.test.ts b/tests/contract/comment-read-sites.test.ts
+index 8e0c1c491..bef209401 100644
+--- a/tests/contract/comment-read-sites.test.ts
++++ b/tests/contract/comment-read-sites.test.ts
+@@ -51,6 +51,7 @@ const NOT_A_READ: Record<string, string> = {
+   "src/adapters/github/comments.ts": "commentOnWithId writes a comment and returns its id",
+   "src/entrypoints/machinery/claim-turn.ts": "posts the turn claim",
+   "src/entrypoints/machinery/post-result-comment.ts": "posts the run's result comment",
++  "src/entrypoints/machinery/report-cancelled-run.ts": "posts the cancelled run's ending and returns its id",
+   "src/entrypoints/tools/mcp/lib/github/git.ts": "posts the push comment before dispatching validation",
+   "src/entrypoints/machinery/watch-for-stop.ts":
+     "polls `?since=`: its question is `any NEW comment since this run started`, one page of a delta, asked every 30s -- re-reading the whole thread on every poll is a cost with no answer in it",
