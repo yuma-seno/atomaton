@@ -58361,8 +58361,8 @@
   {
     "path": "sessions/issue-996/atomaton.json",
     "agent": "atomaton",
-    "messages": 59,
-    "calls": 29,
+    "messages": 68,
+    "calls": 30,
     "failed": 1,
     "refused": 1,
     "skills": [],
@@ -58374,7 +58374,8 @@
       "read": 2,
       "edit": 1,
       "commit_and_push": 1,
-      "create_pr": 2
+      "create_pr": 2,
+      "request_close_issue": 1
     },
     "acts": {
       "search": 9,
@@ -58407,6 +58408,21 @@
           }
         },
         "started": "2026-12-06T10:09:50Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-06T10:37:04Z",
+        "ended_because": "completed",
+        "iterations": 1,
+        "loop_recoveries": 0,
+        "messages": 68,
+        "seconds": 12,
+        "server_calls": {
+          "atomaton": {
+            "request_close_issue": 1
+          }
+        },
+        "started": "2026-12-06T10:36:52Z"
       }
     ]
   },
