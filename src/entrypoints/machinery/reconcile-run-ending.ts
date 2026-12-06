@@ -65,6 +65,14 @@
  * answered after it, and no later watch — this run's own re-run, or any other —
  * posts the same notice again. Once per ask, which is the whole of #252's residue.
  *
+ * Before the notice and before the label move, the shared handover judgment runs
+ * (`domain/work/handback.ts`, #998) — the one gate every person-ward handover
+ * passes. Its anchor is the inner writer's: the ending is not on the thread yet,
+ * so the claim's ask is its word. A newer ask, a newer dispatch, or a newer claim
+ * stands the notice down — the same shape #961/#998 fixed on every other path:
+ * the run that will work the new word is coming, and a notice that handed the
+ * node to a person over it would say the ball is nobody's when it is not.
+ *
  * ## The other death: a handover nobody took (#848)
  *
  * "Claimed nothing" used to be silence whatever happened to the run. It is not one
@@ -149,6 +157,7 @@ import { endingWalkReaders, readRunWatchThread, readers, type RunWatchThread } f
 import { turnHeader } from "../../adapters/github/turn-comment.ts";
 import { recoveryLines } from "../../domain/work/comment-command.ts";
 import { handoverFailureNotice, wrapUpHandover } from "../../domain/work/handover.ts";
+import { handbackStands } from "../../domain/work/handback.ts";
 import { requestOutstanding } from "../../domain/work/thread.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import {
@@ -459,6 +468,36 @@ function main(): void {
     console.error(
       `reconcile-run-ending: the ask run ${watchRunId} claimed on #${number} is already answered; nothing to do`,
     );
+    return;
+  }
+
+  // The shared handover judgment (#998), before the notice and before the labels —
+  // the one gate every person-ward handover passes. The inner writer's shape: the
+  // ending this notice is ABOUT to write does not exist yet, so its claim's ask is
+  // its word — the comment id that must still be the thread's newest turn event,
+  // and the ask/run pair the ending would carry (`answers=<claimed ask>
+  // run=<this watch>`). `askUnanswered` above already refuses an answered ask,
+  // which is one of this judgment's own stand-downs; the judgment is passed
+  // through anyway, because one judgment for every handover is the rule (#998),
+  // not two gates that happen to agree.
+  const verdict = handbackStands({
+    thread: thread.entries,
+    readers,
+    // Not read — nothing machinery-side stands behind the head's checks on this
+    // path, so a conclusion on them owns no hand-off here (#1020's parent
+    // decision: the check stand-down belongs to the expiry whose wait stands
+    // behind them).
+    checks: undefined,
+    checksScope: "none",
+    // Not read — the closed case is the #352 bend below: `applyTurnLabels` takes
+    // both labels off a closed node and puts neither on, which is the cleanup a
+    // closed node needs, and the notice that closes the dead ask still goes.
+    nodeClosed: false,
+    anchor: { newest: claimedAsk, ask: claimedAsk, run: watchRunId },
+    justWritten: false,
+  });
+  if (!verdict.stands) {
+    console.error(`reconcile-run-ending: the missing-ending notice on #${number} stands down: ${verdict.why}`);
     return;
   }
 
