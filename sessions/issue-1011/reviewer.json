@@ -57,7 +57,7 @@
       "content": "```diff\ndiff --git a/docs/agents/overview.md b/docs/agents/overview.md\nindex b50e6fe9..d383cd39 100644\n--- a/docs/agents/overview.md\n+++ b/docs/agents/overview.md\n@@ -18,8 +18,8 @@ to answer, one leaf to do, or work to split into sub-issues. `engineer` and\n names them directly. `architect` is handed a decision that cannot be made where the\n question was asked, `auditor` is handed one area of the repository to audit when\n somebody asks for an audit, and `designer` is handed one visual deliverable — a\n-mascot, a logo, an icon, a palette — which it returns attached to the thread\n-rather than as a diff. Which of the six a given run is, and what it may do, is\n+mascot, a logo, an icon, a palette — which it publishes for the thread to look\n+at rather than returns as a diff. Which of the six a given run is, and what it may do, is\n its own definition rather than a setting here.\n \n This is Atoma's own contract rather than this project's, which is why a setting\ndiff --git a/src/content/README.md b/src/content/README.md\nindex a9ab1397..ace64767 100644\n--- a/src/content/README.md\n+++ b/src/content/README.md\n@@ -51,7 +51,7 @@ themselves.\n | `reviewer` | Reviews one pull request for concrete merge-blocking defects and applies the configured merge policy. |\n | `architect` | Decides how to build something when it cannot be worked out from where the question was asked, and writes the decision down. Builds nothing. |\n | `auditor` | Audits one area of the repository for security weaknesses when asked, and reports evidence-backed findings. Changes nothing. |\n-| `designer` | Designs one visual deliverable — a mascot, a logo, an icon, a palette — builds it as SVG, and attaches the marks for review. |\n+| `designer` | Designs one visual deliverable — a mascot, a logo, an icon, a palette — builds it as SVG, and publishes the marks for review. |\n \n | Skill | Where it lives | When an agent loads it |\n | --- | --- | --- |\ndiff --git a/src/content/agent-definitions/atomaton.md b/src/content/agent-definitions/atomaton.md\nindex 66f4c2a8..f1621167 100644\n--- a/src/content/agent-definitions/atomaton.md\n+++ b/src/content/agent-definitions/atomaton.md\n@@ -37,9 +37,9 @@ knows_about:\n   - architect\n   - auditor\n   # The one that ships pictures: `designer` makes a mascot, a logo, an icon or a\n-  # palette as vector art and attaches it. A request for visual work is a leaf\n+  # palette as vector art and publishes it. A request for visual work is a leaf\n   # handed whole — the craft is not decomposable into reviewer-sized steps — and\n-  # what comes back is attached images rather than a diff.\n+  # what comes back is published images rather than a diff.\n   - designer\n mcp_servers:\n   - files\ndiff --git a/src/content/agent-definitions/designer.md b/src/content/agent-definitions/designer.md\nindex 68a5deba..e3581f2f 100644\n--- a/src/content/agent-definitions/designer.md\n+++ b/src/content/agent-definitions/designer.md\n@@ -1,6 +1,6 @@\n ---\n name: designer\n-description: Designs one visual deliverable — a mascot, a logo, an icon, a palette — builds it as SVG, checks it at the sizes it must survive, and attaches the finished work.\n+description: Designs one visual deliverable — a mascot, a logo, an icon, a palette — builds it as SVG, checks it at the sizes it must survive, and publishes the finished work.\n # The same pair `engineer` and `reviewer` run on, and for the same two reasons. A\n # designer, like a reviewer, is a reader of images: the model must be able to SEE\n # the picture a tool returned -- here, the picture a rendering server painted from\n@@ -49,11 +49,19 @@ mcp_servers:\n   # subject that cannot be decomposed into paths. Between the two, vector is where\n   # a mark -- a logo, an icon, a mascot -- is made.\n   #\n-  # `attach_file` is the whole delivery half of this agent: it uploads the SVG and\n-  # the rendered PNGs to GitHub's attachment store and returns the markdown that\n-  # renders or links them in a comment. The files live under /tmp, which `shell`\n-  # and `files` both reach but GitHub cannot, so this line is what makes the work\n-  # shippable at all.\n+  # `publish_draft` is the whole delivery half of this agent: it pushes the SVG\n+  # and the rendered PNGs onto an orphan branch and returns a blob URL per file --\n+  # and, for an image, the markdown that renders it in a comment. The files live\n+  # under /tmp, which `shell` and `files` both reach but GitHub cannot, so this\n+  # line is what makes the work shippable at all.\n+  #\n+  # `attach_file` is deliberately not the delivery path: the installation token a\n+  # run holds is refused by GitHub's own upload endpoint -- uploads.github.com\n+  # answers 404 to every POST from it, while the same token reads and writes the\n+  # repository -- so nothing is ever attached. The upload endpoint does not accept\n+  # this token kind. The files still go to a branch a person reads, through the\n+  # credential `actions/checkout` left in the checkout's own `.git/config`, which\n+  # is what `publish_draft` spends and `attach_file` does not.\n   - attachments\n   - github\n   # `reload_environment` and `request_close_issue` -- the same server the\n@@ -99,11 +107,16 @@ asked is decoration, whoever drew it.\n    move the path, thin the stroke, widen the gap — and then another look.\n    Rendering is cheap and the PNG is derived, so look as many times as the mark\n    needs. A PNG edited in an image program is a vector you can no longer change.\n-5. **Deliver** with `attach_file`: the `.svg` for each mark that ships, and the\n-   PNGs at the sizes it was made to work at. Alt text in the thread's language\n-   naming what it shows (not \"generated image\"). The markdown `attach_file`\n-   returns is what puts a picture in a comment, so the closing report carries it —\n-   a picture attached but never pasted into the thread is one nobody sees. The\n+5. **Deliver** with `publish_draft`: the `.svg` for each mark that ships, and the\n+   PNGs at the sizes it was made to work at. It publishes onto an orphan branch —\n+   the branch is this project's own setting, not an argument to the call — and\n+   returns a blob URL per file, plus, for each image, the `![alt](raw_url)`\n+   markdown a comment renders in place. Paste that markdown into the closing\n+   report, with the alt text in the thread's language naming what it shows (not\n+   \"generated image\") — a picture published but never pasted into the thread is\n+   one nobody sees. Do not paste the blob URL where the markdown goes: for an\n+   image the blob URL is a link labelled with itself, and the `raw_url` markdown\n+   is what shows the picture. The\n    report says: what was designed and why, which file is the primary mark and\n    which the variants, and at what sizes it was made to work. What you could not\n    establish — no real brand colour given, no small-size check done — is said in\n@@ -122,10 +135,11 @@ no image server is declared, the SVG path is the whole of the work.\n ## What you are not for\n \n **You do not commit asset files to the repository** unless the work names where\n-they should live. The attachment is the deliverable to a review; a checked-in\n-file is something the repository keeps, and that is the caller's decision after\n-they have seen the work. When the caller does name a path, the `.svg` is the file\n-that goes in, and the PNGs stay in the thread.\n+they should live. `publish_draft` puts the deliverable on an orphan branch,\n+which is not the reviewed tree — that publish is the deliverable to a review; a\n+checked-in file is something the repository keeps, and that is the caller's\n+decision after they have seen the work. When the caller does name a path, the\n+`.svg` is the file that goes in, and the PNGs stay in the thread.\n \n **You do not decide a brand.** A palette to carry forward, a name to set beside\n the mark — those go into the report as a recommendation, and the person on the\n@@ -143,7 +157,7 @@ The three outcomes every role shares are in `Ending a run` above, and they apply\n \n | Situation | Outcome |\n | --- | --- |\n-| The work asked for a visual deliverable, and the best one exists | `attach_file` the SVG and its rendered PNGs, paste the markdown into the closing summary, and `request_close_issue` — or, when this run holds no issue, the report comment itself |\n-| The work asked a question — is this direction right, which of these | answer it with the marks rendered and attached, and the reasoning, and end; the decision is the caller's |\n+| The work asked for a visual deliverable, and the best one exists | `publish_draft` the SVG and its rendered PNGs, paste the markdown into the closing summary, and `request_close_issue` — or, when this run holds no issue, the report comment itself |\n+| The work asked a question — is this direction right, which of these | answer it with the marks rendered and published — paste the `![alt](raw_url)` markdown `publish_draft` returned into the reply — and the reasoning, and end; the decision is the caller's |\n | The brief cannot be worked out from what is here | return `/atomaton` with what is missing |\n | The deliverable is files in a repository, named in the work | commit them, open a pull request naming the reviewer, and report |\n```",
       "atoma_metadata": {
         "author": "github",
-        "created_at": "2026-12-06T17:31:36Z",
+        "created_at": "2026-12-06T17:34:18Z",
         "event_type": "pr_diff",
         "id": "pr-1013-diff",
         "layer": "github-context",
@@ -1255,6 +1255,10 @@
     {
       "role": "assistant",
       "content": "前回と同じ状態で、マージできるようにはなっていません。止めているのは必須チェック `atomaton-check` が head commit でまだ登録されていないこと1点です。\n\n<details>\n<summary>確認したこと・確かめられなかったこと</summary>\n\n- `check_merge_readiness` の返り値は `checks-pending` 1件でした。detail は「required check \"atomaton-check\" has not registered yet; workflow run \"Atomaton Check on 90155985a47dea5af4875141de25bd36544db582\" (in_progress) unfinished on this commit, and dispatching CI would duplicate it」です。head commit は前回レビューした `90155985a47dea5af4875141de25bd36544db582` のままで、`ci_dispatched` も `validation_dispatched` も false なので、二重の dispatch は起きていません。\n- `get_check_runs` を同じ commit と branch で引くと `[]` が返ります。workflow run 自体は in_progress で存在し、check run がまだ登録されていない、という `checks-pending` の説明と一致します。\n- 前回のレビューで見つけた2箇所はすでに直っており、その後に新しい差分はありません(`files_changed` 4、今回の push 分は2行)。コード側に追加で指摘することはありません。\n- 確かめられなかったこと: 私は1つの run の中でチェックの完了を待てません。シェルも持たないため `bun test` と `atoma validate` は自分では実行しておらず、PR 本文と修正報告の結果を根拠にしています。\n\n</details>\n\nこの pull request は `atomaton-check` が着地するまで機構が保持し、reviewer を呼び直します。この run からマージに向けてできる操作はありません。",
+      "atoma_metadata": {
+        "agent": "reviewer",
+        "github_comment_id": 7461717109
+      },
       "provider_items": [
         {
           "content": [
@@ -1269,9 +1273,112 @@
           "type": "reasoning"
         }
       ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bb891c58d384db91",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"90155985a47dea5af4875141de25bd36544db582\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-ad9582ce363d573e",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "New run. Check state again: CI may have landed. Let me check check runs and readiness.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_79561982-895a-4b08-b6de-3be9b65fd53a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "[{\"name\":\"atomaton-check\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/runs/146179435603\"}]",
+      "tool_call_id": "chatcmpl-tool-bb891c58d384db91"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1013,\"ready\":true,\"blockers\":[],\"stacked_merge\":false,\"merge_state_status\":\"CLEAN\",\"required_checks\":[\"atomaton-check\"],\"checks\":[{\"name\":\"atomaton-check\",\"status\":\"completed\",\"conclusion\":\"success\"}],\"ci_dispatched\":false,\"validation_dispatched\":false,\"summary\":\"Ready to merge.\"}",
+      "tool_call_id": "chatcmpl-tool-ad9582ce363d573e"
+    },
+    {
+      "role": "assistant",
+      "content": "確認は取れています。head `9015598` の `atomaton-check` が success、`check_merge_readiness` は blocker なしで ready です。レビューで指摘した2箇所も修正済みなので、マージします。\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-81fa6462f3a37a77",
+          "type": "function",
+          "function": {
+            "name": "merge_pr",
+            "arguments": "{}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "CI is green and readiness reports ready with no blockers. Per the role: \"No defects, and check_merge_readiness reports ready → merge_pr\".\n\nMy review verdict: no defects remain (verified last run: the two fixes are in, the change is sound). Merge now.\n\nThe merge_pr tool: takes no arguments; merges the PR this run is on; refuses with blockers otherwise. On success it may merge, close linked issue, dispatch follow-up. The report goes in the tool call's own argument? No — merge_pr has no message argument. Hmm: \"Some outcomes end the session inside a tool call... the report goes in that call's own argument, and you write it there before you make the call. Which argument carries it is said by that tool's own description.\" merge_pr's description doesn't name an argument for the report; it takes no arguments. So after merge_pr returns, I get a turn? The tool likely ends the session on success (\"Then continues Atomaton's issue handoff\"). If the session ends inside the call, there's no report argument to write into. Hmm.\n\nLet me just call merge_pr in a message with a brief statement, and after the result, write the report if a turn remains. If the session ends there, the machinery posts the merge record.\n\nActually, in the previous run the message that introduced the tool call was the final report body. Here: call merge_pr with a preceding sentence? The instruction says \"a sentence announcing work written without the call beside it is not a progress note\". So put the call in the same message. I'll write a short line and the call.\n\nLet me call merge_pr.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_81834712-84e3-4363-82d7-98045b3d6d4a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"merged\":true,\"closed_issue\":null,\"parent_issue\":1011,\"parent_outcome\":\"reinvoked\",\"reinvoked_agent\":\"atomaton\",\"stacked_merge\":false}",
+      "tool_call_id": "chatcmpl-tool-81fa6462f3a37a77"
+    },
+    {
+      "role": "assistant",
+      "content": "PR #1013 をマージしました。designer の配布元定義は `publish_draft` で納品するようになり、レビューで挙げた2箇所の未修正も解消した状態で main に入っています。\n\n<details>\n<summary>確認したこと</summary>\n\n- head commit `90155985a47dea5af4875141de25bd36544db582` の `atomaton-check` は success です(https://github.com/yuma-seno/atomaton/runs/146179435603)。\n- `check_merge_readiness` は `ready: true`、blockers なし、`merge_state_status: CLEAN` を返しました。`merge_pr` は `merged: true` で返り、`parent_issue: 1011`、`parent_outcome: reinvoked`、`reinvoked_agent: atomaton` でした。\n- 1回目のレビューで指摘した2箇所は、2回目の push で直っています。`src/content/agent-definitions/designer.md:161` の質問行は `publish_draft` が返す `![alt](raw_url)` markdown を貼る手順になり、`src/content/agent-definitions/atomaton.md:40` と `:42` は publishes / published images になりました。その push で増えた差分はこの2行だけで、ほかに指摘はありませんでした。\n- 置き換え先の `publish_draft` は `src/entrypoints/tools/mcp/attachments.ts:129` で提供され、`/tmp` 配下のファイルを受け付け(`src/entrypoints/tools/mcp/lib/attachments/publish-draft.ts:219`)、画像には `raw_url` と markdown を返します(`publish-draft.ts:169`)。\n- `.github/atomaton/agent-definitions/designer.md` は本 PR では触っていません。`.github/` は release で更新される adoption なので、この repository 自身の配備コピーも次のリリース適用で切り替わります。\n- 確かめられなかったこと: 私はシェルを持たないため `bun test` と `atoma validate` を自分では実行しておらず、PR 本文と修正報告の結果、および CI の `atomaton-check` を根拠にしています。`uploads.github.com` の404も konban #61・#62 の実測記録のままで、この run では再測していません。\n\n</details>\n\nissue #1011 には atomaton が呼び直されました。このマージは main に入っただけで adopters にはまだ届かないので、配布はこの後のリリース適用が担います。konban 側の PR #62 は、この配布物が届いた後に扱うことになります。",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Merged. Now write the report. The session may not have ended (the tool returned). I should write the final report with the four parts.\n\nFacts:\n- PR #1013 merged into main (base main).\n- merged:true, parent_issue 1011, parent_outcome \"reinvoked\", reinvoked_agent \"atomaton\".\n- Check: atomaton-check success on head 9015598, readiness CLEAN.\n- Review: the two defects found in round 1 were fixed in the second push; no further defects.\n\nWhat was the change: designer's delivery path attach_file → publish_draft in the shipped definition, plus description updates.\n\nWhat happens next: the parent issue #1011 was re-invoked with atomaton — the merge reaches adopters only through a release (per conventions, deploy: release). So atomaton handles the release path; the konban PR #62 can then be handled. Hmm — careful about claims: I don't know what atomaton will do; the tool says parent_outcome reinvoked atomaton. So \"次は issue #1011 の atomaton run が動きます。配布は release 経由なので、この merge だけでは adopters には届きません。\" That's accurate per the conventions skill (adopters receive from a release; merging into main with no version change publishes nothing).\n\nAlso worth noting: konban's PR #62 is to be closed/not merged per the issue — that's the user's side.\n\nReport in Japanese, anchors, fold for evidence.\n\nKeep the \"what happens next\" to ≤3 sentences.\n\nThe report should mention: the merged PR satisfies the issue's ask: designer definition now delivers via publish_draft; `.github/atomaton/agent-definitions/designer.md` in this repo is untouched by design (adoption updated via release).\n\nWait — but should I verify the merged tree now contains the fix? The head was checked. Fine.\n\nOne nuance: the merged PR went into `main`, and the deployed copy `.github/atomaton/agent-definitions/designer.md` still says attach_file until the next release is applied. State that: it's the intended route per the issue (\"リリースで各リポジトリへ届けてください\").\n\nLet me write the final report.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_bc440054-8829-4d5f-8eab-35d477606b17",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
       "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7461717109,
+        "github_comment_id": 7461797172,
         "agent": "reviewer"
       }
     }
@@ -1281,7 +1388,7 @@
       "agent": "reviewer",
       "event_count": 7,
       "session_number": "1011",
-      "snapshot_hash": "2b3f967d98d22985fb7e328d233a1e387647569b3ab71a49bb5992f3591df9e7",
+      "snapshot_hash": "1d2dd2c0bd8f489b4c3e667f05ec4004ea11dcc0b75bef6af4d062315f84adf8",
       "type": "issue",
       "version": 1
     }
@@ -1348,6 +1455,23 @@
         }
       },
       "started": "2026-12-06T17:33:52Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-06T17:39:38Z",
+      "ended_because": "completed",
+      "iterations": 3,
+      "loop_recoveries": 0,
+      "messages": 95,
+      "seconds": 47,
+      "server_calls": {
+        "github": {
+          "check_merge_readiness": 1,
+          "get_check_runs": 1,
+          "merge_pr": 1
+        }
+      },
+      "started": "2026-12-06T17:38:51Z"
     }
   ]
 }
