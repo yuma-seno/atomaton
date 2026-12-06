@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1001: 判定を持たない引き渡し経路(post-result-comment・report-cancelled-run・dispatch-agent・request-stop)を共有判定に配線する\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #998\n\n**Sub-issue of:** #998\n**先に:** #1000(共有判定)がこのブランチに着いていること。その doc コメントに書かれた契約(渡す読み、錨の名乗り方)に従って配線する。\n\n#998 の決まり:人宛ての引き渡しは全経路、投稿とラベル移動の前に「現在の保持者を読み直す」単一の判定を通ること。新しい claim・新しい dispatch・結論済みのチェックのいずれかがある引き渡しは、**何も投稿せずラベルも動かさない**。\n\n#1000 が判定を共有モジュールにした。この子の仕事は、判定をまだ通っていない引き渡し経路に配線すること。\n\n## 配線する経路(読み直しが無いことを確認済み)\n\n1. **`post-result-comment.ts`** — ランの ending を書く。`waiting` ending は人への引き渡しを意味するが、投稿時に thread を読み直していない(`readRunWatchThread`/`shapedThread` の呼び出しがこのファイルに無い)。#961 と同じ秒単位の窓:実行の決定から投稿までの間に、人の新しいコマンド(= 新しい ask → dispatch が来る)、新しい dispatch marker、チェックの結論が入れば、古い見方の「あなたの番です」が投稿される。判定の錨はこのラン自身の claim(#285 の ask/run id)。\n2. **`report-cancelled-run.ts`** — `stopped` ending と recovery lines を人宛てに投稿するが、thread を一切読まない。同じ錨(自身の ask/run id)。\n3. **`dispatch-agent.ts:204-206`** — refusal の後で `applyTurnLabels(\"with-person\")` を動かす。特に `unconfirmed`:dispatch が実は始まっているかもしれないのにラベルが人側に動く。refusal ending は #194 の ask/run id を持っていて錨になる。投稿は既存の refusal 記録が担当するので、ラベル移動の前に判定を通す。\n4. **`request-stop.ts:423-438`** — park exit と stranded-ask exit が人宛ての通知 + `applyTurnLabels(\"with-person\")` を書く。stranded-ask exit は `standingAskOn` の読みで判定しているが、判定の3条件(新しい claim・新しい dispatch・結論済みチェック)を通していない。park exit は `/stop` という人の明示的な行為の直後に最新の claim を読み直している — 人の明示的な行為が機械の dispatch と競合したときどちらが勝つかは、`/stop` が勝つのが正しい。**この例外は黙って省略せず、呼び出し箇所に理由を書いて document すること。** stranded-ask exit には判定を通す。\n\n## 配線しない(既に済み)\n\n- `reconcile-run-ending.ts` の settlement(`wrapUpHandover`)と取り下げ通知(`takeDownDuringPark`)- #998 が「済」と言っているもの。\n- `expire-checks-wait.ts` - #1000 が載せ替えた。\n\n## 受け入れ基準\n\n- 上の4経路それぞれで、新しい claim・新しい dispatch・結論済みのチェックがある引き渡しが、投稿もラベル移動もしないこと。各経路につき少なくとも1つのテストで固定する(#961 の時系列テストと同じ作り方:事象の順序を並べて、立退くことを断言する)。\n- 判定を通らない経路(競合が無い場合)の従来の挙動が変わらないこと。\n- `/stop` の park exit の例外は、呼び出し箇所に理由を書いた上で、テストで固定すること。\n- `bun run lint`(typecheck + synth)が通る。\n\n## 検証\n\n- `bun test ./src/entrypoints/machinery ./src/domain ./src/adapters`\n- `bun run lint`\n\n## 閉条件\n\nこの issue のブランチのマージ済み PR head で、上の受け入れ基準が観測できること。4経路のテストが並んでいて、立退きと非立退きの両方の系列が断言されていることで閉じる。\n\n## 制約\n\n- `src/**` のみ。`package.json` の `version` に触らない。`src/content/**` にリポジトリ固有の話を書かない。\n- 判定を呼ぶだけで済む形にすること:各経路で判定のルールを再実装しない。それができない理由が見つかったら、黙ってローカル実装を足さず、理由を書いて親 issue に戻す。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1001",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-06T10:34:42Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "3b4c6cf33f98a790a16f24ba5badc993159592d435e43d8fd214699ce286558a",
+      "event_count": 1,
+      "agent": "atomaton"
+    }
+  }
+}
