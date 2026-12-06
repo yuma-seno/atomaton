@@ -262,6 +262,45 @@ describe("stop-on-pr-close.ts", () => {
     });
   });
 
+  /**
+   * Whether the notice is news to the person who merged or closed the pull request
+   * (#994). Their action triggered this comment; the run's own report follows it and
+   * mentions them. When those are the same person, only the stop tag is posted.
+   */
+  describe("the person who merged or closed it", () => {
+    /** The pull request's requester, read by the same chain a run's report mentions from. */
+    const OF_OCTOCAT = {
+      match: ["api", "issues/455"],
+      stdout: JSON.stringify({ body: "<!-- atomaton:notify=octocat -->" }),
+    };
+
+    function runAs(actor: string) {
+      return runWithFakeGh(scriptPath("stop-on-pr-close.ts"), MERGED_ARGS, {
+        env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_ACTOR: actor },
+        rules: [
+          { match: ["api", "comments"], code: 0, stdout: CLAIMED_THREAD },
+          OF_OCTOCAT,
+          { match: ["issue", "comment"] },
+        ],
+      });
+    }
+
+    test("the person the run will report to is sent the tag alone", () => {
+      const r = runAs("octocat");
+      expect(r.status).toBe(0);
+      // The tag is the stop; the prose is the part the run's own report repeats.
+      expect(posted(r)).toContain("atomaton:stop=requested");
+      expect(posted(r)).toContain("atomaton:llm-context=exclude");
+      expect(posted(r)).not.toContain("Atomaton:");
+    });
+
+    test("anybody else still gets the notice", () => {
+      const r = runAs("hubot");
+      expect(r.status).toBe(0);
+      expect(posted(r)).toContain("merged while an agent was working on it");
+    });
+  });
+
   test("a missing --number is a usage error, not a silent success", () => {
     const r = runWithFakeGh(scriptPath("stop-on-pr-close.ts"), ["--merged", "true"], {
       env: { GITHUB_REPOSITORY: "owner/repo" },

@@ -129,10 +129,8 @@ function main(): void {
     return;
   }
 
-  const result = closeSubtreeUnder(
-    repo,
-    root,
-    stopOnCloseBody({
+  const result = closeSubtreeUnder(repo, root, {
+    receipt: stopOnCloseBody({
       number: root,
       rootRunning,
       closed: toClose.map((n) => n.number),
@@ -140,19 +138,25 @@ function main(): void {
       // listing it among "runs were going on" as well would say it twice.
       stopped: nodesToStop(under).map((n) => n.number),
     }),
-  );
+    actor: closer,
+  });
   result.problems.push(...readProblems);
 
   for (const problem of result.problems) console.error(`::warning::${problem}`);
-  // Fatal only when the root got nothing. That comment IS the stop: without it the run
-  // polls, finds nothing, and keeps going — while the person who closed the issue has
-  // every reason to believe it is winding down.
-  if (!result.rootNotified) process.exit(1);
+  // Fatal only when the root got nothing that it needed. That comment IS the stop:
+  // without it the run polls, finds nothing, and keeps going — while the person who
+  // closed the issue has every reason to believe it is winding down. A receipt left
+  // off on purpose is not that: the tag landed, and the run's own report will reach
+  // the person the close was already going to tell.
+  if (result.root === "failed") process.exit(1);
 
   console.error(
     `#${root} was closed by ${closer || "(unknown)"}. ` +
       `Stopped: ${result.stopped.map((n) => `#${n}`).join(", ") || "none"}. ` +
-      `Closed under it: ${result.closed.map((n) => `#${n}`).join(", ") || "none"}.`,
+      `Closed under it: ${result.closed.map((n) => `#${n}`).join(", ") || "none"}.` +
+      (result.suppressed.length > 0
+        ? ` Receipt left off on ${result.suppressed.map((n) => `#${n}`).join(", ")}: the run's own report reaches the same person.`
+        : ""),
   );
 }
 

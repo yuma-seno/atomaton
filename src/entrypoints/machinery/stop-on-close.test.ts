@@ -324,3 +324,169 @@ describe("stop-on-close.ts", () => {
     expect(r.ghCalls.some((c) => c[0] === "pr" && c[1] === "close" && c.includes("826"))).toBe(true);
   });
 });
+
+/**
+ * Whether the receipt is news to the person who closed the issue (#994).
+ *
+ * The close triggers this comment, and the run's own report follows it by seconds,
+ * mentioning the same person. When that person is the closer there is nothing in the
+ * receipt they need, so only the stop tag is posted; when somebody else asked for the
+ * work, this comment is the only thing that tells them what happened.
+ */
+describe("stop-on-close.ts and the person who closed it", () => {
+  const CLOSER_ARGS = (closer: string) => ["--number", "803", "--closer", closer, "--closer-type", "User"];
+  /** The same node, with octocat as the person whose run reports here. */
+  const NODE_OF_OCTOCAT = JSON.stringify({
+    state: "open",
+    body: "<!-- atomaton:notify=octocat -->",
+    labels: [],
+  });
+  const RUNNING_THREAD = JSON.stringify([
+    { id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } },
+  ]);
+  const IDLE_THREAD = "[]";
+  const NO_PRS = { match: ["pr", "list", "parent-issue="], stdout: "[]" };
+  const NO_LINKS = {
+    match: ["api", "graphql"],
+    stdout: JSON.stringify({
+      data: {
+        repository: {
+          issueOrPullRequest: {
+            __typename: "Issue",
+            parent: null,
+            subIssues: { nodes: [] },
+            closedByPullRequestsReferences: { nodes: [] },
+            timelineItems: { nodes: [] },
+          },
+        },
+      },
+    }),
+  };
+  const POST = { match: ["issue", "comment"] };
+
+  function run(args: string[], rules: { match: string[]; stdout?: string; code?: number }[]) {
+    const configDir = makeConfigDir({});
+    try {
+      return runWithFakeGh(scriptPath("stop-on-close.ts"), args, {
+        cwd: configDir,
+        env: { GITHUB_REPOSITORY: "owner/repo" },
+        rules,
+      });
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  }
+
+  const posts = (r: ReturnType<typeof run>) =>
+    r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment");
+
+  /** The body posted on `number`, or "" when nothing was. */
+  const bodyOn = (r: ReturnType<typeof run>, number: string) => {
+    const call = r.ghCalls.find((c) => c[0] === "issue" && c[1] === "comment" && c[2] === number);
+    return call?.[call.indexOf("--body") + 1] ?? "";
+  };
+
+  test("the closer's run will report to them, so the receipt is left off", () => {
+    const r = run(CLOSER_ARGS("octocat"), [
+      { match: ["api", "issues/803/comments"], stdout: RUNNING_THREAD },
+      { match: ["api", "issues/803"], stdout: NODE_OF_OCTOCAT },
+      NO_PRS,
+      NO_LINKS,
+      POST,
+    ]);
+    // Suppressed is not failed: the stop still landed, and the step has to say so.
+    expect(r.status).toBe(0);
+    expect(posts(r)).toHaveLength(1);
+    const body = bodyOn(r, "803");
+    expect(body).toContain("atomaton:stop=requested");
+    expect(body).not.toContain("Atomaton:");
+  });
+
+  test("somebody else closed it, so the receipt is what tells them", () => {
+    const r = run(CLOSER_ARGS("hubot"), [
+      { match: ["api", "issues/803/comments"], stdout: RUNNING_THREAD },
+      { match: ["api", "issues/803"], stdout: NODE_OF_OCTOCAT },
+      NO_PRS,
+      NO_LINKS,
+      POST,
+    ]);
+    expect(r.status).toBe(0);
+    expect(bodyOn(r, "803")).toContain("was closed while an agent was working on it");
+  });
+
+  /**
+   * Nothing anywhere is running, so no report is coming. The receipt is then the only
+   * word the closer gets, and it says the close reached an idle node.
+   */
+  test("with no run left to report, the closer still gets the receipt", () => {
+    const r = run(CLOSER_ARGS("octocat"), [
+      { match: ["api", "issues/803/comments"], stdout: IDLE_THREAD },
+      { match: ["api", "issues/807/comments"], stdout: IDLE_THREAD },
+      { match: ["api", "issues/803"], stdout: NODE_OF_OCTOCAT },
+      NO_PRS,
+      {
+        match: ["api", "graphql"],
+        stdout: JSON.stringify({
+          data: {
+            repository: {
+              issueOrPullRequest: {
+                __typename: "Issue",
+                parent: null,
+                subIssues: {
+                  nodes: [{ number: 807, title: "#807", state: "OPEN", labels: { nodes: [] } }],
+                },
+                closedByPullRequestsReferences: { nodes: [] },
+                timelineItems: { nodes: [] },
+              },
+            },
+          },
+        }),
+      },
+      POST,
+      { match: ["issue", "close"] },
+    ]);
+    expect(r.status).toBe(0);
+    expect(bodyOn(r, "803")).toContain("#803 stays closed");
+  });
+
+  /**
+   * The root is idle and the only run is under it, for the person who closed the issue:
+   * that run's report is the same news, so the root gets nothing at all — a comment of
+   * pure tags would still notify the person the rule is sparing.
+   */
+  test("an idle root whose only run reports to the closer gets no comment", () => {
+    const r = run(CLOSER_ARGS("octocat"), [
+      { match: ["api", "issues/803/comments"], stdout: IDLE_THREAD },
+      { match: ["api", "issues/807/comments"], stdout: RUNNING_THREAD },
+      { match: ["api", "issues/803"], stdout: NODE_OF_OCTOCAT },
+      { match: ["api", "issues/807"], stdout: NODE_OF_OCTOCAT },
+      NO_PRS,
+      {
+        match: ["api", "graphql"],
+        stdout: JSON.stringify({
+          data: {
+            repository: {
+              issueOrPullRequest: {
+                __typename: "Issue",
+                parent: null,
+                subIssues: {
+                  nodes: [{ number: 807, title: "#807", state: "OPEN", labels: { nodes: [] } }],
+                },
+                closedByPullRequestsReferences: { nodes: [] },
+                timelineItems: { nodes: [] },
+              },
+            },
+          },
+        }),
+      },
+      POST,
+      { match: ["issue", "close"] },
+    ]);
+    expect(r.status).toBe(0);
+    expect(posts(r).filter((call) => call[2] === "803")).toEqual([]);
+    // The child still gets the tag its job is polling for, with no sentence for a person.
+    const child = bodyOn(r, "807");
+    expect(child).toContain("atomaton:stop=requested");
+    expect(child).not.toContain("Atomaton:");
+  });
+});

@@ -77,6 +77,11 @@ export interface RunWithFakeGhResult {
  * tested" is not the fixed value a fixture needs: both are removed and a test that
  * wants either declares it. #355 measured the leak.
  *
+ * `GITHUB_ACTOR` is the same hazard with a different consequence: the stop and close
+ * receipts compare it with the node's requester to decide whether their prose is the
+ * same news twice (`domain/work/stop-receipt.ts`), so a suite inherited from CI's actor
+ * would give one answer there and another on a developer's machine.
+ *
  * Only those variables are removed, and deliberately not `GITHUB_REPOSITORY` or the
  * tokens: those are the same value in CI and in a run, so they are not the
  * discrepancy, and taking them away would change what CI has been testing all along.
@@ -92,7 +97,17 @@ export interface RunWithFakeGhResult {
 export function hermeticEnv(): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) {
-    if (key.startsWith("ATOMA_") || key.startsWith("ATOMATON_") || key === "NUMBER" || key === "TYPE" || key === "NOTIFY" || key === "AGENT" || key === "GITHUB_RUN_ID" || key.startsWith("FAKE_GH_")) continue;
+    // The run's own machinery root and counters; the test's fake `gh`; and the run's
+    // identity, which decides what its comments say as well as who they name.
+    const inherited = key.startsWith("ATOMA_") || key.startsWith("ATOMATON_") || key.startsWith("FAKE_GH_");
+    const identity =
+      key === "NUMBER" ||
+      key === "TYPE" ||
+      key === "NOTIFY" ||
+      key === "AGENT" ||
+      key === "GITHUB_RUN_ID" ||
+      key === "GITHUB_ACTOR";
+    if (inherited || identity) continue;
     // `git` finds its repository through these, and they OVERRIDE `cwd`: a child started
     // with `cwd: tempDir` and `GIT_DIR` set runs every `git` command against `GIT_DIR`,
     // not the temp dir. A test that reconstructs another branch's tree and runs the
