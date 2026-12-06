@@ -1,5 +1,5 @@
 diff --git a/src/entrypoints/machinery/dispatch-agent.test.ts b/src/entrypoints/machinery/dispatch-agent.test.ts
-index 1c73b410..15398aec 100644
+index 1c73b410a..15398aec3 100644
 --- a/src/entrypoints/machinery/dispatch-agent.test.ts
 +++ b/src/entrypoints/machinery/dispatch-agent.test.ts
 @@ -25,7 +25,7 @@ const closed = {
@@ -210,7 +210,7 @@ index 1c73b410..15398aec 100644
 +  );
 +});
 diff --git a/src/entrypoints/machinery/dispatch-agent.ts b/src/entrypoints/machinery/dispatch-agent.ts
-index 17ca961f..fe043a3d 100644
+index 17ca961f7..fe043a3db 100644
 --- a/src/entrypoints/machinery/dispatch-agent.ts
 +++ b/src/entrypoints/machinery/dispatch-agent.ts
 @@ -40,6 +40,10 @@ import { parseArgs } from "node:util";
@@ -360,7 +360,7 @@ index 17ca961f..fe043a3d 100644
  
    if (outcome === "failed") {
 diff --git a/src/entrypoints/machinery/lib/post-result/comment-body.ts b/src/entrypoints/machinery/lib/post-result/comment-body.ts
-index d08f9557..c037cb05 100644
+index d08f95571..c037cb057 100644
 --- a/src/entrypoints/machinery/lib/post-result/comment-body.ts
 +++ b/src/entrypoints/machinery/lib/post-result/comment-body.ts
 @@ -122,6 +122,11 @@ function continuation(
@@ -385,7 +385,7 @@ index d08f9557..c037cb05 100644
    chainContinues?: string;
    endedBecause?: string;
 diff --git a/src/entrypoints/machinery/post-result-comment.test.ts b/src/entrypoints/machinery/post-result-comment.test.ts
-index 1f5cbe23..00e1b2d7 100644
+index 1f5cbe235..c3d31c17e 100644
 --- a/src/entrypoints/machinery/post-result-comment.test.ts
 +++ b/src/entrypoints/machinery/post-result-comment.test.ts
 @@ -8,7 +8,7 @@ import { buildFooter } from "./lib/post-result/footer.ts";
@@ -412,7 +412,7 @@ index 1f5cbe23..00e1b2d7 100644
        });
        expect(r.status).not.toBe(0);
        expect(r.stderr).toContain("Failed to post result comment");
-@@ -2145,3 +2151,171 @@ describe("post-result-comment.ts on a hard crash", () => {
+@@ -2145,3 +2151,190 @@ describe("post-result-comment.ts on a hard crash", () => {
      }
    });
  });
@@ -503,6 +503,25 @@ index 1f5cbe23..00e1b2d7 100644
 +    expect(r.post).toHaveLength(0);
 +  });
 +
++  test("a hold the machinery armed after the ask stands the person's handover down", () => {
++    const r = run(PERSON_ARGS, [
++      listing([
++        askCommand,
++        // A machinery hold for a validation its own tool dispatched: a turn event
++        // newer than the ask, so the thread's newest word is not the handover's —
++        // "nothing runs next" beside a hold in flight says something false. The
++        // hold is the anchor's word only for the `awaiting-checks` park, whose
++        // machinery sentence expects it; a person-ward mention does not.
++        { id: 801, body: "<!-- atomaton:hold=validation -->\nAtomaton: a validation is running.", created_at: minutesAt(10), user: { type: "Bot" } },
++      ]),
++      post,
++      openNode,
++    ]);
++    expect(r.status).toBe(0);
++    expect(r.post).toHaveLength(0);
++    expect(r.stderr).toContain("stands down");
++  });
++
 +  test("a thread nobody could read stands the person's handover down", () => {
 +    const r = run(PERSON_ARGS, [listing([], 1), post, openNode]);
 +    expect(r.status).toBe(0);
@@ -585,7 +604,7 @@ index 1f5cbe23..00e1b2d7 100644
 +  });
 +});
 diff --git a/src/entrypoints/machinery/post-result-comment.ts b/src/entrypoints/machinery/post-result-comment.ts
-index aa3655f1..7787c8ce 100644
+index aa3655f10..2e9f9dc28 100644
 --- a/src/entrypoints/machinery/post-result-comment.ts
 +++ b/src/entrypoints/machinery/post-result-comment.ts
 @@ -17,6 +17,10 @@
@@ -627,7 +646,7 @@ index aa3655f1..7787c8ce 100644
    process.exitCode = 1;
  }
  
-@@ -467,6 +476,94 @@ function main(): void {
+@@ -467,6 +476,98 @@ function main(): void {
    // these two only for the sentence about continuing.
    const advice = { target: facts.target, parentIssue: facts.parentIssue };
  
@@ -697,9 +716,13 @@ index aa3655f1..7787c8ce 100644
 +    // the newest-expected event is what keeps the park from standing down on its own
 +    // machinery — while anything newer than THAT (a person's command, a newer
 +    // dispatch, a newer turn's ending) still stands it down. On every other ending
-+    // the hold is not this handover's word: a turn that says "nothing runs next"
-+    // beside a hold in flight IS saying something false, and the ask is the word.
-+    const hold = thread?.filter((entry) => entry.id > askId && readers.isMachineryHold(entry.body)).at(-1);
++    // the hold is not this handover's word, and the ask is: a hold is a turn event,
++    // so a turn that says "nothing runs next" beside a hold in flight IS saying
++    // something false — and the ask's newest-event rule is what reads it so.
++    const hold =
++      ending.ended === "awaiting-checks"
++        ? thread?.filter((entry) => entry.id > askId && readers.isMachineryHold(entry.body)).at(-1)
++        : undefined;
 +    const verdict = handbackStands({
 +      thread,
 +      readers,
@@ -723,7 +746,7 @@ index aa3655f1..7787c8ce 100644
      ...mentionSignals,
      ...advice,
 diff --git a/src/entrypoints/machinery/report-cancelled-run.test.ts b/src/entrypoints/machinery/report-cancelled-run.test.ts
-index 3ca00f18..0d766884 100644
+index 3ca00f182..0d7668849 100644
 --- a/src/entrypoints/machinery/report-cancelled-run.test.ts
 +++ b/src/entrypoints/machinery/report-cancelled-run.test.ts
 @@ -1,5 +1,5 @@
@@ -880,7 +903,7 @@ index 3ca00f18..0d766884 100644
    });
  });
 diff --git a/src/entrypoints/machinery/report-cancelled-run.ts b/src/entrypoints/machinery/report-cancelled-run.ts
-index c5be0dd6..b3db4b1d 100644
+index c5be0dd64..b3db4b1da 100644
 --- a/src/entrypoints/machinery/report-cancelled-run.ts
 +++ b/src/entrypoints/machinery/report-cancelled-run.ts
 @@ -32,11 +32,26 @@
@@ -956,7 +979,7 @@ index c5be0dd6..b3db4b1d 100644
    // at start, which is exactly what no other writer does on this path. The ending
    // carries the ask and the run id — the turn's identity closing (#285) — so the
 diff --git a/src/entrypoints/machinery/request-stop.test.ts b/src/entrypoints/machinery/request-stop.test.ts
-index 2d8726ae..28028567 100644
+index 2d8726aeb..280285670 100644
 --- a/src/entrypoints/machinery/request-stop.test.ts
 +++ b/src/entrypoints/machinery/request-stop.test.ts
 @@ -480,3 +480,167 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
@@ -1128,7 +1151,7 @@ index 2d8726ae..28028567 100644
 +  });
 +});
 diff --git a/src/entrypoints/machinery/request-stop.ts b/src/entrypoints/machinery/request-stop.ts
-index 2ab7ea9f..63758a09 100644
+index 2ab7ea9f7..63758a095 100644
 --- a/src/entrypoints/machinery/request-stop.ts
 +++ b/src/entrypoints/machinery/request-stop.ts
 @@ -89,8 +89,11 @@ import { gh } from "../../adapters/github/gh.ts";
