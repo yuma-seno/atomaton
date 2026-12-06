@@ -14,13 +14,16 @@
  * as something it can look at rather than as base64 in the prose.
  *
  * Bounds the response. A page with no limit can spend an entire context window
- * in one call.
+ * in one call. What does not fit is not discarded: it is saved in the workspace
+ * and the result names the file, so a listing's tail is one `read` away rather
+ * than gone — see `lib/fetch-body.ts`.
  */
 import { buildMcpTools, defineMcpTool, serveMcpServer, z, type McpToolResult } from "../../../adapters/mcp/mcp-tool.ts";
 import { htmlToMarkdown } from "../../../shared/html-to-markdown.ts";
 import { MAX_IMAGE_BYTES, sniffMimeType } from "../../../adapters/github/issue-images.ts";
 import { TOOL_OUTPUT_BUDGET } from "../../../shared/tool-output.ts";
 import { hardenCredentialHolder } from "../lib/harden.ts";
+import { FETCH_BODY_FILE_BUDGET, saveFetchBody } from "./lib/fetch-body.ts";
 
 /** Longest text returned from one fetch. */
 // One budget for every tool, from `shared/tool-output.ts`. This was 60,000 here, 50,000
@@ -147,17 +150,32 @@ async function fetchUrl(a: z.infer<typeof FETCH_SCHEMA>): Promise<McpToolResult>
   const body = await response.text();
   const isHtml = declared.includes("html") || /^\s*<(!doctype|html)\b/i.test(body);
   const text = a.raw || !isHtml ? body : htmlToMarkdown(body);
-  const clipped = text.length > MAX_TEXT_CHARS;
+  const over = text.length > MAX_TEXT_CHARS;
 
   log(
     `fetch: ${response.status}, ${body.length}B in -> ${text.length} chars out` +
-      `${clipped ? " (clipped)" : ""}, ${Date.now() - started}ms`,
+      `${over ? " (over budget, saved)" : ""}, ${Date.now() - started}ms`,
   );
+
+  if (!over) return { text };
+
+  // Over the budget the head is returned and the whole text goes to a file the caller can
+  // read. The head ends where a line of that file begins, so the `read` this note names
+  // resumes at the next character — nothing dropped between them and nothing repeated.
+  const saved = saveFetchBody({ url: a.url, method: a.method, body: a.body }, text, MAX_TEXT_CHARS);
+  log(`fetch: saved ${saved.chars} chars to ${saved.saved_to}, ${saved.lines} lines`);
 
   return {
     text:
-      text.slice(0, MAX_TEXT_CHARS) +
-      (clipped ? `\n\n[truncated at ${MAX_TEXT_CHARS} characters]` : ""),
+      text.slice(0, saved.shown) +
+      `\n\n[Showing the first ${saved.shown} of ${saved.chars} characters. The whole response is saved at ` +
+      `${saved.saved_to}, ${saved.lines} lines: continue with read(path: "${saved.saved_to}:${saved.continue_at}"), ` +
+      `or read from near the end of the file when the end is what you want.` +
+      (saved.dropped > 0
+        ? ` The response is past what one workspace file may hold, so the file itself stops at ` +
+          `${FETCH_BODY_FILE_BUDGET} characters and says so.`
+        : "") +
+      "]",
   };
 }
 
@@ -165,7 +183,7 @@ const { tools, dispatch } = buildMcpTools([
   defineMcpTool({
     name: "fetch",
     description:
-      "Fetch a URL and return its content. HTML is converted to Markdown so the result is readable prose rather than markup; pass raw: true to get the body unchanged. A URL that resolves to an image is returned as an image for models that can read one. Supports POST with a form-encoded body for endpoints that require it. An unreachable host, or a status outside 2xx, is an error rather than a result. A successful call is not an answer: a login wall, a consent page, a bot check and a service's front page each arrive as a 200 with an ordinary content-type. Read what came back and check that it is what the URL promised — a result list with no links in it, a documentation page with no documentation, an image announcement whose bytes are not an image are all a fetch that failed without saying so. Report such a response as the answer you did not get, never as the answer.",
+      "Fetch a URL and return its content. HTML is converted to Markdown so the result is readable prose rather than markup; pass raw: true to get the body unchanged. A URL that resolves to an image is returned as an image for models that can read one. Supports POST with a form-encoded body for endpoints that require it. A response longer than the tool budget is saved in full under the workspace: the result carries its beginning and the file's path, and the rest is read from that path with the read tool, either from the line the result names or from near the end of the file — so a listing whose tail matters costs one read, never another fetch. An unreachable host, or a status outside 2xx, is an error rather than a result. A successful call is not an answer: a login wall, a consent page, a bot check and a service's front page each arrive as a 200 with an ordinary content-type. Read what came back and check that it is what the URL promised — a result list with no links in it, a documentation page with no documentation, an image announcement whose bytes are not an image are all a fetch that failed without saying so. Report such a response as the answer you did not get, never as the answer.",
     schema: FETCH_SCHEMA,
     handler: fetchUrl,
   }),

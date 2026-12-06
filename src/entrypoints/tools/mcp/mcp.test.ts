@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 // includes the run's own `TYPE` and `NUMBER`. See `hermeticEnv`.
 import { hermeticEnv, makeConfigDir } from "../../../entrypoints/machinery/testing/harness.ts";
 import { WORKSPACE_PATH } from "../../../domain/work/workspace.ts";
+import { fetchBodyPath } from "./lib/fetch-body.ts";
 
 const SCRIPTS_DIR = join(process.cwd(), "src/entrypoints/tools/mcp");
 import { FAKE_GH_IMPL } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
@@ -6178,6 +6179,80 @@ describe("mcp/web.ts", () => {
       });
       expect(r.result.isError, url).toBe(true);
       expect(r.result.content[0].text, url).toContain("http");
+    }
+  });
+
+  /** Something on a port the OS picks, answering every request with `body`. */
+  function serve(body: string): { url: string; stop: () => void } {
+    const server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: () => new Response(body, { headers: { "content-type": "application/json" } }),
+    });
+    return { url: `http://127.0.0.1:${server.port}/api/files`, stop: () => void server.stop(true) };
+  }
+
+  /** The path the result names, and the line it says to continue from. */
+  function savedIn(text: string): { path: string; continueAt: number } {
+    const path = new RegExp(`${WORKSPACE_PATH}/fetch/\\S+?\\.txt`).exec(text)?.[0];
+    const continueAt = /continue with read\(path: "[^"]*:(\d+)"\)/.exec(text)?.[1];
+    if (!path || !continueAt) throw new Error(`the result named no saved file: ${text.slice(-500)}`);
+    return { path, continueAt: Number(continueAt) };
+  }
+
+  // The defect this exists for, in the shape it was reported: a listing is one JSON line, the
+  // part being looked for is after the cut, and re-fetching the URL was the only way to see
+  // it. What has to hold is that the file's line the result names continues at the very next
+  // character — nothing dropped between the head and it, nothing shown twice.
+  test("a response over the budget is saved, and reading from the line it names continues it", async () => {
+    const listing = `[${Array.from({ length: 1_200 }, (_, i) => `{"name":"file-${i}.ts","size":${i}}`).join(",")}]`;
+    expect(listing.length).toBeGreaterThan(23_000);
+    const site = serve(listing);
+    const request = { url: site.url, method: "GET" };
+    try {
+      const r = await sendRequest("web.ts", {
+        jsonrpc: "2.0",
+        id: 6,
+        method: "tools/call",
+        params: { name: "fetch", arguments: { url: site.url } },
+      });
+      const text: string = r.result.content[0].text;
+      expect(r.result.isError).toBeFalsy();
+
+      const { path, continueAt } = savedIn(text);
+      const shown = Number(/Showing the first (\d+) of (\d+) characters/.exec(text)?.[1]);
+      expect(Number(/Showing the first (\d+) of (\d+) characters/.exec(text)?.[2])).toBe(listing.length);
+      // The head is the response's own front, character for character.
+      expect(text.slice(0, shown)).toBe(listing.slice(0, shown));
+
+      // The listing has no break of its own, so the file's lines with the inserted breaks taken
+      // back out are the response: the head is its front, and the named line is exactly what
+      // follows — which is what makes one `read` enough where a re-fetch used to be.
+      const lines = readFileSync(path, "utf8").split("\n");
+      expect(lines.slice(0, continueAt - 1).join("")).toBe(listing.slice(0, shown));
+      expect(lines.slice(continueAt - 1).join("")).toBe(listing.slice(shown));
+      expect(lines[lines.length - 1]).toContain('"name":"file-1199.ts"');
+    } finally {
+      site.stop();
+      rmSync(fetchBodyPath(request), { force: true });
+    }
+  }, 30_000);
+
+  test("a response that fits is returned as it is, and writes no file", async () => {
+    const site = serve('{"ok":true}');
+    const request = { url: site.url, method: "GET" };
+    try {
+      const r = await sendRequest("web.ts", {
+        jsonrpc: "2.0",
+        id: 7,
+        method: "tools/call",
+        params: { name: "fetch", arguments: { url: site.url } },
+      });
+      expect(r.result.content[0].text).toBe('{"ok":true}');
+      expect(existsSync(fetchBodyPath(request))).toBe(false);
+    } finally {
+      site.stop();
+      rmSync(fetchBodyPath(request), { force: true });
     }
   });
 });
