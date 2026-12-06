@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #998: 人への引き渡しは、現在の保持者を確認する単一の判定を通る\n\n人宛て通知の棚卸しで見つけた形の不揃いです。「人へ渡す前に、現在の保持者を読み直してから渡す」という判定は、取り下げ通知や handover の settlement では既に単一の判定に集約されていますが、経路ごとに有無がばらばらです。#961 では期限切れ引き渡しだけがその判定の外にあり、古い見方のまま「あなたの番です」と投稿して、既に動き始めていたエージェントと競合しました。#961 の修正で期限切れ経路は直りましたが、決まりとしては全の引き渡し経路が同じ判定を通る形にしてください。新しい claim・新しい dispatch・結論済みのチェックのいずれかがある引き渡しは、何も投稿せずラベルも動かさない、を全経路の共通の振る舞いにしてください。",
+      "content": "Issue #998: 人への引き渡しは、現在の保持者を確認する単一の判定を通る\n**Labels:** atomaton/in-progress\n\n人宛て通知の棚卸しで見つけた形の不揃いです。「人へ渡す前に、現在の保持者を読み直してから渡す」という判定は、取り下げ通知や handover の settlement では既に単一の判定に集約されていますが、経路ごとに有無がばらばらです。#961 では期限切れ引き渡しだけがその判定の外にあり、古い見方のまま「あなたの番です」と投稿して、既に動き始めていたエージェントと競合しました。#961 の修正で期限切れ経路は直りましたが、決まりとしては全の引き渡し経路が同じ判定を通る形にしてください。新しい claim・新しい dispatch・結論済みのチェックのいずれかがある引き渡しは、何も投稿せずラベルも動かさない、を全経路の共通の振る舞いにしてください。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-12-06T10:29:07Z",
@@ -770,13 +770,81 @@
       "role": "tool",
       "content": "{\"dispatched\":[\"#1000→atomaton\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
       "tool_call_id": "chatcmpl-tool-b5e341fa1b7b4a2c"
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1000**\n\n#1000 の仕事は完了:共有判定が一つ存在し、期限切れ経路がそれを呼ぶ形で、親ブランチ `atomaton/issue-998` に着地した(PR #1003、マージ済み head `94ddf5d` = 86bbff1 を含む)。\n\n## 受け入れ基準の判定 — すべて満たす\n\n1. **共有判定が一つ存在し、`expire-checks-wait.ts` がそれを呼ぶ** — 満たす。`src/domain/work/handback.ts` の `handbackStands`(立退き条件:#998 の3つ + ノード閉鎖 + 自分の言葉が thread の最新でない)。`expire-checks-wait.ts` の `checksWaitWrite` は判定へのマッピング + 自前の dedupe(notice/return-record)だけを持ち、`handbackStands` を呼ぶ。初回 review で「載せ替えが差分に入っていない」の必須指摘があり、修正済み(コミット 86bbff1)。\n2. **`expire-checks-wait.test.ts` が無修正で通る** — 満たす。両コミットの diff にテストファイルは含まれず(触っていない)、25/25 が無修正で通る。#961 の時系列固定がそのまま挙動不変の証拠。一般化で足した場合分け(3形態の newer claim、`nodeClosed`、checks scope 2種)は判定側 `src/domain/work/handback.test.ts` の15件で固定。\n3. **内側の書き手の契約(錨の名乗り方)が文書化されている** — 満たす。`handback.ts` のモジュールコメントが錨の契約(`newest` = 最新ターンイベントであり続けるべきコメント id、`ask`/`run` = #285 のターン同一性)を、外側 expire の名乗り方と内側の書き手(実行中ランナーが自 ending を書く前の形)`post-result-comment.ts` の `ask`/`run-id` 引数がそのまま錨になる、まで書いている。兄弟 #1001 が doc コメントだけで配線できる形。\n4. **`bun run lint` が通る** — 満たす。typecheck + synth 通過(マージ後 head 86bbff1 で実測)。review 2件目の layering 違反(`domain/work` からの `delivery` import)は、判定が読む最小の形 `CheckStanding` を work 側に定義して解消済み。\n\n## 観測の根拠\n\n- マージ済み head `86bbff1` で `bun test ./src/entrypoints/machinery ./src/domain ./src/adapters ./tests/contract` = **3023 pass / 0 fail**、`bun run lint` 緑。\n- マージは ruleset の必須チェック(`check`)通過後に行われたので、マージ済み head で CI も緑。\n- review の3件の指摘(載せ替え未実施・layering 違反・`checksOnHead` 複製)はいずれも必須で、すべて修正して再 review を通した。`checksOnHead` は複製を消して `lib/handoff-validation.ts` の一つに統一済み。\n\n## 親(#998)への引き継ぎ\n\n残る仕事は #1001 のみ:`post-result-comment`・`report-cancelled-run`・`dispatch-agent`・`request-stop` の4経路を、`handback.ts` の doc コメントに書いた契約(渡す読み、`newest`/`ask`/`run` の錨、`checksScope`、`justWritten`、`nodeClosed`)に従って配線する。判定は `checks` を最小の `CheckStanding` 形で受け、`checksOnHead` が `lib/handoff-validation.ts` に共有済みなので、配線は読みの収集と呼び出しだけで済む。\n\nLinked pull requests:\n- #1003 #998 の引き渡し判定を共有判定 handbackStands にまとめ、expire-checks-wait をそれに載せ替える (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-06T12:17:38Z",
+        "event_type": "issue_comment",
+        "id": 7457253527,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #1000). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-06T12:17:40Z",
+        "event_type": "issue_comment",
+        "id": 7457253964,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bfa75874c4f8998c",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\": 1001}"
+          }
+        }
+      ],
+      "reasoning_content": "#1000 is done. #1001's dependency is now satisfied — launch it. Per re-entry policy: verify child state via GitHub tools, launch pending children whose dependencies are satisfied.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":null,\"createdAt\":\"2026-12-06T10:34:42Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zfP2Q\",\"name\":\"atomaton/sub-issue\",\"description\":\"Child delivery task managed by Atomaton\",\"color\":\"8250df\"}],\"number\":1001,\"state\":\"OPEN\",\"title\":\"判定を持たない引き渡し経路(post-result-comment・report-cancelled-run・dispatch-agent・request-stop)を共有判定に配線する\",\"body\":\"**Sub-issue of:** #998\\n**先に:** #1000(共有判定)がこのブランチに着いていること。その doc コメントに書かれた契約(渡す読み、錨の名乗り方)に従って配線する。\\n\\n#998 の決まり:人宛ての引き渡しは全経路、投稿とラベル移動の前に「現在の保持者を読み直す」単一の判定を通ること。新しい claim・新しい dispatch・結論済みのチェックのいずれかがある引き渡しは、**何も投稿せずラベルも動かさない**。\\n\\n#1000 が判定を共有モジュールにした。この子の仕事は、判定をまだ通っていない引き渡し経路に配線すること。\\n\\n## 配線する経路(読み直しが無いことを確認済み)\\n\\n1. **`post-result-comment.ts`** — ランの ending を書く。`waiting` ending は人への引き渡しを意味するが、投稿時に thread を読み直していない(`readRunWatchThread`/`shapedThread` の呼び出しがこのファイルに無い)。#961 と同じ秒単位の窓:実行の決定から投稿までの間に、人の新しいコマンド(= 新しい ask → dispatch が来る)、新しい dispatch marker、チェックの結論が入れば、古い見方の「あなたの番です」が投稿される。判定の錨はこのラン自身の claim(#285 の ask/run id)。\\n2. **`report-cancelled-run.ts`** — `stopped` ending と recovery lines を人宛てに投稿するが、thread を一切読まない。同じ錨(自身の ask/run id)。\\n3. **`dispatch-agent.ts:204-206`** — refusal の後で `applyTurnLabels(\\\"with-person\\\")` を動かす。特に `unconfirmed`:dispatch が実は始まっているかもしれないのにラベルが人側に動く。refusal ending は #194 の ask/run id を持っていて錨になる。投稿は既存の refusal 記録が担当するので、ラベル移動の前に判定を通す。\\n4. **`request-stop.ts:423-438`** — park exit と stranded-ask exit が人宛ての通知 + `applyTurnLabels(\\\"with-person\\\")` を書く。stranded-ask exit は `standingAskOn` の読みで判定しているが、判定の3条件(新しい claim・新しい dispatch・結論済みチェック)を通していない。park exit は `/stop` という人の明示的な行為の直後に最新の claim を読み直している — 人の明示的な行為が機械の dispatch と競合したときどちらが勝つかは、`/stop` が勝つのが正しい。**この例外は黙って省略せず、呼び出し箇所に理由を書いて document すること。** stranded-ask exit には判定を通す。\\n\\n## 配線しない(既に済み)\\n\\n- `reconcile-run-ending.ts` の settlement(`wrapUpHandover`)と取り下げ通知(`takeDownDuringPark`)- #998 が「済」と言っているもの。\\n- `expire-checks-wait.ts` - #1000 が載せ替えた。\\n\\n## 受け入れ基準\\n\\n- 上の4経路それぞれで、新しい claim・新しい dispatch・結論済みのチェックがある引き渡しが、投稿もラベル移動もしないこと。各経路につき少なくとも1つのテストで固定する(#961 の時系列テストと同じ作り方:事象の順序を並べて、立退くことを断言する)。\\n- 判定を通らない経路(競合が無い場合)の従来の挙動が変わらないこと。\\n- `/stop` の park exit の例外は、呼び出し箇所に理由を書いた上で、テストで固定すること。\\n- `bun run lint`(typecheck + synth)が通る。\\n\\n## 検証\\n\\n- `bun test ./src/entrypoints/machinery ./src/domain ./src/adapters`\\n- `bun run lint`\\n\\n## 閉条件\\n\\nこの issue のブランチのマージ済み PR head で、上の受け入れ基準が観測できること。4経路のテストが並んでいて、立退きと非立退きの両方の系列が断言されていることで閉じる。\\n\\n## 制約\\n\\n- `src/**` のみ。`package.json` の `version` に触らない。`src/content/**` にリポジトリ固有の話を書かない。\\n- 判定を呼ぶだけで済む形にすること:各経路で判定のルールを再実装しない。それができない理由が見つかったら、黙ってローカル実装を足さず、理由を書いて親 issue に戻す。\",\"total_comments\":0,\"parent\":{\"number\":998,\"title\":\"人への引き渡しは、現在の保持者を確認する単一の判定を通る\",\"state\":\"open\"},\"children\":[],\"pull_requests\":[]}",
+      "tool_call_id": "chatcmpl-tool-bfa75874c4f8998c"
+    },
+    {
+      "role": "assistant",
+      "content": "#1000 が着地したので、依存が満たされた #1001 を起動します。",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-820608d1abe3894c",
+          "type": "function",
+          "function": {
+            "name": "launch_sub_agent",
+            "arguments": "{\"tasks\": [{\"agent\": \"atomaton\", \"issue\": 1001}]}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"dispatched\":[\"#1001→atomaton\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
+      "tool_call_id": "chatcmpl-tool-820608d1abe3894c"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 2,
-      "snapshot_hash": "beb8d9bdd2ae1c2d82b6a582056d51ee36a2d3af1e44b04d99483bd2f5abaf2b",
+      "event_count": 4,
+      "snapshot_hash": "7161050017b8a5c30b482950400a15da47c55aec073bd7aa2776b2aa98731274",
       "version": 1
     }
   },
@@ -812,6 +880,24 @@
         }
       },
       "started": "2026-12-06T10:30:23Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-06T12:19:02Z",
+      "ended_because": "completed",
+      "iterations": 2,
+      "loop_recoveries": 0,
+      "messages": 84,
+      "seconds": 14,
+      "server_calls": {
+        "atomaton": {
+          "launch_sub_agent": 1
+        },
+        "github": {
+          "get_issue": 1
+        }
+      },
+      "started": "2026-12-06T12:18:48Z"
     }
   ]
 }
