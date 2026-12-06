@@ -1,5 +1,5 @@
 diff --git a/src/entrypoints/machinery/reconcile-run-ending.test.ts b/src/entrypoints/machinery/reconcile-run-ending.test.ts
-index e63ca1aa..37244770 100644
+index e63ca1aa..559d03b2 100644
 --- a/src/entrypoints/machinery/reconcile-run-ending.test.ts
 +++ b/src/entrypoints/machinery/reconcile-run-ending.test.ts
 @@ -25,6 +25,8 @@ const RUN_ID = 424242;
@@ -108,7 +108,7 @@ index e63ca1aa..37244770 100644
 +    const r = run(argv(), rulesFor({ comments }));
 +    expect(r.status).toBe(0);
 +    expect(postedNotice(r)).toBeDefined();
-+    expect(r.ghCalls.some((c) => c.includes("check-runs") || c[0] === "pr")).toBe(false);
++    expect(r.ghCalls.some((c) => c.join(" ").includes("check-runs") || c[0] === "pr")).toBe(false);
 +  });
 +
    /**
