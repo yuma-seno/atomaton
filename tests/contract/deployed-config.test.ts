@@ -167,3 +167,45 @@ describe("the shipped template and this repository's own config", () => {
     expect(readdirSync(join(".github", "workflows")).length).toBeGreaterThan(0);
   });
 });
+
+/**
+ * A definition this repository runs and the deliverable never carries.
+ *
+ * `.github/atomaton/agent-definitions/` is an adoption and `src/content/agent-definitions/`
+ * is what a release ships, so a `.md` written into the first and not the second works
+ * here and is absent from every adopters' repository. Nothing else reports it: the agent
+ * is healthy where it was written, and there is no diff to see, because the missing file
+ * simply never appears anywhere. That is how `designer` was lost -- added to this
+ * repository, never carried into `src/content`, so no release shipped it and no adopter
+ * had the agent.
+ *
+ * The same gap exists under `skills/` and is deliberately not tested here: a rule over
+ * skill names would be false, because `skills/project/conventions` is this repository's
+ * alone by design rather than by the same accident.
+ */
+describe("the deployed agent definitions are all shippable", () => {
+  /**
+   * An agent this repository runs and deliberately keeps to itself.
+   *
+   * Empty, and that is a state rather than a permission to skip: an entry is an agent the
+   * deliverable does not need, and the reason belongs beside it.
+   */
+  const LOCAL_ONLY: string[] = [];
+
+  test("every deployed definition has one under src/content/", () => {
+    const deployed = agentNames(".github/atomaton/agent-definitions");
+    const shipped = agentNames("src/content/agent-definitions");
+
+    // Without this the check below passes on a walk that found nothing, which is what a
+    // membership test does when the directory moves.
+    expect(shipped.length, "no shipped definitions found; check the path this reads").toBeGreaterThan(0);
+
+    const missing = deployed.filter((name) => !shipped.includes(name) && !LOCAL_ONLY.includes(name));
+    expect(
+      missing,
+      `${missing.join(", ")} run in this repository and ship to nobody. Add a definition under ` +
+        "src/content/agent-definitions/ so the next release carries it to every adopter, or, " +
+        "when the agent is deliberately this repository's alone, name it in LOCAL_ONLY above.",
+    ).toEqual([]);
+  });
+});
