@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1014: 更新 PR のコンフリクト解消の指示文が、マージを人の手番にして引き継ぎを止めている\n\npr-agent の更新 PR がコンフリクトで止まったとき、機械は agents.on_update_conflict のエージェントを起動します。そのとき渡される指示文(dispatch-targets.ts の dispatchUpdateConflictAgent が書く directive)の最後が「Nothing merges from here: the repository's checks run on the resolved tree, and the merge is a person's.」になっています。このため、エージェントがコンフリクトを解消しても引き継ぎ先が無く、チェックが緑になった更新 PR が人の手番で止まります。\n\n本人の判断で、直しはこの指示文です。解消したあとは通常の経路(レビュアーに渡してマージまで進める)に入るよう、指示文を書き換えてください。対象はこの呼び出しの指示文だけで、検証が赤いときに機械が自動で修正を始めるような仕組みは入れません。.github/workflows/ 配下のコンフリクトが人の担当である点は従来どおりです。",
+      "content": "Issue #1014: 更新 PR のコンフリクト解消の指示文が、マージを人の手番にして引き継ぎを止めている\n**Labels:** atomaton/in-progress\n\npr-agent の更新 PR がコンフリクトで止まったとき、機械は agents.on_update_conflict のエージェントを起動します。そのとき渡される指示文(dispatch-targets.ts の dispatchUpdateConflictAgent が書く directive)の最後が「Nothing merges from here: the repository's checks run on the resolved tree, and the merge is a person's.」になっています。このため、エージェントがコンフリクトを解消しても引き継ぎ先が無く、チェックが緑になった更新 PR が人の手番で止まります。\n\n本人の判断で、直しはこの指示文です。解消したあとは通常の経路(レビュアーに渡してマージまで進める)に入るよう、指示文を書き換えてください。対象はこの呼び出しの指示文だけで、検証が赤いときに機械が自動で修正を始めるような仕組みは入れません。.github/workflows/ 配下のコンフリクトが人の担当である点は従来どおりです。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-12-06T16:58:43Z",
@@ -1142,13 +1142,87 @@
       "role": "tool",
       "content": "{\"number\":1015,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1015\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-a71fc63928e9a701"
+    },
+    {
+      "role": "user",
+      "content": "PR #1015: Update-conflict directive hands the resolved pull request to the ordinary route\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1014\n\n/reviewer\n\nPart of #1014\n## What this changes\n\n`dispatchUpdateConflictAgent` (`src/adapters/actions/dispatch-targets.ts:388`) writes the directive the update machinery posts on an update pull request (`update.on_new_release: pr-agent`) that stopped on a conflict. Its last sentence told the resolving agent: \"Nothing merges from here: the repository's checks run on the resolved tree, and the merge is a person's.\" — so an agent that resolved the conflict had no successor: the resolved pull request went green and then sat unattended, because the machinery starts nobody where no call is waiting (`src/domain/work/pr-validation.ts:13`).\n\nThe tail now does what #1014 asks: once what is the agent's to resolve is pushed, the run ends with a `/reviewer` hand-off, which parks a call on the pull request — the same thing the `/<agent>` reviewer line does for every other pull request. The push fires the `synchronize` event the pr-entry workflow listens for (`src/entrypoints/machinery/update-atomaton.ts:558-563`), validation runs on the resolved tree, and on green the machinery dispatches the waiting call: the reviewer.\n\nThe workflow-path rule is unchanged and is now restated as the case where the handoff does not happen: markers left under `.github/workflows/` refuse the push, and the pull request stands for the person who finishes it. No auto-fix mechanism for red checks is added — the red path is exactly what #1012 declined.\n\n## What the directive does not promise, and why\n\nThe directive says \"the merge it leads to\" rather than promising the merge completes, because the machinery's own merge gate still asks this pull request's merge as an agent's, and refuses it on two grounds I verified in code while working out where the handoff lands:\n\n- `human-authored` — the update pull request is opened with `ATOMATON_UPDATE_TOKEN`, a person's PAT, so `authoredByAgent` is false (`src/adapters/github/merge-signals.ts:497`) and an agent merge is refused (`src/domain/delivery/merge-readiness.ts:625-630`).\n- `governance-change` — the update changes `.github/**`, which this repository declares under `merge.governed_paths` (`.github/atomaton/config.yaml:107`), and `governed_paths` is a rule about agent merges (`src/domain/delivery/merge-readiness.ts:679-698`).\n\nThe one actor the gate exempts is `machinery`, and the update machinery merges only in the same run that applies a clean plan (`src/entrypoints/machinery/update-atomaton.ts:617-677`); it never re-merges a standing pull request later, because the notice skips dispatching while one stands (`src/entrypoints/machinery/notify-new-release.test.ts:698-710`). So after this change the resolved, green update pull request is reviewed and the person receives a clear \"ready to merge\" verdict instead of silence — but the merge itself remains a person's turn until the gate or a machinery re-merge is decided. That decision is outside this pull request's scope: #1014 scoped the fix to this directive.\n\n## Validation\n\n- `bun x tsc --noEmit` — clean.\n- `bun test src/adapters/actions/dispatch-targets.test.ts` — 7 pass, 0 fail. No test asserted the old sentence.\n\n(#1014)\n---\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/47676280676)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-06T17:10:10Z",
+        "event_type": "pr_opened",
+        "id": "pr-1015",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-06T17:27:33Z",
+        "event_type": "issue_comment",
+        "id": 7461620275,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts\nindex 4c9c17a3f..0b4a9e166 100644\n--- a/src/adapters/actions/dispatch-targets.ts\n+++ b/src/adapters/actions/dispatch-targets.ts\n@@ -401,8 +401,13 @@ export function dispatchUpdateConflictAgent(repo: string, prNumber: number, agen\n         \"the others, and name the workflow paths in your report so a person can finish them. A \" +\n         \"conflict that mixes the two kinds is the same: the workflow files stay for the person, \" +\n         \"and you resolve the rest. \" +\n-        \"Nothing merges from here: the repository's checks run on the resolved tree, and the merge is \" +\n-        \"a person's.\",\n+        \"When what is yours to resolve is resolved and the push is on the branch, the pull \" +\n+        \"request goes on the ordinary way: end your run with a line naming `reviewer`, and the \" +\n+        \"repository's checks run on the resolved tree, the reviewer is dispatched when they are \" +\n+        \"green, and the route carries the pull request from there — review, and the merge it \" +\n+        \"leads to. The exception stays the one above: where a conflicted path under \" +\n+        \"`.github/workflows/` kept its markers, the push is refused and the pull request stands \" +\n+        \"for the person who finishes it, so your report names those paths and stops there.\",\n     }) === \"dispatched\"\n   );\n }\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-06T17:27:39Z",
+        "event_type": "pr_diff",
+        "id": "pr-1015-diff",
+        "layer": "github-context",
+        "sha": "7e5535f8",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Merged. PR #1015 is in `main`; #1014's parent was re-invoked (`atomaton`) rather than closed, so the issue handoff continues from there.\n\n\n---\n_Tokens: 2848823 total (2811376 prompt + 37447 completion, 2668357 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/47678222563) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-06T17:27:39Z",
+        "event_type": "pr_comment",
+        "id": 7461621604,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "マージされた PR #1015 は #1014 が要求したもの、すなわち `dispatchUpdateConflictAgent` が記述するディレクティブの書き換えを正確に実現しています。受け入れ基準に対する判断は以下の通りです。\n\n- **解消後、通常経路へ入る** — 達成：解決をプッシュした後、指示の末尾で実行を `/reviewer` ハンドオフで終了するよう指示しています。プッシュが `synchronize` イベントを発生させ、解決されたツリーに対して検証が実行され、緑になると機構が待機中の呼び出しをディスパッチします。これは、他の PR と同じルートです。\n- **ワークフローの競合は依然として人の担当** — 達成：`.github/workflows/` 配下にマーカーが残っている場合、プッシュは拒否され、ハンドオフは行われず、PR は完了させる人のもとに残ります。\n- **赤チェックの自動修正メカニズムなし** — 達成：赤のパスには何も追加されていません。\n- **スコープはこのディレクティブのみ** — 達成：変更はその 1 つの文字列に限定されています。`tsc` はクリーンで、`dispatch-targets.test.ts` は 7 パス / 0 フェイルです。\n\nPR 本文で既に記録済みの 1 つの残差：ディレクティブが「そのルートが至るマージ」と記述している場合でも、機構のマージゲートは引き続きこの PR のマージをエージェントとして問い合わせます (`human-authored`、`governance-change`)。よって、緑色に解決された更新 PR はレビューされ、明確な「マージ準備完了」の判定を返しますが、最終的なマージ自体が人のターンのままです。これはディレクティブでは解決できないゲート/機構の決定であり、ゲートまたは機構の再マージを変更することは、#1014 が明確にスコープ外とした判断です。",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-abe4624b281e9b49",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"PR #1015 merged and satisfies what the issue asked: the update-conflict directive (`dispatchUpdateConflictAgent`, `src/adapters/actions/dispatch-targets.ts`) no longer ends with \\\"Nothing merges from here — the merge is a person's\\\", which left a resolved, green update PR with no successor. The tail now sends the resolving agent to end its run with a `/reviewer` hand-off once the resolution is pushed, so the PR enters the ordinary route — checks on the resolved tree, the reviewer dispatched on green, review, and the merge that route leads to. The `.github/workflows/` exception is unchanged and restated as the case where the handoff does not happen, and no auto-fix mechanism for red checks was added, per the issue's own scope.\\n\\nOne residual fact, recorded on the PR body for the next decision: the machinery's merge gate still asks this PR's merge as an agent's and refuses it on `human-authored` (the update PR is opened with a person's PAT) and `governance-change` (`.github/**` is governed), so the final merge remains a person's turn until the gate or a machinery re-merge is changed. That is outside the directive and was deliberately not built here.\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The PR merged. Now judge whether what merged satisfies #1014's ask.\n\n#1014 asked: rewrite the update-conflict directive so that after resolution, it enters the normal route (hand to reviewer and advance to merge). The merged change does exactly that for the directive. Acceptance criteria:\n\n1. Directive no longer says \"Nothing merges from here / merge is a person's\" — met (diff shows).\n2. After resolution, normal route: end with `/reviewer`, checks on resolved tree, reviewer dispatched on green — met.\n3. Workflow-path conflicts remain a person's — met (restated).\n4. No auto-fix mechanism for red checks — met (nothing added).\n5. Scope: this directive only — met.\n\nThe residual point I raised (the merge gate still leaves the final merge to a person for an agent merge of the update PR) — the issue's scope was the directive only; the person took that decision explicitly (\"本人の判断で、直しはこの指示文です\"). What merged satisfies the issue as asked. Conclude with request_close_issue, noting the residual observation in the summary so the person can decide whether to pursue it.\n\nShould I verify the merged state? The diff is in front of me and matches what I wrote. tsc + tests passed before. Good to conclude.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1014 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-abe4624b281e9b49"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 2,
-      "snapshot_hash": "9b3cb3dd764d161a6c6b9d229edf970bafd6a8c9907ab1f31be40ae78e6cb847",
+      "event_count": 6,
+      "snapshot_hash": "1aa27f0b7bdec814b858eaa894091f4f1cadbefbef36b651ac9ac0bc22523d88",
       "version": 1
     }
   },
@@ -1184,6 +1258,21 @@
         }
       },
       "started": "2026-12-06T17:00:03Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-06T17:28:58Z",
+      "ended_because": "completed",
+      "iterations": 1,
+      "loop_recoveries": 0,
+      "messages": 122,
+      "seconds": 20,
+      "server_calls": {
+        "atomaton": {
+          "request_close_issue": 1
+        }
+      },
+      "started": "2026-12-06T17:28:38Z"
     }
   ]
 }
