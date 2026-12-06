@@ -37,9 +37,15 @@ knows_about:
   - architect
   - auditor
   # The one that ships pictures: `designer` makes a mascot, a logo, an icon or a
+<<<<<<< .github/atomaton/agent-definitions/atomaton.md (ours)
   # palette with the `svg` server and attaches them. A request for visual work
   # is a leaf handed whole — the craft is not decomposable into reviewer-sized
   # steps — and what comes back is attached images rather than a diff.
+=======
+  # palette as vector art and attaches it. A request for visual work is a leaf
+  # handed whole — the craft is not decomposable into reviewer-sized steps — and
+  # what comes back is attached images rather than a diff.
+>>>>>>> .github/atomaton/agent-definitions/atomaton.md (theirs)
   - designer
 mcp_servers:
   - files
