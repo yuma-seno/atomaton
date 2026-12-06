@@ -75,9 +75,10 @@ export interface ManageTurnLabelsArgs {
   /** The run id beside the ask, the other half of the claim's identity. */
   "run-id"?: string;
   /**
-   * The ending comment the result step wrote moments ago, when it wrote one.
-   * Present, it is the thread word this move rides behind; absent, the claim is —
-   * a claim is not a turn event, but the ask it claims is the word after which
+   * The ending comment THIS run's writer wrote moments ago, when it wrote one: the
+   * result step's on the ordinary endings, the cancellation report's on a cancelled
+   * run. Present, it is the thread word this move rides behind; absent, the claim
+   * is — a claim is not a turn event, but the ask it claims is the word after which
    * nothing may have moved the turn.
    */
   "ending-comment-id"?: string;

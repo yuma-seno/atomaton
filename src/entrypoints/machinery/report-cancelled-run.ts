@@ -44,6 +44,13 @@
  * the read-heal this module's doc names is what remains, and writing a handover
  * nobody could verify against the thread is the harm the judgment exists to prevent.
  *
+ * The comment's id is written to `$GITHUB_OUTPUT` when it lands. The runner's release
+ * step (#998's label move) names its anchor as "the ending THIS run wrote" — the
+ * result step's on the ordinary endings, this one on a cancellation — and a comment
+ * whose id goes nowhere leaves that anchor on the claim, where the run's own
+ * `stopped` ending stands newer than it and the release wrongly stands down. So the
+ * id travels, the same way the result step publishes its `comment_id`.
+ *
  * Usage: report-cancelled-run.ts --number N --agent AGENT --ask ID --run-id ID
  */
 import { parseArgs } from "node:util";
@@ -54,6 +61,7 @@ import { readTargetState } from "../../adapters/github/target-state.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 import { recoveryLines } from "../../domain/work/comment-command.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
 
 export interface ReportCancelledRunArgs {
   number: string | number;
@@ -145,10 +153,18 @@ function main(): void {
   // The header carries `llm-context=exclude` already: this is addressed to the person
   // who stopped the run, and the next run can do nothing with it but carry it.
   //
-  // No `--repo`, and not through `commentOn`: this script is given a number and nothing
-  // else, so the repository comes from the environment `gh` resolves it from. See
-  // `adapters/github/comments.ts`.
-  const posted = gh("issue", "comment", values.number, "--body", body);
+  // Through the comments API rather than `gh issue comment`, the way the result step
+  // posts: the id comes back directly, and the id is what the release step's anchor
+  // names. Not through `commentOn`, and no `--repo` flag: this script is given a
+  // number and nothing else, so the repository comes from the environment — the same
+  // read `gh` itself would make.
+  const posted = gh(
+    "api",
+    `repos/${process.env.GITHUB_REPOSITORY}/issues/${values.number}/comments`,
+    "--method", "POST",
+    "-f", `body=${body}`,
+    "--jq", ".id",
+  );
   if (posted.code !== 0) {
     // A comment that did not land leaves the claim standing — the exact state this
     // change exists to remove, with nobody coming to heal it — and the step is the
@@ -159,7 +175,14 @@ function main(): void {
         `${posted.stderr || posted.stdout}`,
     );
     process.exitCode = 1;
+    return;
   }
+  // The id is the release step's anchor on a cancellation: the ending this run wrote,
+  // which the label move rides behind. Empty output is the shape a comment that was
+  // stood down leaves — no post, no id, and the claim's ask stays the anchor.
+  const commentId = posted.stdout.trim();
+  writeStepOutput({ comment_id: commentId });
+  console.error(`Posted comment ID: ${commentId}`);
 }
 
 if (import.meta.main) main();

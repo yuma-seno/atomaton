@@ -288,7 +288,8 @@ describe("manage-turn-labels.ts", () => {
    * The release move is a person-ward handover, so it passes the shared handover
    * judgment before it writes (#998) — the runner's release step names the anchor:
    * the ask this run claimed (`--ask`/`--run-id`, the claim step's identity) and the
-   * ending comment the result step wrote, when it wrote one. A stand-down moves no
+   * ending comment this run's writer wrote — the result step's, or the cancellation
+   * report's. A stand-down moves no
    * label and logs the why: the newer flow that took the turn left the state it
    * wants, and that state is what stays.
    */
@@ -301,7 +302,7 @@ describe("manage-turn-labels.ts", () => {
 
     /** The person's ask this run claimed, oldest first. */
     const ask: Record<string, unknown> = { id: 55, body: "/engineer", created_at: "2024-01-01T00:00:00Z", user: { type: "User" } };
-    /** The ending comment the result step wrote on a release ending: the word the move rides behind. */
+    /** The ending comment this run's writer wrote on a release ending: the word the move rides behind. */
     const ending = {
       id: 900,
       body: "Atomaton: the hand-off was refused, so the turn is nobody's agent's.\n<!-- atomaton:ended=refused answers=55 run=4359 -->",
@@ -319,6 +320,65 @@ describe("manage-turn-labels.ts", () => {
       expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
       expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
       expect(r.stderr).not.toContain("stands down");
+    });
+
+    /**
+     * A cancellation's real order: the claim, then `report-cancelled-run`'s
+     * `ended=stopped` ending — a turn event newer than the ask, and the run's OWN
+     * word. The anchor must be THAT comment's id: anchored on the claim alone, the
+     * newest-event rule would read the run's own ending as a takeover and stand a
+     * clean cancellation down, leaving `atomaton/in-progress` on a node whose turn
+     * came back (the shape the first review of this wiring caught).
+     */
+    test("a cancelled run's own `stopped` ending anchors the move, and the labels move", () => {
+      const r = runAnchor(
+        ["--ending-comment-id", "900"],
+        [
+          thread([
+            ask,
+            {
+              id: 900,
+              body: "Atomaton: this run was stopped — cancelled from outside — and it posted no report.\n<!-- atomaton:ended=stopped answers=55 run=4359 -->",
+              created_at: "2024-01-01T00:01:00Z",
+              user: { type: "Bot" },
+            },
+          ]),
+          stateOpen,
+          ...labelRulesOnly,
+        ],
+      );
+      expect(r.status).toBe(0);
+      expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
+      expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
+      expect(r.stderr).not.toContain("stands down");
+    });
+
+    /**
+     * The mirror of the test above: the same thread WITHOUT the cancellation
+     * report's id in the anchor — the ask alone against the run's own newer
+     * ending — is exactly the wiring defect this block exists to keep out.
+     */
+    test("the same cancellation thread anchored on the claim alone stands down", () => {
+      const r = runAnchor(
+        [],
+        [
+          thread([
+            ask,
+            {
+              id: 900,
+              body: "Atomaton: this run was stopped — cancelled from outside — and it posted no report.\n<!-- atomaton:ended=stopped answers=55 run=4359 -->",
+              created_at: "2024-01-01T00:01:00Z",
+              user: { type: "Bot" },
+            },
+          ]),
+          stateOpen,
+          ...labelRulesOnly,
+        ],
+      );
+      expect(r.status).toBe(0);
+      expect(addsOf(r)).toEqual([]);
+      expect(removesOf(r)).toEqual([]);
+      expect(r.stderr).toContain("newer than this handover's own word");
     });
 
     test("the claim anchors the move when the ending writer stood down", () => {

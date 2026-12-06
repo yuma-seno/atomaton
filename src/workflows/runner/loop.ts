@@ -17,7 +17,7 @@ import { RUN_DIR, RUN_DIR_EXPR } from "./paths.ts";
 import { notifyStep } from "./preflight.ts";
 import { resolvePrBranchStep } from "./branch.ts";
 import { claimTurnStep } from "./prepare.ts";
-import { finishStep, postResultCommentStep } from "./report.ts";
+import { finishStep, postResultCommentStep, reportCancelledStep } from "./report.ts";
 
 export const dirtyStep = new TypedOutputsStep(
   {
@@ -142,11 +142,13 @@ export const removeLabelStep = new TypedOutputsStep({
     // and the run beside it. A release whose turn something newer took — a newer
     // claim, a newer dispatch, a newer command — moves no label at all (#998): the
     // dead run must not stamp waiting-for-person over the state a live holder
-    // left. The ending comment the result step wrote, when it wrote one, is the
-    // thread word this move rides behind; when that writer stood down, the claim is.
+    // left. The ending THIS run wrote is the thread word the move rides behind:
+    // the result step's comment on the ordinary endings, the cancellation report's
+    // on a cancelled run — both publish `comment_id`, and the anchor takes whichever
+    // wrote. When both are empty the writer stood down and the claim is the word.
     ASK: claimTurnStep.outputs.ask,
     RUN_ID: "${{ github.run_id }}",
-    ENDING_COMMENT: postResultCommentStep.outputs.comment_id,
+    ENDING_COMMENT: `\${{ ${postResultCommentStep.rawOutputs.comment_id} || ${reportCancelledStep.rawOutputs.comment_id} }}`,
   },
   // One call moves both labels, because they are complements: the in-progress guard
   // comes off and the waiting-for-person label goes on (#223). The exceptions that
