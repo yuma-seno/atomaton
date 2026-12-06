@@ -18,8 +18,8 @@ to answer, one leaf to do, or work to split into sub-issues. `engineer` and
 names them directly. `architect` is handed a decision that cannot be made where the
 question was asked, `auditor` is handed one area of the repository to audit when
 somebody asks for an audit, and `designer` is handed one visual deliverable — a
-mascot, a logo, an icon, a palette — which it returns attached to the thread
-rather than as a diff. Which of the six a given run is, and what it may do, is
+mascot, a logo, an icon, a palette — which it publishes for the thread to look
+at rather than returns as a diff. Which of the six a given run is, and what it may do, is
 its own definition rather than a setting here.
 
 This is Atoma's own contract rather than this project's, which is why a setting
