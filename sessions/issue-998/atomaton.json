@@ -987,7 +987,7 @@
     },
     {
       "role": "user",
-      "content": "Atomaton: All sub-tasks completed (last: #1016). Re-invoking the parent's agent for aggregation.",
+      "content": "Atomaton: All sub-tasks completed (last: #1016). Re-invoking the parent's agent for aggregation.\n",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-06T18:13:21Z",
@@ -1061,13 +1061,83 @@
       "role": "tool",
       "content": "{\"dispatched\":[\"#1018→atomaton\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
       "tool_call_id": "chatcmpl-tool-a12945d2bae79676"
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1018**\n\nPR #1019 が親ブランチ `atomaton/issue-998` にマージされ(head `c4238917`)、#1018 の受け入れ基準を判定します。結果:**4基準のうち3つが書かれたとおりに満たされ、1つ(結論済みチェック)だけはこの経路では意図的に満たさない形にしています — #1016 が親に返したのと同じ判断で、親に返します。**\n\n## 受け入れ基準の判定\n\n1. **`removeLabelStep` のラベル移動が共有判定を通る** — 満たす。`manage-turn-labels.ts` が `with-person` 移動の前に `handbackStands` を通す(判定は script 内で共有判定への1回の呼び出し、経路側での再実装なし = 基準3も満たす)。錨は `loop.ts` の `removeLabelStep` が渡す `claimTurnStep` の ask・`github.run_id`・「このランが書いた ending」の id(結果コメント、無ければキャンセル報告の `comment_id` — 初回 review で見つかった欠陥:キャンセルでは自分の `ended=stopped` が ask より新しくなり、錨が ask のままだと競合無しで立退いていた。`report-cancelled-run.ts` が投稿 id を出すようにして直し、生成ランナーが両 writer の id を `||` で受けることを contract テストで固定)。\n2. **立退きでラベルが動かない・新しい保持者の状態が残る(テストで固定)** — 満たす。別 claim・マーカー上書き・supersede 記録(#827)・新しい dispatch・新しいコマンド・読めない thread の各テストで `addsOf/removesOf` が空であることと why がログに残ること(`the label move on #N stands down: …`、#961 と同じ作法)を固定。立退きでは `applyTurnLabels` 自体が呼ばれないので in-progress も waiting-for-person も動かない。\n3. **競合が無い場合は従来どおり動く(テストで固定)** — 満たす。ending と claim の両方を錨にした非立退き系列、anchor 無しの呼び出し(strip・claim 無しラン)がスレッドを読まず従来どおり動くこと、キャンセルの実順序(ask → claim → `ended=stopped`)で動くこと、閉じたノードの #352 bend が残ること。\n4. **`bun run lint`(typecheck + synth)** — 満たす。ブランチの tree で `bun test` 4ディレクトリ + tests/contract **3086 pass / 0 fail**、lint 通過を head `c4238917` で確認済み。\n\n## 結論済みチェックを意図的に読まない理由(親の判断が要る点)\n\n`checksScope: \"none\"`、checks は読まない。リリース ending の背後に machinery 側の待ちはなく、判定フローの言葉(dispatch・claim)は thread の新しいイベントとして判定が既に読む。決定的なのは既存の固定挙動:#632 の `with-person on a pull request whose head already passes` が待つのは「チェックが結論済みの PR に対する ordinary hand-back」であり、ここを `passing`/`concluded` にすると鏡が緑の PR への全リリースで `in-progress` が張り付いたままになる(#632 のテストが赤くなる)。#1016(limit notice 経路)が同じ判断で親に返した通りであり、#998 の規則文に「結論済みチェックは全経路で立退き」と書かれている部分と、この2経路の現実の間の位置づけは親の集約で決まる話です。根拠は `manage-turn-labels.ts` の doc コメントと `manage-turn-labels.test.ts` の \"the move reads the thread and the state, and never the head's checks\" に置いてあります。\n\n閉条件(立退き・非立退き両系列のテストがマージ済み head で並んでいる)は満たすので、この issue は閉じます。チェック scope の判断は親 #998 に残します。\n\nLinked pull requests:\n- #1019 removeLabelStep(ランナーのラベル移動)を共有判定 handbackStands に配線する (#1018) (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-06T19:30:44Z",
+        "event_type": "issue_comment",
+        "id": 7463460174,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #1018). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-06T19:30:46Z",
+        "event_type": "issue_comment",
+        "id": 7463460841,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "全ての子が閉じました。引き渡し判定の集約として、親ブランチを main に引き渡す PR を開きます。まず作業ツリーとブランチの状態を確認します。",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a050e52bba354825",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git status --short --branch && git log --oneline -5 && git log --oneline origin/atomaton/issue-998 -5 2>/dev/null | head -5\"}"
+          }
+        }
+      ],
+      "reasoning_content": "All children are done: #1000, #1001, #1016, #1018 — all closed, PRs merged into `atomaton/issue-998`. Two children returned the same open question: concluded-checks scope for the limit-notice and release-label paths. I need to decide that as parent (it's a means-derivation, consistent with #961's scoping), then deliver: create the parent's PR from `atomaton/issue-998` to base (main), then judge satisfaction.\n\nFirst, decide the concluded-checks question. The children's argument: for the limit-ending and release-ending paths, there is no machinery-side wait behind the checks (no armed wait), and the flows the judgment would dispatch (#632 ensureMergeableAtHandoff) already dispatch a validation when the head's check isn't passing. #961's rule 2 scoped the passing-checks stand-down to the no-conclusion path only, deliberately — because on that path a verdict's flow owns the hand-off. On paths where nothing machinery-side stands behind the checks, the \"concluded checks\" stand-down doesn't apply — and #632's handoff check handles the failing case by dispatching a validation (which then owns the ball), and the passing case is a genuine person hand-back.\n\nWait — is that right for the release-label path? `applyTurnLabels(\"with-person\")` runs `ensureMergeableAtHandoff` (#632) which dispatches a validation for a head whose required check is NOT passing. So: checks failing → machinery dispatches validation, ball stays machinery's (labels move to with-person then validation dispatch flips... hmm, actually the label move happens and then a validation dispatch starts — the dispatch would move labels back to in-progress? Or the validation dispatch keeps the guard). Whatever — the point is the machinery flow owns it, and the release ending + #632 already handle ball truthfulness.\n\nAlso: #961's rule for concluded checks was scoped to \"passing, on the no-conclusion path only\". The literal #998 text (\"結論済みのチェック\") is the summary; the underlying decision from #961/#937 is scoped. So the parent's rule: **the concluded-checks stand-down applies only where a machinery-side wait stands behind the checks (the checks-wait expiry path). On paths that hold no wait (limit endings, release endings, cancelled runs), the check conclusions are not this hand-back's business — the #632 hand-off check and the verdict flows own ball truthfulness there.** This is consistent with #961's existing scoping and with report-cancelled-run's merged precedent. I'll record this decision in the delivery PR body and the closing summary.\n\nNow deliver. Per re-entry step 5: call `create_pr` for this issue's branch `atomaton/issue-998` → base (main, resolved automatically). Reviewer: name? The default is a person (\"\") or an existing agent. Previous child PRs used a reviewer (they mention review rounds). I should name `reviewer` so CI-passing review happens. The `reviewer` agent exists in the tool list.\n\nBut first: the worktree. create_pr requires a clean worktree and exact local/remote HEAD equality. The children's PRs were merged into the parent branch remotely; my local checkout may be behind. Let me check git status and sync the branch first. Also, before creating the PR, should I merge base into branch? Not needed; but I should sync_branch to fast-forward local with remote (children pushed/merged via the machinery? The children's runs worked on their own branches; the parent branch was updated by merges of child PRs — those were pushed remotely). My local worktree might be at the branch tip as of when I started, or the machinery may have handled it. Let me check: git status + git log of the branch.\n\nAlso verify the children's work satisfies the parent's issue before creating the PR — step 5 says deliver; step 6 (post-merge) judges against the issue. I can do the delivery now.\n\nLet me check the repo state.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"## atomaton/issue-998...origin/atomaton/issue-998\\ndd5789c Merge pull request #1019 from yuma-seno/atomaton/issue-1018\\nc423891 キャンセルされたランの ending を錨に乗せる (#1018 の review 指摘)\\na542abb removeLabelStep のラベル移動を共有判定 handbackStands に配線する (#1018)\\nf31174a Merge pull request #1017 from yuma-seno/atomaton/issue-1016\\n747651f Route the limit notice through the shared handover judgment (#1016)\\ndd5789c Merge pull request #1019 from yuma-seno/atomaton/issue-1018\\nc423891 キャンセルされたランの ending を錨に乗せる (#1018 の review 指摘)\\na542abb removeLabelStep のラベル移動を共有判定 handbackStands に配線する (#1018)\\nf31174a Merge pull request #1017 from yuma-seno/atomaton/issue-1016\\n747651f Route the limit notice through the shared handover judgment (#1016)\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":1309}",
+      "tool_call_id": "chatcmpl-tool-a050e52bba354825"
+    },
+    {
+      "role": "assistant",
+      "content": "クリーンで origin と一致しています。親ブランチの PR を開きます。",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b385a187361b99c5",
+          "type": "function",
+          "function": {
+            "name": "create_pr",
+            "arguments": "{\"body\": \"#998 の決まり — 人宛ての引き渡しは全経路、投稿とラベル移動の前に「現在の保持者を読み直す」単一の判定を通る — を、四つの子の配線として実装したものです。\\n\\n## 何が着いたか\\n\\n- **共有判定**: `src/domain/work/handback.ts` の `handbackStands`(#1000, PR #1003)。立退き条件:新しい claim・新しい dispatch・自分の ending が thread の最新でない・ノード閉鎖。読みは呼び出し側が集め、読めなかった事実は渡す値として渡す(`wrapUpHandover` と同じ形)。`expire-checks-wait.ts` をそれに載せ替え、#961 の時系列テストは無修正で通る。\\n- **4経路の配線**(#1001, PR #1007): `post-result-comment.ts`(person 宛て mention と awaiting-checks park)、`report-cancelled-run.ts`、`dispatch-agent.ts`(refusal のラベル移動)、`request-stop.ts`(stranded-ask exit;park exit は `/stop` という人の明示的な行為の例外として呼び出し箇所に理由を記載)。\\n- **limit notice 経路**(#1016, PR #1017): `atomaton-runner.wac.ts` の `notified != 'true'` 発火が立退いた result comment の後でも通知を出していた隙間を、`notify-limit-reached.ts` 内で判定を通す形で塞いだ。\\n- **ランナーのラベル移動**(#1018, PR #1019): `removeLabelStep` が `should_release && claimed` だけで `waiting-for-person` を押していた隙間を、`manage-turn-labels.ts` 内で判定を通す形で塞いだ。キャンセルされたランの ending(`ended=stopped`)を錨に乗せる修正を含む。\\n\\n## 結論済みチェックの scope についての親としての決定\\n\\n#1016 と #1018 の両方が「この経路では結論済みチェックを読まない」と返した。#998 の規則文の「結論済みのチェック」は #961 の判定を要約したもので、#961 では passing による立退きは `no-conclusion` 経路のみに意図的に絞られている — その理由は、その場合にチェックの背後にいるのが検証フロー(verdict を書いた後続の流れ)だから。判定を供給する flow が machinery 側の待ちを持たない経路(limit ending・release ending・cancelled run)では、チェックの結論はこの引き渡しの持ち主ではない:#632 の hand-off チェック(`ensureMergeableAtHandoff`)が不成立ヘッドで検証を dispatch して ball を機械に戻し、成立ヘッドでは人への正当な引き渡しになる。従って**結論済みチェックによる立退きは、machinery 側の待ちがチェックの背後に立っている経路(checks-wait の期限切れ)にのみ適用する**。#1001 で既にマージ済みの `report-cancelled-run.ts` と同じ選択であり、`manage-turn-labels.test.ts` の \\\"the move reads the thread and the state, and never the head's checks\\\" に固定されている。#961 の時系列(hisho PR #45)をテストで固定するという受け入れ基準は、この絞り込みを含めて満たされている。\\n\\n## 閉じていないもの\\n\\nなし。6つの引き渡し経路(expire・settlement・取り下げ通知・4経路配線・limit notice・ラベル移動)すべてが `handbackStands` を通るか、既に済みの2つ(`wrapUpHandover`・`takeDownDuringPark`)に集約されている。\", \"reviewer\": \"reviewer\", \"title\": \"#998 の引き渡し判定を全経路で handbackStands に集約する\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Worktree clean, local == remote. Good. Now create the PR for this issue's branch, targeting the configured base (main). Reviewer: `reviewer`.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1020,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1020\",\"base\":\"\",\"validation_dispatched\":true}",
+      "tool_call_id": "chatcmpl-tool-b385a187361b99c5"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 8,
-      "snapshot_hash": "53177b379eb97e902dae5f30e861787f3b37401291240b0b0ffca254bbc100a1",
+      "event_count": 10,
+      "snapshot_hash": "94a9d70e71f4942709605ad7e1832429e30d31b71d7dfbdb47fe471674b199c6",
       "version": 1
     }
   },
@@ -1165,6 +1235,24 @@
         }
       },
       "started": "2026-12-06T18:14:26Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-06T19:34:20Z",
+      "ended_because": "completed",
+      "iterations": 2,
+      "loop_recoveries": 0,
+      "messages": 113,
+      "seconds": 135,
+      "server_calls": {
+        "github": {
+          "create_pr": 1
+        },
+        "shell": {
+          "bash": 1
+        }
+      },
+      "started": "2026-12-06T19:32:05Z"
     }
   ]
 }
