@@ -122,6 +122,11 @@ function continuation(
 /**
  * How this turn ended, as far as this comment can know.
  *
+ * Exported for the one caller that needs the ending beside the mention decision:
+ * the shared handover judgment (#998) is passed before the comment posts, and what
+ * it gates on — the machinery's sentence to a person, and the `awaiting-checks`
+ * park — is read off this ending rather than re-derived from the signals again.
+ *
  * `succeeded` is true by construction: the workflow only runs this step when the
  * agent step succeeded. That is not the same as the run succeeding — a run the core
  * filed `failed` arrives here with the step green, which is the whole shape of #441 —
@@ -139,7 +144,7 @@ function continuation(
  * Deriving the ending here rather than re-deriving the parts is what removes the
  * two copies this file used to hold — one for the mention, one for the tag.
  */
-function endingHere(args: {
+export function endingHere(args: {
   directive?: Addressee;
   chainContinues?: string;
   endedBecause?: string;

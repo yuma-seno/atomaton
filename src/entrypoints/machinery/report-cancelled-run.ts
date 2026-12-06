@@ -32,13 +32,36 @@
  * `latestRequestOn` for the heal-on-read half and the run watch's history for why
  * the outside sweep that used to do this job is gone.
  *
+ * ## The judgment before the ending posts (#998)
+ *
+ * The closing is a handover: it says "the turn came back", and a newer claim or
+ * dispatch between the read that decided the stop and this write makes that false —
+ * the exact shape `domain/work/handback.ts` exists for. So the ending passes the
+ * shared judgment first and a stand-down writes nothing: the newer flow owns the
+ * turn, and its own ending will close the claim in its own words. An unreadable
+ * thread stands the closing down too — the claim a cancelled run left is dead on the
+ * read (`latestRequestOn` judges it by the run, which a cancellation finishes), so
+ * the read-heal this module's doc names is what remains, and writing a handover
+ * nobody could verify against the thread is the harm the judgment exists to prevent.
+ *
+ * The comment's id is written to `$GITHUB_OUTPUT` when it lands. The runner's release
+ * step (#998's label move) names its anchor as "the ending THIS run wrote" — the
+ * result step's on the ordinary endings, this one on a cancellation — and a comment
+ * whose id goes nowhere leaves that anchor on the claim, where the run's own
+ * `stopped` ending stands newer than it and the release wrongly stands down. So the
+ * id travels, the same way the result step publishes its `comment_id`.
+ *
  * Usage: report-cancelled-run.ts --number N --agent AGENT --ask ID --run-id ID
  */
 import { parseArgs } from "node:util";
 import { gh } from "../../adapters/github/gh.ts";
 import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
+import { readRunWatchThread, readers } from "../../adapters/github/thread.ts";
+import { readTargetState } from "../../adapters/github/target-state.ts";
+import { handbackStands } from "../../domain/work/handback.ts";
 import { recoveryLines } from "../../domain/work/comment-command.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { writeStepOutput } from "./lib/step-output.ts";
 
 export interface ReportCancelledRunArgs {
   number: string | number;
@@ -76,6 +99,44 @@ function main(): void {
     process.exit(2);
   }
 
+  // The judgment comes before the body: a stand-down writes nothing, so the body is
+  // not built for a handover that will not post. The gate is the claim the run took —
+  // `--ask` is what the ending answers, and a run that claimed nothing (#636's
+  // claimless shape, which the step never runs for but the ids still arrive as `0`)
+  // names no anchor, so the judgment is not asked and the plain record of a run that
+  // stopped posts as it always did.
+  const askId = Number(values.ask ?? 0) || 0;
+  if (askId > 0) {
+    const repo = process.env.GITHUB_REPOSITORY ?? "";
+    let thread;
+    try {
+      thread = readRunWatchThread(repo, values.number).entries;
+    } catch (error) {
+      console.error(`::warning::could not read the thread on #${values.number}: ${(error as Error).message}`);
+    }
+    let nodeClosed = false;
+    try {
+      const state = readTargetState(values.number, repo);
+      if (state.known && state.state !== "open") nodeClosed = true;
+    } catch (error) {
+      console.error(`::warning::could not read #${values.number}'s state: ${(error as Error).message}`);
+    }
+    const verdict = handbackStands({
+      thread,
+      readers,
+      checks: undefined,
+      checksScope: "none",
+      nodeClosed,
+      anchor: { newest: askId, ask: askId, ...(Number(values["run-id"] ?? 0) > 0 ? { run: Number(values["run-id"]) } : {}) },
+      justWritten: false,
+    });
+    if (!verdict.stands) {
+      console.error(`the cancelled run's ending on #${values.number} stands down: ${verdict.why}`);
+      console.error("the claim the run took is dead on the read (`latestRequestOn` judges it by this run), and the newer flow will speak for it");
+      return;
+    }
+  }
+
   // A turn comment, unlike the limit notice: this one closes the claim the run took
   // at start, which is exactly what no other writer does on this path. The ending
   // carries the ask and the run id — the turn's identity closing (#285) — so the
@@ -92,10 +153,18 @@ function main(): void {
   // The header carries `llm-context=exclude` already: this is addressed to the person
   // who stopped the run, and the next run can do nothing with it but carry it.
   //
-  // No `--repo`, and not through `commentOn`: this script is given a number and nothing
-  // else, so the repository comes from the environment `gh` resolves it from. See
-  // `adapters/github/comments.ts`.
-  const posted = gh("issue", "comment", values.number, "--body", body);
+  // Through the comments API rather than `gh issue comment`, the way the result step
+  // posts: the id comes back directly, and the id is what the release step's anchor
+  // names. Not through `commentOn`, and no `--repo` flag: this script is given a
+  // number and nothing else, so the repository comes from the environment — the same
+  // read `gh` itself would make.
+  const posted = gh(
+    "api",
+    `repos/${process.env.GITHUB_REPOSITORY}/issues/${values.number}/comments`,
+    "--method", "POST",
+    "-f", `body=${body}`,
+    "--jq", ".id",
+  );
   if (posted.code !== 0) {
     // A comment that did not land leaves the claim standing — the exact state this
     // change exists to remove, with nobody coming to heal it — and the step is the
@@ -106,7 +175,14 @@ function main(): void {
         `${posted.stderr || posted.stdout}`,
     );
     process.exitCode = 1;
+    return;
   }
+  // The id is the release step's anchor on a cancellation: the ending this run wrote,
+  // which the label move rides behind. Empty output is the shape a comment that was
+  // stood down leaves — no post, no id, and the claim's ask stays the anchor.
+  const commentId = posted.stdout.trim();
+  writeStepOutput({ comment_id: commentId });
+  console.error(`Posted comment ID: ${commentId}`);
 }
 
 if (import.meta.main) main();

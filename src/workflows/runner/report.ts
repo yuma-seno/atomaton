@@ -384,12 +384,18 @@ export const postResultCommentStep = new TypedOutputsStep(
  * So a cancelled run closes its own claim here, before the job comes down: an
  * `ended=stopped` turn comment answering the ask the run claimed, naming the run.
  * The thread's newest word becomes the handback, and the label step below — also
- * `always()` — releases `atomaton/in-progress` on the same read. `claimed` gates
- * it, because a run that never took the turn owes the thread nothing; `hasTurn` is
- * not required, since a claim implies the gate that let the claim through.
+ * `always()` — releases `atomaton/in-progress` on the same read, anchored on THIS
+ * comment's id (#998): a cancellation is the run's own ending, the word its release
+ * rides behind. `claimed` gates it, because a run that never took the turn owes the
+ * thread nothing; `hasTurn` is not required, since a claim implies the gate that let
+ * the claim through.
  */
 export const reportCancelledStep = new TypedOutputsStep({
   name: "Report a cancelled run",
+  // The id the release step's anchor reads: the ending THIS run wrote on a
+  // cancellation is the comment whose id the label move rides behind, the same
+  // anchor the result step publishes as `comment_id` on the ordinary endings.
+  id: "report-cancelled",
   // Either step, because a run can be cancelled in either turn now: the first is
   // "Run agent"'s, and the second -- the one a re-ask run spends its time in -- is
   // the re-ask step's. Naming only the first would leave a claim standing on
@@ -411,7 +417,10 @@ export const reportCancelledStep = new TypedOutputsStep({
     ask: "\${ASK}",
     "run-id": "\${RUN_ID}",
   })}\n`,
-});
+  // `comment_id` is the anchor the release step names on a cancellation: the ending
+  // this run wrote, which the label move rides behind. The result step publishes the
+  // same output on the ordinary endings, and `removeLabelStep` takes whichever wrote.
+}, ["comment_id"] as const);
 
 /**
  * The two steps a run that stopped before it claimed the turn owes the thread.

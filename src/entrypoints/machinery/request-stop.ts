@@ -89,8 +89,11 @@ import { gh } from "../../adapters/github/gh.ts";
 import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG, proseOnly } from "../../adapters/github/tags.ts";
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
 import { descendants, nodesToStop, subtree } from "../../domain/work/work-tree.ts";
-import { openClaimOn } from "../../adapters/github/thread.ts";
+import { openClaimOn, readRunWatchThread, readers } from "../../adapters/github/thread.ts";
 import { standingAskOn } from "../../adapters/github/node-lock.ts";
+import { readTargetState } from "../../adapters/github/target-state.ts";
+import { handbackStands } from "../../domain/work/handback.ts";
+import type { WatchComment } from "../../domain/work/run-report.ts";
 import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
 import { askFreshness, type StandingAsk } from "../../domain/work/stale-lock.ts";
 import type { WrappedUpHandover } from "../../domain/work/handover.ts";
@@ -425,6 +428,16 @@ function main(): void {
   // meanwhile, `applyTurnLabels` takes both off instead (#352). Best effort, like
   // every label write.
   if (park !== undefined) {
+    // ## The deliberate exception to the shared handover judgment (#998)
+    //
+    // The park exit does NOT pass `handbackStands`. A person's `/stop` is what the
+    // machinery dispatches over: `parkExit` re-read the claim moments ago, the ending
+    // it writes closes the turn the claim holds, and a newer dispatch on the thread is
+    // the very thing a stop exists to overrule. Wiring the judgment here would let a
+    // stale dispatch marker out-prioritize the person's stop, which is backwards. The
+    // call site is where the exception is pinned, and the test that fixes it is the
+    // one with a newer dispatch marker on the thread.
+    //
     // No `--repo`, and not through `commentOn`: the repository here comes from the
     // environment `gh` resolves it from, which is the argv this call has always run with.
     // See `adapters/github/comments.ts` for why that is left alone rather than given an
@@ -437,9 +450,47 @@ function main(): void {
     // the receipt's quotation cannot carry it out of every reader's sight. The record
     // says no run took the request, which is what makes the guard keep the person's next
     // comment rather than remove it for a run that is not coming.
-    gh("issue", "comment", String(number), "--body", strandedAskNotice(stranded));
-    applyTurnLabels("with-person", repo, String(number));
-    console.error(`#${number}'s last request never reached a run; the stop ended the wait and returned the turn.`);
+    //
+    // ## This one passes the shared handover judgment first (#998)
+    //
+    // "No run ever took the request, so the turn is a person's" was decided on the
+    // read that found the ask stranded — seconds old by the time the notice and the
+    // labels write. A run that claimed the ask in the window, or a newer dispatch
+    // somebody put on the thread, makes both false. The anchor is the stranded ask
+    // itself with run `0`: no run ever took it, so the judgment's in-place claim check
+    // (which reads the marker's one took line, and here reads ANY claim as a takeover
+    // against run 0) is the check that can catch the window, and a newer event is
+    // what the newest-event rule catches. A stand-down posts no notice and moves no
+    // labels — the newer flow will speak for the node.
+    let thread: WatchComment[] | undefined;
+    try {
+      thread = readRunWatchThread(repo, number).entries;
+    } catch (e) {
+      console.error(`::warning::could not read the thread on #${number}: ${e}`);
+    }
+    let nodeClosed = false;
+    try {
+      const state = readTargetState(number, repo);
+      if (state.known && state.state !== "open") nodeClosed = true;
+    } catch (e) {
+      console.error(`::warning::could not read #${number}'s state: ${e}`);
+    }
+    const verdict = handbackStands({
+      thread,
+      readers,
+      checks: undefined,
+      checksScope: "none",
+      nodeClosed,
+      anchor: { newest: stranded.ask, ask: stranded.ask, run: 0 },
+      justWritten: false,
+    });
+    if (verdict.stands) {
+      gh("issue", "comment", String(number), "--body", strandedAskNotice(stranded));
+      applyTurnLabels("with-person", repo, String(number));
+      console.error(`#${number}'s last request never reached a run; the stop ended the wait and returned the turn.`);
+    } else {
+      console.error(`#${number}'s stranded-ask handback stands down: ${verdict.why}`);
+    }
   }
 
   console.error(

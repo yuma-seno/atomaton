@@ -22,7 +22,7 @@
  * and nobody named. #937's decision says a wait that cannot conclude expires and the
  * turn is a person's, and this is that expiry.
  *
- * ## What it re-reads before it says so (#961)
+ * ## What it re-reads before it says so (#961, shared with every handover path as #998)
  *
  * The expiry fires when a wait's ceiling arrives, and a wait can go stale before that:
  * a newer dispatch, a newer claim, a newer turn that also ended `awaiting-checks`, a
@@ -32,47 +32,31 @@
  * the whole turn model exists to prevent — observed three times on one pull request,
  * the last of them with the required checks already green, and five times on another,
  * two of them 28 seconds apart, each one the reason a person's `/reviewer` command was
- * taken down. So before it writes anything, the script re-reads the node and stands
- * down when the wait is no longer the thread's outstanding business:
+ * taken down. So before it writes anything, the expiry re-reads the node through the
+ * shared handover judgment (`domain/work/handback.ts`, #998) and stands down when the
+ * wait is no longer the thread's outstanding business. What it maps into the judgment:
  *
- *   - the node closed (an issue closed, a pull request merged or dropped) — the turn
- *     labels come off (#352) and no notice is posted, because a closed node is nobody's
- *     turn to take;
- *   - the thread already carries an expiry notice for this head — the person was told,
- *     and a second notice for the same commit is the repetition hisho PR #52 posted
- *     five of: successive waits each saw only their own ask, because the notice carried
- *     no identity to be found by. The notice now carries the head (`expiry-head`), and
- *     the SHA is what the rule compares, so a push that changed the head makes the next
- *     expiry a question the person has not been asked about. What the repeat skips is
- *     the PROSE only: the hand-back itself still happens, as a record without a word of
- *     the notice repeated — a turn left parked on a `waiting` ending nothing will
- *     answer is the state #937 exists to remove, notice or no notice;
- *   - the head's required checks all read `passing`, on the `no-conclusion` path only —
- *     that verdict writes one failing mirror per required context, so passing mirrors
- *     were written by a later verdict's flow, which owns the hand-off. The scoping is
- *     the whole rule: a `not-armed` expiry belongs to a wait no validation ever ran
- *     for, so nothing machinery-side stands behind a passing check — CI concluded on
- *     its own in the window between the readiness read and the expiry, which is the
- *     rest of that run, not a seconds-wide race — and the hand-back is the state #937
- *     exists to produce, not a state to strand. The notice it posts is true there:
- *     nothing is running, and the checks the person is told to look at have their
- *     answer;
- *   - the thread's newest turn event is newer than this wait's own ending — a newer
- *     ask, dispatch, claim's hand-off, or a newer turn's own `waiting` ending. The
- *     wait answers to its ask: the comment id carried in `--ask`, which is the result
- *     comment that wrote the `waiting` ending this wait was armed for, and the newest
- *     event must still be that comment for the hand-back to be true.
- *
- * A wait that survives all of them is the genuinely abandoned one, and it hands back as
- * before. The reads are best-effort in the direction the old behavior went: a thread
- * that cannot be read, an ask that is not visible in the listing yet (the `not-armed`
- * expiry runs seconds after that ending was written, so absence there is read lag, not
- * movement), a head or a check list that cannot be read — each leaves the hand-back
- * standing rather than standing it down, except where the ask-less `no-conclusion`
- * corner is concerned: a wait whose ending was never carried cannot be identified as
- * the thread's newest word, and it stands down rather than guessing. A held node a
- * later event can still reach costs less than a node handed to a person over a state
- * nobody could read.
+ *   - the anchor is the wait's own ending: `--ask` is the comment id that must still
+ *     be the thread's newest turn event, and the ask/run pair is read off that
+ *     comment's ending tag — the turn this wait ends is the run that wrote the park;
+ *   - the checks are scoped `passing` on the `no-conclusion` path only (`not-armed`
+ *     scopes `none`): that verdict writes one failing mirror per required context, so
+ *     passing mirrors were written by a later verdict's flow, which owns the hand-off.
+ *     A `not-armed` expiry belongs to a wait no validation ever ran for, so nothing
+ *     machinery-side stands behind a passing check — CI concluded on its own in the
+ *     window between the readiness read and the expiry, which is the rest of that run,
+ *     not a seconds-wide race — and the hand-back is the state #937 exists to produce,
+ *     not a state to strand. The notice it posts is true there: nothing is running,
+ *     and the checks the person is told to look at have their answer;
+ *   - a `not-armed` expiry vouches its ending was written moments ago (`justWritten`),
+ *     because it fires seconds after that ending was written; a `no-conclusion` expiry
+ *     ran for a while first and does not;
+ *   - a closed node stands the expiry down through the judgment (#352), and the strip
+ *     of the turn labels is the expiry's write;
+ *   - the newer-claim readings the judgment makes over the ask/run pair stand down
+ *     where the pre-#998 local rules could not: a run that claimed the parked ask
+ *     again after the wait's ending, or took it over, is a turn in flight, not one
+ *     nothing is running for.
  *
  * ## Why the hand-off check is skipped
  *
@@ -110,15 +94,13 @@ import { resolveNotify } from "../../adapters/github/notify.ts";
 import { turnHeader } from "../../adapters/github/turn-comment.ts";
 import { readRunWatchThread, readers } from "../../adapters/github/thread.ts";
 import { takeDownDuringPark, type UnaddressedTakeDown } from "../../adapters/github/removed-comment.ts";
-import { readBranchRules } from "../../adapters/github/branch-rules.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
-import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
-import { standingVerdict, type StandingVerdict } from "../../domain/delivery/standing-verdict.ts";
-import { newestEventEntry, shapedThread } from "../../domain/work/thread.ts";
+import { shapedThread } from "../../domain/work/thread.ts";
 import type { WatchComment } from "../../domain/work/run-report.ts";
-import { EXPIRY_HEAD_TAG } from "../../adapters/github/tags.ts";
+import { handbackStands, type CheckStanding, type HandoverAnchor } from "../../domain/work/handback.ts";
+import { EXPIRY_HEAD_TAG, ENDED_TAG } from "../../adapters/github/tags.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
-import { readChecks } from "./lib/handoff-validation.ts";
+import { checksOnHead } from "./lib/handoff-validation.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 /** What the wait was for, and why it will never finish. */
@@ -215,8 +197,13 @@ export interface ChecksWaitState {
    * The head's required checks, one verdict per context the base branch requires (the
    * mirror context when none are) — or `undefined` when they could not be read.
    */
-  checks: readonly StandingVerdict[] | undefined;
+  checks: readonly CheckStanding[] | undefined;
   why: ExpiryReason;
+  /**
+   * Whether the node closed while the wait ran — the caller's read of the pull
+   * request's state, `false` when it is open or the read failed (#352).
+   */
+  nodeClosed?: boolean;
 }
 
 /**
@@ -235,88 +222,59 @@ export type ChecksWaitWrite =
 /**
  * What this expiry should write (#961).
  *
- * Pure: the reads are the caller's, so a read that failed is a fact the caller passes
- * rather than an exception this folds on. The rules, in the order they are asked:
+ * The stand-down rules are the shared handover judgment's (`domain/work/handback.ts`,
+ * #998): this is the expiry's mapping into it, plus the one thing that is the expiry's
+ * own — the dedupe, which shapes the WRITE (`notice` or `return-record`) rather than
+ * deciding whether the handover proceeds. The rules, as they land here:
  *
- *   1. An unreadable thread writes nothing — the conservative answer when nobody can
- *      tell, the same rule `threadHold`'s `unreadable` arm holds.
- *   2. Required checks that all read `passing` write nothing, on the `no-conclusion`
- *      path only. That verdict writes one failing mirror per required context, so
- *      passing mirrors were written by a later verdict's flow, which owns the hand-off.
- *      The rule is scoped to this reason deliberately: a `not-armed` expiry belongs to
- *      a wait no validation ever ran for, so nothing machinery-side stands behind a
- *      passing check — CI concluded on its own between the readiness read and the
- *      expiry, and the hand-back is the state #937 exists to produce, not a state to
- *      strand. A verdict that is not passing, a context nothing has run, and a list
- *      that could not be read all leave the hand-back standing either way — the failing
- *      mirror a `no-conclusion` verdict writes is exactly what the expiry follows up on.
- *   3. A wait with no ask cannot be identified as the thread's newest word. A
- *      `not-armed` expiry runs seconds after its own ending was written, so the
- *      unidentifiable one there is the read lag and the hand-back stands; a
- *      `no-conclusion` expiry belongs to a wait whose ending was never carried, and
- *      nothing on the node says it is the outstanding one, so it writes nothing.
- *   4. A wait whose ending is not in the listing hands back — the same read lag.
- *   5. The newest turn event being anything other than this wait's own ending writes
- *      nothing: a newer ask, dispatch, hand-off, return, or a newer turn's own
- *      `waiting` ending. A claim alone is not an event — a run that claimed arrived
- *      through an ask that is, so the ask is what this rule sees.
- *
- * Every hand-back then asks the dedupe question once: does the thread already carry an
- * expiry notice for this head? It does — `return-record`, the hand-back without the
- * prose. It does not — `notice`. The SHA is what the rule compares, so a push that
- * changed the head makes the next expiry a question the person has not been asked
- * about, and a notice for an older head never stands a newer one down.
+ *   - `why` decides the two facts the judgment takes as the caller's: a `no-conclusion`
+ *     expiry reads its checks and scopes them `passing` (its own verdict wrote the
+ *     head's failing mirror, so only a green one owns the hand-off), and it does not
+ *     vouch its ending was just written; a `not-armed` expiry reads none and does.
+ *   - the anchor is the wait's ending: `--ask` is the comment id that must still be
+ *     the thread's newest turn event, and the ask/run pair is read off that comment's
+ *     own ending tag — the turn this wait ends is the run that wrote the park.
+ *   - a hand-back that survives the judgment is deduped against the head: the thread
+ *     already carrying an expiry notice for this head is the return record, the
+ *     hand-back without the prose; one that does not is the full notice. The SHA is
+ *     what the rule compares, so a push that changed the head makes the next expiry a
+ *     question the person has not been asked about, and a notice for an older head
+ *     never stands a newer one down.
  */
 export function checksWaitWrite(state: ChecksWaitState): ChecksWaitWrite {
-  if (state.thread === undefined) {
-    return { write: "none", why: "the thread could not be read, so whether this wait is still the newest word could not be judged" };
-  }
-  const shaped = shapedThread(state.thread, readers);
-  if (state.why === "no-conclusion" && state.checks !== undefined && state.checks.length > 0 && state.checks.every((verdict) => verdict.standing === "passing")) {
-    return { write: "none", why: "the head's required checks have concluded passing, so the verdict that wrote them owns the hand-off" };
-  }
-  const handBack = (): ChecksWaitWrite => {
-    const head = (state.head ?? "").trim();
-    return head && shaped.comments.some((comment) => EXPIRY_HEAD_TAG.readProse(comment.body) === head)
-      ? { write: "return-record" }
-      : { write: "notice" };
-  };
-  const ask = state.ask ?? 0;
-  if (ask <= 0) {
-    return state.why === "no-conclusion"
-      ? { write: "none", why: "the wait carries no ask, so it cannot be identified as the thread's newest word" }
-      : handBack();
-  }
-  if (!shaped.comments.some((comment) => comment.id === ask)) {
-    // The wait's ending is not in the listing yet — the read is behind a write made
-    // seconds ago, not the thread having moved.
-    return handBack();
-  }
-  const newest = newestEventEntry(shaped.comments, readers);
-  if (newest === undefined || newest.id !== ask) {
-    return { write: "none", why: "the thread's newest turn event is newer than this wait's own ending" };
-  }
-  return handBack();
+  const verdict = handbackStands({
+    thread: state.thread,
+    readers,
+    checks: state.checks,
+    checksScope: state.why === "no-conclusion" ? "passing" : "none",
+    nodeClosed: state.nodeClosed ?? false,
+    anchor: waitAnchor(state.thread, state.ask),
+    justWritten: state.why === "not-armed",
+  });
+  if (!verdict.stands) return { write: "none", why: verdict.why };
+  const head = (state.head ?? "").trim();
+  const shaped = shapedThread(state.thread!, readers);
+  return head && shaped.comments.some((comment) => EXPIRY_HEAD_TAG.readProse(comment.body) === head)
+    ? { write: "return-record" }
+    : { write: "notice" };
 }
 
 /**
- * The head's required checks, one verdict each — the facts rule 2 of
- * `checksWaitWrite` reads. `undefined` when any read that feeds it failed, which the
- * rule treats as "not concluded" and leaves the hand-back standing.
- *
- * The contexts are the base branch's rules, the same read `ensureMergeableAtHandoff`
- * repairs against and `merge-readiness.ts` refuses on. A base that requires nothing
- * still carries the mirror this machinery writes, so that one context is the list.
+ * The wait's anchor, from the listing the decision's reads came from: `--ask` is the
+ * comment id that must still be the thread's newest turn event, and the ask/run pair
+ * is read off that comment's ending tag, where the run that wrote the park named the
+ * ask it was answering. An ending that is not in the listing yet, or that names no
+ * ask (answers=0), leaves the pair out — those checks are skipped, not guessed.
  */
-function checksOnHead(repo: string, pr: { headRefOid?: string; baseRefName?: string }): StandingVerdict[] | undefined {
-  const sha = (pr.headRefOid ?? "").trim();
-  const base = (pr.baseRefName ?? "").trim();
-  if (!sha || !base) return undefined;
-  const rules = readBranchRules(repo, base);
-  if (!rules.known) return undefined;
-  const contexts = rules.contexts.length > 0 ? rules.contexts : [CHECK_JOB_NAME];
-  const checks = readChecks(repo, sha);
-  return contexts.map((context) => standingVerdict(checks, context));
+function waitAnchor(thread: readonly WatchComment[] | undefined, ask: number | undefined): HandoverAnchor {
+  if (thread === undefined || ask === undefined) return { newest: ask };
+  const ending = thread.find((entry) => entry.id === ask);
+  const identity = ending === undefined ? undefined : ENDED_TAG.readProse(ending.body);
+  return {
+    newest: ask,
+    ...(identity !== undefined && identity.answers > 0 ? { ask: identity.answers } : {}),
+    ...(identity !== undefined && identity.run > 0 ? { run: identity.run } : {}),
+  };
 }
 
 /**
@@ -379,8 +337,9 @@ function main(): void {
   // return record a later expiry for the same head posts instead of the prose.
   const takenDown = thread === undefined ? undefined : takeDownDuringPark(thread);
 
-  let checks: StandingVerdict[] | undefined;
+  let checks: CheckStanding[] | undefined;
   let head = "";
+  let nodeClosed = false;
   try {
     const pr = readPullRequest<{ state?: string; headRefOid?: string; baseRefName?: string }>(repo, num, [
       "state",
@@ -391,17 +350,17 @@ function main(): void {
       head = (pr.value.headRefOid ?? "").trim();
       if ((pr.value.state ?? "").toUpperCase() !== "OPEN") {
         // The node closed while the wait ran: the turn is nobody's to hand to a
-        // person, so the notice is not posted and the labels come off (#352) — the
-        // phase this call brings bends to `closed` on the read.
-        applyTurnLabels("with-person", repo, number, { handoffCheck: false });
-        console.error(`#${num} is ${pr.value.state}; the expiry wrote no notice`);
-        return;
+        // person, so nothing is posted and the labels come off (#352) — the phase
+        // this call brings bends to `closed` on the read. The state goes into the
+        // shared handover judgment (`domain/work/handback.ts`), which stands every
+        // handover down over it; the strip is the expiry's write, below.
+        nodeClosed = true;
       }
       // The checks are a `no-conclusion` fact only (#961's rule 3): a `not-armed`
       // expiry belongs to a wait no validation ever ran for, so nothing machinery-side
       // stands behind whatever CI wrote, and reading the head's checks would be reads
       // the decision cannot use.
-      if (why === "no-conclusion") checks = checksOnHead(repo, pr.value);
+      else if (why === "no-conclusion") checks = checksOnHead(repo, pr.value);
     }
   } catch (e) {
     console.error(`::warning::could not read #${num}'s state and checks: ${(e as Error).message}`);
@@ -414,9 +373,14 @@ function main(): void {
     head,
     checks,
     why,
+    nodeClosed,
   });
   if (decision.write === "none") {
     console.error(`the expiry on #${num} stands down: ${decision.why}`);
+    if (nodeClosed) {
+      applyTurnLabels("with-person", repo, number, { handoffCheck: false });
+      console.error(`#${num} is closed; the labels came off and the expiry wrote no notice`);
+    }
     return;
   }
 

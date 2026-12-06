@@ -74,7 +74,9 @@ import { ghRead } from "../../../adapters/github/gh.ts";
 import {
   standingVerdict,
   type ReportedCheckRun,
+  type StandingVerdict,
 } from "../../../domain/delivery/standing-verdict.ts";
+import { CHECK_JOB_NAME } from "../../../domain/delivery/required-check.ts";
 import { readPullRequest } from "../../../adapters/github/pull-request.ts";
 import type { NodeType } from "../../../domain/work/node-type.ts";
 import { isBranchName, prHead } from "./pr-head-branch.ts";
@@ -298,4 +300,29 @@ export function readChecks(repo: string, sha: string): ReportedCheckRun[] {
     log(`WARN the check runs on ${sha.slice(0, 7)} were not JSON`);
     return [];
   }
+}
+
+/**
+ * The head's required checks, one verdict each — the facts the shared handover
+ * judgment's concluded-checks rule reads (`domain/work/handback.ts`, #998). The
+ * expiry that hands a node back reads it for its `passing` scope (#961); a runner's
+ * own writer reading the same list before it posts a `waiting` ending is why this
+ * lives here beside `readChecks` rather than beside one of its callers.
+ *
+ * `undefined` when any read that feeds it failed, which the judgment treats as "not
+ * concluded" and leaves the handover standing.
+ *
+ * The contexts are the base branch's rules, the same read `ensureMergeableAtHandoff`
+ * repairs against and `merge-readiness.ts` refuses on. A base that requires nothing
+ * still carries the mirror this machinery writes, so that one context is the list.
+ */
+export function checksOnHead(repo: string, pr: { headRefOid?: string; baseRefName?: string }): StandingVerdict[] | undefined {
+  const sha = (pr.headRefOid ?? "").trim();
+  const base = (pr.baseRefName ?? "").trim();
+  if (!sha || !base) return undefined;
+  const rules = readBranchRules(repo, base);
+  if (!rules.known) return undefined;
+  const contexts = rules.contexts.length > 0 ? rules.contexts : [CHECK_JOB_NAME];
+  const checks = readChecks(repo, sha);
+  return contexts.map((context) => standingVerdict(checks, context));
 }

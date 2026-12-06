@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { makeConfigDir, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 /**
  * The two labels are complements, and every call moves BOTH (#223): a run takes the
@@ -52,6 +52,20 @@ const addsOf = (r: ReturnType<typeof run>) => r.ghCalls.filter((c) => c.includes
 const removesOf = (r: ReturnType<typeof run>) =>
   r.ghCalls.filter((c) => c.includes("--remove-label")).map((c) => c.join(" "));
 const createsOf = (r: ReturnType<typeof run>) => r.ghCalls.filter((c) => c[0] === "label").map((c) => c.join(" "));
+
+/** The same harness as `run`, with the caller's own argv — the anchor tests pass `--ask` and friends. */
+function runArgs(args: string[], rules: FakeGhOpts["rules"], env: Record<string, string> = {}) {
+  const configDir = makeConfigDir({});
+  try {
+    return runWithFakeGh(scriptPath("manage-turn-labels.ts"), args, {
+      cwd: configDir,
+      rules,
+      env,
+    });
+  } finally {
+    rmSync(configDir, { recursive: true, force: true });
+  }
+}
 
 /**
  * The #632 shape: an open pull request handed to a person, whose head commit carries no
@@ -268,5 +282,277 @@ describe("manage-turn-labels.ts", () => {
     expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
     expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
     expect(r.stderr).toContain("WARN");
+  });
+
+  /**
+   * The release move is a person-ward handover, so it passes the shared handover
+   * judgment before it writes (#998) — the runner's release step names the anchor:
+   * the ask this run claimed (`--ask`/`--run-id`, the claim step's identity) and the
+   * ending comment this run's writer wrote — the result step's, or the cancellation
+   * report's. A stand-down moves no
+   * label and logs the why: the newer flow that took the turn left the state it
+   * wants, and that state is what stays.
+   */
+  describe("the judgment before the release move (#998)", () => {
+    const anchorArgs = ["--phase", "with-person", "--number", "42", "--ask", "55", "--run-id", "4359"];
+    const env = { GITHUB_REPOSITORY: "owner/repo" };
+
+    const runAnchor = (extra: string[], rules: FakeGhOpts["rules"], withEnv: Record<string, string> = env) =>
+      runArgs([...anchorArgs, ...extra], rules, withEnv);
+
+    /** The person's ask this run claimed, oldest first. */
+    const ask: Record<string, unknown> = { id: 55, body: "/engineer", created_at: "2024-01-01T00:00:00Z", user: { type: "User" } };
+    /** The ending comment this run's writer wrote on a release ending: the word the move rides behind. */
+    const ending = {
+      id: 900,
+      body: "Atomaton: the hand-off was refused, so the turn is nobody's agent's.\n<!-- atomaton:ended=refused answers=55 run=4359 -->",
+      created_at: "2024-01-01T00:01:00Z",
+      user: { type: "Bot" },
+    };
+    const thread = (comments: Record<string, unknown>[]): FakeGhRule => ({
+      match: ["repos/owner/repo/issues/42/comments", "--paginate"],
+      stdout: JSON.stringify(comments),
+    });
+
+    test("the labels move behind the run's own ending when nothing newer stands on the thread", () => {
+      const r = runAnchor(["--ending-comment-id", "900"], [thread([ask, ending]), stateOpen, ...labelRulesOnly]);
+      expect(r.status).toBe(0);
+      expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
+      expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
+      expect(r.stderr).not.toContain("stands down");
+    });
+
+    /**
+     * A cancellation's real order: the claim, then `report-cancelled-run`'s
+     * `ended=stopped` ending — a turn event newer than the ask, and the run's OWN
+     * word. The anchor must be THAT comment's id: anchored on the claim alone, the
+     * newest-event rule would read the run's own ending as a takeover and stand a
+     * clean cancellation down, leaving `atomaton/in-progress` on a node whose turn
+     * came back (the shape the first review of this wiring caught).
+     */
+    test("a cancelled run's own `stopped` ending anchors the move, and the labels move", () => {
+      const r = runAnchor(
+        ["--ending-comment-id", "900"],
+        [
+          thread([
+            ask,
+            {
+              id: 900,
+              body: "Atomaton: this run was stopped — cancelled from outside — and it posted no report.\n<!-- atomaton:ended=stopped answers=55 run=4359 -->",
+              created_at: "2024-01-01T00:01:00Z",
+              user: { type: "Bot" },
+            },
+          ]),
+          stateOpen,
+          ...labelRulesOnly,
+        ],
+      );
+      expect(r.status).toBe(0);
+      expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
+      expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
+      expect(r.stderr).not.toContain("stands down");
+    });
+
+    /**
+     * The mirror of the test above: the same thread WITHOUT the cancellation
+     * report's id in the anchor — the ask alone against the run's own newer
+     * ending — is exactly the wiring defect this block exists to keep out.
+     */
+    test("the same cancellation thread anchored on the claim alone stands down", () => {
+      const r = runAnchor(
+        [],
+        [
+          thread([
+            ask,
+            {
+              id: 900,
+              body: "Atomaton: this run was stopped — cancelled from outside — and it posted no report.\n<!-- atomaton:ended=stopped answers=55 run=4359 -->",
+              created_at: "2024-01-01T00:01:00Z",
+              user: { type: "Bot" },
+            },
+          ]),
+          stateOpen,
+          ...labelRulesOnly,
+        ],
+      );
+      expect(r.status).toBe(0);
+      expect(addsOf(r)).toEqual([]);
+      expect(removesOf(r)).toEqual([]);
+      expect(r.stderr).toContain("newer than this handover's own word");
+    });
+
+    test("the claim anchors the move when the ending writer stood down", () => {
+      const r = runAnchor([], [thread([ask]), stateOpen, ...labelRulesOnly]);
+      expect(r.status).toBe(0);
+      expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
+      expect(r.stderr).not.toContain("stands down");
+    });
+
+    test("a newer run's claim beside the ask stands the move down, and the why reaches the log", () => {
+      const r = runAnchor(
+        ["--ending-comment-id", "900"],
+        [
+          thread([
+            ask,
+            ending,
+            {
+              id: 950,
+              body: "Atomaton: claimed this turn.\n<!-- atomaton:took=55 run=99 -->",
+              created_at: "2024-01-01T00:02:00Z",
+              user: { type: "Bot" },
+            },
+          ]),
+          stateOpen,
+          ...labelRulesOnly,
+        ],
+      );
+      expect(r.status).toBe(0);
+      expect(addsOf(r)).toEqual([]);
+      expect(removesOf(r)).toEqual([]);
+      expect(r.stderr).toContain("stands down");
+      expect(r.stderr).toContain("a newer claim holds the turn");
+    });
+
+    test("a takeover on the ask's marker stands the move down", () => {
+      const r = runAnchor(
+        ["--ending-comment-id", "900"],
+        [
+          thread([
+            {
+              id: 55,
+              body: "Atomaton: `engineer` starting on this issue.\n<!-- atomaton:took=55 run=99 -->",
+              created_at: "2024-01-01T00:00:00Z",
+              user: { type: "Bot" },
+            },
+            ending,
+          ]),
+          stateOpen,
+          ...labelRulesOnly,
+        ],
+      );
+      expect(r.status).toBe(0);
+      expect(addsOf(r)).toEqual([]);
+      expect(removesOf(r)).toEqual([]);
+    });
+
+    /** The sweep's supersede record (#827) names the ask the newer claim replaced. */
+    test("a supersede record naming this run's ask stands the move down", () => {
+      const r = runAnchor(
+        ["--ending-comment-id", "900"],
+        [
+          thread([
+            ask,
+            ending,
+            {
+              id: 950,
+              body: "<!-- atomaton:quotes -->\n```\n/engineer\n```\n<!-- atomaton:supersede=55 by=600 run=99 -->",
+              created_at: "2024-01-01T00:02:00Z",
+              user: { type: "Bot" },
+            },
+          ]),
+          stateOpen,
+          ...labelRulesOnly,
+        ],
+      );
+      expect(r.status).toBe(0);
+      expect(addsOf(r)).toEqual([]);
+      expect(removesOf(r)).toEqual([]);
+    });
+
+    test("a newer dispatch on the thread stands the move down", () => {
+      const r = runAnchor(
+        ["--ending-comment-id", "900"],
+        [
+          thread([
+            ask,
+            ending,
+            {
+              id: 950,
+              body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.",
+              created_at: "2024-01-01T00:02:00Z",
+              user: { type: "Bot" },
+            },
+          ]),
+          stateOpen,
+          ...labelRulesOnly,
+        ],
+      );
+      expect(r.status).toBe(0);
+      expect(addsOf(r)).toEqual([]);
+      expect(removesOf(r)).toEqual([]);
+    });
+
+    test("a newer person's command after the ending stands the move down", () => {
+      const r = runAnchor(
+        ["--ending-comment-id", "900"],
+        [
+          thread([
+            ask,
+            ending,
+            { id: 950, body: "/engineer", created_at: "2024-01-01T00:02:00Z", user: { type: "User" } },
+          ]),
+          stateOpen,
+          ...labelRulesOnly,
+        ],
+      );
+      expect(r.status).toBe(0);
+      expect(addsOf(r)).toEqual([]);
+      expect(removesOf(r)).toEqual([]);
+    });
+
+    test("an unreadable thread stands the move down, and the step exits clean", () => {
+      const r = runAnchor([], [{ ...thread([]), code: 1 }, stateOpen, ...labelRulesOnly]);
+      expect(r.status).toBe(0);
+      expect(addsOf(r)).toEqual([]);
+      expect(removesOf(r)).toEqual([]);
+      expect(r.stderr).toContain("::warning::could not read the thread");
+    });
+
+    /**
+     * A run that names no ask is not handing the turn over — the claimless shapes
+     * (a strip, a run that never claimed) move the labels as they always did, and
+     * no thread is read for them.
+     */
+    test("a caller that names no anchor moves the labels without reading the thread", () => {
+      const configDir = makeConfigDir({});
+      try {
+        const r = runWithFakeGh(
+          scriptPath("manage-turn-labels.ts"),
+          ["--phase", "with-person", "--number", "42"],
+          { cwd: configDir, rules: [stateOpen, ...labelRulesOnly], env },
+        );
+        expect(r.status).toBe(0);
+        expect(r.ghCalls.some((c) => c.includes("comments"))).toBe(false);
+        expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
+      } finally {
+        rmSync(configDir, { recursive: true, force: true });
+      }
+    });
+
+    /**
+     * The head's checks are not read on this path (`checksScope: "none"`): a verdict
+     * flow's own word is a newer thread event the judgment reads, and the #632
+     * hand-off validation below runs precisely on a head whose checks have NOT
+     * concluded. A green mirror beside this move is the ordinary hand-back.
+     */
+    test("the move reads the thread and the state, and never the head's checks", () => {
+      const r = runAnchor(["--ending-comment-id", "900"], [thread([ask, ending]), stateOpen, ...labelRulesOnly]);
+      expect(r.status).toBe(0);
+      expect(r.ghCalls.some((c) => c.includes("check-runs") || c[0] === "pr")).toBe(false);
+    });
+
+    /**
+     * Closure is not a stand-down here: the #352 bend takes both labels off a closed
+     * node, and standing the move down over it would leave the in-progress guard on
+     * work nobody will touch. So `nodeClosed` is passed `false`, and a closed node
+     * keeps the cleanup.
+     */
+    test("a closed node keeps the #352 bend: both labels come off, neither goes on", () => {
+      const r = runAnchor(["--ending-comment-id", "900"], [thread([ask, ending]), stateClosed, ...labelRulesOnly]);
+      expect(r.status).toBe(0);
+      expect(addsOf(r)).toEqual([]);
+      expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
+      expect(r.stderr).toContain("is closed");
+    });
   });
 });
