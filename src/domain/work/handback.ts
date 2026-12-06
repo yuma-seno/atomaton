@@ -118,7 +118,16 @@
  * still stand — and the writes around it stay with the paths.
  */
 import { newestEventEntry, shapedThread, type IdentifiedComment, type TurnReaders } from "./thread.ts";
-import type { StandingVerdict } from "../delivery/standing-verdict.ts";
+
+/**
+ * What the judgment reads of one required check — `delivery`'s `StandingVerdict` is a
+ * superset of it. A separate shape rather than an import, because the layering this
+ * repository declares runs `work → work` only: `delivery` depends on `work`, so the
+ * arrow cannot turn back here, and the rule below reads one field anyway.
+ */
+export interface CheckStanding {
+  readonly standing: "pending" | "passing" | "failing" | "absent";
+}
 
 /** What a conclusion on the head's required checks does to the handover. */
 export type ChecksScope =
@@ -154,7 +163,7 @@ export interface HandbackState {
   /** The vocabulary the thread is read through; the same one `adapters/github/thread.ts` acts with. */
   readonly readers: TurnReaders;
   /** The head's required checks, or `undefined` when they could not be read. */
-  readonly checks: readonly StandingVerdict[] | undefined;
+  readonly checks: readonly CheckStanding[] | undefined;
   /** What a conclusion on the head does to this handover. */
   readonly checksScope: ChecksScope;
   /** Whether the node closed; `false` when it is open or the state could not be read. */

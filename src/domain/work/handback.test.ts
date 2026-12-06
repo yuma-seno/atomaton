@@ -11,7 +11,7 @@
 import { describe, expect, test } from "bun:test";
 import { handbackStands, type HandbackState } from "./handback.ts";
 import type { IdentifiedComment, TurnReaders } from "./thread.ts";
-import type { StandingVerdict } from "../delivery/standing-verdict.ts";
+import type { CheckStanding } from "./handback.ts";
 
 /**
  * The readers, stubbed. The real ones live in `adapters/github/thread.ts`; what this
@@ -53,11 +53,8 @@ const readers: TurnReaders = {
 
 const entry = (id: number, body: string, isHuman = false): IdentifiedComment => ({ id, body, isHuman });
 
-/** A verdict of one standing, for the concluded-checks rule. */
-const verdict = (standing: StandingVerdict["standing"]): StandingVerdict =>
-  standing === "absent"
-    ? { name: "check", standing, stale: false }
-    : { name: "check", standing, stale: false, evidence: { status: "completed", conclusion: standing === "passing" ? "success" : "failure" } };
+/** A verdict of one standing, for the concluded-checks rule — the one field it reads. */
+const verdict = (standing: CheckStanding["standing"]): CheckStanding => ({ standing });
 
 /** The state a handover passes, with every test's common shape filled in. */
 const state = (over: Partial<HandbackState>): HandbackState => ({
@@ -91,7 +88,7 @@ describe("handbackStands", () => {
       thread: [entry(1, "WAITING ANSWERS 0")],
       anchor: { newest: 1 },
     };
-    const checks = (standing_: StandingVerdict["standing"]) => [verdict(standing_)];
+    const checks = (standing_: CheckStanding["standing"]) => [verdict(standing_)];
 
     test("a scope that owns the hand-off stands the handover down over a passing check", () => {
       for (const scope of ["passing", "concluded"] as const) {
