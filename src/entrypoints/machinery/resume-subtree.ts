@@ -26,11 +26,21 @@
  * The run the person asked for is already going, and failing this step would report
  * that none of it happened.
  *
+ * ## A thread nobody read is not a thread that says nothing
+ *
+ * The third condition — how the last run ended — is read one candidate at a time, and
+ * that read can fail. "It did not end on a stop" and "its thread could not be read" are
+ * different answers, and folding them would report a node as not held on the strength of
+ * a read that never happened (#1047). So a failed read is a warning like the others: the
+ * node is left alone, and the closing line says what could not be read instead of
+ * claiming there was nothing there. `readWorkTree`'s `problems` follow the same rule one
+ * level up.
+ *
  * Usage:
  *   resume-subtree.ts --number N [--notify LOGIN]
  */
 import { parseArgs } from "node:util";
-import { descendants, nodesToResume, resumeCandidates, subtree } from "../../domain/work/work-tree.ts";
+import { descendants, listNodes, nodesToResume, resumeCandidates, subtree, type WorkNode } from "../../domain/work/work-tree.ts";
 import { dispatchRunner } from "../../adapters/actions/dispatch.ts";
 import { lastEnding, readWorkTree } from "../../adapters/github/work-tree.ts";
 import { mostRecentAgentOn } from "./resolve-resume-agent.ts";
@@ -67,13 +77,27 @@ function main(): void {
   // resumed on structure alone. Asking every node in a large tree how its last run
   // ended would be a request per node for an answer most of them cannot use.
   const candidates = resumeCandidates(descendants(subtree(nodes, root), root));
-  const stoppedLast = new Set(
-    candidates.filter((node) => lastEnding(repo, node.number) === "stopped").map((node) => node.number),
-  );
+  const stoppedLast = new Set<number>();
+  // A candidate whose thread could not be read is neither resumed nor ruled out: it is
+  // named, here and in the closing line, rather than dropped quietly (#1047).
+  const unread: WorkNode[] = [];
+  for (const node of candidates) {
+    const ending = lastEnding(repo, node.number);
+    if (!ending.readable) {
+      console.error(`::warning::${ending.problem}; whether a stop held #${node.number} is unknown, so it was not resumed.`);
+      unread.push(node);
+    } else if (ending.ending === "stopped") {
+      stoppedLast.add(node.number);
+    }
+  }
   const resumable = nodesToResume(candidates, stoppedLast);
 
   if (resumable.length === 0) {
-    console.error(`Nothing under #${root} was waiting to be resumed.`);
+    console.error(
+      unread.length === 0
+        ? `Nothing under #${root} was waiting to be resumed.`
+        : `Nothing under #${root} was seen waiting to be resumed; how the last run on ${listNodes(unread)} ended could not be read.`,
+    );
     return;
   }
 
@@ -101,6 +125,9 @@ function main(): void {
       ? `Resumed under #${root}: ${started.map((n) => `#${n}`).join(", ")}`
       : `Nothing under #${root} could be resumed.`,
   );
+  if (unread.length > 0) {
+    console.error(`How the last run on ${listNodes(unread)} ended could not be read; what a stop held there is unknown.`);
+  }
 }
 
 if (import.meta.main) main();

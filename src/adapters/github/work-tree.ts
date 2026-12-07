@@ -304,11 +304,28 @@ export function readWorkTree(repo: string, root: number): { nodes: WorkNode[]; p
 }
 
 /**
+ * How the last run on `number` ended, or that the thread could not be read at all.
+ *
+ * Three answers, and they used to be two. `undefined` meant both "nothing on this
+ * thread says" — an issue whose runs all predate `ENDED_TAG`, or one that never ran —
+ * and "the read failed". `/resume` folded the second into the first: a node whose thread
+ * could not be read was reported as not interrupted, on the strength of a read that never
+ * happened (#1047). A union rather than an `undefined` with a flag beside it, so a caller
+ * cannot reach the ending without having answered whether there is one to read.
+ */
+export type LastEnding =
+  /** The thread was read: `ending` is the newest verb, or `undefined` when nothing says. */
+  | { readonly readable: true; readonly ending: string | undefined }
+  /** The thread was not read, so nothing follows about how the last run on it ended. */
+  | { readonly readable: false; readonly problem: string };
+
+/**
  * How the last run on `number` ended, from the most recent result comment that says.
  *
- * Read newest first, and `undefined` when nothing says — an issue whose runs all
- * predate `ENDED_TAG`, or one that has never run. `/resume` treats that as "nothing
- * interrupted here", which is the answer that starts no work it was not asked for.
+ * Read newest first, and `ending: undefined` when the thread was read and nothing says.
+ * `/resume` treats that as "nothing interrupted here", which is the answer that starts no
+ * work it was not asked for; a thread that could not be read is not that answer, and
+ * comes back as itself.
  *
  * The bodies are read as one JSON array rather than flattened into lines, because the
  * reader must know where a body ENDS: the notice quoting a removed comment carries
@@ -319,17 +336,15 @@ export function readWorkTree(repo: string, root: number): { nodes: WorkNode[]; p
  * With `--paginate`, `gh` writes one JSON document per page to the same stream, and
  * the splitting of those pages is `thread.ts`'s `listComments` — the one reader of
  * "every comment on this node" (it used to be nine). A thread past 100 comments must
- * still name its ending, and a read that failed answers `undefined` HERE, at the
- * caller: `/resume` reads that as "nothing was interrupted", so a stopped node is
- * left stopped rather than skipped silently. That policy is this function's, the I/O
- * is the reader's.
+ * still name its ending. The reader throws on a failed read and this function answers
+ * it as itself: that policy is this function's, the I/O is the reader's.
  */
-export function lastEnding(repo: string, number: number): string | undefined {
+export function lastEnding(repo: string, number: number): LastEnding {
   let bodies: string[];
   try {
     bodies = commentBodies(repo, number);
-  } catch {
-    return undefined;
+  } catch (e) {
+    return { readable: false, problem: `could not read the thread on #${number}: ${(e as Error).message}` };
   }
   for (let i = bodies.length - 1; i >= 0; i -= 1) {
     const body = bodies[i] ?? "";
@@ -337,9 +352,9 @@ export function lastEnding(repo: string, number: number): string | undefined {
     // `readProse`: a person quoting `atomaton:ended` in a fenced sample is writing
     // about endings, not ending anything (#304).
     const ended = ENDED_TAG.readProse(body);
-    if (ended) return ended.verb;
+    if (ended) return { readable: true, ending: ended.verb };
   }
-  return undefined;
+  return { readable: true, ending: undefined };
 }
 
 /**
