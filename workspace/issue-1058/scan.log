@@ -1,0 +1,2 @@
+Scanning 32ab16d64ea32d0b22fb29fe2b2e4e73281db7f1..HEAD
+::error::could not resolve the latest gitleaks release (gh exited 4); the scan did not run, so nothing was looked at and nothing was found — this is not a credential in this branch. Re-run this check to scan the branch.
