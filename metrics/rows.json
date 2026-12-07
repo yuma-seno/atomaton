@@ -2446,6 +2446,87 @@
     ]
   },
   {
+    "path": "sessions/issue-1033/reviewer.json",
+    "agent": "reviewer",
+    "messages": 92,
+    "calls": 50,
+    "failed": 2,
+    "refused": 0,
+    "skills": [
+      "conventions",
+      "web-search",
+      "japanese"
+    ],
+    "reported": true,
+    "tools": {
+      "load_skill": 3,
+      "get_pr_diff": 1,
+      "get_pr_reviews": 1,
+      "get_issue_comments": 1,
+      "grep": 16,
+      "read": 16,
+      "fetch": 10,
+      "get_pr": 1,
+      "get_check_runs": 1
+    },
+    "acts": {},
+    "runs": [
+      {
+        "compactions": 0,
+        "ended": "2026-12-07T11:31:52Z",
+        "ended_because": "failed",
+        "iterations": 8,
+        "loop_abort": {
+          "arguments": "{\"path\":\"/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1035.diff\"}",
+          "call": 12,
+          "capped": false,
+          "count": 4,
+          "last_error": null,
+          "rule": "identical_answers",
+          "tool": "read"
+        },
+        "loop_recoveries": 1,
+        "messages": 28,
+        "seconds": 14,
+        "server_calls": {
+          "files_readonly": {
+            "grep": 4,
+            "read": 4
+          },
+          "github": {
+            "get_issue_comments": 1,
+            "get_pr_diff": 1,
+            "get_pr_reviews": 1
+          }
+        },
+        "started": "2026-12-07T11:31:38Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-07T11:34:29Z",
+        "ended_because": "completed",
+        "iterations": 25,
+        "loop_recoveries": 0,
+        "messages": 92,
+        "seconds": 156,
+        "server_calls": {
+          "files_readonly": {
+            "grep": 12,
+            "read": 12
+          },
+          "github": {
+            "get_check_runs": 1,
+            "get_pr": 1
+          },
+          "web": {
+            "fetch": 10
+          }
+        },
+        "started": "2026-12-07T11:31:53Z"
+      }
+    ]
+  },
+  {
     "path": "sessions/issue-109/archive/atomaton-1.json",
     "agent": "atomaton",
     "messages": 63,
