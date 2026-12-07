@@ -13,14 +13,13 @@
  *
  * ## Why the file is wrapped
  *
- * `read` returns lines and stops when one line would take the whole of its own 8,000-character
- * budget. Measured: a file holding one 30,000-character line is answered with
- * `lines 1-0 of 1` and `Continue with read(path: "...:1")` — the offset the caller just used,
- * so no offset ever gets past it. That is a minified JSON body exactly, and a minified body is
- * the case the defect was reported against. So a line longer than `FETCH_BODY_LINE_WIDTH` is
- * broken when it is written: nothing is dropped, and reading from the line the result names
- * resumes at the next character of the response. The cost, and it is worth knowing: the file
- * is not byte-for-byte the response, so a value copied out of it may have a line break in it.
+ * `read` is addressed by line, so a body written as one 30,000-character line is reachable
+ * only in character windows — several calls, and none of them the line a grep hit names
+ * (`read` splits such a line, #1060; it does not make one line cheap to read). So a line
+ * longer than `FETCH_BODY_LINE_WIDTH` is broken when it is written: nothing is dropped, and
+ * reading from the line the result names resumes at the next character of the response. The
+ * cost, and it is worth knowing: the file is not byte-for-byte the response, so a value
+ * copied out of it may have a line break in it.
  *
  * ## Where the file goes
  *
