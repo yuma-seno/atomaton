@@ -1,0 +1,40 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1068: dispatch・検証・待ち系の判定と通知をスレッド読みに寄せる(#1040〜#1043・#1045・#1052・#1055 を吸収)\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1057\n\n## 背景\n\n親 Issue #1057 の原則:「スレッドの状態だけが全てである」。判断と通知は、行為の瞬間のスレッド読みから導く。前提として、判定入口の正典化(スレッド読みの正典を一つに寄せる)サブ Issue が先に着地していること。この Issue は run を始める・hold する・待つ側の機構経路をその正典に寄せる。\n\n## 対象経路と吸収する既存 Issue\n\n- `src/entrypoints/machinery/validate-pull-request.ts` — #1041(検証の失敗 brief が共有判定を通らず、並行する dispatch を見ずに「誰も dispatch されていない」と書く)、#1042(競合マーカー通知の中身が CI 待ち前の走査のままで、解消済みの PR に解消待ちと残る)、#1043(検証のラベルのみ受け渡しで共有判定が走らない — ワークフローが anchor を渡していない)、#1045(未指定 PR 通知が dispatch の前に結果を言い、失敗時に訂正されない)\n- `src/entrypoints/machinery/dispatch-agent.ts` — #1052(dispatch 失敗通知が応答喪失時に「始まらなかった」と言い切り、走り始めた run と競合する)\n- `src/entrypoints/machinery/update-atomaton.ts` — #1055(アップデート競合の報告が dispatch 前に「起動した」と書き、stopComment が #1014 の指示文と矛盾する)\n- reload の引き継ぎコメント経路 — #1045(reload の引き継ぎコメントが dispatch の前に結果を言い、失敗時に訂正されない)\n- `src/entrypoints/machinery/expire-checks-wait.ts` — #1040(チェック待ちの期限切れ通知が、生きている ask を見ずに「何も動いていない」と宣言する。#961 の再発)\n\n## やること\n\n- これらの経路が人に向けて書く文(「起動した」「始まらなかった」「誰も dispatch されていない」「何も動いていない」「解消待ち」)を、すべて行為の瞬間の正典のスレッド読みと実読み(dispatch の成否、ブランチ・チェック・マーカーの実状態)から導く。推測で言い切る文をなくす。\n- 検証の失敗 brief とラベルのみの受け渡しが共有判定を通る(anchor を渡す、または正典の読みで判定する)。#1041・#1043。\n- 競合マーカー通知の中身は、投稿の時点で取り直した走査から作る。CI 待ち前の走査を流用しない。#1042。\n- dispatch の応答喪失は「始まらなかった」と言い切らない。正典の読みで claim・マーカーの有無を確認してから書く。#1052。\n- チェック待ちの期限切れは、正典の読みで生きている ask・新しい claim を見てから判定する。#1040。\n- reload の引き継ぎコメントと未指定 PR 通知は、dispatch の実行結果を確認してから書く。実行前に結果を言う形、失敗時に訂正されない形をなくす。#1045。\n\n## 受け入れ基準\n\n- 検証の失敗 brief とラベルのみの受け渡しが共有判定を通る(テストで確定)。\n- 競合マーカー通知が、投稿時点の走査から作られる(解消済み PR に解消待ちが残るケースのテストで確定)。\n- 応答喪失時に「始まらなかった」を言い切らず、スレッドの現在状態から導いた文になる(テストで確定)。\n- チェック待ちの期限切れが、生きている ask・新しい claim のあるノードで「何も動いていない」と宣言しない(テストで確定)。\n- 各経路の判定・文の根拠が行為の瞬間の読みから来ていること(grep で確定)。\n\n## 検証\n\n上記ケースのテストを各経路の `*.test.ts` に追加し、リポジトリのテスト一式が緑。\n\n## クローズ条件\n\nこの Issue の PR が親 #1057 のブランチへマージされ、その head で上記テストが緑で、grep により推測の言い切り・冒頭スナップショットの流用が残っていないこと。子自身がマージ後の PR head で確認して閉じる。\n\n## 依存\n\n判定入口の正典化サブ Issue のマージが前提。それが着地するまで起動しない。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1068",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-07T16:23:29Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "エンジニアへの引き継ぎ準備が整った。この Issue(#1068)は engineer-ready leaf なので、調査で確定した現状と制約を渡して実装を依頼する。\n\n/engineer\n\nこの Issue(#1068)の対象経路を、#1066 が着地させた正典のスレッド読み(`threadStandingOn`/`handbackStands`)に寄せ、推測の言い切りをなくしてください。PR は親ブランチ `atomaton/issue-1057` へ向けてください(サブ Issue なので `create_pr` が自動で解決します)。\n\n<details><summary>スコープ・現状・制約・検証</summary>\n\n## 作業ブランチの状態\n\n- `atomaton/issue-1068` は親ブランチの tip `8e1bccb`(#1077 マージ済み)から切られており、正典の実装が最初から入っています。worktree もこの head にあり、`bun run typecheck` 終了コード 0・`bun run test` 3520 pass / 0 fail(247 ファイル)をこの木で実測済みです。\n\n## 経路ごとの現状とやること\n\n1. **#1040(expire-checks-wait)** — `src/entrypoints/machinery/expire-checks-wait.ts:366` で `threadStandingOn({ repo, number, checks: why === \"no-conclusion\" })` 経由になり、:245 の `checksWaitWrite` が `handbackStands` を通ります。#1066 で着地済み。残るのは受け入れ基準の検証(生きている ask・新しい claim があるノードで「Nothing is running now」を書かないテストの有無確認)と穴埋めのみ。手を入れすぎないこと。\n2. **#1043(検証のラベルのみ受け渡し)** — `src/workflows/atomaton-validate-pr.wac.ts:282-293` の hand_to_person ラベル step は `--phase with-person` と `--number` しか渡さず、`manage-turn-labels.ts` は `askId > 0` のときしか判定しないため、この経路では判定が一度も走りません。validate step(:118)は `ask: \"${{ inputs.ask }}\"` を既に受けているので、ラベル step に検証 run の anchor(`inputs.ask` と自分の run id)を渡して判定を通すこと。`expire` step(:333 付近)が `ASK: ${{ inputs.ask }}` を渡している形が手本。生成物 `.github/workflows/` は直さず wac.ts を直し、`tests/contract/generated-workflows.test.ts`(ラベル step の pin は :684 付近)と `tests/contract/awaiting-checks.test.ts` に pin を足すこと。\n3. **#1041(検証の失敗 brief)** — `src/domain/work/pr-validation.ts:333` の `CI concluded X. Nobody was dispatched to fix it.` は、hold を CI 待ち前に 1 回読んだ結果(`validate-pull-request.ts` の `latestRequestOn`、CI 待ち後に再読なし)に基づいて書かれます。投稿の瞬間の正典の読みで保持者・並行 dispatch を確認し、言い切りをその読みから導くこと。\n4. **#1042(競合マーカー通知)** — `validate-pull-request.ts` の `findConflictMarkers`(:1034 付近)は CI 待ち前に 1 回走査した結果を :1198 で投稿します。投稿の時点で取り直した走査から作ること。\n5. **#1045(reload と未指定 PR 通知)** — (a) reload:`src/entrypoints/tools/mcp/atomaton.ts:438-483` は引き継ぎコメントを dispatch 前に投稿し、失敗時に `mcpFail` で訂正します。`create_pr` の手本(`src/entrypoints/tools/mcp/lib/github/pr-write.ts:418-441`、dispatch 失敗時に waiting コメントを DELETE してから訂正)に合わせ、投稿→失敗時の訂正ではなく失敗時に残らない形にすること。`src/adapters/github/ending-comment.ts:107-116` の doc は reload の現行形を「認められた例外」として書いているので、形を変えたら doc も直すこと。(b) 未指定 PR 通知:`pr-write.ts:465-470` と `:684-692` の `unattendedNotice` は dispatch 成否を見ず、`src/domain/work/unattended-pull-request.ts:86` の `CI still runs` は dispatch 失敗枝と矛盾します。通知が dispatch の実行結果を反映すること。\n6. **#1052(dispatch 応答喪失)** — `src/adapters/actions/dispatch.ts` の `refuseRejectedDispatch`(:1044 付近)は settlement が `taken`/`answered` のとき通知を出さず、ここは部分対応済み(#1078 で `onRejected` も入った)。残る対象は「始まらなかった」系の文言:`src/domain/work/closed-target.ts` の `dispatchFailedNotice`(:354)/`dispatchUnconfirmedNotice`(:401)は `Nothing will retry this. Start it by hand` と書きます。書く前に正典の読みで claim・マーカーの有無を確認し、走り始めた run と競合する言い切りをなくすこと。\n7. **#1055(update 競合報告)** — `src/entrypoints/machinery/update-atomaton.ts` の `updateBody`(:169、:219-221 付近)は PR 本文に「`conflictAgent` is started on it」と dispatch 前に書きます。実行は :776-781、`stopComment`(:244)は dispatch 後に書かれます。本文は PR 作成時点でしか書けないので、結果未確定の文言にするか `stopComment` で訂正される形にすること。さらに `:257` 付近の「the merge itself is a person's.」は #1014 の指示文(`src/adapters/actions/dispatch-targets.ts:404-408` が正、解消後は `/reviewer` 経由の通常経路)と矛盾するので揃えること。\n\n## 制約\n\n- 判定は `threadStandingOn`/`handbackStands({ standing, checksScope, anchor })` を通すこと。経路側での再実装・冒頭スナップショットの流用を新たに作らないこと。\n- `.github/atomaton-runtime/`(生成物)は直さない。workflow は `src/workflows/*.wac.ts` を直し `bun run synth` で確認(`dist/` は gitignore 済み)。\n- `package.json` の `version` は触らない(マージブロッキング defect になる)。\n- `src/content/**` にこのリポ固有の話(PR 番号・incident 歴)を書かない。\n\n## 検証\n\n- 各経路の `*.test.ts` に受け入れ基準のケースを追加し、`bun run typecheck` と `bun run test` を緑にすること。\n- 受け入れ基準とクローズ条件は Issue 本文の通り:PR が親ブランチ `atomaton/issue-1057` にマージされ、その head でテストが緑、grep で推測の言い切り・冒頭スナップショットの流用が残っていないこと。マージ後の head で自分が確認して閉じること。\n\n</details>\n\n\n---\n_Tokens: 30692076 total (30646754 prompt + 45322 completion, 30197184 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/47882215809) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 8 refused or errored tool calls._",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7491830264,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-07T18:21:36Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "2bc9e17c5898b2151cc70e8d1a9acf783a0e9ece990ae930ad79fb7515a1bb14",
+      "event_count": 2,
+      "agent": "engineer"
+    }
+  }
+}
