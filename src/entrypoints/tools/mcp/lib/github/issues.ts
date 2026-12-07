@@ -34,7 +34,7 @@ import { getAgentIssueLauncher } from "../../../../../adapters/runner/config.ts"
 import { dispatchAgentOnFiledIssue, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
 import type { DispatchOutcome } from "../../../../../adapters/actions/dispatch.ts";
 import type { ReportingRun } from "../../../../../domain/work/filed-issue.ts";
-import { log, REPO, mcpFail, ghJsonOrThrow, resolveIssueId, ISSUE_NUMBER_ARG, ISSUE_NUMBER_ARG_SCHEMA, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, LIST_ISSUES_SCHEMA, MIN_COMMENT_BUDGET } from "./plumbing.ts";
+import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_NUMBER_ARG, ISSUE_NUMBER_ARG_SCHEMA, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, LIST_ISSUES_SCHEMA, MIN_COMMENT_BUDGET } from "./plumbing.ts";
 import { notifyTagPrefix, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
 
 /**
@@ -457,13 +457,33 @@ export function getIssue(a: z.infer<typeof ISSUE_CONTEXT_NUMBER_ARG_SCHEMA>): st
   });
 }
 
+/** The state names `gh issue list` takes, in GitHub's own vocabulary. */
+const ISSUE_STATES: Record<string, string[]> = {
+  open: ["OPEN"],
+  closed: ["CLOSED"],
+  all: ["OPEN", "CLOSED"],
+};
+
+/**
+ * Issue summaries, with the filters actually applied and how many there are in all.
+ *
+ * The state, the limit and the labels are arguments this tool defaults silently, and the
+ * old answer carried none of them: the result was a bare array, so a caller who left
+ * `state` out got open issues with nothing saying `closed` was never searched, and one
+ * who left `limit` out got 30 with nothing saying the repository held more. `returned`
+ * beside `total` is what makes a capped answer readable as one.
+ */
 export function listIssues(a: z.infer<typeof LIST_ISSUES_SCHEMA>): string {
   const state = a.state ?? "open";
   const limit = a.limit ?? 30;
   const labels = a.labels ?? [];
   const cmd = ["issue", "list", "--repo", REPO, "--state", state, "--limit", String(limit), "--json", "number,title,state,labels"];
   for (const l of labels) cmd.push("--label", l);
-  return JSON.stringify(ghJsonOrThrow(...cmd) ?? []);
+  const issues = ghJsonOrThrow<unknown[]>(...cmd) ?? [];
+  // A page short of `limit` is the whole set -- `gh` fetches up to `limit` and stops --
+  // so there is nothing left to count, and a second request would only confirm it.
+  const counts = issues.length < limit ? { total: issues.length } : filterCount("issues", ISSUE_STATES[state]!, labels);
+  return JSON.stringify({ state, ...(labels.length ? { labels } : {}), limit, returned: issues.length, ...counts, issues });
 }
 
 /**
