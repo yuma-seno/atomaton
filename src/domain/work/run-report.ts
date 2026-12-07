@@ -216,7 +216,7 @@ export function endingLeftBy(
 
 /**
  * Whether a run's conclusion is one of GitHub's words for a run that did not finish its
- * work — the only conclusion a handover nobody took is settled under (#848).
+ * work — the death half of the gate a handover nobody took is settled under (#848).
  *
  * A run that ends GREEN having claimed nothing is the documented no-op: the context
  * step counted no new event, `hasTurn` was false, the claim, the agent and the ending
@@ -229,9 +229,12 @@ export function endingLeftBy(
  *
  * The set is GitHub's workflow-run vocabulary for a run that started and did not
  * complete: `failure`, `cancelled`, `timed_out`, `startup_failure` (it never got as far
- * as a job) and `stale` (it was cancelled while queued). `skipped` is not here: the
- * caller's own condition never started the runner, so there is no run to reconcile at
- * all, and `reconcile-run-ending.ts` returns before this is asked.
+ * as a job) and `stale` (it was cancelled while queued). `skipped` is not here either,
+ * and for a different reason: it is not a death word — the caller's own condition never
+ * started the runner, so nothing of the run failed — while a run that never worked can
+ * still owe the thread a settlement. The watch adds it to this comparison itself
+ * (`reconcile-run-ending.ts`'s `settleHandoverNeverTaken`, #1037); what `skipped` must
+ * not do is arrive here and read as one of GitHub's failures.
  *
  * This is the same death the inside writer's gate is (`failure()` plus the cancelled
  * variant, `src/workflows/runner/report.ts`), read from the other side: that gate is

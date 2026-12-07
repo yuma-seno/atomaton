@@ -263,14 +263,26 @@ export function missingEndingNotice(
  * What it must NOT settle is a run that claimed nothing because it had nothing to do.
  * The `new_event_count == 0` path ends green with the claim, the agent and the ending
  * all skipped by design — a notice for it would declare a handover dead that nobody
- * had placed. The three comparisons below are what keep it out, and each is a
- * comparison the thread or the event already answers, never an estimate:
+ * had placed. The comparisons below are what keep it out, and each is a comparison the
+ * thread or the event already answers, never an estimate:
  *
- *   - the run DIED (`runDied`): a green run that claimed nothing is the no-op, and it
- *     is the same line the inside writer draws — its gate is a death too.
- *   - the ask was PLACED before this run started, and is a person's (`askAwaitingRun`):
- *     a machinery marker is a dispatch that started the runner directly, so the entry
- *     run the watch is watching is not the run for it and one may still be queued.
+ *   - the run FAILED TO WORK: it DIED (`runDied`), or GitHub recorded `skipped` — the
+ *     caller's own condition never started the runner, so no step of it ran. That word
+ *     is not in `runDied`'s own set (nothing of the run failed); this gate adds it,
+ *     because a skipped run did no work and may still have left a request unanswered
+ *     (#1037). A green run that claimed nothing is the no-op.
+ *   - the ask was PLACED before this run started (`askAwaitingRun`): a request placed
+ *     while the run was already dying is a later turn's, and settling it would hand a
+ *     person a turn that has its own run.
+ *   - the request is the thread's NEWEST word (`askStanding`): anything standing after
+ *     it — a newer request, a claim on another ask, an ending, the take-down notice
+ *     recording a newer claim — is a run that is coming, and "no further run is coming"
+ *     would be false (#1048).
+ *   - a machinery MARKER is settled only from the run its dispatch started: the runner's,
+ *     whose title names its agent. An entry run over the same marker is the caller, and
+ *     the dispatched run may still be queued.
+ *   - the node is still OPEN: a closed node has nobody to resume, and the record's two
+ *     ways forward would address a person about work that is over (#1049).
  *   - the settlement is not already on the thread (`endingLeftBy`, then
  *     `wrapUpHandover`): a record naming this ask or this run, a claim on the ask, an
  *     ending answering it — all of them mean one death, one post, whichever writer
@@ -284,9 +296,9 @@ export function missingEndingNotice(
  * request the thread placed before the run began. A node whose per-node concurrency has
  * a request's own run still QUEUED can therefore have that request settled for a
  * different run that died in front of it — one comment that is wrong, and the real run's
- * own ending closes the ask afterwards. Requiring the conclusion to be a death keeps it
- * to runs that stopped; the alternative, settling nothing that cannot name its own ask,
- * is the silence this branch exists to end.
+ * own ending closes the ask afterwards. Requiring the conclusion to be a death or a
+ * skip keeps it to runs that never worked; the alternative, settling nothing that cannot
+ * name its own ask, is the silence this branch exists to end.
  */
 function settleHandoverNeverTaken(args: {
   repo: string;
