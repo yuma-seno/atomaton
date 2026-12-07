@@ -4929,6 +4929,50 @@ describe("mcp/github.ts", () => {
     }
   });
 
+  /**
+   * `gh pr list --state closed` means closed OR merged: GitHub's API leaves a merged pull
+   * request's state at `CLOSED` and carries the merge beside it, so gh asks its lister for
+   * both states and the rows it returns include the merged ones. A count of `CLOSED`
+   * alone therefore came back BELOW the rows the same filter had just returned — a total
+   * that contradicts its own answer, which is worse than no total at all.
+   */
+  test("list_prs counts merged pull requests under closed, which is what gh's closed means", async () => {
+    const page = Array.from({ length: 3 }, (_, i) => ({
+      number: 200 + i,
+      title: `pull request ${i + 1}`,
+      state: "MERGED",
+      headRefName: "work",
+      baseRefName: "main",
+    }));
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-list-prs-closed-"));
+    const log = join(dir, "gh.log");
+    try {
+      const r = await sendRequest(
+        "github.ts",
+        { jsonrpc: "2.0", id: 28, method: "tools/call", params: { name: "list_prs", arguments: { state: "closed", limit: 3 } } },
+        {
+          ...fakeGhSeam(),
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            { match: ["pr", "list"], stdout: JSON.stringify(page) },
+            { match: ["graphql", "pullRequests"], stdout: JSON.stringify({ data: { repository: { pullRequests: { totalCount: 41 } } } }) },
+          ]),
+        },
+      );
+      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+      const answer = JSON.parse(r.result.content[0].text);
+      expect(answer).toMatchObject({ state: "closed", limit: 3, returned: 3, total: 41 });
+      // The count is a superset of what the list returned, never a subset of it.
+      expect(answer.total).toBeGreaterThanOrEqual(answer.returned);
+
+      const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+      const count = (calls.find((c) => c.includes("graphql")) ?? []).join(" ");
+      expect(count).toContain("pullRequests(states:[CLOSED,MERGED])");
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
 });
 
 describe("mcp/shell.ts", () => {

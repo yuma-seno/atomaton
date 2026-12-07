@@ -43,11 +43,18 @@ export function getPrDiff(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): stri
   return JSON.stringify(savePrDiff(REPO, number, read.diff));
 }
 
-/** The state names `gh pr list` takes, in GitHub's own vocabulary. A merged pull request
- * is `MERGED` there and `CLOSED` here, so the two are named separately. */
+/**
+ * The state names `gh pr list` takes, in GitHub's own vocabulary.
+ *
+ * `closed` is closed AND merged, not closed alone: GitHub's API leaves a merged pull
+ * request's state at `CLOSED` and carries the merge in `merged` beside it, so `gh pr
+ * list --state closed` asks its lister for `[CLOSED, MERGED]` and the rows it returns
+ * include the merged ones. Counting `CLOSED` alone reported a total below the rows that
+ * had just come back -- `total: 12` beside `returned: 20`. Do not narrow it.
+ */
 const PR_STATES: Record<string, string[]> = {
   open: ["OPEN"],
-  closed: ["CLOSED"],
+  closed: ["CLOSED", "MERGED"],
   merged: ["MERGED"],
   all: ["OPEN", "CLOSED", "MERGED"],
 };
