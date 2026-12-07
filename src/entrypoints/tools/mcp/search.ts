@@ -82,6 +82,16 @@ const REPO = process.env.GITHUB_REPOSITORY ?? "";
 /** How many issues the cross encoder reads. Twenty held every answer in measurement. */
 const CANDIDATES = 20;
 
+/**
+ * How many results a caller gets when it names no `limit`.
+ *
+ * Beside `CANDIDATES` and published in the description below from the same constants,
+ * because the two numbers are the tool's whole contract for `limit`: they were typed
+ * into that prose separately, and the promise there — "a larger number returns 20" —
+ * was not what the schema did with one.
+ */
+const DEFAULT_LIMIT = 3;
+
 /** How much of an issue the cross encoder is shown. Beyond this its input truncates anyway. */
 const DOCUMENT_BUDGET = 1800;
 
@@ -117,8 +127,9 @@ const SEARCH_SCHEMA = z.object({
       ].join("\n"),
     ),
   limit: positiveInt(
-    "How many issues to return. Defaults to 3, which held the answer for every question measured. " +
-      "At most 20: the ranking pipeline considers that many candidates, so a larger number returns 20.",
+    `How many issues to return. Defaults to ${DEFAULT_LIMIT}, which held the answer for every question measured. ` +
+      `At most ${CANDIDATES}: the ranking pipeline considers that many candidates, so a larger \`limit\` is ` +
+      "refused rather than quietly returning fewer.",
   )
     .max(CANDIDATES)
     .optional(),
@@ -403,7 +414,7 @@ async function searchIssues(a: z.infer<typeof SEARCH_SCHEMA>): Promise<string> {
     );
   }
 
-  const limit = a.limit ?? 3;
+  const limit = a.limit ?? DEFAULT_LIMIT;
   const results = ordered.slice(0, limit).map((match) => {
     const issue = byNumber.get(match.issue)!;
     const chunk = chunks[match.chunk];

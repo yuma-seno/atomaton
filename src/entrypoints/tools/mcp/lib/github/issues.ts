@@ -24,9 +24,9 @@ import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { capText, TOOL_OUTPUT_BUDGET } from "../../../../../shared/tool-output.ts";
 import { isPrRun, nodeNumber, refusePrRun } from "../../../../../adapters/runner/run-node.ts";
 import { issueLinks } from "../../../../../adapters/github/issue-links.ts";
+import { commentCount, readComments } from "../../../../../adapters/github/issue-comments.ts";
 import { reportSubIssueToParent } from "../../../../../adapters/github/sub-issue-report.ts";
 import type { LinkedChild, LinkedIssue } from "../../../../../domain/work/issue-links.ts";
-import { selectCommentRange } from "../../../../../domain/work/comment-range.ts";
 import { readCommentBody } from "../../../../../domain/work/comment-body.ts";
 import { commentOnDetailed, commentOnWithId } from "../../../../../adapters/github/comments.ts";
 import { findOpenIssueWithTitle } from "../../../../../adapters/github/duplicate-issue.ts";
@@ -429,12 +429,17 @@ function shownChildren(children: readonly LinkedChild[]): LinkedIssue[] {
  */
 export function getIssue(a: z.infer<typeof ISSUE_CONTEXT_NUMBER_ARG_SCHEMA>): string {
   const number = issueContextNumber(a);
-  const issue = ghJsonOrThrow<{ comments?: unknown[]; body?: unknown }>(
+  const issue = ghJsonOrThrow<{ body?: unknown }>(
     "issue", "view", String(number), "--repo", REPO,
-    "--json", "number,title,body,state,labels,createdAt,closedAt,comments",
+    "--json", "number,title,body,state,labels,createdAt,closedAt",
   );
-  const { comments, body, ...rest } = issue ?? {};
+  const { body, ...rest } = issue ?? {};
   const links = issueLinks(REPO, number);
+  // Counted on its own rather than asked for with the issue. `--json comments` returns
+  // the page GitHub answers and gh hands on nothing else, so its length was how many
+  // one read held -- 100 on any longer thread -- reported as how many there are. The
+  // count alone is one small request, and cheaper than the comment bodies it replaces.
+  const count = commentCount(REPO, number);
   return JSON.stringify({
     // `issue` or `pull_request`: issues and pull requests share one number space,
     // so a read pointed at the other kind resolves and the caller has to be told
@@ -446,7 +451,9 @@ export function getIssue(a: z.infer<typeof ISSUE_CONTEXT_NUMBER_ARG_SCHEMA>): st
     // ones that are not tend to be the ones with a log or a table pasted in, and
     // that arrives once per lookup and then stays in the session forever.
     body: typeof body === "string" ? capText(body).text : body,
-    total_comments: comments?.length ?? 0,
+    // GitHub's own count, or the reason there is none — never a page's length under
+    // the same name, which is what made comments past the first hundred read as absent.
+    ...("total" in count ? { total_comments: count.total } : { total_comments_unavailable: count.total_unavailable }),
     parent: links.parent,
     children: shownChildren(links.children),
     pull_requests: links.pullRequests,
@@ -507,14 +514,19 @@ export function listIssues(a: z.infer<typeof LIST_ISSUES_SCHEMA>): string {
  */
 export function getIssueComments(a: z.infer<typeof ISSUE_COMMENTS_SCHEMA>): string {
   const number = issueContextNumber(a);
-  const issue = ghJsonOrThrow<{ title?: string; state?: string; comments?: unknown[] }>(
-    "issue", "view", String(number), "--repo", REPO, "--json", "title,state,comments",
+  const issue = ghJsonOrThrow<{ title?: string; state?: string }>(
+    "issue", "view", String(number), "--repo", REPO, "--json", "title,state",
   );
-  const all = (issue?.comments ?? []).map((comment, i) => ({ index: i + 1, ...(comment as object) }));
-
-  // The four interacting defaults live in `domain/work/comment-range.ts`, where the
-  // truth table is testable without a `gh` in the loop.
-  const range = selectCommentRange(all.length, a.from, a.to);
+  // Read from the connection rather than from `--json comments`, which is one page
+  // GitHub caps at 100 in gh's own query: every comment past it was invisible, and the
+  // page's length was what the answer reported as the conversation's length. See
+  // `issue-comments.ts`.
+  const read = readComments(REPO, number, { from: a.from, to: a.to });
+  // The four interacting defaults, the clamping and the sentence are
+  // `domain/work/comment-range.ts`'s truth table. The read decides the range from the
+  // count it measured and hands it back, so what was fetched and what the answer says
+  // about it cannot come apart.
+  const range = read.range;
 
   // A continuation names ONE comment, because a character offset has no meaning
   // across several. Refused rather than silently applied to each: the caller would
@@ -525,7 +537,7 @@ export function getIssueComments(a: z.infer<typeof ISSUE_COMMENTS_SCHEMA>): stri
       "`body_offset` continues ONE comment, so the range has to name exactly one: " +
         (range.count === 0
           ? `${range.showing}.`
-          : `this read selects comment(s) ${range.from}-${range.to} of ${all.length}.`) +
+          : `this read selects comment(s) ${range.from}-${range.to} of ${read.total}.`) +
         " Pass `from` naming the comment whose cut marker gave the offset.",
     );
   }
@@ -539,7 +551,7 @@ export function getIssueComments(a: z.infer<typeof ISSUE_COMMENTS_SCHEMA>): stri
     Math.floor(TOOL_OUTPUT_BUDGET / Math.max(1, range.count)),
   );
 
-  const selected = (range.count > 0 ? all.slice(range.from - 1, range.to) : []).map((comment) => {
+  const selected = read.comments.map((comment) => {
     const body = (comment as { body?: unknown }).body;
     if (typeof body !== "string") return comment;
     const index = (comment as { index: number }).index;
@@ -565,7 +577,7 @@ export function getIssueComments(a: z.infer<typeof ISSUE_COMMENTS_SCHEMA>): stri
       ...(links.kind ? { kind: links.kind } : {}),
       title: issue?.title,
       state: issue?.state,
-      total_comments: all.length,
+      total_comments: read.total,
       parent: links.parent,
       // `children` was the one of the three this header did not carry, and nothing
       // said why: the same `issueLinks` call already has it, so it cost nothing to
