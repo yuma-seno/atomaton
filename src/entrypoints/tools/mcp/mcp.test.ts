@@ -5061,6 +5061,35 @@ describe("mcp/shell.ts", () => {
   }, 30_000);
 
   /**
+   * The escalation is a fact about the whole command, not about the shell. Here the
+   * `bash` obeys the TERM and exits 143, while a descendant it started ignores the TERM
+   * and holds the output pipes — so the call only settles when the grace expires and the
+   * KILL reaches that descendant. Reporting the shell's 143 would call a forced kill a
+   * graceful one, so the result names the KILL.
+   */
+  test("reports the KILL when only a descendant of the shell had to be killed", async () => {
+    const response = await sendRequest(
+      "shell.ts",
+      {
+        jsonrpc: "2.0", id: 8, method: "tools/call",
+        params: {
+          name: "bash",
+          arguments: {
+            command: "sh -c 'trap \"\" TERM; while :; do sleep 1; done' & wait",
+            timeout_seconds: 1,
+          },
+        },
+      },
+      {},
+      process.cwd(),
+      [],
+      30_000,
+    );
+    const result = JSON.parse(response.result.content[0].text);
+    expect(result).toMatchObject({ status: "timeout", exit_code: 137, signal: "SIGKILL" });
+  }, 30_000);
+
+  /**
    * The other half of the same defect: a command that ignores TERM and then finishes on
    * its own during the grace exits 0, and 0 is the success shape the ceiling exists to
    * prevent. Neither signal of ours ended it, so the deadline answers instead — 124 is

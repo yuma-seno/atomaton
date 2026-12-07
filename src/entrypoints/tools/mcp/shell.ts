@@ -97,10 +97,13 @@ const LOGGED_COMMAND_CHARS = 200;
  * `status: "timeout", exit_code: 0` with its own output — the ceiling bounded
  * nothing, and the value it returned read as a success.
  *
- * Five seconds is what `atoma-launch` gives a step's process between the same two
- * signals, and it is long enough for a command that handles TERM to finish writing
- * what it was writing. A shorter grace turns a graceful stop into a hard one for
- * exactly the commands that obeyed. Only a command already past its ceiling spends it.
+ * Five seconds is long enough for a command that handles TERM to finish writing what
+ * it was writing — a test runner emitting its report, a build closing its journal — so
+ * a shorter grace would turn a graceful stop into a hard one for exactly the commands
+ * that obeyed. It is deliberately shorter than the ten `atoma-launch` gives a step
+ * (`KILL_GRACE_SECS`): that grace covers a whole `atoma run` flushing its session,
+ * while this covers one command whose remaining output is lost either way. Only a
+ * command already past its ceiling spends it.
  */
 const KILL_GRACE_MS = 5_000;
 
@@ -136,18 +139,22 @@ function signalCommand(child: { pid: number }, signal: "SIGTERM" | "SIGKILL"): v
 /**
  * The exit status and signal a command the ceiling stopped is reported with.
  *
- * Never the command's own status. A command that ignores TERM and then finishes on its
- * own during the grace exits 0, and 0 is the success shape the ceiling exists to
- * prevent — so where no signal of ours ended it, the deadline answers instead.
+ * Never the command's own status. `trap '' TERM` exits 0, and 0 is the success shape
+ * the ceiling exists to prevent — and a command whose DESCENDANT had to be killed exits
+ * 143 when the shell itself took the TERM, which would understate a forced kill as a
+ * graceful one. What decides is how far the call got before it settled: the KILL only
+ * runs when the grace expired with the call still open, so a settle after it is a call
+ * the KILL ended, whatever the shell exited with.
  */
 function timeoutOutcome(
   exitCode: number,
   stoppedBy: "SIGTERM" | "SIGKILL" | undefined,
 ): { exitCode: number; signal?: "SIGTERM" | "SIGKILL" } {
-  // Both halves are required: the signal we sent, and the status saying it landed. A
-  // command that exited in the instant before the kill was decided exited on its own.
-  const endedBy = stoppedBy !== undefined && exitCode === KILLED_EXIT[stoppedBy] ? stoppedBy : undefined;
-  return endedBy ? { exitCode: KILLED_EXIT[endedBy], signal: endedBy } : { exitCode: TIMED_OUT_EXIT };
+  if (stoppedBy === "SIGKILL") return { exitCode: KILLED_EXIT.SIGKILL, signal: "SIGKILL" };
+  if (exitCode === KILLED_EXIT.SIGTERM) return { exitCode: KILLED_EXIT.SIGTERM, signal: "SIGTERM" };
+  // It outlived the deadline, ignored the TERM and then finished on its own: neither
+  // signal of ours ended it, so the deadline answers.
+  return { exitCode: TIMED_OUT_EXIT };
 }
 
 /**
