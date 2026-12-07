@@ -1,5 +1,5 @@
 diff --git a/src/adapters/github/removed-comment.ts b/src/adapters/github/removed-comment.ts
-index 325b9a306..596d72800 100644
+index 325b9a30..596d7280 100644
 --- a/src/adapters/github/removed-comment.ts
 +++ b/src/adapters/github/removed-comment.ts
 @@ -69,10 +69,10 @@ import {
@@ -24,7 +24,7 @@ index 325b9a306..596d72800 100644
    if (shaped.events[shaped.events.length - 1] !== "waiting") return undefined;
    const park = newestEventEntry(comments, readers);
 diff --git a/src/domain/work/handback.test.ts b/src/domain/work/handback.test.ts
-index a97cfac7e..95d9b9643 100644
+index a97cfac7..95d9b964 100644
 --- a/src/domain/work/handback.test.ts
 +++ b/src/domain/work/handback.test.ts
 @@ -9,9 +9,9 @@
@@ -106,7 +106,7 @@ index a97cfac7e..95d9b9643 100644
        expect(answer.stands).toBe(true);
      });
 diff --git a/src/domain/work/handback.ts b/src/domain/work/handback.ts
-index f991d36b8..8a8f1308d 100644
+index f991d36b..8a8f1308 100644
 --- a/src/domain/work/handback.ts
 +++ b/src/domain/work/handback.ts
 @@ -25,23 +25,18 @@
@@ -319,7 +319,7 @@ index f991d36b8..8a8f1308d 100644
  }
 diff --git a/src/domain/work/thread-standing.test.ts b/src/domain/work/thread-standing.test.ts
 new file mode 100644
-index 000000000..e6f9a4ef5
+index 00000000..e6f9a4ef
 --- /dev/null
 +++ b/src/domain/work/thread-standing.test.ts
 @@ -0,0 +1,158 @@
@@ -483,7 +483,7 @@ index 000000000..e6f9a4ef5
 +});
 diff --git a/src/domain/work/thread-standing.ts b/src/domain/work/thread-standing.ts
 new file mode 100644
-index 000000000..2ce4ba64b
+index 00000000..2ce4ba64
 --- /dev/null
 +++ b/src/domain/work/thread-standing.ts
 @@ -0,0 +1,208 @@
@@ -696,7 +696,7 @@ index 000000000..2ce4ba64b
 +  return standing.readable ? standing.comments : [];
 +}
 diff --git a/src/domain/work/thread.ts b/src/domain/work/thread.ts
-index 6ffcf55d8..a629213cd 100644
+index 6ffcf55d..a629213c 100644
 --- a/src/domain/work/thread.ts
 +++ b/src/domain/work/thread.ts
 @@ -307,7 +307,7 @@ export interface ShapedThread<T extends ThreadEntry = ThreadEntry> {
@@ -709,7 +709,7 @@ index 6ffcf55d8..a629213cd 100644
    const ending = readers.ending(entry.body);
    if (ending !== "") return ending;
 diff --git a/src/entrypoints/machinery/dispatch-agent.test.ts b/src/entrypoints/machinery/dispatch-agent.test.ts
-index 15398aec3..14e46559c 100644
+index 15398aec..14e46559 100644
 --- a/src/entrypoints/machinery/dispatch-agent.test.ts
 +++ b/src/entrypoints/machinery/dispatch-agent.test.ts
 @@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
@@ -794,7 +794,7 @@ index 15398aec3..14e46559c 100644
      "an unconfirmed dispatch with a newer claim on the ask moves nothing",
      () => {
 diff --git a/src/entrypoints/machinery/dispatch-agent.ts b/src/entrypoints/machinery/dispatch-agent.ts
-index fe043a3db..fbb1834b2 100644
+index fe043a3d..fbb1834b 100644
 --- a/src/entrypoints/machinery/dispatch-agent.ts
 +++ b/src/entrypoints/machinery/dispatch-agent.ts
 @@ -40,13 +40,14 @@ import { parseArgs } from "node:util";
@@ -902,7 +902,7 @@ index fe043a3db..fbb1834b2 100644
          applyTurnLabels("with-person", values.repo ?? "", String(number));
        } else {
 diff --git a/src/entrypoints/machinery/expire-checks-wait.test.ts b/src/entrypoints/machinery/expire-checks-wait.test.ts
-index 70e9e10c8..bb959c703 100644
+index 70e9e10c..bb959c70 100644
 --- a/src/entrypoints/machinery/expire-checks-wait.test.ts
 +++ b/src/entrypoints/machinery/expire-checks-wait.test.ts
 @@ -19,7 +19,9 @@
@@ -947,7 +947,7 @@ index 70e9e10c8..bb959c703 100644
  
    /**
 diff --git a/src/entrypoints/machinery/expire-checks-wait.ts b/src/entrypoints/machinery/expire-checks-wait.ts
-index 93c63e897..05891c6e4 100644
+index 93c63e89..05891c6e 100644
 --- a/src/entrypoints/machinery/expire-checks-wait.ts
 +++ b/src/entrypoints/machinery/expire-checks-wait.ts
 @@ -48,9 +48,20 @@
@@ -1201,7 +1201,7 @@ index 93c63e897..05891c6e4 100644
      }
 diff --git a/src/entrypoints/machinery/lib/thread-standing.ts b/src/entrypoints/machinery/lib/thread-standing.ts
 new file mode 100644
-index 000000000..b58a33f55
+index 00000000..b58a33f5
 --- /dev/null
 +++ b/src/entrypoints/machinery/lib/thread-standing.ts
 @@ -0,0 +1,86 @@
@@ -1292,7 +1292,7 @@ index 000000000..b58a33f55
 +  return checksOnHead(repo, pr.value);
 +}
 diff --git a/src/entrypoints/machinery/manage-turn-labels.test.ts b/src/entrypoints/machinery/manage-turn-labels.test.ts
-index f8b69a9da..b342d6493 100644
+index f8b69a9d..b342d649 100644
 --- a/src/entrypoints/machinery/manage-turn-labels.test.ts
 +++ b/src/entrypoints/machinery/manage-turn-labels.test.ts
 @@ -1,6 +1,6 @@
@@ -1316,7 +1316,7 @@ index f8b69a9da..b342d6493 100644
        expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
        expect(r.stderr).not.toContain("stands down");
 diff --git a/src/entrypoints/machinery/manage-turn-labels.ts b/src/entrypoints/machinery/manage-turn-labels.ts
-index a0d4f634f..06c9319b7 100644
+index a0d4f634..06c9319b 100644
 --- a/src/entrypoints/machinery/manage-turn-labels.ts
 +++ b/src/entrypoints/machinery/manage-turn-labels.ts
 @@ -58,7 +58,7 @@
@@ -1372,7 +1372,7 @@ index a0d4f634f..06c9319b7 100644
      if (!verdict.stands) {
        console.error(`the label move on #${values.number} stands down: ${verdict.why}`);
 diff --git a/src/entrypoints/machinery/notify-limit-reached.test.ts b/src/entrypoints/machinery/notify-limit-reached.test.ts
-index 0a6766f7f..1de93d999 100644
+index 0a6766f7..1de93d99 100644
 --- a/src/entrypoints/machinery/notify-limit-reached.test.ts
 +++ b/src/entrypoints/machinery/notify-limit-reached.test.ts
 @@ -1,5 +1,5 @@
@@ -1394,7 +1394,7 @@ index 0a6766f7f..1de93d999 100644
        // and nothing else: the checks are not read on this path — see the script's doc
        // comment — so three calls is the whole of the notice's traffic.
 diff --git a/src/entrypoints/machinery/notify-limit-reached.ts b/src/entrypoints/machinery/notify-limit-reached.ts
-index cb62eea0e..ad29f7345 100644
+index cb62eea0..ad29f734 100644
 --- a/src/entrypoints/machinery/notify-limit-reached.ts
 +++ b/src/entrypoints/machinery/notify-limit-reached.ts
 @@ -64,8 +64,7 @@
@@ -1457,7 +1457,7 @@ index cb62eea0e..ad29f7345 100644
      if (!verdict.stands) {
        console.error(`the limit notice on #${values.number} stands down: ${verdict.why}`);
 diff --git a/src/entrypoints/machinery/post-result-comment.test.ts b/src/entrypoints/machinery/post-result-comment.test.ts
-index c3d31c17e..971084ed6 100644
+index c3d31c17..971084ed 100644
 --- a/src/entrypoints/machinery/post-result-comment.test.ts
 +++ b/src/entrypoints/machinery/post-result-comment.test.ts
 @@ -8,7 +8,7 @@ import { buildFooter } from "./lib/post-result/footer.ts";
@@ -1523,7 +1523,7 @@ index c3d31c17e..971084ed6 100644
      const r = run(PERSON_ARGS, [
        listing([
 diff --git a/src/entrypoints/machinery/post-result-comment.ts b/src/entrypoints/machinery/post-result-comment.ts
-index 2e9f9dc28..1ca81aa2b 100644
+index 2e9f9dc2..1ca81aa2 100644
 --- a/src/entrypoints/machinery/post-result-comment.ts
 +++ b/src/entrypoints/machinery/post-result-comment.ts
 @@ -85,11 +85,8 @@ import { cutShort, howItWasCutShort, reachedLimit } from "./lib/post-result/endi
@@ -1613,7 +1613,7 @@ index 2e9f9dc28..1ca81aa2b 100644
      if (!verdict.stands) {
        console.error(`the result comment on #${values.number} stands down: ${verdict.why}`);
 diff --git a/src/entrypoints/machinery/reconcile-run-ending.test.ts b/src/entrypoints/machinery/reconcile-run-ending.test.ts
-index 559d03b2f..29a12c3d9 100644
+index 559d03b2..29a12c3d 100644
 --- a/src/entrypoints/machinery/reconcile-run-ending.test.ts
 +++ b/src/entrypoints/machinery/reconcile-run-ending.test.ts
 @@ -1,5 +1,5 @@
@@ -1711,7 +1711,7 @@ index 559d03b2f..29a12c3d9 100644
      // #1020's parent decision: the concluded-check stand-down belongs to the expiry
      // whose machinery-side wait stands behind the checks. This path holds no such
 diff --git a/src/entrypoints/machinery/reconcile-run-ending.ts b/src/entrypoints/machinery/reconcile-run-ending.ts
-index 9626d1a62..ea809e612 100644
+index 9626d1a6..ea809e61 100644
 --- a/src/entrypoints/machinery/reconcile-run-ending.ts
 +++ b/src/entrypoints/machinery/reconcile-run-ending.ts
 @@ -171,6 +171,7 @@ import {
@@ -1754,7 +1754,7 @@ index 9626d1a62..ea809e612 100644
    if (!verdict.stands) {
      console.error(`reconcile-run-ending: the missing-ending notice on #${number} stands down: ${verdict.why}`);
 diff --git a/src/entrypoints/machinery/report-cancelled-run.test.ts b/src/entrypoints/machinery/report-cancelled-run.test.ts
-index fe22cf789..363aec3ec 100644
+index fe22cf78..363aec3e 100644
 --- a/src/entrypoints/machinery/report-cancelled-run.test.ts
 +++ b/src/entrypoints/machinery/report-cancelled-run.test.ts
 @@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
@@ -1778,7 +1778,7 @@ index fe22cf789..363aec3ec 100644
      // The identity is the whole point: an ending that does not name the ask and run
      // the claim carries answers nothing, and the claim survives it.
 diff --git a/src/entrypoints/machinery/report-cancelled-run.ts b/src/entrypoints/machinery/report-cancelled-run.ts
-index 727cc416d..3829cbf43 100644
+index 727cc416..3829cbf4 100644
 --- a/src/entrypoints/machinery/report-cancelled-run.ts
 +++ b/src/entrypoints/machinery/report-cancelled-run.ts
 @@ -56,8 +56,7 @@
@@ -1823,7 +1823,7 @@ index 727cc416d..3829cbf43 100644
      if (!verdict.stands) {
        console.error(`the cancelled run's ending on #${values.number} stands down: ${verdict.why}`);
 diff --git a/src/entrypoints/machinery/request-stop.test.ts b/src/entrypoints/machinery/request-stop.test.ts
-index 4d999a47f..e0a53b67a 100644
+index 4d999a47..e0a53b67 100644
 --- a/src/entrypoints/machinery/request-stop.test.ts
 +++ b/src/entrypoints/machinery/request-stop.test.ts
 @@ -9,7 +9,7 @@ import {
@@ -1912,7 +1912,7 @@ index 4d999a47f..e0a53b67a 100644
        [],
      );
 diff --git a/src/entrypoints/machinery/request-stop.ts b/src/entrypoints/machinery/request-stop.ts
-index 43012feb2..a96820fd3 100644
+index 43012feb..a96820fd 100644
 --- a/src/entrypoints/machinery/request-stop.ts
 +++ b/src/entrypoints/machinery/request-stop.ts
 @@ -89,11 +89,9 @@ import { gh } from "../../adapters/github/gh.ts";
@@ -1969,7 +1969,7 @@ index 43012feb2..a96820fd3 100644
      if (verdict.stands) {
        gh("issue", "comment", String(number), "--body", strandedAskNotice(stranded));
 diff --git a/src/entrypoints/machinery/testing/harness.ts b/src/entrypoints/machinery/testing/harness.ts
-index 13d1a62a0..4a0061013 100644
+index 13d1a62a..4a006101 100644
 --- a/src/entrypoints/machinery/testing/harness.ts
 +++ b/src/entrypoints/machinery/testing/harness.ts
 @@ -51,6 +51,29 @@ export interface RunWithFakeGhResult {
