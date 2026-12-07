@@ -1,0 +1,413 @@
+diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
+index e20dfed4f..5c62a41f7 100644
+--- a/src/adapters/github/thread.ts
++++ b/src/adapters/github/thread.ts
+@@ -304,7 +304,7 @@ export function keptCommentIds(comments: readonly Comment[]): Set<number> {
+  * only the bodies asks `commentBodies`.
+  *
+  * Throws when the read fails. The failure POLICY is the caller's and stays there —
+- * `aggregation.ts` answers `undetermined`, `lastEnding` answers "nothing interrupted",
++ * `aggregation.ts` answers `undetermined`, `lastEnding` answers `readable: false`,
+  * validation lets it crash — but a shared reader cannot choose between them.
+  */
+ export function listComments(repo: string, number: string | number): Comment[] {
+diff --git a/src/adapters/github/work-tree.test.ts b/src/adapters/github/work-tree.test.ts
+index 431679dda..3eb5368e1 100644
+--- a/src/adapters/github/work-tree.test.ts
++++ b/src/adapters/github/work-tree.test.ts
+@@ -10,10 +10,9 @@ import { STOP_TAG } from "./tags.ts";
+  * `lastEnding`, as the subtree resume asks it of the real adapter with a fake `gh`
+  * answering. The fold over the tag is one line; what this pins is the READ: the
+  * comments arrive as whole objects from the shared `listComments` (so a body's end is
+- * known), the walk is newest first, and the guard's notice quoting a removed comment
+- * is stepped over -- the removed text is verbatim, so an `atomaton:ended` tag inside
+- * it is the DELETED author's words, and a subtree resume reading it would treat the
+- * quoted ending as the node's own.
++ * known), the walk is newest first, the guard's notice quoting a removed comment is
++ * stepped over -- the removed text is verbatim, so an `atomaton:ended` tag inside it is
++ * the DELETED author's words -- and a read that failed is not a thread that said nothing.
+  */
+ const SRC = join(import.meta.dir, "work-tree.ts");
+ 
+@@ -22,17 +21,27 @@ function asComments(bodies: string[]): { id: number; body: string }[] {
+   return bodies.map((body, i) => ({ id: i + 1, body }));
+ }
+ 
++/**
++ * What the read answered, as JSON carries it: `{readable: true, ending?}` or
++ * `{readable: false, problem}`. `ending` is absent past JSON rather than `undefined`,
++ * which is why these assertions say `{readable: true}` and not `ending: undefined`.
++ */
++interface ReadAnswer {
++  readable: boolean;
++  ending?: string;
++  problem?: string;
++}
++
+ /** How the last run on #9 ended, through the real adapter with the fake `gh` answering. */
+-function lastEnding(bodies: string[]): string | undefined {
++function lastEnding(bodies: string[]): ReadAnswer {
+   return lastEndingStdout(JSON.stringify(asComments(bodies)));
+ }
+ 
+-/** The same, from raw stdout — the shape `gh` itself writes past one page. */
+-function lastEndingStdout(stdout: string): string | undefined {
++/** The same, from raw stdout and an exit code -- the shapes `gh` itself writes. */
++function lastEndingStdout(stdout: string, code = 0): ReadAnswer {
+   const script = `
+     const { lastEnding } = await import(${JSON.stringify(SRC)});
+-    const ended = lastEnding("o/r", 9);
+-    process.stdout.write(JSON.stringify(ended ?? null));
++    process.stdout.write(JSON.stringify(lastEnding("o/r", 9)));
+   `;
+   const proc = Bun.spawnSync({
+     cmd: [process.execPath, "-e", script],
+@@ -42,7 +51,7 @@ function lastEndingStdout(stdout: string): string | undefined {
+       ...process.env,
+       ATOMATON_FAKE_GH: FAKE_GH_IMPL,
+       FAKE_GH_RESPONSES: JSON.stringify([
+-        { match: ["repos/o/r/issues/9/comments"], stdout },
++        { match: ["repos/o/r/issues/9/comments"], stdout, code },
+       ]),
+       // Nothing here may reach the real CLI; see `fake-gh-env.ts`.
+       GH_TOKEN: "fake-gh-must-be-used",
+@@ -51,20 +60,28 @@ function lastEndingStdout(stdout: string): string | undefined {
+   });
+   const out = proc.stdout.toString();
+   if (proc.exitCode !== 0) throw new Error(`child failed: ${proc.stderr.toString() || out}`);
+-  const parsed = JSON.parse(out);
+-  return parsed === null ? undefined : parsed;
++  return JSON.parse(out) as ReadAnswer;
+ }
+ 
+ describe("lastEnding", () => {
+   test("returns the most recent ending", () => {
+     expect(
+       lastEnding(["<!-- atomaton:ended=stopped answers=0 run=0 -->", "<!-- atomaton:ended=waiting answers=0 run=0 -->"]),
+-    ).toBe("waiting");
++    ).toEqual({ readable: true, ending: "waiting" });
+   });
+ 
+   test("finds nothing when no comment ends a run", () => {
+-    expect(lastEnding([])).toBeUndefined();
+-    expect(lastEnding(["just a remark"])).toBeUndefined();
++    expect(lastEnding([])).toEqual({ readable: true });
++    expect(lastEnding(["just a remark"])).toEqual({ readable: true });
++  });
++
++  // The two answers that used to be one `undefined` (#1047). A read that failed used to
++  // be "nothing interrupted here", so a node a stop held was left stopped with the log
++  // saying nothing held it. The caller now warns; this is where the distinction exists.
++  test("a thread that could not be read is not a thread with no ending", () => {
++    const answer = lastEndingStdout('{"message":"Not Found"}', 1);
++    expect(answer.readable).toBe(false);
++    expect(answer.problem).toContain("could not read the thread on #9");
+   });
+ 
+   // A person quoting the ending format in a fenced sample is writing ABOUT endings,
+@@ -77,8 +94,11 @@ describe("lastEnding", () => {
+       "<!-- atomaton:ended=waiting answers=0 run=0 -->",
+       "```",
+     ].join("\n");
+-    expect(lastEnding([quoted])).toBeUndefined();
+-    expect(lastEnding([quoted, "<!-- atomaton:ended=stopped answers=0 run=0 -->"])).toBe("stopped");
++    expect(lastEnding([quoted])).toEqual({ readable: true });
++    expect(lastEnding([quoted, "<!-- atomaton:ended=stopped answers=0 run=0 -->"])).toEqual({
++      readable: true,
++      ending: "stopped",
++    });
+   });
+ 
+   // The notice's own line says the comment it replaced will not be acted on; the
+@@ -97,7 +117,10 @@ describe("lastEnding", () => {
+       "",
+       "</details>",
+     ].join("\n");
+-    expect(lastEnding(["<!-- atomaton:ended=stopped answers=0 run=0 -->", notice])).toBe("stopped");
++    expect(lastEnding(["<!-- atomaton:ended=stopped answers=0 run=0 -->", notice])).toEqual({
++      readable: true,
++      ending: "stopped",
++    });
+   });
+ 
+   // With `--paginate`, `gh` writes one response body per page back to back: past one
+@@ -109,15 +132,16 @@ describe("lastEnding", () => {
+   test("a thread past one page still names its ending", () => {
+     const firstPage = JSON.stringify(asComments(["just a remark", "<!-- atomaton:ended=stopped answers=0 run=0 -->"]));
+     const secondPage = JSON.stringify(asComments(["<!-- atomaton:ended=waiting answers=0 run=0 -->"]));
+-    expect(lastEndingStdout(firstPage + secondPage)).toBe("waiting");
++    expect(lastEndingStdout(firstPage + secondPage)).toEqual({ readable: true, ending: "waiting" });
+   });
+ 
+-  test("a response with no JSON in it finds no ending", () => {
+-    // Not an error, and not the tag: the old line-split read answered the same
+-    // way for a body that carried no tag. Garbage is not a state a caller should
+-    // guess at, and `undefined` -- "nothing says" -- is the answer that starts no
+-    // work it was not asked for.
+-    expect(lastEndingStdout("not json at all")).toBeUndefined();
++  test("a response with no JSON in it is a thread with no comments", () => {
++    // Exit 0 with something that is not JSON: `listComments` finds no page in it and
++    // answers "no comments", so this function was handed an empty thread and has nothing
++    // to say. That fold is the READER's -- the reader cannot tell an empty listing from
++    // one it could not parse -- and it is the one place this distinction does not reach.
++    // A read that FAILS is the case above.
++    expect(lastEndingStdout("not json at all")).toEqual({ readable: true });
+   });
+ });
+ 
+diff --git a/src/adapters/github/work-tree.ts b/src/adapters/github/work-tree.ts
+index e835a8e5e..9c768f146 100644
+--- a/src/adapters/github/work-tree.ts
++++ b/src/adapters/github/work-tree.ts
+@@ -303,12 +303,29 @@ export function readWorkTree(repo: string, root: number): { nodes: WorkNode[]; p
+   return { nodes, problems };
+ }
+ 
++/**
++ * How the last run on `number` ended, or that the thread could not be read at all.
++ *
++ * Three answers, and they used to be two. `undefined` meant both "nothing on this
++ * thread says" — an issue whose runs all predate `ENDED_TAG`, or one that never ran —
++ * and "the read failed". `/resume` folded the second into the first: a node whose thread
++ * could not be read was reported as not interrupted, on the strength of a read that never
++ * happened (#1047). A union rather than an `undefined` with a flag beside it, so a caller
++ * cannot reach the ending without having answered whether there is one to read.
++ */
++export type LastEnding =
++  /** The thread was read: `ending` is the newest verb, or `undefined` when nothing says. */
++  | { readonly readable: true; readonly ending: string | undefined }
++  /** The thread was not read, so nothing follows about how the last run on it ended. */
++  | { readonly readable: false; readonly problem: string };
++
+ /**
+  * How the last run on `number` ended, from the most recent result comment that says.
+  *
+- * Read newest first, and `undefined` when nothing says — an issue whose runs all
+- * predate `ENDED_TAG`, or one that has never run. `/resume` treats that as "nothing
+- * interrupted here", which is the answer that starts no work it was not asked for.
++ * Read newest first, and `ending: undefined` when the thread was read and nothing says.
++ * `/resume` treats that as "nothing interrupted here", which is the answer that starts no
++ * work it was not asked for; a thread that could not be read is not that answer, and
++ * comes back as itself.
+  *
+  * The bodies are read as one JSON array rather than flattened into lines, because the
+  * reader must know where a body ENDS: the notice quoting a removed comment carries
+@@ -319,17 +336,15 @@ export function readWorkTree(repo: string, root: number): { nodes: WorkNode[]; p
+  * With `--paginate`, `gh` writes one JSON document per page to the same stream, and
+  * the splitting of those pages is `thread.ts`'s `listComments` — the one reader of
+  * "every comment on this node" (it used to be nine). A thread past 100 comments must
+- * still name its ending, and a read that failed answers `undefined` HERE, at the
+- * caller: `/resume` reads that as "nothing was interrupted", so a stopped node is
+- * left stopped rather than skipped silently. That policy is this function's, the I/O
+- * is the reader's.
++ * still name its ending. The reader throws on a failed read and this function answers
++ * it as itself: that policy is this function's, the I/O is the reader's.
+  */
+-export function lastEnding(repo: string, number: number): string | undefined {
++export function lastEnding(repo: string, number: number): LastEnding {
+   let bodies: string[];
+   try {
+     bodies = commentBodies(repo, number);
+-  } catch {
+-    return undefined;
++  } catch (e) {
++    return { readable: false, problem: `could not read the thread on #${number}: ${(e as Error).message}` };
+   }
+   for (let i = bodies.length - 1; i >= 0; i -= 1) {
+     const body = bodies[i] ?? "";
+@@ -337,9 +352,9 @@ export function lastEnding(repo: string, number: number): string | undefined {
+     // `readProse`: a person quoting `atomaton:ended` in a fenced sample is writing
+     // about endings, not ending anything (#304).
+     const ended = ENDED_TAG.readProse(body);
+-    if (ended) return ended.verb;
++    if (ended) return { readable: true, ending: ended.verb };
+   }
+-  return undefined;
++  return { readable: true, ending: undefined };
+ }
+ 
+ /**
+diff --git a/src/entrypoints/machinery/resume-subtree.test.ts b/src/entrypoints/machinery/resume-subtree.test.ts
+new file mode 100644
+index 000000000..800a62854
+--- /dev/null
++++ b/src/entrypoints/machinery/resume-subtree.test.ts
+@@ -0,0 +1,109 @@
++/**
++ * resume-subtree.test.ts — what a `!resume` over a subtree does with a node whose thread
++ * it could not read (#1047).
++ *
++ * The third condition for a resume is how the node's last run ended, and it is read one
++ * candidate at a time. That read can fail, and it used to answer `undefined` for both a
++ * failure and a thread with no ending on it, so the caller dropped the node as "nothing
++ * interrupted here": a stop held a run and the resume walked past it without a word.
++ *
++ * The cases below are the two answers side by side, on one fixture:
++ *
++ *   - the read FAILS — the node is not resumed, a `::warning::` names it, and the closing
++ *     line says what could not be read rather than claiming nothing was waiting;
++ *   - the read SUCCEEDS and says something other than `stopped` — nothing is resumed and
++ *     nothing is warned about, which is the behaviour a resume always had.
++ *
++ * Neither case reaches a dispatch, which is why neither needs the dispatch fixture: a
++ * node that is not resumable is decided before the first runner is called.
++ */
++import { describe, expect, test } from "bun:test";
++import { runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
++
++/**
++ * The tree: #5, with one open child #6 that nothing is running on, so #6 is the one
++ * candidate whose ending is asked for.
++ *
++ * `#6` is idle on its first thread read — that is `readWorkTree` asking whether a run is
++ * in flight, and `[]` is no turn event at all — and the SECOND read of the same endpoint
++ * is `lastEnding`, which each case answers its own way. One rule per attempt, because
++ * the two reads are the same call.
++ */
++function fixture(ending: Omit<FakeGhRule, "match">): FakeGhRule[] {
++  return [
++    { match: ["api", "issues/5/comments"], stdout: "[]" },
++    { match: ["api", "repos/o/r/issues/5"], stdout: '{"state":"open","body":"","labels":[]}' },
++    { match: ["pr", "list", "parent-issue="], stdout: "[]" },
++    {
++      match: ["graphql", "number=5"],
++      stdout: JSON.stringify({
++        data: {
++          repository: {
++            issueOrPullRequest: {
++              __typename: "Issue",
++              parent: null,
++              subIssues: { nodes: [{ number: 6, title: "#6", state: "OPEN", labels: { nodes: [] } }] },
++              closedByPullRequestsReferences: { nodes: [] },
++              timelineItems: { nodes: [] },
++            },
++          },
++        },
++      }),
++    },
++    {
++      match: ["graphql", "number=6"],
++      stdout: JSON.stringify({
++        data: {
++          repository: {
++            issueOrPullRequest: {
++              __typename: "Issue",
++              parent: null,
++              subIssues: { nodes: [] },
++              closedByPullRequestsReferences: { nodes: [] },
++              timelineItems: { nodes: [] },
++            },
++          },
++        },
++      }),
++    },
++    { match: ["api", "issues/6/comments"], attempt: 1, stdout: "[]" },
++    { match: ["api", "issues/6/comments"], attempt: 2, ...ending },
++  ];
++}
++
++/** A thread that was read and says the last run on it ended somewhere other than a stop. */
++const ENDED_WAITING: Omit<FakeGhRule, "match"> = {
++  stdout: JSON.stringify([{ id: 9, body: "<!-- atomaton:ended=waiting answers=0 run=0 -->" }]),
++};
++
++/** A thread that could not be read: `gh` exited non-zero, so nothing says anything. */
++const UNREADABLE: Omit<FakeGhRule, "match"> = { code: 1, stdout: '{"message":"Not Found"}' };
++
++describe("resume-subtree.ts", () => {
++  test("a node whose thread could not be read is warned about, not called unstopped", () => {
++    const r = runWithFakeGh(scriptPath("resume-subtree.ts"), ["--number", "5"], {
++      env: { GITHUB_REPOSITORY: "o/r" },
++      rules: fixture(UNREADABLE),
++    });
++
++    // The failure is visible as itself, and names the node it left alone.
++    expect(r.stderr).toContain("::warning::could not read the thread on #6");
++    expect(r.stderr).toContain("whether a stop held #6 is unknown, so it was not resumed");
++    // And the closing line does not answer "nothing was waiting" for a node nobody read.
++    expect(r.stderr).toContain("Nothing under #5 was seen waiting to be resumed");
++    expect(r.stderr).toContain("how the last run on #6 ended could not be read");
++    // Left alone, not resumed.
++    expect(r.ghCalls.some((argv) => argv.includes("workflow"))).toBe(false);
++  });
++
++  test("a node whose last run ended otherwise is not resumed, and nothing is warned about", () => {
++    const r = runWithFakeGh(scriptPath("resume-subtree.ts"), ["--number", "5"], {
++      env: { GITHUB_REPOSITORY: "o/r" },
++      rules: fixture(ENDED_WAITING),
++    });
++
++    expect(r.stderr).toContain("Nothing under #5 was waiting to be resumed.");
++    expect(r.stderr).not.toContain("::warning::");
++    expect(r.ghCalls.some((argv) => argv.includes("workflow"))).toBe(false);
++  });
++});
+diff --git a/src/entrypoints/machinery/resume-subtree.ts b/src/entrypoints/machinery/resume-subtree.ts
+index de7919288..0ad1c24c2 100644
+--- a/src/entrypoints/machinery/resume-subtree.ts
++++ b/src/entrypoints/machinery/resume-subtree.ts
+@@ -26,11 +26,21 @@
+  * The run the person asked for is already going, and failing this step would report
+  * that none of it happened.
+  *
++ * ## A thread nobody read is not a thread that says nothing
++ *
++ * The third condition — how the last run ended — is read one candidate at a time, and
++ * that read can fail. "It did not end on a stop" and "its thread could not be read" are
++ * different answers, and folding them would report a node as not held on the strength of
++ * a read that never happened (#1047). So a failed read is a warning like the others: the
++ * node is left alone, and the closing line says what could not be read instead of
++ * claiming there was nothing there. `readWorkTree`'s `problems` follow the same rule one
++ * level up.
++ *
+  * Usage:
+  *   resume-subtree.ts --number N [--notify LOGIN]
+  */
+ import { parseArgs } from "node:util";
+-import { descendants, nodesToResume, resumeCandidates, subtree } from "../../domain/work/work-tree.ts";
++import { descendants, listNodes, nodesToResume, resumeCandidates, subtree, type WorkNode } from "../../domain/work/work-tree.ts";
+ import { dispatchRunner } from "../../adapters/actions/dispatch.ts";
+ import { lastEnding, readWorkTree } from "../../adapters/github/work-tree.ts";
+ import { mostRecentAgentOn } from "./resolve-resume-agent.ts";
+@@ -67,13 +77,27 @@ function main(): void {
+   // resumed on structure alone. Asking every node in a large tree how its last run
+   // ended would be a request per node for an answer most of them cannot use.
+   const candidates = resumeCandidates(descendants(subtree(nodes, root), root));
+-  const stoppedLast = new Set(
+-    candidates.filter((node) => lastEnding(repo, node.number) === "stopped").map((node) => node.number),
+-  );
++  const stoppedLast = new Set<number>();
++  // A candidate whose thread could not be read is neither resumed nor ruled out: it is
++  // named, here and in the closing line, rather than dropped quietly (#1047).
++  const unread: WorkNode[] = [];
++  for (const node of candidates) {
++    const ending = lastEnding(repo, node.number);
++    if (!ending.readable) {
++      console.error(`::warning::${ending.problem}; whether a stop held #${node.number} is unknown, so it was not resumed.`);
++      unread.push(node);
++    } else if (ending.ending === "stopped") {
++      stoppedLast.add(node.number);
++    }
++  }
+   const resumable = nodesToResume(candidates, stoppedLast);
+ 
+   if (resumable.length === 0) {
+-    console.error(`Nothing under #${root} was waiting to be resumed.`);
++    console.error(
++      unread.length === 0
++        ? `Nothing under #${root} was waiting to be resumed.`
++        : `Nothing under #${root} was seen waiting to be resumed; how the last run on ${listNodes(unread)} ended could not be read.`,
++    );
+     return;
+   }
+ 
+@@ -101,6 +125,9 @@ function main(): void {
+       ? `Resumed under #${root}: ${started.map((n) => `#${n}`).join(", ")}`
+       : `Nothing under #${root} could be resumed.`,
+   );
++  if (unread.length > 0) {
++    console.error(`How the last run on ${listNodes(unread)} ended could not be read; what a stop held there is unknown.`);
++  }
+ }
+ 
+ if (import.meta.main) main();
