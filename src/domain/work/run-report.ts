@@ -123,10 +123,10 @@ export interface DatedComment {
  * Newest first, because the newest is the only one that answers for the run just
  * finished: one turn per node means every other ending predates it.
  */
-export function lastEndingComment(
-  comments: readonly DatedComment[],
+export function lastEndingComment<T extends { readonly body: string }>(
+  comments: readonly T[],
   readers: EndingWalkReaders,
-): DatedComment | undefined {
+): T | undefined {
   for (let index = comments.length - 1; index >= 0; index -= 1) {
     const comment = comments[index]!;
     if (readers.quoted(comment.body)) continue;
@@ -216,7 +216,7 @@ export function endingLeftBy(
 
 /**
  * Whether a run's conclusion is one of GitHub's words for a run that did not finish its
- * work — the only conclusion a handover nobody took is settled under (#848).
+ * work — the death half of the gate a handover nobody took is settled under (#848).
  *
  * A run that ends GREEN having claimed nothing is the documented no-op: the context
  * step counted no new event, `hasTurn` was false, the claim, the agent and the ending
@@ -229,9 +229,12 @@ export function endingLeftBy(
  *
  * The set is GitHub's workflow-run vocabulary for a run that started and did not
  * complete: `failure`, `cancelled`, `timed_out`, `startup_failure` (it never got as far
- * as a job) and `stale` (it was cancelled while queued). `skipped` is not here: the
- * caller's own condition never started the runner, so there is no run to reconcile at
- * all, and `reconcile-run-ending.ts` returns before this is asked.
+ * as a job) and `stale` (it was cancelled while queued). `skipped` is not here either,
+ * and for a different reason: it is not a death word — the caller's own condition never
+ * started the runner, so nothing of the run failed — while a run that never worked can
+ * still owe the thread a settlement. The watch adds it to this comparison itself
+ * (`reconcile-run-ending.ts`'s `settleHandoverNeverTaken`, #1037); what `skipped` must
+ * not do is arrive here and read as one of GitHub's failures.
  *
  * This is the same death the inside writer's gate is (`failure()` plus the cancelled
  * variant, `src/workflows/runner/report.ts`), read from the other side: that gate is
@@ -281,7 +284,7 @@ export interface AwaitingAsk {
  * or naming this run).
  */
 export function askAwaitingRun(
-  entries: readonly (IdentifiedComment & { readonly createdAt: string })[],
+  entries: readonly (IdentifiedComment & { readonly createdAt?: string })[],
   readers: Pick<TurnReaders, "requestedAgent" | "isDispatchMarker">,
   startedAt: string | undefined,
 ): AwaitingAsk | undefined {
@@ -290,7 +293,9 @@ export function askAwaitingRun(
   let newest: AwaitingAsk | undefined;
   for (const entry of entries) {
     if (entry.quoted === true) continue;
-    const placed = Date.parse(entry.createdAt.trim());
+    // A read that did not carry the time cannot say whether this request was placed
+    // before the run: silence, the direction every unreadable fact here takes.
+    const placed = Date.parse((entry.createdAt ?? "").trim());
     if (Number.isNaN(placed) || placed > started) continue;
     const marker = readers.isDispatchMarker(entry.body);
     if (!marker && readers.requestedAgent(entry.body) === "") continue;
@@ -339,7 +344,7 @@ export function askUnanswered(
  * No readable ending holds the label: a thread this rule cannot read is not a
  * thread to act on from outside.
  */
-export function releasesLabel(lastEnding: DatedComment | undefined, readers: EndingWalkReaders): boolean {
+export function releasesLabel(lastEnding: { readonly body: string } | undefined, readers: EndingWalkReaders): boolean {
   if (lastEnding === undefined) return false;
   const event = readers.ending(lastEnding.body);
   if (event === "") return false;

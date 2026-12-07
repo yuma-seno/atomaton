@@ -125,6 +125,13 @@ export type ThreadStanding =
     };
 
 /**
+ * The thread as it stands where the read succeeded — what a caller holds after it has
+ * narrowed `readable`, and what a helper asked about one fact (a hold, a comment's
+ * position) can be typed on.
+ */
+export type ReadableStanding = Extract<ThreadStanding, { readonly readable: true }>;
+
+/**
  * The thread as it stands, with every read made now.
  *
  * The order is the reads' own: the thread first (it decides whether anything else can be
@@ -205,4 +212,45 @@ function readOrUndefined(read: (() => readonly CheckStanding[] | undefined) | un
  */
 export function standingComments(standing: ThreadStanding): readonly IdentifiedComment[] {
   return standing.readable ? standing.comments : [];
+}
+
+/**
+ * The machinery hold this caller itself armed, or `undefined` (#1046).
+ *
+ * A park's ending anchors on the hold its own tool wrote rather than on the ask: the
+ * hold is newer than the ask by construction, and it did not move the turn — the
+ * machinery is holding the node for the verdict a tool just dispatched, and the park's
+ * sentence ("nothing runs here until that verdict speaks") is true of it.
+ *
+ * `standing.machineryHold` is the NEWEST hold on the thread, which is a different
+ * question. A turn that resumed after this run — a person's stop ended the park, a newer
+ * ask was claimed, that run armed a validation of its own — leaves ITS hold newest, and
+ * a park that adopted it would be anchoring on a word it did not write. The judgment
+ * would then find the thread's newest event to be "this run's own" hold and post
+ * "nothing is running on this node" over a run that has just started.
+ *
+ * So a hold counts only while nothing between the ask this run claimed and it moved the
+ * turn: no request, no ending, no claim but this run's own.
+ */
+export function ownHold(standing: ThreadStanding, ask: number, run: number): number | undefined {
+  if (!standing.readable) return undefined;
+  const hold = standing.machineryHold;
+  if (hold === undefined) return undefined;
+  const { comments, readers } = standing;
+  const from = comments.findIndex((entry) => entry.id === ask);
+  const to = comments.findIndex((entry) => entry.id === hold);
+  if (from < 0 || to <= from) return undefined;
+  for (const entry of comments.slice(from + 1, to)) {
+    if (entry.quoted) continue;
+    const claim = readers.claim(entry.body);
+    if (claim !== undefined) {
+      if (claim.run !== run) return undefined;
+      continue;
+    }
+    // A request or an ending is another turn's word. A hold is not: it is the machinery
+    // holding the node, which is the same state this caller is in — and a run that armed
+    // one hold and then another still writes both under its own ask.
+    if (eventOf(entry, readers) !== undefined && !readers.isMachineryHold(entry.body)) return undefined;
+  }
+  return hold;
 }
