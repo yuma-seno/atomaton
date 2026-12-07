@@ -6906,6 +6906,65 @@ describe("mcp/files.ts", () => {
     expect(text).toContain("lines 5-6 of 40");
   });
 
+  /**
+   * #1060: one line wider than the whole budget.
+   *
+   * The answer was an empty body with a marker naming the position the caller had just
+   * used -- `lines 1-0 of 1` with `Continue with read(path: "min.json:1")` -- so no read
+   * ever got past the first character of a minified file, and "there is more" beside
+   * nothing at all was the one shape that cannot be acted on. What comes back now is a
+   * window of the line's characters, and the marker names the character the next window
+   * starts at, in `path` because that is the argument a call is sure to carry.
+   */
+  test("a line wider than one result comes back in character windows that advance", async () => {
+    const line = `{"k":"${"x".repeat(30_000)}"}`;
+    const root = fixture({ "min.json": line });
+
+    /** The characters of line 1 an answer carries, and the position it continues at. */
+    const window = (text: string) => {
+      expect(text).toContain("min.json lines 1-1 of 1");
+      const body = text.slice(text.indexOf("\n\n") + 2).split("\n\n[")[0] ?? "";
+      const said = /^1\t(.*?)(?: \.\.\. \[line 1 cut for display: characters (\d+)-(\d+) of (\d+)\])?$/s.exec(body);
+      expect(said, body.slice(0, 80)).not.toBeNull();
+      const [, carried = "", first, , of] = said!;
+      const next = /Continue with read\(path: "min\.json:1@(\d+)"\)/.exec(text)?.[1];
+      return { chars: carried, cut: first !== undefined, from: first === undefined ? null : Number(first), next: next === undefined ? null : Number(next) };
+    };
+
+    const first = window((await call(root, "read", { path: "min.json" })).result.content[0].text);
+    // Non-empty, and a real window rather than a promise of one: what the whole budget
+    // can afford of the line is here.
+    expect(first.chars.length).toBeGreaterThan(1_000);
+    expect(first.cut).toBe(true);
+    expect(first.from).toBe(1);
+    // The marker is a position inside the line, not the one this read was given.
+    expect(first.next).toBe(first.chars.length + 1);
+
+    // Following the marker reaches the end of the line, one window at a time, with no
+    // position ever repeated -- which is what the old marker did forever.
+    let gathered = first.chars;
+    let at = first.next;
+    const seen = new Set<number>();
+    while (at !== null) {
+      expect(seen.has(at), `character ${at} was named twice`).toBe(false);
+      seen.add(at);
+      const step = window((await call(root, "read", { path: `min.json:1@${at}` })).result.content[0].text);
+      if (step.from !== null) expect(step.from).toBe(at);
+      gathered += step.chars;
+      at = step.next;
+    }
+    expect(gathered).toBe(line);
+    // More than one window: a 30,000-character line takes several, which is the point.
+    expect(seen.size).toBeGreaterThan(1);
+  });
+
+  test("a character position past the end of its line is named, not silently emptied", async () => {
+    const root = fixture({ "small.txt": "short\n" });
+    const r = await call(root, "read", { path: "small.txt:1@99" });
+    expect(r.result.isError).toBe(true);
+    expect(r.result.content[0].text).toContain("is past its end");
+  });
+
   test("a file whose name holds a colon is read as named, not as a range", async () => {
     const root = fixture({ "odd:12": "colon in the name\n" });
     const text = (await call(root, "read", { path: "odd:12" })).result.content[0].text;
@@ -6941,8 +7000,14 @@ describe("mcp/files.ts", () => {
     // `glob` kept the markdown file out, so its line is not here.
     expect(text).not.toContain("b.md");
 
+    // #1060: stopped by the budget or by `max_matches`, the answer says so either way,
+    // and a limit that stopped the search never leaves its count presented as a total.
+    const budget = (await call(root, "grep", { pattern: "wanted", path: ".", max_matches: 60 })).result.content[0].text;
+    expect(budget.startsWith("2 matching line(s) under")).toBe(true);
+
     const capped = (await call(root, "grep", { pattern: "wanted", path: ".", max_matches: 1 })).result.content[0].text;
-    expect(capped).toContain("further lines");
+    expect(capped.startsWith("at least 2 matching line(s) under")).toBe(true);
+    expect(capped).toContain("max_matches 1 reached");
   });
 
   /**
@@ -7001,13 +7066,13 @@ describe("mcp/files.ts", () => {
     const droppedBody = smallFirst.slice(smallFirst.indexOf("\n\n") + 2, smallFirst.indexOf("\n\n["));
     expect(droppedBody.split("\n")).toHaveLength(2);
 
-    // `max_matches` bounds what is shown; the count and the note still agree with each
-    // other about the two lines the search found in this one file.
+    // `max_matches` bounds what is shown, and with the cap reached the search itself
+    // stopped counting: the count line says "at least" rather than claiming a total.
     const one = fixture({ "big.txt": `${giant}\nplain wanted line\n` });
     const capped = (await call(one, "grep", { pattern: "wanted", path: ".", max_matches: 1 })).result.content[0].text;
-    expect(capped.startsWith("2 matching line(s) under")).toBe(true);
-    expect(capped).toContain("[1 or more further lines.");
-    // One line shown, one line in the note, two in the count.
+    expect(capped.startsWith("at least 2 matching line(s) under")).toBe(true);
+    expect(capped).toContain("max_matches 1 reached");
+    // One line shown, and the answer says the number above is not the total.
     const body = capped.slice(capped.indexOf("\n\n") + 2, capped.indexOf("\n\n["));
     expect(body.split("\n")).toHaveLength(1);
 
