@@ -165,7 +165,7 @@ index fb3edffa8..c1cf7e77c 100644
    const [owner, repo] = REPO.split("/", 2);
    const d = ghGraphql<{ repository: { issue: { id: string } } }>(
 diff --git a/src/entrypoints/tools/mcp/lib/github/pr-read.ts b/src/entrypoints/tools/mcp/lib/github/pr-read.ts
-index 53c519013..a15b107b7 100644
+index 53c519013..283fc98a5 100644
 --- a/src/entrypoints/tools/mcp/lib/github/pr-read.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/pr-read.ts
 @@ -15,7 +15,7 @@ import { decideMergeReadiness, formatBlockers, type MergeSignals } from "../../.
@@ -177,15 +177,22 @@ index 53c519013..a15b107b7 100644
  
  export function getPr(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): string {
    const pr = readPullRequestOrThrow<{ body?: unknown }>(REPO, prContextNumber(a), [
-@@ -43,10 +43,27 @@ export function getPrDiff(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): stri
+@@ -43,10 +43,34 @@ export function getPrDiff(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): stri
    return JSON.stringify(savePrDiff(REPO, number, read.diff));
  }
  
-+/** The state names `gh pr list` takes, in GitHub's own vocabulary. A merged pull request
-+ * is `MERGED` there and `CLOSED` here, so the two are named separately. */
++/**
++ * The state names `gh pr list` takes, in GitHub's own vocabulary.
++ *
++ * `closed` is closed AND merged, not closed alone: GitHub's API leaves a merged pull
++ * request's state at `CLOSED` and carries the merge in `merged` beside it, so `gh pr
++ * list --state closed` asks its lister for `[CLOSED, MERGED]` and the rows it returns
++ * include the merged ones. Counting `CLOSED` alone reported a total below the rows that
++ * had just come back -- `total: 12` beside `returned: 20`. Do not narrow it.
++ */
 +const PR_STATES: Record<string, string[]> = {
 +  open: ["OPEN"],
-+  closed: ["CLOSED"],
++  closed: ["CLOSED", "MERGED"],
 +  merged: ["MERGED"],
 +  all: ["OPEN", "CLOSED", "MERGED"],
 +};
@@ -207,10 +214,10 @@ index 53c519013..a15b107b7 100644
  
  /**
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index 7174fbf87..dcb43e50b 100644
+index 7174fbf87..70beb4671 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
-@@ -4800,10 +4800,135 @@ describe("mcp/github.ts", () => {
+@@ -4800,10 +4800,179 @@ describe("mcp/github.ts", () => {
        expect(issueList).toContain("atomaton/sub-issue");
        // The stringified limit passed validation and reached `gh` as 5.
        expect(issueList[issueList.indexOf("--limit") + 1]).toBe("5");
@@ -270,10 +277,10 @@ index 7174fbf87..dcb43e50b 100644
 +      const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
 +      const count = (calls.find((c) => c.includes("graphql")) ?? []).join(" ");
 +      expect(count).toContain("issues(states:[OPEN])");
-+    } finally {
-+      removeTemp(dir);
-+    }
-+  });
+     } finally {
+       removeTemp(dir);
+     }
+   });
 +
 +  /**
 +   * The count is decoration on a list that already succeeded, so a count that cannot be
@@ -338,15 +345,59 @@ index 7174fbf87..dcb43e50b 100644
 +      const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
 +      const count = (calls.find((c) => c.includes("graphql")) ?? []).join(" ");
 +      expect(count).toContain("pullRequests(states:[MERGED])");
-     } finally {
-       removeTemp(dir);
-     }
-   });
++    } finally {
++      removeTemp(dir);
++    }
++  });
++
++  /**
++   * `gh pr list --state closed` means closed OR merged: GitHub's API leaves a merged pull
++   * request's state at `CLOSED` and carries the merge beside it, so gh asks its lister for
++   * both states and the rows it returns include the merged ones. A count of `CLOSED`
++   * alone therefore came back BELOW the rows the same filter had just returned — a total
++   * that contradicts its own answer, which is worse than no total at all.
++   */
++  test("list_prs counts merged pull requests under closed, which is what gh's closed means", async () => {
++    const page = Array.from({ length: 3 }, (_, i) => ({
++      number: 200 + i,
++      title: `pull request ${i + 1}`,
++      state: "MERGED",
++      headRefName: "work",
++      baseRefName: "main",
++    }));
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-list-prs-closed-"));
++    const log = join(dir, "gh.log");
++    try {
++      const r = await sendRequest(
++        "github.ts",
++        { jsonrpc: "2.0", id: 28, method: "tools/call", params: { name: "list_prs", arguments: { state: "closed", limit: 3 } } },
++        {
++          ...fakeGhSeam(),
++          FAKE_GH_LOG: log,
++          FAKE_GH_RESPONSES: JSON.stringify([
++            { match: ["pr", "list"], stdout: JSON.stringify(page) },
++            { match: ["graphql", "pullRequests"], stdout: JSON.stringify({ data: { repository: { pullRequests: { totalCount: 41 } } } }) },
++          ]),
++        },
++      );
++      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
++      const answer = JSON.parse(r.result.content[0].text);
++      expect(answer).toMatchObject({ state: "closed", limit: 3, returned: 3, total: 41 });
++      // The count is a superset of what the list returned, never a subset of it.
++      expect(answer.total).toBeGreaterThanOrEqual(answer.returned);
++
++      const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
++      const count = (calls.find((c) => c.includes("graphql")) ?? []).join(" ");
++      expect(count).toContain("pullRequests(states:[CLOSED,MERGED])");
++    } finally {
++      removeTemp(dir);
++    }
++  });
 +
  });
  
  describe("mcp/shell.ts", () => {
-@@ -4848,6 +4973,38 @@ describe("mcp/shell.ts", () => {
+@@ -4848,6 +5017,38 @@ describe("mcp/shell.ts", () => {
      const result = JSON.parse(response.result.content[0].text);
      expect(result.status).toBe("timeout");
    });
@@ -385,7 +436,7 @@ index 7174fbf87..dcb43e50b 100644
  });
  
  describe("mcp/atomaton.ts", () => {
-@@ -6557,6 +6714,36 @@ describe("mcp/files.ts", () => {
+@@ -6557,6 +6758,36 @@ describe("mcp/files.ts", () => {
      expect(r.result.content[0].text).toContain("No match");
    });
  
