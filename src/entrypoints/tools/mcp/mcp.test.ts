@@ -7356,17 +7356,20 @@ describe("mcp/search.ts", () => {
   }
 
   /**
-   * One `search_issues` call against a real search server, with every line both
-   * channels produce kept: reports arrive as their own `notifications/message`
-   * frames, and the restore side of the save reaches stderr as log lines.
+   * One `search_code` / `search_issues` call against a real search server, with every
+   * line both channels produce kept: reports arrive as their own
+   * `notifications/message` frames, and the restore side of the save reaches stderr as
+   * log lines.
    *
    * `notifications/initialized` is part of the protocol every run speaks and no
    * other test sends so far: without it the server holds every report, so the
    * thing this test asks for never reaches the wire.
    */
-  function searchIssuesCall(
+  function searchCall(
     cwd: string,
     env: Record<string, string>,
+    tool: string,
+    args: Record<string, unknown>,
     timeoutMs = 15000,
   ): Promise<{ stdout: string; stderr: string }> {
     return new Promise((resolve, reject) => {
@@ -7408,10 +7411,35 @@ describe("mcp/search.ts", () => {
           jsonrpc: "2.0",
           id: 2,
           method: "tools/call",
-          params: { name: "search_issues", arguments: { query: "what does the fixture issue say", limit: 3 } },
+          params: { name: tool, arguments: args },
         }) + "\n",
       );
     });
+  }
+
+  /** The `tools/call` answer as the caller receives it: the flag, and the text. */
+  function callResult(stdout: string): { isError?: boolean; text: string } {
+    for (const line of stdout.split("\n")) {
+      if (!line.trim()) continue;
+      let frame: { id?: number; result?: { isError?: boolean; content?: { text?: string }[] } };
+      try {
+        frame = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (frame.id === 2 && frame.result !== undefined) {
+        return { isError: frame.result.isError, text: (frame.result.content ?? []).map((c) => c.text ?? "").join("\n") };
+      }
+    }
+    throw new Error(`no tools/call response arrived:\n${stdout}`);
+  }
+
+  function searchIssuesCall(
+    cwd: string,
+    env: Record<string, string>,
+    timeoutMs = 15000,
+  ): Promise<{ stdout: string; stderr: string }> {
+    return searchCall(cwd, env, "search_issues", { query: "what does the fixture issue say", limit: 3 }, timeoutMs);
   }
 
   /** The directories a bare remote's push writes into, each a dir-unwritable target. */
@@ -7471,6 +7499,117 @@ describe("mcp/search.ts", () => {
       }
     },
   );
+
+  /**
+   * #1063. Three ways this server can fail to search, and every one of them used to
+   * arrive as an ordinary result: `git ls-files` that did not run and a tree the index
+   * keeps nothing from both came back as "No tracked source files were found, so there
+   * is nothing to search", and a server started without a repository answered
+   * "GITHUB_REPOSITORY is unset, so there is no repository to search". Read as results,
+   * those are claims about the code and the issues that nothing had established — the
+   * shape of answer an agent goes on to repeat as fact.
+   *
+   * What the last two assertions in each test hold is the distinction the fix was for:
+   * the two code paths say different things, because a tree that could not be listed and
+   * a tree whose every file the index excludes send the reader to different remedies.
+   */
+  test("a git ls-files that fails is an error, not a repository with nothing in it", async () => {
+    // A directory no git repository encloses, so `git ls-files` exits non-zero.
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-search-norepo-"));
+    try {
+      const { stdout } = await searchCall(dir, {}, "search_code", { query: "how does a run decide the base branch" });
+      const answer = callResult(stdout);
+
+      expect(answer.isError, "nothing was searched, so this may not read as a search that found nothing").toBe(true);
+      expect(answer.text).toContain("could not list the tracked files");
+      expect(answer.text, "git's own words, so the cause is readable from the thread").toContain("not a git repository");
+      expect(answer.text, "the reader is sent to something that works").toContain("grep");
+      expect(answer.text, "the other code failure has its own sentence").not.toContain("found nothing to index");
+    } finally {
+      removeTemp(dir);
+    }
+  }, 60_000);
+
+  test("a tracked set the index keeps nothing from is an error, not absent source", async () => {
+    // `git ls-files` answers 0 here and lists nothing: the tree is empty, or everything
+    // in it is excluded. Nothing was ranked either way.
+    const { root, work } = searchIndexFixture();
+    try {
+      const { stdout, stderr } = await searchCall(work, {}, "search_code", {
+        query: "how does a run decide the base branch",
+      });
+      const answer = callResult(stdout);
+
+      expect(answer.isError).toBe(true);
+      expect(answer.text).toContain("found nothing to index");
+      expect(answer.text, "the reader is sent to something that works").toContain("grep");
+      expect(stderr, "ls-files did answer, which is what separates this from the failure above").toContain(
+        "code index: 0 files, 0 passages",
+      );
+      expect(answer.text).not.toContain("could not list the tracked files");
+    } finally {
+      removeTemp(root);
+    }
+  }, 60_000);
+
+  test("a server with no repository configured is an error, not an empty result", async () => {
+    // No `gh` fixture: the refusal has to come before anything reaches GitHub, which is
+    // also what makes this one cheap to assert.
+    const { stdout } = await searchCall(process.cwd(), { GITHUB_REPOSITORY: "" }, "search_issues", {
+      query: "why does a branch get created at the first commit",
+    });
+    const answer = callResult(stdout);
+
+    expect(answer.isError).toBe(true);
+    expect(answer.text).toContain("GITHUB_REPOSITORY");
+    expect(answer.text, "the way in while this server cannot search").toContain("list_issues");
+  }, 60_000);
+
+  test("an issue index that holds nothing is an error, not a repository with no issues", async () => {
+    const { root, work } = searchIndexFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-search-empty-"));
+    const env = fakeGhEnv(dir, [{ match: ["repos/owner/repo/issues"], stdout: "[]" }], join(dir, "gh.log"));
+    try {
+      const { stdout } = await searchCall(work, env, "search_issues", {
+        query: "why does a branch get created at the first commit",
+      });
+      const answer = callResult(stdout);
+
+      expect(answer.isError).toBe(true);
+      expect(answer.text).toContain("issue index holds no issues");
+      expect(answer.text, "the alternative, since an empty index is not an answer").toContain("list_issues");
+    } finally {
+      removeTemp(dir);
+      removeTemp(root);
+    }
+  }, 60_000);
+
+  /**
+   * The other side of the boundary: a search that RAN is an ordinary answer. This is the
+   * same fixture `a tracked set the index keeps nothing from` fails on, with one
+   * indexable file added — which is the whole difference between "nothing was searched"
+   * and a result.
+   */
+  test("a search that ran is an ordinary answer, not an error", async () => {
+    const { root, work } = searchIndexFixture();
+    const query = "how does a run decide the base branch for a stacked pull request";
+    try {
+      // One file, whose words are the question's words: the index is built, the search
+      // runs, and what comes back is a result rather than a failure.
+      writeFileSync(join(work, "branch.ts"), `/** ${query} */\nexport const stackedPrBase = "atomaton";\n`);
+      git(work, "add", "branch.ts");
+      git(work, "-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q", "-m", "fixture");
+
+      const { stdout } = await searchCall(work, {}, "search_code", { query });
+      const answer = callResult(stdout);
+
+      expect(answer.isError, answer.text).toBeFalsy();
+      expect(answer.text, "a search that ran says what it found").toContain("branch.ts");
+      expect(answer.text).not.toContain("nothing was searched");
+    } finally {
+      removeTemp(root);
+    }
+  }, 60_000);
 });
 
 describe("mcp/attachments.ts", () => {
