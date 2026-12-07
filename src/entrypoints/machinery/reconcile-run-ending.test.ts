@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { runWithFakeGh, scriptPath, makeConfigDir, removeTemp } from "./testing/harness.ts";
+import { runWithFakeGh, scriptPath, makeConfigDir, removeTemp, threadReadPrecedes } from "./testing/harness.ts";
 
 /**
  * The run watch's reconciliation, asked of the script the workflow actually runs,
@@ -75,8 +75,21 @@ const LABELS_OFF = JSON.stringify(["other"]);
 
 type FakeGhRules = NonNullable<Parameters<typeof runWithFakeGh>[2]>["rules"];
 
+/**
+ * `after` is the thread as the JUDGMENT's read finds it (#1066): the gates read once, the
+ * judgment reads again, and a test can put something on the second read the first never
+ * saw. Left out, both reads answer `comments`.
+ */
 function rulesFor(
-  opts: { comments?: Record<string, unknown>[]; commentsStdout?: string; labels?: string; postCode?: number; state?: "open" | "closed"; wearing?: string[] } = {},
+  opts: {
+    comments?: Record<string, unknown>[];
+    commentsStdout?: string;
+    after?: Record<string, unknown>[];
+    labels?: string;
+    postCode?: number;
+    state?: "open" | "closed";
+    wearing?: string[];
+  } = {},
 ): FakeGhRules {
   const rules: FakeGhRules = [
     // Order matters: the comments path CONTAINS the issue path, so the more
@@ -86,10 +99,23 @@ function rulesFor(
       match: ["api", `repos/${REPO}/issues/${NUMBER}/comments`, "--jq"],
       stdout: JSON.stringify(["<!-- atomaton:agent=engineer -->", "/engineer continue here"]),
     },
-    {
-      match: ["api", `repos/${REPO}/issues/${NUMBER}/comments`],
-      stdout: opts.commentsStdout ?? JSON.stringify(opts.comments ?? []),
-    },
+    ...(opts.after === undefined
+      ? [{
+          match: ["api", `repos/${REPO}/issues/${NUMBER}/comments`],
+          stdout: opts.commentsStdout ?? JSON.stringify(opts.comments ?? []),
+        }]
+      : [
+          {
+            match: ["api", `repos/${REPO}/issues/${NUMBER}/comments`],
+            attempt: 1,
+            stdout: opts.commentsStdout ?? JSON.stringify(opts.comments ?? []),
+          },
+          {
+            match: ["api", `repos/${REPO}/issues/${NUMBER}/comments`],
+            attempt: 2,
+            stdout: JSON.stringify(opts.after),
+          },
+        ]),
   ];
   // The state read `applyTurnLabels` has made since #352, answered only when a test
   // names the state — the tests that do not keep the pre-#352 shape, where the
@@ -245,9 +271,33 @@ describe("reconcile-run-ending.ts", () => {
     ];
     const r = run(argv(), rulesFor({ comments }));
     expect(r.status).toBe(0);
+    // Read → judge → write (#1066): the gates' read and then the judgment's own — two
+    // unified-comments reads, the notice after the LAST of them. A reused listing makes
+    // it one.
+    const threadReads = r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
+    expect(threadReads).toHaveLength(2);
+    expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
     const body = postedNotice(r);
     expect(body).toContain(`atomaton:ended=done answers=${ASK} run=${RUN_ID}`);
     expect(r.ghCalls.some((argv) => argv.includes("--remove-label"))).toBe(true);
+  });
+
+  test("a word that lands between the gates and the judgment stands the notice down", () => {
+    // The gates read the thread once to find the dead ask; the judgment reads it again
+    // (#1066), and the second read is what it decides on. A newer dispatch marker landed
+    // in that window: judged on the gates' listing the notice would post, and the person
+    // would be handed a turn the marker already took. Read the notice bytes, not the
+    // stderr: the stand-down is the absence of a notice.
+    const comments = [
+      apiComment(ending("done", 41, 9, "engineer"), 41),
+      command("/engineer\ndo the thing", ASK),
+      apiComment(claim()),
+    ];
+    const marker = "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.";
+    const r = run(argv(), rulesFor({ comments, after: [...comments, apiComment(marker, 90, LATER)] }));
+    expect(r.status).toBe(0);
+    expect(postedNotice(r)).toBeUndefined();
+    expect(r.stderr).toContain("stands down");
   });
 
   test("the checks are never read on this path, so a conclusion on them stands nothing down", () => {

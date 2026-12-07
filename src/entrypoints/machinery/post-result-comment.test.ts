@@ -8,7 +8,7 @@ import { buildFooter } from "./lib/post-result/footer.ts";
 import { lastAgentText } from "./lib/post-result/run-facts.ts";
 import type { Session } from "../../domain/work/session.ts";
 import { logExcerpt } from "./lib/failure-notice.ts";
-import { runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { runWithFakeGh, scriptPath, type FakeGhRule, threadReadPrecedes } from "./testing/harness.ts";
 
 describe("post-result-comment.ts buildCommentBody", () => {
   test("mentions notify when there is no directive and the chain does not continue", () => {
@@ -2195,13 +2195,50 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
   const askCommand = { id: 800, body: "/engineer", created_at: minutesAt(0), user: { type: "User" } };
   const openNode = { match: ["api", "repos/owner/repo/issues/700"], stdout: '{"state":"open"}' };
   const post = { match: ["api", "comments"], stdout: "42" };
+  /**
+   * The node's state reads, in the order they were made: `nodeFacts`'s (the mention
+   * decision) and the judgment's (#1066). The comments listing is a different path and
+   * carries `--paginate`, so it is not one of these.
+   */
+  const stateReads = (r: { ghCalls: string[][] }) =>
+    r.ghCalls
+      .map((call, index) => ({ call, index }))
+      .filter(({ call }) => call.length === 2 && call[0] === "api" && call[1] === "repos/owner/repo/issues/700")
+      .map(({ index }) => index);
+  const postedAt = (r: { ghCalls: string[][] }) =>
+    r.ghCalls.findIndex((call) => call.includes("--method") && call.includes("POST"));
 
   test("a person's handover posts when nothing newer stands on the thread", () => {
     const r = run(PERSON_ARGS, [listing([askCommand]), post, openNode]);
     expect(r.status, r.stderr).toBe(0);
     expect(r.post, "the comment posted").toHaveLength(1);
+    // Read → judge → write (#1066): the thread is read at the judgment — after the
+    // `facts` the mention decision read at the top — and before the comment. The node's
+    // state is read twice for the same reason, and the SECOND read is the one the
+    // judgment decides on: the test below gives it an answer the facts read never saw.
+    expect(threadReadPrecedes(r.ghCalls, (call) => call.includes("--method") && call.includes("POST"))).toBe(true);
+    expect(stateReads(r)).toHaveLength(2);
+    expect(stateReads(r)[1]!).toBeLessThan(postedAt(r));
     expect(r.body).toContain("@octocat");
     expect(r.body).toContain("nothing runs next");
+  });
+
+  test("the node's state is read again at the judgment, not taken from the facts read", () => {
+    // The mention decision reads the node once (`nodeFacts` → `readTargetState`) and then
+    // its parent over GraphQL; the judgment reads the node again through
+    // `threadStandingOn` (#1066). So there are TWO state reads, and the second sits after
+    // the parent read — the position a standing reused from `facts`, or one hoisted above
+    // `nodeFacts` to take its place, cannot produce. (`attempt` rules cannot tell the two
+    // apart: the GraphQL and comments calls match the same needles, so their counters
+    // move on every one of them.)
+    const r = run(PERSON_ARGS, [listing([askCommand]), post, openNode]);
+    expect(r.status, r.stderr).toBe(0);
+    const states = stateReads(r);
+    expect(states).toHaveLength(2);
+    const parentAt = r.ghCalls.findIndex((call) => call.includes("graphql"));
+    expect(parentAt).toBeGreaterThan(states[0]!);
+    expect(states[1]!).toBeGreaterThan(parentAt);
+    expect(states[1]!).toBeLessThan(postedAt(r));
   });
 
   test("a newer dispatch on the thread stands the person's handover down, and nothing posts", () => {

@@ -69,10 +69,10 @@ import {
   newestEventEntry,
   shapedThread,
   type AskStanding,
+  type IdentifiedComment,
 } from "../../domain/work/thread.ts";
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
 import { mentionPrefix, mentionsIn } from "../../domain/work/mention.ts";
-import type { WatchComment } from "../../domain/work/run-report.ts";
 
 /**
  * Ceiling on the preserved text, so the notice stays well under GitHub's 65,536-character
@@ -366,7 +366,7 @@ export interface UnaddressedTakeDown {
  * read (`mentionsIn`), so the command lines inside the preserved block never name
  * anybody. Pure: comments in, one record or nothing out.
  */
-export function takeDownDuringPark(comments: readonly WatchComment[]): UnaddressedTakeDown | undefined {
+export function takeDownDuringPark(comments: readonly IdentifiedComment[]): UnaddressedTakeDown | undefined {
   const shaped = shapedThread(comments, readers);
   if (shaped.events[shaped.events.length - 1] !== "waiting") return undefined;
   const park = newestEventEntry(comments, readers);

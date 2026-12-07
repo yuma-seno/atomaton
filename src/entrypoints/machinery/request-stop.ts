@@ -89,11 +89,9 @@ import { gh } from "../../adapters/github/gh.ts";
 import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG, proseOnly } from "../../adapters/github/tags.ts";
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
 import { descendants, nodesToStop, subtree } from "../../domain/work/work-tree.ts";
-import { openClaimOn, readRunWatchThread, readers } from "../../adapters/github/thread.ts";
+import { openClaimOn } from "../../adapters/github/thread.ts";
 import { standingAskOn } from "../../adapters/github/node-lock.ts";
-import { readTargetState } from "../../adapters/github/target-state.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
-import type { WatchComment } from "../../domain/work/run-report.ts";
 import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
 import { askFreshness, type StandingAsk } from "../../domain/work/stale-lock.ts";
 import type { WrappedUpHandover } from "../../domain/work/handover.ts";
@@ -101,6 +99,7 @@ import { readWorkTree, requestStopAcross } from "../../adapters/github/work-tree
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { preservedCommentBlock } from "../../adapters/github/removed-comment.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { threadStandingOn } from "./lib/thread-standing.ts";
 
 export interface RequestStopArgs {
   number: string | number;
@@ -462,27 +461,13 @@ function main(): void {
     // against run 0) is the check that can catch the window, and a newer event is
     // what the newest-event rule catches. A stand-down posts no notice and moves no
     // labels — the newer flow will speak for the node.
-    let thread: WatchComment[] | undefined;
-    try {
-      thread = readRunWatchThread(repo, number).entries;
-    } catch (e) {
-      console.error(`::warning::could not read the thread on #${number}: ${e}`);
-    }
-    let nodeClosed = false;
-    try {
-      const state = readTargetState(number, repo);
-      if (state.known && state.state !== "open") nodeClosed = true;
-    } catch (e) {
-      console.error(`::warning::could not read #${number}'s state: ${e}`);
-    }
     const verdict = handbackStands({
-      thread,
-      readers,
-      checks: undefined,
+      // Read at the judgment (#1066): the ask was found stranded on an earlier read,
+      // and a run that claimed it in the window makes "no run ever took it" false.
+      standing: threadStandingOn({ repo, number }),
+      // Nothing machinery-side stands behind the head's checks for a stranded ask.
       checksScope: "none",
-      nodeClosed,
       anchor: { newest: stranded.ask, ask: stranded.ask, run: 0 },
-      justWritten: false,
     });
     if (verdict.stands) {
       gh("issue", "comment", String(number), "--body", strandedAskNotice(stranded));

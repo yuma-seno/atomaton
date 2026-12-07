@@ -307,7 +307,7 @@ export interface ShapedThread<T extends ThreadEntry = ThreadEntry> {
  * ending is read next, because an ending's body may quote a command in its report and
  * the ending is the stronger claim about what the body is. See `TurnReaders`.
  */
-function eventOf(entry: Pick<ThreadEntry, "body" | "quoted">, readers: TurnReaders): TurnEvent | undefined {
+export function eventOf(entry: Pick<ThreadEntry, "body" | "quoted">, readers: TurnReaders): TurnEvent | undefined {
   if (entry.quoted) return undefined;
   const ending = readers.ending(entry.body);
   if (ending !== "") return ending;

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { endingWalkReaders } from "../../adapters/github/thread.ts";
 import { handoverOf } from "../../domain/work/handover.ts";
-import { makeConfigDir, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
 
 /** The target's state, which `dispatchRunner` reads before starting anything. */
 const open = { match: ["api", "issues"], stdout: JSON.stringify({ state: "open" }) };
@@ -288,7 +288,18 @@ describe("dispatch-agent.ts", () => {
  * move is the #352 bend (both labels off a closed target), not a handover to a person.
  */
 describe("dispatch-agent.ts and the handover judgment (#998)", () => {
-  function runWithRecordRules(args: string[], listingReads: number, recordListing: unknown[], extra: FakeGhRule[], preListing: unknown = [markerComment(555, "reviewer")]) {
+  /**
+   * `judgmentListing` is what the thread reads answer AFTER the poll found the record —
+   * the judgment's own read (#1066), which a test can give content the poll never saw.
+   */
+  function runWithRecordRules(
+    args: string[],
+    listingReads: number,
+    recordListing: unknown[],
+    extra: FakeGhRule[],
+    preListing: unknown = [markerComment(555, "reviewer")],
+    judgmentListing: unknown = recordListing,
+  ) {
     const configDir = makeConfigDir({});
     try {
       return runWithFakeGh(scriptPath("dispatch-agent.ts"), args, {
@@ -308,7 +319,7 @@ describe("dispatch-agent.ts and the handover judgment (#998)", () => {
             attempt: listingReads + 1,
             stdout: JSON.stringify(recordListing),
           },
-          { match: ["api", "issues/12/comments", "--paginate"], stdout: JSON.stringify(recordListing) },
+          { match: ["api", "issues/12/comments", "--paginate"], stdout: JSON.stringify(judgmentListing) },
           // The guard is on: with `open` (which carries no labels), the label phase
           // would skip the removal instead of showing both halves of the move.
           { match: ["api", "issues"], stdout: '{"state":"open","labels":[{"name":"atomaton/in-progress"}]}' },
@@ -391,9 +402,38 @@ describe("dispatch-agent.ts and the handover judgment (#998)", () => {
     ], [{ match: ["label"] }], []);
     expect(r.status).toBe(1);
     expect(r.stderr).toContain("never became visible");
+    // Read → judge → write (#1066): the poll's `listingReads` reads, the read that
+    // confirms the record, and then the judgment's own — the label move follows the LAST
+    // one. The count is what a reused listing cannot produce: judged on the poll's
+    // listing, the newer word in the test below would never be seen.
+    const threadReads = r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
+    expect(threadReads).toHaveLength(8);
+    expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "edit")).toBe(true);
     const labelEdits = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit");
     expect(labelEdits.some((c) => c.join(" ").includes("--remove-label") && c.join(" ").includes("atomaton/in-progress"))).toBe(true);
     expect(labelEdits.some((c) => c.join(" ").includes("--add-label") && c.join(" ").includes("atomaton/waiting-for-person"))).toBe(true);
+    },
+    20_000,
+  );
+
+  test(
+    "a word that lands between the poll and the judgment stands the label move down",
+    () => {
+      // The poll reads until the record shows; the judgment reads the thread again
+      // (#1066), and the SECOND read is the one it decides on. A newer dispatch landed
+      // after the record: judged on the poll's listing the labels would move, and the
+      // person would be handed a turn the newer dispatch already took.
+      const r = runWithRecordRules(
+        UNCONFIRMED,
+        6,
+        [markerComment(555, "reviewer"), record],
+        [{ match: ["label"] }],
+        undefined,
+        [markerComment(555, "reviewer"), record, markerComment(881, "engineer")],
+      );
+      expect(r.status).toBe(1);
+      expect(r.ghCalls.some((call) => call[0] === "issue" && call[1] === "edit")).toBe(false);
+      expect(r.stderr).toContain("stands down");
     },
     20_000,
   );

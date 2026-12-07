@@ -25,23 +25,18 @@
  * Any of those: post nothing, move no labels. A held node a later event can still
  * reach costs less than a node handed to a person over a state nobody could read.
  *
- * ## What the caller gathers, and what it passes
+ * ## What the caller passes, and what it does not
  *
- * Pure, in the shape `wrapUpHandover` set: the reads are the caller's, so a read that
- * failed is a fact the caller passes rather than an exception this folds on. Every
- * read here is best-effort in the hand-over direction — an answer that cannot be got
- * leaves the handover standing, except where named below.
+ * The read is the canonical one (#1066): `domain/work/thread-standing.ts`'s
+ * `readThreadStanding` reads the node's thread, its closure and the head's checks at the
+ * moment of this judgment, and folds them once. The caller passes that standing — not
+ * the reads it made on the way here. A snapshot taken at the top of a script, a read
+ * folded into the caller's own shape, and a caller's word about what it just wrote are
+ * exactly the stale views this judgment exists to catch, so none of them is an input.
  *
- *   - `thread` — the node's comments, oldest first, as `readRunWatchThread`'s entries:
- *     id, body, who wrote them. `undefined` when the read failed, which stands the
- *     handover down: nobody can tell whether it is still the newest word.
- *   - `readers` — the `TurnReaders` the thread's own vocabulary is read through
- *     (`adapters/github/thread.ts` exports one). The judgment shapes the thread with
- *     them, so it cannot disagree with the readers that act on the answer.
- *   - `checks` — the head's required checks, one verdict per context the base branch
- *     requires (`lib/handoff-validation.ts`'s `checksOnHead` for a machinery script).
- *     `undefined` when they could not be read, which is "not concluded" and leaves the
- *     handover standing.
+ *   - `standing` — what the thread says now, as `readThreadStanding` answers it. Its
+ *     `readable: false` is rule 1; its `nodeClosed`, `checks`, `comments`,
+ *     `newestTurnEvent` and `readers` are the facts the rules below are asked of.
  *   - `checksScope` — what a conclusion on the head does to THIS handover: `"none"`
  *     when nothing machinery-side stands behind the checks (an expiry for a wait no
  *     validation ever ran for: CI concluded on its own, and the hand-back is the state
@@ -50,17 +45,9 @@
  *     failing mirror is the state that expiry follows up on, so only passing stands it
  *     down), `"concluded"` when a verdict's flow owns the hand-off whichever way it
  *     concluded (a run parking the turn on the checks, which are the wait itself).
- *   - `nodeClosed` — the caller's read of the node's state: `true` when it closed,
- *     `false` when it is open or the read failed (an unreadable state is not a closed
- *     one, and the handover stands).
- *   - `anchor` — how the caller names its own words on the thread; see below.
- *   - `justWritten` — whether the caller vouches its own words were written moments
- *     ago. It answers the one corner where the anchor cannot do the work: a handover
- *     that names no anchor id at all cannot be checked against the thread, and whether
- *     that absence is read lag or an unidentified handover is a fact about the CALLER,
- *     not the thread. An expiry fired seconds after the ending it ends was written
- *     passes `true` (the words are the newest even though it was not told their id);
- *     one that ran for a while first passes `false` and stands down.
+ *   - `anchor` — how the caller names its own words on the thread; see below. The
+ *     anchor is the caller's identity, not the thread's state: who is judging is the
+ *     caller's, and what the thread says about that identity is the standing's.
  *
  * ## The anchor: how a handover names its own words
  *
@@ -117,17 +104,7 @@
  * label move moves nothing. This module answers one question — does the handover
  * still stand — and the writes around it stay with the paths.
  */
-import { newestEventEntry, shapedThread, type IdentifiedComment, type TurnReaders } from "./thread.ts";
-
-/**
- * What the judgment reads of one required check — `delivery`'s `StandingVerdict` is a
- * superset of it. A separate shape rather than an import, because the layering this
- * repository declares runs `work → work` only: `delivery` depends on `work`, so the
- * arrow cannot turn back here, and the rule below reads one field anyway.
- */
-export interface CheckStanding {
-  readonly standing: "pending" | "passing" | "failing" | "absent";
-}
+import type { ThreadStanding } from "./thread-standing.ts";
 
 /** What a conclusion on the head's required checks does to the handover. */
 export type ChecksScope =
@@ -152,26 +129,20 @@ export interface HandoverAnchor {
   readonly run?: number;
 }
 
-/** Everything the judgment reads, gathered by the caller. */
+/** Everything the judgment reads: the thread as it stands, and the caller's own identity. */
 export interface HandbackState {
   /**
-   * The node's comments, oldest first, as `readRunWatchThread`'s entries — or
-   * `undefined` when the read failed. A thread nobody can read is not a thread whose
-   * newest word is this handover.
+   * What the thread says now, read at the moment of this judgment through the canonical
+   * read (`domain/work/thread-standing.ts`'s `readThreadStanding`). A snapshot the caller
+   * took earlier is not one: the handover was decided on a read that is already seconds
+   * old by the time it writes, and the state it hands over is false the moment something
+   * newer took the turn.
    */
-  readonly thread: readonly IdentifiedComment[] | undefined;
-  /** The vocabulary the thread is read through; the same one `adapters/github/thread.ts` acts with. */
-  readonly readers: TurnReaders;
-  /** The head's required checks, or `undefined` when they could not be read. */
-  readonly checks: readonly CheckStanding[] | undefined;
+  readonly standing: ThreadStanding;
   /** What a conclusion on the head does to this handover. */
   readonly checksScope: ChecksScope;
-  /** Whether the node closed; `false` when it is open or the state could not be read. */
-  readonly nodeClosed: boolean;
   /** How this handover names its own words on the thread. */
   readonly anchor: HandoverAnchor;
-  /** Whether the caller vouches its own words were written moments ago. */
-  readonly justWritten: boolean;
 }
 
 /**
@@ -197,26 +168,29 @@ const NEWER_CLAIM = "a newer claim holds the turn";
  *   2. A closed node stands down — a closed node is nobody's turn to take.
  *   3. Concluded checks stand down, on the scope the caller declared — a verdict flow
  *      owns the hand-off over a check that has its answer.
- *   4. An anchor that names nothing stands down, unless the caller vouches its words
- *      were written moments ago — see `justWritten` above.
+ *   4. An anchor that names nothing stands down — nothing on the thread is identifiable
+ *      as this handover's own word. There is no caller's word accepted in its place: the
+ *      one handover that cannot name its own word (an expiry whose result comment was
+ *      never posted, so no id exists anywhere) hands back on no identity by design, and
+ *      `expire-checks-wait.ts`'s `waitAnchor` records what that leaves unchecked.
  *   5. An anchor named but absent from the listing stands — read lag, not movement.
  *   6. An anchor that is not the thread's newest turn event stands down — a newer ask,
  *      dispatch, hand-off, return, or a newer turn's own ending.
  *   7. A newer claim stands down, in each of the three shapes it is written in.
  */
 export function handbackStands(state: HandbackState): Handback {
-  if (state.thread === undefined) {
+  const { standing, anchor } = state;
+  if (!standing.readable) {
     return {
       stands: false,
       why: "the thread could not be read, so whether this handover is still the newest word could not be judged",
     };
   }
-  if (state.nodeClosed) {
+  if (standing.nodeClosed) {
     return { stands: false, why: "the node is closed, and a closed node is nobody's turn to hand to a person" };
   }
-  const shaped = shapedThread(state.thread, state.readers);
-  if (state.checksScope !== "none" && state.checks !== undefined && state.checks.length > 0) {
-    const owned = state.checks.every((verdict) =>
+  if (state.checksScope !== "none" && standing.checks !== undefined && standing.checks.length > 0) {
+    const owned = standing.checks.every((verdict) =>
       state.checksScope === "concluded"
         ? verdict.standing === "passing" || verdict.standing === "failing"
         : verdict.standing === "passing",
@@ -231,46 +205,46 @@ export function handbackStands(state: HandbackState): Handback {
       };
     }
   }
-  if (state.anchor.newest === undefined) {
-    if (state.justWritten) return { stands: true };
+  if (anchor.newest === undefined) {
     return {
       stands: false,
       why: "the handover names no anchor on the thread, so it cannot be identified as the thread's newest word",
     };
   }
-  const anchorIndex = shaped.comments.findIndex((entry) => entry.id === state.anchor.newest);
+  const { comments, readers } = standing;
+  const anchorIndex = comments.findIndex((entry) => entry.id === anchor.newest);
   if (anchorIndex < 0) {
     // The anchor is named but not in the listing — the read is behind a write made
     // seconds ago, not the thread having moved.
     return { stands: true };
   }
-  const newest = newestEventEntry(shaped.comments, state.readers);
-  if (newest === undefined || newest.id !== state.anchor.newest) {
+  const newest = standing.newestTurnEvent;
+  if (newest === undefined || newest.id !== anchor.newest) {
     return { stands: false, why: "the thread's newest turn event is newer than this handover's own word" };
   }
-  if (state.anchor.ask !== undefined) {
+  if (anchor.ask !== undefined) {
     // In place on the marker: a marker holds one took line, so the ask comment's body
     // names whichever run holds the turn now.
-    if (state.anchor.run !== undefined) {
-      const askEntry = shaped.comments.find((entry) => entry.id === state.anchor.ask);
+    if (anchor.run !== undefined) {
+      const askEntry = comments.find((entry) => entry.id === anchor.ask);
       if (askEntry !== undefined && !askEntry.quoted) {
-        const claim = state.readers.claim(askEntry.body);
-        if (claim !== undefined && claim.run !== state.anchor.run) return { stands: false, why: NEWER_CLAIM };
+        const claim = readers.claim(askEntry.body);
+        if (claim !== undefined && claim.run !== anchor.run) return { stands: false, why: NEWER_CLAIM };
       }
     }
     // Beside a person's ask: the sweep's supersede record (#827) names the ask the
     // newer claim replaced. Read before any quotation skip, like `askStanding` — the
     // record rides on a body that is also a quotation.
-    if (shaped.comments.some((entry) => state.readers.supersededAsk(entry.body) === state.anchor.ask)) {
+    if (comments.some((entry) => readers.supersededAsk(entry.body) === anchor.ask)) {
       return { stands: false, why: NEWER_CLAIM };
     }
   }
   // A separate claim comment after the handover's word: a claim is not an event, so
   // the newest-event rule cannot see it, and position is what orders it.
-  for (const entry of shaped.comments.slice(anchorIndex + 1)) {
+  for (const entry of comments.slice(anchorIndex + 1)) {
     if (entry.quoted) continue;
-    const claim = state.readers.claim(entry.body);
-    if (claim !== undefined && claim.run !== state.anchor.run) return { stands: false, why: NEWER_CLAIM };
+    const claim = readers.claim(entry.body);
+    if (claim !== undefined && claim.run !== anchor.run) return { stands: false, why: NEWER_CLAIM };
   }
   return { stands: true };
 }
