@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1068: dispatch・検証・待ち系の判定と通知をスレッド読みに寄せる(#1040〜#1043・#1045・#1052・#1055 を吸収)\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1057\n\n## 背景\n\n親 Issue #1057 の原則:「スレッドの状態だけが全てである」。判断と通知は、行為の瞬間のスレッド読みから導く。前提として、判定入口の正典化(スレッド読みの正典を一つに寄せる)サブ Issue が先に着地していること。この Issue は run を始める・hold する・待つ側の機構経路をその正典に寄せる。\n\n## 対象経路と吸収する既存 Issue\n\n- `src/entrypoints/machinery/validate-pull-request.ts` — #1041(検証の失敗 brief が共有判定を通らず、並行する dispatch を見ずに「誰も dispatch されていない」と書く)、#1042(競合マーカー通知の中身が CI 待ち前の走査のままで、解消済みの PR に解消待ちと残る)、#1043(検証のラベルのみ受け渡しで共有判定が走らない — ワークフローが anchor を渡していない)、#1045(未指定 PR 通知が dispatch の前に結果を言い、失敗時に訂正されない)\n- `src/entrypoints/machinery/dispatch-agent.ts` — #1052(dispatch 失敗通知が応答喪失時に「始まらなかった」と言い切り、走り始めた run と競合する)\n- `src/entrypoints/machinery/update-atomaton.ts` — #1055(アップデート競合の報告が dispatch 前に「起動した」と書き、stopComment が #1014 の指示文と矛盾する)\n- reload の引き継ぎコメント経路 — #1045(reload の引き継ぎコメントが dispatch の前に結果を言い、失敗時に訂正されない)\n- `src/entrypoints/machinery/expire-checks-wait.ts` — #1040(チェック待ちの期限切れ通知が、生きている ask を見ずに「何も動いていない」と宣言する。#961 の再発)\n\n## やること\n\n- これらの経路が人に向けて書く文(「起動した」「始まらなかった」「誰も dispatch されていない」「何も動いていない」「解消待ち」)を、すべて行為の瞬間の正典のスレッド読みと実読み(dispatch の成否、ブランチ・チェック・マーカーの実状態)から導く。推測で言い切る文をなくす。\n- 検証の失敗 brief とラベルのみの受け渡しが共有判定を通る(anchor を渡す、または正典の読みで判定する)。#1041・#1043。\n- 競合マーカー通知の中身は、投稿の時点で取り直した走査から作る。CI 待ち前の走査を流用しない。#1042。\n- dispatch の応答喪失は「始まらなかった」と言い切らない。正典の読みで claim・マーカーの有無を確認してから書く。#1052。\n- チェック待ちの期限切れは、正典の読みで生きている ask・新しい claim を見てから判定する。#1040。\n- reload の引き継ぎコメントと未指定 PR 通知は、dispatch の実行結果を確認してから書く。実行前に結果を言う形、失敗時に訂正されない形をなくす。#1045。\n\n## 受け入れ基準\n\n- 検証の失敗 brief とラベルのみの受け渡しが共有判定を通る(テストで確定)。\n- 競合マーカー通知が、投稿時点の走査から作られる(解消済み PR に解消待ちが残るケースのテストで確定)。\n- 応答喪失時に「始まらなかった」を言い切らず、スレッドの現在状態から導いた文になる(テストで確定)。\n- チェック待ちの期限切れが、生きている ask・新しい claim のあるノードで「何も動いていない」と宣言しない(テストで確定)。\n- 各経路の判定・文の根拠が行為の瞬間の読みから来ていること(grep で確定)。\n\n## 検証\n\n上記ケースのテストを各経路の `*.test.ts` に追加し、リポジトリのテスト一式が緑。\n\n## クローズ条件\n\nこの Issue の PR が親 #1057 のブランチへマージされ、その head で上記テストが緑で、grep により推測の言い切り・冒頭スナップショットの流用が残っていないこと。子自身がマージ後の PR head で確認して閉じる。\n\n## 依存\n\n判定入口の正典化サブ Issue のマージが前提。それが着地するまで起動しない。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1068",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-07T16:23:29Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "e47345f8fba07689f50418b1c4ac0ec9c5b605e5cdcd75055c5433405e688e4d",
+      "event_count": 1,
+      "agent": "atomaton"
+    }
+  }
+}
