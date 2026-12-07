@@ -483,7 +483,9 @@ git config user.email "atomaton-\${{ inputs.agent }}@users.noreply.github.com"
     // PR numbers too since GitHub treats every PR as an issue under the
     // hood. Gated on the same condition as "Run agent" so the label isn't
     // added for no-op runs that will be skipped entirely (`hasTurn` is false
-    // only when there is nothing new AND this run did not arrive by reload).
+    // only when there is nothing new AND the run is neither a reload nor one
+    // the machinery dispatched with an ask: #1038 made `hasTurn` open for
+    // `inputs.ask != ''`, which covers nearly every machinery dispatch).
     name: "Add atomaton/in-progress label (the turn is with a run)",
     if: `${hasTurn} && ${claimTurnStep.rawOutputs.claimed} == 'true'`,
     shell: "bash",
