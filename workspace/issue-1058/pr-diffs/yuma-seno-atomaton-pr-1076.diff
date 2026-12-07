@@ -1,0 +1,302 @@
+diff --git a/src/entrypoints/tools/mcp/files.ts b/src/entrypoints/tools/mcp/files.ts
+index c2a96237..e8c4f541 100644
+--- a/src/entrypoints/tools/mcp/files.ts
++++ b/src/entrypoints/tools/mcp/files.ts
+@@ -274,7 +274,7 @@ const READ_SCHEMA = z.object({
+   path: z
+     .string()
+     .describe(
+-      "File to read. Relative to the working directory, or absolute. A line or a range may be written into it -- `src/x.ts:120-260`, both ends included -- and then no other argument is needed.",
++      "File to read. Relative to the working directory, or absolute. A line or a range may be written into it -- `src/x.ts:120-260`, both ends included -- and then no other argument is needed. A character position may follow the line as `src/x.json:1@5001`, which is how a line too wide for one result is continued.",
+     ),
+   offset: z
+     .number()
+@@ -306,18 +306,24 @@ const READ_SCHEMA = z.object({
+  * A file may hold a colon in its name: `read` tries the literal path first and only
+  * reads the tail as a range when no such file exists. Hence null, rather than a guess,
+  * when the tail is not one.
++ *
++ * `@` is a character position inside the line it follows -- `src/x.json:1@5001` starts
++ * the first line at its 5,001st character. It exists because one line can be wider than
++ * a whole result: the continuation of such a line is a position no line number can
++ * name, and it is written in `path` for the same reason the range is (#607, #658).
+  */
+-function rangeInPath(arg: string): { path: string; offset: number; limit?: number } | null {
++function rangeInPath(arg: string): { path: string; offset: number; limit?: number; column?: number } | null {
+   const at = arg.lastIndexOf(":");
+   if (at <= 0) return null;
+-  const found = /^([1-9]\d*)(?:-([1-9]\d*))?$/.exec(arg.slice(at + 1));
++  const found = /^([1-9]\d*)(?:@([1-9]\d*))?(?:-([1-9]\d*))?$/.exec(arg.slice(at + 1));
+   if (!found) return null;
+   const from = Number(found[1]);
+-  const to = found[2] === undefined ? undefined : Number(found[2]);
++  const column = found[2] === undefined ? undefined : Number(found[2]);
++  const to = found[3] === undefined ? undefined : Number(found[3]);
+   if (to !== undefined && to < from) {
+     throw new Error(`'${arg}' is not a range: it ends at line ${to}, before line ${from}.`);
+   }
+-  return { path: arg.slice(0, at), offset: from, limit: to === undefined ? undefined : to - from + 1 };
++  return { path: arg.slice(0, at), offset: from, limit: to === undefined ? undefined : to - from + 1, column };
+ }
+ 
+ /**
+@@ -357,31 +363,72 @@ function readFile(a: z.infer<typeof READ_SCHEMA>): McpToolResult {
+ 
+   const total = lines.length;
+   const from = a.offset ?? range?.offset ?? 1;
++  // Where a read starts inside its first line: 1 for the whole line, and the position a
++  // split line's marker named for the next window of it.
++  const column = range?.column ?? 1;
+   if (total === 0) return { text: `${shown(full)} is empty.` };
+   if (from > total) throw new Error(`'${a.path}' has ${total} lines; offset ${from} is past the end.`);
++  const startsAt = lines[from - 1] ?? "";
++  if (column > 1 && column > startsAt.length) {
++    throw new Error(
++      `line ${from} of '${a.path}' is ${startsAt.length} characters; character ${column} is past its end.`,
++    );
++  }
+ 
+   const wanted = Math.min(a.limit ?? range?.limit ?? DEFAULT_READ_LINES, total - from + 1);
+   const out: string[] = [];
+   let used = 0;
++  let last = from - 1;
++  // Set when the line this read starts on is wider than the whole budget, so what comes
++  // back of it is a window: `next` is the character the marker continues from.
++  let split: { line: number; next: number; of: number } | null = null;
+   for (let i = 0; i < wanted; i += 1) {
+-    const numbered = `${from + i}\t${lines[from + i - 1]}`;
++    const at = from + i;
++    const whole = lines[at - 1] ?? "";
++    // Only the first line shown is entered part-way: a column is a position in one line,
++    // and every line after it is taken from its own start.
++    const text = at === from ? whole.slice(column - 1) : whole;
++    const numbered = `${at}\t${text}`;
+     // The budget, rather than the line count, is usually what stops this. Both are
+     // reported the same way, because to the caller they are the same event.
+-    if (used + numbered.length + 1 > TOOL_OUTPUT_BUDGET) break;
+-    out.push(numbered);
+-    used += numbered.length + 1;
++    if (used + numbered.length + 1 <= TOOL_OUTPUT_BUDGET) {
++      out.push(numbered);
++      used += numbered.length + 1;
++      last = at;
++      continue;
++    }
++    // Nothing is shown yet, so this one line alone is wider than the whole budget. No
++    // line position gets past it -- the marker used to name the offset it had just been
++    // given, so the answer was `lines 1-0 of 1`, an empty body and `Continue with
++    // read(path: "...:1")`, and no read ever advanced (#1060). A window of its
++    // characters is what the budget can afford instead, and the marker below continues
++    // from the character after the window.
++    if (out.length === 0) {
++      const prefix = `${at}\t`;
++      const cut = (shown: number) =>
++        ` ... [line ${at} cut for display: characters ${column}-${column + shown - 1} of ${whole.length}]`;
++      // Two takes, because the cut marker is part of the line and its length depends on
++      // the numbers in it: the second is the one measured against the marker it prints.
++      // Both are under `text.length`, since reaching this branch at all means the whole
++      // line was wider than the budget.
++      const room = Math.max(1, TOOL_OUTPUT_BUDGET - prefix.length - 1);
++      const take = Math.max(1, TOOL_OUTPUT_BUDGET - prefix.length - cut(room).length - 1);      out.push(`${prefix}${text.slice(0, take)}${cut(take)}`);
++      last = at;
++      split = { line: at, next: column + take, of: whole.length };
++    }
++    break;
+   }
+ 
+-  const last = from + out.length - 1;
+   // A `path` rather than an added `offset`, because every recorded failure of this
+   // marker -- #607, #627, #644, #658 -- is a call whose second argument never reached
+   // the server: an instruction to add one is an instruction that caller cannot follow.
+   // The offset form stays named for a caller that can add one, since it is shorter.
+-  const more =
+-    last < total
++  const more = split
++    ? `\n\n[line ${split.line} is longer than one result: characters ${column}-${split.next - 1} of ${split.of} are above${split.line < total ? `, with ${total - split.line} line(s) after it` : ""}. Continue with read(path: "${shown(full)}:${split.line}@${split.next}").]`
++    : last < total
+       ? `\n\n[${total - last} more lines. Continue with read(path: "${shown(full)}:${last + 1}"), or add offset: ${last + 1} to this call.]`
+       : "";
+-  log(`read ${shown(full)} ${from}-${last}/${total}`);
++  log(`read ${shown(full)} ${from}-${last}/${total}${split ? `, line ${split.line} split at character ${split.next}` : ""}`);
+   return { text: `${shown(full)} lines ${from}-${last} of ${total}\n\n${out.join("\n")}${more}` };
+ }
+ 
+@@ -443,7 +490,7 @@ const GREP_SCHEMA = z.object({
+     .int()
+     .min(1)
+     .optional()
+-    .describe(`How many lines to show. Default ${DEFAULT_MAX_MATCHES}. With context set, the surrounding lines count towards it. The count line reports how many lines matched in total; the result says when showing stopped early, and why.`),
++    .describe(`How many lines to show. Default ${DEFAULT_MAX_MATCHES}. With context set, the surrounding lines count towards it. When the limit is not reached the count line reports how many lines matched in total; when it is, the count says "at least" and the result says the total is not known.`),
+   case_sensitive: z.boolean().optional().default(true).describe("Match case. Default true."),
+ });
+ 
+@@ -605,6 +652,8 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
+   // `-m` is per file, not per search, so it does not bound the answer -- a hundred
+   // files each stopping at the limit still returns a hundred times it. The bound that
+   // holds is the slice below; this only stops one pathological file filling the buffer.
++  // It also decides what the count line can claim: a file that reached this many lines
++  // was cut by the search itself, so from that point the count is a lower bound.
+   args.push(`-m${limit + 1}`, "-e", a.pattern, "--");
+ 
+   // grep searches each operand in turn and keeps no record of the places it has
+@@ -704,8 +753,14 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
+   }
+ 
+   const dropped = found.length - kept.length;
+-  const note =
+-    dropped > 0
++  // Whether the search's own cap was reached. `-m limit+1` is per file, so one file with
++  // more matches than that made grep stop emitting: from here on `found` is a lower
++  // bound, and the number that follows is not a total anything here can know (#1060).
++  // Below the cap nothing was cut short, so it is the total exactly.
++  const capped = found.length > limit;
++  const note = capped
++    ? `\n\n[max_matches ${limit} reached, so the count above is a lower bound rather than the total. Narrow the pattern, set glob, or raise max_matches.]`
++    : dropped > 0
+       ? `\n\n[${dropped} or more further lines. Narrow the pattern, set glob, or raise max_matches.]`
+       : "";
+   // Lines, not matches: with context set, most of them are the lines around one.
+@@ -713,9 +768,10 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
+   // The count is what the search found, not what the budget left: the note below counts
+   // the same lines, so a count of shown lines made the two numbers disagree -- "0
+   // matching line(s)" beside "4 or more further lines" -- and the smaller one reads as
+-  // no match. Shown + dropped is found, whichever of them is zero.
+-  log(`grep ${a.pattern} -> ${found.length} matched, ${kept.length} shown${dropped > 0 ? `, ${dropped} dropped` : ""}`);
+-  return { text: `${found.length} ${what} under ${targets.join(", ")}${skipNote} (${caseNote}):\n\n${kept.join("\n")}${note}` };
++  // no match. Shown + dropped is found, whichever of them is zero. A capped count says
++  // "at least", because the cap is what stopped the search counting.
++  log(`grep ${a.pattern} -> ${capped ? "at least " : ""}${found.length} matched, ${kept.length} shown${dropped > 0 ? `, ${dropped} dropped` : ""}`);
++  return { text: `${capped ? "at least " : ""}${found.length} ${what} under ${targets.join(", ")}${skipNote} (${caseNote}):\n\n${kept.join("\n")}${note}` };
+ }
+ 
+ const GLOB_SCHEMA = z.object({
+diff --git a/src/entrypoints/tools/mcp/lib/fetch-body.ts b/src/entrypoints/tools/mcp/lib/fetch-body.ts
+index 2522532a..03f53558 100644
+--- a/src/entrypoints/tools/mcp/lib/fetch-body.ts
++++ b/src/entrypoints/tools/mcp/lib/fetch-body.ts
+@@ -13,14 +13,13 @@
+  *
+  * ## Why the file is wrapped
+  *
+- * `read` returns lines and stops when one line would take the whole of its own 8,000-character
+- * budget. Measured: a file holding one 30,000-character line is answered with
+- * `lines 1-0 of 1` and `Continue with read(path: "...:1")` — the offset the caller just used,
+- * so no offset ever gets past it. That is a minified JSON body exactly, and a minified body is
+- * the case the defect was reported against. So a line longer than `FETCH_BODY_LINE_WIDTH` is
+- * broken when it is written: nothing is dropped, and reading from the line the result names
+- * resumes at the next character of the response. The cost, and it is worth knowing: the file
+- * is not byte-for-byte the response, so a value copied out of it may have a line break in it.
++ * `read` is addressed by line, so a body written as one 30,000-character line is reachable
++ * only in character windows — several calls, and none of them the line a grep hit names
++ * (`read` splits such a line, #1060; it does not make one line cheap to read). So a line
++ * longer than `FETCH_BODY_LINE_WIDTH` is broken when it is written: nothing is dropped, and
++ * reading from the line the result names resumes at the next character of the response. The
++ * cost, and it is worth knowing: the file is not byte-for-byte the response, so a value
++ * copied out of it may have a line break in it.
+  *
+  * ## Where the file goes
+  *
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index 47ff902e..45212c92 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -6624,6 +6624,65 @@ describe("mcp/files.ts", () => {
+     expect(text).toContain("lines 5-6 of 40");
+   });
+ 
++  /**
++   * #1060: one line wider than the whole budget.
++   *
++   * The answer was an empty body with a marker naming the position the caller had just
++   * used -- `lines 1-0 of 1` with `Continue with read(path: "min.json:1")` -- so no read
++   * ever got past the first character of a minified file, and "there is more" beside
++   * nothing at all was the one shape that cannot be acted on. What comes back now is a
++   * window of the line's characters, and the marker names the character the next window
++   * starts at, in `path` because that is the argument a call is sure to carry.
++   */
++  test("a line wider than one result comes back in character windows that advance", async () => {
++    const line = `{"k":"${"x".repeat(30_000)}"}`;
++    const root = fixture({ "min.json": line });
++
++    /** The characters of line 1 an answer carries, and the position it continues at. */
++    const window = (text: string) => {
++      expect(text).toContain("min.json lines 1-1 of 1");
++      const body = text.slice(text.indexOf("\n\n") + 2).split("\n\n[")[0] ?? "";
++      const said = /^1\t(.*?)(?: \.\.\. \[line 1 cut for display: characters (\d+)-(\d+) of (\d+)\])?$/s.exec(body);
++      expect(said, body.slice(0, 80)).not.toBeNull();
++      const [, carried = "", first, , of] = said!;
++      const next = /Continue with read\(path: "min\.json:1@(\d+)"\)/.exec(text)?.[1];
++      return { chars: carried, cut: first !== undefined, from: first === undefined ? null : Number(first), next: next === undefined ? null : Number(next) };
++    };
++
++    const first = window((await call(root, "read", { path: "min.json" })).result.content[0].text);
++    // Non-empty, and a real window rather than a promise of one: what the whole budget
++    // can afford of the line is here.
++    expect(first.chars.length).toBeGreaterThan(1_000);
++    expect(first.cut).toBe(true);
++    expect(first.from).toBe(1);
++    // The marker is a position inside the line, not the one this read was given.
++    expect(first.next).toBe(first.chars.length + 1);
++
++    // Following the marker reaches the end of the line, one window at a time, with no
++    // position ever repeated -- which is what the old marker did forever.
++    let gathered = first.chars;
++    let at = first.next;
++    const seen = new Set<number>();
++    while (at !== null) {
++      expect(seen.has(at), `character ${at} was named twice`).toBe(false);
++      seen.add(at);
++      const step = window((await call(root, "read", { path: `min.json:1@${at}` })).result.content[0].text);
++      if (step.from !== null) expect(step.from).toBe(at);
++      gathered += step.chars;
++      at = step.next;
++    }
++    expect(gathered).toBe(line);
++    // More than one window: a 30,000-character line takes several, which is the point.
++    expect(seen.size).toBeGreaterThan(1);
++  });
++
++  test("a character position past the end of its line is named, not silently emptied", async () => {
++    const root = fixture({ "small.txt": "short\n" });
++    const r = await call(root, "read", { path: "small.txt:1@99" });
++    expect(r.result.isError).toBe(true);
++    expect(r.result.content[0].text).toContain("is past its end");
++  });
++
+   test("a file whose name holds a colon is read as named, not as a range", async () => {
+     const root = fixture({ "odd:12": "colon in the name\n" });
+     const text = (await call(root, "read", { path: "odd:12" })).result.content[0].text;
+@@ -6659,8 +6718,14 @@ describe("mcp/files.ts", () => {
+     // `glob` kept the markdown file out, so its line is not here.
+     expect(text).not.toContain("b.md");
+ 
++    // #1060: stopped by the budget or by `max_matches`, the answer says so either way,
++    // and a limit that stopped the search never leaves its count presented as a total.
++    const budget = (await call(root, "grep", { pattern: "wanted", path: ".", max_matches: 60 })).result.content[0].text;
++    expect(budget.startsWith("2 matching line(s) under")).toBe(true);
++
+     const capped = (await call(root, "grep", { pattern: "wanted", path: ".", max_matches: 1 })).result.content[0].text;
+-    expect(capped).toContain("further lines");
++    expect(capped.startsWith("at least 2 matching line(s) under")).toBe(true);
++    expect(capped).toContain("max_matches 1 reached");
+   });
+ 
+   /**
+@@ -6719,13 +6784,13 @@ describe("mcp/files.ts", () => {
+     const droppedBody = smallFirst.slice(smallFirst.indexOf("\n\n") + 2, smallFirst.indexOf("\n\n["));
+     expect(droppedBody.split("\n")).toHaveLength(2);
+ 
+-    // `max_matches` bounds what is shown; the count and the note still agree with each
+-    // other about the two lines the search found in this one file.
++    // `max_matches` bounds what is shown, and with the cap reached the search itself
++    // stopped counting: the count line says "at least" rather than claiming a total.
+     const one = fixture({ "big.txt": `${giant}\nplain wanted line\n` });
+     const capped = (await call(one, "grep", { pattern: "wanted", path: ".", max_matches: 1 })).result.content[0].text;
+-    expect(capped.startsWith("2 matching line(s) under")).toBe(true);
+-    expect(capped).toContain("[1 or more further lines.");
+-    // One line shown, one line in the note, two in the count.
++    expect(capped.startsWith("at least 2 matching line(s) under")).toBe(true);
++    expect(capped).toContain("max_matches 1 reached");
++    // One line shown, and the answer says the number above is not the total.
+     const body = capped.slice(capped.indexOf("\n\n") + 2, capped.indexOf("\n\n["));
+     expect(body.split("\n")).toHaveLength(1);
