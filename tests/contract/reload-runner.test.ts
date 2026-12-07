@@ -28,6 +28,15 @@ const steps = Object.values(workflow.jobs ?? {}).flatMap((job) => job.steps ?? [
 
 describe("the reload's continued turn", () => {
   const OPEN = "reload_count != '0'";
+  /**
+   * The machinery-dispatched-with-ask half of the same contract (#1037): a hand-off
+   * successor's only new event is its own `llm-context=exclude` dispatch marker, so
+   * its count legitimately reads 0 — and it is the run whose predecessor left the
+   * in-progress label standing, dispatched with `GITHUB_TOKEN` so the run watch
+   * never sees it. Every gate that opens a turn must therefore also open for
+   * `ask != ''`, so the run claims and reports rather than no-op-ing green.
+   */
+  const OPEN_ASK = "ask != ''";
   const turnSteps = [
     "Claim the turn",
     "Watch for a stop request",
@@ -48,6 +57,14 @@ describe("the reload's continued turn", () => {
     const gates = steps.map((s) => s.if ?? "").filter((gate) => gate.includes("new_event_count"));
     for (const gate of gates) {
       expect(gate, "the event count alone is the old, broken gate").toContain(OPEN);
+    }
+  });
+
+  test("every gate that opens a turn also opens for a run dispatched with an ask (#1037)", () => {
+    const gates = steps.map((s) => s.if ?? "").filter((gate) => gate.includes("new_event_count"));
+    expect(gates.length).toBeGreaterThan(0);
+    for (const gate of gates) {
+      expect(gate, "a machinery-dispatched run carries an ask and must take its turn").toContain(OPEN_ASK);
     }
   });
 

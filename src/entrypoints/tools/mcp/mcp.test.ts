@@ -6770,20 +6770,20 @@ describe("mcp/files.ts", () => {
 
     // Default: case-sensitive, so the lowercase pattern is a miss and says which rule
     // made it one.
-    const missed = (await call(root, "grep", { pattern: "wanted" })).result.content[0].text;
+    const missed = (await call(root, "grep", { pattern: "wanted", path: "." })).result.content[0].text;
     expect(missed).toContain("No match");
     expect(missed).toContain("(case-sensitive)");
 
     // The same pattern, still the default: the capital is matched and the count line
     // carries the rule.
-    const matched = (await call(root, "grep", { pattern: "Wanted" })).result.content[0].text;
+    const matched = (await call(root, "grep", { pattern: "Wanted", path: "." })).result.content[0].text;
     expect(matched.startsWith("1 matching line(s) under")).toBe(true);
     expect(matched).toContain("(case-sensitive):");
     expect(matched).toContain("a.ts:1:const Wanted = 1;");
 
     // Asked for case-insensitivity, and the answer says so rather than leaving the
     // caller to remember the argument.
-    const folded = (await call(root, "grep", { pattern: "wanted", case_sensitive: false })).result.content[0].text;
+    const folded = (await call(root, "grep", { pattern: "wanted", path: ".", case_sensitive: false })).result.content[0].text;
     expect(folded).toContain("(case-insensitive):");
     expect(folded).toContain("a.ts:1:const Wanted = 1;");
   });

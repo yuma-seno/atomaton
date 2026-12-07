@@ -106,6 +106,19 @@ echo "the agent must be finished by $(date -u -d @\${DEADLINE} +%H:%M:%SZ)"
  * leaves: the tool posts no other marker, which is why the tally travels as a
  * workflow input rather than something counted off the thread.
  *
+ * A run the machinery dispatched with an ask (`inputs.ask != ''` — a hand-off's
+ * directive comment, a validation's arm, any `dispatchRunner` call that names an
+ * ask) is the third case where zero is the normal number, and the one that still
+ * had a hole (#1037): its own dispatch marker is `llm-context=exclude`, so if the
+ * marker is the ONLY event since the last recorded snapshot the count reads 0 and
+ * every turn step was skipped by design — no claim, no agent, no ending, the
+ * in-progress label the predecessor left standing, and, because the runner was
+ * dispatched with `GITHUB_TOKEN`, no `workflow_run` for the run watch to see. The
+ * run ended green having done nothing while the thread said the ball was with an
+ * agent. Such a run exists because business was dispatched to it, so it always
+ * has a turn to take: it claims, and if the claim's race check finds an older
+ * holder it backs off to that holder — which is a hand-over, not a drop.
+ *
  * The expression stays BARE — no `${{ }}` anywhere in it. GitHub warns that
  * partially wrapping a condition in `${{ }}` and concatenating literal text
  * around it evaluates unpredictably (actionlint's `if-cond` rule reports the
@@ -115,7 +128,7 @@ echo "the agent must be finished by $(date -u -d @\${DEADLINE} +%H:%M:%SZ)"
  * protection at all. `inputs` is readable bare in a step's `if:` — the same
  * file's `inputs.type == 'issue'` has always worked — so the wrap buys nothing.
  */
-export const hasTurn = `(${buildContextStep.rawOutputs.new_event_count} != '0' || inputs.reload_count != '0')`;
+export const hasTurn = `(${buildContextStep.rawOutputs.new_event_count} != '0' || inputs.reload_count != '0' || inputs.ask != '')`;
 
 /**
  * Claim the turn: the one comment that names which run took up which ask (#285).
