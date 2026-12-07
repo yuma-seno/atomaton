@@ -108,7 +108,9 @@ export function readEndingComment(path: string | undefined): EndingComment | und
  * `create_pr` (`validationDispatched`), `launch_sub_agent` (`complete`). A caller
  * that learns it only after posting — `reload_environment`, whose dispatch is
  * attempted after the comment is up — passes nothing and calls
- * `recordEndingComment` itself once the dispatch has succeeded.
+ * `recordEndingComment` itself once the dispatch has succeeded, and takes the
+ * comment back when it did not (#1045): a hand-off standing over a dispatch that
+ * never went out claims a restart that is not coming.
  *
  * Returns the comment id, so such a caller has it to record. A failed post is
  * logged, not thrown: the comment is one of several things the call has already

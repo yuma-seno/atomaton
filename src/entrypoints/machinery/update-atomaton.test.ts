@@ -558,6 +558,13 @@ describe("a stopped update", () => {
     const toNotice = (comments[0] ?? [])[(comments[0] ?? []).indexOf("--body") + 1] ?? "";
     expect(toNotice).toContain("engineer");
     expect(toNotice).toContain("has been started");
+    // #1055(b): a resolved conflict is not the end of the road for a person. The agent
+    // ends its run naming `reviewer`, and the ordinary route — green checks, review, the
+    // merge that follows — carries the pull request. The sentence used to say "the merge
+    // itself is a person's", which contradicted the directive the same dispatch posts
+    // (#1014) and left a person waiting to do a merge the machinery would offer them.
+    expect(toNotice).not.toContain("the merge itself is a person's");
+    expect(toNotice).toContain("the reviewer is dispatched");
   });
 
   /**
@@ -588,14 +595,53 @@ describe("a stopped update", () => {
     expect(comment).toContain("nothing merges until someone does");
   });
 
-  /** The pull request body says an agent is coming, so a reader there is not told to go find one. */
+  /**
+   * The pull request body says an agent is coming, so a reader there is not told to go find
+   * one — and it says what actually happened (#1055). The body is an argument of the call
+   * that OPENS the pull request, so the first wording can only be the intention; once the
+   * dispatch has answered the same body is written again with the result. A refused
+   * dispatch has no notice issue to report into on an Actions button or a scheduled run, so
+   * this rewrite is the only thing that reaches every update.
+   */
   test("`pr-agent` writes the resolution into the pull request body as well", () => {
     const { dir } = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised\n" }, "v0.1.0", PR_AGENT);
     const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 }, dispatchRules());
     const created = r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? [];
-    const body = created[created.indexOf("--body") + 1] ?? "";
-    expect(body).toContain("engineer");
-    expect(body).toContain("is started on it to resolve them");
+    const opened = created[created.indexOf("--body") + 1] ?? "";
+    expect(opened).toContain("engineer");
+    // What the pull request can say before anything was started: the intention.
+    expect(opened).toContain("will be started on it to resolve them");
+    expect(opened).not.toContain("has been started on it");
+    // And the same body after the dispatch answered: what happened.
+    const edited = r.ghCalls.find((call) => call[0] === "pr" && call[1] === "edit") ?? [];
+    expect(edited, "the body is rewritten with the dispatch's answer").toContain("9");
+    const rewritten = edited[edited.indexOf("--body") + 1] ?? "";
+    expect(rewritten).toContain("has been started on it to resolve them");
+    expect(rewritten).not.toContain("will be started on it");
+  });
+
+  /**
+   * The other half of the same rewrite: a resolver that could not be started. The body said
+   * it would be; the answer is that it was not, and the markers stay for whoever picks the
+   * pull request up. Before #1055 the body kept "is started on it" for good, because only
+   * the notice issue or the source thread was corrected.
+   */
+  test("a resolver that could not be started is taken back in the body too", () => {
+    const { dir } = fixtureRepo({ ...BASE_FILES, [CHECK]: "customised\n" }, "v0.1.0", PR_AGENT);
+    // The dispatch is refused: `gh workflow run` exits non-zero.
+    const refusing = [
+      ...dispatchRules().filter((rule) => !rule.match.includes("workflow")),
+      // The workflow's name is part of the match: `workflow` and `run` are short enough to
+      // appear inside the pull request body this same call posts.
+      { match: ["workflow", "run", "atomaton-runner.yml"], code: 1, stdout: "HTTP 403: Resource not accessible by integration" },
+    ];
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { notice: 12 }, refusing);
+    expect(r.status).toBe(0);
+    const edited = r.ghCalls.find((call) => call[0] === "pr" && call[1] === "edit") ?? [];
+    const body = edited[edited.indexOf("--body") + 1] ?? "";
+    expect(body).toContain("could not be started");
+    expect(body).not.toContain("has been started on it");
+    expect(body).not.toContain("will be started on it");
   });
 
   /**

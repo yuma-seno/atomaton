@@ -135,6 +135,7 @@ import { addresseeName, addresseeOf } from "../../domain/work/addressee.ts";
 import {
   contextsPassed,
   decideValidationOutcome,
+  failureBrief,
   handsToPerson,
 } from "../../domain/work/pr-validation.ts";
 import { dispatchWorkflow, gh, ghRead } from "../../adapters/github/gh.ts";
@@ -154,6 +155,7 @@ import { DEFAULT_CI_WORKFLOW, type DispatchableWorkflow } from "../../domain/del
 import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { threadStandingOn } from "./lib/thread-standing.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 import {
   isPassingCheckRun,
@@ -524,6 +526,37 @@ function reportFailure(
 
 /** How many marker paths the comment names before it summarises the rest. */
 const LISTED_MARKERS = 20;
+
+/**
+ * Whether the commit whose tree this run scanned is still the pull request's head
+ * (#1042).
+ *
+ * The marker scan is of the tree checked out at the start of the run, and the notice is
+ * written after the CI wait — up to forty minutes later. A person resolving those
+ * markers and pushing is exactly the change that makes the notice's file list a lie:
+ * the head moves, the scanned list is the old commit's, and the pull request reads as
+ * waiting for markers nobody can see any more. The read is taken here, at the post.
+ *
+ * A read that fails answers "still the head", because the alternative is losing this
+ * commit's notice on a read nobody could make: the scanned list is true of the commit
+ * the verdict judged, and the report is written to that commit's own slot. What the
+ * failed read costs is knowing whether it is still the newest commit, and the warning
+ * says so.
+ */
+function scannedHeadIsStillTheHead(repo: string, number: string, headSha: string): boolean {
+  const read = readPullRequest<{ headRefOid?: string }>(repo, Number(number), ["headRefOid"]);
+  if (!read.known) {
+    log(`WARN could not read #${number}'s head again, so the marker notice is posted for ${headSha}: ${read.why}`);
+    return true;
+  }
+  const now = (read.value.headRefOid ?? "").trim();
+  if (now === headSha) return true;
+  log(
+    `#${number}'s head moved to ${now || "(nothing)"} while CI ran, so the conflict-marker notice for ` +
+      `${headSha} is not posted: that commit is no longer the head, and the tree that was scanned is not the one a reader sees`,
+  );
+  return false;
+}
 
 /**
  * Say the tree is waiting for its conflict markers to be resolved, and where they are.
@@ -1181,6 +1214,33 @@ function main(): void {
     takeDownUnclaimedHoldMarkers({ repo, number: values.number ?? "", log });
   }
 
+  // The ask this validation was started for (#822), parsed here because two things
+  // below are judged against it: the failure brief's sentence, and the take-down of a
+  // person's command no run is coming for.
+  const askId = Number((values.ask ?? "").trim());
+
+  // The failure brief's sentence, judged on the thread as it reads NOW (#1041).
+  //
+  // The verdict decided "nothing was dispatched" from a read taken after the CI wait;
+  // this brief is written seconds later, behind the check-run writes and the hold
+  // markers' take-down, and a parallel validation can have dispatched a run — and
+  // claimed the turn — in between. The shared handover judgment is asked on a read
+  // taken here, with the ask as this validation's own identity; a verdict that started
+  // somebody carries no such clause to judge, and one that names no ask has no identity
+  // to judge against.
+  const brief =
+    outcome.handOver === undefined
+      ? outcome.summary
+      : failureBrief(
+          outcome.handOver,
+          // `nodeClosed: false`: this brief is the record of what the verdict concluded, not
+          // a handover whose words a closure replaces. A pull request closed while CI ran
+          // still needs its failure written down, and the judgment's closure rule would
+          // report the closure as "a newer turn" instead of the reason CI failed.
+          threadStandingOn({ repo, number: values.number ?? "", nodeClosed: false }),
+          Number.isInteger(askId) && askId > 0 ? { newest: askId, ask: askId } : {},
+        );
+
   // Posted whenever CI did not pass: the failing-run URL and the problem list are
   // what whoever acts next needs, whether that is the run this verdict dispatches or
   // the person its mention reaches.
@@ -1195,17 +1255,25 @@ function main(): void {
   // inside a half-merged file) and name an agent to fix work that is not what is
   // missing, which is the confusion the marker comment exists to end. The verdict,
   // the check runs and the dispatch are untouched — only which comment is posted.
+  //
+  // The marker notice is built from a scan taken at the START of the run, and the head
+  // can move during the CI wait (#1042): a person resolving the markers and pushing is
+  // exactly the change that makes the old file list a lie. So the head is read again
+  // here, and where it moved nothing is posted — the new head's own validation is the
+  // one that can say whether IT is waiting.
   if (conflictMarkers.length > 0) {
-    reportConflictMarkers(
-      repo,
-      values.number ?? "",
-      headSha,
-      conflictMarkers,
-      outcome.verdict !== "passed" ? runUrl : "",
-      outcome.verdict !== "passed" ? runLabel : "",
-    );
+    if (scannedHeadIsStillTheHead(repo, values.number ?? "", headSha)) {
+      reportConflictMarkers(
+        repo,
+        values.number ?? "",
+        headSha,
+        conflictMarkers,
+        outcome.verdict !== "passed" ? runUrl : "",
+        outcome.verdict !== "passed" ? runLabel : "",
+      );
+    }
   } else if (outcome.verdict !== "passed") {
-    reportFailure(repo, values.number ?? "", headSha, runUrl, outcome.summary, deliverableProblems, runLabel);
+    reportFailure(repo, values.number ?? "", headSha, runUrl, brief, deliverableProblems, runLabel);
   }
 
   // The last thing this run does with the ask it was started for (#822).
@@ -1227,7 +1295,6 @@ function main(): void {
   // checks the author and the body itself, and keeps anything claimed or answered in
   // the meantime. An agent-asked validation names a machinery comment as its ask, and
   // does not get here at all.
-  const askId = Number((values.ask ?? "").trim());
   if (outcome.next === undefined && isTrue(values["asked-by-person"]) && Number.isInteger(askId) && askId > 0) {
     takeDownPersonCommand({ repo, number: values.number ?? "", askId, reason: outcome.summary, log });
   }

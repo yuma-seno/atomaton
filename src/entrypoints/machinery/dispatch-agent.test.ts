@@ -237,6 +237,17 @@ describe("dispatch-agent.ts", () => {
           { id: 777, body: "<!-- atomaton:handover=wrapped-up ask=900 run=42 -->\nAtomaton: the handover never completed.", user: { type: "Bot" } },
         ]),
       },
+      // And every read after it, which is what a 5xx costs: the notice reads the thread
+      // itself (#1052 — a lost answer cannot say "nothing is running" without it), and the
+      // label move judges the handover on its own read. The three above are the reads with
+      // a pinned answer; this is the one every read after them needs.
+      {
+        match: ["api", "issues/12/comments", "--paginate"],
+        stdout: JSON.stringify([
+          { id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } },
+          { id: 777, body: "<!-- atomaton:handover=wrapped-up ask=900 run=42 -->\nAtomaton: the handover never completed.", user: { type: "Bot" } },
+        ]),
+      },
       open,
       { match: ["label"] },
       { match: ["workflow", "run"], code: 1, stdout: "HTTP 503: Service Unavailable" },

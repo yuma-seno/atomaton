@@ -81,4 +81,17 @@ describe("the notice", () => {
   test("says CI is unaffected, so nobody reads this as a failure", () => {
     expect(unattendedNotice("x", "engineer")).toMatch(/CI still runs/);
   });
+
+  /**
+   * #1045: a validation that was never dispatched writes no check. The notice used to
+   * promise "CI still runs" anyway, which on that path contradicted the machinery's own
+   * "CI could not be started" — the two comments sat under each other and a person waited
+   * for a check that was never coming. The caller knows the answer and passes it.
+   */
+  test("says CI could not be started when the dispatch did not go out", () => {
+    const notice = unattendedNotice("x", "engineer", false);
+    expect(notice).toContain("CI could not be started");
+    expect(notice).not.toMatch(/CI still runs/);
+    expect(notice, "and the way out is unchanged").toContain("/reviewer");
+  });
 });

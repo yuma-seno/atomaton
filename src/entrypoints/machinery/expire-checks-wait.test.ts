@@ -247,6 +247,27 @@ describe("expire-checks-wait.ts", () => {
   });
 
   /**
+   * #1040: the live ask. The wait's own run is claimed by a newer run — the same ask,
+   * another run id — and that run is working on the node. The hand-back would tell a
+   * person "nothing is running now" over a run that is, so it stands down: no notice,
+   * no label move. #961's recurrence is exactly this case, read off the thread at the
+   * moment the expiry decides.
+   */
+  test("a live claim on the wait's ask stands the expiry down before it says nothing is running", () => {
+    const liveClaim = {
+      id: 902,
+      body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:took=800 run=77 -->\nAtomaton: claimed this turn.",
+    };
+    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
+      rules: standingRules(thread([WAIT_ENDING, liveClaim])),
+    });
+    expect(r.status, r.stderr).toBe(0);
+    expect(postedComments(r)).toEqual([]);
+    expect(labelEdits(r)).toEqual([]);
+    expect(r.stderr).toContain("newer claim");
+  });
+
+  /**
    * #961, hisho PR #45's third expiry: the required checks had already concluded
    * green when the notice posted. A verdict wrote them, and that verdict's flow owns
    * the hand-off — the notice would tell a person to look at checks that already have
