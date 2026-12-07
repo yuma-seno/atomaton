@@ -1,0 +1,479 @@
+diff --git a/src/entrypoints/tools/mcp/files.ts b/src/entrypoints/tools/mcp/files.ts
+index 0f3ce4c45..51b176169 100644
+--- a/src/entrypoints/tools/mcp/files.ts
++++ b/src/entrypoints/tools/mcp/files.ts
+@@ -661,9 +661,17 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
+     found = found.concat((run.stdout || "").split("\n").filter((line) => line.length > 0));
+   }
+ 
++  // The case rule this search actually applied, in the answer rather than only in the
++  // argument that set it. `case_sensitive` is optional and defaults to true, so a
++  // caller who meant `case_sensitive: false` and a caller who never thought about it
++  // get the same list of lines and no way to tell which happened -- and the wrong guess
++  // is invisible in a result that reads like a complete answer: "no such line" rather
++  // than "a line spelled with other capitals".
++  const caseNote = a.case_sensitive ? "case-sensitive" : "case-insensitive";
++
+   if (found.length === 0) {
+     return {
+-      text: `No match for ${a.pattern}${a.glob ? ` in ${a.glob} files` : ""} under ${targets.join(", ")}${skipNote}.`,
++      text: `No match for ${a.pattern}${a.glob ? ` in ${a.glob} files` : ""} under ${targets.join(", ")}${skipNote} (${caseNote}).`,
+     };
+   }
+ 
+@@ -703,7 +711,7 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
+   // matching line(s)" beside "4 or more further lines" -- and the smaller one reads as
+   // no match. Shown + dropped is found, whichever of them is zero.
+   log(`grep ${a.pattern} -> ${found.length} matched, ${kept.length} shown${dropped > 0 ? `, ${dropped} dropped` : ""}`);
+-  return { text: `${found.length} ${what} under ${targets.join(", ")}${skipNote}:\n\n${kept.join("\n")}${note}` };
++  return { text: `${found.length} ${what} under ${targets.join(", ")}${skipNote} (${caseNote}):\n\n${kept.join("\n")}${note}` };
+ }
+ 
+ const GLOB_SCHEMA = z.object({
+diff --git a/src/entrypoints/tools/mcp/github.ts b/src/entrypoints/tools/mcp/github.ts
+index 0d1ad838c..e4a0cd703 100644
+--- a/src/entrypoints/tools/mcp/github.ts
++++ b/src/entrypoints/tools/mcp/github.ts
+@@ -77,7 +77,7 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
+     handler: createRootIssue,
+   }),
+   defineMcpTool({ name: "get_issue", description: "Retrieve one issue's — or, when the number names one, pull request's — title, body, state, labels, timestamps, comment count, and what it is attached to: its parent issue, its sub-issues, and the pull requests that say they close it (each marked merged or not). The result carries `kind` (`issue` or `pull_request`) because the two share one number space, so a read pointed at the other kind still resolves. It does NOT return the comments themselves — use get_issue_comments for those, which takes a range. Returns a JSON object and does not mutate GitHub.", schema: ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, handler: getIssue }),
+-  defineMcpTool({ name: "list_issues", description: "List issue summaries in the current repository, optionally filtered by state and labels. Use this to discover or scan issues; use get_issue when full body and comments are needed. Returns a JSON array and does not mutate GitHub.", schema: LIST_ISSUES_SCHEMA, handler: listIssues }),
++  defineMcpTool({ name: "list_issues", description: "List issue summaries in the current repository, optionally filtered by state and labels. Use this to discover or scan issues; use get_issue when full body and comments are needed. Returns {state, labels, limit, returned, total, issues} and does not mutate GitHub: `state` and `limit` are the values actually applied, defaults included, `returned` is how many `issues` holds, and `total` is how many match the same filter on GitHub -- a `total` above `returned` means this answer is one page of them. (`total_unavailable` says why instead, when the count could not be read.)", schema: LIST_ISSUES_SCHEMA, handler: listIssues }),
+   defineMcpTool({ name: "get_issue_comments", description: "Read a range of one issue's comments, numbered from 1 in the order they were posted. Pass `from` (and optionally `to`) to read exactly the comment a search result pointed at; with no range it returns the last few, and always states which of how many it showed. A comment longer than the read's budget comes back as a marked segment; the marker names the `body_offset` that reads the rest, which needs `from` naming that one comment. Each result also carries the issue's title, state, `kind` (`issue` or `pull_request`), parent, and the pull requests that close it, so a comment read on its own is not mistaken for settled work when its pull request is still open. Returns JSON and does not mutate GitHub.", schema: ISSUE_COMMENTS_SCHEMA, handler: getIssueComments }),
+   defineMcpTool({ name: "create_pr", description: "Create a pull request from the checked-out Atomaton branch and return its number, URL and base. The base is resolved from the tree and is not yours to choose: a sub-issue's pull request targets its parent's branch, and anything else targets the configured base branch. Call commit_and_push first: this tool requires a clean worktree and exact local/remote HEAD equality, and it never pushes for you. On success it dispatches CI validation -- NOT the reviewer directly: validation runs the checks and then dispatches whichever agent the result calls for, the reviewer when they pass and the engineer when they do not. Read `validation_dispatched`: when it is true the session ends here and you are re-invoked later; when it is false nothing is scheduled and the session stays open for you to act.", schema: CREATE_PR_SCHEMA, handler: createPr }),
+   defineMcpTool({
+@@ -96,7 +96,7 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
+   }),
+   defineMcpTool({ name: "get_pr", description: "Retrieve one pull request's metadata, including state and base/head branches. Use this for PR status and identity; use get_pr_diff or review tools for code and review details. Returns a JSON object and does not mutate GitHub.", schema: PR_CONTEXT_NUMBER_ARG_SCHEMA, handler: getPr }),
+   defineMcpTool({ name: "get_pr_diff", description: "Retrieve one pull request's unified diff, saved to a file rather than returned as text: the result is that path and a summary, never the diff itself. The file holds the whole diff when it fits; past that it holds the first part, with a note where the cut falls and `truncated` plus `dropped` saying how much is missing, so read it as partial rather than as all of it. Read the part you need from that path with the `read` tool and a line range, and `grep -n '^diff --git' <path>` shows where each file's section starts. Calling it again for the same pull request overwrites the file with the diff as it is at that call. Returns {saved_to, files_changed, insertions, deletions, truncated, dropped} and does not change GitHub.", schema: PR_CONTEXT_NUMBER_ARG_SCHEMA, handler: getPrDiff }),
+-  defineMcpTool({ name: "list_prs", description: "List pull request summaries in the current repository, optionally filtered by state. Use this to discover PRs; use get_pr for full metadata. Returns a JSON array and does not mutate GitHub.", schema: LIST_PRS_SCHEMA, handler: listPrs }),
++  defineMcpTool({ name: "list_prs", description: "List pull request summaries in the current repository, optionally filtered by state. Use this to discover PRs; use get_pr for full metadata. Returns {state, limit, returned, total, pull_requests} and does not mutate GitHub: `state` and `limit` are the values actually applied, defaults included, `returned` is how many `pull_requests` holds, and `total` is how many match the same filter on GitHub -- a `total` above `returned` means this answer is one page of them. (`total_unavailable` says why instead, when the count could not be read.)", schema: LIST_PRS_SCHEMA, handler: listPrs }),
+   defineMcpTool({ name: "search_remote_code", description: "Search code through GitHub within the current repository. Use this for remote repository text or symbol discovery when local filesystem search is unavailable; do not use it for uncommitted changes. Returns GitHub CLI search text; a long result is truncated and says so where the cut falls.", schema: SEARCH_CODE_SCHEMA, handler: searchCode }),
+   defineMcpTool({ name: "get_branch", description: "Retrieve GitHub's branch metadata for an exact branch name, or report that no such branch exists. Use this to inspect remote branch identity and protection information, not local worktree state. A branch that is not there is an answer, not an error: it returns `{branch, exists: false}`, so this is the tool for checking before you create one. When the branch does exist it returns `branch`, `exists`, `sha` and `protected` -- the head commit's SHA, not the commit itself; use get_pr_diff or bash git log for commit content. Does not mutate GitHub.", schema: GET_BRANCH_SCHEMA, handler: getBranch }),
+   defineMcpTool({
+diff --git a/src/entrypoints/tools/mcp/lib/github/issues.ts b/src/entrypoints/tools/mcp/lib/github/issues.ts
+index 58da743f5..cf9a71515 100644
+--- a/src/entrypoints/tools/mcp/lib/github/issues.ts
++++ b/src/entrypoints/tools/mcp/lib/github/issues.ts
+@@ -34,7 +34,7 @@ import { getAgentIssueLauncher } from "../../../../../adapters/runner/config.ts"
+ import { dispatchAgentOnFiledIssue, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
+ import type { DispatchOutcome } from "../../../../../adapters/actions/dispatch.ts";
+ import type { ReportingRun } from "../../../../../domain/work/filed-issue.ts";
+-import { log, REPO, mcpFail, ghJsonOrThrow, resolveIssueId, ISSUE_NUMBER_ARG, ISSUE_NUMBER_ARG_SCHEMA, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, LIST_ISSUES_SCHEMA, MIN_COMMENT_BUDGET } from "./plumbing.ts";
++import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_NUMBER_ARG, ISSUE_NUMBER_ARG_SCHEMA, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, LIST_ISSUES_SCHEMA, MIN_COMMENT_BUDGET } from "./plumbing.ts";
+ import { notifyTagPrefix, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
+ 
+ /**
+@@ -457,13 +457,33 @@ export function getIssue(a: z.infer<typeof ISSUE_CONTEXT_NUMBER_ARG_SCHEMA>): st
+   });
+ }
+ 
++/** The state names `gh issue list` takes, in GitHub's own vocabulary. */
++const ISSUE_STATES: Record<string, string[]> = {
++  open: ["OPEN"],
++  closed: ["CLOSED"],
++  all: ["OPEN", "CLOSED"],
++};
++
++/**
++ * Issue summaries, with the filters actually applied and how many there are in all.
++ *
++ * The state, the limit and the labels are arguments this tool defaults silently, and the
++ * old answer carried none of them: the result was a bare array, so a caller who left
++ * `state` out got open issues with nothing saying `closed` was never searched, and one
++ * who left `limit` out got 30 with nothing saying the repository held more. `returned`
++ * beside `total` is what makes a capped answer readable as one.
++ */
+ export function listIssues(a: z.infer<typeof LIST_ISSUES_SCHEMA>): string {
+   const state = a.state ?? "open";
+   const limit = a.limit ?? 30;
+   const labels = a.labels ?? [];
+   const cmd = ["issue", "list", "--repo", REPO, "--state", state, "--limit", String(limit), "--json", "number,title,state,labels"];
+   for (const l of labels) cmd.push("--label", l);
+-  return JSON.stringify(ghJsonOrThrow(...cmd) ?? []);
++  const issues = ghJsonOrThrow<unknown[]>(...cmd) ?? [];
++  // A page short of `limit` is the whole set -- `gh` fetches up to `limit` and stops --
++  // so there is nothing left to count, and a second request would only confirm it.
++  const counts = issues.length < limit ? { total: issues.length } : filterCount("issues", ISSUE_STATES[state]!, labels);
++  return JSON.stringify({ state, ...(labels.length ? { labels } : {}), limit, returned: issues.length, ...counts, issues });
+ }
+ 
+ /**
+diff --git a/src/entrypoints/tools/mcp/lib/github/plumbing.ts b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
+index fb3edffa8..c1cf7e77c 100644
+--- a/src/entrypoints/tools/mcp/lib/github/plumbing.ts
++++ b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
+@@ -16,7 +16,7 @@
+  * `console.error()` (`log()` below) for logging.
+  */
+ 
+-import { gh, ghGraphql, splitConcatenatedJson } from "../../../../../adapters/github/gh.ts";
++import { gh, ghGraphql, ghGraphqlRead, splitConcatenatedJson } from "../../../../../adapters/github/gh.ts";
+ import { resolveRepoSlug } from "../../../../../adapters/github/repo-slug.ts";
+ import { positiveInt, stringArray, z } from "../../../../../adapters/mcp/mcp-tool.ts";
+ import { TOOL_OUTPUT_BUDGET } from "../../../../../shared/tool-output.ts";
+@@ -75,6 +75,50 @@ export function ghJsonPagesOrThrow<T>(...args: string[]): T[] {
+   return flat;
+ }
+ 
++/**
++ * How many objects a listing's filter matches, as GitHub counts them.
++ *
++ * A list answer stops at `limit`, so its length is how many were SHOWN and never how
++ * many there are: 30 back from a repository holding 87 is a page, and nothing in the
++ * answer said so. `totalCount` is GitHub's own count of the same filter in one request,
++ * and unlike `gh --paginate` it does not stop counting at the pagination ceiling.
++ *
++ * A failure is not the listing's failure — the rows are already read, and the count is
++ * decoration on them — so the reason is returned for the answer to carry instead of
++ * being thrown over a list that succeeded. The caller shapes the two cases into the
++ * same fields, which is why the two keys are spelled here rather than there.
++ */
++export function filterCount(
++  field: "issues" | "pullRequests",
++  states: string[],
++  labels: string[],
++): { total: number } | { total_unavailable: string } {
++  const [owner, name] = REPO.split("/", 2);
++  if (!owner || !name) return { total_unavailable: `"${REPO}" is not an owner/name repository` };
++  // States and labels are spelled into the query rather than passed as variables:
++  // `gh api graphql -F` in this adapter carries scalars, and a GraphQL list literal is
++  // exactly what a JSON array already reads as. Only the label names come from a caller,
++  // and `JSON.stringify` quotes them as GraphQL strings.
++  const filter = [
++    `states:[${states.join(",")}]`,
++    ...(labels.length ? [`labels:${JSON.stringify(labels)}`] : []),
++  ].join(",");
++  const query =
++    `query($owner:String!,$repo:String!){repository(owner:$owner,name:$repo){` +
++    `${field}(${filter}){totalCount}}}`;
++  try {
++    const data = ghGraphqlRead<{ repository?: Record<string, { totalCount: number } | undefined> }>(query, {
++      owner,
++      name,
++    });
++    const count = data.repository?.[field]?.totalCount;
++    // A missing field is GitHub answering something else, not zero of them.
++    return typeof count === "number" ? { total: count } : { total_unavailable: "GitHub returned no totalCount" };
++  } catch (error) {
++    return { total_unavailable: (error as Error).message };
++  }
++}
++
+ export async function resolveIssueId(number: number): Promise<string> {
+   const [owner, repo] = REPO.split("/", 2);
+   const d = ghGraphql<{ repository: { issue: { id: string } } }>(
+diff --git a/src/entrypoints/tools/mcp/lib/github/pr-read.ts b/src/entrypoints/tools/mcp/lib/github/pr-read.ts
+index 53c519013..a15b107b7 100644
+--- a/src/entrypoints/tools/mcp/lib/github/pr-read.ts
++++ b/src/entrypoints/tools/mcp/lib/github/pr-read.ts
+@@ -15,7 +15,7 @@ import { decideMergeReadiness, formatBlockers, type MergeSignals } from "../../.
+ import { gatherMergeSignals } from "../../../../../adapters/github/merge-signals.ts";
+ import { readTargetState } from "../../../../../adapters/github/target-state.ts";
+ import { logOp } from "../../../../../adapters/runner/ops-log.ts";
+-import { REPO, log, mcpFail, ghJsonOrThrow, ghJsonPagesOrThrow, PR_CONTEXT_NUMBER_ARG_SCHEMA, prContextNumber, LIST_PRS_SCHEMA, SEARCH_CODE_SCHEMA, GET_BRANCH_SCHEMA, GET_CHECK_RUNS_SCHEMA, PER_ITEM_BUDGET, pick } from "./plumbing.ts";
++import { REPO, log, mcpFail, ghJsonOrThrow, ghJsonPagesOrThrow, filterCount, PR_CONTEXT_NUMBER_ARG_SCHEMA, prContextNumber, LIST_PRS_SCHEMA, SEARCH_CODE_SCHEMA, GET_BRANCH_SCHEMA, GET_CHECK_RUNS_SCHEMA, PER_ITEM_BUDGET, pick } from "./plumbing.ts";
+ 
+ export function getPr(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): string {
+   const pr = readPullRequestOrThrow<{ body?: unknown }>(REPO, prContextNumber(a), [
+@@ -43,10 +43,27 @@ export function getPrDiff(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): stri
+   return JSON.stringify(savePrDiff(REPO, number, read.diff));
+ }
+ 
++/** The state names `gh pr list` takes, in GitHub's own vocabulary. A merged pull request
++ * is `MERGED` there and `CLOSED` here, so the two are named separately. */
++const PR_STATES: Record<string, string[]> = {
++  open: ["OPEN"],
++  closed: ["CLOSED"],
++  merged: ["MERGED"],
++  all: ["OPEN", "CLOSED", "MERGED"],
++};
++
++/**
++ * Pull request summaries, with the filters actually applied and how many there are in
++ * all — the same answer `list_issues` gives, for the same reason: `state` and `limit`
++ * are silently defaulted, so a bare array said neither what was searched nor whether
++ * the 30 it held were all of them.
++ */
+ export function listPrs(a: z.infer<typeof LIST_PRS_SCHEMA>): string {
+   const state = a.state ?? "open";
+   const limit = a.limit ?? 30;
+-  return JSON.stringify(ghJsonOrThrow("pr", "list", "--repo", REPO, "--state", state, "--limit", String(limit), "--json", "number,title,state,headRefName,baseRefName") ?? []);
++  const pullRequests = ghJsonOrThrow<unknown[]>("pr", "list", "--repo", REPO, "--state", state, "--limit", String(limit), "--json", "number,title,state,headRefName,baseRefName") ?? [];
++  const counts = pullRequests.length < limit ? { total: pullRequests.length } : filterCount("pullRequests", PR_STATES[state]!, []);
++  return JSON.stringify({ state, limit, returned: pullRequests.length, ...counts, pull_requests: pullRequests });
+ }
+ 
+ /**
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index 7174fbf87..dcb43e50b 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -4800,10 +4800,135 @@ describe("mcp/github.ts", () => {
+       expect(issueList).toContain("atomaton/sub-issue");
+       // The stringified limit passed validation and reached `gh` as 5.
+       expect(issueList[issueList.indexOf("--limit") + 1]).toBe("5");
++
++      // #1033: the answer names the filter it applied and how many issues it holds. An
++      // empty page is every issue the filter matches, so no count request was needed --
++      // and made none.
++      expect(JSON.parse(r.result.content[0].text)).toEqual({
++        state: "open",
++        labels: ["atomaton/sub-issue"],
++        limit: 5,
++        returned: 0,
++        total: 0,
++        issues: [],
++      });
++      expect(calls.some((c) => c.includes("graphql"))).toBe(false);
++    } finally {
++      removeTemp(dir);
++    }
++  });
++
++  /**
++   * #1033: `state` and `limit` are defaults this tool applies silently, and the answer
++   * used to be a bare array — so "30 issues" said neither that only `open` had been
++   * searched nor that the repository held more. `returned` beside `total` is what makes
++   * a page readable as one, and `total` is the filter's count from GitHub, not the
++   * length of the page that came back.
++   */
++  test("list_issues names the filters it applied and counts the filter, not the page", async () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-list-issues-count-"));
++    const log = join(dir, "gh.log");
++    try {
++      const page = Array.from({ length: 5 }, (_, i) => ({ number: i + 1, title: `issue ${i + 1}`, state: "OPEN", labels: [] }));
++      const r = await sendRequest(
++        "github.ts",
++        { jsonrpc: "2.0", id: 25, method: "tools/call", params: { name: "list_issues", arguments: { limit: 5 } } },
++        {
++          ...fakeGhSeam(),
++          FAKE_GH_LOG: log,
++          FAKE_GH_RESPONSES: JSON.stringify([
++            { match: ["issue", "list"], stdout: JSON.stringify(page) },
++            { match: ["graphql", "totalCount"], stdout: JSON.stringify({ data: { repository: { issues: { totalCount: 87 } } } }) },
++          ]),
++        },
++      );
++      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
++      expect(JSON.parse(r.result.content[0].text)).toEqual({
++        state: "open",
++        limit: 5,
++        returned: 5,
++        total: 87,
++        issues: page,
++      });
++
++      // Counted over the filter the list was given: a total from a wider state would be
++      // a different number wearing this one's name.
++      const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
++      const count = (calls.find((c) => c.includes("graphql")) ?? []).join(" ");
++      expect(count).toContain("issues(states:[OPEN])");
++    } finally {
++      removeTemp(dir);
++    }
++  });
++
++  /**
++   * The count is decoration on a list that already succeeded, so a count that cannot be
++   * read must not take the list with it — and must not leave `total` saying something it
++   * never measured, the page's own length being the wrong number this tool was fixed to
++   * stop reporting.
++   */
++  test("list_issues keeps the list and says why when the count cannot be read", async () => {
++    const page = Array.from({ length: 5 }, (_, i) => ({ number: i + 1, title: `issue ${i + 1}`, state: "OPEN", labels: [] }));
++    const r = await sendRequest(
++      "github.ts",
++      { jsonrpc: "2.0", id: 27, method: "tools/call", params: { name: "list_issues", arguments: { limit: 5 } } },
++      {
++        ...fakeGhSeam(),
++        FAKE_GH_RESPONSES: JSON.stringify([
++          { match: ["issue", "list"], stdout: JSON.stringify(page) },
++          { match: ["graphql"], code: 1, stdout: "totalCount query failed" },
++        ]),
++      },
++    );
++    expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
++    const answer = JSON.parse(r.result.content[0].text);
++    expect(answer).toMatchObject({ state: "open", limit: 5, returned: 5, issues: page });
++    expect(answer.total).toBeUndefined();
++    expect(answer.total_unavailable).toContain("GraphQL query failed");
++  });
++
++  /** The same answer for pull requests, whose `merged` state is its own rather than a
++   * shade of `closed`. */
++  test("list_prs names the filters it applied and counts the filter, not the page", async () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-list-prs-count-"));
++    const log = join(dir, "gh.log");
++    try {
++      const page = Array.from({ length: 3 }, (_, i) => ({
++        number: 100 + i,
++        title: `pull request ${i + 1}`,
++        state: "MERGED",
++        headRefName: "work",
++        baseRefName: "main",
++      }));
++      const r = await sendRequest(
++        "github.ts",
++        { jsonrpc: "2.0", id: 26, method: "tools/call", params: { name: "list_prs", arguments: { state: "merged", limit: 3 } } },
++        {
++          ...fakeGhSeam(),
++          FAKE_GH_LOG: log,
++          FAKE_GH_RESPONSES: JSON.stringify([
++            { match: ["pr", "list"], stdout: JSON.stringify(page) },
++            { match: ["graphql", "pullRequests"], stdout: JSON.stringify({ data: { repository: { pullRequests: { totalCount: 41 } } } }) },
++          ]),
++        },
++      );
++      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
++      expect(JSON.parse(r.result.content[0].text)).toEqual({
++        state: "merged",
++        limit: 3,
++        returned: 3,
++        total: 41,
++        pull_requests: page,
++      });
++
++      const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
++      const count = (calls.find((c) => c.includes("graphql")) ?? []).join(" ");
++      expect(count).toContain("pullRequests(states:[MERGED])");
+     } finally {
+       removeTemp(dir);
+     }
+   });
++
+ });
+ 
+ describe("mcp/shell.ts", () => {
+@@ -4848,6 +4973,38 @@ describe("mcp/shell.ts", () => {
+     const result = JSON.parse(response.result.content[0].text);
+     expect(result.status).toBe("timeout");
+   });
++
++  /**
++   * #1033: `working_directory` is optional and defaulted to this server's own, so a
++   * command's output said nothing about where it had run — and a relative path resolved
++   * somewhere a caller did not expect reads as "the command found nothing" rather than
++   * as the wrong directory. `pwd` is the control: the field and the command's own answer
++   * agree only when the value reported is the one the process really started in.
++   */
++  test("names the directory the command actually ran in", async () => {
++    const defaulted = JSON.parse(
++      (
++        await sendRequest("shell.ts", {
++          jsonrpc: "2.0", id: 4, method: "tools/call",
++          params: { name: "bash", arguments: { command: "pwd", timeout_seconds: 5 } },
++        })
++      ).result.content[0].text,
++    );
++    expect(defaulted.working_directory).toBe(process.cwd());
++    expect(defaulted.stdout.trim()).toBe(defaulted.working_directory);
++
++    // Relative in, absolute out: the frame the caller could not tell from the default.
++    const named = JSON.parse(
++      (
++        await sendRequest("shell.ts", {
++          jsonrpc: "2.0", id: 5, method: "tools/call",
++          params: { name: "bash", arguments: { command: "pwd", working_directory: "src", timeout_seconds: 5 } },
++        })
++      ).result.content[0].text,
++    );
++    expect(named.working_directory).toBe(join(process.cwd(), "src"));
++    expect(named.stdout.trim()).toBe(named.working_directory);
++  });
+ });
+ 
+ describe("mcp/atomaton.ts", () => {
+@@ -6557,6 +6714,36 @@ describe("mcp/files.ts", () => {
+     expect(r.result.content[0].text).toContain("No match");
+   });
+ 
++  /**
++   * #1033: `case_sensitive` is optional with a default of true, so the answer to a caller
++   * who asked for case-insensitivity and the answer to one who never mentioned it were
++   * the same shape — and "No match" reads as the pattern's verdict either way, when all
++   * it may mean is that the line is spelled with other capitals. Both ends of the tool
++   * name the rule that actually ran, a count line and a no-match line alike.
++   */
++  test("grep names the case rule it applied, on a match and on a miss", async () => {
++    const root = fixture({ "a.ts": "const Wanted = 1;\n" });
++
++    // Default: case-sensitive, so the lowercase pattern is a miss and says which rule
++    // made it one.
++    const missed = (await call(root, "grep", { pattern: "wanted" })).result.content[0].text;
++    expect(missed).toContain("No match");
++    expect(missed).toContain("(case-sensitive)");
++
++    // The same pattern, still the default: the capital is matched and the count line
++    // carries the rule.
++    const matched = (await call(root, "grep", { pattern: "Wanted" })).result.content[0].text;
++    expect(matched.startsWith("1 matching line(s) under")).toBe(true);
++    expect(matched).toContain("(case-sensitive):");
++    expect(matched).toContain("a.ts:1:const Wanted = 1;");
++
++    // Asked for case-insensitivity, and the answer says so rather than leaving the
++    // caller to remember the argument.
++    const folded = (await call(root, "grep", { pattern: "wanted", case_sensitive: false })).result.content[0].text;
++    expect(folded).toContain("(case-insensitive):");
++    expect(folded).toContain("a.ts:1:const Wanted = 1;");
++  });
++
+   /**
+    * `context` is the lines around each match, on the search itself. It is the one
+    * argument of this tool no test covered when #627 was filed, and the one whose
+diff --git a/src/entrypoints/tools/mcp/shell.ts b/src/entrypoints/tools/mcp/shell.ts
+index ca0ff536f..c86b2fc15 100644
+--- a/src/entrypoints/tools/mcp/shell.ts
++++ b/src/entrypoints/tools/mcp/shell.ts
+@@ -17,6 +17,7 @@ import { buildMcpTools, defineMcpTool, serveMcpServer, z } from "../../../adapte
+ import { literalsFrom, redact } from "../../../shared/redaction.ts";
+ import { capText, TOOL_OUTPUT_BUDGET } from "../../../shared/tool-output.ts";
+ import { RUN_CREDENTIALS } from "../../../domain/delivery/declared-secrets.ts";
++import { resolve } from "node:path";
+ 
+ /**
+  * This server's diagnostics, prefixed like every other server's.
+@@ -78,7 +79,7 @@ const SECRET_LITERALS = literalsFrom(process.env, SECRET_ENV_NAMES);
+ 
+ const SHELL_EXECUTE_SCHEMA = z.object({
+   command: z.string().min(1).describe("Shell command to execute with bash."),
+-  working_directory: z.string().optional().describe("Directory in which to run the command. Must be inside the checked-out repository; anywhere else is refused. Defaults to the server working directory."),
++  working_directory: z.string().optional().describe("Directory in which to run the command. Must be inside the checked-out repository; anywhere else is refused. Defaults to the server working directory, and the result names the absolute path it actually ran in."),
+   environment_variables: z.record(z.string()).optional().describe("Environment variables to add or override for this command."),
+   input_data: z.string().optional().describe("Text to provide on standard input."),
+   timeout_seconds: z.number().int().min(1).max(3600).optional().default(300).describe("Maximum foreground execution time in seconds. Defaults to 300."),
+@@ -113,8 +114,15 @@ function logCommand(command: string): void {
+ async function executeShell(args: z.infer<typeof SHELL_EXECUTE_SCHEMA>): Promise<string> {
+   const startedAt = Date.now();
+   logCommand(args.command);
++  // The directory the command actually runs in, named back in the result.
++  // `working_directory` is optional and defaults to this process's own, so a caller who
++  // left it out and one whose value was silently dropped both get an answer with no
++  // trace of where it ran -- and a relative path resolved somewhere else reads as a
++  // command that found nothing rather than as the wrong directory. Absolute, because a
++  // relative one is the frame the caller already cannot tell apart from the default.
++  const cwd = resolve(args.working_directory ?? process.cwd());
+   const child = Bun.spawn(["bash", "-lc", args.command], {
+-    cwd: args.working_directory ?? process.cwd(),
++    cwd,
+     env: { ...process.env, ...args.environment_variables },
+     stdin: args.input_data === undefined ? "ignore" : "pipe",
+     stdout: "pipe",
+@@ -172,6 +180,7 @@ async function executeShell(args: z.infer<typeof SHELL_EXECUTE_SCHEMA>): Promise
+   return JSON.stringify({
+     status: timedOut ? "timeout" : exitCode === 0 ? "completed" : "failed",
+     exit_code: exitCode,
++    working_directory: cwd,
+     stdout: out.text,
+     stderr: err.text,
+     output_truncated: out.truncated || err.truncated,
+@@ -182,7 +191,7 @@ async function executeShell(args: z.infer<typeof SHELL_EXECUTE_SCHEMA>): Promise
+ const { tools, dispatch } = buildMcpTools([
+   defineMcpTool({
+     name: "bash",
+-    description: "Execute one foreground bash command and return its exit code, stdout, stderr, and duration. Use this for tests, builds, linting, and focused read-only inspection. Set timeout_seconds for commands that may run longer than five minutes. Commands run on the same machine and with the same filesystem as every other tool: a file you write in the repository is the same file `github` commits and the files server reads, at the same path. Writes OUTSIDE the repository mostly fail rather than silently not persisting: $HOME is not writable and system packages cannot be installed. $HOME itself also cannot be LISTED -- `ls ~` is refused -- while paths under it can be read and executed, so use `command -v` or a direct path rather than listing the home directory to find a toolchain. /tmp is writable. Within it, `/tmp/atomaton-workspace` is the one place that SURVIVES: anything you leave there is restored on the next run on this issue and is shared with the other agents working on it. Put notes, scratch scripts and intermediate output there rather than in the repository, where they would be committed as part of the work. Elsewhere under /tmp is fine for scratch that does not need to outlive the run. That is a real error you can read, not a write that looks like it worked. If something must persist, add it to `environment.setup_commands` in .github/atomaton/config.yaml and say so in your report; a person merges that and the next run has it. Some commands are routed to MCP tools instead of running here -- Git mutations, `gh`, `curl`, `wget`, `ssh`, `scp`, `rsync` -- and the set may grow, so read the refusal rather than assuming a fixed list: each one names the tool to use in its place. Read-only Git inspection (status, diff, log) runs normally. Output is capped: a long stdout or stderr keeps its beginning and its END, with a marker naming how much was dropped from the middle, and `output_truncated` set. So a build log keeps its failure -- but if you see that marker, narrow the command (a specific test, `grep`, `tail`) rather than re-running the same one and expecting more.",
++    description: "Execute one foreground bash command and return its exit code, the directory it ran in, stdout, stderr, and duration. Use this for tests, builds, linting, and focused read-only inspection. Set timeout_seconds for commands that may run longer than five minutes. Commands run on the same machine and with the same filesystem as every other tool: a file you write in the repository is the same file `github` commits and the files server reads, at the same path. Writes OUTSIDE the repository mostly fail rather than silently not persisting: $HOME is not writable and system packages cannot be installed. $HOME itself also cannot be LISTED -- `ls ~` is refused -- while paths under it can be read and executed, so use `command -v` or a direct path rather than listing the home directory to find a toolchain. /tmp is writable. Within it, `/tmp/atomaton-workspace` is the one place that SURVIVES: anything you leave there is restored on the next run on this issue and is shared with the other agents working on it. Put notes, scratch scripts and intermediate output there rather than in the repository, where they would be committed as part of the work. Elsewhere under /tmp is fine for scratch that does not need to outlive the run. That is a real error you can read, not a write that looks like it worked. If something must persist, add it to `environment.setup_commands` in .github/atomaton/config.yaml and say so in your report; a person merges that and the next run has it. Some commands are routed to MCP tools instead of running here -- Git mutations, `gh`, `curl`, `wget`, `ssh`, `scp`, `rsync` -- and the set may grow, so read the refusal rather than assuming a fixed list: each one names the tool to use in its place. Read-only Git inspection (status, diff, log) runs normally. Output is capped: a long stdout or stderr keeps its beginning and its END, with a marker naming how much was dropped from the middle, and `output_truncated` set. So a build log keeps its failure -- but if you see that marker, narrow the command (a specific test, `grep`, `tail`) rather than re-running the same one and expecting more.",
+     schema: SHELL_EXECUTE_SCHEMA,
+     handler: executeShell,
+   }),

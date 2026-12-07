@@ -1,0 +1,73 @@
+##
+ [GitHub GraphQL API documentation](//duckduckgo.com/l/?uddg=https%3A%2F%2Fdocs.github.com%2Fen%2Fgraphql&rut=1bf4d3fd3ec0ca6df775c2a6d187c2dceb1f1bcfe05dcf78ea9cb0eb9ad39766)
+
+ [docs.github.com/en/graphql](//duckduckgo.com/l/?uddg=https%3A%2F%2Fdocs.github.com%2Fen%2Fgraphql&rut=1bf4d3fd3ec0ca6df775c2a6d187c2dceb1f1bcfe05dcf78ea9cb0eb9ad39766)
+
+ [To create integrations, retrieve data, and automate your workflows, use the GitHub GraphQL API. The GitHub GraphQL API offers more precise and flexible queries than the GitHub REST API.](//duckduckgo.com/l/?uddg=https%3A%2F%2Fdocs.github.com%2Fen%2Fgraphql&rut=1bf4d3fd3ec0ca6df775c2a6d187c2dceb1f1bcfe05dcf78ea9cb0eb9ad39766)
+
+##
+ [how to get total issues count of repository from github api ?](//duckduckgo.com/l/?uddg=https%3A%2F%2Fgithub.com%2Forgs%2Fcommunity%2Fdiscussions%2F61508&rut=77e7600808d8f3a24cf240e75f7ec0e31e924af3a60744db3ebc10a1ef4b35a8)
+
+ [github.com/orgs/community/discussions/61508](//duckduckgo.com/l/?uddg=https%3A%2F%2Fgithub.com%2Forgs%2Fcommunity%2Fdiscussions%2F61508&rut=77e7600808d8f3a24cf240e75f7ec0e31e924af3a60744db3ebc10a1ef4b35a8)
+
+ [Recently i tried to fetch a repository's total issues count without getting those issues itself, i tried many methods to get that count but in the end i got frustated.](//duckduckgo.com/l/?uddg=https%3A%2F%2Fgithub.com%2Forgs%2Fcommunity%2Fdiscussions%2F61508&rut=77e7600808d8f3a24cf240e75f7ec0e31e924af3a60744db3ebc10a1ef4b35a8)
+
+##
+ [[Bug]: openIssuesTotal under-counts when open PRs are ... - GitHub](//duckduckgo.com/l/?uddg=https%3A%2F%2Fgithub.com%2FJSONbored%2Fgittensory%2Fissues%2F159&rut=6f0a895eaef9ddcdd0e609788b8f0757d2004b14e5fea1dd3f71f674d169e92e)
+
+ [github.com/JSONbored/gittensory/issues/159](//duckduckgo.com/l/?uddg=https%3A%2F%2Fgithub.com%2FJSONbored%2Fgittensory%2Fissues%2F159&rut=6f0a895eaef9ddcdd0e609788b8f0757d2004b14e5fea1dd3f71f674d169e92e)
+
+ [GitHub GraphQL repository.issues is an IssueConnection for issues; open pull requests are already exposed separately through repository.pullRequests. Subtracting PR totals double-excludes PRs and depresses the authoritative expected count used by the open-issue backfill pipeline.](//duckduckgo.com/l/?uddg=https%3A%2F%2Fgithub.com%2FJSONbored%2Fgittensory%2Fissues%2F159&rut=6f0a895eaef9ddcdd0e609788b8f0757d2004b14e5fea1dd3f71f674d169e92e)
+
+##
+ [Issues - GitHub Docs](//duckduckgo.com/l/?uddg=https%3A%2F%2Fdocs.github.com%2Fen%2Fgraphql%2Freference%2Fissues&rut=ec27513482d8e783f45dc5741c66d14dc9da87d5d54c8fb95f94c80782801a4c)
+
+ [docs.github.com/en/graphql/reference/issues](//duckduckgo.com/l/?uddg=https%3A%2F%2Fdocs.github.com%2Fen%2Fgraphql%2Freference%2Fissues&rut=ec27513482d8e783f45dc5741c66d14dc9da87d5d54c8fb95f94c80782801a4c)
+
+ [Adds one or more pull requests as manually linked closing references on an issue. The target must be an issue, not a pull request.](//duckduckgo.com/l/?uddg=https%3A%2F%2Fdocs.github.com%2Fen%2Fgraphql%2Freference%2Fissues&rut=ec27513482d8e783f45dc5741c66d14dc9da87d5d54c8fb95f94c80782801a4c)
+
+##
+ [Github GraphQL API get count of issues on particular date](//duckduckgo.com/l/?uddg=https%3A%2F%2Fstackoverflow.com%2Fquestions%2F65475413%2Fgithub%2Dgraphql%2Dapi%2Dget%2Dcount%2Dof%2Dissues%2Don%2Dparticular%2Ddate&rut=b8b53f2dd95cdbd02f3431e35569ae2cfe1fbdb0d9328717b430ee344d1ace06)
+
+ [stackoverflow.com/questions/65475413/github-graphql-api-get-count-of-issues-on-particular-date](//duckduckgo.com/l/?uddg=https%3A%2F%2Fstackoverflow.com%2Fquestions%2F65475413%2Fgithub%2Dgraphql%2Dapi%2Dget%2Dcount%2Dof%2Dissues%2Don%2Dparticular%2Ddate&rut=b8b53f2dd95cdbd02f3431e35569ae2cfe1fbdb0d9328717b430ee344d1ace06)
+
+ [Searched the docs but couldn't find anything relevant, Is there a way we can query the number of open issues that were open at a historical date? say, the totalCount of open issues for the repository on 10-12-2020?](//duckduckgo.com/l/?uddg=https%3A%2F%2Fstackoverflow.com%2Fquestions%2F65475413%2Fgithub%2Dgraphql%2Dapi%2Dget%2Dcount%2Dof%2Dissues%2Don%2Dparticular%2Ddate&rut=b8b53f2dd95cdbd02f3431e35569ae2cfe1fbdb0d9328717b430ee344d1ace06)
+
+##
+ [How to Get All Issues Linked to a Pull Request](//duckduckgo.com/l/?uddg=https%3A%2F%2Fdev.to%2Fashleypean%2Fhow%2Dto%2Dget%2Dall%2Dissues%2Dlinked%2Dto%2Da%2Dpull%2Drequest%2Dc8p&rut=9804ac4410823b6f8a18485b1c91f53e64d5754fb52fa33ca0a05f2ab24438be)
+
+ [dev.to/ashleypean/how-to-get-all-issues-linked-to-a-pull-request-c8p](//duckduckgo.com/l/?uddg=https%3A%2F%2Fdev.to%2Fashleypean%2Fhow%2Dto%2Dget%2Dall%2Dissues%2Dlinked%2Dto%2Da%2Dpull%2Drequest%2Dc8p&rut=9804ac4410823b6f8a18485b1c91f53e64d5754fb52fa33ca0a05f2ab24438be)
+
+ [However because of the increased flexibility of GraphQL APIs, there is some functionality that is available in GraphQL that is not available in REST. So today, we'll explore how to use Github's GraphQL API to find all issues linked to a pull request.](//duckduckgo.com/l/?uddg=https%3A%2F%2Fdev.to%2Fashleypean%2Fhow%2Dto%2Dget%2Dall%2Dissues%2Dlinked%2Dto%2Da%2Dpull%2Drequest%2Dc8p&rut=9804ac4410823b6f8a18485b1c91f53e64d5754fb52fa33ca0a05f2ab24438be)
+
+##
+ [Count open pull requests and issues on GitHub - Stack Overflow](//duckduckgo.com/l/?uddg=https%3A%2F%2Fstackoverflow.com%2Fquestions%2F40534533%2Fcount%2Dopen%2Dpull%2Drequests%2Dand%2Dissues%2Don%2Dgithub&rut=e11b82b28d6a0a2a3324c4a8fbef310b7a13b73199bc347aee4620b9a246299a)
+
+ [stackoverflow.com/questions/40534533/count-open-pull-requests-and-issues-on-github](//duckduckgo.com/l/?uddg=https%3A%2F%2Fstackoverflow.com%2Fquestions%2F40534533%2Fcount%2Dopen%2Dpull%2Drequests%2Dand%2Dissues%2Don%2Dgithub&rut=e11b82b28d6a0a2a3324c4a8fbef310b7a13b73199bc347aee4620b9a246299a)
+
+ [I like to count all open pull requests and issues in a repository with help of the GitHub API. I found out that the API endpoint /repos/:owner/:repo result contains a open_issues property. However this is the sum of the amount of issues and pull requests. Is there a way to get or calculate the amount of open issue and pull requersts in a repository?](//duckduckgo.com/l/?uddg=https%3A%2F%2Fstackoverflow.com%2Fquestions%2F40534533%2Fcount%2Dopen%2Dpull%2Drequests%2Dand%2Dissues%2Don%2Dgithub&rut
+=e11b82b28d6a0a2a3324c4a8fbef310b7a13b73199bc347aee4620b9a246299a)
+
+##
+ [How to build a GitHub issues dashboard in thirty minutes or less](//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.appsmith.com%2Fblog%2Fhow%2Dto%2Dbuild%2Da%2Dgithub%2Dissues%2Ddashboard%2Din%2Dthirty%2Dminutes%2Dor%2Dless&rut=02930f215d7fbd02c45b165098f088a7b11d54c97bcd55c53d93d48d9488c2ad)
+
+ [www.appsmith.com/blog/how-to-build-a-github-issues-dashboard-in-thirty-minutes-or-less](//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.appsmith.com%2Fblog%2Fhow%2Dto%2Dbuild%2Da%2Dgithub%2Dissues%2Ddashboard%2Din%2Dthirty%2Dminutes%2Dor%2Dless&rut=02930f215d7fbd02c45b165098f088a7b11d54c97bcd55c53d93d48d9488c2ad)
+
+ [GitHub Insights provides totals on issues and pull requests including links to individual issues and PRs. You can filter by the last day, three days, a week or a month. It's like a dashboard overview of your GitHub repository. While this is useful, it lacks a few key features. It can't have customized views for insights unique to you and your team. It doesn't drill-down into sub ...](//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.appsmith.com%2Fblog%2Fhow%2Dto%2Dbuild%2Da%2Dgithub%2Dissues%2Ddashb
+oard%2Din%2Dthirty%2Dminutes%2Dor%2Dless&rut=02930f215d7fbd02c45b165098f088a7b11d54c97bcd55c53d93d48d9488c2ad)
+
+##
+ [GraphQL queries and mutations | Some Natalie's corner of the internet](//duckduckgo.com/l/?uddg=https%3A%2F%2Fsome%2Dnatalie.dev%2Fgrimoire%2Fgraphql%2F&rut=cc976595196c77f798a4e431ec782bf860ad9f9ef44cdf5f50f72809f4b7c8d7)
+
+ [some-natalie.dev/grimoire/graphql/](//duckduckgo.com/l/?uddg=https%3A%2F%2Fsome%2Dnatalie.dev%2Fgrimoire%2Fgraphql%2F&rut=cc976595196c77f798a4e431ec782bf860ad9f9ef44cdf5f50f72809f4b7c8d7)
+
+ [Count all items on a board Returns the total number of non-archived items on a board - includes issues, pull requests, and notes.](//duckduckgo.com/l/?uddg=https%3A%2F%2Fsome%2Dnatalie.dev%2Fgrimoire%2Fgraphql%2F&rut=cc976595196c77f798a4e431ec782bf860ad9f9ef44cdf5f50f72809f4b7c8d7)
+
+##
+ [Github GrapQL API cheatsheet | Medium](//duckduckgo.com/l/?uddg=https%3A%2F%2Fmedium.com%2F%40tharshita13%2Fgithub%2Dgraphql%2Dapi%2Dcheatsheet%2D38e916fe76a3&rut=fb1704cfa1682994655f8235c451783ac46b100080c10400f9bddad3456a9f05)
+
+ [medium.com/@tharshita13/github-graphql-api-cheatsheet-38e916fe76a3](//duckduckgo.com/l/?uddg=https%3A%2F%2Fmedium.com%2F%40tharshita13%2Fgithub%2Dgraphql%2Dapi%2Dcheatsheet%2D38e916fe76a3&rut=fb1704cfa1682994655f8235c451783ac46b100080c10400f9bddad3456a9f05)
+
+ [The above query creates a discussion titled Github GraphQL Queries in repository g raphQL (get repository id from query 8) under the discussion category General (get discussion category id from ...](//duckduckgo.com/l/?uddg=https%3A%2F%2Fmedium.com%2F%40tharshita13%2Fgithub%2Dgraphql%2Dapi%2Dcheatsheet%2D38e916fe76a3&rut=fb1704cfa1682994655f8235c451783ac46b100080c10400f9bddad3456a9f05)
+
+ [Feedback](//duckduckgo.com/feedback.html)
