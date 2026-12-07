@@ -3264,6 +3264,62 @@ describe("mcp/github.ts", () => {
     });
 
     /**
+     * #1054, the other half: the duplicate's reply said what was going to happen.
+     *
+     * The comment posted for a second filing ended "the run on this issue will read it",
+     * written before the dispatch was attempted and never corrected — so when the
+     * dispatch failed, the thread went on promising a run that never started, and the
+     * failure notice that followed contradicted it. It says only what happened now, which
+     * is also why a failed dispatch needs no correction: there is no claim to take back.
+     */
+    test("a duplicate report promises no run, so a failed dispatch leaves nothing to correct", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-root-duplicate-nostart-"));
+      const configDir = makeConfigDir({ agents: { on_agent_issue: "atomaton" } });
+      const log = join(dir, "gh.log");
+      try {
+        const r = await sendRequest(
+          "github.ts",
+          {
+            jsonrpc: "2.0", id: 55, method: "tools/call",
+            params: { name: "create_root_issue", arguments: { title: "Search server reports nothing", body: "Seen again on main." } },
+          },
+          {
+            ...fakeGhSeam(),
+            NUMBER: "21",
+            NOTIFY: "octocat",
+            ATOMATON_MACHINERY_ROOT: configDir,
+            FAKE_GH_LOG: log,
+            FAKE_GH_RESPONSES: JSON.stringify([
+              { match: ["issue", "list"], stdout: JSON.stringify([{ number: 644, title: "search   server reports nothing" }]) },
+              { match: ["api", "issues/644/comments", "POST"], stdout: "901" },
+              { match: ["api", "issues/644/comments"], stdout: JSON.stringify([{ id: 901, body: "<!-- atomaton:dispatch=atomaton -->" }]) },
+              { match: ["api", "issues/644"], stdout: JSON.stringify({ state: "open" }) },
+              // The dispatch itself is refused: nothing was ever started on #644.
+              { match: ["workflow", "run"], code: 1, stdout: "HTTP 422: Validation Failed" },
+            ]),
+          },
+        );
+        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+        const parsed = JSON.parse(r.result.content[0].text) as { auto_start?: { outcome: string; note?: string } };
+        expect(parsed.auto_start?.outcome, "the fixture refuses the dispatch").not.toBe("dispatched");
+
+        const posted = callsIn(log)
+          .filter((argv) => argv[0] === "api" && argv.includes("POST"))
+          .map((argv) => argv[argv.indexOf("-f") + 1] ?? "");
+        const duplicate = posted.find((body) => body.includes("Seen again on main.")) ?? "";
+        expect(duplicate, "the second report is still posted").not.toBe("");
+        // The claim that had to be corrected. Nothing here says what a run will do.
+        expect(duplicate).not.toMatch(/\bwill\b/);
+        // The failure is reported where the filing agent reads it, so the comment on the
+        // thread is not the only account of what happened.
+        expect(parsed.auto_start?.note).toContain("GitHub did not accept the start");
+      } finally {
+        removeTemp(dir);
+        removeTemp(configDir);
+      }
+    });
+
+    /**
      * #972: the re-post is the machinery's comment, and the body in it is the agent's
      * text.
      *
@@ -4327,6 +4383,109 @@ describe("mcp/github.ts", () => {
     }, 30_000);
 
     /**
+     * The other half of #1054, on the path `merge_pr` owns.
+     *
+     * `closeIssue` asks a person to close the issue a merge delivered. It did that
+     * without reading the issue first, so a parent a person had already closed between
+     * the merge's own read and this one got a comment asking them to close something
+     * already closed. It reads the state now, and where the request would have gone the
+     * thread gets nothing at all: on this path the comment IS the request.
+     *
+     * The two state reads are answered in order — open for the hand-off decision, closed
+     * for the close — because that is the race this is for.
+     */
+    test("merge_pr's close asks nobody to close a parent issue that is already closed", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-close-already-"));
+      const ghLog = join(dir, "gh.log");
+      const configDir = makeConfigDir({ merge: { policy: "auto" } });
+      try {
+        const r = await sendRequest(
+          "github.ts",
+          { jsonrpc: "2.0", id: 49, method: "tools/call", params: { name: "merge_pr", arguments: {} } },
+          {
+            ...fakeGhSeam(),
+            GITHUB_REPOSITORY: "owner/repo",
+            TYPE: "pr",
+            NUMBER: "802",
+            ATOMATON_MACHINERY_ROOT: configDir,
+            FAKE_GH_LOG: ghLog,
+            FAKE_GH_RESPONSES: JSON.stringify([
+              // First, for the reason the test above gives: a GraphQL query's own text
+              // carries "issue" and "close", so a later `gh issue close` rule swallows it.
+              {
+                match: ["graphql"],
+                stdout: JSON.stringify({
+                  data: {
+                    repository: {
+                      issueOrPullRequest: {
+                        __typename: "Issue",
+                        parent: { number: 250, title: "the parent", state: "OPEN" },
+                        subIssues: { nodes: [] },
+                        closedByPullRequestsReferences: {
+                          nodes: [{ number: 802, title: "Deliver #300", state: "MERGED", merged: true, body: "" }],
+                        },
+                        timelineItems: { nodes: [] },
+                      },
+                    },
+                  },
+                }),
+              },
+              {
+                match: ["pr", "view", "802", "isDraft,author"],
+                stdout: JSON.stringify({
+                  isDraft: false,
+                  author: { is_bot: true, login: "engineer" },
+                  state: "OPEN",
+                  headRefOid: "abc123",
+                  headRefName: "atomaton/issue-300",
+                  baseRefName: "atomaton/issue-300",
+                  title: "Deliver #300",
+                  labels: [],
+                }),
+              },
+              { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+              {
+                match: ["commits/abc123/check-runs"],
+                stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }] }),
+              },
+              { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
+              { match: ["rules/branches/atomaton/issue-300"], stdout: "[]" },
+              { match: ["pulls/802/files"], stdout: "" },
+              { match: ["pr", "merge", "802"], stdout: "" },
+              { match: ["git/refs/heads/atomaton/issue-300"], stdout: "" },
+              { match: ["pr", "view", "802", "body"], stdout: JSON.stringify({ body: "<!-- atomaton:parent-issue=300 -->\n" }) },
+              // resolveNotify's own lookup, which asks the same URL with a `--jq`.
+              { match: ["api", "--jq"], stdout: JSON.stringify({ body: "", login: "alice", type: "User" }) },
+              // The hand-off's read: open, so the merge goes on to close #300 itself.
+              { match: ["api", "repos/owner/repo/issues/300"], attempt: 1, stdout: JSON.stringify({ state: "open" }) },
+              // The close's own read, a moment later: a person closed it in between.
+              { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "closed", state_reason: "completed" }) },
+              { match: ["issue", "view", "300"], stdout: JSON.stringify({ author: { is_bot: false, login: "alice" } }) },
+              // Deliberately answered, rather than left to fail: the assertion below is
+              // what should catch a request posted here, not a fixture with no rule.
+              { match: ["issue", "comment", "300", "--repo"], stdout: "" },
+            ]),
+          },
+        );
+        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+        const parsed = JSON.parse(r.result.content[0].text) as { merged: boolean; parent_outcome: string };
+        // Closed is what it is: the issue is closed, so the merge's hand-off reports that
+        // rather than "close-requested", which nobody asked for.
+        expect(parsed).toMatchObject({ merged: true, parent_outcome: "closed" });
+
+        const calls = readFileSync(ghLog, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+        expect(calls.some((c) => c[0] === "issue" && c[1] === "close" && c[2] === "300")).toBe(false);
+        expect(
+          calls.some((c) => c[0] === "issue" && c[1] === "comment" && c[2] === "300"),
+          "a closed issue is not asked to be closed",
+        ).toBe(false);
+      } finally {
+        removeTemp(dir);
+        rmSync(configDir, { recursive: true, force: true });
+      }
+    }, 30_000);
+
+    /**
      * GitHub allows ten code searches a minute, and a 429 names its own wait. Thirty
      * recorded failures were that, each one costing an iteration to learn something the
      * error had already said. The property is that the answer arrives, not how many
@@ -4749,8 +4908,11 @@ describe("mcp/github.ts", () => {
           FAKE_GH_RESPONSES: JSON.stringify([
             // A person opened it, so the tool asks rather than closes.
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { id: "1", is_bot: false, login: "alice", name: "Alice" } }) },
-            // resolveNotify reads the issue's own body and author.
-            { match: ["api"], stdout: JSON.stringify({ body: "no tag", login: "alice", type: "User" }) },
+            // resolveNotify reads the issue's own body and author, with a `--jq` of its own.
+            { match: ["api", "--jq"], stdout: JSON.stringify({ body: "no tag", login: "alice", type: "User" }) },
+            // And the state read that decides what the comment may say about closing
+            // (#1054): the same URL as the lookup above, without the `--jq`.
+            { match: ["api"], stdout: JSON.stringify({ state: "open" }) },
             { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/12#issuecomment-777" },
           ]),
         },
@@ -4772,6 +4934,114 @@ describe("mcp/github.ts", () => {
       expect(body.indexOf("please close it yourself")).toBeLessThan(body.indexOf("It landed in #123."));
       expect(readers.ending(body)).toBe("returned");
       expect(whoseTurn(turnEvents(["/engineer", body], readers))).toBe("person");
+    } finally {
+      removeTemp(dir);
+    }
+  });
+  /**
+   * #1054: the close request was written without reading the issue's state.
+   *
+   * A person who had already closed the issue by hand — because it was done, or
+   * because they had decided not to do it — was then asked on the thread to close
+   * it. Both halves of the answer below are what the fix owes: the request is not
+   * written, and the confirmed state is stated instead, so a reader can tell this
+   * apart from a request that never arrived.
+   */
+  test("request_close_issue on a person's already-closed issue asks for nothing and says so", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-already-closed-"));
+    const log = join(dir, "gh.log");
+    try {
+      const r = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 27, method: "tools/call",
+          params: {
+            name: "request_close_issue",
+            arguments: { summary: "The work is delivered. It landed in #123." },
+          },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "12",
+          ATOMATON_RUN_DIR: dir,
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            { match: ["issue", "view"], stdout: JSON.stringify({ author: { id: "1", is_bot: false, login: "alice", name: "Alice" } }) },
+            { match: ["api", "--jq"], stdout: JSON.stringify({ body: "no tag", login: "alice", type: "User" }) },
+            // The state read: a person closed it themselves before this run concluded.
+            { match: ["api"], stdout: JSON.stringify({ state: "closed", state_reason: "completed" }) },
+            { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/12#issuecomment-778" },
+            // The gate's parent read: #12 is under nothing, so the conclusion stops
+            // there rather than waiting on an aggregation nobody asked for.
+            { match: ["graphql", "parent{number}"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+          ]),
+        },
+      );
+      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+
+      const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+      expect(calls.some((c) => c[0] === "issue" && c[1] === "close"), "a closed issue is not closed again").toBe(false);
+      const comment = calls.find((c) => c[0] === "issue" && c[1] === "comment");
+      const body = comment?.join(" ") ?? "";
+      expect(body, "the request is what #1054 reported").not.toContain("please close it yourself");
+      expect(body).toContain("This issue is already closed");
+      // The conclusion itself is still posted: it is the run's report, and the reason
+      // the reader has anything to judge.
+      expect(body).toContain("It landed in #123.");
+      // Still an ending, so nothing reads the thread as waiting on an agent.
+      expect(readers.ending(body)).toBe("returned");
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  /**
+   * The third answer, and the one that must not be silence.
+   *
+   * A state nobody could read is not evidence that the issue is open. Asking anyway is
+   * the sentence #1054 is about, and posting nothing about it is worse than either: the
+   * reader cannot tell a request they never got from one that was never written. So the
+   * comment says the read failed, carries what came back, and asks for nothing.
+   */
+  test("request_close_issue says the state could not be read instead of asking to close", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-state-unread-"));
+    const log = join(dir, "gh.log");
+    try {
+      const r = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 28, method: "tools/call",
+          params: {
+            name: "request_close_issue",
+            arguments: { summary: "The work is delivered. It landed in #123." },
+          },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "12",
+          ATOMATON_RUN_DIR: dir,
+          FAKE_GH_LOG: log,
+          // No rule answers the state read (`gh api repos/owner/repo/issues/12`, without
+          // the notify lookup's `--jq`), so the fake exits 1 and the read fails.
+          FAKE_GH_RESPONSES: JSON.stringify([
+            { match: ["issue", "view"], stdout: JSON.stringify({ author: { id: "1", is_bot: false, login: "alice", name: "Alice" } }) },
+            { match: ["api", "--jq"], stdout: JSON.stringify({ body: "no tag", login: "alice", type: "User" }) },
+            { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/12#issuecomment-779" },
+          ]),
+        },
+      );
+      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+      expect(r.result._meta).toEqual({ session_ends: true });
+
+      const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+      expect(calls.some((c) => c[0] === "issue" && c[1] === "close")).toBe(false);
+      const comment = calls.find((c) => c[0] === "issue" && c[1] === "comment");
+      const body = comment?.join(" ") ?? "";
+      expect(body, "the request is a claim about a state nobody read").not.toContain("please close it yourself");
+      expect(body).toContain("Whether this issue is still open could not be read");
+      // What came back is quoted, so the reader is not told "something failed".
+      expect(body).toContain("no matching rule");
+      expect(body).toContain("It landed in #123.");
     } finally {
       removeTemp(dir);
     }

@@ -14,7 +14,8 @@ import { getLabel } from "../../../../../adapters/runner/config.ts";
 import { resolveNotify } from "../../../../../adapters/github/notify.ts";
 import { describeGateResult, dispatchOrchestratorIfSubIssueReady, needsAttention, type DispatchGateResult } from "../../../../../adapters/aggregation.ts";
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
-import { closeRequestComment } from "../../../../../domain/work/close-request.ts";
+import { conclusionComment } from "../../../../../domain/work/close-request.ts";
+import { readTargetState } from "../../../../../adapters/github/target-state.ts";
 import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
 import { withoutTags } from "../../../../../adapters/github/tags.ts";
 import { endingIdentity } from "../../../lib/turn-identity.ts";
@@ -309,9 +310,16 @@ export async function createRootIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Pro
  * What to tell the caller when an open issue already carries this title.
  *
  * The second report is not thrown away. Its body goes onto the issue that already
- * exists, ahead of the run that issue will start, because the run is the reader that
+ * exists, ahead of the run that issue may start, because the run is the reader that
  * would otherwise never see it — and a report an agent took the trouble to write is
  * the one thing this path could lose.
+ *
+ * The comment says only what happened: the search, the decision not to file, and the
+ * body it is posting. It used to end "the run on this issue will read it", written
+ * before the dispatch was even attempted and never corrected when the dispatch failed
+ * — so a person reading the thread was told about a run that never started (#1054).
+ * Whether a run starts is `filedIssueStartNote`'s to say, on the issue, from the
+ * attempt's own outcome.
  *
  * The body is stripped of tags where it is re-posted (#972). It is an agent's text,
  * and this comment is the machinery's: a report that quotes the wire form inline — as
@@ -330,7 +338,7 @@ function linkToExisting(number: number, title: string, body: string): string {
     "",
     "`create_root_issue` searched the open issues for this title, found this one, and opened",
     "nothing new — a second issue would have been a second run on one report. The body the",
-    "second filing would have carried is below, and the run on this issue will read it.",
+    "second filing would have carried is below.",
     ...(body ? ["", "---", "", withoutTags(body)] : []),
   ].join("\n");
   const posted = commentOnWithId(REPO, number, comment);
@@ -587,6 +595,16 @@ export function getIssueComments(a: z.infer<typeof ISSUE_COMMENTS_SCHEMA>): stri
 }
 
 /**
+ * What `closeIssue` answers: the issue is closed, a person was asked to close it, or
+ * nobody could read whether either was needed.
+ *
+ * `"already-closed"` is not one of them, and that is the difference from the domain's
+ * `CloseAsk`: an issue found closed is closed, so it is answered `"closed"` and the
+ * caller goes on to tell the parent. The comment is simply not written.
+ */
+type CloseOutcome = "closed" | "asked" | "state-unreadable";
+
+/**
  * Close the issue, or ask the person who opened it to.
  *
  * The github server's close used to answer a person-opened issue with a tool
@@ -604,10 +622,13 @@ export function getIssueComments(a: z.infer<typeof ISSUE_COMMENTS_SCHEMA>): stri
  * through `closeParentAndReport` -- an agent concludes its own issue with
  * `request_close_issue`, which this tool surface no longer duplicates.
  *
- * Returns whether the close actually happened, because the caller's aggregation
- * gate counts siblings and an issue that is still open is not one of them.
+ * It reads the issue's state before writing anything, the way `concludeIssue` does,
+ * and for the same reason (#1054): a merge can land against an issue a person closed
+ * themselves, and asking them to close it then is a sentence about a state nobody
+ * looked at. Already closed is the one outcome with no comment at all -- the comment
+ * here exists only to ask for a close, and there is nothing to ask.
  */
-function closeIssue(a: z.infer<typeof ISSUE_NUMBER_ARG_SCHEMA>): boolean {
+function closeIssue(a: z.infer<typeof ISSUE_NUMBER_ARG_SCHEMA>): CloseOutcome {
   const num = a[ISSUE_NUMBER_ARG];
   log(`closeIssue: #${num}`);
   // NOTE: `gh issue view --json author` returns {id, is_bot, login, name} --
@@ -618,31 +639,40 @@ function closeIssue(a: z.infer<typeof ISSUE_NUMBER_ARG_SCHEMA>): boolean {
   const isBot = actorOfIsBot(d?.author?.is_bot) === "machinery";
   log(`closeIssue: author.is_bot=${isBot}`);
   if (!isBot) {
-    const request = closeRequestComment({
+    const { comment, ask } = conclusionComment({
       notify: resolveNotify(REPO, num),
       body: "Atomaton: an agent finished the work on this issue and asked for it to be closed.",
+      state: readTargetState(num, REPO),
     });
+    if (ask === "already-closed") {
+      // Nothing is posted. On this path the comment is the request and nothing else,
+      // and a request for something done is what #1054 reported.
+      log(`closeIssue: #${num} is already closed, nothing to ask`);
+      logOp("close_issue", { number: num, closed: true });
+      return "closed";
+    }
     // `ended: "done"`, `audience: "person"`: this is the turn ending (the run is over and
-    // the issue stays open for the person who was just asked), and it is addressed to
-    // that person rather than to the model. Both used to be missing — the `exclude` tag
-    // was written by hand and the ending was not written at all — and the missing ending
-    // is what let the guard delete the person's agreement to close the issue. See
-    // `conclude-issue.ts`, which has the same bug, and `turn-comment.ts`.
+    // the issue stays open for the person who was just asked, or nobody could tell it was
+    // not), and it is addressed to that person rather than to the model. Both used to be
+    // missing — the `exclude` tag was written by hand and the ending was not written at
+    // all — and the missing ending is what let the guard delete the person's agreement to
+    // close the issue. See `conclude-issue.ts`, which has the same bug, and
+    // `turn-comment.ts`.
     const posted = commentOnDetailed(
       REPO, num,
-      turnCommentBody({ ended: "done", audience: "person", body: request, ...endingIdentity() }),
+      turnCommentBody({ ended: "done", audience: "person", body: comment, ...endingIdentity() }),
     );
     // The one failure still worth an error. Saying nothing here would leave an
     // issue that nobody has been asked to close and an agent that believes
     // somebody has -- which is the defect above with the comment removed.
     if (!posted.ok) mcpFail(`Could not ask for issue #${num} to be closed: ${posted.stderr || posted.stdout}`);
-    logOp("close_issue", { number: num, closed: false });
-    return false;
+    logOp("close_issue", { number: num, closed: false, close_request: ask });
+    return ask;
   }
   const { code, stdout, stderr } = gh("issue", "close", String(num), "--repo", REPO);
   if (code) mcpFail(stderr || stdout);
   logOp("close_issue", { number: num, closed: true });
-  return true;
+  return "closed";
 }
 
 /**
@@ -655,10 +685,11 @@ function closeIssue(a: z.infer<typeof ISSUE_NUMBER_ARG_SCHEMA>): boolean {
  * Bun.spawnSync-based blocking behavior) so the tool response isn't
  * returned before phase-gating has actually run.
  *
- * The gate is skipped entirely when the close was only requested. Aggregation
- * asks whether every sibling is closed, and this one is not -- running it would
- * either answer "not yet" pointlessly or, worse, re-invoke a parent on the
- * strength of an issue that is still open.
+ * The gate is skipped entirely when the close was only requested, or when nobody
+ * could read whether it was needed. Aggregation asks whether every sibling is
+ * closed, and on those two paths this one is not known to be -- running it would
+ * either answer "not yet" pointlessly or, worse, re-invoke a parent on the strength
+ * of an issue that is still open.
  */
 async function closeIssueAndDispatch(
   a: z.infer<typeof ISSUE_NUMBER_ARG_SCHEMA>,
@@ -667,15 +698,23 @@ async function closeIssueAndDispatch(
   const closed = closeIssue(a);
   const num = a[ISSUE_NUMBER_ARG];
 
-  if (!closed) {
+  if (closed !== "closed") {
     // Success, stated as what happened rather than as what was declined. It says
     // the close was requested because an agent that believed it had closed the
     // issue would go on to tell a person so -- the honest half of the old refusal,
     // kept, with the part that read as a failure to work around removed.
+    //
+    // The unread state is its own sentence, because "asked to close it" would be a
+    // claim about an issue nobody read: the comment on the thread says the read
+    // failed, and so does this.
     return JSON.stringify({
       ok: true,
       close_requested: num,
-      note: "The issue's author was asked on the thread to close it.",
+      close_request_state: closed,
+      note:
+        closed === "asked"
+          ? "The issue's author was asked on the thread to close it."
+          : "Whether the issue is still open could not be read; the comment on the thread says so.",
     });
   }
 
@@ -733,15 +772,24 @@ export async function closeParentAndReport(
       await closeIssueAndDispatch({ [ISSUE_NUMBER_ARG]: parentIssue }, { continuesChain: true }),
     ) as {
       close_requested?: number;
+      close_request_state?: Exclude<CloseOutcome, "closed">;
     };
     if (outcome.close_requested !== undefined) {
+      // Which of the two the thread says, not one sentence for both: the author was
+      // asked only when the issue was read as open, and on the other path nobody
+      // knows whether there was anything to close (#1054).
+      const asked = outcome.close_request_state !== "state-unreadable";
       return JSON.stringify({
         merged: true,
         closed_issue: null,
         parent_issue: parentIssue,
         parent_outcome: "close-requested",
         ...extra,
-        note: `The pull request merged. Issue #${parentIssue} was opened by a person, so it was not closed -- they have been asked on the thread to close it. Nothing further is needed from you.`,
+        note: `The pull request merged. Issue #${parentIssue} was opened by a person, so it was not closed -- ${
+          asked
+            ? "they have been asked on the thread to close it"
+            : "whether it is still open could not be read, and the comment on the thread says so"
+        }. Nothing further is needed from you.`,
       });
     }
     return JSON.stringify({
