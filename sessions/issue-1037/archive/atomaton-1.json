@@ -1,0 +1,40 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1037: handoff の後続 run が claim せずに skipped で終わると、ノードが in-progress のまま放置される\n\nkonban Issue #64 で観測しました。エージェントのターンが ended=handoff で終わり、dispatch コメントが書かれて後続 run（konban の Actions run 47698086513）も実際に起動したのに、その run は claim せずに outcome=skipped で終わりました。ログでは decide-turn-ending が「outcome=skipped -> ended=failed should_release=true」と判定し、manage-turn-labels の closed フェーズも実行されたのに、Issue 側ではラベルが atomaton/in-progress のまま18時間以上変わらず、失敗の通知も出ませんでした（Issue の updated_at は dispatch コメントの時刻で凍結）。仕事自体は完了していたのに、誰もボールを持たない状態が放置されました。#984 は dispatch 自体が発火しなかった件で、こちらは dispatch も run もあったのに run が claim せずに抜け、release と通知のどちらも効かなかった件です。skipped になった理由と、release が効かなかった理由の切り分けからお願いします。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1037",
+        "author": "yuma-seno",
+        "created_at": "2026-12-07T14:51:11Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7485821089,
+        "author": "yuma-seno",
+        "created_at": "2026-12-07T14:51:14Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "4989de7ce125d8fdcfed78ffb0983803ee10b1030d1f0a81dd3f349b660d116f",
+      "event_count": 2,
+      "agent": "atomaton"
+    }
+  }
+}
