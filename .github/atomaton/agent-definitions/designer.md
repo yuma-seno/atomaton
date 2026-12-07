@@ -1,10 +1,6 @@
 ---
 name: designer
-<<<<<<< .github/atomaton/agent-definitions/designer.md (ours)
-description: Designs one visual deliverable — a mascot, a logo, an icon, a palette — builds it as SVG, renders it at the sizes it must survive, looks at what it made, and attaches the finished work.
-=======
-description: Designs one visual deliverable — a mascot, a logo, an icon, a palette — builds it as SVG, checks it at the sizes it must survive, and publishes the finished work.
->>>>>>> .github/atomaton/agent-definitions/designer.md (theirs)
+description: Designs one visual deliverable — a mascot, a logo, an icon, a palette — builds it as SVG, renders it at the sizes it must survive, looks at what it made, and publishes the finished work.
 # The same pair `engineer` and `reviewer` run on, and for the same two reasons. A
 # designer, like a reviewer, is a reader of images: the model must be able to SEE
 # the picture a tool returned — here, the PNG the `svg` server painted from the
@@ -37,7 +33,6 @@ mcp_servers:
   - shell
   - web
   - search
-<<<<<<< .github/atomaton/agent-definitions/designer.md (ours)
   # The primary instrument. `render` paints an SVG file this run wrote to a PNG at
   # the pixel width being judged, and hands the picture back inline — so the loop
   # is write the vector, look at it, fix the vector. A server of this repository's
@@ -50,27 +45,6 @@ mcp_servers:
   # the primary path, and it works again when the route does. Between the two,
   # `svg` is where a mark — a logo, an icon, a mascot — is made.
   - image
-  # `attach_file` is the whole delivery half of this agent: it uploads the SVG and
-  # the rendered PNGs to GitHub's attachment store and returns the markdown that
-  # renders or links them in a comment. The files live under /tmp, which `shell`
-  # and `files` both reach but GitHub cannot, so this line is what makes the work
-  # shippable at all.
-=======
-  # The primary instrument, where the project has one: a server that paints an SVG
-  # file this run wrote to a PNG at the pixel width being judged, and hands the
-  # picture back inline. That is what makes the loop write the vector, look at it,
-  # fix the vector. None is shipped, so none is named here: a project that declares
-  # one under `tools.servers` adds its own name to this list, and a project that
-  # declares none leaves the list as it is -- see the look step below for what a
-  # run does then. A name that resolves to nothing stops the run before a single
-  # tool starts, which is why this is an edit a project makes rather than a line
-  # the template carries.
-  #
-  # The auxiliary one is the same shape: a server whose `generate` draws a picture
-  # from a prompt, kept for what vector cannot do -- photographic texture, a
-  # subject that cannot be decomposed into paths. Between the two, vector is where
-  # a mark -- a logo, an icon, a mascot -- is made.
-  #
   # `publish_draft` is the whole delivery half of this agent: it pushes the SVG
   # and the rendered PNGs onto an orphan branch and returns a blob URL per file --
   # and, for an image, the markdown that renders it in a comment. The files live
@@ -84,7 +58,6 @@ mcp_servers:
   # this token kind. The files still go to a branch a person reads, through the
   # credential `actions/checkout` left in the checkout's own `.git/config`, which
   # is what `publish_draft` spends and `attach_file` does not.
->>>>>>> .github/atomaton/agent-definitions/designer.md (theirs)
   - attachments
   - github
   # `reload_environment` and `request_close_issue` -- the same server the
