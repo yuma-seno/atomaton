@@ -1057,14 +1057,14 @@
     },
     {
       "role": "user",
-      "content": "```diff\ndiff --git a/src/workflows/runner/prepare.ts b/src/workflows/runner/prepare.ts\nindex 79e3e3b8..8b99864e 100644\n--- a/src/workflows/runner/prepare.ts\n+++ b/src/workflows/runner/prepare.ts\n@@ -106,6 +106,19 @@ echo \"the agent must be finished by $(date -u -d @\\${DEADLINE} +%H:%M:%SZ)\"\n  * leaves: the tool posts no other marker, which is why the tally travels as a\n  * workflow input rather than something counted off the thread.\n  *\n+ * A run the machinery dispatched with an ask (`inputs.ask != ''` — a hand-off's\n+ * directive comment, a validation's arm, any `dispatchRunner` call that names an\n+ * ask) is the third case where zero is the normal number, and the one that still\n+ * had a hole (#1037): its own dispatch marker is `llm-context=exclude`, so if the\n+ * marker is the ONLY event since the last recorded snapshot the count reads 0 and\n+ * every turn step was skipped by design — no claim, no agent, no ending, the\n+ * in-progress label the predecessor left standing, and, because the runner was\n+ * dispatched with `GITHUB_TOKEN`, no `workflow_run` for the run watch to see. The\n+ * run ended green having done nothing while the thread said the ball was with an\n+ * agent. Such a run exists because business was dispatched to it, so it always\n+ * has a turn to take: it claims, and if the claim's race check finds an older\n+ * holder it backs off to that holder — which is a hand-over, not a drop.\n+ *\n  * The expression stays BARE — no `${{ }}` anywhere in it. GitHub warns that\n  * partially wrapping a condition in `${{ }}` and concatenating literal text\n  * around it evaluates unpredictably (actionlint's `if-cond` rule reports the\n@@ -115,7 +128,7 @@ echo \"the agent must be finished by $(date -u -d @\\${DEADLINE} +%H:%M:%SZ)\"\n  * protection at all. `inputs` is readable bare in a step's `if:` — the same\n  * file's `inputs.type == 'issue'` has always worked — so the wrap buys nothing.\n  */\n-export const hasTurn = `(${buildContextStep.rawOutputs.new_event_count} != '0' || inputs.reload_count != '0')`;\n+export const hasTurn = `(${buildContextStep.rawOutputs.new_event_count} != '0' || inputs.reload_count != '0' || inputs.ask != '')`;\n \n /**\n  * Claim the turn: the one comment that names which run took up which ask (#285).\ndiff --git a/tests/contract/reload-runner.test.ts b/tests/contract/reload-runner.test.ts\nindex e6dc69f5..e476e551 100644\n--- a/tests/contract/reload-runner.test.ts\n+++ b/tests/contract/reload-runner.test.ts\n@@ -28,6 +28,15 @@ const steps = Object.values(workflow.jobs ?? {}).flatMap((job) => job.steps ?? [\n \n describe(\"the reload's continued turn\", () => {\n   const OPEN = \"reload_count != '0'\";\n+  /**\n+   * The machinery-dispatched-with-ask half of the same contract (#1037): a hand-off\n+   * successor's only new event is its own `llm-context=exclude` dispatch marker, so\n+   * its count legitimately reads 0 — and it is the run whose predecessor left the\n+   * in-progress label standing, dispatched with `GITHUB_TOKEN` so the run watch\n+   * never sees it. Every gate that opens a turn must therefore also open for\n+   * `ask != ''`, so the run claims and reports rather than no-op-ing green.\n+   */\n+  const OPEN_ASK = \"ask != ''\";\n   const turnSteps = [\n     \"Claim the turn\",\n     \"Watch for a stop request\",\n@@ -51,6 +60,14 @@ describe(\"the reload's continued turn\", () => {\n     }\n   });\n \n+  test(\"every gate that opens a turn also opens for a run dispatched with an ask (#1037)\", () => {\n+    const gates = steps.map((s) => s.if ?? \"\").filter((gate) => gate.includes(\"new_event_count\"));\n+    expect(gates.length).toBeGreaterThan(0);\n+    for (const gate of gates) {\n+      expect(gate, \"a machinery-dispatched run carries an ask and must take its turn\").toContain(OPEN_ASK);\n+    }\n+  });\n+\n   test(\"the gates are bare expressions — no ${{ }} mixed with literal text\", () => {\n     const gates = steps\n       .map((s) => s.if ?? \"\")\n```",
+      "content": "```diff\ndiff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts\nindex fb2da9eb..47ff902e 100644\n--- a/src/entrypoints/tools/mcp/mcp.test.ts\n+++ b/src/entrypoints/tools/mcp/mcp.test.ts\n@@ -6770,20 +6770,20 @@ describe(\"mcp/files.ts\", () => {\n \n     // Default: case-sensitive, so the lowercase pattern is a miss and says which rule\n     // made it one.\n-    const missed = (await call(root, \"grep\", { pattern: \"wanted\" })).result.content[0].text;\n+    const missed = (await call(root, \"grep\", { pattern: \"wanted\", path: \".\" })).result.content[0].text;\n     expect(missed).toContain(\"No match\");\n     expect(missed).toContain(\"(case-sensitive)\");\n \n     // The same pattern, still the default: the capital is matched and the count line\n     // carries the rule.\n-    const matched = (await call(root, \"grep\", { pattern: \"Wanted\" })).result.content[0].text;\n+    const matched = (await call(root, \"grep\", { pattern: \"Wanted\", path: \".\" })).result.content[0].text;\n     expect(matched.startsWith(\"1 matching line(s) under\")).toBe(true);\n     expect(matched).toContain(\"(case-sensitive):\");\n     expect(matched).toContain(\"a.ts:1:const Wanted = 1;\");\n \n     // Asked for case-insensitivity, and the answer says so rather than leaving the\n     // caller to remember the argument.\n-    const folded = (await call(root, \"grep\", { pattern: \"wanted\", case_sensitive: false })).result.content[0].text;\n+    const folded = (await call(root, \"grep\", { pattern: \"wanted\", path: \".\", case_sensitive: false })).result.content[0].text;\n     expect(folded).toContain(\"(case-insensitive):\");\n     expect(folded).toContain(\"a.ts:1:const Wanted = 1;\");\n   });\ndiff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts\nindex 95942d80..bf1e86a9 100644\n--- a/src/workflows/atomaton-runner.wac.ts\n+++ b/src/workflows/atomaton-runner.wac.ts\n@@ -483,7 +483,9 @@ git config user.email \"atomaton-\\${{ inputs.agent }}@users.noreply.github.com\"\n     // PR numbers too since GitHub treats every PR as an issue under the\n     // hood. Gated on the same condition as \"Run agent\" so the label isn't\n     // added for no-op runs that will be skipped entirely (`hasTurn` is false\n-    // only when there is nothing new AND this run did not arrive by reload).\n+    // only when there is nothing new AND the run is neither a reload nor one\n+    // the machinery dispatched with an ask: #1038 made `hasTurn` open for\n+    // `inputs.ask != ''`, which covers nearly every machinery dispatch).\n     name: \"Add atomaton/in-progress label (the turn is with a run)\",\n     if: `${hasTurn} && ${claimTurnStep.rawOutputs.claimed} == 'true'`,\n     shell: \"bash\",\ndiff --git a/src/workflows/runner/prepare.ts b/src/workflows/runner/prepare.ts\nindex 79e3e3b8..8b99864e 100644\n--- a/src/workflows/runner/prepare.ts\n+++ b/src/workflows/runner/prepare.ts\n@@ -106,6 +106,19 @@ echo \"the agent must be finished by $(date -u -d @\\${DEADLINE} +%H:%M:%SZ)\"\n  * leaves: the tool posts no other marker, which is why the tally travels as a\n  * workflow input rather than something counted off the thread.\n  *\n+ * A run the machinery dispatched with an ask (`inputs.ask != ''` — a hand-off's\n+ * directive comment, a validation's arm, any `dispatchRunner` call that names an\n+ * ask) is the third case where zero is the normal number, and the one that still\n+ * had a hole (#1037): its own dispatch marker is `llm-context=exclude`, so if the\n+ * marker is the ONLY event since the last recorded snapshot the count reads 0 and\n+ * every turn step was skipped by design — no claim, no agent, no ending, the\n+ * in-progress label the predecessor left standing, and, because the runner was\n+ * dispatched with `GITHUB_TOKEN`, no `workflow_run` for the run watch to see. The\n+ * run ended green having done nothing while the thread said the ball was with an\n+ * agent. Such a run exists because business was dispatched to it, so it always\n+ * has a turn to take: it claims, and if the claim's race check finds an older\n+ * holder it backs off to that holder — which is a hand-over, not a drop.\n+ *\n  * The expression stays BARE — no `${{ }}` anywhere in it. GitHub warns that\n  * partially wrapping a condition in `${{ }}` and concatenating literal text\n  * around it evaluates unpredictably (actionlint's `if-cond` rule reports the\n@@ -115,7 +128,7 @@ echo \"the agent must be finished by $(date -u -d @\\${DEADLINE} +%H:%M:%SZ)\"\n  * protection at all. `inputs` is readable bare in a step's `if:` — the same\n  * file's `inputs.type == 'issue'` has always worked — so the wrap buys nothing.\n  */\n-export const hasTurn = `(${buildContextStep.rawOutputs.new_event_count} != '0' || inputs.reload_count != '0')`;\n+export const hasTurn = `(${buildContextStep.rawOutputs.new_event_count} != '0' || inputs.reload_count != '0' || inputs.ask != '')`;\n \n /**\n  * Claim the turn: the one comment that names which run took up which ask (#285).\ndiff --git a/tests/contract/reload-runner.test.ts b/tests/contract/reload-runner.test.ts\nindex e6dc69f5..e476e551 100644\n--- a/tests/contract/reload-runner.test.ts\n+++ b/tests/contract/reload-runner.test.ts\n@@ -28,6 +28,15 @@ const steps = Object.values(workflow.jobs ?? {}).flatMap((job) => job.steps ?? [\n \n describe(\"the reload's continued turn\", () => {\n   const OPEN = \"reload_count != '0'\";\n+  /**\n+   * The machinery-dispatched-with-ask half of the same contract (#1037): a hand-off\n+   * successor's only new event is its own `llm-context=exclude` dispatch marker, so\n+   * its count legitimately reads 0 — and it is the run whose predecessor left the\n+   * in-progress label standing, dispatched with `GITHUB_TOKEN` so the run watch\n+   * never sees it. Every gate that opens a turn must therefore also open for\n+   * `ask != ''`, so the run claims and reports rather than no-op-ing green.\n+   */\n+  const OPEN_ASK = \"ask != ''\";\n   const turnSteps = [\n     \"Claim the turn\",\n     \"Watch for a stop request\",\n@@ -51,6 +60,14 @@ describe(\"the reload's continued turn\", () => {\n     }\n   });\n \n+  test(\"every gate that opens a turn also opens for a run dispatched with an ask (#1037)\", () => {\n+    const gates = steps.map((s) => s.if ?? \"\").filter((gate) => gate.includes(\"new_event_count\"));\n+    expect(gates.length).toBeGreaterThan(0);\n+    for (const gate of gates) {\n+      expect(gate, \"a machinery-dispatched run carries an ask and must take its turn\").toContain(OPEN_ASK);\n+    }\n+  });\n+\n   test(\"the gates are bare expressions — no ${{ }} mixed with literal text\", () => {\n     const gates = steps\n       .map((s) => s.if ?? \"\")\n```",
       "atoma_metadata": {
         "author": "github",
-        "created_at": "2026-12-07T15:43:38Z",
+        "created_at": "2026-12-07T15:49:17Z",
         "event_type": "pr_diff",
         "id": "pr-1039-diff",
         "layer": "github-context",
-        "sha": "3ece87ed",
+        "sha": "21f1ad85",
         "source": "github"
       }
     },
@@ -1369,10 +1369,62 @@
     {
       "role": "assistant",
       "content": "CI は新ヘッド `21f1ad8` で実行中（`checks-pending`、`Atomaton Check` in_progress）。緑が確認された時点で reviewer が再度呼ばれる流れに戻ります。\n\n**今回の対応。** reviewer の指摘どおり、`src/entrypoints/tools/mcp/mcp.test.ts` の #1033 ケースルールテスト内 3 箇所（`:6773`、`:6779`、`:6786`）に `path: \".\"` を追加しました。#1029 の拒否自身をピンするテスト（`:6822`）は `path` なしのまま残しています。ローカルで同ファイル 216 テスト全件パス（最初の実行で 2 件落ちた delegate テストは `dist/` が無かっただけで、`bun run synth` 後にパス）。合わせて `src/workflows/atomaton-runner.wac.ts:485` のコメントを、`hasTurn` が `inputs.ask != ''` にも開くことを反映した表現に直しました（reviewer の非ブロッキング指摘）。typecheck と contract/workflows テスト 707 件もパスし、コミット済み・プッシュ済みです。\n\n**次。** `atomaton-check` の結果を待ち、緑なら reviewer がマージ可否を判断します。ゲート変更本体（`hasTurn` への `inputs.ask != ''` 追加）には今回の手直しはありません。",
+      "atoma_metadata": {
+        "agent": "atomaton",
+        "github_comment_id": 7487569302
+      },
       "reasoning_content": "CI is running on the new head. I cannot wait — session ends here, the machinery re-invokes on the check. I should end with a message. The reviewer should be re-called once CI passes; the machinery dispatched validation when create_pr ran. Per the earlier flow, after pushing, CI runs, and when it passes... The first round, the reviewer was dispatched automatically (\"validation_dispatched\": true on create_pr). After this push, do I need to re-dispatch the reviewer? The reviewer's message said \"push; atomaton-check going green is what unblocks the merge, and the reviewer is called again to make it.\" The machinery may re-invoke me when CI concludes. I'll end the run with a report; ending message — should I call /reviewer now? Calling reviewer now would dispatch it while CI is pending; reviewer would find checks pending. The machinery re-invokes on CI conclusion (\"The machinery will re-invoke on CI conclusion\" — actually for PR runs, when CI finishes the reviewer gets dispatched automatically per create_pr's flow; after a review round, the engineer fixes and... the dispatch again happens). To be safe, end with plain message noting waiting on CI; the machinery tells the person. But the run should not end with \"nothing running\" unnecessarily. Given the previous round, after I pushed the fix, the correct next step is the reviewer reviewing once CI is green. The machinery posts comments on CI conclusions (we saw \"Atomaton: CI concluded failure\" trigger a run). So ending with a plain report is fine — CI conclusion will start the next run.\n\nI'll end with a plain closing message (no call), reporting state.",
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_e38af85909bb4cd2879697d1",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\":\"21f1ad85a6766a68b5d7b124de16d0cf2795464a\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "[{\"name\":\"atomaton-check\",\"status\":\"completed\",\"conclusion\":\"success\",\"html_url\":\"https://github.com/yuma-seno/atomaton/runs/146770841542\"}]",
+      "tool_call_id": "call_e38af85909bb4cd2879697d1"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_97c8e5f7c84f4a4b99008e00",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{\"pull_number\":1039}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1039,\"ready\":true,\"blockers\":[],\"stacked_merge\":false,\"merge_state_status\":\"CLEAN\",\"required_checks\":[\"atomaton-check\"],\"checks\":[{\"name\":\"atomaton-check\",\"status\":\"completed\",\"conclusion\":\"success\"}],\"ci_dispatched\":false,\"validation_dispatched\":false,\"summary\":\"Ready to merge.\"}",
+      "tool_call_id": "call_97c8e5f7c84f4a4b99008e00"
+    },
+    {
+      "role": "assistant",
+      "content": "CI が緑になり、PR #1039 はマージ可能です（`atomaton-check` success、blockers なし）。\n\nreviewer の指摘は全て反映済みです。`mcp.test.ts` の 3 箇所へ `path: \".\"` を追加（#1029 の拒否をピンするテストはそのまま）、`hasTurn` のコメントも `inputs.ask != ''` を反映した表現に修正し、ローカルで同ファイル 216 件・contract/workflows 707 件・typecheck が全てパスした上でプッシュしました。\n\n/reviewer\n\nマージ可否の最終判断をお願いします。前回の指摘（`mcp.test.ts:6773`/`:6779`/`:6786` の `path` 追加と `atomaton-runner.wac.ts:485` のコメント修正）は `21f1ad8` で反映済みで、`atomaton-check` は緑です。\n\n<details><summary>検証の記録</summary>\n\n- `bun test src/entrypoints/tools/mcp/mcp.test.ts` → 216 pass / 0 fail（初回は `dist/` 未生成で delegate テスト 2 件が落ちたが、`bun run synth` 後にパス）\n- `bun run synth && bun run typecheck && bun test ./tests/contract ./src/workflows` → 707 pass / 0 fail\n- `check_merge_readiness(1039)` → ready: true、blockers なし、`atomaton-check` success（run 146770841542）\n\n</details>",
+      "reasoning_content": "CI is green and the PR is mergeable. I'm on the atomaton (issue) run for #1038, working on PR #1039. The PR's reviewer already reviewed (their feedback was addressed). The normal flow: the reviewer is called again to review the new commit. I'm the atomaton agent on the issue run — per the earlier turn, when CI passed the reviewer would be re-dispatched by validation. Here, validation_dispatched was false and the session stays open. The previous instruction said \"the reviewer is called again to make it\". I should hand back to /reviewer.",
       "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7487569302,
+        "github_comment_id": 7487782134,
         "agent": "atomaton"
       }
     }
@@ -1381,10 +1433,10 @@
     "github_context": {
       "agent": "atomaton",
       "event_count": 6,
-      "snapshot_hash": "2c38df7c41ef316cd109a3f7612089c00edfb44d7d0cd8a96396d5b68b179205",
-      "version": 1,
+      "session_number": "1038",
+      "snapshot_hash": "62b65c45f84e2ef43b7d76247a30a1728fd70db06f23a3f7634fc43fc47dfd2e",
       "type": "issue",
-      "session_number": "1038"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -1441,6 +1493,22 @@
         }
       },
       "started": "2026-12-07T15:44:58Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-07T15:56:46Z",
+      "ended_because": "completed",
+      "iterations": 3,
+      "loop_recoveries": 0,
+      "messages": 143,
+      "seconds": 27,
+      "server_calls": {
+        "github": {
+          "check_merge_readiness": 1,
+          "get_check_runs": 1
+        }
+      },
+      "started": "2026-12-07T15:56:19Z"
     }
   ]
 }
