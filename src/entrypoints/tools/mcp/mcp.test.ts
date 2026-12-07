@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 // includes the run's own `TYPE` and `NUMBER`. See `hermeticEnv`.
 import { hermeticEnv, makeConfigDir } from "../../../entrypoints/machinery/testing/harness.ts";
 import { WORKSPACE_PATH } from "../../../domain/work/workspace.ts";
-import { fetchBodyPath } from "./lib/fetch-body.ts";
+import { FETCH_BODY_FILE_BUDGET, fetchBodyPath } from "./lib/fetch-body.ts";
 
 const SCRIPTS_DIR = join(process.cwd(), "src/entrypoints/tools/mcp");
 import { FAKE_GH_IMPL } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
@@ -6438,6 +6438,39 @@ describe("mcp/web.ts", () => {
       rmSync(fetchBodyPath(request), { force: true });
     }
   }, 30_000);
+
+  // A response past what one workspace file may hold. The front is saved and the rest is nowhere,
+  // and `read` answers the end of that capped file exactly as it answers the end of a complete one
+  // — so a result claiming the whole response would leave a caller searching a file for a tail
+  // that was never written. What the note says about the two sizes is the whole of the evidence.
+  test("a response past the workspace's file ceiling names what was saved and what was not", async () => {
+    const body = "0123456789".repeat((FETCH_BODY_FILE_BUDGET + 20_000) / 10);
+    const site = serve(body);
+    const request = { url: site.url, method: "GET" };
+    try {
+      const r = await sendRequest(
+        "web.ts",
+        { jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "fetch", arguments: { url: site.url } } },
+        {},
+        process.cwd(),
+        [],
+        30_000,
+      );
+      const text: string = r.result.content[0].text;
+      expect(r.result.isError).toBeFalsy();
+
+      const savedChars = Number(/(\d+) of them are saved at/.exec(text)?.[1]);
+      const droppedChars = Number(/The last (\d+) characters were not saved anywhere/.exec(text)?.[1]);
+      expect(savedChars).toBeGreaterThan(0);
+      expect(droppedChars).toBeGreaterThan(0);
+      // The two add up to the response, so neither number can be read as the other.
+      expect(savedChars + droppedChars).toBe(body.length);
+      expect(text).not.toMatch(/whole|in full/i);
+    } finally {
+      site.stop();
+      rmSync(fetchBodyPath(request), { force: true });
+    }
+  }, 60_000);
 
   test("a response that fits is returned as it is, and writes no file", async () => {
     const site = serve('{"ok":true}');

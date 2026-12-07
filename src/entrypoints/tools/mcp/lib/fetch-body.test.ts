@@ -14,6 +14,7 @@ import {
   FETCH_BODY_DIR,
   FETCH_BODY_FILE_BUDGET,
   FETCH_BODY_LINE_WIDTH,
+  fetchBodyNote,
   fetchBodyPath,
   saveFetchBody,
 } from "./fetch-body.ts";
@@ -139,10 +140,36 @@ describe("saving a fetched body", () => {
       // itself, because a capped body that reads as complete is how an absent entry is
       // reported as an absent file.
       expect(saved.chars).toBe(text.length);
+      expect(saved.saved).toBe(text.length - saved.dropped);
       expect(file.length).toBeLessThanOrEqual(FETCH_BODY_FILE_BUDGET);
       // The bound that matters: the file the workspace will carry on to the next run.
       expect(Buffer.byteLength(file, "utf8")).toBeLessThanOrEqual(MAX_FILE_BYTES);
-      expect(file).toContain(`[${saved.dropped} characters dropped from the end;`);
+      expect(file).toContain(`[${saved.dropped} characters dropped from the end]`);
+      // The marker quotes a number of the response's characters, and the file before it is the
+      // response's front — this body has no breaks of its own, so the wrapper's are the only ones
+      // in it.
+      const front = file.slice(0, file.indexOf("\n\n["));
+      expect(front.split("\n").join("")).toBe(text.slice(0, saved.saved));
+
+      // What the result says about it. `read` answers the end of this file exactly as it answers
+      // the end of a complete one, so the sizes in the note are the only thing that tells a caller
+      // the tail it wants was never written — and it says what was saved, not that all of it was.
+      const note = fetchBodyNote(saved);
+      expect(note).toContain(`${saved.saved} of them are saved at ${saved.saved_to}`);
+      expect(note).toContain(`The last ${saved.dropped} characters were not saved`);
+      expect(note).not.toMatch(/whole|in full/i);
     });
   }, 30_000);
+
+  test("a body the file holds says the response is there in full, and one past the ceiling does not", () => {
+    const fits = Array.from({ length: 400 }, (_, i) => `{"name":"file-${i}.ts"}`).join("\n");
+    withSavedBody({ url: "https://api.example.com/listing", method: "GET" }, () => {
+      const saved = saveFetchBody({ url: "https://api.example.com/listing", method: "GET" }, fits);
+      expect(saved.dropped).toBe(0);
+      const note = fetchBodyNote(saved);
+      expect(note).toContain(`The whole response is saved at ${saved.saved_to}`);
+      expect(note).toContain(`read(path: "${saved.saved_to}:${saved.continue_at}")`);
+      expect(note).not.toMatch(/not saved/i);
+    });
+  });
 });
