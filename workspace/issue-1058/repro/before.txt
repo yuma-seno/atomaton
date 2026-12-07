@@ -1,0 +1,18 @@
+=== read min.json (one 30,000-char line) ===
+isError: False
+length: 113
+min.json lines 1-0 of 1
+
+
+
+[1 more lines. Continue with read(path: "min.json:1"), or add offset: 1 to this call.]
+ ... 
+min.json lines 1-0 of 1
+
+
+
+[1 more lines. Continue with read(path: "min.json:1"), or add offset: 1 to this call.]
+
+=== grep max_matches 5 over 200 matching lines ===
+6 matching line(s) under . (node_modules and .git skipped; pass exclude: [] to search everything):
+[1 or more further lines. Narrow the pattern, set glob, or raise max_matches.]
