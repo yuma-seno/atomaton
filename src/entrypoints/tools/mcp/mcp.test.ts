@@ -598,6 +598,34 @@ describe("mcp/github.ts", () => {
     }
   });
 
+  /**
+   * #1065: a branch that was never published has no remote tip to be compared against,
+   * and the counts used to come back 0/0 — which reads as "in sync" and left a branch
+   * with nothing on origin looking synchronized.
+   */
+  test("sync_branch reports a missing remote branch without counts it did not measure", async () => {
+    const { root, work } = makeRemoteBranchFixture();
+    try {
+      // Local, and never pushed: the remote has no `atomaton/issue-2` at all.
+      git(work, "checkout", "-b", "atomaton/issue-2");
+
+      const response = await sendRequest(
+        "github.ts",
+        { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "sync_branch", arguments: {} } },
+        { BRANCH: "atomaton/issue-2" },
+        work,
+      );
+      const result = JSON.parse(response.result.content[0].text) as { status: string; ahead: unknown; behind: unknown };
+      expect(result.status).toBe("remote_missing");
+      expect(result.ahead, "0 is a measurement, and this branch took none").not.toBe(0);
+      expect(result.behind, "0 is a measurement, and this branch took none").not.toBe(0);
+      expect(result.ahead).toBeNull();
+      expect(result.behind).toBeNull();
+    } finally {
+      removeTemp(root);
+    }
+  });
+
   test("create_pr rejects an unsynchronized HEAD without pushing", async () => {
     const { root, seed, work } = makeRemoteBranchFixture();
     try {
@@ -952,6 +980,67 @@ describe("mcp/github.ts", () => {
         opsLog(dir).filter((entry) => entry.op === "dispatch-elsewhere"),
         "a run that continues is not parked",
       ).toHaveLength(0);
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
+
+  /**
+   * #1065: the waiting comment IS the ask the validation run claims.
+   *
+   * A post that failed used to be dispatched behind anyway — empty `ask`, a dispatch the
+   * validation run refuses downstream, and `validation_dispatched: true` telling the
+   * calling agent CI was on its way while nothing was.
+   */
+  test("create_pr dispatches no validation when its waiting comment could not be posted", async () => {
+    const { root, seed, work } = makeRemoteBranchFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-pr-ask-postfail-"));
+    const log = join(dir, "gh.log");
+    try {
+      git(seed, "branch", "atomaton/issue-12");
+      git(seed, "push", "origin", "atomaton/issue-12");
+      git(work, "fetch", "origin");
+
+      const response = await sendRequest(
+        "github.ts",
+        {
+          jsonrpc: "2.0", id: 26, method: "tools/call",
+          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer" } },
+        },
+        {
+          BRANCH: "atomaton/issue-1",
+          TYPE: "issue",
+          NUMBER: "1",
+          AGENT: "engineer",
+          ATOMATON_RUN_DIR: dir,
+          ATOMATON_OPS_LOG: join(dir, "ops.log"),
+          ...fakeGhSeam(),
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            { match: ["pr", "list"], stdout: "[]" },
+            { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
+            // The waiting comment, and the notice the failure path posts after it.
+            { match: ["issue", "comment", "--body"], code: 1, stdout: "gh: Validation Failed (HTTP 422)" },
+            { match: ["workflow", "run"], stdout: "" },
+            { match: ["api", "issues/123"], stdout: JSON.stringify({ body: "", login: "someone", type: "User" }) },
+            { match: ["pr", "comment"], stdout: "" },
+          ]),
+        },
+        work,
+      );
+      expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
+      const answer = JSON.parse(response.result.content[0].text);
+      expect(answer.validation_dispatched).toBe(false);
+      expect(answer.note).toContain("could not be posted");
+      expect(answer.note).toContain("HTTP 422");
+      const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+      expect(
+        calls.some((argv) => argv[0] === "workflow" && argv[1] === "run"),
+        "a dispatch with no ask to name is refused downstream, so it is not sent",
+      ).toBe(false);
+      expect(opsLog(dir).filter((entry) => entry.op === "dispatch-elsewhere")).toHaveLength(0);
     } finally {
       removeTemp(root);
       removeTemp(dir);
@@ -3221,6 +3310,7 @@ describe("mcp/github.ts", () => {
             FAKE_GH_RESPONSES: JSON.stringify([
               { match: ["issue", "list"], stdout: JSON.stringify([{ number: 644, title: "search   server reports nothing" }]) },
               // Both comments posted on this path: the report, then the directive.
+              { match: ["issue", "comment", "--body"], stdout: "https://github.com/owner/repo/issues/644#issuecomment-900" },
               { match: ["api", "issues/644/comments", "POST"], stdout: "901" },
               { match: ["api", "issues/644/comments"], stdout: JSON.stringify([{ id: 901, body: "<!-- atomaton:dispatch=atomaton -->" }]) },
               { match: ["api", "issues/644"], stdout: JSON.stringify({ state: "open" }) },
@@ -3240,9 +3330,15 @@ describe("mcp/github.ts", () => {
         const calls = callsIn(log);
         expect(calls.some((argv) => argv[0] === "issue" && argv[1] === "create"), "nothing new was filed").toBe(false);
 
+        // The report rides on `gh issue comment` and the directive on `gh api`, so both
+        // bodies are read out of their own argv.
         const posted = calls
-          .filter((argv) => argv[0] === "api" && argv.includes("POST"))
-          .map((argv) => argv[argv.indexOf("-f") + 1] ?? "");
+          .map((argv) => {
+            if (argv[0] === "api" && argv.includes("POST")) return argv[argv.indexOf("-f") + 1] ?? "";
+            if (argv[0] === "issue" && argv[1] === "comment") return argv[argv.indexOf("--body") + 1] ?? "";
+            return "";
+          })
+          .filter(Boolean);
         // The second report is not thrown away: the run on that issue is the reader
         // that would otherwise never see it.
         expect(posted.some((body) => body.includes("Seen again on main."))).toBe(true);
@@ -3303,7 +3399,7 @@ describe("mcp/github.ts", () => {
             FAKE_GH_LOG: log,
             FAKE_GH_RESPONSES: JSON.stringify([
               { match: ["issue", "list"], stdout: JSON.stringify([{ number: 644, title: "search   server reports nothing" }]) },
-              { match: ["api", "issues/644/comments", "POST"], stdout: "901" },
+              { match: ["issue", "comment", "--body"], stdout: "https://github.com/owner/repo/issues/644#issuecomment-901" },
             ]),
           },
         );
@@ -3311,12 +3407,52 @@ describe("mcp/github.ts", () => {
         expect(JSON.parse(r.result.content[0].text)).toMatchObject({ number: 644, duplicate_of: 644, linked: true });
 
         const posted = callsIn(log)
-          .filter((argv) => argv[0] === "api" && argv.includes("POST"))
-          .map((argv) => argv[argv.indexOf("-f") + 1] ?? "");
+          .filter((argv) => argv[0] === "issue" && argv[1] === "comment")
+          .map((argv) => argv[argv.indexOf("--body") + 1] ?? "");
         expect(posted).toHaveLength(1);
         // The report itself lands: this drops the marker, not the words around it.
         expect(posted[0]).toContain("Seen again on main.");
         expect(posted[0]).not.toContain("atomaton:took");
+      } finally {
+        removeTemp(dir);
+        removeTemp(configDir);
+      }
+    });
+
+    /**
+     * #1065: a link comment that did not land is a report nobody received.
+     *
+     * The note used to say the report "was put on that issue as a comment" whatever
+     * `gh` answered, so the caller was told the one thing that would stop it retrying.
+     */
+    test("a duplicate whose report could not be posted says so instead of claiming it landed", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-root-duplicate-postfail-"));
+      const configDir = makeConfigDir({ agents: { on_agent_issue: "off" } });
+      try {
+        const r = await sendRequest(
+          "github.ts",
+          {
+            jsonrpc: "2.0", id: 534, method: "tools/call",
+            params: { name: "create_root_issue", arguments: { title: "Search server reports nothing", body: "Seen again on main." } },
+          },
+          {
+            ...fakeGhSeam(),
+            NUMBER: "21",
+            ATOMATON_MACHINERY_ROOT: configDir,
+            FAKE_GH_RESPONSES: JSON.stringify([
+              { match: ["issue", "list"], stdout: JSON.stringify([{ number: 644, title: "search   server reports nothing" }]) },
+              { match: ["issue", "comment", "--body"], code: 1, stdout: "gh: Resource not accessible by integration (HTTP 403)" },
+            ]),
+          },
+        );
+        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+        const answer = JSON.parse(r.result.content[0].text);
+        expect(answer).toMatchObject({ number: 644, created: false, duplicate_of: 644, linked: false });
+        expect(answer.note).toContain("could NOT be posted");
+        expect(answer.note).toContain("HTTP 403");
+        expect(answer.note, "a failure is not a comment that landed").not.toContain(
+          "was put on that issue as a comment",
+        );
       } finally {
         removeTemp(dir);
         removeTemp(configDir);
