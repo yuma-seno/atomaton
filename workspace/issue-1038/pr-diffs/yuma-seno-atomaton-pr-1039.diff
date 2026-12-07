@@ -1,0 +1,68 @@
+diff --git a/src/workflows/runner/prepare.ts b/src/workflows/runner/prepare.ts
+index 79e3e3b8..8b99864e 100644
+--- a/src/workflows/runner/prepare.ts
++++ b/src/workflows/runner/prepare.ts
+@@ -106,6 +106,19 @@ echo "the agent must be finished by $(date -u -d @\${DEADLINE} +%H:%M:%SZ)"
+  * leaves: the tool posts no other marker, which is why the tally travels as a
+  * workflow input rather than something counted off the thread.
+  *
++ * A run the machinery dispatched with an ask (`inputs.ask != ''` — a hand-off's
++ * directive comment, a validation's arm, any `dispatchRunner` call that names an
++ * ask) is the third case where zero is the normal number, and the one that still
++ * had a hole (#1037): its own dispatch marker is `llm-context=exclude`, so if the
++ * marker is the ONLY event since the last recorded snapshot the count reads 0 and
++ * every turn step was skipped by design — no claim, no agent, no ending, the
++ * in-progress label the predecessor left standing, and, because the runner was
++ * dispatched with `GITHUB_TOKEN`, no `workflow_run` for the run watch to see. The
++ * run ended green having done nothing while the thread said the ball was with an
++ * agent. Such a run exists because business was dispatched to it, so it always
++ * has a turn to take: it claims, and if the claim's race check finds an older
++ * holder it backs off to that holder — which is a hand-over, not a drop.
++ *
+  * The expression stays BARE — no `${{ }}` anywhere in it. GitHub warns that
+  * partially wrapping a condition in `${{ }}` and concatenating literal text
+  * around it evaluates unpredictably (actionlint's `if-cond` rule reports the
+@@ -115,7 +128,7 @@ echo "the agent must be finished by $(date -u -d @\${DEADLINE} +%H:%M:%SZ)"
+  * protection at all. `inputs` is readable bare in a step's `if:` — the same
+  * file's `inputs.type == 'issue'` has always worked — so the wrap buys nothing.
+  */
+-export const hasTurn = `(${buildContextStep.rawOutputs.new_event_count} != '0' || inputs.reload_count != '0')`;
++export const hasTurn = `(${buildContextStep.rawOutputs.new_event_count} != '0' || inputs.reload_count != '0' || inputs.ask != '')`;
+ 
+ /**
+  * Claim the turn: the one comment that names which run took up which ask (#285).
+diff --git a/tests/contract/reload-runner.test.ts b/tests/contract/reload-runner.test.ts
+index e6dc69f5..e476e551 100644
+--- a/tests/contract/reload-runner.test.ts
++++ b/tests/contract/reload-runner.test.ts
+@@ -28,6 +28,15 @@ const steps = Object.values(workflow.jobs ?? {}).flatMap((job) => job.steps ?? [
+ 
+ describe("the reload's continued turn", () => {
+   const OPEN = "reload_count != '0'";
++  /**
++   * The machinery-dispatched-with-ask half of the same contract (#1037): a hand-off
++   * successor's only new event is its own `llm-context=exclude` dispatch marker, so
++   * its count legitimately reads 0 — and it is the run whose predecessor left the
++   * in-progress label standing, dispatched with `GITHUB_TOKEN` so the run watch
++   * never sees it. Every gate that opens a turn must therefore also open for
++   * `ask != ''`, so the run claims and reports rather than no-op-ing green.
++   */
++  const OPEN_ASK = "ask != ''";
+   const turnSteps = [
+     "Claim the turn",
+     "Watch for a stop request",
+@@ -51,6 +60,14 @@ describe("the reload's continued turn", () => {
+     }
+   });
+ 
++  test("every gate that opens a turn also opens for a run dispatched with an ask (#1037)", () => {
++    const gates = steps.map((s) => s.if ?? "").filter((gate) => gate.includes("new_event_count"));
++    expect(gates.length).toBeGreaterThan(0);
++    for (const gate of gates) {
++      expect(gate, "a machinery-dispatched run carries an ask and must take its turn").toContain(OPEN_ASK);
++    }
++  });
++
+   test("the gates are bare expressions — no ${{ }} mixed with literal text", () => {
+     const gates = steps
+       .map((s) => s.if ?? "")
