@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1057: スレッドの状態だけを真実とする：判断と通知を、行為の瞬間のスレッド読みに寄せる\n\nこの Issue は、今ばらばらに直している通知と引き継ぎの不具合群（#1037、#1038、#1040〜#1056）を1つに束ね直すものです。個別の修正は全て止めました。根本の原則は「Issue や PR のスレッドの状態だけが全てである」ということです。保持者が誰か、run が終わったか、次に誰が動くか、人に何と伝えるかは、全てそのノードのスレッド（コメント、マーカー、ラベル）を、その行為の瞬間に読み直して導くものでなければなりません。ところが現状は、判定 handbackStands があっても、その入力を各経路が自分の待ち・自分の ask・冒頭のスナップショットといった手元の見方から渡していて、スレッド全体を読んでいません。その結果、現在の状態を言い切る通知が実状態と食い違い（人間宛通知40件の棚卸しで確定の不具合22件）、claim した run が無言で終わっても誰も settlement しませんでした。やることは、この原則に照らして判断と通知の経路全体を作り直すことです。判断はスレッドの現在状態を入力に取る形に寄せ、手元の見方で言い切っている経路を無くしてください。進め方は、まず全体をサブ Issue に切ってから進めてください。上記の既存 Issue 群は、この Issue の中で吸収して扱ってください（棚卸しの全文はモカ側に記録があります。要点は各 Issue の本文に書いてあります）。",
+      "content": "Issue #1057: スレッドの状態だけを真実とする：判断と通知を、行為の瞬間のスレッド読みに寄せる\n**Labels:** atomaton/in-progress\n\nこの Issue は、今ばらばらに直している通知と引き継ぎの不具合群（#1037、#1038、#1040〜#1056）を1つに束ね直すものです。個別の修正は全て止めました。根本の原則は「Issue や PR のスレッドの状態だけが全てである」ということです。保持者が誰か、run が終わったか、次に誰が動くか、人に何と伝えるかは、全てそのノードのスレッド（コメント、マーカー、ラベル）を、その行為の瞬間に読み直して導くものでなければなりません。ところが現状は、判定 handbackStands があっても、その入力を各経路が自分の待ち・自分の ask・冒頭のスナップショットといった手元の見方から渡していて、スレッド全体を読んでいません。その結果、現在の状態を言い切る通知が実状態と食い違い（人間宛通知40件の棚卸しで確定の不具合22件）、claim した run が無言で終わっても誰も settlement しませんでした。やることは、この原則に照らして判断と通知の経路全体を作り直すことです。判断はスレッドの現在状態を入力に取る形に寄せ、手元の見方で言い切っている経路を無くしてください。進め方は、まず全体をサブ Issue に切ってから進めてください。上記の既存 Issue 群は、この Issue の中で吸収して扱ってください（棚卸しの全文はモカ側に記録があります。要点は各 Issue の本文に書いてあります）。",
       "atoma_metadata": {
         "author": "yuma-seno",
         "created_at": "2026-12-07T16:13:13Z",
@@ -563,13 +563,61 @@
       "role": "tool",
       "content": "{\"dispatched\":[\"#1066→atomaton\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
       "tool_call_id": "call_21eb8546a5a24e718ce92d28"
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #1066**\n\n#1066 の受け入れ基準は、親 #1057 のブランチ `atomaton/issue-1057` へマージされた #1077 の head で満たされていると判断し、この Issue を閉じます。\n\n届いたもの: スレッド読みの正典が 1 モジュールになり（`src/domain/work/thread-standing.ts` と、GitHub 配線の `src/entrypoints/machinery/lib/thread-standing.ts`）、判定を通る 8 経路すべてが `threadStandingOn` を `handbackStands` の引数として呼びます。`justWritten` は入力から消え（削除 17 行、残るのは「以前はそうだった」と述べる doc 1 行）、ノードの閉鎖・チェック・保持者・未回答の ask・最新のターンイベント・機械の hold は行為の直前の読みから取ります。\n\n観察できた基準:\n- 8 経路の判定が行為の直前の正典読みを入力に取る — 追加された `threadStandingOn(` が 8 箇所、いずれも `handbackStands` の引数（`dispatch-agent.ts:305`、`expire-checks-wait.ts:337`、`manage-turn-labels.ts:128`、`notify-limit-reached.ts:142`、`post-result-comment.ts:508`、`reconcile-run-ending.ts:494`、`report-cancelled-run.ts:110`、`request-stop.ts:467`）。\n- 冒頭のスナップショットや経路側の畳み込みの再利用がない — grep は 8 箇所だけを返し、`post-result-comment` の先行読みは mention の判断にのみ残ります。\n- 既存テストが緑 — マージされたコミットで `bun run test` が 3512 pass / 0 fail（247 ファイル）、`bun run typecheck` が終了コード 0。\n- 新しいテスト — `thread-standing.test.ts` が読みの畳み込みと失敗時の形を、`handback.test.ts` が `readThreadStanding` を通した判定を固定。\n- 読み→判定→書き込みの順序 — `threadReadPrecedes` の表明が 8 経路に 1 つずつ。うち 3 経路は判定の読みに先行読みが見ない内容を与えて固定（`dispatch-agent.test.ts:420`、`reconcile-run-ending.test.ts:285`、`request-stop.test.ts:563`）。\n\n残した限界（すべてコードとテストに明記）:\n- ask を持たない `not-armed` 失効は同一性なしで手放す（新しい dispatch やマーカー乗っ取りは見分けられない）。`expire-checks-wait.ts:265` に waive として書き、run id と `openClaim` で判定可能にする案は #1067 に残した。\n- `manage-turn-labels`・`notify-limit-reached`・`report-cancelled-run` の順序表明は形だけを記録し、先頭への巻き上げを検出できない（判定前に呼び出しがないため）。\n- `atomaton/issue-1057` の head に check run はなく、緑はマージされたコミットに対するローカル実行の結果。親ブランチを届ける集約 PR で検査される。\n\nクローズ条件（親 #1057 のブランチへマージされ、その head で基準が観察できること）は満たされています。\n\nLinked pull requests:\n- #1077 One canonical thread read, and every person-ward handover judged on a read taken at the act (done)\n\n</details>",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-07T17:42:03Z",
+        "event_type": "issue_comment",
+        "id": 7490770158,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #1066). Re-invoking the parent's agent for aggregation.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-07T17:42:06Z",
+        "event_type": "issue_comment",
+        "id": 7490771587,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_f82fc431bf454378ab3fe5d8",
+          "type": "function",
+          "function": {
+            "name": "launch_sub_agent",
+            "arguments": "{\"tasks\":[{\"agent\": \"atomaton\", \"issue\": 1067}, {\"agent\": \"atomaton\", \"issue\": 1068}, {\"agent\": \"atomaton\", \"issue\": 1069}]}"
+          }
+        }
+      ],
+      "reasoning_content": "#1066 (canonical read) is merged. Now launch the three dependent groups: #1067 (run endings), #1068 (dispatch/validation/wait), #1069 (person-ward notices) — all independent of each other, launched together. #1070 (sweep) waits for all three.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"dispatched\":[\"#1067→atomaton\",\"#1068→atomaton\",\"#1069→atomaton\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
+      "tool_call_id": "call_f82fc431bf454378ab3fe5d8"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 2,
-      "snapshot_hash": "56839a4a7c9bb991d0a9c45b21dfaadc1775fe46bb76b7567faf84f1f6289241",
+      "event_count": 4,
+      "snapshot_hash": "1edef5c74567fd41dca84dc658c4366d960b2047f9ff743c7631c986948635c2",
       "version": 1
     }
   },
@@ -608,6 +656,21 @@
         }
       },
       "started": "2026-12-07T16:16:13Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-07T17:43:49Z",
+      "ended_because": "completed",
+      "iterations": 1,
+      "loop_recoveries": 0,
+      "messages": 60,
+      "seconds": 30,
+      "server_calls": {
+        "atomaton": {
+          "launch_sub_agent": 1
+        }
+      },
+      "started": "2026-12-07T17:43:19Z"
     }
   ]
 }
