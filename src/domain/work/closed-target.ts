@@ -17,7 +17,7 @@
  * Pure: callers read the state from GitHub, these decide and write the words.
  */
 import type { NodeType } from "./node-type.ts";
-import type { NodeState } from "./work-tree.ts";
+import type { NodeState, RunHolding } from "./work-tree.ts";
 
 /**
  * A dispatch target's state as far as this is concerned.
@@ -164,17 +164,31 @@ function mentionList(logins: readonly string[]): string {
  * closed the issue has taken theirs, and what they have to do now is wait. The turn
  * comes back to them when the run reports, and that comment mentions them.
  *
- * ## Whether the root itself was working (#449)
+ * ## Whether the root itself was working (#449, #1051)
  *
  * The first sentence used to be unconditional, and that made it a claim about the root
  * that was often false: a parent issue is closed all the time with nothing running on
  * it and work going on under it — and, with the merged-pull-request defect, with nothing
  * running anywhere. A person was told a run was being stopped on the very issue they
- * closed, and then saw no such run report. So `running` decides which receipt this is,
- * and it is read from the same tree the stop itself is aimed by.
+ * closed, and then saw no such run report.
+ *
+ * `holding` is that fact, and it is read at the moment this is written rather than from
+ * the walk that decided what to stop — the walk read the thread seconds earlier, and the
+ * sentence is about now (#1051). Three answers, and the third is not folded into the
+ * others: a thread nobody could read does not make a run absent, so it says so and the
+ * stop goes out anyway.
  */
-export function stopOnCloseNotice(number: number, running: boolean): string {
-  if (!running) {
+export function stopOnCloseNotice(number: number, holding: RunHolding): string {
+  if (holding === "unknown") {
+    return [
+      "Atomaton: this issue was closed. Whether a run was working on it could not be read, so this receipt cannot say whether anything here had to stop.",
+      "",
+      "A stop request went out anyway, in case a run is there.",
+      "",
+      `#${number} stays closed.`,
+    ].join("\n");
+  }
+  if (holding === "idle") {
     return [
       "Atomaton: this issue was closed. Nothing was running on it, so no run here had to be stopped.",
       "",
@@ -198,16 +212,32 @@ export function stopOnCloseNotice(number: number, running: boolean): string {
  * close that quietly reached further than the person looked is the kind they find out
  * about later.
  *
- * `closed` and `stopped` are listed apart because they are different claims. A node
- * was closed; a run on it was asked to stop, which takes a moment longer and is the
- * part that is not done yet when this is posted.
+ * Written after the closes, from what they did (#1044). It used to be built from the
+ * nodes the caller meant to close and posted before any close was attempted, so a close
+ * that GitHub refused was still reported as done.
+ *
+ * `closed`, `stopped` and `failed` are listed apart because they are different claims. A
+ * node was closed; a run on it was asked to stop, which takes a moment longer and is the
+ * part that is not done yet when this is posted; and a node nobody could close is named
+ * as still open rather than left out, because a person reading a list of what closed has
+ * no other sign that one is missing.
  */
-export function closedTheTreeNotice(closed: readonly number[], stopped: readonly number[]): string {
+export function closedTheTreeNotice(
+  closed: readonly number[],
+  stopped: readonly number[],
+  failed: readonly number[],
+): string {
   const lines: string[] = [];
   if (closed.length > 0) {
     lines.push(
       "",
       `The work under it is closed too: ${closed.map((n) => `#${n}`).join(", ")}.`,
+    );
+  }
+  if (failed.length > 0) {
+    lines.push(
+      "",
+      `Could not close ${failed.map((n) => `#${n}`).join(", ")}, so it is still open.`,
     );
   }
   if (stopped.length > 0) {

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  closeReachedNotice,
   descendants,
   listNodes,
   nodesToClose,
@@ -177,5 +178,32 @@ describe("stopReachedNotice", () => {
     const notice = stopReachedNotice(712);
     expect(notice).toContain("`!resume` on #712");
     expect(notice).not.toContain("`/resume`");
+  });
+});
+
+/**
+ * #1044: this notice is posted on a descendant BEFORE the close reaches it, because the
+ * run working there has to be told before it is closed out from under. So it must not say
+ * the node is closed — the close may be refused, and the root's receipt, written
+ * afterwards, is the one that names what actually closed.
+ */
+describe("closeReachedNotice", () => {
+  const notice = closeReachedNotice(803);
+
+  test("does not say the node is closed already", () => {
+    expect(notice).not.toContain("is closed too");
+    expect(notice).not.toContain("was closed too");
+  });
+
+  test("says where the close came from, and what reached the run here", () => {
+    expect(notice).toContain("#803 was closed");
+    expect(notice).toContain("being closed with it");
+    expect(notice).toContain("asked to stop");
+  });
+
+  /** A close is not undone, so no way back is offered here — the root's receipt explains. */
+  test("offers no way back", () => {
+    expect(notice).not.toContain("!resume");
+    expect(notice).not.toContain("/resume");
   });
 });
