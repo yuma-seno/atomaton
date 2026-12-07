@@ -3,6 +3,7 @@
  * in one place.
  *
  *   - does `origin` have branch X, and at which commit;
+ *   - does a NAMED repository have branch X (asked of GitHub, not the checkout);
  *   - which branch is this checkout on;
  *   - what is this project's base branch.
  *
@@ -25,10 +26,13 @@
  * refuse a pull request's base, fail the tool, scan nothing — and each says so
  * where it decides, because that is the only place the question can be answered.
  *
- * `gitRun` takes no working directory, so every reader here answers about the
- * checkout the process is in. That is the only tree these callers mean.
+ * `gitRun` takes no working directory, so every reader here about `origin` answers
+ * about the checkout the process is in. That is the only tree those callers mean.
+ * `readRepoBranch` is the one that names its repository instead: it asks GitHub, so
+ * a job that was handed `OWNER/REPO` needs neither a checkout nor a configured
+ * remote to learn whether a branch is there.
  */
-import { gitRun } from "./gh.ts";
+import { ghRead, gitRun } from "./gh.ts";
 import { getBaseBranch } from "../runner/config.ts";
 
 function log(message: string): void {
@@ -71,22 +75,25 @@ export function checkedOutBranch(): string | undefined {
 }
 
 /**
- * Whether `origin` has this branch, and its tip when it does.
+ * Whether a repository has this branch, and its tip when it does.
  *
  * One `ls-remote` per call: the sha is what `create_pr` compares against local HEAD,
  * so the read that answers "is it there" answers "where is it" in the same round
  * trip rather than leaving callers to ask twice and get two answers.
+ *
+ * The shape is `readRepoBranch`'s too — the same three answers about the same
+ * question, one asked of `origin` and one of GitHub.
  */
-export type OriginBranchRead =
-  /** `origin` answered: the branch is there, at `sha`. */
+export type BranchRead =
+  /** The remote answered: the branch is there, at `sha`. */
   | { readonly known: true; readonly present: true; readonly sha: string }
-  /** `origin` answered: it has no such branch. */
+  /** The remote answered: it has no such branch. */
   | { readonly known: true; readonly present: false }
-  /** `origin` could not be read, so whether it has the branch is unknown. */
+  /** The remote could not be read, so whether it has the branch is unknown. */
   | { readonly known: false; readonly why: string };
 
 /** The tip of branch `branch` on `origin`, or that it is not there, or that this is unknown. */
-export function readOriginBranch(branch: string): OriginBranchRead {
+export function readOriginBranch(branch: string): BranchRead {
   const { code, stdout, stderr } = gitRun("ls-remote", "--heads", "origin", `refs/heads/${branch}`);
   if (code !== 0) {
     const why = `could not read '${branch}' from origin: ${stderr || stdout || `git ls-remote exited ${code}`}`;
@@ -100,6 +107,46 @@ export function readOriginBranch(branch: string): OriginBranchRead {
   for (const line of stdout.split("\n")) {
     const [sha, ref] = line.trim().split(/\s+/);
     if (ref === wanted && sha) return { known: true, present: true, sha };
+  }
+  return { known: true, present: false };
+}
+
+/**
+ * Whether `repo` has branch `branch`, asked of GitHub rather than of a checkout.
+ *
+ * For a caller that was handed the repository by an event (`OWNER/REPO`) and holds no
+ * tree of its own, and for one whose sentence must not depend on where the process
+ * happens to be standing: `readOriginBranch` above answers about this checkout's
+ * `origin`, which is a different question when the point is what a person may be told
+ * about a branch (#1053).
+ *
+ * `matching-refs` rather than the single-ref endpoint: a branch that is not there is
+ * an empty list from a read that succeeded, while `git/ref/heads/<name>` answers 404,
+ * which this layer could only tell from a failed read by parsing GitHub's error text.
+ * The prefix over-collects — `atomaton/issue-1` matches `atomaton/issue-10` — so the
+ * full ref is compared, exactly as `readOriginBranch` does it.
+ */
+export function readRepoBranch(repo: string, branch: string): BranchRead {
+  const path = `repos/${repo}/git/matching-refs/heads/${branch}`;
+  const { code, stdout, stderr } = ghRead("api", path);
+  if (code !== 0) {
+    const why = `could not read '${branch}' from ${repo}: ${stderr || stdout || `gh exited ${code}`}`;
+    log(`WARN ${why}`);
+    return { known: false, why };
+  }
+  let listed: { ref?: unknown; object?: { sha?: unknown } }[];
+  try {
+    listed = JSON.parse(stdout || "[]") as typeof listed;
+  } catch {
+    const why = `the refs of ${repo} were not valid JSON`;
+    log(`WARN ${why}`);
+    return { known: false, why };
+  }
+  const wanted = `refs/heads/${branch}`;
+  for (const entry of listed) {
+    if (entry?.ref === wanted && typeof entry.object?.sha === "string") {
+      return { known: true, present: true, sha: entry.object.sha };
+    }
   }
   return { known: true, present: false };
 }

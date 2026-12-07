@@ -15,9 +15,21 @@
  * The judgement used to be returned to the origin agent as a re-invocation --
  * the machinery starting a run no call asked for, and one that raced the close
  * itself: the person closing and the agent waking read the same thread in
- * opposite directions. It is a mention now, naming the agent whose branch is
- * still there to resume, and the person decides. The machine closes nothing on
- * this path and starts nothing on it.
+ * opposite directions. It is a mention now, naming the agent who can resume the work,
+ * and the person decides. The machine closes nothing on this path and starts nothing
+ * on it.
+ *
+ * ## The resume it offers is read, not assumed
+ *
+ * The notice used to say "the branch the pull request came from still exists" without
+ * ever reading it (#1053): a close that deleted the branch told the person to resume
+ * from a branch that was gone. A person-ward sentence that asserts the state of the
+ * thread is now derived from a read taken at the moment of the act (#1066), so the
+ * head branch is read here -- the pull request's `headRefName`, then this repository's
+ * `refs/heads/<name>` -- after the judgement says a notice goes out and before the
+ * sentence is chosen. Three answers, three sentences: the branch is there and the agent
+ * can resume from it, it is gone and there is nothing left to resume, or it could not
+ * be read, in which case the notice says so and claims neither.
  *
  * ## Who is told
  *
@@ -69,6 +81,8 @@ import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { ORIGIN_AGENT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { readTargetState } from "../../adapters/github/target-state.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
+import { readRepoBranch } from "../../adapters/github/branch-reads.ts";
+import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { mentionPrefix } from "../../domain/work/mention.ts";
 import { decideRejectionHandoff } from "../../domain/work/handoff.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -76,6 +90,61 @@ import { acceptedAddressee, addresseeName } from "../../domain/work/addressee.ts
 import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 
 export const ref = defineScript(import.meta.url);
+
+/**
+ * What was found about the branch the rejected pull request came from, read at the
+ * moment the notice is written.
+ *
+ * Three answers rather than a boolean, because the notice has one sentence per answer
+ * and the third -- nobody could look -- is not the second: "gone" is a fact a person
+ * can act on, "could not be read" is a fact about the machinery, and a notice that
+ * spelled either as the other would be the defect this fixes (#1053).
+ */
+type BranchStanding =
+  | { readonly kind: "present"; readonly branch: string }
+  | { readonly kind: "gone"; readonly branch: string }
+  | { readonly kind: "unread"; readonly why: string };
+
+/** The head branch of pull request `prNumber` in `repo`, and whether it is still there. */
+function readBranchStanding(repo: string, prNumber: number): BranchStanding {
+  const pr = readPullRequest<{ headRefName?: unknown }>(repo, prNumber, "headRefName");
+  if (!pr.known) return { kind: "unread", why: pr.why };
+  const branch = typeof pr.value.headRefName === "string" ? pr.value.headRefName.trim() : "";
+  if (branch === "") return { kind: "unread", why: `pull request #${prNumber} named no head branch` };
+  const read = readRepoBranch(repo, branch);
+  if (!read.known) return { kind: "unread", why: read.why };
+  return read.present ? { kind: "present", branch } : { kind: "gone", branch };
+}
+
+/**
+ * The sentence in the notice that is about the branch, said as the read found it.
+ *
+ * Only the `present` arm offers a resume, and only that arm may use the word "exists":
+ * the other two are the cases where the sentence used to lie. The branch name is
+ * carried through both arms that know it, so a person can go and look at what the read
+ * looked at.
+ */
+function branchSentence(standing: BranchStanding, agent: string): string {
+  switch (standing.kind) {
+    case "present":
+      return (
+        `The branch the pull request came from (\`${standing.branch}\`) still exists and \`${agent}\` ` +
+        `can resume from it: comment /${agent} on this issue to carry on, or close this issue if the close settled it.`
+      );
+    case "gone":
+      return (
+        `The branch the pull request came from (\`${standing.branch}\`) is gone, so there is nothing of ` +
+        `this pull request left to resume: comment /${agent} on this issue if the work is still wanted, ` +
+        "or close this issue if the close settled it."
+      );
+    case "unread":
+      return (
+        "The branch the pull request came from could not be read, so this notice says nothing about " +
+        `whether \`${agent}\` can resume from it: comment /${agent} on this issue if the work ` +
+        "is still wanted, or close this issue if the close settled it."
+      );
+  }
+}
 
 function main(): void {
   const body = process.env.PR_BODY ?? "";
@@ -114,13 +183,19 @@ function main(): void {
       // for. An event without a usable login falls back to the same resolution
       // every other notice takes.
       const notify = closer !== "" ? closer : resolveNotify(repo, handoff.parentIssue);
+      // Read here, after the judgement says a notice goes out and before the sentence
+      // that is about the branch is chosen: the notice speaks for the thread as it
+      // stands now, not as the event's snapshot had it (#1053).
+      const standing = readBranchStanding(repo, Number(prNumber));
+      if (standing.kind === "unread") {
+        say(`PR #${prNumber}: could not confirm whether its head branch still exists (${standing.why}).`);
+      }
       const notice = withLLMContext(
         "include",
         `${mentionPrefix(notify)}Atomaton: pull request #${prNumber} for this issue was closed without merging, ` +
         "and nobody has decided whether that settles what this issue asked for. The machine closes nothing " +
         "and starts nothing here. " +
-        `The branch the pull request came from still exists and \`${addresseeName(handoff.agent)}\` can resume from it: ` +
-        `comment /${addresseeName(handoff.agent)} on this issue to carry on, or close this issue if the close settled it.`,
+        branchSentence(standing, addresseeName(handoff.agent)),
       );
       const posted = commentOnDetailed(repo, handoff.parentIssue, notice);
       if (!posted.ok) {
