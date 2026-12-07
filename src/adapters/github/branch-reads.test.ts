@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { hermeticEnv, importable, runWithFakeGh, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
 
 /**
- * `branch-reads.ts` — the three branch questions, and the difference between "no"
- * and "I could not look".
+ * `branch-reads.ts` — the branch questions, and the difference between "no" and "I
+ * could not look".
  *
  * The cost this file exists for (#346): `branch-placement.ts` read a failed
  * `git ls-remote` as "the parent has no branch yet" and CREATED the parent's branch
@@ -99,15 +99,15 @@ function makeRepoWithUnreachableOrigin(): { root: string; repo: string } {
   return { root, repo };
 }
 
-type OriginBranchRead =
+type BranchRead =
   | { known: true; present: true; sha: string }
   | { known: true; present: false }
   | { known: false; why: string };
 
 /** `readOriginBranch` as the shim printed it, or the error it threw. */
-function originBranch(cwd: string, branch: string): OriginBranchRead {
+function originBranch(cwd: string, branch: string): BranchRead {
   const body = `process.stdout.write(JSON.stringify(reads.readOriginBranch(${JSON.stringify(branch)})));`;
-  return run<OriginBranchRead>(body, cwd).value;
+  return run<BranchRead>(body, cwd).value;
 }
 
 describe("readOriginBranch", () => {
@@ -206,6 +206,62 @@ const SUB_ISSUE: FakeGhRule = {
 function createsBranch(ghCalls: string[][]): boolean {
   return ghCalls.some((argv) => argv.some((arg) => arg.includes("git/refs")) && argv.includes("POST"));
 }
+
+describe("readRepoBranch", () => {
+  /** A directory that is not a repository: this reader must not need one. */
+  function nowhere(): string {
+    return mkdtempSync(join(tmpdir(), "atomaton-repo-branch-"));
+  }
+
+  function repoBranch(cwd: string, rules: Rules, branch = "atomaton/issue-12") {
+    const body = `process.stdout.write(JSON.stringify(reads.readRepoBranch("o/r", ${JSON.stringify(branch)})));`;
+    return run<BranchRead>(body, cwd, { rules });
+  }
+
+  test("a branch the repository has is present, with its tip", () => {
+    const cwd = nowhere();
+    try {
+      const { value, ghCalls } = repoBranch(cwd, [
+        { match: ["api", "git/matching-refs/heads/atomaton/issue-12"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-12", object: { sha: "abc123" } }]) },
+      ]);
+      expect(value).toEqual({ known: true, present: true, sha: "abc123" });
+      // Asked of GitHub, by the name the caller meant — no checkout, no `origin`.
+      expect(ghCalls).toEqual([["api", "repos/o/r/git/matching-refs/heads/atomaton/issue-12"]]);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+
+  /**
+   * `matching-refs` takes a prefix, so a sibling branch answers for the name asked
+   * about. Read as "present", a caller would announce a branch that is not there —
+   * which is the shape of the defect this reader exists for (#1053).
+   */
+  test("a longer branch that shares the prefix is not this branch", () => {
+    const cwd = nowhere();
+    try {
+      const { value } = repoBranch(cwd, [
+        { match: ["api", "git/matching-refs/heads/atomaton/issue-12"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-120", object: { sha: "abc123" } }]) },
+      ]);
+      expect(value).toEqual({ known: true, present: false });
+    } finally {
+      rmSync(cwd, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+
+  test("a read that failed is unknown, never 'not there'", () => {
+    const cwd = nowhere();
+    try {
+      const { value } = repoBranch(cwd, [
+        { match: ["api", "git/matching-refs/heads/atomaton/issue-12"], stdout: "gh: Resource not accessible by integration (HTTP 403)", code: 1 },
+      ]);
+      expect(value).toMatchObject({ known: false });
+      expect((value as { why: string }).why).toContain("could not read 'atomaton/issue-12' from o/r");
+    } finally {
+      rmSync(cwd, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+});
 
 describe("branch-placement.ts creation path", () => {
   /**
