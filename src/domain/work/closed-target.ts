@@ -360,6 +360,18 @@ export function dispatchFailedNotice(failed: {
   rejection: string;
   /** How many times the call was made: 1 when the refusal was classified permanent. */
   attempts: number;
+  /**
+   * What a person can do, when "nothing will retry this" is not true.
+   *
+   * The default ending is written for a hand-off, whose promise the refusal settles: no
+   * later event brings that dispatch back, so a person has to start the run by hand. A
+   * caller that undoes its own claim before posting — the aggregation gate deletes the
+   * completion's marker, so any later close dispatches again (#1059) — must not say that,
+   * because a reader told "nothing will retry" would do the one thing that does not help.
+   * It passes the sentence that is true for it; the mention, the quoted cause and the
+   * attempt count stay this writer's.
+   */
+  advice?: string;
 }): string {
   const { agent, number, context, notify, rejection, attempts } = failed;
   const said = rejection.trim();
@@ -380,7 +392,7 @@ export function dispatchFailedNotice(failed: {
       ? ["`gh` exited non-zero without printing a reason, so there is nothing to quote here."]
       : ["What `gh workflow run` answered, verbatim:", "", ...said.split("\n").map((line) => `> ${line}`.trimEnd())]),
     "",
-    "Nothing will retry this. Start it by hand: comment `/" + agent + "` on this issue.",
+    failed.advice ?? "Nothing will retry this. Start it by hand: comment `/" + agent + "` on this issue.",
   ].join("\n");
 }
 
