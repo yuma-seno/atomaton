@@ -1,0 +1,580 @@
+diff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts
+index a9c8497e..c66881bc 100644
+--- a/src/adapters/actions/dispatch.test.ts
++++ b/src/adapters/actions/dispatch.test.ts
+@@ -913,6 +913,82 @@ console.log(outcome);
+   });
+ });
+ 
++/**
++ * The rejection a caller reports itself (#1059).
++ *
++ * Without a `refusalEnding`, `dispatchRunner` posts no notice: a hand-off's promise is not
++ * what failed, and the caller holds the account. That is the aggregation gate, and until
++ * `onRejected` existed its account was a job log nobody reads — the parent stayed open with
++ * every child closed and no comment saying so. The callback is how the cause reaches the
++ * caller that writes the notice, without changing any other caller's call.
++ */
++describe("a rejection reported to the caller that speaks for itself (#1059)", () => {
++  function runReporting(opts: {
++    state: "open" | "closed";
++    /** Whether the `gh workflow run` call itself is refused. */
++    refused?: boolean;
++  }): { outcome: string; reported: string; ghCalls: string[][] } {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-dispatch-report-"));
++    const shim = join(dir, "shim.ts");
++    writeFileSync(
++      shim,
++      `import { dispatchRunner } from "${importable(join(LIB_DIR, "dispatch.ts"))}";
++const reported: string[] = [];
++const outcome = dispatchRunner({
++  context: "the aggregation re-invoked the parent",
++  agent: "atomaton",
++  type: "issue",
++  number: 500,
++  repo: "owner/repo",
++  markerCommentId: 555,
++  onRejected: (failed) => { reported.push(failed.cause + "|" + failed.attempts); },
++});
++console.log(outcome);
++console.log("reported:" + reported.join(","));
++`,
++    );
++    const rules: FakeGhRule[] = [
++      // The caller's own marker, which the ordering check probes for; the thread carries
++      // the marker and no newer request, so the dispatch may go.
++      threadRule(500, [{ id: 555, body: "<!-- atomaton:dispatch=atomaton -->", user: { type: "Bot" } }]),
++      { match: ["api", "repos/owner/repo/issues/500"], stdout: JSON.stringify({ state: opts.state }) },
++      opts.refused
++        ? { match: ["workflow", "run"], code: 1, stdout: "HTTP 403: Resource not accessible by integration" }
++        : { match: ["workflow", "run"], stdout: "" },
++    ];
++    try {
++      const r = runWithFakeGh(shim, [], { rules });
++      const [outcome, reported] = r.stdout.trim().split("\n");
++      return { outcome: outcome ?? "", reported: reported ?? "", ghCalls: r.ghCalls };
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
++  }
++
++  test("a refused call hands its cause and attempt count to the caller", () => {
++    const { outcome, reported, ghCalls } = runReporting({ state: "open", refused: true });
++    expect(outcome).toBe("failed");
++    expect(reported).toBe("reported:HTTP 403: Resource not accessible by integration|1");
++    // Nothing is posted and nothing deleted here: the caller's marker is the caller's.
++    expect(ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
++    expect(ghCalls.some((call) => call.includes("DELETE"))).toBe(false);
++  });
++
++  test("a dispatch that started reports nothing", () => {
++    const { outcome, reported } = runReporting({ state: "open" });
++    expect(outcome).toBe("dispatched");
++    expect(reported).toBe("reported:");
++  });
++
++  // Only the call being refused is a rejection. A closed target, an outstanding request and
++  // an unconfirmable marker each have their own notice and their own answer.
++  test("a refusal that never reached the call does not report a rejection", () => {
++    const { outcome, reported } = runReporting({ state: "closed" });
++    expect(outcome).toBe("refused-closed");
++    expect(reported).toBe("reported:");
++  });
++});
++
+ /**
+  * The evidence a dispatch leaves behind, and why it is a condition rather than a hope.
+  *
+diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
+index 6c6932c0..50253bef 100644
+--- a/src/adapters/actions/dispatch.ts
++++ b/src/adapters/actions/dispatch.ts
+@@ -277,6 +277,22 @@ export interface RunnerDispatch {
+    * nowhere else.
+    */
+   refusalEnding?: RefusalEnding;
++  /**
++   * Told when GitHub refuses the dispatch call, with what `gh` printed and how often.
++   *
++   * The aggregation gate is the one caller whose failure is its own to report: it takes its
++   * marker back, so a later close dispatches again, and it is the caller that knows the
++   * work under the node is done. `refuseRejectedDispatch` posts no notice of its own when
++   * no `refusalEnding` is given — the caller speaks — so the cause it would have quoted is
++   * handed over here rather than returned, which leaves every other caller's call
++   * unchanged.
++   *
++   * Called only in the branch where no `refusalEnding` is given. That is where the boundary
++   * sits: further down, a hand-off's settlement can come back `taken`/`answered`, meaning a
++   * run may be working after all, and a caller told "failed" would post a notice that is
++   * false — see the call in `refuseRejectedDispatch`.
++   */
++  onRejected?: (failed: { readonly cause: string; readonly attempts: number }) => void;
+   log?: (message: string) => void;
+ }
+ 
+@@ -1028,9 +1044,17 @@ function refuseRejectedDispatch(
+   const log = d.log ?? ((message: string) => console.error(message));
+   const ending = d.refusalEnding;
+   // No chain identity: the caller holds its own account of a dispatch that failed — the
+-  // aggregation answers `dispatch-failed` and takes its marker back itself — and a notice
+-  // here would be a second one about one event.
+-  if (ending === undefined) return "failed";
++  // aggregation answers `dispatch-failed`, takes its marker back itself, and writes the
++  // notice through `onRejected` — so a notice here would be a second one about one event.
++  //
++  // `onRejected` is called HERE rather than anywhere below, and that is the boundary rather
++  // than an accident: a hand-off's settlement can come back `taken`/`answered`, meaning a
++  // run may be working after all, where "failed" would be false (see that check below). No
++  // caller passes both today; this is where the two must not meet.
++  if (ending === undefined) {
++    d.onRejected?.(failed);
++    return "failed";
++  }
+   if (markerId !== undefined) {
+     gh("api", "--method", "DELETE", `repos/${d.repo ?? "{owner}/{repo}"}/issues/comments/${markerId}`);
+   }
+diff --git a/src/adapters/aggregation.test.ts b/src/adapters/aggregation.test.ts
+index 0e5ff60f..034a2694 100644
+--- a/src/adapters/aggregation.test.ts
++++ b/src/adapters/aggregation.test.ts
+@@ -137,6 +137,31 @@ const PARENT_AGENT: FakeGhRule = thread(["<!-- atomaton:dispatch=atomaton -->",
+ // empty agent, which is what `dispatch-failed` means.
+ const NAMES_NOBODY: FakeGhRule = thread(["a comment that names nobody"]);
+ 
++/**
++ * Who a failure notice mentions, read the way `resolveNotify` reads it: the parent with
++ * `--jq`, which is the argument that tells this read apart from `dispatchRunner`'s state
++ * read of the same path. Rules are first-match, so it has to be listed before
++ * `PARENT_IS_OPEN`, which answers both.
++ */
++const NOTIFY_MOCHA: FakeGhRule = {
++  match: ["api", "issues/5", "--jq"],
++  stdout: JSON.stringify({ body: "<!-- atomaton:notify=mocha -->", login: "mocha", type: "User", is_pr: false }),
++};
++
++/** A dispatch GitHub refused. The gate is the caller that has to report one itself. */
++const DISPATCH_REJECTED: FakeGhRule = {
++  match: ["workflow", "run"],
++  code: 1,
++  stdout: "HTTP 403: Resource not accessible by integration",
++};
++
++/**
++ * The marker the gate takes back (id 777), answered so the take-back is a clean DELETE —
++ * and listed ahead of `PARENT_IS_OPEN`, which matches any `api ... issues ...` call and
++ * would otherwise answer the DELETE with a state object.
++ */
++const MARKER_DELETE: FakeGhRule = { match: ["api", "DELETE", "comments/777"], stdout: "{}" };
++
+ // The aggregation marker read when the thread carries no marker — the ordinary gate
+ // answer, in tests where a dispatch has to go through.
+ const NO_MARKER: FakeGhRule = thread(["some unrelated comment"]);
+@@ -510,24 +535,130 @@ describe("aggregation.ts dispatch gate", () => {
+   });
+ 
+   /**
+-   * The other side of the same rule: an outcome that tells somebody is not told twice.
+-   * `dispatch-failed` already speaks through the marker take-back, and a notice here
+-   * would be a second comment about one failure.
++   * The other side of the same rule: one failure, one notice.
++   *
++   * `unconfirmed` is told by `dispatchRunner` itself (`dispatchUnconfirmedNotice`, on the
++   * same thread) before it answers, so the gate adds nothing to it. This is why the gate's
++   * failure notice is reached from the `failed` branch alone: a second comment about one
++   * failure would name the same person twice for a single event.
++   */
++  test("an unconfirmed dispatch is told once, by the runner, and not again by the gate", () => {
++    const { kind, ghCalls } = runGate([
++      ...NO_SIBLINGS,
++      // A thread that never shows the marker: no `MARKER_ID` in it, so the freshness
++      // probe widens and then stands down.
++      { match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=atomaton -->" }, { id: 556, body: PARKED }]) },
++      AGGREGATION_MARKER_POST,
++      DISPATCH_WORKS,
++      PARENT_IS_OPEN,
++    ]);
++    expect(kind).toBe("dispatch-failed");
++    const notices = ghCalls.filter((c) => c[0] === "issue" && c[1] === "comment");
++    expect(notices, "the runner's notice, and nothing from the gate").toHaveLength(1);
++    expect(notices[0]?.join(" "), "the runner's, which says what it could not confirm").toContain("could not be confirmed");
++    expect(notices[0]?.join(" "), "not the gate's, which would be a second comment about one failure").not.toContain(
++      "retries this",
++    );
++  }, 15_000);
++
++  /**
++   * #1059: the last sibling closes, GitHub refuses the dispatch, and nobody on the thread
++   * was told. The gate took its marker back and wrote the account to the job log — and a
++   * person reading the parent saw a node with every child closed and nothing to do next.
++   * The recovery the log named ("close a sub-issue again") is not something anyone knows to
++   * do, which is why the notice has to be on the thread, with the cause, and with the way
++   * back said correctly.
+    */
+-  test("an outcome that already speaks does not also post a notice", () => {
++  test("a rejected dispatch leaves a notice on the parent, with the cause and the way back", () => {
++    const { kind, ghCalls } = runGate([
++      ...NO_SIBLINGS,
++      PARENT_AGENT,
++      NO_MARKER,
++      AGGREGATION_MARKER_POST,
++      NOTIFY_MOCHA,
++      MARKER_DELETE,
++      PARENT_IS_OPEN,
++      DISPATCH_REJECTED,
++    ]);
++    expect(kind).toBe("dispatch-failed");
++
++    const notices = ghCalls.filter((c) => c[0] === "issue" && c[1] === "comment");
++    expect(notices, "one comment, on the parent, about one failure").toHaveLength(1);
++    const text = notices[0]?.join(" ") ?? "";
++    expect(text, "it goes on the PARENT, which is where the stuck work is").toContain("issue comment 5");
++    expect(text, "the requester is told, or nobody acts on it").toContain("@mocha");
++    expect(text, "it says what was about to happen").toContain("all sub-issues of #5 are complete");
++    expect(text, "GitHub's own words, so a permission is not read as a throttle").toContain(
++      "> HTTP 403: Resource not accessible by integration",
++    );
++    expect(text, "the retry is real: the marker is taken back").toContain("closing one of the sub-issues again retries this");
++    expect(text, "and starting it by hand is the other way back").toContain("/atomaton");
++    expect(text, "and it is not a turn: a reader must not take it for a request").toContain("llm-context=exclude");
++
++    const deletes = ghCalls.filter((c) => c.includes("DELETE") && c.join(" ").includes("comments/777"));
++    expect(deletes, "the gate takes the marker back once, so a later close really does retry").toHaveLength(1);
++  });
++
++  /**
++   * The other `failed`: `dispatchRunner` refuses an empty agent before it calls `gh`, so
++   * nothing was rejected and a notice quoting a rejection would describe a call nobody
++   * made. The cause sentence has to be the one that happened.
++   */
++  test("a parent whose thread names no agent is told that, not that GitHub refused", () => {
+     const { kind, ghCalls } = runGate([
+       ...NO_SIBLINGS,
+       NAMES_NOBODY,
+       NO_MARKER,
+       AGGREGATION_MARKER_POST,
+-      DISPATCH_WORKS,
++      NOTIFY_MOCHA,
++      PARENT_IS_OPEN,
++    ]);
++    expect(kind).toBe("dispatch-failed");
++    expect(dispatched(ghCalls), "an empty agent is not a run").toBe(false);
++
++    const notices = ghCalls.filter((c) => c[0] === "issue" && c[1] === "comment");
++    expect(notices, "the outcome that told nobody now tells the parent").toHaveLength(1);
++    const text = notices[0]?.join(" ") ?? "";
++    expect(text, "the cause has to be the one that happened").toContain("names no agent to re-invoke");
++    expect(text, "no call was made, so there is no rejection to report").not.toContain("GitHub rejected the dispatch call");
++    expect(text, "and nothing is quoted as if there were one").not.toContain("What `gh workflow run` answered");
++    expect(text, "and it is not a turn").toContain("llm-context=exclude");
++  });
++
++  // Best-effort, like the `undetermined` notice: a thread that will not take the comment
++  // leaves the gate's answer, its marker take-back and the caller's exit code as they were.
++  test("a failure notice that cannot be posted does not change the answer", () => {
++    const { kind, ghCalls } = runGate([
++      ...NO_SIBLINGS,
++      NAMES_NOBODY,
++      NO_MARKER,
++      AGGREGATION_MARKER_POST,
++      NOTIFY_MOCHA,
++      PARENT_IS_OPEN,
++      { match: ["issue", "comment"], code: 1, stdout: "HTTP 503" },
++    ]);
++    expect(kind).toBe("dispatch-failed");
++    expect(ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/777"))).toBe(true);
++  });
++
++  // The advice has to be true. A marker the take-back could not delete is exactly what makes
++  // every later caller answer `already-aggregated`, so the notice must not offer the retry
++  // that no longer exists — the log line says "nothing will retry: aggregate by hand", and
++  // the thread has to say the same thing.
++  test("a marker that stayed put is not offered as a retry", () => {
++    const { kind, ghCalls } = runGate([
++      ...NO_SIBLINGS,
++      NAMES_NOBODY,
++      NO_MARKER,
++      AGGREGATION_MARKER_POST,
++      NOTIFY_MOCHA,
++      { match: ["api", "DELETE", "comments/777"], code: 1, stdout: "HTTP 403" },
+       PARENT_IS_OPEN,
+     ]);
+     expect(kind).toBe("dispatch-failed");
+-    expect(
+-      ghCalls.some((c) => c[0] === "issue" && c[1] === "comment" && c.join(" ").includes("could not be aggregated")),
+-      "the take-back already says what happened; a notice would be a second comment",
+-    ).toBe(false);
++    const text = (ghCalls.find((c) => c[0] === "issue" && c[1] === "comment") ?? []).join(" ");
++    expect(text, "the retry no longer exists, so it is not offered").toContain("no later close will retry this");
++    expect(text, "and the way back left is starting it by hand").toContain("/agent");
+   });
+ });
+ 
+diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
+index cd373224..fd105c8e 100644
+--- a/src/adapters/aggregation.ts
++++ b/src/adapters/aggregation.ts
+@@ -45,6 +45,8 @@ import { mostRecentAgentOn } from "./github/agent-on-issue.ts";
+ import { commentBodies } from "./github/thread.ts";
+ import { commentOnWithId } from "./github/comments.ts";
+ import { mergeProgressIntoReport, subIssueProgressLine } from "./github/sub-issue-report.ts";
++import { dispatchFailedNotice } from "../domain/work/closed-target.ts";
++import { mentionPrefix } from "../domain/work/mention.ts";
+ 
+ function sleep(ms: number): Promise<void> {
+   return new Promise((resolve) => setTimeout(resolve, ms));
+@@ -374,15 +376,25 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
+   // What that buys is one comment per completion instead of two, and a dispatch whose
+   // refusal removes the very comment the run would have claimed — so a refused
+   // aggregation leaves nothing claiming it was aggregated.
++  const context = `all sub-issues of #${opts.parent} are complete, so the agent that was on it was to be re-invoked`;
++  const notify = resolveNotify(opts.repo, opts.parent);
++  // GitHub's side of a failure, handed over rather than returned because `dispatchRunner`
++  // answers only the outcome. Undefined is the one `failed` that never made a call — an
++  // empty agent, refused before anything was sent — which `dispatchFailedNotice` cannot
++  // quote; `withDispatchFailureNotice` says which of the two it is.
++  let rejection: { readonly cause: string; readonly attempts: number } | undefined;
+   const outcome = dispatchRunner({
+-    context: `all sub-issues of #${opts.parent} are complete, so the agent that was on it was to be re-invoked`,
++    context,
+     agent,
+     type: "issue",
+     number: opts.parent,
+-    notify: resolveNotify(opts.repo, opts.parent),
++    notify,
+     repo: opts.repo,
+     continuesChain: opts.continuesChain,
+     markerCommentId: markerId,
++    onRejected: (failed) => {
++      rejection = failed;
++    },
+   });
+ 
+   // Reported rather than assumed. The marker is a claim that this completion has been
+@@ -393,23 +405,25 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
+   // open with every child closed and no path back in.
+   //
+   // The removal is best-effort: if it fails too, the parent is where #7 left it, and
+-  // the log is the only record. Nothing here can make that worse.
++  // the log is the only record. Nothing here can make that worse — but the notice below
++  // must not promise the retry it cannot deliver, so the answer is returned.
+   //
+   // It runs only for `failed`, the one outcome that leaves the marker standing. Since the
+   // marker is the comment `dispatchRunner` was handed as its `markerCommentId`, its own
+   // refusals (`refused-outstanding`, `unconfirmed`) have already deleted it — see the
+   // outcomes below. `refused-closed` keeps it too, and edits it rather than deleting:
+   // `takeBackDispatchTag`.
+-  const takeBackMarker = (why: string): void => {
++  const takeBackMarker = (why: string): boolean => {
+     const removed = gh("api", "--method", "DELETE", `repos/${opts.repo}/issues/comments/${markerId}`);
+     if (removed.code === 0) {
+       console.error(`${why}; the aggregation marker was removed so this can be retried`);
+-    } else {
+-      console.error(
+-        `${why}; AND the aggregation marker could not be removed (${removed.stderr.trim() || removed.stdout.trim()}), ` +
+-          `so nothing will retry: aggregate #${opts.parent} by hand`,
+-      );
++      return true;
+     }
++    console.error(
++      `${why}; AND the aggregation marker could not be removed (${removed.stderr.trim() || removed.stdout.trim()}), ` +
++        `so nothing will retry: aggregate #${opts.parent} by hand`,
++    );
++    return false;
+   };
+ 
+   /**
+@@ -467,11 +481,16 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
+   // rejection, reached by the other route. No `takeBackMarker`: a second DELETE answers
+   // 404, which would be reported as "the marker could not be removed, so nothing will
+   // retry", the opposite of what happened.
++  //
++  // `dispatchRunner` also told the parent's thread, through `dispatchUnconfirmedNotice`,
++  // before answering — so this outcome is the one `dispatch-failed` that posts nothing here.
+   if (outcome === "unconfirmed") return { kind: "dispatch-failed" };
+   // What is left is `failed`: GitHub rejected the dispatch itself, having been given a
+-  // marker that is now a phantom ask nothing will claim. That is the one outcome whose
+-  // marker is still standing, so this is the one take-back.
+-  takeBackMarker(`the dispatch of ${agent || "(no agent)"} onto #${opts.parent} failed`);
++  // marker that is now a phantom ask nothing will claim, or the thread named no agent to
++  // re-invoke. That is the one outcome whose marker is still standing, so this is the one
++  // take-back — and whether it worked decides what the notice may promise.
++  const markerRemoved = takeBackMarker(`the dispatch of ${agent || "(no agent)"} onto #${opts.parent} failed`);
++  withDispatchFailureNotice(opts, { agent, notify, context, rejection, markerRemoved });
+   return { kind: "dispatch-failed" };
+ }
+ 
+@@ -481,11 +500,12 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
+  *
+  * ## The gap this closes
+  *
+- * Every other `needsAttention` outcome tells somebody. `dispatch-failed` and
+- * `parent-busy` take the marker back, so closing the sub-issue again retries and the
+- * retry speaks. `parent-closed` posts a refusal notice on the parent through
+- * `dispatchRunner`. `undetermined` did neither: it wrote to the log and returned — and
+- * the log of a job that nobody was watching is not a place a person finds out.
++ * Every other `needsAttention` outcome tells somebody. `parent-busy` takes the marker
++ * back, so closing the sub-issue again retries and the retry speaks. `parent-closed`
++ * posts a refusal notice on the parent through `dispatchRunner`, and `dispatch-failed`
++ * posts one through `withDispatchFailureNotice` below. `undetermined` did neither: it
++ * wrote to the log and returned — and the log of a job that nobody was watching is not a
++ * place a person finds out.
+  *
+  * Measured, on the release whose marker write was broken (#143): three runs closed
+  * their sub-issues, the gate answered `undetermined` every time, the parent was never
+@@ -523,6 +543,90 @@ function withNotice(opts: DispatchGateOptions, result: DispatchGateResult): Disp
+   return result;
+ }
+ 
++/**
++ * A `dispatch-failed` result, with the parent's thread told (best-effort).
++ *
++ * ## The gap this closes
++ *
++ * `dispatch-failed` was the one `needsAttention` outcome that told nobody on the thread.
++ * `undetermined` got the notice above; `parent-closed` and `unconfirmed` are told by
++ * `dispatchRunner` itself; `parent-busy` leaves a retry that speaks. This one took its
++ * marker back, wrote the account to the job log and returned — and the log of a job nobody
++ * is watching is not a place a person finds out. With every sibling already closed, the
++ * recovery that log named ("close a sub-issue again") is not something anyone knows to do,
++ * so the parent sat open with no way back in (#1059).
++ *
++ * The reason it was missing was a comment in `refuseRejectedDispatch` saying a notice there
++ * "would be a second one" because the aggregation "takes its marker back itself" — read as
++ * though the gate posted one. It did not: the take-back is only a DELETE. `onRejected` is
++ * the seam that carries the cause across, and this is the writer it carries it to.
++ *
++ * ## Two causes, two sentences
++ *
++ * "GitHub refused the call" and "this thread names no agent to re-invoke" are different
++ * events, and only the first leaves something to quote: `dispatchRunner` refuses an empty
++ * agent before it calls `gh`, so a notice claiming a refusal there would describe a call
++ * nobody made. That is why `rejection` being undefined is the discriminant rather than an
++ * empty string.
++ *
++ * ## Why `dispatchFailedNotice`'s own ending is replaced
++ *
++ * That notice ends "Nothing will retry this", which is true for the hand-off it was written
++ * for — the refusal settles its promise — and false here whenever the marker came back.
++ * The advice is passed in, and it says which retry actually exists: the take-back has
++ * already happened by then, so a DELETE that failed cannot be promised away. The mention,
++ * the quoted cause and the attempt count stay the one writer's.
++ *
++ * Best-effort like `withNotice`, and like it never changes the answer: a comment that cannot
++ * be posted leaves the `dispatch-failed`, the take-back and the caller's exit code as they
++ * were.
++ */
++function withDispatchFailureNotice(
++  opts: DispatchGateOptions,
++  failed: {
++    agent: string;
++    notify: string;
++    context: string;
++    rejection: { readonly cause: string; readonly attempts: number } | undefined;
++    /** Whether the marker really came back: a marker that stayed makes a retry impossible. */
++    markerRemoved: boolean;
++  },
++): void {
++  // Both ways back are named, and which of them exists depends on the take-back: a marker
++  // that stayed put makes every later close answer `already-aggregated`, so "close one
++  // again" would be advice that cannot work.
++  const retry = failed.markerRemoved
++    ? "The aggregation marker was removed, so closing one of the sub-issues again retries this."
++    : "The aggregation marker could not be removed, so no later close will retry this.";
++  const body =
++    failed.rejection !== undefined
++      ? // Reachable only with an agent, because an empty one never reaches the call that was
++        // refused: `dispatchFailedNotice` writes the agent's name into its first sentence.
++        dispatchFailedNotice({
++          agent: failed.agent,
++          number: opts.parent,
++          context: failed.context,
++          notify: failed.notify,
++          rejection: failed.rejection.cause,
++          attempts: failed.rejection.attempts,
++          advice: `${retry} Comment \`/${failed.agent}\` here to start the aggregation by hand.`,
++        })
++      : [
++          `${mentionPrefix(failed.notify)}Atomaton: all sub-tasks of #${opts.parent} are complete, ` +
++            `but no agent was started to aggregate them: this thread names no agent to re-invoke. ` +
++            `Nothing was sent to GitHub, so there is no rejected call to quote.`,
++          "",
++          `${retry} Comment a \`/agent\` command here, naming the one that should aggregate, ` +
++            `to start it by hand.`,
++        ].join("\n");
++  try {
++    gh("issue", "comment", String(opts.parent), "--repo", opts.repo, "--body", withLLMContext("exclude", body));
++  } catch {
++    // Deliberately swallowed, for `withNotice`'s reason: `gh` here does not throw, and the
++    // loud failure is already the `takeBackMarker` line on stderr.
++  }
++}
++
+ /**
+  * Resolves `subIssueNum`'s atomaton parent from GitHub's own sub-issue link,
+  * then runs the dispatch gate on it with retry enabled (the sub-issue we just closed
+diff --git a/src/domain/work/closed-target.test.ts b/src/domain/work/closed-target.test.ts
+index 9894e565..241524b2 100644
+--- a/src/domain/work/closed-target.test.ts
++++ b/src/domain/work/closed-target.test.ts
+@@ -306,6 +306,30 @@ describe("dispatchFailedNotice", () => {
+     expect(retried).toContain("tried 3 times");
+     expect(retried).toContain("Nothing will retry");
+   });
++
++  /**
++   * The default ending is a claim about the refusal it was written for: a hand-off's
++   * promise is settled, so nothing later brings that dispatch back. A caller that undoes
++   * its own claim first — the aggregation gate deletes the completion's marker, so any
++   * later close dispatches again (#1059) — would be saying something false, and a reader
++   * told "nothing will retry" does not close a sub-issue again. It passes its own sentence;
++   * the mention, the quotation and the attempt count stay this writer's.
++   */
++  test("a caller whose failure can be retried passes the advice instead of the default", () => {
++    const retryable = dispatchFailedNotice({
++      agent: "atomaton",
++      number: 12,
++      context: "all sub-issues of #12 are complete",
++      notify: "alice",
++      rejection: "HTTP 403: Resource not accessible by integration",
++      attempts: 1,
++      advice: "The marker was removed, so closing a sub-issue again retries this.",
++    });
++    expect(retryable).toContain("@alice");
++    expect(retryable).toContain("> HTTP 403: Resource not accessible by integration");
++    expect(retryable).toContain("closing a sub-issue again retries this");
++    expect(retryable, "the default ending would be false here").not.toContain("Nothing will retry");
++  });
+ });
+ 
+ /**
+diff --git a/src/domain/work/closed-target.ts b/src/domain/work/closed-target.ts
+index 548e6d7f..6a1d7caf 100644
+--- a/src/domain/work/closed-target.ts
++++ b/src/domain/work/closed-target.ts
+@@ -360,6 +360,18 @@ export function dispatchFailedNotice(failed: {
+   rejection: string;
+   /** How many times the call was made: 1 when the refusal was classified permanent. */
+   attempts: number;
++  /**
++   * What a person can do, when "nothing will retry this" is not true.
++   *
++   * The default ending is written for a hand-off, whose promise the refusal settles: no
++   * later event brings that dispatch back, so a person has to start the run by hand. A
++   * caller that undoes its own claim before posting — the aggregation gate deletes the
++   * completion's marker, so any later close dispatches again (#1059) — must not say that,
++   * because a reader told "nothing will retry" would do the one thing that does not help.
++   * It passes the sentence that is true for it; the mention, the quoted cause and the
++   * attempt count stay this writer's.
++   */
++  advice?: string;
+ }): string {
+   const { agent, number, context, notify, rejection, attempts } = failed;
+   const said = rejection.trim();
+@@ -380,7 +392,7 @@ export function dispatchFailedNotice(failed: {
+       ? ["`gh` exited non-zero without printing a reason, so there is nothing to quote here."]
+       : ["What `gh workflow run` answered, verbatim:", "", ...said.split("\n").map((line) => `> ${line}`.trimEnd())]),
+     "",
+-    "Nothing will retry this. Start it by hand: comment `/" + agent + "` on this issue.",
++    failed.advice ?? "Nothing will retry this. Start it by hand: comment `/" + agent + "` on this issue.",
+   ].join("\n");
+ }
