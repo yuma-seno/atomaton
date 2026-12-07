@@ -416,9 +416,8 @@ const GREP_SCHEMA = z.object({
   pattern: z.string().describe("Extended regular expression, as `grep -E` reads it."),
   path: z
     .preprocess(serialisedPathList, z.union([z.string(), z.array(z.string()).min(1)]))
-    .optional()
     .describe(
-      "File or directory to search, or several of them. Default: the working directory, which is searched with node_modules and .git skipped -- say exclude: [] to search even those.",
+      "File or directory to search, or several of them. Required, with no default: `path: \".\"` is the whole working tree, which is the one spelling node_modules and .git are skipped under, and exclude: [] is how those two are searched too. A narrower path is searched exactly as named, with no default skip.",
     ),
   glob: z
     .string()
@@ -430,7 +429,7 @@ const GREP_SCHEMA = z.object({
     .array(z.string())
     .optional()
     .describe(
-      "Skip files and directories whose name matches any of these globs, such as `node_modules` or `*.min.js`. A list passed here replaces the defaults, so `exclude: []` skips nothing: it is how a search without path reaches node_modules and .git.",
+      "Skip files and directories whose name matches any of these globs, such as `node_modules` or `*.min.js`. A list passed here replaces the defaults, so `exclude: []` skips nothing: it is how a `path: \".\"` search reaches node_modules and .git.",
     ),
   context: z
     .number()
@@ -449,19 +448,19 @@ const GREP_SCHEMA = z.object({
 });
 
 /**
- * What a whole-tree search skips before the caller's own exclusions apply.
+ * What a whole-tree search -- `path: "."` -- skips before the caller's own exclusions apply.
  *
- * A call without `path` is the search's default as much as the caller's choice, and
- * its noise is the server's to keep out: measured on #607 and #627, a pattern-only
- * call answered with `node_modules/` rows on the matches it did want, truncating the
- * result before them. The two directories here are machine-written on every tree an
- * agent meets; `node_modules` is third-party packages and `.git` is the repository's
- * own history, and neither is what a content search is looking for.
+ * The whole tree is the spelling whose volume the caller did not choose, and its noise
+ * is the server's to keep out: measured on #607 and #627, a pattern-only call answered
+ * with `node_modules/` rows on the matches it did want, truncating the result before
+ * them. The two directories here are machine-written on every tree an agent meets;
+ * `node_modules` is third-party packages and `.git` is the repository's own history, and
+ * neither is what a content search is looking for.
  *
- * The default does not reach a caller that named `path`: what it names is what is
- * searched, and `path: ["node_modules"]` still works exactly as asked. And an
- * explicit `exclude` replaces these entirely -- `exclude: []` is a named, tested
- * opt-out, the way back to the old whole-tree behaviour, not an error.
+ * The default does not reach a caller that named a narrower place: what it names is what
+ * is searched, and `path: ["node_modules"]` still works exactly as asked. And an
+ * explicit `exclude` replaces these entirely -- `exclude: []` is a named, tested opt-out,
+ * the way back to searching both directories, not an error.
  */
 const DEFAULT_SKIPS = ["node_modules", ".git"];
 
@@ -473,7 +472,7 @@ const DEFAULT_SKIPS = ["node_modules", ".git"];
  * nobody has measured wanting.
  */
 function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
-  const asked = a.path === undefined ? ["."] : Array.isArray(a.path) ? a.path : [a.path];
+  const asked = Array.isArray(a.path) ? a.path : [a.path];
   const limit = a.max_matches ?? DEFAULT_MAX_MATCHES;
 
   const fulls = asked.map((one) => within(one));
@@ -494,8 +493,13 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
   // defaults rather than extending them, so `exclude: ["min.js"]` searches node_modules
   // -- a surprise is only ever a surprise once, and this way it is named in the result.
   // The defaults apply to the whole-tree search only, because that is the shape whose
-  // volume a caller did not choose; everything else is bound by what it named.
-  const defaultsApply = a.exclude === undefined && a.path === undefined;
+  // volume a caller did not choose; everything else is bound by what it named. `path` is
+  // required now, so the whole tree is a spelling rather than an absence: every place
+  // named has to be the working directory itself, which is `"."` however it is written
+  // and never `["node_modules"]`. (A call mixing `.` with a narrower place is not the
+  // whole tree, since it named something the defaults would then be filtering.)
+  const tree = within(".");
+  const defaultsApply = a.exclude === undefined && fulls.every((full) => full === tree);
   const skips = a.exclude?.length ? a.exclude : defaultsApply ? DEFAULT_SKIPS : [];
   const skipNote = defaultsApply
     ? " (node_modules and .git skipped; pass exclude: [] to search everything)"
@@ -542,7 +546,7 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
       // was quiet -- an empty answer read as the glob's verdict. The skips above are
       // what keeps .git out -- exactly the names the flags keep out of the name
       // branch -- and `exclude: []` reaches it here the same way the whole-tree
-      // call without a glob always could.
+      // `path: "."` search always could.
       for (const hit of globber.scanSync({ cwd: at, onlyFiles: true, dot: true })) {
         const path = shown(resolve(at, hit));
         if (isSkipped(path)) {
@@ -873,9 +877,20 @@ const ALL_TOOLS = [
   defineMcpTool({
     name: "grep",
     description:
-      "Search file contents for an extended regular expression, returning file, line number and the matching line. path takes one place to look or several. Set glob to restrict which files are searched, and context to include surrounding lines; without path, node_modules and .git are skipped, and exclude changes what is skipped. Prefer this over grep through the shell. A search says where something is, not what it means: when it finds the place, read the file around it rather than searching again with a different pattern.",
+      "Search file contents for an extended regular expression, returning file, line number and the matching line. path is required and takes one place to look or several: `path: \".\"` searches the whole working tree, with node_modules and .git skipped -- say exclude: [] to search even those -- and a narrower path is searched exactly as named. Set glob to restrict which files are searched, and context to include surrounding lines. Prefer this over grep through the shell. A search says where something is, not what it means: when it finds the place, read the file around it rather than searching again with a different pattern.",
     schema: GREP_SCHEMA,
     handler: grepFiles,
+    // `path` became required (#1029) because the model that was omitting it never said
+    // so: an optional argument it did not emit turned every search into an unskipped
+    // whole-tree one. The schema's own message for the missing key is "Invalid input",
+    // which reads as a bad value rather than a missing one, so the refusal says what to
+    // write instead.
+    guidance: (args) =>
+      args.path === undefined
+        ? "grep needs `path`: name the file or directory to search, or several of them, and use " +
+          '`path: "."` for the whole working tree -- the one spelling node_modules and .git are ' +
+          "skipped under. There is no default path."
+        : undefined,
   }),
   defineMcpTool({
     name: "glob",

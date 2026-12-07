@@ -6453,12 +6453,12 @@ describe("mcp/files.ts", () => {
 
   test("grep returns file and line, and says when it stopped early", async () => {
     const root = fixture({ "a.ts": "const x = 1;\nconst wanted = 2;\n", "b.md": "wanted\n" });
-    const text = (await call(root, "grep", { pattern: "wanted", glob: "*.ts" })).result.content[0].text;
+    const text = (await call(root, "grep", { pattern: "wanted", path: ".", glob: "*.ts" })).result.content[0].text;
     expect(text).toContain("a.ts:2:");
     // `glob` kept the markdown file out, so its line is not here.
     expect(text).not.toContain("b.md");
 
-    const capped = (await call(root, "grep", { pattern: "wanted", max_matches: 1 })).result.content[0].text;
+    const capped = (await call(root, "grep", { pattern: "wanted", path: ".", max_matches: 1 })).result.content[0].text;
     expect(capped).toContain("further lines");
   });
 
@@ -6521,7 +6521,7 @@ describe("mcp/files.ts", () => {
     // `max_matches` bounds what is shown; the count and the note still agree with each
     // other about the two lines the search found in this one file.
     const one = fixture({ "big.txt": `${giant}\nplain wanted line\n` });
-    const capped = (await call(one, "grep", { pattern: "wanted", max_matches: 1 })).result.content[0].text;
+    const capped = (await call(one, "grep", { pattern: "wanted", path: ".", max_matches: 1 })).result.content[0].text;
     expect(capped.startsWith("2 matching line(s) under")).toBe(true);
     expect(capped).toContain("[1 or more further lines.");
     // One line shown, one line in the note, two in the count.
@@ -6545,14 +6545,14 @@ describe("mcp/files.ts", () => {
     const named = (await call(root, "grep", { pattern: "wanted", path: "one.ts" })).result.content[0].text;
     expect(named).toContain("one.ts:1:wanted");
 
-    const globbed = (await call(root, "grep", { pattern: "wanted", glob: "**/*.ts" })).result.content[0].text;
+    const globbed = (await call(root, "grep", { pattern: "wanted", path: ".", glob: "**/*.ts" })).result.content[0].text;
     expect(globbed).toContain("one.ts:1:wanted");
     expect(globbed).not.toContain("other.md");
   });
 
   test("a pattern that matches nothing says so rather than failing", async () => {
     const root = fixture({ "a.ts": "nothing here\n" });
-    const r = await call(root, "grep", { pattern: "absent" });
+    const r = await call(root, "grep", { pattern: "absent", path: "." });
     expect(r.result.isError).toBe(false);
     expect(r.result.content[0].text).toContain("No match");
   });
@@ -6580,30 +6580,73 @@ describe("mcp/files.ts", () => {
   });
 
   /**
-   * A call without `path` used to answer in `node_modules/` rows the caller never
-   * asked for -- the shape recorded on every one of these reports, because the caller
-   * that omits `path` is the one that omits everything after the first argument. The
-   * default is skipped and named; a caller that names places (or says `exclude: []`)
-   * searched exactly what it meant, unchanged.
+   * The refusal for a search that names no place. `path` became required (#1029) because
+   * the model that omitted it did so silently, and every such call searched the whole
+   * tree: the observed shape was a `path` the caller meant to pass and never emitted.
+   * The schema's own message for a missing key is "Invalid input", which reads as a bad
+   * value rather than a missing one, so the refusal says what to write instead.
    */
-  test("a whole-tree search skips node_modules, names that, and has a way back", async () => {
-    const root = fixture({ "wanted.ts": "wanted\n", "node_modules/pkg/index.js": "wanted\n" });
-    const scoped = await call(root, "grep", { pattern: "wanted" });
+  test("a grep that names no place is refused, and the refusal says to pass path", async () => {
+    const root = fixture({ "wanted.ts": "wanted\n" });
+    const r = await call(root, "grep", { pattern: "wanted" });
+    expect(r.result.isError).toBe(true);
+    const text = r.result.content[0].text;
+    expect(text).toContain("path");
+    // The whole-tree spelling, so a caller looking for one is not left guessing.
+    expect(text).toContain('path: "."');
+    // And refused rather than answered: nothing was searched behind the missing argument.
+    expect(text).not.toContain("wanted.ts:1");
+  });
+
+  /**
+   * The half the model sees before it calls: the advertised schema lists `path` in
+   * `required`, so the constraint reaches it in the tool list rather than only in a
+   * refusal after the call.
+   */
+  test("grep advertises path as required", async () => {
+    const tools = (await advertised("readonly")).result.tools as { name: string; inputSchema: any }[];
+    const grep = tools.find((tool) => tool.name === "grep")!;
+    expect(grep.inputSchema.required).toContain("path");
+  });
+
+  /**
+   * `path` is required, so the whole-tree search is spelled `path: "."` -- and that
+   * spelling is the one the default skips belong to, because it is the one whose volume
+   * the caller did not choose. `node_modules/` rows used to reach a call that named no
+   * place at all, which was every call the model omitted its optional second argument
+   * from: the shape recorded on these reports, and the reason the argument is required
+   * now (#1029). A narrower place is searched exactly as named, with no default skip.
+   */
+  test("a whole-tree search is `path: \".\"`: node_modules and .git skipped, named, and a way back", async () => {
+    const root = fixture({
+      "wanted.ts": "wanted\n",
+      "node_modules/pkg/index.js": "wanted\n",
+      ".git/config": "[core]\nwanted\n",
+    });
+    const scoped = await call(root, "grep", { pattern: "wanted", path: "." });
     expect(scoped.result.isError).toBe(false);
     const text = scoped.result.content[0].text;
     expect(text).toContain("wanted.ts:1:");
     expect(text).not.toContain("node_modules/pkg");
+    expect(text).not.toContain(".git/");
     expect(text).toContain("node_modules and .git skipped");
 
-    const everything = await call(root, "grep", { pattern: "wanted", exclude: [] });
+    // `exclude: []` is the way back, and it reads the same on the whole-tree spelling:
+    // both directories the default keeps out hold a hit, and both are reached.
+    const everything = await call(root, "grep", { pattern: "wanted", path: ".", exclude: [] });
     expect(everything.result.content[0].text).toContain("node_modules/pkg/index.js:1:");
+    expect(everything.result.content[0].text).toContain(".git/config:2:");
 
-    // Naming a place binds the search to it, and turns the note off: this fixture's
-    // package directory holds a hit, and the search that names it finds it.
-    const named = await call(root, "grep", { pattern: "wanted", path: "node_modules" });
-    const namedText = named.result.content[0].text;
-    expect(namedText).toContain("node_modules/pkg/index.js:1:");
-    expect(namedText).not.toContain("skipped");
+    // Naming a place binds the search to it, and turns the note and the defaults off:
+    // this fixture's package directory holds a hit, and the search that names it finds
+    // it -- one place or an array of one, since neither is the whole tree.
+    for (const path of ["node_modules", ["node_modules"]]) {
+      const named = await call(root, "grep", { pattern: "wanted", path });
+      expect(named.result.isError, JSON.stringify(path)).toBe(false);
+      const namedText = named.result.content[0].text;
+      expect(namedText, JSON.stringify(path)).toContain("node_modules/pkg/index.js:1:");
+      expect(namedText, JSON.stringify(path)).not.toContain("skipped");
+    }
   });
 
   /**
@@ -6724,7 +6767,7 @@ describe("mcp/files.ts", () => {
     // The spelling #723 was filed with, and the shorter one a caller reaches for
     // next: both mean every file under src, and neither touches the other trees.
     for (const glob of ["src/**/*.ts", "src/**"]) {
-      const text = (await call(root, "grep", { pattern: "wanted", glob })).result.content[0].text;
+      const text = (await call(root, "grep", { pattern: "wanted", path: ".", glob })).result.content[0].text;
       expect(text, glob).toContain("src/one.ts:1:");
       expect(text, glob).toContain("src/deep/two.ts:1:");
       expect(text, glob).not.toContain("other/three.ts");
@@ -6808,19 +6851,19 @@ describe("mcp/files.ts", () => {
       ".git/config": "[core]\nwanted-in-git\n",
       ".git/HEAD": "ref\n",
     });
-    const hidden = (await call(root, "grep", { pattern: "wanted", glob: "**/*.json" })).result.content[0].text;
+    const hidden = (await call(root, "grep", { pattern: "wanted", path: ".", glob: "**/*.json" })).result.content[0].text;
     expect(hidden).toContain(".github/atomaton/rules/one.json:1:");
     expect(hidden).toContain(".github/atomaton/rules/two.json:1:");
 
     // Whole tree, no skips asked: .git holds a hit, and it is not in the answer ---
     // the walk applies the same names the flags apply on the name branch.
-    const whole = (await call(root, "grep", { pattern: "wanted", glob: "**/*" })).result.content[0].text;
+    const whole = (await call(root, "grep", { pattern: "wanted", path: ".", glob: "**/*" })).result.content[0].text;
     expect(whole).toContain(".github/atomaton/rules/one.json:1:");
     expect(whole).toContain("src/one.ts:1:");
     expect(whole).not.toContain(".git/");
 
     // `exclude: []` is the documented way back, and it reads the same both ways.
-    const back = (await call(root, "grep", { pattern: "wanted", glob: "**/*", exclude: [] })).result.content[0].text;
+    const back = (await call(root, "grep", { pattern: "wanted", path: ".", glob: "**/*", exclude: [] })).result.content[0].text;
     expect(back).toContain(".git/config:2:");
   });
 
@@ -6833,7 +6876,7 @@ describe("mcp/files.ts", () => {
   test("an empty file filter says the glob is the empty part, not the pattern", async () => {
     const root = fixture({ "src/one.ts": "wanted\n", "node_modules/pkg/two.ts": "wanted\n" });
 
-    const nothing = (await call(root, "grep", { pattern: "wanted", glob: "nope/**/*.ts" })).result;
+    const nothing = (await call(root, "grep", { pattern: "wanted", path: ".", glob: "nope/**/*.ts" })).result;
     expect(nothing.isError).toBe(false);
     expect(nothing.content[0].text).toContain("No file under");
     expect(nothing.content[0].text).toContain("nope/**/*.ts");
@@ -6841,7 +6884,7 @@ describe("mcp/files.ts", () => {
 
     // Both defaults name themselves here: the only matches the glob had were the
     // ones the default skips took away. The pattern ran over zero files either way.
-    const allSkipped = (await call(root, "grep", { pattern: "wanted", glob: "node_modules/**/*.ts" })).result
+    const allSkipped = (await call(root, "grep", { pattern: "wanted", path: ".", glob: "node_modules/**/*.ts" })).result
       .content[0].text;
     expect(allSkipped).toContain("skipped");
     expect(allSkipped).toContain("node_modules and .git skipped");
