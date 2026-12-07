@@ -1,0 +1,40 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1067: run 終端系の判定と通知をスレッド読みに寄せる(#1037・#1046・#1048・#1049・#1056 を吸収)\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1057\n\n## 背景\n\n親 Issue #1057 の原則:「スレッドの状態だけが全てである」。判断と通知は、行為の瞬間のスレッド読みから導く。前提として、判定入口の正典化(スレッド読みの正典を一つに寄せる)サブ Issue が先に着地していること。この Issue は run の終端を扱う経路群をその正典に寄せる。\n\n## 対象経路と吸収する既存 Issue\n\n- `src/entrypoints/machinery/reconcile-run-ending.ts` — #1037(handoff の後続 run が claim せずに skipped で終わると、ノードが in-progress のまま放置される)、#1056(claim した run が終了コメントなしに success で終わり、run watch の settlement も付かない)、#1049(settlement が「ノードは閉じていない」を固定で渡し、閉じたノードに再開手順を投稿する)\n- `src/entrypoints/machinery/report-pre-claim-failure.ts` — #1048(claim 前失敗の記録が後継 run の dispatch を見ずに「もう来ない」と書き込む)\n- `src/entrypoints/machinery/post-result-comment.ts` — #1046(park 終了通知の共有判定の例外が広く、再開した run の上に「何も動いていない」と投稿する)\n- `src/entrypoints/machinery/report-cancelled-run.ts`(同じ終端系の判定経路。正典の読みへの寄せに含める)\n\n## やること\n\n- #1056・#1037:claim を持った run、または claim せずに終わった後継 run が、終端コメントを残さず終わったとき、run watch がスレッドの現在状態から settlement を導いて付ける。判定は経路内の記憶ではなく、正典のスレッド読み(最新イベント・claim・ask の回答状態)で行う。\n- #1049:settlement はノードの開閉を判定の瞬間に読んで渡す。固定値を渡さない。\n- #1048:claim 前失敗の記録を書く前に、正典の読みで後継の dispatch マーカー・新しい claim の有無を読む。ある場合は「もう来ない」を書かない。\n- #1046:park 終了の共有判定の例外を正典の読みで狭める。hold を自分の言葉として anchor するのは自分が書いた hold のみとし、再開した run・新しい ask が後にあるときは投稿しない。\n- いずれも判定は正典の読みを入力に取る。経路が冒頭に読み置いたスナップショットでの判定をなくす。\n\n## 受け入れ基準\n\n- claim した run が無言で終わるケースで、run watch の settlement がスレッドから導かれて付く(テストで確定)。\n- claim せずに終わった run の後を正典の読みで見て dispatch/claim が見つかるケースで、「もう来ない」の記録が書かれない(テストで確定)。\n- settlement が閉じたノードに再開手順を投稿しない(テストで確定)。\n- park 終了通知が、自分の書いた hold より新しいスレッドの動きがあるとき投稿しない(テストで確定)。\n- 各経路の判定入力が正典の読みから来ていること(grep で確定)。\n\n## 検証\n\n上記ケースのテストを各経路の `*.test.ts` に追加し、リポジトリのテスト一式が緑。\n\n## クローズ条件\n\nこの Issue の PR が親 #1057 のブランチへマージされ、その head で上記テストが緑で、grep により経路内スナップショット判定が残っていないこと。子自身がマージ後の PR head で確認して閉じる。\n\n## 依存\n\n判定入口の正典化サブ Issue のマージが前提。それが着地するまで起動しない。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1067",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-07T16:23:24Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "このサブ Issue の実装を `/engineer` に引き渡します。\n\n/engineer\n\n**作業**: Issue #1067 — run 終端系の判定と通知を正典のスレッド読み(`readThreadStanding`/`threadStandingOn`)に寄せる。対象は 4 経路: `src/entrypoints/machinery/reconcile-run-ending.ts`(#1037・#1049・#1056: 無言で終わった run の settlement をスレッドの現在状態から導く、ノード開閉を判定の瞬間に読む)、`report-pre-claim-failure.ts`(#1048: 「もう来ない」を書く前に正典の読みで後継 dispatch/新 claim の有無を読む)、`post-result-comment.ts`(#1046: park 終了通知の例外を狭める — hold を anchor するのは自分の書いた hold のみ、再開 run・新しい ask が後にあるときは投稿しない)、`report-cancelled-run.ts`(既に #1066 で正典読み経由 — 確認のみ)。\n\n**受け入れ基準**(各テストで確定): claim した run が無言で終わるケースで settlement がスレッドから導かれて付く / claim せず終わった run の後に dispatch/claim があるケースで「もう来ない」が書かれない / settlement が閉じたノードに再開手順を投稿しない / park 終了通知が自分の hold より新しいスレッドの動きがあるとき投稿しない / 各経路の判定入力が正典の読みから来ている(grep で確定)。\n\n**制約**:\n- 作業は現在のワークツリーに対して行うこと。**ワークツリーは親ブランチ `atomaton/issue-1057` の木と完全一致済み**(860 ファイル全て blob sha 一致、フルテスト 3512 pass)。チェックアウトが `main` に戻っていたら `/tmp/atomaton-workspace/NOTES-1067.md` と `sync-parent.py` を読んで再同期すること — `main` は古く #1066 の正典読みが無い。`git fetch/checkout/curl` はシェルガードで禁止、親ブランチのファイルは `fetch` ツール(raw.githubusercontent.com)で取得する。\n- 正典: `src/domain/work/thread-standing.ts` の `readThreadStanding` + `src/entrypoints/machinery/lib/thread-standing.ts` の `threadStandingOn`(GitHub 結線)。判定は `src/domain/work/handback.ts` の `handbackStands`。既存語彙(`shapedThread`、`TurnReaders`)を壊さない。レイヤリングは work → work のみ。\n- 判定は正典の読みを入力に取る。経路が冒頭に読み置いたスナップショットでの判定を残さない。\n\n**検証**: 各対象経路の `*.test.ts` に上記ケースのテストを追加し、`bun run test`(約 7 分)全体が緑。加えて grep で経路内スナップショット判定が残っていないことを確認。テスト harness(`src/entrypoints/machinery/testing/harness.ts`)に `threadReadPrecedes` がある — 読み→判定→書き込みの順序確定に使うこと。\n\n\n---\n_Tokens: 4609976 total (4585158 prompt + 24818 completion, 4450240 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/47882197748) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 7 refused or errored tool calls._",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7491433331,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-07T18:06:49Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "ab2b2aeef5f41ade119f38d526997d7d8d2d74abf5fcd6d83e7f9eac64fae631",
+      "event_count": 2,
+      "agent": "engineer"
+    }
+  }
+}
