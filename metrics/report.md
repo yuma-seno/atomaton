@@ -10,10 +10,10 @@ A session appears in a dated window only if it recorded when its runs ended. Ses
 
 | window | runs | gave up | median seconds | longest | median round trips | median seconds each |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Last 7 days | 736 | 6.7% | 257 | 4,828 | 16 | 13.7 |
-| Last 30 days | 1,304 | 9.5% | 233 | 5,064 | 14 | 14.0 |
-| Last year | 1,930 | 8.1% | 244 | 10,246 | 14 | 15.3 |
-| All time | 1,930 | 8.1% | 244 | 10,246 | 14 | 15.3 |
+| Last 7 days | 737 | 6.6% | 257 | 4,828 | 16 | 13.7 |
+| Last 30 days | 1,305 | 9.5% | 233 | 5,064 | 14 | 14.0 |
+| Last year | 1,931 | 8.1% | 244 | 10,246 | 14 | 15.3 |
+| All time | 1,931 | 8.1% | 244 | 10,246 | 14 | 15.3 |
 
 **Gave up** is every ending that is not `completed` — a ceiling reached, a person asking, a provider hanging up, a loop cut short. Each one is a mechanism deciding the run should not continue, which is worth watching whether or not it was right.
 
@@ -21,7 +21,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 | ended because | runs |
 | --- | ---: |
-| `completed` | 1,774 |
+| `completed` | 1,775 |
 | `failed` | 125 |
 | `stopped` | 28 |
 | `context_limit` | 3 |
@@ -39,7 +39,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 1,399,663 | 5,141,427 | 11,546,188 | 22,942,755 | 732,462,949 |
-| messages per session | 111 | 245 | 458 | 598 | 48,448 |
+| messages per session | 111 | 245 | 458 | 598 | 48,451 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -130,7 +130,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 1,239,058 | 4,879,775 | 11,772,980 | 22,942,755 | 1,155,155,590 |
-| messages per session | 110 | 252 | 403 | 598 | 78,189 |
+| messages per session | 110 | 252 | 403 | 598 | 78,192 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -229,7 +229,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 1,268,343 | 5,246,133 | 17,629,142 | 73,718,100 | 2,078,494,751 |
-| messages per session | 113 | 277 | 528 | 731 | 119,587 |
+| messages per session | 113 | 277 | 528 | 731 | 119,590 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -368,7 +368,7 @@ Neither figure covers 44 sessions with no run record at all — without one, nei
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 1,268,343 | 5,246,133 | 17,629,142 | 73,718,100 | 2,078,494,751 |
-| messages per session | 108 | 275 | 528 | 731 | 119,794 |
+| messages per session | 108 | 275 | 528 | 731 | 119,797 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -498,8 +498,8 @@ A tool can answer and report that it answered badly — a search that came back 
 
 | last seen | server | reports | sessions | problem |
 | --- | --- | ---: | ---: | --- |
-| 2026-12-03 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
-| 2026-12-03 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
+| 2026-12-07 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
+| 2026-12-07 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
 
 ## Never used
 
