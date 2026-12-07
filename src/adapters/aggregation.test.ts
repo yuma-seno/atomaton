@@ -137,6 +137,31 @@ const PARENT_AGENT: FakeGhRule = thread(["<!-- atomaton:dispatch=atomaton -->", 
 // empty agent, which is what `dispatch-failed` means.
 const NAMES_NOBODY: FakeGhRule = thread(["a comment that names nobody"]);
 
+/**
+ * Who a failure notice mentions, read the way `resolveNotify` reads it: the parent with
+ * `--jq`, which is the argument that tells this read apart from `dispatchRunner`'s state
+ * read of the same path. Rules are first-match, so it has to be listed before
+ * `PARENT_IS_OPEN`, which answers both.
+ */
+const NOTIFY_MOCHA: FakeGhRule = {
+  match: ["api", "issues/5", "--jq"],
+  stdout: JSON.stringify({ body: "<!-- atomaton:notify=mocha -->", login: "mocha", type: "User", is_pr: false }),
+};
+
+/** A dispatch GitHub refused. The gate is the caller that has to report one itself. */
+const DISPATCH_REJECTED: FakeGhRule = {
+  match: ["workflow", "run"],
+  code: 1,
+  stdout: "HTTP 403: Resource not accessible by integration",
+};
+
+/**
+ * The marker the gate takes back (id 777), answered so the take-back is a clean DELETE —
+ * and listed ahead of `PARENT_IS_OPEN`, which matches any `api ... issues ...` call and
+ * would otherwise answer the DELETE with a state object.
+ */
+const MARKER_DELETE: FakeGhRule = { match: ["api", "DELETE", "comments/777"], stdout: "{}" };
+
 // The aggregation marker read when the thread carries no marker — the ordinary gate
 // answer, in tests where a dispatch has to go through.
 const NO_MARKER: FakeGhRule = thread(["some unrelated comment"]);
@@ -510,24 +535,130 @@ describe("aggregation.ts dispatch gate", () => {
   });
 
   /**
-   * The other side of the same rule: an outcome that tells somebody is not told twice.
-   * `dispatch-failed` already speaks through the marker take-back, and a notice here
-   * would be a second comment about one failure.
+   * The other side of the same rule: one failure, one notice.
+   *
+   * `unconfirmed` is told by `dispatchRunner` itself (`dispatchUnconfirmedNotice`, on the
+   * same thread) before it answers, so the gate adds nothing to it. This is why the gate's
+   * failure notice is reached from the `failed` branch alone: a second comment about one
+   * failure would name the same person twice for a single event.
    */
-  test("an outcome that already speaks does not also post a notice", () => {
+  test("an unconfirmed dispatch is told once, by the runner, and not again by the gate", () => {
     const { kind, ghCalls } = runGate([
       ...NO_SIBLINGS,
-      NAMES_NOBODY,
-      NO_MARKER,
+      // A thread that never shows the marker: no `MARKER_ID` in it, so the freshness
+      // probe widens and then stands down.
+      { match: ["api", "issues/5/comments", "--paginate"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=atomaton -->" }, { id: 556, body: PARKED }]) },
       AGGREGATION_MARKER_POST,
       DISPATCH_WORKS,
       PARENT_IS_OPEN,
     ]);
     expect(kind).toBe("dispatch-failed");
-    expect(
-      ghCalls.some((c) => c[0] === "issue" && c[1] === "comment" && c.join(" ").includes("could not be aggregated")),
-      "the take-back already says what happened; a notice would be a second comment",
-    ).toBe(false);
+    const notices = ghCalls.filter((c) => c[0] === "issue" && c[1] === "comment");
+    expect(notices, "the runner's notice, and nothing from the gate").toHaveLength(1);
+    expect(notices[0]?.join(" "), "the runner's, which says what it could not confirm").toContain("could not be confirmed");
+    expect(notices[0]?.join(" "), "not the gate's, which would be a second comment about one failure").not.toContain(
+      "retries this",
+    );
+  }, 15_000);
+
+  /**
+   * #1059: the last sibling closes, GitHub refuses the dispatch, and nobody on the thread
+   * was told. The gate took its marker back and wrote the account to the job log — and a
+   * person reading the parent saw a node with every child closed and nothing to do next.
+   * The recovery the log named ("close a sub-issue again") is not something anyone knows to
+   * do, which is why the notice has to be on the thread, with the cause, and with the way
+   * back said correctly.
+   */
+  test("a rejected dispatch leaves a notice on the parent, with the cause and the way back", () => {
+    const { kind, ghCalls } = runGate([
+      ...NO_SIBLINGS,
+      PARENT_AGENT,
+      NO_MARKER,
+      AGGREGATION_MARKER_POST,
+      NOTIFY_MOCHA,
+      MARKER_DELETE,
+      PARENT_IS_OPEN,
+      DISPATCH_REJECTED,
+    ]);
+    expect(kind).toBe("dispatch-failed");
+
+    const notices = ghCalls.filter((c) => c[0] === "issue" && c[1] === "comment");
+    expect(notices, "one comment, on the parent, about one failure").toHaveLength(1);
+    const text = notices[0]?.join(" ") ?? "";
+    expect(text, "it goes on the PARENT, which is where the stuck work is").toContain("issue comment 5");
+    expect(text, "the requester is told, or nobody acts on it").toContain("@mocha");
+    expect(text, "it says what was about to happen").toContain("all sub-issues of #5 are complete");
+    expect(text, "GitHub's own words, so a permission is not read as a throttle").toContain(
+      "> HTTP 403: Resource not accessible by integration",
+    );
+    expect(text, "the retry is real: the marker is taken back").toContain("closing one of the sub-issues again retries this");
+    expect(text, "and starting it by hand is the other way back").toContain("/atomaton");
+    expect(text, "and it is not a turn: a reader must not take it for a request").toContain("llm-context=exclude");
+
+    const deletes = ghCalls.filter((c) => c.includes("DELETE") && c.join(" ").includes("comments/777"));
+    expect(deletes, "the gate takes the marker back once, so a later close really does retry").toHaveLength(1);
+  });
+
+  /**
+   * The other `failed`: `dispatchRunner` refuses an empty agent before it calls `gh`, so
+   * nothing was rejected and a notice quoting a rejection would describe a call nobody
+   * made. The cause sentence has to be the one that happened.
+   */
+  test("a parent whose thread names no agent is told that, not that GitHub refused", () => {
+    const { kind, ghCalls } = runGate([
+      ...NO_SIBLINGS,
+      NAMES_NOBODY,
+      NO_MARKER,
+      AGGREGATION_MARKER_POST,
+      NOTIFY_MOCHA,
+      PARENT_IS_OPEN,
+    ]);
+    expect(kind).toBe("dispatch-failed");
+    expect(dispatched(ghCalls), "an empty agent is not a run").toBe(false);
+
+    const notices = ghCalls.filter((c) => c[0] === "issue" && c[1] === "comment");
+    expect(notices, "the outcome that told nobody now tells the parent").toHaveLength(1);
+    const text = notices[0]?.join(" ") ?? "";
+    expect(text, "the cause has to be the one that happened").toContain("names no agent to re-invoke");
+    expect(text, "no call was made, so there is no rejection to report").not.toContain("GitHub rejected the dispatch call");
+    expect(text, "and nothing is quoted as if there were one").not.toContain("What `gh workflow run` answered");
+    expect(text, "and it is not a turn").toContain("llm-context=exclude");
+  });
+
+  // Best-effort, like the `undetermined` notice: a thread that will not take the comment
+  // leaves the gate's answer, its marker take-back and the caller's exit code as they were.
+  test("a failure notice that cannot be posted does not change the answer", () => {
+    const { kind, ghCalls } = runGate([
+      ...NO_SIBLINGS,
+      NAMES_NOBODY,
+      NO_MARKER,
+      AGGREGATION_MARKER_POST,
+      NOTIFY_MOCHA,
+      PARENT_IS_OPEN,
+      { match: ["issue", "comment"], code: 1, stdout: "HTTP 503" },
+    ]);
+    expect(kind).toBe("dispatch-failed");
+    expect(ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/777"))).toBe(true);
+  });
+
+  // The advice has to be true. A marker the take-back could not delete is exactly what makes
+  // every later caller answer `already-aggregated`, so the notice must not offer the retry
+  // that no longer exists — the log line says "nothing will retry: aggregate by hand", and
+  // the thread has to say the same thing.
+  test("a marker that stayed put is not offered as a retry", () => {
+    const { kind, ghCalls } = runGate([
+      ...NO_SIBLINGS,
+      NAMES_NOBODY,
+      NO_MARKER,
+      AGGREGATION_MARKER_POST,
+      NOTIFY_MOCHA,
+      { match: ["api", "DELETE", "comments/777"], code: 1, stdout: "HTTP 403" },
+      PARENT_IS_OPEN,
+    ]);
+    expect(kind).toBe("dispatch-failed");
+    const text = (ghCalls.find((c) => c[0] === "issue" && c[1] === "comment") ?? []).join(" ");
+    expect(text, "the retry no longer exists, so it is not offered").toContain("no later close will retry this");
+    expect(text, "and the way back left is starting it by hand").toContain("/agent");
   });
 });
 

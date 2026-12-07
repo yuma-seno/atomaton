@@ -306,6 +306,30 @@ describe("dispatchFailedNotice", () => {
     expect(retried).toContain("tried 3 times");
     expect(retried).toContain("Nothing will retry");
   });
+
+  /**
+   * The default ending is a claim about the refusal it was written for: a hand-off's
+   * promise is settled, so nothing later brings that dispatch back. A caller that undoes
+   * its own claim first — the aggregation gate deletes the completion's marker, so any
+   * later close dispatches again (#1059) — would be saying something false, and a reader
+   * told "nothing will retry" does not close a sub-issue again. It passes its own sentence;
+   * the mention, the quotation and the attempt count stay this writer's.
+   */
+  test("a caller whose failure can be retried passes the advice instead of the default", () => {
+    const retryable = dispatchFailedNotice({
+      agent: "atomaton",
+      number: 12,
+      context: "all sub-issues of #12 are complete",
+      notify: "alice",
+      rejection: "HTTP 403: Resource not accessible by integration",
+      attempts: 1,
+      advice: "The marker was removed, so closing a sub-issue again retries this.",
+    });
+    expect(retryable).toContain("@alice");
+    expect(retryable).toContain("> HTTP 403: Resource not accessible by integration");
+    expect(retryable).toContain("closing a sub-issue again retries this");
+    expect(retryable, "the default ending would be false here").not.toContain("Nothing will retry");
+  });
 });
 
 /**
