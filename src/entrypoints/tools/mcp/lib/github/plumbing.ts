@@ -16,7 +16,7 @@
  * `console.error()` (`log()` below) for logging.
  */
 
-import { gh, ghGraphql, splitConcatenatedJson } from "../../../../../adapters/github/gh.ts";
+import { gh, ghGraphql, ghGraphqlRead, splitConcatenatedJson } from "../../../../../adapters/github/gh.ts";
 import { resolveRepoSlug } from "../../../../../adapters/github/repo-slug.ts";
 import { positiveInt, stringArray, z } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { TOOL_OUTPUT_BUDGET } from "../../../../../shared/tool-output.ts";
@@ -73,6 +73,50 @@ export function ghJsonPagesOrThrow<T>(...args: string[]): T[] {
     if (Array.isArray(page)) flat.push(...(page as T[]));
   }
   return flat;
+}
+
+/**
+ * How many objects a listing's filter matches, as GitHub counts them.
+ *
+ * A list answer stops at `limit`, so its length is how many were SHOWN and never how
+ * many there are: 30 back from a repository holding 87 is a page, and nothing in the
+ * answer said so. `totalCount` is GitHub's own count of the same filter in one request,
+ * and unlike `gh --paginate` it does not stop counting at the pagination ceiling.
+ *
+ * A failure is not the listing's failure — the rows are already read, and the count is
+ * decoration on them — so the reason is returned for the answer to carry instead of
+ * being thrown over a list that succeeded. The caller shapes the two cases into the
+ * same fields, which is why the two keys are spelled here rather than there.
+ */
+export function filterCount(
+  field: "issues" | "pullRequests",
+  states: string[],
+  labels: string[],
+): { total: number } | { total_unavailable: string } {
+  const [owner, name] = REPO.split("/", 2);
+  if (!owner || !name) return { total_unavailable: `"${REPO}" is not an owner/name repository` };
+  // States and labels are spelled into the query rather than passed as variables:
+  // `gh api graphql -F` in this adapter carries scalars, and a GraphQL list literal is
+  // exactly what a JSON array already reads as. Only the label names come from a caller,
+  // and `JSON.stringify` quotes them as GraphQL strings.
+  const filter = [
+    `states:[${states.join(",")}]`,
+    ...(labels.length ? [`labels:${JSON.stringify(labels)}`] : []),
+  ].join(",");
+  const query =
+    `query($owner:String!,$repo:String!){repository(owner:$owner,name:$repo){` +
+    `${field}(${filter}){totalCount}}}`;
+  try {
+    const data = ghGraphqlRead<{ repository?: Record<string, { totalCount: number } | undefined> }>(query, {
+      owner,
+      name,
+    });
+    const count = data.repository?.[field]?.totalCount;
+    // A missing field is GitHub answering something else, not zero of them.
+    return typeof count === "number" ? { total: count } : { total_unavailable: "GitHub returned no totalCount" };
+  } catch (error) {
+    return { total_unavailable: (error as Error).message };
+  }
 }
 
 export async function resolveIssueId(number: number): Promise<string> {

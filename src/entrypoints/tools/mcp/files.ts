@@ -665,9 +665,17 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
     found = found.concat((run.stdout || "").split("\n").filter((line) => line.length > 0));
   }
 
+  // The case rule this search actually applied, in the answer rather than only in the
+  // argument that set it. `case_sensitive` is optional and defaults to true, so a
+  // caller who meant `case_sensitive: false` and a caller who never thought about it
+  // get the same list of lines and no way to tell which happened -- and the wrong guess
+  // is invisible in a result that reads like a complete answer: "no such line" rather
+  // than "a line spelled with other capitals".
+  const caseNote = a.case_sensitive ? "case-sensitive" : "case-insensitive";
+
   if (found.length === 0) {
     return {
-      text: `No match for ${a.pattern}${a.glob ? ` in ${a.glob} files` : ""} under ${targets.join(", ")}${skipNote}.`,
+      text: `No match for ${a.pattern}${a.glob ? ` in ${a.glob} files` : ""} under ${targets.join(", ")}${skipNote} (${caseNote}).`,
     };
   }
 
@@ -707,7 +715,7 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
   // matching line(s)" beside "4 or more further lines" -- and the smaller one reads as
   // no match. Shown + dropped is found, whichever of them is zero.
   log(`grep ${a.pattern} -> ${found.length} matched, ${kept.length} shown${dropped > 0 ? `, ${dropped} dropped` : ""}`);
-  return { text: `${found.length} ${what} under ${targets.join(", ")}${skipNote}:\n\n${kept.join("\n")}${note}` };
+  return { text: `${found.length} ${what} under ${targets.join(", ")}${skipNote} (${caseNote}):\n\n${kept.join("\n")}${note}` };
 }
 
 const GLOB_SCHEMA = z.object({

@@ -15,7 +15,7 @@ import { decideMergeReadiness, formatBlockers, type MergeSignals } from "../../.
 import { gatherMergeSignals } from "../../../../../adapters/github/merge-signals.ts";
 import { readTargetState } from "../../../../../adapters/github/target-state.ts";
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
-import { REPO, log, mcpFail, ghJsonOrThrow, ghJsonPagesOrThrow, PR_CONTEXT_NUMBER_ARG_SCHEMA, prContextNumber, LIST_PRS_SCHEMA, SEARCH_CODE_SCHEMA, GET_BRANCH_SCHEMA, GET_CHECK_RUNS_SCHEMA, PER_ITEM_BUDGET, pick } from "./plumbing.ts";
+import { REPO, log, mcpFail, ghJsonOrThrow, ghJsonPagesOrThrow, filterCount, PR_CONTEXT_NUMBER_ARG_SCHEMA, prContextNumber, LIST_PRS_SCHEMA, SEARCH_CODE_SCHEMA, GET_BRANCH_SCHEMA, GET_CHECK_RUNS_SCHEMA, PER_ITEM_BUDGET, pick } from "./plumbing.ts";
 
 export function getPr(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): string {
   const pr = readPullRequestOrThrow<{ body?: unknown }>(REPO, prContextNumber(a), [
@@ -43,10 +43,34 @@ export function getPrDiff(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): stri
   return JSON.stringify(savePrDiff(REPO, number, read.diff));
 }
 
+/**
+ * The state names `gh pr list` takes, in GitHub's own vocabulary.
+ *
+ * `closed` is closed AND merged, not closed alone: GitHub's API leaves a merged pull
+ * request's state at `CLOSED` and carries the merge in `merged` beside it, so `gh pr
+ * list --state closed` asks its lister for `[CLOSED, MERGED]` and the rows it returns
+ * include the merged ones. Counting `CLOSED` alone reported a total below the rows that
+ * had just come back -- `total: 12` beside `returned: 20`. Do not narrow it.
+ */
+const PR_STATES: Record<string, string[]> = {
+  open: ["OPEN"],
+  closed: ["CLOSED", "MERGED"],
+  merged: ["MERGED"],
+  all: ["OPEN", "CLOSED", "MERGED"],
+};
+
+/**
+ * Pull request summaries, with the filters actually applied and how many there are in
+ * all — the same answer `list_issues` gives, for the same reason: `state` and `limit`
+ * are silently defaulted, so a bare array said neither what was searched nor whether
+ * the 30 it held were all of them.
+ */
 export function listPrs(a: z.infer<typeof LIST_PRS_SCHEMA>): string {
   const state = a.state ?? "open";
   const limit = a.limit ?? 30;
-  return JSON.stringify(ghJsonOrThrow("pr", "list", "--repo", REPO, "--state", state, "--limit", String(limit), "--json", "number,title,state,headRefName,baseRefName") ?? []);
+  const pullRequests = ghJsonOrThrow<unknown[]>("pr", "list", "--repo", REPO, "--state", state, "--limit", String(limit), "--json", "number,title,state,headRefName,baseRefName") ?? [];
+  const counts = pullRequests.length < limit ? { total: pullRequests.length } : filterCount("pullRequests", PR_STATES[state]!, []);
+  return JSON.stringify({ state, limit, returned: pullRequests.length, ...counts, pull_requests: pullRequests });
 }
 
 /**

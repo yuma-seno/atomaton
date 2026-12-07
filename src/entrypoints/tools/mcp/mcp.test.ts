@@ -4800,10 +4800,179 @@ describe("mcp/github.ts", () => {
       expect(issueList).toContain("atomaton/sub-issue");
       // The stringified limit passed validation and reached `gh` as 5.
       expect(issueList[issueList.indexOf("--limit") + 1]).toBe("5");
+
+      // #1033: the answer names the filter it applied and how many issues it holds. An
+      // empty page is every issue the filter matches, so no count request was needed --
+      // and made none.
+      expect(JSON.parse(r.result.content[0].text)).toEqual({
+        state: "open",
+        labels: ["atomaton/sub-issue"],
+        limit: 5,
+        returned: 0,
+        total: 0,
+        issues: [],
+      });
+      expect(calls.some((c) => c.includes("graphql"))).toBe(false);
     } finally {
       removeTemp(dir);
     }
   });
+
+  /**
+   * #1033: `state` and `limit` are defaults this tool applies silently, and the answer
+   * used to be a bare array — so "30 issues" said neither that only `open` had been
+   * searched nor that the repository held more. `returned` beside `total` is what makes
+   * a page readable as one, and `total` is the filter's count from GitHub, not the
+   * length of the page that came back.
+   */
+  test("list_issues names the filters it applied and counts the filter, not the page", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-list-issues-count-"));
+    const log = join(dir, "gh.log");
+    try {
+      const page = Array.from({ length: 5 }, (_, i) => ({ number: i + 1, title: `issue ${i + 1}`, state: "OPEN", labels: [] }));
+      const r = await sendRequest(
+        "github.ts",
+        { jsonrpc: "2.0", id: 25, method: "tools/call", params: { name: "list_issues", arguments: { limit: 5 } } },
+        {
+          ...fakeGhSeam(),
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            { match: ["issue", "list"], stdout: JSON.stringify(page) },
+            { match: ["graphql", "totalCount"], stdout: JSON.stringify({ data: { repository: { issues: { totalCount: 87 } } } }) },
+          ]),
+        },
+      );
+      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(r.result.content[0].text)).toEqual({
+        state: "open",
+        limit: 5,
+        returned: 5,
+        total: 87,
+        issues: page,
+      });
+
+      // Counted over the filter the list was given: a total from a wider state would be
+      // a different number wearing this one's name.
+      const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+      const count = (calls.find((c) => c.includes("graphql")) ?? []).join(" ");
+      expect(count).toContain("issues(states:[OPEN])");
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  /**
+   * The count is decoration on a list that already succeeded, so a count that cannot be
+   * read must not take the list with it — and must not leave `total` saying something it
+   * never measured, the page's own length being the wrong number this tool was fixed to
+   * stop reporting.
+   */
+  test("list_issues keeps the list and says why when the count cannot be read", async () => {
+    const page = Array.from({ length: 5 }, (_, i) => ({ number: i + 1, title: `issue ${i + 1}`, state: "OPEN", labels: [] }));
+    const r = await sendRequest(
+      "github.ts",
+      { jsonrpc: "2.0", id: 27, method: "tools/call", params: { name: "list_issues", arguments: { limit: 5 } } },
+      {
+        ...fakeGhSeam(),
+        FAKE_GH_RESPONSES: JSON.stringify([
+          { match: ["issue", "list"], stdout: JSON.stringify(page) },
+          { match: ["graphql"], code: 1, stdout: "totalCount query failed" },
+        ]),
+      },
+    );
+    expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+    const answer = JSON.parse(r.result.content[0].text);
+    expect(answer).toMatchObject({ state: "open", limit: 5, returned: 5, issues: page });
+    expect(answer.total).toBeUndefined();
+    expect(answer.total_unavailable).toContain("GraphQL query failed");
+  });
+
+  /** The same answer for pull requests, whose `merged` state is its own rather than a
+   * shade of `closed`. */
+  test("list_prs names the filters it applied and counts the filter, not the page", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-list-prs-count-"));
+    const log = join(dir, "gh.log");
+    try {
+      const page = Array.from({ length: 3 }, (_, i) => ({
+        number: 100 + i,
+        title: `pull request ${i + 1}`,
+        state: "MERGED",
+        headRefName: "work",
+        baseRefName: "main",
+      }));
+      const r = await sendRequest(
+        "github.ts",
+        { jsonrpc: "2.0", id: 26, method: "tools/call", params: { name: "list_prs", arguments: { state: "merged", limit: 3 } } },
+        {
+          ...fakeGhSeam(),
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            { match: ["pr", "list"], stdout: JSON.stringify(page) },
+            { match: ["graphql", "pullRequests"], stdout: JSON.stringify({ data: { repository: { pullRequests: { totalCount: 41 } } } }) },
+          ]),
+        },
+      );
+      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(r.result.content[0].text)).toEqual({
+        state: "merged",
+        limit: 3,
+        returned: 3,
+        total: 41,
+        pull_requests: page,
+      });
+
+      const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+      const count = (calls.find((c) => c.includes("graphql")) ?? []).join(" ");
+      expect(count).toContain("pullRequests(states:[MERGED])");
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  /**
+   * `gh pr list --state closed` means closed OR merged: GitHub's API leaves a merged pull
+   * request's state at `CLOSED` and carries the merge beside it, so gh asks its lister for
+   * both states and the rows it returns include the merged ones. A count of `CLOSED`
+   * alone therefore came back BELOW the rows the same filter had just returned — a total
+   * that contradicts its own answer, which is worse than no total at all.
+   */
+  test("list_prs counts merged pull requests under closed, which is what gh's closed means", async () => {
+    const page = Array.from({ length: 3 }, (_, i) => ({
+      number: 200 + i,
+      title: `pull request ${i + 1}`,
+      state: "MERGED",
+      headRefName: "work",
+      baseRefName: "main",
+    }));
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-list-prs-closed-"));
+    const log = join(dir, "gh.log");
+    try {
+      const r = await sendRequest(
+        "github.ts",
+        { jsonrpc: "2.0", id: 28, method: "tools/call", params: { name: "list_prs", arguments: { state: "closed", limit: 3 } } },
+        {
+          ...fakeGhSeam(),
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            { match: ["pr", "list"], stdout: JSON.stringify(page) },
+            { match: ["graphql", "pullRequests"], stdout: JSON.stringify({ data: { repository: { pullRequests: { totalCount: 41 } } } }) },
+          ]),
+        },
+      );
+      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+      const answer = JSON.parse(r.result.content[0].text);
+      expect(answer).toMatchObject({ state: "closed", limit: 3, returned: 3, total: 41 });
+      // The count is a superset of what the list returned, never a subset of it.
+      expect(answer.total).toBeGreaterThanOrEqual(answer.returned);
+
+      const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+      const count = (calls.find((c) => c.includes("graphql")) ?? []).join(" ");
+      expect(count).toContain("pullRequests(states:[CLOSED,MERGED])");
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
 });
 
 describe("mcp/shell.ts", () => {
@@ -4847,6 +5016,38 @@ describe("mcp/shell.ts", () => {
     });
     const result = JSON.parse(response.result.content[0].text);
     expect(result.status).toBe("timeout");
+  });
+
+  /**
+   * #1033: `working_directory` is optional and defaulted to this server's own, so a
+   * command's output said nothing about where it had run — and a relative path resolved
+   * somewhere a caller did not expect reads as "the command found nothing" rather than
+   * as the wrong directory. `pwd` is the control: the field and the command's own answer
+   * agree only when the value reported is the one the process really started in.
+   */
+  test("names the directory the command actually ran in", async () => {
+    const defaulted = JSON.parse(
+      (
+        await sendRequest("shell.ts", {
+          jsonrpc: "2.0", id: 4, method: "tools/call",
+          params: { name: "bash", arguments: { command: "pwd", timeout_seconds: 5 } },
+        })
+      ).result.content[0].text,
+    );
+    expect(defaulted.working_directory).toBe(process.cwd());
+    expect(defaulted.stdout.trim()).toBe(defaulted.working_directory);
+
+    // Relative in, absolute out: the frame the caller could not tell from the default.
+    const named = JSON.parse(
+      (
+        await sendRequest("shell.ts", {
+          jsonrpc: "2.0", id: 5, method: "tools/call",
+          params: { name: "bash", arguments: { command: "pwd", working_directory: "src", timeout_seconds: 5 } },
+        })
+      ).result.content[0].text,
+    );
+    expect(named.working_directory).toBe(join(process.cwd(), "src"));
+    expect(named.stdout.trim()).toBe(named.working_directory);
   });
 });
 
@@ -6555,6 +6756,36 @@ describe("mcp/files.ts", () => {
     const r = await call(root, "grep", { pattern: "absent", path: "." });
     expect(r.result.isError).toBe(false);
     expect(r.result.content[0].text).toContain("No match");
+  });
+
+  /**
+   * #1033: `case_sensitive` is optional with a default of true, so the answer to a caller
+   * who asked for case-insensitivity and the answer to one who never mentioned it were
+   * the same shape — and "No match" reads as the pattern's verdict either way, when all
+   * it may mean is that the line is spelled with other capitals. Both ends of the tool
+   * name the rule that actually ran, a count line and a no-match line alike.
+   */
+  test("grep names the case rule it applied, on a match and on a miss", async () => {
+    const root = fixture({ "a.ts": "const Wanted = 1;\n" });
+
+    // Default: case-sensitive, so the lowercase pattern is a miss and says which rule
+    // made it one.
+    const missed = (await call(root, "grep", { pattern: "wanted" })).result.content[0].text;
+    expect(missed).toContain("No match");
+    expect(missed).toContain("(case-sensitive)");
+
+    // The same pattern, still the default: the capital is matched and the count line
+    // carries the rule.
+    const matched = (await call(root, "grep", { pattern: "Wanted" })).result.content[0].text;
+    expect(matched.startsWith("1 matching line(s) under")).toBe(true);
+    expect(matched).toContain("(case-sensitive):");
+    expect(matched).toContain("a.ts:1:const Wanted = 1;");
+
+    // Asked for case-insensitivity, and the answer says so rather than leaving the
+    // caller to remember the argument.
+    const folded = (await call(root, "grep", { pattern: "wanted", case_sensitive: false })).result.content[0].text;
+    expect(folded).toContain("(case-insensitive):");
+    expect(folded).toContain("a.ts:1:const Wanted = 1;");
   });
 
   /**
