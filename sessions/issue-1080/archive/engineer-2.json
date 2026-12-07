@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1080: stop・close 系の受領・到達通知を行為の瞬間の読みに寄せる(#1051・#1044 を吸収)\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1069\n\n## 背景\n\n親 #1069(その親 #1057)の原則:「スレッドの状態だけが全てである」。stop・close 系の通知が「止まる・報告する」「閉じた」を、行為の瞬間の読みなしに言い切っている。判定入口の正典化(#1066、PR #1077)は親ブランチ `atomaton/issue-1057` に着地済み。\n\n## 対象経路と既に読んで確定させた不具合\n\n- `src/entrypoints/machinery/request-stop.ts`(#1051)— 受領通知 `stopRequestedNotice` が「The run will stop after its current step... it will report here when it has」と、止める run がいるかを確認せずに言い切る(`request-stop.ts:292`)。`requestStopAcross` は run を持たないノードにも受領文をそのまま投稿する(`src/adapters/github/work-tree.ts:449` の `stopAcross`、`rootRunning` でないときも `rootBody` が receipt のまま)。\n- `src/entrypoints/machinery/stop-on-close.ts`(#1051・#1044)— ルートの受領は `rootRunning` で分岐しているが、その値は冒頭のツリー読み時点のもの。また受領に同梱する `closedTheTreeNotice`(`src/domain/work/closed-target.ts:200`)は「The work under it is closed too: #N」と、閉じの実行前に閉じたと書く — `closeSubtreeUnder` は先に `stopAcross` で受領を投稿し、閉じはその後だから。\n- `src/entrypoints/machinery/stop-on-pr-close.ts`(#1051)— claim 読みは投稿前にある。投稿直前の再読の要否を確認し、必要なら寄せる。手を入れる必要がなければその理由を PR に書くこと。\n- `src/entrypoints/machinery/watch-for-stop.ts`(#1051)— 人宛の文を投稿しない。defect がなければ「ない」理由を PR に書くこと。\n- 子孫の到達通知 `closeReachedNotice`(`src/domain/work/work-tree.ts:240`)— 「so it is closed too」を、子孫が実際に閉じられる前に投稿する(stopAcross が閉じに先行するため)。#1044。\n- 集約 trio(`aggregate-sub-issues.ts`、`check-sub-issue-closure.ts`、`dispatch-if-siblings-done.ts`、実体は `src/adapters/aggregation.ts`)— 「閉じた/完了」を close 実行前に言い切る文が残っていないかを確認する。#1059・#1078 で大幅に手入れ済み。defect がなければ「ない」理由を PR に書くこと。\n\n## やること\n\n- 人宛の「止まる・報告する」文は、投稿の直前の読み(スレッドの現在状態: holder / openClaim。正典 `threadStandingOn` を使ってよい)で止める run がいることを確認してからだけ書く。いないノードには書かない。何も動いていないノードには、必要なら「動いていたものはない」という答えだけを書く。\n- 「閉じた」は閉じが実際に成功した後に、実際に閉じたノードの一覧で書く。閉じの前に子孫へ届ける必要がある部分(stop tag)と、「閉じた」と言う部分を分ける。\n- 読みに失敗した場合は「いない/閉じていない」側に黙って畳まない(現行の「failed read is not nothing」規律を維持)。失敗は失敗として見えること。\n\n## 受け入れ基準\n\n- 止める run がいないノードで、stop 系通知が投稿されない、または run に関する言い切りを含まない(テストで確定)。\n- ツリークローズで「閉じた」が実行後の状態に基づく(テストで確定)。\n- 読み失敗時に黙って成功形にならない(テストで確定)。\n\n## 検証\n\n対象経路の各 `*.test.ts`(`request-stop.test.ts`、`stop-on-close.test.ts`、`stop-on-pr-close.test.ts`、`watch-for-stop.test.ts`)に上記ケースを追加し、テスト一式が緑。手元で走らない分は PR の CI が担保する(PR 本文に区別して記す)。\n\n## 作業環境の注意(このツリーの #1069 の子共通)\n\n- この run の checkout は main。正典の読み(`src/domain/work/thread-standing.ts`、`src/entrypoints/machinery/lib/thread-standing.ts`、`src/entrypoints/machinery/testing/harness.ts` の `threadReadPrecedes`)は親ブランチ `atomaton/issue-1057` にのみある(PR #1077 マージ済み)。`git show origin/atomaton/issue-1057:<path>` で読めること。\n- `commit_and_push` は `atomaton/issue-1069` を `origin/atomaton/issue-1057` から切り、この run の変更を運んでくる。**`request-stop.ts` は #1077 が `threadStandingOn` 配線済み(stranded-ask exit の判定、`request-stop.ts:478` 近辺)** — 競合は親側の配線を残し、その上に自分の変更を重ねて `resolved_paths` で宣言すること。`notify-limit-reached.ts` の配線は #1077 済みなので本 Issue では触らない。\n- `bun run test` は main ベースの worktree では正典モジュールを import するテストが解決しないことがある。PR の CI(`verify`)が唯一の完全な検証。\n\n## 依存\n\n#1066 の正典化は着地済み。先行なし。\n\n## クローズ条件\n\nこの Issue の PR が `atomaton/issue-1069` へマージされ、その head で上記テストが緑であること。子自身がマージ後の PR head で確認して閉じる。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1080",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-07T18:02:12Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "8ef36b151b52a2f5eefb2b7c9bc65b4c70e8a8c09eeda9673324aebdb9904078",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
