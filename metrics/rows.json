@@ -3114,6 +3114,55 @@
     ]
   },
   {
+    "path": "sessions/issue-1041/atomaton.json",
+    "agent": "atomaton",
+    "messages": 56,
+    "calls": 30,
+    "failed": 0,
+    "refused": 0,
+    "skills": [
+      "conventions"
+    ],
+    "reported": false,
+    "tools": {
+      "get_issue": 1,
+      "load_skill": 1,
+      "get_issue_comments": 1,
+      "bash": 2,
+      "grep": 11,
+      "read": 14
+    },
+    "acts": {
+      "other": 1,
+      "open": 1
+    },
+    "runs": [
+      {
+        "compactions": 0,
+        "ended": "2026-12-07T16:15:03Z",
+        "ended_because": "stopped",
+        "iterations": 21,
+        "loop_recoveries": 0,
+        "messages": 56,
+        "seconds": 1089,
+        "server_calls": {
+          "files": {
+            "grep": 11,
+            "read": 14
+          },
+          "github": {
+            "get_issue": 1,
+            "get_issue_comments": 1
+          },
+          "shell": {
+            "bash": 2
+          }
+        },
+        "started": "2026-12-07T15:56:54Z"
+      }
+    ]
+  },
+  {
     "path": "sessions/issue-1042/atomaton.json",
     "agent": "atomaton",
     "messages": 22,
@@ -3153,6 +3202,53 @@
           }
         },
         "started": "2026-12-07T15:56:49Z"
+      }
+    ]
+  },
+  {
+    "path": "sessions/issue-1044/atomaton.json",
+    "agent": "atomaton",
+    "messages": 51,
+    "calls": 29,
+    "failed": 0,
+    "refused": 0,
+    "skills": [
+      "conventions",
+      "japanese"
+    ],
+    "reported": false,
+    "tools": {
+      "get_issue": 1,
+      "list_issues": 1,
+      "get_issue_comments": 1,
+      "glob": 3,
+      "load_skill": 2,
+      "grep": 7,
+      "read": 14
+    },
+    "acts": {},
+    "runs": [
+      {
+        "compactions": 0,
+        "ended": "2026-12-07T16:14:47Z",
+        "ended_because": "stopped",
+        "iterations": 18,
+        "loop_recoveries": 0,
+        "messages": 51,
+        "seconds": 1066,
+        "server_calls": {
+          "files": {
+            "glob": 3,
+            "grep": 7,
+            "read": 14
+          },
+          "github": {
+            "get_issue": 1,
+            "get_issue_comments": 1,
+            "list_issues": 1
+          }
+        },
+        "started": "2026-12-07T15:57:01Z"
       }
     ]
   },
