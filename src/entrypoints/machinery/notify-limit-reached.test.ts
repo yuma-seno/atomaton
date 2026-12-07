@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
 
 describe("notify-limit-reached.ts", () => {
   test("mentions the notify login when given", () => {
@@ -121,6 +121,9 @@ describe("notify-limit-reached.ts", () => {
         rules: [standingThread, openNode, endingPost()],
       });
       expect(r.status).toBe(0);
+      // Read → judge → write (#1066): the thread read is `threadStandingOn`'s, and the
+      // notice it decides on comes after it.
+      expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
       // The judgment's two reads (the thread, the node state) precede the one POST,
       // and nothing else: the checks are not read on this path — see the script's doc
       // comment — so three calls is the whole of the notice's traffic.

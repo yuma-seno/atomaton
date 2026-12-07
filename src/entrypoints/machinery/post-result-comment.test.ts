@@ -8,7 +8,7 @@ import { buildFooter } from "./lib/post-result/footer.ts";
 import { lastAgentText } from "./lib/post-result/run-facts.ts";
 import type { Session } from "../../domain/work/session.ts";
 import { logExcerpt } from "./lib/failure-notice.ts";
-import { runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { runWithFakeGh, scriptPath, type FakeGhRule, threadReadPrecedes } from "./testing/harness.ts";
 
 describe("post-result-comment.ts buildCommentBody", () => {
   test("mentions notify when there is no directive and the chain does not continue", () => {
@@ -2200,6 +2200,9 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
     const r = run(PERSON_ARGS, [listing([askCommand]), post, openNode]);
     expect(r.status, r.stderr).toBe(0);
     expect(r.post, "the comment posted").toHaveLength(1);
+    // Read → judge → write (#1066): the thread is read at the judgment — after the
+    // `facts` the mention decision read at the top — and before the comment.
+    expect(threadReadPrecedes(r.ghCalls, (call) => call.includes("--method") && call.includes("POST"))).toBe(true);
     expect(r.body).toContain("@octocat");
     expect(r.body).toContain("nothing runs next");
   });

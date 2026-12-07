@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { endingWalkReaders } from "../../adapters/github/thread.ts";
 import { handoverOf } from "../../domain/work/handover.ts";
-import { makeConfigDir, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
 
 /** The target's state, which `dispatchRunner` reads before starting anything. */
 const open = { match: ["api", "issues"], stdout: JSON.stringify({ state: "open" }) };
@@ -391,6 +391,9 @@ describe("dispatch-agent.ts and the handover judgment (#998)", () => {
     ], [{ match: ["label"] }], []);
     expect(r.status).toBe(1);
     expect(r.stderr).toContain("never became visible");
+    // Read → judge → write (#1066): the judgment's thread read is `threadStandingOn`'s,
+    // made at the call, and it precedes the label move it decides.
+    expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "edit")).toBe(true);
     const labelEdits = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit");
     expect(labelEdits.some((c) => c.join(" ").includes("--remove-label") && c.join(" ").includes("atomaton/in-progress"))).toBe(true);
     expect(labelEdits.some((c) => c.join(" ").includes("--add-label") && c.join(" ").includes("atomaton/waiting-for-person"))).toBe(true);

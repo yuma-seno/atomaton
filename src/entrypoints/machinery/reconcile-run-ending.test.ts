@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { runWithFakeGh, scriptPath, makeConfigDir, removeTemp } from "./testing/harness.ts";
+import { runWithFakeGh, scriptPath, makeConfigDir, removeTemp, threadReadPrecedes } from "./testing/harness.ts";
 
 /**
  * The run watch's reconciliation, asked of the script the workflow actually runs,
@@ -245,6 +245,9 @@ describe("reconcile-run-ending.ts", () => {
     ];
     const r = run(argv(), rulesFor({ comments }));
     expect(r.status).toBe(0);
+    // Read → judge → write (#1066): the notice's thread read is the judgment's own, made
+    // at the call rather than reused from the gates above, and it precedes the notice.
+    expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
     const body = postedNotice(r);
     expect(body).toContain(`atomaton:ended=done answers=${ASK} run=${RUN_ID}`);
     expect(r.ghCalls.some((argv) => argv.includes("--remove-label"))).toBe(true);

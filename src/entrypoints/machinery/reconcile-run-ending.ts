@@ -171,6 +171,7 @@ import {
   turnClaimedBy,
 } from "../../domain/work/run-report.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { threadStandingOn } from "./lib/thread-standing.ts";
 
 export interface ReconcileRunEndingArgs {
   /** The triggering run's display title — the runner's "`agent` on `#N`", or an entry run's "`#N`". */
@@ -481,20 +482,18 @@ function main(): void {
   // through anyway, because one judgment for every handover is the rule (#998),
   // not two gates that happen to agree.
   const verdict = handbackStands({
-    thread: thread.entries,
-    readers,
-    // Not read — nothing machinery-side stands behind the head's checks on this
-    // path, so a conclusion on them owns no hand-off here (#1020's parent
-    // decision: the check stand-down belongs to the expiry whose wait stands
-    // behind them).
-    checks: undefined,
+    // Read at the judgment, not the `thread` above: that listing was taken for the
+    // gates that found this run's dead ask, and a handover judged on it would answer
+    // about a thread that may have moved while those gates ran (#1066).
+    // Neither extra read is this path's question — nothing machinery-side stands behind
+    // the head's checks here (#1020's parent decision: the check stand-down belongs to
+    // the expiry whose wait stands behind them), and the closed case is the #352 bend
+    // below: `applyTurnLabels` takes both labels off a closed node and puts neither
+    // on, which is the cleanup a closed node needs, and the notice that closes the dead
+    // ask still goes.
+    standing: threadStandingOn({ repo, number, nodeClosed: false }),
     checksScope: "none",
-    // Not read — the closed case is the #352 bend below: `applyTurnLabels` takes
-    // both labels off a closed node and puts neither on, which is the cleanup a
-    // closed node needs, and the notice that closes the dead ask still goes.
-    nodeClosed: false,
     anchor: { newest: claimedAsk, ask: claimedAsk, run: watchRunId },
-    justWritten: false,
   });
   if (!verdict.stands) {
     console.error(`reconcile-run-ending: the missing-ending notice on #${number} stands down: ${verdict.why}`);

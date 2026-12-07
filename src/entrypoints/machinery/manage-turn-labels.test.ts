@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { makeConfigDir, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
 
 /**
  * The two labels are complements, and every call moves BOTH (#223): a run takes the
@@ -317,6 +317,9 @@ describe("manage-turn-labels.ts", () => {
     test("the labels move behind the run's own ending when nothing newer stands on the thread", () => {
       const r = runAnchor(["--ending-comment-id", "900"], [thread([ask, ending]), stateOpen, ...labelRulesOnly]);
       expect(r.status).toBe(0);
+      // Read → judge → write (#1066): the thread is read at the judgment and before the
+      // label move it decides.
+      expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "edit")).toBe(true);
       expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
       expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
       expect(r.stderr).not.toContain("stands down");

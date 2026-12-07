@@ -19,7 +19,9 @@
  */
 import { describe, expect, test } from "bun:test";
 import { checksWaitExpiredNotice, checksWaitReturnRecord, checksWaitWrite } from "./expire-checks-wait.ts";
-import { runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
+import { readers } from "../../adapters/github/thread.ts";
+import { readThreadStanding } from "../../domain/work/thread-standing.ts";
 
 /**
  * A pull request that is open and wearing the running label, so the label phase takes
@@ -136,7 +138,12 @@ describe("checksWaitExpiredNotice", () => {
 
 describe("checksWaitWrite", () => {
   test("a thread that could not be read writes nothing", () => {
-    const verdict = checksWaitWrite({ thread: undefined, ask: 900, head: "abc1234", checks: undefined, why: "not-armed" });
+    const verdict = checksWaitWrite({
+      standing: readThreadStanding({ thread: () => undefined, readers }),
+      ask: 900,
+      head: "abc1234",
+      why: "not-armed",
+    });
     expect(verdict.write).toBe("none");
     expect(verdict.write === "none" && verdict.why).toContain("could not be read");
   });
@@ -329,6 +336,9 @@ describe("expire-checks-wait.ts", () => {
     });
     expect(r.status, r.stderr).toBe(0);
     expect(postedComments(r)).toHaveLength(1);
+    // Read → judge → write (#1066): the notice's thread read is the judgment's own,
+    // made at the call and before the comment it decides.
+    expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
   });
 
   /**

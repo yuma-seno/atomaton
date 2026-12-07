@@ -40,13 +40,14 @@ import { parseArgs } from "node:util";
 import { isAgentName } from "../../domain/work/agent-name.ts";
 import { isNodeType } from "../../domain/work/node-type.ts";
 import { dispatchRunner } from "../../adapters/actions/dispatch.ts";
-import { readRunWatchThread, readers } from "../../adapters/github/thread.ts";
+import { readRunWatchThread } from "../../adapters/github/thread.ts";
 import type { WatchComment } from "../../domain/work/run-report.ts";
 import { ENDED_TAG, HANDOVER_TAG } from "../../adapters/github/tags.ts";
 import { handbackStands, type HandoverAnchor } from "../../domain/work/handback.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { threadStandingOn } from "./lib/thread-standing.ts";
 
 export interface DispatchAgentArgs {
   /** The agent to start. Validated here, because it usually comes from another agent's output. */
@@ -159,34 +160,29 @@ export function refusalAnchor(
 const READ_DELAYS_MS = [1_000, 2_000];
 
 /**
- * The record's id and the thread it was read from, re-read until the listing shows
- * the record. GitHub does not guarantee read-after-write, and the notice was written
- * moments ago — the same instrument `dispatchRunner`'s marker check and `claim-turn`'s
- * minted-marker poll run, bounded so a record that is never coming (the notice could
- * not post, or the ask was taken and no record was owed) costs two seconds and one
- * answer: the anchor names no `newest`, and the judgment stands the handover down.
+ * This dispatch's own refusal record, re-read until the listing shows it — the anchor
+ * the shared judgment checks (#998), and nothing more.
  *
- * The thread handed back is the one the anchor was read from, so the judgment's rules
- * all answer about the same listing; a read that failed hands back `undefined`, which
- * is rule 1's own answer.
+ * GitHub does not guarantee read-after-write, and the notice was written moments ago —
+ * the same instrument `dispatchRunner`'s marker check and `claim-turn`'s minted-marker
+ * poll run, bounded so a record that is never coming (the notice could not post, or the
+ * ask was taken and no record was owed) costs two seconds and one answer: the anchor
+ * names no `newest`, and the judgment stands the handover down.
+ *
+ * The listing this poll read is not the judgment's input: the poll can take two seconds,
+ * and the judgment reads the thread again at the call (`threadStandingOn`, #1066). What
+ * the poll buys is the record's id — the caller's identity — not the state it was read in.
  */
-function refusalHandover(
-  repo: string,
-  number: number,
-  refusal: { answers: number; run: number },
-): { thread: WatchComment[] | undefined; anchor: HandoverAnchor } {
-  let thread: WatchComment[] | undefined;
+function refusalHandover(repo: string, number: number, refusal: { answers: number; run: number }): HandoverAnchor {
   for (let attempt = 0; ; attempt += 1) {
     try {
-      thread = readRunWatchThread(repo, number).entries;
-      const anchor = refusalAnchor(thread, refusal);
-      if (anchor.newest !== undefined) return { thread, anchor };
+      const anchor = refusalAnchor(readRunWatchThread(repo, number).entries, refusal);
+      if (anchor.newest !== undefined) return anchor;
     } catch (error) {
       console.error(`::warning::could not read the thread on #${number}: ${(error as Error).message}`);
-      thread = undefined;
     }
     const delay = READ_DELAYS_MS[attempt];
-    if (delay === undefined) return { thread, anchor: { ask: refusal.answers, run: refusal.run } };
+    if (delay === undefined) return { ask: refusal.answers, run: refusal.run };
     Bun.sleepSync(delay);
   }
 }
@@ -286,10 +282,10 @@ function main(): void {
   // moves no labels, and the node's thread — not the label — is what a later reader
   // goes by.
   //
-  // `nodeClosed` is passed `false` with a reason: the closed case is the label phase's
-  // own bend (#352) — `applyTurnLabels` re-reads the state and takes both labels off a
-  // closed target, which is the cleanup a closed node needs. Standing this move down
-  // over closure would leave the guard on a node nobody will ever work; for the same
+  // `nodeClosed` is read by nobody here, with a reason: the closed case is the label
+  // phase's own bend (#352) — `applyTurnLabels` re-reads the state and takes both labels
+  // off a closed target, which is the cleanup a closed node needs. Standing this move
+  // down over closure would leave the guard on a node nobody will ever work; for the same
   // reason `refused-closed` is not gated at all — its refusal IS the target having
   // closed, its notice is already on the thread, and its label move is that cleanup,
   // not a handover to a person.
@@ -302,16 +298,12 @@ function main(): void {
     if (outcome === "refused-closed") {
       applyTurnLabels("with-person", values.repo ?? "", String(number));
     } else {
-      const { thread, anchor } = refusalHandover(values.repo ?? "{owner}/{repo}", number, refusalEnding);
-      const verdict = handbackStands({
-        thread,
-        readers,
-        checks: undefined,
-        checksScope: "none",
-        nodeClosed: false,
-        anchor,
-        justWritten: false,
-      });
+      const repo = values.repo ?? "{owner}/{repo}";
+      const anchor = refusalHandover(repo, number, refusalEnding);
+      // Read after the poll, at the judgment: closure is the label phase's own bend
+      // here (#352), so it is not read as this handover's stand-down.
+      const standing = threadStandingOn({ repo, number, nodeClosed: false });
+      const verdict = handbackStands({ standing, checksScope: "none", anchor });
       if (verdict.stands) {
         applyTurnLabels("with-person", values.repo ?? "", String(number));
       } else {

@@ -64,8 +64,7 @@
  */
 import { parseArgs } from "node:util";
 import { gh } from "../../adapters/github/gh.ts";
-import { readRunWatchThread, readers } from "../../adapters/github/thread.ts";
-import { readTargetState } from "../../adapters/github/target-state.ts";
+import { threadStandingOn } from "./lib/thread-standing.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 import { withLLMContext } from "../../adapters/github/tags.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -128,41 +127,23 @@ function main(): void {
   }
 
   // The judgment before the notice (#998), in the shape `report-cancelled-run.ts`
-  // wired: the reads are the caller's, a stand-down writes nothing, and the gate is
-  // the claim — a run that named none asks for nothing. A stand-down is not a
-  // failure: the newer flow that took the turn will speak for the run, and the
-  // notice would be a second, older word over it.
+  // wired: the thread is read at the judgment through the canonical read, a stand-down
+  // writes nothing, and the gate is the claim — a run that named none asks for nothing.
+  // A stand-down is not a failure: the newer flow that took the turn will speak for the
+  // run, and the notice would be a second, older word over it.
   const askId = Number(values.ask ?? 0) || 0;
   if (askId > 0) {
-    const repo = process.env.GITHUB_REPOSITORY ?? "";
-    let thread;
-    try {
-      thread = readRunWatchThread(repo, values.number).entries;
-    } catch (error) {
-      console.error(`::warning::could not read the thread on #${values.number}: ${(error as Error).message}`);
-    }
-    let nodeClosed = false;
-    try {
-      const state = readTargetState(values.number, repo);
-      if (state.known && state.state !== "open") nodeClosed = true;
-    } catch (error) {
-      console.error(`::warning::could not read #${values.number}'s state: ${(error as Error).message}`);
-    }
     // The word this notice rides behind: the ending comment when the ending writer
     // wrote one, the claim otherwise — both are this run's own words, and neither
     // may have been overtaken by the time the notice speaks.
     const endingId = Number(values["ending-comment-id"] ?? 0) || 0;
     const runId = Number(values["run-id"] ?? 0) || 0;
     const verdict = handbackStands({
-      thread,
-      readers,
-      // Not read: see the doc comment — a limit ending is a `spent`/`looped` one, and
-      // the runner arms no wait behind it for the verdict flow to own.
-      checks: undefined,
+      standing: threadStandingOn({ repo: process.env.GITHUB_REPOSITORY ?? "", number: values.number }),
+      // Not read: a limit ending is a `spent`/`looped` one, and the runner arms no wait
+      // behind it for a verdict flow to own.
       checksScope: "none",
-      nodeClosed,
       anchor: { newest: endingId > 0 ? endingId : askId, ask: askId, ...(runId > 0 ? { run: runId } : {}) },
-      justWritten: false,
     });
     if (!verdict.stands) {
       console.error(`the limit notice on #${values.number} stands down: ${verdict.why}`);

@@ -9,7 +9,7 @@ import {
   strandedAskNotice,
 } from "./request-stop.ts";
 import { stopRequested } from "./watch-for-stop.ts";
-import { makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes } from "./testing/harness.ts";
 import { ENDED_TAG, HANDOVER_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
 import { readers } from "../../adapters/github/thread.ts";
 import { shapedThread } from "../../domain/work/thread.ts";
@@ -551,6 +551,10 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
       [],
     );
     expect(r.status).toBe(0);
+    // Read → judge → write (#1066): the handback's thread read is the judgment's own,
+    // made at the call after the reads that found the ask stranded, and it precedes the
+    // notice the judgment decides on.
+    expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
     expect(posted(r), "the receipt, then the record").toHaveLength(2);
     expect(labelCalls(r).some((call) => call.includes("--add-label") && call.includes("atomaton/waiting-for-person"))).toBe(true);
   });
