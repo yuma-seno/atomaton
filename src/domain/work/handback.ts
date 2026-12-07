@@ -104,7 +104,7 @@
  * label move moves nothing. This module answers one question — does the handover
  * still stand — and the writes around it stay with the paths.
  */
-import type { CheckStanding, ThreadStanding } from "./thread-standing.ts";
+import type { ThreadStanding } from "./thread-standing.ts";
 
 /** What a conclusion on the head's required checks does to the handover. */
 export type ChecksScope =
@@ -169,9 +169,10 @@ const NEWER_CLAIM = "a newer claim holds the turn";
  *   3. Concluded checks stand down, on the scope the caller declared — a verdict flow
  *      owns the hand-off over a check that has its answer.
  *   4. An anchor that names nothing stands down — nothing on the thread is identifiable
- *      as this handover's own word. A path that was not told its word's id reads it off
- *      the standing instead of vouching for what it just wrote (`expire-checks-wait.ts`'s
- *      `waitAnchor`), so the rule stays about the thread and not about the caller.
+ *      as this handover's own word. There is no caller's word accepted in its place: the
+ *      one handover that cannot name its own word (an expiry whose result comment was
+ *      never posted, so no id exists anywhere) hands back on no identity by design, and
+ *      `expire-checks-wait.ts`'s `waitAnchor` records what that leaves unchecked.
  *   5. An anchor named but absent from the listing stands — read lag, not movement.
  *   6. An anchor that is not the thread's newest turn event stands down — a newer ask,
  *      dispatch, hand-off, return, or a newer turn's own ending.

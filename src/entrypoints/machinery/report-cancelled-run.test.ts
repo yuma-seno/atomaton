@@ -50,8 +50,9 @@ describe("report-cancelled-run.ts", () => {
       rules: [standingThread, endingPost(), openNode],
     });
     expect(r.status).toBe(0);
-    // Read → judge → write (#1066): the ending posts after the thread read the judgment
-    // decided on.
+    // Read → judge → write (#1066): the ending posts after the thread read. The script
+    // makes no call before the judgment, so this records the shape — it cannot tell a
+    // read at the judgment from one hoisted to the top.
     expect(threadReadPrecedes(r.ghCalls, (call) => call.includes("--method") && call.includes("POST"))).toBe(true);
     const body = bodyOf(r);
     // The identity is the whole point: an ending that does not name the ask and run

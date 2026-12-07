@@ -336,8 +336,14 @@ describe("expire-checks-wait.ts", () => {
     });
     expect(r.status, r.stderr).toBe(0);
     expect(postedComments(r)).toHaveLength(1);
-    // Read → judge → write (#1066): the notice's thread read is the judgment's own,
-    // made at the call and before the comment it decides.
+    // Read → judge → write (#1066): the head read is the notice's own and comes first,
+    // and the thread read comes AFTER it — a thread read hoisted to the top of the script
+    // would sit in front of the head, which is the one position this script can observe
+    // (it makes one thread read). The notice follows the read it was decided on.
+    const headRead = r.ghCalls.findIndex((call) => call[0] === "pr" && call[1] === "view");
+    const threadRead = r.ghCalls.findIndex((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
+    expect(headRead).toBeGreaterThanOrEqual(0);
+    expect(threadRead).toBeGreaterThan(headRead);
     expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
   });
 

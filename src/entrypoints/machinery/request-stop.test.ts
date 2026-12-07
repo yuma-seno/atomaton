@@ -495,9 +495,10 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
   const ASK = 500;
   const ask = { id: ASK, body: "<!-- atomaton:dispatch=engineer -->", created_at: minutesAgo(90), user: { type: "Bot" } };
 
-  // The thread reads, in order: the park's read, the standing-ask read, the
-  // judgment's read. The first two see the node as the stop read it; the third is
-  // where each test puts what arrived in the window.
+  // The attempts answer the reads before the judgment — the stop's own reads and the ones
+  // that find the ask stranded, four of them today — and the tail answers every read after
+  // them, which is the judgment's own (#1066). So the tail is where each test puts what
+  // arrived in the window, and a handback judged on a reused listing never sees it.
   const thread = (attempts: { attempt: number; comments: unknown[] }[], tail: { comments: unknown[]; code?: number } | undefined, code = 0) =>
     [
       ...attempts.map(({ attempt, comments }) => ({
@@ -544,16 +545,22 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
 
   test("the stranded-ask handback posts and moves the labels when nothing newer took the turn", () => {
     const r = stop(
-      // The thread reads, in order: the subtree read, the park's read, the standing-ask
-      // read — all before the judgment, which is the tail.
-      [{ attempt: 1, comments: [ask] }, { attempt: 2, comments: [ask] }, { attempt: 3, comments: [ask] }],
+      [
+        { attempt: 1, comments: [ask] },
+        { attempt: 2, comments: [ask] },
+        { attempt: 3, comments: [ask] },
+        { attempt: 4, comments: [ask] },
+      ],
       { comments: [ask] },
       [],
     );
     expect(r.status).toBe(0);
-    // Read → judge → write (#1066): the handback's thread read is the judgment's own,
-    // made at the call after the reads that found the ask stranded, and it precedes the
-    // notice the judgment decides on.
+    // Read → judge → write (#1066): four reads happen before the judgment and the
+    // judgment makes its own fifth, which the notice follows. The tail in this file's
+    // `thread()` fixture IS that fifth read, so the "claimed in the window" case below
+    // puts a claim on it that the four before never saw — a reused listing makes it four,
+    // and the claim is never read at all.
+    expect(r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"))).toHaveLength(5);
     expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
     expect(posted(r), "the receipt, then the record").toHaveLength(2);
     expect(labelCalls(r).some((call) => call.includes("--add-label") && call.includes("atomaton/waiting-for-person"))).toBe(true);
@@ -561,7 +568,7 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
 
   test("a run that claimed the ask in the window stands the stranded handback down", () => {
     const r = stop(
-      [{ attempt: 1, comments: [ask] }, { attempt: 2, comments: [ask] }, { attempt: 3, comments: [ask] }],
+      [{ attempt: 1, comments: [ask] }, { attempt: 2, comments: [ask] }, { attempt: 3, comments: [ask] }, { attempt: 4, comments: [ask] }],
       {
         comments: [
           ask,
@@ -581,7 +588,7 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
 
   test("a newer dispatch on the thread stands the stranded handback down", () => {
     const r = stop(
-      [{ attempt: 1, comments: [ask] }, { attempt: 2, comments: [ask] }, { attempt: 3, comments: [ask] }],
+      [{ attempt: 1, comments: [ask] }, { attempt: 2, comments: [ask] }, { attempt: 3, comments: [ask] }, { attempt: 4, comments: [ask] }],
       {
         comments: [
           ask,
@@ -602,7 +609,7 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
 
   test("an unreadable thread stands the stranded handback down", () => {
     const r = stop(
-      [{ attempt: 1, comments: [ask] }, { attempt: 2, comments: [ask] }, { attempt: 3, comments: [ask] }],
+      [{ attempt: 1, comments: [ask] }, { attempt: 2, comments: [ask] }, { attempt: 3, comments: [ask] }, { attempt: 4, comments: [ask] }],
       { comments: [], code: 1 },
       [],
     );
@@ -637,7 +644,7 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
       },
     ];
     const r = stop(
-      [{ attempt: 1, comments: parked }, { attempt: 2, comments: parked }, { attempt: 3, comments: parked }],
+      [{ attempt: 1, comments: parked }, { attempt: 2, comments: parked }, { attempt: 3, comments: parked }, { attempt: 4, comments: parked }],
       { comments: parked },
       [],
     );

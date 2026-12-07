@@ -48,12 +48,20 @@
  *     not a seconds-wide race — and the hand-back is the state #937 exists to produce,
  *     not a state to strand. The notice it posts is true there: nothing is running,
  *     and the checks the person is told to look at have their answer;
- *   - a `not-armed` expiry was given no `--ask` — it fires seconds after that ending was
- *     written, before the step had the id to pass — so it names the thread's newest turn
- *     event as its anchor, read at the judgment. It used to vouch for its own words
- *     (`justWritten`) instead; the read is the same claim, answered by the thread rather
- *     than by the caller about itself (#1066). A `no-conclusion` expiry without an ask
- *     cannot identify its wait at all, and names nothing — the judgment's stand-down;
+ *   - a `not-armed` expiry reaches here with no `--ask` only when the result comment was
+ *     never posted: the runner's arm step exits 1 on an empty `ASK`, and that failure is
+ *     what runs this expiry (`src/workflows/runner/loop.ts`). So no id names this wait's
+ *     own word anywhere — not late, absent. The arm names the thread's newest turn event
+ *     as its anchor, and that is a WAIVER, not a judgment: with no id of its own, the
+ *     newest-event rule compares the read's answer with itself, and the in-place and
+ *     supersede claim readings have no ask to look at — only a separate claim written
+ *     after that event can stand it down. It used to be waived by the caller's word
+ *     (`justWritten`); it is now waived by the thread's own newest event, which at least
+ *     lets a separate claim stand it down (#1066). #937's hand-back is kept rather than
+ *     withdrawn while there is no identity to judge it on. A `no-conclusion` expiry
+ *     without an ask is a different corner: the validation it belongs to carried none,
+ *     and nothing on the node says that wait is the outstanding one, so it names nothing
+ *     and stands down;
  *   - a closed node stands the expiry down through the judgment (#352), and the strip
  *     of the turn labels is the expiry's write;
  *   - the newer-claim readings the judgment makes over the ask/run pair stand down
@@ -254,16 +262,37 @@ export function checksWaitWrite(state: ChecksWaitState): ChecksWaitWrite {
  * named the ask it was answering. An ending that is not in the listing yet, or that
  * names no ask (answers=0), leaves the pair out — those checks are skipped, not guessed.
  *
- * A `not-armed` expiry is given no `--ask`: it fires seconds after the ending it ends
- * was written, before the step had the id to pass. It used to vouch for its own words
- * (`justWritten`) to get past "names no anchor"; it now names the thread's newest turn
- * event, which is the same claim answered by the read at the judgment instead of by the
- * caller about itself (#1066). A `no-conclusion` expiry without an ask is the other
- * corner: the validation it belongs to carried none, and nothing on the node says that
- * wait is the outstanding one, so it names nothing and the judgment stands it down.
+ * ## The arm with no ask
+ *
+ * A `not-armed` expiry with no `--ask` is the one handover here that cannot name its own
+ * word, and it cannot because that word does not exist: the runner's arm step exits 1 on
+ * an empty `ASK` (`src/workflows/runner/loop.ts`), which is what makes this expiry run,
+ * and `ASK` is the result comment's id — empty exactly when that comment was never
+ * posted. Nothing on the thread is this wait's own word, so nothing can be checked
+ * against the thread.
+ *
+ * Naming the newest turn event is therefore a WAIVER, not a judgment. Rule 6 compares
+ * that id with the field it came from, so it cannot fire on this arm; `anchor.ask` is
+ * unset, so the in-place and supersede claim readings are skipped too. What the anchor
+ * still buys is rule 5 (read lag) and the separate-claim scan: a claim comment written
+ * after the newest turn event stands the arm down. A takeover on this run's marker, a
+ * newer dispatch, or a newer ending cannot, because none of them is identifiable as
+ * this wait's business without an id — and the hand-back #937 exists for is kept rather
+ * than withdrawn while there is no identity to judge it on.
+ *
+ * Making this arm judged needs an identity from outside the thread read: the runner
+ * knows `github.run_id`, the thread carries `atomaton:took=<ask> run=<run>`, and the
+ * standing's `openClaim` is that pair — so the claim naming THIS run would be the word
+ * to anchor on. That is the runner's step and its arguments, not this read's.
+ *
+ * A `no-conclusion` expiry without an ask is the other corner: the validation it belongs
+ * to carried none, and nothing on the node says that wait is the outstanding one, so it
+ * names nothing and the judgment stands it down.
  */
 function waitAnchor(standing: ThreadStanding, ask: number | undefined, why: ExpiryReason): HandoverAnchor {
   if (ask === undefined) {
+    // The waiver: the newest TURN EVENT, not this wait's word (there is none). See the
+    // doc above for exactly what that leaves the judgment unable to check.
     return why === "not-armed" && standing.readable && standing.newestTurnEvent !== undefined
       ? { newest: standing.newestTurnEvent.id }
       : {};
