@@ -4460,14 +4460,42 @@ describe("mcp/github.ts", () => {
       }
     });
 
+    /**
+     * What `get_issue_comments` is answered by: the issue header, and the connection.
+     *
+     * The comments come from `comments(first:100, …)` rather than from `gh issue view
+     * --json comments` — that field is one page GitHub caps at 100, and gh hands on
+     * neither `pageInfo` nor `totalCount` (see `adapters/github/issue-comments.ts`).
+     * `total` defaults to the page's length, which is what an issue short enough to fit
+     * in one page really has.
+     */
+    const commentsRead = (bodies: string[], total = bodies.length) => [
+      // `title,state` names the header call: a bare ["issue", "view"] would also match
+      // the comments request, whose query text contains both words.
+      { match: ["--json", "title,state"], stdout: JSON.stringify({ title: "t", state: "OPEN" }) },
+      {
+        match: ["graphql", "comments(first"],
+        stdout: JSON.stringify({
+          data: {
+            repository: {
+              issueOrPullRequest: {
+                comments: {
+                  nodes: bodies.map((body) => ({ body })),
+                  pageInfo: { hasNextPage: false, endCursor: null },
+                  totalCount: total,
+                },
+              },
+            },
+          },
+        }),
+      },
+    ];
+
     // A count limit is not a volume limit: the range bounds how MANY comments come
     // back and said nothing about how big one is.
     test("get_issue_comments caps one oversized comment", async () => {
       const body = "y".repeat(40_000);
-      const payload = { title: "t", state: "OPEN", comments: [{ author: { login: "a" }, body }] };
-      const r = await call("get_issue_comments", { issue_number: 1, from: 1, to: 1 }, [
-        { match: ["--json", "comments"], stdout: JSON.stringify(payload) },
-      ]);
+      const r = await call("get_issue_comments", { issue_number: 1, from: 1, to: 1 }, commentsRead([body]));
       const parsed = JSON.parse(r.result.content[0].text);
       expect(parsed.comments[0].body.length).toBeLessThan(body.length);
       expect(parsed.comments[0].body).toContain("characters");
@@ -4487,10 +4515,7 @@ describe("mcp/github.ts", () => {
      */
     test("get_issue_comments gives one comment the whole budget", async () => {
       const body = "y".repeat(6_000);
-      const payload = { title: "t", state: "OPEN", comments: [{ author: { login: "a" }, body }] };
-      const r = await call("get_issue_comments", { issue_number: 1, from: 1 }, [
-        { match: ["--json", "comments"], stdout: JSON.stringify(payload) },
-      ]);
+      const r = await call("get_issue_comments", { issue_number: 1, from: 1 }, commentsRead([body]));
       const parsed = JSON.parse(r.result.content[0].text);
       expect(parsed.comments[0].body).toBe(body);
     });
@@ -4499,8 +4524,7 @@ describe("mcp/github.ts", () => {
     // part that reaches the end says so rather than looking like another cut.
     test("a cut comment's named body_offset reads it to the end", async () => {
       const body = `${"a".repeat(9_000)}THE-DECISION`;
-      const payload = { title: "t", state: "OPEN", comments: [{ author: { login: "a" }, body }] };
-      const response = [{ match: ["--json", "comments"], stdout: JSON.stringify(payload) }];
+      const response = commentsRead([body]);
 
       const first = await call("get_issue_comments", { issue_number: 1, from: 1 }, response);
       const firstBody = JSON.parse(first.result.content[0].text).comments[0].body as string;
@@ -4518,10 +4542,7 @@ describe("mcp/github.ts", () => {
 
     test("a multi-comment read splits the budget, and each cut names its own comment", async () => {
       const body = "z".repeat(20_000);
-      const payload = { title: "t", state: "OPEN", comments: [{ author: { login: "a" }, body }, { author: { login: "b" }, body }] };
-      const r = await call("get_issue_comments", { issue_number: 1, from: 1, to: 2 }, [
-        { match: ["--json", "comments"], stdout: JSON.stringify(payload) },
-      ]);
+      const r = await call("get_issue_comments", { issue_number: 1, from: 1, to: 2 }, commentsRead([body, body]));
       const parsed = JSON.parse(r.result.content[0].text);
       expect(parsed.comments[0].body).toContain("from: 1, body_offset:");
       expect(parsed.comments[1].body).toContain("from: 2, body_offset:");
@@ -4531,20 +4552,18 @@ describe("mcp/github.ts", () => {
     // An offset has no meaning across several comments. Applying it to each would
     // cut every one of them at a position taken from another, and say nothing.
     test("body_offset is refused on a range that selects more than one comment", async () => {
-      const payload = { title: "t", state: "OPEN", comments: [{ body: "one" }, { body: "two" }] };
-      const r = await call("get_issue_comments", { issue_number: 1, from: 1, to: 2, body_offset: 1 }, [
-        { match: ["--json", "comments"], stdout: JSON.stringify(payload) },
-      ]);
+      const r = await call(
+        "get_issue_comments",
+        { issue_number: 1, from: 1, to: 2, body_offset: 1 },
+        commentsRead(["one", "two"]),
+      );
       expect(r.result.isError).toBe(true);
       expect(r.result.content[0].text).toContain("`body_offset` continues ONE comment");
       expect(r.result.content[0].text).toContain("comment(s) 1-2 of 2");
     });
 
     test("body_offset past a comment's end is refused with its length", async () => {
-      const payload = { title: "t", state: "OPEN", comments: [{ body: "short" }] };
-      const r = await call("get_issue_comments", { issue_number: 1, from: 1, body_offset: 99 }, [
-        { match: ["--json", "comments"], stdout: JSON.stringify(payload) },
-      ]);
+      const r = await call("get_issue_comments", { issue_number: 1, from: 1, body_offset: 99 }, commentsRead(["short"]));
       expect(r.result.isError).toBe(true);
       expect(r.result.content[0].text).toContain("Comment 1 is 5 characters long");
     });
@@ -4558,7 +4577,6 @@ describe("mcp/github.ts", () => {
      * comments alone cannot answer that, which is the whole reason the header exists.
      */
     test("get_issue_comments carries children beside parent and pull requests", async () => {
-      const payload = { title: "t", state: "OPEN", comments: [] };
       const links = {
         data: {
           repository: {
@@ -4572,14 +4590,109 @@ describe("mcp/github.ts", () => {
           },
         },
       };
+      // The comment read's rule first: both are `api graphql`, and the broader links
+      // rule would otherwise answer the comments request with a links payload.
       const r = await call("get_issue_comments", { issue_number: 803 }, [
+        ...commentsRead([]),
         { match: ["api", "graphql"], stdout: JSON.stringify(links) },
-        { match: ["--json", "comments"], stdout: JSON.stringify(payload) },
       ]);
       const parsed = JSON.parse(r.result.content[0].text);
       expect(parsed.issue.children).toEqual([{ number: 807, title: "child", state: "open" }]);
       expect(parsed.issue.pull_requests).toEqual([]);
       expect(parsed.issue.links_unavailable).toBeUndefined();
+    });
+
+    /**
+     * A conversation longer than one page, answered as one page.
+     *
+     * `gh issue view --json comments` is `comments(first:100)` with `totalCount` and
+     * `pageInfo` thrown away, so on a 130-comment issue the default read returned
+     * comments 96-100 — the page's tail, which is neither the body's beginning nor the
+     * conversation's end — while `total_comments` said 100. Three answers, all wrong,
+     * and nothing in the payload saying so (#1064).
+     */
+    test("a thread longer than one page is read from its end, and counted whole", async () => {
+      const r = await call("get_issue_comments", { issue_number: 1 }, [
+        ...commentsRead(["comment 126", "comment 127", "comment 128", "comment 129", "comment 130"], 130),
+      ]);
+      const parsed = JSON.parse(r.result.content[0].text);
+      expect(parsed.issue.total_comments).toBe(130);
+      expect(parsed.comments.map((c: { index: number }) => c.index)).toEqual([126, 127, 128, 129, 130]);
+      // And it says which of how many, so 130 is not read as the last comment there is.
+      expect(parsed.showing).toBe("comment(s) 126-130 of 130; pass from/to to read the rest");
+    });
+
+    test("a range past the first page is read from the next one, not reported absent", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-comment-pages-"));
+      const log = join(dir, "gh.log");
+      const connection = (bodies: string[], next: string | null) => ({
+        match: ["graphql", next === null ? "after=CURSOR2" : "first=100"],
+        stdout: JSON.stringify({
+          data: {
+            repository: {
+              issueOrPullRequest: {
+                comments: {
+                  nodes: bodies.map((body) => ({ body })),
+                  pageInfo: { hasNextPage: next !== null, endCursor: next },
+                  totalCount: 130,
+                },
+              },
+            },
+          },
+        }),
+      });
+      try {
+        const r = await call(
+          "get_issue_comments",
+          { issue_number: 1, from: 101, to: 102 },
+          [
+            connection(["comment 101", "comment 102"], null),
+            connection(Array.from({ length: 100 }, (_, i) => `comment ${i + 1}`), "CURSOR2"),
+            { match: ["--json", "title,state"], stdout: JSON.stringify({ title: "t", state: "OPEN" }) },
+          ],
+          { FAKE_GH_LOG: log },
+        );
+        const parsed = JSON.parse(r.result.content[0].text);
+        expect(parsed.comments).toEqual([{ body: "comment 101", index: 101 }, { body: "comment 102", index: 102 }]);
+        expect(parsed.showing).toBe("comment(s) 101-102 of 130; pass from/to to read the rest");
+        const asked = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+        expect(asked.filter((argv) => argv.join(" ").includes("comments(first"))).toHaveLength(2);
+      } finally {
+        removeTemp(dir);
+      }
+    });
+
+    /**
+     * `get_issue` counted a page too. What it read was the whole comment array — every
+     * body, on every lookup of an issue's state — and then reported its length as how
+     * many comments the issue has.
+     */
+    test("get_issue counts every comment, and reads none of them", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-issue-count-"));
+      const log = join(dir, "gh.log");
+      try {
+        const r = await call(
+          "get_issue",
+          { issue_number: 1 },
+          [
+            { match: ["issue", "view", "--json"], stdout: JSON.stringify({ number: 1, title: "t", body: "b" }) },
+            {
+              match: ["graphql", "comments { totalCount }"],
+              stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: { comments: { totalCount: 130 } } } } }),
+            },
+          ],
+          { FAKE_GH_LOG: log },
+        );
+        expect(JSON.parse(r.result.content[0].text).total_comments).toBe(130);
+        const viewed = readFileSync(log, "utf8")
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line) as string[])
+          .find((argv) => argv.includes("view"));
+        expect(viewed?.join(" ")).not.toContain("comments");
+      } finally {
+        removeTemp(dir);
+      }
     });
   });
 
@@ -7307,6 +7420,24 @@ describe("mcp/search.ts", () => {
     const names = r.result.tools.map((t: { name: string }) => t.name);
     expect(names).toContain("search_code");
     expect(names).toContain("search_issues");
+  });
+
+  /**
+   * `limit`'s description and its validation said different things.
+   *
+   * The prose promised "At most 20: … so a larger number returns 20" — a clamped
+   * answer — and the schema refuses one instead, so a caller that read the prose and
+   * asked for 30 got a tool error where the description had promised 20 results. The
+   * numbers were typed into both places separately; they are now published from the
+   * constants the handler uses, and this holds the two halves together (#1064).
+   */
+  test("search_issues advertises the limit it actually enforces", async () => {
+    const r = await sendRequest("search.ts", { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
+    const limit = r.result.tools.find((t: { name: string }) => t.name === "search_issues").inputSchema.properties.limit;
+    expect(limit.maximum).toBe(20);
+    expect(limit.description).toContain("Defaults to 3");
+    expect(limit.description).toContain("At most 20");
+    expect(limit.description).not.toContain("returns 20");
   });
 
   /**
