@@ -28,7 +28,7 @@ import { reportSubIssueToParent } from "../../../../../adapters/github/sub-issue
 import type { LinkedChild, LinkedIssue } from "../../../../../domain/work/issue-links.ts";
 import { selectCommentRange } from "../../../../../domain/work/comment-range.ts";
 import { readCommentBody } from "../../../../../domain/work/comment-body.ts";
-import { commentOnDetailed, commentOnWithId } from "../../../../../adapters/github/comments.ts";
+import { commentOnDetailed } from "../../../../../adapters/github/comments.ts";
 import { findOpenIssueWithTitle } from "../../../../../adapters/github/duplicate-issue.ts";
 import { getAgentIssueLauncher } from "../../../../../adapters/runner/config.ts";
 import { dispatchAgentOnFiledIssue, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
@@ -323,6 +323,12 @@ export async function createRootIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Pro
  * `root` and `parent` are absent rather than `true`/`null`: this is an existing issue
  * that may well be somebody's child, and answering `root: true` about it would be a
  * claim about a node this tool did not create.
+ *
+ * The post is checked here, and a failed one is reported as failed with GitHub's own
+ * words. It used to go through `commentOnWithId`, which answers only with a comment id
+ * and says nothing when it fails: the id was never used, and the note beside it claimed
+ * the report "was put on that issue as a comment" whatever happened. A caller told that
+ * had no reason to try again, and the report reached nobody.
  */
 function linkToExisting(number: number, title: string, body: string): string {
   const comment = [
@@ -333,8 +339,8 @@ function linkToExisting(number: number, title: string, body: string): string {
     "second filing would have carried is below, and the run on this issue will read it.",
     ...(body ? ["", "---", "", withoutTags(body)] : []),
   ].join("\n");
-  const posted = commentOnWithId(REPO, number, comment);
-  if (posted === null) {
+  const posted = commentOnDetailed(REPO, number, comment);
+  if (!posted.ok) {
     logOp("create_root_issue_duplicate_link_failed", { number, title });
   }
 
@@ -355,11 +361,15 @@ function linkToExisting(number: number, title: string, body: string): string {
     url: `https://github.com/${REPO}/issues/${number}`,
     created: false,
     duplicate_of: number,
-    linked: posted !== null,
+    linked: posted.ok,
     ...(autoStart === undefined ? {} : { auto_start: autoStart }),
-    note:
-      `#${number} already carries this title and is still open, so nothing new was filed: the ` +
-      "report was put on that issue as a comment. Do not file it again.",
+    note: posted.ok
+      ? `#${number} already carries this title and is still open, so nothing new was filed: the ` +
+        "report was put on that issue as a comment. Do not file it again."
+      : `#${number} already carries this title and is still open, so nothing new was filed — but the ` +
+        `report could NOT be posted on it as a comment (${(posted.stderr || posted.stdout).trim().slice(0, 300) || "gh exited non-zero and said nothing"}), ` +
+        "so it reached nobody. Call this again with the same title and body to retry the comment; the " +
+        "issue is not filed twice.",
   });
 }
 

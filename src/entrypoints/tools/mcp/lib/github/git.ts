@@ -467,7 +467,19 @@ export function syncBranch(a: z.infer<typeof SYNC_BRANCH_SCHEMA>): string {
   const fetch = gitRun("fetch", "origin", `refs/heads/${branch}:${remoteRef}`);
   if (fetch.code) {
     if (/couldn't find remote ref|not our ref/i.test(fetch.stderr)) {
-      return JSON.stringify({ branch, status: "remote_missing", ahead: 0, behind: 0 });
+      // There is no remote branch to compare with, so neither count was measured.
+      // Both used to be reported as 0, which reads as "nothing to push, nothing to
+      // pull" -- the branch that was never published looked synchronized, and the
+      // caller had no reason to publish it. `null` is the only honest answer here:
+      // ahead is measured against a remote tip that does not exist, and behind has
+      // no commits on its side to be behind by.
+      return JSON.stringify({
+        branch,
+        status: "remote_missing",
+        ahead: null,
+        behind: null,
+        note: `origin/${branch} does not exist, so ahead/behind were not measured: nothing is known about how this branch stands against it.`,
+      });
     }
     mcpFail(`Failed to fetch remote branch '${branch}': ${fetch.stderr || fetch.stdout}`);
   }
