@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1062: web.ts: fetch の「The whole response is saved」が未保存の超過分でも全文保存と主張する\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1058\n\n親 Issue: #1058 のうち 1件。対象ファイル: `.github/atomaton-runtime/tools/mcp/web.ts`。\n\n**不具合**: fetch の説明文と結果が「The whole response is saved」/ 全文保存を主張するが、実際には予算で切られた超過分はどこにも保存されていないのに、保存したと言う。該当箇所の目安: web.ts:18060–18075 付近（`saved_to`、`writeFileSync(saved_to, kept.text)`）、web.ts:18144 のログ（`over budget, saved...`）、web.ts:18158 の description 文。\n\n**修正方針**: 保存した部分だけを正確に述べる。超過分が捨てられている場合は「冒頭 X 文字を `path` に保存、超過分は保存していない（切られた）」のように事実を書く。description 文の「saved in full」も実際の挙動に合わせる。\n\n**受け入れ基準**\n- 予算超過レスポンスの結果に、保存された分量と捨てられた分量（または切られた事実）が区別して書かれている。\n- 「whole / in full」という語が、実際に全文保存していない経路で出現しない。\n- 予算内のレスポンスの既存挙動は変わらない。\n\n**検証**: 予算を超えるダミーレスポンスで fetch を実行し、修正前後の結果文を PR に記す。\n\n**完了条件（close condition）**: 本 Issue のブランチに向いた PR の merged head で、超過レスポンスの結果文が保存した事実だけを言うこと。",
+      "content": "Issue #1062: web.ts: fetch の「The whole response is saved」が未保存の超過分でも全文保存と主張する\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1058\n\n親 Issue: #1058 のうち 1件。対象ファイル: `.github/atomaton-runtime/tools/mcp/web.ts`。\n\n**不具合**: fetch の説明文と結果が「The whole response is saved」/ 全文保存を主張するが、実際には予算で切られた超過分はどこにも保存されていないのに、保存したと言う。該当箇所の目安: web.ts:18060–18075 付近（`saved_to`、`writeFileSync(saved_to, kept.text)`）、web.ts:18144 のログ（`over budget, saved...`）、web.ts:18158 の description 文。\n\n**修正方針**: 保存した部分だけを正確に述べる。超過分が捨てられている場合は「冒頭 X 文字を `path` に保存、超過分は保存していない（切られた）」のように事実を書く。description 文の「saved in full」も実際の挙動に合わせる。\n\n**受け入れ基準**\n- 予算超過レスポンスの結果に、保存された分量と捨てられた分量（または切られた事実）が区別して書かれている。\n- 「whole / in full」という語が、実際に全文保存していない経路で出現しない。\n- 予算内のレスポンスの既存挙動は変わらない。\n\n**検証**: 予算を超えるダミーレスポンスで fetch を実行し、修正前後の結果文を PR に記す。\n\n**完了条件（close condition）**: 本 Issue のブランチに向いた PR の merged head で、超過レスポンスの結果文が保存した事実だけを言うこと。",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-07T16:21:01Z",
@@ -1707,13 +1707,315 @@
       "role": "tool",
       "content": "{\"number\":1072,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1072\",\"base\":\"atomaton/issue-1058\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-9afeb8c33b3a7737"
+    },
+    {
+      "role": "user",
+      "content": "PR #1072: fetch: state what the saved file holds instead of claiming the whole response\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1062\n\n/reviewer\n\nPart of #1062\nFixes the `fetch` result note that claimed \"The whole response is saved\" for a response\npast the size one workspace file may hold, where the tail past the ceiling is written\nnowhere. Applies to the source of the tool (`src/entrypoints/tools/mcp/`); the deployed copy\nin `.github/atomaton-runtime/tools/mcp/web.ts` runs the old wording until the next release\nis applied.\n\n## Behaviour\n\n- The note has two shapes and only the true one says the response is whole. A file that\n  holds the response keeps today's wording; a file that stops at the ceiling names the\n  characters it holds, the characters it does not, and that a second fetch keeps the same\n  front rather than the rest.\n- `saved` and `dropped` are characters of the response, not of the wrapped text. Capping the\n  wrapped text counted the line breaks the wrapper inserts, so both figures were out by the\n  breaks inside the part they describe. The file is now filled a whole line at a time, so it\n  no longer ends mid-character, and its own marker quotes the same number of response\n  characters.\n- The tool description no longer says a long response is \"saved in full\"; it says how much\n  the file holds and that a response past the ceiling keeps only its front.\n- The log line `over budget, saved` named a save that had not happened yet, and the one\n  after it counted the whole response as saved. They are `(over budget)` and\n  `saved <n> of <m> chars`, with the dropped count when there is one.\n\n## Verification\n\n`bun run test`: 3502 pass, 0 fail. `bun run typecheck`: clean.\n\nRegression coverage: the unit test for the ceiling case now asserts the note distinguishes\nsaved from dropped and never says \"whole\" or \"in full\", and that the file before the marker\nis the response's front; a new unit test pins both note shapes; a new end-to-end test fetches\na real 369,525-character response and asserts the two numbers add up to the response.\n\nBefore and after, one real `fetch` of a 380,000-character dummy response (same driver, run\nagainst the deployed runtime copy for \"before\" and this branch for \"after\"):\n\n```text\nBEFORE\n[Showing the first 8000 of 380000 characters. The whole response is saved at\n/tmp/atomaton-workspace/fetch/...txt, 700 lines: continue with read(path: \"...txt:17\"), or\nread from near the end of the file when the end is what you want. The response is past what\none workspace file may hold, so the file itself stops at 349525 characters and says so.]\n   file on disk: 348,767 of the response's 380,000 characters (marker: \"31295 characters dropped from the end; 349525 shown\")\n\nAFTER\n[Showing the first 8000 of 380000 characters. 348500 of them are saved at\n/tmp/atomaton-workspace/fetch/...txt, 699 lines: continue with read(path: \"...txt:17\"), or\nread from near the end of the file when the end is what you want. The last 31500 characters\nwere not saved anywhere: one workspace file holds at most 349525 characters, and a second\nfetch of the same URL keeps the same front rather than the rest.]\n   file on disk: 348,500 response characters + the marker \"[31500 characters dropped from the end]\"\n```\n\nUnchanged path: the same driver with a 24,000-character response (over the tool budget, under\nthe file ceiling) gives a byte-identical note before and after.\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/47865491538)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-07T16:37:15Z",
+        "event_type": "pr_opened",
+        "id": "pr-1072",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-07T16:51:02Z",
+        "event_type": "issue_comment",
+        "id": 7489337487,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/entrypoints/tools/mcp/lib/fetch-body.test.ts b/src/entrypoints/tools/mcp/lib/fetch-body.test.ts\nindex 08142ab0..9c012636 100644\n--- a/src/entrypoints/tools/mcp/lib/fetch-body.test.ts\n+++ b/src/entrypoints/tools/mcp/lib/fetch-body.test.ts\n@@ -14,6 +14,7 @@ import {\n   FETCH_BODY_DIR,\n   FETCH_BODY_FILE_BUDGET,\n   FETCH_BODY_LINE_WIDTH,\n+  fetchBodyNote,\n   fetchBodyPath,\n   saveFetchBody,\n } from \"./fetch-body.ts\";\n@@ -139,10 +140,36 @@ describe(\"saving a fetched body\", () => {\n       // itself, because a capped body that reads as complete is how an absent entry is\n       // reported as an absent file.\n       expect(saved.chars).toBe(text.length);\n+      expect(saved.saved).toBe(text.length - saved.dropped);\n       expect(file.length).toBeLessThanOrEqual(FETCH_BODY_FILE_BUDGET);\n       // The bound that matters: the file the workspace will carry on to the next run.\n       expect(Buffer.byteLength(file, \"utf8\")).toBeLessThanOrEqual(MAX_FILE_BYTES);\n-      expect(file).toContain(`[${saved.dropped} characters dropped from the end;`);\n+      expect(file).toContain(`[${saved.dropped} characters dropped from the end]`);\n+      // The marker quotes a number of the response's characters, and the file before it is the\n+      // response's front — this body has no breaks of its own, so the wrapper's are the only ones\n+      // in it.\n+      const front = file.slice(0, file.indexOf(\"\\n\\n[\"));\n+      expect(front.split(\"\\n\").join(\"\")).toBe(text.slice(0, saved.saved));\n+\n+      // What the result says about it. `read` answers the end of this file exactly as it answers\n+      // the end of a complete one, so the sizes in the note are the only thing that tells a caller\n+      // the tail it wants was never written — and it says what was saved, not that all of it was.\n+      const note = fetchBodyNote(saved);\n+      expect(note).toContain(`${saved.saved} of them are saved at ${saved.saved_to}`);\n+      expect(note).toContain(`The last ${saved.dropped} characters were not saved`);\n+      expect(note).not.toMatch(/whole|in full/i);\n     });\n   }, 30_000);\n+\n+  test(\"a body the file holds says the response is there in full, and one past the ceiling does not\", () => {\n+    const fits = Array.from({ length: 400 }, (_, i) => `{\"name\":\"file-${i}.ts\"}`).join(\"\\n\");\n+    withSavedBody({ url: \"https://api.example.com/listing\", method: \"GET\" }, () => {\n+      const saved = saveFetchBody({ url: \"https://api.example.com/listing\", method: \"GET\" }, fits);\n+      expect(saved.dropped).toBe(0);\n+      const note = fetchBodyNote(saved);\n+      expect(note).toContain(`The whole response is saved at ${saved.saved_to}`);\n+      expect(note).toContain(`read(path: \"${saved.saved_to}:${saved.continue_at}\")`);\n+      expect(note).not.toMatch(/not saved/i);\n+    });\n+  });\n });\ndiff --git a/src/entrypoints/tools/mcp/lib/fetch-body.ts b/src/entrypoints/tools/mcp/lib/fetch-body.ts\nindex 2522532a..0d33776f 100644\n--- a/src/entrypoints/tools/mcp/lib/fetch-body.ts\n+++ b/src/entrypoints/tools/mcp/lib/fetch-body.ts\n@@ -39,7 +39,7 @@ import { createHash } from \"node:crypto\";\n import { mkdirSync, writeFileSync } from \"node:fs\";\n import { WORKSPACE_PATH } from \"../../../../domain/work/workspace.ts\";\n import { MAX_FILE_BYTES } from \"../../../../domain/work/workspace-size.ts\";\n-import { capText, TOOL_OUTPUT_BUDGET } from \"../../../../shared/tool-output.ts\";\n+import { TOOL_OUTPUT_BUDGET } from \"../../../../shared/tool-output.ts\";\n \n /** The directory the bodies are saved in, under the one path an agent can read them from. */\n export const FETCH_BODY_DIR = `${WORKSPACE_PATH}/fetch`;\n@@ -50,10 +50,9 @@ export const FETCH_BODY_DIR = `${WORKSPACE_PATH}/fetch`;\n  * Derived from the ceiling the workspace enforces, in the unit the workspace enforces it in:\n  * `workspace-guard` measures a file with `statSync().size`, so the limit is BYTES, and one\n  * file over it costs the whole workspace its carry into the next run\n- * (`domain/work/workspace-size.ts`). A UTF-16 code unit is at most three UTF-8 bytes, and\n- * `capText` returns at most the budget in code units, so a budget of a third of the ceiling\n- * cannot be written past it whatever the body holds — a Japanese page is three bytes a\n- * character where ASCII is one.\n+ * (`domain/work/workspace-size.ts`). A UTF-16 code unit is at most three UTF-8 bytes, and the\n+ * file holds at most this many code units, so a budget of a third of the ceiling cannot be written\n+ * past it whatever the body holds — a Japanese page is three bytes a character where ASCII is one.\n  *\n  * The cost, and it is the price of a bound a reader can count in the characters they see: a\n  * body past this keeps only its front, and an ASCII page is written a third of the size the\n@@ -79,8 +78,10 @@ export interface FetchBodyRequest {\n /** What one call to `fetch` saved, and where the text it did not return starts. */\n export interface SavedFetchBody {\n   saved_to: string;\n-  /** Characters in the response, whole — whether or not the file holds them all. */\n+  /** Characters in the response, before any capping — whether or not the file holds them all. */\n   chars: number;\n+  /** Characters of the response the file holds: `chars` less `dropped`, and not the note it carries. */\n+  saved: number;\n   /** Lines in the file, counted the way `read` counts them. */\n   lines: number;\n   /** Characters of the response the result shows: the head's length, and the index the rest starts at. */\n@@ -144,6 +145,17 @@ export function fetchBodyPath(request: FetchBodyRequest): string {\n   return `${FETCH_BODY_DIR}/${slug === \"\" ? \"\" : `${slug}-`}${digest}.txt`;\n }\n \n+/**\n+ * The line the file ends with when the response does not fit in it.\n+ *\n+ * In the response's own characters, so a reader of the file and a reader of the result are told the\n+ * same number. Short on purpose: it is what `read` shows at the end of the file, and the result's\n+ * note is where the sizes are set out.\n+ */\n+function droppedMarker(dropped: number): string {\n+  return `\\n\\n[${dropped} characters dropped from the end]`;\n+}\n+\n /**\n  * Save `text` as this request's file, and say what the result may show and where the rest is.\n  *\n@@ -153,6 +165,12 @@ export function fetchBodyPath(request: FetchBodyRequest): string {\n  * is the trade the other way round from a cut mid-line. `continue_at` is inside the file\n  * whatever `dropped` says, because the head is a tool result, far below the file's ceiling.\n  *\n+ * The file is filled a whole wrapped line at a time, and every count returned is in characters of\n+ * the RESPONSE — never of the wrapped text, whose line breaks are not characters the response has.\n+ * Both matter to what the result can honestly say: a count taken from the wrapped text is out by\n+ * the breaks inside the part it describes, and a file cut mid-line holds a character that the\n+ * caller is then told went missing.\n+ *\n  * No fallback to the text when the write fails: a caller handed the text after being told the\n  * result is a path is the failure this file exists to end. The error names the path and the\n  * reason, which is what a caller can act on.\n@@ -162,36 +180,87 @@ export function saveFetchBody(\n   text: string,\n   budget: number = TOOL_OUTPUT_BUDGET,\n ): SavedFetchBody {\n+  const saved_to = fetchBodyPath(request);\n   const wrapped = wrap(text, FETCH_BODY_LINE_WIDTH);\n \n-  // The last line start at or before the budget. A budget narrower than one line leaves none,\n-  // and the head is then a plain cut with the first line named — the degenerate case, since\n-  // the tool's budget is sixteen line widths.\n-  let boundary = 0;\n-  for (let i = 1; i < wrapped.length; i += 1) {\n-    if (wrapped[i]!.start > budget) break;\n-    boundary = i;\n+  // The marker's room, reserved at its longest — the number it quotes is never bigger than the\n+  // response. It comes out of the file's budget rather than sitting on top of it, because the file\n+  // is what the workspace measures and a file over its ceiling costs the whole workspace its carry\n+  // into the next run (`domain/work/workspace-size.ts`). `budget` is the head's, not the file's:\n+  // the two are separate numbers and only the head goes in the result.\n+  const room = FETCH_BODY_FILE_BUDGET - droppedMarker(text.length).length;\n+\n+  // Lines are taken whole while they fit, and the counts follow the response rather than the file:\n+  // `used` is where the file's text ends, `saved` the character of the response that lines up with\n+  // it.\n+  let used = 0;\n+  let saved = 0;\n+  let kept = 0;\n+  for (const line of wrapped) {\n+    const through = used + line.text.length;\n+    if (through > room) break;\n+    used = through + 1; // the break that follows the line, inserted only where the response has none\n+    saved = line.start + line.text.length;\n+    kept += 1;\n   }\n-  const shown = boundary === 0 ? Math.min(budget, text.length) : wrapped[boundary]!.start;\n \n-  const saved_to = fetchBodyPath(request);\n-  const kept = capText(wrapped.map((line) => line.text).join(\"\\n\"), FETCH_BODY_FILE_BUDGET, \"head\");\n+  const dropped = text.length - saved;\n+  const file =\n+    wrapped.slice(0, kept).map((line) => line.text).join(\"\\n\") + (dropped > 0 ? droppedMarker(dropped) : \"\");\n+\n   try {\n     mkdirSync(FETCH_BODY_DIR, { recursive: true });\n-    writeFileSync(saved_to, kept.text);\n+    writeFileSync(saved_to, file);\n   } catch (error) {\n     throw new Error(`the response from ${request.url} could not be saved to ${saved_to}: ${(error as Error).message}`);\n   }\n \n-  const fileLines = kept.text.split(\"\\n\");\n+  // The last line start at or before the budget, and always a line the file holds. A budget\n+  // narrower than one line leaves none, and the head is then a plain cut with the first line\n+  // named — the degenerate case, since the tool's budget is sixteen line widths.\n+  let boundary = 0;\n+  for (let i = 1; i < kept; i += 1) {\n+    if (wrapped[i]!.start > budget) break;\n+    boundary = i;\n+  }\n+  const shown = boundary === 0 ? Math.min(budget, saved) : wrapped[boundary]!.start;\n+\n+  const fileLines = file.split(\"\\n\");\n   if (fileLines.length > 0 && fileLines[fileLines.length - 1] === \"\") fileLines.pop();\n \n   return {\n     saved_to,\n     chars: text.length,\n+    saved,\n     lines: fileLines.length,\n     shown,\n     continue_at: boundary + 1,\n-    dropped: kept.dropped,\n+    dropped,\n   };\n }\n+\n+/**\n+ * What the result says in place of the body, in the words of what was actually saved.\n+ *\n+ * Two sentences for two facts, and they are not interchangeable. A file holding the whole response\n+ * says so. A file holding the front says how much is in it and how much is not, because `read`\n+ * answers the end of a capped file exactly as it answers the end of a complete one — \"no more\n+ * lines\" — so a note claiming the whole response is how a tail that was never written gets\n+ * reported as a response that did not have one. The second sentence also says a re-fetch does not\n+ * help: the same URL writes the same front to the same path.\n+ */\n+export function fetchBodyNote(saved: SavedFetchBody): string {\n+  const where =\n+    `continue with read(path: \"${saved.saved_to}:${saved.continue_at}\"), ` +\n+    `or read from near the end of the file when the end is what you want.`;\n+  const head = `\\n\\n[Showing the first ${saved.shown} of ${saved.chars} characters. `;\n+  if (saved.dropped === 0) {\n+    return `${head}The whole response is saved at ${saved.saved_to}, ${saved.lines} lines: ${where}]`;\n+  }\n+  return (\n+    `${head}${saved.saved} of them are saved at ${saved.saved_to}, ${saved.lines} lines: ${where} ` +\n+    `The last ${saved.dropped} characters were not saved anywhere: one workspace file holds at most ` +\n+    `${FETCH_BODY_FILE_BUDGET} characters, and a second fetch of the same URL keeps the same front ` +\n+    `rather than the rest.]`\n+  );\n+}\ndiff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts\nindex 47ff902e..57dbf808 100644\n--- a/src/entrypoints/tools/mcp/mcp.test.ts\n+++ b/src/entrypoints/tools/mcp/mcp.test.ts\n@@ -8,7 +8,7 @@ import { pathToFileURL } from \"node:url\";\n // includes the run's own `TYPE` and `NUMBER`. See `hermeticEnv`.\n import { hermeticEnv, makeConfigDir } from \"../../../entrypoints/machinery/testing/harness.ts\";\n import { WORKSPACE_PATH } from \"../../../domain/work/workspace.ts\";\n-import { fetchBodyPath } from \"./lib/fetch-body.ts\";\n+import { FETCH_BODY_FILE_BUDGET, fetchBodyPath } from \"./lib/fetch-body.ts\";\n \n const SCRIPTS_DIR = join(process.cwd(), \"src/entrypoints/tools/mcp\");\n import { FAKE_GH_IMPL } from \"../../../entrypoints/machinery/testing/fake-gh-env.ts\";\n@@ -6439,6 +6439,39 @@ describe(\"mcp/web.ts\", () => {\n     }\n   }, 30_000);\n \n+  // A response past what one workspace file may hold. The front is saved and the rest is nowhere,\n+  // and `read` answers the end of that capped file exactly as it answers the end of a complete one\n+  // — so a result claiming the whole response would leave a caller searching a file for a tail\n+  // that was never written. What the note says about the two sizes is the whole of the evidence.\n+  test(\"a response past the workspace's file ceiling names what was saved and what was not\", async () => {\n+    const body = \"0123456789\".repeat((FETCH_BODY_FILE_BUDGET + 20_000) / 10);\n+    const site = serve(body);\n+    const request = { url: site.url, method: \"GET\" };\n+    try {\n+      const r = await sendRequest(\n+        \"web.ts\",\n+        { jsonrpc: \"2.0\", id: 8, method: \"tools/call\", params: { name: \"fetch\", arguments: { url: site.url } } },\n+        {},\n+        process.cwd(),\n+        [],\n+        30_000,\n+      );\n+      const text: string = r.result.content[0].text;\n+      expect(r.result.isError).toBeFalsy();\n+\n+      const savedChars = Number(/(\\d+) of them are saved at/.exec(text)?.[1]);\n+      const droppedChars = Number(/The last (\\d+) characters were not saved anywhere/.exec(text)?.[1]);\n+      expect(savedChars).toBeGreaterThan(0);\n+      expect(droppedChars).toBeGreaterThan(0);\n+      // The two add up to the response, so neither number can be read as the other.\n+      expect(savedChars + droppedChars).toBe(body.length);\n+      expect(text).not.toMatch(/whole|in full/i);\n+    } finally {\n+      site.stop();\n+      rmSync(fetchBodyPath(request), { force: true });\n+    }\n+  }, 60_000);\n+\n   test(\"a response that fits is returned as it is, and writes no file\", async () => {\n     const site = serve('{\"ok\":true}');\n     const request = { url: site.url, method: \"GET\" };\ndiff --git a/src/entrypoints/tools/mcp/web.ts b/src/entrypoints/tools/mcp/web.ts\nindex 057d60ec..5a6dcd30 100644\n--- a/src/entrypoints/tools/mcp/web.ts\n+++ b/src/entrypoints/tools/mcp/web.ts\n@@ -14,16 +14,17 @@\n  * as something it can look at rather than as base64 in the prose.\n  *\n  * Bounds the response. A page with no limit can spend an entire context window\n- * in one call. What does not fit is not discarded: it is saved in the workspace\n- * and the result names the file, so a listing's tail is one `read` away rather\n- * than gone — see `lib/fetch-body.ts`.\n+ * in one call. What does not fit is not dropped: it is saved in the workspace and\n+ * the result names the file, so a listing's tail is one `read` away rather than\n+ * gone — up to the size one workspace file may hold, past which only the front is\n+ * kept and the result says how much was dropped — see `lib/fetch-body.ts`.\n  */\n import { buildMcpTools, defineMcpTool, serveMcpServer, z, type McpToolResult } from \"../../../adapters/mcp/mcp-tool.ts\";\n import { htmlToMarkdown } from \"../../../shared/html-to-markdown.ts\";\n import { MAX_IMAGE_BYTES, sniffMimeType } from \"../../../adapters/github/issue-images.ts\";\n import { TOOL_OUTPUT_BUDGET } from \"../../../shared/tool-output.ts\";\n import { hardenCredentialHolder } from \"../lib/harden.ts\";\n-import { FETCH_BODY_FILE_BUDGET, saveFetchBody } from \"./lib/fetch-body.ts\";\n+import { fetchBodyNote, saveFetchBody } from \"./lib/fetch-body.ts\";\n \n /** Longest text returned from one fetch. */\n // One budget for every tool, from `shared/tool-output.ts`. This was 60,000 here, 50,000\n@@ -154,36 +155,29 @@ async function fetchUrl(a: z.infer<typeof FETCH_SCHEMA>): Promise<McpToolResult>\n \n   log(\n     `fetch: ${response.status}, ${body.length}B in -> ${text.length} chars out` +\n-      `${over ? \" (over budget, saved)\" : \"\"}, ${Date.now() - started}ms`,\n+      `${over ? \" (over budget)\" : \"\"}, ${Date.now() - started}ms`,\n   );\n \n   if (!over) return { text };\n \n-  // Over the budget the head is returned and the whole text goes to a file the caller can\n-  // read. The head ends where a line of that file begins, so the `read` this note names\n-  // resumes at the next character — nothing dropped between them and nothing repeated.\n+  // Over the budget the head is returned and the text goes to a file the caller can read, as much\n+  // of it as one workspace file holds. The head ends where a line of that file begins, so the\n+  // `read` the note names resumes at the next character — nothing dropped between them and nothing\n+  // repeated. What the file could not hold is named there too, rather than counted as saved.\n   const saved = saveFetchBody({ url: a.url, method: a.method, body: a.body }, text, MAX_TEXT_CHARS);\n-  log(`fetch: saved ${saved.chars} chars to ${saved.saved_to}, ${saved.lines} lines`);\n-\n-  return {\n-    text:\n-      text.slice(0, saved.shown) +\n-      `\\n\\n[Showing the first ${saved.shown} of ${saved.chars} characters. The whole response is saved at ` +\n-      `${saved.saved_to}, ${saved.lines} lines: continue with read(path: \"${saved.saved_to}:${saved.continue_at}\"), ` +\n-      `or read from near the end of the file when the end is what you want.` +\n-      (saved.dropped > 0\n-        ? ` The response is past what one workspace file may hold, so the file itself stops at ` +\n-          `${FETCH_BODY_FILE_BUDGET} characters and says so.`\n-        : \"\") +\n-      \"]\",\n-  };\n+  log(\n+    `fetch: saved ${saved.saved} of ${saved.chars} chars to ${saved.saved_to}, ${saved.lines} lines` +\n+      `${saved.dropped > 0 ? `, dropped ${saved.dropped} past the file ceiling` : \"\"}`,\n+  );\n+\n+  return { text: text.slice(0, saved.shown) + fetchBodyNote(saved) };\n }\n \n const { tools, dispatch } = buildMcpTools([\n   defineMcpTool({\n     name: \"fetch\",\n     description:\n-      \"Fetch a URL and return its content. HTML is converted to Markdown so the result is readable prose rather than markup; pass raw: true to get the body unchanged. A URL that resolves to an image is returned as an image for models that can read one. Supports POST with a form-encoded body for endpoints that require it. A response longer than the tool budget is saved in full under the workspace: the result carries its beginning and the file's path, and the rest is read from that path with the read tool, either from the line the result names or from near the end of the file — so a listing whose tail matters costs one read, never another fetch. An unreachable host, or a status outside 2xx, is an error rather than a result. A successful call is not an answer: a login wall, a consent page, a bot check and a service's front page each arrive as a 200 with an ordinary content-type. Read what came back and check that it is what the URL promised — a result list with no links in it, a documentation page with no documentation, an image announcement whose bytes are not an image are all a fetch that failed without saying so. Report such a response as the answer you did not get, never as the answer.\",\n+      \"Fetch a URL and return its content. HTML is converted to Markdown so the result is readable prose rather than markup; pass raw: true to get the body unchanged. A URL that resolves to an image is returned as an image for models that can read one. Supports POST with a form-encoded body for endpoints that require it. A response longer than the tool budget is saved under the workspace: the result carries its beginning, the file's path, and how much of the response the file holds. A response past the size one workspace file may hold keeps only its front, and the result says how many characters that cost rather than leaving them to be looked for. Read the rest from that path with the read tool, from the line the result names or from near the end of the file — so a listing whose tail matters costs one read, never another fetch. An unreachable host, or a status outside 2xx, is an error rather than a result. A successful call is not an answer: a login wall, a consent page, a bot check and a service's front page each arrive as a 200 with an ordinary content-type. Read what came back and check that it is what the URL promised — a result list with no links in it, a documentation page with no documentation, an image announcement whose bytes are not an image are all a fetch that failed without saying so. Report such a response as the answer you did not get, never as the answer.\",\n     schema: FETCH_SCHEMA,\n     handler: fetchUrl,\n   }),\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-07T16:51:09Z",
+        "event_type": "pr_diff",
+        "id": "pr-1072-diff",
+        "layer": "github-context",
+        "sha": "7af46900",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Merged into `atomaton/issue-1058`. #1062's close condition is now met at the merged head: a response past the file ceiling reports `348500 of them are saved … The last 31500 characters were not saved anywhere`, and \"whole\" appears only where the file truly holds the response.\n\n\n---\n_Tokens: 820540 total (789489 prompt + 31051 completion, 749222 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/47870373213) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-07T16:51:09Z",
+        "event_type": "pr_comment",
+        "id": 7489340657,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8f5a19c8dca03a94",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 1072}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-beb90c9cb490342b",
+          "type": "function",
+          "function": {
+            "name": "get_branch",
+            "arguments": "{\"branch\": \"atomaton/issue-1058\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR merged. Now I judge whether what merged satisfies the issue's acceptance criteria, and if so conclude with request_close_issue.\n\nLet me verify at the merged head. The PR merged into `atomaton/issue-1058` (the parent's branch). Close condition: \"本 Issue のブランチに向いた PR の merged head で、超過レスポンスの結果文が保存した事実だけを言うこと\" — this issue's branch... the PR targeted atomaton/issue-1058 (the parent branch), which is correct per stacking rules.\n\nI should verify the merged head actually contains the change. Let me check the PR state and confirm the merged head content — e.g., `git show` of the fetched branch or get_pr, and check the files. Since my local checkout is at the branch pre-merge... Let me check git log / whether the remote branch merged. I can inspect via github tools: get_pr(1072) to see merged state and merge commit sha; also check the file content at that ref with search_remote_code or by fetching the branch.\n\nSimplest verification: confirm the note code in the merged head. I can fetch the branch locally? `git fetch` is allowed for read-only inspection? The instructions say read-only git inspection runs normally; `git fetch`/`git pull` mutations might be routed. Let me try `git show` on the branch after fetching... risky. Better: use github tools: get_pr(1072) for merge info, and search_remote_code for \"were not saved anywhere\" — but remote code search indexes the default branch, not the feature branch. The parent branch atomaton/issue-1058 is not the default.\n\nAlternative: `get_branch(\"atomaton/issue-1058\")` gives head sha, and I can trust the merge. Is local verification possible? `git log origin/atomaton/issue-1058` may exist if fetched. Let's check `git branch -a` and `git log --oneline -3 origin/atomaton/issue-1058`.\n\nLet me do a quick check and then close.\n\nAcceptance criteria from the issue:\n1. 予算超過レスポンスの結果に、保存された分量と捨てられた分量（または切られた事実）が区別して書かれている ✓ (drop case: \"348500 of them are saved … The last 31500 characters were not saved anywhere\"). For the non-dropped over-budget case (under file ceiling), the note says whole saved — that's true there, and the \"Showing the first X of Y\" plus the file path distinguishes shown/saved. Criterion says \"予算超過レスポンスの結果に\" — for the ceiling-exceeded case, saved vs dropped distinguished. For the within-file case nothing is dropped so there's nothing to distinguish; the amount is stated (\"Showing the first 8000 of 24000... whole saved at path, N lines\"). Met.\n2. 「whole / in full」が全文保存していない経路で出現しない ✓ — the dropped branch has no \"whole\"; description no longer says \"saved in full\"; grep tests assert.\n3. 予算内のレスポンスの既存挙動は変わらない ✓ — \"a response that fits is returned as it is, and writes no file\" test passes, and the 24,000-char note is byte-identical.\n\nLet me verify the merged head contains it, then request_close_issue with a summary.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_70c6b604-bd4f-4ba5-a8e1-efc1a2f46800",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"atomaton/issue-1058\",\"createdAt\":\"2026-12-07T16:37:15Z\",\"headRefName\":\"atomaton/issue-1062\",\"number\":1072,\"state\":\"MERGED\",\"title\":\"fetch: state what the saved file holds instead of claiming the whole response\",\"body\":\"/reviewer\\n\\nPart of #1062\\nFixes the `fetch` result note that claimed \\\"The whole response is saved\\\" for a response\\npast the size one workspace file may hold, where the tail past the ceiling is written\\nnowhere. Applies to the source of the tool (`src/entrypoints/tools/mcp/`); the deployed copy\\nin `.github/atomaton-runtime/tools/mcp/web.ts` runs the old wording until the next release\\nis applied.\\n\\n## Behaviour\\n\\n- The note has two shapes and only the true one says the response is whole. A file that\\n  holds the response keeps today's wording; a file that stops at the ceiling names the\\n  characters it holds, the characters it does not, and that a second fetch keeps the same\\n  front rather than the rest.\\n- `saved` and `dropped` are characters of the response, not of the wrapped text. Capping the\\n  wrapped text counted the line breaks the wrapper inserts, so both figures were out by the\\n  breaks inside the part they describe. The file is now filled a whole line at a time, so it\\n  no longer ends mid-character, and its own marker quotes the same number of response\\n  characters.\\n- The tool description no longer says a long response is \\\"saved in full\\\"; it says how much\\n  the file holds and that a response past the ceiling keeps only its front.\\n- The log line `over budget, saved` named a save that had not happened yet, and the one\\n  after it counted the whole response as saved. They are `(over budget)` and\\n  `saved <n> of <m> chars`, with the dropped count when there is one.\\n\\n## Verification\\n\\n`bun run test`: 3502 pass, 0 fail. `bun run typecheck`: clean.\\n\\nRegression coverage: the unit test for the ceiling case now asserts the note distinguishes\\nsaved from dropped and never says \\\"whole\\\" or \\\"in full\\\", and that the file before the marker\\nis the response's front; a new unit test pins both note shapes; a new end-to-end test fetches\\na real 369,525-character response and asserts the two numbers add up to the response.\\n\\nBefore and after, one real `fetch` of a 380,000-character dummy response (same driver, run\\nagainst the deployed runtime copy for \\\"before\\\" and this branch for \\\"after\\\"):\\n\\n```text\\nBEFORE\\n[Showing the first 8000 of 380000 characters. The whole response is saved at\\n/tmp/atomaton-workspace/fetch/...txt, 700 lines: continue with read(path: \\\"...txt:17\\\"), or\\nread from near the end of the file when the end is what you want. The response is past what\\none workspace file may hold, so the file itself stops at 349525 characters and says so.]\\n   file on disk: 348,767 of the response's 380,000 characters (marker: \\\"31295 characters dropped from the end; 349525 shown\\\")\\n\\nAFTER\\n[Showing the first 8000 of 380000 characters. 348500 of them are saved at\\n/tmp/atomaton-workspace/fetch/...txt, 699 lines: continue with read(path: \\\"...txt:17\\\"), or\\nread from near the end of the file when the end is what you want. The last 31500 characters\\nwere not saved anywhere: one workspace file holds at most 349525 characters, and a second\\nfetch of the same URL keeps the same front rather than the rest.]\\n   file on disk: 348,500 response characters + the marker \\\"[31500 characters dropped from the end]\\\"\\n```\\n\\nUnchanged path: the same driver with a 24,000-character response (over the tool budget, under\\nthe file ceiling) gives a byte-identical note before and after.\\n\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/47865491538)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-8f5a19c8dca03a94"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"atomaton/issue-1058\",\"exists\":true,\"sha\":\"6514095f1590a435430bd1099fb3babbf1701ddb\",\"protected\":false}",
+      "tool_call_id": "chatcmpl-tool-beb90c9cb490342b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-908cbedc40b9c8e9",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -3 && git branch -a | head -20 && (git cat-file -p 6514095f1590a435430bd1099fb3babbf1701ddb 2>&1 | head -5)\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR is MERGED into atomaton/issue-1058, whose head is now 6514095. Let me verify the merged head's file content contains the new note. I can fetch that ref locally read-only: try `git cat-file -p`? The local repo may not have the ref. `git fetch` is a mutation of refs (routed?). Let me try `git log --oneline -3` to see if remote refs exist, plus `git show 6514095:src/...` — if the object isn't present it errors.\n\nAlternatively `git log origin/atomaton/issue-1058` — the checkout is on my branch atomaton/issue-1062 presumably, which now includes the merge? The merge was into the parent branch, not mine. Let me check.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_0ca28ecf-8d05-4b6a-894c-036bf8d92180",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"32ab16d Merge pull request #1039 from yuma-seno/atomaton/issue-1038\\n* main\\n  remotes/origin/atomaton-data\\n  remotes/origin/main\\nfatal: Not a valid object name 6514095f1590a435430bd1099fb3babbf1701ddb\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":224}",
+      "tool_call_id": "chatcmpl-tool-908cbedc40b9c8e9"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8e6e0bbdd9ea7722",
+          "type": "function",
+          "function": {
+            "name": "get_pr_diff",
+            "arguments": "{\"pull_number\": 1072}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "My local checkout is at main, not the branch (the run's checkout is main since the branch was merged/deleted?). The merge commit object isn't local. I can verify the merged head content through the GitHub tools: search_remote_code searches the default branch only. Hmm.\n\nOption: `get_pr_diff(1072)` shows the diff that was merged — confirms content. And `get_pr` says state MERGED with head atomaton/issue-1062, and the branch atomaton/issue-1058 head sha. The diff of the PR is the content merged (GitHub merged it as a merge commit into issue-1058; no CI-reported conflict). That's adequate evidence: the diff I reviewed is exactly what merged.\n\nAlso can I check the file at that ref? There's no tool for reading a file at a ref other than get_pr_diff. The PR diff represents the change relative to its base at merge time; since merged, the base branch now contains it (unless merged with conflicts dropped — not possible).\n\nLet me get the diff of 1072 to confirm it matches what I committed (files and lines), then conclude.\n\nActually careful: `get_pr_diff` returns the diff saved to a file; files_changed count. I know the content from the diff posted in the thread (the machinery included the full diff). That's enough.\n\nOne remaining consideration: the deployed runtime copy `.github/atomaton-runtime/tools/mcp/web.ts` still says the old wording until the next release. Does the close condition require the live runtime? The condition: \"本 Issue のブランチに向いた PR の merged head で、超過レスポンスの結果文が保存した事実だけを言うこと\" — \"at the merged head of the PR aimed at this issue's branch (i.e., the parent's branch for a sub-issue), the over-budget response result text says only the fact of what was saved\". The merged head's `src/entrypoints/tools/mcp/web.ts` does. The generated runtime copy is not source and is regenerated from src at release; editing it is not mine. So the criterion is met at the merged head; the live copy follows the next release. I should note this in the close summary so a person knows the deployed copy still carries the old string until the release is applied.\n\nNow: `request_close_issue` with a summary. This ends the session via a tool call, so the summary goes in that call's argument. The role contract says: \"A pull request you opened has merged and what merged satisfies the issue → request_close_issue\". And the parent aggregation reads the summary.\n\nLet me write the summary: what concluded, criteria met with anchors, and the note about the deployed copy.\n\nKeep it tight.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d5dbabc2-9272-47e2-8a40-ecac65af8bd3",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"saved_to\":\"/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1072.diff\",\"files_changed\":4,\"insertions\":167,\"deletions\":44,\"truncated\":false,\"dropped\":0}",
+      "tool_call_id": "chatcmpl-tool-8e6e0bbdd9ea7722"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b0eace242ad6e10d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -n \\\"^+.*not saved anywhere\\\\|^+.*saved ${saved.saved}\\\\|^+.*nothing else\\\\|^+export function fetchBodyNote\\\\|^+.*says how many characters that cost\\\" /tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1072.diff | head\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"\",\"stderr\":\"bash: line 1: ^+.*not saved anywhere\\\\|^+.*saved ${saved.saved}\\\\|^+.*nothing else\\\\|^+export function fetchBodyNote\\\\|^+.*says how many characters that cost: bad substitution\\n\",\"output_truncated\":false,\"execution_time_ms\":168}",
+      "tool_call_id": "chatcmpl-tool-b0eace242ad6e10d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-94022a452d93f8b3",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"path\": \"/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1072.diff\", \"pattern\": \"were not saved anywhere|says how many characters that cost|export function fetchBodyNote|characters dropped from the end\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "7 matching line(s) under /tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1072.diff:\n\n/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1072.diff:21:-      expect(file).toContain(`[${saved.dropped} characters dropped from the end;`);\n/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1072.diff:22:+      expect(file).toContain(`[${saved.dropped} characters dropped from the end]`);\n/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1072.diff:102:+  return `\\n\\n[${dropped} characters dropped from the end]`;\n/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1072.diff:207:+export function fetchBodyNote(saved: SavedFetchBody): string {\n/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1072.diff:217:+    `The last ${saved.dropped} characters were not saved anywhere: one workspace file holds at most ` +\n/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1072.diff:260:+      const droppedChars = Number(/The last (\\d+) characters were not saved anywhere/.exec(text)?.[1]);\n/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1072.diff:346:+      \"Fetch a URL and return its content. HTML is converted to Markdown so the result is readable prose rather than markup; pass raw: true to get the body unchanged. A URL that resolves to an image is returned as an image for models that can read one. Supports POST with a form-encoded body for endpoints that require it. A response longer than the tool budget is saved under the workspace: the result carries its beginning, the file's path, and how much of the response the file holds. A response past the size one workspace file may hold keeps only its front, and the result says how many characters that cost rather than leaving them to be looked for. Read the rest from that path with the read tool, from the line the result names or from near the end of the file — so a listing whose tail matters costs one read, never another fetch. An unreachable host, or a status outside 2xx, is an error rather than a result. A successful call is not an answer: a login wall, a consent page, a bot check and a service's front page each arrive as a 200 with an ordinary content-type. Read what came back and check that it is what the URL promised — a result list with no links in it, a documentation page with no documentation, an image announcement whose bytes are not an image are all a fetch that failed without saying so. Report such a response as the answer you did not get, never as the answer.\",",
+      "tool_call_id": "chatcmpl-tool-94022a452d93f8b3"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bd8f060be3cbd01c",
+          "type": "function",
+          "function": {
+            "name": "load_skill",
+            "arguments": "{\"skill_name\": \"japanese\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The merged diff carries exactly the change I made (4 files, 167 insertions, 44 deletions — matches my commit). Good.\n\nNow conclude with request_close_issue. The summary is what the parent's aggregation reads.\n\nWrite the summary in the thread's language — the issue is Japanese. The repo's issues are Japanese here (this issue body is Japanese). My earlier PR body was English. The report/summary: the reader is @yuma-seno (Japanese). The `japanese` skill says load before writing for a person in Japanese. Should I write the close summary in Japanese? The issue is in Japanese, so yes — the thread's language is Japanese. Per instructions: \"write in the thread's language\". Let me load the japanese skill to write the summary properly.\n\nHmm, is a close-issue summary \"writing for a person\"? Yes, it's a comment the person reads. The skill catalog says load `japanese` before writing for a person in Japanese — the run's report, a PR body, etc. I'll load it.\n\nBut note: the parent issue #1058 and siblings may be in Japanese; the PR body I wrote was English and merged fine. For the close summary I'll use Japanese since the issue body is Japanese. Let me load the skill (counts toward no limit).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_338f3484-c258-4b7b-b97b-4b420f3e940f",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "# Skill: japanese\n\n# 人に向けて日本語で書く\n\n## 何に効き、何が優先するか\n\nこのrunが**人に向けて書く日本語**すべてが対象になる — 報告コメント、質問、相談、プルリクエストの本文、サブIssueの本文、次の担当への引き継ぎ。\n\n対象外は、コード、コミットメッセージ、機構が固定で持っている英文、報告契約そのものの見出し語。\n\n**報告の契約が優先する。** システムプロンプトの報告は四つの部からなり、そのうち三つに上限がある。残る「確かめられなかったこと」には上限がなく、切り詰めてはいけない。このスキルはその枠の中で文を整えるだけで、枠を変えない。衝突したら契約に従う。\n\n**投稿する前に、一度だけ読み直す。** 下書きをこの原則で通し、直してから出す。報告はrunの最後に一度しか書かれないので、読み直しの機会はここしかない。\n\n以下は [yomiyasu](https://github.com/nanaism/yomiyasu) v2.5.0（MIT）の変換原則を、推敲ではなく**生成向け**に組み直したもの。上流は追わない。\n\n## 一文\n\n**主語と述語を離さない。** 一読で「誰が何をしたか」が追えること。修飾を主述の間に長く挟むと、読み手は述語を探して戻る。挟むなら文を分ける。\n\n> ✗ この変更は、前回の議論で保留にされていた点を踏まえたうえで、今回の判断として取り込むことにしました。\n> ○ 前回はこの点を保留にしていました。今回は取り込みます。\n\n**指示語の先を確定させる。** 「これ」「その方針」「前者」は、直前の一文だけを読んで指す先が決まる位置に置く。決まらないなら名詞に戻す。\n\n**長さの目安は一文30〜45字、読点は0〜2個。** 超えたら、読点を足すのではなく文を割る。間を作るためだけの読点は外す。並んだ語句を区切る読点、外すと係り先が変わる読点は残す。\n\n## 文末\n\n**終わったことを「〜します」と書かない。** 報告で最も多い病。直したなら「修正しました」、いま直しているなら「修正しています」、これからなら「修正します」。この三つを文末で書き分ける。\n\n**言い切りの強さを変えない。** 確かめたことは「〜です」、推測は「〜と考えられます」。弱めるのは事実でないときだけ。\n\n**文末を散らすこと自体を目的にしない。** 同じ文末が続いて単調なら、語順と文のまとめ方で整える。文の働き（説明・依頼・報告）は変えない。\n\n## 語彙\n\n**比喩を平易な動詞に戻す。** 次の語は上流の書き直し例で言い換えられたもの。同じ語を機械的に置き換えるのではなく、この種の語を書いたら一度立ち止まる。\n\n| 書いてしまいがち | 言い換え |\n| --- | --- |\n| 静かに壊れます | 気づかないうちに損なわれます |\n| 解像度が一段上がります | 理解が一段深まります |\n| 地味に効いてきます | 目立たないながらも役立ちます |\n| 時間を溶かす | 時間を無駄にする |\n| 原因を潰す | 原因を取り除く |\n| 共通側に倒す | 共通のものに統一する |\n| 黙ってスキップする | 表に出さずにスキップする |\n| 手触り感 | 操作感 |\n\n**道具に意志を貸さない。** 「テストが叫ぶ」「設定が怒る」は、何がどうなるかに書き直す。道具の客観的な動作を述べる文（「この関数は例外を返す」）はそのまま残す。\n\n**大げさな名前にしない。** 仕組みを「OS」「契約」「正本」と呼ぶのは、役割に合う語があるときは避ける。意思決定OS → 意思決定の枠組み。\n\n**「単なるXではなくY」を減らす。** 対比が読み手の判断を変えるときだけ残し、それ以外はYを直接述べる。\n\n## 構成\n\n**結論を最初に置く。** 前置き、経緯、免責を先に並べない。\n\n**予告だけの文を書かない。** 「以下の3点が挙げられます」は、中身を書いてからその文が要るか決める。要るなら中身と同じ一文にまとめる。宣言した数は項目数と一致させる — 一致しないなら数を書かない。\n\n**一段落に一つの話題。** 話題が変わったら段落を変える。段落の最初の文で何の話かが分かるようにする。\n\n**接続詞は、何と何をつないでいるか確かめてから置く。** 「しかし」「そのため」「また」は、前の文との関係が実際にその関係であるときだけ。\n\n**余談は末尾に一文だけ。** 本題の途中に差し込まない。\n\n## 箇条書きと折りたたみ\n\n**太字ラベルとコロンの形を避ける。** 「**検証**: 済み」ではなく、ラベルを説明の文に溶かす — 「検証は済んでいます」。\n\n**箇条書きは、並列が明確なときだけ。** 手順、選択肢、対比する項目。文章で書けるものを項目に割らない。\n\n**`<details>` は検証のためのものを畳む。** 根拠の一覧、再現手順、測定値、引用、棄てた選択肢。summaryは中身を名指しする — 「検証: テスト全件pass」「棄てた選択肢」。中身のないsummaryは、畳んだことが情報を隠しただけになる。\n\n**結論、質問、次の一手は畳まない。** 読み手が行動するために開かずに済むこと。折りたたみは入れ子にしない。\n\n**太字は契約が構造を示すために使う。** 本文の強調には使わない。\n\n## 削る基準\n\n**読み手の次の行動が変わらない情報は、削るか折りたたむ。** 判断材料にならない過程は書かない。\n\n**過程の羅列を結果の一文に置き換える。** 「〜を確認しました。〜も確認しました」は「確認した結果、〜でした」になる。\n\n**同じ結論を二箇所に書かない。** 結論、根拠、次の一手のどれか一箇所に置く。\n\n**測っていないことを、測ったように書かない。** 資料、原文、会話にない数値・原因・感情を足さない。確かめていないことは「確かめていない」と書く。\n\n## 表記\n\n**補助動詞と形式名詞はかなにする。** 出来ます → できます、する事が → することが、〜して下さい → 〜してください。\n\n**それ以外の表記の揺れは直さない。** 送り仮名や英字の大小を整える作業は、読みやすさを上げない。\n\n**英数字の前後の空白は、周囲の書式に合わせる。** 文中で全角と半角を混ぜない。\n\n---\n\n出典: yomiyasu v2.5.0（MIT、https://github.com/nanaism/yomiyasu ）。推敲用の手順（原文との照合、書き手への確認事項の報告）は含めず、生成向けに再構成している。",
+      "tool_call_id": "chatcmpl-tool-bd8f060be3cbd01c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-92cf8d5133c73ca5",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /tmp/atomaton-workspace/pr-diffs && awk '\\n/^\\\\+\\\\+\\\\+ b\\\\// { file=substr($0,7); n=0 }\\n/^@@/ { match($0, /\\\\+[0-9]+/); n=substr($0, RSTART+1, RLENGTH-1)-1 }\\n/^( |\\\\+)/ && file!=\\\"\\\" { line=$0; n++; if (line ~ /export function fetchBodyNote/) print file\\\":\\\"n\\\" (fetchBodyNote)\\\"; if (line ~ /were not saved anywhere/) print file\\\":\\\"n\\\" (dropped sentence)\\\"; if (line ~ /says how many characters that cost/) print file\\\":\\\"n\\\" (description)\\\"; if (line ~ /const dropped = text.length - saved/) print file\\\":\\\"n\\\" (dropped count)\\\" }\\n' yuma-seno-atomaton-pr-1072.diff\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now write the close summary in Japanese, following the report contract (four parts, but the summary is the comment — it carries what I concluded and why the work is complete, and the parent's aggregation reads it).\n\nReport structure per contract: 結論 / 根拠 / 確かめられなかったこと / 次の一手. But this is a `request_close_issue` summary — it's the comment that ends the run. The contract's four parts apply to my closing message. Since the tool call ends the session, the report goes into the summary argument.\n\nKeep concise, Japanese, with anchors as path:line.\n\nFacts to state:\n- 結論: #1062 の受け入れ基準は merged head で満たされた。超過時は保存した量と捨てた量を分けて言い、「whole / in full」は全文保存していない経路から消えた。予算内は不変。\n- 根拠:\n  - 380,000字のダミー応答で実測: 修正前 `.github/atomaton-runtime/tools/mcp/web.ts`（旧ソース相当）は「The whole response is saved」と言い、ディスク上のファイルは348,767字のみ; 修正後 src は「348500 of them are saved … The last 31500 characters were not saved anywhere」で、348,500+31,500=380,000。\n  - `src/entrypoints/tools/mcp/lib/fetch-body.ts:222` 付近の `fetchBodyNote` が2分岐。`web.ts:180` の description は「saved in full」を削除。\n  - 24,000字（予算超過・ファイル上限内）ではノートが前後でバイト一致。\n  - `bun run test`: 3502 pass / 0 fail、`bun run typecheck` clean。\n- 確かめられなかったこと: 実運用の `.github/atomaton-runtime/tools/mcp/web.ts` は生成物で、次のリリース適用まで旧文言のまま。そこでの動作は確認していない（実行時のlive copy）。\n- 次の一手: なし（このIssueは完了）。リリース適用は別途。\n\nLine numbers: let me get accurate line numbers in the merged files for fetchBodyNote and the description. In my working tree, before merge: fetch-body.ts fetchBodyNote at line ~215? The merged head may differ slightly. I can't read the merged head file. I have my local file which is identical to what merged (my commit). But my working tree is at main (my branch was pushed; the local checkout shows main). Wait — my local files were edited and committed+push from this run's earlier session; the current checkout is main (git log shows main at 32ab16d) — so my edited files are gone? git status earlier (this session) — I haven't checked. The diff I fetched is the record.\n\nSo for anchors, use line numbers from the diff. Let me compute the line numbers in the merged file from the diff hunk headers: `@@ -162,36 +180,87 @@` for fetch-body.ts saveFetchBody region; fetchBodyNote `+export function fetchBodyNote` appears — need its final line number. Easier: state paths with approximate anchors? The contract wants path:line. Let me compute from the diff: for fetch-body.ts, hunk 4 starts at new line 180. Count lines from there to `export function fetchBodyNote`.\n\nLet me just compute with a script reading the diff.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_260ed687-f4dd-40d3-b267-dddc174f697b",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"src/entrypoints/tools/mcp/lib/fetch-body.ts:207 (dropped count)\\nsrc/entrypoints/tools/mcp/lib/fetch-body.ts:252 (fetchBodyNote)\\nsrc/entrypoints/tools/mcp/lib/fetch-body.ts:262 (dropped sentence)\\nsrc/entrypoints/tools/mcp/mcp.test.ts:6463 (dropped sentence)\\nsrc/entrypoints/tools/mcp/web.ts:180 (description)\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":166}",
+      "tool_call_id": "chatcmpl-tool-92cf8d5133c73ca5"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-88937f802c026f31",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"受け入れ基準はすべて満たされています。380,000字のダミー応答では、結果が「348500 of them are saved … The last 31500 characters were not saved anywhere」と保存分と破棄分を分けて述べ、348,500 + 31,500 = 380,000 で応答全体と一致します。修正前は同じ応答に対して「The whole response is saved」と言いながら、ファイルは348,767字しか持っていませんでした。ツール説明の「saved in full」も、ファイルが保持する量を述べる文に置き換わっています。全文がファイルに入る場合（ツール予算超過・ファイル上限内）は従来どおり「The whole response is saved」で、24,000字の応答ではノートが修正前後でバイト一致しました。ツール予算内の応答は `if (!over) return { text }` の経路のままで変わっていません。\\n\\n<details><summary>根拠</summary>\\n\\n- 保存分と破棄分を分ける2分岐は `src/entrypoints/tools/mcp/lib/fetch-body.ts:252`（`fetchBodyNote`）、破棄量を述べる文は同 `:262`。\\n- ツール説明から「saved in full」を外した箇所は `src/entrypoints/tools/mcp/web.ts:180`。\\n- エンドツーエンドの回帰テストは `src/entrypoints/tools/mcp/mcp.test.ts:6463`。実サーバーから369,525字の応答を fetch し、2つの数の和が応答長になることと、結果に「whole / in full」が出ないことを確認しています。\\n- 数値は応答の文字数で数え直しました。ラップ後の文字列を上限にしていたため、折り返しで挿入された改行が両方の数値に混ざっていました（修正前のファイル内マーカーは「31295 characters dropped」、実際の破棄は31,233字）。\\n- 検証は `bun run test` で 3502 pass / 0 fail、`bun run typecheck` はエラーなし。\\n\\n</details>\\n\\n確かめられなかったことが1つあります。このリポジトリが実行時に使う `.github/atomaton-runtime/tools/mcp/web.ts` は生成物なので触れていません。次のリリースを適用するまで、実運用のコピーは旧文言のままです。その状態で fetch を実行して確かめることはしていません。\\n\\nこのIssueで次にすることはありません。リポジトリ自身のコピーの文言は、次のリリース適用で src の内容に入れ替わります。\\n\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Anchors: `src/entrypoints/tools/mcp/lib/fetch-body.ts:252` (fetchBodyNote), `:262` (the dropped sentence), `src/entrypoints/tools/mcp/web.ts:180` (description), `mcp.test.ts:6463` (e2e assertion).\n\nNow write the summary in Japanese, four parts, concise, with the details folded where they're verification.\n\nCareful: request_close_issue's summary is the comment body; keep it a report. Also mention the deployed copy caveat in 確かめられなかったこと.\n\nDraft:\n\nこのIssueの受け入れ基準は、マージされた head で満たされています。超過レスポンスの結果は保存した量と捨てた量を分けて述べ、「whole / in full」は全文を保存していない経路から消えました。\n\n**根拠** — hmm, skill says avoid bold labels with colon. Use plain paragraphs / a details fold.\n\nLet me write:\n\n---\n受け入れ基準はすべて満たされています。380,000字のダミー応答では、結果が「348500 of them are saved … The last 31500 characters were not saved anywhere」と言い、348,500 + 31,500 = 380,000 で応答全体に一致します。修正前は同じ応答に対して「The whole response is saved」と言いながら、ファイルは348,767字しか持っていませんでした。\n\n<details><summary>根拠</summary>\n\n- 2分岐のノートは `src/entrypoints/tools/mcp/lib/fetch-body.ts:252`、捨てた量を述べる文は同 `:262`。\n- ツール説明から「saved in full」を外したのは `src/entrypoints/tools/mcp/web.ts:180`。\n- エンドツーエンドの回帰テストは `src/entrypoints/tools/mcp/mcp.test.ts:6463`（2つの数の和が応答長と一致することを確認）。\n- 24,000字（ツール予算超過・ファイル上限内）ではノートが修正前後でバイト一致し、予算内の応答はコード経路も変えていません。\n- `bun run test` は 3502 pass / 0 fail、`bun run typecheck` はエラーなし。\n\n</details>\n\n確かめられなかったこと: 実行中の `.github/atomaton-runtime/tools/mcp/web.ts` は生成物で、今回触れていません。次のリリースを適用するまで、このリポジトリの実運用では旧文言のままです。その状態での実 fetch は確認していません。\n\n次にすることはありません。このIssueは完了です。リポジトリ自身が使うコピーの文言は、次のリリース適用で入れ替わります。\n\n---\nHmm \"次にすることはありません\" — but there is one follow-up: applying the release. The role contract's outcome table says request_close_issue. The report's \"what happens next\" should say: nothing on this issue; the deployed copy changes when a release is applied (a person's call).\n\nAlso careful about one claim: \"予算内の応答はコード経路も変えていません\" — actually the `if (!over) return { text }` path is untouched ✓.\n\nAlso the claim \"修正前は…ファイルは348,767字しか持っていませんでした\" — measured ✓.\n\nLet me make sure not to exceed: it's a report; the four parts. Fine.\n\nOne more check: the acceptance criterion \"予算超過レスポンスの結果に、保存された分量と捨てられた分量（または切られた事実）が区別して書かれている\" — for the case where the file holds everything (over tool budget, under ceiling): the result says \"Showing the first 8000 of 24000... The whole response is saved at path, N lines\" — saved amount is stated (whole, at path) and nothing is dropped, so distinction isn't needed. I'll say that in the summary.\n\nWrite it now and call request_close_issue.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_90dcecb5-4cb5-4d63-92f9-fdc137cf7993",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1062 is concluded: your conclusion is on the issue. 4 sibling(s) of the parent issue still open. No action needed. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-88937f802c026f31"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 1,
-      "snapshot_hash": "65ff37da27b8334d3b71d7796ee54c4d5631d5fe7ae38cf61a1838014f20a9e7",
+      "event_count": 5,
+      "snapshot_hash": "c4f432af197efc3277091107ed3b2d13722ecec73a94e58f057dc13d936aca08",
       "version": 1
     }
   },
@@ -1742,6 +2044,32 @@
         }
       },
       "started": "2026-12-07T16:22:59Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-07T16:53:34Z",
+      "ended_because": "completed",
+      "iterations": 8,
+      "loop_recoveries": 0,
+      "messages": 153,
+      "seconds": 80,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "files": {
+          "grep": 1
+        },
+        "github": {
+          "get_branch": 1,
+          "get_pr": 1,
+          "get_pr_diff": 1
+        },
+        "shell": {
+          "bash": 3
+        }
+      },
+      "started": "2026-12-07T16:52:14Z"
     }
   ]
 }
