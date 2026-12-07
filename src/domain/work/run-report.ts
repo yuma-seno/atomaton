@@ -123,10 +123,10 @@ export interface DatedComment {
  * Newest first, because the newest is the only one that answers for the run just
  * finished: one turn per node means every other ending predates it.
  */
-export function lastEndingComment(
-  comments: readonly DatedComment[],
+export function lastEndingComment<T extends { readonly body: string }>(
+  comments: readonly T[],
   readers: EndingWalkReaders,
-): DatedComment | undefined {
+): T | undefined {
   for (let index = comments.length - 1; index >= 0; index -= 1) {
     const comment = comments[index]!;
     if (readers.quoted(comment.body)) continue;
@@ -281,7 +281,7 @@ export interface AwaitingAsk {
  * or naming this run).
  */
 export function askAwaitingRun(
-  entries: readonly (IdentifiedComment & { readonly createdAt: string })[],
+  entries: readonly (IdentifiedComment & { readonly createdAt?: string })[],
   readers: Pick<TurnReaders, "requestedAgent" | "isDispatchMarker">,
   startedAt: string | undefined,
 ): AwaitingAsk | undefined {
@@ -290,7 +290,9 @@ export function askAwaitingRun(
   let newest: AwaitingAsk | undefined;
   for (const entry of entries) {
     if (entry.quoted === true) continue;
-    const placed = Date.parse(entry.createdAt.trim());
+    // A read that did not carry the time cannot say whether this request was placed
+    // before the run: silence, the direction every unreadable fact here takes.
+    const placed = Date.parse((entry.createdAt ?? "").trim());
     if (Number.isNaN(placed) || placed > started) continue;
     const marker = readers.isDispatchMarker(entry.body);
     if (!marker && readers.requestedAgent(entry.body) === "") continue;
@@ -339,7 +341,7 @@ export function askUnanswered(
  * No readable ending holds the label: a thread this rule cannot read is not a
  * thread to act on from outside.
  */
-export function releasesLabel(lastEnding: DatedComment | undefined, readers: EndingWalkReaders): boolean {
+export function releasesLabel(lastEnding: { readonly body: string } | undefined, readers: EndingWalkReaders): boolean {
   if (lastEnding === undefined) return false;
   const event = readers.ending(lastEnding.body);
   if (event === "") return false;

@@ -9,7 +9,7 @@
  * `readThreadStanding`, in the order it asks for them, and not by whoever called it.
  */
 import { describe, expect, test } from "bun:test";
-import { readThreadStanding, standingComments, type ThreadStandingReads } from "./thread-standing.ts";
+import { ownHold, readThreadStanding, standingComments, type ThreadStandingReads } from "./thread-standing.ts";
 import type { IdentifiedComment, TurnReaders } from "./thread.ts";
 
 /** The readers, stubbed — the same vocabulary `handback.test.ts` and `thread.test.ts` read. */
@@ -154,5 +154,45 @@ describe("readThreadStanding", () => {
     expect(standing.readable).toBe(false);
     expect(standing.nodeClosed).toBe(false);
     expect(standing.checks).toBeUndefined();
+  });
+});
+
+describe("ownHold", () => {
+  test("the hold this run armed under its own ask is its own", () => {
+    const standing = readThreadStanding(
+      reads([entry(1, "DISPATCH reviewer"), entry(2, "CLAIM 1 RUN 7"), entry(3, "HOLD")]),
+    );
+    expect(ownHold(standing, 1, 7)).toBe(3);
+  });
+
+  test("a hold a resumed run armed is the newest on the thread and still not this run's", () => {
+    // #1046: the newest hold is a word this caller did not write. Anchoring on it would
+    // make the resumed run's word read as the park's own.
+    const standing = readThreadStanding(
+      reads([
+        entry(1, "DISPATCH reviewer"),
+        entry(2, "CLAIM 1 RUN 7"),
+        entry(3, "HOLD"),
+        entry(4, "DISPATCH engineer"),
+        entry(5, "CLAIM 4 RUN 9"),
+        entry(6, "HOLD"),
+      ]),
+    );
+    expect(standing.readable && standing.machineryHold).toBe(6);
+    expect(ownHold(standing, 1, 7)).toBeUndefined();
+  });
+
+  test("a claim by another run between the ask and the hold makes the hold not this run's", () => {
+    const standing = readThreadStanding(
+      reads([entry(1, "DISPATCH reviewer"), entry(2, "CLAIM 1 RUN 7"), entry(3, "CLAIM 4 RUN 9"), entry(4, "HOLD")]),
+    );
+    expect(ownHold(standing, 1, 7)).toBeUndefined();
+  });
+
+  test("an unreadable thread names no hold, and neither does a thread without one", () => {
+    const unreadable = readThreadStanding({ readers, thread: () => undefined });
+    const plain = readThreadStanding(reads([entry(1, "DISPATCH reviewer"), entry(2, "CLAIM 1 RUN 7")]));
+    expect(ownHold(unreadable, 1, 7)).toBeUndefined();
+    expect(ownHold(plain, 1, 7)).toBeUndefined();
   });
 });

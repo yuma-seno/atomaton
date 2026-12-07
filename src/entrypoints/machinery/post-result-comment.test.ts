@@ -2353,6 +2353,36 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
     expect(r.stderr).toContain("stands down");
   });
 
+  /**
+   * #1046: the exception is "the hold THIS run armed", not "the newest hold on the
+   * thread". A person's stop ended the park, a newer turn was dispatched, and that run's
+   * validation armed a hold of its own — so the newest hold is a word this park did not
+   * write. Anchoring on it would make the thread's newest event read as the park's own
+   * and post "nothing is running on this node" over the run that had just started.
+   */
+  test("the park stays silent when a resumed run armed a hold of its own", () => {
+    const r = run(PARK_ARGS, [
+      parkListing([
+        claimedMarker(810),
+        hold(811),
+        {
+          id: 820,
+          body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this pull request.",
+          created_at: minutesAt(20),
+          user: { type: "Bot" },
+        },
+        hold(830),
+      ]),
+      PR_VIEW,
+      BRANCH_RULES,
+      checkRuns("in_progress"),
+      post,
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.post, "the resumed run owns the turn").toHaveLength(0);
+    expect(r.stderr).toContain("stands down");
+  });
+
   test("the park stands down when something newer than the run's own hold took the turn", () => {
     const r = run(PARK_ARGS, [
       parkListing([

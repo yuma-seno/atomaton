@@ -86,6 +86,7 @@ import { buildCommentBody, makesCompletionMention, endingHere } from "./lib/post
 import { appendFooter } from "./lib/post-result/footer.ts";
 import { lastAgentText, nodeFacts, readSession, tokenUsageLine } from "./lib/post-result/run-facts.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
+import { ownHold } from "../../domain/work/thread-standing.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 
 export interface PostResultCommentArgs {
@@ -510,20 +511,22 @@ function main(): void {
       number: values.number,
       checks: ending.ended === "awaiting-checks",
     });
-    // The anchor's word: the run's claim on the thread — or the hold its own tool
-    // armed on the way to this park. A hold (`atomaton:hold=validation`) is a turn
-    // event this run itself wrote after its ask, and it did not move the turn: it is
-    // the machinery holding it for the validation the tool dispatched. Naming it as
-    // the newest-expected event is what keeps the park from standing down on its own
-    // machinery — while anything newer than THAT (a person's command, a newer
-    // dispatch, a newer turn's ending) still stands it down. On every other ending
-    // the hold is not this handover's word, and the ask is: a hold is a turn event,
-    // so a turn that says "nothing runs next" beside a hold in flight IS saying
-    // something false — and the ask's newest-event rule is what reads it so.
-    const hold =
-      ending.ended === "awaiting-checks" && standing.readable && standing.machineryHold !== undefined && standing.machineryHold > askId
-        ? standing.machineryHold
-        : undefined;
+    // The anchor's word: the run's claim on the thread — or the hold its own tool armed
+    // on the way to this park. A hold (`atomaton:hold=validation`) is a turn event this
+    // run itself wrote after its ask, and it did not move the turn: it is the machinery
+    // holding it for the validation the tool dispatched. Naming it as the newest-expected
+    // event is what keeps the park from standing down on its own machinery — while
+    // anything newer than THAT (a person's command, a newer dispatch, a newer turn's
+    // ending) still stands it down. On every other ending the hold is not this handover's
+    // word, and the ask is: a hold is a turn event, so a turn that says "nothing runs
+    // next" beside a hold in flight IS saying something false — and the ask's
+    // newest-event rule is what reads it so.
+    //
+    // `ownHold`, not the newest hold on the thread: a run that resumed after this one
+    // arms a hold of its own, and adopting it would make a park that is already over
+    // anchor on the resumed run's word — posting "nothing is running" over a run that has
+    // just started (#1046).
+    const hold = ending.ended === "awaiting-checks" ? ownHold(standing, askId, runId) : undefined;
     const verdict = handbackStands({
       standing,
       checksScope: ending.ended === "awaiting-checks" ? "concluded" : "none",
