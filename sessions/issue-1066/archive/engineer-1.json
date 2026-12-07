@@ -1,0 +1,40 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1066: スレッド読みの正典を一つに寄せる — 判定の入力を行為の瞬間の正典読みから取る\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1057\n\n## 背景\n\n親 Issue #1057 の原則:「Issue や PR のスレッドの状態だけが全てである」。保持者が誰か、run が終わったか、次に誰が動くか、人に何と伝えるかは、その行為の瞬間にノードのスレッド(コメント・マーカー・ラベル)を読み直して導く。\n\n現状は共有判定 `handbackStands`(`src/domain/work/handback.ts:207`)があるものの、入力を各経路が自分で集めて渡している。呼び出しは8経路(`dispatch-agent.ts:306`、`manage-turn-labels.ts:128`、`expire-checks-wait.ts:245`、`notify-limit-reached.ts:156`、`post-result-comment.ts:552`、`report-cancelled-run.ts:124`、`reconcile-run-ending.ts:483`、`request-stop.ts:478`)。各経路は手元の見方 — 自分の待ち、自分の ask、冒頭で読み置いたスナップショット、`justWritten` の自己証言 — を判定に渡し、行為の瞬間のスレッド全体を読んでいない。その結果、通知が実状態と言い違う(人間宛通知40件の棚卸しで確定22件)。\n\n## やること\n\n行為の瞬間のスレッド読みを正典とする一つの入口を `src/domain/work/` に作る。名前は既存語彙(`thread.ts`、`handover.ts`)に合わせて決める。\n\n- 入口は、ノードのスレッド・ノードの開閉状態・head の必須チェックを判定の直前に読み、「スレッドがいま何を言っているか」を一つの形で返す。保持者 (agent / machine / person)、未回答の ask とその claim を持つ run、最新のターンイベント、機械の hold、ノードの開閉、チェックの結論の有無。\n- `handbackStands` の入力をこの形から導かれる形に寄せる。各経路が渡している手元の見方 — 冒頭で読み置いたスナップショットの再利用、`justWritten` の自己証言、スレッドから読めるものを経路側で先に畳んで渡す形 — を入力から外す。呼び出し側の identity(自分の ask・run・anchor)は残してよい。それは「誰が判断しているか」であって、スレッドの状態ではない。\n- 8経路すべてを正典の読み経由に替える。判定を通る経路が「呼び出し直前に正典経由で読んでいる」ことを grep で確定できる形にする。\n\n## 制約\n\n- 既存語彙を壊さない:`TurnReaders`(`src/domain/work/thread.ts`)、`shapedThread`、`src/adapters/github/thread.ts` の読者はそのまま使い、正典はその上の畳み込みとして作る。\n- 生成物は直さない:`.github/atomaton-runtime/scripts/` 以下は upgrade で全量差し替わる生成物。直すのは `src/` 側のみ。\n- レイヤリング:`work → work` のみ(`delivery` は `work` に依存し、逆の矢印は張れない — `src/domain/work/handback.ts:124-126` 参照)。\n\n## 受け入れ基準\n\n- 正典の読みが一つのモジュールになり、8経路の判定呼び出しがすべて、呼び出し直前の正典経由の読みを入力に取る。\n- 経路が冒頭で読んだスレッドやノード状態を判定に再利用している箇所がなく、grep で確定できる。\n- `justWritten` の自己証言に依存する判定が、行為の直前の読み直しで置き換わっている。\n- 既存テストが全部通る。正典の読みと判定入口の挙動に対するテストが追加されている。\n\n## 検証\n\nリポジトリのテスト一式が緑。加えて、判定を通る各経路について「読み→判定→書き込み」の順序がテストで確定していること。\n\n## クローズ条件\n\nこの Issue の PR が親 #1057 のブランチへマージされ、その head で上の受け入れ基準が観察できること(8経路が正典経由、スナップショット再利用なし、テスト緑)。子自身がマージ後の PR head で確認して閉じる。\n\n## 依存\n\n先行なし。この Issue が決める正典の読みの形が、後続の各経路サブ Issue(run 終端系・dispatch/検証系・人宛通知系)の共通インターフェースになる。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1066",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-07T16:23:20Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "#1066 を `/engineer` に引き渡します。この Issue は engineer-ready leaf の条件をすべて満たしているため(単一の責務、観察可能な受け入れ基準、制約とレイヤリングの明記、残余の設計判断なし、1 PR で実装・検証可能)、子をさらに切る代わりに直接の実装引き渡しを選びました。\n\n/engineer\n\n#1066 を実装してください:スレッド読みの正典を一つに寄せ、`handbackStands` の判定入力を行為の瞬間の正典読みから取る。\n\n## スコープ\n\n- `src/domain/work/` に正典の読み入口を一つ作る(名前は `thread.ts`・`handover.ts` の既存語彙に合わせる)。入口は判定の直前に、ノードのスレッド・ノードの開閉状態・head の必須チェックを読み、「スレッドがいま何を言っているか」を一つの形で返す。内容:保持者(agent / machine / person)、未回答の ask とその claim を持つ run、最新のターンイベント、機械の hold、ノードの開閉、チェックの結論の有無。\n- `handbackStands`(`src/domain/work/handback.ts:207`)の入力 `HandbackState` を、正典の読みから導かれる形に寄せる。呼び出し側の identity(anchor の ask・run・newest)は残す — それは「誰が判断しているか」でスレッドの状態ではない。\n- 8経路をすべて正典経由に替える:`src/entrypoints/machinery/` の `dispatch-agent.ts:306`、`manage-turn-labels.ts:128`、`expire-checks-wait.ts:245`、`notify-limit-reached.ts:156`、`post-result-comment.ts:552`、`report-cancelled-run.ts:124`、`reconcile-run-ending.ts:483`、`request-stop.ts:478`。\n\n## 制約\n\n- `TurnReaders`(`src/domain/work/thread.ts`)・`shapedThread`・`src/adapters/github/thread.ts` の読者はそのまま使い、正典はその上の畳み込みとして作る。既存語彙を壊さない。\n- `.github/atomaton-runtime/scripts/` 以下は生成物なので直さない。`src/` のみ。\n- レイヤリングは `work → work` のみ(`delivery` が `work` に依存し逆矢印不可 — `src/domain/work/handback.ts:124-126` 参照)。\n- `handbackStands` の判定ロジック自体(stand-down の7規則、read lag の非対称性)は変えない。入力の集め方だけを変える。\n- 各経路が渡している手元の見方を入力から外す:冒頭で読み置いたスナップショットの再利用、`justWritten` の自己証言、スレッドから読めるものを経路側で先に畳んで渡す形。判定は行為の直前に正典経由で読み直したものから取る。`request-stop.ts` の park exit(#998 の故意の例外、`request-stop.ts:431-435`)は現状維持。\n\n## 受け入れ基準\n\n- 正典の読みが一つのモジュールになり、8経路の判定呼び出しがすべて呼び出し直前の正典経由の読みを入力に取る。\n- 経路が冒頭で読んだスレッドやノード状態を判定に再利用している箇所がなく、grep で確定できる。\n- `justWritten` の自己証言に依存する判定が、行為の直前の読み直しで置き換わっている。\n- 既存テストが全部通り、正典の読みと判定入口の挙動に対するテストが追加されている。\n\n## 検証\n\n- リポジトリのテスト一式が緑。\n- 判定を通る各経路について「読み→判定→書き込み」の順序がテストで確定していること。\n- grep で「判定を通る経路は呼び出し直前に正典経由で読んでいる」ことを示せること。\n\nクローズ条件:この Issue の PR が親 #1057 のブランチへマージされ、その head で上記が観察できること。\n\n\n---\n_Tokens: 219531 total (217685 prompt + 1846 completion, 182208 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/47865899466) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 1 refused or errored tool call._",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7488665871,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-07T16:27:34Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "a4bc95841ba35d0d334aa467e208ad52158e72a4d5d026fb27db8fb166f82043",
+      "event_count": 2,
+      "agent": "engineer"
+    }
+  }
+}
