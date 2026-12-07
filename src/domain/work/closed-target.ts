@@ -118,6 +118,11 @@ export function stopOnPullRequestCloseNotice(number: number, merged: boolean): s
  * A merged pull request is the case worth spelling out: GitHub offers no way to reopen
  * one, so "reopen it" is advice that cannot be followed, and a notice that gave it
  * would read as the machinery not knowing what it was looking at.
+ *
+ * The advice names the step, not the outcome (#1054). "Reopen #N and comment `/x` to run
+ * it" promised a run this path does not start: the command is read by the parse step once
+ * the node is open, and can be refused there for reasons of its own — a second command in
+ * the same comment, a person whose commands are never read at all.
  */
 export function recoveryAdvice(state: TargetState, number: number, command: string): string {
   if (state.known && !canBeReopened(state)) {
@@ -126,7 +131,7 @@ export function recoveryAdvice(state: TargetState, number: number, command: stri
       `Open an issue for the follow-up instead.`
     );
   }
-  return `Reopen #${number} and comment \`${command}\` to run it.`;
+  return `Reopen #${number}, then comment \`${command}\` on it.`;
 }
 
 /**
@@ -215,12 +220,31 @@ export function closedTheTreeNotice(closed: readonly number[], stopped: readonly
 }
 
 /**
+ * Which ending the target's own read found, in the words that read supports (#1054).
+ *
+ * The notice used to say "#N is closed" of anything that was not open, which is one word
+ * for three different endings: an issue closed finished or abandoned, a pull request
+ * closed without merging, and a pull request that MERGED. The last one is the mistake that
+ * matters — the read says `merged_at` and the reply said only "closed", beside advice that
+ * then called it merged. Every sentence here is about what was read.
+ */
+function closedEnding(state: Extract<TargetState, { known: true }>, number: number): string {
+  if (isMerged(state)) return `#${number} was merged`;
+  if (state.kind === "pr") return `#${number} was closed without being merged`;
+  return `#${number} is closed`;
+}
+
+/**
  * The reply to a slash command on a closed issue or pull request.
  *
  * The comment itself is left alone, unlike the in-progress guard, which deletes. That
  * guard deletes because the comment it caught would otherwise race a running agent and
  * end up in its context. Nothing is running here and nothing is racing, so removing
  * somebody's words would cost something and buy nothing.
+ *
+ * Only what the caller's read found is said, and nothing is promised about a later act
+ * (#1054): an unreadable state is named as unreadable rather than folded into "closed",
+ * and the advice that follows names the step rather than the run it would start.
  */
 export function commandOnClosedNotice(
   commenter: string,
@@ -230,12 +254,12 @@ export function commandOnClosedNotice(
 ): string {
   const what = !state.known
     ? `Atomaton: \`${command}\` was not run, because the state of #${number} could not be read (${state.why}), and a command is not started on a target that might be closed.`
-    : `Atomaton: \`${command}\` was not run, because #${number} is closed.`;
+    : `Atomaton: \`${command}\` was not run, because ${closedEnding(state, number)}.`;
   return [
     `${mentionList(commenter ? [commenter] : [])}${what}`,
     "",
     !state.known
-      ? "Comment again once it can be read."
+      ? "Nothing was started, and this cannot say whether it is open. Comment again if it is."
       : recoveryAdvice(state, number, command),
   ].join("\n");
 }
