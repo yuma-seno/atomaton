@@ -106,7 +106,7 @@ index a97cfac7e..95d9b9643 100644
        expect(answer.stands).toBe(true);
      });
 diff --git a/src/domain/work/handback.ts b/src/domain/work/handback.ts
-index f991d36b8..9266ce5ab 100644
+index f991d36b8..8a8f1308d 100644
 --- a/src/domain/work/handback.ts
 +++ b/src/domain/work/handback.ts
 @@ -25,23 +25,18 @@
@@ -181,7 +181,7 @@ index f991d36b8..9266ce5ab 100644
 -export interface CheckStanding {
 -  readonly standing: "pending" | "passing" | "failing" | "absent";
 -}
-+import type { CheckStanding, ThreadStanding } from "./thread-standing.ts";
++import type { ThreadStanding } from "./thread-standing.ts";
  
  /** What a conclusion on the head's required checks does to the handover. */
  export type ChecksScope =
@@ -219,16 +219,17 @@ index f991d36b8..9266ce5ab 100644
  }
  
  /**
-@@ -197,26 +168,28 @@ const NEWER_CLAIM = "a newer claim holds the turn";
+@@ -197,26 +168,29 @@ const NEWER_CLAIM = "a newer claim holds the turn";
   *   2. A closed node stands down — a closed node is nobody's turn to take.
   *   3. Concluded checks stand down, on the scope the caller declared — a verdict flow
   *      owns the hand-off over a check that has its answer.
 - *   4. An anchor that names nothing stands down, unless the caller vouches its words
 - *      were written moments ago — see `justWritten` above.
 + *   4. An anchor that names nothing stands down — nothing on the thread is identifiable
-+ *      as this handover's own word. A path that was not told its word's id reads it off
-+ *      the standing instead of vouching for what it just wrote (`expire-checks-wait.ts`'s
-+ *      `waitAnchor`), so the rule stays about the thread and not about the caller.
++ *      as this handover's own word. There is no caller's word accepted in its place: the
++ *      one handover that cannot name its own word (an expiry whose result comment was
++ *      never posted, so no id exists anywhere) hands back on no identity by design, and
++ *      `expire-checks-wait.ts`'s `waitAnchor` records what that leaves unchecked.
   *   5. An anchor named but absent from the listing stands — read lag, not movement.
   *   6. An anchor that is not the thread's newest turn event stands down — a newer ask,
   *      dispatch, hand-off, return, or a newer turn's own ending.
@@ -255,7 +256,7 @@ index f991d36b8..9266ce5ab 100644
        state.checksScope === "concluded"
          ? verdict.standing === "passing" || verdict.standing === "failing"
          : verdict.standing === "passing",
-@@ -231,46 +204,46 @@ export function handbackStands(state: HandbackState): Handback {
+@@ -231,46 +205,46 @@ export function handbackStands(state: HandbackState): Handback {
        };
      }
    }
@@ -708,7 +709,7 @@ index 6ffcf55d8..a629213cd 100644
    const ending = readers.ending(entry.body);
    if (ending !== "") return ending;
 diff --git a/src/entrypoints/machinery/dispatch-agent.test.ts b/src/entrypoints/machinery/dispatch-agent.test.ts
-index 15398aec3..4f6636102 100644
+index 15398aec3..14e46559c 100644
 --- a/src/entrypoints/machinery/dispatch-agent.test.ts
 +++ b/src/entrypoints/machinery/dispatch-agent.test.ts
 @@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
@@ -720,16 +721,78 @@ index 15398aec3..4f6636102 100644
  
  /** The target's state, which `dispatchRunner` reads before starting anything. */
  const open = { match: ["api", "issues"], stdout: JSON.stringify({ state: "open" }) };
-@@ -391,6 +391,9 @@ describe("dispatch-agent.ts and the handover judgment (#998)", () => {
+@@ -288,7 +288,18 @@ describe("dispatch-agent.ts", () => {
+  * move is the #352 bend (both labels off a closed target), not a handover to a person.
+  */
+ describe("dispatch-agent.ts and the handover judgment (#998)", () => {
+-  function runWithRecordRules(args: string[], listingReads: number, recordListing: unknown[], extra: FakeGhRule[], preListing: unknown = [markerComment(555, "reviewer")]) {
++  /**
++   * `judgmentListing` is what the thread reads answer AFTER the poll found the record —
++   * the judgment's own read (#1066), which a test can give content the poll never saw.
++   */
++  function runWithRecordRules(
++    args: string[],
++    listingReads: number,
++    recordListing: unknown[],
++    extra: FakeGhRule[],
++    preListing: unknown = [markerComment(555, "reviewer")],
++    judgmentListing: unknown = recordListing,
++  ) {
+     const configDir = makeConfigDir({});
+     try {
+       return runWithFakeGh(scriptPath("dispatch-agent.ts"), args, {
+@@ -308,7 +319,7 @@ describe("dispatch-agent.ts and the handover judgment (#998)", () => {
+             attempt: listingReads + 1,
+             stdout: JSON.stringify(recordListing),
+           },
+-          { match: ["api", "issues/12/comments", "--paginate"], stdout: JSON.stringify(recordListing) },
++          { match: ["api", "issues/12/comments", "--paginate"], stdout: JSON.stringify(judgmentListing) },
+           // The guard is on: with `open` (which carries no labels), the label phase
+           // would skip the removal instead of showing both halves of the move.
+           { match: ["api", "issues"], stdout: '{"state":"open","labels":[{"name":"atomaton/in-progress"}]}' },
+@@ -391,6 +402,13 @@ describe("dispatch-agent.ts and the handover judgment (#998)", () => {
      ], [{ match: ["label"] }], []);
      expect(r.status).toBe(1);
      expect(r.stderr).toContain("never became visible");
-+    // Read → judge → write (#1066): the judgment's thread read is `threadStandingOn`'s,
-+    // made at the call, and it precedes the label move it decides.
++    // Read → judge → write (#1066): the poll's `listingReads` reads, the read that
++    // confirms the record, and then the judgment's own — the label move follows the LAST
++    // one. The count is what a reused listing cannot produce: judged on the poll's
++    // listing, the newer word in the test below would never be seen.
++    const threadReads = r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
++    expect(threadReads).toHaveLength(8);
 +    expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "edit")).toBe(true);
      const labelEdits = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit");
      expect(labelEdits.some((c) => c.join(" ").includes("--remove-label") && c.join(" ").includes("atomaton/in-progress"))).toBe(true);
      expect(labelEdits.some((c) => c.join(" ").includes("--add-label") && c.join(" ").includes("atomaton/waiting-for-person"))).toBe(true);
+@@ -398,6 +416,28 @@ describe("dispatch-agent.ts and the handover judgment (#998)", () => {
+     20_000,
+   );
+ 
++  test(
++    "a word that lands between the poll and the judgment stands the label move down",
++    () => {
++      // The poll reads until the record shows; the judgment reads the thread again
++      // (#1066), and the SECOND read is the one it decides on. A newer dispatch landed
++      // after the record: judged on the poll's listing the labels would move, and the
++      // person would be handed a turn the newer dispatch already took.
++      const r = runWithRecordRules(
++        UNCONFIRMED,
++        6,
++        [markerComment(555, "reviewer"), record],
++        [{ match: ["label"] }],
++        undefined,
++        [markerComment(555, "reviewer"), record, markerComment(881, "engineer")],
++      );
++      expect(r.status).toBe(1);
++      expect(r.ghCalls.some((call) => call[0] === "issue" && call[1] === "edit")).toBe(false);
++      expect(r.stderr).toContain("stands down");
++    },
++    20_000,
++  );
++
+   test(
+     "an unconfirmed dispatch with a newer claim on the ask moves nothing",
+     () => {
 diff --git a/src/entrypoints/machinery/dispatch-agent.ts b/src/entrypoints/machinery/dispatch-agent.ts
 index fe043a3db..fbb1834b2 100644
 --- a/src/entrypoints/machinery/dispatch-agent.ts
@@ -839,7 +902,7 @@ index fe043a3db..fbb1834b2 100644
          applyTurnLabels("with-person", values.repo ?? "", String(number));
        } else {
 diff --git a/src/entrypoints/machinery/expire-checks-wait.test.ts b/src/entrypoints/machinery/expire-checks-wait.test.ts
-index 70e9e10c8..769fc8019 100644
+index 70e9e10c8..bb959c703 100644
 --- a/src/entrypoints/machinery/expire-checks-wait.test.ts
 +++ b/src/entrypoints/machinery/expire-checks-wait.test.ts
 @@ -19,7 +19,9 @@
@@ -867,37 +930,51 @@ index 70e9e10c8..769fc8019 100644
      expect(verdict.write).toBe("none");
      expect(verdict.write === "none" && verdict.why).toContain("could not be read");
    });
-@@ -329,6 +336,9 @@ describe("expire-checks-wait.ts", () => {
+@@ -329,6 +336,15 @@ describe("expire-checks-wait.ts", () => {
      });
      expect(r.status, r.stderr).toBe(0);
      expect(postedComments(r)).toHaveLength(1);
-+    // Read → judge → write (#1066): the notice's thread read is the judgment's own,
-+    // made at the call and before the comment it decides.
++    // Read → judge → write (#1066): the head read is the notice's own and comes first,
++    // and the thread read comes AFTER it — a thread read hoisted to the top of the script
++    // would sit in front of the head, which is the one position this script can observe
++    // (it makes one thread read). The notice follows the read it was decided on.
++    const headRead = r.ghCalls.findIndex((call) => call[0] === "pr" && call[1] === "view");
++    const threadRead = r.ghCalls.findIndex((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
++    expect(headRead).toBeGreaterThanOrEqual(0);
++    expect(threadRead).toBeGreaterThan(headRead);
 +    expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
    });
  
    /**
 diff --git a/src/entrypoints/machinery/expire-checks-wait.ts b/src/entrypoints/machinery/expire-checks-wait.ts
-index 93c63e897..2e48edf66 100644
+index 93c63e897..05891c6e4 100644
 --- a/src/entrypoints/machinery/expire-checks-wait.ts
 +++ b/src/entrypoints/machinery/expire-checks-wait.ts
-@@ -48,9 +48,12 @@
+@@ -48,9 +48,20 @@
   *     not a seconds-wide race — and the hand-back is the state #937 exists to produce,
   *     not a state to strand. The notice it posts is true there: nothing is running,
   *     and the checks the person is told to look at have their answer;
 - *   - a `not-armed` expiry vouches its ending was written moments ago (`justWritten`),
 - *     because it fires seconds after that ending was written; a `no-conclusion` expiry
 - *     ran for a while first and does not;
-+ *   - a `not-armed` expiry was given no `--ask` — it fires seconds after that ending was
-+ *     written, before the step had the id to pass — so it names the thread's newest turn
-+ *     event as its anchor, read at the judgment. It used to vouch for its own words
-+ *     (`justWritten`) instead; the read is the same claim, answered by the thread rather
-+ *     than by the caller about itself (#1066). A `no-conclusion` expiry without an ask
-+ *     cannot identify its wait at all, and names nothing — the judgment's stand-down;
++ *   - a `not-armed` expiry reaches here with no `--ask` only when the result comment was
++ *     never posted: the runner's arm step exits 1 on an empty `ASK`, and that failure is
++ *     what runs this expiry (`src/workflows/runner/loop.ts`). So no id names this wait's
++ *     own word anywhere — not late, absent. The arm names the thread's newest turn event
++ *     as its anchor, and that is a WAIVER, not a judgment: with no id of its own, the
++ *     newest-event rule compares the read's answer with itself, and the in-place and
++ *     supersede claim readings have no ask to look at — only a separate claim written
++ *     after that event can stand it down. It used to be waived by the caller's word
++ *     (`justWritten`); it is now waived by the thread's own newest event, which at least
++ *     lets a separate claim stand it down (#1066). #937's hand-back is kept rather than
++ *     withdrawn while there is no identity to judge it on. A `no-conclusion` expiry
++ *     without an ask is a different corner: the validation it belongs to carried none,
++ *     and nothing on the node says that wait is the outstanding one, so it names nothing
++ *     and stands down;
   *   - a closed node stands the expiry down through the judgment (#352), and the strip
   *     of the turn labels is the expiry's write;
   *   - the newer-claim readings the judgment makes over the ask/run pair stand down
-@@ -92,16 +95,14 @@ import { parseArgs } from "node:util";
+@@ -92,16 +103,14 @@ import { parseArgs } from "node:util";
  import { commentOnDetailed } from "../../adapters/github/comments.ts";
  import { resolveNotify } from "../../adapters/github/notify.ts";
  import { turnHeader } from "../../adapters/github/turn-comment.ts";
@@ -917,7 +994,7 @@ index 93c63e897..2e48edf66 100644
  
  /** What the wait was for, and why it will never finish. */
  export type ExpiryReason = "not-armed" | "no-conclusion";
-@@ -179,13 +180,14 @@ export function checksWaitReturnRecord(head: string, takenDown?: UnaddressedTake
+@@ -179,13 +188,14 @@ export function checksWaitReturnRecord(head: string, takenDown?: UnaddressedTake
    return lines.join("\n");
  }
  
@@ -936,7 +1013,7 @@ index 93c63e897..2e48edf66 100644
    /** The ask the wait was armed for, or nothing when the caller had none. */
    ask: number | undefined;
    /**
-@@ -193,17 +195,7 @@ export interface ChecksWaitState {
+@@ -193,17 +203,7 @@ export interface ChecksWaitState {
     * could not be read. The dedupe rule (#961) is judged against it.
     */
    head: string | undefined;
@@ -954,7 +1031,7 @@ index 93c63e897..2e48edf66 100644
  }
  
  /**
-@@ -243,32 +235,40 @@ export type ChecksWaitWrite =
+@@ -243,32 +243,61 @@ export type ChecksWaitWrite =
   */
  export function checksWaitWrite(state: ChecksWaitState): ChecksWaitWrite {
    const verdict = handbackStands({
@@ -990,19 +1067,40 @@ index 93c63e897..2e48edf66 100644
 + * named the ask it was answering. An ending that is not in the listing yet, or that
 + * names no ask (answers=0), leaves the pair out — those checks are skipped, not guessed.
 + *
-+ * A `not-armed` expiry is given no `--ask`: it fires seconds after the ending it ends
-+ * was written, before the step had the id to pass. It used to vouch for its own words
-+ * (`justWritten`) to get past "names no anchor"; it now names the thread's newest turn
-+ * event, which is the same claim answered by the read at the judgment instead of by the
-+ * caller about itself (#1066). A `no-conclusion` expiry without an ask is the other
-+ * corner: the validation it belongs to carried none, and nothing on the node says that
-+ * wait is the outstanding one, so it names nothing and the judgment stands it down.
++ * ## The arm with no ask
++ *
++ * A `not-armed` expiry with no `--ask` is the one handover here that cannot name its own
++ * word, and it cannot because that word does not exist: the runner's arm step exits 1 on
++ * an empty `ASK` (`src/workflows/runner/loop.ts`), which is what makes this expiry run,
++ * and `ASK` is the result comment's id — empty exactly when that comment was never
++ * posted. Nothing on the thread is this wait's own word, so nothing can be checked
++ * against the thread.
++ *
++ * Naming the newest turn event is therefore a WAIVER, not a judgment. Rule 6 compares
++ * that id with the field it came from, so it cannot fire on this arm; `anchor.ask` is
++ * unset, so the in-place and supersede claim readings are skipped too. What the anchor
++ * still buys is rule 5 (read lag) and the separate-claim scan: a claim comment written
++ * after the newest turn event stands the arm down. A takeover on this run's marker, a
++ * newer dispatch, or a newer ending cannot, because none of them is identifiable as
++ * this wait's business without an id — and the hand-back #937 exists for is kept rather
++ * than withdrawn while there is no identity to judge it on.
++ *
++ * Making this arm judged needs an identity from outside the thread read: the runner
++ * knows `github.run_id`, the thread carries `atomaton:took=<ask> run=<run>`, and the
++ * standing's `openClaim` is that pair — so the claim naming THIS run would be the word
++ * to anchor on. That is the runner's step and its arguments, not this read's.
++ *
++ * A `no-conclusion` expiry without an ask is the other corner: the validation it belongs
++ * to carried none, and nothing on the node says that wait is the outstanding one, so it
++ * names nothing and the judgment stands it down.
   */
 -function waitAnchor(thread: readonly WatchComment[] | undefined, ask: number | undefined): HandoverAnchor {
 -  if (thread === undefined || ask === undefined) return { newest: ask };
 -  const ending = thread.find((entry) => entry.id === ask);
 +function waitAnchor(standing: ThreadStanding, ask: number | undefined, why: ExpiryReason): HandoverAnchor {
 +  if (ask === undefined) {
++    // The waiver: the newest TURN EVENT, not this wait's word (there is none). See the
++    // doc above for exactly what that leaves the judgment unable to check.
 +    return why === "not-armed" && standing.readable && standing.newestTurnEvent !== undefined
 +      ? { newest: standing.newestTurnEvent.id }
 +      : {};
@@ -1011,7 +1109,7 @@ index 93c63e897..2e48edf66 100644
    const identity = ending === undefined ? undefined : ENDED_TAG.readProse(ending.body);
    return {
      newest: ask,
-@@ -317,67 +317,44 @@ function main(): void {
+@@ -317,67 +346,44 @@ function main(): void {
    }
    const num = Number(number);
  
@@ -1194,7 +1292,7 @@ index 000000000..b58a33f55
 +  return checksOnHead(repo, pr.value);
 +}
 diff --git a/src/entrypoints/machinery/manage-turn-labels.test.ts b/src/entrypoints/machinery/manage-turn-labels.test.ts
-index f8b69a9da..41d691000 100644
+index f8b69a9da..b342d6493 100644
 --- a/src/entrypoints/machinery/manage-turn-labels.test.ts
 +++ b/src/entrypoints/machinery/manage-turn-labels.test.ts
 @@ -1,6 +1,6 @@
@@ -1205,12 +1303,14 @@ index f8b69a9da..41d691000 100644
  
  /**
   * The two labels are complements, and every call moves BOTH (#223): a run takes the
-@@ -317,6 +317,9 @@ describe("manage-turn-labels.ts", () => {
+@@ -317,6 +317,11 @@ describe("manage-turn-labels.ts", () => {
      test("the labels move behind the run's own ending when nothing newer stands on the thread", () => {
        const r = runAnchor(["--ending-comment-id", "900"], [thread([ask, ending]), stateOpen, ...labelRulesOnly]);
        expect(r.status).toBe(0);
-+      // Read → judge → write (#1066): the thread is read at the judgment and before the
-+      // label move it decides.
++      // Read → judge → write (#1066): the thread read precedes the label move. It is this
++      // script's ONLY read and the script makes no other call before it, so the assertion
++      // records the shape and cannot, on its own, tell a read at the judgment from one
++      // hoisted to the top — there is nothing to place it after.
 +      expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "edit")).toBe(true);
        expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
        expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
@@ -1272,7 +1372,7 @@ index a0d4f634f..06c9319b7 100644
      if (!verdict.stands) {
        console.error(`the label move on #${values.number} stands down: ${verdict.why}`);
 diff --git a/src/entrypoints/machinery/notify-limit-reached.test.ts b/src/entrypoints/machinery/notify-limit-reached.test.ts
-index 0a6766f7f..216acd8d1 100644
+index 0a6766f7f..1de93d999 100644
 --- a/src/entrypoints/machinery/notify-limit-reached.test.ts
 +++ b/src/entrypoints/machinery/notify-limit-reached.test.ts
 @@ -1,5 +1,5 @@
@@ -1282,12 +1382,13 @@ index 0a6766f7f..216acd8d1 100644
  
  describe("notify-limit-reached.ts", () => {
    test("mentions the notify login when given", () => {
-@@ -121,6 +121,9 @@ describe("notify-limit-reached.ts", () => {
+@@ -121,6 +121,10 @@ describe("notify-limit-reached.ts", () => {
          rules: [standingThread, openNode, endingPost()],
        });
        expect(r.status).toBe(0);
-+      // Read → judge → write (#1066): the thread read is `threadStandingOn`'s, and the
-+      // notice it decides on comes after it.
++      // Read → judge → write (#1066): the thread read precedes the notice. The script
++      // makes no call before the judgment, so this records the shape — it cannot tell a
++      // read at the judgment from one hoisted to the top.
 +      expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
        // The judgment's two reads (the thread, the node state) precede the one POST,
        // and nothing else: the checks are not read on this path — see the script's doc
@@ -1356,7 +1457,7 @@ index cb62eea0e..ad29f7345 100644
      if (!verdict.stands) {
        console.error(`the limit notice on #${values.number} stands down: ${verdict.why}`);
 diff --git a/src/entrypoints/machinery/post-result-comment.test.ts b/src/entrypoints/machinery/post-result-comment.test.ts
-index c3d31c17e..646252bd3 100644
+index c3d31c17e..971084ed6 100644
 --- a/src/entrypoints/machinery/post-result-comment.test.ts
 +++ b/src/entrypoints/machinery/post-result-comment.test.ts
 @@ -8,7 +8,7 @@ import { buildFooter } from "./lib/post-result/footer.ts";
@@ -1368,16 +1469,59 @@ index c3d31c17e..646252bd3 100644
  
  describe("post-result-comment.ts buildCommentBody", () => {
    test("mentions notify when there is no directive and the chain does not continue", () => {
-@@ -2200,6 +2200,9 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
+@@ -2195,15 +2195,52 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
+   const askCommand = { id: 800, body: "/engineer", created_at: minutesAt(0), user: { type: "User" } };
+   const openNode = { match: ["api", "repos/owner/repo/issues/700"], stdout: '{"state":"open"}' };
+   const post = { match: ["api", "comments"], stdout: "42" };
++  /**
++   * The node's state reads, in the order they were made: `nodeFacts`'s (the mention
++   * decision) and the judgment's (#1066). The comments listing is a different path and
++   * carries `--paginate`, so it is not one of these.
++   */
++  const stateReads = (r: { ghCalls: string[][] }) =>
++    r.ghCalls
++      .map((call, index) => ({ call, index }))
++      .filter(({ call }) => call.length === 2 && call[0] === "api" && call[1] === "repos/owner/repo/issues/700")
++      .map(({ index }) => index);
++  const postedAt = (r: { ghCalls: string[][] }) =>
++    r.ghCalls.findIndex((call) => call.includes("--method") && call.includes("POST"));
+ 
+   test("a person's handover posts when nothing newer stands on the thread", () => {
      const r = run(PERSON_ARGS, [listing([askCommand]), post, openNode]);
      expect(r.status, r.stderr).toBe(0);
      expect(r.post, "the comment posted").toHaveLength(1);
 +    // Read → judge → write (#1066): the thread is read at the judgment — after the
-+    // `facts` the mention decision read at the top — and before the comment.
++    // `facts` the mention decision read at the top — and before the comment. The node's
++    // state is read twice for the same reason, and the SECOND read is the one the
++    // judgment decides on: the test below gives it an answer the facts read never saw.
 +    expect(threadReadPrecedes(r.ghCalls, (call) => call.includes("--method") && call.includes("POST"))).toBe(true);
++    expect(stateReads(r)).toHaveLength(2);
++    expect(stateReads(r)[1]!).toBeLessThan(postedAt(r));
      expect(r.body).toContain("@octocat");
      expect(r.body).toContain("nothing runs next");
    });
+ 
++  test("the node's state is read again at the judgment, not taken from the facts read", () => {
++    // The mention decision reads the node once (`nodeFacts` → `readTargetState`) and then
++    // its parent over GraphQL; the judgment reads the node again through
++    // `threadStandingOn` (#1066). So there are TWO state reads, and the second sits after
++    // the parent read — the position a standing reused from `facts`, or one hoisted above
++    // `nodeFacts` to take its place, cannot produce. (`attempt` rules cannot tell the two
++    // apart: the GraphQL and comments calls match the same needles, so their counters
++    // move on every one of them.)
++    const r = run(PERSON_ARGS, [listing([askCommand]), post, openNode]);
++    expect(r.status, r.stderr).toBe(0);
++    const states = stateReads(r);
++    expect(states).toHaveLength(2);
++    const parentAt = r.ghCalls.findIndex((call) => call.includes("graphql"));
++    expect(parentAt).toBeGreaterThan(states[0]!);
++    expect(states[1]!).toBeGreaterThan(parentAt);
++    expect(states[1]!).toBeLessThan(postedAt(r));
++  });
++
+   test("a newer dispatch on the thread stands the person's handover down, and nothing posts", () => {
+     const r = run(PERSON_ARGS, [
+       listing([
 diff --git a/src/entrypoints/machinery/post-result-comment.ts b/src/entrypoints/machinery/post-result-comment.ts
 index 2e9f9dc28..1ca81aa2b 100644
 --- a/src/entrypoints/machinery/post-result-comment.ts
@@ -1469,7 +1613,7 @@ index 2e9f9dc28..1ca81aa2b 100644
      if (!verdict.stands) {
        console.error(`the result comment on #${values.number} stands down: ${verdict.why}`);
 diff --git a/src/entrypoints/machinery/reconcile-run-ending.test.ts b/src/entrypoints/machinery/reconcile-run-ending.test.ts
-index 559d03b2f..a6a8e0491 100644
+index 559d03b2f..29a12c3d9 100644
 --- a/src/entrypoints/machinery/reconcile-run-ending.test.ts
 +++ b/src/entrypoints/machinery/reconcile-run-ending.test.ts
 @@ -1,5 +1,5 @@
@@ -1479,16 +1623,93 @@ index 559d03b2f..a6a8e0491 100644
  
  /**
   * The run watch's reconciliation, asked of the script the workflow actually runs,
-@@ -245,6 +245,9 @@ describe("reconcile-run-ending.ts", () => {
+@@ -75,8 +75,21 @@ const LABELS_OFF = JSON.stringify(["other"]);
+ 
+ type FakeGhRules = NonNullable<Parameters<typeof runWithFakeGh>[2]>["rules"];
+ 
++/**
++ * `after` is the thread as the JUDGMENT's read finds it (#1066): the gates read once, the
++ * judgment reads again, and a test can put something on the second read the first never
++ * saw. Left out, both reads answer `comments`.
++ */
+ function rulesFor(
+-  opts: { comments?: Record<string, unknown>[]; commentsStdout?: string; labels?: string; postCode?: number; state?: "open" | "closed"; wearing?: string[] } = {},
++  opts: {
++    comments?: Record<string, unknown>[];
++    commentsStdout?: string;
++    after?: Record<string, unknown>[];
++    labels?: string;
++    postCode?: number;
++    state?: "open" | "closed";
++    wearing?: string[];
++  } = {},
+ ): FakeGhRules {
+   const rules: FakeGhRules = [
+     // Order matters: the comments path CONTAINS the issue path, so the more
+@@ -86,10 +99,23 @@ function rulesFor(
+       match: ["api", `repos/${REPO}/issues/${NUMBER}/comments`, "--jq"],
+       stdout: JSON.stringify(["<!-- atomaton:agent=engineer -->", "/engineer continue here"]),
+     },
+-    {
+-      match: ["api", `repos/${REPO}/issues/${NUMBER}/comments`],
+-      stdout: opts.commentsStdout ?? JSON.stringify(opts.comments ?? []),
+-    },
++    ...(opts.after === undefined
++      ? [{
++          match: ["api", `repos/${REPO}/issues/${NUMBER}/comments`],
++          stdout: opts.commentsStdout ?? JSON.stringify(opts.comments ?? []),
++        }]
++      : [
++          {
++            match: ["api", `repos/${REPO}/issues/${NUMBER}/comments`],
++            attempt: 1,
++            stdout: opts.commentsStdout ?? JSON.stringify(opts.comments ?? []),
++          },
++          {
++            match: ["api", `repos/${REPO}/issues/${NUMBER}/comments`],
++            attempt: 2,
++            stdout: JSON.stringify(opts.after),
++          },
++        ]),
+   ];
+   // The state read `applyTurnLabels` has made since #352, answered only when a test
+   // names the state — the tests that do not keep the pre-#352 shape, where the
+@@ -245,11 +271,35 @@ describe("reconcile-run-ending.ts", () => {
      ];
      const r = run(argv(), rulesFor({ comments }));
      expect(r.status).toBe(0);
-+    // Read → judge → write (#1066): the notice's thread read is the judgment's own, made
-+    // at the call rather than reused from the gates above, and it precedes the notice.
++    // Read → judge → write (#1066): the gates' read and then the judgment's own — two
++    // unified-comments reads, the notice after the LAST of them. A reused listing makes
++    // it one.
++    const threadReads = r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
++    expect(threadReads).toHaveLength(2);
 +    expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
      const body = postedNotice(r);
      expect(body).toContain(`atomaton:ended=done answers=${ASK} run=${RUN_ID}`);
      expect(r.ghCalls.some((argv) => argv.includes("--remove-label"))).toBe(true);
+   });
+ 
++  test("a word that lands between the gates and the judgment stands the notice down", () => {
++    // The gates read the thread once to find the dead ask; the judgment reads it again
++    // (#1066), and the second read is what it decides on. A newer dispatch marker landed
++    // in that window: judged on the gates' listing the notice would post, and the person
++    // would be handed a turn the marker already took. Read the notice bytes, not the
++    // stderr: the stand-down is the absence of a notice.
++    const comments = [
++      apiComment(ending("done", 41, 9, "engineer"), 41),
++      command("/engineer\ndo the thing", ASK),
++      apiComment(claim()),
++    ];
++    const marker = "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.";
++    const r = run(argv(), rulesFor({ comments, after: [...comments, apiComment(marker, 90, LATER)] }));
++    expect(r.status).toBe(0);
++    expect(postedNotice(r)).toBeUndefined();
++    expect(r.stderr).toContain("stands down");
++  });
++
+   test("the checks are never read on this path, so a conclusion on them stands nothing down", () => {
+     // #1020's parent decision: the concluded-check stand-down belongs to the expiry
+     // whose machinery-side wait stands behind the checks. This path holds no such
 diff --git a/src/entrypoints/machinery/reconcile-run-ending.ts b/src/entrypoints/machinery/reconcile-run-ending.ts
 index 9626d1a62..ea809e612 100644
 --- a/src/entrypoints/machinery/reconcile-run-ending.ts
@@ -1533,7 +1754,7 @@ index 9626d1a62..ea809e612 100644
    if (!verdict.stands) {
      console.error(`reconcile-run-ending: the missing-ending notice on #${number} stands down: ${verdict.why}`);
 diff --git a/src/entrypoints/machinery/report-cancelled-run.test.ts b/src/entrypoints/machinery/report-cancelled-run.test.ts
-index fe22cf789..dc9eac80b 100644
+index fe22cf789..363aec3ec 100644
 --- a/src/entrypoints/machinery/report-cancelled-run.test.ts
 +++ b/src/entrypoints/machinery/report-cancelled-run.test.ts
 @@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
@@ -1545,12 +1766,13 @@ index fe22cf789..dc9eac80b 100644
  import { AGENT_TAG, ENDED_TAG, LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
  import { recoveryLines } from "../../domain/work/comment-command.ts";
  
-@@ -50,6 +50,9 @@ describe("report-cancelled-run.ts", () => {
+@@ -50,6 +50,10 @@ describe("report-cancelled-run.ts", () => {
        rules: [standingThread, endingPost(), openNode],
      });
      expect(r.status).toBe(0);
-+    // Read → judge → write (#1066): the ending posts after the thread read the judgment
-+    // decided on.
++    // Read → judge → write (#1066): the ending posts after the thread read. The script
++    // makes no call before the judgment, so this records the shape — it cannot tell a
++    // read at the judgment from one hoisted to the top.
 +    expect(threadReadPrecedes(r.ghCalls, (call) => call.includes("--method") && call.includes("POST"))).toBe(true);
      const body = bodyOf(r);
      // The identity is the whole point: an ending that does not name the ask and run
@@ -1601,7 +1823,7 @@ index 727cc416d..3829cbf43 100644
      if (!verdict.stands) {
        console.error(`the cancelled run's ending on #${values.number} stands down: ${verdict.why}`);
 diff --git a/src/entrypoints/machinery/request-stop.test.ts b/src/entrypoints/machinery/request-stop.test.ts
-index 4d999a47f..399e33d89 100644
+index 4d999a47f..e0a53b67a 100644
 --- a/src/entrypoints/machinery/request-stop.test.ts
 +++ b/src/entrypoints/machinery/request-stop.test.ts
 @@ -9,7 +9,7 @@ import {
@@ -1613,17 +1835,82 @@ index 4d999a47f..399e33d89 100644
  import { ENDED_TAG, HANDOVER_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
  import { readers } from "../../adapters/github/thread.ts";
  import { shapedThread } from "../../domain/work/thread.ts";
-@@ -551,6 +551,10 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
+@@ -495,9 +495,10 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
+   const ASK = 500;
+   const ask = { id: ASK, body: "<!-- atomaton:dispatch=engineer -->", created_at: minutesAgo(90), user: { type: "Bot" } };
+ 
+-  // The thread reads, in order: the park's read, the standing-ask read, the
+-  // judgment's read. The first two see the node as the stop read it; the third is
+-  // where each test puts what arrived in the window.
++  // The attempts answer the reads before the judgment — the stop's own reads and the ones
++  // that find the ask stranded, four of them today — and the tail answers every read after
++  // them, which is the judgment's own (#1066). So the tail is where each test puts what
++  // arrived in the window, and a handback judged on a reused listing never sees it.
+   const thread = (attempts: { attempt: number; comments: unknown[] }[], tail: { comments: unknown[]; code?: number } | undefined, code = 0) =>
+     [
+       ...attempts.map(({ attempt, comments }) => ({
+@@ -544,20 +545,30 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
+ 
+   test("the stranded-ask handback posts and moves the labels when nothing newer took the turn", () => {
+     const r = stop(
+-      // The thread reads, in order: the subtree read, the park's read, the standing-ask
+-      // read — all before the judgment, which is the tail.
+-      [{ attempt: 1, comments: [ask] }, { attempt: 2, comments: [ask] }, { attempt: 3, comments: [ask] }],
++      [
++        { attempt: 1, comments: [ask] },
++        { attempt: 2, comments: [ask] },
++        { attempt: 3, comments: [ask] },
++        { attempt: 4, comments: [ask] },
++      ],
+       { comments: [ask] },
        [],
      );
      expect(r.status).toBe(0);
-+    // Read → judge → write (#1066): the handback's thread read is the judgment's own,
-+    // made at the call after the reads that found the ask stranded, and it precedes the
-+    // notice the judgment decides on.
++    // Read → judge → write (#1066): four reads happen before the judgment and the
++    // judgment makes its own fifth, which the notice follows. The tail in this file's
++    // `thread()` fixture IS that fifth read, so the "claimed in the window" case below
++    // puts a claim on it that the four before never saw — a reused listing makes it four,
++    // and the claim is never read at all.
++    expect(r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"))).toHaveLength(5);
 +    expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
      expect(posted(r), "the receipt, then the record").toHaveLength(2);
      expect(labelCalls(r).some((call) => call.includes("--add-label") && call.includes("atomaton/waiting-for-person"))).toBe(true);
    });
+ 
+   test("a run that claimed the ask in the window stands the stranded handback down", () => {
+     const r = stop(
+-      [{ attempt: 1, comments: [ask] }, { attempt: 2, comments: [ask] }, { attempt: 3, comments: [ask] }],
++      [{ attempt: 1, comments: [ask] }, { attempt: 2, comments: [ask] }, { attempt: 3, comments: [ask] }, { attempt: 4, comments: [ask] }],
+       {
+         comments: [
+           ask,
+@@ -577,7 +588,7 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
+ 
+   test("a newer dispatch on the thread stands the stranded handback down", () => {
+     const r = stop(
+-      [{ attempt: 1, comments: [ask] }, { attempt: 2, comments: [ask] }, { attempt: 3, comments: [ask] }],
++      [{ attempt: 1, comments: [ask] }, { attempt: 2, comments: [ask] }, { attempt: 3, comments: [ask] }, { attempt: 4, comments: [ask] }],
+       {
+         comments: [
+           ask,
+@@ -598,7 +609,7 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
+ 
+   test("an unreadable thread stands the stranded handback down", () => {
+     const r = stop(
+-      [{ attempt: 1, comments: [ask] }, { attempt: 2, comments: [ask] }, { attempt: 3, comments: [ask] }],
++      [{ attempt: 1, comments: [ask] }, { attempt: 2, comments: [ask] }, { attempt: 3, comments: [ask] }, { attempt: 4, comments: [ask] }],
+       { comments: [], code: 1 },
+       [],
+     );
+@@ -633,7 +644,7 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
+       },
+     ];
+     const r = stop(
+-      [{ attempt: 1, comments: parked }, { attempt: 2, comments: parked }, { attempt: 3, comments: parked }],
++      [{ attempt: 1, comments: parked }, { attempt: 2, comments: parked }, { attempt: 3, comments: parked }, { attempt: 4, comments: parked }],
+       { comments: parked },
+       [],
+     );
 diff --git a/src/entrypoints/machinery/request-stop.ts b/src/entrypoints/machinery/request-stop.ts
 index 43012feb2..a96820fd3 100644
 --- a/src/entrypoints/machinery/request-stop.ts
