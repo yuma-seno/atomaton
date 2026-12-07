@@ -2834,6 +2834,49 @@
     ]
   },
   {
+    "path": "sessions/issue-1042/atomaton.json",
+    "agent": "atomaton",
+    "messages": 22,
+    "calls": 9,
+    "failed": 0,
+    "refused": 0,
+    "skills": [
+      "conventions"
+    ],
+    "reported": true,
+    "tools": {
+      "grep": 2,
+      "read": 3,
+      "load_skill": 1,
+      "bash": 3
+    },
+    "acts": {
+      "other": 2,
+      "open": 1
+    },
+    "runs": [
+      {
+        "compactions": 0,
+        "ended": "2026-12-07T16:00:36Z",
+        "ended_because": "completed",
+        "iterations": 9,
+        "loop_recoveries": 0,
+        "messages": 22,
+        "seconds": 227,
+        "server_calls": {
+          "files": {
+            "grep": 2,
+            "read": 3
+          },
+          "shell": {
+            "bash": 3
+          }
+        },
+        "started": "2026-12-07T15:56:49Z"
+      }
+    ]
+  },
+  {
     "path": "sessions/issue-109/archive/atomaton-1.json",
     "agent": "atomaton",
     "messages": 63,
