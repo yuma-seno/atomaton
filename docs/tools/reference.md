@@ -73,9 +73,12 @@ that stopped early names the path to continue from. `read` also returns a pictur
 a picture, so an agent whose definition sets
 [`vision: true`](../agents/reference.md#vision) can look at a screenshot in the
 repository; one without it gets a note saying the picture was withheld. `grep`
-searches contents and takes `glob` to narrow which files and `context` for the
-lines around a match — a bare name (`*.ts`) narrows by file name, a path-shaped
-glob (`src/**/*.ts`) by whole path, so one spelling reads the same in both. `glob`
+searches contents and requires `path`: the file or directory to search, with
+`path: "."` for the whole working tree — the one spelling `node_modules` and `.git`
+are skipped under, and `exclude: []` is the way past them. A narrower path is
+searched exactly as named. `glob` narrows which files, and `context` adds the lines
+around a match: a bare name (`*.ts`) narrows by file name, a path-shaped glob
+(`src/**/*.ts`) by whole path, so one spelling reads the same in both. `glob`
 matches paths and never reads a file, so it does not replace a grep — it answers
 where something is by name. There is no
 `directory_tree`: it returns the whole tree, always, and there is no question
