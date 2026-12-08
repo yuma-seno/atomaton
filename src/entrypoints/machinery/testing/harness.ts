@@ -34,6 +34,16 @@ export interface FakeGhRule {
    */
   attempt?: number;
   /**
+   * Answer with the body of the most recent write that carried one.
+   *
+   * For a script that reads its own write back: `commentOnVerified` posts a comment and
+   * then fetches it to check the body arrived as written, and the body is composed per
+   * run, so no fixture can name it in advance. The fake reads it out of the shared call
+   * log. See `testing/bin/gh`.
+   */
+  echoLastBody?: boolean;
+
+  /**
    * Files this rule puts on disk, for a subcommand that downloads rather than answers.
    *
    * `gh release download` writes an asset and prints nothing useful, so a fixture for
@@ -265,6 +275,44 @@ export function runScript(name: string, env: Record<string, string> = {}) {
     env: { ...hermeticEnv(), ...env },
   });
 }
+
+/**
+ * Every comment write in a run, with the node it landed on.
+ *
+ * Two spellings, because the machinery uses two: `gh issue comment <n> --repo r --body B`,
+ * and `gh api repos/r/issues/<n>/comments --method POST -f body=B` where the id the post
+ * answers with is the point. A test that counted only the first would read a read-back post
+ * as nothing having been written.
+ */
+export function commentWrites(ghCalls: readonly (readonly string[])[]): { number: string; body: string }[] {
+  const writes: { number: string; body: string }[] = [];
+  for (const call of ghCalls) {
+    if (call[0] === "issue" && call[1] === "comment") {
+      const at = call.indexOf("--body");
+      writes.push({ number: call[2] ?? "", body: at === -1 ? "" : (call[at + 1] ?? "") });
+      continue;
+    }
+    if (call[0] !== "api" || !call.includes("POST")) continue;
+    const url = call.find((arg) => /\/issues\/[^/]+\/comments$/.test(arg));
+    const field = call.find((arg) => arg.startsWith("body="));
+    if (url === undefined || field === undefined) continue;
+    writes.push({ number: /\/issues\/([^/]+)\/comments$/.exec(url)?.[1] ?? "", body: field.slice("body=".length) });
+  }
+  return writes;
+}
+
+/**
+ * The rules every test of a comment-posting script needs now that a post can be read back.
+ *
+ * `commentOnVerified` posts through `gh api --method POST` and then fetches the comment by
+ * id, so a fixture has to answer both. Prepended to a test's own rules -- the thread read
+ * for a node also matches the POST's URL, so these have to come first -- and overridable by
+ * a test that wants the post to fail: pass its own rule before them.
+ */
+export const COMMENT_READBACK_RULES: FakeGhRule[] = [
+  { match: ["--method", "POST", "comments"], stdout: "900001" },
+  { match: ["api", "issues/comments/", ".body"], echoLastBody: true },
+];
 
 /** Parse a `$GITHUB_OUTPUT` file's `key=value` lines into an object. */
 export function parseGithubOutput(text: string): Record<string, string> {

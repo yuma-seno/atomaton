@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FAKE_GH_IMPL } from "../../entrypoints/machinery/testing/fake-gh-env.ts";
-import { importable, runWithFakeGh } from "../../entrypoints/machinery/testing/harness.ts";
+import { COMMENT_READBACK_RULES, commentWrites, importable, runWithFakeGh } from "../../entrypoints/machinery/testing/harness.ts";
 import { STOP_TAG } from "./tags.ts";
 
 /**
@@ -181,17 +181,18 @@ describe("requestStopAcross", () => {
       writeFileSync(
         script,
         `const { requestStopAcross } = await import(${JSON.stringify(importable(SRC))});
-const result = requestStopAcross("o/r", 9, { receipt: ${JSON.stringify(RECEIPT)}, actor: ${JSON.stringify(actor)} });
+const result = requestStopAcross("o/r", 9, { receipt: () => ${JSON.stringify(RECEIPT)}, actor: ${JSON.stringify(actor)} });
 process.stdout.write(JSON.stringify(result));
 `,
       );
-      const r = runWithFakeGh(script, [], { env: { GITHUB_REPOSITORY: "o/r" }, rules: [...rules, POST] });
+      const r = runWithFakeGh(script, [], {
+        env: { GITHUB_REPOSITORY: "o/r" },
+        rules: [...COMMENT_READBACK_RULES, ...rules, POST],
+      });
       if (r.status !== 0) throw new Error(`the adapter failed: ${r.stderr || r.stdout}`);
       return {
         result: JSON.parse(r.stdout) as StopRun["result"],
-        posts: r.ghCalls
-          .filter((call) => call[0] === "issue" && call[1] === "comment")
-          .map((call) => call[call.indexOf("--body") + 1] ?? ""),
+        posts: commentWrites(r.ghCalls).map((write) => write.body),
       };
     } finally {
       rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
@@ -264,7 +265,10 @@ process.stdout.write(JSON.stringify(result));
       subIssues(10, 11),
     ]);
     expect(result.root).toBe("suppressed");
-    expect(result.suppressed).toEqual([9, 10]);
+    // The descendants are written first, so the root's suppression is decided — and
+    // recorded — after theirs. The order is the fix: a list composed before the writes is
+    // a receipt that names work it has not reached.
+    expect(result.suppressed).toEqual([10, 9]);
     expect(result.stopped).toEqual([10, 11]);
     expect(posts).toHaveLength(2);
     expect(posts[0]).toContain(STOP_TAG.write("requested"));
@@ -273,6 +277,57 @@ process.stdout.write(JSON.stringify(result));
     // Somebody else asked for #11 and did not act: the notice is what tells them why a
     // stop arrived on an issue nobody typed on.
     expect(posts[1]).toContain("reached this work");
+  });
+
+  /**
+   * The receipt is composed from what the posts ANSWERED (#1126).
+   *
+   * It used to be composed from the tree the stop was about to walk, so a descendant whose
+   * notice could not be posted was named as reached, and the only trace was a warning in
+   * the job log. Here #10 fails and #11 succeeds: the receipt has to name #11 and say that
+   * #10 was not reached, which is the opposite of what the old order wrote.
+   */
+  test("a descendant the stop could not reach is not named as reached, and the receipt says so", () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-stoptree-"));
+    try {
+      const script = join(dir, "call.ts");
+      writeFileSync(
+        script,
+        `const { requestStopAcross } = await import(${JSON.stringify(importable(SRC))});
+const result = requestStopAcross("o/r", 9, {
+  receipt: (p) => ${JSON.stringify(RECEIPT)} + " reached=" + p.reached.join(",") + " unreached=" + p.unreached.join(","),
+  actor: "octocat",
+  rootReceiptOnlyRepeats: false,
+});
+process.stdout.write(JSON.stringify(result));
+`,
+      );
+      const r = runWithFakeGh(script, [], {
+        env: { GITHUB_REPOSITORY: "o/r" },
+        rules: [
+          ...COMMENT_READBACK_RULES,
+          { match: ["api", "issues/9/comments"], stdout: IDLE },
+          { match: ["api", "issues/9"], stdout: node("octocat") },
+          { match: ["api", "issues/10/comments"], stdout: RUNNING },
+          { match: ["api", "issues/10"], stdout: node("octocat") },
+          { match: ["api", "issues/11/comments"], stdout: RUNNING },
+          { match: ["api", "issues/11"], stdout: node("hubot") },
+          // The one notice that cannot be posted, and it is matched before the catch-all.
+          { match: ["issue", "comment", "10"], code: 1, stdout: "gh: server error" },
+          NO_PRS,
+          subIssues(10, 11),
+          POST,
+        ],
+      });
+      expect(r.status).toBe(0);
+      const result = JSON.parse(r.stdout) as StopRun["result"];
+      expect(result.stopped).toEqual([11]);
+      expect(result.problems.some((problem) => problem.includes("#10"))).toBe(true);
+      const receipt = commentWrites(r.ghCalls).map((write) => write.body).join("\n");
+      expect(receipt).toContain("reached=11 unreached=10");
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    }
   });
 
   // #297's shape: a `/stop` that also carried other commands. The deleted comment's text
@@ -286,7 +341,7 @@ process.stdout.write(JSON.stringify(result));
         script,
         `const { requestStopAcross } = await import(${JSON.stringify(importable(SRC))});
 const result = requestStopAcross("o/r", 9, {
-  receipt: ${JSON.stringify(RECEIPT)},
+  receipt: () => ${JSON.stringify(RECEIPT)},
   actor: "octocat",
   rootReceiptOnlyRepeats: false,
 });
@@ -296,6 +351,7 @@ process.stdout.write(JSON.stringify(result));
       const r = runWithFakeGh(script, [], {
         env: { GITHUB_REPOSITORY: "o/r" },
         rules: [
+          ...COMMENT_READBACK_RULES,
           { match: ["api", "issues/9/comments"], stdout: RUNNING },
           { match: ["api", "issues/9"], stdout: node("octocat") },
           NO_PRS,
@@ -307,7 +363,7 @@ process.stdout.write(JSON.stringify(result));
       const result = JSON.parse(r.stdout) as StopRun["result"];
       expect(result.root).toBe("posted");
       expect(result.suppressed).toEqual([]);
-      expect(r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment")).toHaveLength(1);
+      expect(commentWrites(r.ghCalls)).toHaveLength(1);
     } finally {
       rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     }

@@ -69,12 +69,24 @@ export function stopOnCloseBody(args: {
   rootRunning: boolean;
   /** The nodes under the root that were closed. */
   closed: readonly number[];
+  /** The open nodes under the root that could not be closed. */
+  unclosed: readonly number[];
   /** The nodes under the root a stop was posted on. */
   stopped: readonly number[];
+  /** The nodes under the root a stop could not be posted on. */
+  unreached: readonly number[];
 }): string {
   const lines = [LLM_CONTEXT_TAG.write("exclude")];
   if (args.rootRunning) lines.push(STOP_TAG.write("requested"));
-  lines.push(stopOnCloseNotice(args.number, args.rootRunning), closedTheTreeNotice(args.closed, args.stopped));
+  lines.push(
+    stopOnCloseNotice(args.number, args.rootRunning),
+    closedTheTreeNotice({
+      closed: args.closed,
+      unclosed: args.unclosed,
+      stopped: args.stopped,
+      unreached: args.unreached,
+    }),
+  );
   return lines.join("\n");
 }
 
@@ -130,14 +142,21 @@ function main(): void {
   }
 
   const result = closeSubtreeUnder(repo, root, {
-    receipt: stopOnCloseBody({
-      number: root,
-      rootRunning,
-      closed: toClose.map((n) => n.number),
-      // The descendants only: the root is what the notice's own sentence is about, and
-      // listing it among "runs were going on" as well would say it twice.
-      stopped: nodesToStop(under).map((n) => n.number),
-    }),
+    // Composed from what the closes and the stop notices ANSWERED. The lists used to be
+    // read off the tree before either ran, so a node GitHub refused to close was named on
+    // the receipt as closed.
+    //
+    // The descendants only: the root is what the notice's own sentence is about, and
+    // listing it among "runs were going on" as well would say it twice.
+    receipt: (propagation) =>
+      stopOnCloseBody({
+        number: root,
+        rootRunning,
+        closed: propagation.closed,
+        unclosed: propagation.unclosed,
+        stopped: propagation.reached,
+        unreached: propagation.unreached,
+      }),
     actor: closer,
   });
   result.problems.push(...readProblems);

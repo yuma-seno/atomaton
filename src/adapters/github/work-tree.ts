@@ -38,7 +38,7 @@
  * leaves work running with nobody told.
  */
 import { gh, ghRead } from "./gh.ts";
-import { commentOn } from "./comments.ts";
+import { commentOn, commentOnVerified } from "./comments.ts";
 import { issueLinks } from "./issue-links.ts";
 import { commentBodies, runInFlight } from "./thread.ts";
 import { issueOutcome, pullRequestOutcome, saysOpen } from "./outcome.ts";
@@ -358,6 +358,27 @@ export type ReceiptOutcome =
   | "failed";
 
 /**
+ * What a subtree-wide stop or close actually achieved, in the words its receipt uses.
+ *
+ * A receipt that names work a stop reached, or work a close closed, is a claim about
+ * writes that had not happened when the receipt was written. The adapter posts the
+ * subtree first and composes the receipt from this, so every past tense on the thread is
+ * one it saw the answer for — and a node it could not reach is named as unreached rather
+ * than dropped, because a stop that silently covered less than it said is the failure
+ * this exists for.
+ */
+export interface SubtreePropagation {
+  /** Descendants a stop request was posted on. */
+  reached: number[];
+  /** Descendants whose stop request could not be posted. */
+  unreached: number[];
+  /** Nodes under the root a close closed. Only the close path fills this. */
+  closed: number[];
+  /** Open nodes the close could not close. Only the close path fills this. */
+  unclosed: number[];
+}
+
+/**
  * What a subtree-wide stop posts on the node the person named.
  *
  * The receipt is what a reader needs; the tag is what a running job needs. They are not
@@ -366,8 +387,16 @@ export type ReceiptOutcome =
  * are watching for one.
  */
 export interface SubtreeStopRequest {
-  /** The root's comment, person-facing prose included. */
-  receipt: string;
+  /**
+   * The root's comment, built from what the propagation achieved.
+   *
+   * A function rather than a string, and that is the fix for the receipt that was written
+   * before its own subjects: "it also reached #12" was composed from the tree the stop
+   * was ABOUT to walk, so a descendant whose post failed was still named as reached, and
+   * the only trace was a warning in the job log. The adapter has the answers by the time
+   * it asks for the body.
+   */
+  receipt: (propagation: SubtreePropagation) => string;
   /** The login whose action this is. "" suppresses nothing, and resolves nobody. */
   actor: string;
   /**
@@ -405,13 +434,35 @@ export interface SubtreeStop {
   problems: string[];
 }
 
+/** What a subtree-wide close did. */
+export interface SubtreeClose extends SubtreeStop {
+  /** The nodes that were closed, the root excluded — GitHub closed that one already. */
+  closed: number[];
+}
+
 /**
- * Ask every running node under `root` to stop, and post the root's comment.
+ * Ask every running node under `root` to stop, post the root's comment, and — for the
+ * close path — close what the stop covered.
  *
- * Shared by stop and close, which differ in what they do afterwards and in the notice
- * a descendant reads — not in who they tell, or in how they decide whether to.
+ * Two orders matter here, and both are the opposite of what they were:
+ *
+ *   - the descendants first, the root's receipt last. The receipt says what the stop
+ *     reached and what a close closed, and neither is known before the writes have
+ *     answered. The root's own tag is a second or two later than it used to be; a
+ *     receipt that names work it never reached is wrong for as long as the thread lives.
+ *   - the CLOSES after every stop request. A run about to be closed out from under is
+ *     told before it is, and a notification posted after the close would reach a run
+ *     that had already lost the node it was working on.
+ *
+ * The root's comment is posted through `commentOnVerified`, because it is the write that
+ * gates another one: `request-stop.ts` deletes the person's `/stop` only once that
+ * receipt has been read back (for the text it preserves) and that read-back is what the
+ * caller's fatal check reads.
+ *
+ * Shared by stop and close, which differ in the notice a descendant reads and in whether
+ * the descendants are closed — not in who they tell, or in how they decide whether to.
  */
-function stopAcross(args: {
+function across(args: {
   repo: string;
   root: number;
   /** The subtree, root included. */
@@ -419,11 +470,14 @@ function stopAcross(args: {
   request: SubtreeStopRequest;
   /** What a reached descendant reads: `stopReachedNotice` or `closeReachedNotice`. */
   reached: (root: number) => string;
+  /** Close the open descendants, after every stop request has gone out. */
+  closes: boolean;
   problems: string[];
-}): SubtreeStop {
+}): SubtreeClose {
   const { repo, root, all, request, problems } = args;
   const stopped: number[] = [];
   const suppressed: number[] = [];
+  const propagation: SubtreePropagation = { reached: [], unreached: [], closed: [], unclosed: [] };
   const requester = requesterLookup(repo, request.actor);
   const rootRunning = all.find((node) => node.number === root)?.running === true;
 
@@ -442,25 +496,6 @@ function stopAcross(args: {
         all.some((node) => node.running && sameLogin(rootRequester, requester(node.number))),
     });
 
-  // The receipt, or the stop request on its own when the receipt would only repeat the
-  // run's report — the tags, and the one line that keeps the comment from reading as
-  // blank. With no run on the root there is no tag to carry, and nothing is posted
-  // there: a comment carrying no stop would notify the very person the suppression
-  // spares, and a stop on a node nobody is watching requests nothing.
-  const rootBody = rootRepeats ? (rootRunning ? stopRequestTagsOnly() : "") : request.receipt;
-  let rootOutcome: ReceiptOutcome;
-  if (rootBody === "") {
-    suppressed.push(root);
-    rootOutcome = "suppressed";
-  } else if (!commentOn(repo, root, rootBody)) {
-    problems.push(`could not post the stop request on #${root}`);
-    rootOutcome = "failed";
-  } else {
-    if (rootRepeats) suppressed.push(root);
-    if (rootRunning) stopped.push(root);
-    rootOutcome = rootRepeats ? "suppressed" : "posted";
-  }
-
   for (const node of nodesToStop(descendants(all, root))) {
     const quiet =
       receiptRepeatsRunReport({
@@ -473,13 +508,55 @@ function stopAcross(args: {
       : withLLMContext("exclude", [STOP_TAG.write("requested"), args.reached(root)].join("\n"));
     if (commentOn(repo, node.number, body)) {
       stopped.push(node.number);
+      propagation.reached.push(node.number);
       if (quiet) suppressed.push(node.number);
     } else {
+      propagation.unreached.push(node.number);
       problems.push(`could not post the stop request on #${node.number}`);
     }
   }
 
-  return { stopped, suppressed, root: rootOutcome, problems };
+  if (args.closes) {
+    for (const node of nodesToClose(descendants(all, root))) {
+      // A pull request is closed through its own command; `gh issue close` refuses one.
+      const closeIt = node.kind === "pr"
+        ? gh("pr", "close", String(node.number), "--repo", repo)
+        : gh("issue", "close", String(node.number), "--repo", repo);
+      if (closeIt.code === 0) propagation.closed.push(node.number);
+      else {
+        propagation.unclosed.push(node.number);
+        problems.push(`could not close #${node.number}`);
+      }
+    }
+  }
+
+  // The receipt, or the stop request on its own when the receipt would only repeat the
+  // run's report — the tags, and the one line that keeps the comment from reading as
+  // blank. With no run on the root there is no tag to carry, and nothing is posted
+  // there: a comment carrying no stop would notify the very person the suppression
+  // spares, and a stop on a node nobody is watching requests nothing.
+  const rootBody = rootRepeats ? (rootRunning ? stopRequestTagsOnly() : "") : request.receipt(propagation);
+  let rootOutcome: ReceiptOutcome;
+  if (rootBody === "") {
+    suppressed.push(root);
+    rootOutcome = "suppressed";
+  } else {
+    const posted = commentOnVerified(repo, root, rootBody);
+    if (!posted.ok) {
+      problems.push(
+        posted.id === null
+          ? `could not post the stop request on #${root}`
+          : `the stop request on #${root} did not read back as it was written`,
+      );
+      rootOutcome = "failed";
+    } else {
+      if (rootRepeats) suppressed.push(root);
+      if (rootRunning) stopped.push(root);
+      rootOutcome = rootRepeats ? "suppressed" : "posted";
+    }
+  }
+
+  return { stopped, suppressed, root: rootOutcome, problems, closed: propagation.closed };
 }
 
 /**
@@ -496,20 +573,15 @@ function stopAcross(args: {
  */
 export function requestStopAcross(repo: string, root: number, request: SubtreeStopRequest): SubtreeStop {
   const { nodes, problems } = readWorkTree(repo, root);
-  return stopAcross({
+  return across({
     repo,
     root,
     all: subtree(nodes, root),
     request,
     reached: stopReachedNotice,
+    closes: false,
     problems,
   });
-}
-
-/** What a subtree-wide close did. */
-export interface SubtreeClose extends SubtreeStop {
-  /** The nodes that were closed, the root excluded — GitHub closed that one already. */
-  closed: number[];
 }
 
 /**
@@ -521,25 +593,13 @@ export interface SubtreeClose extends SubtreeStop {
  */
 export function closeSubtreeUnder(repo: string, root: number, request: SubtreeStopRequest): SubtreeClose {
   const { nodes, problems } = readWorkTree(repo, root);
-  const all = subtree(nodes, root);
-  const result = stopAcross({
+  return across({
     repo,
     root,
-    all,
+    all: subtree(nodes, root),
     request,
     reached: closeReachedNotice,
+    closes: true,
     problems,
   });
-  const closed: number[] = [];
-
-  for (const node of nodesToClose(descendants(all, root))) {
-    // A pull request is closed through its own command; `gh issue close` refuses one.
-    const closeIt = node.kind === "pr"
-      ? gh("pr", "close", String(node.number), "--repo", repo)
-      : gh("issue", "close", String(node.number), "--repo", repo);
-    if (closeIt.code === 0) closed.push(node.number);
-    else result.problems.push(`could not close #${node.number}`);
-  }
-
-  return { ...result, closed };
 }

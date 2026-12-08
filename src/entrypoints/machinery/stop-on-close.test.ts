@@ -1,6 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { COMMENT_READBACK_RULES, commentWrites, makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+
+/**
+ * Every comment write a run made, whichever spelling it used: the root's receipt goes
+ * through `gh api --method POST` because its body is read back, a descendant's notice
+ * through `gh issue comment`.
+ */
+const writes = (r: { ghCalls: string[][] }) => commentWrites(r.ghCalls);
+
+/** The body posted on `number`, or "" when nothing was. */
+const bodyOn = (r: { ghCalls: string[][] }, number: string) =>
+  writes(r).find((write) => write.number === number)?.body ?? "";
 
 /**
  * Closing ends a line of work, not one node. What these assert is the reach: the right
@@ -86,7 +97,7 @@ describe("stop-on-close.ts", () => {
       return runWithFakeGh(scriptPath("stop-on-close.ts"), args, {
         cwd: configDir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
-        rules,
+        rules: [...COMMENT_READBACK_RULES, ...rules],
       });
     } finally {
       rmSync(configDir, { recursive: true, force: true });
@@ -102,7 +113,7 @@ describe("stop-on-close.ts", () => {
       { match: ["issue", "comment"] },
     ]);
     expect(r.status).toBe(0);
-    const comment = r.ghCalls.find((c) => c.includes("comment"))?.join(" ") ?? "";
+    const comment = writes(r).map((write) => write.body).join("\n");
     // The stop tag is the request: the running job polls for it. Without it this is a
     // notice telling somebody a stop is coming that never arrives.
     expect(comment).toContain("atomaton:stop=requested");
@@ -150,7 +161,7 @@ describe("stop-on-close.ts", () => {
       NO_NATIVE_LINKS,
     ]);
     expect(r.status).toBe(0);
-    expect(r.ghCalls.some((c) => c.includes("comment"))).toBe(false);
+    expect(writes(r)).toEqual([]);
     expect(r.ghCalls.some((c) => c.includes("close"))).toBe(false);
   });
 
@@ -181,7 +192,7 @@ describe("stop-on-close.ts", () => {
       { match: ["issue", "close"] },
     ]);
     expect(r.status).toBe(0);
-    const toChild = r.ghCalls.find((c) => c.includes("comment") && c.includes("807"))?.join(" ") ?? "";
+    const toChild = bodyOn(r, "807");
     expect(toChild).toContain("atomaton:stop=requested");
     expect(toChild).toContain("#803 was closed");
   });
@@ -241,7 +252,7 @@ describe("stop-on-close.ts", () => {
         { match: ["issue", "comment"] },
       ]);
       expect(r.status).toBe(0);
-      const commented = r.ghCalls.filter((c) => c.includes("comment")).map((c) => c.join(" "));
+      const commented = writes(r).map((write) => write.body);
       expect(commented, JSON.stringify(commented)).toEqual([]);
       expect(r.ghCalls.some((c) => c.join(" ").includes("atomaton:stop=requested"))).toBe(false);
     });
@@ -267,7 +278,7 @@ describe("stop-on-close.ts", () => {
         { match: ["issue", "close"] },
       ]);
       expect(r.status).toBe(0);
-      const toRoot = r.ghCalls.find((c) => c.includes("comment") && c.includes("803"))?.join(" ") ?? "";
+      const toRoot = bodyOn(r, "803");
       expect(toRoot).toContain("#803 stays closed");
       // The two claims #443 got wrong: nothing was running on the root, and #817 was
       // not a run being stopped.
@@ -295,13 +306,37 @@ describe("stop-on-close.ts", () => {
       { match: ["issue", "close"] },
     ]);
     expect(r.status).toBe(0);
-    const toRoot = r.ghCalls.find((c) => c.includes("comment") && c.includes("803"))?.join(" ") ?? "";
+    const toRoot = bodyOn(r, "803");
     expect(toRoot).not.toContain("an agent was working on it");
     expect(toRoot).not.toContain("atomaton:stop=requested");
     // The child is named as what was stopped, and the tag is where its job polls.
     expect(toRoot).toContain("Runs were going on #807");
-    const toChild = r.ghCalls.find((c) => c.includes("comment") && c.includes("807"))?.join(" ") ?? "";
+    const toChild = bodyOn(r, "807");
     expect(toChild).toContain("atomaton:stop=requested");
+  });
+
+  /**
+   * A close GitHub refused is named on the receipt (#1126).
+   *
+   * The receipt used to be composed from the open nodes under the root BEFORE the closes
+   * ran, so a node that could not be closed was named as closed and the only trace was
+   * `::warning::could not close #807` in a job log nobody opens. The receipt is written
+   * after the closes now, and it says what happened.
+   */
+  test("a close that did not happen is named on the receipt, not only in the log", () => {
+    const r = run(CLOSED_ARGS, [
+      { match: ["api", "issues/803/comments"], stdout: IDLE_THREAD },
+      { match: ["api", "issues/807/comments"], stdout: IDLE_THREAD },
+      { match: ["api", "issues/803"], stdout: JSON.stringify({ state: "closed", labels: [] }) },
+      { match: ["pr", "list", "parent-issue="], stdout: "[]" },
+      subIssues({ number: 807 }),
+      { match: ["issue", "comment"] },
+      { match: ["issue", "close"], code: 1, stdout: "gh: server error" },
+    ]);
+    expect(r.status).toBe(0);
+    const receipt = bodyOn(r, "803");
+    expect(receipt).toContain("could not close #807");
+    expect(receipt).not.toContain("The work under it is closed too");
   });
 
   /** An open pull request is a node like any other, and closes with its issue. */
@@ -370,21 +405,13 @@ describe("stop-on-close.ts and the person who closed it", () => {
       return runWithFakeGh(scriptPath("stop-on-close.ts"), args, {
         cwd: configDir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
-        rules,
+        rules: [...COMMENT_READBACK_RULES, ...rules],
       });
     } finally {
       rmSync(configDir, { recursive: true, force: true });
     }
   }
 
-  const posts = (r: ReturnType<typeof run>) =>
-    r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment");
-
-  /** The body posted on `number`, or "" when nothing was. */
-  const bodyOn = (r: ReturnType<typeof run>, number: string) => {
-    const call = r.ghCalls.find((c) => c[0] === "issue" && c[1] === "comment" && c[2] === number);
-    return call?.[call.indexOf("--body") + 1] ?? "";
-  };
 
   test("the closer's run will report to them, so the receipt is left off", () => {
     const r = run(CLOSER_ARGS("octocat"), [
@@ -396,7 +423,7 @@ describe("stop-on-close.ts and the person who closed it", () => {
     ]);
     // Suppressed is not failed: the stop still landed, and the step has to say so.
     expect(r.status).toBe(0);
-    expect(posts(r)).toHaveLength(1);
+    expect(writes(r)).toHaveLength(1);
     const body = bodyOn(r, "803");
     expect(body).toContain("atomaton:stop=requested");
     // The one line GitHub draws, and not the close notice the run's report will repeat.
@@ -485,7 +512,7 @@ describe("stop-on-close.ts and the person who closed it", () => {
       { match: ["issue", "close"] },
     ]);
     expect(r.status).toBe(0);
-    expect(posts(r).filter((call) => call[2] === "803")).toEqual([]);
+    expect(bodyOn(r, "803")).toBe("");
     // The child still gets the tag its job is polling for, over the one line that keeps
     // the comment from reading as blank — and not the notice naming the root.
     const child = bodyOn(r, "807");
