@@ -8,7 +8,7 @@ import { buildFooter } from "./lib/post-result/footer.ts";
 import { lastAgentText } from "./lib/post-result/run-facts.ts";
 import type { Session } from "../../domain/work/session.ts";
 import { logExcerpt } from "./lib/failure-notice.ts";
-import { runWithFakeGh, scriptPath, type FakeGhRule, threadReadPrecedes } from "./testing/harness.ts";
+import { postedBody, runWithFakeGh, scriptPath, type FakeGhRule, threadReadPrecedes } from "./testing/harness.ts";
 
 describe("post-result-comment.ts buildCommentBody", () => {
   test("mentions notify when there is no directive and the chain does not continue", () => {
@@ -79,6 +79,34 @@ describe("post-result-comment.ts buildCommentBody", () => {
     });
     expect(handedOff).toContain("<!-- atomaton:ended=handoff");
     expect(handedOff).not.toContain("@octocat");
+  });
+
+  /**
+   * A park is not a finish (#208): a turn whose work is running UNDER the node has not
+   * handed back to a person, and `waiting` is the word `endedTag` has for it. The ending
+   * is what every later reader asks — the label move, the next run, the person — so a
+   * park that wrote `done` said "nothing is happening here" about a subtree that was
+   * already working.
+   */
+  test("a parked run ends `waiting`, not `done`", () => {
+    const parked = buildCommentBody({
+      agent: "atomaton",
+      notify: "octocat",
+      parked: true,
+      readinessBlockers: ["checks-pending"],
+      runUrl: "http://example.com/run/1",
+      output: "Dispatched the child and parked.\n\n/engineer",
+    });
+    // A park beats the directive beside it (`endingOf`): the child is already running,
+    // so the thread's ball is the machinery's and not a successor agent's.
+    expect(parked).toContain("<!-- atomaton:ended=waiting");
+    expect(parked).not.toContain("atomaton:ended=handoff");
+    expect(parked).not.toContain("atomaton:ended=done");
+    // And the comment does not contradict its own tag: a child running under this node
+    // IS an agent that will run next, so the sentence that fetches a person is absent
+    // rather than contradicting the line above it (#208, `shouldMentionOnCompletion`).
+    expect(parked).not.toContain("No agent will be automatically executed next");
+    expect(parked).not.toContain("@octocat");
   });
 
   /**
@@ -681,7 +709,7 @@ describe("post-result-comment.ts main", () => {
       const r = runWithFakeGh(
         scriptPath("post-result-comment.ts"),
         ["--number", "5", "--agent", "engineer", "--run-url", "http://example.com/run/1"],
-        { cwd: dir, rules: [{ match: ["api", "comments"] }] },
+        { cwd: dir, rules: [{ match: ["comments", "POST"] }] },
       );
       expect(r.status, "a missing --output is a failed step, not a silent skip").not.toBe(0);
       expect(r.ghCalls.length).toBe(0);
@@ -741,7 +769,7 @@ describe("post-result-comment.ts main", () => {
           "--ended-because", "failed", "--run-url", "http://example.com/run/1",
           "--session", join(dir, "session.json"), "--output", join(dir, "atomaton_output.txt"),
         ],
-        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["api", "comments"], stdout: "42" }] },
+        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
       );
       expect(r.status).toBe(0);
       const body = r.ghCalls.find((c) => c.join(" ").includes("_run by"))?.join(" ") ?? "";
@@ -774,7 +802,7 @@ describe("post-result-comment.ts main", () => {
           "--ended-because", "failed", "--run-url", "http://example.com/run/1",
           "--session", join(dir, "session.json"), "--output", join(dir, "atomaton_output.txt"),
         ],
-        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["api", "comments"], stdout: "42" }] },
+        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
       );
       expect(r.status).toBe(0);
       const body = r.ghCalls.find((c) => c.join(" ").includes("_run by"))?.join(" ") ?? "";
@@ -796,7 +824,7 @@ describe("post-result-comment.ts main", () => {
           "--ended-because", "stopped", "--run-url", "http://example.com/run/1",
           "--output", join(dir, "atomaton_output.txt"),
         ],
-        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["api"], stdout: "{}" }] },
+        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "{}" }] },
       );
       expect(r.status).toBe(0);
       const posted = r.ghCalls.find((c) => c.some((a) => a.includes("Stopped on request")));
@@ -824,7 +852,7 @@ describe("post-result-comment.ts main", () => {
       const r = runWithFakeGh(
         scriptPath("post-result-comment.ts"),
         ["--number", "5", "--type", "issue", "--agent", "atomaton", "--notify", "octocat", "--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt")],
-        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["api", "comments"], stdout: "42" }] },
+        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
       );
       expect(r.status).toBe(0);
       const posted = r.ghCalls.find((c) => c.join(" ").includes("_run by"))?.join(" ") ?? "";
@@ -841,7 +869,7 @@ describe("post-result-comment.ts main", () => {
       const r = runWithFakeGh(
         scriptPath("post-result-comment.ts"),
         ["--number", "5", "--type", "issue", "--agent", "atomaton", "--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt")],
-        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["api", "comments"], stdout: "42" }] },
+        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
       );
       expect(r.status).toBe(0);
       const posted = r.ghCalls.find((c) => c.join(" ").includes("_run by"))?.join(" ") ?? "";
@@ -884,7 +912,7 @@ describe("post-result-comment.ts main", () => {
         // prettier-ignore
         ["--number", "194", "--type", "issue", "--agent", "engineer", "--notify", "octocat", "--run-url", "http://example.com/run/1",
          "--session", join(dir, "session.json"), "--output", join(dir, "atomaton_output.txt")],
-        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["api", "comments"], stdout: "42" }] },
+        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
       );
       expect(r.status).toBe(0);
       const posted = r.ghCalls.find((c) => c.join(" ").includes("_run by"))?.join(" ") ?? "";
@@ -909,7 +937,7 @@ describe("post-result-comment.ts main", () => {
         // prettier-ignore
         ["--number", "186", "--type", "issue", "--agent", "engineer", "--notify", "octocat", "--run-url", "http://example.com/run/1",
          "--session", join(dir, "not-there.json"), "--output", join(dir, "atomaton_output.txt")],
-        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["api", "comments"], stdout: "42" }] },
+        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
       );
       expect(r.status).toBe(0);
       const posted = r.ghCalls.find((c) => c.join(" ").includes("_run by"))?.join(" ") ?? "";
@@ -930,7 +958,7 @@ describe("post-result-comment.ts main", () => {
         // prettier-ignore
         ["--number", "5", "--type", "issue", "--agent", "engineer", "--run-url", "http://example.com/run/1",
          "--session", join(dir, "session.json"), "--output", join(dir, "atomaton_output.txt")],
-        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["api", "comments"], stdout: "42" }] },
+        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
       );
       expect(r.status).toBe(0);
       const posted = r.ghCalls.find((c) => c.join(" ").includes("_run by"))?.join(" ") ?? "";
@@ -972,7 +1000,7 @@ describe("post-result-comment.ts main", () => {
           // prettier-ignore
           ["--number", "5", "--type", "issue", "--agent", "atomaton", "--notify", "octocat", "--run-url", "http://example.com/run/1",
            "--session", join(dir, "session.json"), "--output", join(dir, "atomaton_output.txt")],
-          { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["api", "comments"], stdout: "42" }] },
+          { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
         );
         expect(r.status).toBe(0);
         const posted = r.ghCalls.find((c) => c.join(" ").includes("_run by"))?.join(" ") ?? "";
@@ -1056,7 +1084,7 @@ describe("post-result-comment.ts main", () => {
         // prettier-ignore
         ["--number", "5", "--type", "issue", "--agent", "engineer", "--run-url", "http://example.com/run/1",
          "--session", join(dir, "session.json"), "--output", join(dir, "atomaton_output.txt")],
-        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["api", "comments"], stdout: "42" }] },
+        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
       );
       expect(r.status).toBe(0);
       const posted = r.ghCalls.find((c) => c.join(" ").includes("_run by"))?.join(" ") ?? "";
@@ -1084,7 +1112,7 @@ describe("post-result-comment.ts main", () => {
         // prettier-ignore
         ["--number", "5", "--type", "issue", "--agent", "engineer", "--run-url", "http://example.com/run/1",
          "--session", join(dir, "session.json"), "--output", join(dir, "atomaton_output.txt")],
-        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["api", "comments"], stdout: "42" }] },
+        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
       );
       expect(r.status).toBe(0);
       const posted = r.ghCalls.find((c) => c.join(" ").includes("_run by"))?.join(" ") ?? "";
@@ -1101,7 +1129,7 @@ describe("post-result-comment.ts main", () => {
       const r = runWithFakeGh(
         scriptPath("post-result-comment.ts"),
         ["--number", "5", "--agent", "atomaton", "--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt")],
-        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["api", "comments"], stdout: "42" }] },
+        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
       );
       expect(r.status).toBe(0);
       expect(r.ghCalls.some((c) => c.join(" ").includes("comments"))).toBe(true);
@@ -1148,7 +1176,7 @@ describe("post-result-comment.ts main", () => {
         ["--number", "240", "--agent", "reviewer", "--run-url", "http://example.com/run/1",
          "--session", join(dir, "session.json"), "--messages-before", "1",
          "--output", join(dir, "atomaton_output.txt")],
-        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["api", "comments"], stdout: "42" }] },
+        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
       );
       expect(r.status).toBe(0);
       // The POST, marked by the footer line the test looks for.
@@ -1247,7 +1275,7 @@ describe("post-result-comment.ts main", () => {
       const r = runWithFakeGh(
         scriptPath("post-result-comment.ts"),
         ["--number", "7", "--type", "pr", "--agent", "reviewer", "--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt")],
-        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["api", "comments"], stdout: "42" }] },
+        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
       );
       expect(r.status).toBe(0);
       expect(r.ghCalls.some((c) => c.includes("view"))).toBe(false);
@@ -1524,7 +1552,7 @@ describe("post-result-comment.ts for a failed run with nothing to show", () => {
           "--output", join(dir, "atomaton_output.txt"),
           "--logs-file", join(dir, "atomaton_logs.txt"),
         ],
-        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["api", "comments"], stdout: "42" }] },
+        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
       );
       expect(r.status, r.stderr).toBe(0);
       const posted = r.ghCalls.find((c) => c.join(" ").includes("_run by"))?.join(" ") ?? "";
@@ -1554,7 +1582,7 @@ describe("post-result-comment.ts for a failed run with nothing to show", () => {
           "--run-url", "http://example.com/run/1",
           "--output", join(dir, "atomaton_output.txt"),
         ],
-        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["api", "comments"], stdout: "42" }] },
+        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
       );
       expect(r.status, r.stderr).toBe(0);
       const posted = r.ghCalls.find((c) => c.join(" ").includes("_run by"))?.join(" ") ?? "";
@@ -1779,7 +1807,7 @@ describe("a closing message that was not a call", () => {
  * both come out of one file, so the first time they can disagree is never.
  */
 describe("post-result-comment.ts on a closing message", () => {
-  const rules = [{ match: ["api", "comments"], stdout: "42" }];
+  const rules = [{ match: ["comments", "POST"], stdout: "42" }];
 
   const PEOPLE = JSON.stringify({
     humans: ["owner", "octocat"],
@@ -1886,7 +1914,7 @@ describe("post-result-comment.ts on a run that reached its limit", () => {
         {
           cwd: dir,
           env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: githubOutput },
-          rules: [{ match: ["api", "comments"], stdout: "42" }],
+          rules: [{ match: ["comments", "POST"], stdout: "42" }],
         },
       );
       return { ...r, output: readFileSync(githubOutput, "utf8"), body: r.ghCalls.find((c) => c.includes("-f"))?.join(" ") ?? "" };
@@ -1992,6 +2020,28 @@ describe("the log excerpt a failure notice carries", () => {
  * so the comment and the colour are both measured rather than read off the source.
  */
 describe("post-result-comment.ts on a hard crash", () => {
+  /**
+   * The judgment's reads, then the notice's POST.
+   *
+   * These fixtures used one catch-all rule (`api` + `comments`), which answered the
+   * judgment's thread read as well as the post. That was enough while the script only
+   * wrote: the thread read got the post's answer, parsed it as nothing, and the anchor
+   * stood. It is not enough now that the write is READ BACK
+   * (`lib/posted-comment.ts`) — the read-back has to reach a rule that can answer it,
+   * and the thread read needs one of its own or the judgment sees an unreadable thread
+   * and stands the handover down, which posts nothing at all. Each reader named for
+   * itself is also the fixture describing the GitHub it means.
+   */
+  function crashRules(postStdout = "42"): FakeGhRule[] {
+    return [
+      // An empty page: the anchor reads it as a read that has not caught up with the
+      // claim, and the handover stands — which is what a crash's thread looks like.
+      { match: ["repos/owner/repo/issues/461/comments", "--paginate"], stdout: "[]" },
+      { match: ["comments", "POST"], stdout: postStdout },
+      { match: ["api", "repos/owner/repo/issues/461"], stdout: JSON.stringify({ state: "open" }) },
+    ];
+  }
+
   /** The run directory as a crashed step leaves it: a log, and nothing else. */
   function crashDir(log = "starting up\nERROR: provider returned 529 overloaded\n"): string {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-crash-"));
@@ -2039,7 +2089,7 @@ describe("post-result-comment.ts on a hard crash", () => {
       const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
         cwd: dir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
-        rules: [{ match: ["api", "comments"], stdout: "42" }],
+        rules: crashRules(),
       });
       expect(r.status, r.stderr).toBe(0);
 
@@ -2079,7 +2129,7 @@ describe("post-result-comment.ts on a hard crash", () => {
       const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
         cwd: dir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
-        rules: [{ match: ["api", "comments"], stdout: "42" }],
+        rules: crashRules(),
       });
       expect(r.status, r.stderr).toBe(0);
       expect(r.stderr).not.toContain("The machinery failed");
@@ -2101,7 +2151,7 @@ describe("post-result-comment.ts on a hard crash", () => {
       const r = runWithFakeGh(scriptPath("post-result-comment.ts"), machineryFailureArgs(dir), {
         cwd: dir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
-        rules: [{ match: ["api", "comments"], stdout: "42" }],
+        rules: crashRules(),
       });
       expect(r.status, "the machinery's failure stays red").not.toBe(0);
       expect(r.stderr).toContain("The machinery failed");
@@ -2124,7 +2174,7 @@ describe("post-result-comment.ts on a hard crash", () => {
       const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
         cwd: dir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
-        rules: [{ match: ["api", "comments"], stdout: "42" }],
+        rules: crashRules(),
       });
       expect(r.status, r.stderr).toBe(0);
       const body = r.ghCalls.find((call) => call.join(" ").includes("_run by"))?.join(" ") ?? "";
@@ -2152,7 +2202,7 @@ describe("post-result-comment.ts on a hard crash", () => {
           "--outcome", "failure", "--atoma-failed", "true",
           "--output", join(dir, "atomaton_output.txt"),
         ],
-        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["api", "comments"], stdout: "42" }] },
+        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
       );
       expect(r.status, r.stderr).toBe(0);
       const body = r.ghCalls.find((call) => call.join(" ").includes("_run by"))?.join(" ") ?? "";
@@ -2178,7 +2228,7 @@ describe("post-result-comment.ts on a hard crash", () => {
       const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
         cwd: dir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
-        rules: [{ match: ["api", "comments"], stdout: "43" }],
+        rules: crashRules("43"),
       });
       expect(r.status, r.stderr).toBe(0);
       expect(r.ghCalls.some((call) => call.join(" ").includes("POST")), "the notice is posted").toBe(true);
@@ -2202,7 +2252,7 @@ describe("post-result-comment.ts on a hard crash", () => {
           "--number", "5", "--type", "issue", "--agent", "engineer", "--run-url", "http://example.com/run/1",
           "--outcome", "success", "--output", join(dir, "atomaton_output.txt"),
         ],
-        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["api", "comments"], stdout: "42" }] },
+        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
       );
       expect(r.status, r.stderr).toBe(0);
       const body = r.ghCalls.find((call) => call.join(" ").includes("_run by"))?.join(" ") ?? "";
@@ -2229,11 +2279,79 @@ describe("post-result-comment.ts on a hard crash", () => {
         // stands the handover on — and then the POST, refused.
         rules: [
           { match: ["repos/owner/repo/issues/461/comments", "--paginate"], stdout: "[]" },
-          { match: ["api", "comments"], code: 1, stdout: "gh: refused" },
+          { match: ["comments", "POST"], code: 1, stdout: "gh: refused" },
         ],
       });
       expect(r.status).not.toBe(0);
       expect(r.stderr).toContain("Failed to post result comment");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  /**
+   * And the other way a write is not a write: `gh` exits 0, the id comes back, and the
+   * comment the thread holds is not the one that was sent. The ending is the tag on that
+   * comment — every later decision about whose turn this node is reads it — so a comment
+   * that did not land is a claim standing over work nobody is doing, and the step says so
+   * by failing rather than by publishing an id for a comment that says something else.
+   */
+  test("exits non-zero when the posted comment does not read back as written", () => {
+    const dir = crashDir();
+    try {
+      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
+        cwd: dir,
+        env: { GITHUB_REPOSITORY: "owner/repo" },
+        rules: [
+          { match: ["repos/owner/repo/issues/461/comments", "--paginate"], stdout: "[]" },
+          { match: ["comments", "POST"], stdout: "42" },
+          // Somebody else's ending, or an earlier draft of this one: the id is real and
+          // the body is not what this run wrote.
+          { match: ["issues/comments/42", "--jq", ".body"], stdout: "<!-- atomaton:ended=done answers=11 run=22 -->\nAtomaton: finished." },
+          { match: ["api", "repos/owner/repo/issues/461"], stdout: JSON.stringify({ state: "open" }) },
+        ],
+      });
+      expect(r.status).not.toBe(0);
+      expect(r.stderr).toContain("Failed to post result comment");
+      expect(r.stderr).toContain("did not read back as written");
+      expect(r.stderr).toContain("comment 42");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  /**
+   * And the flag the runner passes for a park (#208) reaches the thread. The fact comes
+   * from the ops log through `summarize-run.ts`; this is the half that turns it into the
+   * tag every later reader asks, so a run that parked and wrote `done` would be telling
+   * them nothing was happening on a node whose child was already running.
+   */
+  test("writes `waiting` when the run parked, from the flag the runner passes", () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-parked-"));
+    try {
+      writeFileSync(join(dir, "atomaton_output.txt"), "Dispatched the child and parked.");
+      const r = runWithFakeGh(
+        scriptPath("post-result-comment.ts"),
+        [
+          "--number", "5", "--type", "issue", "--agent", "atomaton", "--notify", "octocat",
+          "--reported", "true",
+          "--run-url", "http://example.com/run/1",
+          "--output", join(dir, "atomaton_output.txt"),
+          "--parked", "true",
+        ],
+        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
+      );
+      expect(r.status, r.stderr).toBe(0);
+      const posted = r.ghCalls.find((call) => call.includes("--method") && call.includes("POST")) ?? [];
+      const body = postedBody(posted);
+      expect(body).toContain("<!-- atomaton:ended=waiting answers=0 run=0 -->");
+      // The tag is `waiting` and the sentence agrees with it: a park neither mentions the
+      // person nor claims that nothing runs next, and it does not ask the handover
+      // judgment — a judgment that could stand the ending down would leave the thread
+      // with no `waiting` on it at all.
+      expect(body).not.toContain("@octocat");
+      expect(body).not.toContain("No agent will be automatically executed next");
+      expect(r.ghCalls.some((call) => call.includes("--paginate")), "no thread read for a park").toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -2282,7 +2400,7 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
   /** The ask, as the thread holds it: a person's command the run claimed. */
   const askCommand = { id: 800, body: "/engineer", created_at: minutesAt(0), user: { type: "User" } };
   const openNode = { match: ["api", "repos/owner/repo/issues/700"], stdout: '{"state":"open"}' };
-  const post = { match: ["api", "comments"], stdout: "42" };
+  const post = { match: ["comments", "POST"], stdout: "42" };
   /**
    * The node's state reads, in the order they were made: `nodeFacts`'s (the mention
    * decision) and the judgment's (#1066). The comments listing is a different path and

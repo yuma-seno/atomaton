@@ -155,11 +155,11 @@ fi
 # different ceilings into one and raced the watcher that writes that file. See
 # read-run-ending.ts.
 #
-# A non-zero status that is not the soft stop is still a failure and still ends the
-# step, so none of the run's own outputs are written: the turn failed, and
-# decide-turn-ending.ts reads that from the step's outcome. "Post result comment" turns
-# that failure into the ending it owes the thread, and the colour it leaves behind is
-# decided by the flag the failure branch below publishes.
+# Only for a run that reached an ending of its own. A non-zero status that is not the
+# soft stop is a failure: there is no ending to read, decide-turn-ending.ts takes it
+# from the step's outcome, and "Post result comment" turns it into the notice the thread
+# is owed. The run's FACTS are read either way -- see the summarize-run call below, which
+# is outside this arm for exactly that reason.
 if [ "$EXIT_CODE" = "2" ] || [ "$EXIT_CODE" = "0" ]; then
   ${scriptCommandWithArgs(EXPORTED_MACHINERY, readRunEndingRef, {
     // The same two paths atoma was handed, from the same constants, so the file this
@@ -168,7 +168,28 @@ if [ "$EXIT_CODE" = "2" ] || [ "$EXIT_CODE" = "0" ]; then
     "exit-code": "\${EXIT_CODE}",
     "stop-file": STOP_FILE,
   })}
-elif [ "$EXIT_CODE" != "0" ]; then
+fi
+
+# The step outputs the post steps consume -- the report under a delimiter it
+# cannot contain, the directive (empty when the closing message's calls were
+# refused, and empty when the run died), and the facts read from the ops log -- are
+# \`summarize-run.ts\` now. The greps there carry weights: \`"op":"dispatch"\` ends in
+# a quote so it cannot match \`"op":"dispatch-elsewhere"\`, which is what keeps one
+# run from reading as both handing off and parking.
+#
+# BEFORE the failure exit below, and deliberately: a run that died still pushed
+# commits, opened pull requests and wrote its ops log, and \`changed\` is read from
+# that log. Skipping this on the failure path left the output unwritten, and
+# "Post result comment" read an unwritten \`changed\` as NO -- so a run that did the
+# work and then crashed was recorded as one that changed nothing, which is also the
+# input the no-progress limit counts from the thread.
+${scriptCommandWithArgs(EXPORTED_MACHINERY, summarizeRunRef, {
+  "run-dir": `${RUN_DIR}`,
+  "ending-invalid": "\${ENDING_INVALID}",
+  "exit-code": "\${EXIT_CODE}",
+})}
+
+if [ "$EXIT_CODE" != "0" ] && [ "$EXIT_CODE" != "2" ]; then
   # atoma's own failure — neither success nor the soft stop — published for
   # "Post result comment", which leaves the run green only for this case. Everything
   # the machinery does around atoma — and the reads that turn a 0/2 exit into an
@@ -180,17 +201,6 @@ elif [ "$EXIT_CODE" != "0" ]; then
   echo "atoma_failed=true" >> "$GITHUB_OUTPUT"
   exit $EXIT_CODE
 fi
-
-# The step outputs the post steps consume -- the report under a delimiter it
-# cannot contain, the directive (empty when the closing message's calls were
-# refused), and the three facts read from the ops log -- are \`summarize-run.ts\`
-# now. The greps there carry weights: \`"op":"dispatch"\` ends in a quote so it
-# cannot match \`"op":"dispatch-elsewhere"\`, which is what keeps one run from
-# reading as both handing off and parking.
-${scriptCommandWithArgs(EXPORTED_MACHINERY, summarizeRunRef, {
-  "run-dir": `${RUN_DIR}`,
-  "ending-invalid": "\${ENDING_INVALID}",
-})}
 `,
     "continue-on-error": true,
   },
@@ -206,6 +216,10 @@ ${scriptCommandWithArgs(EXPORTED_MACHINERY, summarizeRunRef, {
     "directive",
     "ended_because",
     "reported",
+    // Whether that ending was one of the ceilings, from the same predicate the result
+    // comment's prose uses. The limit notice's own `if:` reads it (see
+    // `atomaton-runner.wac.ts`), so a fifth ceiling is one place and not two.
+    "limit_reached",
     "chain_continues",
     "parked",
     // What the run's own merge-readiness answer said, whether the read itself failed,
@@ -331,6 +345,11 @@ export const postResultCommentStep = new TypedOutputsStep(
       // the no-progress limit counts consecutive runs from the thread rather than
       // from a counter -- see domain/work/progress.ts.
       changed: finishStep.outputs.changed,
+      // Whether the run parked its turn on work under this node (#208), from the same
+      // ops log. The ending has a word for it -- `waiting` -- and the comment wrote
+      // `done` without this, telling every later reader nothing was happening on a node
+      // whose child was already running.
+      parked: finishStep.outputs.parked,
       "run-url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
       // Passed in, because the script used to open these by their bare names --
       // relative paths that stopped resolving when the run's files moved out
@@ -396,11 +415,16 @@ export const reportCancelledStep = new TypedOutputsStep({
   // cancellation is the comment whose id the label move rides behind, the same
   // anchor the result step publishes as `comment_id` on the ordinary endings.
   id: "report-cancelled",
-  // Either step, because a run can be cancelled in either turn now: the first is
-  // "Run agent"'s, and the second -- the one a re-ask run spends its time in -- is
-  // the re-ask step's. Naming only the first would leave a claim standing on
-  // exactly the runs that took longest to work through.
-  if: `always() && (${runAgentStep.rawOutcome} == 'cancelled' || ${reaskStep.rawOutcome} == 'cancelled') && ${claimTurnStep.rawOutputs.claimed} == 'true'`,
+  // Any of the three turns a run can be cancelled in: "Run agent"'s, the re-ask step's
+  // (the one a re-ask run spends its time in), and "Write the turn's ending"'s. Naming
+  // only the first two left a claim standing on exactly the runs that took longest to
+  // work through — and the third is the hole this closes: the step that reads the ending
+  // can be cancelled under a run whose agent step SUCCEEDED, and then "Post result
+  // comment" is gated off too (it reports on a step that succeeded or failed, and this
+  // one did neither), so the run died with no writer at all. Every reader then treats
+  // the claim as a live run — the guard deletes what a person writes next, a verdict
+  // refuses to dispatch — and nothing was coming.
+  if: `always() && (${runAgentStep.rawOutcome} == 'cancelled' || ${reaskStep.rawOutcome} == 'cancelled' || ${finishStep.rawOutcome} == 'cancelled') && ${claimTurnStep.rawOutputs.claimed} == 'true'`,
   shell: "bash",
   env: {
     GH_TOKEN: "${{ github.token }}",

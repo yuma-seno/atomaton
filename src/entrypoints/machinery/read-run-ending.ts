@@ -48,14 +48,23 @@
  * sessions: a second spelling of "did it report" is a second answer waiting to
  * disagree with this one.
  *
+ * ## And whether that ending was one of the ceilings
+ *
+ * `limit_reached` is `reachedLimit`'s answer for the word, published here so the run's
+ * own limit notice is gated on the same rule the result comment's prose uses. The two
+ * were separate lists — the domain's four ceilings, the workflow's `if:` with three —
+ * and the run that fell through the gap (the context window) got no notice at all.
+ *
  * Usage:
  *   read-run-ending.ts --session FILE --exit-code N [--stop-file FILE]
- * Writes `ended_because=<word>` and `reported=<true|false>` to $GITHUB_OUTPUT.
+ * Writes `ended_because=<word>`, `reported=<true|false>` and
+ * `limit_reached=<true|false>` to $GITHUB_OUTPUT.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { leftClosingReport } from "../../domain/record/closing-report.ts";
 import type { Session } from "../../domain/work/session.ts";
+import { reachedLimit } from "./lib/post-result/ending.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 
@@ -123,8 +132,11 @@ function main(): void {
     console.error(`read-run-ending: no record in the session; taking "${ending}" from exit ${exitCode || "(none)"}`);
   }
 
-  writeStepOutput({ ended_because: ending, reported });
-  console.error(`read-run-ending: ended_because=${ending} reported=${reported}`);
+  // The ceiling's own question, asked once for every reader that needs it: the limit
+  // notice's step gate, which used to hold its own copy of the list.
+  const limit = reachedLimit(ending);
+  writeStepOutput({ ended_because: ending, reported, limit_reached: limit });
+  console.error(`read-run-ending: ended_because=${ending} reported=${reported} limit_reached=${limit}`);
 }
 
 if (import.meta.main) main();

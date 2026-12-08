@@ -1,26 +1,42 @@
 import { describe, expect, test } from "bun:test";
-import { runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
+import { postedBody, runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
+
+/**
+ * The notice's POST, through the comments API the verified write uses.
+ *
+ * `--method POST` rather than the old `issue comment`: `lib/posted-comment.ts` posts and
+ * then reads the comment back, so the write and its check go through the comments API
+ * together. It must sit FIRST among a fixture's rules — an `api repos/owner/repo/issues/7`
+ * rule for the node's state matches the POST's longer path too, and the first match wins.
+ */
+const noticePost = (code = 0): FakeGhRule => ({ match: ["--method", "POST"], code, stdout: "990" });
+
+/** Whether the run spoke on the thread at all: one POST is one notice. */
+function posted(r: { ghCalls: string[][] }): string[][] {
+  return r.ghCalls.filter((call) => call.includes("--method") && call.includes("POST"));
+}
 
 describe("notify-limit-reached.ts", () => {
   test("mentions the notify login when given", () => {
     const r = runWithFakeGh(
       scriptPath("notify-limit-reached.ts"),
       ["--number", "7", "--agent", "engineer", "--notify", "octocat"],
-      { rules: [{ match: ["issue", "comment"] }] },
+      { rules: [noticePost()] },
     );
     expect(r.status).toBe(0);
-    const commentCall = r.ghCalls.find((c) => c.includes("comment"));
-    expect(commentCall?.join(" ")).toContain("@octocat");
-    expect(commentCall?.join(" ")).toContain("engineer");
+    const commentCall = posted(r);
+    expect(commentCall).toHaveLength(1);
+    expect(postedBody(commentCall[0])).toContain("@octocat");
+    expect(postedBody(commentCall[0])).toContain("engineer");
   });
 
   test("omits the mention when notify is not given", () => {
     const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), ["--number", "7", "--agent", "engineer"], {
-      rules: [{ match: ["issue", "comment"] }],
+      rules: [noticePost()],
     });
     expect(r.status).toBe(0);
-    const commentCall = r.ghCalls.find((c) => c.includes("comment"));
-    expect(commentCall?.join(" ")).not.toContain("@");
+    expect(posted(r)).toHaveLength(1);
+    expect(postedBody(posted(r)[0])).not.toContain("@");
   });
 
   /**
@@ -33,12 +49,12 @@ describe("notify-limit-reached.ts", () => {
     const r = runWithFakeGh(
       scriptPath("notify-limit-reached.ts"),
       ["--number", "7", "--agent", "engineer", "--notify", "octocat", "--ended-because", "loop"],
-      { rules: [{ match: ["issue", "comment"] }] },
+      { rules: [noticePost()] },
     );
     expect(r.status).toBe(0);
-    const commentCall = r.ghCalls.find((c) => c.includes("comment"))?.join(" ");
-    expect(commentCall).toContain("got stuck repeating itself");
-    expect(commentCall).not.toContain("ran out of time");
+    const text = postedBody(posted(r)[0]);
+    expect(text).toContain("got stuck repeating itself");
+    expect(text).not.toContain("ran out of time");
   });
 
   /**
@@ -52,11 +68,10 @@ describe("notify-limit-reached.ts", () => {
     const r = runWithFakeGh(
       scriptPath("notify-limit-reached.ts"),
       ["--number", "7", "--agent", "engineer", "--notify", "octocat", "--ended-because", "iterations"],
-      { rules: [{ match: ["issue", "comment"] }] },
+      { rules: [noticePost()] },
     );
     expect(r.status).toBe(0);
-    const call = r.ghCalls.find((c) => c.includes("comment")) ?? [];
-    const text = call[call.indexOf("--body") + 1] ?? "";
+    const text = postedBody(posted(r)[0]);
     expect(text).toContain("ran out of iterations");
     expect(text).toContain("@octocat");
     expect(text).not.toContain("Spent on");
@@ -68,11 +83,67 @@ describe("notify-limit-reached.ts", () => {
     const r = runWithFakeGh(
       scriptPath("notify-limit-reached.ts"),
       ["--number", "7", "--agent", "engineer", "--ended-because", "runtime"],
-      { rules: [{ match: ["issue", "comment"] }] },
+      { rules: [noticePost()] },
     );
     expect(r.status).toBe(0);
-    const commentCall = r.ghCalls.find((c) => c.includes("comment"))?.join(" ");
-    expect(commentCall).toContain("ran out of time");
+    expect(postedBody(posted(r)[0])).toContain("ran out of time");
+  });
+
+  /**
+   * The context window is the fourth ceiling, and it was the one that reached nobody:
+   * the sentence said "ran out of time" for it, and the step's own gate did not fire at
+   * all. A person told they ran out of time waits; the way out of a context window is a
+   * larger one or a smaller task.
+   */
+  test("says the run ran out of context when it did, not that it ran out of time", () => {
+    const r = runWithFakeGh(
+      scriptPath("notify-limit-reached.ts"),
+      ["--number", "7", "--agent", "engineer", "--notify", "octocat", "--ended-because", "context_limit"],
+      { rules: [noticePost()] },
+    );
+    expect(r.status).toBe(0);
+    const text = postedBody(posted(r)[0]);
+    expect(text).toContain("ran out of context");
+    expect(text).not.toContain("ran out of time");
+  });
+
+  /**
+   * The write is the notice. A refused post used to leave the step GREEN — the CLI's
+   * result was dropped on the floor — so the one person this comment exists to fetch was
+   * never told the run had stopped, and nothing said otherwise. Red is what is left: the
+   * thread got nothing, so the log is the only place the reason can be.
+   */
+  test("turns red when the notice cannot be posted", () => {
+    const r = runWithFakeGh(
+      scriptPath("notify-limit-reached.ts"),
+      ["--number", "7", "--agent", "engineer", "--notify", "octocat"],
+      {
+        env: { GITHUB_REPOSITORY: "owner/repo" },
+        rules: [{ match: ["comments", "POST"], code: 1, stdout: "gh: Validation Failed" }],
+      },
+    );
+    expect(r.status, "a notice that did not land is not a notice").toBe(1);
+    expect(r.stderr).toContain("could not post the limit notice on #7");
+  });
+
+  /**
+   * And the same for a post that exits 0 while the thread holds something else. The exit
+   * status is a claim about the command; the comment is what the person reads.
+   */
+  test("turns red when the notice does not read back as written", () => {
+    const r = runWithFakeGh(
+      scriptPath("notify-limit-reached.ts"),
+      ["--number", "7", "--agent", "engineer", "--notify", "octocat"],
+      {
+        env: { GITHUB_REPOSITORY: "owner/repo" },
+        // The post lands, and the comment that comes back is a different one — the
+        // shape a write that went somewhere else leaves.
+        rules: [noticePost(), { match: ["issues/comments/990", "--jq", ".body"], stdout: "@someone - `engineer` ran out of time." }],
+      },
+    );
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("did not read back as written");
+    expect(r.stderr).toContain("comment 990");
   });
 
   /**
@@ -98,9 +169,9 @@ describe("notify-limit-reached.ts", () => {
       stdout: JSON.stringify([{ id: 55, body: "/engineer", created_at: "2024-01-01T00:00:00Z", user: { type: "User" } }]),
     };
     const openNode: FakeGhRule = { match: ["api", "repos/owner/repo/issues/7"], stdout: '{"state":"open"}' };
-    // The notice POST last: its argv carries `issue comment`, which is a substring of
-    // the comment reads too, so the reads must have their rules first.
-    const endingPost = (code = 0): FakeGhRule => ({ match: ["issue", "comment"], code });
+    // The notice POST, still FIRST: its path contains the node's, so a state rule
+    // ahead of it would answer the post with `{"state":...}` and no comment id.
+    const endingPost = noticePost;
 
     /**
      * The ending comment the result step wrote on the no-mention shape: the limit
@@ -118,29 +189,28 @@ describe("notify-limit-reached.ts", () => {
     test("posts the notice behind the claim when nothing newer stands on the thread", () => {
       const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), args, {
         env,
-        rules: [standingThread, openNode, endingPost()],
+        rules: [endingPost(), standingThread, openNode],
       });
       expect(r.status).toBe(0);
       // Read → judge → write (#1066): the thread read precedes the notice. The script
       // makes no call before the judgment, so this records the shape — it cannot tell a
       // read at the judgment from one hoisted to the top.
-      expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
-      // The judgment's two reads (the thread, the node state) precede the one POST,
-      // and nothing else: the checks are not read on this path — see the script's doc
-      // comment — so three calls is the whole of the notice's traffic.
-      expect(r.ghCalls).toHaveLength(3);
-      expect(r.ghCalls.filter((call) => call.includes("comment")).length).toBe(1);
-      const call = r.ghCalls.find((c) => c.includes("comment")) ?? [];
-      expect(call[call.indexOf("--body") + 1] ?? "").toContain("@octocat");
+      expect(threadReadPrecedes(r.ghCalls, (call) => call.includes("--method") && call.includes("POST"))).toBe(true);
+      // The judgment's two reads (the thread, the node state), then the write and the
+      // read-back that confirms it (`lib/posted-comment.ts`) — and nothing else: the
+      // checks are not read on this path. Four calls is the whole of the traffic.
+      expect(r.ghCalls).toHaveLength(4);
+      expect(posted(r)).toHaveLength(1);
+      expect(postedBody(posted(r)[0])).toContain("@octocat");
     });
 
     test("the ending the result step wrote anchors the notice when it is the newest word", () => {
       const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), [...args, "--ending-comment-id", "900"], {
         env,
-        rules: [endingThread, openNode, endingPost()],
+        rules: [endingPost(), endingThread, openNode],
       });
       expect(r.status).toBe(0);
-      expect(r.ghCalls.some((call) => call.includes("comment"))).toBe(true);
+      expect(posted(r)).toHaveLength(1);
     });
 
     /**
@@ -159,10 +229,10 @@ describe("notify-limit-reached.ts", () => {
       };
       const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), [...args, "--ending-comment-id", "900"], {
         env,
-        rules: [overtaken, openNode, endingPost()],
+        rules: [endingPost(), overtaken, openNode],
       });
       expect(r.status).toBe(0);
-      expect(r.ghCalls.some((call) => call.includes("comment"))).toBe(false);
+      expect(posted(r)).toHaveLength(0);
       expect(r.stderr).toContain("stands down");
     });
 
@@ -170,10 +240,10 @@ describe("notify-limit-reached.ts", () => {
     test("an ending named but absent from the listing still stands", () => {
       const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), [...args, "--ending-comment-id", "900"], {
         env,
-        rules: [standingThread, openNode, endingPost()],
+        rules: [endingPost(), standingThread, openNode],
       });
       expect(r.status).toBe(0);
-      expect(r.ghCalls.some((call) => call.includes("comment"))).toBe(true);
+      expect(posted(r)).toHaveLength(1);
     });
 
     /** A separate claim beside a person's ask (#285): another run took the turn over while this one died. */
@@ -187,10 +257,10 @@ describe("notify-limit-reached.ts", () => {
       };
       const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), args, {
         env,
-        rules: [claimed, openNode, endingPost()],
+        rules: [endingPost(), claimed, openNode],
       });
       expect(r.status).toBe(0);
-      expect(r.ghCalls.some((call) => call.includes("comment"))).toBe(false);
+      expect(posted(r)).toHaveLength(0);
       expect(r.stderr).toContain("stands down");
     });
 
@@ -214,10 +284,10 @@ describe("notify-limit-reached.ts", () => {
       };
       const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), args, {
         env,
-        rules: [takeover, openNode, endingPost()],
+        rules: [endingPost(), takeover, openNode],
       });
       expect(r.status).toBe(0);
-      expect(r.ghCalls.some((call) => call.includes("comment"))).toBe(false);
+      expect(posted(r)).toHaveLength(0);
     });
 
     /** A newer dispatch is a turn event the listing read can see; the newest-event rule stands it down. */
@@ -236,30 +306,30 @@ describe("notify-limit-reached.ts", () => {
       };
       const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), args, {
         env,
-        rules: [dispatched, openNode, endingPost()],
+        rules: [endingPost(), dispatched, openNode],
       });
       expect(r.status).toBe(0);
-      expect(r.ghCalls.some((call) => call.includes("comment"))).toBe(false);
+      expect(posted(r)).toHaveLength(0);
     });
 
     /** A closed node is nobody's turn to hand to a person (#352), through the judgment. */
     test("a node that closed stands the notice down", () => {
       const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), args, {
         env,
-        rules: [standingThread, { match: ["api", "repos/owner/repo/issues/7"], stdout: '{"state":"closed"}' }, endingPost()],
+        rules: [endingPost(), standingThread, { match: ["api", "repos/owner/repo/issues/7"], stdout: '{"state":"closed"}' }],
       });
       expect(r.status).toBe(0);
-      expect(r.ghCalls.some((call) => call.includes("comment"))).toBe(false);
+      expect(posted(r)).toHaveLength(0);
     });
 
     /** An unreadable thread stands the notice down: the step exits clean either way. */
     test("a thread nobody could read stands the notice down, and the step exits clean", () => {
       const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), args, {
         env,
-        rules: [{ ...standingThread, code: 1 }, openNode, endingPost()],
+        rules: [endingPost(), { ...standingThread, code: 1 }, openNode],
       });
       expect(r.status).toBe(0);
-      expect(r.ghCalls.some((call) => call.includes("comment"))).toBe(false);
+      expect(posted(r)).toHaveLength(0);
       expect(r.stderr).toContain("::warning::could not read the thread");
     });
 
@@ -275,9 +345,10 @@ describe("notify-limit-reached.ts", () => {
         { rules: [endingPost()] },
       );
       expect(r.status).toBe(0);
-      expect(r.ghCalls).toHaveLength(1);
-      const call = r.ghCalls[0] ?? [];
-      expect(call[call.indexOf("--body") + 1] ?? "").toContain("@octocat");
+      // The POST and the read-back that confirms it: no thread read, because a run
+      // that claimed nothing names no anchor to judge.
+      expect(r.ghCalls).toHaveLength(2);
+      expect(postedBody(posted(r)[0])).toContain("@octocat");
     });
   });
 });

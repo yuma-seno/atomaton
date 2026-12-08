@@ -50,10 +50,9 @@ const THE_READER = "src/adapters/github/thread.ts";
  */
 const NOT_A_READ: Record<string, string> = {
   "src/adapters/actions/dispatch.ts": "postDispatchMarker writes the dispatch marker",
-  "src/adapters/github/comments.ts": "commentOnWithId writes a comment and returns its id",
+  "src/adapters/github/comments.ts":
+    "commentOnWithId writes a comment and returns its id, and commentOnVerified reads that one comment back -- neither lists a node's comments",
   "src/entrypoints/machinery/claim-turn.ts": "posts the turn claim",
-  "src/entrypoints/machinery/post-result-comment.ts": "posts the run's result comment",
-  "src/entrypoints/machinery/report-cancelled-run.ts": "posts the cancelled run's ending and returns its id",
   "src/entrypoints/tools/mcp/lib/github/git.ts": "posts the push comment before dispatching validation",
   "src/entrypoints/machinery/watch-for-stop.ts":
     "polls `?since=`: its question is `any NEW comment since this run started`, one page of a delta, asked every 30s -- re-reading the whole thread on every poll is a cost with no answer in it",
