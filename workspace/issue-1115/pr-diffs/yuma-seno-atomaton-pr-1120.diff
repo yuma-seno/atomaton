@@ -1,18 +1,3 @@
-diff --git a/.github/atomaton/config.yaml b/.github/atomaton/config.yaml
-index 84f29ce51..d72547bdb 100644
---- a/.github/atomaton/config.yaml
-+++ b/.github/atomaton/config.yaml
-@@ -19,6 +19,10 @@ base_branch: ""
- environment:
-   setup_commands:
-     - "bun install --frozen-lockfile"
-+    # For atoma's claude-code provider, which runs the CLI itself. A run's own shell
-+    # is not a route to it -- `shell-guard` refuses `claude` -- so nothing here is for
-+    # an agent to call.
-+    - "npm install -g @anthropic-ai/claude-code"
-   # Rebuilds of the environment one piece of work may ask for. The refusal goes
-   # to the agent, which carries on -- unlike the counters under `chain`.
-   max_reloads: 3
 diff --git a/src/entrypoints/tools/hooks/shell-guard.test.ts b/src/entrypoints/tools/hooks/shell-guard.test.ts
 index c230c85a4..d1ecd6183 100644
 --- a/src/entrypoints/tools/hooks/shell-guard.test.ts
@@ -87,3 +72,64 @@ index 0a43505de..443ec7bb9 100755
      gh: "gh is disabled here. A delegated run holds no GitHub tool and no GitHub credential. Report what you were looking for; the caller decides where it is read.",
      curl: "curl is disabled here. A delegated run has no fetch tool: report the URL and what it should answer, and the caller fetches or decides otherwise.",
      wget: "wget is disabled here. A delegated run has no fetch tool: report the URL and what it should answer, and the caller fetches or decides otherwise.",
+diff --git a/src/workflows/atomaton-runner.test.ts b/src/workflows/atomaton-runner.test.ts
+index 53e44ac7d..266da8034 100644
+--- a/src/workflows/atomaton-runner.test.ts
++++ b/src/workflows/atomaton-runner.test.ts
+@@ -194,3 +194,24 @@ describe("the agent step's exit, and the flag that says whose failure it was", (
+     expect(write, "the flag is published after both guarded exits are ruled out").toBeGreaterThan(arm);
+   });
+ });
++
++/**
++ * The binary atoma's claude-code provider starts, which no project declares.
++ *
++ * It is machinery, not a project's environment: `environment.setup_commands` is what a
++ * project declares for its own tree, and a run that reached its first inference without
++ * this would fail in a message about the provider rather than about the environment.
++ * The shipped npm list is empty, so the step's own PATH entry is the only thing that
++ * puts the global bin where the shell that starts atoma looks.
++ */
++describe("the Claude Code CLI the provider starts", () => {
++  test("every agent run installs it and finds it on PATH", () => {
++    const run = runOf("Install MCP server packages");
++    expect(run, "the provider's binary is installed by the runner").toContain(
++      "npm install -g @anthropic-ai/claude-code",
++    );
++    expect(run, "and the npm global bin is on PATH").toContain(
++      'echo "$NPM_BIN" >> "$GITHUB_PATH"',
++    );
++  });
++});
+diff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts
+index bf1e86a91..036842ee5 100644
+--- a/src/workflows/atomaton-runner.wac.ts
++++ b/src/workflows/atomaton-runner.wac.ts
+@@ -328,12 +328,23 @@ if [ -n "$NPM_PKGS" ]; then
+   for pkg in $NPM_PKGS; do
+     npm install -g "$pkg"
+   done
+-  # Put the global bin directory on PATH so those names resolve.
+-  NPM_BIN=$(npm prefix -g)/bin
+-  echo "$NPM_BIN" >> "$GITHUB_PATH"
+-  echo "Added npm global bin to PATH: $NPM_BIN"
+ fi
+ 
++# The Claude Code CLI, which atoma's claude-code provider runs. Not in
++# \`packages.json\`: that npm list is the executables a tool server is started BY,
++# and atoma runs this one itself. A run's own shell is not a route to it --
++# \`shell-guard\` refuses \`claude\`.
++#
++# Unconditional, and here rather than in a project's \`environment.setup_commands\`:
++# every agent run needs it, and a provider's binary is the machinery's to install.
++npm install -g @anthropic-ai/claude-code
++
++# Put the global bin directory on PATH so those names resolve. Outside the block
++# above because the shipped npm list is empty and this install is not.
++NPM_BIN=$(npm prefix -g)/bin
++echo "$NPM_BIN" >> "$GITHUB_PATH"
++echo "Added npm global bin to PATH: $NPM_BIN"
++
+ # Packages a bundled script imports rather than spawns.
+ #
+ # The npm list above installs executables globally, which is right for a server
