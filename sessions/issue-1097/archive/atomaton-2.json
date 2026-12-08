@@ -1,0 +1,40 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1097: 配布物の delegate_large が Responses 経路で恒常的に失敗する\n\n配布物の delegate_large と delegate_readonly_large の定義は orcarouter-responses と deepseek/deepseek-v4.1-flash の組み合わせですが、この組み合わせはトップレベルのエージェントでは動くのに、delegate のサブランではモデルに到達する前に upstream_unavailable で即失敗します。konban の Issue #65 で、12/6 から約40時間のあいだに15回再現しました。エラーは毎回同一で、the Responses API reported a failed response (status 'failed'): upstream_unavailable です。\n\nkonban では PR #66 で有料 delegate 2つを chat-completions 経路（orcarouter と z-ai/glm-5.3-flash）に切り替える修正を先行して入れました。ただ定義は配布元から全リポジトリに行き渡るものなので、配布元の定義を直してください。あわせて、サブランの呼び出しが Responses 経路でだけ失敗する理由の切り分けもお願いします。トップレベルとサブランで呼び出しの形が違うなら、そちらが本体の直しになるかもしれません。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1097",
+        "author": "yuma-seno",
+        "created_at": "2026-12-08T11:12:05Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7515070509,
+        "author": "yuma-seno",
+        "created_at": "2026-12-08T11:12:08Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "d577997e8bd1a6752277cb150b5e2cf756d5e8ee6e131b177af20c4062b662da",
+      "event_count": 2,
+      "agent": "atomaton"
+    }
+  }
+}
