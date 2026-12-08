@@ -102,6 +102,11 @@ describe("post-result-comment.ts buildCommentBody", () => {
     expect(parked).toContain("<!-- atomaton:ended=waiting");
     expect(parked).not.toContain("atomaton:ended=handoff");
     expect(parked).not.toContain("atomaton:ended=done");
+    // And the comment does not contradict its own tag: a child running under this node
+    // IS an agent that will run next, so the sentence that fetches a person is absent
+    // rather than contradicting the line above it (#208, `shouldMentionOnCompletion`).
+    expect(parked).not.toContain("No agent will be automatically executed next");
+    expect(parked).not.toContain("@octocat");
   });
 
   /**
@@ -2328,7 +2333,8 @@ describe("post-result-comment.ts on a hard crash", () => {
       const r = runWithFakeGh(
         scriptPath("post-result-comment.ts"),
         [
-          "--number", "5", "--type", "issue", "--agent", "atomaton", "--reported", "true",
+          "--number", "5", "--type", "issue", "--agent", "atomaton", "--notify", "octocat",
+          "--reported", "true",
           "--run-url", "http://example.com/run/1",
           "--output", join(dir, "atomaton_output.txt"),
           "--parked", "true",
@@ -2337,7 +2343,15 @@ describe("post-result-comment.ts on a hard crash", () => {
       );
       expect(r.status, r.stderr).toBe(0);
       const posted = r.ghCalls.find((call) => call.includes("--method") && call.includes("POST")) ?? [];
-      expect(postedBody(posted)).toContain("<!-- atomaton:ended=waiting answers=0 run=0 -->");
+      const body = postedBody(posted);
+      expect(body).toContain("<!-- atomaton:ended=waiting answers=0 run=0 -->");
+      // The tag is `waiting` and the sentence agrees with it: a park neither mentions the
+      // person nor claims that nothing runs next, and it does not ask the handover
+      // judgment — a judgment that could stand the ending down would leave the thread
+      // with no `waiting` on it at all.
+      expect(body).not.toContain("@octocat");
+      expect(body).not.toContain("No agent will be automatically executed next");
+      expect(r.ghCalls.some((call) => call.includes("--paginate")), "no thread read for a park").toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

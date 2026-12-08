@@ -620,7 +620,7 @@ async function main(): Promise<void> {
     repo: process.env.GITHUB_REPOSITORY ?? "",
     number: values.number,
     body,
-    what: `result comment on #${values.number}`,
+    what: `the result comment on #${values.number}`,
   }).catch((e: unknown) => {
     // Not converted into a comment, because there is nowhere left to put one: red is
     // then the only signal the run leaves, and the workflow log is where the reason
@@ -629,14 +629,6 @@ async function main(): Promise<void> {
   });
 
   const commentId = posted.id;
-  writeStepOutput({
-    comment_id: commentId,
-    // Whether the comment named the person. The runner posts the separate limit
-    // notice only when it did not: that notice says the same thing and mentions the
-    // same login, and one event does not need two of them.
-    notified: makesCompletionMention(mentionSignals),
-  });
-  console.error(`Posted comment ID: ${commentId}`);
   writeStepOutput({
     comment_id: commentId,
     // Whether the comment named the person. The runner posts the separate limit
