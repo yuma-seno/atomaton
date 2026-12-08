@@ -1,0 +1,2284 @@
+diff --git a/src/adapters/github/ending-comment.ts b/src/adapters/github/ending-comment.ts
+index 4498175c3..56ec5789e 100644
+--- a/src/adapters/github/ending-comment.ts
++++ b/src/adapters/github/ending-comment.ts
+@@ -100,6 +100,31 @@ export function readEndingComment(path: string | undefined): EndingComment | und
+   }
+ }
+ 
++/** Where a turn comment goes, and whether posting it also ends the run's turn. */
++export interface TurnCommentArgs {
++  number: string;
++  body: string;
++  /** Passed through to `gh`; the CLI resolves the repository from the environment without it. */
++  repo?: string;
++  sessionEnds?: boolean;
++}
++
++/**
++ * What posting a turn comment answered.
++ *
++ * `commentId` and `ok` are separate because they answer different questions: an id the
++ * CLI did not print is a comment that landed with nothing to record against it, and a
++ * caller that reads "no id" as "did not land" refuses work the comment already named.
++ */
++export interface TurnCommentPost {
++  /** The posted comment's id, when `gh` printed one we could read. */
++  commentId: string | undefined;
++  /** Whether the comment landed at all. */
++  ok: boolean;
++  /** GitHub's own words when it did not, for the caller that has to report the failure. */
++  error: string;
++}
++
+ /**
+  * Post a comment that ends a run's turn, and record it when the caller's result
+  * ends the session.
+@@ -113,24 +138,33 @@ export function readEndingComment(path: string | undefined): EndingComment | und
+  * Returns the comment id, so such a caller has it to record. A failed post is
+  * logged, not thrown: the comment is one of several things the call has already
+  * done by the time it can fail, and a throw would make the caller retry work
+- * that did succeed.
++ * that did succeed. A caller whose comment is the ask a dispatch names cannot be
++ * told only an id — `postTurnCommentDetailed` is that answer, and the same shape
++ * `adapters/github/comments.ts` uses.
+  */
+-export function postTurnComment(args: {
+-  number: string;
+-  body: string;
+-  /** Passed through to `gh`; the CLI resolves the repository from the environment without it. */
+-  repo?: string;
+-  sessionEnds?: boolean;
+-}): string | undefined {
++export function postTurnComment(args: TurnCommentArgs): string | undefined {
++  return postTurnCommentDetailed(args).commentId;
++}
++
++/**
++ * The same post, keeping whether it landed and what GitHub said when it did not.
++ *
++ * For the caller whose comment IS the action: `create_pr`'s waiting comment is the
++ * ask the validation run it dispatches claims, so a post that did not land leaves
++ * nothing for that run to answer, and the tool has to say so rather than dispatch
++ * into a refusal.
++ */
++export function postTurnCommentDetailed(args: TurnCommentArgs): TurnCommentPost {
+   const cmd = ["issue", "comment", args.number];
+   if (args.repo) cmd.push("--repo", args.repo);
+   cmd.push("--body", args.body);
+   const { code, stdout, stderr } = gh(...cmd);
+   if (code !== 0) {
+-    console.error(`could not comment on issue ${args.number}: ${stderr || stdout}`);
+-    return undefined;
++    const error = (stderr || stdout).trim();
++    console.error(`could not comment on issue ${args.number}: ${error}`);
++    return { commentId: undefined, ok: false, error };
+   }
+   const commentId = commentIdFromUrl(stdout);
+   if (args.sessionEnds) recordEndingComment(commentId, args.number);
+-  return commentId;
++  return { commentId, ok: true, error: "" };
+ }
+diff --git a/src/adapters/github/issue-comments.test.ts b/src/adapters/github/issue-comments.test.ts
+new file mode 100644
+index 000000000..72e69d3cf
+--- /dev/null
++++ b/src/adapters/github/issue-comments.test.ts
+@@ -0,0 +1,125 @@
++import { describe, expect, test } from "bun:test";
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { FAKE_GH_IMPL } from "../../entrypoints/machinery/testing/fake-gh-env.ts";
++
++/**
++ * One issue's conversation, through the real adapter with a fake `gh` answering.
++ *
++ * What is asserted is not the arithmetic of a range — that is `comment-range.ts`,
++ * tested on its own — but the two things that made the answer lie: whether the count
++ * comes from GitHub's `totalCount` or from a page's length, and whether a range past
++ * the first page is read or silently lost.
++ */
++const SRC = join(import.meta.dir, "issue-comments.ts");
++
++type Rule = { match: string[]; stdout?: string; code?: number };
++
++interface Read {
++  comments: { body: string; index: number }[];
++  range: { showing: string };
++  total: number;
++}
++
++/** Call one export of the adapter, and keep every argv its `gh` received. */
++function run<T>(script: string, rules: Rule[]): { answer: T; calls: string[][] } {
++  const dir = mkdtempSync(join(tmpdir(), "atomaton-issue-comments-"));
++  const logPath = join(dir, "calls.jsonl");
++  const proc = Bun.spawnSync({
++    cmd: [
++      process.execPath,
++      "-e",
++      `const m = await import(${JSON.stringify(SRC)});\nprocess.stdout.write(JSON.stringify(${script}));`,
++    ],
++    stdout: "pipe",
++    stderr: "pipe",
++    env: {
++      ...process.env,
++      ATOMATON_FAKE_GH: FAKE_GH_IMPL,
++      FAKE_GH_RESPONSES: JSON.stringify(rules),
++      FAKE_GH_LOG: logPath,
++      // Nothing here may reach the real CLI; see `fake-gh-env.ts`.
++      GH_TOKEN: "fake-gh-must-be-used",
++      GITHUB_TOKEN: "fake-gh-must-be-used",
++    },
++  });
++  const out = proc.stdout.toString();
++  if (proc.exitCode !== 0) throw new Error(`child failed: ${proc.stderr.toString() || out}`);
++  try {
++    const calls = readFileSync(logPath, "utf8")
++      .split("\n")
++      .filter(Boolean)
++      .map((line) => JSON.parse(line) as string[]);
++    return { answer: JSON.parse(out) as T, calls };
++  } finally {
++    rmSync(dir, { recursive: true, force: true });
++  }
++}
++
++const read = (request: { from?: number; to?: number }, rules: Rule[]) =>
++  run<Read>(`m.readComments("o/r", 1, ${JSON.stringify(request)})`, rules);
++
++/** A page of the connection, naming the comments it carries so a test can see which came back. */
++function page(first: number, count: number, total: number, next?: string) {
++  return {
++    data: {
++      repository: {
++        issueOrPullRequest: {
++          comments: {
++            nodes: Array.from({ length: count }, (_, i) => ({ body: `comment ${first + i}` })),
++            pageInfo: { hasNextPage: next !== undefined, endCursor: next ?? null },
++            totalCount: total,
++          },
++        },
++      },
++    },
++  };
++}
++
++describe("issue-comments", () => {
++  test("the count is GitHub's totalCount, not the length of a page", () => {
++    const { answer, calls } = run<{ total: number }>('m.commentCount("o/r", 1)', [
++      {
++        match: ["graphql", "comments { totalCount }"],
++        stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: { comments: { totalCount: 130 } } } } }),
++      },
++    ]);
++    expect(answer.total).toBe(130);
++    // Nothing but the count was read: the comment bodies are not in the request at all.
++    expect(calls).toHaveLength(1);
++    expect(calls[0]?.join(" ")).not.toContain("nodes");
++  });
++
++  test("a range past the first page is read from the next one", () => {
++    const { answer, calls } = read({ from: 101, to: 102 }, [
++      { match: ["graphql", "after=CURSOR2"], stdout: JSON.stringify(page(101, 30, 130)) },
++      { match: ["graphql", "first=100"], stdout: JSON.stringify(page(1, 100, 130, "CURSOR2")) },
++    ]);
++    expect(answer.total).toBe(130);
++    expect(answer.comments).toEqual([
++      { body: "comment 101", index: 101 },
++      { body: "comment 102", index: 102 },
++    ]);
++    // And it says so, which is the half that stops comment 102 reading as the last one.
++    expect(answer.range.showing).toBe("comment(s) 101-102 of 130; pass from/to to read the rest");
++    expect(calls).toHaveLength(2);
++    expect(calls[1]?.join(" ")).toContain("after=CURSOR2");
++  });
++
++  test("the default read is the end of the conversation, in one request", () => {
++    const { answer, calls } = read({}, [{ match: ["graphql", "last=5"], stdout: JSON.stringify(page(126, 5, 130)) }]);
++    // Comments 96-100 of a 130-comment thread is neither end: it is what one page held,
++    // reported as the conversation. The last five are what "where things stand" means.
++    expect(answer.comments.map((c) => c.index)).toEqual([126, 127, 128, 129, 130]);
++    expect(answer.total).toBe(130);
++    expect(answer.range.showing).toBe("comment(s) 126-130 of 130; pass from/to to read the rest");
++    expect(calls).toHaveLength(1);
++  });
++
++  test("a comment number past the conversation is answered as absent, with the count", () => {
++    const { answer } = read({ from: 300 }, [{ match: ["graphql", "first=100"], stdout: JSON.stringify(page(1, 100, 130)) }]);
++    expect(answer.comments).toEqual([]);
++    expect(answer.range.showing).toBe("there is no comment 300; this issue has 130");
++  });
++});
+diff --git a/src/adapters/github/issue-comments.ts b/src/adapters/github/issue-comments.ts
+new file mode 100644
+index 000000000..bd5b2c472
+--- /dev/null
++++ b/src/adapters/github/issue-comments.ts
+@@ -0,0 +1,162 @@
++/**
++ * issue-comments.ts — one issue's conversation, read whole rather than as one page.
++ *
++ * `gh issue view --json comments` is answered from a query GitHub caps at a page:
++ * measured against the installed CLI, its fragment asks for `comments(first: 100)`,
++ * and the exported field is those nodes — gh carries `pageInfo` and `totalCount` in
++ * the same response and hands neither on. So `total_comments` was a page's length
++ * (100 on any longer thread), and the default read returned comments 96-100 of an
++ * issue that had 300: neither the beginning the body already covers nor the end the
++ * caller asked for, with nothing saying the other 200 existed.
++ *
++ * This reads the connection itself. Every page carries `totalCount`, so the count is
++ * GitHub's own rather than a length, and the range a caller names is reached by
++ * paging — which is what lets the answer say "comment(s) 101-105 of 300" and mean it.
++ */
++import { ghGraphqlRead } from "./gh.ts";
++import { DEFAULT_COMMENT_WINDOW, selectCommentRange, type CommentRange } from "../../domain/work/comment-range.ts";
++
++/** How many comments one request reads: the page ceiling on an `IssueCommentConnection`. */
++const PAGE = 100;
++
++/**
++ * A comment, in the fields `gh issue view --json comments` exported.
++ *
++ * `reactionGroups` is deliberately not among them: a reaction count is not what a
++ * caller reading a conversation came for, and it is the largest part of one comment's
++ * JSON.
++ */
++type GhComment = Record<string, unknown> & { body?: unknown };
++
++interface GqlConnection {
++  nodes?: GhComment[];
++  pageInfo?: { hasNextPage?: boolean; endCursor?: string | null } | null;
++  totalCount?: number;
++}
++
++type MeasuredConnection = GqlConnection & { totalCount: number };
++
++/**
++ * The comment fields every read here asks for, spelled once.
++ *
++ * Both kinds of node sit behind `issueOrPullRequest`, because a pull request's number
++ * answers these tools too and `issue(number:)` returns null for one — see
++ * `issue-links.ts`.
++ */
++const NODES = `nodes { id author { login } authorAssociation body createdAt includesCreatedEdit isMinimized minimizedReason url viewerDidAuthor }`;
++
++const COMMENTS_QUERY = `
++query($owner:String!, $name:String!, $number:Int!, $first:Int, $last:Int, $after:String) {
++  repository(owner:$owner, name:$name) {
++    issueOrPullRequest(number:$number) {
++      ... on Issue { comments(first:$first, last:$last, after:$after) { ${NODES} pageInfo { hasNextPage endCursor } totalCount } }
++      ... on PullRequest { comments(first:$first, last:$last, after:$after) { ${NODES} pageInfo { hasNextPage endCursor } totalCount } }
++    }
++  }
++}`;
++
++const COUNT_QUERY = `
++query($owner:String!, $name:String!, $number:Int!) {
++  repository(owner:$owner, name:$name) {
++    issueOrPullRequest(number:$number) {
++      ... on Issue { comments { totalCount } }
++      ... on PullRequest { comments { totalCount } }
++    }
++  }
++}`;
++
++/**
++ * One request against the connection, with its count.
++ *
++ * A number that resolves to nothing is an error rather than "no comments": every issue
++ * and pull request has the connection, and an empty one answers `totalCount: 0`.
++ */
++function readConnection(
++  query: string,
++  repo: string,
++  number: number,
++  extra: Record<string, string | number> = {},
++): MeasuredConnection {
++  const [owner, name] = repo.split("/");
++  if (!owner || !name) throw new Error(`"${repo}" is not an owner/name repository`);
++  const answer = ghGraphqlRead<{ repository?: { issueOrPullRequest?: { comments?: GqlConnection | null } | null } | null }>(
++    query,
++    { owner, name, number, ...extra },
++  );
++  const connection = answer.repository?.issueOrPullRequest?.comments;
++  if (!connection || typeof connection.totalCount !== "number") {
++    throw new Error(`GitHub returned no comment count for #${number}`);
++  }
++  return connection as MeasuredConnection;
++}
++
++export interface CommentRead {
++  /** The comments the range covers, each carrying its 1-based position in the conversation. */
++  comments: (GhComment & { index: number })[];
++  /** Which comments those were, and of how many — the one line the answer states. */
++  range: CommentRange;
++  /** GitHub's count of the whole conversation. */
++  total: number;
++}
++
++/**
++ * The comments a caller asked for, and the conversation's real length.
++ *
++ * With no range named, the read starts from the END in one request: that is the read
++ * `get_issue_comments` defaults to, and the alternative — paging forwards through a
++ * thread of any length to reach its last five — costs a request per hundred comments
++ * to throw nearly all of them away. A named range is reached from the start, and paged
++ * only as far as that range needs.
++ */
++export function readComments(
++  repo: string,
++  number: number,
++  request: { from?: number; to?: number },
++): CommentRead {
++  const named = request.from !== undefined || request.to !== undefined;
++  let read = named
++    ? readConnection(COMMENTS_QUERY, repo, number, { first: PAGE })
++    : readConnection(COMMENTS_QUERY, repo, number, { last: DEFAULT_COMMENT_WINDOW });
++  const comments = [...(read.nodes ?? [])];
++
++  // Each page's count is fresher than the last, so the range is decided from the page
++  // the read ENDED on: a comment deleted mid-read shortens the conversation, and the
++  // answer may not name a position GitHub no longer has.
++  while (named) {
++    const after = read.pageInfo?.endCursor;
++    const wanted = selectCommentRange(read.totalCount, request.from, request.to).to;
++    if (comments.length >= wanted || !read.pageInfo?.hasNextPage || !after) break;
++    read = readConnection(COMMENTS_QUERY, repo, number, { first: PAGE, after });
++    comments.push(...(read.nodes ?? []));
++  }
++
++  const total = read.totalCount;
++  const range = selectCommentRange(total, request.from, request.to);
++  // Where the read started, in the conversation's own numbering: page one is position
++  // one, while a backwards read of a 300-comment issue started at 296.
++  const offset = named ? 1 : total - comments.length + 1;
++  const selected = range.count === 0 ? [] : comments.slice(range.from - offset, range.to - offset + 1);
++  return {
++    comments: selected.map((comment, i) => ({ ...comment, index: range.from + i })),
++    range,
++    total,
++  };
++}
++
++/**
++ * How many comments an issue has, without reading one of them.
++ *
++ * `get_issue` used to answer `comments.length` from the same page gh caps: a count of
++ * what one read returned, dressed as how many there are. This asks for the count alone
++ * — cheaper than the comment array it replaces, and GitHub's own number.
++ *
++ * A failed count is reported rather than thrown, like `filterCount`: the issue itself
++ * was read successfully, and the count decorates it.
++ */
++export function commentCount(repo: string, number: number): { total: number } | { total_unavailable: string } {
++  try {
++    return { total: readConnection(COUNT_QUERY, repo, number).totalCount };
++  } catch (error) {
++    return { total_unavailable: (error as Error).message };
++  }
++}
+diff --git a/src/entrypoints/tools/mcp/files.ts b/src/entrypoints/tools/mcp/files.ts
+index c2a962374..e8c4f541e 100644
+--- a/src/entrypoints/tools/mcp/files.ts
++++ b/src/entrypoints/tools/mcp/files.ts
+@@ -274,7 +274,7 @@ const READ_SCHEMA = z.object({
+   path: z
+     .string()
+     .describe(
+-      "File to read. Relative to the working directory, or absolute. A line or a range may be written into it -- `src/x.ts:120-260`, both ends included -- and then no other argument is needed.",
++      "File to read. Relative to the working directory, or absolute. A line or a range may be written into it -- `src/x.ts:120-260`, both ends included -- and then no other argument is needed. A character position may follow the line as `src/x.json:1@5001`, which is how a line too wide for one result is continued.",
+     ),
+   offset: z
+     .number()
+@@ -306,18 +306,24 @@ const READ_SCHEMA = z.object({
+  * A file may hold a colon in its name: `read` tries the literal path first and only
+  * reads the tail as a range when no such file exists. Hence null, rather than a guess,
+  * when the tail is not one.
++ *
++ * `@` is a character position inside the line it follows -- `src/x.json:1@5001` starts
++ * the first line at its 5,001st character. It exists because one line can be wider than
++ * a whole result: the continuation of such a line is a position no line number can
++ * name, and it is written in `path` for the same reason the range is (#607, #658).
+  */
+-function rangeInPath(arg: string): { path: string; offset: number; limit?: number } | null {
++function rangeInPath(arg: string): { path: string; offset: number; limit?: number; column?: number } | null {
+   const at = arg.lastIndexOf(":");
+   if (at <= 0) return null;
+-  const found = /^([1-9]\d*)(?:-([1-9]\d*))?$/.exec(arg.slice(at + 1));
++  const found = /^([1-9]\d*)(?:@([1-9]\d*))?(?:-([1-9]\d*))?$/.exec(arg.slice(at + 1));
+   if (!found) return null;
+   const from = Number(found[1]);
+-  const to = found[2] === undefined ? undefined : Number(found[2]);
++  const column = found[2] === undefined ? undefined : Number(found[2]);
++  const to = found[3] === undefined ? undefined : Number(found[3]);
+   if (to !== undefined && to < from) {
+     throw new Error(`'${arg}' is not a range: it ends at line ${to}, before line ${from}.`);
+   }
+-  return { path: arg.slice(0, at), offset: from, limit: to === undefined ? undefined : to - from + 1 };
++  return { path: arg.slice(0, at), offset: from, limit: to === undefined ? undefined : to - from + 1, column };
+ }
+ 
+ /**
+@@ -357,31 +363,72 @@ function readFile(a: z.infer<typeof READ_SCHEMA>): McpToolResult {
+ 
+   const total = lines.length;
+   const from = a.offset ?? range?.offset ?? 1;
++  // Where a read starts inside its first line: 1 for the whole line, and the position a
++  // split line's marker named for the next window of it.
++  const column = range?.column ?? 1;
+   if (total === 0) return { text: `${shown(full)} is empty.` };
+   if (from > total) throw new Error(`'${a.path}' has ${total} lines; offset ${from} is past the end.`);
++  const startsAt = lines[from - 1] ?? "";
++  if (column > 1 && column > startsAt.length) {
++    throw new Error(
++      `line ${from} of '${a.path}' is ${startsAt.length} characters; character ${column} is past its end.`,
++    );
++  }
+ 
+   const wanted = Math.min(a.limit ?? range?.limit ?? DEFAULT_READ_LINES, total - from + 1);
+   const out: string[] = [];
+   let used = 0;
++  let last = from - 1;
++  // Set when the line this read starts on is wider than the whole budget, so what comes
++  // back of it is a window: `next` is the character the marker continues from.
++  let split: { line: number; next: number; of: number } | null = null;
+   for (let i = 0; i < wanted; i += 1) {
+-    const numbered = `${from + i}\t${lines[from + i - 1]}`;
++    const at = from + i;
++    const whole = lines[at - 1] ?? "";
++    // Only the first line shown is entered part-way: a column is a position in one line,
++    // and every line after it is taken from its own start.
++    const text = at === from ? whole.slice(column - 1) : whole;
++    const numbered = `${at}\t${text}`;
+     // The budget, rather than the line count, is usually what stops this. Both are
+     // reported the same way, because to the caller they are the same event.
+-    if (used + numbered.length + 1 > TOOL_OUTPUT_BUDGET) break;
+-    out.push(numbered);
+-    used += numbered.length + 1;
++    if (used + numbered.length + 1 <= TOOL_OUTPUT_BUDGET) {
++      out.push(numbered);
++      used += numbered.length + 1;
++      last = at;
++      continue;
++    }
++    // Nothing is shown yet, so this one line alone is wider than the whole budget. No
++    // line position gets past it -- the marker used to name the offset it had just been
++    // given, so the answer was `lines 1-0 of 1`, an empty body and `Continue with
++    // read(path: "...:1")`, and no read ever advanced (#1060). A window of its
++    // characters is what the budget can afford instead, and the marker below continues
++    // from the character after the window.
++    if (out.length === 0) {
++      const prefix = `${at}\t`;
++      const cut = (shown: number) =>
++        ` ... [line ${at} cut for display: characters ${column}-${column + shown - 1} of ${whole.length}]`;
++      // Two takes, because the cut marker is part of the line and its length depends on
++      // the numbers in it: the second is the one measured against the marker it prints.
++      // Both are under `text.length`, since reaching this branch at all means the whole
++      // line was wider than the budget.
++      const room = Math.max(1, TOOL_OUTPUT_BUDGET - prefix.length - 1);
++      const take = Math.max(1, TOOL_OUTPUT_BUDGET - prefix.length - cut(room).length - 1);      out.push(`${prefix}${text.slice(0, take)}${cut(take)}`);
++      last = at;
++      split = { line: at, next: column + take, of: whole.length };
++    }
++    break;
+   }
+ 
+-  const last = from + out.length - 1;
+   // A `path` rather than an added `offset`, because every recorded failure of this
+   // marker -- #607, #627, #644, #658 -- is a call whose second argument never reached
+   // the server: an instruction to add one is an instruction that caller cannot follow.
+   // The offset form stays named for a caller that can add one, since it is shorter.
+-  const more =
+-    last < total
++  const more = split
++    ? `\n\n[line ${split.line} is longer than one result: characters ${column}-${split.next - 1} of ${split.of} are above${split.line < total ? `, with ${total - split.line} line(s) after it` : ""}. Continue with read(path: "${shown(full)}:${split.line}@${split.next}").]`
++    : last < total
+       ? `\n\n[${total - last} more lines. Continue with read(path: "${shown(full)}:${last + 1}"), or add offset: ${last + 1} to this call.]`
+       : "";
+-  log(`read ${shown(full)} ${from}-${last}/${total}`);
++  log(`read ${shown(full)} ${from}-${last}/${total}${split ? `, line ${split.line} split at character ${split.next}` : ""}`);
+   return { text: `${shown(full)} lines ${from}-${last} of ${total}\n\n${out.join("\n")}${more}` };
+ }
+ 
+@@ -443,7 +490,7 @@ const GREP_SCHEMA = z.object({
+     .int()
+     .min(1)
+     .optional()
+-    .describe(`How many lines to show. Default ${DEFAULT_MAX_MATCHES}. With context set, the surrounding lines count towards it. The count line reports how many lines matched in total; the result says when showing stopped early, and why.`),
++    .describe(`How many lines to show. Default ${DEFAULT_MAX_MATCHES}. With context set, the surrounding lines count towards it. When the limit is not reached the count line reports how many lines matched in total; when it is, the count says "at least" and the result says the total is not known.`),
+   case_sensitive: z.boolean().optional().default(true).describe("Match case. Default true."),
+ });
+ 
+@@ -605,6 +652,8 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
+   // `-m` is per file, not per search, so it does not bound the answer -- a hundred
+   // files each stopping at the limit still returns a hundred times it. The bound that
+   // holds is the slice below; this only stops one pathological file filling the buffer.
++  // It also decides what the count line can claim: a file that reached this many lines
++  // was cut by the search itself, so from that point the count is a lower bound.
+   args.push(`-m${limit + 1}`, "-e", a.pattern, "--");
+ 
+   // grep searches each operand in turn and keeps no record of the places it has
+@@ -704,8 +753,14 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
+   }
+ 
+   const dropped = found.length - kept.length;
+-  const note =
+-    dropped > 0
++  // Whether the search's own cap was reached. `-m limit+1` is per file, so one file with
++  // more matches than that made grep stop emitting: from here on `found` is a lower
++  // bound, and the number that follows is not a total anything here can know (#1060).
++  // Below the cap nothing was cut short, so it is the total exactly.
++  const capped = found.length > limit;
++  const note = capped
++    ? `\n\n[max_matches ${limit} reached, so the count above is a lower bound rather than the total. Narrow the pattern, set glob, or raise max_matches.]`
++    : dropped > 0
+       ? `\n\n[${dropped} or more further lines. Narrow the pattern, set glob, or raise max_matches.]`
+       : "";
+   // Lines, not matches: with context set, most of them are the lines around one.
+@@ -713,9 +768,10 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
+   // The count is what the search found, not what the budget left: the note below counts
+   // the same lines, so a count of shown lines made the two numbers disagree -- "0
+   // matching line(s)" beside "4 or more further lines" -- and the smaller one reads as
+-  // no match. Shown + dropped is found, whichever of them is zero.
+-  log(`grep ${a.pattern} -> ${found.length} matched, ${kept.length} shown${dropped > 0 ? `, ${dropped} dropped` : ""}`);
+-  return { text: `${found.length} ${what} under ${targets.join(", ")}${skipNote} (${caseNote}):\n\n${kept.join("\n")}${note}` };
++  // no match. Shown + dropped is found, whichever of them is zero. A capped count says
++  // "at least", because the cap is what stopped the search counting.
++  log(`grep ${a.pattern} -> ${capped ? "at least " : ""}${found.length} matched, ${kept.length} shown${dropped > 0 ? `, ${dropped} dropped` : ""}`);
++  return { text: `${capped ? "at least " : ""}${found.length} ${what} under ${targets.join(", ")}${skipNote} (${caseNote}):\n\n${kept.join("\n")}${note}` };
+ }
+ 
+ const GLOB_SCHEMA = z.object({
+diff --git a/src/entrypoints/tools/mcp/github.ts b/src/entrypoints/tools/mcp/github.ts
+index e4a0cd703..40315d748 100644
+--- a/src/entrypoints/tools/mcp/github.ts
++++ b/src/entrypoints/tools/mcp/github.ts
+@@ -72,13 +72,13 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
+   }),
+   defineMcpTool({
+     name: "create_root_issue",
+-    description: "Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. Use this to report a defect in the tools or the environment, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. An open issue that already carries the same title is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away — the machinery's own filing produces no event any workflow would react to. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: the body is what the person triaging it reads and what an agent started on it is given. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the title.",
++    description: "Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. Use this to report a defect in the tools or the environment, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. An open issue that already carries the same title is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself — and `linked` says whether that comment landed: when it is false the report reached nobody, `note` carries the reason GitHub gave, and calling the tool again retries the comment without filing a second issue. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away — the machinery's own filing produces no event any workflow would react to. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: the body is what the person triaging it reads and what an agent started on it is given. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the title.",
+     schema: ISSUE_ARGS_SCHEMA,
+     handler: createRootIssue,
+   }),
+-  defineMcpTool({ name: "get_issue", description: "Retrieve one issue's — or, when the number names one, pull request's — title, body, state, labels, timestamps, comment count, and what it is attached to: its parent issue, its sub-issues, and the pull requests that say they close it (each marked merged or not). The result carries `kind` (`issue` or `pull_request`) because the two share one number space, so a read pointed at the other kind still resolves. It does NOT return the comments themselves — use get_issue_comments for those, which takes a range. Returns a JSON object and does not mutate GitHub.", schema: ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, handler: getIssue }),
++  defineMcpTool({ name: "get_issue", description: "Retrieve one issue's — or, when the number names one, pull request's — title, body, state, labels, timestamps, comment count, and what it is attached to: its parent issue, its sub-issues, and the pull requests that say they close it (each marked merged or not). The result carries `kind` (`issue` or `pull_request`) because the two share one number space, so a read pointed at the other kind still resolves. It does NOT return the comments themselves — use get_issue_comments for those, which takes a range. `total_comments` is GitHub's own count of the whole conversation, and `total_comments_unavailable` says why instead when the count could not be read. Returns a JSON object and does not mutate GitHub.", schema: ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, handler: getIssue }),
+   defineMcpTool({ name: "list_issues", description: "List issue summaries in the current repository, optionally filtered by state and labels. Use this to discover or scan issues; use get_issue when full body and comments are needed. Returns {state, labels, limit, returned, total, issues} and does not mutate GitHub: `state` and `limit` are the values actually applied, defaults included, `returned` is how many `issues` holds, and `total` is how many match the same filter on GitHub -- a `total` above `returned` means this answer is one page of them. (`total_unavailable` says why instead, when the count could not be read.)", schema: LIST_ISSUES_SCHEMA, handler: listIssues }),
+-  defineMcpTool({ name: "get_issue_comments", description: "Read a range of one issue's comments, numbered from 1 in the order they were posted. Pass `from` (and optionally `to`) to read exactly the comment a search result pointed at; with no range it returns the last few, and always states which of how many it showed. A comment longer than the read's budget comes back as a marked segment; the marker names the `body_offset` that reads the rest, which needs `from` naming that one comment. Each result also carries the issue's title, state, `kind` (`issue` or `pull_request`), parent, and the pull requests that close it, so a comment read on its own is not mistaken for settled work when its pull request is still open. Returns JSON and does not mutate GitHub.", schema: ISSUE_COMMENTS_SCHEMA, handler: getIssueComments }),
++  defineMcpTool({ name: "get_issue_comments", description: "Read a range of one issue's comments, numbered from 1 in the order they were posted. Pass `from` (and optionally `to`) to read exactly the comment a search result pointed at; with no range it returns the last few, and `showing` always names which of how many against GitHub's count of the whole conversation, so a read that is not the whole of it says how to read the rest rather than looking like the end. A comment longer than the read's budget comes back as a marked segment; the marker names the `body_offset` that reads the rest, which needs `from` naming that one comment. Each result also carries the issue's title, state, `kind` (`issue` or `pull_request`), parent, and the pull requests that close it, so a comment read on its own is not mistaken for settled work when its pull request is still open. Returns JSON and does not mutate GitHub.", schema: ISSUE_COMMENTS_SCHEMA, handler: getIssueComments }),
+   defineMcpTool({ name: "create_pr", description: "Create a pull request from the checked-out Atomaton branch and return its number, URL and base. The base is resolved from the tree and is not yours to choose: a sub-issue's pull request targets its parent's branch, and anything else targets the configured base branch. Call commit_and_push first: this tool requires a clean worktree and exact local/remote HEAD equality, and it never pushes for you. On success it dispatches CI validation -- NOT the reviewer directly: validation runs the checks and then dispatches whichever agent the result calls for, the reviewer when they pass and the engineer when they do not. Read `validation_dispatched`: when it is true the session ends here and you are re-invoked later; when it is false nothing is scheduled and the session stays open for you to act.", schema: CREATE_PR_SCHEMA, handler: createPr }),
+   defineMcpTool({
+     name: "update_pr",
+@@ -101,7 +101,7 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
+   defineMcpTool({ name: "get_branch", description: "Retrieve GitHub's branch metadata for an exact branch name, or report that no such branch exists. Use this to inspect remote branch identity and protection information, not local worktree state. A branch that is not there is an answer, not an error: it returns `{branch, exists: false}`, so this is the tool for checking before you create one. When the branch does exist it returns `branch`, `exists`, `sha` and `protected` -- the head commit's SHA, not the commit itself; use get_pr_diff or bash git log for commit content. Does not mutate GitHub.", schema: GET_BRANCH_SCHEMA, handler: getBranch }),
+   defineMcpTool({
+     name: "sync_branch",
+-    description: "Synchronize the checked-out branch with its remote counterpart and report ahead/behind status. Use this after a non-fast-forward push failure or before retrying branch publication; it fast-forwards only when safe. It never rebases or force-pushes, and reports diverged branches for explicit resolution. It does NOT bring the base branch in — a branch behind its base is merge_base_into_branch's job.",
++    description: "Synchronize the checked-out branch with its remote counterpart and report ahead/behind status. Use this after a non-fast-forward push failure or before retrying branch publication; it fast-forwards only when safe. It never rebases or force-pushes, and reports diverged branches for explicit resolution. A branch that is not on the remote reports `remote_missing` with `ahead` and `behind` null: neither was measured, so neither reads as an up-to-date branch. It does NOT bring the base branch in — a branch behind its base is merge_base_into_branch's job.",
+     schema: SYNC_BRANCH_SCHEMA,
+     handler: syncBranch,
+   }),
+diff --git a/src/entrypoints/tools/mcp/lib/fetch-body.test.ts b/src/entrypoints/tools/mcp/lib/fetch-body.test.ts
+index 08142ab01..9c0126360 100644
+--- a/src/entrypoints/tools/mcp/lib/fetch-body.test.ts
++++ b/src/entrypoints/tools/mcp/lib/fetch-body.test.ts
+@@ -14,6 +14,7 @@ import {
+   FETCH_BODY_DIR,
+   FETCH_BODY_FILE_BUDGET,
+   FETCH_BODY_LINE_WIDTH,
++  fetchBodyNote,
+   fetchBodyPath,
+   saveFetchBody,
+ } from "./fetch-body.ts";
+@@ -139,10 +140,36 @@ describe("saving a fetched body", () => {
+       // itself, because a capped body that reads as complete is how an absent entry is
+       // reported as an absent file.
+       expect(saved.chars).toBe(text.length);
++      expect(saved.saved).toBe(text.length - saved.dropped);
+       expect(file.length).toBeLessThanOrEqual(FETCH_BODY_FILE_BUDGET);
+       // The bound that matters: the file the workspace will carry on to the next run.
+       expect(Buffer.byteLength(file, "utf8")).toBeLessThanOrEqual(MAX_FILE_BYTES);
+-      expect(file).toContain(`[${saved.dropped} characters dropped from the end;`);
++      expect(file).toContain(`[${saved.dropped} characters dropped from the end]`);
++      // The marker quotes a number of the response's characters, and the file before it is the
++      // response's front — this body has no breaks of its own, so the wrapper's are the only ones
++      // in it.
++      const front = file.slice(0, file.indexOf("\n\n["));
++      expect(front.split("\n").join("")).toBe(text.slice(0, saved.saved));
++
++      // What the result says about it. `read` answers the end of this file exactly as it answers
++      // the end of a complete one, so the sizes in the note are the only thing that tells a caller
++      // the tail it wants was never written — and it says what was saved, not that all of it was.
++      const note = fetchBodyNote(saved);
++      expect(note).toContain(`${saved.saved} of them are saved at ${saved.saved_to}`);
++      expect(note).toContain(`The last ${saved.dropped} characters were not saved`);
++      expect(note).not.toMatch(/whole|in full/i);
+     });
+   }, 30_000);
++
++  test("a body the file holds says the response is there in full, and one past the ceiling does not", () => {
++    const fits = Array.from({ length: 400 }, (_, i) => `{"name":"file-${i}.ts"}`).join("\n");
++    withSavedBody({ url: "https://api.example.com/listing", method: "GET" }, () => {
++      const saved = saveFetchBody({ url: "https://api.example.com/listing", method: "GET" }, fits);
++      expect(saved.dropped).toBe(0);
++      const note = fetchBodyNote(saved);
++      expect(note).toContain(`The whole response is saved at ${saved.saved_to}`);
++      expect(note).toContain(`read(path: "${saved.saved_to}:${saved.continue_at}")`);
++      expect(note).not.toMatch(/not saved/i);
++    });
++  });
+ });
+diff --git a/src/entrypoints/tools/mcp/lib/fetch-body.ts b/src/entrypoints/tools/mcp/lib/fetch-body.ts
+index 2522532a7..93fb641c3 100644
+--- a/src/entrypoints/tools/mcp/lib/fetch-body.ts
++++ b/src/entrypoints/tools/mcp/lib/fetch-body.ts
+@@ -13,14 +13,13 @@
+  *
+  * ## Why the file is wrapped
+  *
+- * `read` returns lines and stops when one line would take the whole of its own 8,000-character
+- * budget. Measured: a file holding one 30,000-character line is answered with
+- * `lines 1-0 of 1` and `Continue with read(path: "...:1")` — the offset the caller just used,
+- * so no offset ever gets past it. That is a minified JSON body exactly, and a minified body is
+- * the case the defect was reported against. So a line longer than `FETCH_BODY_LINE_WIDTH` is
+- * broken when it is written: nothing is dropped, and reading from the line the result names
+- * resumes at the next character of the response. The cost, and it is worth knowing: the file
+- * is not byte-for-byte the response, so a value copied out of it may have a line break in it.
++ * `read` is addressed by line, so a body written as one 30,000-character line is reachable
++ * only in character windows — several calls, and none of them the line a grep hit names
++ * (`read` splits such a line, #1060; it does not make one line cheap to read). So a line
++ * longer than `FETCH_BODY_LINE_WIDTH` is broken when it is written: nothing is dropped, and
++ * reading from the line the result names resumes at the next character of the response. The
++ * cost, and it is worth knowing: the file is not byte-for-byte the response, so a value
++ * copied out of it may have a line break in it.
+  *
+  * ## Where the file goes
+  *
+@@ -39,7 +38,7 @@ import { createHash } from "node:crypto";
+ import { mkdirSync, writeFileSync } from "node:fs";
+ import { WORKSPACE_PATH } from "../../../../domain/work/workspace.ts";
+ import { MAX_FILE_BYTES } from "../../../../domain/work/workspace-size.ts";
+-import { capText, TOOL_OUTPUT_BUDGET } from "../../../../shared/tool-output.ts";
++import { TOOL_OUTPUT_BUDGET } from "../../../../shared/tool-output.ts";
+ 
+ /** The directory the bodies are saved in, under the one path an agent can read them from. */
+ export const FETCH_BODY_DIR = `${WORKSPACE_PATH}/fetch`;
+@@ -50,10 +49,9 @@ export const FETCH_BODY_DIR = `${WORKSPACE_PATH}/fetch`;
+  * Derived from the ceiling the workspace enforces, in the unit the workspace enforces it in:
+  * `workspace-guard` measures a file with `statSync().size`, so the limit is BYTES, and one
+  * file over it costs the whole workspace its carry into the next run
+- * (`domain/work/workspace-size.ts`). A UTF-16 code unit is at most three UTF-8 bytes, and
+- * `capText` returns at most the budget in code units, so a budget of a third of the ceiling
+- * cannot be written past it whatever the body holds — a Japanese page is three bytes a
+- * character where ASCII is one.
++ * (`domain/work/workspace-size.ts`). A UTF-16 code unit is at most three UTF-8 bytes, and the
++ * file holds at most this many code units, so a budget of a third of the ceiling cannot be written
++ * past it whatever the body holds — a Japanese page is three bytes a character where ASCII is one.
+  *
+  * The cost, and it is the price of a bound a reader can count in the characters they see: a
+  * body past this keeps only its front, and an ASCII page is written a third of the size the
+@@ -79,8 +77,10 @@ export interface FetchBodyRequest {
+ /** What one call to `fetch` saved, and where the text it did not return starts. */
+ export interface SavedFetchBody {
+   saved_to: string;
+-  /** Characters in the response, whole — whether or not the file holds them all. */
++  /** Characters in the response, before any capping — whether or not the file holds them all. */
+   chars: number;
++  /** Characters of the response the file holds: `chars` less `dropped`, and not the note it carries. */
++  saved: number;
+   /** Lines in the file, counted the way `read` counts them. */
+   lines: number;
+   /** Characters of the response the result shows: the head's length, and the index the rest starts at. */
+@@ -144,6 +144,17 @@ export function fetchBodyPath(request: FetchBodyRequest): string {
+   return `${FETCH_BODY_DIR}/${slug === "" ? "" : `${slug}-`}${digest}.txt`;
+ }
+ 
++/**
++ * The line the file ends with when the response does not fit in it.
++ *
++ * In the response's own characters, so a reader of the file and a reader of the result are told the
++ * same number. Short on purpose: it is what `read` shows at the end of the file, and the result's
++ * note is where the sizes are set out.
++ */
++function droppedMarker(dropped: number): string {
++  return `\n\n[${dropped} characters dropped from the end]`;
++}
++
+ /**
+  * Save `text` as this request's file, and say what the result may show and where the rest is.
+  *
+@@ -153,6 +164,12 @@ export function fetchBodyPath(request: FetchBodyRequest): string {
+  * is the trade the other way round from a cut mid-line. `continue_at` is inside the file
+  * whatever `dropped` says, because the head is a tool result, far below the file's ceiling.
+  *
++ * The file is filled a whole wrapped line at a time, and every count returned is in characters of
++ * the RESPONSE — never of the wrapped text, whose line breaks are not characters the response has.
++ * Both matter to what the result can honestly say: a count taken from the wrapped text is out by
++ * the breaks inside the part it describes, and a file cut mid-line holds a character that the
++ * caller is then told went missing.
++ *
+  * No fallback to the text when the write fails: a caller handed the text after being told the
+  * result is a path is the failure this file exists to end. The error names the path and the
+  * reason, which is what a caller can act on.
+@@ -162,36 +179,87 @@ export function saveFetchBody(
+   text: string,
+   budget: number = TOOL_OUTPUT_BUDGET,
+ ): SavedFetchBody {
++  const saved_to = fetchBodyPath(request);
+   const wrapped = wrap(text, FETCH_BODY_LINE_WIDTH);
+ 
+-  // The last line start at or before the budget. A budget narrower than one line leaves none,
+-  // and the head is then a plain cut with the first line named — the degenerate case, since
+-  // the tool's budget is sixteen line widths.
+-  let boundary = 0;
+-  for (let i = 1; i < wrapped.length; i += 1) {
+-    if (wrapped[i]!.start > budget) break;
+-    boundary = i;
++  // The marker's room, reserved at its longest — the number it quotes is never bigger than the
++  // response. It comes out of the file's budget rather than sitting on top of it, because the file
++  // is what the workspace measures and a file over its ceiling costs the whole workspace its carry
++  // into the next run (`domain/work/workspace-size.ts`). `budget` is the head's, not the file's:
++  // the two are separate numbers and only the head goes in the result.
++  const room = FETCH_BODY_FILE_BUDGET - droppedMarker(text.length).length;
++
++  // Lines are taken whole while they fit, and the counts follow the response rather than the file:
++  // `used` is where the file's text ends, `saved` the character of the response that lines up with
++  // it.
++  let used = 0;
++  let saved = 0;
++  let kept = 0;
++  for (const line of wrapped) {
++    const through = used + line.text.length;
++    if (through > room) break;
++    used = through + 1; // the break that follows the line, inserted only where the response has none
++    saved = line.start + line.text.length;
++    kept += 1;
+   }
+-  const shown = boundary === 0 ? Math.min(budget, text.length) : wrapped[boundary]!.start;
+ 
+-  const saved_to = fetchBodyPath(request);
+-  const kept = capText(wrapped.map((line) => line.text).join("\n"), FETCH_BODY_FILE_BUDGET, "head");
++  const dropped = text.length - saved;
++  const file =
++    wrapped.slice(0, kept).map((line) => line.text).join("\n") + (dropped > 0 ? droppedMarker(dropped) : "");
++
+   try {
+     mkdirSync(FETCH_BODY_DIR, { recursive: true });
+-    writeFileSync(saved_to, kept.text);
++    writeFileSync(saved_to, file);
+   } catch (error) {
+     throw new Error(`the response from ${request.url} could not be saved to ${saved_to}: ${(error as Error).message}`);
+   }
+ 
+-  const fileLines = kept.text.split("\n");
++  // The last line start at or before the budget, and always a line the file holds. A budget
++  // narrower than one line leaves none, and the head is then a plain cut with the first line
++  // named — the degenerate case, since the tool's budget is sixteen line widths.
++  let boundary = 0;
++  for (let i = 1; i < kept; i += 1) {
++    if (wrapped[i]!.start > budget) break;
++    boundary = i;
++  }
++  const shown = boundary === 0 ? Math.min(budget, saved) : wrapped[boundary]!.start;
++
++  const fileLines = file.split("\n");
+   if (fileLines.length > 0 && fileLines[fileLines.length - 1] === "") fileLines.pop();
+ 
+   return {
+     saved_to,
+     chars: text.length,
++    saved,
+     lines: fileLines.length,
+     shown,
+     continue_at: boundary + 1,
+-    dropped: kept.dropped,
++    dropped,
+   };
+ }
++
++/**
++ * What the result says in place of the body, in the words of what was actually saved.
++ *
++ * Two sentences for two facts, and they are not interchangeable. A file holding the whole response
++ * says so. A file holding the front says how much is in it and how much is not, because `read`
++ * answers the end of a capped file exactly as it answers the end of a complete one — "no more
++ * lines" — so a note claiming the whole response is how a tail that was never written gets
++ * reported as a response that did not have one. The second sentence also says a re-fetch does not
++ * help: the same URL writes the same front to the same path.
++ */
++export function fetchBodyNote(saved: SavedFetchBody): string {
++  const where =
++    `continue with read(path: "${saved.saved_to}:${saved.continue_at}"), ` +
++    `or read from near the end of the file when the end is what you want.`;
++  const head = `\n\n[Showing the first ${saved.shown} of ${saved.chars} characters. `;
++  if (saved.dropped === 0) {
++    return `${head}The whole response is saved at ${saved.saved_to}, ${saved.lines} lines: ${where}]`;
++  }
++  return (
++    `${head}${saved.saved} of them are saved at ${saved.saved_to}, ${saved.lines} lines: ${where} ` +
++    `The last ${saved.dropped} characters were not saved anywhere: one workspace file holds at most ` +
++    `${FETCH_BODY_FILE_BUDGET} characters, and a second fetch of the same URL keeps the same front ` +
++    `rather than the rest.]`
++  );
++}
+diff --git a/src/entrypoints/tools/mcp/lib/github/git.ts b/src/entrypoints/tools/mcp/lib/github/git.ts
+index a90d113ab..ad89e29e8 100644
+--- a/src/entrypoints/tools/mcp/lib/github/git.ts
++++ b/src/entrypoints/tools/mcp/lib/github/git.ts
+@@ -467,7 +467,19 @@ export function syncBranch(a: z.infer<typeof SYNC_BRANCH_SCHEMA>): string {
+   const fetch = gitRun("fetch", "origin", `refs/heads/${branch}:${remoteRef}`);
+   if (fetch.code) {
+     if (/couldn't find remote ref|not our ref/i.test(fetch.stderr)) {
+-      return JSON.stringify({ branch, status: "remote_missing", ahead: 0, behind: 0 });
++      // There is no remote branch to compare with, so neither count was measured.
++      // Both used to be reported as 0, which reads as "nothing to push, nothing to
++      // pull" -- the branch that was never published looked synchronized, and the
++      // caller had no reason to publish it. `null` is the only honest answer here:
++      // ahead is measured against a remote tip that does not exist, and behind has
++      // no commits on its side to be behind by.
++      return JSON.stringify({
++        branch,
++        status: "remote_missing",
++        ahead: null,
++        behind: null,
++        note: `origin/${branch} does not exist, so ahead/behind were not measured: nothing is known about how this branch stands against it.`,
++      });
+     }
+     mcpFail(`Failed to fetch remote branch '${branch}': ${fetch.stderr || fetch.stdout}`);
+   }
+diff --git a/src/entrypoints/tools/mcp/lib/github/issues.ts b/src/entrypoints/tools/mcp/lib/github/issues.ts
+index cf9a71515..860a278f2 100644
+--- a/src/entrypoints/tools/mcp/lib/github/issues.ts
++++ b/src/entrypoints/tools/mcp/lib/github/issues.ts
+@@ -24,11 +24,11 @@ import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
+ import { capText, TOOL_OUTPUT_BUDGET } from "../../../../../shared/tool-output.ts";
+ import { isPrRun, nodeNumber, refusePrRun } from "../../../../../adapters/runner/run-node.ts";
+ import { issueLinks } from "../../../../../adapters/github/issue-links.ts";
++import { commentCount, readComments } from "../../../../../adapters/github/issue-comments.ts";
+ import { reportSubIssueToParent } from "../../../../../adapters/github/sub-issue-report.ts";
+ import type { LinkedChild, LinkedIssue } from "../../../../../domain/work/issue-links.ts";
+-import { selectCommentRange } from "../../../../../domain/work/comment-range.ts";
+ import { readCommentBody } from "../../../../../domain/work/comment-body.ts";
+-import { commentOnDetailed, commentOnWithId } from "../../../../../adapters/github/comments.ts";
++import { commentOnDetailed } from "../../../../../adapters/github/comments.ts";
+ import { findOpenIssueWithTitle } from "../../../../../adapters/github/duplicate-issue.ts";
+ import { getAgentIssueLauncher } from "../../../../../adapters/runner/config.ts";
+ import { dispatchAgentOnFiledIssue, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
+@@ -323,6 +323,12 @@ export async function createRootIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Pro
+  * `root` and `parent` are absent rather than `true`/`null`: this is an existing issue
+  * that may well be somebody's child, and answering `root: true` about it would be a
+  * claim about a node this tool did not create.
++ *
++ * The post is checked here, and a failed one is reported as failed with GitHub's own
++ * words. It used to go through `commentOnWithId`, which answers only with a comment id
++ * and says nothing when it fails: the id was never used, and the note beside it claimed
++ * the report "was put on that issue as a comment" whatever happened. A caller told that
++ * had no reason to try again, and the report reached nobody.
+  */
+ function linkToExisting(number: number, title: string, body: string): string {
+   const comment = [
+@@ -333,8 +339,8 @@ function linkToExisting(number: number, title: string, body: string): string {
+     "second filing would have carried is below, and the run on this issue will read it.",
+     ...(body ? ["", "---", "", withoutTags(body)] : []),
+   ].join("\n");
+-  const posted = commentOnWithId(REPO, number, comment);
+-  if (posted === null) {
++  const posted = commentOnDetailed(REPO, number, comment);
++  if (!posted.ok) {
+     logOp("create_root_issue_duplicate_link_failed", { number, title });
+   }
+ 
+@@ -355,11 +361,15 @@ function linkToExisting(number: number, title: string, body: string): string {
+     url: `https://github.com/${REPO}/issues/${number}`,
+     created: false,
+     duplicate_of: number,
+-    linked: posted !== null,
++    linked: posted.ok,
+     ...(autoStart === undefined ? {} : { auto_start: autoStart }),
+-    note:
+-      `#${number} already carries this title and is still open, so nothing new was filed: the ` +
+-      "report was put on that issue as a comment. Do not file it again.",
++    note: posted.ok
++      ? `#${number} already carries this title and is still open, so nothing new was filed: the ` +
++        "report was put on that issue as a comment. Do not file it again."
++      : `#${number} already carries this title and is still open, so nothing new was filed — but the ` +
++        `report could NOT be posted on it as a comment (${(posted.stderr || posted.stdout).trim().slice(0, 300) || "gh exited non-zero and said nothing"}), ` +
++        "so it reached nobody. Call this again with the same title and body to retry the comment; the " +
++        "issue is not filed twice.",
+   });
+ }
+ 
+@@ -429,12 +439,17 @@ function shownChildren(children: readonly LinkedChild[]): LinkedIssue[] {
+  */
+ export function getIssue(a: z.infer<typeof ISSUE_CONTEXT_NUMBER_ARG_SCHEMA>): string {
+   const number = issueContextNumber(a);
+-  const issue = ghJsonOrThrow<{ comments?: unknown[]; body?: unknown }>(
++  const issue = ghJsonOrThrow<{ body?: unknown }>(
+     "issue", "view", String(number), "--repo", REPO,
+-    "--json", "number,title,body,state,labels,createdAt,closedAt,comments",
++    "--json", "number,title,body,state,labels,createdAt,closedAt",
+   );
+-  const { comments, body, ...rest } = issue ?? {};
++  const { body, ...rest } = issue ?? {};
+   const links = issueLinks(REPO, number);
++  // Counted on its own rather than asked for with the issue. `--json comments` returns
++  // the page GitHub answers and gh hands on nothing else, so its length was how many
++  // one read held -- 100 on any longer thread -- reported as how many there are. The
++  // count alone is one small request, and cheaper than the comment bodies it replaces.
++  const count = commentCount(REPO, number);
+   return JSON.stringify({
+     // `issue` or `pull_request`: issues and pull requests share one number space,
+     // so a read pointed at the other kind resolves and the caller has to be told
+@@ -446,7 +461,9 @@ export function getIssue(a: z.infer<typeof ISSUE_CONTEXT_NUMBER_ARG_SCHEMA>): st
+     // ones that are not tend to be the ones with a log or a table pasted in, and
+     // that arrives once per lookup and then stays in the session forever.
+     body: typeof body === "string" ? capText(body).text : body,
+-    total_comments: comments?.length ?? 0,
++    // GitHub's own count, or the reason there is none — never a page's length under
++    // the same name, which is what made comments past the first hundred read as absent.
++    ...("total" in count ? { total_comments: count.total } : { total_comments_unavailable: count.total_unavailable }),
+     parent: links.parent,
+     children: shownChildren(links.children),
+     pull_requests: links.pullRequests,
+@@ -507,14 +524,19 @@ export function listIssues(a: z.infer<typeof LIST_ISSUES_SCHEMA>): string {
+  */
+ export function getIssueComments(a: z.infer<typeof ISSUE_COMMENTS_SCHEMA>): string {
+   const number = issueContextNumber(a);
+-  const issue = ghJsonOrThrow<{ title?: string; state?: string; comments?: unknown[] }>(
+-    "issue", "view", String(number), "--repo", REPO, "--json", "title,state,comments",
++  const issue = ghJsonOrThrow<{ title?: string; state?: string }>(
++    "issue", "view", String(number), "--repo", REPO, "--json", "title,state",
+   );
+-  const all = (issue?.comments ?? []).map((comment, i) => ({ index: i + 1, ...(comment as object) }));
+-
+-  // The four interacting defaults live in `domain/work/comment-range.ts`, where the
+-  // truth table is testable without a `gh` in the loop.
+-  const range = selectCommentRange(all.length, a.from, a.to);
++  // Read from the connection rather than from `--json comments`, which is one page
++  // GitHub caps at 100 in gh's own query: every comment past it was invisible, and the
++  // page's length was what the answer reported as the conversation's length. See
++  // `issue-comments.ts`.
++  const read = readComments(REPO, number, { from: a.from, to: a.to });
++  // The four interacting defaults, the clamping and the sentence are
++  // `domain/work/comment-range.ts`'s truth table. The read decides the range from the
++  // count it measured and hands it back, so what was fetched and what the answer says
++  // about it cannot come apart.
++  const range = read.range;
+ 
+   // A continuation names ONE comment, because a character offset has no meaning
+   // across several. Refused rather than silently applied to each: the caller would
+@@ -525,7 +547,7 @@ export function getIssueComments(a: z.infer<typeof ISSUE_COMMENTS_SCHEMA>): stri
+       "`body_offset` continues ONE comment, so the range has to name exactly one: " +
+         (range.count === 0
+           ? `${range.showing}.`
+-          : `this read selects comment(s) ${range.from}-${range.to} of ${all.length}.`) +
++          : `this read selects comment(s) ${range.from}-${range.to} of ${read.total}.`) +
+         " Pass `from` naming the comment whose cut marker gave the offset.",
+     );
+   }
+@@ -539,7 +561,7 @@ export function getIssueComments(a: z.infer<typeof ISSUE_COMMENTS_SCHEMA>): stri
+     Math.floor(TOOL_OUTPUT_BUDGET / Math.max(1, range.count)),
+   );
+ 
+-  const selected = (range.count > 0 ? all.slice(range.from - 1, range.to) : []).map((comment) => {
++  const selected = read.comments.map((comment) => {
+     const body = (comment as { body?: unknown }).body;
+     if (typeof body !== "string") return comment;
+     const index = (comment as { index: number }).index;
+@@ -565,7 +587,7 @@ export function getIssueComments(a: z.infer<typeof ISSUE_COMMENTS_SCHEMA>): stri
+       ...(links.kind ? { kind: links.kind } : {}),
+       title: issue?.title,
+       state: issue?.state,
+-      total_comments: all.length,
++      total_comments: read.total,
+       parent: links.parent,
+       // `children` was the one of the three this header did not carry, and nothing
+       // said why: the same `issueLinks` call already has it, so it cost nothing to
+diff --git a/src/entrypoints/tools/mcp/lib/github/pr-write.ts b/src/entrypoints/tools/mcp/lib/github/pr-write.ts
+index 3f386390b..cd54ee6c0 100644
+--- a/src/entrypoints/tools/mcp/lib/github/pr-write.ts
++++ b/src/entrypoints/tools/mcp/lib/github/pr-write.ts
+@@ -15,7 +15,7 @@ import { AGENT_NAME_PATTERN } from "../../../../../domain/work/agent-name.ts";
+ import { partOfLine } from "../../../../../domain/work/issue-links.ts";
+ import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
+ import { endingIdentity } from "../../../lib/turn-identity.ts";
+-import { postTurnComment, recordEndingComment } from "../../../../../adapters/github/ending-comment.ts";
++import { postTurnComment, postTurnCommentDetailed, recordEndingComment } from "../../../../../adapters/github/ending-comment.ts";
+ import { z, type McpToolResult } from "../../../../../adapters/mcp/mcp-tool.ts";
+ import { isAttended, unattendedNotice } from "../../../../../domain/work/unattended-pull-request.ts";
+ import { resolveBranch, stackedPrBase } from "../../../../../adapters/github/branch-placement.ts";
+@@ -359,6 +359,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
+   // session open and a run that continues must not carry the tag. See
+   // `domain/work/thread.ts`.
+   let waitingCommentId: string | undefined;
++  let waitingCommentError: string | undefined;
+   if (node !== undefined) {
+     // When nobody was named, the wording stops here: who picks the turn up is said
+     // by `unattendedNotice` on the pull request itself, and the waiting comment is
+@@ -370,13 +371,24 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
+     // Posted but NOT recorded yet: whether the session ends is known only once the
+     // dispatch answers — the same order `reload_environment` runs in, which posts
+     // its hand-off and records it only when the dispatch succeeds.
+-    waitingCommentId = postTurnComment({
++    const posted = postTurnCommentDetailed({
+       number: String(node),
+       repo: REPO,
+       body: turnCommentBody({ ended: "waiting", audience: "person", body: text, ...endingIdentity() }),
+     });
++    waitingCommentId = posted.commentId;
++    if (!posted.ok) waitingCommentError = posted.error || "gh exited non-zero and said nothing";
+   }
+-  const validationDispatched = dispatchPrValidation(REPO, num, branch, { ask: waitingCommentId });
++  // A post that FAILED holds the dispatch: there is no comment on the thread at all, so
++  // the dispatch would name no ask, and the run it starts would claim nothing while
++  // `validation_dispatched: true` said CI was on its way. The failure is carried into
++  // the result instead, and the session stays open.
++  //
++  // A comment that landed but whose id `gh` did not print still dispatches, as it always
++  // did: that is a change in what the CLI prints, not a failed post, and refusing here
++  // would stop CI on an environment where nothing is actually wrong.
++  const validationDispatched =
++    waitingCommentError === undefined && dispatchPrValidation(REPO, num, branch, { ask: waitingCommentId });
+   if (validationDispatched) {
+     // The pull request's own hold (#965), posted only now: the `waiting` ending above is
+     // on the ISSUE, and the run this validation starts claims THAT comment — so nothing
+@@ -499,9 +511,15 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
+         ? {}
+         : {
+             note:
+-              "The pull request exists, but CI could not be started, so no required check will be written " +
+-              "and no agent is scheduled to continue. Retry with commit_and_push, which dispatches " +
+-              "validation again, or report this so a person can start it.",
++              waitingCommentError === undefined
++                ? "The pull request exists, but CI could not be started, so no required check will be written " +
++                  "and no agent is scheduled to continue. Retry with commit_and_push, which dispatches " +
++                  "validation again, or report this so a person can start it."
++                : `The pull request exists, but the comment saying this run is waiting on it could not be posted ` +
++                  `on #${node} (${waitingCommentError}). A validation dispatch with no ask to name is refused, ` +
++                  "so CI was NOT started: no required check will be written and no agent is scheduled to " +
++                  "continue. Retry with commit_and_push, which posts the comment and dispatches validation " +
++                  "again, or report this so a person can start it.",
+           }),
+     }),
+     meta: validationDispatched ? { session_ends: true } : {},
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index 47ff902e7..911592e27 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
+ // includes the run's own `TYPE` and `NUMBER`. See `hermeticEnv`.
+ import { hermeticEnv, makeConfigDir } from "../../../entrypoints/machinery/testing/harness.ts";
+ import { WORKSPACE_PATH } from "../../../domain/work/workspace.ts";
+-import { fetchBodyPath } from "./lib/fetch-body.ts";
++import { FETCH_BODY_FILE_BUDGET, fetchBodyPath } from "./lib/fetch-body.ts";
+ 
+ const SCRIPTS_DIR = join(process.cwd(), "src/entrypoints/tools/mcp");
+ import { FAKE_GH_IMPL } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
+@@ -598,6 +598,34 @@ describe("mcp/github.ts", () => {
+     }
+   });
+ 
++  /**
++   * #1065: a branch that was never published has no remote tip to be compared against,
++   * and the counts used to come back 0/0 — which reads as "in sync" and left a branch
++   * with nothing on origin looking synchronized.
++   */
++  test("sync_branch reports a missing remote branch without counts it did not measure", async () => {
++    const { root, work } = makeRemoteBranchFixture();
++    try {
++      // Local, and never pushed: the remote has no `atomaton/issue-2` at all.
++      git(work, "checkout", "-b", "atomaton/issue-2");
++
++      const response = await sendRequest(
++        "github.ts",
++        { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "sync_branch", arguments: {} } },
++        { BRANCH: "atomaton/issue-2" },
++        work,
++      );
++      const result = JSON.parse(response.result.content[0].text) as { status: string; ahead: unknown; behind: unknown };
++      expect(result.status).toBe("remote_missing");
++      expect(result.ahead, "0 is a measurement, and this branch took none").not.toBe(0);
++      expect(result.behind, "0 is a measurement, and this branch took none").not.toBe(0);
++      expect(result.ahead).toBeNull();
++      expect(result.behind).toBeNull();
++    } finally {
++      removeTemp(root);
++    }
++  });
++
+   test("create_pr rejects an unsynchronized HEAD without pushing", async () => {
+     const { root, seed, work } = makeRemoteBranchFixture();
+     try {
+@@ -958,6 +986,67 @@ describe("mcp/github.ts", () => {
+     }
+   }, 60_000);
+ 
++  /**
++   * #1065: the waiting comment IS the ask the validation run claims.
++   *
++   * A post that failed used to be dispatched behind anyway — empty `ask`, a dispatch the
++   * validation run refuses downstream, and `validation_dispatched: true` telling the
++   * calling agent CI was on its way while nothing was.
++   */
++  test("create_pr dispatches no validation when its waiting comment could not be posted", async () => {
++    const { root, seed, work } = makeRemoteBranchFixture();
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-pr-ask-postfail-"));
++    const log = join(dir, "gh.log");
++    try {
++      git(seed, "branch", "atomaton/issue-12");
++      git(seed, "push", "origin", "atomaton/issue-12");
++      git(work, "fetch", "origin");
++
++      const response = await sendRequest(
++        "github.ts",
++        {
++          jsonrpc: "2.0", id: 26, method: "tools/call",
++          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer" } },
++        },
++        {
++          BRANCH: "atomaton/issue-1",
++          TYPE: "issue",
++          NUMBER: "1",
++          AGENT: "engineer",
++          ATOMATON_RUN_DIR: dir,
++          ATOMATON_OPS_LOG: join(dir, "ops.log"),
++          ...fakeGhSeam(),
++          FAKE_GH_LOG: log,
++          FAKE_GH_RESPONSES: JSON.stringify([
++            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
++            { match: ["pr", "list"], stdout: "[]" },
++            { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
++            // The waiting comment, and the notice the failure path posts after it.
++            { match: ["issue", "comment", "--body"], code: 1, stdout: "gh: Validation Failed (HTTP 422)" },
++            { match: ["workflow", "run"], stdout: "" },
++            { match: ["api", "issues/123"], stdout: JSON.stringify({ body: "", login: "someone", type: "User" }) },
++            { match: ["pr", "comment"], stdout: "" },
++          ]),
++        },
++        work,
++      );
++      expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
++      const answer = JSON.parse(response.result.content[0].text);
++      expect(answer.validation_dispatched).toBe(false);
++      expect(answer.note).toContain("could not be posted");
++      expect(answer.note).toContain("HTTP 422");
++      const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
++      expect(
++        calls.some((argv) => argv[0] === "workflow" && argv[1] === "run"),
++        "a dispatch with no ask to name is refused downstream, so it is not sent",
++      ).toBe(false);
++      expect(opsLog(dir).filter((entry) => entry.op === "dispatch-elsewhere")).toHaveLength(0);
++    } finally {
++      removeTemp(root);
++      removeTemp(dir);
++    }
++  }, 60_000);
++
+   /**
+    * `base` is not an argument any more. The base is resolved from the tree, so a
+    * caller that names one is refused rather than obeyed -- a schema that strips it
+@@ -3221,6 +3310,7 @@ describe("mcp/github.ts", () => {
+             FAKE_GH_RESPONSES: JSON.stringify([
+               { match: ["issue", "list"], stdout: JSON.stringify([{ number: 644, title: "search   server reports nothing" }]) },
+               // Both comments posted on this path: the report, then the directive.
++              { match: ["issue", "comment", "--body"], stdout: "https://github.com/owner/repo/issues/644#issuecomment-900" },
+               { match: ["api", "issues/644/comments", "POST"], stdout: "901" },
+               { match: ["api", "issues/644/comments"], stdout: JSON.stringify([{ id: 901, body: "<!-- atomaton:dispatch=atomaton -->" }]) },
+               { match: ["api", "issues/644"], stdout: JSON.stringify({ state: "open" }) },
+@@ -3240,9 +3330,15 @@ describe("mcp/github.ts", () => {
+         const calls = callsIn(log);
+         expect(calls.some((argv) => argv[0] === "issue" && argv[1] === "create"), "nothing new was filed").toBe(false);
+ 
++        // The report rides on `gh issue comment` and the directive on `gh api`, so both
++        // bodies are read out of their own argv.
+         const posted = calls
+-          .filter((argv) => argv[0] === "api" && argv.includes("POST"))
+-          .map((argv) => argv[argv.indexOf("-f") + 1] ?? "");
++          .map((argv) => {
++            if (argv[0] === "api" && argv.includes("POST")) return argv[argv.indexOf("-f") + 1] ?? "";
++            if (argv[0] === "issue" && argv[1] === "comment") return argv[argv.indexOf("--body") + 1] ?? "";
++            return "";
++          })
++          .filter(Boolean);
+         // The second report is not thrown away: the run on that issue is the reader
+         // that would otherwise never see it.
+         expect(posted.some((body) => body.includes("Seen again on main."))).toBe(true);
+@@ -3303,7 +3399,7 @@ describe("mcp/github.ts", () => {
+             FAKE_GH_LOG: log,
+             FAKE_GH_RESPONSES: JSON.stringify([
+               { match: ["issue", "list"], stdout: JSON.stringify([{ number: 644, title: "search   server reports nothing" }]) },
+-              { match: ["api", "issues/644/comments", "POST"], stdout: "901" },
++              { match: ["issue", "comment", "--body"], stdout: "https://github.com/owner/repo/issues/644#issuecomment-901" },
+             ]),
+           },
+         );
+@@ -3311,8 +3407,8 @@ describe("mcp/github.ts", () => {
+         expect(JSON.parse(r.result.content[0].text)).toMatchObject({ number: 644, duplicate_of: 644, linked: true });
+ 
+         const posted = callsIn(log)
+-          .filter((argv) => argv[0] === "api" && argv.includes("POST"))
+-          .map((argv) => argv[argv.indexOf("-f") + 1] ?? "");
++          .filter((argv) => argv[0] === "issue" && argv[1] === "comment")
++          .map((argv) => argv[argv.indexOf("--body") + 1] ?? "");
+         expect(posted).toHaveLength(1);
+         // The report itself lands: this drops the marker, not the words around it.
+         expect(posted[0]).toContain("Seen again on main.");
+@@ -3323,6 +3419,46 @@ describe("mcp/github.ts", () => {
+       }
+     });
+ 
++    /**
++     * #1065: a link comment that did not land is a report nobody received.
++     *
++     * The note used to say the report "was put on that issue as a comment" whatever
++     * `gh` answered, so the caller was told the one thing that would stop it retrying.
++     */
++    test("a duplicate whose report could not be posted says so instead of claiming it landed", async () => {
++      const dir = mkdtempSync(join(tmpdir(), "atomaton-root-duplicate-postfail-"));
++      const configDir = makeConfigDir({ agents: { on_agent_issue: "off" } });
++      try {
++        const r = await sendRequest(
++          "github.ts",
++          {
++            jsonrpc: "2.0", id: 534, method: "tools/call",
++            params: { name: "create_root_issue", arguments: { title: "Search server reports nothing", body: "Seen again on main." } },
++          },
++          {
++            ...fakeGhSeam(),
++            NUMBER: "21",
++            ATOMATON_MACHINERY_ROOT: configDir,
++            FAKE_GH_RESPONSES: JSON.stringify([
++              { match: ["issue", "list"], stdout: JSON.stringify([{ number: 644, title: "search   server reports nothing" }]) },
++              { match: ["issue", "comment", "--body"], code: 1, stdout: "gh: Resource not accessible by integration (HTTP 403)" },
++            ]),
++          },
++        );
++        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
++        const answer = JSON.parse(r.result.content[0].text);
++        expect(answer).toMatchObject({ number: 644, created: false, duplicate_of: 644, linked: false });
++        expect(answer.note).toContain("could NOT be posted");
++        expect(answer.note).toContain("HTTP 403");
++        expect(answer.note, "a failure is not a comment that landed").not.toContain(
++          "was put on that issue as a comment",
++        );
++      } finally {
++        removeTemp(dir);
++        removeTemp(configDir);
++      }
++    });
++
+     // A search GitHub could not answer is not evidence that the issue does not exist,
+     // and refusing to file would lose the defect an agent found during its run.
+     test("an unreadable duplicate search files the issue anyway, and says so", async () => {
+@@ -4460,14 +4596,42 @@ describe("mcp/github.ts", () => {
+       }
+     });
+ 
++    /**
++     * What `get_issue_comments` is answered by: the issue header, and the connection.
++     *
++     * The comments come from `comments(first:100, …)` rather than from `gh issue view
++     * --json comments` — that field is one page GitHub caps at 100, and gh hands on
++     * neither `pageInfo` nor `totalCount` (see `adapters/github/issue-comments.ts`).
++     * `total` defaults to the page's length, which is what an issue short enough to fit
++     * in one page really has.
++     */
++    const commentsRead = (bodies: string[], total = bodies.length) => [
++      // `title,state` names the header call: a bare ["issue", "view"] would also match
++      // the comments request, whose query text contains both words.
++      { match: ["--json", "title,state"], stdout: JSON.stringify({ title: "t", state: "OPEN" }) },
++      {
++        match: ["graphql", "comments(first"],
++        stdout: JSON.stringify({
++          data: {
++            repository: {
++              issueOrPullRequest: {
++                comments: {
++                  nodes: bodies.map((body) => ({ body })),
++                  pageInfo: { hasNextPage: false, endCursor: null },
++                  totalCount: total,
++                },
++              },
++            },
++          },
++        }),
++      },
++    ];
++
+     // A count limit is not a volume limit: the range bounds how MANY comments come
+     // back and said nothing about how big one is.
+     test("get_issue_comments caps one oversized comment", async () => {
+       const body = "y".repeat(40_000);
+-      const payload = { title: "t", state: "OPEN", comments: [{ author: { login: "a" }, body }] };
+-      const r = await call("get_issue_comments", { issue_number: 1, from: 1, to: 1 }, [
+-        { match: ["--json", "comments"], stdout: JSON.stringify(payload) },
+-      ]);
++      const r = await call("get_issue_comments", { issue_number: 1, from: 1, to: 1 }, commentsRead([body]));
+       const parsed = JSON.parse(r.result.content[0].text);
+       expect(parsed.comments[0].body.length).toBeLessThan(body.length);
+       expect(parsed.comments[0].body).toContain("characters");
+@@ -4487,10 +4651,7 @@ describe("mcp/github.ts", () => {
+      */
+     test("get_issue_comments gives one comment the whole budget", async () => {
+       const body = "y".repeat(6_000);
+-      const payload = { title: "t", state: "OPEN", comments: [{ author: { login: "a" }, body }] };
+-      const r = await call("get_issue_comments", { issue_number: 1, from: 1 }, [
+-        { match: ["--json", "comments"], stdout: JSON.stringify(payload) },
+-      ]);
++      const r = await call("get_issue_comments", { issue_number: 1, from: 1 }, commentsRead([body]));
+       const parsed = JSON.parse(r.result.content[0].text);
+       expect(parsed.comments[0].body).toBe(body);
+     });
+@@ -4499,8 +4660,7 @@ describe("mcp/github.ts", () => {
+     // part that reaches the end says so rather than looking like another cut.
+     test("a cut comment's named body_offset reads it to the end", async () => {
+       const body = `${"a".repeat(9_000)}THE-DECISION`;
+-      const payload = { title: "t", state: "OPEN", comments: [{ author: { login: "a" }, body }] };
+-      const response = [{ match: ["--json", "comments"], stdout: JSON.stringify(payload) }];
++      const response = commentsRead([body]);
+ 
+       const first = await call("get_issue_comments", { issue_number: 1, from: 1 }, response);
+       const firstBody = JSON.parse(first.result.content[0].text).comments[0].body as string;
+@@ -4518,10 +4678,7 @@ describe("mcp/github.ts", () => {
+ 
+     test("a multi-comment read splits the budget, and each cut names its own comment", async () => {
+       const body = "z".repeat(20_000);
+-      const payload = { title: "t", state: "OPEN", comments: [{ author: { login: "a" }, body }, { author: { login: "b" }, body }] };
+-      const r = await call("get_issue_comments", { issue_number: 1, from: 1, to: 2 }, [
+-        { match: ["--json", "comments"], stdout: JSON.stringify(payload) },
+-      ]);
++      const r = await call("get_issue_comments", { issue_number: 1, from: 1, to: 2 }, commentsRead([body, body]));
+       const parsed = JSON.parse(r.result.content[0].text);
+       expect(parsed.comments[0].body).toContain("from: 1, body_offset:");
+       expect(parsed.comments[1].body).toContain("from: 2, body_offset:");
+@@ -4531,20 +4688,18 @@ describe("mcp/github.ts", () => {
+     // An offset has no meaning across several comments. Applying it to each would
+     // cut every one of them at a position taken from another, and say nothing.
+     test("body_offset is refused on a range that selects more than one comment", async () => {
+-      const payload = { title: "t", state: "OPEN", comments: [{ body: "one" }, { body: "two" }] };
+-      const r = await call("get_issue_comments", { issue_number: 1, from: 1, to: 2, body_offset: 1 }, [
+-        { match: ["--json", "comments"], stdout: JSON.stringify(payload) },
+-      ]);
++      const r = await call(
++        "get_issue_comments",
++        { issue_number: 1, from: 1, to: 2, body_offset: 1 },
++        commentsRead(["one", "two"]),
++      );
+       expect(r.result.isError).toBe(true);
+       expect(r.result.content[0].text).toContain("`body_offset` continues ONE comment");
+       expect(r.result.content[0].text).toContain("comment(s) 1-2 of 2");
+     });
+ 
+     test("body_offset past a comment's end is refused with its length", async () => {
+-      const payload = { title: "t", state: "OPEN", comments: [{ body: "short" }] };
+-      const r = await call("get_issue_comments", { issue_number: 1, from: 1, body_offset: 99 }, [
+-        { match: ["--json", "comments"], stdout: JSON.stringify(payload) },
+-      ]);
++      const r = await call("get_issue_comments", { issue_number: 1, from: 1, body_offset: 99 }, commentsRead(["short"]));
+       expect(r.result.isError).toBe(true);
+       expect(r.result.content[0].text).toContain("Comment 1 is 5 characters long");
+     });
+@@ -4558,7 +4713,6 @@ describe("mcp/github.ts", () => {
+      * comments alone cannot answer that, which is the whole reason the header exists.
+      */
+     test("get_issue_comments carries children beside parent and pull requests", async () => {
+-      const payload = { title: "t", state: "OPEN", comments: [] };
+       const links = {
+         data: {
+           repository: {
+@@ -4572,15 +4726,110 @@ describe("mcp/github.ts", () => {
+           },
+         },
+       };
++      // The comment read's rule first: both are `api graphql`, and the broader links
++      // rule would otherwise answer the comments request with a links payload.
+       const r = await call("get_issue_comments", { issue_number: 803 }, [
++        ...commentsRead([]),
+         { match: ["api", "graphql"], stdout: JSON.stringify(links) },
+-        { match: ["--json", "comments"], stdout: JSON.stringify(payload) },
+       ]);
+       const parsed = JSON.parse(r.result.content[0].text);
+       expect(parsed.issue.children).toEqual([{ number: 807, title: "child", state: "open" }]);
+       expect(parsed.issue.pull_requests).toEqual([]);
+       expect(parsed.issue.links_unavailable).toBeUndefined();
+     });
++
++    /**
++     * A conversation longer than one page, answered as one page.
++     *
++     * `gh issue view --json comments` is `comments(first:100)` with `totalCount` and
++     * `pageInfo` thrown away, so on a 130-comment issue the default read returned
++     * comments 96-100 — the page's tail, which is neither the body's beginning nor the
++     * conversation's end — while `total_comments` said 100. Three answers, all wrong,
++     * and nothing in the payload saying so (#1064).
++     */
++    test("a thread longer than one page is read from its end, and counted whole", async () => {
++      const r = await call("get_issue_comments", { issue_number: 1 }, [
++        ...commentsRead(["comment 126", "comment 127", "comment 128", "comment 129", "comment 130"], 130),
++      ]);
++      const parsed = JSON.parse(r.result.content[0].text);
++      expect(parsed.issue.total_comments).toBe(130);
++      expect(parsed.comments.map((c: { index: number }) => c.index)).toEqual([126, 127, 128, 129, 130]);
++      // And it says which of how many, so 130 is not read as the last comment there is.
++      expect(parsed.showing).toBe("comment(s) 126-130 of 130; pass from/to to read the rest");
++    });
++
++    test("a range past the first page is read from the next one, not reported absent", async () => {
++      const dir = mkdtempSync(join(tmpdir(), "atomaton-comment-pages-"));
++      const log = join(dir, "gh.log");
++      const connection = (bodies: string[], next: string | null) => ({
++        match: ["graphql", next === null ? "after=CURSOR2" : "first=100"],
++        stdout: JSON.stringify({
++          data: {
++            repository: {
++              issueOrPullRequest: {
++                comments: {
++                  nodes: bodies.map((body) => ({ body })),
++                  pageInfo: { hasNextPage: next !== null, endCursor: next },
++                  totalCount: 130,
++                },
++              },
++            },
++          },
++        }),
++      });
++      try {
++        const r = await call(
++          "get_issue_comments",
++          { issue_number: 1, from: 101, to: 102 },
++          [
++            connection(["comment 101", "comment 102"], null),
++            connection(Array.from({ length: 100 }, (_, i) => `comment ${i + 1}`), "CURSOR2"),
++            { match: ["--json", "title,state"], stdout: JSON.stringify({ title: "t", state: "OPEN" }) },
++          ],
++          { FAKE_GH_LOG: log },
++        );
++        const parsed = JSON.parse(r.result.content[0].text);
++        expect(parsed.comments).toEqual([{ body: "comment 101", index: 101 }, { body: "comment 102", index: 102 }]);
++        expect(parsed.showing).toBe("comment(s) 101-102 of 130; pass from/to to read the rest");
++        const asked = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
++        expect(asked.filter((argv) => argv.join(" ").includes("comments(first"))).toHaveLength(2);
++      } finally {
++        removeTemp(dir);
++      }
++    });
++
++    /**
++     * `get_issue` counted a page too. What it read was the whole comment array — every
++     * body, on every lookup of an issue's state — and then reported its length as how
++     * many comments the issue has.
++     */
++    test("get_issue counts every comment, and reads none of them", async () => {
++      const dir = mkdtempSync(join(tmpdir(), "atomaton-issue-count-"));
++      const log = join(dir, "gh.log");
++      try {
++        const r = await call(
++          "get_issue",
++          { issue_number: 1 },
++          [
++            { match: ["issue", "view", "--json"], stdout: JSON.stringify({ number: 1, title: "t", body: "b" }) },
++            {
++              match: ["graphql", "comments { totalCount }"],
++              stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: { comments: { totalCount: 130 } } } } }),
++            },
++          ],
++          { FAKE_GH_LOG: log },
++        );
++        expect(JSON.parse(r.result.content[0].text).total_comments).toBe(130);
++        const viewed = readFileSync(log, "utf8")
++          .trim()
++          .split("\n")
++          .map((line) => JSON.parse(line) as string[])
++          .find((argv) => argv.includes("view"));
++        expect(viewed?.join(" ")).not.toContain("comments");
++      } finally {
++        removeTemp(dir);
++      }
++    });
+   });
+ 
+   // The advertised JSON Schema is what teaches the model the correct shape, and
+@@ -4988,6 +5237,9 @@ describe("mcp/shell.ts", () => {
+     });
+     const result = JSON.parse(response.result.content[0].text);
+     expect(result).toMatchObject({ status: "completed", exit_code: 0, stdout: "hello", stderr: "" });
++    // A command that finishes inside its ceiling is never signalled, so nothing in
++    // the result says one was.
++    expect(result.signal).toBeUndefined();
+   });
+ 
+   // The output goes into the session on the `atomaton-data` branch and can be
+@@ -5015,7 +5267,98 @@ describe("mcp/shell.ts", () => {
+       params: { name: "bash", arguments: { command: "sleep 2", timeout_seconds: 1 } },
+     });
+     const result = JSON.parse(response.result.content[0].text);
+-    expect(result.status).toBe("timeout");
++    // 143 is bash's 128+SIGTERM, and the signal being the TERM says the grace was
++    // never needed: a command that obeys the first signal is not killed again.
++    expect(result).toMatchObject({ status: "timeout", exit_code: 143, signal: "SIGTERM" });
++  });
++
++  /**
++   * #1061: the ceiling was one SIGTERM, and `trap '' TERM` is enough to defeat it.
++   * Measured before the fix: `trap '' TERM; sleep 30` with `timeout_seconds: 2` ran its
++   * full thirty seconds and came back as `status: "timeout", exit_code: 0` with its own
++   * output — the ceiling bounded nothing, and what it returned read as a success.
++   *
++   * The command's children are what makes this more than one signal: killing the shell
++   * leaves its `sleep` holding the output pipes, so the wait for EOF outlasts the
++   * ceiling by however long that child runs. The escalation is what ends the call; the
++   * assertion on elapsed time is what says the pipes came with it.
++   */
++  test("kills a command that ignores SIGTERM, and never reports it as a success", async () => {
++    const startedAt = Date.now();
++    const response = await sendRequest(
++      "shell.ts",
++      {
++        jsonrpc: "2.0", id: 6, method: "tools/call",
++        params: {
++          name: "bash",
++          arguments: { command: "trap '' TERM; sleep 30; echo survived", timeout_seconds: 1 },
++        },
++      },
++      {},
++      process.cwd(),
++      [],
++      30_000,
++    );
++    const elapsed = Date.now() - startedAt;
++    const result = JSON.parse(response.result.content[0].text);
++    // 137 is 128+SIGKILL: the TERM was ignored, so the grace ran out and the KILL ended it.
++    expect(result).toMatchObject({ status: "timeout", exit_code: 137, signal: "SIGKILL" });
++    // What the command had not finished writing is not output of anything.
++    expect(result.stdout).not.toContain("survived");
++    // The ceiling and its five-second grace, not the command's own thirty seconds.
++    expect(elapsed).toBeLessThan(20_000);
++  }, 30_000);
++
++  /**
++   * The escalation is a fact about the whole command, not about the shell. Here the
++   * `bash` obeys the TERM and exits 143, while a descendant it started ignores the TERM
++   * and holds the output pipes — so the call only settles when the grace expires and the
++   * KILL reaches that descendant. Reporting the shell's 143 would call a forced kill a
++   * graceful one, so the result names the KILL.
++   */
++  test("reports the KILL when only a descendant of the shell had to be killed", async () => {
++    const response = await sendRequest(
++      "shell.ts",
++      {
++        jsonrpc: "2.0", id: 8, method: "tools/call",
++        params: {
++          name: "bash",
++          arguments: {
++            command: "sh -c 'trap \"\" TERM; while :; do sleep 1; done' & wait",
++            timeout_seconds: 1,
++          },
++        },
++      },
++      {},
++      process.cwd(),
++      [],
++      30_000,
++    );
++    const result = JSON.parse(response.result.content[0].text);
++    expect(result).toMatchObject({ status: "timeout", exit_code: 137, signal: "SIGKILL" });
++  }, 30_000);
++
++  /**
++   * The other half of the same defect: a command that ignores TERM and then finishes on
++   * its own during the grace exits 0, and 0 is the success shape the ceiling exists to
++   * prevent. Neither signal of ours ended it, so the deadline answers instead — 124 is
++   * `timeout(1)`'s status for exactly this.
++   */
++  test("reports a command that outlives its deadline and then ends on its own as a timeout", async () => {
++    const response = await sendRequest(
++      "shell.ts",
++      {
++        jsonrpc: "2.0", id: 7, method: "tools/call",
++        params: { name: "bash", arguments: { command: "trap '' TERM; sleep 2", timeout_seconds: 1 } },
++      },
++      {},
++      process.cwd(),
++      [],
++      30_000,
++    );
++    const result = JSON.parse(response.result.content[0].text);
++    expect(result).toMatchObject({ status: "timeout", exit_code: 124 });
++    expect(result.signal).toBeUndefined();
+   });
+ 
+   /**
+@@ -6439,6 +6782,39 @@ describe("mcp/web.ts", () => {
+     }
+   }, 30_000);
+ 
++  // A response past what one workspace file may hold. The front is saved and the rest is nowhere,
++  // and `read` answers the end of that capped file exactly as it answers the end of a complete one
++  // — so a result claiming the whole response would leave a caller searching a file for a tail
++  // that was never written. What the note says about the two sizes is the whole of the evidence.
++  test("a response past the workspace's file ceiling names what was saved and what was not", async () => {
++    const body = "0123456789".repeat((FETCH_BODY_FILE_BUDGET + 20_000) / 10);
++    const site = serve(body);
++    const request = { url: site.url, method: "GET" };
++    try {
++      const r = await sendRequest(
++        "web.ts",
++        { jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "fetch", arguments: { url: site.url } } },
++        {},
++        process.cwd(),
++        [],
++        30_000,
++      );
++      const text: string = r.result.content[0].text;
++      expect(r.result.isError).toBeFalsy();
++
++      const savedChars = Number(/(\d+) of them are saved at/.exec(text)?.[1]);
++      const droppedChars = Number(/The last (\d+) characters were not saved anywhere/.exec(text)?.[1]);
++      expect(savedChars).toBeGreaterThan(0);
++      expect(droppedChars).toBeGreaterThan(0);
++      // The two add up to the response, so neither number can be read as the other.
++      expect(savedChars + droppedChars).toBe(body.length);
++      expect(text).not.toMatch(/whole|in full/i);
++    } finally {
++      site.stop();
++      rmSync(fetchBodyPath(request), { force: true });
++    }
++  }, 60_000);
++
+   test("a response that fits is returned as it is, and writes no file", async () => {
+     const site = serve('{"ok":true}');
+     const request = { url: site.url, method: "GET" };
+@@ -6624,6 +7000,65 @@ describe("mcp/files.ts", () => {
+     expect(text).toContain("lines 5-6 of 40");
+   });
+ 
++  /**
++   * #1060: one line wider than the whole budget.
++   *
++   * The answer was an empty body with a marker naming the position the caller had just
++   * used -- `lines 1-0 of 1` with `Continue with read(path: "min.json:1")` -- so no read
++   * ever got past the first character of a minified file, and "there is more" beside
++   * nothing at all was the one shape that cannot be acted on. What comes back now is a
++   * window of the line's characters, and the marker names the character the next window
++   * starts at, in `path` because that is the argument a call is sure to carry.
++   */
++  test("a line wider than one result comes back in character windows that advance", async () => {
++    const line = `{"k":"${"x".repeat(30_000)}"}`;
++    const root = fixture({ "min.json": line });
++
++    /** The characters of line 1 an answer carries, and the position it continues at. */
++    const window = (text: string) => {
++      expect(text).toContain("min.json lines 1-1 of 1");
++      const body = text.slice(text.indexOf("\n\n") + 2).split("\n\n[")[0] ?? "";
++      const said = /^1\t(.*?)(?: \.\.\. \[line 1 cut for display: characters (\d+)-(\d+) of (\d+)\])?$/s.exec(body);
++      expect(said, body.slice(0, 80)).not.toBeNull();
++      const [, carried = "", first, , of] = said!;
++      const next = /Continue with read\(path: "min\.json:1@(\d+)"\)/.exec(text)?.[1];
++      return { chars: carried, cut: first !== undefined, from: first === undefined ? null : Number(first), next: next === undefined ? null : Number(next) };
++    };
++
++    const first = window((await call(root, "read", { path: "min.json" })).result.content[0].text);
++    // Non-empty, and a real window rather than a promise of one: what the whole budget
++    // can afford of the line is here.
++    expect(first.chars.length).toBeGreaterThan(1_000);
++    expect(first.cut).toBe(true);
++    expect(first.from).toBe(1);
++    // The marker is a position inside the line, not the one this read was given.
++    expect(first.next).toBe(first.chars.length + 1);
++
++    // Following the marker reaches the end of the line, one window at a time, with no
++    // position ever repeated -- which is what the old marker did forever.
++    let gathered = first.chars;
++    let at = first.next;
++    const seen = new Set<number>();
++    while (at !== null) {
++      expect(seen.has(at), `character ${at} was named twice`).toBe(false);
++      seen.add(at);
++      const step = window((await call(root, "read", { path: `min.json:1@${at}` })).result.content[0].text);
++      if (step.from !== null) expect(step.from).toBe(at);
++      gathered += step.chars;
++      at = step.next;
++    }
++    expect(gathered).toBe(line);
++    // More than one window: a 30,000-character line takes several, which is the point.
++    expect(seen.size).toBeGreaterThan(1);
++  });
++
++  test("a character position past the end of its line is named, not silently emptied", async () => {
++    const root = fixture({ "small.txt": "short\n" });
++    const r = await call(root, "read", { path: "small.txt:1@99" });
++    expect(r.result.isError).toBe(true);
++    expect(r.result.content[0].text).toContain("is past its end");
++  });
++
+   test("a file whose name holds a colon is read as named, not as a range", async () => {
+     const root = fixture({ "odd:12": "colon in the name\n" });
+     const text = (await call(root, "read", { path: "odd:12" })).result.content[0].text;
+@@ -6659,8 +7094,14 @@ describe("mcp/files.ts", () => {
+     // `glob` kept the markdown file out, so its line is not here.
+     expect(text).not.toContain("b.md");
+ 
++    // #1060: stopped by the budget or by `max_matches`, the answer says so either way,
++    // and a limit that stopped the search never leaves its count presented as a total.
++    const budget = (await call(root, "grep", { pattern: "wanted", path: ".", max_matches: 60 })).result.content[0].text;
++    expect(budget.startsWith("2 matching line(s) under")).toBe(true);
++
+     const capped = (await call(root, "grep", { pattern: "wanted", path: ".", max_matches: 1 })).result.content[0].text;
+-    expect(capped).toContain("further lines");
++    expect(capped.startsWith("at least 2 matching line(s) under")).toBe(true);
++    expect(capped).toContain("max_matches 1 reached");
+   });
+ 
+   /**
+@@ -6719,13 +7160,13 @@ describe("mcp/files.ts", () => {
+     const droppedBody = smallFirst.slice(smallFirst.indexOf("\n\n") + 2, smallFirst.indexOf("\n\n["));
+     expect(droppedBody.split("\n")).toHaveLength(2);
+ 
+-    // `max_matches` bounds what is shown; the count and the note still agree with each
+-    // other about the two lines the search found in this one file.
++    // `max_matches` bounds what is shown, and with the cap reached the search itself
++    // stopped counting: the count line says "at least" rather than claiming a total.
+     const one = fixture({ "big.txt": `${giant}\nplain wanted line\n` });
+     const capped = (await call(one, "grep", { pattern: "wanted", path: ".", max_matches: 1 })).result.content[0].text;
+-    expect(capped.startsWith("2 matching line(s) under")).toBe(true);
+-    expect(capped).toContain("[1 or more further lines.");
+-    // One line shown, one line in the note, two in the count.
++    expect(capped.startsWith("at least 2 matching line(s) under")).toBe(true);
++    expect(capped).toContain("max_matches 1 reached");
++    // One line shown, and the answer says the number above is not the total.
+     const body = capped.slice(capped.indexOf("\n\n") + 2, capped.indexOf("\n\n["));
+     expect(body.split("\n")).toHaveLength(1);
+ 
+@@ -7309,6 +7750,24 @@ describe("mcp/search.ts", () => {
+     expect(names).toContain("search_issues");
+   });
+ 
++  /**
++   * `limit`'s description and its validation said different things.
++   *
++   * The prose promised "At most 20: … so a larger number returns 20" — a clamped
++   * answer — and the schema refuses one instead, so a caller that read the prose and
++   * asked for 30 got a tool error where the description had promised 20 results. The
++   * numbers were typed into both places separately; they are now published from the
++   * constants the handler uses, and this holds the two halves together (#1064).
++   */
++  test("search_issues advertises the limit it actually enforces", async () => {
++    const r = await sendRequest("search.ts", { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
++    const limit = r.result.tools.find((t: { name: string }) => t.name === "search_issues").inputSchema.properties.limit;
++    expect(limit.maximum).toBe(20);
++    expect(limit.description).toContain("Defaults to 3");
++    expect(limit.description).toContain("At most 20");
++    expect(limit.description).not.toContain("returns 20");
++  });
++
+   /**
+    * The index's end to end: a fetched issue, a save to a real git remote, and the
+    * report that runs when the save fails.
+@@ -7356,17 +7815,20 @@ describe("mcp/search.ts", () => {
+   }
+ 
+   /**
+-   * One `search_issues` call against a real search server, with every line both
+-   * channels produce kept: reports arrive as their own `notifications/message`
+-   * frames, and the restore side of the save reaches stderr as log lines.
++   * One `search_code` / `search_issues` call against a real search server, with every
++   * line both channels produce kept: reports arrive as their own
++   * `notifications/message` frames, and the restore side of the save reaches stderr as
++   * log lines.
+    *
+    * `notifications/initialized` is part of the protocol every run speaks and no
+    * other test sends so far: without it the server holds every report, so the
+    * thing this test asks for never reaches the wire.
+    */
+-  function searchIssuesCall(
++  function searchCall(
+     cwd: string,
+     env: Record<string, string>,
++    tool: string,
++    args: Record<string, unknown>,
+     timeoutMs = 15000,
+   ): Promise<{ stdout: string; stderr: string }> {
+     return new Promise((resolve, reject) => {
+@@ -7408,12 +7870,37 @@ describe("mcp/search.ts", () => {
+           jsonrpc: "2.0",
+           id: 2,
+           method: "tools/call",
+-          params: { name: "search_issues", arguments: { query: "what does the fixture issue say", limit: 3 } },
++          params: { name: tool, arguments: args },
+         }) + "\n",
+       );
+     });
+   }
+ 
++  /** The `tools/call` answer as the caller receives it: the flag, and the text. */
++  function callResult(stdout: string): { isError?: boolean; text: string } {
++    for (const line of stdout.split("\n")) {
++      if (!line.trim()) continue;
++      let frame: { id?: number; result?: { isError?: boolean; content?: { text?: string }[] } };
++      try {
++        frame = JSON.parse(line);
++      } catch {
++        continue;
++      }
++      if (frame.id === 2 && frame.result !== undefined) {
++        return { isError: frame.result.isError, text: (frame.result.content ?? []).map((c) => c.text ?? "").join("\n") };
++      }
++    }
++    throw new Error(`no tools/call response arrived:\n${stdout}`);
++  }
++
++  function searchIssuesCall(
++    cwd: string,
++    env: Record<string, string>,
++    timeoutMs = 15000,
++  ): Promise<{ stdout: string; stderr: string }> {
++    return searchCall(cwd, env, "search_issues", { query: "what does the fixture issue say", limit: 3 }, timeoutMs);
++  }
++
+   /** The directories a bare remote's push writes into, each a dir-unwritable target. */
+   function writeLockedDirectories(remote: string): string[] {
+     return [remote, join(remote, "objects"), join(remote, "objects", "pack"), join(remote, "refs"), join(remote, "refs", "heads")];
+@@ -7471,6 +7958,117 @@ describe("mcp/search.ts", () => {
+       }
+     },
+   );
++
++  /**
++   * #1063. Three ways this server can fail to search, and every one of them used to
++   * arrive as an ordinary result: `git ls-files` that did not run and a tree the index
++   * keeps nothing from both came back as "No tracked source files were found, so there
++   * is nothing to search", and a server started without a repository answered
++   * "GITHUB_REPOSITORY is unset, so there is no repository to search". Read as results,
++   * those are claims about the code and the issues that nothing had established — the
++   * shape of answer an agent goes on to repeat as fact.
++   *
++   * What the last two assertions in each test hold is the distinction the fix was for:
++   * the two code paths say different things, because a tree that could not be listed and
++   * a tree whose every file the index excludes send the reader to different remedies.
++   */
++  test("a git ls-files that fails is an error, not a repository with nothing in it", async () => {
++    // A directory no git repository encloses, so `git ls-files` exits non-zero.
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-search-norepo-"));
++    try {
++      const { stdout } = await searchCall(dir, {}, "search_code", { query: "how does a run decide the base branch" });
++      const answer = callResult(stdout);
++
++      expect(answer.isError, "nothing was searched, so this may not read as a search that found nothing").toBe(true);
++      expect(answer.text).toContain("could not list the tracked files");
++      expect(answer.text, "git's own words, so the cause is readable from the thread").toContain("not a git repository");
++      expect(answer.text, "the reader is sent to something that works").toContain("grep");
++      expect(answer.text, "the other code failure has its own sentence").not.toContain("found nothing to index");
++    } finally {
++      removeTemp(dir);
++    }
++  }, 60_000);
++
++  test("a tracked set the index keeps nothing from is an error, not absent source", async () => {
++    // `git ls-files` answers 0 here and lists nothing: the tree is empty, or everything
++    // in it is excluded. Nothing was ranked either way.
++    const { root, work } = searchIndexFixture();
++    try {
++      const { stdout, stderr } = await searchCall(work, {}, "search_code", {
++        query: "how does a run decide the base branch",
++      });
++      const answer = callResult(stdout);
++
++      expect(answer.isError).toBe(true);
++      expect(answer.text).toContain("found nothing to index");
++      expect(answer.text, "the reader is sent to something that works").toContain("grep");
++      expect(stderr, "ls-files did answer, which is what separates this from the failure above").toContain(
++        "code index: 0 files, 0 passages",
++      );
++      expect(answer.text).not.toContain("could not list the tracked files");
++    } finally {
++      removeTemp(root);
++    }
++  }, 60_000);
++
++  test("a server with no repository configured is an error, not an empty result", async () => {
++    // No `gh` fixture: the refusal has to come before anything reaches GitHub, which is
++    // also what makes this one cheap to assert.
++    const { stdout } = await searchCall(process.cwd(), { GITHUB_REPOSITORY: "" }, "search_issues", {
++      query: "why does a branch get created at the first commit",
++    });
++    const answer = callResult(stdout);
++
++    expect(answer.isError).toBe(true);
++    expect(answer.text).toContain("GITHUB_REPOSITORY");
++    expect(answer.text, "the way in while this server cannot search").toContain("list_issues");
++  }, 60_000);
++
++  test("an issue index that holds nothing is an error, not a repository with no issues", async () => {
++    const { root, work } = searchIndexFixture();
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-search-empty-"));
++    const env = fakeGhEnv(dir, [{ match: ["repos/owner/repo/issues"], stdout: "[]" }], join(dir, "gh.log"));
++    try {
++      const { stdout } = await searchCall(work, env, "search_issues", {
++        query: "why does a branch get created at the first commit",
++      });
++      const answer = callResult(stdout);
++
++      expect(answer.isError).toBe(true);
++      expect(answer.text).toContain("issue index holds no issues");
++      expect(answer.text, "the alternative, since an empty index is not an answer").toContain("list_issues");
++    } finally {
++      removeTemp(dir);
++      removeTemp(root);
++    }
++  }, 60_000);
++
++  /**
++   * The other side of the boundary: a search that RAN is an ordinary answer. This is the
++   * same fixture `a tracked set the index keeps nothing from` fails on, with one
++   * indexable file added — which is the whole difference between "nothing was searched"
++   * and a result.
++   */
++  test("a search that ran is an ordinary answer, not an error", async () => {
++    const { root, work } = searchIndexFixture();
++    const query = "how does a run decide the base branch for a stacked pull request";
++    try {
++      // One file, whose words are the question's words: the index is built, the search
++      // runs, and what comes back is a result rather than a failure.
++      writeFileSync(join(work, "branch.ts"), `/** ${query} */\nexport const stackedPrBase = "atomaton";\n`);
++      git(work, "add", "branch.ts");
++      git(work, "-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q", "-m", "fixture");
++
++      const { stdout } = await searchCall(work, {}, "search_code", { query });
++      const answer = callResult(stdout);
++
++      expect(answer.isError, answer.text).toBeFalsy();
++      expect(answer.text, "a search that ran says what it found").toContain("branch.ts");
++      expect(answer.text).not.toContain("nothing was searched");
++    } finally {
++      removeTemp(root);
++    }
++  }, 60_000);
+ });
+ 
+ describe("mcp/attachments.ts", () => {
+diff --git a/src/entrypoints/tools/mcp/search.ts b/src/entrypoints/tools/mcp/search.ts
+index 13cda82ff..7492832e2 100644
+--- a/src/entrypoints/tools/mcp/search.ts
++++ b/src/entrypoints/tools/mcp/search.ts
+@@ -82,6 +82,16 @@ const REPO = process.env.GITHUB_REPOSITORY ?? "";
+ /** How many issues the cross encoder reads. Twenty held every answer in measurement. */
+ const CANDIDATES = 20;
+ 
++/**
++ * How many results a caller gets when it names no `limit`.
++ *
++ * Beside `CANDIDATES` and published in the description below from the same constants,
++ * because the two numbers are the tool's whole contract for `limit`: they were typed
++ * into that prose separately, and the promise there — "a larger number returns 20" —
++ * was not what the schema did with one.
++ */
++const DEFAULT_LIMIT = 3;
++
+ /** How much of an issue the cross encoder is shown. Beyond this its input truncates anyway. */
+ const DOCUMENT_BUDGET = 1800;
+ 
+@@ -117,8 +127,9 @@ const SEARCH_SCHEMA = z.object({
+       ].join("\n"),
+     ),
+   limit: positiveInt(
+-    "How many issues to return. Defaults to 3, which held the answer for every question measured. " +
+-      "At most 20: the ranking pipeline considers that many candidates, so a larger number returns 20.",
++    `How many issues to return. Defaults to ${DEFAULT_LIMIT}, which held the answer for every question measured. ` +
++      `At most ${CANDIDATES}: the ranking pipeline considers that many candidates, so a larger \`limit\` is ` +
++      "refused rather than quietly returning fewer.",
+   )
+     .max(CANDIDATES)
+     .optional(),
+@@ -354,12 +365,30 @@ function documentFor(issue: IndexedIssue, passage: string): string {
+ }
+ 
+ async function searchIssues(a: z.infer<typeof SEARCH_SCHEMA>): Promise<string> {
+-  if (!REPO) return "GITHUB_REPOSITORY is unset, so there is no repository to search.";
++  // Neither of the two refusals below searched anything, so neither may arrive looking
++  // like a result: "there is no repository to search" and "the index is empty" both
++  // read as "no issue answers this", which is a claim about the issues that nothing
++  // established. A handler that throws is what `serveMcpServer` turns into `isError`,
++  // and the github tools are the way in while this server cannot search at all. See
++  // #1063.
++  if (!REPO) {
++    throw new Error(
++      "GITHUB_REPOSITORY is not set, so this server was started without a repository and nothing was searched. " +
++        "That is this run's environment, not a finding about the issues: read them with the github tools " +
++        "(`list_issues`, `get_issue`) instead.",
++    );
++  }
+ 
+   const index = loadIndex();
+   const chunks = index.chunks as Chunk[] | undefined;
+   const bm25 = index.bm25 as Bm25Index | undefined;
+-  if (!chunks?.length || !bm25) return "The issue index is empty; there is nothing to search yet.";
++  if (!chunks?.length || !bm25) {
++    throw new Error(
++      "The issue index holds no issues, so nothing was searched. An index that never filled looks exactly like " +
++        "a repository with no issues, and this cannot tell them apart: `list_issues` answers directly, and " +
++        "`get_issue` reads one whose number you already have.",
++    );
++  }
+ 
+   const candidates = rankIssues(chunks, score(bm25, a.query), CANDIDATES).filter((match) => match.issue !== currentIssue());
+   if (candidates.length === 0) return `Nothing matched "${a.query}".`;
+@@ -385,7 +414,7 @@ async function searchIssues(a: z.infer<typeof SEARCH_SCHEMA>): Promise<string> {
+     );
+   }
+ 
+-  const limit = a.limit ?? 3;
++  const limit = a.limit ?? DEFAULT_LIMIT;
+   const results = ordered.slice(0, limit).map((match) => {
+     const issue = byNumber.get(match.issue)!;
+     const chunk = chunks[match.chunk];
+@@ -451,8 +480,16 @@ const CODE_SCHEMA = z.object({
+ function codePassages(): CodePassage[] {
+   const listed = gitRun("ls-files", "-z");
+   if (listed.code !== 0) {
+-    log(`could not list the tracked files: ${listed.stderr || listed.stdout}`);
+-    return [];
++    // An error rather than an empty list. It used to be logged and returned as `[]`,
++    // which the caller could not tell apart from a tree whose every file the index
++    // leaves out, and both arrived as "there is nothing to search" -- a claim about
++    // the code made without one file being read. See #1063.
++    throw new Error(
++      `search_code could not list the tracked files: \`git ls-files\` exited ${listed.code} ` +
++        `(${(listed.stderr || listed.stdout).trim() || "no output"}). Nothing was searched, so this says nothing ` +
++        "about what the code contains — find the place with a `grep` through the shell, or by the name of the " +
++        "file you want.",
++    );
+   }
+   const paths = corpusFrom(listed.stdout.split("\0"));
+   const passages: CodePassage[] = [];
+@@ -474,7 +511,16 @@ function codePassages(): CodePassage[] {
+ async function searchCode(a: z.infer<typeof CODE_SCHEMA>): Promise<string> {
+   const passages = codePassages();
+   if (passages.length === 0) {
+-    return "No tracked source files were found, so there is nothing to search. Read files directly instead.";
++    // `git ls-files` succeeded here, so the tree was listed and the index kept none of
++    // it -- still nothing ranked, and the sentence this replaces said "there is nothing
++    // to search", which is the one thing that was not established. A search that did
++    // run and matched nothing is the branch further down, and that one means it.
++    throw new Error(
++      "search_code found nothing to index: `git ls-files` listed the tracked paths and the index kept none of " +
++        "them, so nothing was searched — binary, generated, dependency and lock files are left out by design. " +
++        "That is not evidence the answer is absent: `grep` through the shell finds a string you already know, " +
++        "and a path you already know is worth opening directly.",
++    );
+   }
+ 
+   const bm25 = buildIndex(passages.map((p) => p.text));
+diff --git a/src/entrypoints/tools/mcp/shell.ts b/src/entrypoints/tools/mcp/shell.ts
+index c86b2fc15..6d1e12250 100644
+--- a/src/entrypoints/tools/mcp/shell.ts
++++ b/src/entrypoints/tools/mcp/shell.ts
+@@ -89,6 +89,74 @@ const SHELL_EXECUTE_SCHEMA = z.object({
+ /** Longest command echoed to the run log. Long enough to identify a command. */
+ const LOGGED_COMMAND_CHARS = 200;
+ 
++/**
++ * How long the command is given to exit after SIGTERM before SIGKILL follows.
++ *
++ * One signal is not a stop. Measured before this was added: `trap '' TERM; sleep 30`
++ * with `timeout_seconds: 2` ran its full thirty seconds and came back as
++ * `status: "timeout", exit_code: 0` with its own output — the ceiling bounded
++ * nothing, and the value it returned read as a success.
++ *
++ * Five seconds is long enough for a command that handles TERM to finish writing what
++ * it was writing — a test runner emitting its report, a build closing its journal — so
++ * a shorter grace would turn a graceful stop into a hard one for exactly the commands
++ * that obeyed. It is deliberately shorter than the ten `atoma-launch` gives a step
++ * (`KILL_GRACE_SECS`): that grace covers a whole `atoma run` flushing its session,
++ * while this covers one command whose remaining output is lost either way. Only a
++ * command already past its ceiling spends it.
++ */
++const KILL_GRACE_MS = 5_000;
++
++/**
++ * The status the shell reports for a process ended by a signal: 128 + the signal's
++ * number, which is also what `child.exited` resolves to here.
++ */
++const KILLED_EXIT = { SIGTERM: 143, SIGKILL: 137 } as const;
++
++/** `timeout(1)`'s status for a command that reached its deadline without finishing. */
++const TIMED_OUT_EXIT = 124;
++
++/**
++ * Signal the command and everything it started.
++ *
++ * The whole group, not the `bash` alone: a command's own children outlive a signal to
++ * the shell and keep the output pipes open, so the wait for EOF ended when the child
++ * ended rather than at the ceiling — measured: SIGKILL to the `bash` of a
++ * `trap '' TERM; sleep 10` returned 137 at 1s and the result was only assembled at
++ * 10s. `detached` on the spawn is what gives it a group of its own to signal.
++ *
++ * What that costs: the command no longer shares this server's group, so a signal sent
++ * to the server's group does not reach it — the same trade `atoma-launch` records.
++ */
++function signalCommand(child: { pid: number }, signal: "SIGTERM" | "SIGKILL"): void {
++  try {
++    process.kill(-child.pid, signal);
++  } catch {
++    // ESRCH: nothing is left in the group, which is the outcome this was for.
++  }
++}
++
++/**
++ * The exit status and signal a command the ceiling stopped is reported with.
++ *
++ * Never the command's own status. `trap '' TERM` exits 0, and 0 is the success shape
++ * the ceiling exists to prevent — and a command whose DESCENDANT had to be killed exits
++ * 143 when the shell itself took the TERM, which would understate a forced kill as a
++ * graceful one. What decides is how far the call got before it settled: the KILL only
++ * runs when the grace expired with the call still open, so a settle after it is a call
++ * the KILL ended, whatever the shell exited with.
++ */
++function timeoutOutcome(
++  exitCode: number,
++  stoppedBy: "SIGTERM" | "SIGKILL" | undefined,
++): { exitCode: number; signal?: "SIGTERM" | "SIGKILL" } {
++  if (stoppedBy === "SIGKILL") return { exitCode: KILLED_EXIT.SIGKILL, signal: "SIGKILL" };
++  if (exitCode === KILLED_EXIT.SIGTERM) return { exitCode: KILLED_EXIT.SIGTERM, signal: "SIGTERM" };
++  // It outlived the deadline, ignored the TERM and then finished on its own: neither
++  // signal of ours ended it, so the deadline answers.
++  return { exitCode: TIMED_OUT_EXIT };
++}
++
+ /**
+  * Record what the agent ran, so a run's cost can be read from its log.
+  *
+@@ -127,6 +195,9 @@ async function executeShell(args: z.infer<typeof SHELL_EXECUTE_SCHEMA>): Promise
+     stdin: args.input_data === undefined ? "ignore" : "pipe",
+     stdout: "pipe",
+     stderr: "pipe",
++    // A process group of its own, so the ceiling's signal reaches what the command
++    // started and not only the shell. See `signalCommand`.
++    detached: true,
+   });
+ 
+   if (args.input_data !== undefined) {
+@@ -136,16 +207,29 @@ async function executeShell(args: z.infer<typeof SHELL_EXECUTE_SCHEMA>): Promise
+   }
+ 
+   let timedOut = false;
++  let stoppedBy: "SIGTERM" | "SIGKILL" | undefined;
++  let killTimer: ReturnType<typeof setTimeout> | undefined;
+   const timer = setTimeout(() => {
+     timedOut = true;
+-    child.kill();
++    stoppedBy = "SIGTERM";
++    signalCommand(child, "SIGTERM");
++    // Armed until the whole call settles, not until the shell exits: a child the shell
++    // started can still hold the pipes this call is waiting on, and that is the case
++    // the grace is for.
++    killTimer = setTimeout(() => {
++      stoppedBy = "SIGKILL";
++      signalCommand(child, "SIGKILL");
++    }, KILL_GRACE_MS);
+   }, args.timeout_seconds * 1000);
+ 
+   const [exitCode, stdout, stderr] = await Promise.all([
+     child.exited,
+     new Response(child.stdout).text(),
+     new Response(child.stderr).text(),
+-  ]).finally(() => clearTimeout(timer));
++  ]).finally(() => {
++    clearTimeout(timer);
++    if (killTimer) clearTimeout(killTimer);
++  });
+ 
+   // Redact before truncating, so the size reported is the size of what is
+   // actually returned, and before anything is returned at all: this value goes
+@@ -177,9 +261,14 @@ async function executeShell(args: z.infer<typeof SHELL_EXECUTE_SCHEMA>): Promise
+       (out.truncated || err.truncated ? " (truncated)" : ""),
+   );
+ 
++  const outcome = timedOut ? timeoutOutcome(exitCode, stoppedBy) : { exitCode };
++
+   return JSON.stringify({
+     status: timedOut ? "timeout" : exitCode === 0 ? "completed" : "failed",
+-    exit_code: exitCode,
++    exit_code: outcome.exitCode,
++    // Only a stop of the ceiling's has one, and only then does the result say which:
++    // an agent reading `SIGKILL` knows the command ignored the TERM it was given.
++    ...("signal" in outcome ? { signal: outcome.signal } : {}),
+     working_directory: cwd,
+     stdout: out.text,
+     stderr: err.text,
+diff --git a/src/entrypoints/tools/mcp/web.ts b/src/entrypoints/tools/mcp/web.ts
+index 057d60ecc..5a6dcd306 100644
+--- a/src/entrypoints/tools/mcp/web.ts
++++ b/src/entrypoints/tools/mcp/web.ts
+@@ -14,16 +14,17 @@
+  * as something it can look at rather than as base64 in the prose.
+  *
+  * Bounds the response. A page with no limit can spend an entire context window
+- * in one call. What does not fit is not discarded: it is saved in the workspace
+- * and the result names the file, so a listing's tail is one `read` away rather
+- * than gone — see `lib/fetch-body.ts`.
++ * in one call. What does not fit is not dropped: it is saved in the workspace and
++ * the result names the file, so a listing's tail is one `read` away rather than
++ * gone — up to the size one workspace file may hold, past which only the front is
++ * kept and the result says how much was dropped — see `lib/fetch-body.ts`.
+  */
+ import { buildMcpTools, defineMcpTool, serveMcpServer, z, type McpToolResult } from "../../../adapters/mcp/mcp-tool.ts";
+ import { htmlToMarkdown } from "../../../shared/html-to-markdown.ts";
+ import { MAX_IMAGE_BYTES, sniffMimeType } from "../../../adapters/github/issue-images.ts";
+ import { TOOL_OUTPUT_BUDGET } from "../../../shared/tool-output.ts";
+ import { hardenCredentialHolder } from "../lib/harden.ts";
+-import { FETCH_BODY_FILE_BUDGET, saveFetchBody } from "./lib/fetch-body.ts";
++import { fetchBodyNote, saveFetchBody } from "./lib/fetch-body.ts";
+ 
+ /** Longest text returned from one fetch. */
+ // One budget for every tool, from `shared/tool-output.ts`. This was 60,000 here, 50,000
+@@ -154,36 +155,29 @@ async function fetchUrl(a: z.infer<typeof FETCH_SCHEMA>): Promise<McpToolResult>
+ 
+   log(
+     `fetch: ${response.status}, ${body.length}B in -> ${text.length} chars out` +
+-      `${over ? " (over budget, saved)" : ""}, ${Date.now() - started}ms`,
++      `${over ? " (over budget)" : ""}, ${Date.now() - started}ms`,
+   );
+ 
+   if (!over) return { text };
+ 
+-  // Over the budget the head is returned and the whole text goes to a file the caller can
+-  // read. The head ends where a line of that file begins, so the `read` this note names
+-  // resumes at the next character — nothing dropped between them and nothing repeated.
++  // Over the budget the head is returned and the text goes to a file the caller can read, as much
++  // of it as one workspace file holds. The head ends where a line of that file begins, so the
++  // `read` the note names resumes at the next character — nothing dropped between them and nothing
++  // repeated. What the file could not hold is named there too, rather than counted as saved.
+   const saved = saveFetchBody({ url: a.url, method: a.method, body: a.body }, text, MAX_TEXT_CHARS);
+-  log(`fetch: saved ${saved.chars} chars to ${saved.saved_to}, ${saved.lines} lines`);
+-
+-  return {
+-    text:
+-      text.slice(0, saved.shown) +
+-      `\n\n[Showing the first ${saved.shown} of ${saved.chars} characters. The whole response is saved at ` +
+-      `${saved.saved_to}, ${saved.lines} lines: continue with read(path: "${saved.saved_to}:${saved.continue_at}"), ` +
+-      `or read from near the end of the file when the end is what you want.` +
+-      (saved.dropped > 0
+-        ? ` The response is past what one workspace file may hold, so the file itself stops at ` +
+-          `${FETCH_BODY_FILE_BUDGET} characters and says so.`
+-        : "") +
+-      "]",
+-  };
++  log(
++    `fetch: saved ${saved.saved} of ${saved.chars} chars to ${saved.saved_to}, ${saved.lines} lines` +
++      `${saved.dropped > 0 ? `, dropped ${saved.dropped} past the file ceiling` : ""}`,
++  );
++
++  return { text: text.slice(0, saved.shown) + fetchBodyNote(saved) };
+ }
+ 
+ const { tools, dispatch } = buildMcpTools([
+   defineMcpTool({
+     name: "fetch",
+     description:
+-      "Fetch a URL and return its content. HTML is converted to Markdown so the result is readable prose rather than markup; pass raw: true to get the body unchanged. A URL that resolves to an image is returned as an image for models that can read one. Supports POST with a form-encoded body for endpoints that require it. A response longer than the tool budget is saved in full under the workspace: the result carries its beginning and the file's path, and the rest is read from that path with the read tool, either from the line the result names or from near the end of the file — so a listing whose tail matters costs one read, never another fetch. An unreachable host, or a status outside 2xx, is an error rather than a result. A successful call is not an answer: a login wall, a consent page, a bot check and a service's front page each arrive as a 200 with an ordinary content-type. Read what came back and check that it is what the URL promised — a result list with no links in it, a documentation page with no documentation, an image announcement whose bytes are not an image are all a fetch that failed without saying so. Report such a response as the answer you did not get, never as the answer.",
++      "Fetch a URL and return its content. HTML is converted to Markdown so the result is readable prose rather than markup; pass raw: true to get the body unchanged. A URL that resolves to an image is returned as an image for models that can read one. Supports POST with a form-encoded body for endpoints that require it. A response longer than the tool budget is saved under the workspace: the result carries its beginning, the file's path, and how much of the response the file holds. A response past the size one workspace file may hold keeps only its front, and the result says how many characters that cost rather than leaving them to be looked for. Read the rest from that path with the read tool, from the line the result names or from near the end of the file — so a listing whose tail matters costs one read, never another fetch. An unreachable host, or a status outside 2xx, is an error rather than a result. A successful call is not an answer: a login wall, a consent page, a bot check and a service's front page each arrive as a 200 with an ordinary content-type. Read what came back and check that it is what the URL promised — a result list with no links in it, a documentation page with no documentation, an image announcement whose bytes are not an image are all a fetch that failed without saying so. Report such a response as the answer you did not get, never as the answer.",
+     schema: FETCH_SCHEMA,
+     handler: fetchUrl,
+   }),
