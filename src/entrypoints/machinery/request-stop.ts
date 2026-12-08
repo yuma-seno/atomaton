@@ -13,7 +13,7 @@
  * The running job polls for `STOP_TAG` and, when it finds one newer than its own
  * start, writes the file `atoma run --stop-file` is watching. See `watch-for-stop.ts`.
  *
- * ## Why the human's comment is deleted
+ * ## Why the human's comment is deleted, and why it is deleted LAST
  *
  * A stop must not become the next run's context. The whole point is that the run is
  * paused rather than told something; a `/stop` sitting in the session would be read
@@ -21,6 +21,15 @@
  *
  * The notice this posts is tagged `llm-context=exclude`, so it is dropped by
  * `reconcile-github-session.ts` on the way into a session for the same reason.
+ *
+ * The delete runs AFTER the notice, and only once the notice has been read back. The two
+ * are one order, not two steps: this notice is where the removed comment's own text is
+ * preserved (see `preservedCommentBlock`), so deleting first loses the person's words the
+ * moment the post fails — and the old order did exactly that, going green and leaving
+ * `could not post the stop request` in the log over a comment that was already gone.
+ * `commentOnVerified` is the read-back, and `result.root` being either `failed` (nothing
+ * was posted) or `unverified` (a post answered with an id and the body did not read back)
+ * is what stops the delete rather than merely reporting it.
  *
  * ## The rest of the comment (#297)
  *
@@ -75,11 +84,16 @@
  * `unknown` (a read that failed) write nothing and leave the stop waiting for a run,
  * which is what it did before this existed.
  *
- * ## Why it says the comment was deleted
+ * ## Why the notice says the comment is being removed
  *
  * Because the existing in-progress guard also deletes comments, and says so. Someone
  * whose `/stop` vanished with no explanation would have no way to tell "your stop is
  * being acted on" from "your comment was refused because a run is in progress".
+ *
+ * It says the removal FOLLOWS the notice rather than that it happened, because when the
+ * notice is posted it has not happened yet — and a receipt that said "was removed" was a
+ * claim about a write that had not run. The one case where the removal then fails gets
+ * `stopCommentKeptNotice`, posted after the attempt.
  *
  * Usage:
  *   request-stop.ts --number N --comment-id ID --commenter LOGIN
@@ -88,14 +102,14 @@ import { parseArgs } from "node:util";
 import { gh } from "../../adapters/github/gh.ts";
 import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_REQUEST_NOTICE, STOP_TAG, proseOnly } from "../../adapters/github/tags.ts";
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
-import { descendants, nodesToStop, subtree } from "../../domain/work/work-tree.ts";
 import { openClaimOn } from "../../adapters/github/thread.ts";
 import { standingAskOn } from "../../adapters/github/node-lock.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
 import { askFreshness, type StandingAsk } from "../../domain/work/stale-lock.ts";
 import type { WrappedUpHandover } from "../../domain/work/handover.ts";
-import { readWorkTree, requestStopAcross } from "../../adapters/github/work-tree.ts";
+import { commentOn } from "../../adapters/github/comments.ts";
+import { requestStopAcross } from "../../adapters/github/work-tree.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { preservedCommentBlock } from "../../adapters/github/removed-comment.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -254,24 +268,40 @@ export function strandedAskNotice(record: WrappedUpHandover): string {
  * the run stopped, whether the session survived, and that `!resume` works are the
  * run's to say — it is the one that does them.
  *
+ * ## Every past tense here is one the caller watched happen
+ *
+ * The comment is NOT deleted yet when this is posted, and deliberately: this comment is
+ * where the text of the deleted one is preserved, so deleting first lost the person's
+ * words outright whenever the post failed. That ordering costs the "your comment was
+ * removed" line — it has not happened yet — and the line says instead that the removal
+ * follows this receipt, which is exactly the order the caller runs. `stopCommentKeptNotice`
+ * is the correction for the one case where the removal does not happen.
+ *
+ * `reached` is the nodes a stop request was actually posted on, and `unreached` the ones
+ * it was not: the receipt used to name the work a stop was ABOUT to walk, so a descendant
+ * whose post failed was named as reached and the only trace was a warning in the job log.
+ *
  * No mention either. A mention means "your turn", and the person who just typed
  * `/stop` has taken theirs; the turn comes back when the run reports, and that
  * comment mentions them. The login is still named, because whose comment was removed
  * is a fact worth recording — written without the `@`, which is what would turn a
  * record into a second notification.
  */
-export function stopRequestedNotice(commenter: string, deleted: boolean, alsoReached: number[], extra?: StopNoticeExtra): string {
+export function stopRequestedNotice(
+  commenter: string,
+  reached: number[],
+  unreached: number[],
+  extra?: StopNoticeExtra,
+): string {
   const whose = commenter ? `${commenter}'s` : "The";
-  const quoted = extra !== undefined && deleted && extra.original !== "";
+  const quoted = extra !== undefined && extra.original !== "";
   const lines = [
     LLM_CONTEXT_TAG.write("exclude"),
     ...(quoted ? [QUOTES_TAG.write(Number(extra.commentId))] : []),
     STOP_TAG.write("requested"),
     STOP_REQUEST_NOTICE,
     "",
-    deleted
-      ? `${whose} \`!stop\` comment was removed so it does not become part of the agent's context.`
-      : `${whose} \`!stop\` comment could not be removed, so it may end up in the agent's context.`,
+    `${whose} \`!stop\` comment is removed once this receipt is posted, so it does not become part of the agent's context.`,
   ];
   if (extra && extra.commands.length > 0) {
     const named = extra.commands.map((line) => `\`${line}\``).join(", ");
@@ -291,12 +321,13 @@ export function stopRequestedNotice(commenter: string, deleted: boolean, alsoRea
     "The run will stop after its current step, so it may take a minute, and it will report here when it has.",
   );
   if (extra && quoted) {
-    // Deleted, and there was more in it than the stop: show the text so it can be
-    // copied back. The `quotes` tag above is what keeps the command lines inside this
-    // block from being read as fresh requests by the thread readers.
+    // There was more in the comment than the stop: show the text so it can be copied
+    // back, whether or not the removal that follows this receipt succeeds. The `quotes`
+    // tag above is what keeps the command lines inside this block from being read as
+    // fresh requests by the thread readers.
     lines.push("", ...preservedCommentBlock(extra.original));
   }
-  if (alsoReached.length > 0) {
+  if (reached.length > 0) {
     // Named rather than counted, so a person can see whether the stop went where they
     // meant it to. This used to be the opposite list — the work a stop could NOT
     // reach, with instructions to go and stop each piece by hand — which was the
@@ -304,11 +335,38 @@ export function stopRequestedNotice(commenter: string, deleted: boolean, alsoRea
     // wide. See `domain/work/work-tree.ts`.
     lines.push(
       "",
-      `It also reached the work running on ${alsoReached.map((n) => `#${n}`).join(", ")}, ` +
+      `It also reached the work running on ${reached.map((n) => `#${n}`).join(", ")}, ` +
         "which is under this issue. `!resume` here brings all of it back.",
     );
   }
+  if (unreached.length > 0) {
+    // The other half, and the one that used to be a warning in a log nobody reads: a
+    // node whose notice could not be posted was still named above as reached.
+    lines.push(
+      "",
+      `The stop could not reach ${unreached.map((n) => `#${n}`).join(", ")}: nothing there was asked to stop, ` +
+        "so whatever is running there is still going. The issue is still yours to close, which stops it the " +
+        "way closing anything does.",
+    );
+  }
   return lines.join("\n");
+}
+
+/**
+ * The correction for a stop whose comment could not be removed.
+ *
+ * Posted after the delete was attempted and failed, because the receipt cannot say what
+ * became of the comment before that attempt: it is posted first, on purpose, so the text
+ * it preserves exists before the original is taken away. No `STOP_TAG` — the request has
+ * already gone out, and a second one would read as a second stop.
+ */
+export function stopCommentKeptNotice(commenter: string): string {
+  const whose = commenter ? `${commenter}'s` : "The";
+  return [
+    LLM_CONTEXT_TAG.write("exclude"),
+    `${whose} \`!stop\` comment could not be removed, so it may end up in the agent's context. ` +
+      "The stop itself was requested.",
+  ].join("\n");
 }
 
 /**
@@ -354,23 +412,14 @@ function main(): void {
       ? { commands: others, original, commentId: values["comment-id"]! }
       : undefined;
 
-  const { code: delCode, stdout: delOut, stderr: delErr } = gh(
-    "api", "--method", "DELETE", `repos/${repo}/issues/comments/${values["comment-id"]}`,
-  );
-  const deleted = delCode === 0;
-  if (!deleted) {
-    console.error(`Warning: failed to delete comment #${values["comment-id"]} on #${number}: ${delErr || delOut}`);
-  }
-
   // The subtree, not this node. A person points at an issue and means the work under
   // it — `domain/work/work-tree.ts` has why stop and close differ in finality rather than
   // in reach.
   //
-  // Read before posting, so the receipt can name what the stop actually reached rather
-  // than what it could not.
+  // Not read here any more: the adapter posts the notices and hands the receipt the nodes
+  // each post actually got, so the receipt names what the stop reached rather than what it
+  // was about to reach.
   const root = Number(number);
-  const { nodes } = readWorkTree(repo, root);
-  const under = nodesToStop(descendants(subtree(nodes, root), root)).map((node) => node.number);
 
   // The target's own thread, read for the park (#208): a `/stop` on a node whose
   // turn is parked on its subtree is the ONLY thing that returns the turn — the run
@@ -405,19 +454,67 @@ function main(): void {
 
   const commenter = values.commenter ?? "";
   const result = requestStopAcross(repo, root, {
-    receipt: stopRequestedNotice(commenter, deleted, under, extra),
+    receipt: (propagation) => stopRequestedNotice(commenter, propagation.reached, propagation.unreached, extra),
     actor: commenter,
     // A receipt that also says what became of a deleted comment's other commands is
     // the only copy of that, so it is posted whoever reads it (#297).
     rootReceiptOnlyRepeats: extra === undefined,
   });
-  // Fatal only when the root got nothing. That comment IS the request: without it the
-  // run polls, finds nothing, and keeps going, and the person is told a stop is coming
-  // that never arrives. A descendant that could not be reached is a warning — the rest
-  // of the stop stands, and failing the step would report that none of it happened.
-  // "Suppressed" is neither: the tag landed, and the prose was left off on purpose.
+  // Fatal when the root got nothing, and it is also what decides the delete below.
+  // That comment IS the request: without it the run polls, finds nothing, and keeps
+  // going, and the person is told a stop is coming that never arrives. It is also where
+  // the deleted comment's own text is preserved, so a receipt that did not land is a
+  // reason NOT to delete — the text would be gone with nowhere to read it back from.
+  // A descendant that could not be reached is a warning on the job and a named fact on
+  // the receipt: the rest of the stop stands, and failing the step would report that
+  // none of it happened. "Suppressed" is neither: the tag landed, and the prose was left
+  // off on purpose.
   for (const problem of result.problems) console.error(`::warning::${problem}`);
-  if (result.root === "failed") process.exit(1);
+  if (result.root === "failed") {
+    console.error(
+      `::error::nothing was posted on #${root}, so the stop request did not reach it; ` +
+        `comment #${values["comment-id"]} is left in place, where its text still exists`,
+    );
+    process.exit(1);
+  }
+
+  // The other way the receipt can fail, and it is a different fact: the post answered with
+  // a comment id, so the receipt may well be on the thread saying the removal follows it.
+  // The read-back is the part that could not be trusted, so the comment stays — and the
+  // thread is told it stayed, because the receipt already promised it would not. That
+  // correction is the whole difference between this branch and `failed`.
+  if (result.root === "unverified") {
+    console.error(
+      `::error::the receipt on #${root} was posted but did not read back as it was written, so ` +
+        `comment #${values["comment-id"]} is left in place`,
+    );
+    if (!commentOn(repo, number, stopCommentKeptNotice(commenter))) {
+      console.error(
+        `::error::#${number} could not be told that comment #${values["comment-id"]} stayed; the ` +
+          "receipt on the thread still says the removal followed it",
+      );
+    }
+    process.exit(1);
+  }
+
+  // The removal, now that the receipt that preserves the comment's text has been read
+  // back. This used to run first, so a failed post took the person's words with it.
+  let failed = false;
+  const { code: delCode, stdout: delOut, stderr: delErr } = gh(
+    "api", "--method", "DELETE", `repos/${repo}/issues/comments/${values["comment-id"]}`,
+  );
+  if (delCode !== 0) {
+    // The receipt said the removal follows it, and it did not happen. The correction is
+    // its own comment because the receipt is already posted and could not know.
+    console.error(`::warning::failed to delete comment #${values["comment-id"]} on #${number}: ${delErr || delOut}`);
+    if (!commentOn(repo, number, stopCommentKeptNotice(commenter))) {
+      console.error(
+        `::error::comment #${values["comment-id"]} could not be removed and #${number} could not be told so; ` +
+          "it may end up in the agent's context with nothing on the thread saying why",
+      );
+      failed = true;
+    }
+  }
 
   // The park is ended by its own comment, not by a tag on the receipt: a receipt
   // that quotes the stopped comment carries `atomaton:quotes`, and the thread skips
@@ -441,9 +538,19 @@ function main(): void {
     // environment `gh` resolves it from, which is the argv this call has always run with.
     // See `adapters/github/comments.ts` for why that is left alone rather than given an
     // optional repo.
-    gh("issue", "comment", String(number), "--body", parkEndedNotice(park));
-    applyTurnLabels("with-person", repo, String(number));
-    console.error(`#${number} was parked; the stop ended the park and returned the turn.`);
+    const ending = gh("issue", "comment", String(number), "--body", parkEndedNotice(park));
+    if (ending.code !== 0) {
+      // The ending IS the park's exit: without it the thread still reads parked, and the
+      // labels are left where they are because moving them would say the turn is the
+      // person's while nothing on the thread agrees.
+      console.error(
+        `::error::could not post the ending on #${number}, so the park still holds the node: ${ending.stderr || ending.stdout}`,
+      );
+      failed = true;
+    } else {
+      applyTurnLabels("with-person", repo, String(number));
+      console.error(`#${number} was parked; the stop ended the park and returned the turn.`);
+    }
   } else if (stranded !== undefined) {
     // The same shape as the park's ending and for the same reason: its own comment, so
     // the receipt's quotation cannot carry it out of every reader's sight. The record
@@ -470,9 +577,19 @@ function main(): void {
       anchor: { newest: stranded.ask, ask: stranded.ask, run: 0 },
     });
     if (verdict.stands) {
-      gh("issue", "comment", String(number), "--body", strandedAskNotice(stranded));
-      applyTurnLabels("with-person", repo, String(number));
-      console.error(`#${number}'s last request never reached a run; the stop ended the wait and returned the turn.`);
+      const record = gh("issue", "comment", String(number), "--body", strandedAskNotice(stranded));
+      if (record.code !== 0) {
+        // Same rule as the park's ending: the record is the write that hands the node
+        // back, and labels moved over a record that never landed would leave the guard
+        // and the thread disagreeing about whose turn this is.
+        console.error(
+          `::error::could not post the record on #${number}, so the wait it settles is still standing: ${record.stderr || record.stdout}`,
+        );
+        failed = true;
+      } else {
+        applyTurnLabels("with-person", repo, String(number));
+        console.error(`#${number}'s last request never reached a run; the stop ended the wait and returned the turn.`);
+      }
     } else {
       console.error(`#${number}'s stranded-ask handback stands down: ${verdict.why}`);
     }
@@ -484,6 +601,10 @@ function main(): void {
         ? `. Receipt left off on ${result.suppressed.map((n) => `#${n}`).join(", ")}: the run's own report reaches the same person.`
         : ""),
   );
+  // A red step is the point: every write above that did not land has left the thread
+  // saying less than the machine did, and a green step is what tells the next reader
+  // there is nothing here to look at.
+  if (failed) process.exit(1);
 }
 
 if (import.meta.main) main();

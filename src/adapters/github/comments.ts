@@ -6,14 +6,15 @@
  * how one of them came to carry `--jq` — see `commentOnWithId`, which is the one that has
  * to go through `gh api` rather than `gh issue comment` and says why.
  *
- * ## Three answers, one call
+ * ## Four answers, one call
  *
  * `commentOn` answers "did it land", which is enough for an action the thread can see
  * either way. `commentOnDetailed` is the same call keeping what GitHub said, for a caller
- * whose comment IS the action and has to describe a failure. `commentOnWithId` is for a
- * comment the caller may have to take back. `updateCommentDetailed` is the same answer for
- * a comment the caller is EDITING rather than posting. A caller picks the answer it needs;
- * none of them picks the argv.
+ * whose comment IS the action and has to describe a failure. `commentOnVerified` is the
+ * same call again with the body read back, for a caller whose comment gates another write.
+ * `commentOnWithId` is for a comment the caller may have to take back.
+ * `updateCommentDetailed` is the same answer for a comment the caller is EDITING rather
+ * than posting. A caller picks the answer it needs; none of them picks the argv.
  *
  * ## What it does not cover
  *
@@ -28,7 +29,7 @@
  * walk brings `thread.ts`, `issue-links.ts` and the domain with it — and the scripts that
  * only want to post a comment were pulling that whole graph into their bundle.
  */
-import { gh, type RunResult } from "./gh.ts";
+import { gh, ghRead, type RunResult } from "./gh.ts";
 
 /** Post one comment, and say whether it landed. Used by every subtree-wide action. */
 export function commentOn(repo: string, number: number | string, body: string): boolean {
@@ -118,4 +119,67 @@ export function commentOnWithId(repo: string, number: number | string, body: str
 export function updateCommentDetailed(repo: string, commentId: number | string, body: string): CommentPost {
   const result = gh("api", `repos/${repo}/issues/comments/${commentId}`, "--method", "PATCH", "-f", `body=${body}`);
   return { ...result, ok: result.code === 0 };
+}
+
+/**
+ * How long to wait between read-back attempts, and the reason they are not immediate.
+ *
+ * GitHub does not guarantee read-after-write: a comment can be posted and still be absent
+ * from the next read, which is the same window `claim-turn.ts` retries through before it
+ * trusts what the listing says about a claim.
+ */
+const READ_BACK_DELAYS_MS = [500, 1_000, 2_000];
+
+/** What a verified post answered: the post's own result, its id, and the body read back. */
+export interface VerifiedCommentPost extends CommentPost {
+  /** The new comment's id, or null when the post returned none. */
+  id: string | null;
+  /** The body GitHub answered with — "" when no read succeeded. */
+  readBack: string;
+}
+
+/**
+ * Post one comment and read it back, so "it landed" is something this saw.
+ *
+ * `commentOn` answers GitHub's exit code, which is enough for a comment the thread can see
+ * either way. It is not enough for the root stop receipt, which is the write that gates
+ * another: the person's `/stop` is deleted only once its text is preserved on that
+ * receipt, and the receipt's prose names the runs a stop reached. A post that answered
+ * zero and never appeared would take the person's own words away with the copy that was
+ * supposed to survive them never having been written.
+ *
+ * So the body is read back by the id the post returned, and compared. A read that does not
+ * answer with the body written — a failed read, an older body, a comment that is not there
+ * yet — is retried for the short window GitHub needs, and then reported as `ok: false`.
+ * The comparison trims both sides because `gh`'s stdout is trimmed here.
+ *
+ * The id comes from `commentOnWithId` rather than from `gh issue comment`'s printed URL:
+ * the URL is the only thing that command prints, and an id parsed out of a URL is a second
+ * spelling of the endpoint this file already names.
+ */
+export function commentOnVerified(repo: string, number: number | string, body: string): VerifiedCommentPost {
+  const id = commentOnWithId(repo, number, body);
+  if (id === null) {
+    return { code: 1, stdout: "", stderr: `the comment on #${number} was not posted`, ok: false, id: null, readBack: "" };
+  }
+  const wanted = body.trim();
+  let readBack = "";
+  for (let attempt = 0; ; attempt += 1) {
+    const read = ghRead("api", `repos/${repo}/issues/comments/${id}`, "--jq", ".body");
+    readBack = read.code === 0 ? read.stdout : "";
+    if (read.code === 0 && readBack.trim() === wanted) {
+      return { code: 0, stdout: id, stderr: "", ok: true, id, readBack };
+    }
+    const delay = READ_BACK_DELAYS_MS[attempt];
+    if (delay === undefined) break;
+    Bun.sleepSync(delay);
+  }
+  return {
+    code: 1,
+    stdout: id,
+    stderr: `the comment on #${number} did not read back as it was written`,
+    ok: false,
+    id,
+    readBack,
+  };
 }

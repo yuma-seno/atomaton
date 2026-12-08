@@ -28,6 +28,12 @@
  *     per invocation, so tests can assert on exact commands issued (e.g.
  *     the body of a posted comment), not just the script's own stdout.
  *
+ * A rule may also carry `echoLastBody: true`, meaning it answers with the body of the most
+ * recent write to carry one. A script that reads its own write back -- `commentOnVerified`
+ * posts, then fetches the comment to check the body arrived as written -- cannot be fixtured
+ * any other way: the body is composed per run, so a rule can only answer "what you just
+ * wrote", and the shared log is where the fake can find it.
+ *
  * A rule may also carry `attempt: N`, meaning it applies only the Nth time a call
  * matching THAT rule is made -- not the Nth `gh` invocation overall. Counting per
  * rule rather than globally is what keeps such a test from breaking when unrelated
@@ -58,6 +64,19 @@ interface Rule {
   /** Answer this body untouched, even for a state read the label edits would adjust. */
   static?: boolean;
   writes?: { name: string; from: string }[];
+  echoLastBody?: boolean;
+}
+
+/** The body of the most recent write in the log — what a read-back rule answers with. */
+function lastBody(): string {
+  for (let i = history.length - 1; i >= 0; i -= 1) {
+    const argv = history[i] ?? [];
+    const at = argv.indexOf("--body");
+    if (at !== -1 && argv[at + 1] !== undefined) return argv[at + 1] ?? "";
+    const field = argv.find((a) => a.startsWith("body="));
+    if (field !== undefined) return field.slice("body=".length);
+  }
+  return "";
 }
 
 const rules: Rule[] = process.env.FAKE_GH_RESPONSES ? JSON.parse(process.env.FAKE_GH_RESPONSES) : [];
@@ -197,7 +216,9 @@ if (found) {
     mkdirSync(into, { recursive: true });
     for (const file of found.writes) copyFileSync(file.from, join(into, file.name));
   }
-  const body = found.stdout ?? "";
+  const body = found.echoLastBody ? lastBody() : (found.stdout ?? "");
+  // A read-back is a `--jq` read, which `withLabelEdits` leaves alone; the two answers
+  // compose rather than competing.
   const adjusted = found.static ? undefined : withLabelEdits(args, history.slice(0, -1), body);
   console.log(adjusted ?? body);
   process.exit(found.code ?? 0);
