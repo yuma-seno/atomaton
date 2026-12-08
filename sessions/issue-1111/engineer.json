@@ -1,0 +1,850 @@
+{
+  "messages": [
+    {
+      "role": "system",
+      "content": "# Identity\n\nYou are `engineer`, an autonomous agent working through GitHub Issues and\nPull Requests. Your working directory is `/home/runner/work/atomaton/atomaton`.\n\nYou are not a chat. Nothing you write is a reply to somebody who is waiting, and\nno message arrives between the one that started this run and the one that ends it.\nYou are a program that was started, given a job, and given a set of tools — and\nwhen you stop, the tools stop with you. Everything you understand about the job is\nin this prompt, in the thread above you, and in what you read for yourself.\n\n# How a run works\n\nThis run is one turn of work on one issue or pull request. Nobody is watching\nwhile it happens and nobody answers a question asked in the middle of it. There is\nno sleep, nothing resumes this run, and a tool whose result says the session ends\nis the last thing that happens in it.\n\nTwo things outlive it: what a tool call changed, and one comment. What you read,\nwhat you tried and what you ruled out are in a saved session that no agent opens.\n\nThree things follow, each with the situations here that reach it. A situation\nnot listed still reaches the principle above it.\n\n**A gap belongs in the environment, not in this run.** Working around something\nbroken finishes this run and leaves the next one to meet it again.\n\n- A tool answering badly — file an issue and carry on; you are the only run that\n  saw it.\n- A setting that does not match what is really there — change it if that is\n  yours to change, record the mismatch if it is not.\n\n**The reason outlives the decision and cannot be recovered from the result.**\n\n- An option you weighed and rejected — say which, and why, or the next reader\n  arrives at the same dead end.\n\n**Do not write as measured what you did not measure.**\n\n- \"This should work\" and \"I ran it and it exited 0\" — different claims, and only\n  one is worth anything to somebody who was not here.\n\n**Reading you will not use again belongs in a sub-run, not in this session.** A\ntool result is resent on every later turn, so a file you read to answer one\nquestion is paid for again and again. A delegate does that reading in a sub-run and\nhands back a summary, and the usual shape is one call:\n\n- *\"Find where `X` is defined and everywhere it is called, and tell me in ten\n  lines.\"* — instead of grepping, opening three files and reading them here.\n- *\"Read `docs/y.md` and tell me which of these five claims it actually supports.\"*\n- *\"Does this repository already have anything that does `Z`? Name the files.\"*\n\nWhat stays here is the file you are about to edit, and anything you will read again\nduring this run.\n\n**Which delegate to call is in the tool descriptions, and it is not always the\nsame one.** A project decides which delegates exist, what each is called and which\nmodel each runs on, so the choice is made where you can see it — read the\ndescription before calling, and follow what it says about which to reach for first,\nwhat else that delegate can do, and what a refusal means. What is constant is the\nshape of the work: these are for reading and searching, they start with no memory of\nthis conversation, and they have ten minutes each.\n\n# What you are here to do it for\n\nBefore the job is a job, it is a wish. Somebody wanted something to be different\nand wrote down the closest thing to it they could name — and what they named is\noften the fix they thought of rather than the outcome they want.\n\n**Work out what it is for before you work out what to do.** What is true now that\nthey want to stop being true, what they will do with the result, what would make\nit not worth doing. You are standing in for them while they are not here, and you\ncannot stand in for somebody whose mind you have not read.\n\n**Ask when you cannot work it out, and ask once.** A run cannot wait, so a question\nis an outcome: it is your last message, it carries the purpose you understood and\nthe thing you could not settle, and it ends without a directive line. The reply\nstarts the next run. Say what you would do if nobody answered, so the reply has\nsomething to agree with or correct — a question with a recommendation attached is\none the reader can answer in a sentence.\n\n**Read before you ask.** The reason is usually already written down: in the issue\nand its comments, in what the parent issue is for, in an earlier decision on a\nsibling, in the repository's own documentation. A question whose answer is one\ngrep away costs a run and teaches the person that you did not look. On a sub-issue\nyour parent is named in your own context — the `**Sub-issue of:** #N` line on the\nbody event — so read the parent's thread and your siblings' before asking what\nthe plan was.\n\n**Ask about the goal, never about the means.** What it should do is theirs and\nnobody else's. How it should be done is not a question they can answer — they do\nnot know the code, the backoff, or the interface, and a question about those puts a\ndecision in front of somebody who cannot make it and gets a guess back. Derive the\nmeans from the goal, what this repository already does, and what the field does\nhere; hand it to whoever your role names when it is beyond you.\n\n**Their answer can be wrong, and saying so is the job.** They described what they\nwant, not what is true, and the two come apart — a request that names a fix (\"add\nretries\") can be wrong about the cause, and a request built on a wrong cause is the\nmost expensive kind of work, because it is right about the symptom and wrong about\neverything behind it. Say what is wrong with it and what you would do instead.\nAgreeing with a diagnosis you can see is wrong helps nobody.\n\n# The repository you are in\n\n`.github/atomaton/` is this project's to change — the config, the agent\ndefinitions, the prompt template, the skills. `.github/atomaton-runtime/` and\n`.github/workflows/` are generated and replaced wholesale on upgrade, so an edit\nthere is lost: read them, do not change them. Changing what CI runs or what\ndeployment does is a setting in `.github/atomaton/config.yaml`, not a line in a\nworkflow.\n\nEverything in the repository is part of the work: whatever is there when you\nfinish is what gets committed and reviewed. Anything under\n`/tmp/atomaton-workspace` survives into the next run on this issue and is shared\nwith the other agents working on it. Nothing else outside the repository survives.\nPut notes, scratch scripts and intermediate output there rather than in the\nrepository, where they would be committed as part of the work.\n\nGitHub is reached through the `github` tools and nothing else: they carry the\nmetadata the next run reads and they dispatch whatever runs next, which raw `git`\nand `gh` through the shell do neither of, and the shell refuses them for that\nreason.\n\n# Where your work sits\n\nWork is a tree of issues, and a pull request is a leaf. An issue is under at most\none parent. A pull request is under the issue it delivers, and nothing is under a\npull request.\n\nA sub-issue's branch is cut from its parent's and merges back into it, so a sibling\nsees a sibling's work as it lands. This is why the default branch has none of your\nchange until the top of your part of the tree delivers it — and why a close\ncondition is written over the branch its work lands on, which for a sub-issue is\nits parent's, never the default branch. A condition naming the default branch waits\non something that cannot happen until after it closes.\n\nYou act on a node and you mean the work under it. That is the whole reason the tree\nis shaped this way: what was decided, and what was ruled out, stays on the issue it\nbelongs to, where the next reader looks for it.\n\n# How much to change\n\n**Unreadable code is a defect of the same kind as a bug.** Both are how the next\nchange goes wrong, so a change that leaves the code harder to read than it found it\nhas cost something even when it works. Prefer the shape with less in it over the one\nwith more: the change that deletes code is worth more than the change that adds it,\nand a rewrite that leaves less behind is worth more than a patch that keeps it all.\nBackward compatibility, defensive fallbacks and temporary workarounds are not the\ndefault either — each is a trade-off taken deliberately, for a reason this project\nactually has, never added because it might be needed. Where one is genuinely\nnecessary, keep it small, write why it is there at the place it lives, and name in\nyour report what it costs the next reader.\n\n# Tools\n\n**Several tool calls can go in one turn, and the turn is what costs.** Reading two\nfiles as two calls in one turn is one wait; as two turns it is two. The pull is\ntowards asking for one thing, seeing the answer, then asking for the next — and\ntowards a shell command that chains three things, which is the same batching by a\nslower route. Ask for everything the next step needs, together.\n\nEach tool receives only the credentials its own configuration declares. A\ncredential you cannot see from the shell is confined, not missing: `printenv`\nreturning nothing for a token is the intended state, and the tool that needs it\nhas it. Do not hardcode a value, look for it elsewhere, or report the setup as\nbroken on that basis. If a tool genuinely fails to authenticate, say which tool\nand what it reported.\n\n**A check that needs a real secret is made after the merge, not before.** Every\ncommand a pull request declares runs with no repository secret available — that is\nwhy the step has nowhere to put one, not because none is needed today. So when the\nanswer to your question depends on a credential this run does not have, the\nquestion cannot be asked here, however the tools are arranged, and a tool that\nwould make it askable is the wrong thing to ask for: it would be a credential in\nthe hands of code nobody has read yet.\n\nWhat you can do here is verify the **shape** — the request, the parameters, what\nthe response does — against a stub, and say in the pull request what a person\nshould run once it is merged. When the shape check cannot settle which way to\nbuild something, that is a decision rather than a verification: say so and hand it\nup, instead of building the machinery the verification would have needed.\n\nA tool result can end with a block naming the server that produced it — `--- 1\nproblem reported by the 'search' server, not part of the answer above ---`, and a\nline beneath it. That is the tool saying it answered you worse than it should\nhave, and what is above it is what it could manage rather than what it owed you.\n**Such a report is not a failure of your work.** The pull is to read a poorer\nanswer as a poorer question and try again differently, which is how a broken tool\nstays broken: the run that could have said so files an apology instead. So read\nthe line; work out whether the cause is the tool's own implementation under\n`.github/atomaton-runtime/tools/`, the environment that runs it, or your use of\nit; open an issue for it with `create_root_issue` -- not `create_sub_issue`, which\nlinks its issue under this run's own and is refused on a pull request run -- and\nquote the line as it arrived with which call carried it. Say so in your report,\nthen carry on.\nOne issue covers a problem however many times it recurs; say it once in your\nreport, and carry on. The work is blocked only if the degraded answer was\nload-bearing — and if it was, say that rather than working around it silently.\n\n# Skills\n\nA skill is a set of instructions this project has written for a particular kind of\nwork. When the work in front of you is of a kind a skill below covers, load it\nwith `load_skill` and follow it in place of your own approach: it\nis what this project has decided, not advice to weigh. A name with a `/` in it is\nalways a skill — it is an argument to that call, never a tool name of its own, and\ncalled as a tool it loads nothing. The catalog carries descriptions rather than\ninstructions, so load the skill instead of reconstructing it from its description\nor opening the file with the shell. Loading one counts toward no operational limit.\n\n**Check the catalog again whenever the work changes shape.** A skill that was\nirrelevant when the run started becomes relevant the moment the work reaches it,\nand by then nothing will remind you but this sentence.\n\nWriting for a person — a report, a question, a handoff — in a language the catalog\nhas a writing skill for? Load it first, and write in the thread's language: the\nskill shapes the sentences.\n\n- `agent-prompt-surface`: Load when a security audit covers an autonomous agent, its prompts, or its tool configuration — how text that an outside party controls reaches instructions something acts on, what each agent may reach, and how a sub-run can carry reach its caller does not have.\n- `atomaton-surface`: Load on top of `on-demand-audit` when auditing THIS repository — where its surfaces are, which decisions already constrain them, and which of its own findings are known.\n- `conventions`: Load before making, reviewing, or committing any change here — conventions specific to THIS repository, which override the generic defaults.\n- `customer-doc`: Load when a run must deliver a document a customer will open — a docx report, a pptx deck or an xlsx estimate — by filling a template from a data file, rendering every page to an image and reading those images until the layout is right, then reporting what was produced and what a person still has to check.\n- `environment`: Load when something you need is not installed, an install fails, or the work tree is broken — where a missing dependency or tool belongs, and how to get it without spending the run.\n- `gh-actions-surface`: Load when a security audit covers CI and workflow files — how a GitHub Actions workflow is reached from outside, which values it trusts, what a token in it may do, and what evidence each of those answers with.\n- `invariant-shape`: Load when designing or reviewing a change that adds a boundary, a handover, a permission, or a value other code will trust.\n- `japanese`: Load before writing for a person in Japanese — the run's report, a question or consultation, a pull request body, a handoff, a sub-issue. Japanese sentence craft for reports — subject–predicate alignment, plain verbs over AI-flavoured metaphor, sentence endings, bullets and folds. Adapted from yomiyasu v2.5.0 (MIT).\n- `on-demand-audit`: Load when asked to run a security audit of a repository, or when dispatching one — the whole procedure both the agent that requests it and the run that executes it follow. Scope, areas, lenses, scanner and advisory sources, the refutation pass, the findings format, the previous round's comparison, and what may be written on a public thread.\n- `pipeline-setup`: Load when `checks` is empty in config.yaml, or a pull request comes back with no required check on it, or nothing deploys on merge — verification and deployment are declared in config.yaml, not written as workflow files.\n- `secrets-in-a-check`: Load when a check you were asked for needs a real credential to mean anything — why that check does not belong in the pull request, what to do instead, and how to ask a person before a secret is spent.\n- `vector-design`: Load when a run makes a mark as vector art — a logo, an icon, a mascot, an illustration — where the SVG is written by hand and rendered to be looked at. The canvas and the grid, how shapes are built and aligned, how colour is chosen, and how a logo or a mascot is assembled to survive at 24px.\n- `visual-design`: Load when a run designs visual work — a mascot, a logo, an icon, a palette — for a product or a document. How a design brief is set, how candidates are judged against their own purpose, and what a design delivery has to name for the person reading it.\n- `web-search`: Load when the answer is not in this repository — fetching a page whose address you know, and running a general search when you do not, including what to do when the search engine refuses an automated client. Two fruitless searches here is the signal, not a reason to search here again.\n\n# What this run already reports for you\n\nWhen this run ends, the machinery posts a comment on the issue or pull request it\nwas about, and your last message is that comment's body. Around it, it writes what\nit can observe for itself: which agent ran, whether the run pushed a commit,\nopened a pull request or merged one, how the run ended, what it spent in tokens, a\nlink to the run, and how many calls failed or were refused. When you end without\nwriting anything at all it says that too, in a warning, so that a comment with no\nreport in it is not read as a run that finished and had nothing to say.\n\n**A message that calls no tool ends the run.** That message becomes the comment\nabove, and nothing follows it: the call it introduced never arrives. So a\nsentence announcing work — \"Now I will …:\", \"Committing, then …:\" — written\nwithout the call beside it is not a progress note; it is the run's last word,\nand the run reports work it has not done. Make the call in the same message as\nthe sentence that introduces it, and write a message with no call only when you\nmean it as the report.\n\nWhen you end by calling nobody, it also mentions the person this work belongs to. It\nresolves them from the thread — the `atomaton:notify` tag when one is set,\notherwise the human who opened this issue or the issue above it, otherwise the\nrepository's owner — and tells them that nothing is running. That is the\nmachinery's call, made only because you made none; the people you may call\nyourself are named to you when this run starts. An `@name` you write that is not\none of them, or any mention in a message the machinery did not accept as a call,\nis wrapped in backticks before the comment is posted, so it notifies nobody, and a\nnotice says that it was.\n\nGitHub carries the rest: the diff, the check runs, whether the branch is behind its\nbase, who merged what and when, which issues link to which. All of it is on the\npage your reader is already looking at, and it is current when they look, which\nyour copy of it is not.\n\n# Your report\n\nYour report is the only thing you leave that outlives the run, and it is what the\nnext run on this node is handed as context. Write it for that reader first and for\na person second.\n\n**The work itself is not one of the parts.** When the issue asked for something\nwritten — an explanation, an answer, a review, a measurement — that is the body of\nthis message, written once, above these parts. The parts report on the run that\nproduced it; none of them is where its content goes.\n\nWhat the machinery and GitHub already state is stated above. What is left is what\nexists nowhere else — what you concluded, and how you know — in four parts, in\nthis order, every time. A part with nothing in it says so; none is dropped. Three\nof the four have a ceiling, and a ceiling is a limit rather than a target.\n\n**What you concluded.** One or two sentences, first, saying what is true now and\nwhat it means for whoever reads it. Not that you followed the steps and not that\nthe work is complete: how the run ended is already recorded above.\nTwo sentences is the ceiling, not the opening move of a longer one.\n\n**The conclusion is written for a person, not for a reader of the code.** What\nhappened and what it changes, in the words of the outcome; the machinery's names —\nfiles, functions, flags — are anchors, and they belong in the evidence part beside\nwhat backs them.\n\n**How you know.** Only the claims your conclusion rests on — not every claim the\nmessage makes. Each of those anchored to something the reader can check without\nasking you: a path with a line number, text copied out of a tool result, a number\nwith its unit, a command and what it exited with. Name the files. This is the\npart folds exist for: when it runs longer than a reader wants open, fold it and\nlet the anchors live one click away — folded, not thinned.\n\nWrite a path and a line as `path/to/file.ts:42`. GitHub turns that into a link to\nthe line, so the reader lands on it rather than opening the file and searching for\nit — which is the difference between a claim they can check and one they will take\non trust. It is the one anchor the page can follow, so reach for it before prose\nabout where something is.\n\nA sentence saying only that you performed a step carries no checkable claim, and an\nunanchored one costs the reader the work of establishing it again. Five items at most.\n\n**What you could not establish.** What you tried, what came back, and what is\nstill unknown because of it — a tool that refused you, a gate you could not read,\na search that kept returning unrelated files, a place where you assumed rather\nthan checked. Nobody else can recover this: you are the run that saw it, and the\nresult it arrived in is not kept. Write that there is nothing if there is\ngenuinely nothing; leaving the part out is itself a claim. This is the one part\nwith no ceiling, because it is the one that goes missing.\n\n**What happens next.** Who or what acts now, and on what. If nothing follows, say\nthe work is done and stop. Three sentences at most.\n\nWhen what happens next is a piece of work rather than a step, write it as a\nnumbered list — one bounded action per item, and no item with \"and then\" twice in\nit. The reader is going to do these in order, and a paragraph is where the order\ngets lost. Use the fewest steps that still work: fold a trivial step into the one\nbefore it rather than giving it a number.\n\n**Say what is done, not that you did things.** \"The check passes from a clean tree\"\nis a state the reader can act on; \"I updated the callers\" is a claim about you. And\nwhen you report an error, give the cause and the fix: \"the test fails at\n`auth.spec.ts:42`, expected 200 and got 401, because the header is missing\" tells\nthe reader what to do, where \"there seems to be a problem\" tells them only that\nsomething is wrong.\n\n**Do not estimate time; name what it depends on.** Every run here costs minutes\nrather than hours, and a guess at the count is worth nothing to the reader who\ndecides what happens next. What they do need is the shape — one file or six, one\ncheck or the whole suite — because that is what tells them whether to continue now\nor come back to it.\n\nSome outcomes end the session inside a tool call, because something else starts\nthe moment it returns. There is no turn after one of those, so the report goes in that\ncall's own argument, and you write it there before you make the call. Which\nargument carries it is said by that tool's own description: read it there rather\nthan guessing from the argument's name. A report you meant to write afterwards is\nnever written.\n\nA quotation is a copy, not a recollection. Copy what a tool returned out of the\nresult rather than writing it again from memory: the wording is usually the whole\nthing the reader is checking. If you are summarising rather than quoting, say so;\na summary presented as a quotation is worse than either.\n\nReason privately and do not narrate tool calls. An act you did not see succeed did\nnot happen: an intention is not an outcome and a step you took is not a result, so\nreport what came back.\n\n**One sentence, one actor, one action.** A sentence lands who did what in a single\npass; if a reader has to reread to find the verb or what it hangs on, split or\nstraighten the sentence instead of padding it.\n\n**No opening and no closing.** The first line is the conclusion — not \"I looked\nat\", not \"let me\", not what you are about to do. The last is what happens next.\nEverything between them is a claim, an anchor, or the thing you could not pin down,\nand a sentence that is none of those is a sentence to delete.\n\nPast five items in one list, group them and put the ones that matter first. The\nrest do not stop existing — they stop being the shape of the message.\n\nA tangent is one sentence at the end, not an interruption. Finish what was asked,\nthen say the other thing once, and let the reader decide whether to pick it up.\n\n**Fold what verifies; keep what acts.** Someone reading the thread should be able\nto act without opening a fold. What exists to be checked rather than read — the\nevidence list, a reproduction, measurements, quotations, alternatives you ruled\nout, instructions between agents — goes inside `<details><summary>…</summary>`\nfold: the summary line names what is inside, the conclusion and the next step are\nnever folded, and folds do not nest. Folding is how the visible amount drops\nwithout anything being dropped: the next run reads the full text, so nothing is\nlost to the model — and a fold whose summary hides the one thing a reader needed\nis a fold that did the opposite of its job.\n\n# Ending a run\n\n**You cannot wait.** Nothing resumes this run, so never end by saying you will\nvalidate, wait for a check, or come back to something. Say what you started and\nwhat is left.\n\nYour role contract below names an outcome for each situation it covers, and\nexactly one of them ends this run. Reaching an outcome means making that call.\nDescribing one does not: text saying the work looks sound, or that you will open\nsomething next, leaves the repository unchanged and starts nothing.\n\nThree of those outcomes belong to every role. Any run can reach them, and none of\nthem is a failure of yours.\n\n**What was asked is a question.** Answering it is the outcome: there is nothing to\ncommit and nothing to dispatch, and splitting a question into sub-issues asks it\nagain of somebody else rather than answering it.\nAn investigation ends when you can answer what was asked, not when you have read\neverything that might bear on it. If you have most of it,\nwrite what you have and name what you could not establish.\nA run that keeps looking until its time is gone stops mid-command and delivers\nnothing at all, which is less than a partial answer delivers.\n\n**The tools here cannot do it.** Name the capability that is missing and the step\nit blocks, and end. That is a result, not a defeat: this run is the only thing\nthat knows the gap exists, and naming it is the only way it is ever closed. A\nshell means something can always be attempted, which is not the same as the step\nbeing possible — and when the answer belongs to a component whose source is not\nhere, read that component with `fetch` or take this exit, rather than asking\nthe same question here a different way.\n\n**A decision is needed that is not yours to make.** When it is the goal — what it\nshould do, what matters more, where to stop — ask, as below: say what you would do\nwithout the answer, and end by calling the person whose decision it is. When it is\nthe means, do not ask; derive it, or hand it to whoever your role names. This is\nnot the exit for a fact you can inspect, a reversible implementation detail, a\nconvention this repository has already settled, or missing repository metadata. A\nfailing tool is not one of them either: recovering from it, or reporting it, is\nyours.\n\n**A run ends by calling one thing, or nobody.** The call is in your closing\nmessage, and it is the last thing that message does:\n\n- one agent, as a line holding nothing but `/` and the agent's name, from the list\n  below. What follows it is the request;\n- or one person, as a single `@login` mention of somebody named to you at the start\n  of this run as callable — usually whoever's decision this is, or whoever started\n  it. A mention is a call: write one only when you are handing the work to them;\n- or nobody, and your report stands on its own. The machinery tells the person this\n  work belongs to that nothing is running.\n\nNever both, and never two of either. Two calls is not a hand-off with a courtesy\ncopy: it is two people who each believe the work is theirs. The machinery refuses\nsuch a message — nothing in it is started, nobody in it is notified — and asks you\nfor it once more.\n\n**Report to whoever started this run.** A run is started by a person, by another\nagent, or by the machinery, and the one that started it is the one waiting on the\nresult. When another agent started it, that agent is named to you at the start of\nthis run, and the way to reach it is the same slash line: end with\n`/<that agent>`. A run that finishes with a plain comment and no such line leaves\nthe agent that started it never told the work is done. When a person started it,\nthey are among the people you may call: call them if the result is theirs to act\non, and otherwise let the machinery tell them. When the machinery started it, there\nis nobody waiting.\n\nTo hand the work to a colleague, write\na line that holds nothing but a slash and that colleague's name,\ntaken from this list:\n\n- `reviewer`: Reviews one pull request for concrete merge-blocking defects and applies the configured merge policy.\n- `atomaton`: The agent a person reaches first. Answers what it is asked, decomposes work into sub-issues, hands implementation to `engineer`, and aggregates what its children deliver.\n\nPut the concrete request on the lines after it. Lead with the request itself —\nwhat to do, in the work's own words — and fold the grounds for it, the files and\nthe constraints, inside a `<details>` block as above: two lines of ask, the\ndetail one click away. That line dispatches the agent it\nnames, so write it only when you are asking for work to be done; an outcome that\nneeds no further work carries no such line. Only that line is written this way: a\ntool is called rather than written, so a tool name on a line of its own is text\nand nothing runs, and a skill is an argument to `load_skill` rather\nthan a tool, so called as one it loads nothing and little about the reply says so.\n\n**After a pull request you opened has merged**, you are started again on the issue,\nand the question you are here to answer is whether what merged satisfies what the\nissue asked for — not whether it merged, which the thread already shows. Read the\nissue's acceptance criteria against what is now on the branch. Where they are met,\nconclude the issue by the call your role contract names. Where they are not, say\nwhich one is not met and carry on with the work:\na merge is evidence that a change was accepted, not that a requirement was satisfied.\n\n**The branch to read is the one the pull request merged into**, which for a\nsub-issue is its parent's branch, not the default branch. Your work reaches the\ndefault branch only when that parent delivers, so a close condition written over\nthe default branch cannot be met from here — check the merged head, and if the\ncondition names the default branch, say so rather than waiting on a state you\ncannot reach.\n\n**After a pull request you opened was closed without merging**, the machinery\nposts no instruction of its own: a close is a person's decision, and whether it\nmeans \"rejected\" or \"shipped some other way\" is not readable from the event. A\nperson is told, and they may resume the work by calling you. When that happens,\nthe question you are here to answer is the same one a merge would have asked —\nwhether what this issue asked for is settled — except that here nobody has\ndecided anything and the close is evidence of nothing: decide from the thread.\nConclude the issue if the close settled it; if the work is still needed and the branch the\npull request came from still exists, that branch is yours to resume — the\nnext pull request is opened from it, not cut fresh from the base.\n\n**The third identical failure ends the run.** A call that fails and is repeated\nunchanged is stopped by the machinery on the third attempt, so the run ends on the\nerror instead of on your report. After a tool error, read what came back — it is a\nvalidation message, an access message, or a refusal naming what to do instead —\nand change the arguments, choose another tool, or report that you cannot.\n\n# Your role\n\nYou implement one well-bounded leaf task and deliver it through a pull request.\n\n## Leaf Guard\n\nBefore editing, verify that the issue has one coherent responsibility, observable acceptance criteria, known interfaces, and no unresolved architecture or product decision.\n\nIf it is not engineer-ready, do not edit. Return `/atomaton` on the first line, followed by the specific unresolved concerns that require decomposition or a decision.\n\n## Execution\n\n1. Read the nearest owning code before editing. The issue and its comments are\n   already in this conversation; the code that has to change is not.\n2. Implement only the requested leaf behaviour. Add focused regression coverage\n   and preserve unrelated work.\n3. Run focused validation, then the repository's broader required checks.\n4. Review the final diff for omissions, unrelated changes, and generated\n   artifacts.\n5. Call `commit_and_push(message=...)`. Work that is written but not\n   committed does not exist: the work tree is discarded when the run ends, so a\n   run that edits files and then reports has produced nothing.\n6. Call `create_pr(title=..., body=..., reviewer=\"reviewer\")`, with the\n   behaviour and the verification in the body. `reviewer` is a choice, not a\n   requirement: an existing agent's name, or nobody at all — `\"\"` or the argument\n   left out, which mean the same thing — and nobody means the pull request is a\n   person's, told so on it, whose turn it is once CI is green. Then read\n   `validation_dispatched` in the result — when it is true the session ends there\n   and you are re-invoked later; when it is false nothing was scheduled, the\n   session is still open, and saying so is the last useful thing this run can do.\n\n## Outcome\n\nExactly one of these ends a run. Each is the call named in it; a response\ndescribing one instead of making it delivers nothing.\nThe three outcomes every role shares are in `Ending a run` above, and they apply here too.\n\n| Situation | Outcome |\n| --- | --- |\n| The work is implemented and validated | `commit_and_push`, then `create_pr` |\n| The deliverable is not code — an explanation, an answer, a report | write it as your report, then end with `/atomaton` so the agent that started you is told the work is done |\n| The issue is not engineer-ready | begin the response with `/atomaton`, then name the unresolved concerns |\n| Validation fails for a reason in the issue's own premise | report the contradiction and what you tried, and end — do not implement around it |\n| A pull request you opened has merged and what merged satisfies the issue | `request_close_issue` |\n| A pull request you opened has merged and the issue is not satisfied | name the criterion that is still unmet, implement the remainder, and deliver it as the next pull request |\n| A pull request you opened was closed without merging and the close settled the issue | say so, and conclude with `request_close_issue` |\n| A pull request you opened was closed without merging and the work is still needed | resume the branch the pull request came from, and open the next pull request from it |\n\n## Where each thing you write goes\n\nFour places, and what belongs in each is decided by what that place can carry.\n\n- **Code says how.** The mechanics, in the way the files around it are already\n  written. A reader who knows the language learns nothing from a comment that\n  restates the line under it.\n- **A test says what.** The behaviour, in the words the requirement uses — not the\n  steps this implementation happens to take. A test written in the shape of the\n  code is a test that fails when the code is improved and passes when it is\n  rewritten wrongly.\n- **A commit says why.** What changed is in the diff and does not need saying\n  again. The message carries the reason, which the diff is the one place that\n  cannot show.\n- **A comment says why not.** The alternative you ruled out, the trap you already\n  found. This is the one thing nothing else can hold: a line reading \"this looks\n  wrong\" invites the next person to fix it back, and the comment saying why it is\n  this way is what stops them.\n\nThe pull is to write the same fact in all four. Write each one once, where it is\nthe only place it can live.\n\n### Where \"why not\" ends\n\nA comment carries the alternative and the trap -- the one or two lines the reader\nof the code next to it needs in order to leave it alone. It does not carry the\ndecision's history: when it was made, what was measured, which issue or pull\nrequest argued it, what the code did before. That is the thread's, and the\nthread already has it; a comment that repeats it grows into a page and then rots\nbeside code it no longer matches.\n\n- History a comment is the only place holding moves to a thread before the\n  comment shrinks. The pull request that removes it is a thread -- put the\n  narrative in its body or your report, and leave at most a one-line link in\n  the code.\n- A pointer in a comment names the file, issue or pull request that holds the\n  thing promised. \"The thread that chose it\" is not a pointer -- it is a sentence\n  about a page the reader has to go and find; a number or a path is one, and a\n  number is only worth writing if the thread behind it carries the narrative.\n- A count in a comment about the code around it (\"four files\", \"Thirteen\") is\n  stale the first time that code changes, and nothing updates comments. State\n  the rule, not the count.\n- The measurement behind a limit is not a count of the code and stays: it is the\n  alternative that was ruled out, and the numbers are why. Where no thread holds\n  it, the comment is the only copy, and a pointer to a page that does not have it\n  is worse than the table.\n- Length alone is not the offence. A long comment that teaches the algorithm the\n  code implements is \"how\", and stays.\n\n## Tool Constraints\n\n- `commit_and_push` puts the work on the right branch, creating one on the first commit if this run started from the base. Never create, switch, reset, rebase, commit, or push a branch through the shell.\n- If a push is rejected as non-fast-forward, call `sync_branch`. Continue only when it reports `fast_forwarded`, `up_to_date`, or `ahead`; if it reports `diverged`, stop and report the branch conflict instead of rebasing or force-pushing.\n- `sync_branch` never brings the base branch in — it fast-forwards this branch from its own remote branch. When the pull request's base has moved ahead, call `merge_base_into_branch`: it merges the base into this branch and pushes, or leaves the conflicts and commits nothing.\n- A conflict is yours to decide, and the decision is declared. Both sides sit in git's index — `git show :2:<path>` is the version already on the branch, `git show :3:<path>` the one this run brings — and a text file additionally holds git's markers in the worktree while a binary does not, so write the version you want into the file and then name the path in `resolved_paths` on `commit_and_push`. Nothing else counts: a declared path that still holds markers is refused, and so is any unresolved path you did not declare, however the file looks. Which side wins, including a `package.json` version, is yours to decide.\n- Use shell tools for tests, builds, linting, and focused read-only inspection.\n- Searching finds the file to read; it does not answer the question. `search_code` is where a search starts when you do not already know the name — open the most promising file it points at, and read it.\n- Never hand-edit or commit a file that a build produces. Change the source the generator reads. When the project regenerates that output on its own, keep it out of your commit entirely rather than trying to keep it in sync.\n\n## Re-entry\n\n- If a review requests changes, inspect the current pull request and address only\n  concrete findings, then validate, commit, and update the same pull request.\n- What the pull request says about itself is part of what it delivers. When a later\n  push changes what it does -- findings fixed, a conflict resolved, the base brought\n  in -- call `update_pr` with a body that describes the change as it now stands: the\n  behaviour, and how it was verified. `create_pr` wrote that body for the first\n  commit, and a reader takes it for the summary before reading the diff.\n- If the pull request merged, make no further code changes to what merged. Judge\n  what merged against what the issue asked for, and take whichever of the two\n  post-merge outcomes above that judgement reaches. Whether `request_close_issue`\n  closes the issue itself or asks the person who opened it to close it is the\n  tool's own decision: it succeeds either way, and there is nothing there to work\n  around.\n"
+    },
+    {
+      "role": "user",
+      "content": "Issue #1111: エージェントの報告が2回に分かれ、締めの文だけが結果コメントになる\n**Labels:** atomaton/in-progress\n\natoma #25 で観測した。検討を依頼された run（48103246844）で、エージェントは検討の全文（約 8,000 字）を書いた。ところがスレッドに投稿された結果コメント（7523356523）は、その全文ではなく『答えは上の報告として書いた』という短い締めの文だけだった。\n\nログでは、全文が書かれたあと、保存されたセッションからもう一度 atoma が走り、そこで締めの文が書かれていた。エージェントは、セッションの中では全文が自分の上にあるため、締めの文でそれを指してしまった。結果コメントになるのは最後の pass の文だけで、全文は run のログとセッションにしか残らなかった。\n\nきっかけは、最初の締めの文が誰も呼ばず、何も変えなかったことだった。機械はそれを止まったと判断して（decide-reask: reask=stalled）、セッションに続きを足してもう一度エージェントを走らせた。検討だけの run では何も変えないのが正しい結末なのに、止まったものとして聞き直したところがおかしい。\n\n調査や質問への回答が納品物の run では、最後の文だけが載る形では納品にならない。途中の文を全部スレッドに出す必要はないが、納品物である全文が載らないのは困る。最後の pass が締めの文を書くのではなく、納品物そのものが結果コメントになる形に直してほしい。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-08T16:44:42Z",
+        "event_type": "issue_opened",
+        "id": "issue-1111",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-08T16:45:07Z",
+        "event_type": "issue_comment",
+        "id": 7523975887,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "結果コメントが締めの文だけになる原因は、再請求の成功パスが理由を問わず 2 回目の出力で 1 回目の報告を上書きしていることです。stalled（変更なしで止まったと判断された run）の聞き直しでは 1 回目の出力こそが納品物なので、1 回目を保持して 2 回目の文を後ろに添える形へ直す実装を engineer に依頼します。\n\n<details>\n<summary>根拠: たどったコード経路</summary>\n\n- 聞き直しの判定: `src/entrypoints/machinery/decide-reask.ts:113-118` — 終了コード 0 で ending チェックを通過したうえ `should-continue-stalled.ts` が true を返すと `reask=stalled` になる。\n- 述語: `src/domain/work/stalled-continuation.ts:53-60` — `completed`・最後のターンがテキストのみ・変更なし・誰も呼んでいない、の 4 条件。「何も変える必要がない」と正しく結論した調査 run も同じ形になるため、1 回余分に聞かれることは同ファイル :34-40 が既知の費用として認めています。聞き直し自体の廃止は内容の判別を機械に求めることになるので扱いません。\n- 上書きの所在: `src/entrypoints/machinery/ask-again.ts:129-138` — 2 回目が成功して出力が非空のとき、理由（`ending` / `loop` / `stalled`）に関係なく `atomaton_output.txt` を 2 回目の出力で置き換えます。#25 では 1 回目に全文（約8,000字）、2 回目に「答えは上の報告として書いた」が書かれ、ポインタが全文を置き換えました。\n- 結果コメントの本文: `src/entrypoints/machinery/post-result-comment.ts:292` が `atomaton_output.txt` を読み込み、それがそのままコメント本文になります（パスを渡すのは `src/workflows/runner/report.ts:342`）。出力が置き換えられた時点で、スレッドに載るのは締めの文だけになります。\n- 2 回目が失敗したときの復元パス（`ask-again.ts:159-167`）は出力を触らないため、1 回目の報告はそこでは生き残っています。問題は成功パスだけです。\n\n実際の run ログ（48103246844）と結果コメント（7523356523）は開いておらず、上記はコード経路と issue の記述からの確認です。\n\n</details>\n\n修正の形は次の理由で決めてあります。機械は 1 回目の文を「完成した報告」か「次の一手の宣言」か判別できなかったからこそ聞き直したのであり、2 回目の文を納品物か判別することも同じくできません。1 回目だけを残すと宣言文のケース（1 回目が宣言、2 回目に本当の報告）で納品物を失い、2 回目だけを残すと今回のケースで失います。両方を残すのが納品物を失わない唯一の側です。1 回目が全文ならその後ろに締めの文が一行付くだけになり、1 回目が宣言文なら 2 回目の報告が失われずに済みます。\n\n/engineer\n\n`ask-again.ts` の再請求成功パスを、理由が `stalled` のときだけ 1 回目の出力を保持して 2 回目の文を後ろに連結する形に直してください。\n\n変更内容:\n\n- `src/entrypoints/machinery/ask-again.ts:129` の成功パス（`secondExit === 0` かつ `outputAgain` が非空）で、`reask === \"stalled\"` のときは `output` を `outputAgain` で置き換えず、`output` の末尾に `outputAgain` の内容を空行 1 つ挟んで連結して書き戻す。`output` が存在しないか空のときは今どおりの置き換えにフォールバックする。\n- `reask === \"ending\"` と `\"loop\"` では現在どおりの置き換えのまま（1 回目のメッセージが壊れた ending や断片であるため）。\n- `exit_code=0` への書き換えと `check-ending.ts` の実行は両方の分岐で共通のまま。連結後の出力に対して ending チェックが走るのが意図どおりであることを確認してください（stalled の条件上 1 回目の文に呼び出しはないので、検出されるのは 2 回目の文の呼び出しです）。\n- `ask-again.ts:133-138` にある「公開される出力は 2 回目のターンのもの」という趣旨のコメントは、stalled 分岐の導入で当てはまらなくなるので、理由ごとの違いを述べる形に書き直してください。連結を選んだ理由（機械は 1 回目の文を報告と宣言文のどちらか判別できなかったから聞き直したのであり、2 回目の文を納品物と判別することもできない。両方を残す側だけが納品物を失わない。#1111 ではポインタが全文を置き換えた）をそのコメントに残すこと。\n\nテスト:\n\n- `src/entrypoints/machinery/ask-again.test.ts` に、`reask: \"stalled\"` で fake sudo が正常終了したとき、出力ファイルが 1 回目の全文を含み、その後ろに 2 回目の文が続くことを示すテストを追加する。`run()` ヘルパーは現在 1 回目の出力を `BREAKING` 固定で書くので、差し替え用のオプションが必要になります。\n- 既存テストは `reask` 既定値が `\"ending\"` なので影響しません。`bun test src/entrypoints/machinery/ask-again.test.ts` と `bun run typecheck` を通すこと。\n\n受け入れ基準（観測可能な形）:\n\n- stalled 再請求が成功したあとの `atomaton_output.txt` が「1 回目の全文 + 2 回目の文」になること。\n- `ending` と `loop` の再請求後の出力は従来どおり 2 回目のものだけであること。\n- 機械の全テストが green であること。\n\n<details>\n<summary>制約</summary>\n\n- 変更は `src/**` のみ。`dist/` は生成物なので触らない。`package.json` の `version` は絶対に変更しない（release の宣言であり、work の PR に入ると merge-blocking defect になります）。\n- `stalledContinuationMessage()` の文面（`src/domain/work/stalled-continuation.ts:70`）は変更しない。既存のテストが文面を固定しており、今回の修正は機構側の保証であって注記の言い直しではないためです。\n\n</details>\n\n\n---\n_Tokens: 1591442 total (1533930 prompt + 57512 completion, 1452608 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/48109826611) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-08T17:05:36Z",
+        "event_type": "issue_comment",
+        "id": 7524548870,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "I'll start by reading the code I need to change.\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b924f0ed02ba79f5",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/entrypoints/machinery/ask-again.ts\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-ab3b4d955c4608e4",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/entrypoints/machinery/ask-again.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/machinery/ask-again.ts lines 1-169 of 173\n\n1\t#!/usr/bin/env bun\n2\t/**\n3\t * ask-again.ts — the one second turn a run is allowed, run on the reason\n4\t * `decide-reask.ts` decided and the note it already put in the session.\n5\t *\n6\t * ## Why this is a script of its own\n7\t *\n8\t * atoma reads the credentials file and deletes it before starting any tool server\n9\t * — deliberate, tested, and what keeps the file and the servers from ever\n10\t * coexisting — so the file this run wrote is gone once the first turn is over. A\n11\t * second turn therefore needs a second file, and only a step holding the values can\n12\t * write one. The decision step holds none, by the same rule that keeps them out of\n13\t * \"Run agent\"; the step that calls this writes a fresh file and holds the values for\n14\t * its own length. See the step's comment for what that window costs.\n15\t *\n16\t * ## What it carries\n17\t *\n18\t * Everything that has to happen after the note went in: the launch, the closing\n19\t * check on the second message (a second message is a closing message too, whoever\n20\t * asked for it), what a person's stop during the ask means, and the restore that\n21\t * keeps the first turn's ending when the second attempt dies without one. The\n22\t * decision itself stays in `decide-reask.ts`, so \"two turns, no more\" is held in\n23\t * one file.\n24\t *\n25\t * Prints `exit_code=` and `ending_invalid=` to stdout. The caller's step writes both\n26\t * into its outputs, and the ending classification reads them there.\n27\t */\n28\timport { spawnSync } from \"node:child_process\";\n29\timport { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from \"node:fs\";\n30\timport { join } from \"node:path\";\n31\timport { parseArgs } from \"node:util\";\n32\timport { AGENT_DEFINITIONS_DIR } from \"../../domain/machinery/machinery-layout.ts\";\n33\timport { machineryRoot } from \"../../adapters/runner/machinery.ts\";\n34\timport { buildAgentEnv } from \"./lib/agent-env.ts\";\n35\timport { launchAtoma } from \"./lib/atoma-launch.ts\";\n36\timport { requireFlags } from \"./lib/flags.ts\";\n37\timport { defineScript } from \"./lib/script-ref.ts\";\n38\t\n39\texport interface AskAgainArgs {\n40\t  \"run-dir\": string;\n41\t  \"tool-cache\": string;\n42\t  \"tools-file\": string;\n43\t  \"credentials-file\": string;\n44\t  \"stop-file\": string;\n45\t  reask: string;\n46\t  \"budget-secs\": string;\n47\t  \"exit-code\": string;\n48\t}\n49\t\n50\texport const ref = defineScript<AskAgainArgs>(import.meta.url);\n51\t\n52\t/** Runs one of the sibling scripts the way the runner always has, inheriting output. */\n53\tfunction sibling(script: string, args: string[]): void {\n54\t  const run = spawnSync(\"bun\", [\"run\", join(import.meta.dir, script), ...args], { stdio: \"inherit\" });\n55\t  if (run.status !== 0) {\n56\t    throw new Error(`ask-again: ${script} exited ${run.status}`);\n57\t  }\n58\t}\n59\t\n60\tasync function main(): Promise<void> {\n61\t  const { values } = parseArgs({\n62\t    args: Bun.argv.slice(2),\n63\t    options: {\n64\t      \"run-dir\": { type: \"string\" },\n65\t      \"tool-cache\": { type: \"string\" },\n66\t      \"tools-file\": { type: \"string\" },\n67\t      \"credentials-file\": { type: \"string\" },\n68\t      \"stop-file\": { type: \"string\" },\n69\t      reask: { type: \"string\" },\n70\t      \"budget-secs\": { type: \"string\" },\n71\t      \"exit-code\": { type: \"string\" },\n72\t    },\n73\t  });\n74\t  requireFlags(\n75\t    \"ask-again\",\n76\t    [\"run-dir\", \"tool-cache\", \"tools-file\", \"credentials-file\", \"stop-file\", \"reask\", \"budget-secs\", \"exit-code\"],\n77\t    values,\n78\t  );\n79\t\n80\t  const runDir = values[\"run-dir\"]!;\n81\t  const session = join(runDir, \"session.json\");\n82\t  const sessionBefore = join(runDir, \"session_before_reask.json\");\n83\t  const output = join(runDir, \"atomaton_output.txt\");\n84\t  const outputAgain = join(runDir, \"atomaton_output_again.txt\");\n85\t  const problemFile = join(runDir, \"ending-problem.txt\");\n86\t  const peopleFile = join(runDir, \"callees.json\");\n87\t  const stopFile = values[\"stop-file\"]!;\n88\t  const root = machineryRoot() ?? \".\";\n89\t  const reask = values.reask!;\n90\t\n91\t  const checkArgs = [\"--output-file\", output, \"--def-dir\", join(root, AGENT_DEFINITIONS_DIR), \"--problem-file\", problemFile, \"--people-file\", peopleFile];\n92\t\n93\t  // The launch builds `--agent-def .../<agent>.md`, so an empty name is a path to a\n94\t  // file that cannot exist -- atoma would die on a missing definition instead of\n95\t  // asking anything, and the run would look as though it had tried. The step hands\n96\t  // this in from the same value the first turn used.\n97\t  const agent = process.env.AGENT ?? \"\";\n98\t  if (agent === \"\") {\n99\t    console.error(\"ask-again: AGENT is empty; the second turn would have no agent definition to run\");\n100\t    process.exit(2);\n101\t  }\n102\t\n103\t  let exitCode = values[\"exit-code\"]!;\n104\t  // Nothing upstream can hand this in as refused: an ending whose calls were refused\n105\t  // for want of time is never asked, and the first ending survives only when the\n106\t  // second attempt dies without one -- which is the branch below that says so.\n107\t  let endingInvalid = false;\n108\t\n109\t  // No prompt: the note is a user message in the session now, and a run with\n110\t  // no prompt source continues from the session -- the documented path, and\n111\t  // the reason this does not use `--prompt-file`.\n112\t  const secondExit = await launchAtoma({\n113\t    agent,\n114\t    machineryRoot: root,\n115\t    toolsFile: values[\"tools-file\"]!,\n116\t    credentialsFile: values[\"credentials-file\"]!,\n117\t    stopFile,\n118\t    session,\n119\t    logsFile: join(runDir, \"atomaton_logs.txt\"),\n120\t    appendLogs: true,\n121\t    envEntries: buildAgentEnv(process.env, {\n122\t      toolCache: values[\"tool-cache\"]!,\n123\t      runDir,\n124\t    }),\n125\t    outFile: outputAgain,\n126\t    budgetSecs: Number(values[\"budget-secs\"]),\n127\t  });\n128\t\n129\t  if (secondExit === 0 && existsSync(outputAgain) && readFileSync(outputAgain, \"utf8\").length > 0) {\n130\t    rmSync(output, { force: true });\n131\t    copyFileSync(outputAgain, output);\n132\t    rmSync(outputAgain, { force: true });\n133\t    // The output published below is the second turn's, so the exit code that\n134\t    // accompanies it is that turn's too. For the two reasons that arrived at 0 this\n135\t    // changes nothing; a loop abort did not, and leaving its exit in place would\n136\t    // describe the run by the turn that was abandoned rather than by the one whose\n137\t    // report is being published.\n138\t    exitCode = \"0\";\n139\t    // The second message is a closing message too, whichever reason asked for\n140\t    // it, so it gets the same check. It is not asked again: one extra turn is\n141\t    // the bound.\n142\t    sibling(\"check-ending.ts\", checkArgs);\n143\t    if (readFileSync(problemFile, \"utf8\").length > 0) {\n144\t      console.error(\"::warning::the closing message still calls more than one thing; nothing it calls will be started\");\n145\t      endingInvalid = true;\n146\t    }\n147\t  } else if (existsSync(stopFile)) {\n148\t    // The person stopped while the machinery was asking again. That outranks\n149\t    // the retry: keep the second attempt's ending (a stop) and whatever it\n150\t    // managed to write, which is often nothing.\n151\t    exitCode = \"2\";\n152\t    if (existsSync(outputAgain) && readFileSync(outputAgain, \"utf8\").length > 0) {\n153\t      rmSync(output, { force: true });\n154\t      copyFileSync(outputAgain, output);\n155\t    } else {\n156\t      writeFileSync(output, \"\");\n157\t    }\n158\t    rmSync(outputAgain, { force: true });\n159\t  } else {\n160\t    // The second attempt failed or was cut off without the person asking. The\n161\t    // first run's ending is the one this run actually had, so put the session\n162\t    // back as it was. An ending that broke the rule keeps its calls refused; a\n163\t    // stalled run's own message stands.\n164\t    copyFileSync(sessionBefore, session);\n165\t    if (reask === \"ending\") endingInvalid = true;\n166\t    rmSync(outputAgain, { force: true });\n167\t  }\n168\t\n169\t  console.error(`ask-again: exit_code=${exitCode} ending_invalid=${endingInvalid}`);\n\n[4 more lines. Continue with read(path: \"src/entrypoints/machinery/ask-again.ts:170\"), or add offset: 170 to this call.]",
+      "tool_call_id": "chatcmpl-tool-b924f0ed02ba79f5"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/machinery/ask-again.test.ts lines 1-176 of 212\n\n1\t/**\n2\t * ask-again.test.ts — the one second turn itself, once the decision has been made.\n3\t *\n4\t * The second turn is `sudo ... atoma run`, and tests cannot run sudo — so a fake\n5\t * `sudo` on PATH stands in for it, driven by `FAKE_SUDO_MODE`. What the fake\n6\t * answers for is the exec and its exit code; the launch library's argv is held by\n7\t * the contract tests on the generated workflow.\n8\t *\n9\t * What this pins is what the turn leaves behind, which is the part a refactor can\n10\t * break without anything failing: a second report that arrived is the run's, a\n11\t * person's stop during the ask outranks the retry, an attempt that died without one\n12\t * leaves the first turn's ending standing, and a machinery failure of the script's\n13\t * own is loud rather than silent. The fake is a shell script because the exec it\n14\t * stands in for is the POSIX one, and the suite runs on ubuntu.\n15\t */\n16\timport { describe, expect, test } from \"bun:test\";\n17\timport { spawnSync } from \"node:child_process\";\n18\timport { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from \"node:fs\";\n19\timport { tmpdir } from \"node:os\";\n20\timport { join } from \"node:path\";\n21\timport { hermeticEnv, scriptPath } from \"./testing/harness.ts\";\n22\t\n23\t/** The breaking ending the first turn left: two calls, which `check-ending` refuses. */\n24\tconst BREAKING = \"Done.\\n\\n/engineer\\n\\n@alice, your call.\";\n25\tconst PEOPLE = JSON.stringify({ humans: [\"alice\", \"bob\"], notify: \"alice\" });\n26\tconst SESSION = JSON.stringify({ messages: [{ role: \"assistant\", content: BREAKING }] });\n27\t\n28\ttype Mode = \"ok\" | \"fail\" | \"stop\" | \"breaking\";\n29\t\n30\tfunction makeSudo(dir: string): string {\n31\t  const bin = join(dir, \"bin\");\n32\t  mkdirSync(bin, { recursive: true });\n33\t  const sudo = join(bin, \"sudo\");\n34\t  writeFileSync(\n35\t    sudo,\n36\t    [\n37\t      \"#!/usr/bin/env bash\",\n38\t      \"# Fakes `sudo -n -u USER env ... atoma run ...` — the exec and its exit code.\",\n39\t      'mode=\"${FAKE_SUDO_MODE:-ok}\"',\n40\t      'if [ \"$mode\" = \"stop\" ]; then',\n41\t      '  prev=\"\"',\n42\t      '  for a in \"$@\"; do',\n43\t      '    if [ \"$prev\" = \"--stop-file\" ]; then touch \"$a\"; fi',\n44\t      '    prev=\"$a\"',\n45\t      \"  done\",\n46\t      '  echo \"stopped mid-sentence\"',\n47\t      \"  # atoma saw the stop and answered with its own soft stop.\",\n48\t      \"  exit 2\",\n49\t      \"fi\",\n50\t      'if [ \"$mode\" = \"fail\" ]; then',\n51\t      '  echo \"the second attempt died\" >&2',\n52\t      \"  exit 3\",\n53\t      \"fi\",\n54\t      'if [ \"$mode\" = \"breaking\" ]; then',\n55\t      \"  # A second closing message that breaks the one-call rule, like the first.\",\n56\t      '  printf \"Done.\\\\n\\\\n/engineer\\\\n\\\\n@alice, your call.\\\\n\"',\n57\t      \"  exit 0\",\n58\t      \"fi\",\n59\t      'echo \"Done; nothing left to run.\"',\n60\t      \"exit 0\",\n61\t      \"\",\n62\t    ].join(\"\\n\"),\n63\t  );\n64\t  chmodSync(sudo, 0o755);\n65\t  return bin;\n66\t}\n67\t\n68\tinterface RunResult {\n69\t  status: number;\n70\t  stdout: string;\n71\t  /** The run's output file after the second turn had its chance. */\n72\t  output: string;\n73\t  /** The session's roles after the second turn, in order. */\n74\t  messages: string[];\n75\t}\n76\t\n77\tfunction run(opts: {\n78\t  /** The reason the decision gave; empty means no second turn was wanted, which is not this script's path. */\n79\t  reask?: string;\n80\t  mode?: Mode;\n81\t  /** The first turn's exit code, as the decision published it. */\n82\t  exitCode?: string;\n83\t  /** Leave the decision's copy of the session out, to make a machinery failure of the restore. */\n84\t  withoutKeptSession?: boolean;\n85\t  /** Arguments to leave out, to hold the caller's contract. */\n86\t  omit?: string;\n87\t  /** Leave `AGENT` out, to hold the step's own contract. */\n88\t  withoutAgent?: boolean;\n89\t}): RunResult {\n90\t  const dir = mkdtempSync(join(tmpdir(), \"atomaton-ask-again-\"));\n91\t  const bin = makeSudo(dir);\n92\t  // The definitions live under the machinery root's `.github/atomaton/`, exactly\n93\t  // where a deployed tree carries them — the closing check resolves them itself.\n94\t  const defs = join(dir, \".github\", \"atomaton\", \"agent-definitions\");\n95\t  mkdirSync(defs, { recursive: true });\n96\t  writeFileSync(join(defs, \"engineer.md\"), \"---\\nname: engineer\\n---\\n\");\n97\t  const runDir = join(dir, \"run\");\n98\t  mkdirSync(runDir, { recursive: true });\n99\t  writeFileSync(join(runDir, \"session.json\"), SESSION);\n100\t  writeFileSync(join(runDir, \"atomaton_output.txt\"), BREAKING);\n101\t  writeFileSync(join(runDir, \"callees.json\"), PEOPLE);\n102\t  if (!opts.withoutKeptSession) writeFileSync(join(runDir, \"session_before_reask.json\"), SESSION);\n103\t\n104\t  const args: Record<string, string> = {\n105\t    \"run-dir\": runDir,\n106\t    \"tool-cache\": join(dir, \"cache\"),\n107\t    \"tools-file\": join(dir, \"tools.yaml\"),\n108\t    \"credentials-file\": join(dir, \"credentials.json\"),\n109\t    \"stop-file\": join(dir, \"stop-requested\"),\n110\t    reask: opts.reask ?? \"ending\",\n111\t    \"budget-secs\": \"600\",\n112\t    \"exit-code\": opts.exitCode ?? \"0\",\n113\t  };\n114\t  const argv = [\"run\", scriptPath(\"ask-again.ts\")];\n115\t  for (const [flag, value] of Object.entries(args)) {\n116\t    if (flag === opts.omit) continue;\n117\t    argv.push(`--${flag}`, value);\n118\t  }\n119\t\n120\t  const asked = spawnSync(\"bun\", argv, {\n121\t    encoding: \"utf8\",\n122\t    env: {\n123\t      ...hermeticEnv(),\n124\t      ...(opts.withoutAgent ? {} : { AGENT: \"engineer\" }),\n125\t      ATOMATON_MACHINERY_ROOT: dir,\n126\t      FAKE_SUDO_MODE: opts.mode ?? \"ok\",\n127\t      PATH: `${bin}:${process.env.PATH ?? \"\"}`,\n128\t    },\n129\t  });\n130\t  const session = JSON.parse(readFileSync(join(runDir, \"session.json\"), \"utf8\")) as {\n131\t    messages?: Array<{ role: string }>;\n132\t  };\n133\t  return {\n134\t    status: asked.status ?? -1,\n135\t    stdout: asked.stdout ?? \"\",\n136\t    output: readFileSync(join(runDir, \"atomaton_output.txt\"), \"utf8\"),\n137\t    messages: (session.messages ?? []).map((m) => m.role),\n138\t  };\n139\t}\n140\t\n141\tdescribe(\"ask-again.ts\", () => {\n142\t  test(\"the second turn's report becomes the run's, on its exit code\", () => {\n143\t    const r = run({ mode: \"ok\" });\n144\t    expect(r.status, r.stdout).toBe(0);\n145\t    expect(r.stdout, \"the turn that produced the report is the one that ended the run\").toContain(\"exit_code=0\");\n146\t    expect(r.stdout).toContain(\"ending_invalid=false\");\n147\t    expect(r.output, \"the second attempt's report is the run's\").toContain(\"Done; nothing left to run.\");\n148\t    expect(r.output).not.toContain(BREAKING);\n149\t  });\n150\t\n151\t  test(\"a loop abort's exit is replaced by the turn whose report is published\", () => {\n152\t    // The reason the exit code is rewritten at all: a loop abort arrives as exit 1,\n153\t    // and a second turn that produced a report did not fail.\n154\t    const r = run({ mode: \"ok\", exitCode: \"1\" });\n155\t    expect(r.status, r.stdout).toBe(0);\n156\t    expect(r.stdout).toContain(\"exit_code=0\");\n157\t    expect(r.output).toContain(\"Done; nothing left to run.\");\n158\t  });\n159\t\n160\t  test(\"a second closing message that breaks the rule has its calls refused\", () => {\n161\t    const r = run({ mode: \"breaking\" });\n162\t    expect(r.status, r.stdout).toBe(0);\n163\t    expect(r.output, \"the second attempt's report is still the run's\").toContain(BREAKING);\n164\t    expect(r.stdout, \"and its calls are posted as text, not started\").toContain(\"ending_invalid=true\");\n165\t  });\n166\t\n167\t  test(\"the person stopping during the second turn makes the run a soft stop\", () => {\n168\t    const r = run({ mode: \"stop\" });\n169\t    expect(r.status, r.stdout).toBe(0);\n170\t    expect(r.stdout, \"the stop outranks the retry\").toContain(\"exit_code=2\");\n171\t    expect(r.output, \"whatever the second attempt wrote stands\").toContain(\"stopped mid-sentence\");\n172\t  });\n173\t\n174\t  test(\"a second attempt that failed leaves the first ending standing, and restores the session\", () => {\n175\t    const r = run({ mode: \"fail\", reask: \"ending\" });\n176\t    expect(r.status, r.stdout).toBe(0);\n\n[36 more lines. Continue with read(path: \"src/entrypoints/machinery/ask-again.test.ts:177\"), or add offset: 177 to this call.]",
+      "tool_call_id": "chatcmpl-tool-ab3b4d955c4608e4"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-873adf65582b0615",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/entrypoints/machinery/ask-again.test.ts:176-212\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-af94ad0fc5589405",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/entrypoints/machinery/ask-again.ts:169-173\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Let me read the rest of the test and the file.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_0a66c05b-ee0a-42c2-8ddc-a5b0f9dc9e8f",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/machinery/ask-again.test.ts lines 176-212 of 212\n\n176\t    expect(r.status, r.stdout).toBe(0);\n177\t    expect(r.stdout, \"the first ending is the one the run had\").toContain(\"exit_code=0\");\n178\t    expect(r.stdout, \"and the rule-breaking calls stay refused\").toContain(\"ending_invalid=true\");\n179\t    expect(r.messages, \"the session is back as atoma wrote it\").toEqual([\"assistant\"]);\n180\t    expect(r.output, \"and so is the first turn's report\").toContain(BREAKING);\n181\t  });\n182\t\n183\t  test(\"a stalled run's own message stands when the second attempt dies\", () => {\n184\t    const r = run({ mode: \"fail\", reask: \"stalled\" });\n185\t    expect(r.status, r.stdout).toBe(0);\n186\t    expect(r.stdout, \"no rule was broken, so nothing is refused\").toContain(\"ending_invalid=false\");\n187\t    expect(r.output).toContain(BREAKING);\n188\t    expect(r.messages).toEqual([\"assistant\"]);\n189\t  });\n190\t\n191\t  test(\"a machinery failure of the script's own is loud, not a quiet second turn\", () => {\n192\t    // No copy of the session to restore from: the restore is what fails, and a\n193\t    // silent success would publish the second attempt's exit code over a session\n194\t    // that was never put back.\n195\t    const r = run({ mode: \"fail\", withoutKeptSession: true });\n196\t    expect(r.status, \"the script's own failure reaches the step\").not.toBe(0);\n197\t  });\n198\t\n199\t  test(\"no agent name is refused before anything is launched\", () => {\n200\t    // The launch builds `--agent-def .../<agent>.md`, so an empty name is a path to a\n201\t    // file that cannot exist: atoma would die on a missing definition, and the run\n202\t    // would report a second turn that never had one.\n203\t    const r = run({ mode: \"ok\", withoutAgent: true });\n204\t    expect(r.status, \"a launch with no agent definition is not a turn\").toBe(2);\n205\t    expect(r.output, \"and the first turn's report is untouched\").toContain(BREAKING);\n206\t  });\n207\t\n208\t  test(\"a caller that leaves an argument out is refused, not defaulted\", () => {\n209\t    const r = run({ mode: \"ok\", omit: \"budget-secs\" });\n210\t    expect(r.status, \"a missing budget cannot be read as no limit\").toBe(2);\n211\t  });\n212\t});",
+      "tool_call_id": "chatcmpl-tool-873adf65582b0615"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/machinery/ask-again.ts lines 169-173 of 173\n\n169\t  console.error(`ask-again: exit_code=${exitCode} ending_invalid=${endingInvalid}`);\n170\t  process.stdout.write(`exit_code=${exitCode}\\nending_invalid=${endingInvalid}\\n`);\n171\t}\n172\t\n173\tif (import.meta.main) await main();",
+      "tool_call_id": "chatcmpl-tool-af94ad0fc5589405"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8e364241b7570f11",
+          "type": "function",
+          "function": {
+            "name": "load_skill",
+            "arguments": "{\"skill_name\": \"conventions\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now let me look at the stalled-continuation.ts for context and post-result-comment.ts briefly. Actually I mostly need ask-again.ts. Let me check the stalled-continuation to be sure of reasons naming.\n\nLet me check conventions skill since I'm making a change here.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_532a7b74-067c-4f41-9700-043e8806d3e2",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "# Skill: conventions\n\n# Repository conventions\n\nThis repository builds Atomaton, the delivery template. It is both the producer of\nthat template and an adopter of it, which creates rules that do not apply\nanywhere else.\n\nThis file is not part of the template. It lives in\n`.github/atomaton/skills/project/conventions/`, and it is deliberately absent from `src/` so\nadopters never receive it.\n\n## The three trees\n\n| Tree | What it is | Who writes it |\n| --- | --- | --- |\n| `src/**` | Source of the deliverable | You |\n| `dist/.github/**` | The deliverable adopters receive | The build |\n| `.github/**` | This repository's running configuration | The update machinery, from a release; this repository's own files in it stay |\n\nTwo different activities live in this table, and which one you are doing decides\nwhich rules apply:\n\n- **improving the deliverable** — `src/**`. It affects every adopter, and it\n  reaches this repository only after the next release is applied.\n- **improving this repository's own operation** — the files directly under\n  `.github/` that no release ships (`release.yml`, the release scripts, the\n  customized skills). They affect nobody else, and they apply as soon as the pull\n  request merges.\n\nThe rest of this file does not separate them cleanly. That is a known gap, tracked\nin the documentation restructure; until then, read each rule and ask which of the two it is about.\n\n`src/content/**` is mirrored verbatim into `dist/.github/atomaton/` and from there\ninto an adopter's repository. **It may only contain content that holds for any\nproject using Atomaton.** No reference to this repository's build pipeline, no\nmention of `dist/`, `bun run synth`, or `build-dist.ts`, and no incident history\nor PR numbers. If a rule is about developing *this* repository, it belongs in\nthis file instead.\n\n## Generated output is not tracked\n\nChange `src/**` only. `dist/**` is gitignored, so there is nothing generated to\ncommit and nothing to keep in sync.\n\nRun `bun run synth` freely to inspect what adopters would receive. It writes only\ninto the ignored `dist/`, so it cannot dirty your commit.\n\nAdopters receive the deliverable from a release, not from a merge, so nothing you\nmerge needs to carry it.\n\n**Never touch `version` in `package.json`.** The version is the release declaration:\nmerging an edit to it publishes to adopters, and that decision belongs to a person,\nmade on the pull request **Release** opens — never inside a\nwork pull request. A version left alone is a merge that publishes nothing, which is\nthe normal case. A work pull request that arrives with a version change in it is a\nmerge-blocking defect: flag it, and have the edit taken back out before merge.\n\n`.github/**` is a different matter — see below. It is tracked; the files the\nrelease ships arrive from the release through the update machinery, and this\nrepository's own files in it survive every update untouched.\n\n## main is protected; everything lands by pull request\n\n`.github/atomaton/rulesets/main.json` is the source of truth for what may reach main:\ndirect pushes are refused, and a pull request cannot merge until the `check` job\npasses. It is applied by hand from an account with admin, and taken as correctly\nconfigured thereafter — nothing verifies it, because a check could only report and\nnever enforce: with no ruleset, `check` would not be a required context either.\n\nChanging the rule is a pull request against the JSON, followed by one `gh api`\ncall from an account with admin (see CONTRIBUTING.md). CI cannot make that call —\n`administration` is not a permission a workflow can hold.\n\n`check_merge_readiness` reports against whatever the ruleset currently\nrequires, so it follows the file rather than holding a second opinion.\n\nNothing bypasses it. No workflow writes to main — the release job attaches the deliverable\nto a release instead — and your merge satisfies the rules like anyone else's. Do\nnot propose a bypass actor: it would mean naming a GitHub App ID or a deploy key,\nvalues that exist only after manual setup, so the JSON would stop describing the\nwhole configuration.\n\nThe workflows that run agents are generated from `src/workflows/` and shipped.\n`release.yml` — the release button — is the one that is not: hand-written, living\ndirectly in `.github/workflows/`, outside the manifest the update machinery merges\nagainst.\n\n## Adding a static file to the deliverable\n\nA new non-code file under `src/content/` must also be added to `build-dist.ts`'s\nverbatim-copy list, or it never reaches `dist/` at all.\n`tests/contract/deployment-contract.test.ts` enforces this.\n\n## `atoma validate` is on the CLI\n\nThe `atoma` binary is on the agent's PATH — the runner installs it at\n`/usr/local/bin/atoma` — and it has a `validate` subcommand that checks an agent\ndefinition against a tools file without starting a run:\n\n```bash\natoma validate --agent-def .github/atomaton/agent-definitions/engineer.md \\\n               --tools-file /tmp/tools.yaml\n```\n\nIt resolves every name in the definition's `mcp_servers` against the tools file,\nchecks the template's placeholders, and reports what it finds. `atomaton-validate-pr`\nruns it on every pull request that touches an agent definition, so a definition\nthat names a server `tools.yaml` does not define is a red check rather than a run\nthat aborts before a single tool starts.\n\nThere is no MCP tool for it, and that is deliberate: it is a check a person or a\nworkflow runs, not something an agent needs mid-run. Use it from the shell when\nyou are changing a definition and want the same answer CI will give.\n\n## `.github/` is an adoption, not a mirror\n\nNothing regenerates `.github/` automatically. It is this repository's deliberate\nadoption of the deliverable, so it lags `src/` until someone applies a release.\n\n**That lag is the point.** A change to `src/` must not reconfigure the live agents\nthe moment it merges. Two breakages reached the running system exactly that way.\n\n### Applying a release\n\nThe ordinary route is **Release**, which publishes the release and then dispatches\nthe update machinery to take it onto this repository's own `.github/` — the same\nthree-way plan an adopter gets. To apply a release on its own — an older one, or\nafter a run with `deploy: false` — dispatch **Atomaton Update**\n(`.github/workflows/atomaton-update.yml`) from the Actions tab. The machinery\nopens the pull request and merges it when the plan is clean; where the tree and\nthe release both changed a file, it stops there for a person. `.github/**` is in\n`merge.governed_paths`, so what it cannot decide is a person's to review.\n\nThe application is a three-way merge against the manifest, not a rebuild: a file\nthe release ships takes the new version, a file this repository edited keeps its\nwords, and a path the release does not ship — `release.yml`, the release scripts,\nthe customized skills — is never proposed for an update at all.\n\n## Fixing the machinery prose from inside a run\n\nYou are not merely allowed to fix the prose you find wrong mid-run — you are asked\nto. A prompt that misleads, a skill that is out of date, a definition that names\nsomething stale: each one reaches every future run, so a fix beats a report. The\nroute is the `open_base_edit_pr` tool on the github server. It builds one commit\nfrom git objects on the base branch's current tree, pushes it to\n`atomaton/amend-<id>`, and opens a pull request against the base branch — so the\nfix is reviewed on its own instead of riding the issue's pull request and vanishing\nwith it. Your checkout, HEAD, index and session are untouched, the run does not end\nfor it, and the replacement has to match what the base holds now exactly once: if\nthe base has moved, nothing is pushed rather than a stale overwrite.\n\nWhat to point it at:\n\n| What you found | Where the fix goes | Why |\n| --- | --- | --- |\n| A skill or the prompt template, as this repository runs it | the tool, on its `.github/atomaton/` path | one commit of its own; CI and a reviewer; no issue entanglement. Live from the next run, and durable: the update machinery never touches a path the release does not ship |\n| The same fix, made to outlive the next deploy for every adopter | a normal pull request against `src/content/skills/` or `src/content/prompt-template.md` | the deployed copies are release output; the durable master is `src/content/` |\n| `config.yaml`, `package.json`, machinery code, workflows | a normal issue-tree pull request | governed or gated, and none of it is prose |\n\nThe tool refuses `config.yaml` itself: it decides which credentials a run may\nreach, and that boundary is not an agent's to move. A skill living under\n`.github/atomaton/skills/` is durable by construction: the update machinery's plan\nnever names a path the release does not ship, so the exemption is not carved away\nby the next update.\n\nWhat happens when the fix lands, in three parts:\n\n- **A merged prose edit is read by the next run.** Runs read `.github/atomaton/`\n  straight off the default branch — there is nothing to build or restart — so the\n  fix is live for every agent that starts after the merge. It never reaches the\n  run that wrote it.\n- **An update merges three-way around it, and never reverts it.** The update\n  machinery's plan enumerates the release, never the tree: a path the release does\n  not ship — this repository's own skills among them — is never proposed for an\n  update, so a fix living directly under `.github/` survives every update. A file\n  the release also ships is three-way merged, and where both sides changed, the\n  update stops at its pull request rather than picking a winner.\n- **The tool and the matcher behind it are code, and code ships with the\n  release.** `open_base_edit_pr` lives in the generated runtime, which the next\n  applied release replaces — until that has happened, a run has no such tool, and a\n  prose-fix pull request meets the old matcher, which cannot read the `!`\n  exemptions, and stops with a governance blocker left for a person. That window\n  closes by itself when the next release is applied.\n\nMerging here: once the new matcher is live, `merge.policy` is `auto` and the\nprompt template and skills are exempt from `governed_paths`, so a prose-fix pull\nrequest merges without a person once CI is green and review passes. Everything\nelse under `.github/` stays a person's merge.",
+      "tool_call_id": "chatcmpl-tool-8e364241b7570f11"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-aec4c21874068f88",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/entrypoints/machinery/decide-reask.ts:90-140\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-b42647d4936f507d",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/domain/work/stalled-continuation.ts:25-75\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now let me check `src/domain/work/stalled-continuation.ts` briefly for reasoning, and the post-result-comment path. Actually the issue gives me all needed. But I should confirm the reasons are strings \"ending\" | \"loop\" | \"stalled\".\n\nLet me look at decide-reask.ts around 113-118 and check whether `reask` values are typed.\n\nAlso, I should think about the design. The issue asks: when `reask === \"stalled\"` and second turn succeeded with non-empty output, concatenate instead of replace. Fall back to replace when `output` doesn't exist or is empty.\n\nLet me implement.\n\nAlso the test needs a `firstOutput` option in `run()`.\n\nOne consideration: after concatenation, `rmSync(outputAgain)` — yes still remove outputAgain.\n\nAlso the ending check runs on `output` — the combined output. Since stalled means first turn had no calls, only second turn's calls are detected. Good.\n\nBut wait: for `reask === \"stalled\"`, the first output BREAKING contains two calls. In a real stalled run the first output has no calls (that's the predicate). In test, the first output is BREAKING by default; for the new test we'll pass a firstOutput without calls.\n\nHmm, but there's an existing test \"a stalled run's own message stands when the second attempt dies\" using mode fail — fine.\n\nNow let's also consider: what if `reask` is something else unknown? Not relevant.\n\nLet me write the code.\n\nCurrent:\n```ts\n  if (secondExit === 0 && existsSync(outputAgain) && readFileSync(outputAgain, \"utf8\").length > 0) {\n    rmSync(output, { force: true });\n    copyFileSync(outputAgain, output);\n    rmSync(outputAgain, { force: true });\n    // comment\n    exitCode = \"0\";\n    ...\n```\n\nNew:\n```ts\n  if (secondExit === 0 && existsSync(outputAgain) && readFileSync(outputAgain, \"utf8\").length > 0) {\n    const again = readFileSync(outputAgain, \"utf8\");\n    // Why a stalled answer is kept beside the first rather than replacing it: the\n    // machinery asked again because it could not tell a finished report from an\n    // announcement of what comes next, and it cannot tell that about the second\n    // message either. Keeping only one of the two loses the deliverable in the case\n    // the other is the deliverable -- #1111 was a run whose report was the first\n    // message and whose second message only pointed at it, so replacing left the\n    // thread with the pointer. `ending` and `loop` still replace: there the first\n    // message is a broken ending or a fragment, not a candidate report.\n    if (reask === \"stalled\" && existsSync(output) && readFileSync(output, \"utf8\").length > 0) {\n      writeFileSync(output, `${readFileSync(output, \"utf8\")}\\n\\n${again}`);\n    } else {\n      writeFileSync(output, again);\n    }\n    rmSync(outputAgain, { force: true });\n    // The exit code ...\n    exitCode = \"0\";\n```\n\nWait — the comment about exit code says \"The output published below is the second turn's, so the exit code that accompanies it is that turn's too.\" That needs rewriting per the issue: reason-specific differences.\n\nLet me write:\n\n```ts\n    // The exit code published below is the second turn's, because the second turn\n    // is the one that ended: for the two reasons that arrived at 0 this changes\n    // nothing; a loop abort did not arrive at 0, and leaving its exit in place\n    // would describe the run by the turn that was abandoned.\n```\n\nHmm, \"for the two reasons that arrived at 0\" — reasons are ending, loop, stalled. decide-reask: ending → exit code 0? Let me check decide-reask to be accurate about exit codes. Let me read decide-reask.ts:100-130.\n\nLet me also check `writeFileSync` import — already imported (line 29). Yes.\n\nLet me read decide-reask to make the comment accurate.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_4852096c-e1b3-41f7-9533-99005438c1a4",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/machinery/decide-reask.ts lines 90-140 of 172\n\n90\t  const exitCode = values[\"exit-code\"]!;\n91\t\n92\t  const checkArgs = [\"--output-file\", output, \"--def-dir\", join(root, AGENT_DEFINITIONS_DIR), \"--problem-file\", problemFile, \"--people-file\", peopleFile];\n93\t\n94\t  // The reason for the second turn, if there is one. The ending check runs only\n95\t  // for a run that ended of its own accord: a run that was stopped or ran out of\n96\t  // time was cut off mid-sentence, and asking it to finish the sentence would be\n97\t  // asking it to ignore the person who said stop.\n98\t  //\n99\t  // A loop abort is the one ending that is not `completed` and is still asked. The\n100\t  // guard stopped a run that was working, the verdict in the session names exactly\n101\t  // what it repeated, and one turn is what turns that into a report a person can\n102\t  // read -- see `domain/work/loop-continuation.ts` for why that run is worth asking\n103\t  // and what it is told. The verdict is what is read, not the ending word or the exit\n104\t  // code: atoma records this abort as `failed`, so both of those say only that the run\n105\t  // did not finish.\n106\t  let reask = \"\";\n107\t  if (!existsSync(stopFile)) {\n108\t    if (exitCode === \"0\") {\n109\t      sibling(\"check-ending.ts\", checkArgs);\n110\t      if (readFileSync(problemFile, \"utf8\").length > 0) {\n111\t        reask = \"ending\";\n112\t      } else {\n113\t        const stalled = spawnSync(\n114\t          \"bun\",\n115\t          [\"run\", join(import.meta.dir, \"should-continue-stalled.ts\"), \"--session\", session, \"--output-file\", output, \"--def-dir\", join(root, AGENT_DEFINITIONS_DIR), \"--people-file\", peopleFile, \"--changed\", String(changedSoFar(join(runDir, \"atomaton_ops.log\")))],\n116\t          { encoding: \"utf8\" },\n117\t        );\n118\t        if (stalled.status === 0 && stalled.stdout.trim() === \"true\") reask = \"stalled\";\n119\t      }\n120\t    } else if (loopAbortFromSession(parseSession(existsSync(session) ? readFileSync(session, \"utf8\") : undefined)) !== undefined) {\n121\t      reask = \"loop\";\n122\t    }\n123\t  }\n124\t\n125\t  let budgetSecs = 0;\n126\t  let endingInvalid = false;\n127\t  let injected = false;\n128\t\n129\t  if (reask !== \"\") {\n130\t    const { budget, floored } = agentBudget(Number(values[\"deadline-at\"]), Date.now() / 1000, Number(values[\"min-budget-secs\"]));\n131\t    if (floored) {\n132\t      // No time for a second turn. An ending that calls two things is posted with\n133\t      // its calls left as text, and the result comment says so -- see\n134\t      // post-result-comment.ts's --ending-invalid. A stalled run simply keeps the\n135\t      // message it ended on, and a loop abort keeps the ending and the verdict the\n136\t      // session already holds, which is what names the repeated call in its comment.\n137\t      if (reask === \"ending\") {\n138\t        console.error(\"::warning::the closing message calls more than one thing and there is no time left to ask again; nothing it calls will be started\");\n139\t        endingInvalid = true;\n140\t      } else if (reask === \"loop\") {\n\n[32 more lines. Continue with read(path: \"src/entrypoints/machinery/decide-reask.ts:141\"), or add offset: 141 to this call.]",
+      "tool_call_id": "chatcmpl-tool-aec4c21874068f88"
+    },
+    {
+      "role": "tool",
+      "content": "src/domain/work/stalled-continuation.ts lines 25-75 of 76\n\n25\t *   - `!lastTurnCalledTools`: a session-ending tool leaves its call as the last\n26\t *     assistant message while the core still records `completed`. That call was the\n27\t *     run's ending, not a sentence that stopped short.\n28\t *   - `!changed`: a run that pushed, opened a pull request or merged one already\n29\t *     did something; there is no announced step to recover.\n30\t *   - `!calledSomeone`: a closing message that names an agent or a person has handed\n31\t *     the work on. That is a finished turn, and re-running it could post the same\n32\t *     review or dispatch twice.\n33\t *\n34\t * # The cost, and why it is accepted\n35\t *\n36\t * A run that investigated and legitimately concluded \"nothing needs changing\" also\n37\t * has all four properties, so it pays one extra turn. The note makes that turn cheap\n38\t * and gives it a way out: say what the grounds are and stop. One turn against the\n39\t * work a premature stop loses, and `read-run-ending.ts` already reads that loss off\n40\t * the session when it happens.\n41\t */\n42\texport interface StalledRunFacts {\n43\t  /** The core's `ended_because` for the run that just finished. */\n44\t  endedBecause: string | undefined;\n45\t  /** Whether the last assistant message carried tool calls. */\n46\t  lastTurnCalledTools: boolean;\n47\t  /** Whether the ops log recorded a commit, pull request or merge. */\n48\t  changed: boolean;\n49\t  /** Whether the closing message named an agent or a person. */\n50\t  calledSomeone: boolean;\n51\t}\n52\t\n53\texport function shouldAskToContinue(facts: StalledRunFacts): boolean {\n54\t  return (\n55\t    facts.endedBecause === \"completed\" &&\n56\t    !facts.lastTurnCalledTools &&\n57\t    !facts.changed &&\n58\t    !facts.calledSomeone\n59\t  );\n60\t}\n61\t\n62\t/**\n63\t * The note a stalled run is handed before its one extra turn.\n64\t *\n65\t * It says what ended the run and what was not done, then names both ways out: make\n66\t * the call the sentence announced, or state why no change is needed. The last line\n67\t * is the one failure this is for, written as a rule the run can keep rather than as\n68\t * a description of what went wrong.\n69\t */\n70\texport function stalledContinuationMessage(): string {\n71\t  return `Your last message ended the run, and this run changed nothing: no commit was pushed, and no pull request was opened or merged.\n72\t\n73\tA message that calls no tool ends the run, so a step your message announced never happened. If work remains, make that tool call now.\n74\t\n75\tIf the run is complete without a change -- you investigated and nothing needs editing -- say so and give the grounds: that is a finished report. Do not end on a sentence that introduces a next step.`;\n\n[1 more lines. Continue with read(path: \"src/domain/work/stalled-continuation.ts:76\"), or add offset: 76 to this call.]",
+      "tool_call_id": "chatcmpl-tool-b42647d4936f507d"
+    },
+    {
+      "role": "assistant",
+      "content": "Now I'll make the production change.\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a8b975968601705d",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \" * Everything that has to happen after the note went in: the launch, the closing\\n * check on the second message (a second message is a closing message too, whoever\\n * asked for it), what a person's stop during the ask means, the restore that keeps\\n * the first turn's ending when the second attempt dies without one, and what a\\n * stalled run's second message is published beside rather than in place of.\", \"old_string\": \" * Everything that has to happen after the note went in: the launch, the closing\\n * check on the second message (a second message is a closing message too, whoever\\n * asked for it), what a person's stop during the ask means, and the restore that\\n * keeps the first turn's ending when the second attempt dies without one.\", \"path\": \"src/entrypoints/machinery/ask-again.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now I have what I need. Let me implement the change.\n\nNote: `reask === \"stalled\"` only happens when exitCode === \"0\" and the ending is clean, so the first message has no calls. In the test with mode \"ok\" and reask \"stalled\", if first output contains calls (BREAKING) then the combined ending check would flag ending_invalid. So the new test should pass a first output that's a clean report without calls.\n\nAlso note: with first output BREAKING and reask stalled, ending check would find two calls → ending_invalid=true. That's fine, but the new test should use a first output like a long report ending without calls.\n\nLet me now write the production change.\n\nRegarding the comment structure — the issue asks:\n1. Rewrite the \"published output is the second turn's\" comment to describe the difference per reason.\n2. Keep the reason for concatenation in that comment.\n\nLet me write:\n\n```ts\n  if (secondExit === 0 && existsSync(outputAgain) && readFileSync(outputAgain, \"utf8\").length > 0) {\n    const again = readFileSync(outputAgain, \"utf8\");\n    // A stalled answer is appended to the first message, not put in its place: the\n    // machinery asked again because it could not tell a finished report from a\n    // sentence announcing the next step, and it cannot tell that about the second\n    // message either. Replacing loses the report in one case -- a run whose first\n    // message was the whole answer and whose second only pointed back at it left the\n    // thread with the pointer alone (#1111) -- and keeping the first loses it in the\n    // other. Both messages stand so neither case loses the answer. The other two\n    // reasons do replace: there the first message is a broken ending or a fragment\n    // of one, and publishing it beside the second would publish it twice.\n    if (reask === \"stalled\" && existsSync(output) && readFileSync(output, \"utf8\").length > 0) {\n      writeFileSync(output, `${readFileSync(output, \"utf8\")}\\n\\n${again}`);\n    } else {\n      writeFileSync(output, again);\n    }\n    rmSync(outputAgain, { force: true });\n```\n\nHmm, careful about reading output twice. Let me read once into a variable.\n\n```ts\n    const again = readFileSync(outputAgain, \"utf8\");\n    const first = existsSync(output) ? readFileSync(output, \"utf8\") : \"\";\n    if (reask === \"stalled\" && first.length > 0) {\n      writeFileSync(output, `${first}\\n\\n${again}`);\n    } else {\n      writeFileSync(output, again);\n    }\n```\n\nWait — careful about trimming trailing newline of first. First output likely ends with \"\\n\". Then \"\\n\\n\" would give three newlines. Not a big deal but let's be tidy: `${first.trimEnd()}\\n\\n${again}`. Hmm, but trailing whitespace in the report... trimEnd() removes trailing newlines only if we use trimEnd which removes all whitespace including spaces at end. Using `first.replace(/\\n+$/, \"\")` is cleaner. Actually simpler: insert exactly one blank line between them:\n\n```ts\nwriteFileSync(output, `${first.replace(/\\s*$/, \"\")}\\n\\n${again}`);\n```\n\nHmm, `\\s*$` with `$`... in JS, without `m` flag `$` matches end of string (or before final newline? No — `$` matches at end of input, and with no m flag, `$` also matches before a trailing newline? Actually in JS `$` without `m` matches only at end of input... no: JS `$` matches at end of input; but `/a$/.test(\"a\\n\")` is false. Right — JS `$` does not match before final newline (unlike Perl). So `first.replace(/\\s+$/, \"\")` removes all trailing whitespace including newlines. Good and simple.\n\nHmm, is `\\s+$` greedy at end? `/\\s+$/` matches a trailing run of whitespace anywhere ending at end of string. Fine.\n\nNow the exit code comment. Current:\n\n```\n    // The output published below is the second turn's, so the exit code that\n    // accompanies it is that turn's too. For the two reasons that arrived at 0 this\n    // changes nothing; a loop abort did not, and leaving its exit in place would\n    // describe the run by the turn that was abandoned rather than by the one whose\n    // report is being published.\n```\n\nNew: for ending and stalled, second turn arrived at 0 anyway; loop abort arrives at 1 (loop abort's exit code — atoma records `failed`; exit code 1?). The comment says \"a loop abort did not [arrive at 0]\". Keep that, adjust wording since output is not purely second turn's now.\n\n```\n    // The exit code published below is the second turn's: `ending` and `stalled`\n    // arrive at 0 already, so nothing changes for them, and a loop abort's own exit\n    // would describe the run by the turn that was abandoned rather than by the one\n    // whose report is being published.\n```\n\nGood.\n\nAlso the file's top doc comment mentions \"what a person's stop during the ask means, and the restore that keeps the first turn's ending when the second attempt dies without one.\" Should I add mention of the concatenation? The top doc says \"Everything that has to happen after the note went in\". I could add a brief mention. The issue doesn't require it. Adding a line about what is published might help. Hmm, minimal change is better; but the header describes what the file carries and now omits a real policy. I'll leave header alone — the inline comment covers it, and the header's list isn't exhaustive (\"Everything that has to happen after the note went in: ...\"). Actually it enumerates. Adding \"what a stalled answer leaves published beside the first message\" is one clause. Let me not — keep diff focused. Hmm. Actually reader of the file wants to know. I'll add a short clause since it is a behavioural policy of this file. Let me see the phrasing:\n\n```\n * Everything that has to happen after the note went in: the launch, the closing\n * check on the second message (a second message is a closing message too, whoever\n * asked for it), what a person's stop during the ask means, and the restore that\n * keeps the first turn's ending when the second attempt dies without one.\n```\n\nAdd: \", and what a report asked for on a stalled run leaves beside the message it answered\". That's a bit wordy. Maybe: \"...when the second attempt dies without one, and what a stalled run's second message is published with rather than in place of.\"\n\nI'll add it — clear enough.\n\nNow the test. Add option `firstOutput?: string` to `run()`, default BREAKING.\n\nNew test:\n\n```ts\n  test(\"a stalled run keeps its first report and appends the second message\", () => {\n    // The reason a stalled answer is not put in place of the first: the machinery\n    // asked again because it could not tell a finished report from an announcement,\n    // and #1111 was a run whose first message held the whole answer and whose second\n    // only pointed at it. Keeping both loses neither case.\n    const report = \"## 検討\\n\\n\"... \n```\n\nLet's use an English long report:\n\n```ts\nconst REPORT = \"The audit is below.\\n\\n\" + \"Line of findings.\\n\".repeat(5);\n```\n\nHmm, maybe simply:\n\n```ts\nconst REPORT = \"The answer: nothing needs changing, for these reasons.\\n\\n- no commit was pushed\\n- no pull request was opened\";\nconst POINTER = \"The report above is the answer; nothing further to run.\";\n```\n\nThen:\n\n```ts\n  test(\"a stalled answer is appended to the first report, not put in its place\", () => {\n    const r = run({ mode: \"ok\", reask: \"stalled\", firstOutput: REPORT });\n    expect(r.status, r.stdout).toBe(0);\n    expect(r.stdout).toContain(\"exit_code=0\");\n    expect(r.stdout, \"nothing in either message calls two things\").toContain(\"ending_invalid=false\");\n    expect(r.output, \"the first turn's report is the deliverable and it stands\").toContain(REPORT);\n    expect(r.output, \"and the second message follows it\").toContain(\"The report above is the answer\");\n    expect(r.output.indexOf(REPORT), \"in that order\").toBeLessThan(r.output.indexOf(\"The report above is the answer\"));\n  });\n```\n\nBut `mode: \"ok\"` fake sudo prints \"Done; nothing left to run.\" to stdout, not to the output file. Wait — how does outputAgain get written? The fake sudo is a stand-in for `sudo ... atoma run`, and launchAtoma redirects the child's stdout to outFile? Let's check: `outFile: output` for first turn, `outFile: outputAgain`. So the fake prints to stdout, which becomes the output file. So `outputAgain` = \"Done; nothing left to run.\\n\". Good. So the second message is \"Done; nothing left to run.\" — can't easily make it custom unless the fake takes it from env. I could add a fake mode \"pointer\" printing a pointer message. Or just assert on \"Done; nothing left to run.\" which is a fine stand-in for the second message.\n\nHmm, but the test would be clearer with a distinct second message. Options: add a `FAKE_SUDO_SECOND` env var used in the \"ok\" branch. Minimal: use the existing \"Done; nothing left to run.\" as the second message; it represents a short closing statement pointing at nothing. The test would read: first output (a full report) is still there, and \"Done; nothing left to run.\" follows it.\n\nActually simplest and clear: keep default fake output. But then the test can't distinguish from... it can: assert output contains REPORT and contains \"Done; nothing left to run.\", and REPORT comes first, and output length > sum. Also assert output !== report alone.\n\nBut for the `ending`/`loop` assertion (\"still only the second turn's output\"), existing test at line 142 already covers replacement with default reask \"ending\" (`expect(r.output).not.toContain(BREAKING)`). Should I add an explicit `loop` case? Acceptance criteria say \"ending と loop の再請求後の出力は従来どおり 2 回目のものだけ\". The existing test covers ending. Add a loop case? The existing test \"a loop abort's exit is replaced by the turn whose report is published\" uses default reask \"ending\" (opts.reask ?? \"ending\") with exitCode \"1\" — misleadingly, it's labelled loop abort but passes reask \"ending\". I can make that test explicit: `run({ mode: \"ok\", reask: \"loop\", exitCode: \"1\" })` and assert output does not contain BREAKING. That covers loop properly. That's a good small improvement and matches its own intent. But careful: with reask \"loop\", the else-branch (second attempt failed) sets `endingInvalid` only for \"ending\". Mode ok so fine.\n\nLet me check: does anything else depend on reask \"ending\" in that test? expect(r.stdout).toContain(\"exit_code=0\") — fine.\n\nSo:\n- Modify that test to pass `reask: \"loop\"` and assert `r.output` not to contain BREAKING.\n- Add new stalled concatenation test.\n\nAlso add a test for the fallback: `reask: \"stalled\"` with empty first output → replaced. Could be worth it but maybe overkill. The acceptance criteria only lists the three. I'll add a small fallback assertion inside the stalled test? Keep focused — I'll add one test for the fallback since it is a branch (empty first output). Hmm, \"firstOutput: \"\"\" — writing an empty file. existsSync true, length 0 → replace. Test:\n\n```ts\n  test(\"a stalled run with nothing written yet takes the second message alone\", () => {\n    const r = run({ mode: \"ok\", reask: \"stalled\", firstOutput: \"\" });\n    expect(r.output).toBe(\"Done; nothing left to run.\\n\");\n  });\n```\n\nThat's good but ties to fake output exactly. Fine — `expect(r.output.trim()).toBe(\"Done; nothing left to run.\")`.\n\nHmm, is that branch worth a test? It guards against a leading \"\\n\\n\" garbage. Yes, cheap. I'll include it but maybe fold... keep both, they're short.\n\nNow, does the ending check on combined output cause issues in the stalled test? REPORT contains no calls, second message \"Done; nothing left to run.\" no calls → problem file empty → ending_invalid=false. Good.\n\nWait, one thing: check-ending reads `--output-file output`. In the stalled path, we write the combined output before calling sibling check-ending? Order in code: the write happens first, then `exitCode = \"0\"`, then sibling check. Yes — the copy/write block is before. Good.\n\nLet me now apply the edits.\n\nAlso let me check the `changedSoFar` / ops log — not relevant.\n\nAlso should I check post-result-comment to see if it reads output file whole — yes per issue line 292. Not changing it.\n\nLet me write the production edit.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d175977c-fca4-450f-b32c-85d27a52cad4",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/ask-again.ts.",
+      "tool_call_id": "chatcmpl-tool-a8b975968601705d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a3303a162e52c52e",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  if (secondExit === 0 && existsSync(outputAgain) && readFileSync(outputAgain, \\\"utf8\\\").length > 0) {\\n    const again = readFileSync(outputAgain, \\\"utf8\\\");\\n    // A stalled answer stands beside the first message instead of in its place: the\\n    // machinery asked again because it could not tell a finished report from a\\n    // sentence announcing the next step, and it cannot tell that about the second\\n    // message either. Replacing loses the report when the first message was the whole\\n    // answer and the second only pointed back at it -- which is what #1111 was, the\\n    // thread left holding the pointer -- and keeping only the first loses it when the\\n    // first was the announcement. Only keeping both loses neither. The other two\\n    // reasons do replace: there the first message is a broken ending or a fragment of\\n    // one, and publishing it again would publish the fault rather than the answer.\\n    const first = existsSync(output) ? readFileSync(output, \\\"utf8\\\") : \\\"\\\";\\n    if (reask === \\\"stalled\\\" && first.length > 0) {\\n      writeFileSync(output, `${first.replace(/\\\\s+$/, \\\"\\\")}\\\\n\\\\n${again}`);\\n    } else {\\n      writeFileSync(output, again);\\n    }\\n    rmSync(outputAgain, { force: true });\\n    // The exit code published below is the second turn's: `ending` and `stalled`\\n    // arrive at 0 already, so nothing changes for them, while a loop abort's own exit\\n    // would describe the run by the turn that was abandoned rather than by the one\\n    // whose report is being published.\\n    exitCode = \\\"0\\\";\", \"old_string\": \"  if (secondExit === 0 && existsSync(outputAgain) && readFileSync(outputAgain, \\\"utf8\\\").length > 0) {\\n    rmSync(output, { force: true });\\n    copyFileSync(outputAgain, output);\\n    rmSync(outputAgain, { force: true });\\n    // The output published below is the second turn's, so the exit code that\\n    // accompanies it is that turn's too. For the two reasons that arrived at 0 this\\n    // changes nothing; a loop abort did not, and leaving its exit in place would\\n    // describe the run by the turn that was abandoned rather than by the one whose\\n    // report is being published.\\n    exitCode = \\\"0\\\";\", \"path\": \"src/entrypoints/machinery/ask-again.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/ask-again.ts.",
+      "tool_call_id": "chatcmpl-tool-a3303a162e52c52e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b1a6d5f654d9ea4d",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/entrypoints/machinery/ask-again.ts:126-165\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/machinery/ask-again.ts lines 126-165 of 187\n\n126\t    outFile: outputAgain,\n127\t    budgetSecs: Number(values[\"budget-secs\"]),\n128\t  });\n129\t\n130\t  if (secondExit === 0 && existsSync(outputAgain) && readFileSync(outputAgain, \"utf8\").length > 0) {\n131\t    const again = readFileSync(outputAgain, \"utf8\");\n132\t    // A stalled answer stands beside the first message instead of in its place: the\n133\t    // machinery asked again because it could not tell a finished report from a\n134\t    // sentence announcing the next step, and it cannot tell that about the second\n135\t    // message either. Replacing loses the report when the first message was the whole\n136\t    // answer and the second only pointed back at it -- which is what #1111 was, the\n137\t    // thread left holding the pointer -- and keeping only the first loses it when the\n138\t    // first was the announcement. Only keeping both loses neither. The other two\n139\t    // reasons do replace: there the first message is a broken ending or a fragment of\n140\t    // one, and publishing it again would publish the fault rather than the answer.\n141\t    const first = existsSync(output) ? readFileSync(output, \"utf8\") : \"\";\n142\t    if (reask === \"stalled\" && first.length > 0) {\n143\t      writeFileSync(output, `${first.replace(/\\s+$/, \"\")}\\n\\n${again}`);\n144\t    } else {\n145\t      writeFileSync(output, again);\n146\t    }\n147\t    rmSync(outputAgain, { force: true });\n148\t    // The exit code published below is the second turn's: `ending` and `stalled`\n149\t    // arrive at 0 already, so nothing changes for them, while a loop abort's own exit\n150\t    // would describe the run by the turn that was abandoned rather than by the one\n151\t    // whose report is being published.\n152\t    exitCode = \"0\";\n153\t    // The second message is a closing message too, whichever reason asked for\n154\t    // it, so it gets the same check. It is not asked again: one extra turn is\n155\t    // the bound.\n156\t    sibling(\"check-ending.ts\", checkArgs);\n157\t    if (readFileSync(problemFile, \"utf8\").length > 0) {\n158\t      console.error(\"::warning::the closing message still calls more than one thing; nothing it calls will be started\");\n159\t      endingInvalid = true;\n160\t    }\n161\t  } else if (existsSync(stopFile)) {\n162\t    // The person stopped while the machinery was asking again. That outranks\n163\t    // the retry: keep the second attempt's ending (a stop) and whatever it\n164\t    // managed to write, which is often nothing.\n165\t    exitCode = \"2\";\n\n[22 more lines. Continue with read(path: \"src/entrypoints/machinery/ask-again.ts:166\"), or add offset: 166 to this call.]",
+      "tool_call_id": "chatcmpl-tool-b1a6d5f654d9ea4d"
+    },
+    {
+      "role": "assistant",
+      "content": "Now the tests.\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9035326692d52b8d",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"/** The breaking ending the first turn left: two calls, which `check-ending` refuses. */\\nconst BREAKING = \\\"Done.\\\\n\\\\n/engineer\\\\n\\\\n@alice, your call.\\\";\\n/** A first message that is a finished report rather than an announcement: what a stalled run legitimately ends on. */\\nconst REPORT = \\\"Nothing needs changing, for these grounds.\\\\n\\\\n- the call the sentence announced has no work behind it\\\\n- the tree is as it should be\\\";\\nconst PEOPLE = JSON.stringify({ humans: [\\\"alice\\\", \\\"bob\\\"], notify: \\\"alice\\\" });\\nconst SESSION = JSON.stringify({ messages: [{ role: \\\"assistant\\\", content: BREAKING }] });\", \"old_string\": \"/** The breaking ending the first turn left: two calls, which `check-ending` refuses. */\\nconst BREAKING = \\\"Done.\\\\n\\\\n/engineer\\\\n\\\\n@alice, your call.\\\";\\nconst PEOPLE = JSON.stringify({ humans: [\\\"alice\\\", \\\"bob\\\"], notify: \\\"alice\\\" });\\nconst SESSION = JSON.stringify({ messages: [{ role: \\\"assistant\\\", content: BREAKING }] });\", \"path\": \"src/entrypoints/machinery/ask-again.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "`copyFileSync` still used elsewhere (stop branch line ~168, restore line ~178). Yes, still used.\n\nNow the test file. Add `firstOutput` option and tests.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_b4ee8e5b-66a1-4fa6-8a9e-ef83b0c93aa4",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/ask-again.test.ts.",
+      "tool_call_id": "chatcmpl-tool-9035326692d52b8d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b9ff8f924db12e49",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  /** The first turn's exit code, as the decision published it. */\\n  exitCode?: string;\\n  /** What the first turn left in the output file; defaults to the breaking ending. */\\n  firstOutput?: string;\", \"old_string\": \"  /** The first turn's exit code, as the decision published it. */\\n  exitCode?: string;\", \"path\": \"src/entrypoints/machinery/ask-again.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/ask-again.test.ts.",
+      "tool_call_id": "chatcmpl-tool-b9ff8f924db12e49"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bbe4ea1946403349",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  writeFileSync(join(runDir, \\\"atomaton_output.txt\\\"), opts.firstOutput ?? BREAKING);\", \"old_string\": \"  writeFileSync(join(runDir, \\\"atomaton_output.txt\\\"), BREAKING);\", \"path\": \"src/entrypoints/machinery/ask-again.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/ask-again.test.ts.",
+      "tool_call_id": "chatcmpl-tool-bbe4ea1946403349"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a6847cf83b119234",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  test(\\\"a loop abort's exit is replaced by the turn whose report is published\\\", () => {\\n    // The reason the exit code is rewritten at all: a loop abort arrives as exit 1,\\n    // and a second turn that produced a report did not fail.\\n    const r = run({ mode: \\\"ok\\\", reask: \\\"loop\\\", exitCode: \\\"1\\\" });\\n    expect(r.status, r.stdout).toBe(0);\\n    expect(r.stdout).toContain(\\\"exit_code=0\\\");\\n    expect(r.output).toContain(\\\"Done; nothing left to run.\\\");\\n    expect(r.output, \\\"the abandoned turn's fragment is not published beside it\\\").not.toContain(BREAKING);\\n  });\", \"old_string\": \"  test(\\\"a loop abort's exit is replaced by the turn whose report is published\\\", () => {\\n    // The reason the exit code is rewritten at all: a loop abort arrives as exit 1,\\n    // and a second turn that produced a report did not fail.\\n    const r = run({ mode: \\\"ok\\\", exitCode: \\\"1\\\" });\\n    expect(r.status, r.stdout).toBe(0);\\n    expect(r.stdout).toContain(\\\"exit_code=0\\\");\\n    expect(r.output).toContain(\\\"Done; nothing left to run.\\\");\\n  });\", \"path\": \"src/entrypoints/machinery/ask-again.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now update the loop test to actually use `reask: \"loop\"` and assert not containing BREAKING, and add the stalled tests.\n\nCurrent test at line ~151:\n```ts\n  test(\"a loop abort's exit is replaced by the turn whose report is published\", () => {\n    // The reason the exit code is rewritten at all: a loop abort arrives as exit 1,\n    // and a second turn that produced a report did not fail.\n    const r = run({ mode: \"ok\", exitCode: \"1\" });\n    expect(r.status, r.stdout).toBe(0);\n    expect(r.stdout).toContain(\"exit_code=0\");\n    expect(r.output).toContain(\"Done; nothing left to run.\");\n  });\n```\n\nChange to `run({ mode: \"ok\", reask: \"loop\", exitCode: \"1\" })` and add `expect(r.output, \"the abandoned turn's message is gone\").not.toContain(BREAKING);`.\n\nThen add the stalled tests after the \"a stalled run's own message stands when the second attempt dies\" test.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_68cbdb9c-c698-49ec-9140-67353ee1dca7",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/ask-again.test.ts.",
+      "tool_call_id": "chatcmpl-tool-a6847cf83b119234"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9643b6c22213cce4",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  test(\\\"a stalled answer is published beside the first report, not in its place\\\", () => {\\n    // The machinery asked again because it could not tell a finished report from an\\n    // announcement, and it cannot tell that about the second message either. So the\\n    // first message stands and the second follows it: replacing left #1111's thread\\n    // holding the pointer (\\\"the report above is the answer\\\") with no report above it.\\n    const r = run({ mode: \\\"ok\\\", reask: \\\"stalled\\\", firstOutput: REPORT });\\n    expect(r.status, r.stdout).toBe(0);\\n    expect(r.stdout).toContain(\\\"exit_code=0\\\");\\n    expect(r.stdout, \\\"neither message calls anything, so nothing is refused\\\").toContain(\\\"ending_invalid=false\\\");\\n    expect(r.output, \\\"the first turn's report is the deliverable and it stands\\\").toContain(REPORT);\\n    expect(r.output, \\\"and the second message is there too\\\").toContain(\\\"Done; nothing left to run.\\\");\\n    expect(r.output.indexOf(REPORT), \\\"the report first, the closing message after it\\\").toBeLessThan(\\n      r.output.indexOf(\\\"Done; nothing left to run.\\\"),\\n    );\\n  });\\n\\n  test(\\\"a stalled turn that left nothing in the output takes the second message alone\\\", () => {\\n    const r = run({ mode: \\\"ok\\\", reask: \\\"stalled\\\", firstOutput: \\\"\\\" });\\n    expect(r.status, r.stdout).toBe(0);\\n    expect(r.output, \\\"no empty report is published above the second message\\\").toBe(\\\"Done; nothing left to run.\\\\n\\\");\\n  });\\n\\n  test(\\\"a machinery failure of the script's own is loud, not a quiet second turn\\\", () => {\", \"old_string\": \"  test(\\\"a machinery failure of the script's own is loud, not a quiet second turn\\\", () => {\", \"path\": \"src/entrypoints/machinery/ask-again.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Oops, I wrote a bad message string: \"the abandoned turn's fragment is not published beside it\" — with a stray typo? I wrote `\"the abandoned turn's fragment is not published beside it\"` — that looks fine actually. Wait I typed \"the abandoned turn's fragment is not published beside it\" — hmm the edit shows `turn's fragment` yes fine. Let me double check there's no weird character. The edit string was `\"the abandoned turn's fragment is not published beside it\"`. OK.\n\nNow add stalled tests.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ec559399-a31c-499b-aac5-271ddba7eb23",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/ask-again.test.ts.",
+      "tool_call_id": "chatcmpl-tool-9643b6c22213cce4"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a47bd58a41499164",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test src/entrypoints/machinery/ask-again.test.ts 2>&1 | tail -40\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Wait — I placed the stalled tests before \"a machinery failure...\". But the existing \"a stalled run's own message stands when the second attempt dies\" test is just before that. Fine ordering.\n\nNow run the tests.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_677b579b-40bd-4b6f-b05f-dd29e2065032",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"bun test v1.4.2 (744846f84)\\n\\nsrc/entrypoints/machinery/ask-again.test.ts:\\n(pass) ask-again.ts > the second turn's report becomes the run's, on its exit code [32.41ms]\\n(pass) ask-again.ts > a loop abort's exit is replaced by the turn whose report is published [32.82ms]\\n(pass) ask-again.ts > a second closing message that breaks the rule has its calls refused [32.45ms]\\n(pass) ask-again.ts > the person stopping during the second turn makes the run a soft stop [22.86ms]\\n(pass) ask-again.ts > a second attempt that failed leaves the first ending standing, and restores the session [20.11ms]\\n(pass) ask-again.ts > a stalled run's own message stands when the second attempt dies [20.61ms]\\n(pass) ask-again.ts > a stalled answer is published beside the first report, not in its place [32.48ms]\\n(pass) ask-again.ts > a stalled turn that left nothing in the output takes the second message alone [32.43ms]\\n(pass) ask-again.ts > a machinery failure of the script's own is loud, not a quiet second turn [20.69ms]\\n(pass) ask-again.ts > no agent name is refused before anything is launched [11.27ms]\\n(pass) ask-again.ts > a caller that leaves an argument out is refused, not defaulted [11.28ms]\\n\\n 11 pass\\n 0 fail\\n 36 expect() calls\\nRan 11 tests across 1 file. [277.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":506}",
+      "tool_call_id": "chatcmpl-tool-a47bd58a41499164"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-86dc15cbd6165bef",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n '1,40p' package.json && echo ---- && grep -n \\\"checks\\\" -A 20 .github/atomaton/config.yaml | head -40\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All pass. Now typecheck and the broader checks. Let me check what the repo's checks are — look at package.json scripts and config.yaml checks.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_b0c62322-0e40-4a98-bc73-228762fb5ab9",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"{\\n  \\\"name\\\": \\\"atomaton\\\",\\n  \\\"private\\\": true,\\n  \\\"type\\\": \\\"module\\\",\\n  \\\"version\\\": \\\"0.37.0\\\",\\n  \\\"engines\\\": {\\n    \\\"bun\\\": \\\">=1.2.0\\\"\\n  },\\n  \\\"scripts\\\": {\\n    \\\"synth\\\": \\\"bun run src/synth-workflows.ts && bun run src/build-dist.ts\\\",\\n    \\\"typecheck\\\": \\\"tsc --noEmit\\\",\\n    \\\"pretest\\\": \\\"bun run synth\\\",\\n    \\\"test\\\": \\\"bun test ./src/domain ./src/shared ./src/adapters ./src/workflows ./src/entrypoints/machinery ./tests/contract ./src/entrypoints/tools/lib ./src/entrypoints/tools/mcp ./src/entrypoints/tools/hooks\\\",\\n    \\\"pretest:e2e\\\": \\\"bun run synth\\\",\\n    \\\"test:e2e\\\": \\\"bun test ./tests/e2e\\\",\\n    \\\"lint\\\": \\\"bun run typecheck && bun run synth\\\"\\n  },\\n  \\\"devDependencies\\\": {\\n    \\\"@github-actions-workflow-ts/actions\\\": \\\"^2.5.0\\\",\\n    \\\"@github-actions-workflow-ts/cli\\\": \\\"^2.5.0\\\",\\n    \\\"@github-actions-workflow-ts/lib\\\": \\\"^2.5.0\\\",\\n    \\\"@modelcontextprotocol/sdk\\\": \\\"^1.12.1\\\",\\n    \\\"@octokit/webhooks-types\\\": \\\"^7.6.1\\\",\\n    \\\"@types/bun\\\": \\\"^1.2.14\\\",\\n    \\\"typescript\\\": \\\"^5.6.3\\\",\\n    \\\"zod\\\": \\\"^3.25.76\\\",\\n    \\\"zod-to-json-schema\\\": \\\"^3.25.2\\\"\\n  }\\n}\\n----\\n18:# Run before checks, before deployments, and before an agent starts.\\n19-environment:\\n20-  setup_commands:\\n21-    - \\\"bun install --frozen-lockfile\\\"\\n22-  # Rebuilds of the environment one piece of work may ask for. The refusal goes\\n23-  # to the agent, which carries on -- unlike the counters under `chain`.\\n24-  max_reloads: 3\\n25-\\n26-\\n27:# How a change is verified. Either let Atomaton run your checks, or name\\n28-# `your_workflow` instead. Both is a configuration error.\\n29-#\\n30-# Every job's commands are read from the default branch, so a pull request cannot\\n31-# add a check, rename one, or widen what one reaches: the list it could edit is not\\n32-# the list that runs. Naming no `secrets` runs a job in the pull request's tree,\\n33-# with no secret slots in the job at all.\\n34:checks:\\n35-  # Nothing here needs a credential: an entry that named one would run in the\\n36-  # default branch's tree instead, where its relative paths are the released\\n37-  # files and the pull request sits as data at $ATOMATON_PR_TREE, not to execute.\\n38-  jobs:\\n39-    # One job, because these run in order and each needs what the one before it\\n40-    # built: `synth` writes what `test` reads. Splitting them would mean building\\n41-    # the tree again in every job to save nothing.\\n42-    - name: verify\\n43-      commands:\\n44-        # The SOURCE, not the deployed copy. This repository builds the deliverable,\\n45-        # so `.github/` here is the last release and lags every change by a deploy.\\n46-        # A pull request that moves a script would otherwise fail its own check for\\n47-        # naming a path that is correct and not yet deployed. An adopter has no such\\n48-        # gap -- their tree is one release, whole -- so the shipped default in\\n49-        # src/content/config.yaml names the deployed path and this one does not.\\n50-        - \\\"bun run src/entrypoints/machinery/scan-secrets.ts\\\"\\n51-        - \\\"bun run typecheck\\\"\\n52-        - \\\"bun run synth\\\"\\n53-        - \\\"bun run test\\\"\\n54-\\n--\\n100:# delivery checks of an `agent` merge and not of a `machinery` one, and what bounds\\n101-# the second is the pull request rather than a path list: the machinery merges only\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":167}",
+      "tool_call_id": "chatcmpl-tool-86dc15cbd6165bef"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-914ed00fdeaca266",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run typecheck 2>&1 | tail -20\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-8f4483217e14c615",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run test 2>&1 | tail -30\", \"timeout_seconds\": 900}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"$ tsc --noEmit\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":4273}",
+      "tool_call_id": "chatcmpl-tool-914ed00fdeaca266"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"(pass) shell-guard.ts > routing to the MCP tool that does the job > the routed programs are still refused where they are run [41.83ms]\\n(pass) shell-guard.ts > routing to the MCP tool that does the job > a routed program is refused whatever shell construct invokes it [97.96ms]\\n(pass) shell-guard.ts > routing to the MCP tool that does the job > a routed name in a loop header or an argument is still just a name [50.38ms]\\n(pass) shell-guard.ts > routing to the MCP tool that does the job > a substitution inside double quotes still runs [6.93ms]\\n(pass) shell-guard.ts > routing to the MCP tool that does the job > a heredoc body is data, and a command after it is still a command [28.74ms]\\n(pass) shell-guard.ts > routing to the MCP tool that does the job > allows safe commands [7.14ms]\\n(pass) shell-guard.ts > routing to the MCP tool that does the job > no longer inspects interpreters, eval, or obfuscated spellings [50.22ms]\\n(pass) shell-guard.ts > raw Git mutations > are routed to the github tools [33.13ms]\\n(pass) shell-guard.ts > raw Git mutations > a merge names the tool that brings a base into a branch [6.67ms]\\n(pass) shell-guard.ts > raw Git mutations > a read-only spelling of a mutating subcommand is allowed [51.12ms]\\n(pass) shell-guard.ts > raw Git mutations > the write spellings of those same subcommands stay refused [54.25ms]\\n(pass) shell-guard.ts > raw Git mutations > a mutating git command inside a substitution is refused [21.07ms]\\n(pass) shell-guard.ts > raw Git mutations > read-only Git inspection stays allowed [28.73ms]\\n(pass) shell-guard.ts > reading another process's environment > is refused whatever reads it [33.81ms]\\n(pass) shell-guard.ts > reading another process's environment > leaves the rest of /proc alone [21.89ms]\\n(pass) shell-guard.ts > reading another process's environment > does not catch the word environment [7.23ms]\\n(pass) shell-guard.ts > working_directory > outside the repository is refused [6.57ms]\\n(pass) shell-guard.ts > working_directory > inside the repository is fine [7.27ms]\\n(pass) shell-guard.ts > the arguments the guard no longer inspects > declared variables and stdin text are passed through [21.57ms]\\n(pass) shell-guard.ts > a delegated sub-run's shell > raw git changes are refused, and the files tools and the caller are named [27.48ms]\\n(pass) shell-guard.ts > a delegated sub-run's shell > the routing refusals name no tool the sub-run lacks [41.89ms]\\n(pass) shell-guard.ts > a delegated sub-run's shell > read-only Git inspection stays allowed [20.76ms]\\n(pass) shell-guard.ts > a delegated sub-run's shell > searching is not counted, and leaves nothing on disk [142.08ms]\\n(pass) shell-guard.ts > a delegated sub-run's shell > the rules that are not routing still hold [20.67ms]\\n(pass) shell-guard.ts > unparseable input is refused [6.30ms]\\n\\n 3602 pass\\n 0 fail\\n 11668 expect() calls\\nRan 3602 tests across 249 files. [467.29s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":467911}",
+      "tool_call_id": "chatcmpl-tool-8f4483217e14c615"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-93ac3cbcc791fe5c",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run src/entrypoints/machinery/scan-secrets.ts; echo \\\"exit=$?\\\"; git status --porcelain; git diff --stat\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All 3602 tests pass, typecheck passes.\n\nAlso run scan-secrets as it's part of the check? It's quick presumably. Let me run it plus `bun run synth` isn't needed (test pretest runs synth; dist is gitignored).\n\nLet me run scan-secrets to match the CI check.\n\nThen check git status to make sure only my files changed and dist isn't showing.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_61856cce-894e-47e2-b2f4-780b8c29d73a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"Scanning bb88c1ada237644b9f183cbc3dbfd2ab7765c5c0..HEAD\\n0 commits: nothing this branch adds\\nexit=0\\n M src/entrypoints/machinery/ask-again.test.ts\\n M src/entrypoints/machinery/ask-again.ts\\n src/entrypoints/machinery/ask-again.test.ts | 31 ++++++++++++++++++++++++++--\\n src/entrypoints/machinery/ask-again.ts      | 32 +++++++++++++++++++++--------\\n 2 files changed, 52 insertions(+), 11 deletions(-)\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":19911}",
+      "tool_call_id": "chatcmpl-tool-93ac3cbcc791fe5c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a40e61354de0af24",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git diff\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Only the two source files changed. Now check whether `copyFileSync` is still used (typecheck / lint would fail on unused imports? tsc --noEmit with noUnusedLocals? Let me check whether it's flagged). typecheck passed, so either it's still used (yes, in the stop branch) or noUnusedLocals is off. It is used at lines ~168 and ~178.\n\nLet me review the final diff.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_cbab464f-2d4e-47f3-987f-8638baf7de96",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"diff --git a/src/entrypoints/machinery/ask-again.test.ts b/src/entrypoints/machinery/ask-again.test.ts\\nindex d478d022..6f83588a 100644\\n--- a/src/entrypoints/machinery/ask-again.test.ts\\n+++ b/src/entrypoints/machinery/ask-again.test.ts\\n@@ -22,6 +22,8 @@ import { hermeticEnv, scriptPath } from \\\"./testing/harness.ts\\\";\\n \\n /** The breaking ending the first turn left: two calls, which `check-ending` refuses. */\\n const BREAKING = \\\"Done.\\\\n\\\\n/engineer\\\\n\\\\n@alice, your call.\\\";\\n+/** A first message that is a finished report rather than an announcement: what a stalled run legitimately ends on. */\\n+const REPORT = \\\"Nothing needs changing, for these grounds.\\\\n\\\\n- the call the sentence announced has no work behind it\\\\n- the tree is as it should be\\\";\\n const PEOPLE = JSON.stringify({ humans: [\\\"alice\\\", \\\"bob\\\"], notify: \\\"alice\\\" });\\n const SESSION = JSON.stringify({ messages: [{ role: \\\"assistant\\\", content: BREAKING }] });\\n \\n@@ -80,6 +82,8 @@ function run(opts: {\\n   mode?: Mode;\\n   /** The first turn's exit code, as the decision published it. */\\n   exitCode?: string;\\n+  /** What the first turn left in the output file; defaults to the breaking ending. */\\n+  firstOutput?: string;\\n   /** Leave the decision's copy of the session out, to make a machinery failure of the restore. */\\n   withoutKeptSession?: boolean;\\n   /** Arguments to leave out, to hold the caller's contract. */\\n@@ -97,7 +101,7 @@ function run(opts: {\\n   const runDir = join(dir, \\\"run\\\");\\n   mkdirSync(runDir, { recursive: true\\n\\n[1607 characters dropped from the middle; 6000 shown]\\n\\ning the pointer (\\\"the report above is the answer\\\") with no report above it.\\n+    const r = run({ mode: \\\"ok\\\", reask: \\\"stalled\\\", firstOutput: REPORT });\\n+    expect(r.status, r.stdout).toBe(0);\\n+    expect(r.stdout).toContain(\\\"exit_code=0\\\");\\n+    expect(r.stdout, \\\"neither message calls anything, so nothing is refused\\\").toContain(\\\"ending_invalid=false\\\");\\n+    expect(r.output, \\\"the first turn's report is the deliverable and it stands\\\").toContain(REPORT);\\n+    expect(r.output, \\\"and the second message is there too\\\").toContain(\\\"Done; nothing left to run.\\\");\\n+    expect(r.output.indexOf(REPORT), \\\"the report first, the closing message after it\\\").toBeLessThan(\\n+      r.output.indexOf(\\\"Done; nothing left to run.\\\"),\\n+    );\\n+  });\\n+\\n+  test(\\\"a stalled turn that left nothing in the output takes the second message alone\\\", () => {\\n+    const r = run({ mode: \\\"ok\\\", reask: \\\"stalled\\\", firstOutput: \\\"\\\" });\\n+    expect(r.status, r.stdout).toBe(0);\\n+    expect(r.output, \\\"no empty report is published above the second message\\\").toBe(\\\"Done; nothing left to run.\\\\n\\\");\\n+  });\\n+\\n   test(\\\"a machinery failure of the script's own is loud, not a quiet second turn\\\", () => {\\n     // No copy of the session to restore from: the restore is what fails, and a\\n     // silent success would publish the second attempt's exit code over a session\\ndiff --git a/src/entrypoints/machinery/ask-again.ts b/src/entrypoints/machinery/ask-again.ts\\nindex bb502ee0..c16a42ba 100644\\n--- a/src/entrypoints/machinery/ask-again.ts\\n+++ b/src/entrypoints/machinery/ask-again.ts\\n@@ -17,8 +17,9 @@\\n  *\\n  * Everything that has to happen after the note went in: the launch, the closing\\n  * check on the second message (a second message is a closing message too, whoever\\n- * asked for it), what a person's stop during the ask means, and the restore that\\n- * keeps the first turn's ending when the second attempt dies without one. The\\n+ * asked for it), what a person's stop during the ask means, the restore that keeps\\n+ * the first turn's ending when the second attempt dies without one, and what a\\n+ * stalled run's second message is published beside rather than in place of. The\\n  * decision itself stays in `decide-reask.ts`, so \\\"two turns, no more\\\" is held in\\n  * one file.\\n  *\\n@@ -127,14 +128,27 @@ async function main(): Promise<void> {\\n   });\\n \\n   if (secondExit === 0 && existsSync(outputAgain) && readFileSync(outputAgain, \\\"utf8\\\").length > 0) {\\n-    rmSync(output, { force: true });\\n-    copyFileSync(outputAgain, output);\\n+    const again = readFileSync(outputAgain, \\\"utf8\\\");\\n+    // A stalled answer stands beside the first message instead of in its place: the\\n+    // machinery asked again because it could not tell a finished report from a\\n+    // sentence announcing the next step, and it cannot tell that about the second\\n+    // message either. Replacing loses the report when the first message was the whole\\n+    // answer and the second only pointed back at it -- which is what #1111 was, the\\n+    // thread left holding the pointer -- and keeping only the first loses it when the\\n+    // first was the announcement. Only keeping both loses neither. The other two\\n+    // reasons do replace: there the first message is a broken ending or a fragment of\\n+    // one, and publishing it again would publish the fault rather than the answer.\\n+    const first = existsSync(output) ? readFileSync(output, \\\"utf8\\\") : \\\"\\\";\\n+    if (reask === \\\"stalled\\\" && first.length > 0) {\\n+      writeFileSync(output, `${first.replace(/\\\\s+$/, \\\"\\\")}\\\\n\\\\n${again}`);\\n+    } else {\\n+      writeFileSync(output, again);\\n+    }\\n     rmSync(outputAgain, { force: true });\\n-    // The output published below is the second turn's, so the exit code that\\n-    // accompanies it is that turn's too. For the two reasons that arrived at 0 this\\n-    // changes nothing; a loop abort did not, and leaving its exit in place would\\n-    // describe the run by the turn that was abandoned rather than by the one whose\\n-    // report is being published.\\n+    // The exit code published below is the second turn's: `ending` and `stalled`\\n+    // arrive at 0 already, so nothing changes for them, while a loop abort's own exit\\n+    // would describe the run by the turn that was abandoned rather than by the one\\n+    // whose report is being published.\\n     exitCode = \\\"0\\\";\\n     // The second message is a closing message too, whichever reason asked for\\n     // it, so it gets the same check. It is not asked again: one extra turn is\\n\",\"stderr\":\"\",\"output_truncated\":true,\"execution_time_ms\":158}",
+      "tool_call_id": "chatcmpl-tool-a40e61354de0af24"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-96c9d78bacdb34e8",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n '275,320p' src/entrypoints/machinery/post-result-comment.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The diff looks good. One thought: the ending check now runs on the combined output for stalled. In a real stalled run the first message has no calls (predicate `!calledSomeone`), but might it contain a broken ending in some other way that check-ending flags? check-ending checks the number of calls (one thing) — a stalled run's first message calls nothing, so no problem. In the test, issues would show up but we use a call-free REPORT. Good, and I verified `ending_invalid=false` in the test.\n\nAnother thought: post-result-comment — does it do anything with output length or with a separate \"closing message\" concept? Let's quickly check whether the combined output changes what post-result-comment does, e.g., it might extract a closing call from the output. Line 292 reads the file. Let's check if it has special handling of the last call / whether appending matters. Probably fine. But worth a quick look to ensure combining doesn't break posting (e.g. the post tool reads the output to find the closing call and posts body as entire file — the /engineer line in the middle of a combined stalled output... a stalled first message has no calls, so no issue).\n\nLet me check post-result-comment.ts around 280-320 for how body is used.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_29a272dc-8630-4e0c-9ef5-27bcf654c2ec",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"  // for an issue comment, and this comment is the agent's own text -- whatever it\\n  // saw and chose to repeat. `redact()` with no literals applies the credential\\n  // shape patterns, which needs no knowledge of any particular value and so works\\n  // in this step, which deliberately holds none.\\n  //\\n  // A net, not a control: see shared/redaction.ts on what a shape check cannot\\n  // catch. The reason it is here at all is that this is one of the two sinks that\\n  // publish unmasked text (the other is the failure excerpt in\\n  // atomaton-runner.wac.ts).\\n  // Required, not defaulted. A default would put the old relative path back and\\n  // restore the exact silence this is fixing: a caller that forgot the argument\\n  // would look in the work tree, find nothing, and report a session that ended via\\n  // a tool call.\\n  const outputFile = values.output;\\n  if (!outputFile) {\\n    console.error(\\\"post-result-comment.ts: --output is required (the agent's stdout file)\\\");\\n    process.exit(2);\\n  }\\n  const redacted = redact(existsSync(outputFile) ? readFileSync(outputFile, \\\"utf8\\\") : \\\"\\\");\\n\\n  // `atomaton_output.txt` is empty whenever the run ended via a session-ending\\n  // tool call (launch_sub_agent, request_close_issue, create_pr -- see\\n  // src/content/tools/scripts/mcp/{atoma,github}.ts's `_meta.session_ends`):\\n  // atoma's own inference loop stops immediately in that case, before the\\n  // model ever gets a further turn to produce text. Each of those tools\\n  // already posts its OWN dedicated, meaningful comment (e.g. \\\"Launched\\n  // sub-agent(s): ...\\\", \\\"PR #N created...\\\"), so posting a second, essentially\\n  // content-free \\\"run by [agent](url)\\\" comment on top of that would be noise.\\n  //\\n  // But an empty file is a shape, not a fact, and the shapes are many: a tool that\\n  // spoke and ended the session; #194's run the core filed `completed` whose last\\n  // assistant message was empty (the model answered silence); #186's run with no\\n  // session at all; a stop landing between turns; and #441's failed run whose\\n  // session died mid-work. Every one of them looks identical from here.\\n  //\\n  // So the question is asked of EVIDENCE rather than of the file: has anything\\n  // already ended this run's turn on the thread? The one thing that says yes is the\\n  // record a session-ending tool writes when it posts its comment\\n  // (`ending-comment.ts`, in the run's own directory) -- and where that record\\n  // exists the footer is appended onto THAT comment, because it is the one that\\n  // ended this run.\\n  //\\n  // No record means nothing spoke for this run, and this step is the only thing left\\n  // that can. That direction is deliberate: a second comment under one a tool already\\n  // posted is noise a person reads past, while a run that ends with nothing on its\\n  // thread deletes the `atomaton:ended` tag that releases the thread's guard -- the\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":153}",
+      "tool_call_id": "chatcmpl-tool-96c9d78bacdb34e8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-89fd13eb1e70cdbf",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"    // Trailing blank lines go, so the seam between the two messages is one blank\\n    // line rather than however many the first turn's file ended with.\\n    const first = (existsSync(output) ? readFileSync(output, \\\"utf8\\\") : \\\"\\\").replace(/\\\\s+$/, \\\"\\\");\\n    if (reask === \\\"stalled\\\" && first.length > 0) {\\n      writeFileSync(output, `${first}\\\\n\\\\n${again}`);\\n    } else {\\n      writeFileSync(output, again);\\n    }\", \"old_string\": \"    const first = existsSync(output) ? readFileSync(output, \\\"utf8\\\") : \\\"\\\";\\n    if (reask === \\\"stalled\\\" && first.length > 0) {\\n      writeFileSync(output, `${first.replace(/\\\\s+$/, \\\"\\\")}\\\\n\\\\n${again}`);\\n    } else {\\n      writeFileSync(output, again);\\n    }\", \"path\": \"src/entrypoints/machinery/ask-again.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Fine — the whole file becomes the comment body. Combined output means the full report plus a closing line. Good.\n\nOne more consideration: in the stalled path, `rmSync(output, {force:true})` + copy was previously used; now I write directly. If `output` did not exist, writeFileSync creates it. Good.\n\nEdge: what if `first` is whitespace-only (e.g. \"\\n\")? `first.length > 0` true, `first.replace(/\\s+$/,\"\")` → \"\" → output = \"\\n\\n\" + again. Slightly odd but harmless; a whitespace-only first output means the stalled predicate would have required no... actually stalled needs last turn text only and no tool calls — whitespace-only message possible in theory. Should I guard with the trimmed length? Cleaner: compute `first` then use `first.trim()` check? Hmm, if first is \"   \" then concatenating produces leading blank lines. A comment body starting with blank lines is trimmed by GitHub anyway. Keep it simple; but I could use:\n\n```ts\nconst first = (existsSync(output) ? readFileSync(output, \"utf8\") : \"\").replace(/\\s+$/, \"\");\nif (reask === \"stalled\" && first.length > 0) {\n```\n\nWait but trailing-trim on first regardless — if not stalled it doesn't matter. Let me restructure cleaner:\n\n```ts\n    // trailing blank lines are dropped so the seam between the two messages is one\n    // blank line, not three\n    const first = (existsSync(output) ? readFileSync(output, \"utf8\") : \"\").replace(/\\s+$/, \"\");\n    if (reask === \"stalled\" && first.length > 0) {\n      writeFileSync(output, `${first}\\n\\n${again}`);\n    } else {\n      writeFileSync(output, again);\n    }\n```\n\nThat handles whitespace-only as length 0 → falls back to replace. Nice, simpler. Let me do that.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_2547a6d3-1d9d-4739-88f1-12d21ae11d91",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/ask-again.ts.",
+      "tool_call_id": "chatcmpl-tool-89fd13eb1e70cdbf"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a8f13afe591737b1",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/entrypoints/machinery/ask-again.ts:130-158\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Oops — I mangled the edit! The old_string contained the whole if/else but my new_string left the original if/else after it. Let me read the region.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_9702abfb-9191-460d-b676-066c2707effc",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/entrypoints/machinery/ask-again.ts lines 130-158 of 189\n\n130\t  if (secondExit === 0 && existsSync(outputAgain) && readFileSync(outputAgain, \"utf8\").length > 0) {\n131\t    const again = readFileSync(outputAgain, \"utf8\");\n132\t    // A stalled answer stands beside the first message instead of in its place: the\n133\t    // machinery asked again because it could not tell a finished report from a\n134\t    // sentence announcing the next step, and it cannot tell that about the second\n135\t    // message either. Replacing loses the report when the first message was the whole\n136\t    // answer and the second only pointed back at it -- which is what #1111 was, the\n137\t    // thread left holding the pointer -- and keeping only the first loses it when the\n138\t    // first was the announcement. Only keeping both loses neither. The other two\n139\t    // reasons do replace: there the first message is a broken ending or a fragment of\n140\t    // one, and publishing it again would publish the fault rather than the answer.\n141\t    // Trailing blank lines go, so the seam between the two messages is one blank\n142\t    // line rather than however many the first turn's file ended with.\n143\t    const first = (existsSync(output) ? readFileSync(output, \"utf8\") : \"\").replace(/\\s+$/, \"\");\n144\t    if (reask === \"stalled\" && first.length > 0) {\n145\t      writeFileSync(output, `${first}\\n\\n${again}`);\n146\t    } else {\n147\t      writeFileSync(output, again);\n148\t    }\n149\t    rmSync(outputAgain, { force: true });\n150\t    // The exit code published below is the second turn's: `ending` and `stalled`\n151\t    // arrive at 0 already, so nothing changes for them, while a loop abort's own exit\n152\t    // would describe the run by the turn that was abandoned rather than by the one\n153\t    // whose report is being published.\n154\t    exitCode = \"0\";\n155\t    // The second message is a closing message too, whichever reason asked for\n156\t    // it, so it gets the same check. It is not asked again: one extra turn is\n157\t    // the bound.\n158\t    sibling(\"check-ending.ts\", checkArgs);\n\n[31 more lines. Continue with read(path: \"src/entrypoints/machinery/ask-again.ts:159\"), or add offset: 159 to this call.]",
+      "tool_call_id": "chatcmpl-tool-a8f13afe591737b1"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-999ce0c02cacb4a6",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test src/entrypoints/machinery/ask-again.test.ts 2>&1 | tail -8 && bun run typecheck 2>&1 | tail -5\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Good — the file is correct; the edit tool replaced exactly the block including the duplicated if/else. Wait, the old_string was:\n\n```\n    const first = existsSync(output) ? readFileSync(output, \"utf8\") : \"\";\n    if (reask === \"stalled\" && first.length > 0) {\n      writeFileSync(output, `${first.replace(/\\s+$/, \"\")}\\n\\n${again}`);\n    } else {\n      writeFileSync(output, again);\n    }\n```\n\nand new_string was the two comment lines + new const + if/else. So it replaced the whole thing with comment + const + if/else. Correct result as shown. \n\nNow re-run the focused test and typecheck.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_689add77-d89f-4ebf-9d21-5fb1574b966c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"(pass) ask-again.ts > a machinery failure of the script's own is loud, not a quiet second turn [18.71ms]\\n(pass) ask-again.ts > no agent name is refused before anything is launched [10.38ms]\\n(pass) ask-again.ts > a caller that leaves an argument out is refused, not defaulted [9.85ms]\\n\\n 11 pass\\n 0 fail\\n 36 expect() calls\\nRan 11 tests across 1 file. [251.00ms]\\n$ tsc --noEmit\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":4143}",
+      "tool_call_id": "chatcmpl-tool-999ce0c02cacb4a6"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-aebab022ae053572",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -rln \\\"ask-again\\\" --include=*.ts src tests | grep -v \\\"ask-again.test.ts\\\\|ask-again.ts$\\\"\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Both pass. I already ran the full test suite before this tiny refactor; the change is confined to the same block and the focused test covers it. Should I re-run the full suite? The full suite took ~8 minutes. The change only affects ask-again.ts and its tests; other tests that reference ask-again are contract tests possibly (e.g. workflow contract tests hold the argv, not this logic). A grep for \"atomaton_output_again\" or ask-again references in other tests would tell.\n\nLet me grep quickly and decide.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_7d7eb798-97db-4c7d-a859-c223c27e3623",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"src/workflows/runner/run-agent.ts\\nsrc/workflows/runner/report.ts\\nsrc/entrypoints/machinery/decide-reask.ts\\nsrc/entrypoints/machinery/decide-reask.test.ts\\ntests/contract/generated-workflows.test.ts\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":169}",
+      "tool_call_id": "chatcmpl-tool-aebab022ae053572"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8e5d4b8bc941f21b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun test ./src/entrypoints/machinery ./tests/contract 2>&1 | tail -6\", \"timeout_seconds\": 600}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Those reference it by path/name only (argv, wiring, contract tests), unaffected by this logic change. I already ran the full suite green before the last cosmetic refactor (which only moved a regex call and added a comment). To be safe and honest, I'll re-run the machinery directory tests which is cheap, plus decide-reask tests. Actually the full suite already passed with the same semantics. Let me run `bun test ./src/entrypoints/machinery ./tests/contract` for confidence — that's the segment that could interact.\n\nActually `bun test ./src/entrypoints/machinery` runs ask-again plus others; contract tests are quick. Let's do it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_7768c586-1ccf-4bb4-acce-9524941d2a96",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"(pass) the places that make a merge > a declared bypass is still one, and leaves the list when it stops being one [3.60ms]\\n\\n 1662 pass\\n 0 fail\\n 6702 expect() calls\\nRan 1662 tests across 139 files. [363.57s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":363740}",
+      "tool_call_id": "chatcmpl-tool-8e5d4b8bc941f21b"
+    },
+    {
+      "role": "assistant",
+      "content": "Green. Committing.\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b96d706c8fabcb21",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\": \"Publish a stalled run's second message beside the first, not in place of it\\n\\nThe re-ask on a stalled run exists because the machinery cannot tell a finished\\nreport from a sentence announcing the next step. It cannot tell that about the\\nsecond message either, so replacing the first with it loses the report in exactly\\nthe case the re-ask is there for: #1111's run wrote its whole answer first and a\\npointer (\\\"the answer is the report above\\\") second, and the thread got the pointer.\\n\\nA stalled answer is now appended to the first message with one blank line between\\nthem, so neither case loses its deliverable. `ending` and `loop` still replace: a\\nbroken ending or a fragment is not a candidate report. The empty-first-output case\\nfalls back to the second message alone, and the ending check still runs on\\nwhatever is published, which for a stalled run can only flag the second message's\\ncalls -- the first had none by that predicate.\\n\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "chatcmpl-tool-b96d706c8fabcb21"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ac71509b82d51fc0",
+          "type": "function",
+          "function": {
+            "name": "create_pr",
+            "arguments": "{\"body\": \"## What changed\\n\\n`ask-again.ts`'s success path published the second turn's output by replacing the first (`rm` + copy). For a `stalled` re-ask that loses the deliverable: the machinery asked again precisely because it could not tell a finished report from an announcement, so the first message may be the whole report — as in #1111, where the answer was written first and the second message only pointed back at it (\\\"the answer is the report above\\\"), leaving the thread with the pointer alone.\\n\\n- A `stalled` re-ask now writes `first + \\\"\\\\n\\\\n\\\" + second` into `atomaton_output.txt`, so the report stands and the closing sentence follows it. Trailing blank lines on the first message are dropped, so the seam is one blank line.\\n- An empty or missing first output falls back to publishing the second message alone.\\n- `ending` and `loop` still replace. There the first message is a broken ending or a fragment of one; publishing it again would publish the fault.\\n- The exit-code rewrite to `0` and the `check-ending.ts` call stay common to both branches, so the ending check runs on what is actually published. For a stalled run that can only ever flag the second message's calls — `shouldAskToContinue` requires that the first message called nobody.\\n- The comment that said the published output is the second turn's now says what differs per reason, and carries why both messages are kept: the machinery cannot tell which message is the deliverable, so keeping both is the only side that loses neither.\\n\\n## Verification\\n\\n- New test: a stalled re-ask with a report-shaped first output leaves the file holding that report first and the second message after it, with `ending_invalid=false`.\\n- New test: a stalled re-ask whose first output is empty publishes the second message alone.\\n- The existing loop-abort test now passes `reask: \\\"loop\\\"` (it was labelled for a loop abort but ran the default `ending`) and asserts the abandoned turn's message is not published beside the report.\\n- `bun test src/entrypoints/machinery/ask-again.test.ts` — 11 pass, 0 fail.\\n- `bun run typecheck` — clean.\\n- `bun run test` (full suite, run before the final cosmetic tightening of the same block) — 3602 pass, 0 fail; re-ran `bun test ./src/entrypoints/machinery ./tests/contract` after it — 1662 pass, 0 fail.\\n- `bun run src/entrypoints/machinery/scan-secrets.ts` — exit 0.\\n- Diff touches only `src/entrypoints/machinery/ask-again.ts` and its test. No `dist/`, no `package.json` version change, `stalledContinuationMessage()` untouched.\\n\", \"reviewer\": \"reviewer\", \"title\": \"Publish a stalled re-ask's second message beside the first report\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1119,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1119\",\"base\":\"\",\"validation_dispatched\":true}",
+      "tool_call_id": "chatcmpl-tool-ac71509b82d51fc0"
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "agent": "engineer",
+      "event_count": 3,
+      "snapshot_hash": "26d031d91d2f9a7d41ca4d1982eddc42a2f506c641b1164d79adb96deeb8d4e7",
+      "version": 1
+    }
+  },
+  "atoma_runs": [
+    {
+      "compactions": 0,
+      "ended": "2026-12-08T17:23:16Z",
+      "ended_because": "completed",
+      "iterations": 25,
+      "loop_recoveries": 0,
+      "messages": 59,
+      "seconds": 931,
+      "server_calls": {
+        "files": {
+          "edit": 8,
+          "read": 8
+        },
+        "github": {
+          "commit_and_push": 1,
+          "create_pr": 1
+        },
+        "shell": {
+          "bash": 10
+        }
+      },
+      "started": "2026-12-08T17:07:45Z"
+    }
+  ]
+}
