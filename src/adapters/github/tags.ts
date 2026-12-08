@@ -620,15 +620,27 @@ export function withLLMContext(value: "include" | "exclude", body: string): stri
 }
 
 /**
- * The stop request with no receipt around it: the tag a running job polls for, and
- * nothing a person has to read.
+ * The line a person reads under the stop tags.
+ *
+ * GitHub renders neither tag, so a body of tags alone reaches the page as a comment
+ * somebody posted and left blank (#1110) — the same reason the claim marker carries
+ * one (`claim-turn.ts`, #349). It is the sentence the full receipt opens with, spelled
+ * once here so the two cannot drift; `request-stop.ts` reads it from here.
+ */
+export const STOP_REQUEST_NOTICE = "Atomaton: stop requested.";
+
+/**
+ * The stop request with no receipt around it: the tag a running job polls for, and the
+ * one line that keeps the comment from reading as empty.
  *
  * The comment is the channel — a run learns of a stop only by polling its own thread
- * for `STOP_TAG` — so a receipt that would only repeat the run's own report still
- * posts this. `domain/work/stop-receipt.ts` decides when that happens.
+ * for `STOP_TAG` — so a receipt that would only repeat the run's own report still posts
+ * this. What the suppression leaves off is the receipt's prose, not the comment: the
+ * notification happens either way, and this line says only what the tag already says,
+ * so it adds no news. `domain/work/stop-receipt.ts` decides when that happens.
  */
 export function stopRequestTagsOnly(): string {
-  return withLLMContext("exclude", STOP_TAG.write("requested"));
+  return withLLMContext("exclude", [STOP_TAG.write("requested"), STOP_REQUEST_NOTICE].join("\n"));
 }
 
 // `readAnyParentTag` was here: `PARENT_TAG.read(text) ?? PARENT_ISSUE_TAG.read(text)`,

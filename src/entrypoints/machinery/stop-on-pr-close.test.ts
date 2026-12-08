@@ -285,13 +285,15 @@ describe("stop-on-pr-close.ts", () => {
       });
     }
 
-    test("the person the run will report to is sent the tag alone", () => {
+    test("the person the run will report to is sent the stop request without the receipt", () => {
       const r = runAs("octocat");
       expect(r.status).toBe(0);
-      // The tag is the stop; the prose is the part the run's own report repeats.
+      // The tag is the stop, and the one line under it is what GitHub draws — neither is
+      // the news the run's own report repeats, which is the notice left off here.
       expect(posted(r)).toContain("atomaton:stop=requested");
       expect(posted(r)).toContain("atomaton:llm-context=exclude");
-      expect(posted(r)).not.toContain("Atomaton:");
+      expect(posted(r)).toContain("Atomaton: stop requested.");
+      expect(posted(r)).not.toContain("merged while an agent was working on it");
     });
 
     test("anybody else still gets the notice", () => {

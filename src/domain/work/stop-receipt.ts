@@ -20,16 +20,18 @@
  * report says it again a few seconds later with the part that matters.
  *
  * GitHub notifies a subscriber for every comment on the thread, and neither comment
- * carries an `@` — so the duplicate is a notification, not a mention, and the fix is
- * "do not post the prose" rather than "remove the mention".
+ * carries an `@` — so the duplicate is a notification, not a mention. The notification
+ * cannot be spared, because the tag has to be posted for the run to see it; what is
+ * left off is the prose a person reads, which is the part that says what they just did.
  *
  * ## What is never dropped
  *
  * The comment carrying `atomaton:stop=requested` is the channel, not the receipt: a
  * running job learns of a stop only by polling its own thread for that tag
- * (`watch-for-stop.ts`). So the suppressed case posts the tags alone — the request
- * with no prose around it, which a person is notified about and can read nothing new
- * in.
+ * (`watch-for-stop.ts`). So the suppressed case still posts that comment, with only the
+ * receipt's prose left off: the tags, and one line saying the stop was requested.
+ * GitHub renders the tags not at all, so without that line a posted comment reads as
+ * blank, which is a fault of its own (#1110) — and the line repeats nothing but the tag.
  *
  * ## The direction it fails in
  *
