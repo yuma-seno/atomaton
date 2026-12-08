@@ -82,7 +82,7 @@ The three outcomes every role shares are in `Ending a run` above, and they apply
 | Situation | Outcome |
 | --- | --- |
 | The work is implemented and validated | `commit_and_push`, then `create_pr` |
-| The deliverable is not code — an explanation, an answer, a report | write it as your report, then end with `/atomaton` so the agent that started you is told the work is done |
+| The deliverable is not code — an explanation, an answer, a report | write the answer as your comment, then end with `/atomaton` so the agent that started you is told the work is done |
 | The issue is not engineer-ready | begin the response with `/atomaton`, then name the unresolved concerns |
 | Validation fails for a reason in the issue's own premise | report the contradiction and what you tried, and end — do not implement around it |
 | A pull request you opened has merged and what merged satisfies the issue | `request_close_issue` |
