@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1089: resolve-resume-agent: スレッド読みの失敗を「前回 run がない」に畳まない(#1047 残件)\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1069\n\n## 背景\n\n親 #1069(その親 #1057)の原則:「スレッドの状態だけが全てである」。#1047(!resume の通知が、スレッド読みの失敗を「前回 run がない」と同じに畳む)は兄弟 #1082 が `resume-subtree.ts` と `lastEnding`(`src/adapters/github/work-tree.ts`)で処理したが、#1082 の報告が残件として確定させた箇所がある。\n\n対象: `src/entrypoints/machinery/resolve-resume-agent.ts:55-70` 付近。`commentBodies` の読みが失敗したとき catch で `agent = \"\"` のまま進み、その後 `!resume` found no previous run on this issue to continue` を issue に投稿する。読み失敗と「前回 run がない」を同じ形(空文字)に畳み、失敗を「確認できた事実」として投稿している。\n\n## やること\n\n- 読み失敗と「run がない」を区別する。#1082 が `lastEnding` に導入した形(`readable: true/false` か、失敗を投げる形)に合わせてよい — 同じ語彙に寄せること。\n- 読み失敗時は「前回 run がない」を投稿しない。失敗を警告(`::warning::`)または失敗として扱う。既存の「`!resume` produces no run when it resolves to nothing」の規律は、確認できた「ない」にのみ適用される。\n- 読みが成功した場合の従来挙動は変わらない。\n\n## 受け入れ基準\n\n- スレッド読みが失敗した場合、「found no previous run」を投稿しない(テストで確定)。\n- 失敗は警告または失敗として見える(テストで確定)。\n- 読みが成功した場合の挙動は既存テストどおり(既存テストが通る)。\n\n## 検証\n\n`resolve-resume-agent.test.ts` に上記ケースを追加し、テスト一式が緑。手元で走らない分は PR の CI が担保する(PR 本文に区別して記す)。\n\n## 作業環境の注意(#1069 の子共通)\n\n- この run の checkout は main。`commit_and_push` は `atomaton/issue-1069`(既に兄弟 PR がマージ済み)を対象にする。`resolve-resume-agent.ts` はこのツリーの子が触っていない。#1082 が `lastEnding` と `adapters/github/work-tree.ts` を変えている — 変更が重なる場合は親側の現状を `git show origin/atomaton/issue-1069:<path>` で確認してから編集し、競合時は親側を残して `resolved_paths` で宣言すること。\n- 語彙は #1082 の導入した形(`LastEnding` 相当)に寄せること。第二の表記を作らない。\n\n## クローズ条件\n\nこの Issue の PR が `atomaton/issue-1069` へマージされ、その head で上記テストが緑であること。子自身がマージ後の PR head で確認して閉じる。",
+      "content": "Issue #1089: resolve-resume-agent: スレッド読みの失敗を「前回 run がない」に畳まない(#1047 残件)\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1069\n\n## 背景\n\n親 #1069(その親 #1057)の原則:「スレッドの状態だけが全てである」。#1047(!resume の通知が、スレッド読みの失敗を「前回 run がない」と同じに畳む)は兄弟 #1082 が `resume-subtree.ts` と `lastEnding`(`src/adapters/github/work-tree.ts`)で処理したが、#1082 の報告が残件として確定させた箇所がある。\n\n対象: `src/entrypoints/machinery/resolve-resume-agent.ts:55-70` 付近。`commentBodies` の読みが失敗したとき catch で `agent = \"\"` のまま進み、その後 `!resume` found no previous run on this issue to continue` を issue に投稿する。読み失敗と「前回 run がない」を同じ形(空文字)に畳み、失敗を「確認できた事実」として投稿している。\n\n## やること\n\n- 読み失敗と「run がない」を区別する。#1082 が `lastEnding` に導入した形(`readable: true/false` か、失敗を投げる形)に合わせてよい — 同じ語彙に寄せること。\n- 読み失敗時は「前回 run がない」を投稿しない。失敗を警告(`::warning::`)または失敗として扱う。既存の「`!resume` produces no run when it resolves to nothing」の規律は、確認できた「ない」にのみ適用される。\n- 読みが成功した場合の従来挙動は変わらない。\n\n## 受け入れ基準\n\n- スレッド読みが失敗した場合、「found no previous run」を投稿しない(テストで確定)。\n- 失敗は警告または失敗として見える(テストで確定)。\n- 読みが成功した場合の挙動は既存テストどおり(既存テストが通る)。\n\n## 検証\n\n`resolve-resume-agent.test.ts` に上記ケースを追加し、テスト一式が緑。手元で走らない分は PR の CI が担保する(PR 本文に区別して記す)。\n\n## 作業環境の注意(#1069 の子共通)\n\n- この run の checkout は main。`commit_and_push` は `atomaton/issue-1069`(既に兄弟 PR がマージ済み)を対象にする。`resolve-resume-agent.ts` はこのツリーの子が触っていない。#1082 が `lastEnding` と `adapters/github/work-tree.ts` を変えている — 変更が重なる場合は親側の現状を `git show origin/atomaton/issue-1069:<path>` で確認してから編集し、競合時は親側を残して `resolved_paths` で宣言すること。\n- 語彙は #1082 の導入した形(`LastEnding` 相当)に寄せること。第二の表記を作らない。\n\n## クローズ条件\n\nこの Issue の PR が `atomaton/issue-1069` へマージされ、その head で上記テストが緑であること。子自身がマージ後の PR head で確認して閉じる。",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-07T19:08:30Z",
@@ -1286,14 +1286,381 @@
       "role": "tool",
       "content": "{\"number\":1092,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1092\",\"base\":\"atomaton/issue-1069\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-ab2dd951dcdd44d5"
+    },
+    {
+      "role": "user",
+      "content": "PR #1092: resolve-resume-agent: スレッド読みの失敗を「前回 run がない」に畳まない\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1089\n\n/reviewer\n\nPart of #1089\n## 何が変わったか\n\n`!resume` が resume 先の agent を決める読み(`commentBodies`)が失敗すると、これまでは `catch` で `agent = \"\"` のまま進み、読みが成功して「誰も run していない」と分かった場合と同じ形で issue に `Atomaton: `!resume` found no previous run on this issue to continue.` を投稿していた。読みが失敗したことは「確認できた事実」ではないので、その投稿をやめた(#1047)。\n\n読みは `{readable: true, agent}` / `{readable: false, problem}` の判別可能な形で返る。形は兄弟 #1082 が `adapters/github/work-tree.ts` の `LastEnding` に導入したものと同じ(`readable` と、失敗時の `problem`)、失敗時の文言も同じ `could not read the thread on #N: ...` に揃えた。第二の表記は作っていない。\n\n読み失敗時:\n- issue への投稿はしない。\n- `::warning::could not read the thread on #N: ...; whether there is a run here to continue is unknown, so nothing was resumed.` を stderr に出す(#1082 が `resume-subtree.ts` で採ったのと同じ、警告して先へ進む規律)。\n- step output `agent` は従来どおり空。closing 行は `Nothing to resume: the thread could not be read` で、「何も無かった」とは言わない。\n\n読みが成功した場合の挙動は変えていない(agent があれば `Resuming <agent>`、無ければ従来の issue 投稿)。\n\n## 検証\n\n`src/entrypoints/machinery/resolve-resume-agent.test.ts` に、fake `gh` でスクリプトを実際に起動する 3 ケースを追加した。投稿の有無は `gh` の argv で、出力は `$GITHUB_OUTPUT` の実ファイルで確認している。\n\n- 読めないスレッド(`gh` が非ゼロ終了): `::warning::could not read the thread on #5` が出る / `found no previous run` を含まない / `gh issue comment` が 1 回も飛ばない / `agent` は空。\n- 読めたスレッドが agent を名指す: `agent=engineer`、投稿なし、警告なし。\n- 読めたスレッドが誰も名指さない: `agent` 空、警告なし、`found no previous run` の投稿が 1 件(従来挙動)。\n\n手元で走らせた結果(このブランチ = `atomaton/issue-1069` の先端 + 本変更):\n- `bun test src/entrypoints/machinery/resolve-resume-agent.test.ts` — 9 pass / 0 fail。\n- `bun run test`(全体、pretest の synth 込み)— 3548 pass / 0 fail / 248 files。\n- `bun run typecheck` — 終了 0。\n\nCI の `verify` が同じ suite を回すので、そちらが最終的な担保。手元で走らせていない検証は無い。\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/47899142102)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-07T19:29:28Z",
+        "event_type": "pr_opened",
+        "id": "pr-1092",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n\nmerge を止める欠陥が 1 件あります。`src/entrypoints/machinery/resolve-resume-agent.ts:69-72` のインラインコメントが、この PR がまさにやめた挙動を今の方針として書いたままで、6 行下の新しい分岐（`:75-82`）と矛盾しています。「失敗をログし、下の issue にも書く」という記述を、「失敗は `::warning::` で見せ、issue への投稿は読めて誰も居なかった場合だけ」という現在の挙動に書き直してください。放置すると、この文を信じた次の変更が #1047 の挙動を戻します。\n\n<details><summary>根拠（変更の妥当性と、コメント以外に止めるものが無いことの確認）</summary>\n\n- 問題の一文は `src/entrypoints/machinery/resolve-resume-agent.ts:69-72` の \"This caller's policy differs from `mostRecentAgentOn`'s on purpose: it logs the failure AND says so on the issue below\" です。新しい分岐は失敗時に警告だけを出し（`:80-82`）、`commentOn` は `else if (!target.agent)`（`:83-91`）にあり、`readable` が真のときしか届きません。`ResumeTarget` の doc コメント（`:44-54`）は正しく、そちらとも食い違っています。\n- 語彙は #1082 に揃っていました。`src/adapters/github/work-tree.ts:318-322` の `LastEnding` が `readable` と `problem` の union で、同じ失敗文言が `:349` にあり、新しい `problem` の文面も一致します。警告して先へ進む形も `src/entrypoints/machinery/resume-subtree.ts:87` と同じです。\n- 受け入れ基準の 3 点はテストで押さえられています。読めないスレッドで `::warning::could not read the thread on #5` が出て投稿が 0 件（`src/entrypoints/machinery/resolve-resume-agent.test.ts:121-132`）、読めて agent を名指す場合（`:134-141`）、読めて誰も名指さない場合の従来投稿（`:146-153`）。\n- head のチェック実行 `atomaton-check` は `completed` / `success` で、`verify` の `bun run test` がこのテストを含めて走っています（https://github.com/yuma-seno/atomaton/runs/147089158655）。\n- 削除されたものはありません。消えたのは `catch` 内のログ文言だけで、`Could not read comments on` を参照する箇所は `src` 内に 0 件でした。`mostRecentAgent` / `mostRecentAgentOn` の再エクスポートはそのままです。\n- これが最初のレビューです（提出レビュー 0 件、行コメント 0 件）。\n</details>\n\n## 結論\n\nコメント 1 行の修正以外に、この変更で止めるものは見つかりませんでした。テストが確定させた 3 ケースと語彙は受け入れ基準を満たしており、直せば merge できます。\n\n## 確かめられなかったこと\n\nこの run にはシェルが無いため、テスト一式と typecheck を自分では走らせていません。緑の根拠は head の `atomaton-check` の結果だけで、手元実行の再現はしていません。\n\n## 次の一手\n\nengineer が `:69-72` のコメントを書き直して push し、CI が同じ suite を回します。緑になったら reviewer が再度レビューします。\n\n\n---\n_Tokens: 489805 total (478876 prompt + 10929 completion, 438506 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/47980908577) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-08T03:45:13Z",
+        "event_type": "pr_comment",
+        "id": 7505095201,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/entrypoints/machinery/resolve-resume-agent.test.ts b/src/entrypoints/machinery/resolve-resume-agent.test.ts\nindex 5217c055..d48053ea 100644\n--- a/src/entrypoints/machinery/resolve-resume-agent.test.ts\n+++ b/src/entrypoints/machinery/resolve-resume-agent.test.ts\n@@ -1,11 +1,58 @@\n import { describe, expect, test } from \"bun:test\";\n+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from \"node:fs\";\n+import { tmpdir } from \"node:os\";\n+import { join } from \"node:path\";\n import { mostRecentAgent } from \"./resolve-resume-agent.ts\";\n import { AGENT_TAG, DISPATCH_TAG } from \"../../adapters/github/tags.ts\";\n+import { runWithFakeGh, scriptPath, type FakeGhRule } from \"./testing/harness.ts\";\n \n const from = (agent: string) => `${AGENT_TAG.write(agent)}\\nwork happened`;\n const asked = (agent: string) => `/${agent}`;\n const dispatched = (agent: string) => `${DISPATCH_TAG.write(agent)}\\nAtomaton: \\`${agent}\\` starting on this issue.`;\n \n+/** The thread on #5, as `gh` answers it: whole comment objects, newest last. */\n+function thread(bodies: string[]): FakeGhRule {\n+  return {\n+    match: [\"repos/o/r/issues/5/comments\"],\n+    stdout: JSON.stringify(bodies.map((body, i) => ({ id: i + 1, body }))),\n+  };\n+}\n+\n+/** A thread that could not be read: `gh` exited non-zero, so nothing says anything. */\n+const UNREADABLE: FakeGhRule = {\n+  match: [\"repos/o/r/issues/5/comments\"],\n+  code: 1,\n+  stdout: '{\"message\":\"Not Found\"}',\n+};\n+\n+/**\n+ * Run the script the way `!resume`'s workflow step runs it, and keep the two things a\n+ * caller acts on: the `agent` step output, and every comment that reached the issue.\n+ */\n+function resume(rules: FakeGhRule[]): { status: number | null; stderr: string; agent: string; posted: string[] } {\n+  const dir = mkdtempSync(join(tmpdir(), \"atomaton-resume-\"));\n+  try {\n+    const out = join(dir, \"out\");\n+    writeFileSync(out, \"\");\n+    const r = runWithFakeGh(scriptPath(\"resolve-resume-agent.ts\"), [\"--number\", \"5\"], {\n+      env: { GITHUB_REPOSITORY: \"o/r\", GITHUB_OUTPUT: out },\n+      // A comment post is answered so a case that wrongly makes one fails on the\n+      // assertions below rather than on a fake with no rule for it.\n+      rules: [...rules, { match: [\"issue comment\"], stdout: \"\" }],\n+    });\n+    return {\n+      status: r.status,\n+      stderr: r.stderr,\n+      agent: readFileSync(out, \"utf8\").match(/^agent=(.*)$/m)?.[1] ?? \"\",\n+      posted: r.ghCalls\n+        .filter((argv) => argv.slice(0, 2).join(\" \") === \"issue comment\")\n+        .map((argv) => argv[argv.indexOf(\"--body\") + 1] ?? \"\"),\n+    };\n+  } finally {\n+    rmSync(dir, { recursive: true, force: true });\n+  }\n+}\n+\n describe(\"resolve-resume-agent.ts\", () => {\n   // An issue worked by an atomaton and then an engineer must resume the\n   // engineer. Reading in chronological order would resume whoever went first, for\n@@ -61,3 +108,47 @@ describe(\"resolve-resume-agent.ts\", () => {\n     expect(mostRecentAgent([dispatched(\"atomaton\"), notice])).toBe(\"atomaton\");\n   });\n });\n+\n+/**\n+ * What the script does with the answer, which is where #1047 lived.\n+ *\n+ * The read can fail, and a failure used to arrive as `\"\"` -- the same answer as \"nothing\n+ * has ever run here\" -- and this caller POSTS that answer on the issue. So a thread nobody\n+ * read was reported to the person as a fact about the thread (\"found no previous run\"),\n+ * and the one thing a `!resume` in that state needs to be told is that nobody looked.\n+ */\n+describe(\"resolve-resume-agent.ts under `!resume`\", () => {\n+  test(\"a thread that could not be read is a warning, not a 'found no previous run'\", () => {\n+    const r = resume([UNREADABLE]);\n+\n+    // The failure is visible as itself, and nothing claims the issue never ran.\n+    expect(r.stderr).toContain(\"::warning::could not read the thread on #5\");\n+    expect(r.stderr).toContain(\"whether there is a run here to continue is unknown\");\n+    expect(r.stderr).not.toContain(\"found no previous run\");\n+    expect(r.posted).toEqual([]);\n+    // No agent to start, which is what an empty output means -- the step still answers.\n+    expect(r.agent).toBe(\"\");\n+    expect(r.status).toBe(0);\n+  });\n+\n+  test(\"a thread that was read and names an agent resumes it, and says nothing on the issue\", () => {\n+    const r = resume([thread([from(\"atomaton\"), from(\"engineer\")])]);\n+\n+    expect(r.agent).toBe(\"engineer\");\n+    expect(r.stderr).toContain(\"Resuming engineer\");\n+    expect(r.stderr).not.toContain(\"::warning::\");\n+    expect(r.posted).toEqual([]);\n+  });\n+\n+  // The behaviour this script always had, kept: a thread that WAS read and names nobody\n+  // is a confirmed answer, and the report that `!resume` produced no run goes on the\n+  // issue so the person is not left watching nothing happen.\n+  test(\"a thread that was read and names nobody reports it\", () => {\n+    const r = resume([thread([\"please look at this\"])]);\n+\n+    expect(r.agent).toBe(\"\");\n+    expect(r.stderr).not.toContain(\"::warning::\");\n+    expect(r.posted).toHaveLength(1);\n+    expect(r.posted[0]).toContain(\"found no previous run on this issue to continue\");\n+  });\n+});\ndiff --git a/src/entrypoints/machinery/resolve-resume-agent.ts b/src/entrypoints/machinery/resolve-resume-agent.ts\nindex 2647973a..0dfed68f 100644\n--- a/src/entrypoints/machinery/resolve-resume-agent.ts\n+++ b/src/entrypoints/machinery/resolve-resume-agent.ts\n@@ -13,7 +13,8 @@\n  * own past output -- so the most recent one is the answer, and there is nothing extra\n  * to keep in sync.\n  *\n- * Writes `agent` to $GITHUB_OUTPUT, empty when there is nothing to resume.\n+ * Writes `agent` to $GITHUB_OUTPUT, empty when there is nothing to resume -- and when the\n+ * thread could not be read, which the log and a `::warning::` tell apart.\n  *\n  * Usage:\n  *   resolve-resume-agent.ts --number N\n@@ -40,6 +41,21 @@ export const ref = defineScript<ResolveResumeAgentArgs>(import.meta.url);\n // because this module's own tests and `resume-subtree.ts` import them from here.\n export { mostRecentAgent, mostRecentAgentOn };\n \n+/**\n+ * What `/resume` should continue, or that the thread could not be read at all.\n+ *\n+ * `mostRecentAgent`'s `\"\"` is \"nobody ran here\", and the `catch` below used to answer the\n+ * same `\"\"` for a read that never happened. This script POSTS the first answer on the\n+ * issue, so a thread nobody read was reported as a confirmed \"no previous run\" (#1047).\n+ * The shape is `work-tree.ts`'s `LastEnding`: a union rather than a value with a flag\n+ * beside it, so a caller cannot reach the answer without saying whether there was one to\n+ * read, and a failure carries the same `could not read the thread on #N` wording that\n+ * one grep finds in both.\n+ */\n+type ResumeTarget =\n+  | { readonly readable: true; readonly agent: string }\n+  | { readonly readable: false; readonly problem: string };\n+\n function main(): void {\n   const { values } = parseArgs({ args: Bun.argv.slice(2), options: { number: { type: \"string\" } } });\n   if (!values.number) {\n@@ -52,14 +68,19 @@ function main(): void {\n   // pages past the first are split there, so a long thread names its agent instead of\n   // throwing. This caller's policy differs from `mostRecentAgentOn`'s on purpose: it\n   // logs the failure AND says so on the issue below, rather than answering \"\" silently.\n-  let agent = \"\";\n-  try {\n-    agent = mostRecentAgent(commentBodies(repo, values.number));\n-  } catch (error) {\n-    console.error(`Could not read comments on #${values.number}: ${error instanceof Error ? error.message : error}`);\n-  }\n+  // That is why it reads the failure as itself instead of through `mostRecentAgentOn`,\n+  // which folds both into \"nobody to start\" for callers that must not fail a dispatch.\n+  const target = resumeTarget(repo, values.number);\n \n-  if (!agent) {\n+  if (!target.readable) {\n+    // Not the comment below: \"found no previous run\" is a fact about the thread, and a\n+    // read that failed is not a fact about the thread. The warning is the visible half —\n+    // `!resume` produces no run either way, and a person seeing nothing happen needs to\n+    // know which of the two it was.\n+    console.error(\n+      `::warning::${target.problem}; whether there is a run here to continue is unknown, so nothing was resumed.`,\n+    );\n+  } else if (!target.agent) {\n     // Said on the issue, not only in the log. `!resume` produces no run when it\n     // resolves to nothing, and a command that silently does nothing is\n     // indistinguishable from a broken workflow.\n@@ -70,8 +91,19 @@ function main(): void {\n     );\n   }\n \n-  writeStepOutput({ agent });\n-  console.error(agent ? `Resuming ${agent}` : \"Nothing to resume\");\n+  writeStepOutput({ agent: target.readable ? target.agent : \"\" });\n+  if (!target.readable) console.error(\"Nothing to resume: the thread could not be read\");\n+  else console.error(target.agent ? `Resuming ${target.agent}` : \"Nothing to resume\");\n+}\n+\n+/** The read, with a failure kept as a failure rather than folded into `\"\"`. */\n+function resumeTarget(repo: string, number: string): ResumeTarget {\n+  try {\n+    return { readable: true, agent: mostRecentAgent(commentBodies(repo, number)) };\n+  } catch (error) {\n+    const reason = error instanceof Error ? error.message : error;\n+    return { readable: false, problem: `could not read the thread on #${number}: ${reason}` };\n+  }\n }\n \n if (import.meta.main) main();\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-08T03:46:02Z",
+        "event_type": "pr_diff",
+        "id": "pr-1092-diff",
+        "layer": "github-context",
+        "sha": "79cc7cfe",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-82b5f9ba5eb97ec7",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git status -sb && git log --oneline -3 && sed -n 60,95p src/entrypoints/machinery/resolve-resume-agent.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The reviewer found one concrete merge-blocking defect: the inline comment at lines 69-72 (now ~68-73) still says \"it logs the failure AND says so on the issue below\", which describes the old behaviour. Fix it.\n\nLet me sync/read current state, edit that comment, run the focused test, commit, push, and update the PR body (since behaviour unchanged, but the reviewer asked for the comment fix — the PR body still describes the change accurately; but the role contract says update_pr when a later push changes what it does. The comment fix doesn't change behaviour. Reviewer explicitly asked to fix comment and push. update_pr not strictly required. However the PR body should perhaps note the review round? The body describes behaviour which is unchanged. I'd say no update_pr needed. But hmm — the body says nothing about the comment; it's accurate. Skip update_pr.\n\nActually, wait: after pushing, does the PR get re-reviewed automatically? The instruction says \"If a review requests changes, inspect the current pull request and address only concrete findings, then validate, commit, and update the same pull request.\" No create_pr call. Just commit+push. Then the machinery likely re-dispatches validation on push? Typically pushing triggers CI which dispatches the reviewer. Let's do that.\n\nLet me first fetch the current branch state (it should be checked out; but this is a new run — checkout may be main again, with the machinery to carry?). Let me check git status/log.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d8093d6e-e6bd-4bdd-b076-abc4bb619574",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"## atomaton/issue-1089...origin/atomaton/issue-1089\\n79cc7cf resolve-resume-agent: keep an unread thread apart from \\\"no previous run\\\"\\n  const { values } = parseArgs({ args: Bun.argv.slice(2), options: { number: { type: \\\"string\\\" } } });\\n  if (!values.number) {\\n    console.error(\\\"usage: resolve-resume-agent.ts --number N\\\");\\n    process.exit(2);\\n  }\\n\\n  const repo = process.env.GITHUB_REPOSITORY ?? \\\"\\\";\\n  // The same read `/resume`'s sibling callers make, through `commentBodies` — the\\n  // pages past the first are split there, so a long thread names its agent instead of\\n  // throwing. This caller's policy differs from `mostRecentAgentOn`'s on purpose: it\\n  // logs the failure AND says so on the issue below, rather than answering \\\"\\\" silently.\\n  // That is why it reads the failure as itself instead of through `mostRecentAgentOn`,\\n  // which folds both into \\\"nobody to start\\\" for callers that must not fail a dispatch.\\n  const target = resumeTarget(repo, values.number);\\n\\n  if (!target.readable) {\\n    // Not the comment below: \\\"found no previous run\\\" is a fact about the thread, and a\\n    // read that failed is not a fact about the thread. The warning is the visible half —\\n    // `!resume` produces no run either way, and a person seeing nothing happen needs to\\n    // know which of the two it was.\\n    console.error(\\n      `::warning::${target.problem}; whether there is a run here to continue is unknown, so nothing was resumed.`,\\n    );\\n  } else if (!target.agent) {\\n    // Said on the issue, not only in the log. `!resume` produces no run when it\\n    // resolves to nothing, and a command that silently does nothing is\\n    // indistinguishable from a broken workflow.\\n    commentOn(\\n      repo,\\n      values.number,\\n      withLLMContext(\\\"exclude\\\", \\\"Atomaton: `!resume` found no previous run on this issue to continue. Use `/<agent>` to start one.\\\"),\\n    );\\n  }\\n\\n  writeStepOutput({ agent: target.readable ? target.agent : \\\"\\\" });\\n  if (!target.readable) console.error(\\\"Nothing to resume: the thread could not be read\\\");\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":1102}",
+      "tool_call_id": "chatcmpl-tool-82b5f9ba5eb97ec7"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9eeb9d41e2c0749f",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  // The same read `/resume`'s sibling callers make, through `commentBodies` — the\\n  // pages past the first are split there, so a long thread names its agent instead of\\n  // throwing. Read here rather than through `mostRecentAgentOn`, which folds a failed\\n  // read into \\\"\\\" for callers that must not fail a dispatch: this caller's answer can be\\n  // posted on the issue, so the fold would publish a fact nobody read (#1047).\\n  const target = resumeTarget(repo, values.number);\", \"old_string\": \"  // The same read `/resume`'s sibling callers make, through `commentBodies` — the\\n  // pages past the first are split there, so a long thread names its agent instead of\\n  // throwing. This caller's policy differs from `mostRecentAgentOn`'s on purpose: it\\n  // logs the failure AND says so on the issue below, rather than answering \\\"\\\" silently.\\n  // That is why it reads the failure as itself instead of through `mostRecentAgentOn`,\\n  // which folds both into \\\"nobody to start\\\" for callers that must not fail a dispatch.\\n  const target = resumeTarget(repo, values.number);\", \"path\": \"/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/resolve-resume-agent.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The stale comment is lines 68-73. Rewrite:\n\n```ts\n  // The same read `/resume`'s sibling callers make, through `commentBodies` — the\n  // pages past the first are split there, so a long thread names its agent instead of\n  // throwing. It is read here rather than through `mostRecentAgentOn`, because that one\n  // folds a failed read into \"\" for callers that must not fail a dispatch — and this\n  // caller posts its answer on the issue, so the fold would publish a fact it never read.\n```\n\nThat describes the current policy and why not `mostRecentAgentOn`. Good — \"a comment says why not\".\n\nLet me apply and validate.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_37d07a1e-0b67-446d-980b-9d3628c0a198",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/resolve-resume-agent.ts.",
+      "tool_call_id": "chatcmpl-tool-9eeb9d41e2c0749f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8630b4192d1a437f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 42,100p src/entrypoints/machinery/resolve-resume-agent.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"export { mostRecentAgent, mostRecentAgentOn };\\n\\n/**\\n * What `/resume` should continue, or that the thread could not be read at all.\\n *\\n * `mostRecentAgent`'s `\\\"\\\"` is \\\"nobody ran here\\\", and the `catch` below used to answer the\\n * same `\\\"\\\"` for a read that never happened. This script POSTS the first answer on the\\n * issue, so a thread nobody read was reported as a confirmed \\\"no previous run\\\" (#1047).\\n * The shape is `work-tree.ts`'s `LastEnding`: a union rather than a value with a flag\\n * beside it, so a caller cannot reach the answer without saying whether there was one to\\n * read, and a failure carries the same `could not read the thread on #N` wording that\\n * one grep finds in both.\\n */\\ntype ResumeTarget =\\n  | { readonly readable: true; readonly agent: string }\\n  | { readonly readable: false; readonly problem: string };\\n\\nfunction main(): void {\\n  const { values } = parseArgs({ args: Bun.argv.slice(2), options: { number: { type: \\\"string\\\" } } });\\n  if (!values.number) {\\n    console.error(\\\"usage: resolve-resume-agent.ts --number N\\\");\\n    process.exit(2);\\n  }\\n\\n  const repo = process.env.GITHUB_REPOSITORY ?? \\\"\\\";\\n  // The same read `/resume`'s sibling callers make, through `commentBodies` — the\\n  // pages past the first are split there, so a long thread names its agent instead of\\n  // throwing. Read here rather than through `mostRecentAgentOn`, which folds a failed\\n  // read into \\\"\\\" for callers that must not fail a dispatch: this caller's answer can be\\n  // posted on the issue, so the fold would publish a fact nobody read (#1047).\\n  const target = resumeTarget(repo, values.number);\\n\\n  if (!target.readable) {\\n    // Not the comment below: \\\"found no previous run\\\" is a fact about the thread, and a\\n    // read that failed is not a fact about the thread. The warning is the visible half —\\n    // `!resume` produces no run either way, and a person seeing nothing happen needs to\\n    // know which of the two it was.\\n    console.error(\\n      `::warning::${target.problem}; whether there is a run here to continue is unknown, so nothing was resumed.`,\\n    );\\n  } else if (!target.agent) {\\n    // Said on the issue, not only in the log. `!resume` produces no run when it\\n    // resolves to nothing, and a command that silently does nothing is\\n    // indistinguishable from a broken workflow.\\n    commentOn(\\n      repo,\\n      values.number,\\n      withLLMContext(\\\"exclude\\\", \\\"Atomaton: `!resume` found no previous run on this issue to continue. Use `/<agent>` to start one.\\\"),\\n    );\\n  }\\n\\n  writeStepOutput({ agent: target.readable ? target.agent : \\\"\\\" });\\n  if (!target.readable) console.error(\\\"Nothing to resume: the thread could not be read\\\");\\n  else console.error(target.agent ? `Resuming ${target.agent}` : \\\"Nothing to resume\\\");\\n}\\n\\n/** The read, with a failure kept as a failure rather than folded into `\\\"\\\"`. */\\nfunction resumeTarget(repo: string, number: string): ResumeTarget {\\n  try {\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":196}",
+      "tool_call_id": "chatcmpl-tool-8630b4192d1a437f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b5df807d1617de69",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \" * `mostRecentAgent`'s `\\\"\\\"` is \\\"nobody ran here\\\"; a read that never happened used to arrive\\n * as the same `\\\"\\\"`, and this script POSTS that answer on the issue — so a thread nobody\\n * read was reported as a confirmed \\\"no previous run\\\" (#1047). The shape is\\n * `work-tree.ts`'s `LastEnding`: a union rather than a value with a flag beside it, so a\\n * caller cannot reach the answer without saying whether there was one to read, and a\\n * failure carries the same `could not read the thread on #N` wording that one grep finds\\n * in both.\", \"old_string\": \" * `mostRecentAgent`'s `\\\"\\\"` is \\\"nobody ran here\\\", and the `catch` below used to answer the\\n * same `\\\"\\\"` for a read that never happened. This script POSTS the first answer on the\\n * issue, so a thread nobody read was reported as a confirmed \\\"no previous run\\\" (#1047).\\n * The shape is `work-tree.ts`'s `LastEnding`: a union rather than a value with a flag\\n * beside it, so a caller cannot reach the answer without saying whether there was one to\\n * read, and a failure carries the same `could not read the thread on #N` wording that\\n * one grep finds in both.\", \"path\": \"/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/resolve-resume-agent.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Also the `ResumeTarget` doc says \"the `catch` below used to answer the same `\"\"` for a read that never happened\" — \"the `catch` below\" still exists (in `resumeTarget`), and \"used to answer\" is history about the old code. The contract says a comment carries the why-not, not history; but the doc line explains why the type exists. It is a bit historical but points at the trap. Hmm, the reviewer didn't flag it. But it does refer to \"the `catch` below\" which now returns `readable:false`, not `\"\"`. That's a subtle inaccuracy: \"the `catch` below used to answer the same `\"\"`\". Reading it now: \"the catch below used to answer the same `\"\"` for a read that never happened\" — past tense about old code, accurate as history but the pointer \"below\" is still comprehensible. To be safe and accurate, reword slightly:\n\n`mostRecentAgent`'s `\"\"` is \"nobody ran here\"; a read that never happened used to arrive as the same `\"\"`, and this script POSTS that answer on the issue — so a thread nobody read was reported as a confirmed \"no previous run\" (#1047). The shape...\n\nThat's cleaner and no dangling \"the catch below\". Let me do it.\n\nThen run focused test + typecheck, and machinery test? The change is comment-only. Run the focused test file and typecheck (cheap). Then commit and push.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_2dbbcfa3-be08-4c65-a078-b037e2930dfd",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/resolve-resume-agent.ts.",
+      "tool_call_id": "chatcmpl-tool-b5df807d1617de69"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b5b6b664f2c8697f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n 44,56p src/entrypoints/machinery/resolve-resume-agent.ts && bun test src/entrypoints/machinery/resolve-resume-agent.test.ts 2>&1 | tail -4 && bun run typecheck 2>&1 | tail -2\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"/**\\n * What `/resume` should continue, or that the thread could not be read at all.\\n *\\n * `mostRecentAgent`'s `\\\"\\\"` is \\\"nobody ran here\\\"; a read that never happened used to arrive\\n * as the same `\\\"\\\"`, and this script POSTS that answer on the issue — so a thread nobody\\n * read was reported as a confirmed \\\"no previous run\\\" (#1047). The shape is\\n * `work-tree.ts`'s `LastEnding`: a union rather than a value with a flag beside it, so a\\n * caller cannot reach the answer without saying whether there was one to read, and a\\n * failure carries the same `could not read the thread on #N` wording that one grep finds\\n * in both.\\n */\\ntype ResumeTarget =\\n  | { readonly readable: true; readonly agent: string }\\n 9 pass\\n 0 fail\\n 23 expect() calls\\nRan 9 tests across 1 file. [97.00ms]\\n$ tsc --noEmit\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":8142}",
+      "tool_call_id": "chatcmpl-tool-b5b6b664f2c8697f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-988b4c699ef4c195",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git diff\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Both fine. Now check that no other stale sentence remains in the file describing the old behaviour. Let me read the whole file once more quickly (109 lines) — I've seen most. The header now says \"empty when there is nothing to resume -- and when the thread could not be read, which the log and a `::warning::` tell apart.\" Good.\n\nCommit and push.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ea0a7911-014c-47c8-9c86-0706fd3ec70d",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"diff --git a/src/entrypoints/machinery/resolve-resume-agent.ts b/src/entrypoints/machinery/resolve-resume-agent.ts\\nindex 0dfed68..b3b6496 100644\\n--- a/src/entrypoints/machinery/resolve-resume-agent.ts\\n+++ b/src/entrypoints/machinery/resolve-resume-agent.ts\\n@@ -44,13 +44,13 @@ export { mostRecentAgent, mostRecentAgentOn };\\n /**\\n  * What `/resume` should continue, or that the thread could not be read at all.\\n  *\\n- * `mostRecentAgent`'s `\\\"\\\"` is \\\"nobody ran here\\\", and the `catch` below used to answer the\\n- * same `\\\"\\\"` for a read that never happened. This script POSTS the first answer on the\\n- * issue, so a thread nobody read was reported as a confirmed \\\"no previous run\\\" (#1047).\\n- * The shape is `work-tree.ts`'s `LastEnding`: a union rather than a value with a flag\\n- * beside it, so a caller cannot reach the answer without saying whether there was one to\\n- * read, and a failure carries the same `could not read the thread on #N` wording that\\n- * one grep finds in both.\\n+ * `mostRecentAgent`'s `\\\"\\\"` is \\\"nobody ran here\\\"; a read that never happened used to arrive\\n+ * as the same `\\\"\\\"`, and this script POSTS that answer on the issue — so a thread nobody\\n+ * read was reported as a confirmed \\\"no previous run\\\" (#1047). The shape is\\n+ * `work-tree.ts`'s `LastEnding`: a union rather than a value with a flag beside it, so a\\n+ * caller cannot reach the answer without saying whether there was one to read, and a\\n+ * failure carries the same `could not read the thread on #N` wording that one grep finds\\n+ * in both.\\n  */\\n type ResumeTarget =\\n   | { readonly readable: true; readonly agent: string }\\n@@ -66,10 +66,9 @@ function main(): void {\\n   const repo = process.env.GITHUB_REPOSITORY ?? \\\"\\\";\\n   // The same read `/resume`'s sibling callers make, through `commentBodies` — the\\n   // pages past the first are split there, so a long thread names its agent instead of\\n-  // throwing. This caller's policy differs from `mostRecentAgentOn`'s on purpose: it\\n-  // logs the failure AND says so on the issue below, rather than answering \\\"\\\" silently.\\n-  // That is why it reads the failure as itself instead of through `mostRecentAgentOn`,\\n-  // which folds both into \\\"nobody to start\\\" for callers that must not fail a dispatch.\\n+  // throwing. Read here rather than through `mostRecentAgentOn`, which folds a failed\\n+  // read into \\\"\\\" for callers that must not fail a dispatch: this caller's answer can be\\n+  // posted on the issue, so the fold would publish a fact nobody read (#1047).\\n   const target = resumeTarget(repo, values.number);\\n \\n   if (!target.readable) {\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":202}",
+      "tool_call_id": "chatcmpl-tool-988b4c699ef4c195"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-aa4c0a0768cd29db",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\": \"Say the current policy in the read's comment, not the old one\\n\\nThe comment above the read still described the behaviour this branch removed --\\n\\\"it logs the failure AND says so on the issue below\\\" -- which is what #1047 was\\nabout, and would have invited the next change to restore it. It now says why the\\nread is made here rather than through `mostRecentAgentOn`: that one folds a\\nfailed read into `\\\"\\\"` for callers that must not fail a dispatch, and this\\ncaller's answer is posted on the issue.\\n\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "chatcmpl-tool-aa4c0a0768cd29db"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9a1f8cf31a4c2f96",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -2 && git status -sb | head -1\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-8cd6ae710b5b9186",
+          "type": "function",
+          "function": {
+            "name": "get_check_runs",
+            "arguments": "{\"ref\": \"atomaton/issue-1089\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Pushed. Does this push trigger validation/re-review? The reviewer asked for the fix; the machinery dispatches validation on push (CI), presumably re-dispatching the reviewer after checks pass. I should check whether a check run exists / is pending. Also update_pr? The PR body still describes the change accurately (behaviour unchanged); the review round only touched a comment. The role contract says call `update_pr` when a later push changes what the PR does. It doesn't change what it does. But the PR body's verification section mentions the tests, still accurate. Hmm, but it says nothing about this round. Not required.\n\nLet me verify the push landed and check check runs status.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d0b53313-48e0-46e2-b692-9e1f8516971c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"ad42742 Say the current policy in the read's comment, not the old one\\n79cc7cf resolve-resume-agent: keep an unread thread apart from \\\"no previous run\\\"\\n## atomaton/issue-1089...origin/atomaton/issue-1089\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":199}",
+      "tool_call_id": "chatcmpl-tool-9a1f8cf31a4c2f96"
+    },
+    {
+      "role": "tool",
+      "content": "[]",
+      "tool_call_id": "chatcmpl-tool-8cd6ae710b5b9186"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-adbd394b4526d14f",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{\"pull_number\": 1092}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "No check runs yet for the branch — CI will be dispatched by the push? Actually check runs are enqueued by workflows on the PR. `get_check_runs` returned [] which may mean it hasn't started. Earlier reviewer said head check `atomaton-check` success.\n\nShould I call `check_merge_readiness` to dispatch validation? That tool dispatches CI when the only thing missing is a CI run on the head commit. The push to a PR branch normally triggers the workflow itself. Let me check pull request state and readiness — that also may dispatch.\n\nActually the instruction for the reviewer-side flow: after push, CI runs and dispatches reviewer. But nothing may run automatically if the workflow only triggers on PR events like synchronize — a push is a synchronize event, so it runs. Let me check readiness to see.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_eb54cdb2-419f-4c16-8d81-71c423f50927",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1092,\"ready\":false,\"blockers\":[{\"kind\":\"mergeability-unknown\",\"detail\":\"GitHub reports mergeStateStatus=UNKNOWN; retry shortly\"}],\"stacked_merge\":true,\"stacked_merge_note\":\"this pull request delivers #1089, whose parent is #1069, and it merges into atomaton/issue-1069 — the branch that parent owns. That makes this a checkpoint inside the tree, not the merge that delivers the work: `merge.policy`, `merge.governed_paths` and `merge.gates` describe the delivery merge and were not applied here. The pull request that carries atomaton/issue-1069 to the base branch is judged on that aggregate instead.\",\"merge_state_status\":\"UNKNOWN\",\"required_checks\":[],\"checks\":[],\"ci_dispatched\":false,\"validation_dispatched\":false,\"summary\":\"Not mergeable:\\n1. [mergeability-unknown] GitHub reports mergeStateStatus=UNKNOWN; retry shortly\"}",
+      "tool_call_id": "chatcmpl-tool-adbd394b4526d14f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-992345d55734ba85",
+          "type": "function",
+          "function": {
+            "name": "load_skill",
+            "arguments": "{\"skill_name\": \"japanese\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "mergeStateStatus UNKNOWN — GitHub is still computing after the push. Nothing to do; the run cannot wait. The push triggers CI (the branch's PR synchronize event). The reviewer will be dispatched by CI.\n\nMy report should hand back to /atomaton (the agent that started this run) per instructions.\n\nWait — the run was started by... the review round: the message came as a review requesting changes, and the machinery started the engineer. The final instructions say: \"This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`\".\n\nHmm, but careful: the reviewer requested changes and expects to re-review. Ending with `/atomaton` tells the atomaton the work is done — that's the instruction given at the start of this run, so follow it. Actually, does that risk skipping the re-review? CI on push dispatches the reviewer, per the create_pr design (\"dispatches CI validation ... validation runs the checks and then dispatches whichever agent the result calls for, the reviewer when they pass\"). The push itself likely triggered the same pipeline. I'll report to /atomaton as instructed and note the re-review comes from CI on the pushed head.\n\nHmm, but wait: is that right? If nothing dispatches the reviewer, the PR stalls. Let me check if a workflow run exists for the head commit... `get_check_runs` returned []. That was immediately after push, so probably too early. Can't wait.\n\nShould I end with `/reviewer` instead? The prompt says report to whoever started this run, which is atomaton, and that's explicit in my instructions: \"This run was started by the `atomaton` agent, which is waiting on your result.\" The role outcome table for \"a review requests changes\" is: inspect, address, validate, commit, update the same PR — no dispatch specified. The universal instruction says end with `/atomaton`. I'll do that and mention that the pushed head needs the re-review, so atomaton knows.\n\nHmm, but risk: if the machinery already dispatched the reviewer via CI on push, ending with /atomaton is fine (atomaton aggregates). If not, atomaton can dispatch reviewer. I'll name that in the next-step line without writing a second call.\n\nNow write the report. Include: what I concluded, how I know (anchors), what I could not establish (couldn't see CI run for the new head yet; the earlier reviewer ran no shell so their green came from CI), what happens next.\n\nUse Japanese? The thread language is Japanese (issue, reviewer report in Japanese). The writing skill `japanese` exists: \"Load before writing for a person in Japanese\". My report is for a person (and next run). The thread is Japanese; the reviewer wrote Japanese. Let me load the japanese skill and write the report in Japanese.\n\nActually — the report is also handed to the next run as context. The thread is in Japanese, so write Japanese. Load the skill.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_881257ae-f5f4-4e7a-be9b-564fb65610ce",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "# Skill: japanese\n\n# 人に向けて日本語で書く\n\n## 何に効き、何が優先するか\n\nこのrunが**人に向けて書く日本語**すべてが対象になる — 報告コメント、質問、相談、プルリクエストの本文、サブIssueの本文、次の担当への引き継ぎ。\n\n対象外は、コード、コミットメッセージ、機構が固定で持っている英文、報告契約そのものの見出し語。\n\n**報告の契約が優先する。** システムプロンプトの報告は四つの部からなり、そのうち三つに上限がある。残る「確かめられなかったこと」には上限がなく、切り詰めてはいけない。このスキルはその枠の中で文を整えるだけで、枠を変えない。衝突したら契約に従う。\n\n**投稿する前に、一度だけ読み直す。** 下書きをこの原則で通し、直してから出す。報告はrunの最後に一度しか書かれないので、読み直しの機会はここしかない。\n\n以下は [yomiyasu](https://github.com/nanaism/yomiyasu) v2.5.0（MIT）の変換原則を、推敲ではなく**生成向け**に組み直したもの。上流は追わない。\n\n## 一文\n\n**主語と述語を離さない。** 一読で「誰が何をしたか」が追えること。修飾を主述の間に長く挟むと、読み手は述語を探して戻る。挟むなら文を分ける。\n\n> ✗ この変更は、前回の議論で保留にされていた点を踏まえたうえで、今回の判断として取り込むことにしました。\n> ○ 前回はこの点を保留にしていました。今回は取り込みます。\n\n**指示語の先を確定させる。** 「これ」「その方針」「前者」は、直前の一文だけを読んで指す先が決まる位置に置く。決まらないなら名詞に戻す。\n\n**長さの目安は一文30〜45字、読点は0〜2個。** 超えたら、読点を足すのではなく文を割る。間を作るためだけの読点は外す。並んだ語句を区切る読点、外すと係り先が変わる読点は残す。\n\n## 文末\n\n**終わったことを「〜します」と書かない。** 報告で最も多い病。直したなら「修正しました」、いま直しているなら「修正しています」、これからなら「修正します」。この三つを文末で書き分ける。\n\n**言い切りの強さを変えない。** 確かめたことは「〜です」、推測は「〜と考えられます」。弱めるのは事実でないときだけ。\n\n**文末を散らすこと自体を目的にしない。** 同じ文末が続いて単調なら、語順と文のまとめ方で整える。文の働き（説明・依頼・報告）は変えない。\n\n## 語彙\n\n**比喩を平易な動詞に戻す。** 次の語は上流の書き直し例で言い換えられたもの。同じ語を機械的に置き換えるのではなく、この種の語を書いたら一度立ち止まる。\n\n| 書いてしまいがち | 言い換え |\n| --- | --- |\n| 静かに壊れます | 気づかないうちに損なわれます |\n| 解像度が一段上がります | 理解が一段深まります |\n| 地味に効いてきます | 目立たないながらも役立ちます |\n| 時間を溶かす | 時間を無駄にする |\n| 原因を潰す | 原因を取り除く |\n| 共通側に倒す | 共通のものに統一する |\n| 黙ってスキップする | 表に出さずにスキップする |\n| 手触り感 | 操作感 |\n\n**道具に意志を貸さない。** 「テストが叫ぶ」「設定が怒る」は、何がどうなるかに書き直す。道具の客観的な動作を述べる文（「この関数は例外を返す」）はそのまま残す。\n\n**大げさな名前にしない。** 仕組みを「OS」「契約」「正本」と呼ぶのは、役割に合う語があるときは避ける。意思決定OS → 意思決定の枠組み。\n\n**「単なるXではなくY」を減らす。** 対比が読み手の判断を変えるときだけ残し、それ以外はYを直接述べる。\n\n## 構成\n\n**結論を最初に置く。** 前置き、経緯、免責を先に並べない。\n\n**予告だけの文を書かない。** 「以下の3点が挙げられます」は、中身を書いてからその文が要るか決める。要るなら中身と同じ一文にまとめる。宣言した数は項目数と一致させる — 一致しないなら数を書かない。\n\n**一段落に一つの話題。** 話題が変わったら段落を変える。段落の最初の文で何の話かが分かるようにする。\n\n**接続詞は、何と何をつないでいるか確かめてから置く。** 「しかし」「そのため」「また」は、前の文との関係が実際にその関係であるときだけ。\n\n**余談は末尾に一文だけ。** 本題の途中に差し込まない。\n\n## 箇条書きと折りたたみ\n\n**太字ラベルとコロンの形を避ける。** 「**検証**: 済み」ではなく、ラベルを説明の文に溶かす — 「検証は済んでいます」。\n\n**箇条書きは、並列が明確なときだけ。** 手順、選択肢、対比する項目。文章で書けるものを項目に割らない。\n\n**`<details>` は検証のためのものを畳む。** 根拠の一覧、再現手順、測定値、引用、棄てた選択肢。summaryは中身を名指しする — 「検証: テスト全件pass」「棄てた選択肢」。中身のないsummaryは、畳んだことが情報を隠しただけになる。\n\n**結論、質問、次の一手は畳まない。** 読み手が行動するために開かずに済むこと。折りたたみは入れ子にしない。\n\n**太字は契約が構造を示すために使う。** 本文の強調には使わない。\n\n## 削る基準\n\n**読み手の次の行動が変わらない情報は、削るか折りたたむ。** 判断材料にならない過程は書かない。\n\n**過程の羅列を結果の一文に置き換える。** 「〜を確認しました。〜も確認しました」は「確認した結果、〜でした」になる。\n\n**同じ結論を二箇所に書かない。** 結論、根拠、次の一手のどれか一箇所に置く。\n\n**測っていないことを、測ったように書かない。** 資料、原文、会話にない数値・原因・感情を足さない。確かめていないことは「確かめていない」と書く。\n\n## 表記\n\n**補助動詞と形式名詞はかなにする。** 出来ます → できます、する事が → することが、〜して下さい → 〜してください。\n\n**それ以外の表記の揺れは直さない。** 送り仮名や英字の大小を整える作業は、読みやすさを上げない。\n\n**英数字の前後の空白は、周囲の書式に合わせる。** 文中で全角と半角を混ぜない。\n\n---\n\n出典: yomiyasu v2.5.0（MIT、https://github.com/nanaism/yomiyasu ）。推敲用の手順（原文との照合、書き手への確認事項の報告）は含めず、生成向けに再構成している。",
+      "tool_call_id": "chatcmpl-tool-992345d55734ba85"
+    },
+    {
+      "role": "assistant",
+      "content": "reviewer の指摘 1 件を直し、`atomaton/issue-1089` に push しました(`ad42742`)。振る舞いは変わっておらず、レビューで止められたのは「やめたはずの挙動を今の方針として書いたままのコメント」1 箇所だけです。\n\n<details><summary>根拠</summary>\n\n- 直したのは `src/entrypoints/machinery/resolve-resume-agent.ts:68` 付近のインラインコメントです。旧文の「it logs the failure AND says so on the issue below」を削り、「`mostRecentAgentOn` は失敗を `\"\"` に畳むが、この呼び出し元の答えは issue に投稿されうるので、その畳み込みは誰も読んでいない事実を公開してしまう」という現在の方針に書き換えました。`:76-83` の分岐(`readable` が偽なら警告のみ、`commentOn` は `readable` が真で agent が空のときだけ)と一致します。\n- ついでに `ResumeTarget` の doc から「the `catch` below」という指し先も外しました。`catch` は今 `readable: false` を返すので、`\"\"` を返すという記述は過去の説明として残っていました。\n- `bun test src/entrypoints/machinery/resolve-resume-agent.test.ts` は 9 pass / 0 fail、`bun run typecheck` は終了 0 です。\n- 前回 push(`79cc7cf`)の時点で `bun run test` 全体が 3548 pass / 0 fail でした。今回の差分はコメントのみなので全 suite は再実行していません。\n\n</details>\n\n## 確かめられなかったこと\n\n新しい head `ad42742` の CI 結果は取得できていません。push 直後の `get_check_runs` は空配列を返し、`check_merge_readiness` は `mergeStateStatus=UNKNOWN`(GitHub がまだ計算中)でした。この run は待てないため、`verify` の結果は次の run か PR ページが持つ情報になります。\n\n## 次の一手\n\nCI(`verify`)が `ad42742` で `bun run test` を回し、緑なら reviewer が再レビューします。前回のレビューは指摘がこのコメント 1 件だけで、「直せば merge できる」と結論していました。\n\n/atomaton\n\nPR #1092 のレビュー指摘(`resolve-resume-agent.ts` のコメントが旧挙動を書いたまま)に対応して push 済みです。CI が緑になったら reviewer の再レビューに回してください。追加で必要な修正はありません。",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Write the report in Japanese, four parts, ending with `/atomaton` line and the request after it.\n\nReport content:\n\n結論: レビューの指摘はコメント1箇所だけで、そこを直して push した。振る舞いは変えていない — 読めないスレッドは警告のみ、issue への投稿なし。`atomaton/issue-1089` の新しい head は `ad42742`。\n\nHow I know:\n- `src/entrypoints/machinery/resolve-resume-agent.ts:68-71` の旧文を書き直した（旧: \"it logs the failure AND says so on the issue below\"）。\n- `bun test src/entrypoints/machinery/resolve-resume-agent.test.ts` 9 pass / 0 fail; `bun run typecheck` exit 0.\n- 前の push 時点で `bun run test` 3548 pass / 0 fail（この run では全文の再実行はしていない — comment-only change）。\n\nActually, be careful: this run did not run the full suite; only the focused test + typecheck. Say so.\n\nWhat I could not establish:\n- 新しい head の CI 結果は未取得（`get_check_runs` が空、`check_merge_readiness` は mergeStateStatus=UNKNOWN）。この run は待てない。\n- reviewer が shell を持たず test を自分で走らせていないことは reviewer 自身が書いている。\n\nNext: CI(verify) が新しい head で回り、緑なら reviewer が再レビュー。atomaton は…?\n\nEnd with /atomaton and the request: 「reviewerの指摘対応を push 済み。CI緑後に reviewer の再レビューへ回してほしい」.\n\nFold the evidence details.\n\nKeep it tight. No bold labels with colons. Use `<details>` for evidence.\n\nLet me write.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_14459e9f-0c5e-46ce-9eda-6552f36a19ed",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop",
+      "atoma_metadata": {
+        "github_comment_id": 7505155993,
+        "agent": "engineer"
+      }
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 1,
-      "snapshot_hash": "8519f09802681dff78a019ad4c437c2965164ede812d8d9540067846752d955c",
-      "version": 1
+      "event_count": 4,
+      "snapshot_hash": "3012d6d505b924dc97d786ba05af3438b19ea4e78ceda3cd63cd7d656e4ccf70",
+      "version": 1,
+      "type": "issue",
+      "session_number": "1089"
     }
   },
   "atoma_runs": [
@@ -1322,6 +1689,29 @@
         }
       },
       "started": "2026-12-07T19:11:07Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-08T03:48:19Z",
+      "ended_because": "completed",
+      "iterations": 11,
+      "loop_recoveries": 0,
+      "messages": 122,
+      "seconds": 56,
+      "server_calls": {
+        "files": {
+          "edit": 2
+        },
+        "github": {
+          "check_merge_readiness": 1,
+          "commit_and_push": 1,
+          "get_check_runs": 1
+        },
+        "shell": {
+          "bash": 5
+        }
+      },
+      "started": "2026-12-08T03:47:23Z"
     }
   ]
 }
