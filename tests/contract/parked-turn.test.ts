@@ -34,4 +34,16 @@ describe("the parked turn's wiring (#208)", () => {
     expect(decide, "the ending decision must exist").toBeDefined();
     expect(decide?.run ?? "").toContain("--parked");
   });
+
+  /**
+   * And so does the comment: the ending the thread carries is the result comment's tag,
+   * and without the flag that comment wrote `done` for a park — the node said nothing was
+   * happening while its child was already running. The label decision and the tag are two
+   * readers of one fact, and a park that reached only one of them is how they disagreed.
+   */
+  test("the result comment carries it onto the thread", () => {
+    const post = steps.find((s) => s.name === "Post result comment");
+    expect(post, "the step that writes the ending").toBeDefined();
+    expect(post?.run ?? "").toContain("--parked");
+  });
 });

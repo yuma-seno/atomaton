@@ -24,6 +24,12 @@
  *     fixture for "read this out of the release's zip" needs a real zip, and
  *     generating one from a string in `stdout` would test a decoder against a
  *     picture of itself.
+ *
+ *     `readBack: true` answers with the body of the most recent comment POST in
+ *     FAKE_GH_LOG, which is what the API does for a comment it has just accepted.
+ *     Verified writers read their own write back (machinery/lib/posted-comment.ts),
+ *     and this is how a fixture says "the post landed and the thread holds it" without
+ *     restating the body.
  *   FAKE_GH_LOG = path this appends one JSON line (the full argv array) to
  *     per invocation, so tests can assert on exact commands issued (e.g.
  *     the body of a posted comment), not just the script's own stdout.
@@ -56,6 +62,17 @@ interface Rule {
   code?: number;
   attempt?: number;
   writes?: { name: string; from: string }[];
+  /**
+   * Answer with the body of the most recent comment POST the log holds.
+   *
+   * A verified writer posts a comment and then reads it back by id, and a fake that
+   * answered every read with a fixture string would be answering a thread the writer
+   * never wrote. This makes the fake's answer the post it already saw — which is what
+   * the real API does for a comment it has just accepted. Combined with `code`, it is
+   * also how a test states the two failures worth stating: a read that refused, and a
+   * read that came back holding something else.
+   */
+  readBack?: boolean;
 }
 
 const rules: Rule[] = process.env.FAKE_GH_RESPONSES ? JSON.parse(process.env.FAKE_GH_RESPONSES) : [];
@@ -113,6 +130,28 @@ function unknownFlag(args: string[]): string | null {
   return null;
 }
 
+/**
+ * The body of the newest comment POST in the log, or undefined when there is none.
+ *
+ * Two spellings reach GitHub: `gh issue comment --body TEXT` (the body is its own
+ * argv element) and `gh api ... -f body=TEXT` (it is one element beginning `body=`).
+ * Both are read here, because the fake serves whichever the code under test chose.
+ */
+function lastPostedBody(seen: string[][]): string | undefined {
+  for (let i = seen.length - 1; i >= 0; i -= 1) {
+    const argv = seen[i] ?? [];
+    const postsComment = argv.includes("POST") || (argv[0] === "issue" && argv[1] === "comment");
+    if (!postsComment) continue;
+    for (let at = 0; at < argv.length; at += 1) {
+      const element = argv[at] ?? "";
+      if (element.startsWith("body=")) return element.slice("body=".length);
+      if (element === "--body" || element === "-b") return argv[at + 1];
+    }
+    return "";
+  }
+  return undefined;
+}
+
 const bogus = unknownFlag(args);
 if (bogus) {
   console.error(`unknown flag: ${bogus}`);
@@ -122,6 +161,15 @@ if (bogus) {
 
 const found = rules.find(matches);
 if (found) {
+  if (found.readBack) {
+    const body = lastPostedBody(history);
+    if (body === undefined) {
+      console.error(`fake gh: a readBack rule found no posted comment body in ${logPath ?? "(no FAKE_GH_LOG)"}`);
+      process.exit(1);
+    }
+    console.log(body);
+    process.exit(0);
+  }
   if (found.writes?.length) {
     const { copyFileSync, mkdirSync } = await import("node:fs");
     const { join, resolve } = await import("node:path");

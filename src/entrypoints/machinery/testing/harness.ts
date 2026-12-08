@@ -41,6 +41,12 @@ export interface FakeGhRule {
    * entry is copied to `name` in the directory `-D` names (or the working directory).
    */
   writes?: { name: string; from: string }[];
+  /**
+   * Answer with the body of the most recent comment POST the log holds — what the real
+   * API does for a comment it has just accepted, and what a verified writer reads back.
+   * See `testing/bin/gh` for the two argv spellings it reads the body from.
+   */
+  readBack?: boolean;
 }
 
 export interface RunWithFakeGhResult {
@@ -167,7 +173,7 @@ export function runWithFakeGh(
       env: {
         ...hermeticEnv(),
         ...opts.env,
-        ...fakeGhEnv(dir, opts.rules, logPath),
+        ...fakeGhEnv(dir, withReadBack(opts.rules), logPath),
       },
     });
     const ghCalls = readFileSync(logPath, "utf8")
@@ -234,6 +240,40 @@ export function removeTemp(dir: string): void {
   } catch {
     // The OS owns it now.
   }
+}
+
+/**
+ * The caller's rules, plus the one every run needs: a comment read back by id answers
+ * with the body that was just posted.
+ *
+ * Appended, so a fixture that wants the read to fail — or to come back holding
+ * something else — writes its own rule and wins, because the first match is the answer.
+ * Without it, every fixture written before verified writers existed would answer the
+ * read-back with "no matching rule", and the tests would be describing a GitHub that
+ * loses what it accepted.
+ */
+function withReadBack(rules: FakeGhRule[] | undefined): FakeGhRule[] {
+  return [...(rules ?? []), READ_BACK_RULE];
+}
+
+const READ_BACK_RULE: FakeGhRule = { match: ["issues/comments/", "--jq", ".body"], readBack: true };
+
+/**
+ * The body a comment POST carried, from the argv the fake logged.
+ *
+ * Two spellings reach the API — `gh issue comment --body TEXT` and
+ * `gh api ... -f body=TEXT` — and a test that asserted on a posted comment used to
+ * pick the one its script happened to use. This reads either, so an assertion is about
+ * the body and not about the argv beside it.
+ */
+export function postedBody(call: string[] | undefined): string {
+  const argv = call ?? [];
+  for (let at = 0; at < argv.length; at += 1) {
+    const element = argv[at] ?? "";
+    if (element.startsWith("body=")) return element.slice("body=".length);
+    if (element === "--body" || element === "-b") return argv[at + 1] ?? "";
+  }
+  return "";
 }
 
 /** Where the scripts under test live, relative to the repository root. */

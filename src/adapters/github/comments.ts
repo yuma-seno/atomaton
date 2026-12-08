@@ -18,11 +18,12 @@
  * ## What it does not cover
  *
  * A caller that posts with no `--repo`, resolving the repository from the environment
- * instead, stays hand-written in its own file: `notify-limit-reached.ts` and
- * `report-cancelled-run.ts` hold no repository value to pass at all, and one site in
- * `request-stop.ts` deliberately posts without naming one. Each says so where it stands.
- * An optional `repo` here would put an argument every other caller must supply behind one
- * every caller would have to check.
+ * instead, stays hand-written in its own file: one site in `request-stop.ts` deliberately
+ * posts without naming one, and says so where it stands. An optional `repo` here would put
+ * an argument every other caller must supply behind one every caller would have to check.
+ * `notify-limit-reached.ts` and `report-cancelled-run.ts` used to be the other two: they
+ * read the repository from `GITHUB_REPOSITORY` and pass it, because a writer that reads its
+ * own write back needs a path to read (`machinery/lib/posted-comment.ts`).
  *
  * It lives outside `work-tree.ts`, where the three were first written, because the tree
  * walk brings `thread.ts`, `issue-links.ts` and the domain with it — and the scripts that
@@ -86,7 +87,24 @@ export function commentOnDetailed(repo: string, number: number | string, body: s
  * place that tried to get an id out of `gh issue comment`.
  */
 export function commentOnWithId(repo: string, number: number | string, body: string): string | null {
-  const { code, stdout } = gh(
+  return commentOnWithIdDetailed(repo, number, body).id;
+}
+
+/** What a comment posted for its id came back as: the id, and everything `gh` said. */
+export interface CommentPostWithId extends CommentPost {
+  /** The new comment's id, or null when the call did not land or printed none. */
+  id: string | null;
+}
+
+/**
+ * The same call as `commentOnWithId`, keeping what GitHub said.
+ *
+ * One argv, two answers, because a writer that will READ ITS WRITE BACK needs both: the
+ * id to read, and the failure's own words when there is no id to read. The caller that
+ * needs both is `machinery/lib/posted-comment.ts`, which is where the read-back lives.
+ */
+export function commentOnWithIdDetailed(repo: string, number: number | string, body: string): CommentPostWithId {
+  const result = gh(
     "api",
     `repos/${repo}/issues/${number}/comments`,
     "--method",
@@ -96,8 +114,20 @@ export function commentOnWithId(repo: string, number: number | string, body: str
     "--jq",
     ".id",
   );
-  if (code !== 0) return null;
-  return stdout.trim() || null;
+  const id = result.code === 0 ? result.stdout.trim() || null : null;
+  return { ...result, ok: result.code === 0, id };
+}
+
+/**
+ * One comment's body, as GitHub holds it now.
+ *
+ * The read half of a verified write: a writer asks for back exactly what it sent, so the
+ * answer it judges is the thread's copy rather than its own string. A failed read is
+ * `code !== 0` and the caller decides — `machinery/lib/posted-comment.ts` retries it,
+ * because GitHub does not guarantee that a comment it just accepted is readable yet.
+ */
+export function readCommentBody(repo: string, commentId: number | string): RunResult {
+  return gh("api", `repos/${repo}/issues/comments/${commentId}`, "--jq", ".body");
 }
 
 /**

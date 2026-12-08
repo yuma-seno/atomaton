@@ -23,7 +23,7 @@ interface RunResult {
   raw: string;
 }
 
-function run(opts: { ops?: string; output?: string; endingInvalid?: string }): RunResult {
+function run(opts: { ops?: string; output?: string; endingInvalid?: string; exitCode?: string }): RunResult {
   const dir = mkdtempSync(join(tmpdir(), "atomaton-summarize-"));
   try {
     const runDir = join(dir, "run");
@@ -38,7 +38,12 @@ function run(opts: { ops?: string; output?: string; endingInvalid?: string }): R
 
     const r = spawnSync(
       "bun",
-      ["run", scriptPath("summarize-run.ts"), "--run-dir", runDir, "--ending-invalid", opts.endingInvalid ?? "false"],
+      [
+        "run", scriptPath("summarize-run.ts"),
+        "--run-dir", runDir,
+        "--ending-invalid", opts.endingInvalid ?? "false",
+        ...(opts.exitCode === undefined ? [] : ["--exit-code", opts.exitCode]),
+      ],
       {
         encoding: "utf8",
         env: { ...hermeticEnv(), ATOMATON_MACHINERY_ROOT: dir, GITHUB_OUTPUT: githubOutput },
@@ -166,6 +171,31 @@ describe("summarize-run.ts", () => {
     });
     expect(afterFailure.outputs.readiness_unread).toBe("false");
     expect(afterFailure.outputs.readiness_blockers).toBe("checks-pending");
+  });
+
+  /**
+   * A run that died still did work, and `changed` is read from the log, not from the
+   * exit status. The step used to call this only for a 0 or 2 exit, so a crashed run
+   * published no `changed` at all and the result comment read the absence as NO — a run
+   * that had pushed a commit and opened a pull request was recorded as having changed
+   * nothing, which is also the input the no-progress limit counts from the thread.
+   */
+  test("a crashed run's facts are read, and its text is not a closing judgement", () => {
+    const crashed = run({ ops: '{"op":"commit_and_push","sha":"abc"}\n', exitCode: "1" });
+    expect(crashed.outputs.changed, "the commit is a fact whatever killed the run").toBe("true");
+    expect(crashed.outputs.directive, "a fragment names nobody").toBe("");
+    // The rest of the log is read the same way: a park recorded before the crash is
+    // still a park, and the ending that reads it does not need a clean exit.
+    const parked = run({ ops: '{"op":"dispatch-elsewhere","node":9}\n', exitCode: "1" });
+    expect(parked.outputs.parked).toBe("true");
+  });
+
+  /** The exit status atoma handles itself keeps its directive: that run reached its ending. */
+  test("a run that stopped on request keeps the directive it wrote", () => {
+    const stopped = run({ output: "Stopped.\n\n/engineer", exitCode: "2" });
+    expect(stopped.outputs.directive).toBe("engineer");
+    const completed = run({ output: "Done.\n\n/engineer", exitCode: "0" });
+    expect(completed.outputs.directive).toBe("engineer");
   });
 
   test("changed reads the same ops log the stalled check did, after any second turn", () => {
