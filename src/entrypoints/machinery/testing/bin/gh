@@ -24,15 +24,15 @@
  *     fixture for "read this out of the release's zip" needs a real zip, and
  *     generating one from a string in `stdout` would test a decoder against a
  *     picture of itself.
- *
- *     `readBack: true` answers with the body of the most recent comment POST in
- *     FAKE_GH_LOG, which is what the API does for a comment it has just accepted.
- *     Verified writers read their own write back (machinery/lib/posted-comment.ts),
- *     and this is how a fixture says "the post landed and the thread holds it" without
- *     restating the body.
  *   FAKE_GH_LOG = path this appends one JSON line (the full argv array) to
  *     per invocation, so tests can assert on exact commands issued (e.g.
  *     the body of a posted comment), not just the script's own stdout.
+ *
+ * A rule may also carry `echoLastBody: true`, meaning it answers with the body of the most
+ * recent write to carry one. A script that reads its own write back -- `commentOnVerified`
+ * posts, then fetches the comment to check the body arrived as written -- cannot be fixtured
+ * any other way: the body is composed per run, so a rule can only answer "what you just
+ * wrote", and the shared log is where the fake can find it.
  *
  * A rule may also carry `attempt: N`, meaning it applies only the Nth time a call
  * matching THAT rule is made -- not the Nth `gh` invocation overall. Counting per
@@ -64,17 +64,19 @@ interface Rule {
   /** Answer this body untouched, even for a state read the label edits would adjust. */
   static?: boolean;
   writes?: { name: string; from: string }[];
-  /**
-   * Answer with the body of the most recent comment POST the log holds.
-   *
-   * A verified writer posts a comment and then reads it back by id, and a fake that
-   * answered every read with a fixture string would be answering a thread the writer
-   * never wrote. This makes the fake's answer the post it already saw — which is what
-   * the real API does for a comment it has just accepted. Combined with `code`, it is
-   * also how a test states the two failures worth stating: a read that refused, and a
-   * read that came back holding something else.
-   */
-  readBack?: boolean;
+  echoLastBody?: boolean;
+}
+
+/** The body of the most recent write in the log — what a read-back rule answers with. */
+function lastBody(): string {
+  for (let i = history.length - 1; i >= 0; i -= 1) {
+    const argv = history[i] ?? [];
+    const at = argv.indexOf("--body");
+    if (at !== -1 && argv[at + 1] !== undefined) return argv[at + 1] ?? "";
+    const field = argv.find((a) => a.startsWith("body="));
+    if (field !== undefined) return field.slice("body=".length);
+  }
+  return "";
 }
 
 const rules: Rule[] = process.env.FAKE_GH_RESPONSES ? JSON.parse(process.env.FAKE_GH_RESPONSES) : [];
@@ -130,28 +132,6 @@ function unknownFlag(args: string[]): string | null {
     if (!known.has(name)) return name;
   }
   return null;
-}
-
-/**
- * The body of the newest comment POST in the log, or undefined when there is none.
- *
- * Two spellings reach GitHub: `gh issue comment --body TEXT` (the body is its own
- * argv element) and `gh api ... -f body=TEXT` (it is one element beginning `body=`).
- * Both are read here, because the fake serves whichever the code under test chose.
- */
-function lastPostedBody(seen: string[][]): string | undefined {
-  for (let i = seen.length - 1; i >= 0; i -= 1) {
-    const argv = seen[i] ?? [];
-    const postsComment = argv.includes("POST") || (argv[0] === "issue" && argv[1] === "comment");
-    if (!postsComment) continue;
-    for (let at = 0; at < argv.length; at += 1) {
-      const element = argv[at] ?? "";
-      if (element.startsWith("body=")) return element.slice("body=".length);
-      if (element === "--body" || element === "-b") return argv[at + 1];
-    }
-    return "";
-  }
-  return undefined;
 }
 
 const bogus = unknownFlag(args);
@@ -228,15 +208,6 @@ function withLabelEdits(argv: string[], history: string[][], body: string): stri
 
 const found = rules.find(matches);
 if (found) {
-  if (found.readBack) {
-    const body = lastPostedBody(history);
-    if (body === undefined) {
-      console.error(`fake gh: a readBack rule found no posted comment body in ${logPath ?? "(no FAKE_GH_LOG)"}`);
-      process.exit(1);
-    }
-    console.log(body);
-    process.exit(0);
-  }
   if (found.writes?.length) {
     const { copyFileSync, mkdirSync } = await import("node:fs");
     const { join, resolve } = await import("node:path");
@@ -245,7 +216,9 @@ if (found) {
     mkdirSync(into, { recursive: true });
     for (const file of found.writes) copyFileSync(file.from, join(into, file.name));
   }
-  const body = found.stdout ?? "";
+  const body = found.echoLastBody ? lastBody() : (found.stdout ?? "");
+  // A read-back is a `--jq` read, which `withLabelEdits` leaves alone; the two answers
+  // compose rather than competing.
   const adjusted = found.static ? undefined : withLabelEdits(args, history.slice(0, -1), body);
   console.log(adjusted ?? body);
   process.exit(found.code ?? 0);

@@ -11,6 +11,12 @@
  * than as its own speech. No-ops quietly (leaves the comment alone) when the ball is
  * with a person.
  *
+ * The notice is the only account of a comment that is already gone, so a post that fails
+ * fails the step (#1126). It used to be a fire-and-forget write whose result was dropped:
+ * the comment was deleted, the person was told nothing, and the step went green over it.
+ * The delete cannot be undone by then, so the red step is the signal that sends somebody
+ * to the log line naming the comment that went.
+ *
  * ## The second rule: one command per comment (#217)
  *
  * A comment carrying two commands is refused the same way, whoever's turn it is. The
@@ -72,7 +78,7 @@
  */
 import { parseArgs } from "node:util";
 import { gh, ghRead } from "../../adapters/github/gh.ts";
-import { commentOn } from "../../adapters/github/comments.ts";
+import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly } from "../../adapters/github/tags.ts";
 import { commentWouldBeRemoved, type ThreadLock } from "../../adapters/github/thread.ts";
 import type { ThreadHolder } from "../../domain/work/thread.ts";
@@ -353,7 +359,14 @@ function main(): void {
   // person. This one is posted DURING a run, on the issue that run is working on,
   // so an untagged copy is read by that very agent as something it was told --
   // when what it actually says is that somebody else was asked to wait.
-  commentOn(
+  //
+  // The post is checked, and a failure fails the step. This notice is the ONLY account
+  // of a comment that is already gone: a person whose words were taken away and who is
+  // told nothing reads the empty page as a malfunction, and a step that went green over
+  // it is the machinery saying there is nothing to look at. The comment is not restored
+  // here -- it cannot be -- so the red step is the whole signal, and it is what brings
+  // somebody to the log that says which comment went.
+  const notice = commentOnDetailed(
     repo,
     values.number,
     noticeBody({
@@ -371,7 +384,17 @@ function main(): void {
     }),
   );
 
+  // Written either way: `blocked=true` is what keeps the deleted command from being
+  // dispatched, and the comment is gone whether or not the notice landed.
   writeStepOutput({ blocked: true });
+  if (!notice.ok) {
+    console.error(
+      `::error::comment #${values["comment-id"]} on #${values.number} was removed ` +
+        `(${several ? "more than one command" : "in-progress guard"}), but the notice telling ` +
+        `${values.commenter || "(unknown)"} could not be posted: ${notice.stderr || notice.stdout}`,
+    );
+    process.exit(1);
+  }
   console.error(
     `Deleted comment #${values["comment-id"]} on #${values.number} ` +
       `(${several ? "more than one command" : "in-progress guard"}) and notified ${values.commenter || "(unknown)"}.`,

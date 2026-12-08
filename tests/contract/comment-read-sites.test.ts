@@ -40,11 +40,13 @@ const THE_READER = "src/adapters/github/thread.ts";
  * The other places the per-node comments endpoint appears, and why each one is not a
  * second read.
  *
- * Every entry but the last is a WRITE: posting a comment is not reading the thread, and
- * each of these needs the new comment's id (`--jq .id`), which is why they cannot go
- * through the reader. They are listed by file rather than exempted by pattern because a
- * rule clever enough to tell a POST from a GET by looking at a template literal is a
- * rule whose next fix is to stop explaining things.
+ * Most of these are WRITES: posting a comment is not reading the thread, and each needs
+ * the new comment's id (`--jq .id`), which is why they cannot go through the reader. The
+ * last two are not reads either — one polls a `?since=` delta, and the test harness
+ * recognises a post's URL in a recorded argv so its own assertions can name the node. The
+ * list is by file rather than a pattern because a rule clever enough to tell a POST from a
+ * GET by looking at a template literal is a rule whose next fix is to stop explaining
+ * things.
  */
 const NOT_A_READ: Record<string, string> = {
   "src/adapters/actions/dispatch.ts": "postDispatchMarker writes the dispatch marker",
@@ -54,6 +56,8 @@ const NOT_A_READ: Record<string, string> = {
   "src/entrypoints/tools/mcp/lib/github/git.ts": "posts the push comment before dispatching validation",
   "src/entrypoints/machinery/watch-for-stop.ts":
     "polls `?since=`: its question is `any NEW comment since this run started`, one page of a delta, asked every 30s -- re-reading the whole thread on every poll is a cost with no answer in it",
+  "src/entrypoints/machinery/testing/harness.ts":
+    "commentWrites names the node a recorded comment WRITE landed on, for a test's own assertions",
 };
 
 /** Every `.ts` under `src/`, excluding tests. */
