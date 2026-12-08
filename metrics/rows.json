@@ -4489,6 +4489,48 @@
     ]
   },
   {
+    "path": "sessions/issue-1061/atomaton.json",
+    "agent": "atomaton",
+    "messages": 12,
+    "calls": 1,
+    "failed": 0,
+    "refused": 0,
+    "skills": [],
+    "reported": true,
+    "tools": {
+      "get_check_runs": 1
+    },
+    "acts": {},
+    "runs": [
+      {
+        "compactions": 0,
+        "ended": "2026-12-08T08:30:16Z",
+        "ended_because": "completed",
+        "iterations": 2,
+        "loop_recoveries": 0,
+        "messages": 10,
+        "seconds": 42,
+        "server_calls": {
+          "github": {
+            "get_check_runs": 1
+          }
+        },
+        "started": "2026-12-08T08:29:34Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-08T08:30:35Z",
+        "ended_because": "completed",
+        "iterations": 1,
+        "loop_recoveries": 0,
+        "messages": 12,
+        "seconds": 18,
+        "server_calls": {},
+        "started": "2026-12-08T08:30:17Z"
+      }
+    ]
+  },
+  {
     "path": "sessions/issue-1061/engineer.json",
     "agent": "engineer",
     "messages": 159,
@@ -6346,8 +6388,8 @@
   {
     "path": "sessions/issue-1070/reviewer.json",
     "agent": "reviewer",
-    "messages": 50,
-    "calls": 35,
+    "messages": 71,
+    "calls": 46,
     "failed": 0,
     "refused": 0,
     "skills": [
@@ -6357,15 +6399,16 @@
     "reported": true,
     "tools": {
       "load_skill": 2,
-      "read": 11,
-      "grep": 14,
+      "read": 18,
+      "grep": 16,
       "list": 1,
       "glob": 1,
       "get_pr": 1,
       "get_pr_reviews": 1,
       "get_issue_comments": 1,
       "delegate_readonly": 2,
-      "get_check_runs": 1
+      "get_check_runs": 2,
+      "get_pr_diff": 1
     },
     "acts": {},
     "runs": [
@@ -6395,6 +6438,26 @@
           }
         },
         "started": "2026-12-08T06:28:38Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-08T08:30:32Z",
+        "ended_because": "completed",
+        "iterations": 7,
+        "loop_recoveries": 0,
+        "messages": 71,
+        "seconds": 65,
+        "server_calls": {
+          "files_readonly": {
+            "grep": 2,
+            "read": 7
+          },
+          "github": {
+            "get_check_runs": 1,
+            "get_pr_diff": 1
+          }
+        },
+        "started": "2026-12-08T08:29:27Z"
       }
     ]
   },
