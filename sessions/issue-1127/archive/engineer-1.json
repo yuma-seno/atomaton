@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1127: スレッド書き込みの正常経路の欠けを直す: 作成の記録（#1123 群4）\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1123\n\n**Sub-issue of:** #1123\n\n# 群4: 作成の記録（集約・create_pr・hold・create_sub_issue 通知）の書き込みを堅くする\n\n## 背景\n\n親 #1123 の物差し: 機械が正常に動いている限り、そのノードのスレッドには、後の決定が読む状態が完全な形で書かれていること。書き込みは claim 本体（`src/entrypoints/machinery/claim-turn.ts:445` — 読み戻しが期待と違ったら throw）と同じ形に揃える。読み側の姉妹 Issue は #1122（並行作業）。この子は**作成記録の書き込みの成立**だけを扱う。\n\n## スコープ（この群の確定箇所）\n\n- 集約の失敗通知が、例外を投げない呼び出しを try/catch で包んでいるため失敗を検知できない構造で、再発防止として入った通知自体が無効化されえる。\n- `create_pr` の通知、hold のコメントなど、書けたかを確認しない書き込みが並ぶ。\n- `create_sub_issue` に重複チェックがない。\n\n## やること\n\n- 例外を投げない呼び出し（成否を戻り値で返す系）を try/catch で包んでいる箇所を、戻り値の成否を見て検知する形に直す。\n- `create_pr` 通知・hold コメントを「投稿 → 読み戻し → 成立確認、違えば hard fail」に揃える。\n- `create_sub_issue` の呼び出し側に重複チェックを入れる（同一タイトルの open な sub-issue がある場合は作らず既存にコメント、という #1066 系の既存の重複回避の慣習があればそれに揃える）。\n\n## 受け入れ基準（観測可能）\n\n- 例外を投げない失敗（戻り値が失敗を示す stub）で、通知が検知して適切に扱うテストがある。\n- `create_pr` 通知・hold コメントの投稿が失敗する stub で、該当ステップが赤くなるテストがある。\n- 同一タイトルの open sub-issue が既にある場合に `create_sub_issue` が重複を作らないテストがある。\n\n## 制約\n\n- 生成物 `.github/atomaton-runtime/scripts/` と `.github/workflows/` は直さない。`src/` のみ。\n\n## 検証\n\n- `npm test` がクリーンなツリーから通ること。PR の CI が緑であること。\n\n## 閉じる条件\n\nこの Issue のブランチに載ったマージ済み PR の head で、上記 3 項目が直っていることをコードで確認できること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1127",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-08T18:05:55Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "8b97d14f1a63f164543f299dbcae9d6b324a0b78fc60c25908967380cf2d6d84",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
