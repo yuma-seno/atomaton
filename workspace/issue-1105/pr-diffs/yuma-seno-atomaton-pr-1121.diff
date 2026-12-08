@@ -14,10 +14,10 @@ index 6983459ad..86b508af5 100644
   * A third name reaches this file and is deliberately neither of those:
   * `"op":"dispatch-attempt"` records one REFUSED attempt of the retry in `dispatchRunner`
 diff --git a/src/domain/work/turn.test.ts b/src/domain/work/turn.test.ts
-index ae172cfd5..83be493b8 100644
+index ae172cfd5..33ffaa459 100644
 --- a/src/domain/work/turn.test.ts
 +++ b/src/domain/work/turn.test.ts
-@@ -56,18 +56,73 @@ describe("endingOf", () => {
+@@ -56,18 +56,61 @@ describe("endingOf", () => {
    });
  
    /**
@@ -71,13 +71,10 @@ index ae172cfd5..83be493b8 100644
 +
 +  /**
 +   * The chain's own ceiling is about the hand-off itself, so it is decided before
-+   * both: a turn reported as `handed-off` would dispatch past the limit, and the
-+   * notice naming who would have run is a sentence a person reads.
-+   *
-+   * It wins the WORD and not the node. Work open under it is still running, so the
-+   * label stays where a park would leave it — `openUnder` rides on the ending, and
-+   * `shouldReleaseGuard` reads it first — and the limit's notice withholds its
-+   * "post /X to resume" while it is set (#1118).
++   * both: a turn reported as `handed-off` would dispatch past the limit. A park loses
++   * to it too — the refusal is a sentence a person reads (the limit notice names
++   * them), and the aggregation collects the children either way, since it counts open
++   * siblings rather than reading this label.
     */
 -  test("a run that parked its turn on children is its own ending", () => {
 -    expect(endingFor({ parked: true, reported: false }).ended).toBe("parked");
@@ -85,24 +82,15 @@ index ae172cfd5..83be493b8 100644
 -    // running, and the limits catch the re-invoked parent instead.
 -    expect(endingFor({ parked: true, loopLimitReached: true }).ended).toBe("parked");
 -    expect(endingFor({ parked: true, directive: addressed("reviewer") }).ended).toBe("parked");
-+  test("the chain limit outranks a park's word but not the work open under the node", () => {
-+    const refused = endingFor({ openUnder: 1, loopLimitReached: true });
-+    expect(refused.ended).toBe("chain-over");
-+    expect(refused.openUnder).toBe(true);
-+    expect(shouldReleaseGuard(refused), "the node is not a person's while a child is working").toBe(false);
-+
-+    const named = endingFor({ openUnder: 1, loopLimitReached: true, directive: addressed("reviewer") });
-+    expect(named.ended).toBe("chain-over");
-+    expect(named.next).toEqual({ agent: addressed("reviewer") });
-+    expect(refusedByChainLimit(named)).toEqual({ agent: addressed("reviewer") });
-+    expect(shouldReleaseGuard(named)).toBe(false);
-+
-+    // Nothing open under it: the refusal is the whole ending, and the label is moved.
-+    expect(shouldReleaseGuard(endingFor({ openUnder: 0, loopLimitReached: true }))).toBe(true);
++  test("the chain limit outranks a park and the hand-off it refuses", () => {
++    expect(endingFor({ openUnder: 1, loopLimitReached: true }).ended).toBe("chain-over");
++    expect(
++      endingFor({ openUnder: 1, loopLimitReached: true, directive: addressed("reviewer") }).ended,
++    ).toBe("chain-over");
    });
  
    /**
-@@ -249,10 +304,21 @@ describe("shouldReleaseGuard", () => {
+@@ -249,10 +292,9 @@ describe("shouldReleaseGuard", () => {
      expect(shouldReleaseGuard(endingFor({ chainContinues: true }))).toBe(false);
      expect(shouldReleaseGuard(endingFor({ directive: addressed("reviewer") }))).toBe(false);
      expect(shouldReleaseGuard(endingFor({ chainContinues: true, directive: addressed("reviewer") }))).toBe(false);
@@ -113,23 +101,11 @@ index ae172cfd5..83be493b8 100644
 +    // A park is the second holder (#208): work is open under this node, and the
 +    // aggregation re-invocation is the collection of the turn, not a new one.
 +    expect(shouldReleaseGuard(endingFor({ openUnder: 1 }))).toBe(false);
-+    // And it holds whatever the word says (#1118): the endings decided above a park
-+    // are about what stopped THIS run or refused its hand-off, not about the subtree
-+    // that is still working.
-+    for (const overrides of [
-+      { loopLimitReached: true },
-+      { succeeded: false },
-+      { endedBecause: "runtime" },
-+      { endedBecause: "stopped" },
-+      { reported: false },
-+    ]) {
-+      expect(shouldReleaseGuard(endingFor({ openUnder: 1, ...overrides })), JSON.stringify(overrides)).toBe(false);
-+    }
      // The third (#937): the machinery armed a validation for this head and calls the
      // agent back when it lands. Releasing here would write `waiting-for-person` while
      // a run is on its way, which is the outcome the ending exists to prevent.
 diff --git a/src/domain/work/turn.ts b/src/domain/work/turn.ts
-index c76f55a05..cf5e09996 100644
+index c76f55a05..58fe0260f 100644
 --- a/src/domain/work/turn.ts
 +++ b/src/domain/work/turn.ts
 @@ -97,8 +97,17 @@ export type Ending =
@@ -152,30 +128,7 @@ index c76f55a05..cf5e09996 100644
     *
     * Named apart from `handed-off` because the two hold the node differently: a
     * hand-off moves this node to the next agent, while a park leaves it held by
-@@ -175,6 +184,22 @@ export interface TurnEnding {
-    * silences the "no agent will run next" sentence).
-    */
-   readonly continues?: true;
-+  /**
-+   * Work is open UNDER this node, whatever `ended` says (#1118).
-+   *
-+   * Usually the word says it too: work open under the node is what `parked` means.
-+   * This is for the endings decided ABOVE a park — a failure, a ceiling, the chain's
-+   * own limit — where the word is about what stopped the run or refused its hand-off
-+   * and says nothing about the subtree. The label still has to follow the work: a run
-+   * that hit the chain limit with a child running has not handed the node back, and
-+   * stamping `atomaton/waiting-for-person` says it has.
-+   *
-+   * Beside the word rather than a word of its own, for the reason `continues` is: the
-+   * two are different questions and one word for both is how a thread ends up
-+   * promising something nobody sends. Read by `shouldReleaseGuard` and by the step that
-+   * posts the chain limit's notice.
-+   */
-+  readonly openUnder?: true;
- }
- 
- /** The raw signals a finished run leaves behind, as the workflow reads them. */
-@@ -201,16 +226,29 @@ export interface TurnSignals {
+@@ -201,16 +210,29 @@ export interface TurnSignals {
    /** A tool call already started a follow-up run during this turn. */
    chainContinues: boolean;
    /**
@@ -191,61 +144,41 @@ index c76f55a05..cf5e09996 100644
 +   * the same source the guard already asks about a `waiting` thread
 +   * (`stale-lock.ts`'s `lockVerdict`), so the two cannot describe one node
 +   * differently.
-    *
--   * Optional, and absent means not parked: every caller that predates the park
--   * concept is a run that demonstrably did not park, which is the same answer.
++   *
 +   * Optional, and absent means "nothing known open" — which is the answer for every
 +   * caller that predates the park concept, and the same answer those runs deserve.
 +   * A read that FAILED is not this: it is `openUnderUnread` beside it.
-    */
--  parked?: boolean;
++   */
 +  openUnder?: number;
 +  /**
 +   * The links could not be read, so nobody knows whether work is open under this node.
-+   *
+    *
+-   * Optional, and absent means not parked: every caller that predates the park
+-   * concept is a run that demonstrably did not park, which is the same answer.
 +   * Its own signal for the reason `readinessUnread` is one: an empty count and a
 +   * count of zero would otherwise be the same number, and they are opposite answers.
 +   * The turn is parked on it — the node is held rather than released under work that
 +   * may be running, which is `lockVerdict`'s `undetermined` said the other way round
 +   * — and a park nothing collects is released by `PARK_COLLECTION_MINUTES`.
-+   */
+    */
+-  parked?: boolean;
 +  openUnderUnread?: boolean;
    /**
     * The blockers the turn's own merge-readiness answer reported, when it asked.
     *
-@@ -294,30 +332,49 @@ export interface TurnSignals {
-  */
- export function endingOf(signals: TurnSignals): TurnEnding {
-   const next = signals.directive === undefined ? undefined : { agent: signals.directive };
-+  // Asked once, because two things follow from it and they must not disagree: the park
-+  // is this fact, and the endings decided above a park carry it so the label can still
-+  // follow the work (#1118).
-+  const held = workOpenUnder(signals) ? ({ openUnder: true } as const) : {};
- 
--  if (!signals.succeeded || signals.endedBecause === "failed") return { ended: "failed" };
--  if (signals.endedBecause === "loop") return { ended: "looped" };
--  if (signals.endedBecause === "stopped") return { ended: "stopped" };
-+  if (!signals.succeeded || signals.endedBecause === "failed") return { ended: "failed", ...held };
-+  if (signals.endedBecause === "loop") return { ended: "looped", ...held };
-+  if (signals.endedBecause === "stopped") return { ended: "stopped", ...held };
-   if (
-     signals.endedBecause === "iterations" ||
-     signals.endedBecause === "runtime" ||
+@@ -304,20 +326,34 @@ export function endingOf(signals: TurnSignals): TurnEnding {
      signals.endedBecause === "context_limit"
    )
--    return { ended: "spent" };
+     return { ended: "spent" };
 -  // A park beats the chain limits and every ordinary ending: the children it
 -  // started are already running, so the node is held no matter what the counters
 -  // say about the chain that launched them. The limits catch the re-invoked
 -  // parent instead.
 -  if (signals.parked) return { ended: "parked" };
--  if (signals.loopLimitReached) return { ended: "chain-over", ...(next ? { next } : {}) };
-+    return { ended: "spent", ...held };
 +  // The chain's own ceiling is decided before the hand-off because it is about the
 +  // hand-off: the limit is what refuses the name below, and a turn reported as
 +  // `handed-off` would dispatch past it.
-+  if (signals.loopLimitReached)
-+    return { ended: "chain-over", ...(next ? { next } : {}), ...held };
+   if (signals.loopLimitReached) return { ended: "chain-over", ...(next ? { next } : {}) };
    // A directive is a hand-off: the agent it names runs on THIS node, so the node is
    // still somebody's and the thread must say so.
 +  //
@@ -268,7 +201,7 @@ index c76f55a05..cf5e09996 100644
 +  // turn. An unreadable read is parked too, deliberately: releasing a node whose
 +  // subtree may be working is the one error nothing recovers from, while a park
 +  // nothing collects is released by `PARK_COLLECTION_MINUTES` (`stale-lock.ts`).
-+  if (workOpenUnder(signals)) return { ended: "parked" };
++  if (signals.openUnderUnread === true || (signals.openUnder ?? 0) > 0) return { ended: "parked" };
 +  // A dispatch somewhere else is not a hand-off either (#449). The two were one
 +  // branch: a merged pull request re-invokes the issue it delivers, that dispatch is
 +  // recorded as the chain continuing, and filing it as `handed-off` wrote "the next
@@ -278,7 +211,7 @@ index c76f55a05..cf5e09996 100644
    const continues = signals.chainContinues ? ({ continues: true } as const) : {};
    // Below the hand-off, deliberately: a directive IS a judgement delivered, so a turn
    // that named somebody has answered and is not waiting on a check. Below the chain
-@@ -365,8 +422,8 @@ export function waitingOnChecks(blockers: readonly string[] | undefined): boolea
+@@ -365,8 +401,8 @@ export function waitingOnChecks(blockers: readonly string[] | undefined): boolea
   *
   * Three endings hold it. `handed-off` is work actively going on THIS node, possibly
   * after the run that held it stopped. `parked` is work going on UNDER this node —
@@ -289,42 +222,11 @@ index c76f55a05..cf5e09996 100644
   * for a check it armed a validation for — or for a readiness answer nobody could read,
   * which the same validation reads again (#947): the turn is not over, and a person is
   * not the one who will take it next. Every other ending has handed back — to a person,
-@@ -384,10 +441,30 @@ export function waitingOnChecks(blockers: readonly string[] | undefined): boolea
-  * here: the rule is about turns and the label is one way to persist it.
-  */
- export function shouldReleaseGuard(ending: TurnEnding): boolean {
-+  // Work open under the node comes first, whatever the word says (#1118). It is the
-+  // whole answer for a park, and for the endings decided above one — the chain's limit,
-+  // a failure, a spent ceiling — the word is about what stopped the run and the label
-+  // is about what is still going on under it. A person is told about those endings by
-+  // the mention, which this does not silence; what it withholds is the claim that the
-+  // node is free.
-+  if (ending.openUnder === true) return false;
-   if (ending.continues === true) return false;
-   return ending.ended !== "handed-off" && ending.ended !== "parked" && ending.ended !== "awaiting-checks";
- }
- 
-+/**
-+ * Whether work is open UNDER this node, as the thread's links answered it.
-+ *
-+ * One derivation, because three readers need the same answer: the park (`endingOf`),
-+ * the label (`shouldReleaseGuard`, through the ending's `openUnder`), and the chain
-+ * limit's notice, which must not tell a person to start what a running child will
-+ * collect (`entrypoints/machinery/decide-turn-ending.ts`). An unreadable read is held
-+ * too — see `TurnSignals.openUnderUnread` for why that direction and not the other.
-+ */
-+export function workOpenUnder(signals: Pick<TurnSignals, "openUnder" | "openUnderUnread">): boolean {
-+  return signals.openUnderUnread === true || (signals.openUnder ?? 0) > 0;
-+}
-+
- /**
-  * Whether the machinery still has to arm the wait for this turn.
-  *
 diff --git a/src/entrypoints/machinery/decide-turn-ending.test.ts b/src/entrypoints/machinery/decide-turn-ending.test.ts
-index 65f19f33c..7b7296764 100644
+index 65f19f33c..069507e5b 100644
 --- a/src/entrypoints/machinery/decide-turn-ending.test.ts
 +++ b/src/entrypoints/machinery/decide-turn-ending.test.ts
-@@ -194,6 +194,97 @@ describe("decide-turn-ending.ts", () => {
+@@ -194,6 +194,63 @@ describe("decide-turn-ending.ts", () => {
      });
    });
  
@@ -375,40 +277,6 @@ index 65f19f33c..7b7296764 100644
 +    });
 +
 +    /**
-+     * The limit is decided above the park, so the run that hits it with a child still
-+     * running is both: the hand-off is refused AND the node is not a person's. The
-+     * label must follow the work — `should_release=false` — and the limit notice reads
-+     * `held_by_open_work` so it does not invite anybody to restart the node.
-+     */
-+    test("the chain limit refuses the hand-off without handing the node back", () => {
-+      const { out } = run([
-+        "--outcome", "success",
-+        "--open-under", "1",
-+        "--loop-limit-reached", "true",
-+        "--directive", "reviewer",
-+        "--reported", "true",
-+      ]);
-+      expect(out.ended).toBe("chain-over");
-+      expect(out.dispatch_to).toBe("");
-+      expect(out.chain_over_to, "the notice still says who would have run").toBe("reviewer");
-+      expect(out.should_release, "work open under the node keeps the guard").toBe("false");
-+      expect(out.held_by_open_work).toBe("true");
-+
-+      // With nothing open under it the refusal is the whole ending, and the node is a
-+      // person's.
-+      const free = run([
-+        "--outcome", "success",
-+        "--open-under", "0",
-+        "--loop-limit-reached", "true",
-+        "--directive", "reviewer",
-+        "--reported", "true",
-+      ]);
-+      expect(free.out.ended).toBe("chain-over");
-+      expect(free.out.should_release).toBe("true");
-+      expect(free.out.held_by_open_work).toBe("false");
-+    });
-+
-+    /**
 +     * A caller that passes neither argument predates the park, and both absences are
 +     * read as "nothing known open" — the direction that cannot leave a guard held on a
 +     * missing argument. Covered by the ordinary tests above; named here so the choice is
@@ -423,7 +291,7 @@ index 65f19f33c..7b7296764 100644
      test("a hand-off publishes who to start, and nothing to explain away", () => {
        const { out } = run(["--outcome", "success", "--directive", "reviewer"]);
 diff --git a/src/entrypoints/machinery/decide-turn-ending.ts b/src/entrypoints/machinery/decide-turn-ending.ts
-index 29b37ad90..b3ca5a9d7 100644
+index 29b37ad90..a7b1e498d 100644
 --- a/src/entrypoints/machinery/decide-turn-ending.ts
 +++ b/src/entrypoints/machinery/decide-turn-ending.ts
 @@ -39,7 +39,8 @@
@@ -436,15 +304,7 @@ index 29b37ad90..b3ca5a9d7 100644
   *     [--readiness-unread true] [--merged true]
   */
  import { parseArgs } from "node:util";
-@@ -50,6 +51,7 @@ import {
-   nextToDispatch,
-   refusedByChainLimit,
-   shouldReleaseGuard,
-+  workOpenUnder,
- } from "../../domain/work/turn.ts";
- import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
- import { isTrue } from "./lib/flags.ts";
-@@ -72,11 +74,20 @@ export interface DecideTurnEndingArgs {
+@@ -72,11 +73,20 @@ export interface DecideTurnEndingArgs {
     */
    reported?: string;
    /**
@@ -469,7 +329,7 @@ index 29b37ad90..b3ca5a9d7 100644
    /**
     * The blockers the run's own merge-readiness answer reported, comma-separated, as
     * `summarize-run.ts` read them off the ops log (#937).
-@@ -107,7 +118,8 @@ function main(): void {
+@@ -107,7 +117,8 @@ function main(): void {
        "ended-because": { type: "string" },
        "loop-limit-reached": { type: "string" },
        "chain-continues": { type: "string" },
@@ -479,7 +339,7 @@ index 29b37ad90..b3ca5a9d7 100644
        "readiness-blockers": { type: "string" },
        "readiness-unread": { type: "string" },
        merged: { type: "string" },
-@@ -127,12 +139,21 @@ function main(): void {
+@@ -127,12 +138,19 @@ function main(): void {
    // resolved against the same definitions directory.
    const directive = addresseeOf(agentResolver()(values.directive ?? ""));
  
@@ -487,9 +347,7 @@ index 29b37ad90..b3ca5a9d7 100644
 +  // links — which travels as `openUnderUnread` beside it, never as a zero. An absent
 +  // argument is a caller that predates the park, and both absences fall out as
 +  // "nothing known open": the direction that cannot leave a guard held forever.
-+  const parsedOpenUnder = Number.parseInt(values["open-under"] ?? "", 10);
-+  const openUnder = Number.isFinite(parsedOpenUnder) ? parsedOpenUnder : undefined;
-+  const openUnderUnread = isTrue(values["open-under-unread"]);
++  const openUnder = Number.parseInt(values["open-under"] ?? "", 10);
 +
    const ending = endingOf({
      succeeded: values.outcome === "success",
@@ -497,41 +355,16 @@ index 29b37ad90..b3ca5a9d7 100644
      loopLimitReached: isTrue(values["loop-limit-reached"]),
      chainContinues: isTrue(values["chain-continues"]),
 -    parked: isTrue(values.parked),
-+    openUnder,
-+    openUnderUnread,
++    openUnder: Number.isFinite(openUnder) ? openUnder : undefined,
++    openUnderUnread: isTrue(values["open-under-unread"]),
      directive,
      reported: isTrue(values.reported),
      readinessBlockers: (values["readiness-blockers"] ?? "").split(",").map((kind) => kind.trim()).filter(Boolean),
-@@ -148,6 +169,11 @@ function main(): void {
-     dispatch_to: dispatched === undefined ? "" : addresseeName(dispatched.agent),
-     chain_over_to: refused === undefined ? "" : addresseeName(refused.agent),
-     arm_checks: String(armsChecksWait(ending)),
-+    // Read from the signals rather than from the ending's word, because the chain limit
-+    // is decided ABOVE the park (#1118): the word says the hand-off was refused, and
-+    // this says the node is not a person's to take because a child is still working
-+    // under it. The limit's notice reads it before it invites anybody to resume.
-+    held_by_open_work: String(workOpenUnder({ openUnder, openUnderUnread })),
-   };
- 
-   writeStepOutput(published);
 diff --git a/src/entrypoints/machinery/lib/post-result/comment-body.ts b/src/entrypoints/machinery/lib/post-result/comment-body.ts
-index 979211368..e56920916 100644
+index 979211368..5e7b63f5e 100644
 --- a/src/entrypoints/machinery/lib/post-result/comment-body.ts
 +++ b/src/entrypoints/machinery/lib/post-result/comment-body.ts
-@@ -150,7 +150,11 @@ function continuation(
-  *   - it can only turn a `chain-over` into a `handed-off`, and
-  *   - both carry the same `next`, which is the only thing read here.
-  *
-- * So the one signal this cannot see is the one that does not change the answer.
-+ * So the one signal this cannot see is the one that does not change the answer HERE.
-+ * It changes the answer elsewhere, and the machinery says so on the thread rather
-+ * than letting this guess: the limit's notice withdraws the hand-off this comment
-+ * promised (`atomaton:ended=refused`, #194), and withholds its "post /X to resume"
-+ * when work is open under the node the refused hand-off was written on (#1118).
-  * Deriving the ending here rather than re-deriving the parts is what removes the
-  * two copies this file used to hold — one for the mention, one for the tag.
-  */
-@@ -162,6 +166,17 @@ export function endingHere(args: {
+@@ -162,6 +162,17 @@ export function endingHere(args: {
    readinessBlockers?: readonly string[];
    readinessUnread?: boolean;
    merged?: boolean;
@@ -549,7 +382,7 @@ index 979211368..e56920916 100644
  }): TurnEnding {
    return endingOf({
      succeeded: true,
-@@ -173,6 +188,8 @@ export function endingHere(args: {
+@@ -173,6 +184,8 @@ export function endingHere(args: {
      readinessBlockers: args.readinessBlockers,
      readinessUnread: args.readinessUnread === true,
      merged: args.merged === true,
@@ -558,7 +391,7 @@ index 979211368..e56920916 100644
    });
  }
  
-@@ -194,6 +211,9 @@ export function makesCompletionMention(signals: {
+@@ -194,6 +207,9 @@ export function makesCompletionMention(signals: {
    readinessBlockers?: readonly string[];
    readinessUnread?: boolean;
    merged?: boolean;
@@ -568,7 +401,7 @@ index 979211368..e56920916 100644
    agentCalledHuman?: boolean;
    isSubIssue?: boolean;
    issueClosed?: boolean;
-@@ -230,6 +250,16 @@ export function buildCommentBody(args: {
+@@ -230,6 +246,16 @@ export function buildCommentBody(args: {
    readinessBlockers?: readonly string[];
    readinessUnread?: boolean;
    merged?: boolean;
@@ -980,7 +813,7 @@ index bf1e86a91..7910eedbd 100644
    postResultCommentStep,
    reportCancelledStep,
 diff --git a/src/workflows/runner/loop.ts b/src/workflows/runner/loop.ts
-index 96d3da031..50ed81623 100644
+index 96d3da031..3d1f2a813 100644
 --- a/src/workflows/runner/loop.ts
 +++ b/src/workflows/runner/loop.ts
 @@ -17,7 +17,7 @@ import { RUN_DIR, RUN_DIR_EXPR } from "./paths.ts";
@@ -1008,51 +841,6 @@ index 96d3da031..50ed81623 100644
        directive: finishStep.outputs.directive,
        reported: finishStep.outputs.reported,
        // Whether this turn ended waiting for a required check, or for a readiness answer
-@@ -123,7 +130,7 @@ export const turnEndingStep = new TypedOutputsStep(
-       merged: finishStep.outputs.merged,
-     })}\n`,
-   },
--  ["ended", "should_release", "dispatch_to", "chain_over_to", "arm_checks"] as const,
-+  ["ended", "should_release", "dispatch_to", "chain_over_to", "arm_checks", "held_by_open_work"] as const,
- );
- 
- export const removeLabelStep = new TypedOutputsStep({
-@@ -369,10 +376,17 @@ export const loopLimitCommentStep = new TypedOutputsStep({
-     // is the one withdrawing the promise.
-     ASK_COMMENT: postResultCommentStep.outputs.comment_id,
-     RUN_ID: "${{ github.run_id }}",
-+    // Whether work is open under this node (#1118). The limit is decided above the
-+    // park, so a chain-over with a child running is both: the hand-off is refused AND
-+    // the node is not a person's to restart. The notice still withdraws the promise
-+    // (`ended=refused`), and withholds the invitation while this is true.
-+    HELD: turnEndingStep.outputs.held_by_open_work,
-   },
-   run: `if [ -n "$NUMBER" ]; then
-   MENTION=""
--  if [ -n "$NOTIFY" ]; then
-+  # Nobody is mentioned while work is open under the node: the notice is a record of
-+  # the refusal for whoever reads the thread later, not a call for a person to act.
-+  if [ -n "$NOTIFY" ] && [ "\${HELD}" != "true" ]; then
-     MENTION="@\${NOTIFY} - "
-   fi
-   BD=$(mktemp)
-@@ -388,7 +402,15 @@ export const loopLimitCommentStep = new TypedOutputsStep({
-   printf '<!-- ${ENDED_TAG.marker}=refused answers=%s run=%s -->\n' "\${ASK_COMMENT}" "\${RUN_ID}" >> "$BD"
-   echo "\${MENTION}\${REASON}" >> "$BD"
-   echo "The next agent would have been \${DIRECTIVE}." >> "$BD"
--  echo "Please review the progress so far. To resume, post a manual comment on the Issue/PR (e.g. /\${DIRECTIVE}) to trigger the next agent at any time." >> "$BD"
-+  # Two different notices, because the truth is two different things. With work open
-+  # under this node the hand-off is still refused, but nobody is invited to take a node
-+  # whose child will collect it: the aggregation re-invokes this node when that closes,
-+  # and the sentence below would be the same false hand-back a park exists to stop.
-+  if [ "\${HELD}" = "true" ]; then
-+    echo "Work is still open under this node, so no agent will be executed here until it closes: the run that closes it collects this turn. Nothing is yours to start." >> "$BD"
-+  else
-+    echo "Please review the progress so far. To resume, post a manual comment on the Issue/PR (e.g. /\${DIRECTIVE}) to trigger the next agent at any time." >> "$BD"
-+  fi
-   echo "See the workflow run for details: \${RUN_URL}." >> "$BD"
-   gh issue comment "$NUMBER" --body-file "$BD"
-   rm -f "$BD"
 diff --git a/src/workflows/runner/report.ts b/src/workflows/runner/report.ts
 index 37a035668..19fad2938 100644
 --- a/src/workflows/runner/report.ts
@@ -1151,10 +939,10 @@ index 37a035668..19fad2938 100644
    },
    // `notified` is the mention decision the comment just made: the limit notice
 diff --git a/tests/contract/parked-turn.test.ts b/tests/contract/parked-turn.test.ts
-index b55af6131..154690524 100644
+index b55af6131..8f2784ed2 100644
 --- a/tests/contract/parked-turn.test.ts
 +++ b/tests/contract/parked-turn.test.ts
-@@ -1,37 +1,70 @@
+@@ -1,12 +1,18 @@
  /**
 - * Pins the parked turn's wiring in the generated runner (#208).
 + * Pins the park's wiring in the generated runner (#208, #1118).
@@ -1180,9 +968,8 @@ index b55af6131..154690524 100644
   */
  import { describe, expect, test } from "bun:test";
  import { readFileSync } from "node:fs";
- 
--type Step = { name?: string; run?: string };
-+type Step = { name?: string; run?: string; env?: Record<string, string> };
+@@ -14,24 +20,35 @@ import { readFileSync } from "node:fs";
+ type Step = { name?: string; run?: string };
  type WorkflowDocument = { jobs?: Record<string, { steps?: Step[] }> };
  
 -describe("the parked turn's wiring (#208)", () => {
@@ -1225,21 +1012,5 @@ index b55af6131..154690524 100644
 +    for (const step of steps) {
 +      expect(step.run ?? "", `${step.name} still asks the ops log for a park`).not.toContain("--parked");
 +    }
-+  });
-+
-+  /**
-+   * The limit is decided above the park (#1118), so a chain-over with a child running is
-+   * both a refused hand-off and a held node. The notice still withdraws the promise the
-+   * result comment made (`ended=refused`), and must not invite a person to start what a
-+   * running child will collect: "post /X to resume" is the false hand-back a park stops.
-+   */
-+  test("the chain limit's notice is told whether the node is held by open work", () => {
-+    const notice = steps.find((s) => s.name === "Comment on loop limit reached");
-+    expect(notice, "the limit notice must exist").toBeDefined();
-+    expect(notice?.env?.HELD).toContain("steps.turn-ending.outputs.held_by_open_work");
-+    expect(notice?.run ?? "").toContain('"${HELD}" = "true"');
-+    expect(notice?.run ?? "", "the invitation is the branch a person gets instead").toContain(
-+      "Please review the progress so far",
-+    );
    });
  });

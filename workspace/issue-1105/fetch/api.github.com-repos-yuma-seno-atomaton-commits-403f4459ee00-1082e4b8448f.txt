@@ -1,0 +1,405 @@
+{
+  "sha": "403f4459ee0076cf118b5d2679505c2f48b17013",
+  "node_id": "C_kwDOUudl8toAKDQwM2Y0NDU5ZWUwMDc2Y2YxMThiNWQyNjc5NTA1YzJmNDhiMTcwMTM",
+  "commit": {
+    "author": {
+      "name": "github-actions[bot]",
+      "email": "41898282+github-actions[bot]@users.noreply.github.com",
+      "date": "2026-12-08T18:27:38Z"
+    },
+    "committer": {
+      "name": "GitHub",
+      "email": "noreply@github.com",
+      "date": "2026-12-08T18:27:38Z"
+    },
+    "message": "Merge pull request #1121 from yuma-seno/atomaton/issue-1118\n\nDecide a turn's park from the thread instead of the run's ops log",
+    "tree": {
+      "sha": "1639450aa71c23209bd2945e60537f4da9941182",
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/1639450aa71c23209bd2945e60537f4da9941182"
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/403f4459ee0076cf118b5d2679505c2f48b17013",
+    "comment_count": 0,
+    "verification": {
+      "verified": true,
+      "reason": "valid",
+      "signature": "-----BEGIN PGP SIGNATURE-----\n\nwsFcBAABCAAQBQJrGEwaCRC1aQ7uu5UhlAAAtQkQAHs31lt9X4rYkH/NFh8pOsuQ\n+fTeStEVd/R4FouajnrADxDo+GZOGq5J5CeSSzqqxNUKRAarqE5U1RTJXL2aixny\nPLgG/Ot5uU2ZLqpGJ9ShYlAG2LG6pF/srKTq7E73qrFtT98rGtrpCNB/wgPSrHIh\n6w60ul8h4TowFyLIreokPbeAO8FNd4MdREbmMckzqCzxKrW2qXCmYdnMkOoZToYK\nMXJiONPNSDjrObTcObVyikHb9H8ycOa/Fd1lfQELgzm9GK+ArjXshAD3Lws4LFTz\nKd0l0z3RY+Bg7bv2QTJiG2pwQLTkDrjxj+5xS+EWMoOFJooNmDop8YZhQPnQ7geX\n0Otl6gTZt2j0CzzNW0m3u1D+3TbfbctiDmX4ptmvQ5BfCm6UAbB
+8JVEppeHd3B5t\nhA1aLBszHXeQPsvdnjdUrdjMrNMeDxpgG7fqhJwz5bT/CO9IGvvRROrHr5ZIDTNK\n9WttCsKieIiQCU4f624EX/2bDRP3CkbhCxncAdcACM7SxJwl4qYRopkz9fAe9ee8\nSLHmzI05uSzCtAWU2SMsKteKsOIQQs4gmt+clAp3qZBimvtfyW+2xI2vND8v9+tl\nI0OohHRkj+0DnAmaZnP2errOwdJtIC4mqU7kb6w4MLrVFELzbizSr3SK82y5Vc/S\nIku89758oKlreFbX5adw\n=B3KE\n-----END PGP SIGNATURE-----\n",
+      "payload": "tree 1639450aa71c23209bd2945e60537f4da9941182\nparent ed936adc9a6b8a19f122202db17c63ca11e1422c\nparent b9d68de51ee5cf96a82b5b97bd886bd0d3ef98b3\nauthor github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com> 1796754458 +0000\ncommitter GitHub <noreply@github.com> 1796754458 +0000\n\nMerge pull request #1121 from yuma-seno/atomaton/issue-1118\n\nDecide a turn's park from the thread instead of the run's ops log",
+      "verified_at": "2026-12-08T18:27:38Z"
+    }
+  },
+  "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/403f4459ee0076cf118b5d2679505c2f48b17013",
+  "html_url": "https://github.com/yuma-seno/atomaton/commit/403f4459ee0076cf118b5d2679505c2f48b17013",
+  "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/403f4459ee0076cf118b5d2679505c2f48b17013/comments",
+  "author": {
+    "login": "github-actions[bot]",
+    "id": 41898282,
+    "node_id": "MDM6Qm90NDE4OTgyODI=",
+    "avatar_url": "https://avatars.githubusercontent.com/in/15368?v=4",
+    "gravatar_id": "",
+    "url": "https://api.github.com/users/github-actions%5Bbot%5D",
+    "html_url": "https://github.com/apps/github-actions",
+    "followers_url": "https://api.github.com/users/github-actions%5Bbot%5D/followers",
+    "following_url": "https://api.github.com/users/github-actions%5Bbot%5D/following{/other_user}",
+    "gists_url": "https://api.github.com/users/github-actions%5Bbot%5D/gists{/gist_id}",
+    "starred_url": "https://api.github.com/users/github-actions%5Bbot%5D/starred{/owner}{/repo}",
+    "subscriptions_url": "https://api.github.com/users/github-actions%5Bbot%5D/subscriptions",
+    "organizations_url": "https://api.github.com/users/github-actions%5Bbot%5D/orgs",
+    "repos_url": "https://api.github.com/users/github-actions%5Bbot%5D/repos",
+    "events_url": "https://api.github.com/users/github-actions%5Bbot%5D/events{/privacy}",
+    "received_events_url": "https://api.github.com/users/github-actions%5Bbot%5D/received_events",
+    "type": "Bot",
+    "user_view_type": "public",
+    "site_admin": false
+  },
+  "committer": {
+    "login": "web-flow",
+    "id": 19864447,
+    "node_id": "MDQ6VXNlcjE5ODY0NDQ3",
+    "avatar_url": "https://avatars.githubusercontent.com/u/19864447?v=4",
+    "gravatar_id": "",
+    "url": "https://api.github.com/users/web-flow",
+    "html_url": "https://github.com/web-flow",
+    "followers_url": "https://api.github.com/users/web-flow/followers",
+    "following_url": "https://api.github.com/users/web-flow/following{/other_user}",
+    "gists_url": "https://api.github.com/users/web-flow/gists{/gist_id}",
+    "starred_url": "https://api.github.com/users/web-flow/starred{/owner}{/repo}",
+    "subscriptions_url": "https://api.github.com/users/web-flow/subscriptions",
+    "organizations_url": "https://api.github.com/users/web-flow/orgs",
+    "repos_url": "https://api.github.com/users/web-flow/repos",
+    "events_url": "https://api.github.com/users/web-flow/events{/privacy}",
+    "received_events_url": "https://api.github.com/users/web-flow/received_events",
+    "type": "User",
+    "user_view_type": "public",
+    "site_admin": false
+  },
+  "parents": [
+    {
+      "sha": "ed936adc9a6b8a19f122202db17c63ca11e1422c",
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/ed936adc9a6b8a19f122202db17c63ca11e1422c",
+      "html_url": "https://github.com/yuma-seno/atomaton/commit/ed936adc9a6b8a19f122202db17c63ca11e1422c"
+    },
+    {
+      "sha": "b9d68de51ee5cf96a82b5b97bd886bd0d3ef98b3",
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/b9d68de51ee5cf96a82b5b97bd886bd0d3ef98b3",
+      "html_url": "https://github.com/yuma-seno/atomaton/commit/b9d68de51ee5cf96a82b5b97bd886bd0d3ef98b3"
+    }
+  ],
+  "stats": {
+    "total": 828,
+    "additions": 728,
+    "deletions": 100
+  },
+  "files": [
+    {
+      "sha": "86b508af5069f2b0b89f5d56e2fe2aa2b3ddee00",
+      "filename": "src/adapters/runner/ops-log.ts",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 1,
+      "changes": 4,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fadapters%2Frunner%2Fops-log.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fadapters%2Frunner%2Fops-log.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fadapters%2Frunner%2Fops-log.ts?ref=403f4459ee0076cf118b5d2679505c2f48b17013",
+      "patch": "@@ -55,7 +55,9 @@ export function logOp(op: string, payload: Record<string, unknown> = {}): void {\n  *                                run is on the target node, or the dispatch is the\n  *                                run's own conclusion waking another node (a merged\n  *                                pull request re-invoking the issue it delivers)\n- *   `\"op\":\"dispatch-elsewhere\"`  work started UNDER this node — the node is waiting\n+ *   `\"op\":\"dispatch-elsewhere\"
+`  work started UNDER this node. A record of what the\n+ *                                run did, and no longer what decides a park: that is\n+ *                                the thread's answer (#1118)\n  *\n  * A third name reaches this file and is deliberately neither of those:\n  * `\"op\":\"dispatch-attempt\"` records one REFUSED attempt of the retry in `dispatchRunner`"
+    },
+    {
+      "sha": "83be493b86b738aa27fcfd03890d97ad3bec94a1",
+      "filename": "src/domain/work/turn.test.ts",
+      "status": "modified",
+      "additions": 81,
+      "deletions": 15,
+      "changes": 96,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fdomain%2Fwork%2Fturn.test.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fdomain%2Fwork%2Fturn.test.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fdomain%2Fwork%2Fturn.test.ts?ref=403f4459ee0076cf118b5d2679505c2f48b17013",
+      "patch": "@@ -56,18 +56,73 @@ describe(\"endingOf\", () => {\n   });\n \n   /**\n-   * #208: a run that ended inside a child-starting tool call PARKED the turn — the\n-   * children are running under this node, and the aggregation re-invocation collects\n-   * the turn. Named apart from `handed-off` (the next agent takes THIS node) and\n-   * from `no-report` (the same silence, without the park), because the label rule\n-   * reads the difference: a park holds the guard, a quiet run does n
+ot.\n+   * #208: work still open UNDER this node parks the turn — the aggregation\n+   * re-invocation collects it, and the label stays on. Named apart from `handed-off`\n+   * (the next agent takes THIS node) and from `no-report` (the same silence, without\n+   * the park), because the label rule reads the difference.\n+   *\n+   * Read from the thread's links (#1118), not from what the run did: a run that left\n+   * a sub-issue or a pull request open under its node parks however it ended, and
+\n+   * one that left nothing open hands back however many dispatches it made.\n+   */\n+  test(\"work still open under the node parks the turn\", () => {\n+    expect(endingFor({ openUnder: 1, reported: false }).ended).toBe(\"parked\");\n+    expect(endingFor({ openUnder: 2 }).ended).toBe(\"parked\");\n+    expect(shouldReleaseGuard(endingFor({ openUnder: 1 }))).toBe(false);\n+    // Nothing open under it is the ordinary ending: the node handed back.\n+    expect(endingFor({ openUnder: 0 }).end
+ed).toBe(\"finished\");\n+  });\n+\n+  /**\n+   * The regression #1105 fixed, in the shape palm PR #16 had: the run dispatched onto\n+   * ANOTHER node mid-work (which the ops log records as `dispatch-elsewhere`) and\n+   * then wrote a hand-off. The hand-off is the later word about THIS node — the\n+   * successor runs here and collects what the children report — so the dispatch the\n+   * run asked for must be sent rather than dropped as a park's.\n+   */\n+  test(\"a hand-off outranks a park\
+", () => {\n+    for (const shape of [\n+      // The dispatch that started the child, and nothing else.\n+      { openUnder: 1, directive: addressed(\"reviewer\") },\n+      // The same run also having started a run on this node's own chain: a second\n+      // signal about what happened, and not a reason to drop the hand-off either.\n+      { openUnder: 1, chainContinues: true, directive: addressed(\"reviewer\") },\n+    ]) {\n+      const ending = endingFor(shape);\n+      expect(ending.ended
+).toBe(\"handed-off\");\n+      expect(nextToDispatch(ending)).toEqual({ agent: addressed(\"reviewer\") });\n+    }\n+  });\n+\n+  /** The third acceptance shape: every child closed, then a hand-off written. */\n+  test(\"a hand-off after the last child closed is a hand-off\", () => {\n+    expect(endingFor({ openUnder: 0, directive: addressed(\"engineer\") }).ended).toBe(\"handed-off\");\n+  });\n+\n+  /**\n+   * The chain's own ceiling is about the hand-off itself, so it is decided before\n+  
+ * both: a turn reported as `handed-off` would dispatch past the limit, and the\n+   * notice naming who would have run is a sentence a person reads.\n+   *\n+   * It wins the WORD and not the node. Work open under it is still running, so the\n+   * label stays where a park would leave it — `openUnder` rides on the ending, and\n+   * `shouldReleaseGuard` reads it first — and the limit's notice withholds its\n+   * \"post /X to resume\" while it is set (#1118).\n    */\n-  test(\"a run that parke
+d its turn on children is its own ending\", () => {\n-    expect(endingFor({ parked: true, reported: false }).ended).toBe(\"parked\");\n-    // A park beats the chain limits and a hand-off: the children are already\n-    // running, and the limits catch the re-invoked parent instead.\n-    expect(endingFor({ parked: true, loopLimitReached: true }).ended).toBe(\"parked\");\n-    expect(endingFor({ parked: true, directive: addressed(\"reviewer\") }).ended).toBe(\"parked\");\n+  test(\"the chain li
+mit outranks a park's word but not the work open under the node\", () => {\n+    const refused = endingFor({ openUnder: 1, loopLimitReached: true });\n+    expect(refused.ended).toBe(\"chain-over\");\n+    expect(refused.openUnder).toBe(true);\n+    expect(shouldReleaseGuard(refused), \"the node is not a person's while a child is working\").toBe(false);\n+\n+    const named = endingFor({ openUnder: 1, loopLimitReached: true, directive: addressed(\"reviewer\") });\n+    expect(named.ended).toBe(\
+"chain-over\");\n+    expect(named.next).toEqual({ agent: addressed(\"reviewer\") });\n+    expect(refusedByChainLimit(named)).toEqual({ agent: addressed(\"reviewer\") });\n+    expect(shouldReleaseGuard(named)).toBe(false);\n+\n+    // Nothing open under it: the refusal is the whole ending, and the label is moved.\n+    expect(shouldReleaseGuard(endingFor({ openUnder: 0, loopLimitReached: true }))).toBe(true);\n   });\n \n   /**\n@@ -249,10 +304,21 @@ describe(\"shouldReleaseGuard\", () => {\n 
+    expect(shouldReleaseGuard(endingFor({ chainContinues: true }))).toBe(false);\n     expect(shouldReleaseGuard(endingFor({ directive: addressed(\"reviewer\") }))).toBe(false);\n     expect(shouldReleaseGuard(endingFor({ chainContinues: true, directive: addressed(\"reviewer\") }))).toBe(false);\n-    // A park is the second holder (#208): the children it started are running under\n-    // this node, and the aggregation re-invocation is the collection of the turn,\n-    // not a new one.\n-    e
+xpect(shouldReleaseGuard(endingFor({ parked: true }))).toBe(false);\n+    // A park is the second holder (#208): work is open under this node, and the\n+    // aggregation re-invocation is the collection of the turn, not a new one.\n+    expect(shouldReleaseGuard(endingFor({ openUnder: 1 }))).toBe(false);\n+    // And it holds whatever the word says (#1118): the endings decided above a park\n+    // are about what stopped THIS run or refused its hand-off, not about the subtree\n+    // that is s
+till working.\n+    for (const overrides of [\n+      { loopLimitReached: true },\n+      { succeeded: false },\n+      { endedBecause: \"runtime\" },\n+      { endedBecause: \"stopped\" },\n+      { reported: false },\n+    ]) {\n+      expect(shouldReleaseGuard(endingFor({ openUnder: 1, ...overrides })), JSON.stringify(overrides)).toBe(false);\n+    }\n     // The third (#937): the machinery armed a validation for this head and calls the\n     // agent back when it lands. Releasing here would 
+write `waiting-for-person` while\n     // a run is on its way, which is the outcome the ending exists to prevent."
+    },
+    {
+      "sha": "cf5e09996db29ce1ec6710a9114d6e94599d5ee3",
+      "filename": "src/domain/work/turn.ts",
+      "status": "modified",
+      "additions": 104,
+      "deletions": 27,
+      "changes": 131,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fdomain%2Fwork%2Fturn.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fdomain%2Fwork%2Fturn.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fdomain%2Fwork%2Fturn.ts?ref=403f4459ee0076cf118b5d2679505c2f48b17013",
+      "patch": "@@ -97,8 +97,17 @@ export type Ending =\n    */\n   | \"handed-off\"\n   /**\n-   * The run ended inside a child-starting tool call: `launch_sub_agent` or\n-   * `create_pr` started work UNDER this node, and the session stopped there.\n+   * Work is still open UNDER this node — a sub-issue, or a pull request — so the\n+   * node is held rather than handed back.\n+   *\n+   * Read off the thread's own links (`openUnderOf`), not off what the run did\n+   * (#1118). It used to mean 
+\"the run ended inside a child-starting call\", derived\n+   * from the ops log's `dispatch-elsewhere`; that is a fact about the run's path\n+   * rather than about the node, and a run that starts something under its node and\n+   * then names its successor satisfies both. The log then said parked while the\n+   * thread said hand-off, and the dispatch the run asked for was dropped (#1105).\n+   * What makes a node wait is work still open under it — the same fact\n+   * `stale-lock.ts`'s `lockVe
+rdict` reads for a thread that says it is waiting.\n    *\n    * Named apart from `handed-off` because the two hold the node differently: a\n    * hand-off moves this node to the next agent, while a park leaves it held by\n@@ -175,6 +184,22 @@ export interface TurnEnding {\n    * silences the \"no agent will run next\" sentence).\n    */\n   readonly continues?: true;\n+  /**\n+   * Work is open UNDER this node, whatever `ended` says (#1118).\n+   *\n+   * Usually the word says it too: work open
+ under the node is what `parked` means.\n+   * This is for the endings decided ABOVE a park — a failure, a ceiling, the chain's\n+   * own limit — where the word is about what stopped the run or refused its hand-off\n+   * and says nothing about the subtree. The label still has to follow the work: a run\n+   * that hit the chain limit with a child running has not handed the node back, and\n+   * stamping `atomaton/waiting-for-person` says it has.\n+   *\n+   * Beside the word rather than a word 
+of its own, for the reason `continues` is: the\n+   * two are different questions and one word for both is how a thread ends up\n+   * promising something nobody sends. Read by `shouldReleaseGuard` and by the step that\n+   * posts the chain limit's notice.\n+   */\n+  readonly openUnder?: true;\n }\n \n /** The raw signals a finished run leaves behind, as the workflow reads them. */\n@@ -201,16 +226,29 @@ export interface TurnSignals {\n   /** A tool call already started a follow-up run during 
+this turn. */\n   chainContinues: boolean;\n   /**\n-   * The run stopped inside a child-starting tool call (#208): the work it started\n-   * runs UNDER this node, so the turn is parked rather than over. Read from the ops\n-   * log's `dispatch-elsewhere` entry, which is exactly the dispatch a park makes —\n-   * a hand-off to the next agent on THIS node logs `dispatch`, and a re-invocation\n-   * that continues a chain says so with `continuesChain` and logs `dispatch` too.\n+   * How many thin
+gs are open UNDER this node: its sub-issues and its pull requests,\n+   * as `openUnderOf` counts them off the thread's own links.\n+   *\n+   * The park's whole signal (#1118). It is read rather than inferred, and read from\n+   * the same source the guard already asks about a `waiting` thread\n+   * (`stale-lock.ts`'s `lockVerdict`), so the two cannot describe one node\n+   * differently.\n    *\n-   * Optional, and absent means not parked: every caller that predates the park\n-   * concept is
+ a run that demonstrably did not park, which is the same answer.\n+   * Optional, and absent means \"nothing known open\" — which is the answer for every\n+   * caller that predates the park concept, and the same answer those runs deserve.\n+   * A read that FAILED is not this: it is `openUnderUnread` beside it.\n    */\n-  parked?: boolean;\n+  openUnder?: number;\n+  /**\n+   * The links could not be read, so nobody knows whether work is open under this node.\n+   *\n+   * Its own signal for t
+he reason `readinessUnread` is one: an empty count and a\n+   * count of zero would otherwise be the same number, and they are opposite answers.\n+   * The turn is parked on it — the node is held rather than released under work that\n+   * may be running, which is `lockVerdict`'s `undetermined` said the other way round\n+   * — and a park nothing collects is released by `PARK_COLLECTION_MINUTES`.\n+   */\n+  openUnderUnread?: boolean;\n   /**\n    * The blockers the turn's own merge-readiness an
+swer reported, when it asked.\n    *\n@@ -294,30 +332,49 @@ export interface TurnSignals {\n  */\n export function endingOf(signals: TurnSignals): TurnEnding {\n   const next = signals.directive === undefined ? undefined : { agent: signals.directive };\n+  // Asked once, because two things follow from it and they must not disagree: the park\n+  // is this fact, and the endings decided above a park carry it so the label can still\n+  // follow the work (#1118).\n+  const held = workOpenUnder(sign
+als) ? ({ openUnder: true } as const) : {};\n \n-  if (!signals.succeeded || signals.endedBecause === \"failed\") return { ended: \"failed\" };\n-  if (signals.endedBecause === \"loop\") return { ended: \"looped\" };\n-  if (signals.endedBecause === \"stopped\") return { ended: \"stopped\" };\n+  if (!signals.succeeded || signals.endedBecause === \"failed\") return { ended: \"failed\", ...held };\n+  if (signals.endedBecause === \"loop\") return { ended: \"looped\", ...held };\n+  if (signals.en
+dedBecause === \"stopped\") return { ended: \"stopped\", ...held };\n   if (\n     signals.endedBecause === \"iterations\" ||\n     signals.endedBecause === \"runtime\" ||\n     signals.endedBecause === \"context_limit\"\n   )\n-    return { ended: \"spent\" };\n-  // A park beats the chain limits and every ordinary ending: the children it\n-  // started are already running, so the node is held no matter what the counters\n-  // say about the chain that launched them. The limits catch the re-inv
+oked\n-  // parent instead.\n-  if (signals.parked) return { ended: \"parked\" };\n-  if (signals.loopLimitReached) return { ended: \"chain-over\", ...(next ? { next } : {}) };\n+    return { ended: \"spent\", ...held };\n+  // The chain's own ceiling is decided before the hand-off because it is about the\n+  // hand-off: the limit is what refuses the name below, and a turn reported as\n+  // `handed-off` would dispatch past it.\n+  if (signals.loopLimitReached)\n+    return { ended: \"chain-ove
+r\", ...(next ? { next } : {}), ...held };\n   // A directive is a hand-off: the agent it names runs on THIS node, so the node is\n   // still somebody's and the thread must say so.\n+  //\n+  // It outranks a park (#1118). A park's premise is that the children are already\n+  // running and nothing on this node is going to speak for it; a directive is the\n+  // run's last word on this node, written after those children were started, and it\n+  // says somebody is coming here next. The successo
+r collects what the children\n+  // report, so the node is that successor's and not the machinery's — which is what\n+  // makes the dispatch below it the right thing to send rather than a second run\n+  // stacked on a held node.\n   if (next) return { ended: \"handed-off\", next, ...(signals.chainContinues ? { continues: true as const } : {}) };\n-  // A dispatch somewhere else is NOT. The two were one branch (#449): a merged pull\n-  // request re-invokes the issue it delivers, that dispatch 
+is recorded as the chain\n-  // continuing, and filing it as `handed-off` wrote \"the next agent runs here\" onto a\n-  // thread where nothing ever would. `finished` is what happened to THIS node — it\n-  // handed back — and `continues` carries the other fact to the two readers of it.\n+  // A park is read from the thread, not from this run's path (#1118): work is open\n+  // under this node. It beats every ordinary ending below, because that work is\n+  // running under the node and the aggre
+gation re-invocation is what collects the\n+  // turn. An unreadable read is parked too, deliberately: releasing a node whose\n+  // subtree may be working is the one error nothing recovers from, while a park\n+  // nothing collects is released by `PARK_COLLECTION_MINUTES` (`stale-lock.ts`).\n+  if (workOpenUnder(signals)) return { ended: \"parked\" };\n+  // A dispatch somewhere else is not a hand-off either (#449). The two were one\n+  // branch: a merged pull request re-invokes the issue it d
+elivers, that dispatch is\n+  // recorded as the chain continuing, and filing it as `handed-off` wrote \"the next\n+  // agent runs here\" onto a thread where nothing ever would. `finished` is what\n+  // happened to THIS node — it handed back — and `continues` carries the other fact\n+  // to the two readers of it.\n   const continues = signals.chainContinues ? ({ continues: true } as const) : {};\n   // Below the hand-off, deliberately: a directive IS a judgement delivered, so a turn\n   // th
+at named somebody has answered and is not waiting on a check. Below the chain\n@@ -365,8 +422,8 @@ export function waitingOnChecks(blockers: readonly string[] | undefined): boolea\n  *\n  * Three endings hold it. `handed-off` is work actively going on THIS node, possibly\n  * after the run that held it stopped. `parked` is work going on UNDER this node —\n- * the run stopped inside a child-starting call, and the aggregation re-invocation\n- * is what continues it (#208). `awaiting-checks` is the
+ machinery holding the node\n+ * something is still open under it, and the aggregation re-invocation is what\n+ * continues the turn (#208). `awaiting-checks` is the machinery holding the node\n  * for a check it armed a validation for — or for a readiness answer nobody could read,\n  * which the same validation reads again (#947): the turn is not over, and a person is\n  * not the one who will take it next. Every other ending has handed back — to a person,\n@@ -384,10 +441,30 @@ export function
+ waitingOnChecks(blockers: readonly string[] | undefined): boolea\n  * here: the rule is about turns and the label is one way to persist it.\n  */\n export function shouldReleaseGuard(ending: TurnEnding): boolean {\n+  // Work open under the node comes first, whatever the word says (#1118). It is the\n+  // whole answer for a park, and for the endings decided above one — the chain's limit,\n+  // a failure, a spent ceiling — the word is about what stopped the run and the label\n+  // is about wh
+at is still going on under it. A person is told about those endings by\n+  // the mention, which this does not silence; what it withholds is the claim that the\n+  // node is free.\n+  if (ending.openUnder === true) return false;\n   if (ending.continues === true) return false;\n   return ending.ended !== \"handed-off\" && ending.ended !== \"parked\" && ending.ended !== \"awaiting-checks\";\n }\n \n+/**\n+ * Whether work is open UNDER this node, as the thread's links answered it.\n+ *\n+ * One d
+erivation, because three readers need the same answer: the park (`endingOf`),\n+ * the label (`shouldReleaseGuard`, through the ending's `openUnder`), and the chain\n+ * limit's notice, which must not tell a person to start what a running child will\n+ * collect (`entrypoints/machinery/decide-turn-ending.ts`). An unreadable read is held\n+ * too — see `TurnSignals.openUnderUnread` for why that direction and not the other.\n+ */\n+export function workOpenUnder(signals: Pick<TurnSignals, \"openUnd
+er\" | \"openUnderUnread\">): boolean {\n+  return signals.openUnderUnread === true || (signals.openUnder ?? 0) > 0;\n+}\n+\n /**\n  * Whether the machinery still has to arm the wait for this turn.\n  *"
+    },
+    {
+      "sha": "7b729676431e0b1a386059dd243d594329c349a6",
+      "filename": "src/entrypoints/machinery/decide-turn-ending.test.ts",
+      "status": "modified",
+      "additions": 91,
+      "deletions": 0,
+      "changes": 91,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fentrypoints%2Fmachinery%2Fdecide-turn-ending.test.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fentrypoints%2Fmachinery%2Fdecide-turn-ending.test.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Fmachinery%2Fdecide-turn-ending.test.ts?ref=403f4459ee0076cf118b5d2679505c2f48b17013",
+      "patch": "@@ -194,6 +194,97 @@ describe(\"decide-turn-ending.ts\", () => {\n     });\n   });\n \n+  /**\n+   * #1118: the park is the thread's answer, not the run's.\n+   *\n+   * Both arguments come from `read-open-under.ts`, the one step that asked the node's\n+   * links. What this pins is the shape of the decision the two consumers share: work\n+   * open under the node holds it, and a hand-off written after that work was started\n+   * outranks it — the case palm PR #16 hit, where the
+ run dispatched elsewhere mid-work,\n+   * handed off, and lost its dispatch to a park the ops log had invented (#1105).\n+   */\n+  describe(\"the park, read off the thread\", () => {\n+    test(\"a hand-off outranks work open under the node, so the dispatch is sent\", () => {\n+      const { out } = run([\n+        \"--outcome\", \"success\",\n+        \"--open-under\", \"1\",\n+        \"--chain-continues\", \"false\",\n+        \"--directive\", \"reviewer\",\n+        \"--reported\", \"true\
+",\n+      ]);\n+      expect(out.ended).toBe(\"handed-off\");\n+      expect(out.dispatch_to).toBe(\"reviewer\");\n+    });\n+\n+    test(\"with nothing written next, open work under the node holds it\", () => {\n+      const { out } = run([\"--outcome\", \"success\", \"--open-under\", \"2\", \"--reported\", \"true\"]);\n+      expect(out.ended).toBe(\"parked\");\n+      expect(out.should_release).toBe(\"false\");\n+      expect(out.dispatch_to).toBe(\"\");\n+    });\n+\n+    test(\"and once th
+at work has closed, a hand-off is a hand-off\", () => {\n+      const { out } = run([\"--outcome\", \"success\", \"--open-under\", \"0\", \"--directive\", \"engineer\", \"--reported\", \"true\"]);\n+      expect(out.ended).toBe(\"handed-off\");\n+      expect(out.dispatch_to).toBe(\"engineer\");\n+    });\n+\n+    /**\n+     * Links nobody could read hold the node: releasing one whose subtree may be working\n+     * is the error nothing recovers from, while a park nothing collects is released by
+\n+     * `PARK_COLLECTION_MINUTES`.\n+     */\n+    test(\"a read that failed parks, and releases nothing\", () => {\n+      const { out } = run([\"--outcome\", \"success\", \"--open-under-unread\", \"true\", \"--reported\", \"true\"]);\n+      expect(out.ended).toBe(\"parked\");\n+      expect(out.should_release).toBe(\"false\");\n+    });\n+\n+    /**\n+     * The limit is decided above the park, so the run that hits it with a child still\n+     * running is both: the hand-off is refused AND 
+the node is not a person's. The\n+     * label must follow the work — `should_release=false` — and the limit notice reads\n+     * `held_by_open_work` so it does not invite anybody to restart the node.\n+     */\n+    test(\"the chain limit refuses the hand-off without handing the node back\", () => {\n+      const { out } = run([\n+        \"--outcome\", \"success\",\n+        \"--open-under\", \"1\",\n+        \"--loop-limit-reached\", \"true\",\n+        \"--directive\", \"reviewer\",\n+     
+   \"--reported\", \"true\",\n+      ]);\n+      expect(out.ended).toBe(\"chain-over\");\n+      expect(out.dispatch_to).toBe(\"\");\n+      expect(out.chain_over_to, \"the notice still says who would have run\").toBe(\"reviewer\");\n+      expect(out.should_release, \"work open under the node keeps the guard\").toBe(\"false\");\n+      expect(out.held_by_open_work).toBe(\"true\");\n+\n+      // With nothing open under it the refusal is the whole ending, and the node is a\n+      // person's.\n+
+      const free = run([\n+        \"--outcome\", \"success\",\n+        \"--open-under\", \"0\",\n+        \"--loop-limit-reached\", \"true\",\n+        \"--directive\", \"reviewer\",\n+        \"--reported\", \"true\",\n+      ]);\n+      expect(free.out.ended).toBe(\"chain-over\");\n+      expect(free.out.should_release).toBe(\"true\");\n+      expect(free.out.held_by_open_work).toBe(\"false\");\n+    });\n+\n+    /**\n+     * A caller that passes neither argument predates the park, and both 
+absences are\n+     * read as \"nothing known open\" — the direction that cannot leave a guard held on a\n+     * missing argument. Covered by the ordinary tests above; named here so the choice is\n+     * not mistaken for an oversight.\n+     */\n+    test(\"no park argument at all is not a park\", () => {\n+      expect(run([\"--outcome\", \"success\", \"--reported\", \"true\"]).out.ended).toBe(\"finished\");\n+    });\n+  });\n+\n   describe(\"who runs next\", () => {\n     test(\"a hand-off 
+publishes who to start, and nothing to explain away\", () => {\n       const { out } = run([\"--outcome\", \"success\", \"--directive\", \"reviewer\"]);"
+    },
+    {
+      "sha": "b3ca5a9d71c98a8bd123219ff960e1a18fbe1132",
+      "filename": "src/entrypoints/machinery/decide-turn-ending.ts",
+      "status": "modified",
+      "additions": 33,
+      "deletions": 7,
+      "changes": 40,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fentrypoints%2Fmachinery%2Fdecide-turn-ending.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fentrypoints%2Fmachinery%2Fdecide-turn-ending.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Fmachinery%2Fdecide-turn-ending.ts?ref=403f4459ee0076cf118b5d2679505c2f48b17013",
+      "patch": "@@ -39,7 +39,8 @@\n  *   decide-turn-ending.ts --outcome success\n  *     [--ended-because runtime] [--loop-limit-reached true]\n  *     [--chain-continues true] [--directive AGENT_NAME] [--reported true]\n- *     [--parked true] [--readiness-blockers checks-pending]\n+ *     [--open-under 2] [--open-under-unread false]\n+ *     [--readiness-blockers checks-pending]\n  *     [--readiness-unread true] [--merged true]\n  */\n import { parseArgs } from \"node:util\";\n@@ -50,6 +51,7
+ @@ import {\n   nextToDispatch,\n   refusedByChainLimit,\n   shouldReleaseGuard,\n+  workOpenUnder,\n } from \"../../domain/work/turn.ts\";\n import { agentResolver } from \"../../adapters/runner/agent-definitions.ts\";\n import { isTrue } from \"./lib/flags.ts\";\n@@ -72,11 +74,20 @@ export interface DecideTurnEndingArgs {\n    */\n   reported?: string;\n   /**\n-   * Whether the run PARKED its turn on work under this node (#208), read from the\n-   * ops log's `dispatch-elsewhere` entry by th
+e step that feeds this script. Absent\n-   * means not parked — the honest answer for every caller that predates the park.\n+   * How much work is open under this node, as `read-open-under.ts` read it off the\n+   * thread (#1118). Absent means nothing known is open — the answer for every caller\n+   * that predates the park concept, and the direction that cannot leave a guard held.\n    */\n-  parked?: string;\n+  \"open-under\"?: string;\n+  /**\n+   * Whether that read failed rather than answ
+ering (#1118), as `read-open-under.ts`\n+   * published it.\n+   *\n+   * Its own argument for the reason `--readiness-unread` is: no count and a count of\n+   * zero are the same number and opposite answers, and a park is the one ending that\n+   * keeps the label on.\n+   */\n+  \"open-under-unread\"?: string;\n   /**\n    * The blockers the run's own merge-readiness answer reported, comma-separated, as\n    * `summarize-run.ts` read them off the ops log (#937).\n@@ -107,7 +118,8 @@ function m
+ain(): void {\n       \"ended-because\": { type: \"string\" },\n       \"loop-limit-reached\": { type: \"string\" },\n       \"chain-continues\": { type: \"string\" },\n-      parked: { type: \"string\" },\n+      \"open-under\": { type: \"string\" },\n+      \"open-under-unread\": { type: \"string\" },\n       \"readiness-blockers\": { type: \"string\" },\n       \"readiness-unread\": { type: \"string\" },\n       merged: { type: \"string\" },\n@@ -127,12 +139,21 @@ function main(): void {\n   
+// resolved against the same definitions directory.\n   const directive = addresseeOf(agentResolver()(values.directive ?? \"\"));\n \n+  // The count `read-open-under.ts` published, or nothing when it could not read the\n+  // links — which travels as `openUnderUnread` beside it, never as a zero. An absent\n+  // argument is a caller that predates the park, and both absences fall out as\n+  // \"nothing known open\": the direction that cannot leave a guard held forever.\n+  const parsedOpenUnder
+ = Number.parseInt(values[\"open-under\"] ?? \"\", 10);\n+  const openUnder = Number.isFinite(parsedOpenUnder) ? parsedOpenUnder : undefined;\n+  const openUnderUnread = isTrue(values[\"open-under-unread\"]);\n+\n   const ending = endingOf({\n     succeeded: values.outcome === \"success\",\n     endedBecause: values[\"ended-because\"] ?? \"\",\n     loopLimitReached: isTrue(values[\"loop-limit-reached\"]),\n     chainContinues: isTrue(values[\"chain-continues\"]),\n-    parked: isTrue(values.par
+ked),\n+    openUnder,\n+    openUnderUnread,\n     directive,\n     reported: isTrue(values.reported),\n     readinessBlockers: (values[\"readiness-blockers\"] ?? \"\").split(\",\").map((kind) => kind.trim()).filter(Boolean),\n@@ -148,6 +169,11 @@ function main(): void {\n     dispatch_to: dispatched === undefined ? \"\" : addresseeName(dispatched.agent),\n     chain_over_to: refused === undefined ? \"\" : addresseeName(refused.agent),\n     arm_checks: String(armsChecksWait(ending)),\n+    // 
+Read from the signals rather than from the ending's word, because the chain limit\n+    // is decided ABOVE the park (#1118): the word says the hand-off was refused, and\n+    // this says the node is not a person's to take because a child is still working\n+    // under it. The limit's notice reads it before it invites anybody to resume.\n+    held_by_open_work: String(workOpenUnder({ openUnder, openUnderUnread })),\n   };\n \n   writeStepOutput(published);"
+    },
+    {
+      "sha": "e569209161e61596bc667023fb289612dd052ae1",
+      "filename": "src/entrypoints/machinery/lib/post-result/comment-body.ts",
+      "status": "modified",
+      "additions": 31,
+      "deletions": 1,
+      "changes": 32,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fentrypoints%2Fmachinery%2Flib%2Fpost-result%2Fcomment-body.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fentrypoints%2Fmachinery%2Flib%2Fpost-result%2Fcomment-body.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Fmachinery%2Flib%2Fpost-result%2Fcomment-body.ts?ref=403f4459ee0076cf118b5d2679505c2f48b17013",
+      "patch": "@@ -150,7 +150,11 @@ function continuation(\n  *   - it can only turn a `chain-over` into a `handed-off`, and\n  *   - both carry the same `next`, which is the only thing read here.\n  *\n- * So the one signal this cannot see is the one that does not change the answer.\n+ * So the one signal this cannot see is the one that does not change the answer HERE.\n+ * It changes the answer elsewhere, and the machinery says so on the thread rather\n+ * than letting this guess: the limit's
+ notice withdraws the hand-off this comment\n+ * promised (`atomaton:ended=refused`, #194), and withholds its \"post /X to resume\"\n+ * when work is open under the node the refused hand-off was written on (#1118).\n  * Deriving the ending here rather than re-deriving the parts is what removes the\n  * two copies this file used to hold — one for the mention, one for the tag.\n  */\n@@ -162,6 +166,17 @@ export function endingHere(args: {\n   readinessBlockers?: readonly string[];\n   readinessUnr
+ead?: boolean;\n   merged?: boolean;\n+  /**\n+   * How much work is open under this node, and whether that could be read (#1118) —\n+   * the park this comment's tag has to say `waiting` for.\n+   *\n+   * The same two signals `decide-turn-ending.ts` is handed, from the same one step\n+   * that read them (`read-open-under.ts`). They were read separately once — the\n+   * runner from the ops log, this file not at all — and the run they disagreed about\n+   * put `handoff` on a thread whose disp
+atch had been dropped (#1105).\n+   */\n+  openUnder?: number;\n+  openUnderUnread?: boolean;\n }): TurnEnding {\n   return endingOf({\n     succeeded: true,\n@@ -173,6 +188,8 @@ export function endingHere(args: {\n     readinessBlockers: args.readinessBlockers,\n     readinessUnread: args.readinessUnread === true,\n     merged: args.merged === true,\n+    openUnder: args.openUnder,\n+    openUnderUnread: args.openUnderUnread === true,\n   });\n }\n \n@@ -194,6 +211,9 @@ export function makesCom
+pletionMention(signals: {\n   readinessBlockers?: readonly string[];\n   readinessUnread?: boolean;\n   merged?: boolean;\n+  /** The park's two signals — see `endingHere`. */\n+  openUnder?: number;\n+  openUnderUnread?: boolean;\n   agentCalledHuman?: boolean;\n   isSubIssue?: boolean;\n   issueClosed?: boolean;\n@@ -230,6 +250,16 @@ export function buildCommentBody(args: {\n   readinessBlockers?: readonly string[];\n   readinessUnread?: boolean;\n   merged?: boolean;\n+  /**\n+   * How much w
+ork is open under this node, and whether that could be read (#1118).\n+   *\n+   * The park, read from the thread by `read-open-under.ts` and passed down because\n+   * the tag this comment writes is the ending: a node with work open under it reads\n+   * `waiting`, exactly as the runner's own decision reads it, because both were\n+   * handed the same read.\n+   */\n+  openUnder?: number;\n+  openUnderUnread?: boolean;\n   runUrl: string;\n   /**\n    * The ask this run claimed and its own run 
+id (#285), written onto the ending tag."
+    },
+    {
+      "sha": "31fa8337a2cc08fe075cd012067323801e510bb3",
+      "filename": "src/entrypoints/machinery/post-result-comment.test.ts",
+      "status": "modified",
+      "additions": 33,
+      "deletions": 0,
+      "changes": 33,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fentrypoints%2Fmachinery%2Fpost-result-comment.test.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fentrypoints%2Fmachinery%2Fpost-result-comment.test.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Fmachinery%2Fpost-result-comment.test.ts?ref=403f4459ee0076cf118b5d2679505c2f48b17013",
+      "patch": "@@ -81,6 +81,39 @@ describe(\"post-result-comment.ts buildCommentBody\", () => {\n     expect(handedOff).not.toContain(\"@octocat\");\n   });\n \n+  /**\n+   * #1118: the tag this comment writes and the label the runner decides are one\n+   * ending, because both were handed the same read of the thread.\n+   *\n+   * The run behind #1105 dispatched another node mid-work and then handed off: the\n+   * runner's own ops-log read called that a park while this tag said `handoff`, so 
+the\n+   * thread promised a dispatch that had been dropped. Work open under the node is the\n+   * park now, and a hand-off written over it wins.\n+   */\n+  test(\"work open under the node writes `waiting`, and a hand-off over it writes `handoff`\", () => {\n+    const parked = buildCommentBody({\n+      agent: \"engineer\",\n+      notify: \"octocat\",\n+      openUnder: 1,\n+      runUrl: \"http://example.com/run/1\",\n+      output: \"Opened PR #9. Running CI.\",\n+    });\n+    expect(park
+ed).toContain(\"<!-- atomaton:ended=waiting\");\n+    expect(parked).not.toContain(\"handoff\");\n+\n+    const handedOff = buildCommentBody({\n+      agent: \"engineer\",\n+      notify: \"octocat\",\n+      openUnder: 1,\n+      directive: addressed(\"reviewer\"),\n+      runUrl: \"http://example.com/run/1\",\n+      output: \"Opened PR #9 and handed the review over.\\n\\n/reviewer\",\n+    });\n+    expect(handedOff).toContain(\"<!-- atomaton:ended=handoff\");\n+    // A hand-off silences the
+ machinery's own sentence: somebody is already coming.\n+    expect(handedOff).not.toContain(\"@octocat\");\n+  });\n+\n   /**\n    * The escaped-mention notice belongs with what the agent wrote, and above the\n    * run footer -- somebody scanning the comment for what happened reads the top,"
+    },
+    {
+      "sha": "ea9556f60dccec671c53d9021d8c670f9ee8e769",
+      "filename": "src/entrypoints/machinery/post-result-comment.ts",
+      "status": "modified",
+      "additions": 20,
+      "deletions": 1,
+      "changes": 21,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fentrypoints%2Fmachinery%2Fpost-result-comment.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fentrypoints%2Fmachinery%2Fpost-result-comment.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Fmachinery%2Fpost-result-comment.ts?ref=403f4459ee0076cf118b5d2679505c2f48b17013",
+      "patch": "@@ -12,7 +12,7 @@\n  *     [--directive NAME] [--chain-continues true|false]\n  *     [--ended-because completed|runtime|iterations|stopped|loop|failed]\n  *     [--readiness-blockers checks-pending] [--readiness-unread true]\n- *     [--merged true]\n+ *     [--merged true] [--open-under N] [--open-under-unread true]\n  *     [--outcome success|failure] [--atoma-failed true]\n  *     --run-url URL [--ending-comment PATH]\n  * Writes `comment_id=<id>` to $GITHUB_OUTPUT when a com
+ment is posted.\n@@ -129,6 +129,18 @@ export interface PostResultCommentArgs {\n    */\n   \"readiness-unread\"?: string;\n   merged?: string;\n+  /**\n+   * How much work is open under this node, and whether that could be read (#1118),\n+   * as `read-open-under.ts` read it off the thread.\n+   *\n+   * The park, and this comment is where the ending is WRITTEN: its tag has to say\n+   * `waiting` for a node with work still open under it, and the mention it would\n+   * otherwise carry (\"no age
+nt will be executed next\") is the same false claim when\n+   * children are running. Absent is a caller that predates the park — the direction\n+   * that cannot hold a node on a missing argument.\n+   */\n+  \"open-under\"?: string;\n+  \"open-under-unread\"?: string;\n   \"messages-before\"?: string | number;\n   /** \"true\" when this run pushed a commit, opened a pull request, or merged one. */\n   changed?: string;\n@@ -248,6 +260,8 @@ function main(): void {\n       \"readiness-blockers\"
+: { type: \"string\" },\n       \"readiness-unread\": { type: \"string\" },\n       merged: { type: \"string\" },\n+      \"open-under\": { type: \"string\" },\n+      \"open-under-unread\": { type: \"string\" },\n       \"messages-before\": { type: \"string\" },\n       \"run-url\": { type: \"string\" },\n       changed: { type: \"string\" },\n@@ -454,6 +468,9 @@ function main(): void {\n   // every question below reads the destination: the mention decision and the comment's\n   // own advice c
+annot then disagree about whether the run handed off.\n   const directive = addresseeOf(agentResolver()(values.directive ?? \"\"));\n+  // The park's count, or nothing when the read could not answer — which travels as\n+  // `--open-under-unread` beside it and never as a zero. See `read-open-under.ts`.\n+  const openUnderCount = Number.parseInt(values[\"open-under\"] ?? \"\", 10);\n   const mentionSignals = {\n     notify: values.notify,\n     directive,\n@@ -466,6 +483,8 @@ function main(): voi
+d {\n     readinessBlockers: (values[\"readiness-blockers\"] ?? \"\").split(\",\").map((kind) => kind.trim()).filter(Boolean),\n     readinessUnread: isTrue(values[\"readiness-unread\"]),\n     merged: isTrue(values.merged),\n+    openUnder: Number.isFinite(openUnderCount) ? openUnderCount : undefined,\n+    openUnderUnread: isTrue(values[\"open-under-unread\"]),\n     agentCalledHuman: called.length === 1,\n     isSubIssue: facts.isSubIssue,\n     issueClosed: facts.issueClosed,"
+    },
+    {
+      "sha": "ae8ed259ab6846e74811c63d21f564349f626291",
+      "filename": "src/entrypoints/machinery/read-open-under.test.ts",
+      "status": "added",
+      "additions": 93,
+      "deletions": 0,
+      "changes": 93,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fentrypoints%2Fmachinery%2Fread-open-under.test.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fentrypoints%2Fmachinery%2Fread-open-under.test.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Fmachinery%2Fread-open-under.test.ts?ref=403f4459ee0076cf118b5d2679505c2f48b17013",
+      "patch": "@@ -0,0 +1,93 @@\n+/**\n+ * read-open-under.test.ts — the one read the park is decided from (#1118).\n+ *\n+ * Two things are pinned. That the count is the node's sub-issues AND its pull requests\n+ * open together — a leaf issue that parked on the pull request it opened has no\n+ * sub-issue at all, and counting only children would read its park as \"nothing open\"\n+ * and release the node mid-review. And that a read that failed travels as its own\n+ * answer rather than as a z
+ero: the ending holds the node on it.\n+ */\n+import { describe, expect, test } from \"bun:test\";\n+import { mkdtempSync, readFileSync, writeFileSync } from \"node:fs\";\n+import { tmpdir } from \"node:os\";\n+import { join } from \"node:path\";\n+import {\n+  type FakeGhRule,\n+  parseGithubOutput,\n+  removeTemp,\n+  runWithFakeGh,\n+  scriptPath,\n+} from \"./testing/harness.ts\";\n+\n+/** The GraphQL answer `issueLinks` reads, with the children and pull requests asked for. */\n+function lin
+ks(args: { children?: string[]; pullRequests?: string[] }) {\n+  return {\n+    data: {\n+      repository: {\n+        issueOrPullRequest: {\n+          __typename: \"Issue\",\n+          parent: null,\n+          subIssues: {\n+            nodes: (args.children ?? []).map((state, index) => ({\n+              number: 100 + index,\n+              title: `child ${index}`,\n+              state,\n+              stateReason: state === \"open\" ? null : \"COMPLETED\",\n+              labels: { nodes
+: [] },\n+            })),\n+          },\n+          closedByPullRequestsReferences: {\n+            nodes: (args.pullRequests ?? []).map((state, index) => ({\n+              number: 200 + index,\n+              title: `pr ${index}`,\n+              state,\n+              merged: false,\n+              body: \"\",\n+            })),\n+          },\n+          timelineItems: { nodes: [] },\n+        },\n+      },\n+    },\n+  };\n+}\n+\n+function run(rules: FakeGhRule[]) {\n+  const dir = mkdtem
+pSync(join(tmpdir(), \"atomaton-open-under-\"));\n+  try {\n+    const outputFile = join(dir, \"out\");\n+    writeFileSync(outputFile, \"\");\n+    const r = runWithFakeGh(scriptPath(\"read-open-under.ts\"), [\"--repo\", \"owner/repo\", \"--number\", \"7\"], {\n+      rules,\n+      env: { GITHUB_OUTPUT: outputFile },\n+    });\n+    expect(r.status, r.stderr).toBe(0);\n+    return parseGithubOutput(readFileSync(outputFile, \"utf8\"));\n+  } finally {\n+    removeTemp(dir);\n+  }\n+}\n+\n+descr
+ibe(\"read-open-under.ts\", () => {\n+  test(\"open sub-issues and open pull requests are one count\", () => {\n+    const both = run([\n+      { match: [\"graphql\"], stdout: JSON.stringify(links({ children: [\"open\", \"open\"], pullRequests: [\"open\"] })) },\n+    ]);\n+    expect(both.open_under).toBe(\"3\");\n+    expect(both.open_under_unread).toBe(\"false\");\n+  });\n+\n+  test(\"closed work is not open work\", () => {\n+    const closed = run([\n+      { match: [\"graphql\"], stdout: J
+SON.stringify(links({ children: [\"closed\"], pullRequests: [\"closed\"] })) },\n+    ]);\n+    expect(closed.open_under).toBe(\"0\");\n+  });\n+\n+  /** A read that failed is not a count of zero, and says so in its own output. */\n+  test(\"links nobody could read are published as unread, not as nothing open\", () => {\n+    const unread = run([{ match: [\"graphql\"], code: 1, stdout: \"\" }]);\n+    expect(unread.open_under).toBe(\"\");\n+    expect(unread.open_under_unread).toBe(\"true\");\n+
+  });\n+});"
+    },
+    {
+      "sha": "42d8d5fa4b41ab4a24b0f8623953008b08d5de96",
+      "filename": "src/entrypoints/machinery/read-open-under.ts",
+      "status": "added",
+      "additions": 71,
+      "deletions": 0,
+      "changes": 71,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fentrypoints%2Fmachinery%2Fread-open-under.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fentrypoints%2Fmachinery%2Fread-open-under.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Fmachinery%2Fread-open-under.ts?ref=403f4459ee0076cf118b5d2679505c2f48b17013",
+      "patch": "@@ -0,0 +1,71 @@\n+#!/usr/bin/env bun\n+/**\n+ * read-open-under.ts — how much work is open under this node, as the thread says.\n+ *\n+ * Usage: read-open-under.ts --repo OWNER/NAME --number N\n+ *\n+ * Writes two step outputs:\n+ *\n+ *   open_under         the count of open sub-issues and pull requests under the node\n+ *   open_under_unread  `true` when the links could not be read at all\n+ *\n+ * ## Why this is its own step\n+ *\n+ * Two steps need this fact and they run in 
+an order that forbids one from feeding\n+ * the other: `post-result-comment.ts` writes the ending onto the thread, and\n+ * `decide-turn-ending.ts` decides the label from it, and the comment posts first.\n+ * When each read the thread for itself, the two could describe one run differently —\n+ * which is the disagreement this step ends.\n+ *\n+ * So it is read once, before both, and both consume the same value. The park is a\n+ * fact about the THREAD and not about the run's path (#1118): whethe
+r work is open\n+ * under this node is asked of the node's own links (`openUnderOf`, the same read\n+ * `stale-lock.ts`'s `lockVerdict` asks when a thread says it is waiting), never of\n+ * the run's ops log.\n+ *\n+ * ## Unreadable is its own answer\n+ *\n+ * An empty count and a count of zero are opposite answers, so they cannot both be\n+ * `0`: the count is left empty and `open_under_unread` says why. The ending reads it\n+ * as parked — the node is held rather than released under work that 
+may be running,\n+ * which is the recoverable direction, since a park nothing collects is released by\n+ * `PARK_COLLECTION_MINUTES`.\n+ */\n+import { parseArgs } from \"node:util\";\n+import { openUnderOf } from \"../../adapters/github/issue-links.ts\";\n+import { defineScript } from \"./lib/script-ref.ts\";\n+import { writeStepOutput } from \"./lib/step-output.ts\";\n+\n+export interface ReadOpenUnderArgs {\n+  repo: string;\n+  number: string;\n+}\n+\n+export const ref = defineScript<ReadOpen
+UnderArgs>(import.meta.url);\n+\n+function main(): void {\n+  const { values } = parseArgs({\n+    args: Bun.argv.slice(2),\n+    options: {\n+      repo: { type: \"string\" },\n+      number: { type: \"string\" },\n+    },\n+  });\n+  if (!values.repo || !values.number) {\n+    console.error(\"read-open-under: --repo and --number are required\");\n+    process.exit(2);\n+  }\n+\n+  const open = openUnderOf(values.repo, values.number);\n+  writeStepOutput({\n+    open_under: open === undefined ?
+ \"\" : String(open),\n+    open_under_unread: String(open === undefined),\n+  });\n+  console.error(\n+    open === undefined\n+      ? `read-open-under: #${values.number} links could not be read; the turn is held`\n+      : `read-open-under: ${open} open under #${values.number}`,\n+  );\n+}\n+\n+if (import.meta.main) main();"
+    },
+    {
+      "sha": "bccedeb19eb44dfae6e7fd00e6fdc2441392077b",
+      "filename": "src/entrypoints/machinery/summarize-run.test.ts",
+      "status": "modified",
+      "additions": 19,
+      "deletions": 5,
+      "changes": 24,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fentrypoints%2Fmachinery%2Fsummarize-run.test.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fentrypoints%2Fmachinery%2Fsummarize-run.test.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Fmachinery%2Fsummarize-run.test.ts?ref=403f4459ee0076cf118b5d2679505c2f48b17013",
+      "patch": "@@ -7,6 +7,11 @@\n  * broke a grep like it silently. What these pin is which ops count and which\n  * do not — the contract tests on the generated workflow hold that the step\n  * calls this file at all.\n+ *\n+ * What no longer comes out of here is a PARK (#1118): whether work is open under\n+ * this node is a fact about the thread, so it is read from the thread by\n+ * `read-open-under.ts`, and the last test below holds that this log cannot produce\n+ * it.\n  */\n import { des
+cribe, expect, test } from \"bun:test\";\n import { mkdirSync, mkdtempSync, writeFileSync } from \"node:fs\";\n@@ -78,14 +83,23 @@ describe(\"summarize-run.ts\", () => {\n     expect(refused.outputs.ending_invalid).toBe(\"true\");\n   });\n \n-  test(\"a hand-off to this node's chain is progress; a park and nothing at all are not\", () => {\n+  test(\"a dispatch ON THIS node's chain is progress; a dispatch elsewhere is not\", () => {\n     const chain = run({ ops: '{\"op\":\"dispatch\",\"agent\"
+:\"reviewer\"}\\n' });\n     expect(chain.outputs.chain_continues).toBe(\"true\");\n-    expect(chain.outputs.parked, \"a dispatch onto THIS node is not a park\").toBe(\"false\");\n \n-    const parked = run({ ops: '{\"op\":\"dispatch-elsewhere\",\"node\":9}\\n' });\n-    expect(parked.outputs.parked).toBe(\"true\");\n-    expect(parked.outputs.chain_continues, \"and the trailing quote keeps one run from reading as both\").toBe(\"false\");\n+    const elsewhere = run({ ops: '{\"op\":\"dispatch-e
+lsewhere\",\"node\":9}\\n' });\n+    expect(elsewhere.outputs.chain_continues, \"the trailing quote keeps one run from reading as both\").toBe(\"false\");\n+  });\n+\n+  /**\n+   * #1118: the ops log no longer decides a park. `dispatch-elsewhere` stays in the log\n+   * as the record of what the run did, and this script says nothing about it — the\n+   * ending's park is read from the thread by `read-open-under.ts`, because a run that\n+   * dispatched somewhere and then handed off has recorded 
+both.\n+   */\n+  test(\"no ops-log entry produces a parked output any more\", () => {\n+    const anywhere = run({ ops: '{\"op\":\"dispatch-elsewhere\",\"node\":9}\\n{\"op\":\"dispatch\",\"agent\":\"reviewer\"}\\n' });\n+    expect(Object.keys(anywhere.outputs).filter((key) => key.includes(\"park\"))).toEqual([]);\n   });\n \n   /**"
+    },
+    {
+      "sha": "ad1c4b3c7e7103ccb8e40a26bff41ddfe9c03969",
+      "filename": "src/entrypoints/machinery/summarize-run.ts",
+      "status": "modified",
+      "additions": 13,
+      "deletions": 15,
+      "changes": 28,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fentrypoints%2Fmachinery%2Fsummarize-run.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fentrypoints%2Fmachinery%2Fsummarize-run.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fentrypoints%2Fmachinery%2Fsummarize-run.ts?ref=403f4459ee0076cf118b5d2679505c2f48b17013",
+      "patch": "@@ -3,13 +3,19 @@\n  * summarize-run.ts — write the step outputs the post steps consume, from the\n  * run's own artifacts.\n  *\n- * Four of the six are greps over the structured ops log, and the greps carry\n- * weights: `\"op\":\"dispatch\"` ends in a quote precisely so it cannot match\n- * `\"op\":\"dispatch-elsewhere\"` — one run cannot read as both handing off to its\n- * own chain and parking its turn on work under another node (#208). A refactor\n- * once changed a log me
+ssage's wording and the grep pattern silently stopped\n- * matching; the op names are stable, documented JSON fields, and this file is\n- * where the matching lives now that it is code rather than inline bash.\n+ * Three of them are greps over the structured ops log, and the one that remains a\n+ * grep carries a weight: `\"op\":\"dispatch\"` ends in a quote precisely so it cannot\n+ * match `\"op\":\"dispatch-elsewhere\"` — the two are different facts, and one is a\n+ * hand-off along this node
+'s chain while the other is a dispatch onto a node this\n+ * run was never on. A refactor once changed a log message's wording and a grep\n+ * pattern silently stopped matching; the op names are stable, documented JSON\n+ * fields, and this file is where the matching lives now that it is code rather than\n+ * inline bash.\n+ *\n+ * What this file no longer reads is any of it as a PARK (#1118). Whether work is\n+ * open under this node is a fact about the thread, so it is read from the thread\n+ 
+* (`read-open-under.ts`) and not from the run's own log: a run that dispatched\n+ * somewhere mid-work and then handed off logged both, and the log won.\n  *\n  * The merge-readiness answer is read as JSON rather than grepped, because it is a\n  * list of blocker kinds and the question is what the LAST answer said (#937) — and\n@@ -126,14 +132,6 @@ function main(): void {\n   const chainContinues = opsContent.includes('\"op\":\"dispatch\"');\n   writeStepOutput({ chain_continues: chainContinues 
+});\n \n-  // Whether this run PARKED its turn on work under this node (#208): a\n-  // child-starting tool dispatches onto ANOTHER node, and the ops log says so\n-  // with `dispatch-elsewhere`. A parked run keeps the `atomaton/in-progress`\n-  // label -- the aggregation re-invocation is the collection of its turn, not a\n-  // new one.\n-  const parked = opsContent.includes('\"op\":\"dispatch-elsewhere\"');\n-  writeStepOutput({ parked });\n-\n   // What the run's last `check_merge_readiness`
+ answer was waiting for (#937).\n   //\n   // A merge decision is the one fact about a turn that is not on the thread: the"
+    },
+    {
+      "sha": "7910eedbdf00a55d33c24d14a1176c4667105288",
+      "filename": "src/workflows/atomaton-runner.wac.ts",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 0,
+      "changes": 5,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fworkflows%2Fatomaton-runner.wac.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fworkflows%2Fatomaton-runner.wac.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fworkflows%2Fatomaton-runner.wac.ts?ref=403f4459ee0076cf118b5d2679505c2f48b17013",
+      "patch": "@@ -78,6 +78,7 @@ import {\n } from \"./runner/prepare.ts\";\n import {\n   finishStep,\n+  openUnderStep,\n   postResultCommentStep,\n   preClaimFailureCommentStep,\n   preClaimFailureLabelStep,\n@@ -760,6 +761,10 @@ echo \"tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel\n   // holds none. Every output the post steps consume is the last one's.\n   reaskStep,\n   finishStep,\n+  // After the run and before the two steps that need it: the park is a fact 
+about\n+  // the thread, read once (#1118), and the result comment and the ending decision\n+  // both consume this one value.\n+  openUnderStep,\n   tokenUsageStep,\n   postResultCommentStep,\n   reportCancelledStep,"
+    },
+    {
+      "sha": "50ed81623b70b27ba2d93a6ea5fa32df099cdcdf",
+      "filename": "src/workflows/runner/loop.ts",
+      "status": "modified",
+      "additions": 27,
+      "deletions": 5,
+      "changes": 32,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fworkflows%2Frunner%2Floop.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fworkflows%2Frunner%2Floop.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fworkflows%2Frunner%2Floop.ts?ref=403f4459ee0076cf118b5d2679505c2f48b17013",
+      "patch": "@@ -17,7 +17,7 @@ import { RUN_DIR, RUN_DIR_EXPR } from \"./paths.ts\";\n import { notifyStep } from \"./preflight.ts\";\n import { resolvePrBranchStep } from \"./branch.ts\";\n import { claimTurnStep } from \"./prepare.ts\";\n-import { finishStep, postResultCommentStep, reportCancelledStep } from \"./report.ts\";\n+import { finishStep, openUnderStep, postResultCommentStep, reportCancelledStep } from \"./report.ts\";\n \n export const dirtyStep = new TypedOutputsStep(\n   {\n@@ -
+113,7 +113,14 @@ export const turnEndingStep = new TypedOutputsStep(\n       \"ended-because\": finishStep.outputs.ended_because,\n       \"loop-limit-reached\": loopControlStep.outputs.loop_limit_reached,\n       \"chain-continues\": finishStep.outputs.chain_continues,\n-      parked: finishStep.outputs.parked,\n+      // The park (#1118): how much work is open under this node, read off the thread\n+      // before this step and before the result comment, so the label this decides and\n+      /
+/ the tag that comment wrote are one answer. It used to be `--parked`, derived\n+      // from a `dispatch-elsewhere` entry in this run's own ops log — a run that\n+      // dispatched elsewhere mid-work and then handed off was filed as parked and its\n+      // dispatch was dropped (#1105).\n+      \"open-under\": openUnderStep.outputs.open_under,\n+      \"open-under-unread\": openUnderStep.outputs.open_under_unread,\n       directive: finishStep.outputs.directive,\n       reported: finishStep
+.outputs.reported,\n       // Whether this turn ended waiting for a required check, or for a readiness answer\n@@ -123,7 +130,7 @@ export const turnEndingStep = new TypedOutputsStep(\n       merged: finishStep.outputs.merged,\n     })}\\n`,\n   },\n-  [\"ended\", \"should_release\", \"dispatch_to\", \"chain_over_to\", \"arm_checks\"] as const,\n+  [\"ended\", \"should_release\", \"dispatch_to\", \"chain_over_to\", \"arm_checks\", \"held_by_open_work\"] as const,\n );\n \n export const removeLabe
+lStep = new TypedOutputsStep({\n@@ -369,10 +376,17 @@ export const loopLimitCommentStep = new TypedOutputsStep({\n     // is the one withdrawing the promise.\n     ASK_COMMENT: postResultCommentStep.outputs.comment_id,\n     RUN_ID: \"${{ github.run_id }}\",\n+    // Whether work is open under this node (#1118). The limit is decided above the\n+    // park, so a chain-over with a child running is both: the hand-off is refused AND\n+    // the node is not a person's to restart. The notice still w
+ithdraws the promise\n+    // (`ended=refused`), and withholds the invitation while this is true.\n+    HELD: turnEndingStep.outputs.held_by_open_work,\n   },\n   run: `if [ -n \"$NUMBER\" ]; then\n   MENTION=\"\"\n-  if [ -n \"$NOTIFY\" ]; then\n+  # Nobody is mentioned while work is open under the node: the notice is a record of\n+  # the refusal for whoever reads the thread later, not a call for a person to act.\n+  if [ -n \"$NOTIFY\" ] && [ \"\\${HELD}\" != \"true\" ]; then\n     MENTION=\"
+@\\${NOTIFY} - \"\n   fi\n   BD=$(mktemp)\n@@ -388,7 +402,15 @@ export const loopLimitCommentStep = new TypedOutputsStep({\n   printf '<!-- ${ENDED_TAG.marker}=refused answers=%s run=%s -->\\n' \"\\${ASK_COMMENT}\" \"\\${RUN_ID}\" >> \"$BD\"\n   echo \"\\${MENTION}\\${REASON}\" >> \"$BD\"\n   echo \"The next agent would have been \\${DIRECTIVE}.\" >> \"$BD\"\n-  echo \"Please review the progress so far. To resume, post a manual comment on the Issue/PR (e.g. /\\${DIRECTIVE}) to trigger the next a
+gent at any time.\" >> \"$BD\"\n+  # Two different notices, because the truth is two different things. With work open\n+  # under this node the hand-off is still refused, but nobody is invited to take a node\n+  # whose child will collect it: the aggregation re-invokes this node when that closes,\n+  # and the sentence below would be the same false hand-back a park exists to stop.\n+  if [ \"\\${HELD}\" = \"true\" ]; then\n+    echo \"Work is still open under this node, so no agent will be execu
+ted here until it closes: the run that closes it collects this turn. Nothing is yours to start.\" >> \"$BD\"\n+  else\n+    echo \"Please review the progress so far. To resume, post a manual comment on the Issue/PR (e.g. /\\${DIRECTIVE}) to trigger the next agent at any time.\" >> \"$BD\"\n+  fi\n   echo \"See the workflow run for details: \\${RUN_URL}.\" >> \"$BD\"\n   gh issue comment \"$NUMBER\" --body-file \"$BD\"\n   rm -f \"$BD\""
+    },
+    {
+      "sha": "19fad29381b903a3645f836356daa53c08290e48",
+      "filename": "src/workflows/runner/report.ts",
+      "status": "modified",
+      "additions": 53,
+      "deletions": 5,
+      "changes": 58,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fworkflows%2Frunner%2Freport.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/403f4459ee0076cf118b5d2679505c2f48b17013/src%2Fworkflows%2Frunner%2Freport.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/src%2Fworkflows%2Frunner%2Freport.ts?ref=403f4459ee0076cf118b5d2679505c2f48b17013",
+      "patch": "@@ -10,6 +10,7 @@ import { ref as reportCancelledRunRef } from \"../../entrypoints/machinery/report\n import { ref as reportPreClaimFailureRef } from \"../../entrypoints/machinery/report-pre-claim-failure.ts\";\n import { ref as manageTurnLabelsRef } from \"../../entrypoints/machinery/manage-turn-labels.ts\";\n import { ref as readRunEndingRef } from \"../../entrypoints/machinery/read-run-ending.ts\";\n+import { ref as readOpenUnderRef } from \"../../entrypoints/machinery/read-op
+en-under.ts\";\n import { ref as summarizeRunRef } from \"../../entrypoints/machinery/summarize-run.ts\";\n import { ref as askAgainRef } from \"../../entrypoints/machinery/ask-again.ts\";\n import { ref as postResultCommentRef } from \"../../entrypoints/machinery/post-result-comment.ts\";\n@@ -183,10 +184,10 @@ fi\n \n # The step outputs the post steps consume -- the report under a delimiter it\n # cannot contain, the directive (empty when the closing message's calls were\n-# refused), and the 
+three facts read from the ops log -- are \\`summarize-run.ts\\`\n-# now. The greps there carry weights: \\`\"op\":\"dispatch\"\\` ends in a quote so it\n-# cannot match \\`\"op\":\"dispatch-elsewhere\"\\`, which is what keeps one run from\n-# reading as both handing off and parking.\n+# refused), and the facts read from the ops log -- are \\`summarize-run.ts\\` now.\n+# The grep there carries a weight: \\`\"op\":\"dispatch\"\\` ends in a quote so it cannot\n+# match \\`\"op\":\"dispatch-elsewher
+e\"\\`, which is what keeps a dispatch onto another\n+# node from counting as this chain continuing.\n ${scriptCommandWithArgs(EXPORTED_MACHINERY, summarizeRunRef, {\n   \"run-dir\": `${RUN_DIR}`,\n   \"ending-invalid\": \"\\${ENDING_INVALID}\",\n@@ -207,7 +208,6 @@ ${scriptCommandWithArgs(EXPORTED_MACHINERY, summarizeRunRef, {\n     \"ended_because\",\n     \"reported\",\n     \"chain_continues\",\n-    \"parked\",\n     // What the run's own merge-readiness answer said, whether the read itself
+ failed,\n     // and whether it merged: the facts the ending needs and the thread does not carry\n     // (#937, #947). See `summarize-run.ts`'s `lastReadiness`.\n@@ -249,6 +249,49 @@ CACHED=$(echo \"$USAGE_LINE\"     | grep -oP 'cached=\\\\K[0-9]+' || true)\n `,\n });\n \n+/**\n+ * How much work is open under this node, read once for the two steps that need it.\n+ *\n+ * The park used to be decided from the run's own ops log — a `dispatch-elsewhere`\n+ * entry meant the run had started somethi
+ng under this node (#208) — and that is a\n+ * fact about the run's path, not about the node: a run that dispatched somewhere\n+ * mid-work and then handed off logged it too, and the log won, so the hand-off was\n+ * dropped (#1105). What makes a node wait is work still open under it, which the\n+ * thread's own links answer, and which `stale-lock.ts`'s `lockVerdict` already asks\n+ * of a thread that says it is waiting.\n+ *\n+ * One step, because the two readers cannot read it for each other: 
+\"Post result\n+ * comment\" writes the ending onto the thread and this decision is taken after it, so\n+ * a value passed from one to the other would be missing exactly when the comment was\n+ * not posted. Both consume THIS, so the thread's tag and the runner's label always\n+ * name the same ending.\n+ *\n+ * `continue-on-error`, and an empty output is the answer \"nothing known open\": both\n+ * readers take the absent value that way, which is the direction that cannot leave a\n+ * node lock
+ed. A read that FAILED is not empty — `read-open-under.ts` publishes\n+ * `open_under_unread` beside the count — and that one parks, because releasing a node\n+ * whose subtree may be working is the error nothing collects.\n+ */\n+export const openUnderStep = new TypedOutputsStep(\n+  {\n+    name: \"Read the work open under this node\",\n+    id: \"open-under\",\n+    if: \"always()\",\n+    shell: \"bash\",\n+    env: {\n+      GH_TOKEN: \"${{ github.token }}\",\n+      REPO: \"${{ github.repo
+sitory }}\",\n+      NUMBER: \"${{ inputs.number }}\",\n+    },\n+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, readOpenUnderRef, {\n+      repo: \"\\${REPO}\",\n+      number: \"\\${NUMBER}\",\n+    })}\\n`,\n+    \"continue-on-error\": true,\n+  },\n+  [\"open_under\", \"open_under_unread\"] as const,\n+);\n+\n export const postResultCommentStep = new TypedOutputsStep(\n   {\n     // The one step that writes this run's ending, for a run that reached the agent and\n@@ -362,6 +405,11 @@ 
+export const postResultCommentStep = new TypedOutputsStep(\n       // agent environment reads.\n       ask: `\\${{ inputs.ask || ${claimTurnStep.rawOutputs.ask} }}`,\n       \"run-id\": \"${{ github.run_id }}\",\n+      // The park (#1118): how much work is open under this node, and whether that\n+      // could be read. From the one step that read it, so the tag this comment writes\n+      // and the label the runner decides below are the same ending.\n+      \"open-under\": openUnderStep.outpu
+ts.open_under,\n+      \"open-under-unread\": openUnderStep.outputs.open_under_unread,\n     })}\\n`,\n   },\n   // `notified` is the mention decision the comment just made: the limit notice"
+    },
+    {
+      "sha": "154690524dcc3d2323372e480e72c0984dbb4b94",
+      "filename": "tests/contract/parked-turn.test.ts",
+      "status": "modified",
+      "additions": 51,
+      "deletions": 18,
+      "changes": 69,
+      "blob_url": "https://github.com/yuma-seno/atomaton/blob/403f4459ee0076cf118b5d2679505c2f48b17013/tests%2Fcontract%2Fparked-turn.test.ts",
+      "raw_url": "https://github.com/yuma-seno/atomaton/raw/403f4459ee0076cf118b5d2679505c2f48b17013/tests%2Fcontract%2Fparked-turn.test.ts",
+      "contents_url": "https://api.github.com/repos/yuma-seno/atomaton/contents/tests%2Fcontract%2Fparked-turn.test.ts?ref=403f4459ee0076cf118b5d2679505c2f48b17013",
+      "patch": "@@ -1,37 +1,70 @@\n /**\n- * Pins the parked turn's wiring in the generated runner (#208).\n+ * Pins the park's wiring in the generated runner (#208, #1118).\n  *\n- * The label a parked run keeps is decided by `decide-turn-ending` from a `parked`\n- * signal the runner reads out of its own ops log — the `dispatch-elsewhere` entry a\n- * child-starting tool writes. If either half of that wiring disappears from the\n- * generated workflow, a parked run's label is removed at job en
+d and the node looks\n- * free while its subtree is still working — the exact state 判断1-A exists to make\n- * visible.\n+ * What holds a node is work still open UNDER it, and that is a fact about the\n+ * thread. One step reads it (`read-open-under`), and the two steps that decide what\n+ * it means both consume that same value: \"Post result comment\" writes the ending onto\n+ * the thread, and \"Decide how this turn ended\" takes the label from it. If either\n+ * half of that wiring disappears
+ from the generated workflow, a parked run's label is\n+ * removed at job end and the node looks free while its subtree is still working — the\n+ * exact state 判断1-A exists to make visible.\n+ *\n+ * The other half of the same wiring is what this replaces: the park used to be read\n+ * from the run's own ops log (`--parked`, a `dispatch-elsewhere` entry), so a run\n+ * that dispatched elsewhere mid-work and then handed off was filed as parked and lost\n+ * its dispatch (#1105). No step may name 
+that argument again.\n  */\n import { describe, expect, test } from \"bun:test\";\n import { readFileSync } from \"node:fs\";\n \n-type Step = { name?: string; run?: string };\n+type Step = { name?: string; run?: string; env?: Record<string, string> };\n type WorkflowDocument = { jobs?: Record<string, { steps?: Step[] }> };\n \n-describe(\"the parked turn's wiring (#208)\", () => {\n+describe(\"the park's wiring (#208, #1118)\", () => {\n   const workflow = Bun.YAML.parse(\n     readFileSync(\"d
+ist/.github/workflows/atomaton-runner.yml\", \"utf8\"),\n   ) as WorkflowDocument;\n   const steps = Object.values(workflow.jobs ?? {}).flatMap((job) => job.steps ?? []);\n+  const read = steps.find((s) => (s.run ?? \"\").includes(\"read-open-under.ts\"));\n \n-  test(\"the agent step reads its own ops log through the one script that publishes the signal\", () => {\n-    // What the signal IS — an ops-log entry with this op — is held by\n-    // `src/entrypoints/machinery/summarize-run.test.ts`,
+ which runs the script against\n-    // an ops log holding that entry. What a unit test of the script cannot see is that\n-    // the runner has a step running it at all, and that is what is left here.\n-    const read = steps.find((s) => (s.run ?? \"\").includes(\"summarize-run.ts\"));\n-    expect(read, \"the step that reads the ops log must exist\").toBeDefined();\n+  test(\"the thread is read by one step of its own\", () => {\n+    expect(read, \"the step that reads the links must exist\").t
+oBeDefined();\n+    expect(read?.name).toBe(\"Read the work open under this node\");\n   });\n \n-  test(\"the ending decision consumes it\", () => {\n+  test(\"the ending decision consumes that read\", () => {\n     const decide = steps.find((s) => s.name === \"Decide how this turn ended\");\n     expect(decide, \"the ending decision must exist\").toBeDefined();\n-    expect(decide?.run ?? \"\").toContain(\"--parked\");\n+    expect(decide?.run ?? \"\").toContain(\"--open-under \");\n+    expec
+t(decide?.run ?? \"\").toContain(\"--open-under-unread \");\n+  });\n+\n+  test(\"the ending the comment writes consumes the same one\", () => {\n+    const comment = steps.find((s) => s.name === \"Post result comment\");\n+    expect(comment, \"the result comment must exist\").toBeDefined();\n+    expect(comment?.run ?? \"\").toContain(\"--open-under \");\n+    expect(comment?.run ?? \"\").toContain(\"--open-under-unread \");\n+  });\n+\n+  test(\"and nothing derives the park from the run's own
+ ops log any more\", () => {\n+    for (const step of steps) {\n+      expect(step.run ?? \"\", `${step.name} still asks the ops log for a park`).not.toContain(\"--parked\");\n+    }\n+  });\n+\n+  /**\n+   * The limit is decided above the park (#1118), so a chain-over with a child running is\n+   * both a refused hand-off and a held node. The notice still withdraws the promise the\n+   * result comment made (`ended=refused`), and must not invite a person to start what a\n+   * running child wil
+l collect: \"post /X to resume\" is the false hand-back a park stops.\n+   */\n+  test(\"the chain limit's notice is told whether the node is held by open work\", () => {\n+    const notice = steps.find((s) => s.name === \"Comment on loop limit reached\");\n+    expect(notice, \"the limit notice must exist\").toBeDefined();\n+    expect(notice?.env?.HELD).toContain(\"steps.turn-ending.outputs.held_by_open_work\");\n+    expect(notice?.run ?? \"\").toContain('\"${HELD}\" = \"true\"');\n+    expec
+t(notice?.run ?? \"\", \"the invitation is the branch a person gets instead\").toContain(\n+      \"Please review the progress so far\",\n+    );\n   });\n });"
+    }
+  ]
+}
