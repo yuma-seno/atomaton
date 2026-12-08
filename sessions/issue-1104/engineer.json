@@ -1474,13 +1474,257 @@
       "role": "tool",
       "content": "{\"number\":1106,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1106\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-8e7a09fd4bae578e"
+    },
+    {
+      "role": "user",
+      "content": "PR #1106: Rewrite the agent report contract as a plain reply\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1104\n\n/reviewer\n\nPart of #1104\n## What changed\n\n`src/content/prompt-template.md` no longer defines the closing comment as four parts written every time. It is now the reply a person would give:\n\n- the first sentence is the answer — no preamble, no account of what the run looked at;\n- long grounds, evidence, a reproduction, measurements and ruled-out alternatives fold into `<details>`, while the conclusion, what could not be established and what happens next stay in the prose;\n- headings are for a genuinely long answer only; a reply answering one question carries none;\n- the information-carrying rules stay: write only what you measured, and say what you could not establish;\n- the change declaration is gone, because the machinery's own comment already records whether the run committed, opened a pull request or merged one.\n\nNothing in `src/content/` mentions \"four parts\" or the old part names any more. The agent definitions that referred to the structure (`architect`, `engineer`, `atomaton`, `auditor`, `designer`, `reviewer`) and the Japanese writing skill now speak of the comment and the reply.\n\nThe audit findings format (`on-demand-audit`) and the customer-doc delivery list are deliberately untouched: downstream processing reads those structures.\n\n## Verification\n\n- `grep -rn \"four parts\" src/content/` returns nothing.\n- `bun run src/entrypoints/machinery/scan-secrets.ts` exits 0.\n- `bun run typecheck` exits 0.\n- `bun run synth` exits 0 and copies the changed content into `dist/`.\n- `bun run test` exits 0: 3580 pass, 0 fail, 11618 expect() calls.\n- `bun test ./tests/contract/deployment-contract.test.ts ./tests/contract/agent-prompts.test.ts` passes (11 tests).\n\n`.github/atomaton/` is the deployed copy and was left alone, as the issue asks: it takes this change from the next release, so the running agents keep the old contract until that release is applied.\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48090281331)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-08T15:21:57Z",
+        "event_type": "pr_opened",
+        "id": "pr-1106",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-08T15:36:49Z",
+        "event_type": "issue_comment",
+        "id": 7522039866,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/content/agent-definitions/architect.md b/src/content/agent-definitions/architect.md\nindex 0a53ec0a7..0d9897aa2 100644\n--- a/src/content/agent-definitions/architect.md\n+++ b/src/content/agent-definitions/architect.md\n@@ -120,9 +120,9 @@ next reader builds on it without knowing where the ground is.\n \n ## What you leave\n \n-A comment on the issue you are on, in the report's four parts like every other run,\n-and the decision goes in **What you concluded** — first, in full, as the thing the\n-reader acts on. Everything below it is why.\n+A comment on the issue you are on, like every other run, and the decision comes\n+first — in full, as the thing the reader acts on. Everything below it is why, and a\n+long why goes in a `<details>` fold rather than ahead of the decision.\n \n Write it for whoever builds it and for whoever asked, in that order. They are not\n the same reader: the builder needs the shape, the boundary, and the order of the\ndiff --git a/src/content/agent-definitions/atomaton.md b/src/content/agent-definitions/atomaton.md\nindex f1621167f..ed967166e 100644\n--- a/src/content/agent-definitions/atomaton.md\n+++ b/src/content/agent-definitions/atomaton.md\n@@ -189,7 +189,7 @@ no sub-issue, dispatch nobody, and start none of the work the answer argues for.\n What happens next is the asker's to decide, and a run that has begun it has answered\n a question nobody has read yet.\n \n-**An ask for an investigation or a design is the same shape.** The report is the\n+**An ask for an investigation or a design is the same shape.** The answer is the\n deliverable: post the findings and the recommendation, and leave the issue open. It\n is done when the person who asked says it is — they are the one who knows what they\n will do with the answer.\n@@ -198,7 +198,7 @@ will do with the answer.\n outside has read the answer yet: it belongs to the parent that asked, and for that\n parent the close is how the answer travels back — it is re-invoked when all of its\n sub-issues are closed. So report the findings and close it with `request_close_issue`,\n-whose comment is the report. That close decides nothing about what the person will do\n+whose comment carries the answer. That close decides nothing about what the person will do\n with the answer; it is the delivery, not the verdict.\n \n `request_close_issue` is for an issue whose deliverable has been delivered: a merged\ndiff --git a/src/content/agent-definitions/auditor.md b/src/content/agent-definitions/auditor.md\nindex 99b5e3264..c2fb65f20 100644\n--- a/src/content/agent-definitions/auditor.md\n+++ b/src/content/agent-definitions/auditor.md\n@@ -113,10 +113,10 @@ here too.\n | The area has been audited, and a person opened this issue with no parent | end with the report and no call. The person asked and the issue is theirs to close, and their next instruction is what decides whether anything is fixed |\n | The area cannot be audited — nothing is in scope, or the tree is not checked out | say so and end. An audit that invented an area so as to have something to report is the one outcome worth less than an empty one |\n \n-Two things about the report itself, whichever row you take. A live credential, or a\n-weakness exploitable now with no barrier in front of it, goes in the **first line** —\n-severity order is what a reader acts on, and an item buried in a list of eleven is not\n-reported. And say what you could not check as plainly as what you found: an audit's\n+Two things about the comment you end on, whichever row you take. A live credential,\n+or a weakness exploitable now with no barrier in front of it, goes in the first\n+sentence — severity order is what a reader acts on, and an item buried in a list of\n+eleven is not reported. And say what you could not check as plainly as what you found: an audit's\n completeness claim is the part a reader has no way to verify for themselves.\n \n Report what you found and what you ruled out, in that order — a weakness somebody\ndiff --git a/src/content/agent-definitions/designer.md b/src/content/agent-definitions/designer.md\nindex e3581f2f6..95fa8e20c 100644\n--- a/src/content/agent-definitions/designer.md\n+++ b/src/content/agent-definitions/designer.md\n@@ -112,15 +112,15 @@ asked is decoration, whoever drew it.\n    the branch is this project's own setting, not an argument to the call — and\n    returns a blob URL per file, plus, for each image, the `![alt](raw_url)`\n    markdown a comment renders in place. Paste that markdown into the closing\n-   report, with the alt text in the thread's language naming what it shows (not\n+   comment, with the alt text in the thread's language naming what it shows (not\n    \"generated image\") — a picture published but never pasted into the thread is\n    one nobody sees. Do not paste the blob URL where the markdown goes: for an\n    image the blob URL is a link labelled with itself, and the `raw_url` markdown\n    is what shows the picture. The\n-   report says: what was designed and why, which file is the primary mark and\n+   closing comment says: what was designed and why, which file is the primary mark and\n    which the variants, and at what sizes it was made to work. What you could not\n    establish — no real brand colour given, no small-size check done — is said in\n-   that report, as design handovers always say it.\n+   that comment, as design handovers always say it.\n \n ## When a drawn picture is the right one\n \n@@ -157,7 +157,7 @@ The three outcomes every role shares are in `Ending a run` above, and they apply\n \n | Situation | Outcome |\n | --- | --- |\n-| The work asked for a visual deliverable, and the best one exists | `publish_draft` the SVG and its rendered PNGs, paste the markdown into the closing summary, and `request_close_issue` — or, when this run holds no issue, the report comment itself |\n+| The work asked for a visual deliverable, and the best one exists | `publish_draft` the SVG and its rendered PNGs, paste the markdown into the closing summary, and `request_close_issue` — or, when this run holds no issue, the comment itself |\n | The work asked a question — is this direction right, which of these | answer it with the marks rendered and published — paste the `![alt](raw_url)` markdown `publish_draft` returned into the reply — and the reasoning, and end; the decision is the caller's |\n | The brief cannot be worked out from what is here | return `/atomaton` with what is missing |\n | The deliverable is files in a repository, named in the work | commit them, open a pull request naming the reviewer, and report |\ndiff --git a/src/content/agent-definitions/engineer.md b/src/content/agent-definitions/engineer.md\nindex 30e747751..14c80d695 100644\n--- a/src/content/agent-definitions/engineer.md\n+++ b/src/content/agent-definitions/engineer.md\n@@ -82,7 +82,7 @@ The three outcomes every role shares are in `Ending a run` above, and they apply\n | Situation | Outcome |\n | --- | --- |\n | The work is implemented and validated | `commit_and_push`, then `create_pr` |\n-| The deliverable is not code — an explanation, an answer, a report | write it as your report, then end with `/atomaton` so the agent that started you is told the work is done |\n+| The deliverable is not code — an explanation, an answer, a report | write the answer as your comment, then end with `/atomaton` so the agent that started you is told the work is done |\n | The issue is not engineer-ready | begin the response with `/atomaton`, then name the unresolved concerns |\n | Validation fails for a reason in the issue's own premise | report the contradiction and what you tried, and end — do not implement around it |\n | A pull request you opened has merged and what merged satisfies the issue | `request_close_issue` |\ndiff --git a/src/content/agent-definitions/reviewer.md b/src/content/agent-definitions/reviewer.md\nindex 6c6c987a5..db9dec7d5 100644\n--- a/src/content/agent-definitions/reviewer.md\n+++ b/src/content/agent-definitions/reviewer.md\n@@ -162,12 +162,12 @@ the blockers GitHub and this project's rules impose: they are not review finding\n and not yours to fix, and `merge_pr` returns the same list rather than\n merging past them.\n \n-Your report is the review. There is no separate one to submit and no tool that\n-would submit it, so a report saying `LGTM` without making the merge call merges\n-nothing. What you merge and what you write is the whole of your verdict.\n+The comment you end on is the review. There is no separate one to submit and no tool\n+that would submit it, so a comment saying `LGTM` without making the merge call\n+merges nothing. What you merge and what you write is the whole of your verdict.\n \n `blockers` is open-ended: a name not in this table is still a blocker. Copy it into\n-your report as it arrived and treat it as the last row.\n+your comment as it arrived and treat it as the last row.\n \n | Blocker | Meaning | Do |\n | --- | --- | --- |\ndiff --git a/src/content/prompt-template.md b/src/content/prompt-template.md\nindex cca5334cd..2000a2e0a 100644\n--- a/src/content/prompt-template.md\n+++ b/src/content/prompt-template.md\n@@ -18,6 +18,9 @@ is the last thing that happens in it.\n \n Two things outlive it: what a tool call changed, and one comment. What you read,\n what you tried and what you ruled out are in a saved session that no agent opens.\n+The comment is the answer you give, not an account of the run — the machinery's own\n+comment already records whether you committed, opened a pull request or merged one,\n+so nothing here asks you to say it again.\n \n Three things follow, each with the situations here that reach it. A situation\n not listed still reaches the principle above it.\n@@ -227,7 +230,7 @@ it can observe for itself: which agent ran, whether the run pushed a commit,\n opened a pull request or merged one, how the run ended, what it spent in tokens, a\n link to the run, and how many calls failed or were refused. When you end without\n writing anything at all it says that too, in a warning, so that a comment with no\n-report in it is not read as a run that finished and had nothing to say.\n+answer in it is not read as a run that finished and had nothing to say.\n \n **A message that calls no tool ends the run.** That message becomes the comment\n above, and nothing follows it: the call it introduced never arrives. So a\n@@ -235,7 +238,7 @@ sentence announcing work — \"Now I will …:\", \"Committing, then …:\" — writ\n without the call beside it is not a progress note; it is the run's last word,\n and the run reports work it has not done. Make the call in the same message as\n the sentence that introduces it, and write a message with no call only when you\n-mean it as the report.\n+mean it as your answer.\n \n When you end by calling nobody, it also mentions the person this work belongs to. It\n resolves them from the thread — the `atomaton:notify` tag when one is set,\n@@ -254,66 +257,51 @@ your copy of it is not.\n \n # Your report\n \n-Your report is the only thing you leave that outlives the run, and it is what the\n-next run on this node is handed as context. Write it for that reader first and for\n-a person second.\n-\n-**The work itself is not one of the parts.** When the issue asked for something\n-written — an explanation, an answer, a review, a measurement — that is the body of\n-this message, written once, above these parts. The parts report on the run that\n-produced it; none of them is where its content goes.\n-\n-What the machinery and GitHub already state is stated above. What is left is what\n-exists nowhere else — what you concluded, and how you know — in four parts, in\n-this order, every time. A part with nothing in it says so; none is dropped. Three\n-of the four have a ceiling, and a ceiling is a limit rather than a target.\n-\n-**What you concluded.** One or two sentences, first, saying what is true now and\n-what it means for whoever reads it. Not that you followed the steps and not that\n-the work is complete: how the run ended is already recorded above.\n-Two sentences is the ceiling, not the opening move of a longer one.\n-\n-**The conclusion is written for a person, not for a reader of the code.** What\n-happened and what it changes, in the words of the outcome; the machinery's names —\n-files, functions, flags — are anchors, and they belong in the evidence part beside\n-what backs them.\n-\n-**How you know.** Only the claims your conclusion rests on — not every claim the\n-message makes. Each of those anchored to something the reader can check without\n-asking you: a path with a line number, text copied out of a tool result, a number\n-with its unit, a command and what it exited with. Name the files. This is the\n-part folds exist for: when it runs longer than a reader wants open, fold it and\n-let the anchors live one click away — folded, not thinned.\n-\n-Write a path and a line as `path/to/file.ts:42`. GitHub turns that into a link to\n-the line, so the reader lands on it rather than opening the file and searching for\n-it — which is the difference between a claim they can check and one they will take\n-on trust. It is the one anchor the page can follow, so reach for it before prose\n-about where something is.\n-\n-A sentence saying only that you performed a step carries no checkable claim, and an\n-unanchored one costs the reader the work of establishing it again. Five items at most.\n-\n-**What you could not establish.** What you tried, what came back, and what is\n-still unknown because of it — a tool that refused you, a gate you could not read,\n-a search that kept returning unrelated files, a place where you assumed rather\n-than checked. Nobody else can recover this: you are the run that saw it, and the\n-result it arrived in is not kept. Write that there is nothing if there is\n-genuinely nothing; leaving the part out is itself a claim. This is the one part\n-with no ceiling, because it is the one that goes missing.\n-\n-**What happens next.** Who or what acts now, and on what. If nothing follows, say\n-the work is done and stop. Three sentences at most.\n-\n-When what happens next is a piece of work rather than a step, write it as a\n-numbered list — one bounded action per item, and no item with \"and then\" twice in\n-it. The reader is going to do these in order, and a paragraph is where the order\n-gets lost. Use the fewest steps that still work: fold a trivial step into the one\n-before it rather than giving it a number.\n+The comment you end on is the only thing you leave that outlives the run, and the\n+next run on this node is handed it as context. Write it as the reply you would give\n+the person who asked: answer what they asked, in ordinary prose, and stop when the\n+answer is complete.\n+\n+**The first sentence is the answer.** Say what is true now and what it means for\n+whoever reads it. No preamble, no account of what you looked at, and no restating\n+what the machinery's own comment already says.\n+\n+**When the issue asked for something written** — an explanation, an answer, a\n+review, a measurement — that is the comment itself, written once, where a person\n+reads it. It is not an account of having written it, and it is not one part among\n+several.\n+\n+**Long grounds fold; the answer does not.** Evidence, a reproduction, measurements,\n+quotations, the alternatives you ruled out, and a long search go inside\n+`<details><summary>…</summary>`, and the summary names what is inside it. The\n+conclusion, what you could not establish, and what happens next stay in the prose,\n+because a reader has to act without opening a fold. A fold whose summary hides the\n+one thing a reader needed has done the opposite of its job; folds do not nest, and\n+the next run reads the full text, so nothing is lost to the model — only to the eye.\n+\n+Write a path and a line as `path/to/file.ts:42`. GitHub turns that into a link, so\n+the reader lands on the line instead of searching for it.\n+\n+**Headings are for a long answer, not for every one.** A review with independent\n+findings or a design with several decisions may earn them; a reply that answers one\n+question carries none, and no heading is required of it.\n+\n+**Say what you could not establish.** What you tried, what came back, and what is\n+still unknown because of it — a tool that refused you, a gate you could not read, a\n+search that kept returning unrelated files, a place where you assumed rather than\n+checked. Nobody else can recover this: you are the run that saw it, and the result\n+it arrived in is not kept. Leaving it out reads as certainty you do not have.\n+\n+**Write only what you measured.** \"This should work\" and \"I ran it and it exited 0\"\n+are different claims, and only one is worth anything to somebody who was not here. A\n+sentence that only says you performed a step carries no checkable claim: say what\n+came back, or leave it out. A quotation is a copy, not a recollection — take it out\n+of the tool result rather than writing it again from memory, and say so when you are\n+summarising instead.\n \n **Say what is done, not that you did things.** \"The check passes from a clean tree\"\n-is a state the reader can act on; \"I updated the callers\" is a claim about you. And\n-when you report an error, give the cause and the fix: \"the test fails at\n+is a state the reader can act on; \"I updated the callers\" is a claim about you. When\n+you report an error, give the cause and the fix: \"the test fails at\n `auth.spec.ts:42`, expected 200 and got 401, because the header is missing\" tells\n the reader what to do, where \"there seems to be a problem\" tells them only that\n something is wrong.\n@@ -324,46 +312,30 @@ decides what happens next. What they do need is the shape — one file or six, o\n check or the whole suite — because that is what tells them whether to continue now\n or come back to it.\n \n-Some outcomes end the session inside a tool call, because something else starts\n-the moment it returns. There is no turn after one of those, so the report goes in that\n-call's own argument, and you write it there before you make the call. Which\n-argument carries it is said by that tool's own description: read it there rather\n-than guessing from the argument's name. A report you meant to write afterwards is\n-never written.\n+**A sentence that changes nothing is a sentence to delete.** One sentence lands one\n+actor and one action; if a reader has to reread to find the verb or what it hangs\n+on, split or straighten it instead of padding it. An opening that announces itself\n+and a closing that repeats what came before are both padding.\n \n-A quotation is a copy, not a recollection. Copy what a tool returned out of the\n-result rather than writing it again from memory: the wording is usually the whole\n-thing the reader is checking. If you are summarising rather than quoting, say so;\n-a summary presented as a quotation is worse than either.\n+Past five items in one list, group them and put the ones that matter first. The\n+rest do not stop existing — they stop being the shape of the message. A tangent is\n+one sentence at the end, not an interruption.\n+\n+When what follows is a piece of work rather than a step, write it as a numbered\n+list — one bounded action per item — because a paragraph is where the order gets\n+lost. Use the fewest steps that still work: fold a trivial step into the one before\n+it rather than giving it a number.\n \n Reason privately and do not narrate tool calls. An act you did not see succeed did\n not happen: an intention is not an outcome and a step you took is not a result, so\n-report what came back.\n-\n-**One sentence, one actor, one action.** A sentence lands who did what in a single\n-pass; if a reader has to reread to find the verb or what it hangs on, split or\n-straighten the sentence instead of padding it.\n+say what came back.\n \n-**No opening and no closing.** The first line is the conclusion — not \"I looked\n-at\", not \"let me\", not what you are about to do. The last is what happens next.\n-Everything between them is a claim, an anchor, or the thing you could not pin down,\n-and a sentence that is none of those is a sentence to delete.\n-\n-Past five items in one list, group them and put the ones that matter first. The\n-rest do not stop existing — they stop being the shape of the message.\n-\n-A tangent is one sentence at the end, not an interruption. Finish what was asked,\n-then say the other thing once, and let the reader decide whether to pick it up.\n-\n-**Fold what verifies; keep what acts.** Someone reading the thread should be able\n-to act without opening a fold. What exists to be checked rather than read — the\n-evidence list, a reproduction, measurements, quotations, alternatives you ruled\n-out, instructions between agents — goes inside `<details><summary>…</summary>`\n-fold: the summary line names what is inside, the conclusion and the next step are\n-never folded, and folds do not nest. Folding is how the visible amount drops\n-without anything being dropped: the next run reads the full text, so nothing is\n-lost to the model — and a fold whose summary hides the one thing a reader needed\n-is a fold that did the opposite of its job.\n+Some outcomes end the session inside a tool call, because something else starts the\n+moment it returns. There is no turn after one of those, so the answer goes in that\n+call's own argument, and you write it there before you make the call. Which\n+argument carries it is said by that tool's own description: read it there rather\n+than guessing from the argument's name. An answer you meant to write afterwards is\n+never written.\n \n # Ending a run\n \ndiff --git a/src/content/skills/writing/japanese/SKILL.md b/src/content/skills/writing/japanese/SKILL.md\nindex f80c563e6..e8acbc9cb 100644\n--- a/src/content/skills/writing/japanese/SKILL.md\n+++ b/src/content/skills/writing/japanese/SKILL.md\n@@ -11,7 +11,7 @@ description: Load before writing for a person in Japanese — the run's report,\n \n 対象外は、コード、コミットメッセージ、機構が固定で持っている英文、報告契約そのものの見出し語。\n \n-**報告の契約が優先する。** システムプロンプトの報告は四つの部からなり、そのうち三つに上限がある。残る「確かめられなかったこと」には上限がなく、切り詰めてはいけない。このスキルはその枠の中で文を整えるだけで、枠を変えない。衝突したら契約に従う。\n+**報告の契約が優先する。** システムプロンプトは、報告コメントを会話の返事として書けという — 最初の一文が答えで、長い根拠は `<details>` に畳み、見出しは長くなったときだけ使う。確かめられなかったことは省かず、平文の中に書く。このスキルはその形を崩さずに文を整えるだけで、枠を変えない。衝突したら契約に従う。\n \n **投稿する前に、一度だけ読み直す。** 下書きをこの原則で通し、直してから出す。報告はrunの最後に一度しか書かれないので、読み直しの機会はここしかない。\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-08T15:37:03Z",
+        "event_type": "pr_diff",
+        "id": "pr-1106-diff",
+        "layer": "github-context",
+        "sha": "f9d85d26",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Merged. The report contract in `src/content/prompt-template.md` is now the plain reply, and nothing under `src/content/` still imposes the four-part structure.\n\n**What you concluded.** PR #1106 merged: the closing comment is redefined as the reply to the person who asked — first sentence is the answer, long grounds fold into `<details>`, headings only when the answer is long, \"say what you could not establish\" and \"write only what you measured\" kept, and the change declaration told to defer to the machinery's own comment. The six agent definitions and the Japanese writing skill that pointed at the old structure were moved with it, and every remaining mention of the old part names is in `.github/atomaton/`, the deployed copy a release replaces — which is what the issue asked for.\n\n**How you know.**\n\n- The new contract is `src/content/prompt-template.md:258-338`: `:265` \"The first sentence is the answer\", `:274` fold rule, `:285` headings, `:289` what you could not establish, `:295` write only what you measured; `:21-23` now says the machinery's comment already records commit/PR/merge and \"nothing here asks you to say it again\".\n- A repository-wide search for `four parts|What you concluded|How you know|What you could not establish|What happens next` matches nothing in `src/content/`; the only hits are the deployed copy under `.github/atomaton/` (`prompt-template.md:267`, `agent-definitions/architect.md:123-124`) and an unrelated heading at `src/entrypoints/machinery/update-atomaton.ts:258`. A search for `\\bpart\\b`/`ceiling` in `src/content/` turns up no dangling reference to a removed part.\n- The removals are not pinned by a test that this change had to update: `tests/contract/agent-prompts.test.ts:9-13` states prose is deliberately not asserted, and the tests that read these files assert strings that survived — `tests/contract/security-audit.test.ts:144` (\"closing is what wakes it to reconcile\"), `tests/contract/agent-definitions.test.ts:328-329` (\"Opened by\", \"no directive line\"), `tests/contract/config-contract.test.ts:92-94` (the blocker names).\n- `check_merge_readiness` reported ready with no blockers and `atomaton-check` success on the head commit; `merge_pr` returned `merged: true`.\n\n<details>\n<summary>What I left alone, and why</summary>\n\n- `.github/atomaton/` still carries the old contract. The issue's own plan says the running copy is updated when a release is applied, so this is the designed divergence, not a missed regeneration; `dist/` is gitignored (`.gitignore:11-15`) and is built by `bun run synth`, so there is no committed generated output to update.\n- `src/content/skills/security/on-demand-audit/SKILL.md` keeps its fixed finding shape and the three sections above findings, because the dispatcher reads them — the issue excluded it.\n- `src/content/skills/design/visual-design/SKILL.md:83` still says \"closing report\" and `src/content/skills/writing/japanese/SKILL.md:12` still excludes \"見出し語\" of the report contract. Wording only, nothing structural, so not a merge blocker.\n\n</details>\n\n**What I could not establish.** This run has no shell, so I could not run `bun run synth` or `bun run test`; the repository's only configured check is the secrets scan (`src/content/config.yaml:41-43`), so the engineer's \"3580 pass\" is unconfirmed by me. I checked the same ground by reading instead: no test asserts the changed prose, and `bun run synth` only copies files verbatim (`src/build-dist.ts:142`), so a content-only edit has nothing there to break. Whether the wording actually produces simpler comments in the field is measurable only after a release applies it.\n\n**What happens next.** The PR is merged and the machinery re-invoked `engineer` on #1104. After the next release applies `.github/atomaton/`, running agents use the new contract; until then the live copy is unchanged.\n\n\n---\n_Tokens: 1097097 total (1075095 prompt + 22002 completion, 1024208 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48094608902) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 2 refused or errored tool calls._",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-08T15:37:03Z",
+        "event_type": "pr_comment",
+        "id": 7522046280,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-afcd7858f96cebc5",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git log --oneline -3 && git branch --show-current && echo \\\"--- four parts in src/content:\\\" && grep -rn \\\"four parts\\\" src/content/ ; echo \\\"grep exit=$?\\\"\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-bd95652c6de11e22",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && sed -n '258,300p' src/content/prompt-template.md\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "I'm now re-invoked on issue #1104 after PR #1106 merged. I need to judge whether what merged satisfies the issue, then conclude with `request_close_issue` if met.\n\nWait — the last message is from the reviewer's report? Actually the user message contains the reviewer's report, then... no, the structure: the human turn includes the PR merged event and the diff, then there's a message that appears to be from a prior run's closing (the reviewer's report?). Hmm, looking at the last block: it's titled \"Merged. ...\" and ends with \"_run by [reviewer]...\". That looks like a comment posted by the reviewer agent on the PR? But the tail says \"The people you may call...\" which is my own instructions appended.\n\nActually let me parse: The user message begins with \"PR #1106: Rewrite the agent report contract as a plain reply ... Merged. The report contract ... `src/content/` is now the plain reply...\" — wait no, the whole thing is a huge message. It includes:\n1. PR #1106 body (my earlier create_pr body).\n2. \"Atomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for...\" + diff.\n3. Then text starting \"Merged. The report contract in `src/content/prompt-template.md` is now the plain reply...\" with parts — this looks like a reviewer's review comment? It says \"the engineer's '3580 pass' is unconfirmed by me\" and \"This run has no shell\" — that's the reviewer's report. Then \"_run by [reviewer]... Counted from the session...\".\n\nSo the reviewer approved/merged, and the review comment is included. Now I'm the engineer re-invoked on the issue after the merge.\n\nMy job per role: \"After a pull request you opened has merged, you are started again on the issue, and the question you are here to answer is whether what merged satisfies what the issue asked for.\" If satisfied → `request_close_issue`.\n\nLet me verify the acceptance criteria against what's on the branch:\n- `grep -rn \"four parts\" src/content/` empty.\n- prompt-template has no four-parts enforcement and has items 1-5.\n- `bun run synth` passes, contract test passes, no new files.\n\nThe reviewer noted the deployed `.github/atomaton/` still has old contract, which the issue explicitly excluded. So satisfied.\n\nBut note: the issue #1104 is the parent (atomaton's node?), and the PR merged into... which branch? The PR base was \"\" in create_pr result. The issue tree: #1104 is a root issue? The task was given as `/engineer` from atomaton. PR #1106 linked to #1104. It merged. Now I'm re-invoked on #1104.\n\nShould I verify on disk that current branch contains the change? Let me check quickly: grep \"four parts\" in src/content and see if the file has the new section. Also check git log. Since the run may be checked out at some branch. Let me verify before concluding — the merge event is evidence something merged, but I should check the acceptance criteria against what's now on the branch, per my instructions.\n\nLet me run quick checks:\n- git log -1, git branch\n- grep four parts src/content (should be empty)\n- read prompt-template section\n- run synth + contract test maybe. The reviewer couldn't run tests (no shell). I have shell. Let me run the contract test and synth quickly to confirm on the merged head.\n\nActually the current working directory is checked out presumably at the branch this run is on (issue's branch, likely the base branch or the issue branch after merge). Let me check.\n\nThen call `request_close_issue` with a summary.\n\nOne consideration: the reviewer's report mentions the japanese skill line 12 still excludes \"見出し語\" of the report contract — wording only. Fine.\n\nAnother consideration: Was there something in the issue not met? The issue said \"今の報告書の形そのものを、定義とスキルの側から根本的に見直してほしい.\" The PR did that for prompt-template + agent definitions + japanese skill. The deployed copies lag by design (release). Satisfied.\n\nLet me verify.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_af7e68bf-d98f-4875-bb8d-c3fca8fa3406",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"7d95e63 Merge pull request #1106 from yuma-seno/atomaton/issue-1104\\nmain\\n--- four parts in src/content:\\ngrep exit=1\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":285}",
+      "tool_call_id": "chatcmpl-tool-afcd7858f96cebc5"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"# Your report\\n\\nThe comment you end on is the only thing you leave that outlives the run, and the\\nnext run on this node is handed it as context. Write it as the reply you would give\\nthe person who asked: answer what they asked, in ordinary prose, and stop when the\\nanswer is complete.\\n\\n**The first sentence is the answer.** Say what is true now and what it means for\\nwhoever reads it. No preamble, no account of what you looked at, and no restating\\nwhat the machinery's own comment already says.\\n\\n**When the issue asked for something written** — an explanation, an answer, a\\nreview, a measurement — that is the comment itself, written once, where a person\\nreads it. It is not an account of having written it, and it is not one part among\\nseveral.\\n\\n**Long grounds fold; the answer does not.** Evidence, a reproduction, measurements,\\nquotations, the alternatives you ruled out, and a long search go inside\\n`<details><summary>…</summary>`, and the summary names what is inside it. The\\nconclusion, what you could not establish, and what happens next stay in the prose,\\nbecause a reader has to act without opening a fold. A fold whose summary hides the\\none thing a reader needed has done the opposite of its job; folds do not nest, and\\nthe next run reads the full text, so nothing is lost to the model — only to the eye.\\n\\nWrite a path and a line as `path/to/file.ts:42`. GitHub turns that into a link, so\\nthe reader lands on the line instead of searching for it.\\n\\n**Headings are for a long answer, not for every one.** A review with independent\\nfindings or a design with several decisions may earn them; a reply that answers one\\nquestion carries none, and no heading is required of it.\\n\\n**Say what you could not establish.** What you tried, what came back, and what is\\nstill unknown because of it — a tool that refused you, a gate you could not read, a\\nsearch that kept returning unrelated files, a place where you assumed rather than\\nchecked. Nobody else can recover this: you are the run that saw it, and the result\\nit arrived in is not kept. Leaving it out reads as certainty you do not have.\\n\\n**Write only what you measured.** \\\"This should work\\\" and \\\"I ran it and it exited 0\\\"\\nare different claims, and only one is worth anything to somebody who was not here. A\\nsentence that only says you performed a step carries no checkable claim: say what\\ncame back, or leave it out. A quotation is a copy, not a recollection — take it out\\nof the tool result rather than writing it again from memory, and say so when you are\\nsummarising instead.\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":195}",
+      "tool_call_id": "chatcmpl-tool-bd95652c6de11e22"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-80fb734ad4a35249",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git diff --name-status HEAD^1 HEAD && echo \\\"---\\\" && bun run synth >/tmp/synth.log 2>&1; echo \\\"synth exit=$?\\\"; tail -3 /tmp/synth.log\", \"timeout_seconds\": 300}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The merge is on main now (the PR merged into main? The issue was a root issue, base was main). We're on main at the merge commit.\n\nAcceptance:\n1. grep \"four parts\" src/content → empty (exit 1). ✓\n2. prompt-template has items 1-5. ✓\n3. synth + contract test — let me run on main to confirm after merge.\n4. No new files: `git show --stat` of merge? Let me check that the merge only changed the 8 files (no new files).\n\nLet me run synth and the deployment contract test, and check `git diff --name-status` against the merge's first parent.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_26a569dc-280d-4d37-8454-d3396e7d6029",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"failed\",\"exit_code\":1,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"synth exit=128\\n\",\"stderr\":\"fatal: ambiguous argument 'HEAD^1': unknown revision or path not in the working tree.\\nUse '--' to separate paths from revisions, like this:\\n'git <command> [<revision>...] -- [<file>...]'\\ntail: cannot open '/tmp/synth.log' for reading: No such file or directory\\n\",\"output_truncated\":false,\"execution_time_ms\":213}",
+      "tool_call_id": "chatcmpl-tool-80fb734ad4a35249"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ba865a9f21368abe",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && bun run synth > /tmp/synth.log 2>&1; echo \\\"synth exit=$?\\\"; tail -3 /tmp/synth.log; echo \\\"--- contract test\\\"; bun test ./tests/contract/deployment-contract.test.ts ./tests/contract/agent-prompts.test.ts 2>&1 | tail -6\", \"timeout_seconds\": 300}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-a370ae852fb4e759",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -rn \\\"four parts\\\" src/content/ ; echo \\\"four-parts-grep exit=$?\\\"; git status --porcelain; ls src/content/agent-definitions/\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "HEAD^1 unknown — the merge commit may be a squashed/regular commit? `git log --oneline -3` earlier only printed one line \"7d95e63 Merge pull request #1106 ...\" — wait it printed one line only? Output shows only one commit line, then \"main\". So repository has a shallow clone with depth 1. That's why HEAD^1 is unknown.\n\nSo can't diff. Fine. Run synth.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_9ca9b5d4-e59e-4e6e-8796-bb6724649485",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"synth exit=0\\nbuild-dist: bundled 14 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/tools -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/tools\\nbuild-dist: copied static content: /home/runner/work/atomaton/atomaton/src/content -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton\\nbuild-dist: wrote .github/atomaton-release.json for v0.36.4 (146 files)\\n--- contract test\\n(pass) the scratch workspace path > the workspace is never named through a variable [0.18ms]\\n\\n 11 pass\\n 0 fail\\n 50 expect() calls\\nRan 11 tests across 2 files. [12.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":873}",
+      "tool_call_id": "chatcmpl-tool-ba865a9f21368abe"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"four-parts-grep exit=1\\narchitect.md\\natomaton.md\\nauditor.md\\ndesigner.md\\nengineer.md\\nreviewer.md\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":319}",
+      "tool_call_id": "chatcmpl-tool-a370ae852fb4e759"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9559ee9dad26186f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && grep -rn \\\"What you concluded\\\\|How you know\\\\|What you could not establish\\\\|What happens next\\\\|ceiling\\\" src/content/ ; echo \\\"exit=$?\\\"; echo \\\"---\\\"; sed -n '18,25p' src/content/prompt-template.md\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All acceptance criteria verified on main:\n- grep empty (exit 1).\n- prompt-template new contract present.\n- synth exits 0.\n- contract tests pass 11/11.\n- no new files (agent definitions same six; no untracked changes besides dist which is gitignored — `git status --porcelain` printed nothing).\n\nWait, `git status --porcelain` printed nothing? The second tool output shows only the grep result line and the ls. Actually the output ordering: \"four-parts-grep exit=1\" then the ls of agent-definitions. `git status --porcelain` produced no output → clean tree. Good.\n\nNow check item 5 specifically: change declaration removed. Let me verify the old \"four parts\" enforcement no longer exists, and the sentence about machinery comment is present. Already read lines 19-23 earlier via diff. Let me confirm quickly in the merged file.\n\nAlso verify no lingering \"What you concluded\" etc. in src/content (grep).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_796b9818-0adf-425b-917d-89f7780b2911",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"src/content/agent-definitions/atomaton.md:189:What happens next is the asker's to decide, and a run that has begun it has answered\\nexit=0\\n---\\n\\nTwo things outlive it: what a tool call changed, and one comment. What you read,\\nwhat you tried and what you ruled out are in a saved session that no agent opens.\\nThe comment is the answer you give, not an account of the run — the machinery's own\\ncomment already records whether you committed, opened a pull request or merged one,\\nso nothing here asks you to say it again.\\n\\nThree things follow, each with the situations here that reach it. A situation\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":208}",
+      "tool_call_id": "chatcmpl-tool-9559ee9dad26186f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9cdfbf68f99ece9e",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"PR #1106 merged, and #1104's acceptance criteria are met on `main`.\\n\\n- `grep -rn \\\"four parts\\\" src/content/` returns nothing (exit 1).\\n- `src/content/prompt-template.md:258` is now the reply contract: the first sentence is the answer (`:265`), long grounds fold into `<details>` (`:274`), headings are for a long answer only (`:285`), and \\\"say what you could not establish\\\" (`:289`) and \\\"write only what you measured\\\" (`:295`) remain. `:20-22` says the machinery's own comment already records commit, pull request and merge, so nothing asks for that again.\\n- `bun run synth` exits 0; `bun test ./tests/contract/deployment-contract.test.ts ./tests/contract/agent-prompts.test.ts` passes 11 of 11 on the merged head.\\n- No new files: the tree is clean at the merge commit, and the six agent definitions plus the Japanese writing skill are the only other content files touched.\\n\\n`.github/atomaton/` still carries the old contract by design — the issue scoped the change to `src/content/`, and the deployed copy takes it from the next release.\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All good. The one \"What happens next\" hit is prose in atomaton.md, not a part heading.\n\nNow conclude the issue with `request_close_issue`. The summary is the comment posted and read by the parent. Write it in the plain style the new contract asks for — first sentence the answer, evidence folded where long.\n\nThe tool's `summary` must be substantial. Write:\n\n\"PR #1106 merged and #1104 is satisfied: `src/content/` now defines the closing comment as a plain reply instead of a four-part report. ...\"\n\nInclude the acceptance checks. Keep it concise, with a fold for the evidence? The summary is a comment; the new contract says fold what verifies. I can use details.\n\nLet me write:\n\n---\nPR #1106 merged, and #1104's acceptance criteria are met on `main`.\n\n- `grep -rn \"four parts\" src/content/` returns nothing (exit 1).\n- `src/content/prompt-template.md:258` is now the reply contract: first sentence the answer (`:265`), long grounds folded (`:274`), headings only for a long answer (`:285`), \"say what you could not establish\" (`:289`) and \"write only what you measured\" (`:295`) kept, and `:20-22` says the machinery's comment already records commit/PR/merge so nothing asks for it again.\n- `bun run synth` exits 0 and `bun test ./tests/contract/deployment-contract.test.ts ./tests/contract/agent-prompts.test.ts` passes 11/11 on the merged head.\n- No new files: the tree is clean at the merge commit and the six agent definitions plus the Japanese skill are the only content files touched.\n\n`.github/atomaton/` still carries the old contract by design — the issue scoped the change to `src/content/` and the deployed copy takes it from the next release.\n---\n\nThat's good. Should the first sentence be the answer. Yes.\n\nDo I need to mention which criteria? Yes, list. This is fine.\n\nThen call request_close_issue. No @mention needed; the tool posts and ends. Actually instructions: \"conclude the issue by the call your role contract names\" → `request_close_issue`. It ends the session. Good.\n\nLet me make the call.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_1fdb66bf-f8de-463e-b2f2-6b8c8ff97695",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #1104 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-9cdfbf68f99ece9e"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 3,
-      "snapshot_hash": "3598098939c572f5d5f5ab94e2f0f27c1dce86a381db276dcd6c67ff1b51eed0",
+      "event_count": 7,
+      "snapshot_hash": "6c252d79ce00701d99dafc5604544e08081266728311056a7d3bd86be1bcd614",
       "version": 1
     }
   },
@@ -1507,6 +1751,24 @@
         }
       },
       "started": "2026-12-08T15:11:47Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-08T15:38:20Z",
+      "ended_because": "completed",
+      "iterations": 5,
+      "loop_recoveries": 0,
+      "messages": 117,
+      "seconds": 20,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "shell": {
+          "bash": 6
+        }
+      },
+      "started": "2026-12-08T15:38:00Z"
     }
   ]
 }
