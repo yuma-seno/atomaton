@@ -8125,30 +8125,32 @@
   {
     "path": "sessions/issue-1097/atomaton.json",
     "agent": "atomaton",
-    "messages": 170,
-    "calls": 84,
+    "messages": 259,
+    "calls": 125,
     "failed": 1,
     "refused": 0,
     "skills": [
       "japanese",
       "conventions"
     ],
-    "reported": false,
+    "reported": true,
     "tools": {
       "fetch": 35,
-      "read": 25,
+      "read": 29,
       "load_skill": 2,
       "glob": 3,
       "grep": 3,
       "edit": 2,
-      "bash": 12,
+      "bash": 47,
       "commit_and_push": 1,
-      "create_pr": 1
+      "create_pr": 1,
+      "delegate": 1,
+      "delegate_large": 1
     },
     "acts": {
-      "other": 4,
-      "open": 2,
-      "search": 3,
+      "other": 30,
+      "open": 4,
+      "search": 10,
       "edit": 1,
       "verify": 2
     },
@@ -8224,6 +8226,39 @@
           }
         },
         "started": "2026-12-08T12:22:13Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-08T12:53:09Z",
+        "ended_because": "completed",
+        "iterations": 41,
+        "loop_recoveries": 0,
+        "messages": 257,
+        "seconds": 341,
+        "server_calls": {
+          "delegate": {
+            "delegate": 1,
+            "delegate_large": 1
+          },
+          "files": {
+            "read": 4
+          },
+          "shell": {
+            "bash": 35
+          }
+        },
+        "started": "2026-12-08T12:47:28Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-08T12:53:26Z",
+        "ended_because": "completed",
+        "iterations": 1,
+        "loop_recoveries": 0,
+        "messages": 259,
+        "seconds": 17,
+        "server_calls": {},
+        "started": "2026-12-08T12:53:09Z"
       }
     ]
   },
