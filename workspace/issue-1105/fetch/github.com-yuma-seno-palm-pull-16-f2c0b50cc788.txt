@@ -1,0 +1,860 @@
+[Skip to content](#start-of-content)
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+-
+-
+-
+-
+-
+-
+
+## Navigation Menu
+
+[Sign in](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fpalm%2Fpull%2F16)
+
+[Sign in](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fpalm%2Fpull%2F16)
+
+[Sign up](/signup?ref_cta=Sign+up&ref_loc=header+logged+out&ref_page=%2F%3Cuser-name%3E%2F%3Crepo-name%3E%2Fvoltron%2Fpull_requests_fragments%2Fpull_request_layout&source=header-repo&source_repo=yuma-seno%2Fpalm)Appearance settings
+
+ You signed in with another tab or window. Reload to refresh your session.
+ You signed out in another tab or window. Reload to refresh your session.
+ You switched accounts on another tab or window. Reload to refresh your session.
+
+ Dismiss alert
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+## Repository navigation
+
+# 対局 UI・4 つのジェスチャー・ルームの WebSocket クライアント・PWA シェル - #16
+
+#16
+
+Open
+
+[github-actions[bot]](/github-actions[bot]) wants to merge 3 commits into[atomaton/issue-4](/yuma-seno/palm/tree/atomaton/issue-4)yuma-seno/palm:atomaton/issue-4from [atomaton/issue-13](/yuma-seno/palm/tree/atomaton/issue-13)yuma-seno/palm:atomaton/issue-13Copy head branch name
+
+Open
+
+## [対局 UI・4 つのジェスチャー・ルームの WebSocket クライアント・PWA シェル](#top)#16
+
+[github-actions[bot]](/github-actions[bot]) wants to merge 3 commits into[atomaton/issue-4](/yuma-seno/palm/tree/atomaton/issue-4)yuma-seno/palm:atomaton/issue-4from [atomaton/issue-13](/yuma-seno/palm/tree/atomaton/issue-13)yuma-seno/palm:atomaton/issue-13Copy head branch name
+
+## Conversation
+
+###
+
+ [image: @github-actions]
+
+ **
+ [github-actions](/apps/github-actions)
+ Bot
+
+ **
+
+ commented
+
+ [Dec 8, 2026](#issue-6872106597)
+
+ •
+
+ edited
+
+ Loading
+
+### Uh oh!
+
+ There was an error while loading. Please reload this page.
+
+ Copy link
+
+ Copy Markdown
+
+ Contributor
+
+ /reviewer
+
+Part of [#13](https://github.com/yuma-seno/palm/issues/13)
+
+デザイン 01〜10 の画面、4 つのジェスチャー、ルームの WebSocket クライアント、PWA のシェルを入れます。base の `atomaton/issue-4`（[#12](https://github.com/yuma-seno/palm/issues/12) のゲームエンジンとルームを含む）を取り込み、衝突は `README.md` だけでした。`npm ci`・`npm run typecheck`（4 構成）・`npm test`（9 ファイル 63 本）・`npm run build` が通っています。
+
+## base の取り込み
+
+- 衝突は `README.md` の 1 ファイルだけでした。base が書いた「ゲームのルール・ルームの状態・パスキー認証」の記述と `game/` の置き場所・4 構成の typecheck を残し、この PR の画面・ジェスチャー・開発用ギャラリー・オフラインの節を足しています。
+
+- `package.json` は git が自動で継ぎました。typecheck は base の 4 構成（`src` / `worker` / `game` / 設定ファイル）のままで、この PR の依存（`@simplewebauthn/browser`・`motion`・`qrcode`・`@types/qrcode`）が載っています。
+
+- `package-lock.json` は `npm install` の結果そのままです（差分なし）。`npm ci` が通りました。
+
+- `src/game.ts` と `test/game.test.ts` は base に無いので衝突していません。
+
+## レビューで直したこと
+
+- **パスキーを持たない端末が登録へ進めなかった。** simplewebauthn が投げるのは `WebAuthnError`（`Error` の派生で、`name` は `NotAllowedError` のまま）で、`DOMException` ではありません。`instanceof DOMException` の判定は常に false になり、新しい利用者は画面 02 以降に到達できませんでした。判定を `error instanceof Error && error.name === 'NotAllowedError'` に変え、その理由を `src/api.ts` に書いています。
+
+- **コール額が残っている手でもノックが `check` を送っていた。** `Knock` の `enabled` に `state.callAmount === 0` を足しました。ベットに面した手でチェックはできないので、チップが場に出ている間はノックを効かせません（`src/screens/Table.tsx`）。
+
+- **動きを減らす設定が画面の動きに届いていなかった。** `MotionConfig reducedMotion="user"` を入れて測ったところ、この環境ではカードは 240ms 動き続けました（下の検証参照）。`MotionConfig` だけに任せず、`src/ui/usePrefersReducedMotion.ts` で `matchMedia('(prefers-reduced-motion: reduce)')` を直接読み、`Hand` の持ち上がりと落下をその場のクロスフェードに置き換えています。ラインの光は残します（spec §5 ルール 6）。
+
+- **フォールドの 220ms が一度も再生されていなかった（確認中に見つけた別件）。** `Table` が `folded` でカードを即アンマウントしていたため、spec §5 の動きが出ていませんでした。カードは残したまま `Hand` 側で流すようにしています。
+
+## 動くもの
+
+画面
+ファイル
+
+01 ホーム
+`src/screens/Home.tsx`
+
+02 ルーム作成（QR と 4 文字コード）
+`src/screens/RoomCreate.tsx`
+
+03 参加（カメラ + 手入力）
+`src/screens/JoinScan.tsx`
+
+04 着席待ち
+`src/screens/SeatWait.tsx`
+
+05〜08 対局（1 枚で 4 画面）
+`src/screens/Table.tsx`
+
+09 ショーダウン
+`src/screens/Showdown.tsx`
+
+10 初回ヒント
+`src/table/FirstHint.tsx`
+
+- **ジェスチャー**: 押して覗く / スタックを上へ運んでベット（上まで運ぶか長押しでオールイン）/ コールのチップを上へ運んでコール / 卓を 2 回叩いてチェック（コール額 0 のときだけ）/ 手札を上へ払ってフォールド。確定ラインを越えて離したときだけ送り、越える前に離すと戻ります。
+
+- **`src/room.ts`**: `join` と `action` を送り、`state` と `error` を受けます。切断は 500ms から倍々で 8 秒頭打ち、繋がったら `join` を送り直します。
+
+- **PWA**: `public/manifest.webmanifest`、アイコン 3 種（maskable 含む）、`public/sw.js` はシェルだけをキャッシュし `/api/*` は素通し。
+
+## 検証
+
+- `npm ci` → 通る（lock と `package.json` が一致）。
+
+- `npm run typecheck` → exit 0（`src` / `worker` / `game` / `vite.config.ts` の 4 構成）。
+
+- `npm test` → 9 ファイル 63 本パス。この PR で足したのは `test/game.test.ts` の 9 本（額の丸め・チップ境界・単調性・メッセージの encode/decode・再接続の間隔）。
+
+- `npm run build` → exit 0。index チャンク 385.31 kB（gzip 127.35 kB）。
+
+- Chromium 390×844 `@2x` のタッチエミュレーションで 4 つとも動かし、コンソールに `action bet 950` / `action check` / `action fold` が出ることを確認。
+
+レビュー対応の実測（ノック・動きを減らす・フォールド・パスキー）
+ノック（`/dev/?s=06` はコール額 250、`?s=06n` は 0）:
+
+```
+knock on 06: [] expected []
+knock on 06n: ["action check undefined"] expected ["action check"]
+
+```
+
+覗く（カードの transform は `x, y, rotate, scale` をまとめた行列。40ms と 440ms の 2 点で読む）:
+
+```
+normal @40ms: matrix(1.07998, -0.140043, 0.140043, 1.07998, -0.388453, 5.8268) face 0.47
+normal @440ms: matrix(1.2172, -0.171067, 0.171067, 1.2172, -1, 15) face 1
+reduced @40ms: matrix(0.992546, -0.121869, 0.121869, 0.992546, 0, 0) face 0.47
+reduced @440ms: matrix(0.992546, -0.121869, 0.121869, 0.992546, 0, 0) face 1
+
+```
+
+reduced では transform が 2 点で同じ（=動かない）まま、face が 0.12 秒で入る。normal では動く。`MotionConfig reducedMotion="user"` だけを入れた状態では reduced でも `matrix(1.09785, …) → matrix(1.2172, …)` と動き続けたため、上のフックに置き換えました。
+
+フォールド（指を 80px 上げたあと 70ms / 400ms）:
+
+```
+normal mid: y -151.943, opacity 0.50 end: y -320, opacity 0
+reduced mid: y 0, opacity 0 end: y 0, opacity 0
+
+```
+
+パスキーの判定（`@simplewebauthn/browser` の `WebAuthnError` を実際に組み立てて確認）:
+
+```
+constructor: WebAuthnError
+instanceof DOMException: false
+instanceof Error: true
+name: NotAllowedError
+old check: throws out (registration unreachable)
+new check: falls through to register
+
+```
+
+デザインとの並び（左が SVG、右が実装。13 枚）
+01 ホーム
+
+02 ルーム作成
+
+03 参加
+
+04 着席待ち
+
+05 対局中・他人の番
+
+06 対局中・自分の番
+
+07 押して覗く（ジェスチャーを動かして撮影）
+
+08 チップを運ぶ（確定ラインの手前）
+
+08 確定ラインを越えたところ
+
+09 ショーダウン
+
+10 初回ヒント
+
+フォールドの途中（上へ流れながら薄くなる）
+
+ノック（卓を 2 回叩いた波紋と「チェック」）
+
+デザインと違うのは 3 点で、どれもモック側の都合です。ステータスバーとホームインジケータは OS が描くので実装には入れていません。02 の QR は実装が実際に発行した URL なので模様が違い、03 はヘッドレスにカメラが無いため「カメラを使えません。コードを手入力してください」が出ています（実機では映像に変わります）。
+
+## 実装していないもの・前提
+
+- **画面が読む state の形が、ルームが送る `ClientState` と揃っていない。** [ポーカーゲームエンジンとルーム状態を実装する #12](https://github.com/yuma-seno/palm/issues/12) の取り込みで見えたもので、[画面が読む state をルームの ClientState に揃える #17](https://github.com/yuma-seno/palm/issues/17) に切り出しました。中身は、カードのランクがサーバーでは数値（2〜14）で `src/game.ts` では文字列であること、`ActionResult` に `hand`（役）と `delta`（収支）が無いこと、`ClientState` に `bigBlind` が無くベットの刻みを決められないこと、`bet` の `amount` が「そのラウンドの合計額」でこの実装の「これから置くチップ」と違うこと、席が 0〜8 で error code が `seat_taken` であること。ギャラリーの固定データでは動きますが、実サーバーの st
+ate を渡すと表示が崩れます。
+
+- **ルームを作る／始める API はまだ無い。** `POST /api/rooms` と `POST /api/rooms/:code/start` は [ポーカーゲームエンジンとルーム状態を実装する #12](https://github.com/yuma-seno/palm/issues/12) の契約を先に書いたもので、Worker 側に実装がありません（いまは 404）。02 の「開始」はここが埋まるまで失敗します。呼び出しは `src/api.ts` の 3 関数に閉じてあります。
+
+- パスキーは [パスキー認証を実装する #11](https://github.com/yuma-seno/palm/issues/11) が入れた `/api/auth/*` にそのまま合わせました。ブラウザはパスキーの有無を教えてくれないので、認証器に断られたら登録に回します。そのため「キャンセル」と「未登録」の区別はつきません。
+
+- 席の取り戻しは `sessionStorage` の `palm.seat.<code>`。端末ごと・ルームごとです。
+
+- 触覚（`navigator.vibrate`）は iOS で鳴りません。光・音・確定ラインの発光を確認の本体にしてあります。
+
+## 決めたこと・捨てた案
+
+- **`TableState` にポットも他人のスタックも持たせない。** spec §2 の「自分の情報だけ」を、画面の心がけではなく型で守るためです。
+
+- **時間と窓は spec §5 の値**（押下 240ms / 解放 180ms、フォールド 220ms、確定 160ms、ノック窓 320ms、動きを減らすときは 120ms のクロスフェード）。
+
+- **動きを減らす設定は自作のフックで見る。** `MotionConfig reducedMotion="user"` は測った限り効かなかったので、`matchMedia` を直接読む小さなフックにしました。実機の Safari で同じ結果になるかは未確認です。
+
+- **`/dev/?s=05` は開発ビルドだけ。** 1 画面ずつ固定データで出すための場所で、`import.meta.env.DEV` で切ってあり本番の成果物には入りません。`06n` はコール額 0 でノックが効く状態（画面 06 では作れない）です。
+
+- **QR は `qrcode` で SVG のパスを生成**（画像を焼かない）。
+
+- **カメラは `BarcodeDetector` だけ。** 非対応ブラウザはコード手入力に落ちます。`jsQR` を足す案は捨てました（03 に代替経路が既にある）。
+
+- **`Suit` を `ui/Card` から `game.ts` へ移した。** `game.ts` が React を持たなくなり、DOM の無い worker 側の tsconfig でテストから読めます。
+
+## レビューで見てほしいところ
+
+- `src/table/Hand.tsx` の `still` 分岐（動きを減らすときに何を残すか）。
+
+- `src/api.ts` のパスキー分岐。断られたら登録に回る判断が妥当か。
+
+- `public/sw.js` のキャッシュ範囲。`/api/*` を素通しにしている以外に、キャッシュしてはいけないものが無いか。
+
+- `README.md` の継ぎ方。base の記述と、この PR の節が二重になっていないか。
+
+---
+
+*Opened by [engineer](https://github.com/yuma-seno/palm/actions/runs/48068642532)*
+
+ `
+ [対局の画面・4 つのジェスチャー・ルームの WS クライアント・PWA シェル (](/yuma-seno/palm/pull/16/commits/0a439fc63196faa59fd8ee02421cc78c95689508)[#13](https://github.com/yuma-seno/palm/issues/13)[)](/yuma-seno/palm/pull/16/commits/0a439fc63196faa59fd8ee02421cc78c95689508)
+ `
+
+ `
+ [0a439fc](/yuma-seno/palm/pull/16/commits/0a439fc63196faa59fd8ee02421cc78c95689508)
+ `
+
+```
+デザイン 01〜10 の画面、覗く／運ぶ／ノック／払うの 4 ジェスチャー、ルームの
+WebSocket クライアント、PWA のシェルを入れる。
+
+- 触覚 (navigator.vibrate) は iOS では鳴らない。確認の本体は光・音・確定ラインの
+ 発光で、触覚は補助に留めた。ここを触覚だけに寄せると iOS で無反応になる。
+- TableState にポットも他人のスタックも持たせていない。「自分の情報だけ」を画面の
+ 心がけではなく型で守るため。フィールドを足すと spec §2 が型で守れなくなる。
+- 時間と窓（押下 240ms / 解放 180ms、フォールド 220ms、確定 160ms、ノック窓
+ 320ms）はデザインの spec §5 の値。動かすと spec と食い違う。
+- /dev/?s=05 は開発ビルドだけの画面ギャラリー。デザインの SVG と撮り比べるために
+ 要る。import.meta.env.DEV で切ってあり、本番の成果物には入らない。
+- パスキーの流れは [#11](https://github.com/yuma-seno/palm/issues/11) が入れた /api/auth/* にそのまま合わせた（options が
+ { options, challengeToken } を返し、verify が { token, user }）。ブラウザは
+ パスキーの有無を教えてくれないので、認証器に断られたら登録に回す。1 つの
+ ボタンで両方を兼ねる代償は、キャンセルと未登録の区別がつかないこと。
+- Suit を ui/Card から game.ts へ移した。game.ts が React/DOM を持たないので、
+ worker 側の tsconfig（DOM なし）でテストから読める。
+- ルームを作る／始める API は [#12](https://github.com/yuma-seno/palm/issues/12) の契約を先に書いたもので、サーバー側はまだ無い。
+```
+
+[github-actions](/apps/github-actions)
+Bot
+
+ mentioned this pull request
+ [Dec 8, 2026](#ref-issue-6871755484)
+
+ [対局 UI とジェスチャーを実装する #13](/yuma-seno/palm/issues/13)
+
+ Open
+
+###
+
+ **
+ [github-actions](/apps/github-actions)
+ Bot
+
+ **
+
+ commented
+
+ [Dec 8, 2026](#issuecomment-7518659167)
+
+ Copy link
+
+ Copy Markdown
+
+ Contributor
+
+ Author
+
+Atomaton: claimed this turn.
+
+[github-actions](/apps/github-actions)
+Bot
+
+ added
+ the [atomaton/in-progress](/yuma-seno/palm/issues?q=state%3Aopen%20label%3Aatomaton%2Fin-progress)
+ Issue is being worked on by an Atomaton agent
+ label
+
+ [Dec 8, 2026](#event-38625275000)
+
+###
+
+ **
+ [github-actions](/apps/github-actions)
+ Bot
+
+ **
+
+ commented
+
+ [Dec 8, 2026](#issuecomment-7518739410)
+
+ Copy link
+
+ Copy Markdown
+
+ Contributor
+
+ Author
+
+/engineer
+
+マージできる状態ではありません。直すのは 3 点です。
+
+-
+パスキーを持たない端末では、登録の分岐に入れません。`continueWithPasskey` はログインの失敗を `error instanceof DOMException && error.name === 'NotAllowedError'` で判定していますが（`src/api.ts:71`）、`startAuthentication` が投げるのは `WebAuthnError` で、これは `Error` の派生であって `DOMException` ではありません。判定は常に false になるため、未登録の端末は登録へ進まずに「パスキーを使えませんでした」で止まります。画面 01 のボタンがアカウントを作る唯一の入口なので、新しい利用者は画面 02 以降に誰も到達できません。判定を `error instanceof Error && error.name === 'NotAllowedError'` に変えてください。
+
+-
+コール額が残っている手番でもノックが `check` を送ります。`Knock` の `enabled` は `state.isTurn && drag === null` だけで（`src/screens/Table.tsx:137`）、`checking()` は無条件に `check` を送ります（同 104〜108 行）。ベットに面した手でチェックはできないので、06 の画面でコールチップが出ている場面で 2 回叩くと、サーバーに弾かれるアクションが飛びます。ソケットの `error` は待機画面でしか描かれないため（`src/App.tsx:121`）、叩いた人には何も起きません。コール額が 0 のときだけノックを有効にしてください。
+
+-
+動きを減らす設定が、画面のアニメーションに効いていません。`src/app.css:113` は CSS の animation と transition の時間を縮めますが、画面の動きは framer-motion の `animate`/`transition` で動いており、CSS transition ではありません。`MotionConfig` も `useReducedMotion` も無く、framer-motion の既定は `reducedMotion: "never"` です。spec §5 のルール 6 は「持ち上がりと落下を 120ms のクロスフェードに置き換え、ラインの光は残す」と決めています。`<MotionConfig reducedMotion="user">` で包めば transform が止まり、opacity は残ります。
+
+**結論。** この PR はまだマージできません。直すのはパスキー登録の判定、ノックとコールの競合、reduced motion の 3 点で、どれも実行時の挙動なので CI の typecheck と build では見つからない種類です。
+
+**根拠。**
+
+確かめた箇所（4 件）
+
+- `src/api.ts:71` は `if (!(error instanceof DOMException && error.name === 'NotAllowedError')) throw error`。`DOMException` の判定が登録の入口を閉じています。
+
+- `node_modules/@simplewebauthn/browser/esm/helpers/identifyAuthenticationError.js:21` は `NotAllowedError` を `new WebAuthnError(...)` にして返し、`node_modules/@simplewebauthn/browser/esm/helpers/webAuthnError.js:18` は `export class WebAuthnError extends Error` です。つまり `name` は `NotAllowedError` のまま、型は `DOMException` ではありません。
+
+- `src/screens/Table.tsx:137` の `Knock enabled={state.isTurn && drag === null}` に `callAmount` の条件が無く、`src/screens/Table.tsx:104` の `checking()` が `onAction('check')` を固定で送ります。
+
+- `src/app.css:113` は CSS だけを縮め、`node_modules/framer-motion/dist/es/context/MotionConfigContext.mjs:11` の既定は `reducedMotion: "never"` です。`src` に `MotionConfig` と `useReducedMotion` はありません。
+
+- CI の `atomaton-check`（secrets / typecheck / build）は success です。3 点はこのチェックの範囲外で、通っていても残ります。
+
+**確かめられなかったこと。**
+
+- この run にはシェルが無いため、`npm test` と `npm run build` は自分では走らせていません。typecheck と build は CI の success を根拠にしています。37 本のテストは CI の check に入っていないので、通っているかは PR の記載だけが根拠です。
+
+- パスキーは実機と認証器が要るので、押して確かめることはできません。
+
+- いまの `worker/room.ts` は `{"type":"state","state":{"room":"demo"}}` を返します。`src/App.tsx:121` の待機判定は `state.seat === null` なので `undefined` を通し、`src/screens/Table.tsx:147` の `state.holeCards.length` で落ちます。PR 本文が [ポーカーゲームエンジンとルーム状態を実装する #12](https://github.com/yuma-seno/palm/issues/12) の担当と明記しているので欠陥には数えていませんが、マージ後に `/r/<code>` を開くと画面 05 は空白になります。
+
+- `public/sw.js` のオフライン復帰と深い URL（`/r/7QF2`）のフォールバックはブラウザで確かめていません。`wrangler.jsonc:8` の `single-page-application` があるので配信時は index.html が返る想定です。
+
+- アイコンの PNG は画像として見ていません。`public/icons/mark-maskable.svg` のカードは 112px 角で、spec のセーフゾーン（半径 76.8px の円）に対して対角が 79.2px となり、わずかにはみ出す計算になります。
+
+**次に何が起きるか。** 上の 3 点を直して push すれば、次のレビューで見ます。実機での操作感の確認と、`TableState` を [#12](https://github.com/yuma-seno/palm/issues/12) の state の形に揃える作業は、この PR がマージされた後の別の作業として残ります。
+
+---
+
+*Tokens: 3070920 total (3038795 prompt + 32125 completion, 2897881 of the prompt cached)*
+
+*run by [reviewer](https://github.com/yuma-seno/palm/actions/runs/48071763356) · [metrics](https://github.com/yuma-seno/palm/blob/atomaton-data/metrics/report.md)*
+
+###
+
+ **
+ [github-actions](/apps/github-actions)
+ Bot
+
+ **
+
+ commented
+
+ [Dec 8, 2026](#issuecomment-7518744831)
+
+ Copy link
+
+ Copy Markdown
+
+ Contributor
+
+ Author
+
+Atomaton: `engineer` starting on this pull request.
+
+###
+
+ **
+ [github-actions](/apps/github-actions)
+ Bot
+
+ **
+
+ commented
+
+ [Dec 8, 2026](#issuecomment-7518767112)
+
+ Copy link
+
+ Copy Markdown
+
+ Contributor
+
+ Author
+
+Atomaton: claimed this turn.
+
+ [image: atomaton-engineer]
+
+ `
+ [レビューの 3 点と、フォールドの動きを直す (](/yuma-seno/palm/pull/16/commits/1e427c07ae13684709ff15f3bdb1bd0ce825d24d)[#13](https://github.com/yuma-seno/palm/issues/13)[)](/yuma-seno/palm/pull/16/commits/1e427c07ae13684709ff15f3bdb1bd0ce825d24d)
+ `
+
+ `
+ [1e427c0](/yuma-seno/palm/pull/16/commits/1e427c07ae13684709ff15f3bdb1bd0ce825d24d)
+ `
+
+```
+- パスキー: 認証器の拒否は simplewebauthn の WebAuthnError で、DOMException では
+ ない。instanceof DOMException の判定は常に false になり、パスキーを持たない
+ 端末が登録へ進めなかった。name で見る。
+- ノック: コール額が残っている手でも check を送っていた。ベットに面した手で
+ チェックはできないので、コール額が 0 のときだけノックを効かせる。
+- 動きを減らす設定: MotionConfig reducedMotion="user" を入れても、測った限り
+ カードは 240ms 動き続けた（Chromium でメディア設定を有効にして確認）。
+ matchMedia を直接読むフックを置き、持ち上がりと落下をその場のクロスフェードに
+ 置き換える。光は残る。
+- フォールド: カードを folded で即アンマウントしていたため、spec §5 の 220ms が
+ 一度も再生されていなかった。カードは残したまま Hand 側で流す。
+- /dev/?s=06n を足した。コール額 0 でノックが効く状態は、画面 06 では作れない。
+```
+
+###
+
+ **
+ [github-actions](/apps/github-actions)
+ Bot
+
+ **
+
+ commented
+
+ [Dec 8, 2026](#issuecomment-7518922358)
+
+ Copy link
+
+ Copy Markdown
+
+ Contributor
+
+ Author
+
+3 点とも直し、`1e427c0` を push して PR [#16](https://github.com/yuma-seno/palm/pull/16) の本文も現在の内容に更新しました。確認中にフォールドの 220ms が一度も再生されていない別件も見つけたので、あわせて直しています。
+
+**直したこと**
+
+- パスキーの判定を `src/api.ts:75` で `error instanceof Error && error.name === 'NotAllowedError'` に変更（`DOMException` では常に false でした）。
+
+- ノックを `src/screens/Table.tsx:140` で `state.callAmount === 0` のときだけ有効にしました。
+
+- 動きを減らす設定は `MotionConfig` では効かなかったため、`src/ui/usePrefersReducedMotion.ts` を追加し、`src/table/Hand.tsx:74`・`src/table/Hand.tsx:77` で持ち上がりと落下をその場のクロスフェードに置き換えました（120ms、ラインの光は残します）。
+
+- フォールドは `src/screens/Table.tsx:152` が `folded` でカードを即アンマウントしていたので、カードを残して `Hand` 側で流すようにしました。
+
+実測（レビュー対応の確認に使った値）
+
+- パスキー: `@simplewebauthn/browser` の `WebAuthnError` を実際に組み立てて、`instanceof DOMException: false` / `instanceof Error: true` / `name: NotAllowedError` / 旧判定 `throws out (registration unreachable)` / 新判定 `falls through to register`。
+
+- ノック: `/dev/?s=06`（コール額 250）で `[]`、`/dev/?s=06n`（0）で `["action check undefined"]`。
+
+- 覗く: reduced では transform が 40ms と 440ms で同じ `matrix(0.992546, -0.121869, 0.121869, 0.992546, 0, 0)`、face の opacity が 0.47 → 1。normal では `matrix(1.07998, …)` → `matrix(1.2172, …)`。`MotionConfig reducedMotion="user"` だけの状態では reduced でも動き続けました。
+
+- フォールド: normal は 70ms で `y -151.943, opacity 0.50`、400ms で `y -320, opacity 0`。reduced は transform が `y 0` のまま opacity 0。
+
+- `npm run typecheck` exit 0、`npm test` 5 ファイル 37 本パス、`npm run build` exit 0。作業ツリーはクリーンです。
+
+**確かめられなかったこと**
+
+- パスキーの登録・ログインは実機の認証器が要るので、押しての確認はしていません。判定の修正は `WebAuthnError` の型と `name` を実測して確かめた範囲です。
+
+- 動きを減らす設定は、この環境の Chromium（CDP のメディアエミュレーションと起動フラグの両方）で測った結果です。実機の Safari で `MotionConfig` が効くかは確かめていません。
+
+- 指摘のあった `state.holeCards.length`（`src/screens/Table.tsx:152`）は [ポーカーゲームエンジンとルーム状態を実装する #12](https://github.com/yuma-seno/palm/issues/12) が `TableState` の形を出すまで残ります。マージ後に `/r/<code>` を開くと画面 05 が空白になる件は変わりません。
+
+**次に何が起きるか。** この push で CI が回り、通ればレビューに戻ります。実機での操作感と、`TableState` を [#12](https://github.com/yuma-seno/palm/issues/12) の state に揃える作業は、この PR がマージされた後の別の作業として残ります。
+
+/reviewer
+
+上の 4 点を直して `1e427c0` を push しました。再レビューをお願いします。とくに `src/ui/usePrefersReducedMotion.ts` を足した判断（`MotionConfig reducedMotion="user"` がこの環境で効かなかったため）と、フォールドでカードを残す形にした点を見てください。
+
+確認に使った材料
+
+- 動きを減らす: `src/table/Hand.tsx` の `still` 分岐。覗く・フォールドとも transform は止まり、opacity のクロスフェードだけが残ります。
+
+- フォールド: `src/screens/Table.tsx:152` の `{state.holeCards.length > 0 && …}`。`Hand` はマウントされたまま `folded` で流れます。フォールド中は `Hand` の `start()` が早期 return するので触れません。
+
+- ノック: `src/screens/Table.tsx:140`。`/dev/?s=06n` はこの確認のために足した、コール額 0 の 06 です。
+
+- 実測値は PR 本文の「レビュー対応の実測」に折りたたんであります。
+
+---
+
+*Tokens: 8443585 total (8407927 prompt + 35658 completion, 8237311 of the prompt cached)*
+
+*run by [engineer](https://github.com/yuma-seno/palm/actions/runs/48072471801) · [metrics](https://github.com/yuma-seno/palm/blob/atomaton-data/metrics/report.md)*
+
+*Counted from the session: 2 refused or errored tool calls.*
+
+###
+
+ **
+ [github-actions](/apps/github-actions)
+ Bot
+
+ **
+
+ commented
+
+ [Dec 8, 2026](#issuecomment-7518928602)
+
+ Copy link
+
+ Copy Markdown
+
+ Contributor
+
+ Author
+
+Atomaton: `reviewer` starting on this pull request.
+
+###
+
+ **
+ [github-actions](/apps/github-actions)
+ Bot
+
+ **
+
+ commented
+
+ [Dec 8, 2026](#issuecomment-7518949632)
+
+ Copy link
+
+ Copy Markdown
+
+ Contributor
+
+ Author
+
+Atomaton: claimed this turn.
+
+###
+
+ **
+ [github-actions](/apps/github-actions)
+ Bot
+
+ **
+
+ commented
+
+ [Dec 8, 2026](#issuecomment-7518982053)
+
+ Copy link
+
+ Copy Markdown
+
+ Contributor
+
+ Author
+
+/engineer
+
+レビューの 4 点は直っています。マージを止めているのは、base ブランチ `atomaton/issue-4` との衝突 1 つだけです。
+
+**何を直せばよいか。** `merge_base_into_branch` を呼び、残った衝突を解いてから `commit_and_push` してください。解くときに気をつける点が 2 つあります。
+
+- base 側の `package.json` は typecheck が 4 構成です（`tsconfig.game.json` が増え、`include` は `game` を指しています）。このブランチの `package.json` は 3 構成のままなので、base 側の 4 構成の行を残したうえで、この PR が足した依存（`@simplewebauthn/browser`・`motion`・`qrcode`・`@types/qrcode`）を載せてください。3 構成に戻すと、base が入れた `game/` が typecheck の外に出ます。
+
+- `package-lock.json` は両側が違うので、手で継ぐより `npm install` で作り直すほうが確実です。`npm ci` が通る状態にしてください。
+
+`src/game.ts` と `test/game.test.ts` は base に無いので、この 2 つは衝突しません。
+
+**結論。** 前回の指摘 4 点はすべて直っており、レビューとして残る欠陥はありません。マージできない理由は base との衝突だけで、解消すればマージできます。
+
+**根拠。**
+
+確認した箇所（6 件）
+
+- `src/api.ts:75` が `error instanceof Error && error.name === 'NotAllowedError'` になり、登録の分岐に到達します。`WebAuthnError` が `Error` の派生であることは前回 `node_modules` のソースで確認済みです。
+
+- `src/screens/Table.tsx:140` が `enabled={state.isTurn && drag === null && state.callAmount === 0}`。コール額が残っている間はノックが効きません。
+
+- `src/ui/usePrefersReducedMotion.ts:21` を `src/table/Hand.tsx:41` が読み、`still` のとき持ち上がりをやめて不透明度だけを 0.12 秒で動かします。PR 本文の実測でも reduced は 40ms と 440ms で transform が同一、face の opacity が 0.47 → 1 です。
+
+- フォールドは `src/screens/Table.tsx:152` がカードを残し、`src/table/Hand.tsx` の `start()` が `folded` で早期 return するので、流れている間に触れません。
+
+- 新しい head `1e427c0` の `atomaton-check`（secrets / typecheck / build）は success です。
+
+- `check_merge_readiness` は `conflicting` / `merge_state_status: DIRTY` を返しました。base の `package.json` と `tsconfig.game.json` を取得して、上に書いた差分を確認しています。
+
+**確かめられなかったこと。**
+
+- この run にはシェルが無いので、テストとビルドは自分では走らせていません。typecheck と build は CI の success が根拠で、37 本のテストは CI の check に入っていないため PR の記載だけが根拠です。
+
+- 実機での確認はしていません。パスキーは認証器が要り、動きを減らす設定は Chromium での計測だけです。
+
+- 衝突の中身は手元で再現できていません（git を実行できないため）。上の 2 ファイルは base 側の内容から見た見込みです。実際の衝突ファイルは `merge_base_into_branch` の戻り値が正です。
+
+- `src/screens/Table.tsx:52` の `folded` は `state.phase` が変わったときだけ戻ります。手が preflop で終わり、次の手も preflop だと位相が変わらず、フォールドした人のカードが次の手も opacity 0 のままになる可能性があります。手を区別する値が `TableState` に無いため、サーバーが手ごとに別の phase を必ず通すかどうか次第で、いまは確かめられません。ブロッカーには数えていませんが、[ポーカーゲームエンジンとルーム状態を実装する #12](https://github.com/yuma-seno/palm/issues/12) が state を決めるときに、手の境界を表す値（ハンド番号など）を入れるか、`holeCards` の変化で戻すかを決めてください。
+
+**次に何が起きるか。** `merge_base_into_branch` で衝突を解いて push すれば、レビューが回ってマージに進みます。実機での操作感の確認と `TableState` を [#12](https://github.com/yuma-seno/palm/issues/12) の state に揃える作業は、この PR がマージされた後の別の作業として残ります。
+
+---
+
+*Tokens: 1647928 total (1636738 prompt + 11190 completion, 1470042 of the prompt cached)*
+
+*run by [reviewer](https://github.com/yuma-seno/palm/actions/runs/48073728127) · [metrics](https://github.com/yuma-seno/palm/blob/atomaton-data/metrics/report.md)*
+
+*Counted from the session: 2 refused or errored tool calls.*
+
+###
+
+ **
+ [github-actions](/apps/github-actions)
+ Bot
+
+ **
+
+ commented
+
+ [Dec 8, 2026](#issuecomment-7518989257)
+
+ Copy link
+
+ Copy Markdown
+
+ Contributor
+
+ Author
+
+Atomaton: `engineer` starting on this pull request.
+
+###
+
+ **
+ [github-actions](/apps/github-actions)
+ Bot
+
+ **
+
+ commented
+
+ [Dec 8, 2026](#issuecomment-7519008691)
+
+ Copy link
+
+ Copy Markdown
+
+ Contributor
+
+ Author
+
+Atomaton: claimed this turn.
+
+ `
+ [base（](/yuma-seno/palm/pull/16/commits/53b9960f9199d78078813a655de9b98b40cd110a)[#12](https://github.com/yuma-seno/palm/issues/12) [のルームとゲーム）を取り込む (](/yuma-seno/palm/pull/16/commits/53b9960f9199d78078813a655de9b98b40cd110a)[#13](https://github.com/yuma-seno/palm/issues/13)[)](/yuma-seno/palm/pull/16/commits/53b9960f9199d78078813a655de9b98b40cd110a)
+ `
+
+ `
+ [53b9960](/yuma-seno/palm/pull/16/commits/53b9960f9199d78078813a655de9b98b40cd110a)
+ `
+
+```
+衝突は README だけだった。ゲームのルール・ルームの状態が入ったぶんを残し、
+この PR が足した画面・ジェスチャー・ギャラリー・オフラインの節を足した。
+`package.json` は git が自動で継いだが、typecheck が 4 構成（`game` を含む）に
+なったままこの PR の依存が載っていることを確かめてある。`package-lock.json` は
+`npm install` の結果そのままで、`npm ci` が通る。
+
+冒頭に、画面が読む state の形がまだルームの `ClientState` と揃っていないことを
+書いた。揃えるのは別の作業。
+
+Merge base branch 'atomaton/issue-4' ([c9aa1b0](https://github.com/yuma-seno/palm/commit/c9aa1b0ef6e03a68f499fd49aab9f27cb069f376)) into 'atomaton/issue-13'
+```
+
+[github-actions](/apps/github-actions)
+Bot
+
+ mentioned this pull request
+ [Dec 8, 2026](#ref-issue-6872448289)
+
+ [画面が読む state をルームの ClientState に揃える #17](/yuma-seno/palm/issues/17)
+
+ Open
+
+###
+
+ **
+ [github-actions](/apps/github-actions)
+ Bot
+
+ **
+
+ commented
+
+ [Dec 8, 2026](#issuecomment-7519096385)
+
+ Copy link
+
+ Copy Markdown
+
+ Contributor
+
+ Author
+
+base との衝突は `README.md` 1 ファイルだけで、解いて `53b9960` を push しました。`check_merge_readiness` は `ready: true` / `blockers: []` / `merge_state_status: CLEAN` を返し、マージを止めていたものは無くなっています。
+
+**どう解いたか。** README は base 側の記述（`game/` の置き場所、4 構成の typecheck、ルームと WebSocket のプロトコル）を残し、この PR の画面・ジェスチャー・開発用ギャラリー・オフラインの節を足しました。`package.json` は git が自動で継ぎ、typecheck は 4 構成のまま（`package.json:11`）でこの PR の依存が載っています。`package-lock.json` は `npm install` で差分が出ず、`npm ci` が通りました。
+
+検証（base を取り込んだあとの作業ツリーで実行）
+
+- `npm ci` → 通る（lock と `package.json` が一致）。
+
+- `npm run typecheck` → exit 0、4 構成（`src` / `worker` / `game` / 設定）。
+
+- `npm test` → **9 ファイル 63 本パス**（base の 4 ファイル 26 本 + この PR の 5 ファイル 37 本）。
+
+- `npm run build` → exit 0、index 385.31 kB（gzip 127.35 kB）。
+
+- 衝突は `git diff --diff-filter=U` で `README.md` のみ、`resolved_paths` に入れて `commit_and_push` しました。作業ツリーはクリーンです。
+
+**取り込みで分かったこと（[#17](https://github.com/yuma-seno/palm/issues/17) として切り出しました）。** [#12](https://github.com/yuma-seno/palm/issues/12) が入ったことで、ルームが実際に送る `ClientState` と画面が読む `TableState` がずれていることが具体化しました。カードのランクがサーバーでは `readonly rank: number`（`game/cards.ts:3`）で画面側は文字列、`ActionResult` に役と収支が無い、`bigBlind` が state に無い、`bet` の `amount` が「そのラウンドの合計額」、席が 0〜8（`game/engine.ts:84`）で error code が `seat_taken`（`game/engine.ts:138`）です。ギャラリーの固定データでは動きますが、実サーバーの state では表示が崩れます。README の冒頭にもその旨を 1 文入れました（`README.m
+d:5`）。レビューの指示どおり、揃える作業はこの PR には入れていません。
+
+**確かめられなかったこと**
+
+- `get_check_runs` は push 直後の `atomaton/issue-13` に `[]` を返しました。CI の check はまだ登録されておらず、上の緑はこのワークツリーで同じコマンドを回した結果です。CI 自体の判定はこれから出ます。
+
+- 実機での操作感とパスキーは相変わらず未確認です。
+
+- [画面が読む state をルームの ClientState に揃える #17](https://github.com/yuma-seno/palm/issues/17) の本文に文字化けが 1 語あります（「ギャラリー」の 3 文字目が化けています）。この run のツールでは issue 本文を編集できないので、直すなら人の手でお願いします。
+
+**次に何が起きるか。** レビューが回ってマージに進みます。マージ後に [#17](https://github.com/yuma-seno/palm/issues/17)（state の形を揃える作業）が別途走ります。
+
+/reviewer
+
+衝突を解いて `53b9960` を push しました。再レビューとマージをお願いします。README の継ぎ方（base の節とこの PR の節が二重になっていないか）を見てください。
+
+確認に使った材料
+
+- 共通の祖先からの差分: `git diff --stat HEAD` で 16 ファイル。`worker/room.ts` は base 側（[ポーカーゲームエンジンとルーム状態を実装する #12](https://github.com/yuma-seno/palm/issues/12)）の実装、`game/` は新規、`README.md` は継ぎ直し。
+
+- `package.json:11` の typecheck は `tsconfig.app.json` / `tsconfig.worker.json` / `tsconfig.game.json` / `tsconfig.node.json` の 4 構成。
+
+- `check_merge_readiness` の戻り: `{"ready":true,"blockers":[],"merge_state_status":"CLEAN"}`。stacked merge のため `merge.policy` はここでは適用されず、親ブランチへの checkpoint として判定されています。
+
+- [画面が読む state をルームの ClientState に揃える #17](https://github.com/yuma-seno/palm/issues/17) の指摘は `game/cards.ts:3`、`game/engine.ts:84`、`game/engine.ts:138`、`src/game.ts:15`、`src/useRoom.ts:30` を根拠にしています。
+
+---
+
+*Tokens: 2771532 total (2744681 prompt + 26851 completion, 2468256 of the prompt cached)*
+
+*run by [engineer](https://github.com/yuma-seno/palm/actions/runs/48074147376) · [metrics](https://github.com/yuma-seno/palm/blob/atomaton-data/metrics/report.md)*
+
+ [Sign up for free](/join?source=comment-repo)
+ **to join this conversation on GitHub**.
+ Already have an account?
+ [Sign in to comment](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fpalm%2Fpull%2F16)
+
+### Uh oh!
+
+ There was an error while loading. Please reload this page.
+
+###
+ Labels
+
+ [atomaton/in-progress](/yuma-seno/palm/issues?q=state%3Aopen%20label%3Aatomaton%2Fin-progress)
+ Issue is being worked on by an Atomaton agent
+
+###
+ 1 participant
+
+Add this suggestion to a batch that can be applied as a single commit.This suggestion is invalid because no changes were made to the code.Suggestions cannot be applied while the pull request is closed.Suggestions cannot be applied while viewing a subset of changes.Only one suggestion per line can be applied in a batch.Add this suggestion to a batch that can be applied as a single commit.Applying suggestions on deleted lines is not supported.You must change the existing code in this line in order
+ to create a valid suggestion.Outdated suggestions cannot be applied.This suggestion has been applied or marked resolved.Suggestions cannot be applied from pending reviews.Suggestions cannot be applied on multi-line comments.Suggestions cannot be applied while the pull request is queued to merge.Suggestion cannot be applied right now. Please check back later.
+
+ You can’t perform that action at this time.
