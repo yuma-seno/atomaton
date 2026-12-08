@@ -235,6 +235,23 @@ describe("reconcile-run-ending.ts", () => {
   });
 
   /**
+   * #621 review: a park somebody took again is a run working, not a turn waiting. A
+   * re-invoked parent claims the parked ask without writing a turn event, so the
+   * `waiting` ending stays newest — and the sentence saying it is waiting on the child
+   * would be false while that run is the very one that may resume it.
+   */
+  test("a parent whose park was taken again is not named", () => {
+    const comments = [apiComment(ending("done", 41, 9, "engineer")), apiComment(claim())];
+    const parentComments = [
+      { id: 900, body: "<!-- atomaton:ended=waiting answers=41 run=9 -->", user: { type: "Bot" }, created_at: "2026-10-24T09:00:00Z" },
+      { id: 901, body: "<!-- atomaton:took=41 run=12 -->", user: { type: "Bot" }, created_at: "2026-10-24T09:05:00Z" },
+    ];
+    const r = run(argv(), rulesFor({ comments, parent: { number: 3, comments: parentComments } }));
+    expect(r.status).toBe(0);
+    expect(postedNotice(r)).not.toContain("Parent #3");
+  });
+
+  /**
    * #1056: a run that CLAIMED and then ended without a word — green, as the incident was
    * — is still the notice. Nothing about the conclusion excuses it: the thread says the
    * ask was taken and no ending answers it, and the watch reads that at the moment it

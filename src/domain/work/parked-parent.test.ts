@@ -15,7 +15,11 @@ describe("parkedParentLine", () => {
     expect(line).toContain("#42");
     expect(line).toContain("parked");
     // What the person does next, in the terms the park is collected by.
-    expect(line).toContain("closing the issue");
+    expect(line).toContain("close the issue");
+    expect(line).toContain("when its last child closes");
+    // What was READ, and nothing about what is or is not running: a sibling's run, or
+    // the parent's own re-invoked run, is not part of this read.
+    expect(line).not.toMatch(/nothing is running/i);
   });
 
   test("a root issue has no parent to name", () => {

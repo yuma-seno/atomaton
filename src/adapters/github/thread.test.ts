@@ -438,3 +438,71 @@ describe("a quoted marker is not a turn marker (#972)", () => {
     expect([...keptCommentIds(comments)]).toEqual([700, 701]);
   });
 });
+
+/**
+ * `parkedOn`: is this node's newest turn event a park, with no run of its own on top.
+ *
+ * The question a child's death notice asks of its parent (`adapters/github/parked-
+ * parent.ts`). What it must not say "yes" to is the ordinary shape where the park's
+ * turn has been RE-TAKEN: a re-invoked parent claims the parked ask without writing a
+ * turn event, so the `waiting` ending stays newest while its run works — the same
+ * `claimed` half `openClaimOn` answers.
+ */
+describe("parkedOn", () => {
+  const park = comment(20, "2026-10-24T09:00:00Z", "<!-- atomaton:ended=waiting answers=41 run=9 -->");
+
+  /** The park's question, read through the adapter with the fake `gh` answering it. */
+  function parkedBody(comments: unknown[]): boolean {
+    const script = `
+      const { parkedOn } = await import(${JSON.stringify(SRC)});
+      process.stdout.write(JSON.stringify(parkedOn("o/r", 7)));
+    `;
+    const proc = Bun.spawnSync({
+      cmd: [process.execPath, "-e", script],
+      stdout: "pipe",
+      stderr: "pipe",
+      env: {
+        ...process.env,
+        ATOMATON_FAKE_GH: FAKE_GH_IMPL,
+        FAKE_GH_RESPONSES: JSON.stringify([{ match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(comments) }]),
+        GH_TOKEN: "fake-gh-must-be-used",
+        GITHUB_TOKEN: "fake-gh-must-be-used",
+      },
+    });
+    const out = proc.stdout.toString();
+    if (proc.exitCode !== 0) throw new Error(`child failed: ${proc.stderr.toString() || out}`);
+    return JSON.parse(out);
+  }
+
+  test("a park nothing has taken again is a park", () => {
+    expect(parkedBody([park])).toBe(true);
+  });
+
+  test("a park a run claimed again is that run's, not a park (#621 review)", () => {
+    const reclaimed = [
+      park,
+      comment(21, "2026-10-24T09:05:00Z", "<!-- atomaton:took=41 run=12 -->\nClaimed."),
+    ];
+    expect(parkedBody(reclaimed)).toBe(false);
+  });
+
+  test("a validation's hold is not a park on children", () => {
+    const awaitingChecks = comment(
+      22,
+      "2026-10-24T09:00:00Z",
+      [
+        "<!-- atomaton:agent=engineer -->",
+        "<!-- atomaton:changed=yes -->",
+        "<!-- atomaton:ended=waiting answers=41 run=9 -->",
+        "Waiting for the required checks.",
+      ].join("\n"),
+    );
+    expect(parkedBody([awaitingChecks])).toBe(false);
+  });
+
+  test("a node whose newest event is not a waiting ending is not parked", () => {
+    expect(
+      parkedBody([park, comment(23, "2026-10-24T09:10:00Z", "<!-- atomaton:ended=done answers=41 run=9 -->")]),
+    ).toBe(false);
+  });
+});
