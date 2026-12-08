@@ -477,6 +477,25 @@ function main(): void {
     process.exit(1);
   }
 
+  // The other way the receipt can fail, and it is a different fact: the post answered with
+  // a comment id, so the receipt may well be on the thread saying the removal follows it.
+  // The read-back is the part that could not be trusted, so the comment stays — and the
+  // thread is told it stayed, because the receipt already promised it would not. That
+  // correction is the whole difference between this branch and `failed`.
+  if (result.root === "unverified") {
+    console.error(
+      `::error::the receipt on #${root} was posted but did not read back as it was written, so ` +
+        `comment #${values["comment-id"]} is left in place`,
+    );
+    if (!commentOn(repo, number, stopCommentKeptNotice(commenter))) {
+      console.error(
+        `::error::#${number} could not be told that comment #${values["comment-id"]} stayed; the ` +
+          "receipt on the thread still says the removal followed it",
+      );
+    }
+    process.exit(1);
+  }
+
   // The removal, now that the receipt that preserves the comment's text has been read
   // back. This used to run first, so a failed post took the person's words with it.
   let failed = false;

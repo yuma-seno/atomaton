@@ -345,16 +345,26 @@ export function lastEnding(repo: string, number: number): string | undefined {
 /**
  * What became of a node's person-facing receipt.
  *
- * Three answers, because two of them used to be one boolean: a receipt left off on
- * purpose is not a post that failed, and a caller reading it as one fails the step on
- * a stop that did land and did reach every run it was aimed at.
+ * Four answers, because a caller acts differently on each and two of them used to be one
+ * boolean. A receipt left off on purpose is not a post that failed — a caller reading it
+ * as one fails the step on a stop that landed everywhere it was aimed. And a post that
+ * answered with a comment id is not "nothing was posted": which of the two it was decides
+ * whether the thread still needs to be told what became of the write the receipt promised.
  */
 export type ReceiptOutcome =
-  /** The receipt — the comment a person reads — was posted. */
+  /** The receipt — the comment a person reads — was posted, and read back as written. */
   | "posted"
   /** Left off on purpose: its reader is the person who acted, and a run will report to them. */
   | "suppressed"
-  /** It had to be posted, and was not. */
+  /**
+   * The post answered with a comment id, and the body did not read back as it was written.
+   *
+   * It may be on the thread; this cannot say. What it can say is that the receipt's own
+   * words ("the removal follows this") are on the thread if it is, so a caller that acts on
+   * this failure has a claim to correct. `failed` has none: nothing was written.
+   */
+  | "unverified"
+  /** Nothing reached the thread: the post itself failed. */
   | "failed";
 
 /**
@@ -407,6 +417,10 @@ export interface SubtreeStopRequest {
    * of commands nobody acted on are preserved on that receipt and exist nowhere else,
    * so it is posted whoever reads it. Descendants are unaffected either way — their
    * notice is one line about the stop reaching them, and its run says the rest.
+   *
+   * A receipt that DOES carry something no run will report — a descendant a stop could
+   * not reach, a node a close could not close — is posted whatever this says: the caller
+   * is describing its prose, and the propagation has the last word on its content.
    */
   rootReceiptOnlyRepeats?: boolean;
 }
@@ -535,7 +549,15 @@ function across(args: {
   // blank. With no run on the root there is no tag to carry, and nothing is posted
   // there: a comment carrying no stop would notify the very person the suppression
   // spares, and a stop on a node nobody is watching requests nothing.
-  const rootBody = rootRepeats ? (rootRunning ? stopRequestTagsOnly() : "") : request.receipt(propagation);
+  //
+  // Suppression is a claim about the receipt's CONTENT — that it says nothing the run's
+  // report will not — and it stopped being true the moment the receipt started carrying
+  // what the propagation answered. A node a stop could not reach, or one a close could not
+  // close, is a fact no run will report, because no run there was told; dropping the
+  // receipt over it is how those failures got as far as a job log and no further.
+  const unreported = propagation.unreached.length > 0 || propagation.unclosed.length > 0;
+  const receiptLeftOff = rootRepeats && !unreported;
+  const rootBody = receiptLeftOff ? (rootRunning ? stopRequestTagsOnly() : "") : request.receipt(propagation);
   let rootOutcome: ReceiptOutcome;
   if (rootBody === "") {
     suppressed.push(root);
@@ -548,11 +570,11 @@ function across(args: {
           ? `could not post the stop request on #${root}`
           : `the stop request on #${root} did not read back as it was written`,
       );
-      rootOutcome = "failed";
+      rootOutcome = posted.id === null ? "failed" : "unverified";
     } else {
-      if (rootRepeats) suppressed.push(root);
+      if (receiptLeftOff) suppressed.push(root);
       if (rootRunning) stopped.push(root);
-      rootOutcome = rootRepeats ? "suppressed" : "posted";
+      rootOutcome = receiptLeftOff ? "suppressed" : "posted";
     }
   }
 

@@ -905,6 +905,13 @@ describe("request-stop.ts, the receipt, and the delete", () => {
     expect(deletes(r)).toEqual([]);
     expect(r.status).not.toBe(0);
     expect(r.stderr).toContain("::error::");
+    // The receipt answered with an id, so it may be on the thread saying the removal
+    // follows it. That is a claim about the comment, and the comment stayed: the thread is
+    // told so, and the step does not report "nothing was posted" over a post that happened.
+    expect(r.stderr).toContain("did not read back as it was written");
+    expect(r.stderr).not.toContain("nothing was posted");
+    const bodies = commentWrites(r.ghCalls).map((write) => write.body);
+    expect(bodies.some((body) => body.includes("could not be removed"))).toBe(true);
   });
 
   /**

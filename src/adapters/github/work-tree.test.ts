@@ -173,15 +173,25 @@ describe("requestStopAcross", () => {
     posts: string[];
   }
 
-  /** `requestStopAcross("o/r", 9, ...)`, in a child process with the fake `gh` answering. */
-  function stop(actor: string, rules: { match: string[]; stdout?: string; code?: number }[]): StopRun {
+  /**
+   * `requestStopAcross("o/r", 9, ...)`, in a child process with the fake `gh` answering.
+   *
+   * `receiptExpr` is the body of the receipt callback, as source: a test that judges the
+   * receipt against what the propagation achieved has to compose one from `p`, and the one
+   * this takes by default says the same thing every time.
+   */
+  function stop(
+    actor: string,
+    rules: { match: string[]; stdout?: string; code?: number }[],
+    receiptExpr = JSON.stringify(RECEIPT),
+  ): StopRun {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-stoptree-"));
     try {
       const script = join(dir, "call.ts");
       writeFileSync(
         script,
         `const { requestStopAcross } = await import(${JSON.stringify(importable(SRC))});
-const result = requestStopAcross("o/r", 9, { receipt: () => ${JSON.stringify(RECEIPT)}, actor: ${JSON.stringify(actor)} });
+const result = requestStopAcross("o/r", 9, { receipt: (p) => ${receiptExpr}, actor: ${JSON.stringify(actor)} });
 process.stdout.write(JSON.stringify(result));
 `,
       );
@@ -288,46 +298,30 @@ process.stdout.write(JSON.stringify(result));
    * #10 was not reached, which is the opposite of what the old order wrote.
    */
   test("a descendant the stop could not reach is not named as reached, and the receipt says so", () => {
-    const dir = mkdtempSync(join(tmpdir(), "atomaton-stoptree-"));
-    try {
-      const script = join(dir, "call.ts");
-      writeFileSync(
-        script,
-        `const { requestStopAcross } = await import(${JSON.stringify(importable(SRC))});
-const result = requestStopAcross("o/r", 9, {
-  receipt: (p) => ${JSON.stringify(RECEIPT)} + " reached=" + p.reached.join(",") + " unreached=" + p.unreached.join(","),
-  actor: "octocat",
-  rootReceiptOnlyRepeats: false,
-});
-process.stdout.write(JSON.stringify(result));
-`,
-      );
-      const r = runWithFakeGh(script, [], {
-        env: { GITHUB_REPOSITORY: "o/r" },
-        rules: [
-          ...COMMENT_READBACK_RULES,
-          { match: ["api", "issues/9/comments"], stdout: IDLE },
-          { match: ["api", "issues/9"], stdout: node("octocat") },
-          { match: ["api", "issues/10/comments"], stdout: RUNNING },
-          { match: ["api", "issues/10"], stdout: node("octocat") },
-          { match: ["api", "issues/11/comments"], stdout: RUNNING },
-          { match: ["api", "issues/11"], stdout: node("hubot") },
-          // The one notice that cannot be posted, and it is matched before the catch-all.
-          { match: ["issue", "comment", "10"], code: 1, stdout: "gh: server error" },
-          NO_PRS,
-          subIssues(10, 11),
-          POST,
-        ],
-      });
-      expect(r.status).toBe(0);
-      const result = JSON.parse(r.stdout) as StopRun["result"];
-      expect(result.stopped).toEqual([11]);
-      expect(result.problems.some((problem) => problem.includes("#10"))).toBe(true);
-      const receipt = commentWrites(r.ghCalls).map((write) => write.body).join("\n");
-      expect(receipt).toContain("reached=11 unreached=10");
-    } finally {
-      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
-    }
+    const { result, posts } = stop(
+      // The person who acted, on a root whose own run reports to them: the receipt would be
+      // left off as a repetition — except that #10 could not be reached, and no run there
+      // will report anything. So it is posted, and the two lists are the truth.
+      "octocat",
+      [
+        { match: ["api", "issues/9/comments"], stdout: RUNNING },
+        { match: ["api", "issues/9"], stdout: node("octocat") },
+        { match: ["api", "issues/10/comments"], stdout: RUNNING },
+        { match: ["api", "issues/10"], stdout: node("octocat") },
+        // The one notice that cannot be posted, and it is matched before the catch-all.
+        { match: ["issue", "comment", "10"], code: 1, stdout: "gh: server error" },
+        NO_PRS,
+        subIssues(10),
+      ],
+      `${JSON.stringify(RECEIPT)} + " reached=[" + p.reached.join(",") + "] unreached=[" + p.unreached.join(",") + "]"`,
+    );
+    expect(result.stopped).toEqual([9]);
+    expect(result.problems.some((problem) => problem.includes("#10"))).toBe(true);
+    // Suppression is about the receipt's content, and a node nobody reached is content the
+    // run's report cannot carry.
+    expect(result.root).toBe("posted");
+    // The root's receipt is the last write, after the one that failed.
+    expect(posts.at(-1)).toBe(`${RECEIPT} reached=[] unreached=[10]`);
   });
 
   // #297's shape: a `/stop` that also carried other commands. The deleted comment's text

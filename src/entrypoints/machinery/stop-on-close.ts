@@ -162,12 +162,12 @@ function main(): void {
   result.problems.push(...readProblems);
 
   for (const problem of result.problems) console.error(`::warning::${problem}`);
-  // Fatal only when the root got nothing that it needed. That comment IS the stop:
-  // without it the run polls, finds nothing, and keeps going — while the person who
-  // closed the issue has every reason to believe it is winding down. A receipt left
-  // off on purpose is not that: the tag landed, and the run's own report will reach
-  // the person the close was already going to tell.
-  if (result.root === "failed") process.exit(1);
+  // Fatal when the root got nothing that it needed, and when the receipt did not read
+  // back as it was written: the second cannot say what the thread now holds, and a close
+  // that reported success over a receipt nobody could verify is the same class of claim
+  // this Issue is about. A receipt left off on purpose is neither: the tag landed, and the
+  // run's own report will reach the person the close was already going to tell.
+  if (result.root === "failed" || result.root === "unverified") process.exit(1);
 
   console.error(
     `#${root} was closed by ${closer || "(unknown)"}. ` +

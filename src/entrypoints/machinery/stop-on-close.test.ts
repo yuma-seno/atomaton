@@ -431,6 +431,48 @@ describe("stop-on-close.ts and the person who closed it", () => {
     expect(body).not.toContain("was closed while an agent was working on it");
   });
 
+  /**
+   * Suppression is a claim about the receipt's CONTENT, not about who reads it (#1126).
+   *
+   * The receipt is left off when it would only repeat the run's report — but a child that
+   * could not be closed is a fact no run will report, because no run there was told. So the
+   * same close that is suppressed above is posted here, and names the node GitHub refused.
+   */
+  test("a failure under a suppressed receipt is news, so the receipt is posted after all", () => {
+    const r = run(CLOSER_ARGS("octocat"), [
+      { match: ["api", "issues/803/comments"], stdout: RUNNING_THREAD },
+      { match: ["api", "issues/807/comments"], stdout: RUNNING_THREAD },
+      { match: ["api", "issues/803"], stdout: NODE_OF_OCTOCAT },
+      { match: ["pr", "list", "parent-issue="], stdout: "[]" },
+      {
+        match: ["api", "graphql"],
+        stdout: JSON.stringify({
+          data: {
+            repository: {
+              issueOrPullRequest: {
+                __typename: "Issue",
+                parent: null,
+                subIssues: { nodes: [{ number: 807, title: "#807", state: "OPEN", labels: { nodes: [] } }] },
+                closedByPullRequestsReferences: { nodes: [] },
+                timelineItems: { nodes: [] },
+              },
+            },
+          },
+        }),
+      },
+      { match: ["issue", "comment"] },
+      { match: ["issue", "close"], code: 1, stdout: "gh: server error" },
+    ]);
+    expect(r.status).toBe(0);
+    const body = bodyOn(r, "803");
+    expect(body).toContain("atomaton:stop=requested");
+    expect(body).toContain("could not close #807");
+    // And the whole receipt, not the tag on its own: it is the failures that make it
+    // news, and the rest of the prose comes with them.
+    expect(body).toContain("was closed while an agent was working on it");
+    expect(body).toContain("Runs were going on #807");
+  });
+
   test("somebody else closed it, so the receipt is what tells them", () => {
     const r = run(CLOSER_ARGS("hubot"), [
       { match: ["api", "issues/803/comments"], stdout: RUNNING_THREAD },
