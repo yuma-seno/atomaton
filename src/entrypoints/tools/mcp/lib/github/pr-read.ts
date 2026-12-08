@@ -5,6 +5,7 @@
  */
 
 import { gh } from "../../../../../adapters/github/gh.ts";
+import { commentOnConfirmed } from "../../../../../adapters/github/comments.ts";
 import { HOLD_TAG, withLLMContext } from "../../../../../adapters/github/tags.ts";
 import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { capText, fitItems } from "../../../../../shared/tool-output.ts";
@@ -15,7 +16,7 @@ import { decideMergeReadiness, formatBlockers, type MergeSignals } from "../../.
 import { gatherMergeSignals } from "../../../../../adapters/github/merge-signals.ts";
 import { readTargetState } from "../../../../../adapters/github/target-state.ts";
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
-import { REPO, log, mcpFail, ghJsonOrThrow, ghJsonPagesOrThrow, filterCount, PR_CONTEXT_NUMBER_ARG_SCHEMA, prContextNumber, LIST_PRS_SCHEMA, SEARCH_CODE_SCHEMA, GET_BRANCH_SCHEMA, GET_CHECK_RUNS_SCHEMA, PER_ITEM_BUDGET, pick } from "./plumbing.ts";
+import { REPO, mcpFail, ghJsonOrThrow, ghJsonPagesOrThrow, filterCount, PR_CONTEXT_NUMBER_ARG_SCHEMA, prContextNumber, LIST_PRS_SCHEMA, SEARCH_CODE_SCHEMA, GET_BRANCH_SCHEMA, GET_CHECK_RUNS_SCHEMA, PER_ITEM_BUDGET, pick } from "./plumbing.ts";
 
 export function getPr(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): string {
   const pr = readPullRequestOrThrow<{ body?: unknown }>(REPO, prContextNumber(a), [
@@ -281,8 +282,17 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
       "exclude",
       `${HOLD_TAG.write("validation")}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
     );
-    if (gh("pr", "comment", String(num), "--repo", REPO, "--body", holdBody).code !== 0) {
-      log(`checkMergeReadiness: could not post the validation hold on PR #${num}; a comment made there while CI runs is kept`);
+    // Posted and read back (#1127), the same way `create_pr` writes the same hold: the
+    // exit code says what `gh` thought, and the marker is what the guard reads for the
+    // whole check. A hold that is not there is a failure of this call, not a line in the
+    // log — the dispatch it stands for is already out, so the answer has to say so.
+    const hold = commentOnConfirmed(REPO, num, holdBody);
+    if (hold !== undefined) {
+      mcpFail(
+        `CI was dispatched for PR #${num}, but the validation hold could not be confirmed on it (${hold}), so a ` +
+          "comment a person writes there while CI runs is removed with a notice to wait. Run this tool again to " +
+          "post the hold, or report this so a person can.",
+      );
     }
   }
 

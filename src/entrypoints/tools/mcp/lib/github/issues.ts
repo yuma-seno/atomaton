@@ -149,6 +149,21 @@ export async function createSubIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Prom
   // The caller's own labels, before the sub-issue label is appended: that one is the
   // machinery's and is not a turn, so it is not what this refusal is about.
   refuseTurnLabels(labels, "A sub-issue");
+
+  // The same title check `create_root_issue` makes, for the same reason (#653's rule):
+  // two agents decomposing one parent in the same hour filed the same child twice, and
+  // the second one is a task no agent will ever be started on while the first already
+  // has a run — the parent's aggregation then waits on two children for one piece of
+  // work. Asked BEFORE the issue exists, because an issue cannot be un-created.
+  //
+  // `null` is a search that could not be read, and the issue is filed anyway: losing the
+  // child an agent was decomposing is worse than filing it twice, and a refusal here
+  // would be a tool failure wearing the duplicate's clothes.
+  const duplicate = findOpenIssueWithTitle(REPO, title);
+  if (duplicate !== null && duplicate > 0) {
+    return linkToExisting(duplicate, title, body, { filedBy: "create_sub_issue", start: false });
+  }
+
   const subIssueLabel = getLabel("sub_issue");
   const ensured = gh(
     "label", "create", subIssueLabel,
@@ -271,7 +286,7 @@ export async function createRootIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Pro
   const duplicate = findOpenIssueWithTitle(REPO, title);
 
   if (duplicate !== null && duplicate > 0) {
-    return linkToExisting(duplicate, title, body);
+    return linkToExisting(duplicate, title, body, { filedBy: "create_root_issue", start: true });
   }
 
   const cmd = ["issue", "create", "--repo", REPO, "--title", title, "--body", body];
@@ -320,9 +335,19 @@ export async function createRootIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Pro
  * it by hand. `sub-issue-report.ts` gives a report the same treatment, and a fenced
  * sample survives it, which is where a sample usually is.
  *
+ * Both creating tools come through here — `create_root_issue`, which files a defect
+ * nobody's child, and `create_sub_issue`, which files a child of the run's own issue —
+ * because "an open issue already carries this title" is one answer to one question.
+ * What differs is only what follows: a root issue starts an agent on itself
+ * (`agents.on_agent_issue`), and a sub-issue starts nobody, since a child is dispatched
+ * by `launch_sub_agent`. `filedBy` is the tool's name, which the comment names so the
+ * reader knows which search found it.
+ *
  * `root` and `parent` are absent rather than `true`/`null`: this is an existing issue
- * that may well be somebody's child, and answering `root: true` about it would be a
- * claim about a node this tool did not create.
+ * that may well be somebody's child — the second filing happening under a different
+ * parent is exactly how two agents came to file the same child twice — and answering
+ * `root: true` or `parent: <this run's issue>` about it would be a claim about a node
+ * this tool did not create and did not move.
  *
  * The post is checked here, and a failed one is reported as failed with GitHub's own
  * words. It used to go through `commentOnWithId`, which answers only with a comment id
@@ -330,27 +355,32 @@ export async function createRootIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Pro
  * the report "was put on that issue as a comment" whatever happened. A caller told that
  * had no reason to try again, and the report reached nobody.
  */
-function linkToExisting(number: number, title: string, body: string): string {
+function linkToExisting(
+  number: number,
+  title: string,
+  body: string,
+  found: { filedBy: string; start: boolean },
+): string {
   const comment = [
-    "Filed again by an agent, under a title this issue already carries.",
+    `Filed again by an agent, under a title this issue already carries.`,
     "",
-    "`create_root_issue` searched the open issues for this title, found this one, and opened",
+    `\`${found.filedBy}\` searched the open issues for this title, found this one, and opened`,
     "nothing new — a second issue would have been a second run on one report. The body the",
     "second filing would have carried is below, and the run on this issue will read it.",
     ...(body ? ["", "---", "", withoutTags(body)] : []),
   ].join("\n");
   const posted = commentOnDetailed(REPO, number, comment);
   if (!posted.ok) {
-    logOp("create_root_issue_duplicate_link_failed", { number, title });
+    logOp(`${found.filedBy}_duplicate_link_failed`, { number, title });
   }
 
   // One attempt, on the issue that will carry the work. `dispatchRunner` refuses when a
   // request is already outstanding there, which is the ordinary case for a defect some
   // earlier filing already started a run on -- and that refusal is reported, not worked
   // around.
-  const autoStart = startAgentOn(number);
+  const autoStart = found.start ? startAgentOn(number) : undefined;
 
-  logOp("create_root_issue", {
+  logOp(found.filedBy, {
     number,
     title,
     duplicate_of: number,

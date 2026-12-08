@@ -43,7 +43,7 @@ import { AGGREGATED_TAG, DISPATCH_TAG, SUB_RESULT_TAG, withLLMContext } from "./
 import { parentIssueOf } from "./github/parent-issue.ts";
 import { mostRecentAgentOn } from "./github/agent-on-issue.ts";
 import { commentBodies } from "./github/thread.ts";
-import { commentOnWithId } from "./github/comments.ts";
+import { commentOn, commentOnWithId } from "./github/comments.ts";
 import { mergeProgressIntoReport, subIssueProgressLine } from "./github/sub-issue-report.ts";
 import { dispatchFailedNotice } from "../domain/work/closed-target.ts";
 import { mentionPrefix } from "../domain/work/mention.ts";
@@ -273,10 +273,20 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
       // a pull request is not a run with anything to say), or an edit that did not land.
       // Either way the fallback costs a comment and never information.
       if (!mergeProgressIntoReport(opts.repo, opts.parent, opts.closedNum, line)) {
-        gh(
-          "issue", "comment", String(opts.parent), "--repo", opts.repo,
-          "--body", withLLMContext("exclude", `${SUB_RESULT_TAG.write(opts.closedNum)}\n${line}`),
+        const posted = commentOn(
+          opts.repo,
+          opts.parent,
+          withLLMContext("exclude", `${SUB_RESULT_TAG.write(opts.closedNum)}\n${line}`),
         );
+        // Both routes are checked: an edit that did not land followed by a POST that did
+        // not land leaves the thread saying nothing about the siblings still open, and
+        // the `waiting` answer below is the only other record of it.
+        if (!posted) {
+          console.error(
+            `could not post the "still in progress" line on #${opts.parent}: the edit did not land either, ` +
+              `so the thread does not say ${remaining} sibling(s) remain`,
+          );
+        }
       }
     }
     return { kind: "waiting", remaining };
@@ -521,7 +531,8 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
  *
  * Best-effort, and never changes the answer. A comment that cannot be posted leaves
  * the run exactly where it was — `needsAttention` still true, the exit code still
- * non-zero, the log line still written.
+ * non-zero — and it is said in the log, because that is now the only place left that
+ * knows the notice is missing.
  */
 function withNotice(opts: DispatchGateOptions, result: DispatchGateResult): DispatchGateResult {
   if (result.kind !== "undetermined") return result;
@@ -533,12 +544,15 @@ function withNotice(opts: DispatchGateOptions, result: DispatchGateResult): Disp
       `Fix the cause and comment \`/atomaton\` here to continue, or close one of the ` +
       `sub-issues again to retry the aggregation.`,
   );
-  try {
-    gh("issue", "comment", String(opts.parent), "--repo", opts.repo, "--body", body);
-  } catch {
-    // Deliberately swallowed. `gh` here does not throw, so this guards only against a
-    // future change to that, and the loud failure is already the `::warning::`-less
-    // stderr line `dispatchOrchestratorIfReady` wrote above.
+  // The exit code is READ, not caught. `gh` returns a result and does not throw, so the
+  // `try { … } catch { }` that used to stand here caught nothing at all: a failed post
+  // of the notice that exists to say "this completion reached nobody" reached nobody
+  // either, silently. A guard around a call that cannot throw is not a guard.
+  if (!commentOn(opts.repo, opts.parent, body)) {
+    console.error(
+      `could not post the "could not aggregate" notice on #${opts.parent}, so nothing on the thread says ` +
+        `this completion was not aggregated — the log line above is the only record`,
+    );
   }
   return result;
 }
@@ -579,7 +593,7 @@ function withNotice(opts: DispatchGateOptions, result: DispatchGateResult): Disp
  *
  * Best-effort like `withNotice`, and like it never changes the answer: a comment that cannot
  * be posted leaves the `dispatch-failed`, the take-back and the caller's exit code as they
- * were.
+ * were — and is said in the log, since the thread is exactly what did not get it.
  */
 function withDispatchFailureNotice(
   opts: DispatchGateOptions,
@@ -619,11 +633,15 @@ function withDispatchFailureNotice(
           `${retry} Comment a \`/agent\` command here, naming the one that should aggregate, ` +
             `to start it by hand.`,
         ].join("\n");
-  try {
-    gh("issue", "comment", String(opts.parent), "--repo", opts.repo, "--body", withLLMContext("exclude", body));
-  } catch {
-    // Deliberately swallowed, for `withNotice`'s reason: `gh` here does not throw, and the
-    // loud failure is already the `takeBackMarker` line on stderr.
+  // Read rather than caught, for `withNotice`'s reason: `gh` answers with a result and
+  // never throws, so the `try/catch` that stood here was a guard around nothing and the
+  // failure notice could be dropped without a trace.
+  const notice = withLLMContext("exclude", body);
+  if (!commentOn(opts.repo, opts.parent, notice)) {
+    console.error(
+      `could not post the "the dispatch failed" notice on #${opts.parent}, so nothing on the thread says the ` +
+        `aggregation did not happen — the log line above is the only record`,
+    );
   }
 }
 

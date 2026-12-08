@@ -121,7 +121,11 @@ function fakeGh(root: string, rulesAfter: Record<string, unknown>[] = []): Recor
   const rules = [
     // First: nothing else may match a `gh pr create` and answer it with an id.
     { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/41\n" },
+    // The POST that writes a comment on the pull request answers with its id, and the
+    // opened notice is CONFIRMED (#1127) by reading that id back — so the same rule that
+    // answers the write has a second for the read.
     { match: ["issues/41/comments"], stdout: "9001\n" },
+    { match: ["issues/comments/9001"], stdout: "9001\n" },
     { match: ["workflow", "run"], stdout: "" },
     ...rulesAfter,
   ];
@@ -367,9 +371,12 @@ describe("open_base_edit_pr", () => {
     expect(body.startsWith("Atomaton:")).toBe(true);
     expect(body).not.toContain("/reviewer");
 
-    const notice = ghCalls(fixture.root).find((argv) => argv[0] === "pr" && argv[1] === "comment");
+    // Posted with `gh api` and read back (#1127), so it is found by its words rather
+    // than by the subcommand that carried it.
+    const notice = ghCalls(fixture.root).find(
+      (argv) => argv[0] === "api" && argv.includes("POST") && argv.join(" ").includes("nothing is scheduled to look at it"),
+    );
     expect(notice).toBeDefined();
-    expect(notice![notice!.indexOf("--body") + 1]).toContain("nothing is scheduled to look at it");
   }, 60_000);
 
   /**

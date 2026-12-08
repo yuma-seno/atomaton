@@ -27,7 +27,7 @@ import { acceptedAddressee, writtenName } from "../../../../../domain/work/addre
 import { dispatchPrValidation } from "../../../../../adapters/actions/dispatch-targets.ts";
 import { amendBranchName, amendPathProblem, baseEditPrBody, editedText } from "../../../../../domain/machinery/base-edit.ts";
 import { buildCommitOnBase, fetchBaseTip, pushCommit, readBaseFile, type StagedFile } from "../../../../../adapters/github/base-edit.ts";
-import { commentOnWithId } from "../../../../../adapters/github/comments.ts";
+import { commentOnConfirmed, commentOnWithId } from "../../../../../adapters/github/comments.ts";
 import { log, REPO, mcpFail, CREATE_PR_SCHEMA, OPEN_BASE_EDIT_PR_SCHEMA, UPDATE_PR_SCHEMA } from "./plumbing.ts";
 import { notifyTagPrefix, refuseClosingKeywords, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
 
@@ -361,6 +361,24 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   // `domain/work/thread.ts`.
   let waitingCommentId: string | undefined;
   let waitingCommentError: string | undefined;
+  /**
+   * What could not be confirmed on the pull request, said as a failure once this call has
+   * recorded everything else.
+   *
+   * The hold and the notice are writes the thread is read for, and both used to be
+   * attempted rather than confirmed: the hold was a log line on a non-zero exit, and the
+   * notice was not checked at all. A hold that is not there makes the guard remove a
+   * comment a person writes while CI runs; a notice that is not there leaves a pull
+   * request waiting for somebody who was never told. So neither is allowed to end as a
+   * successful call.
+   *
+   * Kept until the end rather than thrown where it happens, because by then the
+   * dispatch, the park entry and the ending are recorded — throwing in the middle would
+   * leave a running validation with no parked turn, which is #351's shape. The cost of
+   * throwing at the end is that this call's `session_ends` is not delivered, so the
+   * message below has to say everything the result would have.
+   */
+  const unconfirmed: string[] = [];
   if (node !== undefined) {
     // When nobody was named, the wording stops here: who picks the turn up is said
     // by `unattendedNotice` on the pull request itself, and the waiting comment is
@@ -403,8 +421,14 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
       "exclude",
       `${HOLD_TAG.write("validation")}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
     );
-    if (gh("pr", "comment", String(num), "--repo", REPO, "--body", holdBody).code !== 0) {
-      log(`createPr: could not post the validation hold on PR #${num}; a comment made there while CI runs is kept`);
+    // Posted AND read back (#1127): the exit code alone says what `gh` thought, and the
+    // marker is what the guard reads for the whole check. See `commentOnConfirmed`.
+    const hold = commentOnConfirmed(REPO, num, holdBody);
+    if (hold !== undefined) {
+      unconfirmed.push(
+        `the validation hold could not be confirmed on PR #${num} (${hold}), so a comment a person writes ` +
+          `there while CI runs is removed`,
+      );
     }
     // The turn is PARKED: this session ends inside this call, the work it started runs
     // on the pull request, and the node keeps its `atomaton/in-progress` label — the
@@ -479,7 +503,14 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
     const openedBy = (process.env.AGENT ?? "").trim() || "an agent";
     const notify = resolveNotify(REPO, num);
     log(`createPr: PR #${num} has no reviewer and mentions nobody; leaving a notice for ${notify || "(nobody resolved)"}`);
-    gh("pr", "comment", String(num), "--repo", REPO, "--body", unattendedNotice(notify, openedBy, validationDispatched));
+    // Confirmed, not merely attempted: this comment is the whole of "nobody is coming".
+    const notice = commentOnConfirmed(REPO, num, unattendedNotice(notify, openedBy, validationDispatched));
+    if (notice !== undefined) {
+      unconfirmed.push(
+        `the notice saying PR #${num} has no reviewer and mentions nobody could not be confirmed on it (${notice}), ` +
+          `so the person it names was never told on the pull request`,
+      );
+    }
   }
 
   // From the calling agent's (engineer's) perspective, create_pr should
@@ -502,6 +533,22 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   // `base` is returned because it is resolved from the tree and the configured
   // base rather than chosen, and which one won decides whether merging this
   // deploys. See `stackedPrBase`.
+  //
+  // A hold or a notice the pull request does not carry is answered as a failure, not in
+  // the log: the reason each one exists is somebody acting on it later, and a tool that
+  // reported success over a missing one left them to find out by being ignored. The
+  // state the result would have described is in the message, because this throw is the
+  // agent's last word from this call.
+  if (unconfirmed.length > 0) {
+    mcpFail(
+      `${unconfirmed.join("; ")}. The pull request is #${num} (${stdout.trim()}) and its branch \`${branch}\` is pushed. ` +
+        (validationDispatched
+          ? "CI was started and this run is parked on it, so a verdict still lands and the next run reads the thread; " +
+            "the waiting comment is on the issue."
+          : "CI was NOT started, so no required check will appear and no agent is scheduled to look at this branch.") +
+        " Post what is missing on the pull request by hand, or report this so a person can.",
+    );
+  }
   return {
     text: JSON.stringify({
       number: num,
@@ -721,11 +768,24 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
   // what is going to happen to this pull request, and what happened to the validation is
   // half of that. Promising "CI still runs" over a dispatch that failed contradicted the
   // warning the same call reported.
+  let noticeProblem: string | undefined;
   if (!isAttended({ ...(reviewerAgent ? { next: { agent: reviewerAgent } } : {}), body: fullBody })) {
     const openedBy = originAgent || "an agent";
     const notify = resolveNotify(REPO, number);
     log(`openBaseEditPr: PR #${number} names no reviewer and mentions nobody; leaving a notice for ${notify || "(nobody resolved)"}`);
-    gh("pr", "comment", String(number), "--repo", REPO, "--body", unattendedNotice(notify, openedBy, validationDispatched));
+    // Written to a pull request this call just opened, and confirmed (#1127): the notice
+    // is the only place the person it names is told, so a post that did not land is a
+    // failure of this call rather than a line in the log. Kept until after the op is
+    // recorded: the pull request and the commit exist either way, and an audit log
+    // missing the branch is a worse record than a failed answer.
+    const notice = commentOnConfirmed(REPO, number, unattendedNotice(notify, openedBy, validationDispatched));
+    if (notice !== undefined) {
+      noticeProblem =
+        `PR #${number} is open on \`${tip.base}\` from \`${branch}\` at ${commit}, but the notice saying it has no ` +
+        `reviewer and mentions nobody could not be confirmed on it (${notice}): the person it names was never ` +
+        "told on the pull request. The commit and the pull request exist; post that notice by hand, or report this " +
+        "so a person can.";
+    }
   }
 
   logOp("open_base_edit_pr", { number, branch, commit, base: tip.base, staged: staged.map((file) => file.path) });
@@ -733,6 +793,7 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
     `openBaseEditPr: PR #${number} on ${tip.base} from ${branch} at ${commit}, ` +
       `${staged.length} path(s), validation ${validationDispatched ? "dispatched" : "NOT dispatched"}`,
   );
+  if (noticeProblem !== undefined) mcpFail(noticeProblem);
 
   return JSON.stringify({
     number,

@@ -35,6 +35,35 @@ function fakeGhSeam(): Record<string, string> {
 }
 
 /**
+ * The two answers the fake has to give a write that is CONFIRMED (#1127).
+ *
+ * `create_pr` and `check_merge_readiness` write the validation hold and the "nobody is
+ * scheduled" notice through `commentOnConfirmed`, which posts with `gh api` — the id the
+ * POST answers with is what makes a read-back possible — and then reads that id back. So
+ * a fixture for either needs the POST answered with an id, and that id answered again on
+ * the read.
+ *
+ * Spread these BEFORE a broader `api issues/<n>` rule: the fake takes the first match,
+ * and the POST path contains that needle.
+ */
+function confirmedComment(number: number, id = 9001): { match: string[]; stdout: string }[] {
+  return [
+    { match: ["api", `issues/${number}/comments`, "--method", "POST"], stdout: String(id) },
+    { match: ["api", `issues/comments/${id}`], stdout: String(id) },
+  ];
+}
+
+/**
+ * The bodies of the comments the server POSTED with `gh api`, which is how a confirmed
+ * write goes out: `-f body=<text>`.
+ */
+function postedBodies(calls: string[][]): string[] {
+  return calls
+    .filter((argv) => argv[0] === "api" && argv.includes("POST"))
+    .map((argv) => (argv[argv.indexOf("-f") + 1] ?? "").replace(/^body=/, ""));
+}
+
+/**
  * Send one JSON-RPC request to a server and resolve its first response line.
  *
  * `timeoutMs` is a parameter rather than a fixed five seconds because how long a
@@ -687,6 +716,7 @@ describe("mcp/github.ts", () => {
             { match: ["pr", "list"], stdout: "[]" },
             { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
             { match: ["workflow", "run"], stdout: "" },
+            ...confirmedComment(123),
             { match: ["api", "issues/123"], stdout: JSON.stringify({ body: "", login: "someone", type: "User" }) },
             { match: ["issue", "comment"], stdout: "" },
             { match: ["pr", "comment"], stdout: "" },
@@ -743,6 +773,7 @@ describe("mcp/github.ts", () => {
             { match: ["pr", "list"], stdout: "[]" },
             { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
             { match: ["workflow", "run"], stdout: "" },
+            ...confirmedComment(123),
             { match: ["api", "issues/123"], stdout: JSON.stringify({ body: "", login: "someone", type: "User" }) },
             { match: ["issue", "comment"], stdout: "" },
             { match: ["pr", "comment"], stdout: "" },
@@ -801,6 +832,7 @@ describe("mcp/github.ts", () => {
             { match: ["pr", "list"], stdout: "[]" },
             { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
             { match: ["workflow", "run"], stdout: "" },
+            ...confirmedComment(123),
             { match: ["api", "issues/123"], stdout: JSON.stringify({ body: "", login: "someone", type: "User" }) },
             { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/1#issuecomment-777" },
             { match: ["pr", "comment"], stdout: "" },
@@ -848,6 +880,7 @@ describe("mcp/github.ts", () => {
             { match: ["pr", "list"], stdout: "[]" },
             { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
             { match: ["workflow", "run"], code: 1 },
+            ...confirmedComment(123),
             { match: ["api", "issues/123"], stdout: JSON.stringify({ body: "", login: "someone", type: "User" }) },
             { match: ["issue", "comment"], stdout: "" },
             { match: ["pr", "comment"], stdout: "" },
@@ -908,6 +941,7 @@ describe("mcp/github.ts", () => {
             { match: ["pr", "list"], stdout: "[]" },
             { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
             { match: ["workflow", "run"], stdout: "" },
+            ...confirmedComment(123),
             { match: ["api", "issues/123"], stdout: JSON.stringify({ body: "", login: "someone", type: "User" }) },
             { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/1#issuecomment-777" },
             { match: ["pr", "comment"], stdout: "" },
@@ -928,6 +962,130 @@ describe("mcp/github.ts", () => {
         entries.filter((entry) => entry.op === "dispatch"),
         "a parked run is not also a hand-off on its own node",
       ).toHaveLength(0);
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
+
+  /**
+   * #1127: a hold that is not ON the pull request is a failed call, not a log line.
+   *
+   * The hold is the only record that the machinery holds this node while CI runs, and
+   * the guard reads it to keep a comment a person writes during that window from being
+   * taken for the start of a new turn. It used to be posted, and when the post failed
+   * the tool wrote a line to the run log and answered success — so the one place a
+   * reader could see the hold was missing was a log nobody reads, over a thread that
+   * read as a person's for the whole check.
+   *
+   * The state the run is in still gets recorded: the park entry and the waiting comment
+   * are written before this answer, so what fails is the answer and not the hand-off.
+   * That is why the message carries the pull request and says CI is running.
+   */
+  test("create_pr answers red when the validation hold cannot be posted", async () => {
+    const { root, seed, work } = makeRemoteBranchFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-hold-postfail-"));
+    try {
+      git(seed, "branch", "atomaton/issue-12");
+      git(seed, "push", "origin", "atomaton/issue-12");
+      git(work, "fetch", "origin");
+
+      const response = await sendRequest(
+        "github.ts",
+        {
+          jsonrpc: "2.0", id: 27, method: "tools/call",
+          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer" } },
+        },
+        {
+          BRANCH: "atomaton/issue-1",
+          TYPE: "issue",
+          NUMBER: "1",
+          AGENT: "engineer",
+          ATOMATON_RUN_DIR: dir,
+          ATOMATON_OPS_LOG: join(dir, "ops.log"),
+          ...fakeGhSeam(),
+          FAKE_GH_RESPONSES: JSON.stringify([
+            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            { match: ["pr", "list"], stdout: "[]" },
+            { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
+            { match: ["workflow", "run"], stdout: "" },
+            // The hold, and only the hold: the ask the validation claims is a different
+            // comment, on a different node, and it still lands.
+            {
+              match: ["api", "issues/123/comments", "--method", "POST", "atomaton:hold=validation"],
+              code: 1,
+              stdout: "HTTP 403: Resource not accessible by integration",
+            },
+            { match: ["api", "issues/123"], stdout: JSON.stringify({ body: "", login: "someone", type: "User" }) },
+            { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/1#issuecomment-777" },
+          ]),
+        },
+        work,
+      );
+      expect(response.result.isError, "a hold that is not there is not a success").toBe(true);
+      const why = response.result.content[0].text as string;
+      expect(why).toContain("the validation hold could not be confirmed on PR #123");
+      expect(why, "GitHub's own words, so the cause is not guessed at").toContain("HTTP 403");
+      expect(why, "the facts the result would have carried are in the failure").toContain(
+        "https://github.com/owner/repo/pull/123",
+      );
+      // The hand-off itself was recorded: this failed the ANSWER, not the run's state.
+      expect(opsLog(dir).filter((entry) => entry.op === "dispatch-elsewhere")).toHaveLength(1);
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
+
+  /**
+   * #1127, the other half: the notice a person reads is a write that has to land.
+   *
+   * A pull request with no reviewer and nobody mentioned goes green and waits for
+   * somebody who was never told, and this comment is the whole of "nobody is coming".
+   * It was posted with no check at all — the exit code was thrown away — so a rejected
+   * post left the tool reporting a hand-over to a person who had no way to know.
+   */
+  test("create_pr answers red when the unattended notice cannot be posted", async () => {
+    const { root, seed, work } = makeRemoteBranchFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-notice-postfail-"));
+    try {
+      git(seed, "branch", "atomaton/issue-12");
+      git(seed, "push", "origin", "atomaton/issue-12");
+      git(work, "fetch", "origin");
+
+      const response = await sendRequest(
+        "github.ts",
+        {
+          jsonrpc: "2.0", id: 28, method: "tools/call",
+          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "" } },
+        },
+        {
+          BRANCH: "atomaton/issue-1",
+          TYPE: "issue",
+          NUMBER: "1",
+          AGENT: "engineer",
+          ATOMATON_RUN_DIR: dir,
+          ATOMATON_OPS_LOG: join(dir, "ops.log"),
+          ...fakeGhSeam(),
+          FAKE_GH_RESPONSES: JSON.stringify([
+            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+            { match: ["pr", "list"], stdout: "[]" },
+            { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
+            { match: ["workflow", "run"], stdout: "" },
+            // The notice only — the hold posted after the dispatch still lands, which is
+            // why this rule is matched on the notice's own words rather than the path.
+            { match: ["api", "--method", "POST", "This pull request was opened by"], code: 1, stdout: "HTTP 422: Validation Failed" },
+            ...confirmedComment(123),
+            { match: ["api", "issues/123"], stdout: JSON.stringify({ body: "", login: "someone", type: "User" }) },
+            { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/1#issuecomment-777" },
+          ]),
+        },
+        work,
+      );
+      expect(response.result.isError, "a notice that is not there is not a success").toBe(true);
+      const why = response.result.content[0].text as string;
+      expect(why).toContain("the notice saying PR #123 has no reviewer and mentions nobody could not be confirmed");
+      expect(why).toContain("HTTP 422");
     } finally {
       removeTemp(root);
       removeTemp(dir);
@@ -1124,6 +1282,7 @@ describe("mcp/github.ts", () => {
             { match: ["pr", "list"], stdout: "[]" },
             { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
             { match: ["workflow", "run"], stdout: "" },
+            ...confirmedComment(123),
             { match: ["api", "issues/123"], stdout: JSON.stringify({ body: "", login: "someone", type: "User" }) },
             { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/1#issuecomment-777" },
             { match: ["pr", "comment"], stdout: "" },
@@ -1142,10 +1301,11 @@ describe("mcp/github.ts", () => {
       // Two comments on the pull request now (#965): the hold the validation runs
       // under, and the notice a person reads. The hold is what makes a comment posted
       // while CI runs an interruption of a run that is starting rather than a person's
-      // turn, so both are asserted here, where `create_pr` writes them.
-      const comments = calls
-        .filter((argv) => argv.includes("pr") && argv.includes("comment"))
-        .map((argv) => argv[argv.indexOf("--body") + 1] ?? "");
+      // turn, so both are asserted here, where `create_pr` writes them. Both are
+      // CONFIRMED writes since #1127 — posted with `gh api`, read back by the id the
+      // POST answered with — so the fake answered a POST and a read for each, and a
+      // write that did not confirm would have turned this call red.
+      const comments = postedBodies(calls);
       expect(
         comments.find((text) => text.includes("no reviewer named and nobody mentioned")),
         "the person is told nothing is scheduled to look at it",
@@ -1605,6 +1765,9 @@ describe("mcp/github.ts", () => {
         ...fakeGhSeam(),
         FAKE_GH_LOG: log,
         FAKE_GH_RESPONSES: JSON.stringify([
+          // Before `issue view 1`: the fake matches by substring across the whole
+          // argv, and the notice posted below says `/reviewer`, which contains "view".
+          ...confirmedComment(123),
           { match: ["matching-refs"], stdout: "[]" },
           { match: ["issue", "view", "1"], stdout: "" },
           // Whether #1 is a sub-issue, which decides what its pull request targets.
@@ -2871,6 +3034,66 @@ describe("mcp/github.ts", () => {
   });
 
   /**
+   * #1127, and #653's rule applied to the second creating tool: a title an open issue
+   * already carries is not filed again.
+   *
+   * Two agents decomposing one parent in the same hour filed the same child twice. The
+   * second child is a task no agent is started on — the decomposition already ran — and
+   * the parent's aggregation waits for two children of one piece of work before it can
+   * hand the whole thing on. `create_root_issue` has refused this since #1066; this tool
+   * had no check at all.
+   *
+   * The second body is not dropped: it goes onto the issue that already exists, which is
+   * the only reader a second filing has.
+   */
+  test("create_sub_issue does not file a second issue under a title an open one carries", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-sub-issue-duplicate-"));
+    const log = join(dir, "gh.log");
+    try {
+      const response = await sendRequest(
+        "github.ts",
+        {
+          jsonrpc: "2.0", id: 41, method: "tools/call",
+          params: { name: "create_sub_issue", arguments: { title: "Child task", body: "Do the thing." } },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "3",
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            // The open issue that already carries the title.
+            { match: ["issue", "list", "--search"], stdout: JSON.stringify([{ number: 12, title: "Child task" }]) },
+            { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/12#issuecomment-5" },
+            { match: ["label", "create", "atomaton/sub-issue"] },
+            { match: ["issue", "create"], stdout: "https://github.com/owner/repo/issues/99" },
+            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { id: "I_x" } } } }) },
+          ]),
+        },
+      );
+      expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
+      const answer = JSON.parse(response.result.content[0].text);
+      expect(answer).toMatchObject({ number: 12, created: false, duplicate_of: 12, linked: true });
+      expect(answer.note, "the caller is told not to file it again").toContain("already carries this title");
+      // No `parent`, and no `root`: #12 is an issue this call did not create and did not
+      // move, and claiming either would be a fact about a node it only found.
+      expect(answer).not.toHaveProperty("parent");
+      expect(answer).not.toHaveProperty("root");
+
+      const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+      expect(
+        calls.some((argv) => argv[0] === "issue" && argv[1] === "create"),
+        "a second child issue is what this exists to prevent",
+      ).toBe(false);
+      const comment = calls.find((argv) => argv[0] === "issue" && argv[1] === "comment");
+      expect(comment, "the second filing's body is not thrown away").toBeDefined();
+      expect(comment?.join(" "), "the comment says which search found it").toContain("create_sub_issue");
+      expect(comment?.join(" "), "and carries the body it would have filed").toContain("Do the thing.");
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  /**
    * A sub-issue with no parent is not a sub-issue.
    *
    * This used to succeed and file a `note` saying nothing would aggregate the issue --
@@ -3792,6 +4015,7 @@ describe("mcp/github.ts", () => {
             },
             { match: ["pulls/802/files"], stdout: "" },
             { match: ["workflow", "run", "atomaton-validate-pr.yml"], stdout: "" },
+            ...confirmedComment(802),
           ],
           { TYPE: "pr", NUMBER: "802", ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
         );
@@ -3876,6 +4100,7 @@ describe("mcp/github.ts", () => {
             },
             { match: ["pulls/803/files"], stdout: "" },
             { match: ["workflow", "run"], stdout: "" },
+            ...confirmedComment(803),
           ],
           { TYPE: "pr", NUMBER: "803", ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
         );
@@ -3946,7 +4171,7 @@ describe("mcp/github.ts", () => {
             },
             { match: ["pulls/802/files"], stdout: "" },
             { match: ["workflow", "run"], stdout: "" },
-            { match: ["pr", "comment"], stdout: "" },
+            ...confirmedComment(802),
           ],
           { TYPE: "pr", NUMBER: "802", ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
         );
@@ -3957,12 +4182,19 @@ describe("mcp/github.ts", () => {
           .trim()
           .split("\n")
           .map((line) => JSON.parse(line) as string[]);
-        const hold = calls.findIndex((argv) => argv[0] === "pr" && argv[1] === "comment");
+        // Confirmed since #1127: `gh api` POST, then the id read back. The write is
+        // found by the marker it carries, not by the subcommand that carried it.
+        const hold = calls.findIndex(
+          (argv) =>
+            argv[0] === "api" &&
+            argv.includes("POST") &&
+            (argv[argv.indexOf("-f") + 1] ?? "").includes("atomaton:hold=validation"),
+        );
         const dispatch = calls.findIndex((argv) => argv[0] === "workflow" && argv[1] === "run");
         expect(hold, "the hold is posted").toBeGreaterThanOrEqual(0);
         expect(hold, "and only after the dispatch it stands for").toBeGreaterThan(dispatch);
         const argv = calls[hold] ?? [];
-        const body = argv[argv.indexOf("--body") + 1] ?? "";
+        const body = (argv[argv.indexOf("-f") + 1] ?? "").replace(/^body=/, "");
         expect(readers.isMachineryHold(body), "the guard reads this as the machinery's turn").toBe(true);
         expect(HOLD_TAG.readProse(body)).toBe("validation");
         // Excluded from the next run's context, as the other two sites write it.
@@ -4029,7 +4261,7 @@ describe("mcp/github.ts", () => {
           .trim()
           .split("\n")
           .map((line) => JSON.parse(line) as string[]);
-        expect(calls.some((argv) => argv[0] === "pr" && argv[1] === "comment")).toBe(false);
+        expect(postedBodies(calls).some((text) => text.includes("hold=validation")), "no hold is posted").toBe(false);
         expect(readFileSync(log, "utf8")).not.toContain("hold=validation");
       } finally {
         removeTemp(dir);
