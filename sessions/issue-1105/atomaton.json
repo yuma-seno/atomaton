@@ -2169,22 +2169,102 @@
     {
       "role": "assistant",
       "content": "調査は完了しており、この上の報告が成果物そのものです。変更をコミットしないまま終えるのは、原因特定が仕事で修正の実装が yuma-seno さんの判断事項だからです。\n\n grounds を改めて短く:\n\n- **原因**： engineer run `48074147376` が PR #16 の作業中に #17 を切り出し、その自動 dispatch が ops log に `dispatch-elsewhere` を書きました。`summarize-run.ts:134` はこの語の有無だけで `parked` を決め、`turn.ts:311` で parked が handoff より優先されるため、`Dispatch next agent` が skipped になり reviewer が始まりませんでした。run のステップ列の実測（Dispatch next agent が skipped、同期間に run 48074724269「atomaton on #17」が起動）で確定しています。\n- **停滞の半面**： 結果コメントのタグは `endingHere` が parked を受け取らないため `ended=handoff` となり、スレッドは「chain の dispatch が運ぶ」と約束したままです。検証 run はこの hold を前提に dispatch を見合わせており、設計どおりの動作が重なって誰もボールを持たない状態になりました。\n- **直す場所の候補**は報告に書いたとおり2点です（タグ導出の一元化、parked 信号の限定）。\n\n復旧手順（PR #16 の結果コメント `7519096385` の削除と `/reviewer` の再投稿）も報告に含めてあります。修正方針の決定をお願いします。",
-      "reasoning_content": "The user message is the machinery noting the run ended with a report. The investigation was the deliverable — the ask was for investigation/answer. Per the role contract, \"An ask for an investigation or a design is the same shape. The report is the deliverable: post the findings and the recommendation, and leave the issue open.\"\n\nBut wait — this run is on issue #1105, which is a sub-investigation request from yuma-seno via /atomaton. Actually issue #1105 was opened... let me check: the issue was created at 2026-12-08T15:04:07Z with label atomaton/in-progress. This run was started by yuma-seno's /atomaton on #1105. The deliverable is the investigation report, which I posted in my last message.\n\nHowever — the machinery now says \"If work remains, make that tool call now. If the run is complete without a change — say so and give the grounds.\"\n\nShould I call request_close_issue? The issue was opened by a person (yuma-seno presumably). The report was delivered as my last message... but wait — did my last message actually get posted as a comment on the issue? The machinery says \"Your last message ended the run\" and the machinery posts a comment. Actually per the system prompt, the machinery posts my last message as the comment on the issue. So the report is on the thread.\n\nBut for this role, should the issue be closed? The investigation is the deliverable. Since the issue was opened by a person (yuma-seno), per \"What the person asked for\": an ask for investigation — the report is the deliverable, \"leave the issue open. It is done when the person who asked says it is.\"\n\nSo the correct ending is to NOT close the issue; the report stands. The machinery's message asks me to say so and give the grounds if the run is complete without a change.\n\nSo my final message should be: the run is complete — the investigation report was the deliverable, already posted above. No change to commit; the fix is yuma-seno's decision.\n\nActually wait — but should I double check whether the report was actually delivered? The previous message was my report. The machinery posted it. Now I just need to confirm completion without a change, with grounds, without introducing a next step.\n\nI should write a short final message in Japanese (the thread's language) saying: the investigation is complete, the report above is the deliverable, no code change was made because the fix is a design decision for the person. Grounds: the finding is anchored in the report.\n\nKeep it brief and not introduce new work.",
-      "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7522604541,
-        "agent": "atomaton"
+        "agent": "atomaton",
+        "github_comment_id": 7522604541
+      },
+      "reasoning_content": "The user message is the machinery noting the run ended with a report. The investigation was the deliverable — the ask was for investigation/answer. Per the role contract, \"An ask for an investigation or a design is the same shape. The report is the deliverable: post the findings and the recommendation, and leave the issue open.\"\n\nBut wait — this run is on issue #1105, which is a sub-investigation request from yuma-seno via /atomaton. Actually issue #1105 was opened... let me check: the issue was created at 2026-12-08T15:04:07Z with label atomaton/in-progress. This run was started by yuma-seno's /atomaton on #1105. The deliverable is the investigation report, which I posted in my last message.\n\nHowever — the machinery now says \"If work remains, make that tool call now. If the run is complete without a change — say so and give the grounds.\"\n\nShould I call request_close_issue? The issue was opened by a person (yuma-seno presumably). The report was delivered as my last message... but wait — did my last message actually get posted as a comment on the issue? The machinery says \"Your last message ended the run\" and the machinery posts a comment. Actually per the system prompt, the machinery posts my last message as the comment on the issue. So the report is on the thread.\n\nBut for this role, should the issue be closed? The investigation is the deliverable. Since the issue was opened by a person (yuma-seno), per \"What the person asked for\": an ask for investigation — the report is the deliverable, \"leave the issue open. It is done when the person who asked says it is.\"\n\nSo the correct ending is to NOT close the issue; the report stands. The machinery's message asks me to say so and give the grounds if the run is complete without a change.\n\nSo my final message should be: the run is complete — the investigation report was the deliverable, already posted above. No change to commit; the fix is yuma-seno's decision.\n\nActually wait — but should I double check whether the report was actually delivered? The previous message was my report. The machinery posted it. Now I just need to confirm completion without a change, with grounds, without introducing a next step.\n\nI should write a short final message in Japanese (the thread's language) saying: the investigation is complete, the report above is the deliverable, no code change was made because the fix is a design decision for the person. Grounds: the finding is anchored in the report.\n\nKeep it brief and not introduce new work.",
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "Issue #1105: 検証が終わった後の handoff で、次のエージェントが dispatch されない\n**Labels:** atomaton/waiting-for-person\n\npalm の PR #16 で観測した。engineer が base との衝突を解いて push し、検証（atomaton-check）は success で終わった。その後に engineer が /reviewer を指名して handoff で終わったが、reviewer の dispatch コメントも run も作られないまま、PR は atomaton/in-progress のラベルのまま止まっている。確認した時点で 1 時間以上この状態。\n\n検証の結論が出たあとに handoff が書かれた場合に、次のエージェントへの dispatch が落ちているように見える。#1057 の修正が入った v0.36.4 を取り込み済みのリポジトリでの発生で、ボールは誰も持っていない状態になっている。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-08T15:04:07Z",
+        "event_type": "issue_opened",
+        "id": "issue-1105",
+        "layer": "github-context",
+        "source": "github"
       }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-08T15:04:14Z",
+        "event_type": "issue_comment",
+        "id": 7521102370,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n\n修正方針を決めました。候補に挙がっていた2点（タグ導出の一元化、parked 信号の限定）は、どちらも採りません。前者は見た目だけの修正でボールが落ちたままになり、後者は子 Issue を待つ本来の park を壊しかねないためです。\n\n正しい形はこうです。終わり方などの決定は、そのノードのスレッドのコメントだけを読んで決める。park かどうかも、run の ops ログに dispatch-elsewhere があるかではなく、スレッド側から読める状態（子 Issue がまだ終わっていないか）で決める。このノードのスレッドに handoff が書かれているなら、それがこのノードの終わり方です。\n\nコメントの状態と run の状態の整合性が取れていないものは、定期監視が拾う残り物として扱います。決定の側が run の状態に引きずられない形にしてください。\n\n同じ仕組みは konban PR #84 でも観測しています。run が別件の Issue #85 を立てたことで parked 扱いになり、PR のスレッドに書かれた handoff が実行されませんでした。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-08T17:13:11Z",
+        "event_type": "issue_comment",
+        "id": 7524758793,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "決定を踏まえて、実装を1枚の leaf として engineer に渡します。判断の入力を ops log からスレッドへ寄せるのが中心の変更で、それ以上の分割はできません(導出一箇所を直す単一の責任です)。判定側をきれいにするだけで残り物は定期監視側に任せる、という yuma-seno さんの線引きもそのまま制約として書きます。",
+      "tool_calls": [
+        {
+          "id": "call_a0d6c8d87cc84c16ab635a6a",
+          "type": "function",
+          "function": {
+            "name": "create_sub_issue",
+            "arguments": "{\"body\":\"## 背景\\n\\n親 Issue #1105(palm PR #16、konban PR #84 で同型を観測)で、run が作業中に別ノードを起動した事実が ops log の `dispatch-elsewhere` として記録され、それだけでターンの終わり方が parked と判定されて handoff の dispatch が落ちた。yuma-seno の決定:\\n\\n- 終わり方の決定は、そのノードのスレッドのコメントだけを読んで決める。park かどうかも run の ops log の `dispatch-elsewhere` の有無ではなく、スレッド側から読める状態(このノードの下の作業、サブ Issue と PR のリンク、がまだ開いているか)で決める。\\n- このノードのスレッドに handoff が書かれているなら、それがこのノードの終わり方である。\\n- コメントの状態と run の状態の整合性が取れていない残り物は、決定側では直さず定期監視が拾うものとして扱う。判定側を run の状態に引きずらない形にすることがこの Issue の範囲。\\n\\n## 現状の仕組み(修正対象)\\n\\n- `src/entrypoints/machinery/summarize-run.ts:134` が ops log 全文に `\\\"op\\\":\\\"dispatch-elsewhere\\\"` が含まれるかだけで `parked` を出力している。run の途中のどこかで別ノードを起動した事実があれば、その後に handoff で終わっても parked 扱いになる。\\n- `src/domain/work/turn.ts:311` の `endingOf` で parked が directive(handoff)より先に判定される。「子がすでに走っているからノードは保持される」という前提は「run が子起動呼び出しの中で停止した」場合の話で、すでに handoff が書かれている形には合わない。\\n- なお結果コメント側のタグは `endingHere`(`src/entrypoints/machinery/lib/post-result/comment-body.ts:147`)が parked を入力に取らずに書いており、今回の事故で runner 判定(parked)とスレッドのタグ(handoff)が食い違った。この食い違い自体が「決定の入力を run 側に置いている」ことの症状。\\n\\n## スコープ\\n\\n- ターン終端の決定(`endingOf` とその入力)を、スレッドから読める状態だけを入力に取る形に寄せる。parked の信号は「このノードの下に開いている作業がある」で置き換える(既存の `openUnder` 相当の読み、`domain/work/stale-lock.ts` の `lockVerdict` が既に同じ事実を読んでいる。読みの一箇所化を図ること)。\\n- run が停止した時点でスレッドに handoff が書かれているなら parked より handoff を優先する。優先順位の根拠を `turn.ts` のコメントに書くこと。\\n- `summarize-run.ts` の `dispatch-elsewhere` grep による parked 導出を廃止する。ops log の `dispatch-elsewhere` 自体は作業記録として残してよいが、終端決定の入力からは外す。\\n- スレッドタグ(`endingHere`)と runner 判定(`decide-turn-ending.ts`)が同じ入力から同じ語を出すこと。両者が別の導出を持つ構造は残さない。\\n\\n## スコープ外\\n\\n- 決定をすり抜けた過去の残り状態(スレッドに handoff タグが残って誰もボールを持たないノード)の掃除はこの Issue では扱わない。既存の定期監視・ガードが拾うものとして yuma-seno が線引き済み。新しい掃除経路を作らないこと。\\n- konban リポジトリ側の作業は不要(このリポジトリの修正が次回の update で届く)。\\n\\n## 受け入れ基準\\n\\n- 「run の途中で別ノードを起動したあと handoff で終わった run」が parked にならず handoff になり、次のエージェントが dispatch され��こと。palm PR #16 の形を回帰テストで固定すること。\\n- 「子 Issue が開いたまま run が終わった run」は従来どおり parked になり、label が保持されること。\\n- 「子がすべて閉じたあとで handoff が書かれた run」は handoff になること。\\n- 終端決定の入力に ops log の dispatch 系 op が残っていないこと(grep で確認できる状態)。\\n- 既存テスト一式が通ること(`bun run typecheck`、テスト script)。\\n\\n## 検証\\n\\n- 新規回帰テスト + 既存の `turn.ts` / `summarize-run` / `decide-turn-ending` 関連テストの更新。\\n- `bun run typecheck` とテスト script 全体が exit 0。\\n\\n## 閉じ条件\\n\\n親ブランチ(`atomaton/issue-1105`)への PR の head で、上記の受け入れ基準がテストとして緑であること。engineer 自身がマージ前の head で確認し、親への報告に根拠(テスト名と結果)を添えて閉じる。\",\"title\":\"ターン終端の決定をスレッド読みだけから決める:parked の入力を ops log からノードの下の作業の状態へ寄せる(#1105)\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The person has decided the fix direction. This run (I'm atomaton on issue #1105) should now decompose into work. The decision: ending decisions must be read from the node's thread comments only — not from the run's ops log. Park must be determined from thread state (children still open), not from ops log dispatch-elsewhere. If a handoff is written on the thread, that's the ending. Inconsistency between comment state and run state is a sweep/reconciliation item.\n\nThis is a design change touching several parts: decide-turn-ending/summarize-run (parked signal), thread-based park reading, the reconciliation sweep. This is an engineer-ready leaf? It's a coherent responsibility: \"decide turn endings from the thread, not the run state\". But there might be multiple parts: (1) parked read from thread, (2) the mismatch sweep. The person said \"コメントの状態と run の状態の整合性が取れていないものは、定期監視が拾う残り物として扱います\" — that's an instruction about scope: the sweep part exists already? There is a reconcile-run-ending settlement mentioned in expire-checks-wait docs. \n\nAlso konban PR #84 / issue #85 is another observed case — not in this repo necessarily. konban is another repository; maybe issues exist here? We shouldn't investigate; just note.\n\nDecision needed: decompose into sub-issues. The work: modify ending decision so parked is derived from thread state (open children under the node) rather than ops log, and handoff on thread wins. That's one coherent change: thread-derived ending. But it touches domain/work/turn.ts, summarize-run.ts, decide-turn-ending.ts, and tests. Possibly also the dispatch-elsewhere logging stays as bookkeeping but no longer drives ending.\n\nIs this one leaf? It has one responsibility: \"turn endings decided from the thread\". Acceptance criteria observable: a run that dispatched elsewhere mid-run and then handed off ends handoff and dispatches; a run parked on unfinished children ends waiting; tests. Could be one engineer leaf. But the person mentioned the sweep as separate handling (\"残り物として扱います\" — treat as leftover for periodic monitoring). Is there an existing periodic sweep? Earlier explore: outside sweep \"is gone\" per comments. Hmm — \"定期監視\" implies something exists or they want it. That could be a second sub-issue: reconcile thread/run mismatch. But the person said treat it as leftovers picked up by periodic monitoring — meaning existing mechanism? Uncertain.\n\nGiven uncertainty about whether the sweep exists, I could decompose into two sub-issues: (1) thread-derived ending decision (engineer leaf), (2) verify/ensure a reconciliation path covers comment/run mismatch states (may need investigation). Actually to avoid over-decomposition: issue 1 is the core leaf. Issue 2 depends on 1? Not really — it's about states left behind by the bug; but after fix 1, mismatches are fewer. The person explicitly said mismatches are handled by 定期監視 — that reads as a directive to keep decision-side clean and leave mismatch handling to the existing monitoring, i.e., not new work. So one leaf to engineer.\n\nLet me check: does a periodic monitoring exist? Earlier I read \"The outside sweep that used to do this job from a schedule is gone\". So no sweep currently. The person's instruction \"定期監視が拾う残り物として扱います\" may mean they want mismatch states to be handled by the monitoring that exists... ambiguous. Rather than ask again (they just decided), I can scope the leaf to the decision side only, and note the sweep question in the sub-issue body as a constraint/note. Or create a small second child to investigate/verify the mismatch residue path. Hmm.\n\nPer policy: decompose when more than one leaf. The decision-side change is one leaf. The sweep thing — the person said treat as leftovers; the existing machinery (stale-lock healing, guard, guard comment removal) already handles some residue. I'll put one engineer leaf, with the acceptance criteria, and mention the konban #84 case as an additional regression check shape (same shape: run filed another issue → parked). Also acceptance should include the thread-derived park check reading children status via links (openUnderOf exists).\n\nWrite the sub-issue body with context, scope, acceptance criteria, validation, close condition, dependencies. Then launch_sub_agent to engineer.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1118,\"url\":\"https://github.com/yuma-seno/atomaton/issues/1118\",\"parent\":1105}",
+      "tool_call_id": "call_a0d6c8d87cc84c16ab635a6a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_f80ef75fc6844fd8bbf2a311",
+          "type": "function",
+          "function": {
+            "name": "launch_sub_agent",
+            "arguments": "{\"tasks\":[{\"agent\": \"engineer\", \"issue\": 1118}]}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"dispatched\":[\"#1118→engineer\"],\"failed\":[],\"complete\":true,\"note\":\"Every sub-agent is running. This session ends here, and resumes when all sub-issues are closed.\"}",
+      "tool_call_id": "call_f80ef75fc6844fd8bbf2a311"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 2,
-      "snapshot_hash": "fdb818b180e62e45ae986734c733e4a0c992d616c08a1722865ebcbce94656c7",
-      "version": 1,
+      "event_count": 3,
+      "session_number": "1105",
+      "snapshot_hash": "ce0bf4e63ec096e8c53c24b71fc0210e3ac298041e22f1fb5dc91c32cbc48c83",
       "type": "issue",
-      "session_number": "1105"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -2230,6 +2310,24 @@
       "seconds": 22,
       "server_calls": {},
       "started": "2026-12-08T15:56:07Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-08T17:17:24Z",
+      "ended_because": "completed",
+      "iterations": 2,
+      "loop_recoveries": 0,
+      "messages": 236,
+      "seconds": 150,
+      "server_calls": {
+        "atomaton": {
+          "launch_sub_agent": 1
+        },
+        "github": {
+          "create_sub_issue": 1
+        }
+      },
+      "started": "2026-12-08T17:14:54Z"
     }
   ]
 }
