@@ -610,6 +610,53 @@ describe("post-result-comment.ts buildCommentBody", () => {
     expect(body.match(/atomaton:took/g)).toHaveLength(1);
     expect(body).toContain("I used the wire form");
   });
+
+  /**
+   * The parent of a child that stopped is named, because its own thread still says an
+   * agent holds the turn and this comment is the only place the death is reported
+   * (`domain/work/parked-parent.ts`).
+   */
+  test("a stopped run on a node whose parent is parked says so", () => {
+    const parked = { parent: 42, open: true, parked: true };
+    for (const endedBecause of ["failed", "stopped"]) {
+      const body = buildCommentBody({
+        agent: "engineer",
+        notify: "octocat",
+        endedBecause,
+        isSubIssue: true,
+        parentWait: parked,
+        runUrl: "http://example.com/run/1",
+        output: "Work in progress.",
+      });
+      expect(body, endedBecause).toContain("Parent #42");
+      expect(body, endedBecause).toContain("parked on the work under it");
+    }
+  });
+
+  /** A parent that is not parked is nobody's business in this comment. */
+  test("an ordinary ending, or a parent that is not waiting, keeps the sentence out", () => {
+    const parked = { parent: 42, open: true, parked: true };
+    const finished = buildCommentBody({
+      agent: "engineer",
+      notify: "octocat",
+      endedBecause: "completed",
+      isSubIssue: true,
+      parentWait: parked,
+      runUrl: "http://example.com/run/1",
+      output: "All done.",
+    });
+    expect(finished).not.toContain("Parent #42");
+    const elsewhere = buildCommentBody({
+      agent: "engineer",
+      notify: "octocat",
+      endedBecause: "failed",
+      isSubIssue: true,
+      parentWait: { parent: 42, open: true, parked: false },
+      runUrl: "http://example.com/run/1",
+      output: "Work in progress.",
+    });
+    expect(elsewhere).not.toContain("Parent #42");
+  });
 });
 
 describe("post-result-comment.ts main", () => {
@@ -1145,6 +1192,47 @@ describe("post-result-comment.ts main", () => {
       expect(r.status).toBe(0);
       const posted = r.ghCalls.find((c) => c.join(" ").includes("POST"))?.join(" ") ?? "";
       expect(posted).not.toContain("@octocat");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  /**
+   * The parent context is read where the parent is known: an issue's native parent,
+   * and only when this comment is one that says the run stopped.
+   */
+  test("a failed run on a parked parent's child names the parent", () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
+    writeFileSync(join(dir, "atomaton_output.txt"), "Work in progress.");
+    try {
+      const r = runWithFakeGh(
+        scriptPath("post-result-comment.ts"),
+        // prettier-ignore
+        ["--number", "5", "--type", "issue", "--agent", "engineer", "--notify", "octocat", "--ended-because", "failed", "--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt")],
+        {
+          cwd: dir,
+          env: { GITHUB_REPOSITORY: "owner/repo" },
+          rules: [
+            { match: ["comments", "POST"], stdout: "42" },
+            // The parent's own thread first: its path contains the state read's path.
+            {
+              match: ["api", "repos/owner/repo/issues/4/comments"],
+              stdout: JSON.stringify([
+                { id: 900, body: "<!-- atomaton:ended=waiting answers=55 run=99 -->", user: { type: "Bot" } },
+              ]),
+            },
+            { match: ["api", "repos/owner/repo/issues/4"], stdout: JSON.stringify({ state: "open", labels: [] }) },
+            { match: ["api", "repos/owner/repo/issues/5"], stdout: JSON.stringify({ state: "open", labels: [] }) },
+            {
+              match: ["graphql", "parent{number}"],
+              stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 4 } } } } }),
+            },
+          ],
+        },
+      );
+      expect(r.status).toBe(0);
+      const posted = r.ghCalls.find((c) => c.join(" ").includes("POST"))?.join(" ") ?? "";
+      expect(posted).toContain("Parent #4");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

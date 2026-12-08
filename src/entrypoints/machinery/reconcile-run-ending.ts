@@ -161,11 +161,14 @@ import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
 import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
+import { parkedParentOf } from "../../adapters/github/parked-parent.ts";
 import { endingWalkReaders, readers } from "../../adapters/github/thread.ts";
 import { turnHeader } from "../../adapters/github/turn-comment.ts";
 import { recoveryLines } from "../../domain/work/comment-command.ts";
 import { handoverFailureNotice, wrapUpHandover } from "../../domain/work/handover.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
+import { mentionPrefix } from "../../domain/work/mention.ts";
+import { parkedParentLine, type ParentWait } from "../../domain/work/parked-parent.ts";
 import { askStanding } from "../../domain/work/thread.ts";
 import type { ReadableStanding } from "../../domain/work/thread-standing.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
@@ -209,6 +212,22 @@ export interface ReconcileRunEndingArgs {
 export const ref = defineScript<ReconcileRunEndingArgs>(import.meta.url);
 
 /**
+ * Who to tell, resolved the same way both notices resolve it.
+ *
+ * Best effort, always: a thread that cannot be read costs the mention, never the
+ * notice. `resolveNotify` already answers the repository owner rather than nobody when
+ * no requester can be found, so an empty string here is a read that threw.
+ */
+function notifyOn(repo: string, number: number): string {
+  try {
+    return resolveNotify(repo, number);
+  } catch (error) {
+    console.error(`::warning::could not resolve who to notify: ${(error as Error).message}`);
+    return "";
+  }
+}
+
+/**
  * The notice a run that never reported leaves behind, addressed to a person.
  *
  * It says what happened, that nothing was decided, and the two ways forward —
@@ -223,12 +242,25 @@ export const ref = defineScript<ReconcileRunEndingArgs>(import.meta.url);
  * script. No `atomaton:agent` tag: like the failure notice, this is not the
  * agent's result comment, and tagging it as one would file it with the runs that
  * reported.
+ *
+ * It mentions the person it is for. It used to mention nobody, and a run that claimed
+ * the turn and then vanished is the shape where the whole point is that no run is
+ * coming: `resolveNotify` is the same resolution both handover writers use, so a
+ * notice nobody is told about does not exist.
+ *
+ * `parentWait`, like the handover notice's, says when the node's parent is parked on
+ * the work under it (`domain/work/parked-parent.ts`): the run that would have closed
+ * this issue is the one that died.
  */
 export function missingEndingNotice(
   agent: string,
   runUrl: string,
   identity: { ask: number; watchRunId: number },
+  notify = "",
+  parentWait?: ParentWait,
 ): string {
+  const parent = parkedParentLine(parentWait);
+  const who = mentionPrefix(notify).trim();
   const lines = [
     ...turnHeader({ ended: "done", audience: "person", answers: identity.ask, run: identity.watchRunId }),
     // The subject is the ASK, not the run (#285): what the reader needs to know is
@@ -236,11 +268,12 @@ export function missingEndingNotice(
     // the older wording ("the run ended without posting its result") put the run
     // first and read as blame aimed at whatever completed, which the two false
     // notices this replaced had already shown the cost of.
-    `Atomaton: this request was taken up, but no answer was posted for it. The run that claimed it was cancelled, lost its runner, timed out, or finished without writing one.`,
+    `${who === "" ? "" : `${who} — `}Atomaton: this request was taken up, but no answer was posted for it. The run that claimed it was cancelled, lost its runner, timed out, or finished without writing one.`,
     "",
     "Nothing was decided by that run: whatever it reached — commits, pull requests,",
     "saved history — is whatever reached GitHub before it stopped. Its log:",
     runUrl,
+    ...(parent === undefined ? [] : ["", parent]),
     "",
     ...recoveryLines(agent),
   ];
@@ -410,16 +443,16 @@ function settleHandoverNeverTaken(args: {
   // otherwise the thread's (the person's command, or the marker's) — and who to tell,
   // resolved the same way the inside writer resolves it.
   const agent = args.agent ?? (mostRecentAgentOn(repo, number) || "atomaton");
-  let notify = "";
-  try {
-    notify = resolveNotify(repo, number);
-  } catch (error) {
-    console.error(`::warning::could not resolve who to notify: ${(error as Error).message}`);
-  }
+  const notify = notifyOn(repo, number);
 
   // The inside writer's own two functions: one wording for the one fact, so a person
-  // reading the thread cannot tell which side of the run wrote it.
-  const body = handoverRecordBody(decision.record, handoverFailureNotice(agent, runUrl, notify).join("\n"));
+  // reading the thread cannot tell which side of the run wrote it. `parkedParentOf`
+  // adds the parent when it is parked on this node — the run that died is the one that
+  // would have carried it to the close that park waits for (`parked-parent.ts`).
+  const body = handoverRecordBody(
+    decision.record,
+    handoverFailureNotice(agent, runUrl, notify, parkedParentOf(repo, number)).join("\n"),
+  );
   const posted = commentOnDetailed(repo, number, body);
   if (!posted.ok) {
     console.error(
@@ -565,8 +598,15 @@ function main(): void {
   // `answers=<claimed ask> run=<this watch>` — so posting it both tells a person
   // and closes the ask, which is what keeps the notice a once-per-ask event.
   // Posted before the label work, because the comment — not the label — is what
-  // the guard reads.
-  const body = missingEndingNotice(agent, values["run-url"] ?? "", { ask: claimedAsk, watchRunId });
+  // the guard reads. The mention and the parent context are resolved here, at the
+  // write, because both are read off a thread that may have moved since the gates.
+  const body = missingEndingNotice(
+    agent,
+    values["run-url"] ?? "",
+    { ask: claimedAsk, watchRunId },
+    notifyOn(repo, number),
+    parkedParentOf(repo, number),
+  );
   const posted = commentOnDetailed(repo, number, body);
   if (!posted.ok) {
     console.error(`::error::reconcile-run-ending: could not post the notice on #${number}: ${posted.stderr || posted.stdout}`);

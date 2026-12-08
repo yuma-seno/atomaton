@@ -83,6 +83,7 @@ import { parseArgs } from "node:util";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
+import { parkedParentOf } from "../../adapters/github/parked-parent.ts";
 import { endingWalkReaders } from "../../adapters/github/thread.ts";
 import { handoverFailureNotice, wrapUpHandover } from "../../domain/work/handover.ts";
 import { askStanding } from "../../domain/work/thread.ts";
@@ -202,7 +203,10 @@ function main(): void {
 
   const body = handoverRecordBody(
     decision.record,
-    handoverFailureNotice(agent, values["run-url"] ?? "", notify).join("\n"),
+    // The parent, when it is parked on this node: the run that died is the one that
+    // would have carried this issue to the close the park waits for, and no other
+    // thread says the parent is waiting (`parked-parent.ts`).
+    handoverFailureNotice(agent, values["run-url"] ?? "", notify, parkedParentOf(repo, number)).join("\n"),
   );
   const posted = commentOnDetailed(repo, number, body);
   if (!posted.ok) {

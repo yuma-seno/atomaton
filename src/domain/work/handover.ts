@@ -76,6 +76,7 @@
  */
 import { recoveryLines } from "./comment-command.ts";
 import { mentionPrefix } from "./mention.ts";
+import { parkedParentLine, type ParentWait } from "./parked-parent.ts";
 import type { RunStatusRead } from "./stale-lock.ts";
 
 /** The three states a handover can stand in. There is no fourth, and none of them is "nobody". */
@@ -272,14 +273,28 @@ export function wrapUpHandover(args: {
  * It does not say which step failed: a step cannot read the name of the one before it
  * that exited non-zero, and a guessed one would be a fact a person acts on. The log,
  * which the notice links, names it.
+ *
+ * `parentWait` is the parent that is parked on this node, when there is one. The run
+ * this notice reports is the one that would have carried the node to the close that
+ * park waits for, so the person reading this is the only one who can either resume the
+ * work or close it and let the parent go (`parked-parent.ts`). It is a sentence of the
+ * notice and not a part of the record: the tags around it say whose the turn is, and
+ * nothing here moves it.
  */
-export function handoverFailureNotice(agent: string, runUrl: string, notify = ""): string[] {
+export function handoverFailureNotice(
+  agent: string,
+  runUrl: string,
+  notify = "",
+  parentWait?: ParentWait,
+): string[] {
+  const parent = parkedParentLine(parentWait);
   return [
     `${mentionPrefix(notify)}this run stopped before it took the turn — no further run is coming for it.`,
     "",
     "No agent ran for it, so it decided nothing and nothing of its own was committed or",
     "merged. Its log names what stopped it:",
     runUrl,
+    ...(parent === undefined ? [] : ["", parent]),
     "",
     ...recoveryLines(agent),
   ];

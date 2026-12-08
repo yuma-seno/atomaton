@@ -566,6 +566,39 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com
 }
 
 /**
+ * Whether this node's newest turn event is a park on the agents working under it, with
+ * no run of its own on top of it.
+ *
+ * The park is the `waiting` ending a child-starting tool writes when it ends its run
+ * (`turn.ts`), and it is collected by the aggregation that runs when the last child
+ * closes. The SAME verb written by `post-result-comment` is a validation's hold on its
+ * checks (`awaitingChecks`, #937/#965), and a node held for its checks is not waiting
+ * for a child — the two are told apart by the writer, exactly as
+ * `commentWouldBeRemoved` tells them apart.
+ *
+ * A park somebody RE-TOOK is not one either: a re-invoked parent claims the parked ask
+ * without writing a turn event, so the `waiting` ending stays newest while its run
+ * works under it. That is the `claimed` half of `openClaimOn`, and it is read here for
+ * the same reason — a node with a run on it is working, not waiting for its children.
+ *
+ * Throws when the thread cannot be read, like every other reader here. Its one caller
+ * (`parked-parent.ts`) answers that by leaving its sentence out, which is the notice's
+ * rule rather than this reader's: an addition to a dead run's notice may not be
+ * invented about a parent nobody could read, and it may not be dropped as though the
+ * read had said "no" either. Both leave the sentence unsaid; neither is this function
+ * guessing.
+ */
+export function parkedOn(repo: string, number: string | number): boolean {
+  const shaped = readComments(repo, number);
+  if (shaped.events[shaped.events.length - 1] !== "waiting") return false;
+  if (newestWaiting(shaped.comments)?.awaitingChecks === true) return false;
+  // The park's own claim. `readers.claim` answers a comment that claims a turn without
+  // ending one, which is the re-invoked parent's shape.
+  const last = shaped.comments[shaped.comments.length - 1];
+  return last === undefined || readers.claim(last.body) === undefined;
+}
+
+/**
  * The claim a node's thread leaves open, when one is, and what kind of hold it is
  * (#208).
  *

@@ -269,4 +269,20 @@ describe("handoverFailureNotice", () => {
   test("with nobody to mention it addresses nobody, rather than an empty `@`", () => {
     expect(handoverFailureNotice("engineer", "").join("\n")).not.toContain("@ ");
   });
+
+  /**
+   * The parent that is parked on this node: the run this notice reports is the close
+   * that park was waiting for, so the person is told which node is stuck behind it.
+   * A notice with no parent read — or one that is not waiting — keeps its words.
+   */
+  test("a parent parked on the node is named, and nothing else is", () => {
+    const withParent = handoverFailureNotice("engineer", "https://example.test/runs/1", "someone", {
+      parent: 42,
+      open: true,
+      parked: true,
+    }).join("\n");
+    expect(withParent).toContain("Parent #42");
+    expect(withParent).toContain("no further run is coming for it");
+    expect(handoverFailureNotice("engineer", "https://example.test/runs/1").join("\n")).not.toContain("Parent #");
+  });
 });

@@ -88,8 +88,17 @@ function rulesFor(
     postCode?: number;
     state?: "open" | "closed";
     wearing?: string[];
+    /**
+     * The node's parent, with the parent's own thread — the read the parked-parent
+     * sentence makes (`adapters/github/parked-parent.ts`). Absent means the parent
+     * lookup is answered by no rule, which is the read that failed.
+     */
+    parent?: { number: number; open?: boolean; comments?: Record<string, unknown>[] };
   } = {},
 ): FakeGhRules {
+  const parkedComments = opts.parent?.comments ?? [
+    { id: 900, body: '<!-- atomaton:ended=waiting answers=41 run=9 -->', user: { type: "Bot" }, created_at: PLACED_AT },
+  ];
   const rules: FakeGhRules = [
     // Order matters: the comments path CONTAINS the issue path, so the more
     // specific rule is listed first. The `--jq` form is `mostRecentAgentOn`'s
@@ -103,6 +112,13 @@ function rulesFor(
       stdout: opts.commentsStdout ?? JSON.stringify(opts.comments ?? []),
     },
   ];
+  if (opts.parent !== undefined) {
+    // Before the parent's state read, whose path the comments path contains.
+    rules.push({
+      match: ["api", `repos/${REPO}/issues/${opts.parent.number}/comments`],
+      stdout: JSON.stringify(parkedComments),
+    });
+  }
   // The state read `applyTurnLabels` has made since #352, answered only when a test
   // names the state — the tests that do not keep the pre-#352 shape, where the
   // labels moved without consulting the node. The Issues-API shape, labels
@@ -113,6 +129,17 @@ function rulesFor(
     rules.push({
       match: ["api", `repos/${REPO}/issues/${NUMBER}`],
       stdout: JSON.stringify({ state: opts.state, labels: wearing.map((name) => ({ name })) }),
+    });
+  }
+  if (opts.parent !== undefined) {
+    rules.push({
+      match: ["api", `repos/${REPO}/issues/${opts.parent.number}`],
+      stdout: JSON.stringify({ state: opts.parent.open === false ? "closed" : "open", labels: [] }),
+    });
+    // GitHub's own sub-issue link, which is how the parent is known at all.
+    rules.push({
+      match: ["graphql", "parent{number}"],
+      stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: opts.parent.number } } } } }),
     });
   }
   rules.push(
@@ -170,6 +197,58 @@ describe("reconcile-run-ending.ts", () => {
     expect(body).not.toMatch(/session was saved/i);
 
     expect(r.ghCalls.some((argv) => argv.includes("--remove-label"))).toBe(true);
+  });
+
+  /**
+   * The parent context: a node whose parent is parked on the work under it. Its own
+   * thread still says an agent holds the turn, and this notice is the only place the
+   * death is reported — so the person is told which node is waiting on them.
+   */
+  test("the missing-ending notice names a parent that is parked on the node", () => {
+    const comments = [apiComment(ending("done", 41, 9, "engineer")), apiComment(claim())];
+    const r = run(argv(), rulesFor({ comments, parent: { number: 3 } }));
+    expect(r.status).toBe(0);
+    const body = postedNotice(r);
+    expect(body).toContain("Parent #3");
+    expect(body).toContain("parked on the work under it");
+    // The mention reaches the person the parent is waiting on them for: this notice
+    // used to name nobody at all.
+    expect(body).toContain(" — Atomaton: this request was taken up");
+  });
+
+  test("a parent that is not parked is not named — the notice keeps its silence", () => {
+    const comments = [apiComment(ending("done", 41, 9, "engineer")), apiComment(claim())];
+    const r = run(
+      argv(),
+      // The parent's newest event is a returned ending, not a park.
+      rulesFor({ comments, parent: { number: 3, comments: [apiComment(ending("done", 41, 9, "engineer"))] } }),
+    );
+    expect(r.status).toBe(0);
+    expect(postedNotice(r)).not.toContain("Parent #3");
+  });
+
+  test("a parent that closed is not named either", () => {
+    const comments = [apiComment(ending("done", 41, 9, "engineer")), apiComment(claim())];
+    const r = run(argv(), rulesFor({ comments, parent: { number: 3, open: false } }));
+    expect(r.status).toBe(0);
+    expect(postedNotice(r)).not.toContain("Parent #3");
+  });
+
+  /**
+   * #621 review: a park somebody took again is a run working, not a turn waiting. A
+   * re-invoked parent claims the parked ask without writing a turn event, so the
+   * `waiting` ending stays newest — and the sentence saying it is waiting on the child
+   * would be false while that run is the very one that may resume it.
+   */
+  test("a parent whose park was taken again is not named", () => {
+    const comments = [apiComment(ending("done", 41, 9, "engineer")), apiComment(claim())];
+    const parentComments = [
+      { id: 900, body: "<!-- atomaton:ended=waiting answers=41 run=9 -->", user: { type: "Bot" }, created_at: "2026-10-24T09:00:00Z" },
+      { id: 901, body: "<!-- atomaton:took=41 run=12 -->", user: { type: "Bot" }, created_at: "2026-10-24T09:05:00Z" },
+    ];
+    const r = run(argv(), rulesFor({ comments, parent: { number: 3, comments: parentComments } }));
+    expect(r.status).toBe(0);
+    expect(postedNotice(r)).not.toContain("Parent #3");
   });
 
   /**
@@ -503,6 +582,22 @@ describe("reconcile-run-ending.ts", () => {
       expect(edits.some((call) => call.includes("--remove-label") && call.includes("atomaton/in-progress")), conclusion).toBe(true);
       expect(edits.some((call) => call.includes("--add-label") && call.includes("atomaton/waiting-for-person")), conclusion).toBe(true);
     }
+  });
+
+  /**
+   * The same record, on a node whose parent is parked on it — the shape #621 is about:
+   * the dead run is the one that would have carried this node to the close the parent's
+   * park waits for, and nothing on the parent's thread will ever say so.
+   */
+  test("the settlement names the parent that is parked on the node", () => {
+    const r = run(
+      argv({ "display-title": `#${NUMBER}`, conclusion: "cancelled" }),
+      rulesFor({ comments: [command("/engineer\nfix the flake please", ASK)], parent: { number: 3 } }),
+    );
+    expect(r.status).toBe(0);
+    const body = postedNotice(r);
+    expect(body).toContain("Parent #3");
+    expect(body).toContain("parked on the work under it");
   });
 
   test("the same run settled once: a thread carrying the record settles nothing more", () => {
