@@ -274,7 +274,7 @@ const READ_SCHEMA = z.object({
   path: z
     .string()
     .describe(
-      "File to read. Relative to the working directory, or absolute. A line or a range may be written into it -- `src/x.ts:120-260`, both ends included -- and then no other argument is needed.",
+      "File to read. Relative to the working directory, or absolute. A line or a range may be written into it -- `src/x.ts:120-260`, both ends included -- and then no other argument is needed. A character position may follow the line as `src/x.json:1@5001`, which is how a line too wide for one result is continued.",
     ),
   offset: z
     .number()
@@ -306,18 +306,24 @@ const READ_SCHEMA = z.object({
  * A file may hold a colon in its name: `read` tries the literal path first and only
  * reads the tail as a range when no such file exists. Hence null, rather than a guess,
  * when the tail is not one.
+ *
+ * `@` is a character position inside the line it follows -- `src/x.json:1@5001` starts
+ * the first line at its 5,001st character. It exists because one line can be wider than
+ * a whole result: the continuation of such a line is a position no line number can
+ * name, and it is written in `path` for the same reason the range is (#607, #658).
  */
-function rangeInPath(arg: string): { path: string; offset: number; limit?: number } | null {
+function rangeInPath(arg: string): { path: string; offset: number; limit?: number; column?: number } | null {
   const at = arg.lastIndexOf(":");
   if (at <= 0) return null;
-  const found = /^([1-9]\d*)(?:-([1-9]\d*))?$/.exec(arg.slice(at + 1));
+  const found = /^([1-9]\d*)(?:@([1-9]\d*))?(?:-([1-9]\d*))?$/.exec(arg.slice(at + 1));
   if (!found) return null;
   const from = Number(found[1]);
-  const to = found[2] === undefined ? undefined : Number(found[2]);
+  const column = found[2] === undefined ? undefined : Number(found[2]);
+  const to = found[3] === undefined ? undefined : Number(found[3]);
   if (to !== undefined && to < from) {
     throw new Error(`'${arg}' is not a range: it ends at line ${to}, before line ${from}.`);
   }
-  return { path: arg.slice(0, at), offset: from, limit: to === undefined ? undefined : to - from + 1 };
+  return { path: arg.slice(0, at), offset: from, limit: to === undefined ? undefined : to - from + 1, column };
 }
 
 /**
@@ -357,31 +363,72 @@ function readFile(a: z.infer<typeof READ_SCHEMA>): McpToolResult {
 
   const total = lines.length;
   const from = a.offset ?? range?.offset ?? 1;
+  // Where a read starts inside its first line: 1 for the whole line, and the position a
+  // split line's marker named for the next window of it.
+  const column = range?.column ?? 1;
   if (total === 0) return { text: `${shown(full)} is empty.` };
   if (from > total) throw new Error(`'${a.path}' has ${total} lines; offset ${from} is past the end.`);
+  const startsAt = lines[from - 1] ?? "";
+  if (column > 1 && column > startsAt.length) {
+    throw new Error(
+      `line ${from} of '${a.path}' is ${startsAt.length} characters; character ${column} is past its end.`,
+    );
+  }
 
   const wanted = Math.min(a.limit ?? range?.limit ?? DEFAULT_READ_LINES, total - from + 1);
   const out: string[] = [];
   let used = 0;
+  let last = from - 1;
+  // Set when the line this read starts on is wider than the whole budget, so what comes
+  // back of it is a window: `next` is the character the marker continues from.
+  let split: { line: number; next: number; of: number } | null = null;
   for (let i = 0; i < wanted; i += 1) {
-    const numbered = `${from + i}\t${lines[from + i - 1]}`;
+    const at = from + i;
+    const whole = lines[at - 1] ?? "";
+    // Only the first line shown is entered part-way: a column is a position in one line,
+    // and every line after it is taken from its own start.
+    const text = at === from ? whole.slice(column - 1) : whole;
+    const numbered = `${at}\t${text}`;
     // The budget, rather than the line count, is usually what stops this. Both are
     // reported the same way, because to the caller they are the same event.
-    if (used + numbered.length + 1 > TOOL_OUTPUT_BUDGET) break;
-    out.push(numbered);
-    used += numbered.length + 1;
+    if (used + numbered.length + 1 <= TOOL_OUTPUT_BUDGET) {
+      out.push(numbered);
+      used += numbered.length + 1;
+      last = at;
+      continue;
+    }
+    // Nothing is shown yet, so this one line alone is wider than the whole budget. No
+    // line position gets past it -- the marker used to name the offset it had just been
+    // given, so the answer was `lines 1-0 of 1`, an empty body and `Continue with
+    // read(path: "...:1")`, and no read ever advanced (#1060). A window of its
+    // characters is what the budget can afford instead, and the marker below continues
+    // from the character after the window.
+    if (out.length === 0) {
+      const prefix = `${at}\t`;
+      const cut = (shown: number) =>
+        ` ... [line ${at} cut for display: characters ${column}-${column + shown - 1} of ${whole.length}]`;
+      // Two takes, because the cut marker is part of the line and its length depends on
+      // the numbers in it: the second is the one measured against the marker it prints.
+      // Both are under `text.length`, since reaching this branch at all means the whole
+      // line was wider than the budget.
+      const room = Math.max(1, TOOL_OUTPUT_BUDGET - prefix.length - 1);
+      const take = Math.max(1, TOOL_OUTPUT_BUDGET - prefix.length - cut(room).length - 1);      out.push(`${prefix}${text.slice(0, take)}${cut(take)}`);
+      last = at;
+      split = { line: at, next: column + take, of: whole.length };
+    }
+    break;
   }
 
-  const last = from + out.length - 1;
   // A `path` rather than an added `offset`, because every recorded failure of this
   // marker -- #607, #627, #644, #658 -- is a call whose second argument never reached
   // the server: an instruction to add one is an instruction that caller cannot follow.
   // The offset form stays named for a caller that can add one, since it is shorter.
-  const more =
-    last < total
+  const more = split
+    ? `\n\n[line ${split.line} is longer than one result: characters ${column}-${split.next - 1} of ${split.of} are above${split.line < total ? `, with ${total - split.line} line(s) after it` : ""}. Continue with read(path: "${shown(full)}:${split.line}@${split.next}").]`
+    : last < total
       ? `\n\n[${total - last} more lines. Continue with read(path: "${shown(full)}:${last + 1}"), or add offset: ${last + 1} to this call.]`
       : "";
-  log(`read ${shown(full)} ${from}-${last}/${total}`);
+  log(`read ${shown(full)} ${from}-${last}/${total}${split ? `, line ${split.line} split at character ${split.next}` : ""}`);
   return { text: `${shown(full)} lines ${from}-${last} of ${total}\n\n${out.join("\n")}${more}` };
 }
 
@@ -443,7 +490,7 @@ const GREP_SCHEMA = z.object({
     .int()
     .min(1)
     .optional()
-    .describe(`How many lines to show. Default ${DEFAULT_MAX_MATCHES}. With context set, the surrounding lines count towards it. The count line reports how many lines matched in total; the result says when showing stopped early, and why.`),
+    .describe(`How many lines to show. Default ${DEFAULT_MAX_MATCHES}. With context set, the surrounding lines count towards it. When the limit is not reached the count line reports how many lines matched in total; when it is, the count says "at least" and the result says the total is not known.`),
   case_sensitive: z.boolean().optional().default(true).describe("Match case. Default true."),
 });
 
@@ -605,6 +652,8 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
   // `-m` is per file, not per search, so it does not bound the answer -- a hundred
   // files each stopping at the limit still returns a hundred times it. The bound that
   // holds is the slice below; this only stops one pathological file filling the buffer.
+  // It also decides what the count line can claim: a file that reached this many lines
+  // was cut by the search itself, so from that point the count is a lower bound.
   args.push(`-m${limit + 1}`, "-e", a.pattern, "--");
 
   // grep searches each operand in turn and keeps no record of the places it has
@@ -704,8 +753,14 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
   }
 
   const dropped = found.length - kept.length;
-  const note =
-    dropped > 0
+  // Whether the search's own cap was reached. `-m limit+1` is per file, so one file with
+  // more matches than that made grep stop emitting: from here on `found` is a lower
+  // bound, and the number that follows is not a total anything here can know (#1060).
+  // Below the cap nothing was cut short, so it is the total exactly.
+  const capped = found.length > limit;
+  const note = capped
+    ? `\n\n[max_matches ${limit} reached, so the count above is a lower bound rather than the total. Narrow the pattern, set glob, or raise max_matches.]`
+    : dropped > 0
       ? `\n\n[${dropped} or more further lines. Narrow the pattern, set glob, or raise max_matches.]`
       : "";
   // Lines, not matches: with context set, most of them are the lines around one.
@@ -713,9 +768,10 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
   // The count is what the search found, not what the budget left: the note below counts
   // the same lines, so a count of shown lines made the two numbers disagree -- "0
   // matching line(s)" beside "4 or more further lines" -- and the smaller one reads as
-  // no match. Shown + dropped is found, whichever of them is zero.
-  log(`grep ${a.pattern} -> ${found.length} matched, ${kept.length} shown${dropped > 0 ? `, ${dropped} dropped` : ""}`);
-  return { text: `${found.length} ${what} under ${targets.join(", ")}${skipNote} (${caseNote}):\n\n${kept.join("\n")}${note}` };
+  // no match. Shown + dropped is found, whichever of them is zero. A capped count says
+  // "at least", because the cap is what stopped the search counting.
+  log(`grep ${a.pattern} -> ${capped ? "at least " : ""}${found.length} matched, ${kept.length} shown${dropped > 0 ? `, ${dropped} dropped` : ""}`);
+  return { text: `${capped ? "at least " : ""}${found.length} ${what} under ${targets.join(", ")}${skipNote} (${caseNote}):\n\n${kept.join("\n")}${note}` };
 }
 
 const GLOB_SCHEMA = z.object({

@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 // includes the run's own `TYPE` and `NUMBER`. See `hermeticEnv`.
 import { hermeticEnv, makeConfigDir } from "../../../entrypoints/machinery/testing/harness.ts";
 import { WORKSPACE_PATH } from "../../../domain/work/workspace.ts";
-import { fetchBodyPath } from "./lib/fetch-body.ts";
+import { FETCH_BODY_FILE_BUDGET, fetchBodyPath } from "./lib/fetch-body.ts";
 
 const SCRIPTS_DIR = join(process.cwd(), "src/entrypoints/tools/mcp");
 import { FAKE_GH_IMPL } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
@@ -598,6 +598,34 @@ describe("mcp/github.ts", () => {
     }
   });
 
+  /**
+   * #1065: a branch that was never published has no remote tip to be compared against,
+   * and the counts used to come back 0/0 — which reads as "in sync" and left a branch
+   * with nothing on origin looking synchronized.
+   */
+  test("sync_branch reports a missing remote branch without counts it did not measure", async () => {
+    const { root, work } = makeRemoteBranchFixture();
+    try {
+      // Local, and never pushed: the remote has no `atomaton/issue-2` at all.
+      git(work, "checkout", "-b", "atomaton/issue-2");
+
+      const response = await sendRequest(
+        "github.ts",
+        { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "sync_branch", arguments: {} } },
+        { BRANCH: "atomaton/issue-2" },
+        work,
+      );
+      const result = JSON.parse(response.result.content[0].text) as { status: string; ahead: unknown; behind: unknown };
+      expect(result.status).toBe("remote_missing");
+      expect(result.ahead, "0 is a measurement, and this branch took none").not.toBe(0);
+      expect(result.behind, "0 is a measurement, and this branch took none").not.toBe(0);
+      expect(result.ahead).toBeNull();
+      expect(result.behind).toBeNull();
+    } finally {
+      removeTemp(root);
+    }
+  });
+
   test("create_pr rejects an unsynchronized HEAD without pushing", async () => {
     const { root, seed, work } = makeRemoteBranchFixture();
     try {
@@ -952,6 +980,67 @@ describe("mcp/github.ts", () => {
         opsLog(dir).filter((entry) => entry.op === "dispatch-elsewhere"),
         "a run that continues is not parked",
       ).toHaveLength(0);
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
+
+  /**
+   * #1065: the waiting comment IS the ask the validation run claims.
+   *
+   * A post that failed used to be dispatched behind anyway — empty `ask`, a dispatch the
+   * validation run refuses downstream, and `validation_dispatched: true` telling the
+   * calling agent CI was on its way while nothing was.
+   */
+  test("create_pr dispatches no validation when its waiting comment could not be posted", async () => {
+    const { root, seed, work } = makeRemoteBranchFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-pr-ask-postfail-"));
+    const log = join(dir, "gh.log");
+    try {
+      git(seed, "branch", "atomaton/issue-12");
+      git(seed, "push", "origin", "atomaton/issue-12");
+      git(work, "fetch", "origin");
+
+      const response = await sendRequest(
+        "github.ts",
+        {
+          jsonrpc: "2.0", id: 26, method: "tools/call",
+          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "reviewer" } },
+        },
+        {
+          BRANCH: "atomaton/issue-1",
+          TYPE: "issue",
+          NUMBER: "1",
+          AGENT: "engineer",
+          ATOMATON_RUN_DIR: dir,
+          ATOMATON_OPS_LOG: join(dir, "ops.log"),
+          ...fakeGhSeam(),
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
+            { match: ["pr", "list"], stdout: "[]" },
+            { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
+            // The waiting comment, and the notice the failure path posts after it.
+            { match: ["issue", "comment", "--body"], code: 1, stdout: "gh: Validation Failed (HTTP 422)" },
+            { match: ["workflow", "run"], stdout: "" },
+            { match: ["api", "issues/123"], stdout: JSON.stringify({ body: "", login: "someone", type: "User" }) },
+            { match: ["pr", "comment"], stdout: "" },
+          ]),
+        },
+        work,
+      );
+      expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
+      const answer = JSON.parse(response.result.content[0].text);
+      expect(answer.validation_dispatched).toBe(false);
+      expect(answer.note).toContain("could not be posted");
+      expect(answer.note).toContain("HTTP 422");
+      const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+      expect(
+        calls.some((argv) => argv[0] === "workflow" && argv[1] === "run"),
+        "a dispatch with no ask to name is refused downstream, so it is not sent",
+      ).toBe(false);
+      expect(opsLog(dir).filter((entry) => entry.op === "dispatch-elsewhere")).toHaveLength(0);
     } finally {
       removeTemp(root);
       removeTemp(dir);
@@ -3221,6 +3310,7 @@ describe("mcp/github.ts", () => {
             FAKE_GH_RESPONSES: JSON.stringify([
               { match: ["issue", "list"], stdout: JSON.stringify([{ number: 644, title: "search   server reports nothing" }]) },
               // Both comments posted on this path: the report, then the directive.
+              { match: ["issue", "comment", "--body"], stdout: "https://github.com/owner/repo/issues/644#issuecomment-900" },
               { match: ["api", "issues/644/comments", "POST"], stdout: "901" },
               { match: ["api", "issues/644/comments"], stdout: JSON.stringify([{ id: 901, body: "<!-- atomaton:dispatch=atomaton -->" }]) },
               { match: ["api", "issues/644"], stdout: JSON.stringify({ state: "open" }) },
@@ -3240,9 +3330,15 @@ describe("mcp/github.ts", () => {
         const calls = callsIn(log);
         expect(calls.some((argv) => argv[0] === "issue" && argv[1] === "create"), "nothing new was filed").toBe(false);
 
+        // The report rides on `gh issue comment` and the directive on `gh api`, so both
+        // bodies are read out of their own argv.
         const posted = calls
-          .filter((argv) => argv[0] === "api" && argv.includes("POST"))
-          .map((argv) => argv[argv.indexOf("-f") + 1] ?? "");
+          .map((argv) => {
+            if (argv[0] === "api" && argv.includes("POST")) return argv[argv.indexOf("-f") + 1] ?? "";
+            if (argv[0] === "issue" && argv[1] === "comment") return argv[argv.indexOf("--body") + 1] ?? "";
+            return "";
+          })
+          .filter(Boolean);
         // The second report is not thrown away: the run on that issue is the reader
         // that would otherwise never see it.
         expect(posted.some((body) => body.includes("Seen again on main."))).toBe(true);
@@ -3303,7 +3399,7 @@ describe("mcp/github.ts", () => {
             FAKE_GH_LOG: log,
             FAKE_GH_RESPONSES: JSON.stringify([
               { match: ["issue", "list"], stdout: JSON.stringify([{ number: 644, title: "search   server reports nothing" }]) },
-              { match: ["api", "issues/644/comments", "POST"], stdout: "901" },
+              { match: ["issue", "comment", "--body"], stdout: "https://github.com/owner/repo/issues/644#issuecomment-901" },
             ]),
           },
         );
@@ -3311,12 +3407,52 @@ describe("mcp/github.ts", () => {
         expect(JSON.parse(r.result.content[0].text)).toMatchObject({ number: 644, duplicate_of: 644, linked: true });
 
         const posted = callsIn(log)
-          .filter((argv) => argv[0] === "api" && argv.includes("POST"))
-          .map((argv) => argv[argv.indexOf("-f") + 1] ?? "");
+          .filter((argv) => argv[0] === "issue" && argv[1] === "comment")
+          .map((argv) => argv[argv.indexOf("--body") + 1] ?? "");
         expect(posted).toHaveLength(1);
         // The report itself lands: this drops the marker, not the words around it.
         expect(posted[0]).toContain("Seen again on main.");
         expect(posted[0]).not.toContain("atomaton:took");
+      } finally {
+        removeTemp(dir);
+        removeTemp(configDir);
+      }
+    });
+
+    /**
+     * #1065: a link comment that did not land is a report nobody received.
+     *
+     * The note used to say the report "was put on that issue as a comment" whatever
+     * `gh` answered, so the caller was told the one thing that would stop it retrying.
+     */
+    test("a duplicate whose report could not be posted says so instead of claiming it landed", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-root-duplicate-postfail-"));
+      const configDir = makeConfigDir({ agents: { on_agent_issue: "off" } });
+      try {
+        const r = await sendRequest(
+          "github.ts",
+          {
+            jsonrpc: "2.0", id: 534, method: "tools/call",
+            params: { name: "create_root_issue", arguments: { title: "Search server reports nothing", body: "Seen again on main." } },
+          },
+          {
+            ...fakeGhSeam(),
+            NUMBER: "21",
+            ATOMATON_MACHINERY_ROOT: configDir,
+            FAKE_GH_RESPONSES: JSON.stringify([
+              { match: ["issue", "list"], stdout: JSON.stringify([{ number: 644, title: "search   server reports nothing" }]) },
+              { match: ["issue", "comment", "--body"], code: 1, stdout: "gh: Resource not accessible by integration (HTTP 403)" },
+            ]),
+          },
+        );
+        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+        const answer = JSON.parse(r.result.content[0].text);
+        expect(answer).toMatchObject({ number: 644, created: false, duplicate_of: 644, linked: false });
+        expect(answer.note).toContain("could NOT be posted");
+        expect(answer.note).toContain("HTTP 403");
+        expect(answer.note, "a failure is not a comment that landed").not.toContain(
+          "was put on that issue as a comment",
+        );
       } finally {
         removeTemp(dir);
         removeTemp(configDir);
@@ -4460,14 +4596,42 @@ describe("mcp/github.ts", () => {
       }
     });
 
+    /**
+     * What `get_issue_comments` is answered by: the issue header, and the connection.
+     *
+     * The comments come from `comments(first:100, …)` rather than from `gh issue view
+     * --json comments` — that field is one page GitHub caps at 100, and gh hands on
+     * neither `pageInfo` nor `totalCount` (see `adapters/github/issue-comments.ts`).
+     * `total` defaults to the page's length, which is what an issue short enough to fit
+     * in one page really has.
+     */
+    const commentsRead = (bodies: string[], total = bodies.length) => [
+      // `title,state` names the header call: a bare ["issue", "view"] would also match
+      // the comments request, whose query text contains both words.
+      { match: ["--json", "title,state"], stdout: JSON.stringify({ title: "t", state: "OPEN" }) },
+      {
+        match: ["graphql", "comments(first"],
+        stdout: JSON.stringify({
+          data: {
+            repository: {
+              issueOrPullRequest: {
+                comments: {
+                  nodes: bodies.map((body) => ({ body })),
+                  pageInfo: { hasNextPage: false, endCursor: null },
+                  totalCount: total,
+                },
+              },
+            },
+          },
+        }),
+      },
+    ];
+
     // A count limit is not a volume limit: the range bounds how MANY comments come
     // back and said nothing about how big one is.
     test("get_issue_comments caps one oversized comment", async () => {
       const body = "y".repeat(40_000);
-      const payload = { title: "t", state: "OPEN", comments: [{ author: { login: "a" }, body }] };
-      const r = await call("get_issue_comments", { issue_number: 1, from: 1, to: 1 }, [
-        { match: ["--json", "comments"], stdout: JSON.stringify(payload) },
-      ]);
+      const r = await call("get_issue_comments", { issue_number: 1, from: 1, to: 1 }, commentsRead([body]));
       const parsed = JSON.parse(r.result.content[0].text);
       expect(parsed.comments[0].body.length).toBeLessThan(body.length);
       expect(parsed.comments[0].body).toContain("characters");
@@ -4487,10 +4651,7 @@ describe("mcp/github.ts", () => {
      */
     test("get_issue_comments gives one comment the whole budget", async () => {
       const body = "y".repeat(6_000);
-      const payload = { title: "t", state: "OPEN", comments: [{ author: { login: "a" }, body }] };
-      const r = await call("get_issue_comments", { issue_number: 1, from: 1 }, [
-        { match: ["--json", "comments"], stdout: JSON.stringify(payload) },
-      ]);
+      const r = await call("get_issue_comments", { issue_number: 1, from: 1 }, commentsRead([body]));
       const parsed = JSON.parse(r.result.content[0].text);
       expect(parsed.comments[0].body).toBe(body);
     });
@@ -4499,8 +4660,7 @@ describe("mcp/github.ts", () => {
     // part that reaches the end says so rather than looking like another cut.
     test("a cut comment's named body_offset reads it to the end", async () => {
       const body = `${"a".repeat(9_000)}THE-DECISION`;
-      const payload = { title: "t", state: "OPEN", comments: [{ author: { login: "a" }, body }] };
-      const response = [{ match: ["--json", "comments"], stdout: JSON.stringify(payload) }];
+      const response = commentsRead([body]);
 
       const first = await call("get_issue_comments", { issue_number: 1, from: 1 }, response);
       const firstBody = JSON.parse(first.result.content[0].text).comments[0].body as string;
@@ -4518,10 +4678,7 @@ describe("mcp/github.ts", () => {
 
     test("a multi-comment read splits the budget, and each cut names its own comment", async () => {
       const body = "z".repeat(20_000);
-      const payload = { title: "t", state: "OPEN", comments: [{ author: { login: "a" }, body }, { author: { login: "b" }, body }] };
-      const r = await call("get_issue_comments", { issue_number: 1, from: 1, to: 2 }, [
-        { match: ["--json", "comments"], stdout: JSON.stringify(payload) },
-      ]);
+      const r = await call("get_issue_comments", { issue_number: 1, from: 1, to: 2 }, commentsRead([body, body]));
       const parsed = JSON.parse(r.result.content[0].text);
       expect(parsed.comments[0].body).toContain("from: 1, body_offset:");
       expect(parsed.comments[1].body).toContain("from: 2, body_offset:");
@@ -4531,20 +4688,18 @@ describe("mcp/github.ts", () => {
     // An offset has no meaning across several comments. Applying it to each would
     // cut every one of them at a position taken from another, and say nothing.
     test("body_offset is refused on a range that selects more than one comment", async () => {
-      const payload = { title: "t", state: "OPEN", comments: [{ body: "one" }, { body: "two" }] };
-      const r = await call("get_issue_comments", { issue_number: 1, from: 1, to: 2, body_offset: 1 }, [
-        { match: ["--json", "comments"], stdout: JSON.stringify(payload) },
-      ]);
+      const r = await call(
+        "get_issue_comments",
+        { issue_number: 1, from: 1, to: 2, body_offset: 1 },
+        commentsRead(["one", "two"]),
+      );
       expect(r.result.isError).toBe(true);
       expect(r.result.content[0].text).toContain("`body_offset` continues ONE comment");
       expect(r.result.content[0].text).toContain("comment(s) 1-2 of 2");
     });
 
     test("body_offset past a comment's end is refused with its length", async () => {
-      const payload = { title: "t", state: "OPEN", comments: [{ body: "short" }] };
-      const r = await call("get_issue_comments", { issue_number: 1, from: 1, body_offset: 99 }, [
-        { match: ["--json", "comments"], stdout: JSON.stringify(payload) },
-      ]);
+      const r = await call("get_issue_comments", { issue_number: 1, from: 1, body_offset: 99 }, commentsRead(["short"]));
       expect(r.result.isError).toBe(true);
       expect(r.result.content[0].text).toContain("Comment 1 is 5 characters long");
     });
@@ -4558,7 +4713,6 @@ describe("mcp/github.ts", () => {
      * comments alone cannot answer that, which is the whole reason the header exists.
      */
     test("get_issue_comments carries children beside parent and pull requests", async () => {
-      const payload = { title: "t", state: "OPEN", comments: [] };
       const links = {
         data: {
           repository: {
@@ -4572,14 +4726,109 @@ describe("mcp/github.ts", () => {
           },
         },
       };
+      // The comment read's rule first: both are `api graphql`, and the broader links
+      // rule would otherwise answer the comments request with a links payload.
       const r = await call("get_issue_comments", { issue_number: 803 }, [
+        ...commentsRead([]),
         { match: ["api", "graphql"], stdout: JSON.stringify(links) },
-        { match: ["--json", "comments"], stdout: JSON.stringify(payload) },
       ]);
       const parsed = JSON.parse(r.result.content[0].text);
       expect(parsed.issue.children).toEqual([{ number: 807, title: "child", state: "open" }]);
       expect(parsed.issue.pull_requests).toEqual([]);
       expect(parsed.issue.links_unavailable).toBeUndefined();
+    });
+
+    /**
+     * A conversation longer than one page, answered as one page.
+     *
+     * `gh issue view --json comments` is `comments(first:100)` with `totalCount` and
+     * `pageInfo` thrown away, so on a 130-comment issue the default read returned
+     * comments 96-100 — the page's tail, which is neither the body's beginning nor the
+     * conversation's end — while `total_comments` said 100. Three answers, all wrong,
+     * and nothing in the payload saying so (#1064).
+     */
+    test("a thread longer than one page is read from its end, and counted whole", async () => {
+      const r = await call("get_issue_comments", { issue_number: 1 }, [
+        ...commentsRead(["comment 126", "comment 127", "comment 128", "comment 129", "comment 130"], 130),
+      ]);
+      const parsed = JSON.parse(r.result.content[0].text);
+      expect(parsed.issue.total_comments).toBe(130);
+      expect(parsed.comments.map((c: { index: number }) => c.index)).toEqual([126, 127, 128, 129, 130]);
+      // And it says which of how many, so 130 is not read as the last comment there is.
+      expect(parsed.showing).toBe("comment(s) 126-130 of 130; pass from/to to read the rest");
+    });
+
+    test("a range past the first page is read from the next one, not reported absent", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-comment-pages-"));
+      const log = join(dir, "gh.log");
+      const connection = (bodies: string[], next: string | null) => ({
+        match: ["graphql", next === null ? "after=CURSOR2" : "first=100"],
+        stdout: JSON.stringify({
+          data: {
+            repository: {
+              issueOrPullRequest: {
+                comments: {
+                  nodes: bodies.map((body) => ({ body })),
+                  pageInfo: { hasNextPage: next !== null, endCursor: next },
+                  totalCount: 130,
+                },
+              },
+            },
+          },
+        }),
+      });
+      try {
+        const r = await call(
+          "get_issue_comments",
+          { issue_number: 1, from: 101, to: 102 },
+          [
+            connection(["comment 101", "comment 102"], null),
+            connection(Array.from({ length: 100 }, (_, i) => `comment ${i + 1}`), "CURSOR2"),
+            { match: ["--json", "title,state"], stdout: JSON.stringify({ title: "t", state: "OPEN" }) },
+          ],
+          { FAKE_GH_LOG: log },
+        );
+        const parsed = JSON.parse(r.result.content[0].text);
+        expect(parsed.comments).toEqual([{ body: "comment 101", index: 101 }, { body: "comment 102", index: 102 }]);
+        expect(parsed.showing).toBe("comment(s) 101-102 of 130; pass from/to to read the rest");
+        const asked = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+        expect(asked.filter((argv) => argv.join(" ").includes("comments(first"))).toHaveLength(2);
+      } finally {
+        removeTemp(dir);
+      }
+    });
+
+    /**
+     * `get_issue` counted a page too. What it read was the whole comment array — every
+     * body, on every lookup of an issue's state — and then reported its length as how
+     * many comments the issue has.
+     */
+    test("get_issue counts every comment, and reads none of them", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-issue-count-"));
+      const log = join(dir, "gh.log");
+      try {
+        const r = await call(
+          "get_issue",
+          { issue_number: 1 },
+          [
+            { match: ["issue", "view", "--json"], stdout: JSON.stringify({ number: 1, title: "t", body: "b" }) },
+            {
+              match: ["graphql", "comments { totalCount }"],
+              stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: { comments: { totalCount: 130 } } } } }),
+            },
+          ],
+          { FAKE_GH_LOG: log },
+        );
+        expect(JSON.parse(r.result.content[0].text).total_comments).toBe(130);
+        const viewed = readFileSync(log, "utf8")
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line) as string[])
+          .find((argv) => argv.includes("view"));
+        expect(viewed?.join(" ")).not.toContain("comments");
+      } finally {
+        removeTemp(dir);
+      }
     });
   });
 
@@ -4988,6 +5237,9 @@ describe("mcp/shell.ts", () => {
     });
     const result = JSON.parse(response.result.content[0].text);
     expect(result).toMatchObject({ status: "completed", exit_code: 0, stdout: "hello", stderr: "" });
+    // A command that finishes inside its ceiling is never signalled, so nothing in
+    // the result says one was.
+    expect(result.signal).toBeUndefined();
   });
 
   // The output goes into the session on the `atomaton-data` branch and can be
@@ -5015,7 +5267,98 @@ describe("mcp/shell.ts", () => {
       params: { name: "bash", arguments: { command: "sleep 2", timeout_seconds: 1 } },
     });
     const result = JSON.parse(response.result.content[0].text);
-    expect(result.status).toBe("timeout");
+    // 143 is bash's 128+SIGTERM, and the signal being the TERM says the grace was
+    // never needed: a command that obeys the first signal is not killed again.
+    expect(result).toMatchObject({ status: "timeout", exit_code: 143, signal: "SIGTERM" });
+  });
+
+  /**
+   * #1061: the ceiling was one SIGTERM, and `trap '' TERM` is enough to defeat it.
+   * Measured before the fix: `trap '' TERM; sleep 30` with `timeout_seconds: 2` ran its
+   * full thirty seconds and came back as `status: "timeout", exit_code: 0` with its own
+   * output — the ceiling bounded nothing, and what it returned read as a success.
+   *
+   * The command's children are what makes this more than one signal: killing the shell
+   * leaves its `sleep` holding the output pipes, so the wait for EOF outlasts the
+   * ceiling by however long that child runs. The escalation is what ends the call; the
+   * assertion on elapsed time is what says the pipes came with it.
+   */
+  test("kills a command that ignores SIGTERM, and never reports it as a success", async () => {
+    const startedAt = Date.now();
+    const response = await sendRequest(
+      "shell.ts",
+      {
+        jsonrpc: "2.0", id: 6, method: "tools/call",
+        params: {
+          name: "bash",
+          arguments: { command: "trap '' TERM; sleep 30; echo survived", timeout_seconds: 1 },
+        },
+      },
+      {},
+      process.cwd(),
+      [],
+      30_000,
+    );
+    const elapsed = Date.now() - startedAt;
+    const result = JSON.parse(response.result.content[0].text);
+    // 137 is 128+SIGKILL: the TERM was ignored, so the grace ran out and the KILL ended it.
+    expect(result).toMatchObject({ status: "timeout", exit_code: 137, signal: "SIGKILL" });
+    // What the command had not finished writing is not output of anything.
+    expect(result.stdout).not.toContain("survived");
+    // The ceiling and its five-second grace, not the command's own thirty seconds.
+    expect(elapsed).toBeLessThan(20_000);
+  }, 30_000);
+
+  /**
+   * The escalation is a fact about the whole command, not about the shell. Here the
+   * `bash` obeys the TERM and exits 143, while a descendant it started ignores the TERM
+   * and holds the output pipes — so the call only settles when the grace expires and the
+   * KILL reaches that descendant. Reporting the shell's 143 would call a forced kill a
+   * graceful one, so the result names the KILL.
+   */
+  test("reports the KILL when only a descendant of the shell had to be killed", async () => {
+    const response = await sendRequest(
+      "shell.ts",
+      {
+        jsonrpc: "2.0", id: 8, method: "tools/call",
+        params: {
+          name: "bash",
+          arguments: {
+            command: "sh -c 'trap \"\" TERM; while :; do sleep 1; done' & wait",
+            timeout_seconds: 1,
+          },
+        },
+      },
+      {},
+      process.cwd(),
+      [],
+      30_000,
+    );
+    const result = JSON.parse(response.result.content[0].text);
+    expect(result).toMatchObject({ status: "timeout", exit_code: 137, signal: "SIGKILL" });
+  }, 30_000);
+
+  /**
+   * The other half of the same defect: a command that ignores TERM and then finishes on
+   * its own during the grace exits 0, and 0 is the success shape the ceiling exists to
+   * prevent. Neither signal of ours ended it, so the deadline answers instead — 124 is
+   * `timeout(1)`'s status for exactly this.
+   */
+  test("reports a command that outlives its deadline and then ends on its own as a timeout", async () => {
+    const response = await sendRequest(
+      "shell.ts",
+      {
+        jsonrpc: "2.0", id: 7, method: "tools/call",
+        params: { name: "bash", arguments: { command: "trap '' TERM; sleep 2", timeout_seconds: 1 } },
+      },
+      {},
+      process.cwd(),
+      [],
+      30_000,
+    );
+    const result = JSON.parse(response.result.content[0].text);
+    expect(result).toMatchObject({ status: "timeout", exit_code: 124 });
+    expect(result.signal).toBeUndefined();
   });
 
   /**
@@ -6439,6 +6782,39 @@ describe("mcp/web.ts", () => {
     }
   }, 30_000);
 
+  // A response past what one workspace file may hold. The front is saved and the rest is nowhere,
+  // and `read` answers the end of that capped file exactly as it answers the end of a complete one
+  // — so a result claiming the whole response would leave a caller searching a file for a tail
+  // that was never written. What the note says about the two sizes is the whole of the evidence.
+  test("a response past the workspace's file ceiling names what was saved and what was not", async () => {
+    const body = "0123456789".repeat((FETCH_BODY_FILE_BUDGET + 20_000) / 10);
+    const site = serve(body);
+    const request = { url: site.url, method: "GET" };
+    try {
+      const r = await sendRequest(
+        "web.ts",
+        { jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "fetch", arguments: { url: site.url } } },
+        {},
+        process.cwd(),
+        [],
+        30_000,
+      );
+      const text: string = r.result.content[0].text;
+      expect(r.result.isError).toBeFalsy();
+
+      const savedChars = Number(/(\d+) of them are saved at/.exec(text)?.[1]);
+      const droppedChars = Number(/The last (\d+) characters were not saved anywhere/.exec(text)?.[1]);
+      expect(savedChars).toBeGreaterThan(0);
+      expect(droppedChars).toBeGreaterThan(0);
+      // The two add up to the response, so neither number can be read as the other.
+      expect(savedChars + droppedChars).toBe(body.length);
+      expect(text).not.toMatch(/whole|in full/i);
+    } finally {
+      site.stop();
+      rmSync(fetchBodyPath(request), { force: true });
+    }
+  }, 60_000);
+
   test("a response that fits is returned as it is, and writes no file", async () => {
     const site = serve('{"ok":true}');
     const request = { url: site.url, method: "GET" };
@@ -6624,6 +7000,65 @@ describe("mcp/files.ts", () => {
     expect(text).toContain("lines 5-6 of 40");
   });
 
+  /**
+   * #1060: one line wider than the whole budget.
+   *
+   * The answer was an empty body with a marker naming the position the caller had just
+   * used -- `lines 1-0 of 1` with `Continue with read(path: "min.json:1")` -- so no read
+   * ever got past the first character of a minified file, and "there is more" beside
+   * nothing at all was the one shape that cannot be acted on. What comes back now is a
+   * window of the line's characters, and the marker names the character the next window
+   * starts at, in `path` because that is the argument a call is sure to carry.
+   */
+  test("a line wider than one result comes back in character windows that advance", async () => {
+    const line = `{"k":"${"x".repeat(30_000)}"}`;
+    const root = fixture({ "min.json": line });
+
+    /** The characters of line 1 an answer carries, and the position it continues at. */
+    const window = (text: string) => {
+      expect(text).toContain("min.json lines 1-1 of 1");
+      const body = text.slice(text.indexOf("\n\n") + 2).split("\n\n[")[0] ?? "";
+      const said = /^1\t(.*?)(?: \.\.\. \[line 1 cut for display: characters (\d+)-(\d+) of (\d+)\])?$/s.exec(body);
+      expect(said, body.slice(0, 80)).not.toBeNull();
+      const [, carried = "", first, , of] = said!;
+      const next = /Continue with read\(path: "min\.json:1@(\d+)"\)/.exec(text)?.[1];
+      return { chars: carried, cut: first !== undefined, from: first === undefined ? null : Number(first), next: next === undefined ? null : Number(next) };
+    };
+
+    const first = window((await call(root, "read", { path: "min.json" })).result.content[0].text);
+    // Non-empty, and a real window rather than a promise of one: what the whole budget
+    // can afford of the line is here.
+    expect(first.chars.length).toBeGreaterThan(1_000);
+    expect(first.cut).toBe(true);
+    expect(first.from).toBe(1);
+    // The marker is a position inside the line, not the one this read was given.
+    expect(first.next).toBe(first.chars.length + 1);
+
+    // Following the marker reaches the end of the line, one window at a time, with no
+    // position ever repeated -- which is what the old marker did forever.
+    let gathered = first.chars;
+    let at = first.next;
+    const seen = new Set<number>();
+    while (at !== null) {
+      expect(seen.has(at), `character ${at} was named twice`).toBe(false);
+      seen.add(at);
+      const step = window((await call(root, "read", { path: `min.json:1@${at}` })).result.content[0].text);
+      if (step.from !== null) expect(step.from).toBe(at);
+      gathered += step.chars;
+      at = step.next;
+    }
+    expect(gathered).toBe(line);
+    // More than one window: a 30,000-character line takes several, which is the point.
+    expect(seen.size).toBeGreaterThan(1);
+  });
+
+  test("a character position past the end of its line is named, not silently emptied", async () => {
+    const root = fixture({ "small.txt": "short\n" });
+    const r = await call(root, "read", { path: "small.txt:1@99" });
+    expect(r.result.isError).toBe(true);
+    expect(r.result.content[0].text).toContain("is past its end");
+  });
+
   test("a file whose name holds a colon is read as named, not as a range", async () => {
     const root = fixture({ "odd:12": "colon in the name\n" });
     const text = (await call(root, "read", { path: "odd:12" })).result.content[0].text;
@@ -6659,8 +7094,14 @@ describe("mcp/files.ts", () => {
     // `glob` kept the markdown file out, so its line is not here.
     expect(text).not.toContain("b.md");
 
+    // #1060: stopped by the budget or by `max_matches`, the answer says so either way,
+    // and a limit that stopped the search never leaves its count presented as a total.
+    const budget = (await call(root, "grep", { pattern: "wanted", path: ".", max_matches: 60 })).result.content[0].text;
+    expect(budget.startsWith("2 matching line(s) under")).toBe(true);
+
     const capped = (await call(root, "grep", { pattern: "wanted", path: ".", max_matches: 1 })).result.content[0].text;
-    expect(capped).toContain("further lines");
+    expect(capped.startsWith("at least 2 matching line(s) under")).toBe(true);
+    expect(capped).toContain("max_matches 1 reached");
   });
 
   /**
@@ -6719,13 +7160,13 @@ describe("mcp/files.ts", () => {
     const droppedBody = smallFirst.slice(smallFirst.indexOf("\n\n") + 2, smallFirst.indexOf("\n\n["));
     expect(droppedBody.split("\n")).toHaveLength(2);
 
-    // `max_matches` bounds what is shown; the count and the note still agree with each
-    // other about the two lines the search found in this one file.
+    // `max_matches` bounds what is shown, and with the cap reached the search itself
+    // stopped counting: the count line says "at least" rather than claiming a total.
     const one = fixture({ "big.txt": `${giant}\nplain wanted line\n` });
     const capped = (await call(one, "grep", { pattern: "wanted", path: ".", max_matches: 1 })).result.content[0].text;
-    expect(capped.startsWith("2 matching line(s) under")).toBe(true);
-    expect(capped).toContain("[1 or more further lines.");
-    // One line shown, one line in the note, two in the count.
+    expect(capped.startsWith("at least 2 matching line(s) under")).toBe(true);
+    expect(capped).toContain("max_matches 1 reached");
+    // One line shown, and the answer says the number above is not the total.
     const body = capped.slice(capped.indexOf("\n\n") + 2, capped.indexOf("\n\n["));
     expect(body.split("\n")).toHaveLength(1);
 
@@ -7310,6 +7751,24 @@ describe("mcp/search.ts", () => {
   });
 
   /**
+   * `limit`'s description and its validation said different things.
+   *
+   * The prose promised "At most 20: … so a larger number returns 20" — a clamped
+   * answer — and the schema refuses one instead, so a caller that read the prose and
+   * asked for 30 got a tool error where the description had promised 20 results. The
+   * numbers were typed into both places separately; they are now published from the
+   * constants the handler uses, and this holds the two halves together (#1064).
+   */
+  test("search_issues advertises the limit it actually enforces", async () => {
+    const r = await sendRequest("search.ts", { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
+    const limit = r.result.tools.find((t: { name: string }) => t.name === "search_issues").inputSchema.properties.limit;
+    expect(limit.maximum).toBe(20);
+    expect(limit.description).toContain("Defaults to 3");
+    expect(limit.description).toContain("At most 20");
+    expect(limit.description).not.toContain("returns 20");
+  });
+
+  /**
    * The index's end to end: a fetched issue, a save to a real git remote, and the
    * report that runs when the save fails.
    *
@@ -7356,17 +7815,20 @@ describe("mcp/search.ts", () => {
   }
 
   /**
-   * One `search_issues` call against a real search server, with every line both
-   * channels produce kept: reports arrive as their own `notifications/message`
-   * frames, and the restore side of the save reaches stderr as log lines.
+   * One `search_code` / `search_issues` call against a real search server, with every
+   * line both channels produce kept: reports arrive as their own
+   * `notifications/message` frames, and the restore side of the save reaches stderr as
+   * log lines.
    *
    * `notifications/initialized` is part of the protocol every run speaks and no
    * other test sends so far: without it the server holds every report, so the
    * thing this test asks for never reaches the wire.
    */
-  function searchIssuesCall(
+  function searchCall(
     cwd: string,
     env: Record<string, string>,
+    tool: string,
+    args: Record<string, unknown>,
     timeoutMs = 15000,
   ): Promise<{ stdout: string; stderr: string }> {
     return new Promise((resolve, reject) => {
@@ -7408,10 +7870,35 @@ describe("mcp/search.ts", () => {
           jsonrpc: "2.0",
           id: 2,
           method: "tools/call",
-          params: { name: "search_issues", arguments: { query: "what does the fixture issue say", limit: 3 } },
+          params: { name: tool, arguments: args },
         }) + "\n",
       );
     });
+  }
+
+  /** The `tools/call` answer as the caller receives it: the flag, and the text. */
+  function callResult(stdout: string): { isError?: boolean; text: string } {
+    for (const line of stdout.split("\n")) {
+      if (!line.trim()) continue;
+      let frame: { id?: number; result?: { isError?: boolean; content?: { text?: string }[] } };
+      try {
+        frame = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (frame.id === 2 && frame.result !== undefined) {
+        return { isError: frame.result.isError, text: (frame.result.content ?? []).map((c) => c.text ?? "").join("\n") };
+      }
+    }
+    throw new Error(`no tools/call response arrived:\n${stdout}`);
+  }
+
+  function searchIssuesCall(
+    cwd: string,
+    env: Record<string, string>,
+    timeoutMs = 15000,
+  ): Promise<{ stdout: string; stderr: string }> {
+    return searchCall(cwd, env, "search_issues", { query: "what does the fixture issue say", limit: 3 }, timeoutMs);
   }
 
   /** The directories a bare remote's push writes into, each a dir-unwritable target. */
@@ -7471,6 +7958,117 @@ describe("mcp/search.ts", () => {
       }
     },
   );
+
+  /**
+   * #1063. Three ways this server can fail to search, and every one of them used to
+   * arrive as an ordinary result: `git ls-files` that did not run and a tree the index
+   * keeps nothing from both came back as "No tracked source files were found, so there
+   * is nothing to search", and a server started without a repository answered
+   * "GITHUB_REPOSITORY is unset, so there is no repository to search". Read as results,
+   * those are claims about the code and the issues that nothing had established — the
+   * shape of answer an agent goes on to repeat as fact.
+   *
+   * What the last two assertions in each test hold is the distinction the fix was for:
+   * the two code paths say different things, because a tree that could not be listed and
+   * a tree whose every file the index excludes send the reader to different remedies.
+   */
+  test("a git ls-files that fails is an error, not a repository with nothing in it", async () => {
+    // A directory no git repository encloses, so `git ls-files` exits non-zero.
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-search-norepo-"));
+    try {
+      const { stdout } = await searchCall(dir, {}, "search_code", { query: "how does a run decide the base branch" });
+      const answer = callResult(stdout);
+
+      expect(answer.isError, "nothing was searched, so this may not read as a search that found nothing").toBe(true);
+      expect(answer.text).toContain("could not list the tracked files");
+      expect(answer.text, "git's own words, so the cause is readable from the thread").toContain("not a git repository");
+      expect(answer.text, "the reader is sent to something that works").toContain("grep");
+      expect(answer.text, "the other code failure has its own sentence").not.toContain("found nothing to index");
+    } finally {
+      removeTemp(dir);
+    }
+  }, 60_000);
+
+  test("a tracked set the index keeps nothing from is an error, not absent source", async () => {
+    // `git ls-files` answers 0 here and lists nothing: the tree is empty, or everything
+    // in it is excluded. Nothing was ranked either way.
+    const { root, work } = searchIndexFixture();
+    try {
+      const { stdout, stderr } = await searchCall(work, {}, "search_code", {
+        query: "how does a run decide the base branch",
+      });
+      const answer = callResult(stdout);
+
+      expect(answer.isError).toBe(true);
+      expect(answer.text).toContain("found nothing to index");
+      expect(answer.text, "the reader is sent to something that works").toContain("grep");
+      expect(stderr, "ls-files did answer, which is what separates this from the failure above").toContain(
+        "code index: 0 files, 0 passages",
+      );
+      expect(answer.text).not.toContain("could not list the tracked files");
+    } finally {
+      removeTemp(root);
+    }
+  }, 60_000);
+
+  test("a server with no repository configured is an error, not an empty result", async () => {
+    // No `gh` fixture: the refusal has to come before anything reaches GitHub, which is
+    // also what makes this one cheap to assert.
+    const { stdout } = await searchCall(process.cwd(), { GITHUB_REPOSITORY: "" }, "search_issues", {
+      query: "why does a branch get created at the first commit",
+    });
+    const answer = callResult(stdout);
+
+    expect(answer.isError).toBe(true);
+    expect(answer.text).toContain("GITHUB_REPOSITORY");
+    expect(answer.text, "the way in while this server cannot search").toContain("list_issues");
+  }, 60_000);
+
+  test("an issue index that holds nothing is an error, not a repository with no issues", async () => {
+    const { root, work } = searchIndexFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-search-empty-"));
+    const env = fakeGhEnv(dir, [{ match: ["repos/owner/repo/issues"], stdout: "[]" }], join(dir, "gh.log"));
+    try {
+      const { stdout } = await searchCall(work, env, "search_issues", {
+        query: "why does a branch get created at the first commit",
+      });
+      const answer = callResult(stdout);
+
+      expect(answer.isError).toBe(true);
+      expect(answer.text).toContain("issue index holds no issues");
+      expect(answer.text, "the alternative, since an empty index is not an answer").toContain("list_issues");
+    } finally {
+      removeTemp(dir);
+      removeTemp(root);
+    }
+  }, 60_000);
+
+  /**
+   * The other side of the boundary: a search that RAN is an ordinary answer. This is the
+   * same fixture `a tracked set the index keeps nothing from` fails on, with one
+   * indexable file added — which is the whole difference between "nothing was searched"
+   * and a result.
+   */
+  test("a search that ran is an ordinary answer, not an error", async () => {
+    const { root, work } = searchIndexFixture();
+    const query = "how does a run decide the base branch for a stacked pull request";
+    try {
+      // One file, whose words are the question's words: the index is built, the search
+      // runs, and what comes back is a result rather than a failure.
+      writeFileSync(join(work, "branch.ts"), `/** ${query} */\nexport const stackedPrBase = "atomaton";\n`);
+      git(work, "add", "branch.ts");
+      git(work, "-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q", "-m", "fixture");
+
+      const { stdout } = await searchCall(work, {}, "search_code", { query });
+      const answer = callResult(stdout);
+
+      expect(answer.isError, answer.text).toBeFalsy();
+      expect(answer.text, "a search that ran says what it found").toContain("branch.ts");
+      expect(answer.text).not.toContain("nothing was searched");
+    } finally {
+      removeTemp(root);
+    }
+  }, 60_000);
 });
 
 describe("mcp/attachments.ts", () => {

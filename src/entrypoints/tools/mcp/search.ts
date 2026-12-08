@@ -82,6 +82,16 @@ const REPO = process.env.GITHUB_REPOSITORY ?? "";
 /** How many issues the cross encoder reads. Twenty held every answer in measurement. */
 const CANDIDATES = 20;
 
+/**
+ * How many results a caller gets when it names no `limit`.
+ *
+ * Beside `CANDIDATES` and published in the description below from the same constants,
+ * because the two numbers are the tool's whole contract for `limit`: they were typed
+ * into that prose separately, and the promise there — "a larger number returns 20" —
+ * was not what the schema did with one.
+ */
+const DEFAULT_LIMIT = 3;
+
 /** How much of an issue the cross encoder is shown. Beyond this its input truncates anyway. */
 const DOCUMENT_BUDGET = 1800;
 
@@ -117,8 +127,9 @@ const SEARCH_SCHEMA = z.object({
       ].join("\n"),
     ),
   limit: positiveInt(
-    "How many issues to return. Defaults to 3, which held the answer for every question measured. " +
-      "At most 20: the ranking pipeline considers that many candidates, so a larger number returns 20.",
+    `How many issues to return. Defaults to ${DEFAULT_LIMIT}, which held the answer for every question measured. ` +
+      `At most ${CANDIDATES}: the ranking pipeline considers that many candidates, so a larger \`limit\` is ` +
+      "refused rather than quietly returning fewer.",
   )
     .max(CANDIDATES)
     .optional(),
@@ -354,12 +365,30 @@ function documentFor(issue: IndexedIssue, passage: string): string {
 }
 
 async function searchIssues(a: z.infer<typeof SEARCH_SCHEMA>): Promise<string> {
-  if (!REPO) return "GITHUB_REPOSITORY is unset, so there is no repository to search.";
+  // Neither of the two refusals below searched anything, so neither may arrive looking
+  // like a result: "there is no repository to search" and "the index is empty" both
+  // read as "no issue answers this", which is a claim about the issues that nothing
+  // established. A handler that throws is what `serveMcpServer` turns into `isError`,
+  // and the github tools are the way in while this server cannot search at all. See
+  // #1063.
+  if (!REPO) {
+    throw new Error(
+      "GITHUB_REPOSITORY is not set, so this server was started without a repository and nothing was searched. " +
+        "That is this run's environment, not a finding about the issues: read them with the github tools " +
+        "(`list_issues`, `get_issue`) instead.",
+    );
+  }
 
   const index = loadIndex();
   const chunks = index.chunks as Chunk[] | undefined;
   const bm25 = index.bm25 as Bm25Index | undefined;
-  if (!chunks?.length || !bm25) return "The issue index is empty; there is nothing to search yet.";
+  if (!chunks?.length || !bm25) {
+    throw new Error(
+      "The issue index holds no issues, so nothing was searched. An index that never filled looks exactly like " +
+        "a repository with no issues, and this cannot tell them apart: `list_issues` answers directly, and " +
+        "`get_issue` reads one whose number you already have.",
+    );
+  }
 
   const candidates = rankIssues(chunks, score(bm25, a.query), CANDIDATES).filter((match) => match.issue !== currentIssue());
   if (candidates.length === 0) return `Nothing matched "${a.query}".`;
@@ -385,7 +414,7 @@ async function searchIssues(a: z.infer<typeof SEARCH_SCHEMA>): Promise<string> {
     );
   }
 
-  const limit = a.limit ?? 3;
+  const limit = a.limit ?? DEFAULT_LIMIT;
   const results = ordered.slice(0, limit).map((match) => {
     const issue = byNumber.get(match.issue)!;
     const chunk = chunks[match.chunk];
@@ -451,8 +480,16 @@ const CODE_SCHEMA = z.object({
 function codePassages(): CodePassage[] {
   const listed = gitRun("ls-files", "-z");
   if (listed.code !== 0) {
-    log(`could not list the tracked files: ${listed.stderr || listed.stdout}`);
-    return [];
+    // An error rather than an empty list. It used to be logged and returned as `[]`,
+    // which the caller could not tell apart from a tree whose every file the index
+    // leaves out, and both arrived as "there is nothing to search" -- a claim about
+    // the code made without one file being read. See #1063.
+    throw new Error(
+      `search_code could not list the tracked files: \`git ls-files\` exited ${listed.code} ` +
+        `(${(listed.stderr || listed.stdout).trim() || "no output"}). Nothing was searched, so this says nothing ` +
+        "about what the code contains — find the place with a `grep` through the shell, or by the name of the " +
+        "file you want.",
+    );
   }
   const paths = corpusFrom(listed.stdout.split("\0"));
   const passages: CodePassage[] = [];
@@ -474,7 +511,16 @@ function codePassages(): CodePassage[] {
 async function searchCode(a: z.infer<typeof CODE_SCHEMA>): Promise<string> {
   const passages = codePassages();
   if (passages.length === 0) {
-    return "No tracked source files were found, so there is nothing to search. Read files directly instead.";
+    // `git ls-files` succeeded here, so the tree was listed and the index kept none of
+    // it -- still nothing ranked, and the sentence this replaces said "there is nothing
+    // to search", which is the one thing that was not established. A search that did
+    // run and matched nothing is the branch further down, and that one means it.
+    throw new Error(
+      "search_code found nothing to index: `git ls-files` listed the tracked paths and the index kept none of " +
+        "them, so nothing was searched — binary, generated, dependency and lock files are left out by design. " +
+        "That is not evidence the answer is absent: `grep` through the shell finds a string you already know, " +
+        "and a path you already know is worth opening directly.",
+    );
   }
 
   const bm25 = buildIndex(passages.map((p) => p.text));

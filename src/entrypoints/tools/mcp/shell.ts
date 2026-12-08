@@ -90,6 +90,74 @@ const SHELL_EXECUTE_SCHEMA = z.object({
 const LOGGED_COMMAND_CHARS = 200;
 
 /**
+ * How long the command is given to exit after SIGTERM before SIGKILL follows.
+ *
+ * One signal is not a stop. Measured before this was added: `trap '' TERM; sleep 30`
+ * with `timeout_seconds: 2` ran its full thirty seconds and came back as
+ * `status: "timeout", exit_code: 0` with its own output — the ceiling bounded
+ * nothing, and the value it returned read as a success.
+ *
+ * Five seconds is long enough for a command that handles TERM to finish writing what
+ * it was writing — a test runner emitting its report, a build closing its journal — so
+ * a shorter grace would turn a graceful stop into a hard one for exactly the commands
+ * that obeyed. It is deliberately shorter than the ten `atoma-launch` gives a step
+ * (`KILL_GRACE_SECS`): that grace covers a whole `atoma run` flushing its session,
+ * while this covers one command whose remaining output is lost either way. Only a
+ * command already past its ceiling spends it.
+ */
+const KILL_GRACE_MS = 5_000;
+
+/**
+ * The status the shell reports for a process ended by a signal: 128 + the signal's
+ * number, which is also what `child.exited` resolves to here.
+ */
+const KILLED_EXIT = { SIGTERM: 143, SIGKILL: 137 } as const;
+
+/** `timeout(1)`'s status for a command that reached its deadline without finishing. */
+const TIMED_OUT_EXIT = 124;
+
+/**
+ * Signal the command and everything it started.
+ *
+ * The whole group, not the `bash` alone: a command's own children outlive a signal to
+ * the shell and keep the output pipes open, so the wait for EOF ended when the child
+ * ended rather than at the ceiling — measured: SIGKILL to the `bash` of a
+ * `trap '' TERM; sleep 10` returned 137 at 1s and the result was only assembled at
+ * 10s. `detached` on the spawn is what gives it a group of its own to signal.
+ *
+ * What that costs: the command no longer shares this server's group, so a signal sent
+ * to the server's group does not reach it — the same trade `atoma-launch` records.
+ */
+function signalCommand(child: { pid: number }, signal: "SIGTERM" | "SIGKILL"): void {
+  try {
+    process.kill(-child.pid, signal);
+  } catch {
+    // ESRCH: nothing is left in the group, which is the outcome this was for.
+  }
+}
+
+/**
+ * The exit status and signal a command the ceiling stopped is reported with.
+ *
+ * Never the command's own status. `trap '' TERM` exits 0, and 0 is the success shape
+ * the ceiling exists to prevent — and a command whose DESCENDANT had to be killed exits
+ * 143 when the shell itself took the TERM, which would understate a forced kill as a
+ * graceful one. What decides is how far the call got before it settled: the KILL only
+ * runs when the grace expired with the call still open, so a settle after it is a call
+ * the KILL ended, whatever the shell exited with.
+ */
+function timeoutOutcome(
+  exitCode: number,
+  stoppedBy: "SIGTERM" | "SIGKILL" | undefined,
+): { exitCode: number; signal?: "SIGTERM" | "SIGKILL" } {
+  if (stoppedBy === "SIGKILL") return { exitCode: KILLED_EXIT.SIGKILL, signal: "SIGKILL" };
+  if (exitCode === KILLED_EXIT.SIGTERM) return { exitCode: KILLED_EXIT.SIGTERM, signal: "SIGTERM" };
+  // It outlived the deadline, ignored the TERM and then finished on its own: neither
+  // signal of ours ended it, so the deadline answers.
+  return { exitCode: TIMED_OUT_EXIT };
+}
+
+/**
  * Record what the agent ran, so a run's cost can be read from its log.
  *
  * One engineer run was measured making 111 of these calls out of 152 tool calls,
@@ -127,6 +195,9 @@ async function executeShell(args: z.infer<typeof SHELL_EXECUTE_SCHEMA>): Promise
     stdin: args.input_data === undefined ? "ignore" : "pipe",
     stdout: "pipe",
     stderr: "pipe",
+    // A process group of its own, so the ceiling's signal reaches what the command
+    // started and not only the shell. See `signalCommand`.
+    detached: true,
   });
 
   if (args.input_data !== undefined) {
@@ -136,16 +207,29 @@ async function executeShell(args: z.infer<typeof SHELL_EXECUTE_SCHEMA>): Promise
   }
 
   let timedOut = false;
+  let stoppedBy: "SIGTERM" | "SIGKILL" | undefined;
+  let killTimer: ReturnType<typeof setTimeout> | undefined;
   const timer = setTimeout(() => {
     timedOut = true;
-    child.kill();
+    stoppedBy = "SIGTERM";
+    signalCommand(child, "SIGTERM");
+    // Armed until the whole call settles, not until the shell exits: a child the shell
+    // started can still hold the pipes this call is waiting on, and that is the case
+    // the grace is for.
+    killTimer = setTimeout(() => {
+      stoppedBy = "SIGKILL";
+      signalCommand(child, "SIGKILL");
+    }, KILL_GRACE_MS);
   }, args.timeout_seconds * 1000);
 
   const [exitCode, stdout, stderr] = await Promise.all([
     child.exited,
     new Response(child.stdout).text(),
     new Response(child.stderr).text(),
-  ]).finally(() => clearTimeout(timer));
+  ]).finally(() => {
+    clearTimeout(timer);
+    if (killTimer) clearTimeout(killTimer);
+  });
 
   // Redact before truncating, so the size reported is the size of what is
   // actually returned, and before anything is returned at all: this value goes
@@ -177,9 +261,14 @@ async function executeShell(args: z.infer<typeof SHELL_EXECUTE_SCHEMA>): Promise
       (out.truncated || err.truncated ? " (truncated)" : ""),
   );
 
+  const outcome = timedOut ? timeoutOutcome(exitCode, stoppedBy) : { exitCode };
+
   return JSON.stringify({
     status: timedOut ? "timeout" : exitCode === 0 ? "completed" : "failed",
-    exit_code: exitCode,
+    exit_code: outcome.exitCode,
+    // Only a stop of the ceiling's has one, and only then does the result say which:
+    // an agent reading `SIGKILL` knows the command ignored the TERM it was given.
+    ...("signal" in outcome ? { signal: outcome.signal } : {}),
     working_directory: cwd,
     stdout: out.text,
     stderr: err.text,
