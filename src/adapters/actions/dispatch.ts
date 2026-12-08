@@ -280,6 +280,22 @@ export interface RunnerDispatch {
    * nowhere else.
    */
   refusalEnding?: RefusalEnding;
+  /**
+   * Told when GitHub refuses the dispatch call, with what `gh` printed and how often.
+   *
+   * The aggregation gate is the one caller whose failure is its own to report: it takes its
+   * marker back, so a later close dispatches again, and it is the caller that knows the
+   * work under the node is done. `refuseRejectedDispatch` posts no notice of its own when
+   * no `refusalEnding` is given — the caller speaks — so the cause it would have quoted is
+   * handed over here rather than returned, which leaves every other caller's call
+   * unchanged.
+   *
+   * Called only in the branch where no `refusalEnding` is given. That is where the boundary
+   * sits: further down, a hand-off's settlement can come back `taken`/`answered`, meaning a
+   * run may be working after all, and a caller told "failed" would post a notice that is
+   * false — see the call in `refuseRejectedDispatch`.
+   */
+  onRejected?: (failed: { readonly cause: string; readonly attempts: number }) => void;
   log?: (message: string) => void;
 }
 
@@ -1057,9 +1073,17 @@ function refuseRejectedDispatch(
   const log = d.log ?? ((message: string) => console.error(message));
   const ending = d.refusalEnding;
   // No chain identity: the caller holds its own account of a dispatch that failed — the
-  // aggregation answers `dispatch-failed` and takes its marker back itself — and a notice
-  // here would be a second one about one event.
-  if (ending === undefined) return "failed";
+  // aggregation answers `dispatch-failed`, takes its marker back itself, and writes the
+  // notice through `onRejected` — so a notice here would be a second one about one event.
+  //
+  // `onRejected` is called HERE rather than anywhere below, and that is the boundary rather
+  // than an accident: a hand-off's settlement can come back `taken`/`answered`, meaning a
+  // run may be working after all, where "failed" would be false (see that check below). No
+  // caller passes both today; this is where the two must not meet.
+  if (ending === undefined) {
+    d.onRejected?.(failed);
+    return "failed";
+  }
   if (markerId !== undefined) {
     gh("api", "--method", "DELETE", `repos/${d.repo ?? "{owner}/{repo}"}/issues/comments/${markerId}`);
   }

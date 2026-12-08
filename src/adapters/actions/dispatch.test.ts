@@ -944,6 +944,82 @@ console.log(outcome);
 });
 
 /**
+ * The rejection a caller reports itself (#1059).
+ *
+ * Without a `refusalEnding`, `dispatchRunner` posts no notice: a hand-off's promise is not
+ * what failed, and the caller holds the account. That is the aggregation gate, and until
+ * `onRejected` existed its account was a job log nobody reads — the parent stayed open with
+ * every child closed and no comment saying so. The callback is how the cause reaches the
+ * caller that writes the notice, without changing any other caller's call.
+ */
+describe("a rejection reported to the caller that speaks for itself (#1059)", () => {
+  function runReporting(opts: {
+    state: "open" | "closed";
+    /** Whether the `gh workflow run` call itself is refused. */
+    refused?: boolean;
+  }): { outcome: string; reported: string; ghCalls: string[][] } {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-dispatch-report-"));
+    const shim = join(dir, "shim.ts");
+    writeFileSync(
+      shim,
+      `import { dispatchRunner } from "${importable(join(LIB_DIR, "dispatch.ts"))}";
+const reported: string[] = [];
+const outcome = dispatchRunner({
+  context: "the aggregation re-invoked the parent",
+  agent: "atomaton",
+  type: "issue",
+  number: 500,
+  repo: "owner/repo",
+  markerCommentId: 555,
+  onRejected: (failed) => { reported.push(failed.cause + "|" + failed.attempts); },
+});
+console.log(outcome);
+console.log("reported:" + reported.join(","));
+`,
+    );
+    const rules: FakeGhRule[] = [
+      // The caller's own marker, which the ordering check probes for; the thread carries
+      // the marker and no newer request, so the dispatch may go.
+      threadRule(500, [{ id: 555, body: "<!-- atomaton:dispatch=atomaton -->", user: { type: "Bot" } }]),
+      { match: ["api", "repos/owner/repo/issues/500"], stdout: JSON.stringify({ state: opts.state }) },
+      opts.refused
+        ? { match: ["workflow", "run"], code: 1, stdout: "HTTP 403: Resource not accessible by integration" }
+        : { match: ["workflow", "run"], stdout: "" },
+    ];
+    try {
+      const r = runWithFakeGh(shim, [], { rules });
+      const [outcome, reported] = r.stdout.trim().split("\n");
+      return { outcome: outcome ?? "", reported: reported ?? "", ghCalls: r.ghCalls };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  test("a refused call hands its cause and attempt count to the caller", () => {
+    const { outcome, reported, ghCalls } = runReporting({ state: "open", refused: true });
+    expect(outcome).toBe("failed");
+    expect(reported).toBe("reported:HTTP 403: Resource not accessible by integration|1");
+    // Nothing is posted and nothing deleted here: the caller's marker is the caller's.
+    expect(ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
+    expect(ghCalls.some((call) => call.includes("DELETE"))).toBe(false);
+  });
+
+  test("a dispatch that started reports nothing", () => {
+    const { outcome, reported } = runReporting({ state: "open" });
+    expect(outcome).toBe("dispatched");
+    expect(reported).toBe("reported:");
+  });
+
+  // Only the call being refused is a rejection. A closed target, an outstanding request and
+  // an unconfirmable marker each have their own notice and their own answer.
+  test("a refusal that never reached the call does not report a rejection", () => {
+    const { outcome, reported } = runReporting({ state: "closed" });
+    expect(outcome).toBe("refused-closed");
+    expect(reported).toBe("reported:");
+  });
+});
+
+/**
  * The evidence a dispatch leaves behind, and why it is a condition rather than a hope.
  *
  * `postDispatchMarker` failing used to be harmless: the dispatch went out with the

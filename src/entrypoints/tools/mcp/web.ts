@@ -14,16 +14,17 @@
  * as something it can look at rather than as base64 in the prose.
  *
  * Bounds the response. A page with no limit can spend an entire context window
- * in one call. What does not fit is not discarded: it is saved in the workspace
- * and the result names the file, so a listing's tail is one `read` away rather
- * than gone — see `lib/fetch-body.ts`.
+ * in one call. What does not fit is not dropped: it is saved in the workspace and
+ * the result names the file, so a listing's tail is one `read` away rather than
+ * gone — up to the size one workspace file may hold, past which only the front is
+ * kept and the result says how much was dropped — see `lib/fetch-body.ts`.
  */
 import { buildMcpTools, defineMcpTool, serveMcpServer, z, type McpToolResult } from "../../../adapters/mcp/mcp-tool.ts";
 import { htmlToMarkdown } from "../../../shared/html-to-markdown.ts";
 import { MAX_IMAGE_BYTES, sniffMimeType } from "../../../adapters/github/issue-images.ts";
 import { TOOL_OUTPUT_BUDGET } from "../../../shared/tool-output.ts";
 import { hardenCredentialHolder } from "../lib/harden.ts";
-import { FETCH_BODY_FILE_BUDGET, saveFetchBody } from "./lib/fetch-body.ts";
+import { fetchBodyNote, saveFetchBody } from "./lib/fetch-body.ts";
 
 /** Longest text returned from one fetch. */
 // One budget for every tool, from `shared/tool-output.ts`. This was 60,000 here, 50,000
@@ -154,36 +155,29 @@ async function fetchUrl(a: z.infer<typeof FETCH_SCHEMA>): Promise<McpToolResult>
 
   log(
     `fetch: ${response.status}, ${body.length}B in -> ${text.length} chars out` +
-      `${over ? " (over budget, saved)" : ""}, ${Date.now() - started}ms`,
+      `${over ? " (over budget)" : ""}, ${Date.now() - started}ms`,
   );
 
   if (!over) return { text };
 
-  // Over the budget the head is returned and the whole text goes to a file the caller can
-  // read. The head ends where a line of that file begins, so the `read` this note names
-  // resumes at the next character — nothing dropped between them and nothing repeated.
+  // Over the budget the head is returned and the text goes to a file the caller can read, as much
+  // of it as one workspace file holds. The head ends where a line of that file begins, so the
+  // `read` the note names resumes at the next character — nothing dropped between them and nothing
+  // repeated. What the file could not hold is named there too, rather than counted as saved.
   const saved = saveFetchBody({ url: a.url, method: a.method, body: a.body }, text, MAX_TEXT_CHARS);
-  log(`fetch: saved ${saved.chars} chars to ${saved.saved_to}, ${saved.lines} lines`);
+  log(
+    `fetch: saved ${saved.saved} of ${saved.chars} chars to ${saved.saved_to}, ${saved.lines} lines` +
+      `${saved.dropped > 0 ? `, dropped ${saved.dropped} past the file ceiling` : ""}`,
+  );
 
-  return {
-    text:
-      text.slice(0, saved.shown) +
-      `\n\n[Showing the first ${saved.shown} of ${saved.chars} characters. The whole response is saved at ` +
-      `${saved.saved_to}, ${saved.lines} lines: continue with read(path: "${saved.saved_to}:${saved.continue_at}"), ` +
-      `or read from near the end of the file when the end is what you want.` +
-      (saved.dropped > 0
-        ? ` The response is past what one workspace file may hold, so the file itself stops at ` +
-          `${FETCH_BODY_FILE_BUDGET} characters and says so.`
-        : "") +
-      "]",
-  };
+  return { text: text.slice(0, saved.shown) + fetchBodyNote(saved) };
 }
 
 const { tools, dispatch } = buildMcpTools([
   defineMcpTool({
     name: "fetch",
     description:
-      "Fetch a URL and return its content. HTML is converted to Markdown so the result is readable prose rather than markup; pass raw: true to get the body unchanged. A URL that resolves to an image is returned as an image for models that can read one. Supports POST with a form-encoded body for endpoints that require it. A response longer than the tool budget is saved in full under the workspace: the result carries its beginning and the file's path, and the rest is read from that path with the read tool, either from the line the result names or from near the end of the file — so a listing whose tail matters costs one read, never another fetch. An unreachable host, or a status outside 2xx, is an error rather than a result. A successful call is not an answer: a login wall, a consent page, a bot check and a service's front page each arrive as a 200 with an ordinary content-type. Read what came back and check that it is what the URL promised — a result list with no links in it, a documentation page with no documentation, an image announcement whose bytes are not an image are all a fetch that failed without saying so. Report such a response as the answer you did not get, never as the answer.",
+      "Fetch a URL and return its content. HTML is converted to Markdown so the result is readable prose rather than markup; pass raw: true to get the body unchanged. A URL that resolves to an image is returned as an image for models that can read one. Supports POST with a form-encoded body for endpoints that require it. A response longer than the tool budget is saved under the workspace: the result carries its beginning, the file's path, and how much of the response the file holds. A response past the size one workspace file may hold keeps only its front, and the result says how many characters that cost rather than leaving them to be looked for. Read the rest from that path with the read tool, from the line the result names or from near the end of the file — so a listing whose tail matters costs one read, never another fetch. An unreachable host, or a status outside 2xx, is an error rather than a result. A successful call is not an answer: a login wall, a consent page, a bot check and a service's front page each arrive as a 200 with an ordinary content-type. Read what came back and check that it is what the URL promised — a result list with no links in it, a documentation page with no documentation, an image announcement whose bytes are not an image are all a fetch that failed without saying so. Report such a response as the answer you did not get, never as the answer.",
     schema: FETCH_SCHEMA,
     handler: fetchUrl,
   }),

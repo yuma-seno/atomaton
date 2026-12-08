@@ -408,6 +408,7 @@ export function dispatchFailedNotice(failed: {
   /** How many times the call was made: 1 when the refusal was classified permanent. */
   attempts: number;
   /**
+  /**
    * The thread as it reads at the moment this notice is written (#1052).
    *
    * Passed for a call whose answer was LOST — that is the only case where the thread can
@@ -416,8 +417,20 @@ export function dispatchFailedNotice(failed: {
    * not read the thread at all), the notice says so rather than asserting either way.
    */
   standing?: DispatchNoticeStanding;
+  /**
+   * What a person can do, when "nothing will retry this" is not true.
+   *
+   * The default ending is written for a hand-off, whose promise the refusal settles: no
+   * later event brings that dispatch back, so a person has to start the run by hand. A
+   * caller that undoes its own claim before posting — the aggregation gate deletes the
+   * completion's marker, so any later close dispatches again (#1059) — must not say that,
+   * because a reader told "nothing will retry" would do the one thing that does not help.
+   * It passes the sentence that is true for it; the mention, the quoted cause and the
+   * attempt count stay this writer's.
+   */
+  advice?: string;
 }): string {
-  const { agent, number, context, notify, rejection, attempts, standing } = failed;
+  const { agent, number, context, notify, rejection, attempts, standing, advice } = failed;
   const said = rejection.trim();
   const unknown = dispatchOutcomeUnknown(rejection);
   return [
@@ -441,7 +454,15 @@ export function dispatchFailedNotice(failed: {
       ? ["`gh` exited non-zero without printing a reason, so there is nothing to quote here."]
       : ["What `gh workflow run` answered, verbatim:", "", ...said.split("\n").map((line) => `> ${line}`.trimEnd())]),
     "",
-    ...standingLines(standing, unknown, agent),
+    // A lost answer's last paragraph is the standing's words — the thread at the write
+    // is what the advice is made of, and `advice` (#1059) belongs to the answered case,
+    // where the refusal settled the hand-over and the caller knows its own ending.
+    ...(unknown
+      ? standingLines(standing, agent)
+      : [
+          failed.advice ??
+            "Nothing will retry this. Start it by hand: comment `/" + agent + "` on this issue.",
+        ]),
   ].join("\n");
 }
 
@@ -453,10 +474,7 @@ export function dispatchFailedNotice(failed: {
  * a claim arrives seconds later — and the advice is to read the thread before asking
  * again, because a second request would be a second run.
  */
-function standingLines(standing: DispatchNoticeStanding | undefined, unknown: boolean, agent: string): string[] {
-  const byHand = `Nothing will retry this. Start it by hand: comment \`/${agent}\` on this issue.`;
-  // A refusal GitHub ANSWERED started nothing, whatever the thread shows.
-  if (!unknown) return [byHand];
+function standingLines(standing: DispatchNoticeStanding | undefined, agent: string): string[] {
   if (standing === undefined || standing.kind === "unreadable") {
     return [
       "The thread could not be read, so whether a run is coming could not be told either: read it before asking again.",

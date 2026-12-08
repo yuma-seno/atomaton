@@ -15,7 +15,7 @@ import { AGENT_NAME_PATTERN } from "../../../../../domain/work/agent-name.ts";
 import { partOfLine } from "../../../../../domain/work/issue-links.ts";
 import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
 import { endingIdentity } from "../../../lib/turn-identity.ts";
-import { postTurnComment, recordEndingComment } from "../../../../../adapters/github/ending-comment.ts";
+import { postTurnComment, postTurnCommentDetailed, recordEndingComment } from "../../../../../adapters/github/ending-comment.ts";
 import { z, type McpToolResult } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { isAttended, unattendedNotice } from "../../../../../domain/work/unattended-pull-request.ts";
 import { resolveBranch, stackedPrBase } from "../../../../../adapters/github/branch-placement.ts";
@@ -359,6 +359,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   // session open and a run that continues must not carry the tag. See
   // `domain/work/thread.ts`.
   let waitingCommentId: string | undefined;
+  let waitingCommentError: string | undefined;
   if (node !== undefined) {
     // When nobody was named, the wording stops here: who picks the turn up is said
     // by `unattendedNotice` on the pull request itself, and the waiting comment is
@@ -370,13 +371,24 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
     // Posted but NOT recorded yet: whether the session ends is known only once the
     // dispatch answers — the same order `reload_environment` runs in, which posts
     // its hand-off and records it only when the dispatch succeeds.
-    waitingCommentId = postTurnComment({
+    const posted = postTurnCommentDetailed({
       number: String(node),
       repo: REPO,
       body: turnCommentBody({ ended: "waiting", audience: "person", body: text, ...endingIdentity() }),
     });
+    waitingCommentId = posted.commentId;
+    if (!posted.ok) waitingCommentError = posted.error || "gh exited non-zero and said nothing";
   }
-  const validationDispatched = dispatchPrValidation(REPO, num, branch, { ask: waitingCommentId });
+  // A post that FAILED holds the dispatch: there is no comment on the thread at all, so
+  // the dispatch would name no ask, and the run it starts would claim nothing while
+  // `validation_dispatched: true` said CI was on its way. The failure is carried into
+  // the result instead, and the session stays open.
+  //
+  // A comment that landed but whose id `gh` did not print still dispatches, as it always
+  // did: that is a change in what the CLI prints, not a failed post, and refusing here
+  // would stop CI on an environment where nothing is actually wrong.
+  const validationDispatched =
+    waitingCommentError === undefined && dispatchPrValidation(REPO, num, branch, { ask: waitingCommentId });
   if (validationDispatched) {
     // The pull request's own hold (#965), posted only now: the `waiting` ending above is
     // on the ISSUE, and the run this validation starts claims THAT comment — so nothing
@@ -499,9 +511,15 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
         ? {}
         : {
             note:
-              "The pull request exists, but CI could not be started, so no required check will be written " +
-              "and no agent is scheduled to continue. Retry with commit_and_push, which dispatches " +
-              "validation again, or report this so a person can start it.",
+              waitingCommentError === undefined
+                ? "The pull request exists, but CI could not be started, so no required check will be written " +
+                  "and no agent is scheduled to continue. Retry with commit_and_push, which dispatches " +
+                  "validation again, or report this so a person can start it."
+                : `The pull request exists, but the comment saying this run is waiting on it could not be posted ` +
+                  `on #${node} (${waitingCommentError}). A validation dispatch with no ask to name is refused, ` +
+                  "so CI was NOT started: no required check will be written and no agent is scheduled to " +
+                  "continue. Retry with commit_and_push, which posts the comment and dispatches validation " +
+                  "again, or report this so a person can start it.",
           }),
     }),
     meta: validationDispatched ? { session_ends: true } : {},

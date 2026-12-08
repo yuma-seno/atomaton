@@ -100,6 +100,31 @@ export function readEndingComment(path: string | undefined): EndingComment | und
   }
 }
 
+/** Where a turn comment goes, and whether posting it also ends the run's turn. */
+export interface TurnCommentArgs {
+  number: string;
+  body: string;
+  /** Passed through to `gh`; the CLI resolves the repository from the environment without it. */
+  repo?: string;
+  sessionEnds?: boolean;
+}
+
+/**
+ * What posting a turn comment answered.
+ *
+ * `commentId` and `ok` are separate because they answer different questions: an id the
+ * CLI did not print is a comment that landed with nothing to record against it, and a
+ * caller that reads "no id" as "did not land" refuses work the comment already named.
+ */
+export interface TurnCommentPost {
+  /** The posted comment's id, when `gh` printed one we could read. */
+  commentId: string | undefined;
+  /** Whether the comment landed at all. */
+  ok: boolean;
+  /** GitHub's own words when it did not, for the caller that has to report the failure. */
+  error: string;
+}
+
 /**
  * Post a comment that ends a run's turn, and record it when the caller's result
  * ends the session.
@@ -115,24 +140,33 @@ export function readEndingComment(path: string | undefined): EndingComment | und
  * Returns the comment id, so such a caller has it to record. A failed post is
  * logged, not thrown: the comment is one of several things the call has already
  * done by the time it can fail, and a throw would make the caller retry work
- * that did succeed.
+ * that did succeed. A caller whose comment is the ask a dispatch names cannot be
+ * told only an id — `postTurnCommentDetailed` is that answer, and the same shape
+ * `adapters/github/comments.ts` uses.
  */
-export function postTurnComment(args: {
-  number: string;
-  body: string;
-  /** Passed through to `gh`; the CLI resolves the repository from the environment without it. */
-  repo?: string;
-  sessionEnds?: boolean;
-}): string | undefined {
+export function postTurnComment(args: TurnCommentArgs): string | undefined {
+  return postTurnCommentDetailed(args).commentId;
+}
+
+/**
+ * The same post, keeping whether it landed and what GitHub said when it did not.
+ *
+ * For the caller whose comment IS the action: `create_pr`'s waiting comment is the
+ * ask the validation run it dispatches claims, so a post that did not land leaves
+ * nothing for that run to answer, and the tool has to say so rather than dispatch
+ * into a refusal.
+ */
+export function postTurnCommentDetailed(args: TurnCommentArgs): TurnCommentPost {
   const cmd = ["issue", "comment", args.number];
   if (args.repo) cmd.push("--repo", args.repo);
   cmd.push("--body", args.body);
   const { code, stdout, stderr } = gh(...cmd);
   if (code !== 0) {
-    console.error(`could not comment on issue ${args.number}: ${stderr || stdout}`);
-    return undefined;
+    const error = (stderr || stdout).trim();
+    console.error(`could not comment on issue ${args.number}: ${error}`);
+    return { commentId: undefined, ok: false, error };
   }
   const commentId = commentIdFromUrl(stdout);
   if (args.sessionEnds) recordEndingComment(commentId, args.number);
-  return commentId;
+  return { commentId, ok: true, error: "" };
 }
