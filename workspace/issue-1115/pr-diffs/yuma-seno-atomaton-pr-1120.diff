@@ -1,0 +1,89 @@
+diff --git a/.github/atomaton/config.yaml b/.github/atomaton/config.yaml
+index 84f29ce51..d72547bdb 100644
+--- a/.github/atomaton/config.yaml
++++ b/.github/atomaton/config.yaml
+@@ -19,6 +19,10 @@ base_branch: ""
+ environment:
+   setup_commands:
+     - "bun install --frozen-lockfile"
++    # For atoma's claude-code provider, which runs the CLI itself. A run's own shell
++    # is not a route to it -- `shell-guard` refuses `claude` -- so nothing here is for
++    # an agent to call.
++    - "npm install -g @anthropic-ai/claude-code"
+   # Rebuilds of the environment one piece of work may ask for. The refusal goes
+   # to the agent, which carries on -- unlike the counters under `chain`.
+   max_reloads: 3
+diff --git a/src/entrypoints/tools/hooks/shell-guard.test.ts b/src/entrypoints/tools/hooks/shell-guard.test.ts
+index c230c85a4..d1ecd6183 100644
+--- a/src/entrypoints/tools/hooks/shell-guard.test.ts
++++ b/src/entrypoints/tools/hooks/shell-guard.test.ts
+@@ -212,6 +212,32 @@ describe("shell-guard.ts", () => {
+         expect(guard({ command }), command).toContain('"allow":false');
+       }
+     });
++    /**
++     * The one routed name with no replacement tool. The binary is here for atoma's
++     * claude-code provider, so the refusal names the provider rather than sending the
++     * agent through its tool set for something that is not there.
++     */
++    test("the claude CLI is refused, naming the provider it belongs to", () => {
++      for (const command of [
++        "claude --version",
++        "/usr/local/bin/claude -p hi",
++        "sudo claude -p hi",
++        "echo hi | claude -p hi",
++        "x=$(claude -p hi)",
++      ]) {
++        const out = guard({ command });
++        expect(out, command).toContain('"allow":false');
++        expect(out, command).toContain("claude-code provider");
++      }
++    });
++
++    /** And the same reading as every other name: an argument or a path is not a call. */
++    test("the claude CLI named rather than run is allowed", () => {
++      for (const command of ["grep -rn claude src/", "ls -l /usr/local/bin/claude"]) {
++        expect(guard({ command }), command).toContain('"allow":true');
++      }
++    });
++
+     /**
+      * #389: one run, one agent, one loop, four allows and then a refusal. The difference
+      * between the spellings was where the `;` fell -- `for n in 1; do curl ...` put `do`
+@@ -488,6 +514,7 @@ describe("shell-guard.ts", () => {
+         ["gh pr view 3", "GitHub tool"],
+         ["curl https://example.com", "fetch tool"],
+         ["wget https://example.com", "fetch tool"],
++        ["claude -p hi", "claude-code provider"],
+         ["ssh host", "other hosts"],
+         ["scp a host:b", "other hosts"],
+         ["rsync -a a b", "other hosts"],
+diff --git a/src/entrypoints/tools/hooks/shell-guard.ts b/src/entrypoints/tools/hooks/shell-guard.ts
+index 0a43505de..443ec7bb9 100755
+--- a/src/entrypoints/tools/hooks/shell-guard.ts
++++ b/src/entrypoints/tools/hooks/shell-guard.ts
+@@ -87,15 +87,24 @@ const OTHER_HOSTS: Record<string, string> = {
+  * routed name added for the agent must be considered for the sub-run too, because the
+  * wording that sends an agent to `fetch` sends a run with no `fetch` nowhere. Only
+  * the entries that name no tool at all are shared.
++ *
++ * `claude` is the one routed name with no substitute at all: the binary is here for
++ * atoma's claude-code provider, and a run's shell is not a route to it. Like `gh` it is
++ * not load bearing for safety -- the `shell` server declares an empty `env:` in
++ * `tools/defaults.yaml`, so a `claude` that walked past this rule has no
++ * `ANTHROPIC_API_KEY` to authenticate with -- and what the rule saves is the iterations
++ * an agent would spend learning that.
+  */
+ const ROUTING_RULES: Record<GuardScope, Record<string, string>> = {
+   agent: {
++    claude: "claude CLI is disabled: it belongs to atoma's claude-code provider, and an agent's shell is not a route to it.",
+     gh: "gh CLI is disabled. Use the github tools -- create_pr, create_sub_issue, merge_pr and the rest -- for GitHub operations.",
+     curl: "curl is disabled. Use fetch, which returns the page as text.",
+     wget: "wget is disabled. Use fetch.",
+     ...OTHER_HOSTS,
+   },
+   delegate: {
++    claude: "claude is disabled here too: it belongs to atoma's claude-code provider, which a delegated run does not call.",
+     gh: "gh is disabled here. A delegated run holds no GitHub tool and no GitHub credential. Report what you were looking for; the caller decides where it is read.",
+     curl: "curl is disabled here. A delegated run has no fetch tool: report the URL and what it should answer, and the caller fetches or decides otherwise.",
+     wget: "wget is disabled here. A delegated run has no fetch tool: report the URL and what it should answer, and the caller fetches or decides otherwise.",
