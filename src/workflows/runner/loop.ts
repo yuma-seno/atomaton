@@ -130,7 +130,7 @@ export const turnEndingStep = new TypedOutputsStep(
       merged: finishStep.outputs.merged,
     })}\n`,
   },
-  ["ended", "should_release", "dispatch_to", "chain_over_to", "arm_checks"] as const,
+  ["ended", "should_release", "dispatch_to", "chain_over_to", "arm_checks", "held_by_open_work"] as const,
 );
 
 export const removeLabelStep = new TypedOutputsStep({
@@ -376,10 +376,17 @@ export const loopLimitCommentStep = new TypedOutputsStep({
     // is the one withdrawing the promise.
     ASK_COMMENT: postResultCommentStep.outputs.comment_id,
     RUN_ID: "${{ github.run_id }}",
+    // Whether work is open under this node (#1118). The limit is decided above the
+    // park, so a chain-over with a child running is both: the hand-off is refused AND
+    // the node is not a person's to restart. The notice still withdraws the promise
+    // (`ended=refused`), and withholds the invitation while this is true.
+    HELD: turnEndingStep.outputs.held_by_open_work,
   },
   run: `if [ -n "$NUMBER" ]; then
   MENTION=""
-  if [ -n "$NOTIFY" ]; then
+  # Nobody is mentioned while work is open under the node: the notice is a record of
+  # the refusal for whoever reads the thread later, not a call for a person to act.
+  if [ -n "$NOTIFY" ] && [ "\${HELD}" != "true" ]; then
     MENTION="@\${NOTIFY} - "
   fi
   BD=$(mktemp)
@@ -395,7 +402,15 @@ export const loopLimitCommentStep = new TypedOutputsStep({
   printf '<!-- ${ENDED_TAG.marker}=refused answers=%s run=%s -->\n' "\${ASK_COMMENT}" "\${RUN_ID}" >> "$BD"
   echo "\${MENTION}\${REASON}" >> "$BD"
   echo "The next agent would have been \${DIRECTIVE}." >> "$BD"
-  echo "Please review the progress so far. To resume, post a manual comment on the Issue/PR (e.g. /\${DIRECTIVE}) to trigger the next agent at any time." >> "$BD"
+  # Two different notices, because the truth is two different things. With work open
+  # under this node the hand-off is still refused, but nobody is invited to take a node
+  # whose child will collect it: the aggregation re-invokes this node when that closes,
+  # and the sentence below would be the same false hand-back a park exists to stop.
+  if [ "\${HELD}" = "true" ]; then
+    echo "Work is still open under this node, so no agent will be executed here until it closes: the run that closes it collects this turn. Nothing is yours to start." >> "$BD"
+  else
+    echo "Please review the progress so far. To resume, post a manual comment on the Issue/PR (e.g. /\${DIRECTIVE}) to trigger the next agent at any time." >> "$BD"
+  fi
   echo "See the workflow run for details: \${RUN_URL}." >> "$BD"
   gh issue comment "$NUMBER" --body-file "$BD"
   rm -f "$BD"

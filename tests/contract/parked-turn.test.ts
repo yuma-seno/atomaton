@@ -17,7 +17,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-type Step = { name?: string; run?: string };
+type Step = { name?: string; run?: string; env?: Record<string, string> };
 type WorkflowDocument = { jobs?: Record<string, { steps?: Step[] }> };
 
 describe("the park's wiring (#208, #1118)", () => {
@@ -50,5 +50,21 @@ describe("the park's wiring (#208, #1118)", () => {
     for (const step of steps) {
       expect(step.run ?? "", `${step.name} still asks the ops log for a park`).not.toContain("--parked");
     }
+  });
+
+  /**
+   * The limit is decided above the park (#1118), so a chain-over with a child running is
+   * both a refused hand-off and a held node. The notice still withdraws the promise the
+   * result comment made (`ended=refused`), and must not invite a person to start what a
+   * running child will collect: "post /X to resume" is the false hand-back a park stops.
+   */
+  test("the chain limit's notice is told whether the node is held by open work", () => {
+    const notice = steps.find((s) => s.name === "Comment on loop limit reached");
+    expect(notice, "the limit notice must exist").toBeDefined();
+    expect(notice?.env?.HELD).toContain("steps.turn-ending.outputs.held_by_open_work");
+    expect(notice?.run ?? "").toContain('"${HELD}" = "true"');
+    expect(notice?.run ?? "", "the invitation is the branch a person gets instead").toContain(
+      "Please review the progress so far",
+    );
   });
 });

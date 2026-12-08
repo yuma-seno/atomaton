@@ -101,16 +101,28 @@ describe("endingOf", () => {
 
   /**
    * The chain's own ceiling is about the hand-off itself, so it is decided before
-   * both: a turn reported as `handed-off` would dispatch past the limit. A park loses
-   * to it too — the refusal is a sentence a person reads (the limit notice names
-   * them), and the aggregation collects the children either way, since it counts open
-   * siblings rather than reading this label.
+   * both: a turn reported as `handed-off` would dispatch past the limit, and the
+   * notice naming who would have run is a sentence a person reads.
+   *
+   * It wins the WORD and not the node. Work open under it is still running, so the
+   * label stays where a park would leave it — `openUnder` rides on the ending, and
+   * `shouldReleaseGuard` reads it first — and the limit's notice withholds its
+   * "post /X to resume" while it is set (#1118).
    */
-  test("the chain limit outranks a park and the hand-off it refuses", () => {
-    expect(endingFor({ openUnder: 1, loopLimitReached: true }).ended).toBe("chain-over");
-    expect(
-      endingFor({ openUnder: 1, loopLimitReached: true, directive: addressed("reviewer") }).ended,
-    ).toBe("chain-over");
+  test("the chain limit outranks a park's word but not the work open under the node", () => {
+    const refused = endingFor({ openUnder: 1, loopLimitReached: true });
+    expect(refused.ended).toBe("chain-over");
+    expect(refused.openUnder).toBe(true);
+    expect(shouldReleaseGuard(refused), "the node is not a person's while a child is working").toBe(false);
+
+    const named = endingFor({ openUnder: 1, loopLimitReached: true, directive: addressed("reviewer") });
+    expect(named.ended).toBe("chain-over");
+    expect(named.next).toEqual({ agent: addressed("reviewer") });
+    expect(refusedByChainLimit(named)).toEqual({ agent: addressed("reviewer") });
+    expect(shouldReleaseGuard(named)).toBe(false);
+
+    // Nothing open under it: the refusal is the whole ending, and the label is moved.
+    expect(shouldReleaseGuard(endingFor({ openUnder: 0, loopLimitReached: true }))).toBe(true);
   });
 
   /**
@@ -295,6 +307,18 @@ describe("shouldReleaseGuard", () => {
     // A park is the second holder (#208): work is open under this node, and the
     // aggregation re-invocation is the collection of the turn, not a new one.
     expect(shouldReleaseGuard(endingFor({ openUnder: 1 }))).toBe(false);
+    // And it holds whatever the word says (#1118): the endings decided above a park
+    // are about what stopped THIS run or refused its hand-off, not about the subtree
+    // that is still working.
+    for (const overrides of [
+      { loopLimitReached: true },
+      { succeeded: false },
+      { endedBecause: "runtime" },
+      { endedBecause: "stopped" },
+      { reported: false },
+    ]) {
+      expect(shouldReleaseGuard(endingFor({ openUnder: 1, ...overrides })), JSON.stringify(overrides)).toBe(false);
+    }
     // The third (#937): the machinery armed a validation for this head and calls the
     // agent back when it lands. Releasing here would write `waiting-for-person` while
     // a run is on its way, which is the outcome the ending exists to prevent.

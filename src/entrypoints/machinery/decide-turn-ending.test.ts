@@ -241,6 +241,40 @@ describe("decide-turn-ending.ts", () => {
     });
 
     /**
+     * The limit is decided above the park, so the run that hits it with a child still
+     * running is both: the hand-off is refused AND the node is not a person's. The
+     * label must follow the work — `should_release=false` — and the limit notice reads
+     * `held_by_open_work` so it does not invite anybody to restart the node.
+     */
+    test("the chain limit refuses the hand-off without handing the node back", () => {
+      const { out } = run([
+        "--outcome", "success",
+        "--open-under", "1",
+        "--loop-limit-reached", "true",
+        "--directive", "reviewer",
+        "--reported", "true",
+      ]);
+      expect(out.ended).toBe("chain-over");
+      expect(out.dispatch_to).toBe("");
+      expect(out.chain_over_to, "the notice still says who would have run").toBe("reviewer");
+      expect(out.should_release, "work open under the node keeps the guard").toBe("false");
+      expect(out.held_by_open_work).toBe("true");
+
+      // With nothing open under it the refusal is the whole ending, and the node is a
+      // person's.
+      const free = run([
+        "--outcome", "success",
+        "--open-under", "0",
+        "--loop-limit-reached", "true",
+        "--directive", "reviewer",
+        "--reported", "true",
+      ]);
+      expect(free.out.ended).toBe("chain-over");
+      expect(free.out.should_release).toBe("true");
+      expect(free.out.held_by_open_work).toBe("false");
+    });
+
+    /**
      * A caller that passes neither argument predates the park, and both absences are
      * read as "nothing known open" — the direction that cannot leave a guard held on a
      * missing argument. Covered by the ordinary tests above; named here so the choice is

@@ -150,7 +150,11 @@ function continuation(
  *   - it can only turn a `chain-over` into a `handed-off`, and
  *   - both carry the same `next`, which is the only thing read here.
  *
- * So the one signal this cannot see is the one that does not change the answer.
+ * So the one signal this cannot see is the one that does not change the answer HERE.
+ * It changes the answer elsewhere, and the machinery says so on the thread rather
+ * than letting this guess: the limit's notice withdraws the hand-off this comment
+ * promised (`atomaton:ended=refused`, #194), and withholds its "post /X to resume"
+ * when work is open under the node the refused hand-off was written on (#1118).
  * Deriving the ending here rather than re-deriving the parts is what removes the
  * two copies this file used to hold — one for the mention, one for the tag.
  */

@@ -51,6 +51,7 @@ import {
   nextToDispatch,
   refusedByChainLimit,
   shouldReleaseGuard,
+  workOpenUnder,
 } from "../../domain/work/turn.ts";
 import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 import { isTrue } from "./lib/flags.ts";
@@ -142,15 +143,17 @@ function main(): void {
   // links — which travels as `openUnderUnread` beside it, never as a zero. An absent
   // argument is a caller that predates the park, and both absences fall out as
   // "nothing known open": the direction that cannot leave a guard held forever.
-  const openUnder = Number.parseInt(values["open-under"] ?? "", 10);
+  const parsedOpenUnder = Number.parseInt(values["open-under"] ?? "", 10);
+  const openUnder = Number.isFinite(parsedOpenUnder) ? parsedOpenUnder : undefined;
+  const openUnderUnread = isTrue(values["open-under-unread"]);
 
   const ending = endingOf({
     succeeded: values.outcome === "success",
     endedBecause: values["ended-because"] ?? "",
     loopLimitReached: isTrue(values["loop-limit-reached"]),
     chainContinues: isTrue(values["chain-continues"]),
-    openUnder: Number.isFinite(openUnder) ? openUnder : undefined,
-    openUnderUnread: isTrue(values["open-under-unread"]),
+    openUnder,
+    openUnderUnread,
     directive,
     reported: isTrue(values.reported),
     readinessBlockers: (values["readiness-blockers"] ?? "").split(",").map((kind) => kind.trim()).filter(Boolean),
@@ -166,6 +169,11 @@ function main(): void {
     dispatch_to: dispatched === undefined ? "" : addresseeName(dispatched.agent),
     chain_over_to: refused === undefined ? "" : addresseeName(refused.agent),
     arm_checks: String(armsChecksWait(ending)),
+    // Read from the signals rather than from the ending's word, because the chain limit
+    // is decided ABOVE the park (#1118): the word says the hand-off was refused, and
+    // this says the node is not a person's to take because a child is still working
+    // under it. The limit's notice reads it before it invites anybody to resume.
+    held_by_open_work: String(workOpenUnder({ openUnder, openUnderUnread })),
   };
 
   writeStepOutput(published);

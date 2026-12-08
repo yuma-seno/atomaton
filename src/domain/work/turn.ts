@@ -184,6 +184,22 @@ export interface TurnEnding {
    * silences the "no agent will run next" sentence).
    */
   readonly continues?: true;
+  /**
+   * Work is open UNDER this node, whatever `ended` says (#1118).
+   *
+   * Usually the word says it too: work open under the node is what `parked` means.
+   * This is for the endings decided ABOVE a park — a failure, a ceiling, the chain's
+   * own limit — where the word is about what stopped the run or refused its hand-off
+   * and says nothing about the subtree. The label still has to follow the work: a run
+   * that hit the chain limit with a child running has not handed the node back, and
+   * stamping `atomaton/waiting-for-person` says it has.
+   *
+   * Beside the word rather than a word of its own, for the reason `continues` is: the
+   * two are different questions and one word for both is how a thread ends up
+   * promising something nobody sends. Read by `shouldReleaseGuard` and by the step that
+   * posts the chain limit's notice.
+   */
+  readonly openUnder?: true;
 }
 
 /** The raw signals a finished run leaves behind, as the workflow reads them. */
@@ -316,20 +332,25 @@ export interface TurnSignals {
  */
 export function endingOf(signals: TurnSignals): TurnEnding {
   const next = signals.directive === undefined ? undefined : { agent: signals.directive };
+  // Asked once, because two things follow from it and they must not disagree: the park
+  // is this fact, and the endings decided above a park carry it so the label can still
+  // follow the work (#1118).
+  const held = workOpenUnder(signals) ? ({ openUnder: true } as const) : {};
 
-  if (!signals.succeeded || signals.endedBecause === "failed") return { ended: "failed" };
-  if (signals.endedBecause === "loop") return { ended: "looped" };
-  if (signals.endedBecause === "stopped") return { ended: "stopped" };
+  if (!signals.succeeded || signals.endedBecause === "failed") return { ended: "failed", ...held };
+  if (signals.endedBecause === "loop") return { ended: "looped", ...held };
+  if (signals.endedBecause === "stopped") return { ended: "stopped", ...held };
   if (
     signals.endedBecause === "iterations" ||
     signals.endedBecause === "runtime" ||
     signals.endedBecause === "context_limit"
   )
-    return { ended: "spent" };
+    return { ended: "spent", ...held };
   // The chain's own ceiling is decided before the hand-off because it is about the
   // hand-off: the limit is what refuses the name below, and a turn reported as
   // `handed-off` would dispatch past it.
-  if (signals.loopLimitReached) return { ended: "chain-over", ...(next ? { next } : {}) };
+  if (signals.loopLimitReached)
+    return { ended: "chain-over", ...(next ? { next } : {}), ...held };
   // A directive is a hand-off: the agent it names runs on THIS node, so the node is
   // still somebody's and the thread must say so.
   //
@@ -347,7 +368,7 @@ export function endingOf(signals: TurnSignals): TurnEnding {
   // turn. An unreadable read is parked too, deliberately: releasing a node whose
   // subtree may be working is the one error nothing recovers from, while a park
   // nothing collects is released by `PARK_COLLECTION_MINUTES` (`stale-lock.ts`).
-  if (signals.openUnderUnread === true || (signals.openUnder ?? 0) > 0) return { ended: "parked" };
+  if (workOpenUnder(signals)) return { ended: "parked" };
   // A dispatch somewhere else is not a hand-off either (#449). The two were one
   // branch: a merged pull request re-invokes the issue it delivers, that dispatch is
   // recorded as the chain continuing, and filing it as `handed-off` wrote "the next
@@ -420,8 +441,28 @@ export function waitingOnChecks(blockers: readonly string[] | undefined): boolea
  * here: the rule is about turns and the label is one way to persist it.
  */
 export function shouldReleaseGuard(ending: TurnEnding): boolean {
+  // Work open under the node comes first, whatever the word says (#1118). It is the
+  // whole answer for a park, and for the endings decided above one — the chain's limit,
+  // a failure, a spent ceiling — the word is about what stopped the run and the label
+  // is about what is still going on under it. A person is told about those endings by
+  // the mention, which this does not silence; what it withholds is the claim that the
+  // node is free.
+  if (ending.openUnder === true) return false;
   if (ending.continues === true) return false;
   return ending.ended !== "handed-off" && ending.ended !== "parked" && ending.ended !== "awaiting-checks";
+}
+
+/**
+ * Whether work is open UNDER this node, as the thread's links answered it.
+ *
+ * One derivation, because three readers need the same answer: the park (`endingOf`),
+ * the label (`shouldReleaseGuard`, through the ending's `openUnder`), and the chain
+ * limit's notice, which must not tell a person to start what a running child will
+ * collect (`entrypoints/machinery/decide-turn-ending.ts`). An unreadable read is held
+ * too — see `TurnSignals.openUnderUnread` for why that direction and not the other.
+ */
+export function workOpenUnder(signals: Pick<TurnSignals, "openUnder" | "openUnderUnread">): boolean {
+  return signals.openUnderUnread === true || (signals.openUnder ?? 0) > 0;
 }
 
 /**
