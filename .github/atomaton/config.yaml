@@ -19,6 +19,10 @@ base_branch: ""
 environment:
   setup_commands:
     - "bun install --frozen-lockfile"
+    # For atoma's claude-code provider, which runs the CLI itself. A run's own shell
+    # is not a route to it -- `shell-guard` refuses `claude` -- so nothing here is for
+    # an agent to call.
+    - "npm install -g @anthropic-ai/claude-code"
   # Rebuilds of the environment one piece of work may ask for. The refusal goes
   # to the agent, which carries on -- unlike the counters under `chain`.
   max_reloads: 3
