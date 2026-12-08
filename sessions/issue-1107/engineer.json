@@ -1622,13 +1622,480 @@
       "role": "tool",
       "content": "{\"number\":1108,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1108\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-8dde7ae08b1d4d35"
+    },
+    {
+      "role": "user",
+      "content": "PR #1108: create_pr: make reviewer required, one value naming the next holder\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1107\n\n/reviewer\n\nPart of #1107\nEvery `create_pr` call now has to say who takes the pull request next. `reviewer` is\na required argument and is still one value: an existing agent's name, or `\"\"` to\nhand the pull request to a person. A name-plus-flag pair was rejected — one value is\nwhat the `/<agent>` body line, the dispatch and the label already read.\n\nWhat changed:\n\n- `CREATE_PR_SCHEMA.reviewer` is `z.string()` with no `.optional()`, and its\n  description states that there is no default and what each value does. The\n  advertised JSON Schema now lists `reviewer` in `required`, so a caller sees the\n  constraint before the call rather than after it.\n- The tool's `guidance` replaces Zod's `reviewer: Required` — which says neither\n  what to pass nor that `\"\"` is a value — with a refusal naming both answers.\n- `createPr`'s `a.reviewer ?? \"\"` is gone: the omission is unreachable, so `\"\"` now\n  reaches it only from a caller that chose a person. The unknown-name refusal says\n  `\"\"` instead of \"omit it\".\n- `\"\"` behaves exactly as before: no `/<agent>` line, the unattended notice on the\n  pull request, the validation hold, and `atomaton/waiting-for-person` on green. The\n  existing `reviewer: \"\"` test is unchanged and still passes.\n- Callers updated in `src/content/agent-definitions/{engineer,atomaton}.md` and\n  `docs/pull-requests/how-it-works.md` — all three said `\"\"` and an omitted argument\n  meant the same thing.\n\nUntouched on purpose: `open_base_edit_pr` (its own `reviewer` keeps defaulting to\n`reviewer`), the label machinery, `update_pr`, and `package.json`'s version.\n\nVerification:\n\n- `bun run lint` — exit 0 (typecheck and synth).\n- `bun run test` — 3580 pass, 0 fail across 248 files, on a clean worktree.\n- The test that pinned the omitted form as the deliberate none\n  (`create_pr accepts a call that leaves the reviewer out`) is now\n  `create_pr refuses a call that leaves the reviewer out`, and asserts the refusal\n  names the argument, `\"\"` and the agent case.\n- The advertised schema was dumped from the built module: `required` is\n  `[\"title\", \"reviewer\"]` and `reviewer` is `{\"type\": \"string\", ...}` — so `\"\"` is a\n  valid value and the omission is not.\n\nWhat a person still has to confirm after merge: this run's own `create_pr` call used\nthe runtime already on the default branch, so the required argument only takes effect\nfor runs after the release is applied. The next real `create_pr` call without\n`reviewer` is where the refusal and the `\"\"` hand-over are seen in operation.\n\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48099654822)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-08T16:07:22Z",
+        "event_type": "pr_opened",
+        "id": "pr-1108",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-08T16:19:37Z",
+        "event_type": "issue_comment",
+        "id": 7523254534,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/docs/pull-requests/how-it-works.md b/docs/pull-requests/how-it-works.md\nindex 3f478b0da..da731faae 100644\n--- a/docs/pull-requests/how-it-works.md\n+++ b/docs/pull-requests/how-it-works.md\n@@ -19,16 +19,17 @@ already said, and on a release pull request it pinged a person after every run\n that was about to merge itself.\n \n A fourth starts nobody and is not silent: a green verdict on a pull request that\n-named nobody (`reviewer: \"\"`, or no `reviewer` at all) hands the turn to a person\n-and moves the turn labels, so the pull request is visibly theirs — see\n+named nobody (`reviewer: \"\"`) hands the turn to a person and moves the turn\n+labels, so the pull request is visibly theirs — see\n [below](#when-nobody-is-named-to-look-at-it).\n \n ## When nobody is named to look at it\n \n Asking is a choice the caller makes, and naming nobody is one of the answers.\n-`create_pr` takes `reviewer`: an existing agent's name — that agent runs once CI\n-passes — or nobody. Nobody is spelled either way, `\"\"` or the argument left out,\n-and the two mean the same thing.\n+`create_pr` requires `reviewer`, as one value: an existing agent's name — that\n+agent runs once CI passes — or `\"\"`, which names nobody and hands the pull request\n+to a person. The argument has no default, so every call says who takes the pull\n+request next; there is no way to leave its holder unnamed.\n \n That state used to go quiet. CI runs, the check goes green, and the work waits for\n someone who was never told:\ndiff --git a/src/content/agent-definitions/atomaton.md b/src/content/agent-definitions/atomaton.md\nindex ed967166e..3a39c821d 100644\n--- a/src/content/agent-definitions/atomaton.md\n+++ b/src/content/agent-definitions/atomaton.md\n@@ -242,7 +242,7 @@ On re-entry:\n 2. Launch only pending children whose dependencies are now satisfied. Never relaunch a closed or previously launched child.\n 3. If no pending work remains, inspect completed results and verify they satisfy the parent outcome.\n 4. If integration gaps remain, create narrowly scoped follow-up children and dispatch them under the same policy.\n-5. Deliver the accumulated work. Each child merged into this issue's own branch rather than into the base, so the base has none of it yet — call `create_pr(title=..., body=...)` to open that branch's pull request, or hand the delivery to `/engineer` when it needs work first. `reviewer` names who looks at it once CI passes: an existing agent's name, or nobody — `\"\"` or the argument left out, which mean the same thing — and nobody makes the pull request a person's, who is told on it and gets the turn once CI is green. Skip this only when no child produced code.\n+5. Deliver the accumulated work. Each child merged into this issue's own branch rather than into the base, so the base has none of it yet — call `create_pr(title=..., body=..., reviewer=...)` to open that branch's pull request, or hand the delivery to `/engineer` when it needs work first. `reviewer` is required and is one value: an existing agent's name, which is dispatched once CI passes, or `\"\"` to make the pull request a person's — they are told on it and get the turn once CI is green. Skip this only when no child produced code.\n 6. Once that pull request has merged, judge what merged against what this issue asked for, and take whichever of the two post-merge outcomes above that judgement reaches.\n \n `request_close_issue` carries the consolidated result in `summary`. Whether it closes the issue itself or asks the person who opened it to close it is the tool's own decision, taken from who opened it — not something to check first, and not something to report. For those two post-merge outcomes, never replace the call with a plain final response — the ending for a question or an investigation is the other one, stated in `What the person asked for` above.\ndiff --git a/src/content/agent-definitions/engineer.md b/src/content/agent-definitions/engineer.md\nindex 14c80d695..a65a7ac52 100644\n--- a/src/content/agent-definitions/engineer.md\n+++ b/src/content/agent-definitions/engineer.md\n@@ -65,13 +65,13 @@ If it is not engineer-ready, do not edit. Return `/atomaton` on the first line,\n    committed does not exist: the work tree is discarded when the run ends, so a\n    run that edits files and then reports has produced nothing.\n 6. Call `create_pr(title=..., body=..., reviewer=\"reviewer\")`, with the\n-   behaviour and the verification in the body. `reviewer` is a choice, not a\n-   requirement: an existing agent's name, or nobody at all — `\"\"` or the argument\n-   left out, which mean the same thing — and nobody means the pull request is a\n-   person's, told so on it, whose turn it is once CI is green. Then read\n-   `validation_dispatched` in the result — when it is true the session ends there\n-   and you are re-invoked later; when it is false nothing was scheduled, the\n-   session is still open, and saying so is the last useful thing this run can do.\n+   behaviour and the verification in the body. `reviewer` is required, and it is\n+   one value: an existing agent's name — that agent is dispatched once CI passes —\n+   or `\"\"` to hand the pull request to a person, told so on it and given the turn\n+   once CI is green. Then read `validation_dispatched` in the result — when it is\n+   true the session ends there and you are re-invoked later; when it is false\n+   nothing was scheduled, the session is still open, and saying so is the last\n+   useful thing this run can do.\n \n ## Outcome\n \ndiff --git a/src/entrypoints/tools/mcp/github.ts b/src/entrypoints/tools/mcp/github.ts\nindex 40315d748..16af78fbd 100644\n--- a/src/entrypoints/tools/mcp/github.ts\n+++ b/src/entrypoints/tools/mcp/github.ts\n@@ -79,7 +79,21 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([\n   defineMcpTool({ name: \"get_issue\", description: \"Retrieve one issue's — or, when the number names one, pull request's — title, body, state, labels, timestamps, comment count, and what it is attached to: its parent issue, its sub-issues, and the pull requests that say they close it (each marked merged or not). The result carries `kind` (`issue` or `pull_request`) because the two share one number space, so a read pointed at the other kind still resolves. It does NOT return the comments themselves — use get_issue_comments for those, which takes a range. `total_comments` is GitHub's own count of the whole conversation, and `total_comments_unavailable` says why instead when the count could not be read. Returns a JSON object and does not mutate GitHub.\", schema: ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, handler: getIssue }),\n   defineMcpTool({ name: \"list_issues\", description: \"List issue summaries in the current repository, optionally filtered by state and labels. Use this to discover or scan issues; use get_issue when full body and comments are needed. Returns {state, labels, limit, returned, total, issues} and does not mutate GitHub: `state` and `limit` are the values actually applied, defaults included, `returned` is how many `issues` holds, and `total` is how many match the same filter on GitHub -- a `total` above `returned` means this answer is one page of them. (`total_unavailable` says why instead, when the count could not be read.)\", schema: LIST_ISSUES_SCHEMA, handler: listIssues }),\n   defineMcpTool({ name: \"get_issue_comments\", description: \"Read a range of one issue's comments, numbered from 1 in the order they were posted. Pass `from` (and optionally `to`) to read exactly the comment a search result pointed at; with no range it returns the last few, and `showing` always names which of how many against GitHub's count of the whole conversation, so a read that is not the whole of it says how to read the rest rather than looking like the end. A comment longer than the read's budget comes back as a marked segment; the marker names the `body_offset` that reads the rest, which needs `from` naming that one comment. Each result also carries the issue's title, state, `kind` (`issue` or `pull_request`), parent, and the pull requests that close it, so a comment read on its own is not mistaken for settled work when its pull request is still open. Returns JSON and does not mutate GitHub.\", schema: ISSUE_COMMENTS_SCHEMA, handler: getIssueComments }),\n-  defineMcpTool({ name: \"create_pr\", description: \"Create a pull request from the checked-out Atomaton branch and return its number, URL and base. The base is resolved from the tree and is not yours to choose: a sub-issue's pull request targets its parent's branch, and anything else targets the configured base branch. Call commit_and_push first: this tool requires a clean worktree and exact local/remote HEAD equality, and it never pushes for you. On success it dispatches CI validation -- NOT the reviewer directly: validation runs the checks and then dispatches whichever agent the result calls for, the reviewer when they pass and the engineer when they do not. Read `validation_dispatched`: when it is true the session ends here and you are re-invoked later; when it is false nothing is scheduled and the session stays open for you to act.\", schema: CREATE_PR_SCHEMA, handler: createPr }),\n+  defineMcpTool({ name: \"create_pr\", description: \"Create a pull request from the checked-out Atomaton branch and return its number, URL and base. The base is resolved from the tree and is not yours to choose: a sub-issue's pull request targets its parent's branch, and anything else targets the configured base branch. Call commit_and_push first: this tool requires a clean worktree and exact local/remote HEAD equality, and it never pushes for you. On success it dispatches CI validation -- NOT the reviewer directly: validation runs the checks and then dispatches whichever agent the result calls for, the reviewer when they pass and the engineer when they do not. Read `validation_dispatched`: when it is true the session ends here and you are re-invoked later; when it is false nothing is scheduled and the session stays open for you to act.\",\n+    schema: CREATE_PR_SCHEMA,\n+    handler: createPr,\n+    // `reviewer` is required (#1107). Zod's own message for a missing key is\n+    // `reviewer: Required`, which says neither what the value is nor that `\"\"` is one\n+    // -- so a caller that meant \"a person takes it\" would only be told that it forgot\n+    // something. The refusal names both answers instead.\n+    guidance: (args) =>\n+      \"reviewer\" in args\n+        ? undefined\n+        : \"create_pr needs `reviewer`: name the pull request's next holder with one value -- an \" +\n+          \"existing agent's name (for example \\\"reviewer\\\") to have that agent dispatched once CI \" +\n+          \"passes, or \\\"\\\" to hand the pull request to a person. There is no default and no way to \" +\n+          \"leave it unnamed; call it again with one of those.\",\n+  }),\n   defineMcpTool({\n     name: \"update_pr\",\n     description:\ndiff --git a/src/entrypoints/tools/mcp/lib/github/plumbing.ts b/src/entrypoints/tools/mcp/lib/github/plumbing.ts\nindex c1cf7e77c..a1ee8320c 100644\n--- a/src/entrypoints/tools/mcp/lib/github/plumbing.ts\n+++ b/src/entrypoints/tools/mcp/lib/github/plumbing.ts\n@@ -311,22 +311,22 @@ export const LIST_ISSUES_SCHEMA = z.object({\n export const CREATE_PR_SCHEMA = z.object({\n   title: z.string().min(1).describe(\"Concise pull request title.\"),\n   body: z.string().optional().describe(\"Pull request body in GitHub-flavored Markdown. Atomaton adds issue traceability metadata automatically.\"),\n-  // Optional, and both ways of naming nobody mean the same thing (#821): an omitted\n-  // argument reads as `\"\"` in `createPr`, so a caller that forgot and one that decided\n-  // a person should take it open the same pull request -- no `/<agent>` line, a notice\n-  // on the pull request, and the turn handed to a person once CI is green. The\n-  // description spells both out, because the schema is what a caller reads when\n-  // choosing the tool.\n+  // Required, and one value (#1107): every pull request has a next holder, and the\n+  // caller names it -- an agent's name, or `\"\"` for a person. Left optional, the two\n+  // ways of saying nobody (an omitted argument and `\"\"`) produced the same pull\n+  // request, so \"nobody was chosen\" and \"a person takes it\" were indistinguishable in\n+  // the call itself, and a pull request nobody had chosen for was the common outcome.\n+  // The argument is not split into a name plus a flag: one value is what the body line,\n+  // the dispatch and the label all read.\n   reviewer: z\n     .string()\n-    .optional()\n     .describe(\n-      \"Which agent reviews this once CI passes, or \\\"\\\" for a person. Pass an existing agent's name \" +\n-        \"(for example 'reviewer') and it is dispatched when CI passes; pass \\\"\\\" -- or leave the argument \" +\n-        \"out -- to hand the pull request to a person: nobody is dispatched, a notice is left on the pull \" +\n-        \"request, and it is labelled as waiting for a person once CI is green. A name with no agent \" +\n-        \"definition under `.github/atomaton/agent-definitions` is refused, and the error lists the agents \" +\n-        \"that have one.\",\n+      \"The pull request's next holder, as one value -- required, because there is no way to open a \" +\n+        \"pull request without saying who takes it next. Pass an existing agent's name (for example \" +\n+        \"'reviewer') and that agent is dispatched once CI passes. Pass \\\"\\\" to hand the pull request to \" +\n+        \"a person: nobody is dispatched, a notice is left on the pull request, and it is labelled as \" +\n+        \"waiting for a person once CI is green. A name with no agent definition under \" +\n+        \"`.github/atomaton/agent-definitions` is refused, and the error lists the agents that have one.\",\n     ),\n });\n \ndiff --git a/src/entrypoints/tools/mcp/lib/github/pr-write.ts b/src/entrypoints/tools/mcp/lib/github/pr-write.ts\nindex 2e04a9b04..fa8e21bd1 100644\n--- a/src/entrypoints/tools/mcp/lib/github/pr-write.ts\n+++ b/src/entrypoints/tools/mcp/lib/github/pr-write.ts\n@@ -263,13 +263,14 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {\n   //\n   // `\"\"` is not an unknown name and is never held against the roster (#821): the\n   // resolver answers `nobody` for it before the roster is read, so the deliberate\n-  // hand-over cannot be refused by a check with nothing to look up. An omitted\n-  // argument is the same `nobody` through the `?? \"\"` above, and whitespace is the\n-  // same choice spelled badly -- the resolver trims before it decides.\n-  const resolution = agentResolver()(a.reviewer ?? \"\");\n+  // hand-over cannot be refused by a check with nothing to look up. The argument is\n+  // required (#1107), so `\"\"` is reached only by a caller that chose a person --\n+  // whitespace is the same choice spelled badly, and the resolver trims before it\n+  // decides.\n+  const resolution = agentResolver()(a.reviewer);\n   const refusal = unresolvedAddresseeRefusal(resolution);\n   if (refusal) {\n-    mcpFail(`${refusal} Pass one of those as \\`reviewer\\`, or omit it to leave the review to a person.`);\n+    mcpFail(`${refusal} Pass one of those as \\`reviewer\\`, or \"\" to hand the pull request to a person.`);\n   }\n   const reviewer = writtenName(resolution);\n   // What a WRITER may use: the resolved destination, or the name it accepted because\ndiff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts\nindex bfb9ff19a..9232ecf54 100644\n--- a/src/entrypoints/tools/mcp/mcp.test.ts\n+++ b/src/entrypoints/tools/mcp/mcp.test.ts\n@@ -1068,76 +1068,35 @@ describe(\"mcp/github.ts\", () => {\n   });\n \n   /**\n-   * An omitted `reviewer` is the same answer as `\"\"`, and it is accepted (#821).\n+   * `reviewer` is required, and there is no third answer (#1107).\n    *\n-   * The argument is a choice, but not a required one: leaving it out means nobody was\n-   * named, which is exactly what `\"\"` says. The two spellings therefore open the same\n-   * pull request -- no `/<agent>` line, a notice for a person, CI still dispatched --\n-   * and this pins that, because a refusal for the omitted form was tried and undone by\n-   * decision, and the behaviour underneath it is one line (`a.reviewer ?? \"\"`) away\n-   * from coming back by accident.\n+   * A pull request always has a next holder, and the caller names it in one value: an\n+   * agent's name, or `\"\"` for a person. Left optional, an omitted argument read as\n+   * `\"\"`, so a caller that forgot and one that chose a person opened the same pull\n+   * request and neither the thread nor the tool result told them apart. This pins the\n+   * refusal, and the message, because Zod's own (`reviewer: Required`) says neither\n+   * what to pass nor that `\"\"` is a value at all.\n    */\n-  test(\"create_pr accepts a call that leaves the reviewer out, as the deliberate none\", async () => {\n-    const { root, seed, work } = makeRemoteBranchFixture();\n-    const dir = mkdtempSync(join(tmpdir(), \"atomaton-omitted-reviewer-\"));\n-    const log = join(dir, \"gh.log\");\n-    try {\n-      const response = await sendRequest(\n-        \"github.ts\",\n-        {\n-          jsonrpc: \"2.0\", id: 39, method: \"tools/call\",\n-          params: { name: \"create_pr\", arguments: { title: \"Test PR\" } },\n-        },\n-        {\n-          BRANCH: \"atomaton/issue-1\",\n-          TYPE: \"issue\",\n-          NUMBER: \"1\",\n-          AGENT: \"engineer\",\n-          ...fakeGhSeam(),\n-          FAKE_GH_LOG: log,\n-          FAKE_GH_RESPONSES: JSON.stringify([\n-            { match: [\"graphql\"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },\n-            { match: [\"pr\", \"list\"], stdout: \"[]\" },\n-            { match: [\"pr\", \"create\"], stdout: \"https://github.com/owner/repo/pull/123\" },\n-            { match: [\"workflow\", \"run\"], stdout: \"\" },\n-            { match: [\"api\", \"issues/123\"], stdout: JSON.stringify({ body: \"\", login: \"someone\", type: \"User\" }) },\n-            { match: [\"issue\", \"comment\"], stdout: \"https://github.com/owner/repo/issues/1#issuecomment-777\" },\n-            { match: [\"pr\", \"comment\"], stdout: \"\" },\n-          ]),\n-        },\n-        work,\n-      );\n-      expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();\n-      expect(JSON.parse(response.result.content[0].text).validation_dispatched, \"CI still runs\").toBe(true);\n-\n-      const calls = readFileSync(log, \"utf8\").trim().split(\"\\n\").map((line) => JSON.parse(line) as string[]);\n-      const created = calls.find((argv) => argv.includes(\"pr\") && argv.includes(\"create\"));\n-      const body = created?.[created.indexOf(\"--body\") + 1] ?? \"\";\n-      expect(body, \"no reviewer line is written\").not.toMatch(/^\\//m);\n-      // Two comments on the pull request now (#965): the hold the validation runs\n-      // under, and the notice a person reads. The hold is what makes a comment posted\n-      // while CI runs an interruption of a run that is starting rather than a person's\n-      // turn, so both are asserted here, where `create_pr` writes them.\n-      const comments = calls\n-        .filter((argv) => argv.includes(\"pr\") && argv.includes(\"comment\"))\n-        .map((argv) => argv[argv.indexOf(\"--body\") + 1] ?? \"\");\n-      expect(\n-        comments.find((text) => text.includes(\"no reviewer named and nobody mentioned\")),\n-        \"the person is told nothing is scheduled to look at it\",\n-      ).toBeTruthy();\n-      expect(\n-        comments.find((text) => text.includes(\"atomaton:hold=validation\")),\n-        \"the pull request is held for the validation this dispatch started\",\n-      ).toBeTruthy();\n-    } finally {\n-      removeTemp(root);\n-      removeTemp(dir);\n-    }\n-  }, 60_000);\n+  test(\"create_pr refuses a call that leaves the reviewer out\", async () => {\n+    const response = await sendRequest(\n+      \"github.ts\",\n+      {\n+        jsonrpc: \"2.0\", id: 39, method: \"tools/call\",\n+        params: { name: \"create_pr\", arguments: { title: \"Test PR\" } },\n+      },\n+      { ...fakeGhSeam() },\n+    );\n+    expect(response.result.isError).toBe(true);\n+    const text = response.result.content[0].text;\n+    expect(text, \"the refusal names the argument\").toContain(\"reviewer\");\n+    expect(text, \"and both values it accepts, including the empty one\").toContain('\"\"');\n+    expect(text, \"and the agent case\").toContain(\"agent\");\n+  });\n \n   /**\n-   * `\"\"` is the other answer, and it is a real one: nobody reviews, CI still runs, and\n-   * the pull request is left for a person who is told so on the pull request itself.\n+   * `\"\"` is the answer that names nobody, and it is a real one: nobody reviews, CI\n+   * still runs, and the pull request is left for a person who is told so on the pull\n+   * request itself.\n    *\n    * The label half of that hand-over is the validation workflow's (it needs CI's\n    * verdict first, #821); this is the half that exists at creation time.\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-08T16:19:48Z",
+        "event_type": "pr_diff",
+        "id": "pr-1108-diff",
+        "layer": "github-context",
+        "sha": "d35eef34",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Merged. Here is the review.\n\n**What I concluded.** No merge-blocking defect: making `reviewer` required in `create_pr` is correct and complete, and the pull request is merged. An omitted `reviewer` is now refused with a message that names both answers, while `\"\"` still reaches `createPr` only as a deliberate hand-over to a person.\n\n**How I know.**\n\n<details><summary>Evidence — schema, refusal path, the untouched <code>\"\"</code> behaviour, and merge readiness</summary>\n\n- `reviewer` no longer carries `.optional()` (`src/entrypoints/tools/mcp/lib/github/plumbing.ts:311-331`), and the advertised JSON Schema's `required` is derived from the Zod object itself (`src/adapters/mcp/mcp-tool.ts:193-200`), so the constraint reaches the caller before the call.\n- The refusal comes from `guidance`, which `defineMcpTool` consults on any parse failure and prefers to Zod's own message (`src/adapters/mcp/mcp-tool.ts:202-209`). Its text names an agent's name and `\"\"` explicitly (`src/entrypoints/tools/mcp/github.ts:89-95`), which is what the new test at `src/entrypoints/tools/mcp/mcp.test.ts:1080` pins: no other refusal path in `create_pr` returns text containing both `\"\"` and \"agent\", so the test exercises the guidance and not Zod's `reviewer: Required`.\n- `\"\"` is unchanged: the resolver answers `nobody` for it before the roster is read (`src/domain/work/addressee.ts:121`), and the untouched test at `src/entrypoints/tools/mcp/mcp.test.ts:1104` still asserts no `/<agent>` line, the unattended notice, and the `atomaton:hold=validation` hold (`:1150-1156`). The deleted omitted-reviewer test asserted those same three things, so removing it drops no coverage.\n- No other caller breaks: `CREATE_PR_SCHEMA` and `createPr` are named only in `github.ts` and `pr-write.ts`; no workflow, skill, delegate or prompt template under `src/content/` builds a `create_pr` call besides the two agent definitions this diff updates, and `open_base_edit_pr` keeps its own schema and its own `?? \"reviewer\"` (`src/entrypoints/tools/mcp/lib/github/pr-write.ts:632`).\n- Leaving `.github/atomaton/` alone is the repository's convention, not an omission: `.github/` is an adoption that lags `src/` until a release is applied.\n- `check_merge_readiness` reported `ready: true`, `blockers: []`, `atomaton-check` completed/success; `merge_pr` returned `merged: true`.\n\n</details>\n\n**What I could not establish.** I have no shell in this run, so I did not execute `bun run lint` or `bun run test`; the 3580-pass figure and the dumped `required: [\"title\",\"reviewer\"]` are the author's claims, and I checked the code that produces both instead. I did not verify that `.github/atomaton/agent-definitions/atomaton.md:245` — which still describes omission and `\"\"` as equivalent — is replaced cleanly by the next release's update; that depends on whether this repository edited the file, and a three-way merge stops for a person if it did.\n\n**What happens next.** The merge re-invoked the engineer on #1107, and the required argument takes effect for runs started from the next applied release. One stale line for whoever next touches the hand-over path: `src/domain/work/addressee.ts:83` still reads \"a `reviewer` may be left out\", which no longer describes how a person is named.\n\n\n---\n_Tokens: 1831468 total (1810497 prompt + 20971 completion, 1730760 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48103858874) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-08T16:19:48Z",
+        "event_type": "pr_comment",
+        "id": 7523259580,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-afd9db44f8b748b9",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && git status --porcelain && git log --oneline -3 && git branch --show-current\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-99c7dca100383b1b",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/domain/work/addressee.ts:60-110\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR merged. I'm re-invoked on issue #1107 to judge whether what merged satisfies the issue.\n\nThe reviewer's report says merged, no defects. Now I need to check the acceptance criteria against what's on the branch. Since this is an issue run (not a sub-issue presumably — let me check: the issue says \"PR はこの issue のブランチから出し\" and the PR base was empty in the create_pr result which means... base resolved). Let me check the issue and the PR to see the base branch.\n\nThe instruction says: after a PR I opened has merged, judge whether what merged satisfies the issue. Where met, conclude with request_close_issue.\n\nLet me verify:\n1. Acceptance criteria:\n   - `create_pr` without `reviewer` is refused, error message indicates agent name or `\"\"`. ✓ (test + guidance)\n   - `reviewer: \"\"` behaves as before — tested.\n   - `reviewer: \"reviewer\"` behaves as before — tested.\n   - The omission-accepting test rewritten. ✓\n   - `bun run lint` and `bun run test` pass on clean worktree. — I ran these before committing; PR CI passed per reviewer (atomaton-check success).\n2. Constraints: single value ✓; open_base_edit_pr/label machinery/update_pr untouched ✓; package.json version untouched ✓; dist not committed ✓.\n\nLet me verify the merged state on the branch the PR merged into. The reviewer's report mentions `src/domain/work/addressee.ts:83` still says \"a `reviewer` may be left out\" — a stale comment. Is that within the issue's scope? The issue said \"呼び出し側プロンプト・ドキュメント��同期\" for specific files. A stale comment in a domain file about \"may be left out\"... Hmm. That's a comment in code that describes something no longer true. Is that a merge-blocking defect for this issue? The issue's acceptance criteria do not mention it. But it's the kind of thing that... Let me look at it. If it's a one-line stale comment that now misleads, I could fix it as the remainder of work. But \"Do not change scope beyond the issue\" — the issue explicitly restricted scope. However a stale comment that says reviewer may be left out is arguably now wrong documentation in code. The prior #932 lesson is about not expanding scope. Hmm.\n\nActually wait — the reviewer said \"One stale line for whoever next touches the hand-over path: `src/domain/work/addressee.ts:83` still reads 'a `reviewer` may be left out', which no longer describes how a person is named.\"\n\nLet me check the actual merged state first. Let me verify the issue status and the merged diff, and check that file.\n\nImportant: I need to determine whether the criteria are met. If met → request_close_issue. If not → implement remainder.\n\nLet me read the file and check the current branch state. First, what's my current branch? Let me check git log/status.\n\nLet me gather:\n- get_issue #1107 (state, labels)\n- get_pr 1108 (merged, base)\n- read src/domain/work/addressee.ts around line 83\n- git log to see if merged commit is on the branch.\n\nLet me do these in parallel.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_e6b4e8ae-c91b-4ac3-9485-d1162e4ed733",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"1f1823d Merge pull request #1108 from yuma-seno/atomaton/issue-1107\\nmain\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":1935}",
+      "tool_call_id": "chatcmpl-tool-afd9db44f8b748b9"
+    },
+    {
+      "role": "tool",
+      "content": "src/domain/work/addressee.ts lines 60-110 of 166\n\n60\t\n61\t/**\n62\t * The brand an `Addressee` is made of, and the only place its name is stored.\n63\t *\n64\t * Not exported: a value carrying this key can be written in this module and nowhere\n65\t * else, which is what makes `resolver` the only constructor.\n66\t */\n67\tconst resolvedAgainstRoster: unique symbol = Symbol(\"atomaton.addressee\");\n68\t\n69\t/** An agent name that a roster answered for. Made by `resolver`, read by `addresseeName`. */\n70\texport interface Addressee {\n71\t  readonly [resolvedAgainstRoster]: string;\n72\t}\n73\t\n74\t/**\n75\t * What asking the roster about a name answered.\n76\t *\n77\t * `resolved` and `unverified` are the two that carry an `Addressee` — resolution built\n78\t * both, and a name that never went through it is spelled by neither.\n79\t */\n80\texport type Resolution =\n81\t  /** The roster holds this name, so a run can start for it. */\n82\t  | { readonly kind: \"resolved\"; readonly addressee: Addressee }\n83\t  /** Nobody was named. Not a failure: a `reviewer` may be left out. */\n84\t  | { readonly kind: \"nobody\" }\n85\t  /** The name has no definition. `known` is the roster, so the refusal can list it. */\n86\t  | { readonly kind: \"unknown\"; readonly name: string; readonly known: readonly string[] }\n87\t  /**\n88\t   * A name, and no roster to hold it against. Nothing is known about it either way.\n89\t   *\n90\t   * It carries an `Addressee` because a writer has to be able to act on it — #823's\n91\t   * decision that an unreadable roster turns nothing away — and because the only other\n92\t   * shapes are a refusal or a \"nobody\" that is not true.\n93\t   */\n94\t  | { readonly kind: \"unverified\"; readonly addressee: Addressee };\n95\t\n96\t/**\n97\t * The roster, as the adapter that owns it answers: every name a run could be started\n98\t * for.\n99\t *\n100\t * `[]` means \"none visible\" -- the same answer whether the directory is empty or\n101\t * missing -- and it resolves nothing: every name comes back `unverified`, which is the\n102\t * only honest thing to say about a name when there is no list to hold it against.\n103\t */\n104\texport type AgentRoster = () => readonly string[];\n105\t\n106\t/** Resolve a name. The only way to obtain an `Addressee`. */\n107\texport type AddresseeResolver = (name: string) => Resolution;\n108\t\n109\t/**\n110\t * A resolver over one roster.\n\n[56 more lines. Continue with read(path: \"src/domain/work/addressee.ts:111\"), or add offset: 111 to this call.]",
+      "tool_call_id": "chatcmpl-tool-99c7dca100383b1b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-84d632724b75ecd0",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"path\": \"src\", \"pattern\": \"reviewer` (may|can) be|may be left out|can be left out|omitted reviewer|reviewer.*optional\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-ad2e85da2f98c303",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/domain/work/addressee.ts:108-166\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The branch is `main` and the merge commit 1f1823d is at HEAD — so the PR merged into main (issue branch). Wait, `git branch --show-current` = main, and HEAD is the merge of PR #1108. So this issue's PR merged into main directly. Good — the base branch is main.\n\nNow the stale comment: `src/domain/work/addressee.ts:83` — `/** Nobody was named. Not a failure: a `reviewer` may be left out. */`. That is in the domain type for `Resolution`, describing the `nobody` kind. Is it now wrong? The `nobody` resolution is still produced for `\"\"` (a person chosen). \"a `reviewer` may be left out\" is now false for `create_pr`, but the `Resolution` type is used by other callers — `launch_sub_agent`'s agent arg is required; `open_base_edit_pr` defaults. So `nobody` can also arise... hmm, is `nobody` ever produced other than by an empty name? Let's see: `agentResolver()(\"\")` → nobody. `unresolvedAddresseeRefusal` etc. For `open_base_edit_pr`, `a.reviewer ?? \"reviewer\"` so never empty. So the only \"nobody\" is from `\"\"` now.\n\nIs this within the issue's scope? The issue says:\n\n\"5. **呼び出し側プロンプト・ドキュメントの同期**: src/content agent defs, docs/pull-requests/how-it-works.md\"\n\"- 必須化に直接不要な範囲（open_base_edit_pr、ラベル機構、update_pr）には手を入れない。\"\n\nThe stale comment is in a domain module, not in the listed files nor in the excluded list. The requirement \"「指定なし」という状態自体を作れない形にしたい\" — the code now can't produce it from create_pr. A comment saying \"a `reviewer` may be left out\" documents a behaviour that no longer exists and that the issue explicitly asked to eliminate. Leaving it is a defect of the same kind as a bug (unreadable/misleading code). But is it merge-blocking for this issue? The issue's observable acceptance criteria are met.\n\nHmm. Decision: Do I need to treat this as \"the issue is not satisfied → implement the remainder and deliver as next PR\"? Or conclude?\n\nThe acceptance criteria list is explicit and observable, and all four are met. The stale comment is not one of them. However, the reviewer flagged it and the \"above these parts, the work itself\" — I concluded the PR is fine.\n\nNow on re-entry, the question is whether what merged satisfies what the issue asked for. It does. But a comment left saying the opposite of what the code now does is a defect the issue's own purpose implies removing: \"「指定なし」という状態自体を作れない形にしたい\" — the state can't be created, but the type's doc says it can be left out. That's a small, one-line fix, entirely within the spirit and cheap.\n\nOptions:\n(a) request_close_issue and mention the stale comment as a tangent.\n(b) Implement the one-line comment fix as a follow-up PR, then close.\n\nWhich is right? The role table: \"A pull request you opened has merged and the issue is not satisfied → name the criterion that is still unmet, implement the remainder, and deliver it as the next pull request.\"\n\nIs a criterion unmet? The criteria are met. A comment is not a criterion. But leaving a false statement in code that the issue exists to eliminate... The guidance says \"Unreadable code is a defect of the same kind as a bug... a change that leaves the code harder to read than it found it has cost something even when it works.\" Well, the change didn't make it worse; the comment was true before and became false because of this change. So this change leaves a false comment — it's the change's own doing.\n\nGiven the low cost (one-line comment), and the \"cheap fix beats a report\" ethos... but also \"Do not change scope\" and \"A tangent is one sentence at the end\". Hmm.\n\nThe primary risk: opening another PR requires the full commit/push/PR flow and is a tiny change. It would be a legitimate \"remainder\" delivery: making the code not claim a reviewer may be omitted. That is directly the behavioural claim the issue set out to eliminate.\n\nBut wait — is that comment actually describing `create_pr`? Let's read it in context: it's the `Resolution.nobody` kind's doc. The `Resolution` is the resolution of an addressee name in general (used by `launch_sub_agent` too). \"Nobody was named. Not a failure: a `reviewer` may be left out.\" — the second sentence is about `reviewer` specifically, referring to create_pr/open_base_edit_pr. Now false for both (open_base_edit_pr defaults to \"reviewer\" so never empty).\n\nSo yes, the sentence is now false. Fixing it: change to \"Nobody was named. Not a failure: `create_pr`'s `reviewer` spells a person's turn that way.\" That is a correct, minimal statement.\n\nHmm, but the issue instructions to me (from the delegating engineer's plan) say \"触らない\" for specific things only. So a domain comment fix is not forbidden.\n\nHowever: should I have done it in the same PR? It merged already. The re-entry guidance: \"Where they are met, conclude the issue by the call your role contract names. Where they are not, say which one is not met and carry on with the work.\"\n\nStrictly, the criteria are met → conclude. And a one-line stale comment is exactly the sort of \"tangent\" the format section says to put in one sentence at the end.\n\nHmm, but the \"defect of the same kind as a bug\" line pushes me the other way. Let me think about what delivers more value with least noise. The issue is about making the \"unspecified\" state impossible. A comment in the code that says \"a `reviewer` may be left out\" would lead a future reader to believe the state exists. That's a small but real contradiction with the issue's purpose — the reviewer itself flagged it as the one remaining thing.\n\nI think the right call: fix that one line in a follow-up PR from a new branch, and then close the issue once it merges. But that means this run ends with a create_pr, and the issue stays open until that PR merges and I'm re-invoked again. That is a lot of machinery for one comment line.\n\nAlternative: could I use `open_base_edit_pr`? No — that's for `.github/atomaton/` machinery prose only, not `src/`.\n\nAlternatively, is this maybe not worth it at all — the comment says \"Not a failure: a `reviewer` may be left out.\" Maybe it's a general statement about the addressee resolution, meaning a reviewer argument (in whatever tool) may resolve to nobody and that's not an error. Since `\"\"` still resolves to nobody and that's still not a failure, the only wrong part is \"may be left out\".\n\nI lean toward: it's a genuine leftover from this change, one line, and fixing it is cheap and squarely within \"the change left a false statement about the very thing it changed\". The reviewer explicitly named it. Delivering it as the remainder is a defensible reading of \"not satisfied\": the issue asked for a state that cannot be created; the code now cannot, but says it can.\n\nHmm, but strictly the acceptance criteria are observable and met... And the instruction \"Do not write as measured what you did not measure\" — I'd need to run lint/test again (cheap).\n\nLet me check: is there any other place that says the reviewer may be omitted, that the first run missed? The reviewer found one. Let me grep the merged tree for \"may be left out\" / \"left out\" near reviewer, and for \"omit\" in addressee-related code, to see the whole leftover set. If there's one line, fix it and deliver; if there are several, same PR.\n\nActually wait. Let me reconsider the cost/benefit and the instruction hierarchy. The role table says: \"A pull request you opened has merged and what merged satisfies the issue → request_close_issue\". The issue's own acceptance criteria section is explicit, labelled \"受け入れ基準（観測可能）\", and all are met. The 制約 section lists what not to touch. A stale comment is not in the criteria.\n\nBut the top-level principle \"Unreadable code is a defect of the same kind as a bug\" and the reviewer's flag make me want to fix it. There's a middle path: close the issue and note the one-line leftover as a tangent so a person/next run can pick it up... but then nobody will, and the note is in a closing comment on a closed issue.\n\nGiven the \"gaps belong in the environment\" principle: \"Working around something broken finishes this run and leaves the next one to meet it again.\" A stale comment isn't broken-tooling, but the same logic applies: leaving it means the next reader meets it.\n\nI'll fix it. It's one line, one file, and I can run the focused checks. The issue stays open one more round.\n\nHmm, wait. But there's a real cost: opening a second PR for a comment triggers a full review, CI, merge, and another re-invocation. Is a single comment worth a whole cycle? The alternative is to leave a false statement in the domain type that the issue's whole purpose contradicts — and the reviewer explicitly called it out as the one remaining item.\n\nHmm, let me reconsider once more: is the comment actually false? \"Nobody was named. Not a failure: a `reviewer` may be left out.\" Consider how the type is used: `Resolution` describes what asking the roster about a name answered. `nobody` arises from `\"\"`. For `create_pr`, `reviewer: \"\"` = \"a person takes it\", not \"nobody was named\" in the sense of \"unspecified\" — but it is literally true that no agent was named. And \"a `reviewer` may be left out\" — after this change, it may not be left out of `create_pr`. So the sentence is false as written.\n\nI could also argue the reviewer's note is a tangent (it said \"One stale line for whoever next touches the hand-over path\"), i.e. the reviewer itself treated it as non-blocking and merged.\n\nDecision: I'll fix it. Rationale: it is a factual statement about the argument this issue made required, the issue exists precisely to remove that ambiguity, and the fix is one line with a comment. Scope-wise it's not in the \"don't touch\" list (open_base_edit_pr, label machinery, update_pr — addressee.ts is none of those, and the change is a doc comment about the reviewer argument itself).\n\nHmm, hold on. Let me weigh the \"don't expand scope\" lesson from #932 once more. #932 reverted #824 because #824 changed more than the issue asked. Here, the issue asked: make reviewer required, sync callers/docs, don't touch X/Y/Z. Fixing an internal doc comment that states the old behaviour is not \"expanding scope\" — it's completing the same requirement. I'm fairly confident.\n\nBut there's another angle: this is the *leaf* engineer role, and the outcome table's row for \"merged and not satisfied\" says name the criterion unmet. I can name it as: the issue asks that the \"unspecified\" state not exist; the type still documents it as allowed. Fine.\n\nPlan:\n1. Edit `src/domain/work/addressee.ts:83` comment.\n2. Run typecheck (comment-only, but lint is cheap) and focused test for addressee domain tests.\n3. commit_and_push, create_pr with reviewer=\"reviewer\".\n\nWait — but if I create a new PR from this branch, the branch: the run started on main (after merge). commit_and_push creates a branch if this run started from base. So it'll create atomaton/issue-1107 again presumably.\n\nBut hold on: is that right? The PR merged into main; my checkout is main at the merge commit. commit_and_push will create a branch from that. Good.\n\nActually, let me pause and reconsider whether to just close. Think about what the person who filed #1107 wants: the argument required. Done. Would they want another PR round for a comment? They might find it noise... but it's the honest completion.\n\nAlternatively I can include the fix and then... no, I can't merge my own PR (reviewer merges).\n\nHmm, there's a third option: file it as a root issue? No — that's for tool/environment defects. A root issue wouldn't be picked up by aggregation but would sit there. Not better.\n\nLet me look at the actual comment once more and decide the minimal wording. Also check whether other comments/tests in `src/domain/work/` reference the omitted reviewer. Let me grep.\n\nActually, wait. Let me reconsider scope discipline harder. The issue's 変更内容 enumerates exactly 5 items and item 3 says \"`createPr` 内の `?? \\\"\\\"` を整理\" — the domain comment is outside all five. Item 5 lists specific docs to sync. The 制約 says don't touch things not directly needed for the requirement (\"必須化に直接不要な範囲...には手を入れない\") — that's about open_base_edit_pr/labels/update_pr specifically.\n\nThe sentence in addressee.ts is *directly* about the required-ness. So fixing it is \"直接必要\" — it's part of not leaving a false claim.\n\nOK. Decided: fix, PR, then next re-entry closes. Let me also search for other stale claims in the same vein to avoid a third round — grep the whole src for \"left out\" + reviewer, and \"may be omitted\", \"optional\" near reviewer.\n\nLet me start by reading the addressee file around the resolver, and grep for similar phrasing.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_775e895d-cd6c-4101-895a-bbff95f6062f",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "2 matching line(s) under src (case-sensitive):\n\nsrc/domain/work/addressee.ts:44: *   - `nobody`     no name was given. A `reviewer` may be absent, so this is an\nsrc/domain/work/addressee.ts:83:  /** Nobody was named. Not a failure: a `reviewer` may be left out. */",
+      "tool_call_id": "chatcmpl-tool-84d632724b75ecd0"
+    },
+    {
+      "role": "tool",
+      "content": "src/domain/work/addressee.ts lines 108-166 of 166\n\n108\t\n109\t/**\n110\t * A resolver over one roster.\n111\t *\n112\t * The roster is read at most once per resolver: a resolver is built where a\n113\t * boundary starts (a script, a tool call) and may answer about many names in one\n114\t * pass -- `latestRequestOn` asks it about every comment on a thread -- and the\n115\t * definitions directory does not change under a run.\n116\t */\n117\texport function resolver(roster: AgentRoster): AddresseeResolver {\n118\t  let snapshot: readonly string[] | undefined;\n119\t  return (name) => {\n120\t    const trimmed = name.trim();\n121\t    if (trimmed === \"\") return { kind: \"nobody\" };\n122\t    const known = (snapshot ??= roster());\n123\t    if (known.length === 0) return { kind: \"unverified\", addressee: { [resolvedAgainstRoster]: trimmed } };\n124\t    if (!known.includes(trimmed)) return { kind: \"unknown\", name: trimmed, known };\n125\t    return { kind: \"resolved\", addressee: { [resolvedAgainstRoster]: trimmed } };\n126\t  };\n127\t}\n128\t\n129\t/** The name a resolved destination carries. The one reader of the brand. */\n130\texport function addresseeName(addressee: Addressee): string {\n131\t  return addressee[resolvedAgainstRoster];\n132\t}\n133\t\n134\t/**\n135\t * The destination a READER acts on: only a name the roster actually held.\n136\t *\n137\t * `unverified` is not one. A reader starts nothing it could not check — the behaviour\n138\t * every reader already had when the definitions directory was unreadable — and saying\n139\t * so here is what keeps `extract-directive.ts` and `ending-calls.ts` from having to\n140\t * spell the rule themselves.\n141\t */\n142\texport function addresseeOf(resolution: Resolution): Addressee | undefined {\n143\t  return resolution.kind === \"resolved\" ? resolution.addressee : undefined;\n144\t}\n145\t\n146\t/**\n147\t * The destination a WRITER may write or start: resolved, or accepted because the\n148\t * roster could not be read.\n149\t *\n150\t * The two are not the same fact, and only a writer takes the second: it is #823's\n151\t * tolerance, reported by `unresolvedAddresseeRefusal` so the acceptance is never quiet.\n152\t */\n153\texport function acceptedAddressee(resolution: Resolution): Addressee | undefined {\n154\t  return resolution.kind === \"resolved\" || resolution.kind === \"unverified\" ? resolution.addressee : undefined;\n155\t}\n156\t\n157\t/**\n158\t * The name a writer puts into text: the destination's own name, or `\"\"` for nobody.\n159\t *\n160\t * `unknown` is a name every writer refuses, so it never reaches here; spelling it as a\n161\t * name would be exactly the unchecked flow this module ends.\n162\t */\n163\texport function writtenName(resolution: Resolution): string {\n164\t  const agent = acceptedAddressee(resolution);\n165\t  return agent === undefined ? \"\" : addresseeName(agent);\n166\t}",
+      "tool_call_id": "chatcmpl-tool-ad2e85da2f98c303"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8c17f43fde189954",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/domain/work/addressee.ts:1-60\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Two places: line 44 (module-level doc) and line 83. Let me read lines 30-60 to see the full doc block.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_7e45d168-ec9b-4e3a-ada4-2e59c6c69adb",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/domain/work/addressee.ts lines 1-60 of 166\n\n1\t/**\n2\t * addressee.ts — who a turn may be addressed to: a name that passed the roster.\n3\t *\n4\t * A **destination** -- the agent a directive hands the turn to, the agent a tool\n5\t * call asks to review, the agent a merged pull request re-invokes -- used to travel\n6\t * this domain as a bare `string`. Three boundaries then each answered \"does this\n7\t * name exist?\" for themselves, and each answered it differently: the writers threw\n8\t * a tool error (#820), the readers skipped the name in silence\n9\t * (`extract-directive.ts`, `ending-calls.ts`, `latestRequestOn`), and the routing\n10\t * fallback dropped it without a word. One fact, three failure modes, because the\n11\t * concept had no shape.\n12\t *\n13\t * So the name is resolved ONCE, where it is born -- a line of text, a tool\n14\t * argument, a comment tag -- and what travels afterwards is this type. There is no\n15\t * second check, because there is nothing left to check.\n16\t *\n17\t * ## Why the name is carried under a symbol\n18\t *\n19\t * `Addressee` holds its name behind a symbol this module does not export, and\n20\t * `addresseeName` is the only read. That is what makes an unresolved destination\n21\t * *unrepresentable* rather than merely discouraged:\n22\t *\n23\t *   - `\"reviewer\" as Addressee` does not compile: a string is not comparable to it.\n24\t *   - `{ name: \"reviewer\" } as Addressee` does not compile either, which is the\n25\t *     reason the name is not a plain `name` field. A type with a readable `name`\n26\t *     property is assignable FROM a structural twin, so TypeScript would accept the\n27\t *     assertion as a narrowing and let any name through. With the name behind the\n28\t *     brand, such a value has no name at all.\n29\t *\n30\t * A double assertion (`{} as unknown as Addressee`) still compiles, as it does for\n31\t * every type in the language; what it produces is a value `addresseeName` reads as\n32\t * `undefined`, so it addresses nobody. The rule this module holds is the one a type\n33\t * can hold: no raw name, and no look-alike object, becomes a destination through\n34\t * anything but `resolver`.\n35\t *\n36\t * ## Why resolution has four answers and not two\n37\t *\n38\t * `resolved` and `unverified` are the two that carry an `Addressee`, and `addresseeOf`\n39\t * versus `acceptedAddressee` is the line between them: a reader acts only on what the\n40\t * roster held, a writer also on what it could not check. The other two are the facts\n41\t * the boundaries already act on, kept apart so each boundary keeps its own manner\n42\t * without deciding again what \"resolved\" means:\n43\t *\n44\t *   - `nobody`     no name was given. A `reviewer` may be absent, so this is an\n45\t *                  answer rather than a failure -- and it must not be spelled `\"\"`\n46\t *                  flowing on as if it were a name.\n47\t *   - `unknown`    a name was given and the roster has no definition for it. What\n48\t *                  each boundary does with that is its own: a writer refuses, a\n49\t *                  reader skips.\n50\t *   - `unverified` a name, and a roster that could not be read: nothing checked it.\n51\t *                  A writer accepts it and says so (#823: a boundary that cannot see\n52\t *                  the roster must not turn every hand-off away); a reader skips it,\n53\t *                  which is what it did when it could not see the roster either.\n54\t *                  Neither re-checks a name -- neither has one to check.\n55\t *\n56\t * `known` rides on `unknown` so a refusal can name what does exist without a second\n57\t * read of the roster. The words are the adapter's (`agent-definitions.ts`), because\n58\t * they name a directory only it knows.\n59\t */\n60\t\n\n[106 more lines. Continue with read(path: \"src/domain/work/addressee.ts:61\"), or add offset: 61 to this call.]",
+      "tool_call_id": "chatcmpl-tool-8c17f43fde189954"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a74f634c9d5eb2e0",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"path\": \".\", \"pattern\": \"may be absent|Not a failure|may be left out\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Two stale claims:\n- line 44-46: \"`nobody` no name was given. A `reviewer` may be absent, so this is an answer rather than a failure -- and it must not be spelled `\"\"` flowing on as if it were a name.\"\n\nNote \"it must not be spelled `\"\"`\" — that's about `nobody` not being spelled as `\"\"` for readers? Hmm, this doc is about Resolution kinds. After #1107, `\"\"` is exactly how a person's turn is spelled, and it resolves to `nobody`. Wait, the sentence \"it must not be spelled `\"\"` flowing on as if it were a name\" — meaning the `nobody` resolution must not be represented as the string `\"\"` passed around as if it were an agent name. That's still true in the sense of the branded type. OK.\n\nBut \"A `reviewer` may be absent\" is now false.\n\n- line 83: \"Nobody was named. Not a failure: a `reviewer` may be left out.\"\n\nSo two comment lines in one file to fix. Minimal rewording:\n\nline 44-46:\n```\n *   - `nobody`     no agent was named -- `create_pr`'s `reviewer: \"\"` is this\n *                  answer, not a failure. It must not be spelled `\"\"` flowing on as\n *                  if it were a name.\n```\n\nline 83:\n```\n  /** No agent was named -- `create_pr`'s `reviewer: \"\"`, a person's turn rather than a failure. */\n```\n\nHmm, is naming `create_pr` in a domain module appropriate? The domain shouldn't know about tools... `addressee.ts` is domain-work; mentioning `create_pr` couples it. Alternative wording that doesn't name the tool:\n\nline 44: \"`nobody` no agent was named: the caller chose a person, which is an answer rather than a failure -- and it must not be spelled `\"\"` flowing on as if it were a name.\"\n\nline 83: \"No agent was named: the caller chose a person. Not a failure.\"\n\nThat's tool-agnostic and true: `nobody` now only arises from an explicit `\"\"`, which is a choice.\n\nHmm, but \"the caller chose a person\" — is `nobody` produced anywhere else? `resolver` line 121: `if (trimmed === \"\") return { kind: \"nobody\" }`. Only that. And callers pass `\"\"` after trimming whitespace. So `nobody` = an explicitly empty name. For `create_pr` that's a person; for any other caller using the resolver... `launch_sub_agent` requires an agent name and refuses empty (via agentResolver with required schema). So the only live producer is create_pr. Still, \"the caller chose a person\" is accurate for the only current use.\n\nSafer: \"no name was given, and that is a caller's choice rather than a failure\". Let me write:\n\nline 44-46:\n```\n *   - `nobody`     no agent was named: the caller chose a person. That is an\n *                  answer rather than a failure -- and it must not be spelled `\"\"`\n *                  flowing on as if it were a name.\n```\n\nline 83:\n```\n  /** No agent was named: the caller chose a person, which is not a failure. */\n```\n\nHmm \"which is not a failure\" — fine.\n\nNow, wait. Before I do this, let me reconsider whether this is the right call at all one final time... \n\nConsider the alternative reading: the issue's acceptance criteria are met, and the \"correct\" outcome is `request_close_issue` now. The stale comment would then live on. The next person touching `addressee.ts` would read a comment claiming a reviewer may be absent. Minor.\n\nBut the reviewer, whose job is merge-blocking defects, explicitly noted it as the one leftover and still merged — meaning it judged it non-blocking. The role table's row for \"merged and satisfies the issue\" applies.\n\nHmm. Both are defensible. Which better serves \"what the issue is for\"? The person filing #1107 wants: no PR can be born without a named holder. That is achieved in the tool contract. The comment doesn't affect behaviour.\n\nCost of another round: a full CI + review cycle for a 2-line comment. That's real friction added to a person's queue.\n\nHmm... but \"the change that deletes code is worth more than the change that adds it\" and \"a gap belongs in the environment, not in this run\" — these push to fix.\n\nLet me look at it from the \"next reader\" angle: after this issue, `src/domain/work/addressee.ts` documents that `reviewer` may be absent — a reader implementing a new tool that takes a `reviewer` would copy that. It's a false statement introduced (well, made false) by this change, in the module that owns the concept. \"Unreadable code is a defect of the same kind as a bug.\"\n\nI'll fix it. Two comment lines, one file, plus the check. And the PR body will say it's the remainder: the issue's purpose is that the unnamed state cannot be expressed, and the module still documented it as possible.\n\nActually hold on. Let me check whether `tests/contract` or domain tests pin those comments' text. Unlikely but let me grep for \"may be absent\" / \"Not a failure\" in tests.\n\nAlso, before editing: check whether there are other merged leftovers relevant to the requirement — e.g. `.github/atomaton/agent-definitions/*.md` (live copies) still say omission == \"\". The issue said not to touch `.github/atomaton/` (release lag). And `src/content` is done. Let me also check `src/content/skills` and `src/content/prompt-template.md` for \"reviewer\" optional statements — earlier grep of src/content showed nothing else. Good.\n\nBut wait — is there a `docs/tools/...` reference listing create_pr arguments? Earlier docs grep showed only how-it-works.md. Good.\n\nLet me grep tests for the comment text, then edit.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_85a77ca3-814b-4103-ab48-1507df3b8fb9",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "6 matching line(s) under . (node_modules and .git skipped; pass exclude: [] to search everything) (case-sensitive):\n\n./src/adapters/github/removed-comment.ts:215: * `repo` may be absent — the runner's own hand-off dispatch does not name one — and\n./src/entrypoints/machinery/notify-new-release.ts:667:      // Not a failure, and deliberately not one: a missing secret would otherwise cost\n./src/domain/work/addressee.ts:44: *   - `nobody`     no name was given. A `reviewer` may be absent, so this is an\n./src/domain/work/addressee.ts:83:  /** Nobody was named. Not a failure: a `reviewer` may be left out. */\n./src/domain/work/pr-validation.ts:155: * Either may be absent, and absent is a real answer: nobody was named, or the name the\n./src/domain/delivery/deliverable-integrity.test.ts:49:  // absent key is a run for nobody. Everything else may be absent.",
+      "tool_call_id": "chatcmpl-tool-a74f634c9d5eb2e0"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-872b86da7cbcaac9",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/domain/work/pr-validation.ts:140-180\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "`src/domain/work/pr-validation.ts:155` — \"Either may be absent, and absent is a real answer: nobody was named, or the name the ...\" Let me read that — it may refer to `reviewerAgent`/`engineerAgent` fields in the validation decision, which is a different thing (the machinery reading the body; a missing reviewer line means nobody). That's still true: the PR *body* may lack a `/<agent>` line when reviewer is `\"\"`. So that one stays true. Let me check it to be sure.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_870b8289-2cee-4112-841c-d40098004093",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/domain/work/pr-validation.ts lines 140-180 of 430\n\n140\t * them type-checks, passes nothing, and inverts every routing decision this\n141\t * function makes.\n142\t *\n143\t * ## Where the two names come from\n144\t *\n145\t * Neither is a setting and neither is a literal. `reviewerAgent` is what the pull\n146\t * request asks for -- the `/<agent>` line in its own body, or the newer call a\n147\t * comment made. `engineerAgent` is who opened it, from the `atomaton:origin-agent`\n148\t * tag. Both are read from the pull request and its thread, so a project that\n149\t * renames an agent gets the new name everywhere without touching this file.\n150\t *\n151\t * Neither dispatches on its own: `reviewerAgent` runs only where the hold says a\n152\t * call is waiting (`free` or `parked`), and `engineerAgent` is never dispatched at\n153\t * all -- it is the name the failure comment offers, the agent a person can ask for.\n154\t *\n155\t * Either may be absent, and absent is a real answer: nobody was named, or the name the\n156\t * thread carried has no definition. The verdict then dispatches nobody, and the\n157\t * failure comment is the only thing left that can say who a person could ask for the\n158\t * work.\n159\t *\n160\t * Both are destinations rather than names, resolved where they were read -- the\n161\t * `/<agent>` line and the `atomaton:origin-agent` tag are both strings out of a pull\n162\t * request. Read as `string`, an unresolvable name arrived here indistinguishable from\n163\t * a live one, and the routing below then decided whether to hand the turn to it.\n164\t */\n165\texport interface ValidationInput {\n166\t  /** GitHub's own conclusion for the dispatched run. Empty means it never reached one. */\n167\t  conclusion: string;\n168\t  /** The agent the thread's newest call names: the body's `/<agent>` line, or a comment's. */\n169\t  reviewerAgent?: Addressee;\n170\t  /** The agent that opened the pull request, from `atomaton:origin-agent` -- the name the failure comment offers. */\n171\t  engineerAgent?: Addressee;\n172\t  /**\n173\t   * Where the ball sits when the verdict lands, from `threadHold`.\n174\t   *\n175\t   * The gate on every verdict's dispatch. A call waiting for the work (`free`)\n176\t   * and the park that promised the machinery would collect it (`parked`) let the\n177\t   * standing request run; a run in flight, a chain already started, or a turn\n178\t   * handed back to a person start nothing. Absent reads as `with-person` -- the\n179\t   * direction that starts nothing, which is the side that cannot start a run\n180\t   * nobody asked for.\n\n[250 more lines. Continue with read(path: \"src/domain/work/pr-validation.ts:181\"), or add offset: 181 to this call.]",
+      "tool_call_id": "chatcmpl-tool-872b86da7cbcaac9"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9f49b8bd3c37c2ff",
+          "type": "function",
+          "function": {
+            "name": "get_branch",
+            "arguments": "{\"branch\": \"atomaton/issue-1107\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-94cd81bc5323f38d",
+          "type": "function",
+          "function": {
+            "name": "get_issue",
+            "arguments": "{\"issue_number\": 1107}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "That one is about the `/<agent>` line absence, still true. Leave it.\n\nSo exactly two lines in `addressee.ts`. Let me make the edit.\n\nWording — line 44-46 currently:\n\n```\n *   - `nobody`     no name was given. A `reviewer` may be absent, so this is an\n *                  answer rather than a failure -- and it must not be spelled `\"\"`\n *                  flowing on as if it were a name.\n```\n\nNew:\n```\n *   - `nobody`     no agent was named: the caller chose a person instead. That is\n *                  an answer rather than a failure -- and it must not be spelled\n *                  `\"\"` flowing on as if it were a name.\n```\n\nHmm, \"it must not be spelled `\"\"` flowing on as if it were a name\" — with `\"\"` now being exactly the input spelling, this sentence is confusing. Let me re-read the original intent: the Resolution `nobody` shouldn't be represented by the string `\"\"` passed around as a name (i.e., don't use `\"\"` as a stand-in for a destination). Since `writtenName` returns `\"\"` for nobody... hmm, `writtenName` spells nobody as `\"\"` for writing! So \"must not be spelled `\"\"` flowing on as if it were a name\" is about the type, not about writing text.\n\nI'd rather keep the sentence but make it about the value: \"and `writtenName` spells it `\"\"`, which no reader may take for a name.\" Hmm, that's a change of meaning.\n\nSimplest, minimal, true:\n\n```\n *   - `nobody`     no agent was named: the caller chose a person. That is an answer\n *                  rather than a failure -- and it must not be spelled `\"\"` flowing\n *                  on as if it were a name.\n```\n\nWait, that still contains the odd sentence. Let me look at what it means once more... \"it must not be spelled `\"\"` flowing on as if it were a name\" — the `nobody` resolution, when it flows on to a writer, is spelled `\"\"` (via `writtenName`) but must not be treated as a name (that's why the branded type exists). Actually I think the sentence means: `nobody` must not be represented as the empty string travelling through the system as though it were an agent name.\n\nGiven #1107, `\"\"` in the *body* is now literally how a person's turn is written (no `/<agent>` line). So the sentence's \"spelled `\"\"`\" is ambiguous but not false: nothing spells a destination as `\"\"` and reads it back as a name.\n\nI'll leave the second half alone and only fix the false clause. Minimal diff:\n\nline 44-46:\n```\n *   - `nobody`     no agent was named: the caller chose a person, which is an\n *                  answer rather than a failure -- and it must not be spelled `\"\"`\n *                  flowing on as if it were a name.\n```\n\nline 83:\n```\n  /** No agent was named: the caller chose a person, which is not a failure. */\n```\n\nHmm, \"the caller chose a person\" — in the abstract, `nobody` means an explicitly empty name. Is it always \"a person\"? For `create_pr`, yes. For any future caller, an empty name means \"no agent\". Saying \"chose a person\" asserts more than the type knows. Better: \"no agent was named, and that is an answer rather than a failure.\"\n\nline 44-46:\n```\n *   - `nobody`     no agent was named: an answer rather than a failure, because a\n *                  caller may mean a person to take the turn -- and it must not be\n *                  spelled `\"\"` flowing on as if it were a name.\n```\n\nHmm, getting wordy. Let me simplify decisively:\n\n```\n *   - `nobody`     no agent was named. That is an answer rather than a failure --\n *                  a caller that hands the turn to a person says so this way -- and\n *                  it must not be spelled `\"\"` flowing on as if it were a name.\n```\n\nand\n\n```\n  /** No agent was named. An answer, not a failure: the caller hands the turn to a person. */\n```\n\nThat reads fine and is true. But \"a caller that hands the turn to a person says so this way\" — accurate given only create_pr produces it.\n\nHmm, but the second one says \"the caller hands the turn to a person\" as if that's the only meaning. Let me phrase both the same way:\n\nline 83: `/** No agent was named: a caller handing the turn to a person answers this way, not with a failure. */` — a bit long for a one-liner. Keep:\n\n```\n  /** No agent was named. An answer rather than a failure: the caller chose a person. */\n```\n\nand update the module doc to say the same thing:\n\n```\n *   - `nobody`     no agent was named: the caller chose a person. An answer rather\n *                  than a failure -- and it must not be spelled `\"\"` flowing on as\n *                  if it were a name.\n```\n\nGood enough, consistent, true.\n\nWait — but does the \"must not be spelled `\"\"`\" bit even make sense still? `writtenName(nobody)` returns `\"\"`. And `createPr` writes nothing when `reviewer` is `\"\"`. And `logDispatch(\"pr\", reviewer, ...)` logs `\"\"`. So `\"\"` does flow on as the name of nobody... The sentence says it \"must not be spelled `\"\"` flowing on as if it were a name\" — meaning: where a name is expected, `\"\"` must not stand in for one. Hmm, but `logDispatch` does exactly that (\"`reviewer` is the name the caller passed, and may be empty\").\n\nThis is pre-existing ambiguity; not my job to resolve. I'll keep that clause untouched and only correct the false part. Minimal diff is also the reviewer's \"one stale line\".\n\nFinal decision on minimal edits:\n\n1. line 44-46: replace \"no name was given. A `reviewer` may be absent, so this is an answer rather than a failure\" with \"no agent was named: the caller chose a person. That is an answer rather than a failure\".\n\n2. line 83: replace \"Nobody was named. Not a failure: a `reviewer` may be left out.\" with \"No agent was named: the caller chose a person. Not a failure.\"\n\nNow, hmm, one more consideration: is this worth a whole PR cycle? I keep going back and forth. Let me settle by checking: does the issue's own text ask for anything about comments? No. Does it say \"必須化に直接不要な範囲...には手を入れない\"? Yes but names three things.\n\nDeciding factor: the person will get one more review round but the repo becomes internally consistent. The alternative leaves a documented contradiction of the exact requirement this issue exists for. I'll fix it.\n\nHmm, wait. Actually — hold on. Let me reconsider the risk that the reviewer (or person) reads a second PR for two comment lines as scope creep / noise, which #932's lesson warns about. #932 was about *behaviour* beyond the request. A comment that describes the behaviour being removed is not beyond the request; it's the request's own footprint.\n\nAlso there's a pragmatic point: if I close now, the issue is done and nobody will ever fix the comment. The cost of fixing is one cycle now. Fix it.\n\nLet me now do the edit, run typecheck + the domain addressee tests, commit, PR.\n\nActually — wait. One more thought on a potentially better route: `commit_and_push` + `create_pr` requires a clean worktree and the current branch. I'm on `main` at the merge commit. commit_and_push \"puts the work on the right branch, creating one on the first commit if this run started from the base\". So it will create `atomaton/issue-1107` again from main. The previous branch with that name was merged and may still exist on the remote... If it exists and was merged, creating a new branch with the same name from main might be fine (or might conflict if remote branch still exists at old head). Let me check `get_branch` for `atomaton/issue-1107`.\n\nIf the branch name is taken at an old commit (the merged one, which is now an ancestor of main), the tool may report non-fast-forward. Let's check.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_8521a395-161c-4b4d-be18-f198550ff605",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"branch\":\"atomaton/issue-1107\",\"exists\":false}",
+      "tool_call_id": "chatcmpl-tool-9f49b8bd3c37c2ff"
+    },
+    {
+      "role": "tool",
+      "content": "{\"kind\":\"issue\",\"closedAt\":null,\"createdAt\":\"2026-12-08T15:39:33Z\",\"labels\":[{\"id\":\"LA_kwDOUudl8s8AAAAC4zcFpA\",\"name\":\"atomaton/in-progress\",\"description\":\"Issue is being worked on by an Atomaton agent\",\"color\":\"0366d6\"}],\"number\":1107,\"state\":\"OPEN\",\"title\":\"create_pr の reviewer を必須にして、PR の持ち手を常に明示する\",\"body\":\"create_pr の reviewer は今は省略できて、指名のない PR がよく生まれている。指名のない PR は「誰も指名されなかった」という通知とともに人待ちになるが、最初から人が持つのが正しい PR（アップデート PR など）も同じ形でしか表せない。\\n\\nreviewer を必須パラメーターにして、PR を作る側が次の持ち手を必ず選ぶ形にしてほしい。値はエージェント名か「人」のどちらかで、名前とフラグの 2 つのフィールドに分けず、1 つの値で表すこと。エージェントが選ばれたら今と同じく検証後にそのエージェントへ渡し、人が選ばれたら最初から明示的に人待ちにする。「指定なし」という状態自体を作れない形にしたい。\\n\\n前に #824 で必須化したものが #932 で戻された経緯がある。あれは元の Issue が求めていなかった範囲まで変えたためで、今回は必須化そのものを本人の希望として出す。\",\"total_comments\":7,\"children\":[],\"pull_requests\":[{\"number\":1108,\"title\":\"create_pr: make reviewer required, one value naming the next holder\",\"state\":\"done\"}]}",
+      "tool_call_id": "chatcmpl-tool-94cd81bc5323f38d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bba4ea9a506f820f",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \" *   - `nobody`     no agent was named: the caller chose a person. That is an\\n *                  answer rather than a failure -- and it must not be spelled `\\\"\\\"`\\n *                  flowing on as if it were a name.\", \"old_string\": \" *   - `nobody`     no name was given. A `reviewer` may be absent, so this is an\\n *                  answer rather than a failure -- and it must not be spelled `\\\"\\\"`\\n *                  flowing on as if it were a name.\", \"path\": \"src/domain/work/addressee.ts\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-afedb9090d74869d",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  /** No agent was named: the caller chose a person. Not a failure. */\", \"old_string\": \"  /** Nobody was named. Not a failure: a `reviewer` may be left out. */\", \"path\": \"src/domain/work/addressee.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The branch doesn't exist anymore (deleted after merge). Issue open, PR 1108 merged/done.\n\nNow, decision: fix the two comment lines and deliver as a second PR, or close.\n\nHmm. Let me reflect on the guidance once more: \"A tangent is one sentence at the end, not an interruption. Finish what was asked, then say the other thing once, and let the reader decide whether to pick it up.\"\n\nThat is explicit guidance about exactly this situation: something noticed, outside what was asked → one sentence at the end, not more work. And \"Do not change scope\" is reinforced by the issue's own constraints.\n\nBut \"Unreadable code is a defect of the same kind as a bug\" — is a stale comment \"unreadable code\"? It's a misleading comment. Hmm.\n\nThe strongest argument for closing: the issue's acceptance criteria are explicit, observable, and all met; the reviewer reviewed and merged; the only leftover is a doc comment in a domain module that names `reviewer` as a concept. Opening a whole review cycle for two comment lines delays the person's close and adds a queue item.\n\nThe strongest argument for fixing: the comment now contradicts the required-ness the issue installed.\n\nConsider the middle: close the issue (its criteria are met) AND make the comment fix... you can't do both in one run — request_close_issue ends the session. Actually, could I commit+push+create_pr and then the next re-entry closes? That's the fix path.\n\nLet me think about which the \"person who filed it\" prefers. The issue is a deliberate re-run of #824 with careful scope notes. They wrote: \"必須化に直接不要な範囲（open_base_edit_pr、ラベル機構、update_pr）には手を入れない。\" — implying: touch what is directly necessary for making it required, don't touch the rest. A comment that documents the required-ness of the argument is squarely \"directly necessary\" — it is *about* the argument.\n\nUgh. Both readings hold. Let me use the repo's own precedent: the conventions skill says \"You are not merely allowed to fix the prose you find wrong mid-run — you are asked to.\" That's about `.github/atomaton/` prose, but it states the repository's stance: wrong prose about behaviour gets fixed, not reported. A false comment about the argument's required-ness is wrong prose in the code that owns the concept.\n\nBut that skill's route is `open_base_edit_pr` for machinery prose, and a normal PR for `src/`. So: a normal PR.\n\nDecision: fix it, deliver, and the issue closes on the next re-entry. The change is two comment lines; I'll keep it small and say in the PR body that this is the remainder of #1107 (the module still documented the state the issue removed), and that nothing behaviourally changed.\n\nHmm, but hold on — will the reviewer see a comment-only PR and think \"this doesn't need CI\"? It's fine.\n\nOne more consideration: is `main` at the merge commit and is the worktree clean? Yes (`git status --porcelain` empty output, HEAD = merge commit).\n\nWait, one more: since the PR merged into main and this run's checkout is main... `create_pr` requires exact local/remote HEAD equality on the branch, and commit_and_push creates the branch and pushes. Fine.\n\nLet me do the edits.\n\nActually — let me reconsider ONE more time, because I keep flip-flopping, and pick by the rule \"what is true now that they want to stop being true\": They want PRs born without a named holder to be impossible. Two things made that possible: the schema (fixed) and any documentation saying it's allowed (fixed in the 3 places they listed). The addressee.ts comment said \"a `reviewer` may be absent\" — that is a fourth place, and it is now false because of the fix. Leaving it means the repository contains a statement contradicting its own code. Fixing it is not new scope; it is the same requirement applied to the last place it appears.\n\nYes. Fix.\n\nEdits now.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_9fffb0c6-4d97-4554-9377-3e59fb0a8cf5",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/domain/work/addressee.ts.",
+      "tool_call_id": "chatcmpl-tool-bba4ea9a506f820f"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/domain/work/addressee.ts.",
+      "tool_call_id": "chatcmpl-tool-afedb9090d74869d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-98f7784cd9cdd501",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/domain/work/addressee.ts:36-50\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-92ec05785935bce0",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/domain/work/addressee.ts:78-88\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Oops — my first edit's new_string is identical to the old except the first clause... wait no: old was \"no name was given. A `reviewer` may be absent, so this is an\" and new is \"no agent was named: the caller chose a person. That is an\". Let me verify by reading.\n\nHmm, the edit said \"Replaced 1 occurrence(s)\" — but the new_string I passed begins with \" *   - `nobody`     no agent was named: the caller chose a person. That is an\" — wait, it looks like I accidentally pasted... let me just read the file to confirm.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_6b8d03f3-5d27-4dbb-b05e-4667c1977bf9",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/domain/work/addressee.ts lines 36-50 of 166\n\n36\t * ## Why resolution has four answers and not two\n37\t *\n38\t * `resolved` and `unverified` are the two that carry an `Addressee`, and `addresseeOf`\n39\t * versus `acceptedAddressee` is the line between them: a reader acts only on what the\n40\t * roster held, a writer also on what it could not check. The other two are the facts\n41\t * the boundaries already act on, kept apart so each boundary keeps its own manner\n42\t * without deciding again what \"resolved\" means:\n43\t *\n44\t *   - `nobody`     no agent was named: the caller chose a person. That is an\n45\t *                  answer rather than a failure -- and it must not be spelled `\"\"`\n46\t *                  flowing on as if it were a name.\n47\t *   - `unknown`    a name was given and the roster has no definition for it. What\n48\t *                  each boundary does with that is its own: a writer refuses, a\n49\t *                  reader skips.\n50\t *   - `unverified` a name, and a roster that could not be read: nothing checked it.\n\n[116 more lines. Continue with read(path: \"src/domain/work/addressee.ts:51\"), or add offset: 51 to this call.]",
+      "tool_call_id": "chatcmpl-tool-98f7784cd9cdd501"
+    },
+    {
+      "role": "tool",
+      "content": "src/domain/work/addressee.ts lines 78-88 of 166\n\n78\t * both, and a name that never went through it is spelled by neither.\n79\t */\n80\texport type Resolution =\n81\t  /** The roster holds this name, so a run can start for it. */\n82\t  | { readonly kind: \"resolved\"; readonly addressee: Addressee }\n83\t  /** No agent was named: the caller chose a person. Not a failure. */\n84\t  | { readonly kind: \"nobody\" }\n85\t  /** The name has no definition. `known` is the roster, so the refusal can list it. */\n86\t  | { readonly kind: \"unknown\"; readonly name: string; readonly known: readonly string[] }\n87\t  /**\n88\t   * A name, and no roster to hold it against. Nothing is known about it either way.\n\n[78 more lines. Continue with read(path: \"src/domain/work/addressee.ts:89\"), or add offset: 89 to this call.]",
+      "tool_call_id": "chatcmpl-tool-92ec05785935bce0"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8e934a44d4386d00",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cd /home/runner/work/atomaton/atomaton && ls src/domain/work/ | head -30 && bun test ./src/domain/work 2>&1 | tail -5 && bun run typecheck 2>&1 | tail -5\", \"timeout_seconds\": 600}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Good. Now run typecheck (comment-only change, but run lint to be safe) and the addressee domain test. Let me find the test file: `src/domain/work/addressee.test.ts`?",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_919c83f0-475b-4702-9f91-638ee9dc5cdb",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"actor.ts\\naddressee.test.ts\\naddressee.ts\\nagent-name.ts\\nclose-request.test.ts\\nclose-request.ts\\nclosed-target.test.ts\\nclosed-target.ts\\ncomment-body.test.ts\\ncomment-body.ts\\ncomment-command.test.ts\\ncomment-command.ts\\ncomment-range.test.ts\\ncomment-range.ts\\ncompletion-mention.test.ts\\ncompletion-mention.ts\\ncontrol-commands.ts\\ndispatch-chain.test.ts\\ndispatch-chain.ts\\nending-calls.test.ts\\nending-calls.ts\\nenvironment-reload.test.ts\\nenvironment-reload.ts\\nfiled-issue.test.ts\\nfiled-issue.ts\\nhandback.test.ts\\nhandback.ts\\nhandoff.test.ts\\nhandoff.ts\\nhandover.test.ts\\n\\n 630 pass\\n 0 fail\\n 1285 expect() calls\\nRan 630 tests across 33 files. [45.00ms]\\n$ tsc --noEmit\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":6341}",
+      "tool_call_id": "chatcmpl-tool-8e934a44d4386d00"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-94baf75044c23137",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\": \"Stop documenting the omitted reviewer as possible\\n\\n#1107 made `create_pr`'s `reviewer` required, so `nobody` is now reached only by a\\ncaller that chose a person, never by an argument left out. The module that owns the\\nresolution still said the opposite in two places -- \\\"a `reviewer` may be absent\\\" and\\n\\\"a `reviewer` may be left out\\\" -- which is the state the issue existed to remove,\\ndescribed in the code a reader would trust next.\\n\\nComments only; no behaviour changes.\\n\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Domain tests pass, typecheck passes.\n\nShould I run the full suite? For a comment-only change typecheck + domain tests is proportionate; but the required check on the PR (`atomaton-check`) will run the full suite in CI anyway. The issue's constraint is that lint/test pass on a clean worktree, and nothing behavioural changed. I ran the full suite before; a comment change cannot affect it. I'll note that in the PR body honestly: full suite ran on the previous head; this PR touches comments only, so I ran typecheck and the domain suite.\n\nActually, running the full suite takes ~8 minutes. I have time budget. But is it worth it? The change is two comment lines in a .ts file — typecheck passed, and no test can depend on comment text (grep showed the strings only in that file). I'll skip the full run and say so precisely.\n\nHmm — but the PR's CI will run the full suite anyway, and the reviewer requires it. Fine.\n\nNow commit and create PR.\n\nCommit message:\n\"Correct the two comments that still say a reviewer may be omitted\n\n#1107 made `create_pr`'s `reviewer` required, so `nobody` is now reached only when\nthe caller chose a person -- not when an argument was left out. The module that\nowns the resolution still described the omitted form, which is the state the issue\nexisted to remove.\"\n\nPR title: \"addressee: stop documenting the omitted reviewer as possible\"\n\nPR body: remainder of #1107, behaviour unchanged, verification.\n\nThen request... no, create_pr with reviewer \"reviewer\". validation_dispatched true → session ends.\n\nWait: the issue says PR reviewer should be `reviewer`. Yes.\n\nLet me commit.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_f704c162-5af5-458a-b171-4881260e1b5f",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "chatcmpl-tool-94baf75044c23137"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b2d1280498ed76a1",
+          "type": "function",
+          "function": {
+            "name": "create_pr",
+            "arguments": "{\"body\": \"The remainder of #1107, found in review: two comments in `src/domain/work/addressee.ts`\\nstill described the state that issue removed. The `nobody` resolution is now reached\\nonly when the caller chose a person — never when an argument was left out — so the\\nmodule saying \\\"a `reviewer` may be absent\\\" (`:44`) and \\\"a `reviewer` may be left out\\\"\\n(`:83`) is false, in the one file a reader goes to to learn what `nobody` means.\\n\\nComments only. No behaviour, no schema, no test changes: the required argument landed\\nwith #1108, and this is the prose that still contradicted it.\\n\\nVerification:\\n\\n- `bun run typecheck` — exit 0.\\n- `bun test ./src/domain/work` — 630 pass, 0 fail.\\n- The full suite was run for #1108 (3580 pass, 0 fail); this diff changes comment text\\n  only, so it was not re-run here. The pull request's `atomaton-check` runs it.\\n\\n`open_base_edit_pr` was not the route: this is `src/`, not the machinery prose under\\n`.github/atomaton/`.\\n\", \"reviewer\": \"reviewer\", \"title\": \"addressee: stop documenting the omitted reviewer as possible\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1109,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1109\",\"base\":\"\",\"validation_dispatched\":true}",
+      "tool_call_id": "chatcmpl-tool-b2d1280498ed76a1"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 3,
-      "snapshot_hash": "5fefd3e8197b3c2b5cc64a9d2408aff8757eca00a370f27705c3a95f9371f52b",
+      "event_count": 7,
+      "snapshot_hash": "e911deee1dc188a9d80f396c9f526b7f37bd756ca26f336e95f4e29bca5b4233",
       "version": 1
     }
   },
@@ -1656,6 +2123,32 @@
         }
       },
       "started": "2026-12-08T15:57:39Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-08T16:22:24Z",
+      "ended_because": "completed",
+      "iterations": 11,
+      "loop_recoveries": 0,
+      "messages": 139,
+      "seconds": 70,
+      "server_calls": {
+        "files": {
+          "edit": 2,
+          "grep": 2,
+          "read": 6
+        },
+        "github": {
+          "commit_and_push": 1,
+          "create_pr": 1,
+          "get_branch": 1,
+          "get_issue": 1
+        },
+        "shell": {
+          "bash": 2
+        }
+      },
+      "started": "2026-12-08T16:21:14Z"
     }
   ]
 }
