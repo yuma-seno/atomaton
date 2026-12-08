@@ -16,8 +16,7 @@
  * and what it says.
  *
  * `resolve-pr-branch.ts`, `dispatch-pr-validation.ts` and `notify-pr-rejected.ts` are
- * the callers, and
- * neither is a `ref` this module may import: a bundled script gets its own
+ * the callers, and none is a `ref` this module may import: a bundled script gets its own
  * `import.meta.url`, so a sibling's `ref` would name the importer. See `script-ref.ts`.
  */
 import { gitRun } from "../../../adapters/github/gh.ts";

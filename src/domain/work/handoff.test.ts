@@ -120,3 +120,21 @@ describe("rejectionResumeSentence", () => {
     expect(sentence).toContain("close this issue if the close settled it");
   });
 });
+
+/**
+ * The three sentences share their parts, and sharing is how a doubled condition slipped
+ * through fragment matching before (#1070 review): the assembled sentence is pinned
+ * whole, so a modifier landing on the wrong clause fails here rather than on the page.
+ */
+describe("rejectionResumeSentence — the assembled sentences", () => {
+  const agent = addressed("engineer");
+
+  test.each([
+    ["present", rejectionResumeSentence(agent, { read: "present", name: "b" })],
+    ["absent", rejectionResumeSentence(agent, { read: "absent" })],
+    ["unreadable", rejectionResumeSentence(agent, { read: "unreadable" })],
+  ])("%s ends with the close clause, once", (_kind, sentence) => {
+    expect(sentence.endsWith("or close this issue if the close settled it.")).toBe(true);
+    expect(sentence.match(/if the close settled it/g)).toHaveLength(1);
+  });
+});

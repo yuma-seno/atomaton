@@ -166,21 +166,22 @@ export type RejectionBranch =
  */
 export function rejectionResumeSentence(agent: Addressee, branch: RejectionBranch): string {
   const name = addresseeName(agent);
-  const ask = `comment /${name} on this issue, or close this issue if the close settled it`;
+  const ask = `comment /${name} on this issue`;
+  const close = `or close this issue if the close settled it`;
   if (branch.read === "present") {
     return (
       `The branch the pull request came from (\`${branch.name}\`) still exists and \`${name}\` can resume from it: ` +
-      `${ask} to carry on.`
+      `${ask} to carry on, ${close}.`
     );
   }
   if (branch.read === "absent") {
     return (
       `The branch the pull request came from is gone now, so \`${name}\` has nothing there to resume from: ` +
-      `${ask} if the work is still wanted.`
+      `${ask} if the work is still wanted, ${close}.`
     );
   }
   return (
     `\`${name}\` may still be able to carry on, but the pull request's head branch could not be read just now, ` +
-    `so the resume path is not confirmed: ask /${name} on this issue, or close this issue if the close settled it.`
+    `so the resume path is not confirmed: ${ask}, ${close}.`
   );
 }
