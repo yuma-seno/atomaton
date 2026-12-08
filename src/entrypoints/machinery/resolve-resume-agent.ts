@@ -13,7 +13,8 @@
  * own past output -- so the most recent one is the answer, and there is nothing extra
  * to keep in sync.
  *
- * Writes `agent` to $GITHUB_OUTPUT, empty when there is nothing to resume.
+ * Writes `agent` to $GITHUB_OUTPUT, empty when there is nothing to resume -- and when the
+ * thread could not be read, which the log and a `::warning::` tell apart.
  *
  * Usage:
  *   resolve-resume-agent.ts --number N
@@ -40,6 +41,21 @@ export const ref = defineScript<ResolveResumeAgentArgs>(import.meta.url);
 // because this module's own tests and `resume-subtree.ts` import them from here.
 export { mostRecentAgent, mostRecentAgentOn };
 
+/**
+ * What `/resume` should continue, or that the thread could not be read at all.
+ *
+ * `mostRecentAgent`'s `""` is "nobody ran here"; a read that never happened used to arrive
+ * as the same `""`, and this script POSTS that answer on the issue — so a thread nobody
+ * read was reported as a confirmed "no previous run" (#1047). The shape is
+ * `work-tree.ts`'s `LastEnding`: a union rather than a value with a flag beside it, so a
+ * caller cannot reach the answer without saying whether there was one to read, and a
+ * failure carries the same `could not read the thread on #N` wording that one grep finds
+ * in both.
+ */
+type ResumeTarget =
+  | { readonly readable: true; readonly agent: string }
+  | { readonly readable: false; readonly problem: string };
+
 function main(): void {
   const { values } = parseArgs({ args: Bun.argv.slice(2), options: { number: { type: "string" } } });
   if (!values.number) {
@@ -50,16 +66,20 @@ function main(): void {
   const repo = process.env.GITHUB_REPOSITORY ?? "";
   // The same read `/resume`'s sibling callers make, through `commentBodies` — the
   // pages past the first are split there, so a long thread names its agent instead of
-  // throwing. This caller's policy differs from `mostRecentAgentOn`'s on purpose: it
-  // logs the failure AND says so on the issue below, rather than answering "" silently.
-  let agent = "";
-  try {
-    agent = mostRecentAgent(commentBodies(repo, values.number));
-  } catch (error) {
-    console.error(`Could not read comments on #${values.number}: ${error instanceof Error ? error.message : error}`);
-  }
+  // throwing. Read here rather than through `mostRecentAgentOn`, which folds a failed
+  // read into "" for callers that must not fail a dispatch: this caller's answer can be
+  // posted on the issue, so the fold would publish a fact nobody read (#1047).
+  const target = resumeTarget(repo, values.number);
 
-  if (!agent) {
+  if (!target.readable) {
+    // Not the comment below: "found no previous run" is a fact about the thread, and a
+    // read that failed is not a fact about the thread. The warning is the visible half —
+    // `!resume` produces no run either way, and a person seeing nothing happen needs to
+    // know which of the two it was.
+    console.error(
+      `::warning::${target.problem}; whether there is a run here to continue is unknown, so nothing was resumed.`,
+    );
+  } else if (!target.agent) {
     // Said on the issue, not only in the log. `!resume` produces no run when it
     // resolves to nothing, and a command that silently does nothing is
     // indistinguishable from a broken workflow.
@@ -70,8 +90,19 @@ function main(): void {
     );
   }
 
-  writeStepOutput({ agent });
-  console.error(agent ? `Resuming ${agent}` : "Nothing to resume");
+  writeStepOutput({ agent: target.readable ? target.agent : "" });
+  if (!target.readable) console.error("Nothing to resume: the thread could not be read");
+  else console.error(target.agent ? `Resuming ${target.agent}` : "Nothing to resume");
+}
+
+/** The read, with a failure kept as a failure rather than folded into `""`. */
+function resumeTarget(repo: string, number: string): ResumeTarget {
+  try {
+    return { readable: true, agent: mostRecentAgent(commentBodies(repo, number)) };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : error;
+    return { readable: false, problem: `could not read the thread on #${number}: ${reason}` };
+  }
 }
 
 if (import.meta.main) main();
