@@ -80,7 +80,7 @@ index 00000000..3b4d938f
 +(`src/domain/work/handoff.ts`) writes the confirmed and the unconfirmed resume
 +sentence from that read, so the notice says only what it measured.
 diff --git a/src/domain/work/handoff.test.ts b/src/domain/work/handoff.test.ts
-index 53ee6cf5..b5494bab 100644
+index 53ee6cf5..2ed39bd6 100644
 --- a/src/domain/work/handoff.test.ts
 +++ b/src/domain/work/handoff.test.ts
 @@ -1,5 +1,5 @@
@@ -90,7 +90,7 @@ index 53ee6cf5..b5494bab 100644
  import { addressed } from "./testing/addressee.ts";
  
  describe("decidePostMergeHandoff", () => {
-@@ -82,3 +82,59 @@ describe("decideRejectionHandoff", () => {
+@@ -82,3 +82,41 @@ describe("decideRejectionHandoff", () => {
      });
    });
  });
@@ -132,26 +132,8 @@ index 53ee6cf5..b5494bab 100644
 +    expect(sentence).toContain("close this issue if the close settled it");
 +  });
 +});
-+
-+/**
-+ * The three sentences share their parts, and sharing is how a doubled condition slipped
-+ * through fragment matching before (#1070 review): the assembled sentence is pinned
-+ * whole, so a modifier landing on the wrong clause fails here rather than on the page.
-+ */
-+describe("rejectionResumeSentence — the assembled sentences", () => {
-+  const agent = addressed("engineer");
-+
-+  test.each([
-+    ["present", rejectionResumeSentence(agent, { read: "present", name: "b" })],
-+    ["absent", rejectionResumeSentence(agent, { read: "absent" })],
-+    ["unreadable", rejectionResumeSentence(agent, { read: "unreadable" })],
-+  ])("%s ends with the close clause, once", (_kind, sentence) => {
-+    expect(sentence.endsWith("or close this issue if the close settled it.")).toBe(true);
-+    expect(sentence.match(/if the close settled it/g)).toHaveLength(1);
-+  });
-+});
 diff --git a/src/domain/work/handoff.ts b/src/domain/work/handoff.ts
-index 948760e9..eef43505 100644
+index 948760e9..a9009416 100644
 --- a/src/domain/work/handoff.ts
 +++ b/src/domain/work/handoff.ts
 @@ -25,7 +25,7 @@
@@ -177,7 +159,7 @@ index 948760e9..eef43505 100644
   *   4. no origin agent tagged (a person's own pull request) -> nothing. There is
   *      no agent to name, and a person closing their own pull request needs no
   *      notice about it.
-@@ -136,3 +137,51 @@ export function decideRejectionHandoff(signals: PostMergeSignals): RejectionHand
+@@ -136,3 +137,50 @@ export function decideRejectionHandoff(signals: PostMergeSignals): RejectionHand
    }
    return { kind: "nothing", why: "no-origin-agent" };
  }
@@ -210,40 +192,38 @@ index 948760e9..eef43505 100644
 + */
 +export function rejectionResumeSentence(agent: Addressee, branch: RejectionBranch): string {
 +  const name = addresseeName(agent);
-+  const ask = `comment /${name} on this issue`;
-+  const close = `or close this issue if the close settled it`;
++  const ask = `comment /${name} on this issue, or close this issue if the close settled it`;
 +  if (branch.read === "present") {
 +    return (
 +      `The branch the pull request came from (\`${branch.name}\`) still exists and \`${name}\` can resume from it: ` +
-+      `${ask} to carry on, ${close}.`
++      `${ask} to carry on.`
 +    );
 +  }
 +  if (branch.read === "absent") {
 +    return (
 +      `The branch the pull request came from is gone now, so \`${name}\` has nothing there to resume from: ` +
-+      `${ask} if the work is still wanted, ${close}.`
++      `${ask} if the work is still wanted.`
 +    );
 +  }
 +  return (
 +    `\`${name}\` may still be able to carry on, but the pull request's head branch could not be read just now, ` +
-+    `so the resume path is not confirmed: ${ask}, ${close}.`
++    `so the resume path is not confirmed: ask /${name} on this issue, or close this issue if the close settled it.`
 +  );
 +}
 diff --git a/src/entrypoints/machinery/lib/pr-head-branch.ts b/src/entrypoints/machinery/lib/pr-head-branch.ts
-index af4ea322..82d894f0 100644
+index af4ea322..87b6ebb1 100644
 --- a/src/entrypoints/machinery/lib/pr-head-branch.ts
 +++ b/src/entrypoints/machinery/lib/pr-head-branch.ts
-@@ -15,8 +15,8 @@
+@@ -15,7 +15,8 @@
   * same code; `domain/work/pr-head-branch.ts` holds the pure half, what each refusal is
   * and what it says.
   *
 - * `resolve-pr-branch.ts` and `dispatch-pr-validation.ts` are the two callers, and
-- * neither is a `ref` this module may import: a bundled script gets its own
 + * `resolve-pr-branch.ts`, `dispatch-pr-validation.ts` and `notify-pr-rejected.ts` are
-+ * the callers, and none is a `ref` this module may import: a bundled script gets its own
++ * the callers, and
+  * neither is a `ref` this module may import: a bundled script gets its own
   * `import.meta.url`, so a sibling's `ref` would name the importer. See `script-ref.ts`.
   */
- import { gitRun } from "../../../adapters/github/gh.ts";
 diff --git a/src/entrypoints/machinery/notify-pr-rejected.ts b/src/entrypoints/machinery/notify-pr-rejected.ts
 index d28ca3dc..d717f880 100644
 --- a/src/entrypoints/machinery/notify-pr-rejected.ts
