@@ -4206,6 +4206,78 @@ describe("mcp/github.ts", () => {
     });
 
     /**
+     * #1127: a hold that did not land fails the CALL, and the answer is recorded anyway.
+     *
+     * The readiness answer is the one fact about a turn that is not on the thread: the
+     * reviewer is told a required check has not landed, reports that and stops, and
+     * `summarize-run.ts` reads the last `merge-readiness` entry to decide whether the turn
+     * ended WAITING for that check or gave the node back. Failing before writing it leaves
+     * no entry, so the guard is released and a second run can start on the node while the
+     * verdict that routes it is still in flight. The hold failing is a reason to fail the
+     * answer, not a reason to lose the record — the same rule the unreadable-read arm
+     * follows, which logs `read: "failed"` before it rethrows.
+     */
+    test("a hold that cannot be posted fails the call, and still records the readiness answer", async () => {
+      const configDir = makeConfigDir({ merge: { policy: "auto" } });
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-readiness-holdpostfail-"));
+      try {
+        const r = await call(
+          "check_merge_readiness",
+          {},
+          [
+            {
+              match: ["pr", "view", "802", "isDraft,author"],
+              stdout: JSON.stringify({
+                isDraft: false,
+                author: { is_bot: true },
+                state: "OPEN",
+                headRefOid: "abc123",
+                headRefName: "atomaton/issue-300",
+                baseRefName: "main",
+                title: "Deliver #300",
+                labels: [],
+              }),
+            },
+            { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
+            { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
+            { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
+            { match: ["actions/workflows/atomaton-check.yml/runs"], stdout: JSON.stringify({ workflow_runs: [] }) },
+            {
+              match: ["rules/branches/main"],
+              stdout: JSON.stringify([
+                {
+                  type: "required_status_checks",
+                  parameters: { required_status_checks: [{ context: "atomaton-check" }] },
+                },
+              ]),
+            },
+            { match: ["pulls/802/files"], stdout: "" },
+            { match: ["workflow", "run"], stdout: "" },
+            // The hold only: the dispatch was accepted, so the write happens and is
+            // refused. GitHub's own words are what the caller is told.
+            {
+              match: ["api", "issues/802/comments", "--method", "POST", "atomaton:hold=validation"],
+              code: 1,
+              stdout: "HTTP 403: Resource not accessible by integration",
+            },
+          ],
+          { TYPE: "pr", NUMBER: "802", ATOMATON_MACHINERY_ROOT: configDir, ATOMATON_OPS_LOG: join(dir, "ops.log") },
+        );
+        expect(r.result.isError, "a hold that is not there is not a success").toBe(true);
+        expect(r.result.content[0].text).toContain("the validation hold could not be confirmed on it");
+        expect(r.result.content[0].text).toContain("HTTP 403");
+
+        const entries = opsLog(dir).filter((entry) => entry.op === "merge-readiness");
+        expect(entries, "the answer is recorded once, before the call fails").toHaveLength(1);
+        expect(entries[0]).toMatchObject({ number: 802, blockers: ["checks-missing"], dispatched: true });
+        expect(String(entries[0]?.hold), "and the hold's own failure is in it for the later reader").toContain("HTTP 403");
+      } finally {
+        removeTemp(dir);
+        removeTemp(configDir);
+      }
+    });
+
+    /**
      * A dispatch GitHub refused leaves no hold (#971).
      *
      * The marker says the machinery has asked for a run here. A refused dispatch is a run
