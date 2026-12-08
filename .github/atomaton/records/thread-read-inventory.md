@@ -47,6 +47,8 @@ same change as this document.
 | A person's run request on a closed node | `guard-command-on-closed.ts:63` | `commandOnClosedNotice` | `readTargetState` at the act |
 | A person's comment during a run | `guard-comment-during-run.ts` | The removal notice, naming whose turn it is | `commentWouldBeRemoved` (the shaping) at the act; run liveness from `stale-lock.ts` |
 | Validation dispatch from a comment | `dispatch-pr-validation.ts:131` | `validationNotDispatchedNotice` on a refused branch | Head branch resolved at the act through the three gates |
+| The turn claimed by a run | `claim-turn.ts` (`claimCommentBody`, `CLAIM_NOTICE` at :238, posted at :508) | "Atomaton: claimed this turn.", under `atomaton:took` and the dispatch marker | The claim IS the turn event: the body is written from the ask and run id this run holds, and the post is followed by a read-back race check (:511 onward) before the claim is trusted |
+| Post-merge re-invocation | `dispatch-post-merge.ts:93` (`dispatchPostMergeAgent`) | The dispatch itself; no person-ward sentence | `decidePostMergeHandoff` at the act, from the parent's state read just above (`readTargetState`, :72) and the origin-agent tag — the same signals the merge-side judgement everywhere else reads |
 
 ## Person-notify · stop · close paths
 
@@ -57,7 +59,7 @@ same change as this document.
 | Stop request | `request-stop.ts` (:102) | The stop receipt | Standing read at the act |
 | Stop on issue close | `stop-on-close.ts:113` | `stopOnCloseNotice`, `closedTheTreeNotice` | Work tree read at the act before anything is decided |
 | Stop on pull-request close | `stop-on-pr-close.ts:125` | `stopOnPullRequestCloseNotice` | `openClaimStopState` at the act, re-read before the one retry |
-| Close notice for a rejected pull request | `notify-pr-rejected.ts` (`notify-person` case) | `rejectionResumeSentence` — `src/domain/work/handoff.ts` | Issue state read at the act (`readTargetState`, :96); **branch existence read at the act** through `resolvePrHeadBranch` — FIXED (#1070): the sentence used to assert "the branch still exists" from the origin-agent tag alone |
+| Close notice for a rejected pull request | `notify-pr-rejected.ts` (`notify-person` case) | `rejectionResumeSentence` — `src/domain/work/handoff.ts` | Issue state read at the act (`readTargetState`, :96); branch read at the act through `resolvePrHeadBranch` and mapped by what was measured — present / gone (`not-on-origin`) / unreadable — FIXED (#1070): the sentence used to assert "the branch still exists" from the origin-agent tag alone |
 | Release notice | `notify-new-release.ts` | The release table | Versions and the dry run read at the act; not a thread judgment |
 | Unattended pull requests, loop and stalled continuation | `src/domain/work/unattended-pull-request.ts`, `loop-continuation.ts`, `stalled-continuation.ts` | Prompt-side sentences only | No person-ward write of their own; their callers read the thread at the act (#1067–#1069) |
 

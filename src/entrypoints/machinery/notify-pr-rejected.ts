@@ -116,13 +116,17 @@ function main(): void {
       // every other notice takes.
       const notify = closer !== "" ? closer : resolveNotify(repo, handoff.parentIssue);
       // The branch is read HERE, where the sentence about it is written — not
-      // assumed from the origin-agent tag (#1070). A fork, a deleted branch and
-      // an unreadable answer are all `read: false`, and the sentence says the
-      // resume path is unconfirmed rather than that the branch exists.
+      // assumed from the origin-agent tag (#1070). The refusal kinds map to what
+      // was actually measured: `not-on-origin` is origin ANSWERING "not there",
+      // so it is an absence and the notice says the branch is gone; every other
+      // refusal measured nothing, and the notice says only that the resume path
+      // is unconfirmed.
       const head = resolvePrHeadBranch(repo, Number(prNumber));
-      const branch = head.refusal
-        ? ({ read: false } as const)
-        : ({ read: true, name: head.branch } as const);
+      const branch = head.refusal === null
+        ? ({ read: "present", name: head.branch } as const)
+        : head.refusal.kind === "not-on-origin"
+        ? ({ read: "absent" } as const)
+        : ({ read: "unreadable" } as const);
       const notice = withLLMContext(
         "include",
         `${mentionPrefix(notify)}Atomaton: pull request #${prNumber} for this issue was closed without merging, ` +

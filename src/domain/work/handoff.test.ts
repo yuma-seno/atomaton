@@ -92,17 +92,31 @@ describe("rejectionResumeSentence", () => {
    * takes the branch as it was read at the act, and says only what the read supports.
    */
   test("a branch that was read is named as the confirmed resume path", () => {
-    const sentence = rejectionResumeSentence(agent, { read: true, name: "atomaton/issue-5" });
+    const sentence = rejectionResumeSentence(agent, { read: "present", name: "atomaton/issue-5" });
     expect(sentence).toContain("(`atomaton/issue-5`) still exists");
     expect(sentence).toContain("/engineer");
     expect(sentence).toContain("close this issue if the close settled it");
   });
 
   test("a branch nobody could read does not become an assertion that it exists", () => {
-    const sentence = rejectionResumeSentence(agent, { read: false });
+    const sentence = rejectionResumeSentence(agent, { read: "unreadable" });
     expect(sentence).not.toContain("still exists");
+    expect(sentence).not.toContain("is gone");
     expect(sentence).toContain("could not be read just now");
     expect(sentence).toContain("resume path is not confirmed");
     expect(sentence).toContain("/engineer");
+  });
+
+  /**
+   * `not-on-origin` is origin ANSWERING "not there" — a measured absence, not a failed
+   * read. Folding it into "unreadable" hides the fact the read was for (#1070 review).
+   */
+  test("a branch origin says is gone is said outright", () => {
+    const sentence = rejectionResumeSentence(agent, { read: "absent" });
+    expect(sentence).toContain("is gone now");
+    expect(sentence).not.toContain("still exists");
+    expect(sentence).not.toContain("could not be read");
+    expect(sentence).toContain("/engineer");
+    expect(sentence).toContain("close this issue if the close settled it");
   });
 });

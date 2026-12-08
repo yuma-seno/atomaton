@@ -104,9 +104,10 @@ export type RejectionHandoff =
  *   1. no linked issue -> nothing. There is nobody to tell.
  *   2. the issue is already closed -> nothing. The person closing the pull
  *      request is saying the issue is finished.
- *   3. an origin agent is tagged -> tell a person, naming that agent: the branch
- *      the pull request came from still exists and is theirs to resume on the
- *      person's word.
+ *   3. an origin agent is tagged -> tell a person, naming that agent. Whether the
+ *      branch the pull request came from can still carry that resume is read where
+ *      the notice is written (`rejectionResumeSentence`), not asserted from the tag:
+ *      the tag proves who can be asked, not what still exists.
  *   4. no origin agent tagged (a person's own pull request) -> nothing. There is
  *      no agent to name, and a person closing their own pull request needs no
  *      notice about it.
@@ -147,23 +148,35 @@ export function decideRejectionHandoff(signals: PostMergeSignals): RejectionHand
  * is written, and a read that failed is carried as a fact rather than silently turned
  * into the assertion it cannot support.
  */
-export type RejectionBranch = { readonly read: true; readonly name: string } | { readonly read: false };
+export type RejectionBranch =
+  | { readonly read: "present"; readonly name: string }
+  | { readonly read: "absent" }
+  | { readonly read: "unreadable" };
 
 /**
  * The resume sentence of the close notice, from the branch fact read at the act.
  *
- * Both sentences name the agent — that much the tag proves — and both leave the
- * decision with the person; what differs is whether the resume path is confirmed or
- * only offered. A branch this repository cannot read is not a branch that does not
- * exist (a fork's head lives elsewhere, a network read fails), so the unreadable case
- * says what could not be told rather than "the branch is gone".
+ * All three sentences name the agent — that much the tag proves — and all three leave
+ * the decision with the person; what differs is what the read supports. Origin having
+ * answered "not there" is a fact said outright, not folded into "could not read": a
+ * sentence that hides a measured absence behind an unreadable answer takes from the
+ * reader the one thing the read was for (#1070 review). A fork's head, a failed read
+ * and a pull request with no branch are the opposite direction — nothing was measured —
+ * so they say only that the resume path is unconfirmed.
  */
 export function rejectionResumeSentence(agent: Addressee, branch: RejectionBranch): string {
   const name = addresseeName(agent);
-  if (branch.read) {
+  const ask = `comment /${name} on this issue, or close this issue if the close settled it`;
+  if (branch.read === "present") {
     return (
       `The branch the pull request came from (\`${branch.name}\`) still exists and \`${name}\` can resume from it: ` +
-      `comment /${name} on this issue to carry on, or close this issue if the close settled it.`
+      `${ask} to carry on.`
+    );
+  }
+  if (branch.read === "absent") {
+    return (
+      `The branch the pull request came from is gone now, so \`${name}\` has nothing there to resume from: ` +
+      `${ask} if the work is still wanted.`
     );
   }
   return (
