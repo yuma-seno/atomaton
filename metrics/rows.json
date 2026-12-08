@@ -10905,6 +10905,49 @@
     ]
   },
   {
+    "path": "sessions/issue-1127/reviewer.json",
+    "agent": "reviewer",
+    "messages": 79,
+    "calls": 41,
+    "failed": 0,
+    "refused": 0,
+    "skills": [],
+    "reported": true,
+    "tools": {
+      "get_pr_diff": 1,
+      "get_pr": 1,
+      "grep": 13,
+      "get_issue_comments": 1,
+      "read": 24,
+      "get_check_runs": 1
+    },
+    "acts": {},
+    "runs": [
+      {
+        "compactions": 0,
+        "ended": "2026-12-08T18:49:55Z",
+        "ended_because": "completed",
+        "iterations": 33,
+        "loop_recoveries": 0,
+        "messages": 79,
+        "seconds": 116,
+        "server_calls": {
+          "files_readonly": {
+            "grep": 13,
+            "read": 24
+          },
+          "github": {
+            "get_check_runs": 1,
+            "get_issue_comments": 1,
+            "get_pr": 1,
+            "get_pr_diff": 1
+          }
+        },
+        "started": "2026-12-08T18:47:59Z"
+      }
+    ]
+  },
+  {
     "path": "sessions/issue-1128/engineer.json",
     "agent": "engineer",
     "messages": 210,
@@ -70250,6 +70293,63 @@
           }
         },
         "started": "2026-12-08T17:52:27Z"
+      }
+    ]
+  },
+  {
+    "path": "sessions/pr-1129/archive/engineer-1.json",
+    "agent": "engineer",
+    "messages": 214,
+    "calls": 114,
+    "failed": 0,
+    "refused": 0,
+    "skills": [
+      "conventions"
+    ],
+    "reported": false,
+    "tools": {
+      "load_skill": 1,
+      "bash": 65,
+      "get_issue": 2,
+      "read": 27,
+      "get_issue_comments": 1,
+      "list_prs": 1,
+      "edit": 10,
+      "write": 5,
+      "commit_and_push": 1,
+      "create_pr": 1
+    },
+    "acts": {
+      "other": 57,
+      "edit": 8
+    },
+    "runs": [
+      {
+        "compactions": 0,
+        "ended": "2026-12-08T18:32:23Z",
+        "ended_because": "completed",
+        "iterations": 92,
+        "loop_recoveries": 0,
+        "messages": 210,
+        "seconds": 1472,
+        "server_calls": {
+          "files": {
+            "edit": 10,
+            "read": 27,
+            "write": 5
+          },
+          "github": {
+            "commit_and_push": 1,
+            "create_pr": 1,
+            "get_issue": 2,
+            "get_issue_comments": 1,
+            "list_prs": 1
+          },
+          "shell": {
+            "bash": 65
+          }
+        },
+        "started": "2026-12-08T18:07:51Z"
       }
     ]
   },
