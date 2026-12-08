@@ -1,8 +1,8 @@
 diff --git a/src/adapters/github/comments.ts b/src/adapters/github/comments.ts
-index 1dbe4fd6a..751e7ea92 100644
+index f91c5da2..d2733c2b 100644
 --- a/src/adapters/github/comments.ts
 +++ b/src/adapters/github/comments.ts
-@@ -18,11 +18,12 @@
+@@ -19,11 +19,12 @@
   * ## What it does not cover
   *
   * A caller that posts with no `--repo`, resolving the repository from the environment
@@ -20,7 +20,7 @@ index 1dbe4fd6a..751e7ea92 100644
   *
   * It lives outside `work-tree.ts`, where the three were first written, because the tree
   * walk brings `thread.ts`, `issue-links.ts` and the domain with it — and the scripts that
-@@ -86,7 +87,24 @@ export function commentOnDetailed(repo: string, number: number | string, body: s
+@@ -87,7 +88,24 @@ export function commentOnDetailed(repo: string, number: number | string, body: s
   * place that tried to get an id out of `gh issue comment`.
   */
  export function commentOnWithId(repo: string, number: number | string, body: string): string | null {
@@ -46,7 +46,7 @@ index 1dbe4fd6a..751e7ea92 100644
      "api",
      `repos/${repo}/issues/${number}/comments`,
      "--method",
-@@ -96,8 +114,20 @@ export function commentOnWithId(repo: string, number: number | string, body: str
+@@ -97,8 +115,20 @@ export function commentOnWithId(repo: string, number: number | string, body: str
      "--jq",
      ".id",
    );
@@ -69,8 +69,74 @@ index 1dbe4fd6a..751e7ea92 100644
  }
  
  /**
+@@ -136,6 +166,18 @@ export interface VerifiedCommentPost extends CommentPost {
+   id: string | null;
+   /** The body GitHub answered with — "" when no read succeeded. */
+   readBack: string;
++  /**
++   * Whether any read answered at all.
++   *
++   * `readBack === ""` covers two different things — GitHub never let us read the comment,
++   * and the comment really is empty — and a caller that must fail loudly says a different
++   * sentence for each ("never appeared" is a lost write; "holds something else" is a write
++   * that landed somewhere the caller did not intend). Bodies this machinery writes are
++   * never empty, so the distinction is worth one flag rather than a guess.
++   */
++  readOk: boolean;
++  /** What the last read said when it failed — a red step's only account of why. */
++  readError: string;
+ }
+ 
+ /**
+@@ -158,17 +200,35 @@ export interface VerifiedCommentPost extends CommentPost {
+  * spelling of the endpoint this file already names.
+  */
+ export function commentOnVerified(repo: string, number: number | string, body: string): VerifiedCommentPost {
+-  const id = commentOnWithId(repo, number, body);
++  // The detailed post, so a refusal carries `gh`'s own words: the sentence below is what a
++  // person reads in the log when the thread got nothing, and "was not posted" alone says
++  // neither why nor what to do.
++  const posted = commentOnWithIdDetailed(repo, number, body);
++  const id = posted.id;
+   if (id === null) {
+-    return { code: 1, stdout: "", stderr: `the comment on #${number} was not posted`, ok: false, id: null, readBack: "" };
++    const why = posted.stderr.trim() || posted.stdout.trim();
++    return {
++      code: 1,
++      stdout: "",
++      stderr: `the comment on #${number} was not posted${why === "" ? "" : `: ${why}`}`,
++      ok: false,
++      id: null,
++      readBack: "",
++      readOk: false,
++      readError: why,
++    };
+   }
+   const wanted = body.trim();
+   let readBack = "";
++  let readOk = false;
++  let readError = "";
+   for (let attempt = 0; ; attempt += 1) {
+     const read = ghRead("api", `repos/${repo}/issues/comments/${id}`, "--jq", ".body");
++    readOk = read.code === 0;
+     readBack = read.code === 0 ? read.stdout : "";
++    readError = read.code === 0 ? "" : read.stderr.trim() || read.stdout.trim() || `exit ${read.code}`;
+     if (read.code === 0 && readBack.trim() === wanted) {
+-      return { code: 0, stdout: id, stderr: "", ok: true, id, readBack };
++      return { code: 0, stdout: id, stderr: "", ok: true, id, readBack, readOk: true, readError: "" };
+     }
+     const delay = READ_BACK_DELAYS_MS[attempt];
+     if (delay === undefined) break;
+@@ -181,5 +241,7 @@ export function commentOnVerified(repo: string, number: number | string, body: s
+     ok: false,
+     id,
+     readBack,
++    readOk,
++    readError,
+   };
+ }
 diff --git a/src/domain/work/completion-mention.test.ts b/src/domain/work/completion-mention.test.ts
-index 3e3f7d0bb..c022089c7 100644
+index 3e3f7d0b..c022089c 100644
 --- a/src/domain/work/completion-mention.test.ts
 +++ b/src/domain/work/completion-mention.test.ts
 @@ -54,6 +54,22 @@ describe("shouldMentionOnCompletion", () => {
@@ -97,7 +163,7 @@ index 3e3f7d0bb..c022089c7 100644
     * The other way a turn is handed on: the closing message named a person, and that
     * mention is the call. Appending "no agent will run next, please review" would ask
 diff --git a/src/domain/work/completion-mention.ts b/src/domain/work/completion-mention.ts
-index 6582e7b64..0f9fa5465 100644
+index 6582e7b6..0f9fa546 100644
 --- a/src/domain/work/completion-mention.ts
 +++ b/src/domain/work/completion-mention.ts
 @@ -76,6 +76,14 @@ export interface CompletionSignals {
@@ -126,7 +192,7 @@ index 6582e7b64..0f9fa5465 100644
    if (signals.isSubIssue && signals.issueClosed) return false;
    return true;
 diff --git a/src/entrypoints/machinery/lib/post-result/comment-body.ts b/src/entrypoints/machinery/lib/post-result/comment-body.ts
-index 979211368..55a4917a9 100644
+index 97921136..55a4917a 100644
 --- a/src/entrypoints/machinery/lib/post-result/comment-body.ts
 +++ b/src/entrypoints/machinery/lib/post-result/comment-body.ts
 @@ -162,11 +162,24 @@ export function endingHere(args: {
@@ -173,7 +239,7 @@ index 979211368..55a4917a9 100644
    /**
     * The ask this run claimed and its own run id (#285), written onto the ending tag.
 diff --git a/src/entrypoints/machinery/lib/post-result/ending.ts b/src/entrypoints/machinery/lib/post-result/ending.ts
-index 1e323cfd0..38bf593df 100644
+index 1e323cfd..38bf593d 100644
 --- a/src/entrypoints/machinery/lib/post-result/ending.ts
 +++ b/src/entrypoints/machinery/lib/post-result/ending.ts
 @@ -51,8 +51,15 @@ export function endedTag(ending: TurnEnding): string {
@@ -195,10 +261,10 @@ index 1e323cfd0..38bf593df 100644
        return "done";
 diff --git a/src/entrypoints/machinery/lib/posted-comment.ts b/src/entrypoints/machinery/lib/posted-comment.ts
 new file mode 100644
-index 000000000..8ad8609ed
+index 00000000..e4610301
 --- /dev/null
 +++ b/src/entrypoints/machinery/lib/posted-comment.ts
-@@ -0,0 +1,127 @@
+@@ -0,0 +1,117 @@
 +/**
 + * posted-comment.ts — a comment that was written, read back, and found to be there.
 + *
@@ -212,37 +278,31 @@ index 000000000..8ad8609ed
 + * done the other thing — post, read the listing back, and throw when the read does not
 + * show the claim — and this is that shape, once, for the writers of an ending.
 + *
-+ * ## What "read back" means here
++ * ## What is here, and what is not
 + *
-+ * The comment is fetched again by id and compared with what was sent. Not with a
-+ * summary of it: the whole body, because the body is the thing the next reader parses
-+ * (its `atomaton:ended` tag is how every later decision learns whose turn this node is
-+ * on), and a body that differs even in one tag line is a thread that says something
-+ * else. Trailing whitespace is trimmed on both sides — GitHub is entitled to normalise
-+ * the end of a document, and a comment that differs only there says the same thing.
++ * The post and its read back live in `adapters/github/comments.ts`
++ * (`commentOnVerified`), where the `gh` calls live, together with the retry window
++ * GitHub needs before it shows a comment it has just accepted. That helper answers a
++ * report — `ok`, the id, the body it read — because a caller like `request-stop.ts` has
++ * a second decision to take on the answer (whether the comment it was about to delete
++ * may go). This file is the other shape over the same work: the writers of an ending
++ * have nothing to do with a half-success, so it throws.
 + *
-+ * The comparison is deliberately NOT retried. A comment that exists and holds a body
-+ * other than the one just sent holds it for good, so a second read would return the
-+ * same answer; only a read that FAILED is retried, because GitHub does not guarantee
-+ * that a comment it has just accepted is readable yet — the race `claim-turn.ts`
-+ * polls for.
++ * Two implementations of one thing is what this file exists to avoid. There was a copy
++ * of the loop here while this branch was first written; it is gone, and the report shape
++ * is the one that stays.
++ *
++ * `async` though nothing here awaits, because the two writers that wrap this message
++ * compose it with `.catch`; a rejection is the shape they were written for.
 + *
 + * ## Every failure is the caller's, loudly
 + *
-+ * There is no return value that means "probably fine". A caller that cannot write its
++ * There is no return value that means "probably fine", and no retry of its own: the
++ * helper behind it has already waited out the window. A caller that cannot write its
 + * comment throws, and the step goes red: the thread is then empty where the machinery
 + * promised something, and red is the only signal left that says so.
 + */
-+import { commentOnWithIdDetailed, readCommentBody } from "../../../adapters/github/comments.ts";
-+
-+/**
-+ * Delays between reads while waiting for GitHub to show the comment it just accepted.
-+ *
-+ * The same shape as `claim-turn.ts`'s, shorter: this reads one comment by id rather
-+ * than a paginated listing, so the window it is riding out is the narrower one. Two
-+ * retries, because a third buys nothing a re-run would not.
-+ */
-+const READ_BACK_DELAYS_MS = [1_000, 2_000];
++import { commentOnVerified } from "../../../adapters/github/comments.ts";
 +
 +export interface PostedComment {
 +  /** The new comment's id, as GitHub handed it back. */
@@ -267,9 +327,9 @@ index 000000000..8ad8609ed
 + * Post one comment, read it back, and return it only once the thread holds it whole.
 + *
 + * Throws — never returns a half-success — when the post fails, when GitHub answers no
-+ * id (nothing to read), when the read never succeeds, and when the body that comes
-+ * back is not the body that went out. `what` is in every one of those sentences, so a
-+ * red step names the write that was lost rather than the function that lost it.
++ * id (nothing to read), when the read never succeeds, and when the body that comes back
++ * is not the body that went out. `what` is in every one of those sentences, so a red
++ * step names the write that was lost rather than the function that lost it.
 + */
 +export async function postCommentVerified(args: PostCommentArgs): Promise<PostedComment> {
 +  const repo = args.repo.trim();
@@ -277,35 +337,31 @@ index 000000000..8ad8609ed
 +    throw new Error(`could not post ${args.what}: no repository to post to`);
 +  }
 +
-+  const posted = commentOnWithIdDetailed(repo, args.number, args.body);
-+  if (!posted.ok) {
-+    throw new Error(`could not post ${args.what}: ${posted.stderr || posted.stdout}`);
++  const posted = commentOnVerified(repo, args.number, args.body);
++  if (posted.ok) {
++    if (posted.id === null) {
++      // Unreachable — `ok` means a read showed the body, which needs an id — and a
++      // caller should not have to check for it. It throws rather than asserting so a
++      // future edit to the adapter cannot turn it into a promise with no id on it.
++      throw new Error(`could not post ${args.what}: the post answered ok with no id to read back`);
++    }
++    return { id: posted.id, body: posted.readBack };
 +  }
 +  if (posted.id === null) {
++    throw new Error(`could not post ${args.what}: ${posted.stderr}`);
++  }
++  if (!posted.readOk) {
 +    throw new Error(
-+      `could not post ${args.what}: the comments API answered no id, so there is nothing to read back`,
++      `${args.what} never read back on #${args.number} (comment ${posted.id}): ${posted.readError}`,
 +    );
 +  }
-+
-+  const wrote = args.body.trimEnd();
-+  let lastRead = "the read answered nothing";
-+  for (let attempt = 0; attempt <= READ_BACK_DELAYS_MS.length; attempt += 1) {
-+    const read = readCommentBody(repo, posted.id);
-+    if (read.code === 0) {
-+      if (read.stdout.trimEnd() === wrote) return { id: posted.id, body: read.stdout };
-+      // The comment exists and holds a different body, so this is the answer and not
-+      // a race: re-reading it would return what this read did.
-+      throw new Error(
-+        `${args.what} did not read back as written: comment ${posted.id} was accepted ` +
-+          `with a different body (${describeMismatch(wrote, read.stdout)})`,
-+      );
-+    }
-+    lastRead = read.stderr || read.stdout || `exit ${read.code}`;
-+    const delay = READ_BACK_DELAYS_MS[attempt];
-+    if (delay === undefined) break;
-+    await Bun.sleep(delay);
-+  }
-+  throw new Error(`${args.what} never read back on #${args.number} (comment ${posted.id}): ${lastRead}`);
++  // The comment exists and holds a different body — a write that landed somewhere other
++  // than where it was aimed, which the reader of the log can tell from a truncated or a
++  // rewritten one by the line the two first disagree on.
++  throw new Error(
++    `${args.what} did not read back as written: comment ${posted.id} was accepted ` +
++      `with a different body (${describeMismatch(args.body.trim(), posted.readBack.trim())})`,
++  );
 +}
 +
 +/**
@@ -327,7 +383,7 @@ index 000000000..8ad8609ed
 +  return "the same lines, differing only in trailing whitespace";
 +}
 diff --git a/src/entrypoints/machinery/notify-limit-reached.test.ts b/src/entrypoints/machinery/notify-limit-reached.test.ts
-index 1de93d999..1ff30f0a0 100644
+index 1de93d99..1ff30f0a 100644
 --- a/src/entrypoints/machinery/notify-limit-reached.test.ts
 +++ b/src/entrypoints/machinery/notify-limit-reached.test.ts
 @@ -1,26 +1,42 @@
@@ -640,7 +696,7 @@ index 1de93d999..1ff30f0a0 100644
    });
  });
 diff --git a/src/entrypoints/machinery/notify-limit-reached.ts b/src/entrypoints/machinery/notify-limit-reached.ts
-index ad29f7345..d1d0695c2 100644
+index ad29f734..d1d0695c 100644
 --- a/src/entrypoints/machinery/notify-limit-reached.ts
 +++ b/src/entrypoints/machinery/notify-limit-reached.ts
 @@ -60,27 +60,38 @@
@@ -745,7 +801,7 @@ index ad29f7345..d1d0695c2 100644
 +if (import.meta.main) void main();
 diff --git a/src/entrypoints/machinery/post-loop-limit-notice.test.ts b/src/entrypoints/machinery/post-loop-limit-notice.test.ts
 new file mode 100644
-index 000000000..5aad6542f
+index 00000000..5aad6542
 --- /dev/null
 +++ b/src/entrypoints/machinery/post-loop-limit-notice.test.ts
 @@ -0,0 +1,145 @@
@@ -896,7 +952,7 @@ index 000000000..5aad6542f
 +});
 diff --git a/src/entrypoints/machinery/post-loop-limit-notice.ts b/src/entrypoints/machinery/post-loop-limit-notice.ts
 new file mode 100644
-index 000000000..12b4c3a03
+index 00000000..12b4c3a0
 --- /dev/null
 +++ b/src/entrypoints/machinery/post-loop-limit-notice.ts
 @@ -0,0 +1,140 @@
@@ -1041,7 +1097,7 @@ index 000000000..12b4c3a03
 +
 +if (import.meta.main) void main();
 diff --git a/src/entrypoints/machinery/post-result-comment.test.ts b/src/entrypoints/machinery/post-result-comment.test.ts
-index f54901241..6b1041a41 100644
+index f5490124..6b1041a4 100644
 --- a/src/entrypoints/machinery/post-result-comment.test.ts
 +++ b/src/entrypoints/machinery/post-result-comment.test.ts
 @@ -8,7 +8,7 @@ import { buildFooter } from "./lib/post-result/footer.ts";
@@ -1442,7 +1498,7 @@ index f54901241..6b1041a41 100644
     * The node's state reads, in the order they were made: `nodeFacts`'s (the mention
     * decision) and the judgment's (#1066). The comments listing is a different path and
 diff --git a/src/entrypoints/machinery/post-result-comment.ts b/src/entrypoints/machinery/post-result-comment.ts
-index cea83d591..eec5fbb9a 100644
+index cea83d59..eec5fbb9 100644
 --- a/src/entrypoints/machinery/post-result-comment.ts
 +++ b/src/entrypoints/machinery/post-result-comment.ts
 @@ -66,7 +66,6 @@
@@ -1562,7 +1618,7 @@ index cea83d591..eec5fbb9a 100644
 -if (import.meta.main) main();
 +if (import.meta.main) void main();
 diff --git a/src/entrypoints/machinery/read-run-ending.test.ts b/src/entrypoints/machinery/read-run-ending.test.ts
-index cb09a1d7c..e9923881f 100644
+index cb09a1d7..e9923881 100644
 --- a/src/entrypoints/machinery/read-run-ending.test.ts
 +++ b/src/entrypoints/machinery/read-run-ending.test.ts
 @@ -105,6 +105,23 @@ describe("read-run-ending.ts", () => {
@@ -1590,7 +1646,7 @@ index cb09a1d7c..e9923881f 100644
     * And the race it could not avoid. The stop file is written by a watcher while
     * the run is going, so a run that reached its time limit at the moment somebody
 diff --git a/src/entrypoints/machinery/read-run-ending.ts b/src/entrypoints/machinery/read-run-ending.ts
-index 926541a11..28817ba8c 100644
+index 926541a1..28817ba8 100644
 --- a/src/entrypoints/machinery/read-run-ending.ts
 +++ b/src/entrypoints/machinery/read-run-ending.ts
 @@ -48,14 +48,23 @@
@@ -1633,7 +1689,7 @@ index 926541a11..28817ba8c 100644
  
  if (import.meta.main) main();
 diff --git a/src/entrypoints/machinery/report-cancelled-run.test.ts b/src/entrypoints/machinery/report-cancelled-run.test.ts
-index 363aec3ec..512f696df 100644
+index 363aec3e..512f696d 100644
 --- a/src/entrypoints/machinery/report-cancelled-run.test.ts
 +++ b/src/entrypoints/machinery/report-cancelled-run.test.ts
 @@ -91,6 +91,30 @@ describe("report-cancelled-run.ts", () => {
@@ -1679,7 +1735,7 @@ index 363aec3ec..512f696df 100644
        verb: "stopped",
        answers: 0,
 diff --git a/src/entrypoints/machinery/report-cancelled-run.ts b/src/entrypoints/machinery/report-cancelled-run.ts
-index 3829cbf43..39892a045 100644
+index 3829cbf4..39892a04 100644
 --- a/src/entrypoints/machinery/report-cancelled-run.ts
 +++ b/src/entrypoints/machinery/report-cancelled-run.ts
 @@ -54,8 +54,8 @@
@@ -1764,7 +1820,7 @@ index 3829cbf43..39892a045 100644
 -if (import.meta.main) main();
 +if (import.meta.main) void main();
 diff --git a/src/entrypoints/machinery/summarize-run.test.ts b/src/entrypoints/machinery/summarize-run.test.ts
-index d791c13ea..4a91ea29f 100644
+index d791c13e..4a91ea29 100644
 --- a/src/entrypoints/machinery/summarize-run.test.ts
 +++ b/src/entrypoints/machinery/summarize-run.test.ts
 @@ -23,7 +23,7 @@ interface RunResult {
@@ -1823,7 +1879,7 @@ index d791c13ea..4a91ea29f 100644
      const pushed = run({ ops: '{"op":"commit_and_push","sha":"abc"}\n' });
      expect(pushed.outputs.changed).toBe("true");
 diff --git a/src/entrypoints/machinery/summarize-run.ts b/src/entrypoints/machinery/summarize-run.ts
-index fb9365f95..aa8033aa7 100644
+index fb9365f9..aa8033aa 100644
 --- a/src/entrypoints/machinery/summarize-run.ts
 +++ b/src/entrypoints/machinery/summarize-run.ts
 @@ -20,6 +20,18 @@
@@ -1883,104 +1939,11 @@ index fb9365f95..aa8033aa7 100644
      writeStepOutput({ directive: "" });
    } else {
      const directive = spawnSync("bun", [
-diff --git a/src/entrypoints/machinery/testing/bin/gh b/src/entrypoints/machinery/testing/bin/gh
-index fee6616e1..3363192d1 100755
---- a/src/entrypoints/machinery/testing/bin/gh
-+++ b/src/entrypoints/machinery/testing/bin/gh
-@@ -24,6 +24,12 @@
-  *     fixture for "read this out of the release's zip" needs a real zip, and
-  *     generating one from a string in `stdout` would test a decoder against a
-  *     picture of itself.
-+ *
-+ *     `readBack: true` answers with the body of the most recent comment POST in
-+ *     FAKE_GH_LOG, which is what the API does for a comment it has just accepted.
-+ *     Verified writers read their own write back (machinery/lib/posted-comment.ts),
-+ *     and this is how a fixture says "the post landed and the thread holds it" without
-+ *     restating the body.
-  *   FAKE_GH_LOG = path this appends one JSON line (the full argv array) to
-  *     per invocation, so tests can assert on exact commands issued (e.g.
-  *     the body of a posted comment), not just the script's own stdout.
-@@ -56,6 +62,17 @@ interface Rule {
-   code?: number;
-   attempt?: number;
-   writes?: { name: string; from: string }[];
-+  /**
-+   * Answer with the body of the most recent comment POST the log holds.
-+   *
-+   * A verified writer posts a comment and then reads it back by id, and a fake that
-+   * answered every read with a fixture string would be answering a thread the writer
-+   * never wrote. This makes the fake's answer the post it already saw — which is what
-+   * the real API does for a comment it has just accepted. Combined with `code`, it is
-+   * also how a test states the two failures worth stating: a read that refused, and a
-+   * read that came back holding something else.
-+   */
-+  readBack?: boolean;
- }
- 
- const rules: Rule[] = process.env.FAKE_GH_RESPONSES ? JSON.parse(process.env.FAKE_GH_RESPONSES) : [];
-@@ -113,6 +130,28 @@ function unknownFlag(args: string[]): string | null {
-   return null;
- }
- 
-+/**
-+ * The body of the newest comment POST in the log, or undefined when there is none.
-+ *
-+ * Two spellings reach GitHub: `gh issue comment --body TEXT` (the body is its own
-+ * argv element) and `gh api ... -f body=TEXT` (it is one element beginning `body=`).
-+ * Both are read here, because the fake serves whichever the code under test chose.
-+ */
-+function lastPostedBody(seen: string[][]): string | undefined {
-+  for (let i = seen.length - 1; i >= 0; i -= 1) {
-+    const argv = seen[i] ?? [];
-+    const postsComment = argv.includes("POST") || (argv[0] === "issue" && argv[1] === "comment");
-+    if (!postsComment) continue;
-+    for (let at = 0; at < argv.length; at += 1) {
-+      const element = argv[at] ?? "";
-+      if (element.startsWith("body=")) return element.slice("body=".length);
-+      if (element === "--body" || element === "-b") return argv[at + 1];
-+    }
-+    return "";
-+  }
-+  return undefined;
-+}
-+
- const bogus = unknownFlag(args);
- if (bogus) {
-   console.error(`unknown flag: ${bogus}`);
-@@ -122,6 +161,15 @@ if (bogus) {
- 
- const found = rules.find(matches);
- if (found) {
-+  if (found.readBack) {
-+    const body = lastPostedBody(history);
-+    if (body === undefined) {
-+      console.error(`fake gh: a readBack rule found no posted comment body in ${logPath ?? "(no FAKE_GH_LOG)"}`);
-+      process.exit(1);
-+    }
-+    console.log(body);
-+    process.exit(0);
-+  }
-   if (found.writes?.length) {
-     const { copyFileSync, mkdirSync } = await import("node:fs");
-     const { join, resolve } = await import("node:path");
 diff --git a/src/entrypoints/machinery/testing/harness.ts b/src/entrypoints/machinery/testing/harness.ts
-index 4a0061013..60ac796e0 100644
+index a93d42bd..8df6793e 100644
 --- a/src/entrypoints/machinery/testing/harness.ts
 +++ b/src/entrypoints/machinery/testing/harness.ts
-@@ -41,6 +41,12 @@ export interface FakeGhRule {
-    * entry is copied to `name` in the directory `-D` names (or the working directory).
-    */
-   writes?: { name: string; from: string }[];
-+  /**
-+   * Answer with the body of the most recent comment POST the log holds — what the real
-+   * API does for a comment it has just accepted, and what a verified writer reads back.
-+   * See `testing/bin/gh` for the two argv spellings it reads the body from.
-+   */
-+  readBack?: boolean;
- }
- 
- export interface RunWithFakeGhResult {
-@@ -167,7 +173,7 @@ export function runWithFakeGh(
+@@ -188,7 +188,7 @@ export function runWithFakeGh(
        env: {
          ...hermeticEnv(),
          ...opts.env,
@@ -1989,7 +1952,7 @@ index 4a0061013..60ac796e0 100644
        },
      });
      const ghCalls = readFileSync(logPath, "utf8")
-@@ -236,6 +242,40 @@ export function removeTemp(dir: string): void {
+@@ -257,6 +257,47 @@ export function removeTemp(dir: string): void {
    }
  }
  
@@ -2007,7 +1970,14 @@ index 4a0061013..60ac796e0 100644
 +  return [...(rules ?? []), READ_BACK_RULE];
 +}
 +
-+const READ_BACK_RULE: FakeGhRule = { match: ["issues/comments/", "--jq", ".body"], readBack: true };
++/**
++ * The read-back rule itself, named once for the two places that need it.
++ *
++ * `COMMENT_READBACK_RULES` below hands it to a fixture that opts in; `withReadBack` adds it
++ * to every run, so a fixture written before verified writers existed does not have to. It
++ * lives here, not there, because the default is what has to be impossible to forget.
++ */
++const READ_BACK_RULE: FakeGhRule = { match: ["api", "issues/comments/", ".body"], echoLastBody: true };
 +
 +/**
 + * The body a comment POST carried, from the argv the fake logged.
@@ -2030,8 +2000,17 @@ index 4a0061013..60ac796e0 100644
  /** Where the scripts under test live, relative to the repository root. */
  export const SCRIPTS_DIR = "src/entrypoints/machinery";
  
+@@ -322,7 +363,7 @@ export function commentWrites(ghCalls: readonly (readonly string[])[]): { number
+  */
+ export const COMMENT_READBACK_RULES: FakeGhRule[] = [
+   { match: ["--method", "POST", "comments"], stdout: "900001" },
+-  { match: ["api", "issues/comments/", ".body"], echoLastBody: true },
++  READ_BACK_RULE,
+ ];
+ 
+ /** Parse a `$GITHUB_OUTPUT` file's `key=value` lines into an object. */
 diff --git a/src/workflows/atomaton-runner.test.ts b/src/workflows/atomaton-runner.test.ts
-index 53e44ac7d..5d703fdad 100644
+index 53e44ac7..5d703fda 100644
 --- a/src/workflows/atomaton-runner.test.ts
 +++ b/src/workflows/atomaton-runner.test.ts
 @@ -181,7 +181,13 @@ describe("the agent step's exit, and the flag that says whose failure it was", (
@@ -2050,7 +2029,7 @@ index 53e44ac7d..5d703fdad 100644
      for (const [at, what] of [
        [code.indexOf('[ "$EXIT_CODE" = "0" ]'), "the success arm"],
 diff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts
-index bf1e86a91..439b71b3c 100644
+index bf1e86a9..439b71b3 100644
 --- a/src/workflows/atomaton-runner.wac.ts
 +++ b/src/workflows/atomaton-runner.wac.ts
 @@ -804,15 +804,19 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
@@ -2091,7 +2070,7 @@ index bf1e86a91..439b71b3c 100644
      env: {
        GH_TOKEN: "${{ github.token }}",
 diff --git a/src/workflows/runner/loop.ts b/src/workflows/runner/loop.ts
-index 96d3da031..f547dba6a 100644
+index 96d3da03..f547dba6 100644
 --- a/src/workflows/runner/loop.ts
 +++ b/src/workflows/runner/loop.ts
 @@ -12,7 +12,7 @@ import { ref as dispatchAgentRef } from "../../entrypoints/machinery/dispatch-ag
@@ -2158,7 +2137,7 @@ index 96d3da031..f547dba6a 100644
 +  })}\n`,
  });
 diff --git a/src/workflows/runner/report.ts b/src/workflows/runner/report.ts
-index 37a035668..bc8288624 100644
+index 37a03566..bc828862 100644
 --- a/src/workflows/runner/report.ts
 +++ b/src/workflows/runner/report.ts
 @@ -155,11 +155,11 @@ fi
@@ -2272,7 +2251,7 @@ index 37a035668..bc8288624 100644
    env: {
      GH_TOKEN: "${{ github.token }}",
 diff --git a/tests/contract/cancelled-run.test.ts b/tests/contract/cancelled-run.test.ts
-index 3ec01e9a5..e02a4a14f 100644
+index 3ec01e9a..e02a4a14 100644
 --- a/tests/contract/cancelled-run.test.ts
 +++ b/tests/contract/cancelled-run.test.ts
 @@ -56,6 +56,22 @@ describe("the cancelled run's inside report", () => {
@@ -2299,10 +2278,10 @@ index 3ec01e9a5..e02a4a14f 100644
      const step = steps.find((s) => s.name === "Report a cancelled run");
      expect(step?.run ?? "").toContain("report-cancelled-run.ts");
 diff --git a/tests/contract/comment-read-sites.test.ts b/tests/contract/comment-read-sites.test.ts
-index bef209401..bdd7a59fb 100644
+index e33bede2..cb7d35b5 100644
 --- a/tests/contract/comment-read-sites.test.ts
 +++ b/tests/contract/comment-read-sites.test.ts
-@@ -48,10 +48,9 @@ const THE_READER = "src/adapters/github/thread.ts";
+@@ -50,10 +50,9 @@ const THE_READER = "src/adapters/github/thread.ts";
   */
  const NOT_A_READ: Record<string, string> = {
    "src/adapters/actions/dispatch.ts": "postDispatchMarker writes the dispatch marker",
@@ -2317,7 +2296,7 @@ index bef209401..bdd7a59fb 100644
      "polls `?since=`: its question is `any NEW comment since this run started`, one page of a delta, asked every 30s -- re-reading the whole thread on every poll is a cost with no answer in it",
 diff --git a/tests/contract/limit-notice.test.ts b/tests/contract/limit-notice.test.ts
 new file mode 100644
-index 000000000..7d86bb18d
+index 00000000..7d86bb18
 --- /dev/null
 +++ b/tests/contract/limit-notice.test.ts
 @@ -0,0 +1,75 @@
@@ -2397,7 +2376,7 @@ index 000000000..7d86bb18d
 +  });
 +});
 diff --git a/tests/contract/parked-turn.test.ts b/tests/contract/parked-turn.test.ts
-index b55af6131..830d92817 100644
+index b55af613..830d9281 100644
 --- a/tests/contract/parked-turn.test.ts
 +++ b/tests/contract/parked-turn.test.ts
 @@ -34,4 +34,16 @@ describe("the parked turn's wiring (#208)", () => {
@@ -2418,7 +2397,7 @@ index b55af6131..830d92817 100644
 +  });
  });
 diff --git a/tests/contract/refused-ending.test.ts b/tests/contract/refused-ending.test.ts
-index 29c7a0e6e..55457b9b8 100644
+index 29c7a0e6..55457b9b 100644
 --- a/tests/contract/refused-ending.test.ts
 +++ b/tests/contract/refused-ending.test.ts
 @@ -4,15 +4,21 @@
