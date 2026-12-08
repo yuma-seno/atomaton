@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1126: スレッド書き込みの正常経路の欠けを直す: stop と guard（#1123 群3）\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1123\n\n**Sub-issue of:** #1123\n\n# 群3: stop と guard の書き込みを「書けたことを読み戻して確かめる」形に揃える\n\n## 背景\n\n親 #1123 の物差し: 機械が正常に動いている限り、そのノードのスレッドには、後の決定が読む状態が完全な形で書かれていること。書き込みは claim 本体（`src/entrypoints/machinery/claim-turn.ts:445` — 読み戻しが期待と違ったら throw）と同じ形に揃える。読み側の姉妹 Issue は #1122（並行作業）。この子は**stop/guard の書き込みの成立**だけを扱う。なお `guard-comment-during-run` には既に「削除前に本文を読み戻す」実装がある（`src/entrypoints/machinery/guard-comment-during-run.ts`）— これは先例として流用する。\n\n## スコープ（この群の確定箇所）\n\n- receipt が実際の伝播より先に「到達した」「閉じた」と過去形で書く。子の stop や close の失敗は警告だけで訂正されない。\n- 元の stop コメントの削除が root への投稿より先に実行され、root への投稿が失敗すると、保存した文ごと失われる。\n- guard の削除通知や拒否のコメントも、投稿の失敗が握り潰される。\n\n## やること\n\n- receipt の書き方を実伝播の結果と一致させる: 伝播の成否を確認してから過去形を書く。失敗したら訂正（または失敗の事実）を書き、警告で握り潰さない。\n- stop コメントの削除順序を「root への投稿が読み戻しで成立を確認できてから削除」に直す。投稿が失敗したら削除しない。\n- guard の削除通知・拒否コメントを投稿成否を見て hard fail する形にする。\n\n## 受け入れ基準（観測可能）\n\n- 伝播が失敗する stub で、receipt が「到達した」と書かないテストがある。\n- root への投稿が失敗する stub で、stop コメントが削除されず、ステップが赤くなるテストがある。\n- guard の通知投稿が失敗する stub で、該当ステップが赤くなるテストがある。\n- 成功経路の読み戻し検証（書けた本文が期待通り）のテストがある。\n\n## 制約\n\n- 生成物 `.github/atomaton-runtime/scripts/` と `.github/workflows/` は直さない。`src/` のみ。\n- `guard-comment-during-run` の既存の「削除前に読み戻す」の設計は維持する。\n\n## 検証\n\n- `npm test` がクリーンなツリーから通ること。PR の CI が緑であること。\n\n## 閉じる条件\n\nこの Issue のブランチに載ったマージ済み PR の head で、receipt・stop 削除・guard 通知の各書き込みが成否確認・読み戻し検証を経由していることをコードで確認できること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1126",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-08T18:05:51Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "18aad45563381afd0cd201896e500d73174c2c7e61903bdfebfb7ef1401fb448",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
