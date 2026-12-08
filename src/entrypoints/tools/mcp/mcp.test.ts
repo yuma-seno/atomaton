@@ -1068,76 +1068,35 @@ describe("mcp/github.ts", () => {
   });
 
   /**
-   * An omitted `reviewer` is the same answer as `""`, and it is accepted (#821).
+   * `reviewer` is required, and there is no third answer (#1107).
    *
-   * The argument is a choice, but not a required one: leaving it out means nobody was
-   * named, which is exactly what `""` says. The two spellings therefore open the same
-   * pull request -- no `/<agent>` line, a notice for a person, CI still dispatched --
-   * and this pins that, because a refusal for the omitted form was tried and undone by
-   * decision, and the behaviour underneath it is one line (`a.reviewer ?? ""`) away
-   * from coming back by accident.
+   * A pull request always has a next holder, and the caller names it in one value: an
+   * agent's name, or `""` for a person. Left optional, an omitted argument read as
+   * `""`, so a caller that forgot and one that chose a person opened the same pull
+   * request and neither the thread nor the tool result told them apart. This pins the
+   * refusal, and the message, because Zod's own (`reviewer: Required`) says neither
+   * what to pass nor that `""` is a value at all.
    */
-  test("create_pr accepts a call that leaves the reviewer out, as the deliberate none", async () => {
-    const { root, seed, work } = makeRemoteBranchFixture();
-    const dir = mkdtempSync(join(tmpdir(), "atomaton-omitted-reviewer-"));
-    const log = join(dir, "gh.log");
-    try {
-      const response = await sendRequest(
-        "github.ts",
-        {
-          jsonrpc: "2.0", id: 39, method: "tools/call",
-          params: { name: "create_pr", arguments: { title: "Test PR" } },
-        },
-        {
-          BRANCH: "atomaton/issue-1",
-          TYPE: "issue",
-          NUMBER: "1",
-          AGENT: "engineer",
-          ...fakeGhSeam(),
-          FAKE_GH_LOG: log,
-          FAKE_GH_RESPONSES: JSON.stringify([
-            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
-            { match: ["pr", "list"], stdout: "[]" },
-            { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
-            { match: ["workflow", "run"], stdout: "" },
-            { match: ["api", "issues/123"], stdout: JSON.stringify({ body: "", login: "someone", type: "User" }) },
-            { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/1#issuecomment-777" },
-            { match: ["pr", "comment"], stdout: "" },
-          ]),
-        },
-        work,
-      );
-      expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
-      expect(JSON.parse(response.result.content[0].text).validation_dispatched, "CI still runs").toBe(true);
-
-      const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
-      const created = calls.find((argv) => argv.includes("pr") && argv.includes("create"));
-      const body = created?.[created.indexOf("--body") + 1] ?? "";
-      expect(body, "no reviewer line is written").not.toMatch(/^\//m);
-      // Two comments on the pull request now (#965): the hold the validation runs
-      // under, and the notice a person reads. The hold is what makes a comment posted
-      // while CI runs an interruption of a run that is starting rather than a person's
-      // turn, so both are asserted here, where `create_pr` writes them.
-      const comments = calls
-        .filter((argv) => argv.includes("pr") && argv.includes("comment"))
-        .map((argv) => argv[argv.indexOf("--body") + 1] ?? "");
-      expect(
-        comments.find((text) => text.includes("no reviewer named and nobody mentioned")),
-        "the person is told nothing is scheduled to look at it",
-      ).toBeTruthy();
-      expect(
-        comments.find((text) => text.includes("atomaton:hold=validation")),
-        "the pull request is held for the validation this dispatch started",
-      ).toBeTruthy();
-    } finally {
-      removeTemp(root);
-      removeTemp(dir);
-    }
-  }, 60_000);
+  test("create_pr refuses a call that leaves the reviewer out", async () => {
+    const response = await sendRequest(
+      "github.ts",
+      {
+        jsonrpc: "2.0", id: 39, method: "tools/call",
+        params: { name: "create_pr", arguments: { title: "Test PR" } },
+      },
+      { ...fakeGhSeam() },
+    );
+    expect(response.result.isError).toBe(true);
+    const text = response.result.content[0].text;
+    expect(text, "the refusal names the argument").toContain("reviewer");
+    expect(text, "and both values it accepts, including the empty one").toContain('""');
+    expect(text, "and the agent case").toContain("agent");
+  });
 
   /**
-   * `""` is the other answer, and it is a real one: nobody reviews, CI still runs, and
-   * the pull request is left for a person who is told so on the pull request itself.
+   * `""` is the answer that names nobody, and it is a real one: nobody reviews, CI
+   * still runs, and the pull request is left for a person who is told so on the pull
+   * request itself.
    *
    * The label half of that hand-over is the validation workflow's (it needs CI's
    * verdict first, #821); this is the half that exists at creation time.

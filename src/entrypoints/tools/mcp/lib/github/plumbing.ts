@@ -311,22 +311,22 @@ export const LIST_ISSUES_SCHEMA = z.object({
 export const CREATE_PR_SCHEMA = z.object({
   title: z.string().min(1).describe("Concise pull request title."),
   body: z.string().optional().describe("Pull request body in GitHub-flavored Markdown. Atomaton adds issue traceability metadata automatically."),
-  // Optional, and both ways of naming nobody mean the same thing (#821): an omitted
-  // argument reads as `""` in `createPr`, so a caller that forgot and one that decided
-  // a person should take it open the same pull request -- no `/<agent>` line, a notice
-  // on the pull request, and the turn handed to a person once CI is green. The
-  // description spells both out, because the schema is what a caller reads when
-  // choosing the tool.
+  // Required, and one value (#1107): every pull request has a next holder, and the
+  // caller names it -- an agent's name, or `""` for a person. Left optional, the two
+  // ways of saying nobody (an omitted argument and `""`) produced the same pull
+  // request, so "nobody was chosen" and "a person takes it" were indistinguishable in
+  // the call itself, and a pull request nobody had chosen for was the common outcome.
+  // The argument is not split into a name plus a flag: one value is what the body line,
+  // the dispatch and the label all read.
   reviewer: z
     .string()
-    .optional()
     .describe(
-      "Which agent reviews this once CI passes, or \"\" for a person. Pass an existing agent's name " +
-        "(for example 'reviewer') and it is dispatched when CI passes; pass \"\" -- or leave the argument " +
-        "out -- to hand the pull request to a person: nobody is dispatched, a notice is left on the pull " +
-        "request, and it is labelled as waiting for a person once CI is green. A name with no agent " +
-        "definition under `.github/atomaton/agent-definitions` is refused, and the error lists the agents " +
-        "that have one.",
+      "The pull request's next holder, as one value -- required, because there is no way to open a " +
+        "pull request without saying who takes it next. Pass an existing agent's name (for example " +
+        "'reviewer') and that agent is dispatched once CI passes. Pass \"\" to hand the pull request to " +
+        "a person: nobody is dispatched, a notice is left on the pull request, and it is labelled as " +
+        "waiting for a person once CI is green. A name with no agent definition under " +
+        "`.github/atomaton/agent-definitions` is refused, and the error lists the agents that have one.",
     ),
 });
 
