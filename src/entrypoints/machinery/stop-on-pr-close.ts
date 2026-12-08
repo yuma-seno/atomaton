@@ -40,9 +40,10 @@
  *
  * The person who merged or closed the pull request is usually the one this node's run
  * will mention when it reports, and both comments would then say the same thing about
- * the act they just performed. The tag still goes out — it is the only channel to a
- * running job — but the sentence is left off. `GITHUB_ACTOR` is the actor, which
- * Actions sets for every step, so no workflow change is needed to know who acted.
+ * the act they just performed. The stop still goes out — it is the only channel to a
+ * running job — but the notice about the close is left off, leaving the tags and the
+ * one line every stop comment carries. `GITHUB_ACTOR` is the actor, which Actions sets
+ * for every step, so no workflow change is needed to know who acted.
  * `domain/work/stop-receipt.ts` holds the rule and the direction it fails in.
  *
  * ## Why a stop that is already there is not repeated
@@ -87,9 +88,10 @@ export const ref = defineScript<StopOnPrCloseArgs>(import.meta.url);
  * session, for the same reason `/stop`'s own notice is excluded — it is addressed to a
  * person, and an agent reading it would take it as something it was told.
  *
- * `receipt: false` posts the tags alone. That is the case where the person who merged or
- * closed the pull request is the one the run's own report will mention, so the prose
- * would be the same news twice — see `domain/work/stop-receipt.ts`.
+ * `receipt: false` posts the stop request without the notice: the tags, and the one
+ * line that keeps the comment from reading as blank. That is the case where the person
+ * who merged or closed the pull request is the one the run's own report will mention,
+ * so the notice would be the same news twice — see `domain/work/stop-receipt.ts`.
  */
 export function stopOnPrCloseBody(args: { number: number; merged: boolean; receipt: boolean }): string {
   if (!args.receipt) return stopRequestTagsOnly();

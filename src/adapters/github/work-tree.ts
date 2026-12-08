@@ -392,8 +392,8 @@ export interface SubtreeStop {
    */
   suppressed: number[];
   /**
-   * What became of the root's comment: the receipt, the tags alone, or nothing when a
-   * suppressed receipt had no run there to carry a tag to.
+   * What became of the root's comment: the receipt, the stop request on its own, or
+   * nothing when a suppressed receipt had no run there to carry a tag to.
    *
    * Its own field rather than a `rootNotified` boolean, because callers used to decide
    * a failure by looking for the root's number in the problem strings — which matched
@@ -442,10 +442,11 @@ function stopAcross(args: {
         all.some((node) => node.running && sameLogin(rootRequester, requester(node.number))),
     });
 
-  // The receipt, or the tags alone when the receipt would only repeat the run's report.
-  // With no run on the root there is no tag to carry, and nothing is posted there: a
-  // comment of pure tags would notify the very person the suppression spares, and a
-  // stop on a node nobody is watching requests nothing.
+  // The receipt, or the stop request on its own when the receipt would only repeat the
+  // run's report — the tags, and the one line that keeps the comment from reading as
+  // blank. With no run on the root there is no tag to carry, and nothing is posted
+  // there: a comment carrying no stop would notify the very person the suppression
+  // spares, and a stop on a node nobody is watching requests nothing.
   const rootBody = rootRepeats ? (rootRunning ? stopRequestTagsOnly() : "") : request.receipt;
   let rootOutcome: ReceiptOutcome;
   if (rootBody === "") {
@@ -488,7 +489,7 @@ function stopAcross(args: {
  * The root's comment is posted whether or not a run holds it: it is the answer to what
  * the person did, and a parent whose chain runs on its children has no run of its own
  * to speak for it — unless the person who acted is the one a run's own report will
- * reach, in which case only the stop tag is posted there.
+ * reach, in which case the stop goes out there without the receipt around it.
  *
  * Descendants are told where the stop came from. Nobody typed anything on them, and an
  * unexplained stop on an issue somebody is watching reads as a malfunction.

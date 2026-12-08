@@ -18,8 +18,11 @@ GitHub notifies you of every comment on a thread you watch. So when the record w
 mention you — you are the person who asked for the work — the receipt reaches you a
 few seconds earlier saying the same thing about the act you just performed. In that
 case the comment posted instead carries only the stop request: the marker the running
-job polls for, and no sentence for a person. The marker is not news to read; it is the
-only way anything outside a job reaches the run, and without it the run never stops.
+job polls for, and the one line `Atomaton: stop requested.` under it. That line is not
+news to read — it is the marker said aloud, because GitHub draws the markers as
+nothing, and a comment holding only them looks like a comment somebody posted and left
+blank. The marker is the only way anything outside a job reaches the run, and without
+it the run never stops.
 
 Two cases keep the receipt exactly as it was. The first is a stop by somebody other
 than the person the record will mention: they are waiting on news of work they asked

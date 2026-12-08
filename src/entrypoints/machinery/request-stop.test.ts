@@ -726,13 +726,15 @@ describe("request-stop.ts and the person who typed it", () => {
     return { calls, bodies: calls.map((call) => call[call.indexOf("--body") + 1] ?? "") };
   };
 
-  test("the person the run will report to is sent the tag alone", () => {
+  test("the person the run will report to is sent the stop request without the receipt", () => {
     const r = stop("octocat");
     // A suppressed receipt is not a failed post: the stop landed, and the step says so.
     expect(r.status).toBe(0);
     expect(posts(r).calls).toHaveLength(1);
     expect(posts(r).bodies[0]).toContain(STOP_TAG.write("requested"));
-    expect(posts(r).bodies[0]).not.toContain("Atomaton:");
+    // The line GitHub draws, with none of the receipt's news — that is the run's to say.
+    expect(posts(r).bodies[0]).toContain("Atomaton: stop requested.");
+    expect(posts(r).bodies[0]).not.toContain("was removed");
   });
 
   test("anybody else still gets the receipt", () => {

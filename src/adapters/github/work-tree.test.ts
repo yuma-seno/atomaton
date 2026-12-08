@@ -209,11 +209,15 @@ process.stdout.write(JSON.stringify(result));
     expect(result.root).toBe("suppressed");
     expect(result.suppressed).toEqual([9]);
     expect(result.stopped).toEqual([9]);
-    // One comment, and it is the channel: the tag the running job polls for.
+    // One comment, and it is the channel: the tag the running job polls for, under the
+    // one line that keeps it from reading as a blank comment on the page.
     expect(posts).toHaveLength(1);
-    expect(posts[0]).toContain(STOP_TAG.write("requested"));
+    expect(posts[0]).toBe(
+      ["<!-- atomaton:llm-context=exclude -->", STOP_TAG.write("requested"), "Atomaton: stop requested."].join("\n"),
+    );
+    // The receipt's own prose is what the suppression leaves off; the news the run's
+    // report will repeat is not here.
     expect(posts[0]).not.toContain(RECEIPT);
-    expect(posts[0]).not.toContain("Atomaton:");
   });
 
   test("anybody else is told, exactly as before", () => {
@@ -264,6 +268,7 @@ process.stdout.write(JSON.stringify(result));
     expect(result.stopped).toEqual([10, 11]);
     expect(posts).toHaveLength(2);
     expect(posts[0]).toContain(STOP_TAG.write("requested"));
+    expect(posts[0]).toContain("Atomaton: stop requested.");
     expect(posts[0]).not.toContain("reached this work");
     // Somebody else asked for #11 and did not act: the notice is what tells them why a
     // stop arrived on an issue nobody typed on.

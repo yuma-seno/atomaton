@@ -86,7 +86,7 @@
  */
 import { parseArgs } from "node:util";
 import { gh } from "../../adapters/github/gh.ts";
-import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG, proseOnly } from "../../adapters/github/tags.ts";
+import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_REQUEST_NOTICE, STOP_TAG, proseOnly } from "../../adapters/github/tags.ts";
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
 import { descendants, nodesToStop, subtree } from "../../domain/work/work-tree.ts";
 import { openClaimOn } from "../../adapters/github/thread.ts";
@@ -267,7 +267,7 @@ export function stopRequestedNotice(commenter: string, deleted: boolean, alsoRea
     LLM_CONTEXT_TAG.write("exclude"),
     ...(quoted ? [QUOTES_TAG.write(Number(extra.commentId))] : []),
     STOP_TAG.write("requested"),
-    "Atomaton: stop requested.",
+    STOP_REQUEST_NOTICE,
     "",
     deleted
       ? `${whose} \`!stop\` comment was removed so it does not become part of the agent's context.`

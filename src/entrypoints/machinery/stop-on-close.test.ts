@@ -399,7 +399,9 @@ describe("stop-on-close.ts and the person who closed it", () => {
     expect(posts(r)).toHaveLength(1);
     const body = bodyOn(r, "803");
     expect(body).toContain("atomaton:stop=requested");
-    expect(body).not.toContain("Atomaton:");
+    // The one line GitHub draws, and not the close notice the run's report will repeat.
+    expect(body).toContain("Atomaton: stop requested.");
+    expect(body).not.toContain("was closed while an agent was working on it");
   });
 
   test("somebody else closed it, so the receipt is what tells them", () => {
@@ -484,9 +486,11 @@ describe("stop-on-close.ts and the person who closed it", () => {
     ]);
     expect(r.status).toBe(0);
     expect(posts(r).filter((call) => call[2] === "803")).toEqual([]);
-    // The child still gets the tag its job is polling for, with no sentence for a person.
+    // The child still gets the tag its job is polling for, over the one line that keeps
+    // the comment from reading as blank — and not the notice naming the root.
     const child = bodyOn(r, "807");
     expect(child).toContain("atomaton:stop=requested");
-    expect(child).not.toContain("Atomaton:");
+    expect(child).toContain("Atomaton: stop requested.");
+    expect(child).not.toContain("reached this work");
   });
 });
