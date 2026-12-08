@@ -2830,7 +2830,7 @@
       "content": "```diff\ndiff --git a/src/adapters/github/parked-parent.ts b/src/adapters/github/parked-parent.ts\nnew file mode 100644\nindex 00000000..7df6d26d\n--- /dev/null\n+++ b/src/adapters/github/parked-parent.ts\n@@ -0,0 +1,50 @@\n+/**\n+ * parked-parent.ts — read whether a node's parent is parked on the work under it.\n+ *\n+ * The three questions are asked cheapest-first and each answers `undefined` on failure,\n+ * because the sentence they feed is an ADDITION to a death notice: a notice with no\n+ * parent context still says what a person has to act on, and one that guessed about an\n+ * unreadable parent would speak for a thread nobody looked at.\n+ *\n+ *   - `parentIssueOf` — GitHub's own sub-issue link, the one reader of that edge.\n+ *   - `readTargetState` — the parent's closure (`target-state.ts`).\n+ *   - `parkedOn` — the parent's newest turn event (`thread.ts`).\n+ */\n+import type { ParentWait } from \"../../domain/work/parked-parent.ts\";\n+import { parentIssueOf } from \"./parent-issue.ts\";\n+import { readTargetState } from \"./target-state.ts\";\n+import { parkedOn } from \"./thread.ts\";\n+\n+function log(message: string): void {\n+  console.error(`[atomaton-parked-parent] ${message}`);\n+}\n+\n+/**\n+ * What the parent of `node` is waiting on, or `undefined` when there is nothing to say.\n+ *\n+ * A root issue, a parent that closed, a parent whose newest event is not a park, and a\n+ * read of any of the three that failed all answer `undefined` — the same silence the\n+ * sentence keeps for each; see `domain/work/parked-parent.ts`.\n+ */\n+export function parkedParentOf(repo: string, node: number): ParentWait | undefined {\n+  const found = parentIssueOf(repo, node);\n+  if (!found.known) return undefined;\n+  if (found.parent <= 0) return undefined;\n+  return parkedParentAt(repo, found.parent);\n+}\n+\n+/** The same answer for a parent the caller has already read — the second half of the walk. */\n+function parkedParentAt(repo: string, parent: number): ParentWait | undefined {\n+  const state = readTargetState(parent, repo);\n+  if (!state.known) {\n+    log(`WARN could not read #${parent}'s state (${state.why}); no parent context is added`);\n+    return undefined;\n+  }\n+  if (state.state !== \"open\") return { parent, open: false, parked: false };\n+  try {\n+    return { parent, open: true, parked: parkedOn(repo, parent) };\n+  } catch (error) {\n+    log(`WARN could not read #${parent}'s thread (${(error as Error).message}); no parent context is added`);\n+    return undefined;\n+  }\n+}\ndiff --git a/src/adapters/github/thread.test.ts b/src/adapters/github/thread.test.ts\nindex c24a0b94..269ba62f 100644\n--- a/src/adapters/github/thread.test.ts\n+++ b/src/adapters/github/thread.test.ts\n@@ -438,3 +438,71 @@ describe(\"a quoted marker is not a turn marker (#972)\", () => {\n     expect([...keptCommentIds(comments)]).toEqual([700, 701]);\n   });\n });\n+\n+/**\n+ * `parkedOn`: is this node's newest turn event a park, with no run of its own on top.\n+ *\n+ * The question a child's death notice asks of its parent (`adapters/github/parked-\n+ * parent.ts`). What it must not say \"yes\" to is the ordinary shape where the park's\n+ * turn has been RE-TAKEN: a re-invoked parent claims the parked ask without writing a\n+ * turn event, so the `waiting` ending stays newest while its run works — the same\n+ * `claimed` half `openClaimOn` answers.\n+ */\n+describe(\"parkedOn\", () => {\n+  const park = comment(20, \"2026-10-24T09:00:00Z\", \"<!-- atomaton:ended=waiting answers=41 run=9 -->\");\n+\n+  /** The park's question, read through the adapter with the fake `gh` answering it. */\n+  function parkedBody(comments: unknown[]): boolean {\n+    const script = `\n+      const { parkedOn } = await import(${JSON.stringify(SRC)});\n+      process.stdout.write(JSON.stringify(parkedOn(\"o/r\", 7)));\n+    `;\n+    const proc = Bun.spawnSync({\n+      cmd: [process.execPath, \"-e\", script],\n+      stdout: \"pipe\",\n+      stderr: \"pipe\",\n+      env: {\n+        ...process.env,\n+        ATOMATON_FAKE_GH: FAKE_GH_IMPL,\n+        FAKE_GH_RESPONSES: JSON.stringify([{ match: [\"repos/o/r/issues/7/comments\"], stdout: JSON.stringify(comments) }]),\n+        GH_TOKEN: \"fake-gh-must-be-used\",\n+        GITHUB_TOKEN: \"fake-gh-must-be-used\",\n+      },\n+    });\n+    const out = proc.stdout.toString();\n+    if (proc.exitCode !== 0) throw new Error(`child failed: ${proc.stderr.toString() || out}`);\n+    return JSON.parse(out);\n+  }\n+\n+  test(\"a park nothing has taken again is a park\", () => {\n+    expect(parkedBody([park])).toBe(true);\n+  });\n+\n+  test(\"a park a run claimed again is that run's, not a park (#621 review)\", () => {\n+    const reclaimed = [\n+      park,\n+      comment(21, \"2026-10-24T09:05:00Z\", \"<!-- atomaton:took=41 run=12 -->\\nClaimed.\"),\n+    ];\n+    expect(parkedBody(reclaimed)).toBe(false);\n+  });\n+\n+  test(\"a validation's hold is not a park on children\", () => {\n+    const awaitingChecks = comment(\n+      22,\n+      \"2026-10-24T09:00:00Z\",\n+      [\n+        \"<!-- atomaton:agent=engineer -->\",\n+        \"<!-- atomaton:changed=yes -->\",\n+        \"<!-- atomaton:ended=waiting answers=41 run=9 -->\",\n+        \"Waiting for the required checks.\",\n+      ].join(\"\\n\"),\n+    );\n+    expect(parkedBody([awaitingChecks])).toBe(false);\n+  });\n+\n+  test(\"a node whose newest event is not a waiting ending is not parked\", () => {\n+    expect(\n+      parkedBody([park, comment(23, \"2026-10-24T09:10:00Z\", \"<!-- atomaton:ended=done answers=41 run=9 -->\")]),\n+    ).toBe(false);\n+  });\n+});\ndiff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts\nindex e20dfed4..1b13c528 100644\n--- a/src/adapters/github/thread.ts\n+++ b/src/adapters/github/thread.ts\n@@ -565,6 +565,39 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com\n   return { removed: !shaped.comments.includes(listed), parked, awaitingChecks, holder: shaped.holder, lock };\n }\n \n+/**\n+ * Whether this node's newest turn event is a park on the agents working under it, with\n+ * no run of its own on top of it.\n+ *\n+ * The park is the `waiting` ending a child-starting tool writes when it ends its run\n+ * (`turn.ts`), and it is collected by the aggregation that runs when the last child\n+ * closes. The SAME verb written by `post-result-comment` is a validation's hold on its\n+ * checks (`awaitingChecks`, #937/#965), and a node held for its checks is not waiting\n+ * for a child — the two are told apart by the writer, exactly as\n+ * `commentWouldBeRemoved` tells them apart.\n+ *\n+ * A park somebody RE-TOOK is not one either: a re-invoked parent claims the parked ask\n+ * without writing a turn event, so the `waiting` ending stays newest while its run\n+ * works under it. That is the `claimed` half of `openClaimOn`, and it is read here for\n+ * the same reason — a node with a run on it is working, not waiting for its children.\n+ *\n+ * Throws when the thread cannot be read, like every other reader here. Its one caller\n+ * (`parked-parent.ts`) answers that by leaving its sentence out, which is the notice's\n+ * rule rather than this reader's: an addition to a dead run's notice may not be\n+ * invented about a parent nobody could read, and it may not be dropped as though the\n+ * read had said \"no\" either. Both leave the sentence unsaid; neither is this function\n+ * guessing.\n+ */\n+export function parkedOn(repo: string, number: string | number): boolean {\n+  const shaped = readComments(repo, number);\n+  if (shaped.events[shaped.events.length - 1] !== \"waiting\") return false;\n+  if (newestWaiting(shaped.comments)?.awaitingChecks === true) return false;\n+  // The park's own claim. `readers.claim` answers a comment that claims a turn without\n+  // ending one, which is the re-invoked parent's shape.\n+  const last = shaped.comments[shaped.comments.length - 1];\n+  return last === undefined || readers.claim(last.body) === undefined;\n+}\n+\n /**\n  * The claim a node's thread leaves open, when one is, and what kind of hold it is\n  * (#208).\ndiff --git a/src/domain/work/handover.test.ts b/src/domain/work/handover.test.ts\nindex febe8ec9..277a3854 100644\n--- a/src/domain/work/handover.test.ts\n+++ b/src/domain/work/handover.test.ts\n@@ -269,4 +269,20 @@ describe(\"handoverFailureNotice\", () => {\n   test(\"with nobody to mention it addresses nobody, rather than an empty `@`\", () => {\n     expect(handoverFailureNotice(\"engineer\", \"\").join(\"\\n\")).not.toContain(\"@ \");\n   });\n+\n+  /**\n+   * The parent that is parked on this node: the run this notice reports is the close\n+   * that park was waiting for, so the person is told which node is stuck behind it.\n+   * A notice with no parent read — or one that is not waiting — keeps its words.\n+   */\n+  test(\"a parent parked on the node is named, and nothing else is\", () => {\n+    const withParent = handoverFailureNotice(\"engineer\", \"https://example.test/runs/1\", \"someone\", {\n+      parent: 42,\n+      open: true,\n+      parked: true,\n+    }).join(\"\\n\");\n+    expect(withParent).toContain(\"Parent #42\");\n+    expect(withParent).toContain(\"no further run is coming for it\");\n+    expect(handoverFailureNotice(\"engineer\", \"https://example.test/runs/1\").join(\"\\n\")).not.toContain(\"Parent #\");\n+  });\n });\ndiff --git a/src/domain/work/handover.ts b/src/domain/work/handover.ts\nindex c0452d5e..05542723 100644\n--- a/src/domain/work/handover.ts\n+++ b/src/domain/work/handover.ts\n@@ -76,6 +76,7 @@\n  */\n import { recoveryLines } from \"./comment-command.ts\";\n import { mentionPrefix } from \"./mention.ts\";\n+import { parkedParentLine, type ParentWait } from \"./parked-parent.ts\";\n import type { RunStatusRead } from \"./stale-lock.ts\";\n \n /** The three states a handover can stand in. There is no fourth, and none of them is \"nobody\". */\n@@ -272,14 +273,28 @@ export function wrapUpHandover(args: {\n  * It does not say which step failed: a step cannot read the name of the one before it\n  * that exited non-zero, and a guessed one would be a fact a person acts on. The log,\n  * which the notice links, names it.\n+ *\n+ * `parentWait` is the parent that is parked on this node, when there is one. The run\n+ * this notice reports is the one that would have carried the node to the close that\n+ * park waits for, so the person reading this is the only one who can either resume the\n+ * work or close it and let the parent go (`parked-parent.ts`). It is a sentence of the\n+ * notice and not a part of the record: the tags around it say whose the turn is, and\n+ * nothing here moves it.\n  */\n-export function handoverFailureNotice(agent: string, runUrl: string, notify = \"\"): string[] {\n+export function handoverFailureNotice(\n+  agent: string,\n+  runUrl: string,\n+  notify = \"\",\n+  parentWait?: ParentWait,\n+): string[] {\n+  const parent = parkedParentLine(parentWait);\n   return [\n     `${mentionPrefix(notify)}this run stopped before it took the turn — no further run is coming for it.`,\n     \"\",\n     \"No agent ran for it, so it decided nothing and nothing of its own was committed or\",\n     \"merged. Its log names what stopped it:\",\n     runUrl,\n+    ...(parent === undefined ? [] : [\"\", parent]),\n     \"\",\n     ...recoveryLines(agent),\n   ];\ndiff --git a/src/domain/work/parked-parent.test.ts b/src/domain/work/parked-parent.test.ts\nnew file mode 100644\nindex 00000000..2ee2b0b1\n--- /dev/null\n+++ b/src/domain/work/parked-parent.test.ts\n@@ -0,0 +1,40 @@\n+import { describe, expect, test } from \"bun:test\";\n+import { parkedParentLine, type ParentWait } from \"./parked-parent.ts\";\n+\n+/**\n+ * The one sentence a child's death notice adds when its parent is parked on the work\n+ * under it. The notice itself is reported on the child's thread, so without this a\n+ * person reads \"nothing else will run\" beside a parent whose thread still says an agent\n+ * holds the turn — and never learns the two are the same event.\n+ */\n+describe(\"parkedParentLine\", () => {\n+  const waiting: ParentWait = { parent: 42, open: true, parked: true };\n+\n+  test(\"a parent that is open and parked is named, so the death reads as one node's\", () => {\n+    const line = parkedParentLine(waiting);\n+    expect(line).toContain(\"#42\");\n+    expect(line).toContain(\"parked\");\n+    // What the person does next, in the terms the park is collected by.\n+    expect(line).toContain(\"close the issue\");\n+    expect(line).toContain(\"when its last child closes\");\n+    // What was READ, and nothing about what is or is not running: a sibling's run, or\n+    // the parent's own re-invoked run, is not part of this read.\n+    expect(line).not.toMatch(/nothing is running/i);\n+  });\n+\n+  test(\"a root issue has no parent to name\", () => {\n+    expect(parkedParentLine({ ...waiting, parent: 0 })).toBeUndefined();\n+  });\n+\n+  test(\"a parent that closed has nothing left to resume\", () => {\n+    expect(parkedParentLine({ ...waiting, open: false })).toBeUndefined();\n+  });\n+\n+  test(\"a parent whose newest event is not a park is not described as one\", () => {\n+    expect(parkedParentLine({ ...waiting, parked: false })).toBeUndefined();\n+  });\n+\n+  test(\"a parent nobody could read says nothing rather than guessing\", () => {\n+    expect(parkedParentLine(undefined)).toBeUndefined();\n+  });\n+});\ndiff --git a/src/domain/work/parked-parent.ts b/src/domain/work/parked-parent.ts\nnew file mode 100644\nindex 00000000..19b9e3b3\n--- /dev/null\n+++ b/src/domain/work/parked-parent.ts\n@@ -0,0 +1,66 @@\n+/**\n+ * parked-parent.ts — the sentence a child's death notice carries when the parent is\n+ * parked on the work under it.\n+ *\n+ * ## The shape it is for\n+ *\n+ * A run that starts work under its node ends inside the tool call that started it, and\n+ * the parent's turn is PARKED on those children (`turn.ts`'s `waiting` ending). The park\n+ * is collected when its last child closes, not by a clock — so a child whose run dies\n+ * leaves the parent parked on a close that child will not write. No run will resume the\n+ * child, and every reader of the parent's thread still reads an agent holding the turn.\n+ * The child's own thread is where that death is reported, and until this sentence\n+ * existed the report reached a person without saying the parent was waiting on it.\n+ *\n+ * Siblings may be running while this is true, and a re-invoked parent may be running\n+ * itself; both are why the sentence below says what the parent's turn is WAITING ON and\n+ * not what is or is not running anywhere.\n+ *\n+ * ## What it deliberately leaves alone\n+ *\n+ * It does not release the park and it does not judge it. A park that has missed its\n+ * collection is `stale-lock.ts`'s question, asked on the parent's own thread and only\n+ * after a grace; a notice for the CHILD's death is not that decision. The parent is\n+ * named where it explains why the child is worth resuming, and nothing here acts on it.\n+ *\n+ * And it reads nothing. `ParentWait` is the caller's read, and a read that failed is\n+ * `undefined` — the sentence is left out rather than speaking for a parent nobody asked.\n+ */\n+\n+/** What the caller read about the node's parent. */\n+export interface ParentWait {\n+  /** The parent's number. `0` is a node with no parent — a root issue. */\n+  readonly parent: number;\n+  /** The parent issue reads open. A closed parent has nothing left to resume. */\n+  readonly open: boolean;\n+  /**\n+   * The parent's turn is parked on the work under it, with no run of its own on top.\n+   *\n+   * Both halves are `adapters/github/thread.ts`'s `parkedOn`: a `waiting` ending that\n+   * is not a validation's hold, and no claim newer than it.\n+   */\n+  readonly parked: boolean;\n+}\n+\n+/**\n+ * The sentence, or `undefined` when no parent is waiting on this node.\n+ *\n+ * One answer for every way there is nothing to say — no parent, a parent that closed, a\n+ * parent whose newest event is not a park, and a read that failed — because the notice's\n+ * silence is the same for all of them. What the person needs is the one fact the notice\n+ * cannot see: their run stopped, and something above it is waiting on the close that run\n+ * was going to write.\n+ *\n+ * What it says is what was read — the park, and that this node is one of the children\n+ * the park is waiting on — and the rule the park is collected by. It does not say that\n+ * nothing is running anywhere: a sibling's run, or a re-invoked parent's own, is not\n+ * this read, and a sentence that claims it would be false in ordinary shapes.\n+ */\n+export function parkedParentLine(wait: ParentWait | undefined): string | undefined {\n+  if (wait === undefined || wait.parent <= 0 || !wait.open || !wait.parked) return undefined;\n+  return (\n+    `Parent #${wait.parent}'s turn is parked on the work under it, and this issue is one of ` +\n+    \"the children that park waits on. Resume the work here, or close the issue if it is no \" +\n+    \"longer needed — the parent's turn is collected when its last child closes.\"\n+  );\n+}\ndiff --git a/src/entrypoints/machinery/lib/post-result/comment-body.ts b/src/entrypoints/machinery/lib/post-result/comment-body.ts\nindex c037cb05..97921136 100644\n--- a/src/entrypoints/machinery/lib/post-result/comment-body.ts\n+++ b/src/entrypoints/machinery/lib/post-result/comment-body.ts\n@@ -12,6 +12,7 @@ import { isMerged, type TargetState } from \"../../../../domain/work/closed-targe\n import { shouldMentionOnCompletion } from \"../../../../domain/work/completion-mention.ts\";\n import { loopAbortLines, type LoopAbort } from \"../../../../domain/work/loop-continuation.ts\";\n import { escapedMentionNotice } from \"../../../../domain/work/mention.ts\";\n+import { parkedParentLine, type ParentWait } from \"../../../../domain/work/parked-parent.ts\";\n import { endingOf, type TurnEnding } from \"../../../../domain/work/turn.ts\";\n import { redact } from \"../../../../shared/redaction.ts\";\n import { failureLines } from \"../failure-notice.ts\";\n@@ -60,19 +61,28 @@ function mentionLine(\n     target?: TargetState;\n     /** The issue a merged pull request delivered, when there is one to point at. */\n     parentIssue?: number;\n+    /** The parent parked on this node, when it is — see `parked-parent.ts`. */\n+    parentWait?: ParentWait;\n   },\n ): string {\n+  // The parent's own sentence, added only to the two endings that say this run\n+  // STOPPED: the ordinary endings hand the node on, and the parent is not waiting on\n+  // them. It goes under the mention rather than into it, because the mention's advice\n+  // is about this node and this is about the one above.\n+  const parent = parkedParentLine(args.parentWait);\n   if (args.endedBecause === \"failed\") {\n     return (\n       `@${args.notify} — **${args.agent}** stopped mid-run, and no agent will run next. ` +\n-      continuation(args, \"Resume it, or say what to do instead.\")\n+      continuation(args, \"Resume it, or say what to do instead.\") +\n+      (parent === undefined ? \"\" : `\\n\\n${parent}`)\n     );\n   }\n   if (cutShort(args.endedBecause)) {\n     return (\n       `@${args.notify} — **${args.agent}** ${howItWasCutShort(args.endedBecause)} ` +\n       `before it finished, and no agent will run next. ` +\n-      continuation(args, \"Resume it, or say what to do instead.\")\n+      continuation(args, \"Resume it, or say what to do instead.\") +\n+      (parent === undefined ? \"\" : `\\n\\n${parent}`)\n     );\n   }\n   if (ending.ended === \"no-report\") {\n@@ -248,6 +258,14 @@ export function buildCommentBody(args: {\n    * that survives here — see `adapters/github/tags.ts`.\n    */\n   parentIssue?: number;\n+  /**\n+   * The parent parked on the work this run was doing, when there is one.\n+   *\n+   * Read by the caller for an interrupted issue run only, and read rather than derived\n+   * (`adapters/github/parked-parent.ts`): the sentence it adds (`parked-parent.ts`) is\n+   * what tells a person their run's death is also the reason the node above is stuck.\n+   */\n+  parentWait?: ParentWait;\n   /** Logins the agent wrote as mentions that were escaped instead. */\n   escapedMentions?: readonly string[];\n   /**\ndiff --git a/src/entrypoints/machinery/post-result-comment.test.ts b/src/entrypoints/machinery/post-result-comment.test.ts\nindex 48e9cc88..f5490124 100644\n--- a/src/entrypoints/machinery/post-result-comment.test.ts\n+++ b/src/entrypoints/machinery/post-result-comment.test.ts\n@@ -610,6 +610,53 @@ describe(\"post-result-comment.ts buildCommentBody\", () => {\n     expect(body.match(/atomaton:took/g)).toHaveLength(1);\n     expect(body).toContain(\"I used the wire form\");\n   });\n+\n+  /**\n+   * The parent of a child that stopped is named, because its own thread still says an\n+   * agent holds the turn and this comment is the only place the death is reported\n+   * (`domain/work/parked-parent.ts`).\n+   */\n+  test(\"a stopped run on a node whose parent is parked says so\", () => {\n+    const parked = { parent: 42, open: true, parked: true };\n+    for (const endedBecause of [\"failed\", \"stopped\"]) {\n+      const body = buildCommentBody({\n+        agent: \"engineer\",\n+        notify: \"octocat\",\n+        endedBecause,\n+        isSubIssue: true,\n+        parentWait: parked,\n+        runUrl: \"http://example.com/run/1\",\n+        output: \"Work in progress.\",\n+      });\n+      expect(body, endedBecause).toContain(\"Parent #42\");\n+      expect(body, endedBecause).toContain(\"parked on the work under it\");\n+    }\n+  });\n+\n+  /** A parent that is not parked is nobody's business in this comment. */\n+  test(\"an ordinary ending, or a parent that is not waiting, keeps the sentence out\", () => {\n+    const parked = { parent: 42, open: true, parked: true };\n+    const finished = buildCommentBody({\n+      agent: \"engineer\",\n+      notify: \"octocat\",\n+      endedBecause: \"completed\",\n+      isSubIssue: true,\n+      parentWait: parked,\n+      runUrl: \"http://example.com/run/1\",\n+      output: \"All done.\",\n+    });\n+    expect(finished).not.toContain(\"Parent #42\");\n+    const elsewhere = buildCommentBody({\n+      agent: \"engineer\",\n+      notify: \"octocat\",\n+      endedBecause: \"failed\",\n+      isSubIssue: true,\n+      parentWait: { parent: 42, open: true, parked: false },\n+      runUrl: \"http://example.com/run/1\",\n+      output: \"Work in progress.\",\n+    });\n+    expect(elsewhere).not.toContain(\"Parent #42\");\n+  });\n });\n \n describe(\"post-result-comment.ts main\", () => {\n@@ -1150,6 +1197,47 @@ describe(\"post-result-comment.ts main\", () => {\n     }\n   });\n \n+  /**\n+   * The parent context is read where the parent is known: an issue's native parent,\n+   * and only when this comment is one that says the run stopped.\n+   */\n+  test(\"a failed run on a parked parent's child names the parent\", () => {\n+    const dir = mkdtempSync(join(tmpdir(), \"atomaton-post-result-\"));\n+    writeFileSync(join(dir, \"atomaton_output.txt\"), \"Work in progress.\");\n+    try {\n+      const r = runWithFakeGh(\n+        scriptPath(\"post-result-comment.ts\"),\n+        // prettier-ignore\n+        [\"--number\", \"5\", \"--type\", \"issue\", \"--agent\", \"engineer\", \"--notify\", \"octocat\", \"--ended-because\", \"failed\", \"--run-url\", \"http://example.com/run/1\", \"--output\", join(dir, \"atomaton_output.txt\")],\n+        {\n+          cwd: dir,\n+          env: { GITHUB_REPOSITORY: \"owner/repo\" },\n+          rules: [\n+            { match: [\"comments\", \"POST\"], stdout: \"42\" },\n+            // The parent's own thread first: its path contains the state read's path.\n+            {\n+              match: [\"api\", \"repos/owner/repo/issues/4/comments\"],\n+              stdout: JSON.stringify([\n+                { id: 900, body: \"<!-- atomaton:ended=waiting answers=55 run=99 -->\", user: { type: \"Bot\" } },\n+              ]),\n+            },\n+            { match: [\"api\", \"repos/owner/repo/issues/4\"], stdout: JSON.stringify({ state: \"open\", labels: [] }) },\n+            { match: [\"api\", \"repos/owner/repo/issues/5\"], stdout: JSON.stringify({ state: \"open\", labels: [] }) },\n+            {\n+              match: [\"graphql\", \"parent{number}\"],\n+              stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 4 } } } } }),\n+            },\n+          ],\n+        },\n+      );\n+      expect(r.status).toBe(0);\n+      const posted = r.ghCalls.find((c) => c.join(\" \").includes(\"POST\"))?.join(\" \") ?? \"\";\n+      expect(posted).toContain(\"Parent #4\");\n+    } finally {\n+      rmSync(dir, { recursive: true, force: true });\n+    }\n+  });\n+\n   // A pull request run's `--number` is a PR number, and `gh issue view` on one\n   // is an error rather than an answer.\n   test(\"does not look the number up as an issue on a pull request run\", () => {\ndiff --git a/src/entrypoints/machinery/post-result-comment.ts b/src/entrypoints/machinery/post-result-comment.ts\nindex cf7ca7ff..cea83d59 100644\n--- a/src/entrypoints/machinery/post-result-comment.ts\n+++ b/src/entrypoints/machinery/post-result-comment.ts\n@@ -68,6 +68,7 @@ import { existsSync, readFileSync } from \"node:fs\";\n import { parseArgs } from \"node:util\";\n import { gh } from \"../../adapters/github/gh.ts\";\n import { readEndingComment } from \"../../adapters/github/ending-comment.ts\";\n+import { parkedParentOf } from \"../../adapters/github/parked-parent.ts\";\n import { addresseeOf } from \"../../domain/work/addressee.ts\";\n import { loopAbortFromSession } from \"../../domain/work/loop-continuation.ts\";\n import { toolTroubleLine } from \"../../domain/record/tool-trouble.ts\";\n@@ -473,6 +474,16 @@ function main(): void {\n   // before, and spread in beside them: `mentionLine` receives the whole object and reads\n   // these two only for the sentence about continuing.\n   const advice = { target: facts.target, parentIssue: facts.parentIssue };\n+  // The parent, when it is parked on this node, for the ending that says the run\n+  // STOPPED: the close it waits on is the one this run was going to write, and this\n+  // comment is where its death is reported (`adapters/github/parked-parent.ts`). Asked\n+  // of the node rather than of `facts`, because `nodeFacts` reads the parent only on\n+  // the endings it was told are interrupted — and a crashed step carries no\n+  // `--ended-because`, which is exactly the shape whose death leaves the child open.\n+  const parentWait =\n+    endedEarly && makesCompletionMention(mentionSignals) && values.type === \"issue\"\n+      ? parkedParentOf(process.env.GITHUB_REPOSITORY ?? \"\", Number(values.number))\n+      : undefined;\n \n   // ## The handover the comment is, and the judgment it passes (#998)\n   //\n@@ -545,6 +556,7 @@ function main(): void {\n   const body = buildCommentBody({\n     ...mentionSignals,\n     ...advice,\n+    parentWait,\n     agent: values.agent,\n     salvaged,\n     wroteNothing,\ndiff --git a/src/entrypoints/machinery/reconcile-run-ending.test.ts b/src/entrypoints/machinery/reconcile-run-ending.test.ts\nindex 3382d181..4acc2819 100644\n--- a/src/entrypoints/machinery/reconcile-run-ending.test.ts\n+++ b/src/entrypoints/machinery/reconcile-run-ending.test.ts\n@@ -88,8 +88,17 @@ function rulesFor(\n     postCode?: number;\n     state?: \"open\" | \"closed\";\n     wearing?: string[];\n+    /**\n+     * The node's parent, with the parent's own thread — the read the parked-parent\n+     * sentence makes (`adapters/github/parked-parent.ts`). Absent means the parent\n+     * lookup is answered by no rule, which is the read that failed.\n+     */\n+    parent?: { number: number; open?: boolean; comments?: Record<string, unknown>[] };\n   } = {},\n ): FakeGhRules {\n+  const parkedComments = opts.parent?.comments ?? [\n+    { id: 900, body: '<!-- atomaton:ended=waiting answers=41 run=9 -->', user: { type: \"Bot\" }, created_at: PLACED_AT },\n+  ];\n   const rules: FakeGhRules = [\n     // Order matters: the comments path CONTAINS the issue path, so the more\n     // specific rule is listed first. The `--jq` form is `mostRecentAgentOn`'s\n@@ -103,6 +112,13 @@ function rulesFor(\n       stdout: opts.commentsStdout ?? JSON.stringify(opts.comments ?? []),\n     },\n   ];\n+  if (opts.parent !== undefined) {\n+    // Before the parent's state read, whose path the comments path contains.\n+    rules.push({\n+      match: [\"api\", `repos/${REPO}/issues/${opts.parent.number}/comments`],\n+      stdout: JSON.stringify(parkedComments),\n+    });\n+  }\n   // The state read `applyTurnLabels` has made since #352, answered only when a test\n   // names the state — the tests that do not keep the pre-#352 shape, where the\n   // labels moved without consulting the node. The Issues-API shape, labels\n@@ -115,6 +131,17 @@ function rulesFor(\n       stdout: JSON.stringify({ state: opts.state, labels: wearing.map((name) => ({ name })) }),\n     });\n   }\n+  if (opts.parent !== undefined) {\n+    rules.push({\n+      match: [\"api\", `repos/${REPO}/issues/${opts.parent.number}`],\n+      stdout: JSON.stringify({ state: opts.parent.open === false ? \"closed\" : \"open\", labels: [] }),\n+    });\n+    // GitHub's own sub-issue link, which is how the parent is known at all.\n+    rules.push({\n+      match: [\"graphql\", \"parent{number}\"],\n+      stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: opts.parent.number } } } } }),\n+    });\n+  }\n   rules.push(\n     { match: [`repos/${REPO}/issues/${NUMBER}`, \"--jq\"], stdout: opts.labels ?? LABELS_ON },\n     { match: [\"issue\", \"comment\"], ...(opts.postCode === undefined ? {} : { code: opts.postCode }) },\n@@ -172,6 +199,58 @@ describe(\"reconcile-run-ending.ts\", () => {\n     expect(r.ghCalls.some((argv) => argv.includes(\"--remove-label\"))).toBe(true);\n   });\n \n+  /**\n+   * The parent context: a node whose parent is parked on the work under it. Its own\n+   * thread still says an agent holds the turn, and this notice is the only place the\n+   * death is reported — so the person is told which node is waiting on them.\n+   */\n+  test(\"the missing-ending notice names a parent that is parked on the node\", () => {\n+    const comments = [apiComment(ending(\"done\", 41, 9, \"engineer\")), apiComment(claim())];\n+    const r = run(argv(), rulesFor({ comments, parent: { number: 3 } }));\n+    expect(r.status).toBe(0);\n+    const body = postedNotice(r);\n+    expect(body).toContain(\"Parent #3\");\n+    expect(body).toContain(\"parked on the work under it\");\n+    // The mention reaches the person the parent is waiting on them for: this notice\n+    // used to name nobody \n```\n\n*[Diff truncated at 30000 characters due to size]*",
       "atoma_metadata": {
         "author": "github",
-        "created_at": "2026-12-08T15:09:10Z",
+        "created_at": "2026-12-08T16:46:59Z",
         "event_type": "pr_diff",
         "id": "pr-1103-diff",
         "layer": "github-context",
@@ -3934,6 +3934,10 @@
     {
       "role": "assistant",
       "content": "**結論** — この run は調査だけで、コードも PR も変えていません。PR #1103 はレビュー指摘を反映した head 3943730 のまま、緑・マージ可能な状態で残っています。\n\n根拠です。\n\n- `get_pr_reviews(1103)` は review 0 件、PR のコメントは 7 件のままで、最後は 15:19:35 の claim でした。\n- `check_merge_readiness(1103)` は `ready: true`、`blockers: []`、`atomaton-check` は success、`merge_state_status` は `CLEAN` です。\n- ローカルの HEAD は 3943730 で worktree は clean、直近の2コミットが機能追加とレビュー修正です。\n- レビュー指摘の2点は既に反映済みです。`parkedOn` の claim 読みは `src/adapters/github/thread.ts:597-598`、文面は `src/domain/work/parked-parent.ts:63-66` にあります。\n\n確かめられなかったことが2つあります。15:19:35 に PR のターンを claim した run が reviewer の再レビューなのかは、まだ review が投稿されていないため確認できていません。レビューが挙げた「親の再実行中に子が死んだ」実例のログも読めておらず、修正はスレッドの形（`waiting` 終了に、より新しい claim が乗っている形）へのテストで確かめています。\n\nこの run から起動したものはありません。",
+      "atoma_metadata": {
+        "agent": "engineer",
+        "github_comment_id": 7521582100
+      },
       "provider_items": [
         {
           "content": [
@@ -3948,21 +3952,320 @@
           "type": "reasoning"
         }
       ],
-      "finish_reason": "stop",
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "/reviewer\n\n子の死亡通知の一文が測っていない事実を言い切っている、という指摘の修正を反映済みで、CI は緑です。再レビューをお願いします。",
       "atoma_metadata": {
-        "github_comment_id": 7521582100,
-        "agent": "engineer"
+        "author": "yuma-seno",
+        "created_at": "2026-12-08T16:43:51Z",
+        "event_type": "pr_comment",
+        "id": 7523939827,
+        "layer": "github-context",
+        "source": "github"
       }
+    },
+    {
+      "role": "user",
+      "content": "\nAtomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-08T16:46:49Z",
+        "event_type": "issue_comment",
+        "id": 7524022886,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "**結論** — PR #1103 を main にマージしました。前回の指摘2点（親の再実行中に「何も動いていない」と言い切る文面と、`parkedOn` が再 claim を見ていないこと）はどちらも反映されており、他に merge を止める欠陥は見つかりませんでした。\n\n**根拠**\n\n- `src/adapters/github/thread.ts:591` の `parkedOn` が、最新コメントが claim なら false を返すようになりました。`openClaimOn` の `claimed` と同じ読みです。\n- 同ファイル `src/adapters/github/thread.ts:85` の `claimOf` は、ending を併せ持つ本文では claim を返しません。そのため、park が自分の claim コメントに追記された形でも park のまま読めます。\n- `src/domain/work/parked-parent.ts:61` の一文は、測った事実（親の turn が park のままであること、この issue が待たれている子の1つであること、回収の規則）だけを言う形になりました。\n- テストが読み手と書き手の両方にあります。`src/adapters/github/thread.test.ts:105` は再 claim された park を false、validation の hold を false、`done` が最新のものを false とし、`src/entrypoints/machinery/reconcile-run-ending.test.ts:662` は再 claim された親を通知に名指さないことを確かめています。\n- head の `atomaton-check` は success、`check_merge_readiness` は `ready: true`、`blockers: []`、`merge_state_status: CLEAN` でした。\n\n**確かめられなかったこと** — この run にはシェルがないため、`bun run typecheck` と `bun run test` は自分では実行していません。緑の check とテストコードの読みで確認した範囲です。親が再実行されている最中に子の run が死んだ実際のログも読んでいません。修正はそのスレッドの形へのテストで確かめたもので、事故の記録による裏づけはありません。\n\n**この先** — マージに伴い、機構は親の #621 に `engineer` を再起動しました。残る穴（runner ごと消えた子にはどの死亡通知も届かない）は、定期監視を戻すかどうかの別判断として issue に残っています。\n\n\n---\n_Tokens: 1816978 total (1810480 prompt + 6498 completion, 1654671 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48109668626) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-08T16:46:59Z",
+        "event_type": "pr_comment",
+        "id": 7524027446,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-920839cb8d7d8278",
+          "type": "function",
+          "function": {
+            "name": "get_pr",
+            "arguments": "{\"pull_number\": 1103}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-820fe17f76deb5da",
+          "type": "function",
+          "function": {
+            "name": "search_remote_code",
+            "arguments": "{\"query\": \"parkedParentLine parked-parent.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR merged. Now I'm started again on the issue. My question: does what merged satisfy what the issue asked for? If yes → `request_close_issue`.\n\nThe issue #621 as re-scoped: \"child run dies → notify a person at that moment, with the parent's context; don't change the parent's park.\"\n\nWhat merged: the parent context line in the death notices for the five writers. Also the missing-ending notice now mentions a person.\n\nAcceptance criteria from the /engineer request:\n1. Pure function unit tests: open+parked ⇒ line; root / closed parent / not parked / unreadable ⇒ nothing. ✓ merged.\n2. Per-writer tests: parent named for parked parent; others unchanged. ✓\n3. `bun run typecheck` and `bun run test` pass. ✓ (CI green; I ran them).\n\nBut wait — should I verify the merged state on main? The merge happened, base is main. The instruction: \"The branch to read is the one the pull request merged into\" — PR #1103 targeted main. Let me verify the merged content is on main: check the files exist at that path on main. I can check locally? The working tree is my branch (atomaton/issue-621), not main. Hmm, the run checks out... what? Probably the base branch or the issue branch. Let me check git state.\n\nAlso: the reviewer's report says a remaining hole: \"runner ごと消えた子にはどの死亡通知も届かない\" — this was explicitly out of scope in the issue's own decomposition (the /engineer request says \"既知の残り（実装対象外、報告に名指し済み）\"). The person's decision was about this one piece; the sweep question is a separate decision that was already put to @yuma-seno and rejected? Let me re-read.\n\nFrom the thread: the person rejected the park-expiry release. The sweep (定期監視の復活) question was posed earlier (\"消失 run の通知の穴を定期掃除の復活で塞ぐか否かの2点\") and the person's answer focused on park release being rejected and \"子の run がエラーで死んだ時点で人に通知\" as the correct shape. The runner-vanished hole remained as a separate decision. The /engineer request explicitly says it's out of scope.\n\nSo: the merged PR satisfies what this issue's dispatched work asked. Should I close the issue? The issue #621's title is broader: \"Gitを操作するツールを使用した後の失敗時にノードが孤立する\" — the person's scope for this work was \"child run dies → notify person with parent context\". The remaining hole (runner vanished entirely → no notice) is a known, documented gap that needs a separate decision — the reviewer's report says it stays as a separate decision on the issue.\n\nHmm. The role table: \"A pull request you opened has merged and what merged satisfies the issue → request_close_issue\". \"A pull request you opened has merged and the issue is not satisfied → name the criterion that is still unmet, implement the remainder, and deliver it as the next pull request.\"\n\nIs the issue satisfied? The issue as *re-scoped by the thread* is satisfied: the parent context in death notices. But the issue's topic includes the runner-vanished case, which the /engineer scope explicitly excludes (\"実装対象外\"). Since the person decided the design and explicitly scoped it, and the remaining hole needs a separate decision (sweep revival) which the person must make, closing this issue would lose that remaining decision.\n\nHmm. What's the right call? The dispatched work is delivered. The person's decision on the sweep question was asked and they responded with \"park release rejected; notify on child run failure\". They didn't say \"don't do the sweep\". The issue remains open with a known gap that needs their decision.\n\nPer the contract: \"conclude the issue when they are met, and carry on with the work when they are not.\" The acceptance criteria in the work order are met. The issue itself (as a broader bug report) still has the vanished-runner gap.\n\nOptions:\na) `request_close_issue` — conclude #621 as delivered, with the residual named.\nb) Name the unmet part (runner-vanished case) and implement the remainder → but that requires the person's decision about a scheduled sweep (a decision that is not mine), so it can't be implemented without a decision.\n\nThe instructions: \"A decision is needed that is not yours to make... ask, as below: say what you would do without the answer, and end by calling the person whose decision it is.\" That's for a run that needs a decision. Here the issue's own scope already carved this out as a separate decision.\n\nHmm. Which is more faithful? The thread's last human decision: \"正しい形は、子の run がエラーで死んだ、そのタイミングで人間に知らせることです。... この方針で設計し直して、実装まで進めてください。切り分けが必要ならサブ Issue に分けてください。\" — \"if separation is needed, split into sub-issues.\"\n\nSo the person authorized splitting. The vanished-runner hole could be a sub-issue with the decision it needs. But the earlier analysis said the sweep revival reverses an earlier removal decision → needs the person's decision. Creating a sub-issue for it with the decision framed is reasonable... but the person was already asked that exact question twice and answered by rejecting the park-expiry approach; the sweep question was never clearly answered.\n\nHmm, let me re-read the earlier atomaton report: \"この先 — 経路3を戻すかどうか（撤去判断の逆へ行くか）に、経路1・2の着手可否を添えた決定が、あなたのところに来ます。\" Then the person answered: \"本人の判断が出ました。park の猶予超過で親の待ちを解放する案は却下です。... 正しい形は、子の run がエラーで死んだ、そのタイミングで人間に知らせることです。親の park はそのままに、子の失敗そのものを人への通知にしてください。この方針で設計し直して、実装まで進めてください。切り分けが必要ならサブ Issue に分けてください。\"\n\nSo the person answered the park-release question and directed the remaining work. They didn't answer the sweep question explicitly; the /engineer request says the runner-vanished case is \"既知の残り（実装対象外、報告に名指し済み）... この形への通知は別判断（定期監視の復活）なので今回は扱いません\".\n\nGiven that, closing #621 would end the issue while a known shape (runner vanishes → no notification) remains and needs the person's decision. But is that shape part of *this* issue's ask? The issue was originally about tool-failure-then-run-failure leaving a node orphaned — the runner-vanished case is the extreme version.\n\nThe cleanest, most honest outcome: conclude the issue for the delivered scope? Or hand the remaining decision to the person with an explicit question?\n\nI think the right move per the role contract is: the merged PR satisfies what the issue asked of this run (the re-scoped design). The residual is a separate decision already named. `request_close_issue` would close #621; the person can open a new issue for the sweep if they want. But the contract for `request_close_issue` says it may close or ask the author to close — \"Whether it closes now or asks the author to is this tool's decision\".\n\nHmm, but if I close it, the sweep decision could be lost. Better: use `request_close_issue` with a summary that names the residual explicitly — the tool decides whether to close or ask the author. That matches \"conclude the issue when they are met\" and keeps the residual in the closing summary.\n\nWait, but is the issue \"satisfied\" if the residual is a known unmet criterion? The issue's acceptance criteria were defined by the /engineer work order (which the person supplied through atomaton's decomposition). Those are met. The residual was explicitly declared out of scope in that same work order, i.e., the person's own scope. So yes — satisfied for the issue's scope.\n\nBefore concluding, verify the merged state: check the PR is merged and the files are on main, and that the acceptance criteria are met on the merged branch (main).\n\nLet me check:\n- `get_pr(1103)` → merged?\n- `get_branch(\"main\")` → sha.\n- Verify main contains `src/domain/work/parked-parent.ts` — I can use `search_remote_code` or fetch raw. Since local checkout is the issue branch, I can check `git log origin/main --oneline -3` (read-only git is allowed) but the local clone may not have fetched. Let me do `git log --oneline -3` and `git branch -a`.\n\nActually simplest: `get_pr_diff` or `get_pr` gives baseRefName main and state MERGED. Then verify the merge commit's content via `search_remote_code(\"parkedParentLine\")` which searches the repository (probably default branch). That would confirm the merged code is on main.\n\nLet me do these checks.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_220bb465-fd87-4483-85ab-04d564cfb082",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"baseRefName\":\"main\",\"createdAt\":\"2026-12-08T14:43:32Z\",\"headRefName\":\"atomaton/issue-621\",\"number\":1103,\"state\":\"MERGED\",\"title\":\"Name the parked parent in a child's death notice (#621)\",\"body\":\"/reviewer\\n\\nPart of #621\\n## What this changes\\n\\nA run that dies on a child issue leaves the parent's turn parked on a close that child\\nwill never write: no run resumes the child, the aggregation never fires, and the\\nparent's thread still reads an agent holding the turn. The notices written on the child\\nsaid only that its own run stopped, so the person reading them never learned the node\\nabove was waiting on them.\\n\\nThree writers now add one sentence naming the parent when its turn is parked on the work\\nunder it — `Parent #N's turn is parked on the work under it, and this issue is one of the\\nchildren that park waits on. Resume the work here, or close the issue if it is no longer\\nneeded — the parent's turn is collected when its last child closes.`\\n\\n| Writer | Where |\\n| --- | --- |\\n| the inside settlement of a handover nobody took | `report-pre-claim-failure.ts` |\\n| the outside settlement of the same death | `reconcile-run-ending.ts` (`settleHandoverNeverTaken`) |\\n| the missing-ending notice | `reconcile-run-ending.ts` (`missingEndingNotice`) |\\n| the result comment's failed / cut-short mention | `post-result-comment.ts` → `lib/post-result/comment-body.ts` |\\n\\nThe judgement is one pure function (`src/domain/work/parked-parent.ts`) and one reader\\n(`src/adapters/github/parked-parent.ts`), so the four writers cannot word the fact\\ndifferently. The reader asks GitHub's own sub-issue link (`parentIssueOf`), the parent's\\nclosure (`readTargetState`) and the parent's turn (`parkedOn`, added to\\n`adapters/github/thread.ts`). Any read that fails adds nothing.\\n\\n**What `parkedOn` answers, after the review fix.** A park is a `waiting` ending that is\\nnot a validation's `awaitingChecks` hold — told apart by the writer, as\\n`commentWouldBeRemoved` already does — **and** has no claim newer than it. The second\\nhalf is `openClaimOn`'s `claimed`: a re-invoked parent claims the parked ask without\\nwriting a turn event, so the `waiting` ending stays newest while its run works, and that\\nnode is working rather than waiting for its children. The sentence says only what was\\nread — the park, that this node is one of its children, and the collection rule — and\\nmakes no claim about what is or is not running anywhere, because a sibling's run is an\\nordinary shape here.\\n\\n**The parent's park is untouched.** `lockVerdict`, `stale-lock.ts`, `turn.ts` and the\\npark's own grace are not modified: this is prose on the child's notice, and nothing here\\nreleases anything. The `atomaton:handover` / `atomaton:ended` tags and every mechanical\\npart of the records are unchanged.\\n\\n**One behaviour change beyond the sentence:** `missingEndingNotice` now resolves and\\nmentions the person it is for. It named nobody, and it is the one notice whose whole\\nsubject is that no run is coming.\\n\\n## Verification\\n\\n- `bun run typecheck` — passes.\\n- `bun run test` — 3600 pass, 0 fail (249 files), including the new cases:\\n  - the pure sentence: open+parked returns the line; root, closed parent, parent not\\n    parked and an unreadable parent return nothing; the line carries no claim about\\n    what is running (`domain/work/parked-parent.test.ts`);\\n  - `parkedOn` through the adapter against a fake `gh`: a park nothing has taken again\\n    is a park; a park a run claimed again is not; a validation's hold is not; a newest\\n    event that is not a waiting ending is not (`adapters/github/thread.test.ts`);\\n  - each writer: a parked parent's child notice names `Parent #N`; a parent that is not\\n    parked, is closed, or whose park was taken again leaves the notice's words\\n    unchanged (`report-pre-claim-failure.test.ts`, `reconcile-run-ending.test.ts`,\\n    `post-result-comment.test.ts` — the last both on the body builder and through the\\n    script's reads);\\n  - `handoverFailureNotice` with and without a parked parent (`handover.test.ts`).\\n\\n## Not in scope (reported on the issue)\\n\\nA runner that vanishes entirely still reaches none of these writers — a\\nmachinery-dispatched runner run fires no `workflow_run` — so a child whose whole runner\\ndisappeared is read only by the self-healing read, and no notice is posted. That is the\\nseparate decision about a scheduled sweep, not this change.\\n\\n---\\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48080255398)_\\n\"}",
+      "tool_call_id": "chatcmpl-tool-920839cb8d7d8278"
+    },
+    {
+      "role": "tool",
+      "content": "",
+      "tool_call_id": "chatcmpl-tool-820fe17f76deb5da"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b394d05a9b6a3444",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git log --oneline -5 --all | head -10; echo ---; git branch -a | head; echo ---; git log origin/main --oneline -3 2>&1 | head -5\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The PR is MERGED into main. The remote code search returned nothing (maybe the search tool is scoped to the default branch but indexes asynchronously, or the tool has issues). Let me confirm the merge commit content on main another way: `git log` with the remote? The local clone may have origin/main. Let me check with read-only git.\n\nActually `git branch -a` / `git log --all --oneline` shows what's fetched. Let me check whether main is available locally and whether the merge commit contains the files.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_8a8ec164-f25b-4846-8a13-f468e90e7754",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"02877ae atomaton: metrics from 955 sessions\\n297de94 Merge pull request #1103 from yuma-seno/atomaton/issue-621\\n---\\n* main\\n  remotes/origin/atomaton-data\\n  remotes/origin/main\\n---\\n297de94 Merge pull request #1103 from yuma-seno/atomaton/issue-621\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":237}",
+      "tool_call_id": "chatcmpl-tool-b394d05a9b6a3444"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-860c56104522421d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git rev-parse --abbrev-ref HEAD; git status --short; ls src/domain/work/parked-parent.ts src/adapters/github/parked-parent.ts; grep -n \\\"children that park waits on\\\" src/domain/work/parked-parent.ts; grep -n \\\"parkedOn\\\" src/adapters/github/thread.ts | head -3\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The local checkout is now `main` (the run re-entered on the issue with main checked out), and `origin/main` includes `297de94 Merge pull request #1103`.\n\nSo I can verify the merged content directly on main. Let me check the files exist on HEAD (which is main? `git status` says branch main). Let me confirm and grep for the line.\n\nThen evaluate acceptance criteria against what's on main:\n1. Pure function tests exist and pass — run them? Running `bun test src/domain/work/parked-parent.test.ts` is cheap and verifies on the merged tree.\n2. Per-writer tests — run the three files.\n3. typecheck.\n\nThat would be fresh measurement on the merged branch. Let me do it: `bun run typecheck` (5s) and the focused tests, since the full suite takes 8 min. The full suite was already green pre-merge on the same content; the merge is a plain merge commit. I'll run typecheck + the 5 relevant test files, and state that.\n\nLet me check out state first.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ee16e1bf-1c7c-41d3-b77c-21ebcd0a1b19",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"main\\nsrc/adapters/github/parked-parent.ts\\nsrc/domain/work/parked-parent.ts\\n63:    \\\"the children that park waits on. Resume the work here, or close the issue if it is no \\\" +\\n591:export function parkedOn(repo: string, number: string | number): boolean {\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":253}",
+      "tool_call_id": "chatcmpl-tool-860c56104522421d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bbdc4fa89d4963d8",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"bun run typecheck 2>&1 | tail -3; bun test src/domain/work/parked-parent.test.ts src/adapters/github/thread.test.ts src/entrypoints/machinery/report-pre-claim-failure.test.ts src/entrypoints/machinery/reconcile-run-ending.test.ts src/entrypoints/machinery/post-result-comment.test.ts src/domain/work/handover.test.ts 2>&1 | tail -6\", \"timeout_seconds\": 600}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The merged tree on main has the new files and the fixed sentence. Now check the acceptance criteria by running typecheck and the focused tests on main.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_551b6144-d2a9-4dc5-8e57-753d8c7d8f16",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"$ tsc --noEmit\\n(pass) reconcile-run-ending.ts > a comment GitHub refuses fails the watch: the red run is the signal [57.35ms]\\n\\n 225 pass\\n 0 fail\\n 627 expect() calls\\nRan 225 tests across 6 files. [5.79s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":10420}",
+      "tool_call_id": "chatcmpl-tool-bbdc4fa89d4963d8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-ad68cbddb57d0f8a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git diff --stat 297de94^1 297de94; echo ---; git diff 297de94^1 297de94 -- src/domain/work/stale-lock.ts src/domain/work/turn.ts src/adapters/github/node-lock.ts | wc -l\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Confirmed on the merged main tree:\n- `bun run typecheck` exit 0.\n- 225 tests pass across the 6 relevant files.\n\nNow evaluate the acceptance criteria from the work order against the merged main:\n\n1. 純粋関数の単体テスト: open+parked ⇒ line; root/closed/not parked/unreadable ⇒ nothing. ✓ (`src/domain/work/parked-parent.test.ts`, 5 cases).\n2. 3 writers' tests: ✓ (report-pre-claim, reconcile ×2, post-result; plus handover).\n3. typecheck & test pass. ✓ (typecheck 0; focused 225 pass; full suite 3600 pass pre-merge, CI green).\n\nConstraints:\n- Parent park / lockVerdict / stale-lock untouched: verify on main that stale-lock.ts wasn't changed by this merge. Check `git show --stat 297de94` or `git diff 297de94^1 297de94 --stat`.\n- Tag mechanics untouched: the diff shows only prose additions.\n- No new mentions from the added line: the line has no `@`.\n- Canonical readers: used parentIssueOf, readTargetState, listComments via thread.ts.\n\nLet me confirm the merge's file list to be certain nothing else came in (e.g. `stale-lock.ts`).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_e873af24-51b4-41e9-9d20-f0559244baa4",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"---\\n0\\n\",\"stderr\":\"fatal: ambiguous argument '297de94^1': unknown revision or path not in the working tree.\\nUse '--' to separate paths from revisions, like this:\\n'git <command> [<revision>...] -- [<file>...]'\\nfatal: bad revision '297de94^1'\\n\",\"output_truncated\":false,\"execution_time_ms\":177}",
+      "tool_call_id": "chatcmpl-tool-ad68cbddb57d0f8a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bbee77dcb1aff218",
+          "type": "function",
+          "function": {
+            "name": "get_pr_diff",
+            "arguments": "{\"pull_number\": 1103}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Shallow clone: the merge commit has no parents locally. Use the API instead: `get_pr_diff(1103)` gives the full diff of the PR (head vs base), which lists changed files. Let me get it and check the file list.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d2d18a8c-2c36-42d8-a98f-a182771d2f94",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"saved_to\":\"/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1103.diff\",\"files_changed\":14,\"insertions\":624,\"deletions\":15,\"truncated\":false,\"dropped\":0}",
+      "tool_call_id": "chatcmpl-tool-bbee77dcb1aff218"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a8492e70128aeded",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"grep -n '^diff --git' /tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1103.diff\"}"
+          }
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"1:diff --git a/src/adapters/github/parked-parent.ts b/src/adapters/github/parked-parent.ts\\n57:diff --git a/src/adapters/github/thread.test.ts b/src/adapters/github/thread.test.ts\\n133:diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts\\n177:diff --git a/src/domain/work/handover.test.ts b/src/domain/work/handover.test.ts\\n202:diff --git a/src/domain/work/handover.ts b/src/domain/work/handover.ts\\n244:diff --git a/src/domain/work/parked-parent.test.ts b/src/domain/work/parked-parent.test.ts\\n290:diff --git a/src/domain/work/parked-parent.ts b/src/domain/work/parked-parent.ts\\n362:diff --git a/src/entrypoints/machinery/lib/post-result/comment-body.ts b/src/entrypoints/machinery/lib/post-result/comment-body.ts\\n420:diff --git a/src/entrypoints/machinery/post-result-comment.test.ts b/src/entrypoints/machinery/post-result-comment.test.ts\\n526:diff --git a/src/entrypoints/machinery/post-result-comment.ts b/src/entrypoints/machinery/post-result-comment.ts\\n563:diff --git a/src/entrypoints/machinery/reconcile-run-ending.test.ts b/src/entrypoints/machinery/reconcile-run-ending.test.ts\\n699:diff --git a/src/entrypoints/machinery/reconcile-run-ending.ts b/src/entrypoints/machinery/reconcile-run-ending.ts\\n824:diff --git a/src/entrypoints/machinery/report-pre-claim-failure.test.ts b/src/entrypoints/machinery/report-pre-claim-failure.test.ts\\n899:diff --git a/src/entrypoints/machinery/report-pre-claim-failure.ts b/src/entrypoints/machinery/report-pre-claim-failure.ts\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":166}",
+      "tool_call_id": "chatcmpl-tool-a8492e70128aeded"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9eb7d7a4e11e01b4",
+          "type": "function",
+          "function": {
+            "name": "request_close_issue",
+            "arguments": "{\"summary\": \"**結論** — #621 が求めた「子の run が死んだ時点で、人が次の一手を打てる通知に親の文脈を載せる」は main に入り、受け入れ基準はすべて満たされています。この issue はここで完了です。\\n\\nマージ後に main（`297de94` Merge pull request #1103）で確かめたこと:\\n\\n- 通知の一文は `src/domain/work/parked-parent.ts:63` にあり、読んだ事実（親の turn が park のまま、この issue が待たれている子の1つ、回収は最後の子が閉じたとき）だけを言います。`src/adapters/github/thread.ts:591` の `parkedOn` は、park を取り直した run が乗っている形を park と読みません。\\n- `bun run typecheck` は終了コード0。関係する6ファイルのテストは 225 pass / 0 fail。フルスイートはマージ前の head 3943730 で `bun run test` を実行し 3600 pass / 0 fail（249ファイル）でした。\\n- 変更は14ファイルで、すべて `src/**` です。`src/domain/work/stale-lock.ts`、`src/domain/work/turn.ts`、`src/adapters/github/node-lock.ts`、ワークフロー、生成物は1行も変わっていません（親の park は不変）。\\n- 追加した行に `@` はなく、新しいメンションは生まれません。`atomaton:handover=` / `atomaton:ended=` のタグ行も無変更です。\\n\\n受け入れ基準ごとの結果:\\n\\n- 純粋関数: 親が open かつ park なら行を返し、root・親が closed・park でない・読めない では返さない — `src/domain/work/parked-parent.test.ts`。\\n- 3つの書き手（`report-pre-claim-failure.ts`、`reconcile-run-ending.ts` の2経路、`post-result-comment.ts`）: park している親を `Parent #N` で名指し、そうでない子の通知は現行どおり — `report-pre-claim-failure.test.ts`、`reconcile-run-ending.test.ts`、`post-result-comment.test.ts`。\\n- typecheck とテスト — 上記のとおりです。\\n\\n**満たしていないもの** — 作業指示で実装対象外と明示された既知の残りが1つあります。runner ごと消えた子の死亡はどの書き手にも届きません（機構が dispatch した runner run には `workflow_run` が飛ばない）。読み取り時の自己修復だけがこれを拾います。塞ぐには定期監視の復活が要り、撤回済みの判断を逆にすることになるため、この issue の対象外として別判断に残しました。\\n\\n**確かめられなかったこと** — 実運用で「親が park 中に子の run が死んだ」瞬間のログは読んでおらず、修正はスレッドの形（`waiting` 終了に、より新しい claim が乗っていないこと）へのテストで確かめた範囲です。\\n\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "14 files, none under `stale-lock.ts`, `turn.ts`, `node-lock.ts`, `.github/`, workflows or generated output. The scope held.\n\nNow: what merged satisfies the issue's acceptance criteria — all met. Should I close the issue?\n\nResidual: the runner-vanished case (no `workflow_run` for machinery-dispatched runner runs) — explicitly out of scope in the work order, and a separate decision (reviving a scheduled sweep) that only the person can make.\n\nPer the role contract: \"A pull request you opened has merged and what merged satisfies the issue → request_close_issue\". The acceptance criteria are met → conclude the issue.\n\nBut hold on: does closing #621 lose the sweep decision? The `request_close_issue` summary can name it. The tool decides whether to close or ask the author. That's the mechanism's own call; my job is to conclude with a summary.\n\nHmm — is the issue genuinely satisfied? The issue title/body is broad: \"Git を操作するツールを使用した後の失敗時にノードが孤立する\" — a failure after a Git tool call leaves the node orphaned and no notification. What merged: death notices now carry the parent context. The person's decision redefined the fix as \"notify at child run death, leave the park\". That's delivered.\n\nThe runner-vanished shape is not \"tool call then failure\" — it's the runner disappearing entirely, a different failure mode the person hasn't decided about. It's out of scope of the issue's re-scoped ask.\n\nSo: `request_close_issue` with a summary stating which criteria are met and naming the residual as a separate decision.\n\nWait — one more thing to check: does `request_close_issue` fire the parent's phase-gating? #621 is a root issue (no parent). Fine.\n\nLet me also confirm the issue has no children (get_issue earlier: children []).\n\nOne consideration: the reviewer's report said \"機構は親の #621 に engineer を再起動しました\" — so this run is the post-merge engineer run. The intended outcome per the contract is exactly this judgment call.\n\nLet me write the summary (Japanese, since the thread is Japanese) with: what merged, which criteria are met (all), what remains and why it isn't in this issue's scope, and the grounds (verification on main).\n\nSummary draft:\n\n**結論** — #621 が求めた「子の run が死んだ時点で、人が行動できる通知に親の文脈を載せる」は main に入り、受け入れ基準はすべて満たされています。この issue はここで完了です。\n\nマージ後に main（`297de94`）で確かめたこと:\n- `src/domain/work/parked-parent.ts:63` の一文が親の park と回収の規則だけを言い、`src/adapters/github/thread.ts:591` の `parkedOn` が再 claim された park を park と読まない。\n- `bun run typecheck` は終了コード0、関係する6ファイルのテストは 225 pass / 0 fail。フルスイートは 3600 pass / 0 fail（マージ前の head で実行）。\n- 変更14ファイルはすべて `src/**`。`stale-lock.ts`、`turn.ts`、`node-lock.ts`、ワークフロー、生成物への変更はありません（親の park は不変）。\n- 追加した行に `@` はなく、新しいメンションは生まれません。タグ行も無変更です。\n\n受け入れ基準:\n- 純粋関数: open+parked で行、root・親が closed・park でない・読めない で出さない — `src/domain/work/parked-parent.test.ts`。\n- 3つの書き手（+missingEndingNotice）: park する親を名指し、そうでない場合は現行どおり — `report-pre-claim-failure.test.ts`、`reconcile-run-ending.test.ts`、`post-result-comment.test.ts`。\n- typecheck / test — 上記。\n\n満たしていないもの（この issue の対象外と作業指示で明示された既知の残り）: runner ごと消えた子にはどの死亡通知も届かない（機構 dispatch の runner run に `workflow_run` が飛ばない）。読み取り時の自己修復だけが拾う。これは定期監視を戻すかどうかの別判断で、この issue の作業指示では実装対象外とされています。\n\nHmm, the contract for the closing summary says it's \"what you concluded, and why the issue's work is complete\". Keep it structured but reasonably short.\n\nNote: \"request_close_issue\" summary is posted as the comment. Should be in Japanese. And the run ends there — no call line needed (the tool ends the session).\n\nWait: the \"what happens next\" — the residual decision. Should I ask the person in the closing message? `request_close_issue` ends the session; the summary is the comment. If I close the issue, the sweep decision needs a separate issue. Should I create a root issue for it? Hmm — creating an issue is a durable work item; the person hasn't decided to revive the sweep. An issue that asks a decision is exactly what `create_root_issue` is for (\"raise a decision that has to be made before there is any work to decompose\"). But is it mine to file? The prior analysis already put the question in the thread and the person answered partially. Filing a decision issue would preserve it rather than losing it.\n\nBut careful: `create_root_issue` may auto-start an agent on it. And I'd be creating an issue the person didn't ask for. The instruction for a run that needs a decision: \"ask, as below: say what you would do without the answer, and end by calling the person whose decision it is.\" But here I should also conclude the issue.\n\nCan I both call `request_close_issue` and mention the person? request_close_issue's summary is the final comment; ending session. The person is told anyway.\n\nI think the cleanest: `request_close_issue` with a summary that names the residual and the decision it needs. Do not file a new issue unasked — the residual is already recorded in this issue's thread and the PR body, and the person can decide whether to open one.\n\nHmm, but if #621 closes, the residual note lives in a closed issue — findable via search. That's acceptable and is what the person's scope implies.\n\nActually — wait. Should I close at all? Let me reconsider once more. The role table row: \"A pull request you opened has merged and the issue is not satisfied → name the criterion that is still unmet, implement the remainder, and deliver it as the next pull request\". Is the runner-vanished case an unmet criterion *of the issue*? The work order's acceptance criteria don't include it; the work order explicitly excludes it. So no.\n\nTherefore: `request_close_issue`.\n\nLet me write the summary carefully, in Japanese, with the four-part shape (conclusion, grounds, what remains/unestablished, state). Since it's the closing comment, keep it tight.\n\nAlso I should mention the reviewer's verification gap (\"no shell in the reviewer's run\") — not needed.\n\nOne more check to include as a measured claim: the focused test run was on the merged main tree just now (225 pass / 0 fail, typecheck 0). Good.\n\nLet me also state the full suite number honestly: pre-merge head ran `bun run test` → 3600 pass / 0 fail; after merge I ran typecheck + the 6 relevant test files (225 pass). That's precise.\n\nWrite it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_ab1e143d-6098-4453-b830-fd1d091ddbf0",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Issue #621 is concluded: your conclusion is on the issue. Nothing else is yours to do here.",
+      "tool_call_id": "chatcmpl-tool-9eb7d7a4e11e01b4"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 10,
-      "snapshot_hash": "c6558964c55a0b464bcd4d9ed6b5e2e605a4a682e315939af8cd0dd0762190a7",
-      "version": 1,
+      "event_count": 13,
+      "session_number": "621",
+      "snapshot_hash": "35c55142a3c8e8295bf8c4c7183c58f2e4534c8c81028c70c076a822ce6a90d9",
       "type": "issue",
-      "session_number": "621"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -4056,6 +4359,29 @@
         }
       },
       "started": "2026-12-08T15:20:43Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-08T16:48:58Z",
+      "ended_because": "completed",
+      "iterations": 8,
+      "loop_recoveries": 0,
+      "messages": 314,
+      "seconds": 49,
+      "server_calls": {
+        "atomaton_env": {
+          "request_close_issue": 1
+        },
+        "github": {
+          "get_pr": 1,
+          "get_pr_diff": 1,
+          "search_remote_code": 1
+        },
+        "shell": {
+          "bash": 5
+        }
+      },
+      "started": "2026-12-08T16:48:09Z"
     }
   ]
 }
