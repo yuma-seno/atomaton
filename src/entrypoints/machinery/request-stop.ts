@@ -424,8 +424,8 @@ function main(): void {
   // a quotation whole — an ending inside one would reach no reader. The labels move
   // with it (#223): the in-progress guard comes off, the waiting-for-person label
   // goes on — the node the park held is now the person's. When the node closed
-  // meanwhile, `applyTurnLabels` takes both off instead (#352). Best effort, like
-  // every label write.
+  // meanwhile, `applyTurnLabels` takes both off instead (#352). Verified like every
+  // label write (#1125): a move that does not land fails this run.
   if (park !== undefined) {
     // ## The deliberate exception to the shared handover judgment (#998)
     //

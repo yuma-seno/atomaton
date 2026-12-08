@@ -32,8 +32,29 @@
  * wearing neither label makes no write either, and the repository's unlabeled
  * closes stay silent.
  *
- * Best effort throughout, like every label write: the thread is the turn's record
- * and the labels are its cache. Every failure is a warning naming what was lost.
+ * ## The write, read back before the step goes green (#1125)
+ *
+ * These labels are what the guard and a reader of the page act on, so a move that did
+ * not happen is not a line to warn about: it is a state a later decision reads as
+ * true. `palm` #4 and `atoma` #25 both ended with the turn a person's and
+ * `atomaton/in-progress` still on the node, because a failed edit was a warning and
+ * the step stayed green. So this writes the way the claim (`claim-turn.ts`) writes:
+ * the edit must succeed, and what the node is wearing is read back and compared
+ * before the step returns.
+ *
+ * An add and a remove are two `gh issue edit` calls and GitHub offers no atomic swap
+ * between them, so a reader of the page can catch the node wearing both or neither
+ * for as long as those two calls take; that window cannot be closed from here, and
+ * nothing in this module pretends otherwise. What is closed is the state the step
+ * leaves behind: the read-back must show exactly the phase's labels, and a move found
+ * half applied — both on, or neither — is applied again and read again. Only a
+ * read-back that still disagrees when the retries are spent fails the step, which is
+ * the honest answer at that point: the node is wearing a state no reader can act on.
+ *
+ * The retry is the claim's read policy ([1s, 2s, 4s]) for the claim's reason — GitHub
+ * does not guarantee read-after-write, so a read taken too soon is not yet an answer
+ * about what the write did. A read-back that cannot be read at all is not an answer
+ * either, and takes the same road: a move nobody could see is not reported as made.
  *
  * `with-person` also looks at the pull request's head commit (`lib/handoff-validation.ts`):
  * a required status check missing from it is a merge the person cannot make and
@@ -46,10 +67,22 @@
  * whose verdict would hand back again. The caller says so rather than the rule
  * inferring it, because "who wrote that check" is not something a label writer can see.
  */
-import { gh } from "../../../adapters/github/gh.ts";
+import { gh, mustSucceed } from "../../../adapters/github/gh.ts";
 import { getLabel } from "../../../adapters/runner/config.ts";
 import { readTargetState } from "../../../adapters/github/target-state.ts";
 import { ensureMergeableAtHandoff } from "./handoff-validation.ts";
+
+/**
+ * How long the read-back waits, before each further attempt, for the move to be
+ * visible and to have landed whole.
+ *
+ * The claim's own read policy (`claim-turn.ts`'s `READ_DELAYS_MS`), because it answers
+ * the same property: GitHub does not guarantee read-after-write, so a read taken
+ * immediately after an edit can still describe the node as it was. Three widening
+ * attempts is what the claim measured as enough to outlast that, without holding a
+ * runner for long when the move genuinely did not happen.
+ */
+const VERIFY_DELAYS_MS: readonly number[] = [1_000, 2_000, 4_000];
 
 export type TurnLabelPhase =
   /** A run took the turn: `in-progress` on, `waiting-for-person` off. */
@@ -80,21 +113,21 @@ export function applyTurnLabels(
   // travels with every call: a caller working in one checkout may be applying the
   // labels to another repository, and a label created in the wrong one makes the
   // `issue edit` fail as "label not found" (the #223 review's third point).
+  //
+  // Its own failure is not swallowed — it surfaces as the `issue edit` below failing on
+  // a label that does not exist — and it is not fatal here, because a label already
+  // defined under this name is the ordinary case, and its colour is not what a caller
+  // reads.
   const create = (label: string, color: string, description: string) =>
     gh("label", "create", label, "--force", "-c", color, "-d", description, ...(repo ? ["--repo", repo] : []));
 
   // What the node is wearing, from the same read that answers whether it is still
   // open. A caller that could not read it removes unconditionally, the way every
   // caller did before #352: a failed read is not an answer, and the release still
-  // has to take its guard down. The window between this read and the removal is
-  // the same best-effort window every label write here has always had.
+  // has to take its guard down. The read-back below is what decides whether the move
+  // actually landed.
   const state = readTargetState(number, repo);
   const present = state.known ? new Set(state.labels ?? []) : undefined;
-  const remove = (label: string) => {
-    if (present !== undefined && !present.has(label)) return;
-    const removed = edit("--remove-label", label);
-    if (removed.code !== 0) console.error(`::warning::could not remove '${label}' from #${number}`);
-  };
 
   // A caller that arrived here after the node closed — a release following its own
   // merge, a refusal aimed at a closed target — has its phase bent to `closed`
@@ -118,29 +151,70 @@ export function applyTurnLabels(
     effective = "closed";
   }
 
-  if (effective === "closed") {
-    remove(waitingForPerson);
-    remove(inProgress);
-    return;
+  // What the node must be wearing when this returns: exactly one of the two, or
+  // neither on a closed node (#352). The read-back is judged against this and nothing
+  // else, so an unrelated label the node carries is none of this function's business.
+  const onto =
+    effective === "running"
+      ? { label: inProgress, color: "0366d6", description: "Issue is being worked on by an Atomaton agent" }
+      : effective === "with-person"
+        ? { label: waitingForPerson, color: "fbca04", description: "The turn is with a person on this issue or pull request" }
+        : undefined;
+  const target = onto === undefined ? [] : [onto.label];
+
+  if (onto !== undefined) create(onto.label, onto.color, onto.description);
+
+  // The two labels this function moves, in the order they are named everywhere else.
+  const ofInterest = [inProgress, waitingForPerson];
+
+  // One idempotent statement of the target state, made as many times as it takes: what
+  // belongs on the node goes on, what does not comes off unless the read already said
+  // it is off (no call for a label that is not there). Re-running it is what lets a
+  // move that landed on one label and not the other be repaired instead of reported.
+  const move = (worn: Set<string> | undefined): void => {
+    for (const label of ofInterest) {
+      if (target.includes(label)) {
+        mustSucceed(edit("--add-label", label), `add '${label}' to #${number}`);
+      } else if (worn === undefined || worn.has(label)) {
+        mustSucceed(edit("--remove-label", label), `remove '${label}' from #${number}`);
+      }
+    }
+  };
+
+  const wearer = (worn: Set<string>) => ofInterest.filter((label) => worn.has(label));
+  /** The node wears the phase's labels and neither of the other's. */
+  const settled = (worn: Set<string>) => ofInterest.every((label) => worn.has(label) === target.includes(label));
+
+  let worn = present;
+  let why = "";
+  for (let attempt = 0; ; attempt += 1) {
+    move(worn);
+    const readBack = readTargetState(number, repo);
+    if (readBack.known) {
+      worn = new Set(readBack.labels ?? []);
+      if (settled(worn)) {
+        // Last, and never before the labels: the turn is the person's whatever the head
+        // commit looks like, so a check that fails must not leave the node wearing the
+        // running side. A pull request handed over with a required check missing from its
+        // head is one the person cannot merge and nothing will repair (#632); see
+        // `lib/handoff-validation.ts` for what is checked and what is deliberately not.
+        if (state.known && options.handoffCheck !== false) ensureMergeableAtHandoff(state.kind, repo, number);
+        return;
+      }
+      why = `#${number} wears ${wearer(worn).map((label) => `'${label}'`).join(" and ") || "neither turn label"}, and '${effective}' is ${
+        target.length > 0 ? `'${target[0]}' alone` : "neither label"
+      }`;
+    } else {
+      worn = undefined;
+      why = `the labels on #${number} could not be read back (${readBack.why})`;
+    }
+    const delay = VERIFY_DELAYS_MS[attempt];
+    if (delay === undefined) break;
+    console.error(`::warning::${why}; trying the move again`);
+    Bun.sleepSync(delay);
   }
 
-  if (effective === "running") {
-    create(inProgress, "0366d6", "Issue is being worked on by an Atomaton agent");
-    const added = edit("--add-label", inProgress);
-    if (added.code !== 0) console.error(`::warning::could not add '${inProgress}' to #${number}`);
-    remove(waitingForPerson);
-    return;
-  }
-
-  create(waitingForPerson, "fbca04", "The turn is with a person on this issue or pull request");
-  remove(inProgress);
-  const added = edit("--add-label", waitingForPerson);
-  if (added.code !== 0) console.error(`::warning::could not add '${waitingForPerson}' to #${number}`);
-
-  // Last, and never before the labels: the turn is the person's whatever the head
-  // commit looks like, so a check that fails must not leave the node wearing the
-  // running side. A pull request handed over with a required check missing from its
-  // head is one the person cannot merge and nothing will repair (#632); see
-  // `lib/handoff-validation.ts` for what is checked and what is deliberately not.
-  if (state.known && options.handoffCheck !== false) ensureMergeableAtHandoff(state.kind, repo, number);
+  // Somebody has to be told: the node is left wearing a state no reader can act on,
+  // and the step that was supposed to fix it is the one that can say so.
+  throw new Error(`could not move the turn labels on #${number} to '${effective}': ${why}`);
 }
