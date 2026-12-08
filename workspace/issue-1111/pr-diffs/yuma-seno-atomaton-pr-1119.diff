@@ -1,0 +1,126 @@
+diff --git a/src/entrypoints/machinery/ask-again.test.ts b/src/entrypoints/machinery/ask-again.test.ts
+index d478d022..6f83588a 100644
+--- a/src/entrypoints/machinery/ask-again.test.ts
++++ b/src/entrypoints/machinery/ask-again.test.ts
+@@ -22,6 +22,8 @@ import { hermeticEnv, scriptPath } from "./testing/harness.ts";
+ 
+ /** The breaking ending the first turn left: two calls, which `check-ending` refuses. */
+ const BREAKING = "Done.\n\n/engineer\n\n@alice, your call.";
++/** A first message that is a finished report rather than an announcement: what a stalled run legitimately ends on. */
++const REPORT = "Nothing needs changing, for these grounds.\n\n- the call the sentence announced has no work behind it\n- the tree is as it should be";
+ const PEOPLE = JSON.stringify({ humans: ["alice", "bob"], notify: "alice" });
+ const SESSION = JSON.stringify({ messages: [{ role: "assistant", content: BREAKING }] });
+ 
+@@ -80,6 +82,8 @@ function run(opts: {
+   mode?: Mode;
+   /** The first turn's exit code, as the decision published it. */
+   exitCode?: string;
++  /** What the first turn left in the output file; defaults to the breaking ending. */
++  firstOutput?: string;
+   /** Leave the decision's copy of the session out, to make a machinery failure of the restore. */
+   withoutKeptSession?: boolean;
+   /** Arguments to leave out, to hold the caller's contract. */
+@@ -97,7 +101,7 @@ function run(opts: {
+   const runDir = join(dir, "run");
+   mkdirSync(runDir, { recursive: true });
+   writeFileSync(join(runDir, "session.json"), SESSION);
+-  writeFileSync(join(runDir, "atomaton_output.txt"), BREAKING);
++  writeFileSync(join(runDir, "atomaton_output.txt"), opts.firstOutput ?? BREAKING);
+   writeFileSync(join(runDir, "callees.json"), PEOPLE);
+   if (!opts.withoutKeptSession) writeFileSync(join(runDir, "session_before_reask.json"), SESSION);
+ 
+@@ -151,10 +155,11 @@ describe("ask-again.ts", () => {
+   test("a loop abort's exit is replaced by the turn whose report is published", () => {
+     // The reason the exit code is rewritten at all: a loop abort arrives as exit 1,
+     // and a second turn that produced a report did not fail.
+-    const r = run({ mode: "ok", exitCode: "1" });
++    const r = run({ mode: "ok", reask: "loop", exitCode: "1" });
+     expect(r.status, r.stdout).toBe(0);
+     expect(r.stdout).toContain("exit_code=0");
+     expect(r.output).toContain("Done; nothing left to run.");
++    expect(r.output, "the abandoned turn's fragment is not published beside it").not.toContain(BREAKING);
+   });
+ 
+   test("a second closing message that breaks the rule has its calls refused", () => {
+@@ -188,6 +193,28 @@ describe("ask-again.ts", () => {
+     expect(r.messages).toEqual(["assistant"]);
+   });
+ 
++  test("a stalled answer is published beside the first report, not in its place", () => {
++    // The machinery asked again because it could not tell a finished report from an
++    // announcement, and it cannot tell that about the second message either. So the
++    // first message stands and the second follows it: replacing left #1111's thread
++    // holding the pointer ("the report above is the answer") with no report above it.
++    const r = run({ mode: "ok", reask: "stalled", firstOutput: REPORT });
++    expect(r.status, r.stdout).toBe(0);
++    expect(r.stdout).toContain("exit_code=0");
++    expect(r.stdout, "neither message calls anything, so nothing is refused").toContain("ending_invalid=false");
++    expect(r.output, "the first turn's report is the deliverable and it stands").toContain(REPORT);
++    expect(r.output, "and the second message is there too").toContain("Done; nothing left to run.");
++    expect(r.output.indexOf(REPORT), "the report first, the closing message after it").toBeLessThan(
++      r.output.indexOf("Done; nothing left to run."),
++    );
++  });
++
++  test("a stalled turn that left nothing in the output takes the second message alone", () => {
++    const r = run({ mode: "ok", reask: "stalled", firstOutput: "" });
++    expect(r.status, r.stdout).toBe(0);
++    expect(r.output, "no empty report is published above the second message").toBe("Done; nothing left to run.\n");
++  });
++
+   test("a machinery failure of the script's own is loud, not a quiet second turn", () => {
+     // No copy of the session to restore from: the restore is what fails, and a
+     // silent success would publish the second attempt's exit code over a session
+diff --git a/src/entrypoints/machinery/ask-again.ts b/src/entrypoints/machinery/ask-again.ts
+index bb502ee0..f7d1c7ff 100644
+--- a/src/entrypoints/machinery/ask-again.ts
++++ b/src/entrypoints/machinery/ask-again.ts
+@@ -17,8 +17,9 @@
+  *
+  * Everything that has to happen after the note went in: the launch, the closing
+  * check on the second message (a second message is a closing message too, whoever
+- * asked for it), what a person's stop during the ask means, and the restore that
+- * keeps the first turn's ending when the second attempt dies without one. The
++ * asked for it), what a person's stop during the ask means, the restore that keeps
++ * the first turn's ending when the second attempt dies without one, and what a
++ * stalled run's second message is published beside rather than in place of. The
+  * decision itself stays in `decide-reask.ts`, so "two turns, no more" is held in
+  * one file.
+  *
+@@ -127,14 +128,29 @@ async function main(): Promise<void> {
+   });
+ 
+   if (secondExit === 0 && existsSync(outputAgain) && readFileSync(outputAgain, "utf8").length > 0) {
+-    rmSync(output, { force: true });
+-    copyFileSync(outputAgain, output);
++    const again = readFileSync(outputAgain, "utf8");
++    // A stalled answer stands beside the first message instead of in its place: the
++    // machinery asked again because it could not tell a finished report from a
++    // sentence announcing the next step, and it cannot tell that about the second
++    // message either. Replacing loses the report when the first message was the whole
++    // answer and the second only pointed back at it -- which is what #1111 was, the
++    // thread left holding the pointer -- and keeping only the first loses it when the
++    // first was the announcement. Only keeping both loses neither. The other two
++    // reasons do replace: there the first message is a broken ending or a fragment of
++    // one, and publishing it again would publish the fault rather than the answer.
++    // Trailing blank lines go, so the seam between the two messages is one blank
++    // line rather than however many the first turn's file ended with.
++    const first = (existsSync(output) ? readFileSync(output, "utf8") : "").replace(/\s+$/, "");
++    if (reask === "stalled" && first.length > 0) {
++      writeFileSync(output, `${first}\n\n${again}`);
++    } else {
++      writeFileSync(output, again);
++    }
+     rmSync(outputAgain, { force: true });
+-    // The output published below is the second turn's, so the exit code that
+-    // accompanies it is that turn's too. For the two reasons that arrived at 0 this
+-    // changes nothing; a loop abort did not, and leaving its exit in place would
+-    // describe the run by the turn that was abandoned rather than by the one whose
+-    // report is being published.
++    // The exit code published below is the second turn's: `ending` and `stalled`
++    // arrive at 0 already, so nothing changes for them, while a loop abort's own exit
++    // would describe the run by the turn that was abandoned rather than by the one
++    // whose report is being published.
+     exitCode = "0";
+     // The second message is a closing message too, whichever reason asked for
+     // it, so it gets the same check. It is not asked again: one extra turn is
