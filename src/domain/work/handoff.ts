@@ -25,7 +25,7 @@
  * readable only by tracing through a single large imperative function.
  */
 
-import type { Addressee } from "./addressee.ts";
+import { addresseeName, type Addressee } from "./addressee.ts";
 
 export type PostMergeHandoff =
   | { kind: "no-parent" }
@@ -135,4 +135,39 @@ export function decideRejectionHandoff(signals: PostMergeSignals): RejectionHand
     return { kind: "notify-person", parentIssue: signals.parentIssue, agent: signals.originAgent };
   }
   return { kind: "nothing", why: "no-origin-agent" };
+}
+
+/**
+ * The head branch as the close notice reads it — AT the notice, not at the tag.
+ *
+ * The notice used to say "the branch still exists" because the origin-agent tag was
+ * there, which is a fact about the tag and not about the branch: the branch may have
+ * been deleted, or the pull request may be from a fork, or the read may have failed.
+ * #1070: a sentence that says what exists is written from a read made when the sentence
+ * is written, and a read that failed is carried as a fact rather than silently turned
+ * into the assertion it cannot support.
+ */
+export type RejectionBranch = { readonly read: true; readonly name: string } | { readonly read: false };
+
+/**
+ * The resume sentence of the close notice, from the branch fact read at the act.
+ *
+ * Both sentences name the agent — that much the tag proves — and both leave the
+ * decision with the person; what differs is whether the resume path is confirmed or
+ * only offered. A branch this repository cannot read is not a branch that does not
+ * exist (a fork's head lives elsewhere, a network read fails), so the unreadable case
+ * says what could not be told rather than "the branch is gone".
+ */
+export function rejectionResumeSentence(agent: Addressee, branch: RejectionBranch): string {
+  const name = addresseeName(agent);
+  if (branch.read) {
+    return (
+      `The branch the pull request came from (\`${branch.name}\`) still exists and \`${name}\` can resume from it: ` +
+      `comment /${name} on this issue to carry on, or close this issue if the close settled it.`
+    );
+  }
+  return (
+    `\`${name}\` may still be able to carry on, but the pull request's head branch could not be read just now, ` +
+    `so the resume path is not confirmed: ask /${name} on this issue, or close this issue if the close settled it.`
+  );
 }

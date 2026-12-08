@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { decidePostMergeHandoff, decideRejectionHandoff } from "./handoff.ts";
+import { decidePostMergeHandoff, decideRejectionHandoff, rejectionResumeSentence } from "./handoff.ts";
 import { addressed } from "./testing/addressee.ts";
 
 describe("decidePostMergeHandoff", () => {
@@ -80,5 +80,29 @@ describe("decideRejectionHandoff", () => {
       kind: "nothing",
       why: "no-origin-agent",
     });
+  });
+});
+
+describe("rejectionResumeSentence", () => {
+  const agent = addressed("engineer");
+
+  /**
+   * #1070: the notice used to assert "the branch still exists" from the presence of
+   * the origin-agent tag — a fact about the tag, not the branch. The sentence now
+   * takes the branch as it was read at the act, and says only what the read supports.
+   */
+  test("a branch that was read is named as the confirmed resume path", () => {
+    const sentence = rejectionResumeSentence(agent, { read: true, name: "atomaton/issue-5" });
+    expect(sentence).toContain("(`atomaton/issue-5`) still exists");
+    expect(sentence).toContain("/engineer");
+    expect(sentence).toContain("close this issue if the close settled it");
+  });
+
+  test("a branch nobody could read does not become an assertion that it exists", () => {
+    const sentence = rejectionResumeSentence(agent, { read: false });
+    expect(sentence).not.toContain("still exists");
+    expect(sentence).toContain("could not be read just now");
+    expect(sentence).toContain("resume path is not confirmed");
+    expect(sentence).toContain("/engineer");
   });
 });
