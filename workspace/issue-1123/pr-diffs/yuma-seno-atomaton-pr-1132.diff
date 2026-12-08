@@ -1,5 +1,5 @@
 diff --git a/src/adapters/github/comments.ts b/src/adapters/github/comments.ts
-index 1dbe4fd6a..f91c5da25 100644
+index 1dbe4fd6..f91c5da2 100644
 --- a/src/adapters/github/comments.ts
 +++ b/src/adapters/github/comments.ts
 @@ -6,14 +6,15 @@
@@ -100,7 +100,7 @@ index 1dbe4fd6a..f91c5da25 100644
 +  };
 +}
 diff --git a/src/adapters/github/work-tree.test.ts b/src/adapters/github/work-tree.test.ts
-index c1b2d4124..ec2954a5e 100644
+index c1b2d412..ec2954a5 100644
 --- a/src/adapters/github/work-tree.test.ts
 +++ b/src/adapters/github/work-tree.test.ts
 @@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -237,7 +237,7 @@ index c1b2d4124..ec2954a5e 100644
        rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
      }
 diff --git a/src/adapters/github/work-tree.ts b/src/adapters/github/work-tree.ts
-index a5fbd5633..3aaaf8dd2 100644
+index a5fbd563..3aaaf8dd 100644
 --- a/src/adapters/github/work-tree.ts
 +++ b/src/adapters/github/work-tree.ts
 @@ -38,7 +38,7 @@
@@ -536,7 +536,7 @@ index a5fbd5633..3aaaf8dd2 100644
 -  return { ...result, closed };
  }
 diff --git a/src/domain/work/closed-target.ts b/src/domain/work/closed-target.ts
-index 3315bb229..5f1c4485a 100644
+index 3315bb22..5f1c4485 100644
 --- a/src/domain/work/closed-target.ts
 +++ b/src/domain/work/closed-target.ts
 @@ -196,19 +196,39 @@ export function stopOnCloseNotice(number: number, running: boolean): string {
@@ -585,7 +585,7 @@ index 3315bb229..5f1c4485a 100644
    }
    return lines.join("\n");
 diff --git a/src/entrypoints/machinery/guard-comment-during-run.test.ts b/src/entrypoints/machinery/guard-comment-during-run.test.ts
-index 8d724dfe6..a4207defc 100644
+index 8d724dfe..a4207def 100644
 --- a/src/entrypoints/machinery/guard-comment-during-run.test.ts
 +++ b/src/entrypoints/machinery/guard-comment-during-run.test.ts
 @@ -1291,4 +1291,41 @@ describe("guard-comment-during-run.ts", () => {
@@ -631,7 +631,7 @@ index 8d724dfe6..a4207defc 100644
 +  });
  });
 diff --git a/src/entrypoints/machinery/guard-comment-during-run.ts b/src/entrypoints/machinery/guard-comment-during-run.ts
-index 236f6f852..14fbdd354 100644
+index 236f6f85..14fbdd35 100644
 --- a/src/entrypoints/machinery/guard-comment-during-run.ts
 +++ b/src/entrypoints/machinery/guard-comment-during-run.ts
 @@ -11,6 +11,12 @@
@@ -691,7 +691,7 @@ index 236f6f852..14fbdd354 100644
      `Deleted comment #${values["comment-id"]} on #${values.number} ` +
        `(${several ? "more than one command" : "in-progress guard"}) and notified ${values.commenter || "(unknown)"}.`,
 diff --git a/src/entrypoints/machinery/request-stop.test.ts b/src/entrypoints/machinery/request-stop.test.ts
-index 851ffb785..5f20d01a2 100644
+index 851ffb78..5f20d01a 100644
 --- a/src/entrypoints/machinery/request-stop.test.ts
 +++ b/src/entrypoints/machinery/request-stop.test.ts
 @@ -4,12 +4,13 @@ import {
@@ -1178,7 +1178,7 @@ index 851ffb785..5f20d01a2 100644
 +  });
 +});
 diff --git a/src/entrypoints/machinery/request-stop.ts b/src/entrypoints/machinery/request-stop.ts
-index eadce808b..c20f93356 100644
+index 02ede147..37153e9d 100644
 --- a/src/entrypoints/machinery/request-stop.ts
 +++ b/src/entrypoints/machinery/request-stop.ts
 @@ -13,7 +13,7 @@
@@ -1190,7 +1190,7 @@ index eadce808b..c20f93356 100644
   *
   * A stop must not become the next run's context. The whole point is that the run is
   * paused rather than told something; a `/stop` sitting in the session would be read
-@@ -22,6 +22,14 @@
+@@ -22,6 +22,15 @@
   * The notice this posts is tagged `llm-context=exclude`, so it is dropped by
   * `reconcile-github-session.ts` on the way into a session for the same reason.
   *
@@ -1199,13 +1199,14 @@ index eadce808b..c20f93356 100644
 + * preserved (see `preservedCommentBlock`), so deleting first loses the person's words the
 + * moment the post fails — and the old order did exactly that, going green and leaving
 + * `could not post the stop request` in the log over a comment that was already gone.
-+ * `commentOnVerified` is the read-back, and `result.root === "failed"` is what stops the
-+ * delete rather than merely reporting it.
++ * `commentOnVerified` is the read-back, and `result.root` being either `failed` (nothing
++ * was posted) or `unverified` (a post answered with an id and the body did not read back)
++ * is what stops the delete rather than merely reporting it.
 + *
   * ## The rest of the comment (#297)
   *
   * The in-progress guard skips a comment whose FIRST command is `/stop`, because a stop
-@@ -75,12 +83,17 @@
+@@ -75,12 +84,17 @@
   * `unknown` (a read that failed) write nothing and leave the stop waiting for a run,
   * which is what it did before this existed.
   *
@@ -1224,7 +1225,7 @@ index eadce808b..c20f93356 100644
   * Usage:
   *   request-stop.ts --number N --comment-id ID --commenter LOGIN
   */
-@@ -88,14 +101,14 @@ import { parseArgs } from "node:util";
+@@ -88,14 +102,14 @@ import { parseArgs } from "node:util";
  import { gh } from "../../adapters/github/gh.ts";
  import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_REQUEST_NOTICE, STOP_TAG, proseOnly } from "../../adapters/github/tags.ts";
  import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
@@ -1241,7 +1242,7 @@ index eadce808b..c20f93356 100644
  import { applyTurnLabels } from "./lib/turn-labels.ts";
  import { preservedCommentBlock } from "../../adapters/github/removed-comment.ts";
  import { defineScript } from "./lib/script-ref.ts";
-@@ -254,24 +267,40 @@ export function strandedAskNotice(record: WrappedUpHandover): string {
+@@ -254,24 +268,40 @@ export function strandedAskNotice(record: WrappedUpHandover): string {
   * the run stopped, whether the session survived, and that `!resume` works are the
   * run's to say — it is the one that does them.
   *
@@ -1287,7 +1288,7 @@ index eadce808b..c20f93356 100644
    ];
    if (extra && extra.commands.length > 0) {
      const named = extra.commands.map((line) => `\`${line}\``).join(", ");
-@@ -291,12 +320,13 @@ export function stopRequestedNotice(commenter: string, deleted: boolean, alsoRea
+@@ -291,12 +321,13 @@ export function stopRequestedNotice(commenter: string, deleted: boolean, alsoRea
      "The run will stop after its current step, so it may take a minute, and it will report here when it has.",
    );
    if (extra && quoted) {
@@ -1305,7 +1306,7 @@ index eadce808b..c20f93356 100644
      // Named rather than counted, so a person can see whether the stop went where they
      // meant it to. This used to be the opposite list — the work a stop could NOT
      // reach, with instructions to go and stop each piece by hand — which was the
-@@ -304,13 +334,40 @@ export function stopRequestedNotice(commenter: string, deleted: boolean, alsoRea
+@@ -304,13 +335,40 @@ export function stopRequestedNotice(commenter: string, deleted: boolean, alsoRea
      // wide. See `domain/work/work-tree.ts`.
      lines.push(
        "",
@@ -1347,7 +1348,7 @@ index eadce808b..c20f93356 100644
  /**
   * The run making this read — Actions' `GITHUB_RUN_ID` — so #985's device does not count
   * the stop's own workflow as the run that is coming.
-@@ -354,23 +411,14 @@ function main(): void {
+@@ -354,23 +412,14 @@ function main(): void {
        ? { commands: others, original, commentId: values["comment-id"]! }
        : undefined;
  
@@ -1374,7 +1375,7 @@ index eadce808b..c20f93356 100644
  
    // The target's own thread, read for the park (#208): a `/stop` on a node whose
    // turn is parked on its subtree is the ONLY thing that returns the turn — the run
-@@ -405,19 +453,67 @@ function main(): void {
+@@ -405,19 +454,67 @@ function main(): void {
  
    const commenter = values.commenter ?? "";
    const result = requestStopAcross(repo, root, {
@@ -1449,7 +1450,7 @@ index eadce808b..c20f93356 100644
  
    // The park is ended by its own comment, not by a tag on the receipt: a receipt
    // that quotes the stopped comment carries `atomaton:quotes`, and the thread skips
-@@ -441,9 +537,19 @@ function main(): void {
+@@ -441,9 +538,19 @@ function main(): void {
      // environment `gh` resolves it from, which is the argv this call has always run with.
      // See `adapters/github/comments.ts` for why that is left alone rather than given an
      // optional repo.
@@ -1472,7 +1473,7 @@ index eadce808b..c20f93356 100644
    } else if (stranded !== undefined) {
      // The same shape as the park's ending and for the same reason: its own comment, so
      // the receipt's quotation cannot carry it out of every reader's sight. The record
-@@ -470,9 +576,19 @@ function main(): void {
+@@ -470,9 +577,19 @@ function main(): void {
        anchor: { newest: stranded.ask, ask: stranded.ask, run: 0 },
      });
      if (verdict.stands) {
@@ -1495,7 +1496,7 @@ index eadce808b..c20f93356 100644
      } else {
        console.error(`#${number}'s stranded-ask handback stands down: ${verdict.why}`);
      }
-@@ -484,6 +600,10 @@ function main(): void {
+@@ -484,6 +601,10 @@ function main(): void {
          ? `. Receipt left off on ${result.suppressed.map((n) => `#${n}`).join(", ")}: the run's own report reaches the same person.`
          : ""),
    );
@@ -1507,7 +1508,7 @@ index eadce808b..c20f93356 100644
  
  if (import.meta.main) main();
 diff --git a/src/entrypoints/machinery/stop-on-close.test.ts b/src/entrypoints/machinery/stop-on-close.test.ts
-index 870150d31..d60b1db72 100644
+index 870150d3..d60b1db7 100644
 --- a/src/entrypoints/machinery/stop-on-close.test.ts
 +++ b/src/entrypoints/machinery/stop-on-close.test.ts
 @@ -1,6 +1,17 @@
@@ -1716,7 +1717,7 @@ index 870150d31..d60b1db72 100644
      // the comment from reading as blank — and not the notice naming the root.
      const child = bodyOn(r, "807");
 diff --git a/src/entrypoints/machinery/stop-on-close.ts b/src/entrypoints/machinery/stop-on-close.ts
-index 53436fbfa..316ab9cd5 100644
+index 53436fbf..316ab9cd 100644
 --- a/src/entrypoints/machinery/stop-on-close.ts
 +++ b/src/entrypoints/machinery/stop-on-close.ts
 @@ -69,12 +69,24 @@ export function stopOnCloseBody(args: {
@@ -1793,7 +1794,7 @@ index 53436fbfa..316ab9cd5 100644
    console.error(
      `#${root} was closed by ${closer || "(unknown)"}. ` +
 diff --git a/src/entrypoints/machinery/testing/bin/gh b/src/entrypoints/machinery/testing/bin/gh
-index fee6616e1..408de77a5 100755
+index 203b1ba1..9c6b5130 100755
 --- a/src/entrypoints/machinery/testing/bin/gh
 +++ b/src/entrypoints/machinery/testing/bin/gh
 @@ -28,6 +28,12 @@
@@ -1809,9 +1810,9 @@ index fee6616e1..408de77a5 100755
   * A rule may also carry `attempt: N`, meaning it applies only the Nth time a call
   * matching THAT rule is made -- not the Nth `gh` invocation overall. Counting per
   * rule rather than globally is what keeps such a test from breaking when unrelated
-@@ -56,6 +62,19 @@ interface Rule {
-   code?: number;
-   attempt?: number;
+@@ -58,6 +64,19 @@ interface Rule {
+   /** Answer this body untouched, even for a state read the label edits would adjust. */
+   static?: boolean;
    writes?: { name: string; from: string }[];
 +  echoLastBody?: boolean;
 +}
@@ -1829,17 +1830,19 @@ index fee6616e1..408de77a5 100755
  }
  
  const rules: Rule[] = process.env.FAKE_GH_RESPONSES ? JSON.parse(process.env.FAKE_GH_RESPONSES) : [];
-@@ -130,7 +149,7 @@ if (found) {
+@@ -197,7 +216,9 @@ if (found) {
      mkdirSync(into, { recursive: true });
      for (const file of found.writes) copyFileSync(file.from, join(into, file.name));
    }
--  console.log(found.stdout ?? "");
-+  console.log(found.echoLastBody ? lastBody() : (found.stdout ?? ""));
+-  const body = found.stdout ?? "";
++  const body = found.echoLastBody ? lastBody() : (found.stdout ?? "");
++  // A read-back is a `--jq` read, which `withLabelEdits` leaves alone; the two answers
++  // compose rather than competing.
+   const adjusted = found.static ? undefined : withLabelEdits(args, history.slice(0, -1), body);
+   console.log(adjusted ?? body);
    process.exit(found.code ?? 0);
- }
- 
 diff --git a/src/entrypoints/machinery/testing/harness.ts b/src/entrypoints/machinery/testing/harness.ts
-index 4a0061013..cbbdc3c91 100644
+index 3aae9412..a93d42bd 100644
 --- a/src/entrypoints/machinery/testing/harness.ts
 +++ b/src/entrypoints/machinery/testing/harness.ts
 @@ -33,6 +33,16 @@ export interface FakeGhRule {
@@ -1859,7 +1862,7 @@ index 4a0061013..cbbdc3c91 100644
    /**
     * Files this rule puts on disk, for a subcommand that downloads rather than answers.
     *
-@@ -266,6 +276,44 @@ export function runScript(name: string, env: Record<string, string> = {}) {
+@@ -277,6 +287,44 @@ export function runScript(name: string, env: Record<string, string> = {}) {
    });
  }
  
@@ -1905,7 +1908,7 @@ index 4a0061013..cbbdc3c91 100644
  export function parseGithubOutput(text: string): Record<string, string> {
    const out: Record<string, string> = {};
 diff --git a/tests/contract/comment-read-sites.test.ts b/tests/contract/comment-read-sites.test.ts
-index bef209401..e33bede20 100644
+index bef20940..e33bede2 100644
 --- a/tests/contract/comment-read-sites.test.ts
 +++ b/tests/contract/comment-read-sites.test.ts
 @@ -40,11 +40,13 @@ const THE_READER = "src/adapters/github/thread.ts";
