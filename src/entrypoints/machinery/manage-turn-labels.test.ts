@@ -167,11 +167,17 @@ describe("manage-turn-labels.ts", () => {
   });
 
   test("closed on a node the read cannot answer strips unconditionally", () => {
-    const r = run("closed", [{ match: ["label"] }, { match: ["issue", "edit"] }]);
+    const r = run("closed", [
+      // No rule answers the FIRST state read: a failed read is not an answer, and the
+      // close-event strips must still take their labels off. This is the pre-#352
+      // behavior, kept for exactly the read that cannot say. The read-back (#1125) is
+      // answered, because that is the other half of the same rule: what the node wears
+      // after the strip is what decides whether the strip can be reported as done.
+      { match: ["repos/{owner}/{repo}/issues/42"], attempt: 2, stdout: JSON.stringify({ state: "closed", labels: [] }) },
+      { match: ["label"] },
+      { match: ["issue", "edit"] },
+    ]);
     expect(r.status).toBe(0);
-    // No rule answers the state read: a failed read is not an answer, and the
-    // close-event strips must still take their labels off. This is the pre-#352
-    // behavior, kept for exactly the read that cannot say.
     expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
     expect(removesOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
     expect(addsOf(r)).toEqual([]);
@@ -198,10 +204,20 @@ describe("manage-turn-labels.ts", () => {
   });
 
   test("a state that cannot be read keeps the phase it was given: the pre-#352 behavior", () => {
-    const r = run("with-person", [{ match: ["label"] }, { match: ["issue", "edit"] }]);
+    const r = run("with-person", [
+      // The FIRST state read is answered by no rule, so nothing is known about the
+      // node: the labels move as the caller asked — an unread node is not evidence it
+      // closed. The read-back (#1125) is answered open, which is what lets the step
+      // report the move as made rather than as unverified.
+      {
+        match: ["repos/{owner}/{repo}/issues/42"],
+        attempt: 2,
+        stdout: JSON.stringify({ state: "open", labels: [{ name: "atomaton/waiting-for-person" }] }),
+      },
+      { match: ["label"] },
+      { match: ["issue", "edit"] },
+    ]);
     expect(r.status).toBe(0);
-    // No rule answers the state read, so nothing is known about the node: the
-    // labels move as the caller asked — an unread node is not evidence it closed.
     expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
     expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
     expect(r.stderr).toContain("without the closed guard");
@@ -211,6 +227,93 @@ describe("manage-turn-labels.ts", () => {
     const r = run("whenever", [{ match: ["label"] }, { match: ["issue", "edit"] }]);
     expect(r.status).toBe(2);
     expect(r.ghCalls.length).toBe(0);
+  });
+
+  /**
+   * The move is read back before the step is green (#1125), the way the claim is
+   * (`claim-turn.ts`). `palm` #4 and `atoma` #25 both ended with the turn a person's
+   * and `atomaton/in-progress` still on the node, because a removal GitHub refused was
+   * a warning and the step stayed green — and a half-applied swap left the node
+   * wearing both labels or neither, which no reader of the page can act on.
+   */
+  describe("the move is verified before the step is green (#1125)", () => {
+    /**
+     * The state read `applyTurnLabels` makes after the edits, answered `static` so the
+     * fake does not apply the edits to it: that is the read that has not caught up with
+     * the write, which is the case the step has to judge.
+     */
+    const wornNow = (labels: string[], state = "open"): FakeGhRule => ({
+      match: ["repos/{owner}/{repo}/issues/42"],
+      static: true,
+      stdout: JSON.stringify({ state, labels: labels.map((name) => ({ name })) }),
+    });
+
+    test("an edit GitHub refuses fails the step; it is not a warning beside a green run", () => {
+      const r = run("with-person", [
+        stateOpen,
+        { match: ["issue", "edit", "--remove-label"], code: 1 },
+        ...labelRulesOnly,
+      ]);
+      // The #25 shape: the person's label could go on, the running side would not come
+      // off, and nothing failed. Now the removal is the step's own failure.
+      expect(r.status).not.toBe(0);
+      expect(r.stderr).toContain("could not remove 'atomaton/in-progress'");
+      expect(r.stderr).not.toContain("::warning::could not remove");
+    });
+
+    test("a move GitHub accepted is read back, and the node stopped wearing the running side", () => {
+      const r = run("with-person", [stateOpen, ...labelRulesOnly]);
+      expect(r.status).toBe(0);
+      expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
+      // Two state reads: the one before the move and the one that verified it. The step
+      // is green because the second showed only the person's label — the fake applies
+      // the edits it saw, so a removal that did not land would have been caught here.
+      const stateReads = r.ghCalls.filter((c) => c[0] === "api" && c.some((a) => a.includes("/issues/42")));
+      expect(stateReads.length).toBe(2);
+    });
+
+    test(
+      "a read-back that still shows both labels fails the step",
+      () => {
+        const r = run("with-person", [
+          wornNow(["atomaton/in-progress", "atomaton/waiting-for-person"]),
+          ...labelRulesOnly,
+        ]);
+        expect(r.status).not.toBe(0);
+        expect(r.stderr).toContain("could not move the turn labels on #42 to 'with-person'");
+        // What it says the node wears is the state a reader of the page would have
+        // found: both labels, which is neither the turn's nor the person's.
+        expect(r.stderr).toContain("'atomaton/in-progress' and 'atomaton/waiting-for-person'");
+      },
+      20_000,
+    );
+
+    test(
+      "a read-back that shows neither label fails the step too",
+      () => {
+        const r = run("with-person", [wornNow([]), ...labelRulesOnly]);
+        expect(r.status).not.toBe(0);
+        expect(r.stderr).toContain("could not move the turn labels on #42 to 'with-person'");
+        expect(r.stderr).toContain("neither turn label");
+      },
+      20_000,
+    );
+
+    test("a half-applied move is repaired on the next read, and only a settled read ends the step", () => {
+      // The edits were accepted and the first read-back still shows the node wearing
+      // both: the removal is made again, and the second read shows the person's label
+      // alone. The step returns on that read, not on the edits' exit codes.
+      const stale = wornNow(["atomaton/in-progress", "atomaton/waiting-for-person"]);
+      const r = run("with-person", [
+        { ...stale, attempt: 1 },
+        { ...stale, attempt: 2 },
+        { ...wornNow(["atomaton/waiting-for-person"], "open"), attempt: 3 },
+        ...labelRulesOnly,
+      ]);
+      expect(r.status).toBe(0);
+      expect(removesOf(r).filter((c) => c.includes("atomaton/in-progress")).length).toBe(2);
+      expect(addsOf(r).filter((c) => c.includes("atomaton/waiting-for-person")).length).toBe(2);
+    });
   });
 
   /**

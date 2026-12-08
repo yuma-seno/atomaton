@@ -406,8 +406,9 @@ function main(): void {
     return;
   }
 
-  // Best-effort, and in this order: the notice is what a person needs, and a label
-  // failure must not take it with it.
+  // In this order: the notice is what a person needs, so it goes first and a label
+  // failure cannot take it with it — the labels are verified and fail this run after
+  // the notice has landed (#1125).
   let notify = "";
   try {
     notify = resolveNotify(repo, num);

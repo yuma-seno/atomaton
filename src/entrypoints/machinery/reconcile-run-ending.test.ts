@@ -119,18 +119,16 @@ function rulesFor(
       stdout: JSON.stringify(parkedComments),
     });
   }
-  // The state read `applyTurnLabels` has made since #352, answered only when a test
-  // names the state — the tests that do not keep the pre-#352 shape, where the
-  // labels moved without consulting the node. The Issues-API shape, labels
-  // included, because the removals are presence-aware now; the comments rules above
-  // must stay in front, since their paths contain this one.
-  if (opts.state !== undefined) {
-    const wearing = opts.wearing ?? ["atomaton/in-progress"];
-    rules.push({
-      match: ["api", `repos/${REPO}/issues/${NUMBER}`],
-      stdout: JSON.stringify({ state: opts.state, labels: wearing.map((name) => ({ name })) }),
-    });
-  }
+  // The state read `applyTurnLabels` makes since #352, and the read-back it makes
+  // since #1125 — both are this one call, so it is always answered: open, wearing the
+  // running side, unless a test names something else. The Issues-API shape, labels
+  // included, because the removals are presence-aware; the comments rules above must
+  // stay in front, since their paths contain this one.
+  const wearing = opts.wearing ?? ["atomaton/in-progress"];
+  rules.push({
+    match: ["api", `repos/${REPO}/issues/${NUMBER}`],
+    stdout: JSON.stringify({ state: opts.state ?? "open", labels: wearing.map((name) => ({ name })) }),
+  });
   if (opts.parent !== undefined) {
     rules.push({
       match: ["api", `repos/${REPO}/issues/${opts.parent.number}`],
