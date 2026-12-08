@@ -1,0 +1,1016 @@
+diff --git a/src/adapters/runner/ops-log.ts b/src/adapters/runner/ops-log.ts
+index 6983459ad..86b508af5 100644
+--- a/src/adapters/runner/ops-log.ts
++++ b/src/adapters/runner/ops-log.ts
+@@ -55,7 +55,9 @@ export function logOp(op: string, payload: Record<string, unknown> = {}): void {
+  *                                run is on the target node, or the dispatch is the
+  *                                run's own conclusion waking another node (a merged
+  *                                pull request re-invoking the issue it delivers)
+- *   `"op":"dispatch-elsewhere"`  work started UNDER this node — the node is waiting
++ *   `"op":"dispatch-elsewhere"`  work started UNDER this node. A record of what the
++ *                                run did, and no longer what decides a park: that is
++ *                                the thread's answer (#1118)
+  *
+  * A third name reaches this file and is deliberately neither of those:
+  * `"op":"dispatch-attempt"` records one REFUSED attempt of the retry in `dispatchRunner`
+diff --git a/src/domain/work/turn.test.ts b/src/domain/work/turn.test.ts
+index ae172cfd5..33ffaa459 100644
+--- a/src/domain/work/turn.test.ts
++++ b/src/domain/work/turn.test.ts
+@@ -56,18 +56,61 @@ describe("endingOf", () => {
+   });
+ 
+   /**
+-   * #208: a run that ended inside a child-starting tool call PARKED the turn — the
+-   * children are running under this node, and the aggregation re-invocation collects
+-   * the turn. Named apart from `handed-off` (the next agent takes THIS node) and
+-   * from `no-report` (the same silence, without the park), because the label rule
+-   * reads the difference: a park holds the guard, a quiet run does not.
++   * #208: work still open UNDER this node parks the turn — the aggregation
++   * re-invocation collects it, and the label stays on. Named apart from `handed-off`
++   * (the next agent takes THIS node) and from `no-report` (the same silence, without
++   * the park), because the label rule reads the difference.
++   *
++   * Read from the thread's links (#1118), not from what the run did: a run that left
++   * a sub-issue or a pull request open under its node parks however it ended, and
++   * one that left nothing open hands back however many dispatches it made.
++   */
++  test("work still open under the node parks the turn", () => {
++    expect(endingFor({ openUnder: 1, reported: false }).ended).toBe("parked");
++    expect(endingFor({ openUnder: 2 }).ended).toBe("parked");
++    expect(shouldReleaseGuard(endingFor({ openUnder: 1 }))).toBe(false);
++    // Nothing open under it is the ordinary ending: the node handed back.
++    expect(endingFor({ openUnder: 0 }).ended).toBe("finished");
++  });
++
++  /**
++   * The regression #1105 fixed, in the shape palm PR #16 had: the run dispatched onto
++   * ANOTHER node mid-work (which the ops log records as `dispatch-elsewhere`) and
++   * then wrote a hand-off. The hand-off is the later word about THIS node — the
++   * successor runs here and collects what the children report — so the dispatch the
++   * run asked for must be sent rather than dropped as a park's.
++   */
++  test("a hand-off outranks a park", () => {
++    for (const shape of [
++      // The dispatch that started the child, and nothing else.
++      { openUnder: 1, directive: addressed("reviewer") },
++      // The same run also having started a run on this node's own chain: a second
++      // signal about what happened, and not a reason to drop the hand-off either.
++      { openUnder: 1, chainContinues: true, directive: addressed("reviewer") },
++    ]) {
++      const ending = endingFor(shape);
++      expect(ending.ended).toBe("handed-off");
++      expect(nextToDispatch(ending)).toEqual({ agent: addressed("reviewer") });
++    }
++  });
++
++  /** The third acceptance shape: every child closed, then a hand-off written. */
++  test("a hand-off after the last child closed is a hand-off", () => {
++    expect(endingFor({ openUnder: 0, directive: addressed("engineer") }).ended).toBe("handed-off");
++  });
++
++  /**
++   * The chain's own ceiling is about the hand-off itself, so it is decided before
++   * both: a turn reported as `handed-off` would dispatch past the limit. A park loses
++   * to it too — the refusal is a sentence a person reads (the limit notice names
++   * them), and the aggregation collects the children either way, since it counts open
++   * siblings rather than reading this label.
+    */
+-  test("a run that parked its turn on children is its own ending", () => {
+-    expect(endingFor({ parked: true, reported: false }).ended).toBe("parked");
+-    // A park beats the chain limits and a hand-off: the children are already
+-    // running, and the limits catch the re-invoked parent instead.
+-    expect(endingFor({ parked: true, loopLimitReached: true }).ended).toBe("parked");
+-    expect(endingFor({ parked: true, directive: addressed("reviewer") }).ended).toBe("parked");
++  test("the chain limit outranks a park and the hand-off it refuses", () => {
++    expect(endingFor({ openUnder: 1, loopLimitReached: true }).ended).toBe("chain-over");
++    expect(
++      endingFor({ openUnder: 1, loopLimitReached: true, directive: addressed("reviewer") }).ended,
++    ).toBe("chain-over");
+   });
+ 
+   /**
+@@ -249,10 +292,9 @@ describe("shouldReleaseGuard", () => {
+     expect(shouldReleaseGuard(endingFor({ chainContinues: true }))).toBe(false);
+     expect(shouldReleaseGuard(endingFor({ directive: addressed("reviewer") }))).toBe(false);
+     expect(shouldReleaseGuard(endingFor({ chainContinues: true, directive: addressed("reviewer") }))).toBe(false);
+-    // A park is the second holder (#208): the children it started are running under
+-    // this node, and the aggregation re-invocation is the collection of the turn,
+-    // not a new one.
+-    expect(shouldReleaseGuard(endingFor({ parked: true }))).toBe(false);
++    // A park is the second holder (#208): work is open under this node, and the
++    // aggregation re-invocation is the collection of the turn, not a new one.
++    expect(shouldReleaseGuard(endingFor({ openUnder: 1 }))).toBe(false);
+     // The third (#937): the machinery armed a validation for this head and calls the
+     // agent back when it lands. Releasing here would write `waiting-for-person` while
+     // a run is on its way, which is the outcome the ending exists to prevent.
+diff --git a/src/domain/work/turn.ts b/src/domain/work/turn.ts
+index c76f55a05..58fe0260f 100644
+--- a/src/domain/work/turn.ts
++++ b/src/domain/work/turn.ts
+@@ -97,8 +97,17 @@ export type Ending =
+    */
+   | "handed-off"
+   /**
+-   * The run ended inside a child-starting tool call: `launch_sub_agent` or
+-   * `create_pr` started work UNDER this node, and the session stopped there.
++   * Work is still open UNDER this node — a sub-issue, or a pull request — so the
++   * node is held rather than handed back.
++   *
++   * Read off the thread's own links (`openUnderOf`), not off what the run did
++   * (#1118). It used to mean "the run ended inside a child-starting call", derived
++   * from the ops log's `dispatch-elsewhere`; that is a fact about the run's path
++   * rather than about the node, and a run that starts something under its node and
++   * then names its successor satisfies both. The log then said parked while the
++   * thread said hand-off, and the dispatch the run asked for was dropped (#1105).
++   * What makes a node wait is work still open under it — the same fact
++   * `stale-lock.ts`'s `lockVerdict` reads for a thread that says it is waiting.
+    *
+    * Named apart from `handed-off` because the two hold the node differently: a
+    * hand-off moves this node to the next agent, while a park leaves it held by
+@@ -201,16 +210,29 @@ export interface TurnSignals {
+   /** A tool call already started a follow-up run during this turn. */
+   chainContinues: boolean;
+   /**
+-   * The run stopped inside a child-starting tool call (#208): the work it started
+-   * runs UNDER this node, so the turn is parked rather than over. Read from the ops
+-   * log's `dispatch-elsewhere` entry, which is exactly the dispatch a park makes —
+-   * a hand-off to the next agent on THIS node logs `dispatch`, and a re-invocation
+-   * that continues a chain says so with `continuesChain` and logs `dispatch` too.
++   * How many things are open UNDER this node: its sub-issues and its pull requests,
++   * as `openUnderOf` counts them off the thread's own links.
++   *
++   * The park's whole signal (#1118). It is read rather than inferred, and read from
++   * the same source the guard already asks about a `waiting` thread
++   * (`stale-lock.ts`'s `lockVerdict`), so the two cannot describe one node
++   * differently.
++   *
++   * Optional, and absent means "nothing known open" — which is the answer for every
++   * caller that predates the park concept, and the same answer those runs deserve.
++   * A read that FAILED is not this: it is `openUnderUnread` beside it.
++   */
++  openUnder?: number;
++  /**
++   * The links could not be read, so nobody knows whether work is open under this node.
+    *
+-   * Optional, and absent means not parked: every caller that predates the park
+-   * concept is a run that demonstrably did not park, which is the same answer.
++   * Its own signal for the reason `readinessUnread` is one: an empty count and a
++   * count of zero would otherwise be the same number, and they are opposite answers.
++   * The turn is parked on it — the node is held rather than released under work that
++   * may be running, which is `lockVerdict`'s `undetermined` said the other way round
++   * — and a park nothing collects is released by `PARK_COLLECTION_MINUTES`.
+    */
+-  parked?: boolean;
++  openUnderUnread?: boolean;
+   /**
+    * The blockers the turn's own merge-readiness answer reported, when it asked.
+    *
+@@ -304,20 +326,34 @@ export function endingOf(signals: TurnSignals): TurnEnding {
+     signals.endedBecause === "context_limit"
+   )
+     return { ended: "spent" };
+-  // A park beats the chain limits and every ordinary ending: the children it
+-  // started are already running, so the node is held no matter what the counters
+-  // say about the chain that launched them. The limits catch the re-invoked
+-  // parent instead.
+-  if (signals.parked) return { ended: "parked" };
++  // The chain's own ceiling is decided before the hand-off because it is about the
++  // hand-off: the limit is what refuses the name below, and a turn reported as
++  // `handed-off` would dispatch past it.
+   if (signals.loopLimitReached) return { ended: "chain-over", ...(next ? { next } : {}) };
+   // A directive is a hand-off: the agent it names runs on THIS node, so the node is
+   // still somebody's and the thread must say so.
++  //
++  // It outranks a park (#1118). A park's premise is that the children are already
++  // running and nothing on this node is going to speak for it; a directive is the
++  // run's last word on this node, written after those children were started, and it
++  // says somebody is coming here next. The successor collects what the children
++  // report, so the node is that successor's and not the machinery's — which is what
++  // makes the dispatch below it the right thing to send rather than a second run
++  // stacked on a held node.
+   if (next) return { ended: "handed-off", next, ...(signals.chainContinues ? { continues: true as const } : {}) };
+-  // A dispatch somewhere else is NOT. The two were one branch (#449): a merged pull
+-  // request re-invokes the issue it delivers, that dispatch is recorded as the chain
+-  // continuing, and filing it as `handed-off` wrote "the next agent runs here" onto a
+-  // thread where nothing ever would. `finished` is what happened to THIS node — it
+-  // handed back — and `continues` carries the other fact to the two readers of it.
++  // A park is read from the thread, not from this run's path (#1118): work is open
++  // under this node. It beats every ordinary ending below, because that work is
++  // running under the node and the aggregation re-invocation is what collects the
++  // turn. An unreadable read is parked too, deliberately: releasing a node whose
++  // subtree may be working is the one error nothing recovers from, while a park
++  // nothing collects is released by `PARK_COLLECTION_MINUTES` (`stale-lock.ts`).
++  if (signals.openUnderUnread === true || (signals.openUnder ?? 0) > 0) return { ended: "parked" };
++  // A dispatch somewhere else is not a hand-off either (#449). The two were one
++  // branch: a merged pull request re-invokes the issue it delivers, that dispatch is
++  // recorded as the chain continuing, and filing it as `handed-off` wrote "the next
++  // agent runs here" onto a thread where nothing ever would. `finished` is what
++  // happened to THIS node — it handed back — and `continues` carries the other fact
++  // to the two readers of it.
+   const continues = signals.chainContinues ? ({ continues: true } as const) : {};
+   // Below the hand-off, deliberately: a directive IS a judgement delivered, so a turn
+   // that named somebody has answered and is not waiting on a check. Below the chain
+@@ -365,8 +401,8 @@ export function waitingOnChecks(blockers: readonly string[] | undefined): boolea
+  *
+  * Three endings hold it. `handed-off` is work actively going on THIS node, possibly
+  * after the run that held it stopped. `parked` is work going on UNDER this node —
+- * the run stopped inside a child-starting call, and the aggregation re-invocation
+- * is what continues it (#208). `awaiting-checks` is the machinery holding the node
++ * something is still open under it, and the aggregation re-invocation is what
++ * continues the turn (#208). `awaiting-checks` is the machinery holding the node
+  * for a check it armed a validation for — or for a readiness answer nobody could read,
+  * which the same validation reads again (#947): the turn is not over, and a person is
+  * not the one who will take it next. Every other ending has handed back — to a person,
+diff --git a/src/entrypoints/machinery/decide-turn-ending.test.ts b/src/entrypoints/machinery/decide-turn-ending.test.ts
+index 65f19f33c..069507e5b 100644
+--- a/src/entrypoints/machinery/decide-turn-ending.test.ts
++++ b/src/entrypoints/machinery/decide-turn-ending.test.ts
+@@ -194,6 +194,63 @@ describe("decide-turn-ending.ts", () => {
+     });
+   });
+ 
++  /**
++   * #1118: the park is the thread's answer, not the run's.
++   *
++   * Both arguments come from `read-open-under.ts`, the one step that asked the node's
++   * links. What this pins is the shape of the decision the two consumers share: work
++   * open under the node holds it, and a hand-off written after that work was started
++   * outranks it — the case palm PR #16 hit, where the run dispatched elsewhere mid-work,
++   * handed off, and lost its dispatch to a park the ops log had invented (#1105).
++   */
++  describe("the park, read off the thread", () => {
++    test("a hand-off outranks work open under the node, so the dispatch is sent", () => {
++      const { out } = run([
++        "--outcome", "success",
++        "--open-under", "1",
++        "--chain-continues", "false",
++        "--directive", "reviewer",
++        "--reported", "true",
++      ]);
++      expect(out.ended).toBe("handed-off");
++      expect(out.dispatch_to).toBe("reviewer");
++    });
++
++    test("with nothing written next, open work under the node holds it", () => {
++      const { out } = run(["--outcome", "success", "--open-under", "2", "--reported", "true"]);
++      expect(out.ended).toBe("parked");
++      expect(out.should_release).toBe("false");
++      expect(out.dispatch_to).toBe("");
++    });
++
++    test("and once that work has closed, a hand-off is a hand-off", () => {
++      const { out } = run(["--outcome", "success", "--open-under", "0", "--directive", "engineer", "--reported", "true"]);
++      expect(out.ended).toBe("handed-off");
++      expect(out.dispatch_to).toBe("engineer");
++    });
++
++    /**
++     * Links nobody could read hold the node: releasing one whose subtree may be working
++     * is the error nothing recovers from, while a park nothing collects is released by
++     * `PARK_COLLECTION_MINUTES`.
++     */
++    test("a read that failed parks, and releases nothing", () => {
++      const { out } = run(["--outcome", "success", "--open-under-unread", "true", "--reported", "true"]);
++      expect(out.ended).toBe("parked");
++      expect(out.should_release).toBe("false");
++    });
++
++    /**
++     * A caller that passes neither argument predates the park, and both absences are
++     * read as "nothing known open" — the direction that cannot leave a guard held on a
++     * missing argument. Covered by the ordinary tests above; named here so the choice is
++     * not mistaken for an oversight.
++     */
++    test("no park argument at all is not a park", () => {
++      expect(run(["--outcome", "success", "--reported", "true"]).out.ended).toBe("finished");
++    });
++  });
++
+   describe("who runs next", () => {
+     test("a hand-off publishes who to start, and nothing to explain away", () => {
+       const { out } = run(["--outcome", "success", "--directive", "reviewer"]);
+diff --git a/src/entrypoints/machinery/decide-turn-ending.ts b/src/entrypoints/machinery/decide-turn-ending.ts
+index 29b37ad90..a7b1e498d 100644
+--- a/src/entrypoints/machinery/decide-turn-ending.ts
++++ b/src/entrypoints/machinery/decide-turn-ending.ts
+@@ -39,7 +39,8 @@
+  *   decide-turn-ending.ts --outcome success
+  *     [--ended-because runtime] [--loop-limit-reached true]
+  *     [--chain-continues true] [--directive AGENT_NAME] [--reported true]
+- *     [--parked true] [--readiness-blockers checks-pending]
++ *     [--open-under 2] [--open-under-unread false]
++ *     [--readiness-blockers checks-pending]
+  *     [--readiness-unread true] [--merged true]
+  */
+ import { parseArgs } from "node:util";
+@@ -72,11 +73,20 @@ export interface DecideTurnEndingArgs {
+    */
+   reported?: string;
+   /**
+-   * Whether the run PARKED its turn on work under this node (#208), read from the
+-   * ops log's `dispatch-elsewhere` entry by the step that feeds this script. Absent
+-   * means not parked — the honest answer for every caller that predates the park.
++   * How much work is open under this node, as `read-open-under.ts` read it off the
++   * thread (#1118). Absent means nothing known is open — the answer for every caller
++   * that predates the park concept, and the direction that cannot leave a guard held.
+    */
+-  parked?: string;
++  "open-under"?: string;
++  /**
++   * Whether that read failed rather than answering (#1118), as `read-open-under.ts`
++   * published it.
++   *
++   * Its own argument for the reason `--readiness-unread` is: no count and a count of
++   * zero are the same number and opposite answers, and a park is the one ending that
++   * keeps the label on.
++   */
++  "open-under-unread"?: string;
+   /**
+    * The blockers the run's own merge-readiness answer reported, comma-separated, as
+    * `summarize-run.ts` read them off the ops log (#937).
+@@ -107,7 +117,8 @@ function main(): void {
+       "ended-because": { type: "string" },
+       "loop-limit-reached": { type: "string" },
+       "chain-continues": { type: "string" },
+-      parked: { type: "string" },
++      "open-under": { type: "string" },
++      "open-under-unread": { type: "string" },
+       "readiness-blockers": { type: "string" },
+       "readiness-unread": { type: "string" },
+       merged: { type: "string" },
+@@ -127,12 +138,19 @@ function main(): void {
+   // resolved against the same definitions directory.
+   const directive = addresseeOf(agentResolver()(values.directive ?? ""));
+ 
++  // The count `read-open-under.ts` published, or nothing when it could not read the
++  // links — which travels as `openUnderUnread` beside it, never as a zero. An absent
++  // argument is a caller that predates the park, and both absences fall out as
++  // "nothing known open": the direction that cannot leave a guard held forever.
++  const openUnder = Number.parseInt(values["open-under"] ?? "", 10);
++
+   const ending = endingOf({
+     succeeded: values.outcome === "success",
+     endedBecause: values["ended-because"] ?? "",
+     loopLimitReached: isTrue(values["loop-limit-reached"]),
+     chainContinues: isTrue(values["chain-continues"]),
+-    parked: isTrue(values.parked),
++    openUnder: Number.isFinite(openUnder) ? openUnder : undefined,
++    openUnderUnread: isTrue(values["open-under-unread"]),
+     directive,
+     reported: isTrue(values.reported),
+     readinessBlockers: (values["readiness-blockers"] ?? "").split(",").map((kind) => kind.trim()).filter(Boolean),
+diff --git a/src/entrypoints/machinery/lib/post-result/comment-body.ts b/src/entrypoints/machinery/lib/post-result/comment-body.ts
+index 979211368..5e7b63f5e 100644
+--- a/src/entrypoints/machinery/lib/post-result/comment-body.ts
++++ b/src/entrypoints/machinery/lib/post-result/comment-body.ts
+@@ -162,6 +162,17 @@ export function endingHere(args: {
+   readinessBlockers?: readonly string[];
+   readinessUnread?: boolean;
+   merged?: boolean;
++  /**
++   * How much work is open under this node, and whether that could be read (#1118) —
++   * the park this comment's tag has to say `waiting` for.
++   *
++   * The same two signals `decide-turn-ending.ts` is handed, from the same one step
++   * that read them (`read-open-under.ts`). They were read separately once — the
++   * runner from the ops log, this file not at all — and the run they disagreed about
++   * put `handoff` on a thread whose dispatch had been dropped (#1105).
++   */
++  openUnder?: number;
++  openUnderUnread?: boolean;
+ }): TurnEnding {
+   return endingOf({
+     succeeded: true,
+@@ -173,6 +184,8 @@ export function endingHere(args: {
+     readinessBlockers: args.readinessBlockers,
+     readinessUnread: args.readinessUnread === true,
+     merged: args.merged === true,
++    openUnder: args.openUnder,
++    openUnderUnread: args.openUnderUnread === true,
+   });
+ }
+ 
+@@ -194,6 +207,9 @@ export function makesCompletionMention(signals: {
+   readinessBlockers?: readonly string[];
+   readinessUnread?: boolean;
+   merged?: boolean;
++  /** The park's two signals — see `endingHere`. */
++  openUnder?: number;
++  openUnderUnread?: boolean;
+   agentCalledHuman?: boolean;
+   isSubIssue?: boolean;
+   issueClosed?: boolean;
+@@ -230,6 +246,16 @@ export function buildCommentBody(args: {
+   readinessBlockers?: readonly string[];
+   readinessUnread?: boolean;
+   merged?: boolean;
++  /**
++   * How much work is open under this node, and whether that could be read (#1118).
++   *
++   * The park, read from the thread by `read-open-under.ts` and passed down because
++   * the tag this comment writes is the ending: a node with work open under it reads
++   * `waiting`, exactly as the runner's own decision reads it, because both were
++   * handed the same read.
++   */
++  openUnder?: number;
++  openUnderUnread?: boolean;
+   runUrl: string;
+   /**
+    * The ask this run claimed and its own run id (#285), written onto the ending tag.
+diff --git a/src/entrypoints/machinery/post-result-comment.test.ts b/src/entrypoints/machinery/post-result-comment.test.ts
+index f54901241..31fa8337a 100644
+--- a/src/entrypoints/machinery/post-result-comment.test.ts
++++ b/src/entrypoints/machinery/post-result-comment.test.ts
+@@ -81,6 +81,39 @@ describe("post-result-comment.ts buildCommentBody", () => {
+     expect(handedOff).not.toContain("@octocat");
+   });
+ 
++  /**
++   * #1118: the tag this comment writes and the label the runner decides are one
++   * ending, because both were handed the same read of the thread.
++   *
++   * The run behind #1105 dispatched another node mid-work and then handed off: the
++   * runner's own ops-log read called that a park while this tag said `handoff`, so the
++   * thread promised a dispatch that had been dropped. Work open under the node is the
++   * park now, and a hand-off written over it wins.
++   */
++  test("work open under the node writes `waiting`, and a hand-off over it writes `handoff`", () => {
++    const parked = buildCommentBody({
++      agent: "engineer",
++      notify: "octocat",
++      openUnder: 1,
++      runUrl: "http://example.com/run/1",
++      output: "Opened PR #9. Running CI.",
++    });
++    expect(parked).toContain("<!-- atomaton:ended=waiting");
++    expect(parked).not.toContain("handoff");
++
++    const handedOff = buildCommentBody({
++      agent: "engineer",
++      notify: "octocat",
++      openUnder: 1,
++      directive: addressed("reviewer"),
++      runUrl: "http://example.com/run/1",
++      output: "Opened PR #9 and handed the review over.\n\n/reviewer",
++    });
++    expect(handedOff).toContain("<!-- atomaton:ended=handoff");
++    // A hand-off silences the machinery's own sentence: somebody is already coming.
++    expect(handedOff).not.toContain("@octocat");
++  });
++
+   /**
+    * The escaped-mention notice belongs with what the agent wrote, and above the
+    * run footer -- somebody scanning the comment for what happened reads the top,
+diff --git a/src/entrypoints/machinery/post-result-comment.ts b/src/entrypoints/machinery/post-result-comment.ts
+index cea83d591..ea9556f60 100644
+--- a/src/entrypoints/machinery/post-result-comment.ts
++++ b/src/entrypoints/machinery/post-result-comment.ts
+@@ -12,7 +12,7 @@
+  *     [--directive NAME] [--chain-continues true|false]
+  *     [--ended-because completed|runtime|iterations|stopped|loop|failed]
+  *     [--readiness-blockers checks-pending] [--readiness-unread true]
+- *     [--merged true]
++ *     [--merged true] [--open-under N] [--open-under-unread true]
+  *     [--outcome success|failure] [--atoma-failed true]
+  *     --run-url URL [--ending-comment PATH]
+  * Writes `comment_id=<id>` to $GITHUB_OUTPUT when a comment is posted.
+@@ -129,6 +129,18 @@ export interface PostResultCommentArgs {
+    */
+   "readiness-unread"?: string;
+   merged?: string;
++  /**
++   * How much work is open under this node, and whether that could be read (#1118),
++   * as `read-open-under.ts` read it off the thread.
++   *
++   * The park, and this comment is where the ending is WRITTEN: its tag has to say
++   * `waiting` for a node with work still open under it, and the mention it would
++   * otherwise carry ("no agent will be executed next") is the same false claim when
++   * children are running. Absent is a caller that predates the park — the direction
++   * that cannot hold a node on a missing argument.
++   */
++  "open-under"?: string;
++  "open-under-unread"?: string;
+   "messages-before"?: string | number;
+   /** "true" when this run pushed a commit, opened a pull request, or merged one. */
+   changed?: string;
+@@ -248,6 +260,8 @@ function main(): void {
+       "readiness-blockers": { type: "string" },
+       "readiness-unread": { type: "string" },
+       merged: { type: "string" },
++      "open-under": { type: "string" },
++      "open-under-unread": { type: "string" },
+       "messages-before": { type: "string" },
+       "run-url": { type: "string" },
+       changed: { type: "string" },
+@@ -454,6 +468,9 @@ function main(): void {
+   // every question below reads the destination: the mention decision and the comment's
+   // own advice cannot then disagree about whether the run handed off.
+   const directive = addresseeOf(agentResolver()(values.directive ?? ""));
++  // The park's count, or nothing when the read could not answer — which travels as
++  // `--open-under-unread` beside it and never as a zero. See `read-open-under.ts`.
++  const openUnderCount = Number.parseInt(values["open-under"] ?? "", 10);
+   const mentionSignals = {
+     notify: values.notify,
+     directive,
+@@ -466,6 +483,8 @@ function main(): void {
+     readinessBlockers: (values["readiness-blockers"] ?? "").split(",").map((kind) => kind.trim()).filter(Boolean),
+     readinessUnread: isTrue(values["readiness-unread"]),
+     merged: isTrue(values.merged),
++    openUnder: Number.isFinite(openUnderCount) ? openUnderCount : undefined,
++    openUnderUnread: isTrue(values["open-under-unread"]),
+     agentCalledHuman: called.length === 1,
+     isSubIssue: facts.isSubIssue,
+     issueClosed: facts.issueClosed,
+diff --git a/src/entrypoints/machinery/read-open-under.test.ts b/src/entrypoints/machinery/read-open-under.test.ts
+new file mode 100644
+index 000000000..ae8ed259a
+--- /dev/null
++++ b/src/entrypoints/machinery/read-open-under.test.ts
+@@ -0,0 +1,93 @@
++/**
++ * read-open-under.test.ts — the one read the park is decided from (#1118).
++ *
++ * Two things are pinned. That the count is the node's sub-issues AND its pull requests
++ * open together — a leaf issue that parked on the pull request it opened has no
++ * sub-issue at all, and counting only children would read its park as "nothing open"
++ * and release the node mid-review. And that a read that failed travels as its own
++ * answer rather than as a zero: the ending holds the node on it.
++ */
++import { describe, expect, test } from "bun:test";
++import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import {
++  type FakeGhRule,
++  parseGithubOutput,
++  removeTemp,
++  runWithFakeGh,
++  scriptPath,
++} from "./testing/harness.ts";
++
++/** The GraphQL answer `issueLinks` reads, with the children and pull requests asked for. */
++function links(args: { children?: string[]; pullRequests?: string[] }) {
++  return {
++    data: {
++      repository: {
++        issueOrPullRequest: {
++          __typename: "Issue",
++          parent: null,
++          subIssues: {
++            nodes: (args.children ?? []).map((state, index) => ({
++              number: 100 + index,
++              title: `child ${index}`,
++              state,
++              stateReason: state === "open" ? null : "COMPLETED",
++              labels: { nodes: [] },
++            })),
++          },
++          closedByPullRequestsReferences: {
++            nodes: (args.pullRequests ?? []).map((state, index) => ({
++              number: 200 + index,
++              title: `pr ${index}`,
++              state,
++              merged: false,
++              body: "",
++            })),
++          },
++          timelineItems: { nodes: [] },
++        },
++      },
++    },
++  };
++}
++
++function run(rules: FakeGhRule[]) {
++  const dir = mkdtempSync(join(tmpdir(), "atomaton-open-under-"));
++  try {
++    const outputFile = join(dir, "out");
++    writeFileSync(outputFile, "");
++    const r = runWithFakeGh(scriptPath("read-open-under.ts"), ["--repo", "owner/repo", "--number", "7"], {
++      rules,
++      env: { GITHUB_OUTPUT: outputFile },
++    });
++    expect(r.status, r.stderr).toBe(0);
++    return parseGithubOutput(readFileSync(outputFile, "utf8"));
++  } finally {
++    removeTemp(dir);
++  }
++}
++
++describe("read-open-under.ts", () => {
++  test("open sub-issues and open pull requests are one count", () => {
++    const both = run([
++      { match: ["graphql"], stdout: JSON.stringify(links({ children: ["open", "open"], pullRequests: ["open"] })) },
++    ]);
++    expect(both.open_under).toBe("3");
++    expect(both.open_under_unread).toBe("false");
++  });
++
++  test("closed work is not open work", () => {
++    const closed = run([
++      { match: ["graphql"], stdout: JSON.stringify(links({ children: ["closed"], pullRequests: ["closed"] })) },
++    ]);
++    expect(closed.open_under).toBe("0");
++  });
++
++  /** A read that failed is not a count of zero, and says so in its own output. */
++  test("links nobody could read are published as unread, not as nothing open", () => {
++    const unread = run([{ match: ["graphql"], code: 1, stdout: "" }]);
++    expect(unread.open_under).toBe("");
++    expect(unread.open_under_unread).toBe("true");
++  });
++});
+diff --git a/src/entrypoints/machinery/read-open-under.ts b/src/entrypoints/machinery/read-open-under.ts
+new file mode 100644
+index 000000000..42d8d5fa4
+--- /dev/null
++++ b/src/entrypoints/machinery/read-open-under.ts
+@@ -0,0 +1,71 @@
++#!/usr/bin/env bun
++/**
++ * read-open-under.ts — how much work is open under this node, as the thread says.
++ *
++ * Usage: read-open-under.ts --repo OWNER/NAME --number N
++ *
++ * Writes two step outputs:
++ *
++ *   open_under         the count of open sub-issues and pull requests under the node
++ *   open_under_unread  `true` when the links could not be read at all
++ *
++ * ## Why this is its own step
++ *
++ * Two steps need this fact and they run in an order that forbids one from feeding
++ * the other: `post-result-comment.ts` writes the ending onto the thread, and
++ * `decide-turn-ending.ts` decides the label from it, and the comment posts first.
++ * When each read the thread for itself, the two could describe one run differently —
++ * which is the disagreement this step ends.
++ *
++ * So it is read once, before both, and both consume the same value. The park is a
++ * fact about the THREAD and not about the run's path (#1118): whether work is open
++ * under this node is asked of the node's own links (`openUnderOf`, the same read
++ * `stale-lock.ts`'s `lockVerdict` asks when a thread says it is waiting), never of
++ * the run's ops log.
++ *
++ * ## Unreadable is its own answer
++ *
++ * An empty count and a count of zero are opposite answers, so they cannot both be
++ * `0`: the count is left empty and `open_under_unread` says why. The ending reads it
++ * as parked — the node is held rather than released under work that may be running,
++ * which is the recoverable direction, since a park nothing collects is released by
++ * `PARK_COLLECTION_MINUTES`.
++ */
++import { parseArgs } from "node:util";
++import { openUnderOf } from "../../adapters/github/issue-links.ts";
++import { defineScript } from "./lib/script-ref.ts";
++import { writeStepOutput } from "./lib/step-output.ts";
++
++export interface ReadOpenUnderArgs {
++  repo: string;
++  number: string;
++}
++
++export const ref = defineScript<ReadOpenUnderArgs>(import.meta.url);
++
++function main(): void {
++  const { values } = parseArgs({
++    args: Bun.argv.slice(2),
++    options: {
++      repo: { type: "string" },
++      number: { type: "string" },
++    },
++  });
++  if (!values.repo || !values.number) {
++    console.error("read-open-under: --repo and --number are required");
++    process.exit(2);
++  }
++
++  const open = openUnderOf(values.repo, values.number);
++  writeStepOutput({
++    open_under: open === undefined ? "" : String(open),
++    open_under_unread: String(open === undefined),
++  });
++  console.error(
++    open === undefined
++      ? `read-open-under: #${values.number} links could not be read; the turn is held`
++      : `read-open-under: ${open} open under #${values.number}`,
++  );
++}
++
++if (import.meta.main) main();
+diff --git a/src/entrypoints/machinery/summarize-run.test.ts b/src/entrypoints/machinery/summarize-run.test.ts
+index d791c13ea..bccedeb19 100644
+--- a/src/entrypoints/machinery/summarize-run.test.ts
++++ b/src/entrypoints/machinery/summarize-run.test.ts
+@@ -7,6 +7,11 @@
+  * broke a grep like it silently. What these pin is which ops count and which
+  * do not — the contract tests on the generated workflow hold that the step
+  * calls this file at all.
++ *
++ * What no longer comes out of here is a PARK (#1118): whether work is open under
++ * this node is a fact about the thread, so it is read from the thread by
++ * `read-open-under.ts`, and the last test below holds that this log cannot produce
++ * it.
+  */
+ import { describe, expect, test } from "bun:test";
+ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+@@ -78,14 +83,23 @@ describe("summarize-run.ts", () => {
+     expect(refused.outputs.ending_invalid).toBe("true");
+   });
+ 
+-  test("a hand-off to this node's chain is progress; a park and nothing at all are not", () => {
++  test("a dispatch ON THIS node's chain is progress; a dispatch elsewhere is not", () => {
+     const chain = run({ ops: '{"op":"dispatch","agent":"reviewer"}\n' });
+     expect(chain.outputs.chain_continues).toBe("true");
+-    expect(chain.outputs.parked, "a dispatch onto THIS node is not a park").toBe("false");
+ 
+-    const parked = run({ ops: '{"op":"dispatch-elsewhere","node":9}\n' });
+-    expect(parked.outputs.parked).toBe("true");
+-    expect(parked.outputs.chain_continues, "and the trailing quote keeps one run from reading as both").toBe("false");
++    const elsewhere = run({ ops: '{"op":"dispatch-elsewhere","node":9}\n' });
++    expect(elsewhere.outputs.chain_continues, "the trailing quote keeps one run from reading as both").toBe("false");
++  });
++
++  /**
++   * #1118: the ops log no longer decides a park. `dispatch-elsewhere` stays in the log
++   * as the record of what the run did, and this script says nothing about it — the
++   * ending's park is read from the thread by `read-open-under.ts`, because a run that
++   * dispatched somewhere and then handed off has recorded both.
++   */
++  test("no ops-log entry produces a parked output any more", () => {
++    const anywhere = run({ ops: '{"op":"dispatch-elsewhere","node":9}\n{"op":"dispatch","agent":"reviewer"}\n' });
++    expect(Object.keys(anywhere.outputs).filter((key) => key.includes("park"))).toEqual([]);
+   });
+ 
+   /**
+diff --git a/src/entrypoints/machinery/summarize-run.ts b/src/entrypoints/machinery/summarize-run.ts
+index fb9365f95..ad1c4b3c7 100644
+--- a/src/entrypoints/machinery/summarize-run.ts
++++ b/src/entrypoints/machinery/summarize-run.ts
+@@ -3,13 +3,19 @@
+  * summarize-run.ts — write the step outputs the post steps consume, from the
+  * run's own artifacts.
+  *
+- * Four of the six are greps over the structured ops log, and the greps carry
+- * weights: `"op":"dispatch"` ends in a quote precisely so it cannot match
+- * `"op":"dispatch-elsewhere"` — one run cannot read as both handing off to its
+- * own chain and parking its turn on work under another node (#208). A refactor
+- * once changed a log message's wording and the grep pattern silently stopped
+- * matching; the op names are stable, documented JSON fields, and this file is
+- * where the matching lives now that it is code rather than inline bash.
++ * Three of them are greps over the structured ops log, and the one that remains a
++ * grep carries a weight: `"op":"dispatch"` ends in a quote precisely so it cannot
++ * match `"op":"dispatch-elsewhere"` — the two are different facts, and one is a
++ * hand-off along this node's chain while the other is a dispatch onto a node this
++ * run was never on. A refactor once changed a log message's wording and a grep
++ * pattern silently stopped matching; the op names are stable, documented JSON
++ * fields, and this file is where the matching lives now that it is code rather than
++ * inline bash.
++ *
++ * What this file no longer reads is any of it as a PARK (#1118). Whether work is
++ * open under this node is a fact about the thread, so it is read from the thread
++ * (`read-open-under.ts`) and not from the run's own log: a run that dispatched
++ * somewhere mid-work and then handed off logged both, and the log won.
+  *
+  * The merge-readiness answer is read as JSON rather than grepped, because it is a
+  * list of blocker kinds and the question is what the LAST answer said (#937) — and
+@@ -126,14 +132,6 @@ function main(): void {
+   const chainContinues = opsContent.includes('"op":"dispatch"');
+   writeStepOutput({ chain_continues: chainContinues });
+ 
+-  // Whether this run PARKED its turn on work under this node (#208): a
+-  // child-starting tool dispatches onto ANOTHER node, and the ops log says so
+-  // with `dispatch-elsewhere`. A parked run keeps the `atomaton/in-progress`
+-  // label -- the aggregation re-invocation is the collection of its turn, not a
+-  // new one.
+-  const parked = opsContent.includes('"op":"dispatch-elsewhere"');
+-  writeStepOutput({ parked });
+-
+   // What the run's last `check_merge_readiness` answer was waiting for (#937).
+   //
+   // A merge decision is the one fact about a turn that is not on the thread: the
+diff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts
+index bf1e86a91..7910eedbd 100644
+--- a/src/workflows/atomaton-runner.wac.ts
++++ b/src/workflows/atomaton-runner.wac.ts
+@@ -78,6 +78,7 @@ import {
+ } from "./runner/prepare.ts";
+ import {
+   finishStep,
++  openUnderStep,
+   postResultCommentStep,
+   preClaimFailureCommentStep,
+   preClaimFailureLabelStep,
+@@ -760,6 +761,10 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
+   // holds none. Every output the post steps consume is the last one's.
+   reaskStep,
+   finishStep,
++  // After the run and before the two steps that need it: the park is a fact about
++  // the thread, read once (#1118), and the result comment and the ending decision
++  // both consume this one value.
++  openUnderStep,
+   tokenUsageStep,
+   postResultCommentStep,
+   reportCancelledStep,
+diff --git a/src/workflows/runner/loop.ts b/src/workflows/runner/loop.ts
+index 96d3da031..3d1f2a813 100644
+--- a/src/workflows/runner/loop.ts
++++ b/src/workflows/runner/loop.ts
+@@ -17,7 +17,7 @@ import { RUN_DIR, RUN_DIR_EXPR } from "./paths.ts";
+ import { notifyStep } from "./preflight.ts";
+ import { resolvePrBranchStep } from "./branch.ts";
+ import { claimTurnStep } from "./prepare.ts";
+-import { finishStep, postResultCommentStep, reportCancelledStep } from "./report.ts";
++import { finishStep, openUnderStep, postResultCommentStep, reportCancelledStep } from "./report.ts";
+ 
+ export const dirtyStep = new TypedOutputsStep(
+   {
+@@ -113,7 +113,14 @@ export const turnEndingStep = new TypedOutputsStep(
+       "ended-because": finishStep.outputs.ended_because,
+       "loop-limit-reached": loopControlStep.outputs.loop_limit_reached,
+       "chain-continues": finishStep.outputs.chain_continues,
+-      parked: finishStep.outputs.parked,
++      // The park (#1118): how much work is open under this node, read off the thread
++      // before this step and before the result comment, so the label this decides and
++      // the tag that comment wrote are one answer. It used to be `--parked`, derived
++      // from a `dispatch-elsewhere` entry in this run's own ops log — a run that
++      // dispatched elsewhere mid-work and then handed off was filed as parked and its
++      // dispatch was dropped (#1105).
++      "open-under": openUnderStep.outputs.open_under,
++      "open-under-unread": openUnderStep.outputs.open_under_unread,
+       directive: finishStep.outputs.directive,
+       reported: finishStep.outputs.reported,
+       // Whether this turn ended waiting for a required check, or for a readiness answer
+diff --git a/src/workflows/runner/report.ts b/src/workflows/runner/report.ts
+index 37a035668..19fad2938 100644
+--- a/src/workflows/runner/report.ts
++++ b/src/workflows/runner/report.ts
+@@ -10,6 +10,7 @@ import { ref as reportCancelledRunRef } from "../../entrypoints/machinery/report
+ import { ref as reportPreClaimFailureRef } from "../../entrypoints/machinery/report-pre-claim-failure.ts";
+ import { ref as manageTurnLabelsRef } from "../../entrypoints/machinery/manage-turn-labels.ts";
+ import { ref as readRunEndingRef } from "../../entrypoints/machinery/read-run-ending.ts";
++import { ref as readOpenUnderRef } from "../../entrypoints/machinery/read-open-under.ts";
+ import { ref as summarizeRunRef } from "../../entrypoints/machinery/summarize-run.ts";
+ import { ref as askAgainRef } from "../../entrypoints/machinery/ask-again.ts";
+ import { ref as postResultCommentRef } from "../../entrypoints/machinery/post-result-comment.ts";
+@@ -183,10 +184,10 @@ fi
+ 
+ # The step outputs the post steps consume -- the report under a delimiter it
+ # cannot contain, the directive (empty when the closing message's calls were
+-# refused), and the three facts read from the ops log -- are \`summarize-run.ts\`
+-# now. The greps there carry weights: \`"op":"dispatch"\` ends in a quote so it
+-# cannot match \`"op":"dispatch-elsewhere"\`, which is what keeps one run from
+-# reading as both handing off and parking.
++# refused), and the facts read from the ops log -- are \`summarize-run.ts\` now.
++# The grep there carries a weight: \`"op":"dispatch"\` ends in a quote so it cannot
++# match \`"op":"dispatch-elsewhere"\`, which is what keeps a dispatch onto another
++# node from counting as this chain continuing.
+ ${scriptCommandWithArgs(EXPORTED_MACHINERY, summarizeRunRef, {
+   "run-dir": `${RUN_DIR}`,
+   "ending-invalid": "\${ENDING_INVALID}",
+@@ -207,7 +208,6 @@ ${scriptCommandWithArgs(EXPORTED_MACHINERY, summarizeRunRef, {
+     "ended_because",
+     "reported",
+     "chain_continues",
+-    "parked",
+     // What the run's own merge-readiness answer said, whether the read itself failed,
+     // and whether it merged: the facts the ending needs and the thread does not carry
+     // (#937, #947). See `summarize-run.ts`'s `lastReadiness`.
+@@ -249,6 +249,49 @@ CACHED=$(echo "$USAGE_LINE"     | grep -oP 'cached=\\K[0-9]+' || true)
+ `,
+ });
+ 
++/**
++ * How much work is open under this node, read once for the two steps that need it.
++ *
++ * The park used to be decided from the run's own ops log — a `dispatch-elsewhere`
++ * entry meant the run had started something under this node (#208) — and that is a
++ * fact about the run's path, not about the node: a run that dispatched somewhere
++ * mid-work and then handed off logged it too, and the log won, so the hand-off was
++ * dropped (#1105). What makes a node wait is work still open under it, which the
++ * thread's own links answer, and which `stale-lock.ts`'s `lockVerdict` already asks
++ * of a thread that says it is waiting.
++ *
++ * One step, because the two readers cannot read it for each other: "Post result
++ * comment" writes the ending onto the thread and this decision is taken after it, so
++ * a value passed from one to the other would be missing exactly when the comment was
++ * not posted. Both consume THIS, so the thread's tag and the runner's label always
++ * name the same ending.
++ *
++ * `continue-on-error`, and an empty output is the answer "nothing known open": both
++ * readers take the absent value that way, which is the direction that cannot leave a
++ * node locked. A read that FAILED is not empty — `read-open-under.ts` publishes
++ * `open_under_unread` beside the count — and that one parks, because releasing a node
++ * whose subtree may be working is the error nothing collects.
++ */
++export const openUnderStep = new TypedOutputsStep(
++  {
++    name: "Read the work open under this node",
++    id: "open-under",
++    if: "always()",
++    shell: "bash",
++    env: {
++      GH_TOKEN: "${{ github.token }}",
++      REPO: "${{ github.repository }}",
++      NUMBER: "${{ inputs.number }}",
++    },
++    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, readOpenUnderRef, {
++      repo: "\${REPO}",
++      number: "\${NUMBER}",
++    })}\n`,
++    "continue-on-error": true,
++  },
++  ["open_under", "open_under_unread"] as const,
++);
++
+ export const postResultCommentStep = new TypedOutputsStep(
+   {
+     // The one step that writes this run's ending, for a run that reached the agent and
+@@ -362,6 +405,11 @@ export const postResultCommentStep = new TypedOutputsStep(
+       // agent environment reads.
+       ask: `\${{ inputs.ask || ${claimTurnStep.rawOutputs.ask} }}`,
+       "run-id": "${{ github.run_id }}",
++      // The park (#1118): how much work is open under this node, and whether that
++      // could be read. From the one step that read it, so the tag this comment writes
++      // and the label the runner decides below are the same ending.
++      "open-under": openUnderStep.outputs.open_under,
++      "open-under-unread": openUnderStep.outputs.open_under_unread,
+     })}\n`,
+   },
+   // `notified` is the mention decision the comment just made: the limit notice
+diff --git a/tests/contract/parked-turn.test.ts b/tests/contract/parked-turn.test.ts
+index b55af6131..8f2784ed2 100644
+--- a/tests/contract/parked-turn.test.ts
++++ b/tests/contract/parked-turn.test.ts
+@@ -1,12 +1,18 @@
+ /**
+- * Pins the parked turn's wiring in the generated runner (#208).
++ * Pins the park's wiring in the generated runner (#208, #1118).
+  *
+- * The label a parked run keeps is decided by `decide-turn-ending` from a `parked`
+- * signal the runner reads out of its own ops log — the `dispatch-elsewhere` entry a
+- * child-starting tool writes. If either half of that wiring disappears from the
+- * generated workflow, a parked run's label is removed at job end and the node looks
+- * free while its subtree is still working — the exact state 判断1-A exists to make
+- * visible.
++ * What holds a node is work still open UNDER it, and that is a fact about the
++ * thread. One step reads it (`read-open-under`), and the two steps that decide what
++ * it means both consume that same value: "Post result comment" writes the ending onto
++ * the thread, and "Decide how this turn ended" takes the label from it. If either
++ * half of that wiring disappears from the generated workflow, a parked run's label is
++ * removed at job end and the node looks free while its subtree is still working — the
++ * exact state 判断1-A exists to make visible.
++ *
++ * The other half of the same wiring is what this replaces: the park used to be read
++ * from the run's own ops log (`--parked`, a `dispatch-elsewhere` entry), so a run
++ * that dispatched elsewhere mid-work and then handed off was filed as parked and lost
++ * its dispatch (#1105). No step may name that argument again.
+  */
+ import { describe, expect, test } from "bun:test";
+ import { readFileSync } from "node:fs";
+@@ -14,24 +20,35 @@ import { readFileSync } from "node:fs";
+ type Step = { name?: string; run?: string };
+ type WorkflowDocument = { jobs?: Record<string, { steps?: Step[] }> };
+ 
+-describe("the parked turn's wiring (#208)", () => {
++describe("the park's wiring (#208, #1118)", () => {
+   const workflow = Bun.YAML.parse(
+     readFileSync("dist/.github/workflows/atomaton-runner.yml", "utf8"),
+   ) as WorkflowDocument;
+   const steps = Object.values(workflow.jobs ?? {}).flatMap((job) => job.steps ?? []);
++  const read = steps.find((s) => (s.run ?? "").includes("read-open-under.ts"));
+ 
+-  test("the agent step reads its own ops log through the one script that publishes the signal", () => {
+-    // What the signal IS — an ops-log entry with this op — is held by
+-    // `src/entrypoints/machinery/summarize-run.test.ts`, which runs the script against
+-    // an ops log holding that entry. What a unit test of the script cannot see is that
+-    // the runner has a step running it at all, and that is what is left here.
+-    const read = steps.find((s) => (s.run ?? "").includes("summarize-run.ts"));
+-    expect(read, "the step that reads the ops log must exist").toBeDefined();
++  test("the thread is read by one step of its own", () => {
++    expect(read, "the step that reads the links must exist").toBeDefined();
++    expect(read?.name).toBe("Read the work open under this node");
+   });
+ 
+-  test("the ending decision consumes it", () => {
++  test("the ending decision consumes that read", () => {
+     const decide = steps.find((s) => s.name === "Decide how this turn ended");
+     expect(decide, "the ending decision must exist").toBeDefined();
+-    expect(decide?.run ?? "").toContain("--parked");
++    expect(decide?.run ?? "").toContain("--open-under ");
++    expect(decide?.run ?? "").toContain("--open-under-unread ");
++  });
++
++  test("the ending the comment writes consumes the same one", () => {
++    const comment = steps.find((s) => s.name === "Post result comment");
++    expect(comment, "the result comment must exist").toBeDefined();
++    expect(comment?.run ?? "").toContain("--open-under ");
++    expect(comment?.run ?? "").toContain("--open-under-unread ");
++  });
++
++  test("and nothing derives the park from the run's own ops log any more", () => {
++    for (const step of steps) {
++      expect(step.run ?? "", `${step.name} still asks the ops log for a park`).not.toContain("--parked");
++    }
+   });
+ });
