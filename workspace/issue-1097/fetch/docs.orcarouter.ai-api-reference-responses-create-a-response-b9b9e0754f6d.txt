@@ -1,0 +1,401 @@
+> ## Documentation Index
+> Fetch the complete documentation index at: https://docs.orcarouter.ai/llms.txt
+> Use this file to discover all available pages before exploring further.
+
+# Create a response
+
+> OpenAI Responses API. **Works with every chat model in the
+catalog**, including Anthropic and Gemini ones: models whose
+upstream speaks the Responses protocol natively are served
+directly, the rest are translated to and from their own shape.
+The request you send and the response you get back are the same
+either way.
+
+Server-side tools stay provider-specific — xAI's Agent Tools API
+uses this shape, so any Grok model accepts
+`tools: [{"type": "web_search"}]` / `x_search` /
+`code_interpreter` here.
+
+Provider-native alternatives: `POST /v1/messages` for Anthropic
+([Native Formats / Anthropic](/native-formats/anthropic)) and
+`POST /v1beta/models/{model}:generateContent` for Gemini
+([Native Formats / Gemini](/native-formats/gemini)).
+
+
+
+
+## OpenAPI
+
+````yaml /openapi.yaml post /responses
+openapi: 3.1.0
+info:
+  title: OrcaRouter API
+  version: '2026.04'
+  description: |
+    OrcaRouter is an OpenAI-compatible API gateway that routes your requests
+    directly to upstream providers — OpenAI, Anthropic, Google Gemini,
+    DeepSeek, xAI Grok, Alibaba Qwen, Moonshot Kimi, MiniMax (chat +
+    video), Kling, and ByteDance Seedance (video) — at provider cost
+    price. You pay what the provider charges. We don't add per-token markup.
+
+    This reference documents every endpoint OrcaRouter exposes. If you're
+    already using the OpenAI SDK, the only change required is setting
+    `base_url` to `https://api.orcarouter.ai/v1` and swapping your API key.
+
+    See also:
+
+    - [Privacy Policy](/privacy.html)
+    - [Terms of Service](/terms.html)
+  contact:
+    name: OrcaRouter Support
+    email: support@orcarouter.ai
+    url: https://www.orcarouter.ai
+  license:
+    name: Commercial
+    url: https://www.orcarouter.ai/terms.html
+servers:
+  - url: https://api.orcarouter.ai/v1
+    description: Production
+security:
+  - bearerAuth: []
+tags:
+  - name: Chat
+    description: |
+      OpenAI-compatible chat completions. Supports streaming, tool/function
+      calling, vision, audio input, structured outputs, reasoning, and
+      OrcaRouter-specific routing extensions via `extra_body`.
+  - name: Responses
+    description: |
+      OpenAI Responses API. Works with every chat model in the catalog,
+      including Anthropic and Gemini ones: models whose upstream speaks
+      the Responses protocol natively are served directly, the rest are
+      translated to and from their own shape. Provider-native
+      alternatives remain available at /v1/messages (Anthropic) and
+      /v1beta/.../generateContent (Gemini).
+  - name: Messages
+    description: Anthropic-compatible messages endpoint at POST /v1/messages.
+  - name: Models
+    description: List available models and inspect a single model.
+  - name: Images
+    description: |
+      Image generation via /v1/images/generations and image edits via
+      /v1/images/edits. Behavior matches OpenAI's images API; pass any
+      image-generation model published by the upstream provider.
+  - name: Audio
+    description: |
+      Text-to-speech via /v1/audio/speech. Behavior matches OpenAI's
+      audio API for the speech endpoint.
+  - name: System One
+    description: |
+      Decision models at /v1/systemone. Send a `state` and typed
+      questions; each answer is a probability, a choice or a score.
+  - name: Video
+    description: |
+      Async video generation via /v1/video/generations. Submit a task,
+      poll the task ID. Routed to Kling, Seedance, or MiniMax by the
+      `model` prefix — text-to-video, image-to-video, multimodal
+      reference, and Omni-Video on a single endpoint, switched by which
+      `metadata` fields you supply.
+  - name: Seedance Assets
+    description: >
+      Private trusted asset library for Seedance 2.0 video generation. Create
+      and
+
+      manage **virtual (AIGC)** and **real-human (face-verified)** asset groups
+
+      and the image / video / audio files inside them, then reference an asset
+      by
+
+      `asset://<asset_id>` in a `/v1/video/generations` request. Authenticate
+      with
+
+      your API key.
+  - name: Gemini Native
+    description: |
+      Gemini's native API surface at /v1beta/models/{model}:{action}.
+      Use this for any Gemini capability — chat, multimodal input
+      (image/audio inline_data), function calling, native built-in
+      tools (`googleSearch`, `codeExecution`, `urlContext`), TTS preview
+      models, image-output models, and `thinkingConfig`-controlled
+      reasoning.
+  - name: Cost
+    description: |
+      Per-request cost reporting. Opt in with the
+      `X-OrcaRouter-Include-Cost: true` request header to get the billed
+      cost inline on chat responses (`usage.cost_usd`, or
+      `usageMetadata.costUsd` on the Gemini surface), or look a request
+      up after the fact with `GET /v1/generation?id=<request-id>` using
+      the `X-Orca-Request-Id` header every response returns. See
+      [Per-request cost](/operations/per-request-cost).
+  - name: Tools
+    description: |
+      Pay-per-call tools for agents: discover a tool, inspect its input
+      schema, run it, and read your runs and balance back. Billed to the
+      workspace wallet. See [Tools](/agent-infra/tools/overview).
+paths:
+  /responses:
+    post:
+      tags:
+        - Responses
+      summary: Create a response
+      description: |
+        OpenAI Responses API. **Works with every chat model in the
+        catalog**, including Anthropic and Gemini ones: models whose
+        upstream speaks the Responses protocol natively are served
+        directly, the rest are translated to and from their own shape.
+        The request you send and the response you get back are the same
+        either way.
+
+        Server-side tools stay provider-specific — xAI's Agent Tools API
+        uses this shape, so any Grok model accepts
+        `tools: [{"type": "web_search"}]` / `x_search` /
+        `code_interpreter` here.
+
+        Provider-native alternatives: `POST /v1/messages` for Anthropic
+        ([Native Formats / Anthropic](/native-formats/anthropic)) and
+        `POST /v1beta/models/{model}:generateContent` for Gemini
+        ([Native Formats / Gemini](/native-formats/gemini)).
+      operationId: createResponse
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResponsesRequest'
+      responses:
+        '200':
+          description: OK
+components:
+  schemas:
+    ResponsesRequest:
+      type: object
+      required:
+        - model
+        - input
+      properties:
+        model:
+          type: string
+          example: openai/gpt-4.1
+        input:
+          oneOf:
+            - type: string
+            - type: array
+              items:
+                $ref: '#/components/schemas/ChatMessage'
+        instructions:
+          type: string
+        previous_response_id:
+          type: string
+          description: |
+            ID of a prior response, to continue a multi-turn conversation
+            without resending the full message history.
+        tools:
+          type: array
+          description: |
+            Free-form array of Responses-API tool entries. Each entry's
+            `type` selects the tool. Common values include `function`
+            (a custom function tool, same shape as Chat Completions),
+            `web_search` (built-in web grounding), `mcp` (Model Context
+            Protocol), and `code_interpreter`. Built-in tool calls
+            (`web_search_call`, etc.) are billed per call — see
+            Operations / Billing & Usage.
+          items:
+            type: object
+            properties:
+              type:
+                type: string
+        tool_choice:
+          oneOf:
+            - type: string
+            - type: object
+        temperature:
+          type: number
+        top_p:
+          type: number
+        max_output_tokens:
+          type: integer
+        stream:
+          type: boolean
+        reasoning:
+          type: object
+          description: |
+            OpenAI Responses-API reasoning configuration.
+          properties:
+            effort:
+              type: string
+              enum:
+                - low
+                - medium
+                - high
+        store:
+          type: boolean
+          description: |
+            Whether the upstream may store the request/response. Allowed
+            by default; channel setting `disable_store` can override.
+        metadata:
+          type: object
+    ChatMessage:
+      type: object
+      required:
+        - role
+      properties:
+        role:
+          $ref: '#/components/schemas/ChatMessageRole'
+        content:
+          oneOf:
+            - type: string
+            - type: array
+              items:
+                $ref: '#/components/schemas/ChatMessageContentPart'
+        name:
+          type: string
+        tool_calls:
+          type: array
+          items:
+            $ref: '#/components/schemas/ToolCall'
+        tool_call_id:
+          type: string
+    ChatMessageRole:
+      type: string
+      enum:
+        - system
+        - user
+        - assistant
+        - tool
+        - function
+    ChatMessageContentPart:
+      description: |
+        A single part of a multimodal message. Use an **array** of parts as
+        `ChatMessage.content` when sending anything beyond plain text — images,
+        audio, or any mix. Use a **plain string** for simple text.
+
+        The gateway accepts OpenAI's content-part format for every upstream
+        (OpenAI / Anthropic / Google). OrcaRouter's translation layer adapts:
+
+        - → OpenAI: native target — content parts land in OpenAI's shape.
+        - → Anthropic: `image_url` becomes `{type: image, source: ...}`.
+        - → Google Gemini: `image_url` becomes `inline_data`; `input_audio`
+          becomes `inline_data` with the right MIME.
+
+        Clients don't need provider-specific code.
+      oneOf:
+        - type: object
+          title: Text
+          required:
+            - type
+            - text
+          properties:
+            type:
+              type: string
+              enum:
+                - text
+            text:
+              type: string
+        - type: object
+          title: Image URL
+          description: |
+            Send an image to a vision-capable model. Two URL forms are accepted:
+
+            1. **Remote URL**: any publicly-reachable `https://` link.
+               The upstream provider fetches the bytes.
+            2. **Inline data URI**: `data:image/png;base64,iVBORw0...`
+               (or `image/jpeg`, `image/gif`, `image/webp`). Use this when
+               you don't want to host the image somewhere.
+
+            Each upstream enforces its own per-image size cap. OrcaRouter
+            respects the upstream's limit, so exceeding it surfaces as a
+            400 from the provider. Check the upstream's current vision
+            documentation for the exact number.
+          required:
+            - type
+            - image_url
+          properties:
+            type:
+              type: string
+              enum:
+                - image_url
+            image_url:
+              type: object
+              required:
+                - url
+              properties:
+                url:
+                  type: string
+                  description: |
+                    `https://` URL to an image, OR a `data:<mime>;base64,<data>`
+                    URI for inline images. Supported MIME types:
+                    `image/png`, `image/jpeg`, `image/gif`, `image/webp`.
+                  example: https://example.com/photo.jpg
+                detail:
+                  type: string
+                  description: |
+                    OpenAI-only hint about how carefully to process the image.
+                    Ignored by other providers.
+                  enum:
+                    - auto
+                    - low
+                    - high
+        - type: object
+          title: Audio input (base64)
+          description: |
+            Inline audio for OpenAI audio-input models and Gemini
+            multimodal models. `format` accepts `mp3` / `wav` / `flac`
+            / `ogg` / `webm`.
+          required:
+            - type
+            - input_audio
+          properties:
+            type:
+              type: string
+              enum:
+                - input_audio
+            input_audio:
+              type: object
+              required:
+                - data
+                - format
+              properties:
+                data:
+                  type: string
+                  description: base64-encoded audio
+                format:
+                  type: string
+                  enum:
+                    - wav
+                    - mp3
+    ToolCall:
+      type: object
+      required:
+        - id
+        - type
+        - function
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          enum:
+            - function
+        function:
+          type: object
+          required:
+            - name
+            - arguments
+          properties:
+            name:
+              type: string
+            arguments:
+              type: string
+              description: JSON-encoded argument object
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: API key (sk-orca-...)
+      description: |
+        OrcaRouter API keys look like `sk-orca-...`. Pass them in the
+        `Authorization: Bearer sk-orca-...` header.
+
+````
+
+This documentation is built and hosted on [Mintlify](https://mintlify.com), a developer documentation platform.

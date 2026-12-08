@@ -1,0 +1,358 @@
+# OrcaRouter
+
+- [Agent Security (151 pages)](https://docs.orcarouter.ai/_llms/en/agent-security.txt): Overview & Concepts, White Paper, Threats, Guardrails, Agent Firewall, MCP Security, Shield, Identity & Keys, Recipes, Reference, Compliance Packs & Reports.
+
+## Docs
+
+### Get Started
+
+- [Welcome to OrcaRouter](https://docs.orcarouter.ai/introduction.md): One API. Multi-provider. Zero markup.
+- [Quickstart](https://docs.orcarouter.ai/getting-started/quickstart.md): Make your first OrcaRouter call in under a minute.
+- [Get an API key](https://docs.orcarouter.ai/getting-started/get-api-key.md): Sign up, create an OrcaRouter API key, and authenticate.
+- [Sign in with OrcaRouter (PKCE)](https://docs.orcarouter.ai/getting-started/sign-in-with-orcarouter.md): Let your app obtain an OrcaRouter API key for a user via OAuth 2.0 + PKCE — no manual copy-paste.
+- [Models](https://docs.orcarouter.ai/getting-started/models.md): Discover and pick from the catalog. Models are provider-prefixed (openai/, anthropic/, google/, deepseek/, grok/, qwen/, kimi/, minimax/, z-ai/, kling/, byteplus/).
+- [Cyber Models & the Security Research Tier](https://docs.orcarouter.ai/getting-started/cyber-models.md): Cyber models are gated. A workspace unlocks them through the Security Research tier — work email, passkey, card, policy — and every call is checked against that grant.
+
+### Compatibility
+
+- [OpenAI SDK](https://docs.orcarouter.ai/compatibility/openai-sdk.md): Change one line to use OrcaRouter with the official OpenAI SDK.
+- [Anthropic SDK](https://docs.orcarouter.ai/compatibility/anthropic-sdk.md): Point the official Anthropic SDK at OrcaRouter to call Claude models via /v1/messages.
+- [Google GenAI SDK](https://docs.orcarouter.ai/compatibility/google-genai-sdk.md): Point the google-genai SDK at OrcaRouter to call Gemini models via /v1beta/.
+- [Frameworks & Integrations](https://docs.orcarouter.ai/compatibility/frameworks.md): Wire OrcaRouter into LangChain, the Vercel AI SDK, and any framework that lets you override the OpenAI or Anthropic base URL.
+
+### Native Formats
+
+- [OpenAI-compatible HTTP](https://docs.orcarouter.ai/native-formats/openai-compat.md): Raw HTTP shape for /v1/chat/completions and /v1/responses without an SDK.
+- [Anthropic native HTTP](https://docs.orcarouter.ai/native-formats/anthropic.md): Raw HTTP shape for POST /v1/messages — content blocks, tool use, named SSE events.
+- [Gemini native HTTP](https://docs.orcarouter.ai/native-formats/gemini.md): Call /v1beta/models/{model}:generateContent — the Gemini request format, for Gemini and DeepSeek models.
+
+### Advanced
+
+- [Streaming](https://docs.orcarouter.ai/advanced/streaming.md): Server-Sent Events for incremental output — Chat Completions, Responses, and Anthropic Messages.
+- [Tool calling](https://docs.orcarouter.ai/advanced/tool-calling.md): Pass tools / function declarations and let the model call them.
+- [Vision (image input)](https://docs.orcarouter.ai/advanced/vision.md): Send images to vision-capable models via image_url content parts.
+- [Audio input](https://docs.orcarouter.ai/advanced/audio-input.md): Send audio to a multimodal Gemini model via /v1/chat/completions or the native /v1beta/ path.
+- [Web search](https://docs.orcarouter.ai/advanced/web-search.md): Let the model search the web before answering — via search-preview models or web_search_options.
+- [Structured outputs](https://docs.orcarouter.ai/advanced/structured-outputs.md): Constrain model output to JSON or a JSON schema via response_format.
+- [Reasoning](https://docs.orcarouter.ai/advanced/reasoning.md): Reasoning models across all providers, with one unified effort syntax.
+
+### Other APIs
+
+- [Images](https://docs.orcarouter.ai/other-apis/images.md): Generate and edit images via /v1/images/generations and /v1/images/edits, or via chat completions with imagine-capable models.
+- [Text-to-speech](https://docs.orcarouter.ai/other-apis/tts.md): Generate speech audio from text via /v1/audio/speech (OpenAI shape) or Gemini's native /v1beta/.
+- [System One decisions](https://docs.orcarouter.ai/other-apis/systemone.md): Ask typed questions about a state and get calibrated, machine-readable answers from a decision model via /v1/systemone.
+- [Public Leaderboard API](https://docs.orcarouter.ai/api/public-leaderboard.md): Read the OrcaRouter Arena leaderboard, category boards, trends, and rank badges — public, no API key.
+
+### Features
+
+- [Prompts](https://docs.orcarouter.ai/features/prompts.md): Workspace-scoped prompt registry. Edit once, every bound key picks up the new version on the next call — no redeploy, no SDK change.
+- [Guardrails](https://docs.orcarouter.ai/features/guardrails.md): Workspace-scoped content-policy engine. Attach once, every bound key is screened on the next call — block, mask, or flag prompts and responses with no redeploy and no SDK change.
+
+### Firewall
+
+- [Firewall](https://docs.orcarouter.ai/features/firewall.md): Workspace-scoped policy plane for agent tool calls. Govern what your agents are allowed to do — block, sanitize, hold-for-approval, or cap the cost of every tool call, MCP dispatch, and outbound request, with no change to your agent code.
+- [Firewall Rules](https://docs.orcarouter.ai/features/firewall-rules.md): The matching language behind a firewall policy. Match tool calls by name, skill, arguments, and destination — then allow, audit, deny, sanitize, hold for approval, or cap cost. Deterministic, fail-closed, and safe on the hot path.
+- [Firewall: MCP Servers](https://docs.orcarouter.ai/features/firewall-mcp.md): Register Model Context Protocol servers behind a single audited gateway. Every tools/call — from the bundled server or your own remote MCP servers — is firewall-evaluated before it runs, with SSRF protection and encrypted credentials.
+- [Firewall: Skills](https://docs.orcarouter.ai/features/firewall-skills.md): Scan and risk-score the capabilities your agents install — skills, MCP servers, and plugins — before they can run. A deterministic scanner assigns a risk band and an enforcement mode; the firewall applies that mode on top of every rule verdict.
+
+### Video Generation
+
+- [Kling Video](https://docs.orcarouter.ai/kling-video/overview.md): Async video generation via /v1/video/generations — text-to-video, image-to-video, and Omni-Video (multi-source / multi-shot) on Kling models.
+- [Seedance Video](https://docs.orcarouter.ai/seedance-video/overview.md): Async video generation via /v1/video/generations — text-to-video, image-to-video, multimodal reference (image/video/audio), and video editing on Seedance models.
+- [Seedance Asset Library](https://docs.orcarouter.ai/seedance-video/asset-library.md): Trusted reference assets for Seedance 2.0 — how virtual and real-human asset groups work, file requirements, the verification flow, and how to reference an asset in a video request.
+- [MiniMax Video (H3)](https://docs.orcarouter.ai/minimax-video/overview.md): Async video generation via /v1/video/generations — text-to-video, image-to-video, and multimodal reference (image/video/audio) on MiniMax-H3, with native stereo audio.
+
+### Routing
+
+- [Model Fallbacks](https://docs.orcarouter.ai/routing/model-fallbacks.md): Chain multiple models — if one fails, try the next.
+- [Named Routers](https://docs.orcarouter.ai/routing/named-routers.md): Save a routing strategy and invoke it by name.
+- [Auto Router](https://docs.orcarouter.ai/routing/auto-router.md): orcarouter/auto — let OrcaRouter pick a model per request, matching model strength to how hard the request is.
+- [Fusion (Fable 5-level)](https://docs.orcarouter.ai/routing/fusion.md): Call a curated panel of frontier models behind one slug — they answer in parallel and a judge returns the single strongest answer, cross-checked against the rest. A Fable 5-level option you can call today, OpenAI-compatible.
+- [Routing DSL](https://docs.orcarouter.ai/routing/routing-dsl.md): Programmable per-request routing in YAML + CEL. Match on request shape, task classification, and agent session state, then steer to a model, pool, or router. The advanced strategy tier of a named router — authored in the dashboard, rolled out with shadow and canary.
+- [Session Affinity](https://docs.orcarouter.ai/routing/session-affinity.md): Send one header to keep a conversation on the same model and a warm prompt cache.
+- [Frontier Escalation](https://docs.orcarouter.ai/routing/frontier-escalation.md): Let a router move a conversation to a stronger model when the task outgrows the one it started on.
+- [Free Models](https://docs.orcarouter.ai/routing/free-models.md): The -free tier — what it is, how it is limited, and how to tell its four rejections apart.
+- [Response Headers](https://docs.orcarouter.ai/routing/response-headers.md): X-Orca-* headers that tell you how your request was routed.
+
+### Operations
+
+- [Rate Limits](https://docs.orcarouter.ai/operations/rate-limits.md): OrcaRouter rate-limits per workspace. How to handle 429s.
+- [Errors](https://docs.orcarouter.ai/operations/errors.md): HTTP status codes, error envelope, and how to handle upstream vs OrcaRouter errors.
+- [Billing & usage](https://docs.orcarouter.ai/operations/billing-and-usage.md): How OrcaRouter computes charges, the usage object, and OrcaRouter-specific response headers.
+- [Refunds](https://docs.orcarouter.ai/operations/refunds.md): Refunding a card top-up: window, fee, what is refundable, and how the refund is tracked.
+- [Per-request cost](https://docs.orcarouter.ai/operations/per-request-cost.md): Read the exact billed cost of each request — inline on the response, or looked up afterwards by request id.
+
+#### Observability
+
+- [Observability](https://docs.orcarouter.ai/operations/observability.md): Scrape your workspace's usage, spend, latency and error rate in Prometheus / OpenMetrics format, and trace a single request by its id.
+- [Insights](https://docs.orcarouter.ai/operations/insights.md): The console's analytics page: per-model latency, why a request was routed the way it was, what a router would pick today, where routing would save money, and which apps drive your traffic.
+- [Sessions](https://docs.orcarouter.ai/operations/sessions.md): See an agent run step by step — every model call, its tools, tokens, cost and outcome — by grouping requests with a session header.
+- [Evals](https://docs.orcarouter.ai/operations/evals.md): Score a model or a router against your own test cases, and keep a history of the results.
+
+## API Reference
+
+### System One
+
+- [Ask System One questions](https://docs.orcarouter.ai/api-reference/system-one/ask-system-one-questions.md): Ask typed questions about a `state` and get calibrated answers. No streaming. See [System One decisions](/other-apis/systemone).
+
+## Agent Infra
+
+### Overview
+
+- [Overview](https://docs.orcarouter.ai/agent-infra/overview.md): The infrastructure an agent needs beyond a model: paid tools today, its own identity and a coding plan next. One OrcaRouter key, one workspace wallet.
+
+### Tools
+
+- [Tools](https://docs.orcarouter.ai/agent-infra/tools/overview.md): Pay-per-call tools your agents discover and run through one API: web search, scraping, data enrichment and more. OrcaRouter holds the provider keys; every run is quoted first and billed to your workspace wallet.
+- [Quickstart](https://docs.orcarouter.ai/agent-infra/tools/quickstart.md): Discover a tool, read its input schema and run it — three curl calls with your OrcaRouter API key.
+- [Discover & inspect](https://docs.orcarouter.ai/agent-infra/tools/discover-and-inspect.md): Search the tool catalog by intent, then read a tool's input schema, price and health before you run it. Neither call costs anything.
+- [Run a tool](https://docs.orcarouter.ai/agent-infra/tools/run.md): What happens when you run a tool: the quote, the hold, the firewall check, the provider call and the settle — plus budgets, approvals, rate limits and what the response tells you.
+- [Pricing & billing](https://docs.orcarouter.ai/agent-infra/tools/pricing-and-billing.md): How tools are priced (per call, per result, per unit), what a run is charged, where tool spend comes from, and how to check what you can still spend.
+- [Runs](https://docs.orcarouter.ai/agent-infra/tools/runs.md): Every tool run is recorded with its status, quote, bill and — when request logging is on — its input and output. Read your runs back through the API or browse the whole workspace's runs in the console.
+- [Agent skill](https://docs.orcarouter.ai/agent-infra/tools/agent-skill.md): Give Claude Code, Codex or any agent that reads skills the whole Tools API in one line. The skill teaches discover → inspect → run, budgets, approvals and safe retries.
+- [CLI](https://docs.orcarouter.ai/agent-infra/tools/cli.md): orca-tools: discover, inspect and run tools from a terminal or a script, with stored keys, raw JSON output and scriptable exit codes.
+- [Errors](https://docs.orcarouter.ai/agent-infra/tools/errors.md): Every error the Tools API returns, what it means, whether you were charged, and what to do — including how to decide when a failed run is safe to retry.
+
+### Coming soon
+
+- [OrcaID](https://docs.orcarouter.ai/agent-infra/orcaid/overview.md): Coming soon: an account in your agent's own name — identity, budget, kill switch, inbox and phone number, issued into your OrcaRouter workspace. Names can be reserved today.
+- [OrcaPod](https://docs.orcarouter.ai/agent-infra/orcapod/overview.md): Coming soon: a flat monthly coding plan for any coding agent — frontier and open-weight models behind one router, with usage limits in dollars instead of prompt counts.
+
+## Integrations
+
+### Integrations
+
+- [Overview](https://docs.orcarouter.ai/integrations/overview.md): Connect any agent, editor or desktop client to OrcaRouter. Setup lives in the console: the Connect tab generates it for 40 clients, filled in with your own key.
+- [Codex Model Catalog](https://docs.orcarouter.ai/integrations/codex-model-catalog.md): Serve Codex a catalog of your OrcaRouter routers so it knows their context window. A per-key switch that is off by default, and fails silently when off.
+- [Orca Connect](https://docs.orcarouter.ai/integrations/orca-connect.md): Serve models from your own GPU behind your usual OrcaRouter key. The connector dials out, so there is no inbound port to open, and requests to your models are not billed.
+
+## Governance
+
+### Overview
+
+- [Overview](https://docs.orcarouter.ai/governance/overview.md): Governance on OrcaRouter: see and control what your team spends, get notified, manage who has access, enforce policy and collect audit evidence, all at the workspace level.
+
+### Team management
+
+- [Workspaces](https://docs.orcarouter.ai/governance/team/workspaces.md): Personal and team workspaces on OrcaRouter: what a team workspace shares, how you get one, and how members switch between workspaces.
+- [Members](https://docs.orcarouter.ai/governance/team/members.md): Invite teammates to an OrcaRouter workspace, resend or revoke invitations, remove members and decide what happens to their API keys.
+
+### See your spend
+
+- [Dashboards](https://docs.orcarouter.ai/governance/spend/dashboards.md): Where OrcaRouter shows what you spend: the Usage & ROI and Costs tabs, breakdowns by key, model, member, app and environment, and per-key usage.
+- [Usage report](https://docs.orcarouter.ai/governance/spend/reports.md): The member usage report on OrcaRouter: per-person spend, activity and budget status, filters, CSV export, the Adoption view and aggregate-only member visibility.
+
+### Control your spend
+
+- [Member budgets](https://docs.orcarouter.ai/governance/control/budgets.md): Give each member of an OrcaRouter team workspace a monthly USD budget, and choose whether reaching it only flags the member or blocks their requests.
+- [Key limits](https://docs.orcarouter.ai/governance/control/key-limits.md): Cap each OrcaRouter API key with a lifetime quota, a daily, weekly or monthly spend limit, an expiry date, an allowed-model list and an IP allow-list.
+- [Hard stop vs alert only](https://docs.orcarouter.ai/governance/control/hard-stop-vs-alert.md): Which OrcaRouter spend caps block requests and which only inform you, what each returns, and how to combine them.
+
+### Get notified
+
+- [Low-balance alerts](https://docs.orcarouter.ai/governance/notify/alerts.md): Get an email or a webhook call when your OrcaRouter workspace wallet drops to a threshold, before requests start failing.
+- [Usage digest](https://docs.orcarouter.ai/governance/notify/digests.md): A recurring OrcaRouter email for team workspace admins: spend and its trend, savings, reliability, top use cases and member activity.
+
+### Manage access
+
+- [Roles & permissions](https://docs.orcarouter.ai/governance/access/roles.md): The four OrcaRouter workspace roles, owner, admin, developer and viewer, and exactly what each one can do.
+- [Sign-in & SSO](https://docs.orcarouter.ai/governance/access/sign-in.md): Two-factor authentication and passkeys for OrcaRouter accounts, step-up checks before sensitive actions, and single sign-on.
+- [SCIM directory sync](https://docs.orcarouter.ai/governance/access/scim.md): Provision and deprovision OrcaRouter workspace members from your identity provider with SCIM 2.0: endpoint, bearer token, group-to-role mapping and verified domains.
+
+### Enforce policy
+
+- [Enforce policy](https://docs.orcarouter.ai/governance/policy.md): The workspace policies an OrcaRouter admin governs: guardrails, Agent Firewall, compliance packs and data retention, with who can change each and on which plan.
+
+### Audit & evidence
+
+- [Audit & evidence](https://docs.orcarouter.ai/governance/audit.md): What OrcaRouter records about changes in a workspace, how long it keeps the records, and how to hand evidence to an auditor.
+
+### Plans
+
+- [Plan availability](https://docs.orcarouter.ai/governance/plans.md): Which governance features each OrcaRouter plan includes: Hacker (free), Team and Enterprise.
+
+## Privacy & Security
+
+### Overview
+
+- [Privacy & Security](https://docs.orcarouter.ai/data-protection/overview.md): How OrcaRouter protects the data in your requests — what the model sees, what is stored, where it runs, who holds the keys — and how to verify each control.
+- [Data Handling](https://docs.orcarouter.ai/operations/data-handling.md): What OrcaRouter stores, what we don't, and how long we keep it.
+- [Data Flow & Trust Boundaries](https://docs.orcarouter.ai/privacy/data-flow.md): Where your request goes, what touches it at each step, what is kept and what is not — and where the trust boundaries between your application, OrcaRouter and the model providers sit.
+- [Shared Responsibility](https://docs.orcarouter.ai/privacy/shared-responsibility.md): For each privacy control, what OrcaRouter guarantees and what remains yours — so a compliance claim never rests on a control nobody owns.
+
+### Protect Data
+
+#### Before Inference
+
+- [Sensitive Data Detection](https://docs.orcarouter.ai/privacy/sensitive-data-detection.md): What the gateway can recognize in a request before a model sees it — the built-in personal-data and secret detectors, custom patterns, and where detection runs.
+- [Data Cloaking](https://docs.orcarouter.ai/data-protection/data-cloaking.md): Swap names, emails, card numbers and other identifiers for realistic stand-ins before any model sees them, and put the real values back in the answer. One switch per workspace, no code changes.
+- [Redaction & Tokenization](https://docs.orcarouter.ai/privacy/redaction.md): Two ways to keep a real value away from a model: one-way redaction to a typed tag, or reversible tokenization with Data Cloaking. When to use which, and what each one leaves in your logs.
+
+#### In Transit
+
+- [Encryption in Transit](https://docs.orcarouter.ai/privacy/encryption-in-transit.md): Every hop a request takes is over TLS — from your application to the gateway, and from the gateway to the model provider. What is enforced, and what is not offered.
+
+#### In Use
+
+- [TEE & Remote Attestation](https://docs.orcarouter.ai/data-protection/confidential-computing.md): Run inference inside a Trusted Execution Environment and verify it with remote attestation, so data stays protected while it is being processed.
+- [Trusted Execution Environments (TEE)](https://docs.orcarouter.ai/privacy/tee.md): What a TEE is, what it protects the model's memory from, and what it does and does not cover on the path of a request.
+- [Remote Attestation](https://docs.orcarouter.ai/privacy/remote-attestation.md): The signed statement a TEE produces about what is running inside it — what it contains, who signs it, and what it changes about trust.
+- [Attestation Verification](https://docs.orcarouter.ai/privacy/attestation-verification.md): The checks that turn an attestation from a claim into evidence: signature chain, measurements, freshness — and why an unverified attestation is worth nothing.
+
+#### At Rest
+
+- [Encryption at Rest](https://docs.orcarouter.ai/privacy/encryption-at-rest.md): Which stored data OrcaRouter encrypts at the application layer, with what, and what stays out of scope.
+- [Post-Quantum Encrypted Storage](https://docs.orcarouter.ai/data-protection/post-quantum-encryption.md): Request logs you choose to keep are sealed with hybrid post-quantum encryption — ML-KEM-768 + X25519 wrapping AES-256-GCM — so a copy of the database taken today stays unreadable later.
+- [SCUTTLE](https://docs.orcarouter.ai/privacy/scuttle.md): The open-source component that seals stored request logs with hybrid post-quantum encryption — what it is, where its source lives, and what it is used for.
+
+### Control Data
+
+#### Routing & Egress
+
+- [Data Egress Controls](https://docs.orcarouter.ai/privacy/egress-controls.md): Where data can leave through an agent's tool calls — the Agent Firewall's egress rules from the privacy angle — and why controlling the model provider is a separate control.
+- [Provider Allow / Deny Policies](https://docs.orcarouter.ai/privacy/provider-allow-deny.md): The controls that bound which model providers a request can reach — per-key model limits, routing pins and BYOK — and the one control that does not exist.
+- [Fail-Closed Routing](https://docs.orcarouter.ai/privacy/fail-closed-routing.md): Which privacy controls refuse a request rather than let it through when they cannot be satisfied — and which ones you have to switch to fail-closed yourself.
+
+#### Zero Data Retention
+
+- [Zero Data Retention (ZDR)](https://docs.orcarouter.ai/operations/zero-data-retention.md): Prompt and response bodies are not logged unless you turn logging on. A Zero Data Retention agreement locks logging off and routes your traffic only to zero-retention upstreams.
+- [Data retention configuration](https://docs.orcarouter.ai/security/compliance/retention.md): llm log retention on the OrcaRouter gateway — request logs default to 30 days, are server-clamped to a 180-day hard maximum, and feed a 30-day deletion-grace erasure cascade you configure from the console.
+- [Metadata Retention](https://docs.orcarouter.ai/privacy/metadata-retention.md): What OrcaRouter keeps about a request when it keeps no content, how long each record lives, and which windows you can shorten.
+- [Right-to-erasure and DSAR](https://docs.orcarouter.ai/security/compliance/right-to-erasure.md): gdpr erasure llm — self-serve a data-subject access request on the OrcaRouter gateway: export your data, delete your account, ride out a 30-day grace window, then a PII scrub cascade-purges guardrail matches, request logs, and firewall events.
+
+#### Data Residency
+
+- [Data Residency](https://docs.orcarouter.ai/data-protection/data-residency.md): Keep inference inside a country or region you choose, so your requests are processed where your regulation requires.
+- [Set data residency](https://docs.orcarouter.ai/security/compliance/data-residency.md): ai data residency on the OrcaRouter gateway — pick the region your signed compliance reports are stored and served under, change it as an Admin, and understand why it stamps evidence rather than geo-pinning inference.
+- [Cross-region report restrictions](https://docs.orcarouter.ai/security/compliance/cross-region.md): How OrcaRouter enforces data residency report restrictions — a signed compliance report is served only under a matching declared region, and a cross-region read is withheld rather than handed over under a residency it can't satisfy.
+
+#### Keys & Secrets
+
+- [Bring Your Own Key (BYOK)](https://docs.orcarouter.ai/operations/byok.md): Attach your own upstream provider keys to a workspace and route through OrcaRouter while your provider invoices you directly.
+- [Key Rotation & Revocation](https://docs.orcarouter.ai/privacy/key-rotation.md): Rotating and revoking inference keys and BYOK provider keys: what each operation does, how fast a revoked key stops working, and what it clears.
+- [Provider Credential Isolation](https://docs.orcarouter.ai/privacy/provider-credential-isolation.md): How the provider keys you attach with BYOK are kept to your workspace, out of logs, and away from your inference keys.
+
+#### Caching
+
+- [Prompt Cache](https://docs.orcarouter.ai/privacy/prompt-cache.md): How provider prompt caching works through OrcaRouter — which directives pass through, what the gateway adds, how cache hits are reported and billed.
+- [Prefix / KV Cache](https://docs.orcarouter.ai/privacy/prefix-cache.md): A provider's prefix cache only helps if the next turn reaches the same upstream. Session affinity is the gateway's side of that — and it stores a pin, not content.
+- [Provider-Side Cache](https://docs.orcarouter.ai/privacy/provider-side-cache.md): The only place a prompt is ever cached is at the provider, under the provider's terms — what that means for scope, lifetime and zero retention.
+- [Cache Isolation](https://docs.orcarouter.ai/privacy/cache-isolation.md): Why a cached answer can never reach another user, workspace or tenant through OrcaRouter.
+- [Cache TTL](https://docs.orcarouter.ai/privacy/cache-ttl.md): How long a session pin lives on the gateway — matched to each provider's cache window — and how long provider caches themselves last.
+- [ZDR & Cache Compatibility](https://docs.orcarouter.ai/privacy/zdr-cache.md): What Zero Data Retention changes about caching — what the gateway stops doing, what it forces upstream, and what still passes through.
+
+#### Provider Privacy
+
+- [Provider Data Policies](https://docs.orcarouter.ai/privacy/provider-privacy.md): What a model provider receives from OrcaRouter, whose terms apply to it, how to see which models have a zero-retention route, and what OrcaRouter itself does with your prompts.
+- [Provider ZDR](https://docs.orcarouter.ai/privacy/provider-zdr.md): Which upstreams count as zero-retention, how a model gets a zero-retention route, and how to see it before you build against a model.
+- [Provider Retention](https://docs.orcarouter.ai/privacy/provider-retention.md): What a model provider keeps after serving your request depends on the route — platform, BYOK or zero-retention — and on the provider's own terms.
+- [Training & Model Improvement Policies](https://docs.orcarouter.ai/privacy/training-policies.md): Whether your prompts are used to train or improve models — OrcaRouter's commitment, and where each provider's commitment comes from.
+- [Approved Providers](https://docs.orcarouter.ai/privacy/approved-providers.md): How to express an approved set of providers on the gateway, keep traffic inside it, and show which providers were actually reached.
+
+#### Isolation
+
+- [Tenant Isolation](https://docs.orcarouter.ai/privacy/tenant-isolation.md): How one workspace's keys, logs, policies and credentials are kept apart from every other workspace's, and how one request is kept apart from the next.
+- [Request Isolation](https://docs.orcarouter.ai/privacy/request-isolation.md): Each request is handled with its own in-memory state and discarded when the response closes — nothing from one request is visible to the next, even on the same key.
+
+### Verify
+
+#### Audit & Evidence
+
+- [Audit Logs](https://docs.orcarouter.ai/privacy/audit-logs.md): The records OrcaRouter keeps of who did what — key, policy and membership changes, screening verdicts, approvals, and who opened stored request bodies — and where each one is read.
+- [Request Security Metadata](https://docs.orcarouter.ai/privacy/request-security-metadata.md): The response headers that tell you, per request, which privacy controls were in effect — and the habit of capturing them in your own logs.
+- [Residency Evidence](https://docs.orcarouter.ai/privacy/residency-evidence.md): What can be shown about where data was processed and where evidence is stored — the region stamp on signed reports, and the limits of that proof.
+- [ZDR Evidence](https://docs.orcarouter.ai/privacy/zdr-evidence.md): How to show that a request, a key and a workspace were under Zero Data Retention — per response, in the console, and in the usage log.
+- [Encryption Evidence](https://docs.orcarouter.ai/privacy/encryption-evidence.md): How to see that stored request logs are sealed, record by record, and what the console shows when they are not.
+- [Policy Decision Logs](https://docs.orcarouter.ai/privacy/policy-decision-logs.md): The records of every guardrail and firewall decision — what is captured, what is deliberately not, how long they live, and how to export them.
+
+#### Attestation
+
+- [TEE Measurements](https://docs.orcarouter.ai/privacy/tee-measurements.md): What the hashes inside an attestation cover, why they are the part that proves which code is running, and how to know what values to expect.
+- [Verification Guide](https://docs.orcarouter.ai/privacy/verification-guide.md): A checklist for verifying confidential inference end to end — what to collect, what to check, and what to keep — written for the person who has to show it to an auditor.
+
+### Compliance & Governance
+
+- [Compliance overview](https://docs.orcarouter.ai/security/compliance/overview.md): ai compliance on the OrcaRouter gateway — install a framework pack, observe before you enforce, and ship Ed25519-signed reports your auditor can verify.
+- [SOC 2 for AI gateways](https://docs.orcarouter.ai/security/compliance/soc2.md): A practical soc 2 ai walkthrough — install the SOC 2 pack, map Trust Services clauses to live guardrail and firewall controls, and produce signed evidence an auditor can verify.
+- [GDPR for LLM apps](https://docs.orcarouter.ai/security/compliance/gdpr.md): gdpr llm — install the GDPR pack on the OrcaRouter gateway to minimise personal data before it reaches a model, evidence cross-border transfers, set residency, and serve a real right-to-erasure on a hosted LLM app.
+- [HIPAA for healthcare AI agents](https://docs.orcarouter.ai/security/compliance/hipaa.md): hipaa ai — install the HIPAA pack on the OrcaRouter gateway to redact PHI from prompts, outputs, and tool egress, with signed evidence. The BAA stays your organization's responsibility.
+- [CCPA / CPRA for AI](https://docs.orcarouter.ai/security/compliance/ccpa.md): ccpa ai — install the CCPA / CPRA pack on the OrcaRouter gateway to keep California consumer and sensitive personal information off a model, log decisions as recordkeeping evidence, and ship a signed report your auditor can verify.
+- [EU AI Act compliance for AI agents](https://docs.orcarouter.ai/security/compliance/eu-ai-act.md): eu ai act compliance for AI agents on the OrcaRouter gateway — install the EU AI Act pack to enforce prohibited-practice guards, transparency disclosure, and record-keeping, then ship a signed report.
+- [NIST AI RMF alignment for AI agents](https://docs.orcarouter.ai/security/compliance/nist-ai-rmf.md): Map your AI agent to the nist ai rmf on the OrcaRouter gateway — install the NIST AI RMF pack to materialize Map/Measure/Manage controls as live guardrails, observe first, then ship a signed report.
+- [ISO/IEC 27001 for AI systems](https://docs.orcarouter.ai/security/compliance/iso-27001.md): A practical iso 27001 ai guide — install the ISO/IEC 27001 pack, map Annex A controls to live guardrail enforcement, and produce signed evidence an auditor can verify.
+- [DPA & BAA](https://docs.orcarouter.ai/privacy/dpa-baa.md): The data processing agreement and business associate agreement OrcaRouter offers, what each one is for, and which controls on the gateway depend on having one.
+- [Subprocessors](https://docs.orcarouter.ai/privacy/subprocessors.md): The categories of third parties that process data on OrcaRouter's behalf, what each one receives, and where the authoritative list is maintained.
+
+### Architecture & Trust
+
+- [Privacy Architecture](https://docs.orcarouter.ai/privacy/architecture.md): The components a request touches inside OrcaRouter, which of them hold content and for how long, and where each privacy control is enforced.
+- [Privacy Threat Model](https://docs.orcarouter.ai/privacy/threat-model.md): The ways data can leak on the path through an AI gateway, and the control on this site that answers each one.
+- [Control Plane vs Data Plane](https://docs.orcarouter.ai/privacy/control-plane-data-plane.md): Inference traffic and management actions run on different surfaces with different credentials, so a leaked inference key cannot read your logs or change your policies.
+- [Subprocessor Architecture](https://docs.orcarouter.ai/privacy/subprocessor-architecture.md): How one request fans out to third parties — which subprocessor sees what, on which path, and how routing decides which model provider is involved.
+
+### Recipes
+
+- [Build a ZDR Application](https://docs.orcarouter.ai/privacy/recipes/zdr-application.md): Step by step: put a workspace under Zero Data Retention, keep every route zero-retention, prove it on every response, and handle the one error ZDR adds.
+- [Prevent Sensitive Data Egress](https://docs.orcarouter.ai/privacy/recipes/prevent-egress.md): Three layers that stop data leaving through an agent — refuse secrets at the prompt, sanitize tool arguments, and lock outbound destinations.
+- [Route PHI Only to Approved Models](https://docs.orcarouter.ai/privacy/recipes/route-phi.md): Keep protected health information on a short list of models and zero-retention routes — with key model limits doing the enforcing, and the HIPAA pack doing the screening.
+- [Keep AI Traffic in the EU](https://docs.orcarouter.ai/privacy/recipes/keep-traffic-in-eu.md): Three layers for an EU-only posture — in-region processing for the models you use, EU-stamped evidence, and your own EU provider deployments through BYOK.
+- [Run Inference in a TEE](https://docs.orcarouter.ai/privacy/recipes/run-in-tee.md): What changes in your application when confidential inference is on for a workspace — which is almost nothing — and what to add so you can prove it.
+- [Verify Remote Attestation](https://docs.orcarouter.ai/privacy/recipes/verify-attestation.md): Turn attestation evidence into a pass/fail gate in your own code — obtain the vendor root independently, pin expected measurements, check freshness, and refuse on failure.
+- [Configure BYOK](https://docs.orcarouter.ai/privacy/recipes/configure-byok.md): Put your own provider account in the path — attach a key, decide what happens when it cannot serve, attest it for ZDR, and add rotation to your runbook.
+- [Configure No-Cache Inference](https://docs.orcarouter.ai/privacy/recipes/no-cache-inference.md): Make sure nothing about a request is cached anywhere on the path — on the gateway, in session pins, or at the provider.
+- [Configure Maximum-Privacy Routing](https://docs.orcarouter.ai/privacy/recipes/maximum-privacy.md): The strictest configuration the gateway supports today, layered from what the model sees to what is stored to what is refused — and what each layer costs you in convenience.
+
+## OpenAPI Specs
+
+- [openapi](/ar/openapi.yaml)
+- [openapi](/de/openapi.yaml)
+- [openapi](/es/openapi.yaml)
+- [openapi](/fr/openapi.yaml)
+- [openapi](/it/openapi.yaml)
+- [openapi](/ja/openapi.yaml)
+- [openapi](/ko/openapi.yaml)
+- [openapi](/openapi.yaml)
+- [openapi](/pl/openapi.yaml)
+- [openapi](/pt/openapi.yaml)
+- [openapi](/ru/openapi.yaml)
+- [openapi](/vi/openapi.yaml)
+- [openapi](/zh-Hant/openapi.yaml)
+- [openapi](/zh/openapi.yaml)
+
+> The links below point to documentation indexes. Follow each `/_llms/` index recursively until you reach documentation pages.
+
+## Indexes
+
+- [English / Agent Security (151 pages)](https://docs.orcarouter.ai/_llms/en/agent-security.txt): Overview & Concepts, White Paper, Threats, Guardrails, Agent Firewall, MCP Security, Shield, Identity & Keys, Recipes, Reference, Compliance Packs & Reports.
+- [Chinese (307 pages)](https://docs.orcarouter.ai/_llms/zh.txt): 文档, API 参考, 智能体基础设施, 智能体安全, 集成, 治理, 隐私与安全.
+- [Chinese / 智能体安全 (151 pages)](https://docs.orcarouter.ai/_llms/zh/tab-acbeef9f.txt): 概览与概念, White Paper, 威胁, 防护栏, 智能体防火墙, MCP 安全, Shield, 身份与密钥, 实战范例, 参考, 合规包与报告.
+- [Traditional Chinese (307 pages)](https://docs.orcarouter.ai/_llms/zh-hant.txt): 文件, API 參考, 代理基礎設施, 代理安全, 整合, 治理, 隱私與安全.
+- [Traditional Chinese / 代理安全 (151 pages)](https://docs.orcarouter.ai/_llms/zh-hant/tab-4480a033.txt): 概覽與概念, White Paper, 威脅, 防護欄, 代理防火牆, MCP 安全, Shield, 身分與金鑰, 實戰範例, 參考, 合規包與報告.
+- [Japanese (307 pages)](https://docs.orcarouter.ai/_llms/ja.txt): ドキュメント, API リファレンス, エージェントインフラ, エージェントセキュリティ, 連携, ガバナンス, プライバシーとセキュリティ.
+- [Japanese / エージェントセキュリティ (151 pages)](https://docs.orcarouter.ai/_llms/ja/tab-b516e344.txt): 概要とコンセプト, White Paper, 脅威, ガードレール, エージェントファイアウォール, MCP セキュリティ, Shield, ID とキー, レシピ, リファレンス, コンプライアンスパックとレポート.
+- [Korean (307 pages)](https://docs.orcarouter.ai/_llms/ko.txt): 문서, API 참조, 에이전트 인프라, 에이전트 보안, 통합, 거버넌스, 개인정보 보호 및 보안.
+- [Korean / 에이전트 보안 (151 pages)](https://docs.orcarouter.ai/_llms/ko/tab-3d9c99fa.txt): 개요 및 개념, White Paper, 위협, 가드레일, 에이전트 방화벽, MCP 보안, Shield, 자격 증명 및 키, 레시피, 참조, 컴플라이언스 팩 및 리포트.
+- [French (307 pages)](https://docs.orcarouter.ai/_llms/fr.txt): Documentation, Référence API, Infrastructure des agents, Sécurité des agents, Intégrations, Gouvernance, Confidentialité et sécurité.
+- [French / Sécurité des agents (151 pages)](https://docs.orcarouter.ai/_llms/fr/securite-des-agents.txt): Vue d'ensemble et concepts, White Paper, Menaces, Garde-fous, Pare-feu d'agent, Sécurité MCP, Shield, Identité et clés, Recettes, Référence, Packs de conformité et rapports.
+- [French / Confidentialité et sécurité (72 pages)](https://docs.orcarouter.ai/_llms/fr/confidentialite-et-securite.txt): Vue d’ensemble, Protéger les données, Contrôler les données, Vérifier, Conformité et gouvernance, Architecture et confiance, Recettes.
+- [Spanish (307 pages)](https://docs.orcarouter.ai/_llms/es.txt): Documentación, Referencia API, Infraestructura de agentes, Seguridad de agentes, Integraciones, Gobernanza, Privacidad y seguridad.
+- [Spanish / Seguridad de agentes (151 pages)](https://docs.orcarouter.ai/_llms/es/seguridad-de-agentes.txt): Visión general y conceptos, White Paper, Amenazas, Barreras de protección, Firewall de agentes, Seguridad MCP, Shield, Identidad y claves, Recetas, Referencia, Packs de cumplimiento e informes.
+- [Spanish / Privacidad y seguridad (72 pages)](https://docs.orcarouter.ai/_llms/es/privacidad-y-seguridad.txt): Visión general, Proteger los datos, Controlar los datos, Verificar, Cumplimiento y gobernanza, Arquitectura y confianza, Recetas.
+- [German (307 pages)](https://docs.orcarouter.ai/_llms/de.txt): Dokumentation, API-Referenz, Agenten-Infrastruktur, Agentensicherheit, Integrationen, Governance, Datenschutz & Sicherheit.
+- [German / Agentensicherheit (151 pages)](https://docs.orcarouter.ai/_llms/de/agentensicherheit.txt): Überblick & Konzepte, White Paper, Bedrohungen, Schutzplanken, Agenten-Firewall, MCP-Sicherheit, Shield, Identität und Schlüssel, Rezepte, Referenz, Compliance-Packs & Berichte.
+- [German / Datenschutz & Sicherheit (72 pages)](https://docs.orcarouter.ai/_llms/de/datenschutz-and-sicherheit.txt): Überblick, Daten schützen, Daten steuern, Nachweisen, Compliance & Governance, Architektur & Vertrauen, Rezepte.
+- [Portuguese (307 pages)](https://docs.orcarouter.ai/_llms/pt.txt): Documentação, Referência da API, Infraestrutura de agentes, Segurança de agentes, Integrações, Governança, Privacidade e segurança.
+- [Portuguese / Segurança de agentes (151 pages)](https://docs.orcarouter.ai/_llms/pt/seguranca-de-agentes.txt): Visão geral e conceitos, White Paper, Ameaças, Barreiras de proteção, Firewall de agentes, Segurança MCP, Shield, Identidade e chaves, Receitas, Referência, Packs de conformidade e relatórios.
+- [Russian (307 pages)](https://docs.orcarouter.ai/_llms/ru.txt): Документация, Справочник API, Инфраструктура агентов, Безопасность агентов, Интеграции, Управление, Конфиденциальность и безопасность.
+- [Russian / Безопасность агентов (151 pages)](https://docs.orcarouter.ai/_llms/ru/bezopasnost-agentov.txt): Обзор и концепции, White Paper, Угрозы, Защитные барьеры, Файрвол агента, Безопасность MCP, Shield, Идентификация и ключи, Рецепты, Справочник, Пакеты комплаенса и отчёты.
+- [Vietnamese (307 pages)](https://docs.orcarouter.ai/_llms/vi.txt): Tài liệu, Tham chiếu API, Hạ tầng agent, Bảo mật agent, Tích hợp, Quản trị, Quyền riêng tư & bảo mật.
+- [Vietnamese / Bảo mật agent (151 pages)](https://docs.orcarouter.ai/_llms/vi/bao-mat-agent.txt): Tổng quan & khái niệm, White Paper, Mối đe dọa, Rào chắn bảo vệ, Tường lửa agent, Bảo mật MCP, Shield, Danh tính & khóa, Công thức, Tham chiếu, Gói tuân thủ & báo cáo.
+- [Italian (307 pages)](https://docs.orcarouter.ai/_llms/it.txt): Documentazione, Riferimento API, Infrastruttura per agenti, Sicurezza degli agenti, Integrazioni, Governance, Privacy e sicurezza.
+- [Italian / Sicurezza degli agenti (151 pages)](https://docs.orcarouter.ai/_llms/it/sicurezza-degli-agenti.txt): Panoramica e concetti, White Paper, Minacce, Guardrail, Firewall dell'agente, Sicurezza MCP, Shield, Identità e chiavi, Ricette, Riferimento, Pack di compliance e report.
+- [Polish (307 pages)](https://docs.orcarouter.ai/_llms/pl.txt): Dokumentacja, Dokumentacja API, Infrastruktura agentów, Bezpieczeństwo agentów, Integracje, Zarządzanie, Prywatność i bezpieczeństwo.
+- [Polish / Bezpieczeństwo agentów (151 pages)](https://docs.orcarouter.ai/_llms/pl/bezpieczenstwo-agentow.txt): Przegląd i koncepcje, White Paper, Zagrożenia, Bariery ochronne, Firewall agenta, Bezpieczeństwo MCP, Shield, Tożsamość i klucze, Przepisy, Dokumentacja referencyjna, Pakiety zgodności i raporty.
+- [Arabic (307 pages)](https://docs.orcarouter.ai/_llms/ar.txt): التوثيق, مرجع API, البنية التحتية للوكلاء, أمان الوكلاء, التكاملات, الحوكمة, الخصوصية والأمان.
+- [Arabic / أمان الوكلاء (151 pages)](https://docs.orcarouter.ai/_llms/ar/aman-alwklae.txt): نظرة عامة والمفاهيم, White Paper, التهديدات, حواجز الحماية, جدار حماية الوكيل, أمان MCP, Shield, الهوية والمفاتيح, الوصفات, مرجع, حزم الامتثال والتقارير.
+
+
+This documentation is built and hosted on [Mintlify](https://mintlify.com), a developer documentation platform.

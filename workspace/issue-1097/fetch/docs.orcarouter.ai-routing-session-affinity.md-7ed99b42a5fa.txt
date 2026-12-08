@@ -1,0 +1,211 @@
+> ## Documentation Index
+> Fetch the complete documentation index at: https://docs.orcarouter.ai/llms.txt
+> Use this file to discover all available pages before exploring further.
+
+# Session Affinity
+
+> Send one header to keep a conversation on the same model and a warm prompt cache.
+
+Multi-turn conversations are cheapest when every turn lands on the same
+model and hits the same prompt cache: the cache stays
+warm, so the shared prefix of your conversation is billed at the cached
+input rate instead of the full one. If OrcaRouter re-balances your traffic
+between turns, that cache is cold every time.
+
+Tell OrcaRouter which turns belong together by sending a session header:
+
+```bash theme={null}
+curl https://api.orcarouter.ai/v1/chat/completions \
+  -H "Authorization: Bearer sk-orca-..." \
+  -H "Content-Type: application/json" \
+  -H "X-OrcaRouter-Session-Id: conv-9f3c1a" \
+  -d '{
+    "model": "orcarouter/production-chat",
+    "messages": [{"role": "user", "content": "..."}]
+  }'
+```
+
+Reuse the same value for every turn of the same conversation. Use a fresh
+value when a new conversation starts. That's the whole integration.
+
+What you get:
+
+* **Model stickiness** — once a router commits a conversation to a model,
+  later turns reuse it instead of being re-picked by the strategy.
+* **Cache stickiness** — later turns are served where the prompt cache
+  from earlier turns lives.
+* **Escalation** — a resolvable session is what lets a router observe a
+  conversation across turns and move it to a stronger model when it gets
+  harder.
+
+## Which header
+
+The first header present wins:
+
+| Priority | Header | Notes |
+| - | - | - |
+| 1 | `X-OrcaRouter-Session-Id` | The explicit one. Prefer this. |
+| 2 | `X-Conversation-Id` | Anthropic-CLI compatibility. |
+| 3 | `session-id` | Codex root session id. |
+| 4 | `thread-id` | Codex per-thread id. |
+| 5 | `x-codex-parent-thread-id` | Spawned sub-agent to its parent. |
+| 6 | `X-Session-Id` | Provider cache-namespace header. Short-window pins only. |
+
+The value is opaque to us — any stable string works. It is hashed before
+it is used as a cache key, and only a short digest of it ever reaches
+server logs.
+
+## If you send no header
+
+OrcaRouter still tries to identify the conversation from the request body,
+in this order:
+
+1. `prompt_cache_key` (OpenAI) — requests sharing one share a cacheable
+   prefix by definition.
+2. `conversation` / `conversation.id` (Responses API).
+3. `metadata.user_id` (Anthropic), when it carries a Claude Code session
+   uuid.
+4. Failing all of those, a **prefix fingerprint** of the conversation
+   itself — see the next section.
+
+So Codex and Claude Code get session affinity without any change on your
+side. Fields that identify a *user* rather than a conversation (for
+example `safety_identifier`, or a plain `metadata.user_id`) are
+deliberately ignored — gluing all of a user's unrelated conversations
+together concentrates traffic without any cache benefit.
+
+### How the prefix fingerprint works
+
+Most chat clients build each turn by appending to the previous one, so
+the *start* of the conversation never changes:
+
+```json theme={null}
+// turn 1
+{"messages": [
+  {"role": "system", "content": "You are a support agent for Acme."},
+  {"role": "user", "content": "My order hasn't arrived."}
+]}
+
+// turn 2 — same head, more messages after it
+{"messages": [
+  {"role": "system", "content": "You are a support agent for Acme."},
+  {"role": "user", "content": "My order hasn't arrived."},
+  {"role": "assistant", "content": "Sorry to hear that. What's the order number?"},
+  {"role": "user", "content": "A-10042"}
+]}
+```
+
+OrcaRouter hashes that head into a pseudo session id: the top-level
+`system` (Anthropic) and `instructions` (Responses API) fields when
+present, plus the first message of `messages` or `input` and, when that
+is a different one, the first `user` message. Both turns above produce
+the same id, so they pin to the same model and cache with no change
+on your side.
+
+What changes the fingerprint, and therefore drops the pin:
+
+* **Anything in the head differs between turns.** A timestamp, today's
+  date, or a per-request id written into the system prompt is the usual
+  culprit. It also defeats the provider's prompt cache, so it is worth
+  fixing either way.
+* **Your client compacts or summarizes the history**, rewriting the first
+  messages. The provider cache is cold at that point anyway, so nothing
+  of value is lost.
+
+What the fingerprint never does:
+
+* It does not apply to non-conversation requests: an empty `messages`,
+  or `input` outside the Responses API (an embedding, for example).
+* It skips `previous_response_id` continuations. Their `input` carries
+  only the new turn, so there is no stable head to hash. Send
+  `prompt_cache_key` or a session header on that path.
+* It never crosses accounts. Two accounts sending the same head get
+  separate pins.
+* It ignores Anthropic `cache_control` markers, since clients move them
+  between turns.
+
+The fingerprint is a fallback, not a substitute for the header. If you
+control the client, send `X-OrcaRouter-Session-Id`: it survives
+compaction and rewrites, and it is what unlocks the long model pin
+described below.
+
+A request with no session header, none of the body fields above, and no
+conversation-shaped body routes independently every time.
+
+## How long stickiness lasts
+
+| Pin | Lifetime |
+| - | - |
+| Model (which model serves the conversation) | The provider's prompt-cache window: 60 minutes for DeepSeek, 5 minutes for everything else. Extended to as long as 30 days when the session id came from a session header, a Responses `conversation` id, or a Claude Code session id. |
+| Cache (where the prompt cache lives) | The prompt-cache window only — never extended. |
+| Routing DSL `affinity_ttl` | Whatever the matched rule declares, clamped to between 1 second and 6 hours. |
+
+The long model pin exists for continuity, not cache hits: a conversation
+reopened after a long gap still resolves to the same model, so its request
+format stays compatible. Session ids resolved from `prompt_cache_key`,
+`X-Session-Id`, or the prefix fingerprint never get the long window — the
+first two may be app-wide rather than per-conversation, and a fingerprint
+is minted for every conversation head, so freezing a model choice for a
+month on any of them would overreach.
+
+## When a pin is dropped
+
+Every pin is soft. It is skipped, never enforced, when it would be wrong:
+
+* Pins are recorded only after a **served, successful** response (HTTP
+  \< 400, no cross-model fallback). A turn that was denied or that failed
+  over to another model never pins.
+* If the pinned cache can no longer serve your model, the request falls
+  back to normal selection.
+* A pinned model that is no longer in the router's allowed models is
+  ignored and the strategy runs normally.
+
+In every one of those cases the request is served as usual — the next
+successful turn re-records the pin.
+
+## Where it applies
+
+* **Named routers** — session-aware by default. Every router you create
+  gets it unless you explicitly turn it off, and the built-in
+  `orcarouter/auto` ships with it on. See
+  [Named Routers](https://docs.orcarouter.ai/routing/named-routers.md).
+* **Other built-in routers** — `orcarouter/free`, `orcarouter/fusion`
+  (and `-mini` / `-flash`) and `orcarouter/pod` are session-aware too.
+  `orcarouter/free` keeps its model pin only for the prompt-cache window,
+  never the 30-day extension; the `fusion` routers keep each model's
+  prompt cache warm but do not pin which models answer.
+* **Routers with escalation enabled** — session-awareness is forced on,
+  since escalation needs to observe a conversation across turns.
+* **Routing DSL routers** — the model pin does not apply (rules are
+  re-evaluated every turn, so a pin would bypass the matched rule's own
+  constraints). Cache stickiness comes from the rule's `session_aware`
+  and `affinity_ttl` instead. See [Routing DSL](https://docs.orcarouter.ai/routing/routing-dsl.md).
+* **Direct single-model calls** — there is only one model, so there is
+  nothing to pin.
+
+## Checking it worked
+
+Send two turns of the same conversation with the same session header and
+compare the `X-Orca-Resolved-Model` response header on both. The same
+value on every turn means the model pin is holding; a value that changes
+turn to turn means the conversation isn't being recognised — check that
+the header is actually reaching us and that the router has session
+awareness enabled. See [Response Headers](https://docs.orcarouter.ai/routing/response-headers.md).
+
+A warm cache shows up in the usage block: `cached_tokens` under
+`prompt_tokens_details` climbs on the second and later turns once the
+prefix is being reused.
+
+## Deliberately breaking the pin
+
+One feature moves a pinned conversation on purpose:
+[Frontier Escalation](https://docs.orcarouter.ai/routing/frontier-escalation.md) lifts a single
+session to a stronger pool when the task outgrows the model it started
+on. So a resolved model that changes mid-conversation is not always a
+lost pin — if the router has escalation enabled, check the
+`X-Orca-Session-Tier` response header before you go looking for a bug.
+Escalation requires session awareness, and turns it on for the router
+when you enable it.
+
+
+This documentation is built and hosted on [Mintlify](https://mintlify.com), a developer documentation platform.

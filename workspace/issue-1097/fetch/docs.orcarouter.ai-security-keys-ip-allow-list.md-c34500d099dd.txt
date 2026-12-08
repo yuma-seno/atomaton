@@ -1,0 +1,208 @@
+> ## Documentation Index
+> Fetch the complete documentation index at: https://docs.orcarouter.ai/llms.txt
+> Use this file to discover all available pages before exploring further.
+
+# IP allow-list a key: pin a key to trusted source addresses
+
+> Set up an ip whitelist api key on OrcaRouter with allow_ips — pin a key to specific source IPs or CIDR ranges so a leaked credential presented from anywhere else is rejected at the auth layer.
+
+A key with no source restriction is a pure bearer credential: whoever
+holds the string can present it from anywhere. The `allow_ips` field turns
+a key into an **ip whitelist api key** — it only works when presented from
+a source address you listed. A leaked key replayed from an attacker's box,
+a residential proxy, or a compromised CI runner is rejected before it
+touches a model.
+
+This is the source-binding half of [least agency](https://docs.orcarouter.ai/security/keys/overview.md):
+[`model_limits`](https://docs.orcarouter.ai/security/keys/model-limits) caps *which models* a key may
+reach, and `allow_ips` caps *where the key may be presented from*.
+
+## 1. What `allow_ips` does
+
+`allow_ips` holds a list of source addresses or CIDR ranges. On every
+request, OrcaRouter compares the caller's source IP against that list:
+
+* **Match** → the request proceeds to model-limit, quota, and policy checks.
+* **No match** → the request is rejected at the **auth layer** with
+  **HTTP 403** (`access_denied`), before any upstream model call.
+* **Empty list** → no restriction; the key is accepted from any address.
+
+The check is the *first* gate a key passes, alongside key validity — it runs
+before guardrails, before the firewall, before metering. An unlisted source
+never reaches your policies or your balance.
+
+> [!NOTE]
+>
+> An empty `allow_ips` means **all IPs allowed**, not *none*. Leaving it blank
+> is the unrestricted default — pin the key to make the field do anything.
+
+## 2. Accepted formats
+
+Each entry is a single IP **or** a CIDR range. Mix both freely; list one
+entry per line.
+
+> [card] Single address
+>
+> `203.0.113.7` — exactly one host. Best for a fixed-IP server or a NAT
+> gateway with a stable egress address.
+
+> [card] CIDR range
+>
+> `203.0.113.0/24` — a whole block. Best for a cloud subnet, a VPN pool,
+> or an autoscaling group behind one egress CIDR.
+
+A bare IP matches that one address; a CIDR matches every address in the
+block. Both IPv4 and IPv6 literals parse.
+
+> [!TIP]
+>
+> Pin to the **narrowest** range that still covers every legitimate caller.
+> One host (`/32`) is tighter than a `/24`; a `/24` is tighter than "anywhere".
+> Each bit you drop widens the set of places a leaked key still works.
+
+## 3. Set it in the console
+
+Set `allow_ips` in the key editor at `/console/token`. Creating or editing a
+key requires the **Developer** role or above.
+
+1. Open **Console → API Keys** and create or edit a key.
+2. In the key editor, enter your trusted addresses in the **IP allow-list**
+   field — one IP or CIDR per line.
+3. Save. The restriction applies on the **next request** that key makes —
+   no redeploy, no agent-code change.
+
+> [!WARNING]
+>
+> Verify the **real** source address the gateway sees before you lock a key
+> down. If your agent sits behind a NAT, a load balancer, or an egress
+> proxy, the address OrcaRouter observes is that egress hop — not the agent's
+> private IP. Allow-list the egress address, and test from the deployed
+> environment before you ship.
+
+## 4. One concrete example: a scheduled agent
+
+A scheduled job that summarizes tickets runs only from one cloud subnet. Pin
+its key to that subnet so the credential is useless anywhere else.
+
+| Field | Value | Effect |
+| - | - | - |
+| `allow_ips` | `203.0.113.0/24` | only the scheduler's egress block can present this key |
+| `model_limits` | one summarization model | can't escalate to a frontier model |
+| `credit_limit_usd` | a weekly ceiling | a runaway loop can't drain the balance |
+
+The relay call itself is unchanged — it still uses the `sk-orca-…` key as a
+bearer token:
+
+```bash theme={null}
+curl https://api.orcarouter.ai/v1/chat/completions \
+  -H "Authorization: Bearer sk-orca-..." \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "openai/gpt-4o-mini",
+    "messages": [{"role": "user", "content": "Summarize this ticket..."}]
+  }'
+```
+
+Presented from inside `203.0.113.0/24`, the call proceeds. Replay the exact
+same request from any other address and the gateway returns:
+
+```json theme={null}
+{
+  "error": {
+    "message": "您的 IP 不在令牌允许访问的列表中 (request id: ...)",
+    "type": "orcarouter_api_error",
+    "code": "access_denied"
+  }
+}
+```
+
+The model is never called, no quota is spent, and the rejection is logged.
+
+> [!NOTE]
+>
+> `allow_ips` is configured entirely through the **console** key editor — a
+> Developer-or-above action on your workspace session. There is no relay-key
+> self-service for it: a key can't widen its own source allow-list.
+
+## 5. What an IP allow-list does and doesn't contain
+
+An ip whitelist api key bounds *where* a key works — one slice of the blast
+radius. It composes with the other scope fields rather than replacing them.
+
+> [accordion] It contains: replay of a leaked key from a new source
+>
+> A credential exfiltrated from logs, a git commit, or a breached laptop
+> is dead weight unless the attacker can also originate traffic from your
+> allow-listed range. This is the field's core job — see
+> [leaked key](https://docs.orcarouter.ai/security/keys/leaked-key.md) for the full incident response.
+
+> [accordion] It does not contain: abuse from an allowed source
+>
+> If the compromise *is* an allow-listed host — a poisoned dependency
+> running on your own server — the source IP check passes. Pair
+> `allow_ips` with [`model_limits`](https://docs.orcarouter.ai/security/keys/model-limits), a
+> [spend cap](https://docs.orcarouter.ai/security/keys/quota-cap-expiry.md), and a
+> [firewall policy](https://docs.orcarouter.ai/features/firewall.md) so a trusted-source compromise is
+> still bounded.
+
+> [accordion] It does not replace expiry or rotation
+>
+> An IP pin doesn't make a key short-lived. Combine it with an
+> [absolute expiry](https://docs.orcarouter.ai/security/keys/quota-cap-expiry.md) and a
+> [rotation](https://docs.orcarouter.ai/security/keys/rotation.md) schedule so a key both stops working
+> from new places *and* stops working eventually.
+
+## 6. Operating notes
+
+> [accordion] Dynamic or unknown egress IPs
+>
+> If your callers don't have a stable source address (serverless with
+> rotating egress, mobile clients, broad office networks), an IP pin is
+> the wrong control — you'd either lock out real traffic or widen the
+> range until it's meaningless. Lean on
+> [`model_limits`](https://docs.orcarouter.ai/security/keys/model-limits), spend caps, expiry, and
+> [policy attachments](https://docs.orcarouter.ai/security/keys/bind-policies.md) instead.
+
+> [accordion] Updating the list when infrastructure changes
+>
+> Editing `allow_ips` takes effect on the next request — there's no
+> propagation delay to wait out. When you add a region or migrate a
+> subnet, update the key first, confirm the new range works, then drop the
+> old one.
+
+> [accordion] Per-key, not per-workspace
+>
+> `allow_ips` lives on the individual key, so each agent can have its own
+> source binding. A scheduler key can pin to a batch subnet while an
+> interactive key allows a broader office range — both in the same
+> workspace.
+
+## 7. Next steps
+
+> [card] [The token object](https://docs.orcarouter.ai/security/keys/token-object.md)
+>
+> Every field on a key, including `allow_ips`, in one reference.
+
+> [card] [Model limits](https://docs.orcarouter.ai/security/keys/model-limits.md)
+>
+> Cap which models a key may reach — the other half of source + scope
+> binding.
+
+> [card] [Leaked key](https://docs.orcarouter.ai/security/keys/leaked-key.md)
+>
+> What to do the moment a key is exposed.
+
+> [card] [Least-agency checklist](https://docs.orcarouter.ai/security/keys/least-agency-checklist.md)
+>
+> Run every key through the same hardening pass.
+
+> [!TIP]
+>
+> An IP allow-list is the cheapest blast-radius cut you can make: one field,
+> no code change, and a leaked key stops working from everywhere it wasn't
+> meant to run. Pair it with the rest of the
+> [scoped-key model](https://docs.orcarouter.ai/security/concepts/scope-keys-policies-workspaces.md) for
+> defense in depth.
+
+
+This documentation is built and hosted on [Mintlify](https://mintlify.com), a developer documentation platform.
