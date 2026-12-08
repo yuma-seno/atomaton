@@ -44,13 +44,13 @@ export { mostRecentAgent, mostRecentAgentOn };
 /**
  * What `/resume` should continue, or that the thread could not be read at all.
  *
- * `mostRecentAgent`'s `""` is "nobody ran here", and the `catch` below used to answer the
- * same `""` for a read that never happened. This script POSTS the first answer on the
- * issue, so a thread nobody read was reported as a confirmed "no previous run" (#1047).
- * The shape is `work-tree.ts`'s `LastEnding`: a union rather than a value with a flag
- * beside it, so a caller cannot reach the answer without saying whether there was one to
- * read, and a failure carries the same `could not read the thread on #N` wording that
- * one grep finds in both.
+ * `mostRecentAgent`'s `""` is "nobody ran here"; a read that never happened used to arrive
+ * as the same `""`, and this script POSTS that answer on the issue — so a thread nobody
+ * read was reported as a confirmed "no previous run" (#1047). The shape is
+ * `work-tree.ts`'s `LastEnding`: a union rather than a value with a flag beside it, so a
+ * caller cannot reach the answer without saying whether there was one to read, and a
+ * failure carries the same `could not read the thread on #N` wording that one grep finds
+ * in both.
  */
 type ResumeTarget =
   | { readonly readable: true; readonly agent: string }
@@ -66,10 +66,9 @@ function main(): void {
   const repo = process.env.GITHUB_REPOSITORY ?? "";
   // The same read `/resume`'s sibling callers make, through `commentBodies` — the
   // pages past the first are split there, so a long thread names its agent instead of
-  // throwing. This caller's policy differs from `mostRecentAgentOn`'s on purpose: it
-  // logs the failure AND says so on the issue below, rather than answering "" silently.
-  // That is why it reads the failure as itself instead of through `mostRecentAgentOn`,
-  // which folds both into "nobody to start" for callers that must not fail a dispatch.
+  // throwing. Read here rather than through `mostRecentAgentOn`, which folds a failed
+  // read into "" for callers that must not fail a dispatch: this caller's answer can be
+  // posted on the issue, so the fold would publish a fact nobody read (#1047).
   const target = resumeTarget(repo, values.number);
 
   if (!target.readable) {
