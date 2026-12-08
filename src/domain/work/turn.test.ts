@@ -56,18 +56,61 @@ describe("endingOf", () => {
   });
 
   /**
-   * #208: a run that ended inside a child-starting tool call PARKED the turn — the
-   * children are running under this node, and the aggregation re-invocation collects
-   * the turn. Named apart from `handed-off` (the next agent takes THIS node) and
-   * from `no-report` (the same silence, without the park), because the label rule
-   * reads the difference: a park holds the guard, a quiet run does not.
+   * #208: work still open UNDER this node parks the turn — the aggregation
+   * re-invocation collects it, and the label stays on. Named apart from `handed-off`
+   * (the next agent takes THIS node) and from `no-report` (the same silence, without
+   * the park), because the label rule reads the difference.
+   *
+   * Read from the thread's links (#1118), not from what the run did: a run that left
+   * a sub-issue or a pull request open under its node parks however it ended, and
+   * one that left nothing open hands back however many dispatches it made.
    */
-  test("a run that parked its turn on children is its own ending", () => {
-    expect(endingFor({ parked: true, reported: false }).ended).toBe("parked");
-    // A park beats the chain limits and a hand-off: the children are already
-    // running, and the limits catch the re-invoked parent instead.
-    expect(endingFor({ parked: true, loopLimitReached: true }).ended).toBe("parked");
-    expect(endingFor({ parked: true, directive: addressed("reviewer") }).ended).toBe("parked");
+  test("work still open under the node parks the turn", () => {
+    expect(endingFor({ openUnder: 1, reported: false }).ended).toBe("parked");
+    expect(endingFor({ openUnder: 2 }).ended).toBe("parked");
+    expect(shouldReleaseGuard(endingFor({ openUnder: 1 }))).toBe(false);
+    // Nothing open under it is the ordinary ending: the node handed back.
+    expect(endingFor({ openUnder: 0 }).ended).toBe("finished");
+  });
+
+  /**
+   * The regression #1105 fixed, in the shape palm PR #16 had: the run dispatched onto
+   * ANOTHER node mid-work (which the ops log records as `dispatch-elsewhere`) and
+   * then wrote a hand-off. The hand-off is the later word about THIS node — the
+   * successor runs here and collects what the children report — so the dispatch the
+   * run asked for must be sent rather than dropped as a park's.
+   */
+  test("a hand-off outranks a park", () => {
+    for (const shape of [
+      // The dispatch that started the child, and nothing else.
+      { openUnder: 1, directive: addressed("reviewer") },
+      // The same run also having started a run on this node's own chain: a second
+      // signal about what happened, and not a reason to drop the hand-off either.
+      { openUnder: 1, chainContinues: true, directive: addressed("reviewer") },
+    ]) {
+      const ending = endingFor(shape);
+      expect(ending.ended).toBe("handed-off");
+      expect(nextToDispatch(ending)).toEqual({ agent: addressed("reviewer") });
+    }
+  });
+
+  /** The third acceptance shape: every child closed, then a hand-off written. */
+  test("a hand-off after the last child closed is a hand-off", () => {
+    expect(endingFor({ openUnder: 0, directive: addressed("engineer") }).ended).toBe("handed-off");
+  });
+
+  /**
+   * The chain's own ceiling is about the hand-off itself, so it is decided before
+   * both: a turn reported as `handed-off` would dispatch past the limit. A park loses
+   * to it too — the refusal is a sentence a person reads (the limit notice names
+   * them), and the aggregation collects the children either way, since it counts open
+   * siblings rather than reading this label.
+   */
+  test("the chain limit outranks a park and the hand-off it refuses", () => {
+    expect(endingFor({ openUnder: 1, loopLimitReached: true }).ended).toBe("chain-over");
+    expect(
+      endingFor({ openUnder: 1, loopLimitReached: true, directive: addressed("reviewer") }).ended,
+    ).toBe("chain-over");
   });
 
   /**
@@ -249,10 +292,9 @@ describe("shouldReleaseGuard", () => {
     expect(shouldReleaseGuard(endingFor({ chainContinues: true }))).toBe(false);
     expect(shouldReleaseGuard(endingFor({ directive: addressed("reviewer") }))).toBe(false);
     expect(shouldReleaseGuard(endingFor({ chainContinues: true, directive: addressed("reviewer") }))).toBe(false);
-    // A park is the second holder (#208): the children it started are running under
-    // this node, and the aggregation re-invocation is the collection of the turn,
-    // not a new one.
-    expect(shouldReleaseGuard(endingFor({ parked: true }))).toBe(false);
+    // A park is the second holder (#208): work is open under this node, and the
+    // aggregation re-invocation is the collection of the turn, not a new one.
+    expect(shouldReleaseGuard(endingFor({ openUnder: 1 }))).toBe(false);
     // The third (#937): the machinery armed a validation for this head and calls the
     // agent back when it lands. Releasing here would write `waiting-for-person` while
     // a run is on its way, which is the outcome the ending exists to prevent.

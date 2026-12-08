@@ -55,7 +55,9 @@ export function logOp(op: string, payload: Record<string, unknown> = {}): void {
  *                                run is on the target node, or the dispatch is the
  *                                run's own conclusion waking another node (a merged
  *                                pull request re-invoking the issue it delivers)
- *   `"op":"dispatch-elsewhere"`  work started UNDER this node — the node is waiting
+ *   `"op":"dispatch-elsewhere"`  work started UNDER this node. A record of what the
+ *                                run did, and no longer what decides a park: that is
+ *                                the thread's answer (#1118)
  *
  * A third name reaches this file and is deliberately neither of those:
  * `"op":"dispatch-attempt"` records one REFUSED attempt of the retry in `dispatchRunner`

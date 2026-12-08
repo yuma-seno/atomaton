@@ -17,7 +17,7 @@ import { RUN_DIR, RUN_DIR_EXPR } from "./paths.ts";
 import { notifyStep } from "./preflight.ts";
 import { resolvePrBranchStep } from "./branch.ts";
 import { claimTurnStep } from "./prepare.ts";
-import { finishStep, postResultCommentStep, reportCancelledStep } from "./report.ts";
+import { finishStep, openUnderStep, postResultCommentStep, reportCancelledStep } from "./report.ts";
 
 export const dirtyStep = new TypedOutputsStep(
   {
@@ -113,7 +113,14 @@ export const turnEndingStep = new TypedOutputsStep(
       "ended-because": finishStep.outputs.ended_because,
       "loop-limit-reached": loopControlStep.outputs.loop_limit_reached,
       "chain-continues": finishStep.outputs.chain_continues,
-      parked: finishStep.outputs.parked,
+      // The park (#1118): how much work is open under this node, read off the thread
+      // before this step and before the result comment, so the label this decides and
+      // the tag that comment wrote are one answer. It used to be `--parked`, derived
+      // from a `dispatch-elsewhere` entry in this run's own ops log — a run that
+      // dispatched elsewhere mid-work and then handed off was filed as parked and its
+      // dispatch was dropped (#1105).
+      "open-under": openUnderStep.outputs.open_under,
+      "open-under-unread": openUnderStep.outputs.open_under_unread,
       directive: finishStep.outputs.directive,
       reported: finishStep.outputs.reported,
       // Whether this turn ended waiting for a required check, or for a readiness answer

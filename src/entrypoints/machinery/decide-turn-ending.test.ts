@@ -194,6 +194,63 @@ describe("decide-turn-ending.ts", () => {
     });
   });
 
+  /**
+   * #1118: the park is the thread's answer, not the run's.
+   *
+   * Both arguments come from `read-open-under.ts`, the one step that asked the node's
+   * links. What this pins is the shape of the decision the two consumers share: work
+   * open under the node holds it, and a hand-off written after that work was started
+   * outranks it — the case palm PR #16 hit, where the run dispatched elsewhere mid-work,
+   * handed off, and lost its dispatch to a park the ops log had invented (#1105).
+   */
+  describe("the park, read off the thread", () => {
+    test("a hand-off outranks work open under the node, so the dispatch is sent", () => {
+      const { out } = run([
+        "--outcome", "success",
+        "--open-under", "1",
+        "--chain-continues", "false",
+        "--directive", "reviewer",
+        "--reported", "true",
+      ]);
+      expect(out.ended).toBe("handed-off");
+      expect(out.dispatch_to).toBe("reviewer");
+    });
+
+    test("with nothing written next, open work under the node holds it", () => {
+      const { out } = run(["--outcome", "success", "--open-under", "2", "--reported", "true"]);
+      expect(out.ended).toBe("parked");
+      expect(out.should_release).toBe("false");
+      expect(out.dispatch_to).toBe("");
+    });
+
+    test("and once that work has closed, a hand-off is a hand-off", () => {
+      const { out } = run(["--outcome", "success", "--open-under", "0", "--directive", "engineer", "--reported", "true"]);
+      expect(out.ended).toBe("handed-off");
+      expect(out.dispatch_to).toBe("engineer");
+    });
+
+    /**
+     * Links nobody could read hold the node: releasing one whose subtree may be working
+     * is the error nothing recovers from, while a park nothing collects is released by
+     * `PARK_COLLECTION_MINUTES`.
+     */
+    test("a read that failed parks, and releases nothing", () => {
+      const { out } = run(["--outcome", "success", "--open-under-unread", "true", "--reported", "true"]);
+      expect(out.ended).toBe("parked");
+      expect(out.should_release).toBe("false");
+    });
+
+    /**
+     * A caller that passes neither argument predates the park, and both absences are
+     * read as "nothing known open" — the direction that cannot leave a guard held on a
+     * missing argument. Covered by the ordinary tests above; named here so the choice is
+     * not mistaken for an oversight.
+     */
+    test("no park argument at all is not a park", () => {
+      expect(run(["--outcome", "success", "--reported", "true"]).out.ended).toBe("finished");
+    });
+  });
+
   describe("who runs next", () => {
     test("a hand-off publishes who to start, and nothing to explain away", () => {
       const { out } = run(["--outcome", "success", "--directive", "reviewer"]);

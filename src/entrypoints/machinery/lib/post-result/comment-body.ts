@@ -162,6 +162,17 @@ export function endingHere(args: {
   readinessBlockers?: readonly string[];
   readinessUnread?: boolean;
   merged?: boolean;
+  /**
+   * How much work is open under this node, and whether that could be read (#1118) —
+   * the park this comment's tag has to say `waiting` for.
+   *
+   * The same two signals `decide-turn-ending.ts` is handed, from the same one step
+   * that read them (`read-open-under.ts`). They were read separately once — the
+   * runner from the ops log, this file not at all — and the run they disagreed about
+   * put `handoff` on a thread whose dispatch had been dropped (#1105).
+   */
+  openUnder?: number;
+  openUnderUnread?: boolean;
 }): TurnEnding {
   return endingOf({
     succeeded: true,
@@ -173,6 +184,8 @@ export function endingHere(args: {
     readinessBlockers: args.readinessBlockers,
     readinessUnread: args.readinessUnread === true,
     merged: args.merged === true,
+    openUnder: args.openUnder,
+    openUnderUnread: args.openUnderUnread === true,
   });
 }
 
@@ -194,6 +207,9 @@ export function makesCompletionMention(signals: {
   readinessBlockers?: readonly string[];
   readinessUnread?: boolean;
   merged?: boolean;
+  /** The park's two signals — see `endingHere`. */
+  openUnder?: number;
+  openUnderUnread?: boolean;
   agentCalledHuman?: boolean;
   isSubIssue?: boolean;
   issueClosed?: boolean;
@@ -230,6 +246,16 @@ export function buildCommentBody(args: {
   readinessBlockers?: readonly string[];
   readinessUnread?: boolean;
   merged?: boolean;
+  /**
+   * How much work is open under this node, and whether that could be read (#1118).
+   *
+   * The park, read from the thread by `read-open-under.ts` and passed down because
+   * the tag this comment writes is the ending: a node with work open under it reads
+   * `waiting`, exactly as the runner's own decision reads it, because both were
+   * handed the same read.
+   */
+  openUnder?: number;
+  openUnderUnread?: boolean;
   runUrl: string;
   /**
    * The ask this run claimed and its own run id (#285), written onto the ending tag.

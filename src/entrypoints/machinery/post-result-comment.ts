@@ -12,7 +12,7 @@
  *     [--directive NAME] [--chain-continues true|false]
  *     [--ended-because completed|runtime|iterations|stopped|loop|failed]
  *     [--readiness-blockers checks-pending] [--readiness-unread true]
- *     [--merged true]
+ *     [--merged true] [--open-under N] [--open-under-unread true]
  *     [--outcome success|failure] [--atoma-failed true]
  *     --run-url URL [--ending-comment PATH]
  * Writes `comment_id=<id>` to $GITHUB_OUTPUT when a comment is posted.
@@ -129,6 +129,18 @@ export interface PostResultCommentArgs {
    */
   "readiness-unread"?: string;
   merged?: string;
+  /**
+   * How much work is open under this node, and whether that could be read (#1118),
+   * as `read-open-under.ts` read it off the thread.
+   *
+   * The park, and this comment is where the ending is WRITTEN: its tag has to say
+   * `waiting` for a node with work still open under it, and the mention it would
+   * otherwise carry ("no agent will be executed next") is the same false claim when
+   * children are running. Absent is a caller that predates the park — the direction
+   * that cannot hold a node on a missing argument.
+   */
+  "open-under"?: string;
+  "open-under-unread"?: string;
   "messages-before"?: string | number;
   /** "true" when this run pushed a commit, opened a pull request, or merged one. */
   changed?: string;
@@ -248,6 +260,8 @@ function main(): void {
       "readiness-blockers": { type: "string" },
       "readiness-unread": { type: "string" },
       merged: { type: "string" },
+      "open-under": { type: "string" },
+      "open-under-unread": { type: "string" },
       "messages-before": { type: "string" },
       "run-url": { type: "string" },
       changed: { type: "string" },
@@ -454,6 +468,9 @@ function main(): void {
   // every question below reads the destination: the mention decision and the comment's
   // own advice cannot then disagree about whether the run handed off.
   const directive = addresseeOf(agentResolver()(values.directive ?? ""));
+  // The park's count, or nothing when the read could not answer — which travels as
+  // `--open-under-unread` beside it and never as a zero. See `read-open-under.ts`.
+  const openUnderCount = Number.parseInt(values["open-under"] ?? "", 10);
   const mentionSignals = {
     notify: values.notify,
     directive,
@@ -466,6 +483,8 @@ function main(): void {
     readinessBlockers: (values["readiness-blockers"] ?? "").split(",").map((kind) => kind.trim()).filter(Boolean),
     readinessUnread: isTrue(values["readiness-unread"]),
     merged: isTrue(values.merged),
+    openUnder: Number.isFinite(openUnderCount) ? openUnderCount : undefined,
+    openUnderUnread: isTrue(values["open-under-unread"]),
     agentCalledHuman: called.length === 1,
     isSubIssue: facts.isSubIssue,
     issueClosed: facts.issueClosed,
