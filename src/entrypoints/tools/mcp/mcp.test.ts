@@ -5237,6 +5237,9 @@ describe("mcp/shell.ts", () => {
     });
     const result = JSON.parse(response.result.content[0].text);
     expect(result).toMatchObject({ status: "completed", exit_code: 0, stdout: "hello", stderr: "" });
+    // A command that finishes inside its ceiling is never signalled, so nothing in
+    // the result says one was.
+    expect(result.signal).toBeUndefined();
   });
 
   // The output goes into the session on the `atomaton-data` branch and can be
@@ -5264,7 +5267,98 @@ describe("mcp/shell.ts", () => {
       params: { name: "bash", arguments: { command: "sleep 2", timeout_seconds: 1 } },
     });
     const result = JSON.parse(response.result.content[0].text);
-    expect(result.status).toBe("timeout");
+    // 143 is bash's 128+SIGTERM, and the signal being the TERM says the grace was
+    // never needed: a command that obeys the first signal is not killed again.
+    expect(result).toMatchObject({ status: "timeout", exit_code: 143, signal: "SIGTERM" });
+  });
+
+  /**
+   * #1061: the ceiling was one SIGTERM, and `trap '' TERM` is enough to defeat it.
+   * Measured before the fix: `trap '' TERM; sleep 30` with `timeout_seconds: 2` ran its
+   * full thirty seconds and came back as `status: "timeout", exit_code: 0` with its own
+   * output — the ceiling bounded nothing, and what it returned read as a success.
+   *
+   * The command's children are what makes this more than one signal: killing the shell
+   * leaves its `sleep` holding the output pipes, so the wait for EOF outlasts the
+   * ceiling by however long that child runs. The escalation is what ends the call; the
+   * assertion on elapsed time is what says the pipes came with it.
+   */
+  test("kills a command that ignores SIGTERM, and never reports it as a success", async () => {
+    const startedAt = Date.now();
+    const response = await sendRequest(
+      "shell.ts",
+      {
+        jsonrpc: "2.0", id: 6, method: "tools/call",
+        params: {
+          name: "bash",
+          arguments: { command: "trap '' TERM; sleep 30; echo survived", timeout_seconds: 1 },
+        },
+      },
+      {},
+      process.cwd(),
+      [],
+      30_000,
+    );
+    const elapsed = Date.now() - startedAt;
+    const result = JSON.parse(response.result.content[0].text);
+    // 137 is 128+SIGKILL: the TERM was ignored, so the grace ran out and the KILL ended it.
+    expect(result).toMatchObject({ status: "timeout", exit_code: 137, signal: "SIGKILL" });
+    // What the command had not finished writing is not output of anything.
+    expect(result.stdout).not.toContain("survived");
+    // The ceiling and its five-second grace, not the command's own thirty seconds.
+    expect(elapsed).toBeLessThan(20_000);
+  }, 30_000);
+
+  /**
+   * The escalation is a fact about the whole command, not about the shell. Here the
+   * `bash` obeys the TERM and exits 143, while a descendant it started ignores the TERM
+   * and holds the output pipes — so the call only settles when the grace expires and the
+   * KILL reaches that descendant. Reporting the shell's 143 would call a forced kill a
+   * graceful one, so the result names the KILL.
+   */
+  test("reports the KILL when only a descendant of the shell had to be killed", async () => {
+    const response = await sendRequest(
+      "shell.ts",
+      {
+        jsonrpc: "2.0", id: 8, method: "tools/call",
+        params: {
+          name: "bash",
+          arguments: {
+            command: "sh -c 'trap \"\" TERM; while :; do sleep 1; done' & wait",
+            timeout_seconds: 1,
+          },
+        },
+      },
+      {},
+      process.cwd(),
+      [],
+      30_000,
+    );
+    const result = JSON.parse(response.result.content[0].text);
+    expect(result).toMatchObject({ status: "timeout", exit_code: 137, signal: "SIGKILL" });
+  }, 30_000);
+
+  /**
+   * The other half of the same defect: a command that ignores TERM and then finishes on
+   * its own during the grace exits 0, and 0 is the success shape the ceiling exists to
+   * prevent. Neither signal of ours ended it, so the deadline answers instead — 124 is
+   * `timeout(1)`'s status for exactly this.
+   */
+  test("reports a command that outlives its deadline and then ends on its own as a timeout", async () => {
+    const response = await sendRequest(
+      "shell.ts",
+      {
+        jsonrpc: "2.0", id: 7, method: "tools/call",
+        params: { name: "bash", arguments: { command: "trap '' TERM; sleep 2", timeout_seconds: 1 } },
+      },
+      {},
+      process.cwd(),
+      [],
+      30_000,
+    );
+    const result = JSON.parse(response.result.content[0].text);
+    expect(result).toMatchObject({ status: "timeout", exit_code: 124 });
+    expect(result.signal).toBeUndefined();
   });
 
   /**
