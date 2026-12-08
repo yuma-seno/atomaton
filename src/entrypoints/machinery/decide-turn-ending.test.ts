@@ -194,6 +194,97 @@ describe("decide-turn-ending.ts", () => {
     });
   });
 
+  /**
+   * #1118: the park is the thread's answer, not the run's.
+   *
+   * Both arguments come from `read-open-under.ts`, the one step that asked the node's
+   * links. What this pins is the shape of the decision the two consumers share: work
+   * open under the node holds it, and a hand-off written after that work was started
+   * outranks it — the case palm PR #16 hit, where the run dispatched elsewhere mid-work,
+   * handed off, and lost its dispatch to a park the ops log had invented (#1105).
+   */
+  describe("the park, read off the thread", () => {
+    test("a hand-off outranks work open under the node, so the dispatch is sent", () => {
+      const { out } = run([
+        "--outcome", "success",
+        "--open-under", "1",
+        "--chain-continues", "false",
+        "--directive", "reviewer",
+        "--reported", "true",
+      ]);
+      expect(out.ended).toBe("handed-off");
+      expect(out.dispatch_to).toBe("reviewer");
+    });
+
+    test("with nothing written next, open work under the node holds it", () => {
+      const { out } = run(["--outcome", "success", "--open-under", "2", "--reported", "true"]);
+      expect(out.ended).toBe("parked");
+      expect(out.should_release).toBe("false");
+      expect(out.dispatch_to).toBe("");
+    });
+
+    test("and once that work has closed, a hand-off is a hand-off", () => {
+      const { out } = run(["--outcome", "success", "--open-under", "0", "--directive", "engineer", "--reported", "true"]);
+      expect(out.ended).toBe("handed-off");
+      expect(out.dispatch_to).toBe("engineer");
+    });
+
+    /**
+     * Links nobody could read hold the node: releasing one whose subtree may be working
+     * is the error nothing recovers from, while a park nothing collects is released by
+     * `PARK_COLLECTION_MINUTES`.
+     */
+    test("a read that failed parks, and releases nothing", () => {
+      const { out } = run(["--outcome", "success", "--open-under-unread", "true", "--reported", "true"]);
+      expect(out.ended).toBe("parked");
+      expect(out.should_release).toBe("false");
+    });
+
+    /**
+     * The limit is decided above the park, so the run that hits it with a child still
+     * running is both: the hand-off is refused AND the node is not a person's. The
+     * label must follow the work — `should_release=false` — and the limit notice reads
+     * `held_by_open_work` so it does not invite anybody to restart the node.
+     */
+    test("the chain limit refuses the hand-off without handing the node back", () => {
+      const { out } = run([
+        "--outcome", "success",
+        "--open-under", "1",
+        "--loop-limit-reached", "true",
+        "--directive", "reviewer",
+        "--reported", "true",
+      ]);
+      expect(out.ended).toBe("chain-over");
+      expect(out.dispatch_to).toBe("");
+      expect(out.chain_over_to, "the notice still says who would have run").toBe("reviewer");
+      expect(out.should_release, "work open under the node keeps the guard").toBe("false");
+      expect(out.held_by_open_work).toBe("true");
+
+      // With nothing open under it the refusal is the whole ending, and the node is a
+      // person's.
+      const free = run([
+        "--outcome", "success",
+        "--open-under", "0",
+        "--loop-limit-reached", "true",
+        "--directive", "reviewer",
+        "--reported", "true",
+      ]);
+      expect(free.out.ended).toBe("chain-over");
+      expect(free.out.should_release).toBe("true");
+      expect(free.out.held_by_open_work).toBe("false");
+    });
+
+    /**
+     * A caller that passes neither argument predates the park, and both absences are
+     * read as "nothing known open" — the direction that cannot leave a guard held on a
+     * missing argument. Covered by the ordinary tests above; named here so the choice is
+     * not mistaken for an oversight.
+     */
+    test("no park argument at all is not a park", () => {
+      expect(run(["--outcome", "success", "--reported", "true"]).out.ended).toBe("finished");
+    });
+  });
+
   describe("who runs next", () => {
     test("a hand-off publishes who to start, and nothing to explain away", () => {
       const { out } = run(["--outcome", "success", "--directive", "reviewer"]);

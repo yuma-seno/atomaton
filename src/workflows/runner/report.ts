@@ -10,6 +10,7 @@ import { ref as reportCancelledRunRef } from "../../entrypoints/machinery/report
 import { ref as reportPreClaimFailureRef } from "../../entrypoints/machinery/report-pre-claim-failure.ts";
 import { ref as manageTurnLabelsRef } from "../../entrypoints/machinery/manage-turn-labels.ts";
 import { ref as readRunEndingRef } from "../../entrypoints/machinery/read-run-ending.ts";
+import { ref as readOpenUnderRef } from "../../entrypoints/machinery/read-open-under.ts";
 import { ref as summarizeRunRef } from "../../entrypoints/machinery/summarize-run.ts";
 import { ref as askAgainRef } from "../../entrypoints/machinery/ask-again.ts";
 import { ref as postResultCommentRef } from "../../entrypoints/machinery/post-result-comment.ts";
@@ -183,10 +184,10 @@ fi
 
 # The step outputs the post steps consume -- the report under a delimiter it
 # cannot contain, the directive (empty when the closing message's calls were
-# refused), and the three facts read from the ops log -- are \`summarize-run.ts\`
-# now. The greps there carry weights: \`"op":"dispatch"\` ends in a quote so it
-# cannot match \`"op":"dispatch-elsewhere"\`, which is what keeps one run from
-# reading as both handing off and parking.
+# refused), and the facts read from the ops log -- are \`summarize-run.ts\` now.
+# The grep there carries a weight: \`"op":"dispatch"\` ends in a quote so it cannot
+# match \`"op":"dispatch-elsewhere"\`, which is what keeps a dispatch onto another
+# node from counting as this chain continuing.
 ${scriptCommandWithArgs(EXPORTED_MACHINERY, summarizeRunRef, {
   "run-dir": `${RUN_DIR}`,
   "ending-invalid": "\${ENDING_INVALID}",
@@ -207,7 +208,6 @@ ${scriptCommandWithArgs(EXPORTED_MACHINERY, summarizeRunRef, {
     "ended_because",
     "reported",
     "chain_continues",
-    "parked",
     // What the run's own merge-readiness answer said, whether the read itself failed,
     // and whether it merged: the facts the ending needs and the thread does not carry
     // (#937, #947). See `summarize-run.ts`'s `lastReadiness`.
@@ -248,6 +248,49 @@ CACHED=$(echo "$USAGE_LINE"     | grep -oP 'cached=\\K[0-9]+' || true)
 } >> "$GITHUB_STEP_SUMMARY"
 `,
 });
+
+/**
+ * How much work is open under this node, read once for the two steps that need it.
+ *
+ * The park used to be decided from the run's own ops log — a `dispatch-elsewhere`
+ * entry meant the run had started something under this node (#208) — and that is a
+ * fact about the run's path, not about the node: a run that dispatched somewhere
+ * mid-work and then handed off logged it too, and the log won, so the hand-off was
+ * dropped (#1105). What makes a node wait is work still open under it, which the
+ * thread's own links answer, and which `stale-lock.ts`'s `lockVerdict` already asks
+ * of a thread that says it is waiting.
+ *
+ * One step, because the two readers cannot read it for each other: "Post result
+ * comment" writes the ending onto the thread and this decision is taken after it, so
+ * a value passed from one to the other would be missing exactly when the comment was
+ * not posted. Both consume THIS, so the thread's tag and the runner's label always
+ * name the same ending.
+ *
+ * `continue-on-error`, and an empty output is the answer "nothing known open": both
+ * readers take the absent value that way, which is the direction that cannot leave a
+ * node locked. A read that FAILED is not empty — `read-open-under.ts` publishes
+ * `open_under_unread` beside the count — and that one parks, because releasing a node
+ * whose subtree may be working is the error nothing collects.
+ */
+export const openUnderStep = new TypedOutputsStep(
+  {
+    name: "Read the work open under this node",
+    id: "open-under",
+    if: "always()",
+    shell: "bash",
+    env: {
+      GH_TOKEN: "${{ github.token }}",
+      REPO: "${{ github.repository }}",
+      NUMBER: "${{ inputs.number }}",
+    },
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, readOpenUnderRef, {
+      repo: "\${REPO}",
+      number: "\${NUMBER}",
+    })}\n`,
+    "continue-on-error": true,
+  },
+  ["open_under", "open_under_unread"] as const,
+);
 
 export const postResultCommentStep = new TypedOutputsStep(
   {
@@ -362,6 +405,11 @@ export const postResultCommentStep = new TypedOutputsStep(
       // agent environment reads.
       ask: `\${{ inputs.ask || ${claimTurnStep.rawOutputs.ask} }}`,
       "run-id": "${{ github.run_id }}",
+      // The park (#1118): how much work is open under this node, and whether that
+      // could be read. From the one step that read it, so the tag this comment writes
+      // and the label the runner decides below are the same ending.
+      "open-under": openUnderStep.outputs.open_under,
+      "open-under-unread": openUnderStep.outputs.open_under_unread,
     })}\n`,
   },
   // `notified` is the mention decision the comment just made: the limit notice

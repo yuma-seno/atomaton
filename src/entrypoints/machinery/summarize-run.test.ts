@@ -7,6 +7,11 @@
  * broke a grep like it silently. What these pin is which ops count and which
  * do not — the contract tests on the generated workflow hold that the step
  * calls this file at all.
+ *
+ * What no longer comes out of here is a PARK (#1118): whether work is open under
+ * this node is a fact about the thread, so it is read from the thread by
+ * `read-open-under.ts`, and the last test below holds that this log cannot produce
+ * it.
  */
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -78,14 +83,23 @@ describe("summarize-run.ts", () => {
     expect(refused.outputs.ending_invalid).toBe("true");
   });
 
-  test("a hand-off to this node's chain is progress; a park and nothing at all are not", () => {
+  test("a dispatch ON THIS node's chain is progress; a dispatch elsewhere is not", () => {
     const chain = run({ ops: '{"op":"dispatch","agent":"reviewer"}\n' });
     expect(chain.outputs.chain_continues).toBe("true");
-    expect(chain.outputs.parked, "a dispatch onto THIS node is not a park").toBe("false");
 
-    const parked = run({ ops: '{"op":"dispatch-elsewhere","node":9}\n' });
-    expect(parked.outputs.parked).toBe("true");
-    expect(parked.outputs.chain_continues, "and the trailing quote keeps one run from reading as both").toBe("false");
+    const elsewhere = run({ ops: '{"op":"dispatch-elsewhere","node":9}\n' });
+    expect(elsewhere.outputs.chain_continues, "the trailing quote keeps one run from reading as both").toBe("false");
+  });
+
+  /**
+   * #1118: the ops log no longer decides a park. `dispatch-elsewhere` stays in the log
+   * as the record of what the run did, and this script says nothing about it — the
+   * ending's park is read from the thread by `read-open-under.ts`, because a run that
+   * dispatched somewhere and then handed off has recorded both.
+   */
+  test("no ops-log entry produces a parked output any more", () => {
+    const anywhere = run({ ops: '{"op":"dispatch-elsewhere","node":9}\n{"op":"dispatch","agent":"reviewer"}\n' });
+    expect(Object.keys(anywhere.outputs).filter((key) => key.includes("park"))).toEqual([]);
   });
 
   /**

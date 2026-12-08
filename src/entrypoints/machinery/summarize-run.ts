@@ -3,13 +3,19 @@
  * summarize-run.ts — write the step outputs the post steps consume, from the
  * run's own artifacts.
  *
- * Four of the six are greps over the structured ops log, and the greps carry
- * weights: `"op":"dispatch"` ends in a quote precisely so it cannot match
- * `"op":"dispatch-elsewhere"` — one run cannot read as both handing off to its
- * own chain and parking its turn on work under another node (#208). A refactor
- * once changed a log message's wording and the grep pattern silently stopped
- * matching; the op names are stable, documented JSON fields, and this file is
- * where the matching lives now that it is code rather than inline bash.
+ * Three of them are greps over the structured ops log, and the one that remains a
+ * grep carries a weight: `"op":"dispatch"` ends in a quote precisely so it cannot
+ * match `"op":"dispatch-elsewhere"` — the two are different facts, and one is a
+ * hand-off along this node's chain while the other is a dispatch onto a node this
+ * run was never on. A refactor once changed a log message's wording and a grep
+ * pattern silently stopped matching; the op names are stable, documented JSON
+ * fields, and this file is where the matching lives now that it is code rather than
+ * inline bash.
+ *
+ * What this file no longer reads is any of it as a PARK (#1118). Whether work is
+ * open under this node is a fact about the thread, so it is read from the thread
+ * (`read-open-under.ts`) and not from the run's own log: a run that dispatched
+ * somewhere mid-work and then handed off logged both, and the log won.
  *
  * The merge-readiness answer is read as JSON rather than grepped, because it is a
  * list of blocker kinds and the question is what the LAST answer said (#937) — and
@@ -125,14 +131,6 @@ function main(): void {
   // cannot match `"op":"dispatch-elsewhere"`.
   const chainContinues = opsContent.includes('"op":"dispatch"');
   writeStepOutput({ chain_continues: chainContinues });
-
-  // Whether this run PARKED its turn on work under this node (#208): a
-  // child-starting tool dispatches onto ANOTHER node, and the ops log says so
-  // with `dispatch-elsewhere`. A parked run keeps the `atomaton/in-progress`
-  // label -- the aggregation re-invocation is the collection of its turn, not a
-  // new one.
-  const parked = opsContent.includes('"op":"dispatch-elsewhere"');
-  writeStepOutput({ parked });
 
   // What the run's last `check_merge_readiness` answer was waiting for (#937).
   //
