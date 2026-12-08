@@ -189,7 +189,7 @@ no sub-issue, dispatch nobody, and start none of the work the answer argues for.
 What happens next is the asker's to decide, and a run that has begun it has answered
 a question nobody has read yet.
 
-**An ask for an investigation or a design is the same shape.** The report is the
+**An ask for an investigation or a design is the same shape.** The answer is the
 deliverable: post the findings and the recommendation, and leave the issue open. It
 is done when the person who asked says it is — they are the one who knows what they
 will do with the answer.
@@ -198,7 +198,7 @@ will do with the answer.
 outside has read the answer yet: it belongs to the parent that asked, and for that
 parent the close is how the answer travels back — it is re-invoked when all of its
 sub-issues are closed. So report the findings and close it with `request_close_issue`,
-whose comment is the report. That close decides nothing about what the person will do
+whose comment carries the answer. That close decides nothing about what the person will do
 with the answer; it is the delivery, not the verdict.
 
 `request_close_issue` is for an issue whose deliverable has been delivered: a merged
