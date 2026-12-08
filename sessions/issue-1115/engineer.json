@@ -1214,14 +1214,1005 @@
       "role": "tool",
       "content": "{\"number\":1120,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1120\",\"base\":\"\",\"validation_dispatched\":true}",
       "tool_call_id": "chatcmpl-tool-afe6fe5a442f7f2e"
+    },
+    {
+      "role": "user",
+      "content": "PR #1120: Claude Code CLI を環境に標準インストールし、シェルからの直接呼び出しを `claude` ガードで止める\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1115\n\n/reviewer\n\nPart of #1115\natoma の claude-code プロバイダ(#25 の検討、別リポジトリ)の準備として、`claude` バイナリを実行環境に入れ、エージェント run の shell からは使えないようにしました。\n\n## 何が変わるか\n\n**1. インストール — 配布物の既定設定に入ります**\n\n`src/content/config.yaml` の `environment.setup_commands` に `npm install -g @anthropic-ai/claude-code` を追加。`src/content/**` は `dist/.github/atomaton/` に verbatim ミラーされるため、採用者の環境でも environment setup(agent / checks / deployment の各ジョブ)でインストールされます。#1115 の指摘を受けて `.github/atomaton/config.yaml` だけでなく配布物側へ移しました。このリポジトリ自身の `.github/atomaton/config.yaml` の行も残してあります — setup は default branch から読まれるため、次回リリース適用まではこちらがこの環境の実効経路です。適用後は shipped 既定と同一内容になり、update の three-way merge は衝突しません。\n\n**2. ガード** — `src/entrypoints/tools/hooks/shell-guard.ts` の `ROUTING_RULES` に `claude` を agent / delegate 両 scope で追加。拒否文は代替ツールではなく持ち主(「atoma の claude-code プロバイダ専用」)を名指します。これは安全境界ではなく(`gh` と同じ)、`shell` サーバが `env:` 空なので `ANTHROPIC_API_KEY` を持たず、ガードを通り抜けた `claude` も認証で落ちます。節約しているのは発見までのイテレーションです。\n\n## 検証\n\n- `bun run typecheck` → exit 0\n- `bun test src/entrypoints/tools/hooks/shell-guard.test.ts` → 36 pass / 0 fail\n- `bun test src/domain/delivery/deliverable-integrity.test.ts` → 36 pass / 0 fail(shipped config 追加後)\n- `bun run test` → 3602 pass / 0 fail(249 files、464s)\n- `bun run src/entrypoints/machinery/scan-secrets.ts` → exit 0\n- `bun run synth` → exit 0、生成物の差分なし\n- パッケージ実在の確認: `npm install --prefix /tmp @anthropic-ai/claude-code` が成功し、`node_modules/.bin/claude --version` が `2.1.337 (Claude Code)` を返しました(ディスク上およそ 430MB)\n\n## マージ後に人・次の run で確認すること\n\n- setup ログに `claude --version` の行が出ること(この run では未確認)。\n- shell から `claude` を打つとガードの拒否文が返ること。ただし `.github/atomaton-runtime/tools/hooks/shell-guard.ts` は生成物で、次のリリース適用まで旧いままです。その間の実効的な抑止は credential 分離(shell が `ANTHROPIC_API_KEY` を持たないこと)です。\n- `.github/**` と `package.json` は governed path なので、この PR のマージは人の手です。\n\n`npx claude` のような引数位置の検出は足していません(ガードは安全境界ではなく、引数パースは複雑さに対して実効が無いため)。\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/48116183025)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-08T17:27:44Z",
+        "event_type": "pr_opened",
+        "id": "pr-1120",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "マージを止める欠陥はありません。`check_merge_readiness` が返した blocker は `governance-change` の1件だけで、`.github/atomaton/config.yaml` が governed path なのでマージは人の手になります。head commit の必須チェック `atomaton-check` は completed / success でした。\n\n内容は依頼どおりで、変わるのは `.github/atomaton/config.yaml:25` の setup 行と、`src/entrypoints/tools/hooks/shell-guard.ts:100` / `:107` の `ROUTING_RULES` への `claude`(agent / delegate 両 scope)、そしてテスト3本です。`package.json` の version、生成物、agent 定義はいずれも触られていません。\n\n<details><summary>読んで確かめた点</summary>\n\n- **環境 setup の位置。** `environmentSetupStep` は `src/workflows/atomaton-runner.wac.ts:458` にあり、「PATH の world-writable を閉じる」`chmod go-w` のステップより前です。この順序は `tests/contract/generated-workflows.test.ts:876-905` が契約として持っていて、`run-environment-setup.ts` を走らせるステップを installer として認識し、closer より前にあることを要求しています。逆順は v0.1.62 で `curl: (23)` として実際に壊れた、と同テストのコメントにあります。\n- **グローバル bin の行き先。** 同じ job が既に `npm prefix -g` の結果を PATH に足しており(`src/workflows/atomaton-runner.wac.ts:332-334`)、`/usr/local/bin` が ubuntu-latest で world-writable であることは `:716-718` の実測コメントに残っています。`npm install -g` の経路自体はこのリポジトリで既に使われている形です。\n- **setup に credential が無いこと。** `src/workflows/actions/environment-setup.ts:58-63` が「どの job でも secret が入る前に setup が走る」と明記しており、追加行はその位置で実行されます。credential を書いた行ではありません。\n- **PR が自分用の setup を選べないこと。** agent と checks の job は setup を default branch から読む、と `environment-setup.ts:29-39` が定めています。この PR の setup 行が効くのはマージ後です。\n- **ガードの当たり方。** 判定は `invokedPrograms` の program 位置(`shell-guard.ts:559-562`)なので、`grep -rn claude src/` と `ls -l /usr/local/bin/claude` は通ります(テスト `shell-guard.test.ts:235`)。拒否は `claude --version`、絶対パス、`sudo`、パイプ、`$(...)` の5形で確認されています(`:220`)。delegate 側の拒否文がサブ run の持たないツールを名指さないことも `:512-530` の既存表に1行足して押さえています。\n- **他の呼び出し元。** リポジトリ全体で `claude` を検索し、ヒットしたのは `.claude/worktrees/` というパス表記とビルドのコメントだけでした。`claude` バイナリを起動するスクリプト・check・workflow はありません。\n- **削除されたもの。** diff は 3 ファイル 40 行追加・削除なしで、消えた名前はありません。`bun run synth` の出力先 `dist/` は gitignore 済み、`.github/atomaton-runtime/` は適用済みリリースなので、どちらも触っていないのが規約どおりです。\n\n</details>\n\n確かめられなかったことが3つあります。この run には shell が無いため typecheck / test / synth を自分では回しておらず、PR 本文の実測値と head commit の `atomaton-check` の success を根拠にしています。追加された claude-code パッケージのグローバルインストールも実ジョブでは走らせていないので、`/usr/local/bin/claude` ができるかはマージ後の初回 run の setup ログが判定になります。クレデンシャル分離はこのリポジトリ側(`src/entrypoints/tools/defaults.yaml:105` の `env: {}`)しか確認できず、atoma が server の env を落とす挙動は別リポジトリなので読めていません。\n\n動かす必要はありませんが、次の reader が知っておくべき点が2つあります。ガードは次のリリースが `.github/atomaton-runtime/` に適用されるまで効かないので、マージからその間は「config のコメントが名指すガード」より credential 分離だけが実効的な抑止になります。またバージョン指定のないグローバルインストールは `src/entrypoints/tools/packages.json` の無指定と揃っており、約430MB が agent / checks / deployment の3 job の setup に入ります。\n\n@yuma-seno\n\n\n---\n_Tokens: 1065759 total (1038858 prompt + 26901 completion, 983171 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48120634067) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 2 refused or errored tool calls._",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-08T17:41:50Z",
+        "event_type": "pr_comment",
+        "id": 7525625030,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n.githubのconfig.yamlを触ってるみたいだけど、これだと配布物には入らないよね？配布物に入れて欲しいんだけど…。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-08T17:43:32Z",
+        "event_type": "pr_comment",
+        "id": 7525669662,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "配布物側に移しました。`src/content/config.yaml` の `environment.setup_commands` に `npm install -g @anthropic-ai/claude-code` を追加済みで、`src/content/**` は `dist/.github/atomaton/` に verbatim ミラーされるため、採用者の environment setup(agent / checks / deployment の各ジョブ)でもインストールされます。ガードの `claude` ルールは既に `src/**` にあるので、採用者には「CLI が入り、shell からは使えない」状態が一揃いで届きます。\n\n確認済み: `bun run typecheck` と `bun test src/domain/delivery/deliverable-integrity.test.ts`(36 pass / 0 fail)が変更後に通っています。\n\nこのリポジトリ自身の `.github/atomaton/config.yaml` の行は残してあります。setup は default branch から読まれるため、次回リリースが適用されるまではこちらがこの環境の実効経路になります。適用後は shipped 既定と同一内容なので、update の three-way merge で衝突しません。\n\nPR #1120 をこの変更で更新し、本文も差し替えました。マージは governed path のため人の手です。\n\n@yuma-seno\n\n\n---\n_Tokens: 774496 total (770020 prompt + 4476 completion, 671296 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/48121831691) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 1 refused or errored tool call._",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-08T17:47:50Z",
+        "event_type": "pr_comment",
+        "id": 7525786330,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\nいや、違う。config.yamlに書いてほしいわけじゃない。\n要件も伝えたでしょ？atomaにClaude Codeの利用設定を追加するから、atomaが起動する全ての環境でClaude Codeが使える状況にしておきたいんだよ。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-08T17:50:28Z",
+        "event_type": "pr_comment",
+        "id": 7525855001,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "要件を誤解していました。config.yaml は「プロジェクトが宣言した環境」で、atoma 自身が起動するすべての環境に入れるなら、runner workflow 生成器(`src/workflows/atomaton-runner.wac.ts`)側 — bun や atoma CLI、MCP パッケージを入れている machinery レベルのステップ — に置くのが正しい場所です。`src/content/config.yaml` と `.github/atomaton/config.yaml` の追加行は差し戻します。実装を `/engineer` に引き継ぎます。\n\n/engineer\n\nPR #1120(ブランチ `atomaton/issue-1115`)を、Claude Code CLI のインストールをプロジェクト設定ではなく machinery 側で行う形に作り直してください。atoma が起動するすべての agent run の環境で CLI が使える状態にするのが要件で、プロジェクトの `config.yaml` に書くのは誤りだった、という #1115 の指摘を受けての修正です。\n\n<details>\n<summary>スコープ・変更箇所・制約・検証</summary>\n\n**差し戻し(現ブランチに入っている誤った変更)**\n\n- `src/content/config.yaml` の `environment.setup_commands` に追加した `npm install -g @anthropic-ai/claude-code` とそのコメントを削除し、`setup_commands: []` に戻す。\n- `.github/atomaton/config.yaml` の setup_commands に追加した行も削除する。machinery 側のインストールに一本化します。\n\n**追加 — runner 生成器でのインストール: `src/workflows/atomaton-runner.wac.ts`**\n\n- 「Install MCP server packages」ステップ(302行目付近)の中、npm のグローバルインストール節に、`packages.json` 経由ではなく**無条件で** `npm install -g @anthropic-ai/claude-code` を実行する行を足してください。`packages.json` の npm リストは「tool server が名前で起動される実行ファイル」のためのもので、claude は atoma コアの claude-code プロバイダが走らせるプロバイダバイナリであって server パッケージではないため、リストに混ぜると意味が壊れます。ステップ内のコメントに「プロバイダ用であり、shell からの経路は `shell-guard` が拒む」旨を書いてください。\n- 実行位置の制約: 「Install MCP server packages」は environment setup より前で、「world-writable な PATH エントリを閉じる」`chmod go-w` ステップ(`src/workflows/atomaton-runner.wac.ts:734-739`)より前にある、という順序は `tests/contract/generated-workflows.test.ts` が契約として持っています。npm グローバルの bin は `/usr/local/bin` 配下に落ちるため、この順序の中にあれば PATH にも乗ります(同ステップが `npm prefix -g` を `GITHUB_PATH` に足す済みの仕組みもあります)。\n- npm ダウンロードキャッシュ(285行目の CacheAction)の key は `packages.json` と config の hash です。無条件インストールにしてもキャッシュは効きますが、key に claude のバージョン要件が反映されない点は問題ありません(パッケージ実体は npm が管理)。\n\n**ガードはそのまま** — `shell-guard.ts` への `claude`(agent / delegate 両 scope)とテストは要件どおりなので残してください。\n\n**検証**\n\n- `bun run typecheck`、`bun run test` 全体(shell-guard と generated-workflows の契約テストを含む)が通ること。生成物への変更なので `tests/contract/generated-workflows.test.ts` がこのステップの内容を検証している場合は、そこの期待値も更新してください。\n- `bun run synth` が通ること。\n- 実際のインストールと `claude --version` の確認はマージ後の初回 run の setup ログになります。PR 本文に確認項目として書いておいてください。\n\n**制約**\n\n- `package.json` の version は触らない。マージ後に `deploy.on_merge` の `tag-release` がタグを打ち、`update: on_new_release: pr-agent` が workflows を自動適用するので、このリポジトリ自身の runner に反映されるのはその経路です。\n- バージョン指定はしない(`packages.json` の無指定と同じ方針)。\n- `src/content/config.yaml` をテンプレート既定として変更したままにしない(差し戻しの節どおり)。\n\n</details>\n\n変更が済んだら PR #1120 をそのまま更新してください。マージ判定は前回の reviewer の指摘事項(ガードの時間差、credential 分離が実効抑止)が変わらず有効です。\n\n\n---\n_Tokens: 101481 total (99034 prompt + 2447 completion, 65536 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/48124242960) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-08T17:58:42Z",
+        "event_type": "pr_comment",
+        "id": 7526072045,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/.github/atomaton/config.yaml b/.github/atomaton/config.yaml\nindex 84f29ce51..d72547bdb 100644\n--- a/.github/atomaton/config.yaml\n+++ b/.github/atomaton/config.yaml\n@@ -19,6 +19,10 @@ base_branch: \"\"\n environment:\n   setup_commands:\n     - \"bun install --frozen-lockfile\"\n+    # For atoma's claude-code provider, which runs the CLI itself. A run's own shell\n+    # is not a route to it -- `shell-guard` refuses `claude` -- so nothing here is for\n+    # an agent to call.\n+    - \"npm install -g @anthropic-ai/claude-code\"\n   # Rebuilds of the environment one piece of work may ask for. The refusal goes\n   # to the agent, which carries on -- unlike the counters under `chain`.\n   max_reloads: 3\ndiff --git a/src/content/config.yaml b/src/content/config.yaml\nindex 7553cdc9c..51e214d65 100644\n--- a/src/content/config.yaml\n+++ b/src/content/config.yaml\n@@ -17,7 +17,11 @@ base_branch: \"\"\n \n # Run before checks, before deployments, and before an agent starts.\n environment:\n-  setup_commands: []\n+  setup_commands:\n+    # The Claude Code CLI, for the claude-code provider to run. An agent's shell is\n+    # not a route to it -- `shell-guard` refuses `claude` -- so nothing here is for\n+    # an agent to call.\n+    - \"npm install -g @anthropic-ai/claude-code\"\n   # Rebuilds of the environment one piece of work may ask for. The refusal goes\n   # to the agent, which carries on -- unlike the counters under `chain`.\n   max_reloads: 3\ndiff --git a/src/entrypoints/tools/hooks/shell-guard.test.ts b/src/entrypoints/tools/hooks/shell-guard.test.ts\nindex c230c85a4..d1ecd6183 100644\n--- a/src/entrypoints/tools/hooks/shell-guard.test.ts\n+++ b/src/entrypoints/tools/hooks/shell-guard.test.ts\n@@ -212,6 +212,32 @@ describe(\"shell-guard.ts\", () => {\n         expect(guard({ command }), command).toContain('\"allow\":false');\n       }\n     });\n+    /**\n+     * The one routed name with no replacement tool. The binary is here for atoma's\n+     * claude-code provider, so the refusal names the provider rather than sending the\n+     * agent through its tool set for something that is not there.\n+     */\n+    test(\"the claude CLI is refused, naming the provider it belongs to\", () => {\n+      for (const command of [\n+        \"claude --version\",\n+        \"/usr/local/bin/claude -p hi\",\n+        \"sudo claude -p hi\",\n+        \"echo hi | claude -p hi\",\n+        \"x=$(claude -p hi)\",\n+      ]) {\n+        const out = guard({ command });\n+        expect(out, command).toContain('\"allow\":false');\n+        expect(out, command).toContain(\"claude-code provider\");\n+      }\n+    });\n+\n+    /** And the same reading as every other name: an argument or a path is not a call. */\n+    test(\"the claude CLI named rather than run is allowed\", () => {\n+      for (const command of [\"grep -rn claude src/\", \"ls -l /usr/local/bin/claude\"]) {\n+        expect(guard({ command }), command).toContain('\"allow\":true');\n+      }\n+    });\n+\n     /**\n      * #389: one run, one agent, one loop, four allows and then a refusal. The difference\n      * between the spellings was where the `;` fell -- `for n in 1; do curl ...` put `do`\n@@ -488,6 +514,7 @@ describe(\"shell-guard.ts\", () => {\n         [\"gh pr view 3\", \"GitHub tool\"],\n         [\"curl https://example.com\", \"fetch tool\"],\n         [\"wget https://example.com\", \"fetch tool\"],\n+        [\"claude -p hi\", \"claude-code provider\"],\n         [\"ssh host\", \"other hosts\"],\n         [\"scp a host:b\", \"other hosts\"],\n         [\"rsync -a a b\", \"other hosts\"],\ndiff --git a/src/entrypoints/tools/hooks/shell-guard.ts b/src/entrypoints/tools/hooks/shell-guard.ts\nindex 0a43505de..443ec7bb9 100755\n--- a/src/entrypoints/tools/hooks/shell-guard.ts\n+++ b/src/entrypoints/tools/hooks/shell-guard.ts\n@@ -87,15 +87,24 @@ const OTHER_HOSTS: Record<string, string> = {\n  * routed name added for the agent must be considered for the sub-run too, because the\n  * wording that sends an agent to `fetch` sends a run with no `fetch` nowhere. Only\n  * the entries that name no tool at all are shared.\n+ *\n+ * `claude` is the one routed name with no substitute at all: the binary is here for\n+ * atoma's claude-code provider, and a run's shell is not a route to it. Like `gh` it is\n+ * not load bearing for safety -- the `shell` server declares an empty `env:` in\n+ * `tools/defaults.yaml`, so a `claude` that walked past this rule has no\n+ * `ANTHROPIC_API_KEY` to authenticate with -- and what the rule saves is the iterations\n+ * an agent would spend learning that.\n  */\n const ROUTING_RULES: Record<GuardScope, Record<string, string>> = {\n   agent: {\n+    claude: \"claude CLI is disabled: it belongs to atoma's claude-code provider, and an agent's shell is not a route to it.\",\n     gh: \"gh CLI is disabled. Use the github tools -- create_pr, create_sub_issue, merge_pr and the rest -- for GitHub operations.\",\n     curl: \"curl is disabled. Use fetch, which returns the page as text.\",\n     wget: \"wget is disabled. Use fetch.\",\n     ...OTHER_HOSTS,\n   },\n   delegate: {\n+    claude: \"claude is disabled here too: it belongs to atoma's claude-code provider, which a delegated run does not call.\",\n     gh: \"gh is disabled here. A delegated run holds no GitHub tool and no GitHub credential. Report what you were looking for; the caller decides where it is read.\",\n     curl: \"curl is disabled here. A delegated run has no fetch tool: report the URL and what it should answer, and the caller fetches or decides otherwise.\",\n     wget: \"wget is disabled here. A delegated run has no fetch tool: report the URL and what it should answer, and the caller fetches or decides otherwise.\",\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-08T17:59:28Z",
+        "event_type": "pr_diff",
+        "id": "pr-1120-diff",
+        "layer": "github-context",
+        "sha": "0b270c6f",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "content": "I'll first check where atoma is installed and which workflows start it, plus the contract test that pins that step's content.\n\n",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a1dec1b2f5a2a748",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"path\": \"src/workflows\", \"pattern\": \"installAtomaCli|checkoutAtomaSourceStep\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-9415b728b297fe5c",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/workflows/atomaton-runner.wac.ts:250-360\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now I'm re-invoked as engineer on PR #1120. I need to:\n\n1. Revert `src/content/config.yaml` to `setup_commands: []`.\n2. Revert `.github/atomaton/config.yaml` setup_commands addition.\n3. Add unconditional `npm install -g @anthropic-ai/claude-code` in the \"Install MCP server packages\" step in `src/workflows/atomaton-runner.wac.ts` (~line 302), with a comment.\n4. Check `tests/contract/generated-workflows.test.ts` for expectations about that step's content; update if needed.\n5. Keep guard change + tests.\n6. typecheck, test, synth.\n7. Update PR body via update_pr.\n\nAlso, important: are there OTHER environments atoma starts? The requirement: \"atoma が起動するすべての環境でClaude Codeが使える状況にしておきたい\" — every environment atoma starts. Which workflows start atoma? The runner workflow (agent runs) and the delegate sub-runs (same environment). Also checks/deploy jobs don't run atoma... wait, do they? `provider-credential-check` runs atoma? Let me check. Also, are there other workflows that run atoma: atomaton-check? It runs bun test etc. Also maybe `atomaton-config-finding`? Let me look at the workflows list.\n\nHmm: \"atoma が起動する全ての環境\" — all environments where atoma is started. atoma is installed by `installAtomaCli` step. Which jobs install the Atoma CLI? The runner (agent runs), and maybe a \"config finding\" run, and the check job? Let me grep for `installAtomaCli` usage across workflows.\n\nIf several workflows install atoma, then the install of claude-code should arguably be adjacent to the atoma CLI install — i.e., in `src/workflows/actions/atoma-cli.ts` (the shared \"Install Atoma CLI\" step). That might be the more correct location: every environment that has atoma gets claude. The handoff says to put it in the \"Install MCP server packages\" step (runner generator, ~line 302), which is runner-only. But if other workflows also run atoma (e.g., `atomaton-update` runs atoma? `chem`?), then runner-only misses them.\n\nLet me check: grep for installAtomaCli across src/workflows.\n\nAlso, delegate sub-runs run in the same environment as the agent run (spawned by the delegate MCP server inside the agent job). So they're covered.\n\nLet me look at the atoma-cli.ts action and where it's used.\n\nI should derive the right place: \"atoma が起動する全ての環境\" — the environments that run atoma. If `installAtomaCli` is used in multiple jobs, putting the claude install inside that action (or a sibling step) covers all of them. But the handoff explicitly said the \"Install MCP server packages\" step. The handoff's reasoning may be based on the assumption only the runner starts atoma. I should verify and, if the atoma-cli action is used by more workflows, place it in the shared action — but careful: the handoff is a directive from the agent that started me. Deviating requires a reason (that's fine — I'm standing in for the goal).\n\nLet me investigate. Read `src/workflows/actions/atoma-cli.ts` (280 lines area for install step), and grep for its usage.\n\nAlso check generated-workflows contract test expectations about the \"Install MCP server packages\" step.\n\nLet me start with parallel reads/greps.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_2749b52b-a15e-4e56-8b01-7ab93f3a722c",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "15 matching line(s) under src/workflows (case-sensitive):\n\nsrc/workflows/actions/atoma-cli.ts:236:export const checkoutAtomaSourceStep = new ActionsCheckoutV4({\nsrc/workflows/actions/atoma-cli.ts:278:export function installAtomaCliStep(version: string): TypedOutputsStep {\nsrc/workflows/actions/atoma-cli.test.ts:12: * So the script `installAtomaCliStep` emits is run here by `bash -eo pipefail`, the\nsrc/workflows/actions/atoma-cli.test.ts:23:import { installAtomaCliStep } from \"./atoma-cli.ts\";\nsrc/workflows/actions/atoma-cli.test.ts:29:  const step = installAtomaCliStep(version) as unknown as { step: { run: string } };\nsrc/workflows/atomaton-validate-pr.wac.ts:8:import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from \"./actions/atoma-cli.ts\";\nsrc/workflows/atomaton-validate-pr.wac.ts:194:      installAtomaCliStep(ATOMA_DEFAULT_VERSION),\nsrc/workflows/atomaton-check.wac.ts:8:import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from \"./actions/atoma-cli.ts\";\nsrc/workflows/atomaton-check.wac.ts:339:    installAtomaCliStep(ATOMA_DEFAULT_VERSION),\nsrc/workflows/runner/prepare.ts:7:import { installAtomaCliStep } from \"../actions/atoma-cli.ts\";\nsrc/workflows/runner/prepare.ts:177:export const installAtomaCli = installAtomaCliStep(\"${{ inputs.atoma_version }}\");\nsrc/workflows/atomaton-runner.wac.ts:5:import { ATOMA_DEFAULT_VERSION, ATOMA_VERSION_DESC, checkoutAtomaSourceStep } from \"./actions/atoma-cli.ts\";\nsrc/workflows/atomaton-runner.wac.ts:74:  installAtomaCli,\nsrc/workflows/atomaton-runner.wac.ts:452:  checkoutAtomaSourceStep,\nsrc/workflows/atomaton-runner.wac.ts:453:  installAtomaCli,",
+      "tool_call_id": "chatcmpl-tool-a1dec1b2f5a2a748"
+    },
+    {
+      "role": "tool",
+      "content": "src/workflows/atomaton-runner.wac.ts lines 250-360 of 1022\n\n250\t    // read that names the branch is the step above.\n251\t    env: { BRANCH_NAME: resolvePrBranchStep.outputs.branch },\n252\t    run: `if [ -z \"\\${BRANCH_NAME}\" ]; then\n253\t  echo \"no pull request head branch to check out; this run stays on the detached checkout\"\n254\t  exit 0\n255\tfi\n256\t\n257\t# The remote-tracking ref as well, so a later \\`sync_branch\\` compares against\n258\t# something current rather than against nothing.\n259\tif ! git fetch origin \"refs/heads/\\${BRANCH_NAME}:refs/remotes/origin/\\${BRANCH_NAME}\"; then\n260\t  echo \"::warning::could not fetch \\${BRANCH_NAME} from origin; this run stays on the detached checkout\"\n261\t  exit 0\n262\tfi\n263\t\n264\t# \\`HEAD\\`, and deliberately not \\`\\$GITHUB_SHA\\`, used to be the re-label target\n265\t# here -- and that was the defect #301 records: \\`actions/checkout\\` snapshot\n266\t# \\`refs/pull/N/head\\` at job start, and a push landing between that moment and\n267\t# this step left this checkout re-labelling the STALE pull head while the\n268\t# freshly fetched remote ref sat one commit ahead. The diff \\`fetch-events\\`\n269\t# builds moments later comes from the API's CURRENT head, so the worktree and\n270\t# the diff -- the reviewer's two halves of one evidence base -- disagreed within\n271\t# one run. The tip fetched HERE is what the diff will be fetched against, so\n272\t# re-labelling THAT is what makes the two agree by construction; the issue\n273\t# path's checkout above has always worked this way. \\`\\$GITHUB_SHA\\` stays\n274\t# avoided for the reason below.\n275\tif ! git checkout -B \"\\${BRANCH_NAME}\" \"refs/remotes/origin/\\${BRANCH_NAME}\"; then\n276\t  echo \"::warning::could not check out \\${BRANCH_NAME}; this run stays on the detached checkout\"\n277\t  exit 0\n278\tfi\n279\techo \"BRANCH=\\${BRANCH_NAME}\" >> $GITHUB_ENV\n280\techo \"on the pull request's head branch: \\${BRANCH_NAME}\"\n281\t`,\n282\t  }),\n283\t  // MCP サーバーパッケージのキャッシュ + グローバルインストール\n284\t  // npm のダウンロードキャッシュを保存し、`npm install -g` を高速化\n285\t  new CacheAction({\n286\t    name: \"Cache MCP server package downloads\",\n287\t    with: {\n288\t      path: \"~/.npm\",\n289\t      key:\n290\t        \"mcp-npm-${{ hashFiles('\" +\n291\t        MACHINERY_DIR +\n292\t        \"/\" +\n293\t        TOOL_PACKAGES_FILE +\n294\t        \"', '\" +\n295\t        MACHINERY_DIR +\n296\t        \"/\" +\n297\t        CONFIG_FILE_PATH +\n298\t        \"') }}\",\n299\t      \"restore-keys\": \"mcp-npm-\",\n300\t    },\n301\t  }),\n302\t  new TypedOutputsStep({\n303\t    name: \"Install MCP server packages\",\n304\t    shell: \"bash\",\n305\t    run: `# Two lists: what the shipped servers need, and what a project declared\n306\t# for a server of its own in \\`tools.packages\\`. Installed as one set, because a\n307\t# runner does not care which half asked.\n308\tMCP_PKGS_FILE=\"${MACHINERY}/${TOOL_PACKAGES_FILE}\"\n309\tPROJECT_CONFIG=\"${MACHINERY}/${CONFIG_FILE_PATH}\"\n310\tif [ ! -f \"$MCP_PKGS_FILE\" ]; then\n311\t  echo \"::error::$MCP_PKGS_FILE is missing. The shipped tool servers cannot be installed.\"\n312\t  exit 1\n313\tfi\n314\t\n315\t# Merged here rather than in a script, so the jq below reads one shape.\n316\tMERGED_PKGS=\"${RUN_DIR}/packages.json\"\n317\t${scriptCommandWithArgs(EXPORTED_MACHINERY, mergeToolPackagesRef, {\n318\t  shipped: \"$MCP_PKGS_FILE\",\n319\t  config: \"$PROJECT_CONFIG\",\n320\t  out: \"$MERGED_PKGS\",\n321\t})}\n322\tMCP_PKGS_FILE=\"$MERGED_PKGS\"\n323\t\n324\t# Executables a tool server is started by name, installed globally.\n325\tNPM_PKGS=$(jq -r '.npm[]? // empty' \"$MCP_PKGS_FILE\" 2>/dev/null || true)\n326\tif [ -n \"$NPM_PKGS\" ]; then\n327\t  echo \"Installing npm MCP packages: $NPM_PKGS\"\n328\t  for pkg in $NPM_PKGS; do\n329\t    npm install -g \"$pkg\"\n330\t  done\n331\t  # Put the global bin directory on PATH so those names resolve.\n332\t  NPM_BIN=$(npm prefix -g)/bin\n333\t  echo \"$NPM_BIN\" >> \"$GITHUB_PATH\"\n334\t  echo \"Added npm global bin to PATH: $NPM_BIN\"\n335\tfi\n336\t\n337\t# Packages a bundled script imports rather than spawns.\n338\t#\n339\t# The npm list above installs executables globally, which is right for a server\n340\t# started by name. This list is for libraries a tool server imports; they are\n341\t# excluded from the bundle because they reach native code a JavaScript bundler\n342\t# cannot carry, so they have to be resolvable at run time.\n343\t#\n344\t# Installed NEXT TO THE MACHINERY, not in the work tree. Module resolution walks\n345\t# up from the importing file looking for \\`node_modules\\`, and the servers now live\n346\t# in \\`$RUNNER_TEMP/atomaton-machinery\\` -- so the walk goes to \\`$RUNNER_TEMP\\` and stops\n347\t# at the root, never reaching the workspace. This was measured, not reasoned about:\n348\t# moving the machinery out killed the search server with\n349\t#\n350\t#   Failed to initialize MCP server 'search': MCP server closed connection\n351\t#   error: Unexpected while resolving package 'onnxruntime-common'\n352\t#\n353\t# and atoma treats a server that will not initialise as fatal, so one missing\n354\t# library took the whole run down.\n355\t#\n356\t# Separate from the project's own \\`node_modules\\` is the better arrangement anyway.\n357\t# A project whose \\`environment.setup_commands\\` install a conflicting version of one\n358\t# of these would otherwise break a tool server, and nothing would connect the two.\n359\tBUN_PKGS=$(jq -r '.bun[]? // empty' \"$MCP_PKGS_FILE\" 2>/dev/null || true)\n360\tif [ -n \"$BUN_PKGS\" ]; then\n\n[662 more lines. Continue with read(path: \"src/workflows/atomaton-runner.wac.ts:361\"), or add offset: 361 to this call.]",
+      "tool_call_id": "chatcmpl-tool-9415b728b297fe5c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-84cb9c3ad8593f82",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/workflows/atomaton-check.wac.ts:250-380\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-b0c0bf0ef659236e",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/workflows/actions/atoma-cli.ts:230-330\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "So `installAtomaCliStep` is used in:\n- `atomaton-runner` (agent runs) via `runner/prepare.ts:177`\n- `atomaton-check` line 339 (a job that installs atoma — for what? maybe to run atoma for a check? let's see)\n- `atomaton-validate-pr` line 194 (validates agent definitions with `atoma validate`)\n\nDo check/validate-pr jobs \"start atoma\" in the sense of \"atoma runs an agent with a provider\"? atomaton-check installs atoma to... let me check. And validate-pr installs atoma just for `atoma validate` — that doesn't call a provider, so the CLI isn't needed there.\n\nThe requirement: \"atomaにClaude Codeの利用設定を追加するから、atomaが起動する全ての環境でClaude Codeが使える状況にしておきたい\" — since we're adding Claude Code usage config to atoma, every environment that atoma boots in should have Claude Code available.\n\n\"atomaが起動する環境\" = environments where atoma starts (runs). Which are: the agent runner job (atoma run), delegate sub-runs (nested inside), and checks that run atoma? Let me check what atomaton-check does with atoma. Let's look at atomaton-check.wac.ts around line 339 and see the job's purpose. Also, does the check job run `atoma` to run checks? Hmm.\n\nLet me check.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_f492f773-bc02-4775-86b4-68cdee57d30a",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/workflows/atomaton-check.wac.ts lines 250-380 of 517\n\n250\t      ...matrixSecretEnv(),\n251\t      [PR_TREE_VAR]: `\\${{ github.workspace }}/${PR_TREE_DIR}`,\n252\t      ...CHECK_ENV,\n253\t    },\n254\t    run: renameSecretSlots() + \"\\n\" + RUN_DECLARED_COMMANDS,\n255\t  });\n256\t}\n257\t\n258\t/** One check's problem should not hide another's, so neither job stops at the first. */\n259\tconst CHECK_MATRIX = { timeoutMinutes: 30, failFast: false, permissions: { contents: \"read\" } } as const;\n260\t\n261\t/**\n262\t * The checks that name no secret: the pull request's tree is the working tree, so a\n263\t * project's own commands run against the change being judged.\n264\t */\n265\tconst checksJob = matrixJob(\n266\t  CHECKS_JOB_NAME,\n267\t  planChecksJob,\n268\t  { ...CHECK_MATRIX, output: \"uncredentialled\" },\n269\t  [\n270\t    new ActionsCheckoutV4({ name: \"Checkout the pull request\", with: { ref: PR_HEAD_REF } }),\n271\t    // Two trees, because the two play two parts: the pull request's is where the\n272\t    // project's commands run, and the default branch's -- the machinery -- is what\n273\t    // `environment.setup_commands` are read from and where the tool servers' own files\n274\t    // live. Which of the two every script below comes from is an argument at its call\n275\t    // site, so this job cannot read a script out of the tree it is judging.\n276\t    ...machinerySteps(),\n277\t    new SetupBunAction({ name: \"Setup Bun\" }),\n278\t    environmentSetupStep(EXPORTED_MACHINERY),\n279\t    runWithoutCredentials(),\n280\t  ],\n281\t);\n282\t\n283\t/**\n284\t * The checks that named secrets: the default branch's tree, plus the credentials their\n285\t * own entry declared.\n286\t *\n287\t * The tree is the difference, and it is the one that matters. Commands here resolve\n288\t * against what a person released, so a pull request editing `scripts/check-cloud.sh`\n289\t * cannot have that edit run with a credential in the environment; the pull request is\n290\t * checked out beside them as data and named by `$ATOMATON_PR_TREE`.\n291\t */\n292\tconst credentialledChecksJob = matrixJob(\n293\t  CREDENTIALLED_CHECKS_JOB_NAME,\n294\t  planChecksJob,\n295\t  { ...CHECK_MATRIX, output: \"credentialled\" },\n296\t  [\n297\t    defaultBranchCheckout(\"Checkout the default branch, whose commands these are\"),\n298\t    dataCheckout(\"Checkout the pull request, as data\", { ref: PR_HEAD_REF, path: PR_TREE_DIR }),\n299\t    new SetupBunAction({ name: \"Setup Bun\" }),\n300\t    environmentSetupStep(WORKTREE_MACHINERY),\n301\t    runCredentialledChecks(),\n302\t  ],\n303\t);\n304\t\n305\t/**\n306\t * Atomaton's own check: start the tool servers this repository's agents would use and\n307\t * ask what they offer, so a guard that has stopped guarding fails here rather than\n308\t * going unnoticed.\n309\t *\n310\t * Its own job rather than a step in the checks' matrix, and the reason is the matrix:\n311\t * it would otherwise run once per declared check, installing the CLI each time, to ask\n312\t * a question that has one answer. It is also not the project's check --\n313\t * `validate-deliverable.ts` is separate for the same reason. A project that could\n314\t * delete it would be a project that can stop being told.\n315\t *\n316\t * The servers it starts are the ones `.github/atomaton/tools/` holds on the DEFAULT\n317\t * BRANCH: the pull request's tools file, config and definitions are the change being\n318\t * judged, and starting them would be the change deciding what this check is allowed to\n319\t * see. The pull request's tree is checked out beside it because the end-to-end suite\n320\t * below runs there.\n321\t *\n322\t * `degraded` is published so the verdict counts a run in which the guard could not run\n323\t * at all: the job is not a matrix, so a step output and a job output are the only way\n324\t * that state reaches the job that decides the required context.\n325\t */\n326\tconst toolsJob = new DefinedJob<{ degraded: string }>(\n327\t  TOOLS_JOB_NAME,\n328\t  {\n329\t    \"runs-on\": \"ubuntu-latest\",\n330\t    \"timeout-minutes\": 30,\n331\t    permissions: { contents: \"read\" },\n332\t    outputs: { degraded: `\\${{ steps.${TOOLS_CHECK_STEP_ID}.outputs.degraded }}` },\n333\t  },\n334\t  [\n335\t    new ActionsCheckoutV4({ name: \"Checkout the pull request, as the tree under test\", with: { ref: PR_HEAD_REF } }),\n336\t    ...machinerySteps(),\n337\t    new SetupBunAction({ name: \"Setup Bun\" }),\n338\t    environmentSetupStep(EXPORTED_MACHINERY),\n339\t    installAtomaCliStep(ATOMA_DEFAULT_VERSION),\n340\t    new TypedOutputsStep<\"degraded\">(\n341\t      {\n342\t        name: \"Check the tool servers against their guards\",\n343\t        id: TOOLS_CHECK_STEP_ID,\n344\t        shell: \"bash\",\n345\t        env: { [PR_HEAD_VAR]: PR_HEAD_REF },\n346\t        // The same one-release disagreement the plan step resolves, measured the same\n347\t        // way. Here the machinery is the moved checkout: `machinerySteps()` above put\n348\t        // its path in `ATOMATON_MACHINERY_ROOT`, and `scriptArrivalRun` measures against\n349\t        // that tree, which may predate this script entirely, with the pull request\n350\t        // being where the script arrives.\n351\t        run: scriptArrivalRun(EXPORTED_MACHINERY, checkLiveToolsRef, {\n352\t          prHeadVar: PR_HEAD_VAR,\n353\t          blocked: \"the tool-server guard could not run\",\n354\t          reason: \"this change carries it\",\n355\t          output: \"degraded\",\n356\t        }),\n357\t      },\n358\t      [\"degraded\"],\n359\t    ),\n360\t    // The end-to-end suite, in the one job that has the CLI installed.\n361\t    //\n362\t    // `bun run test` does not include `tests/e2e`, and until this step NOTHING ran it:\n363\t    // the suite skips itself without `ATOMA_BIN`, `atoma-cli.ts` installs to\n364\t    // `/usr/local/bin`, and the helper looks beside the checkout. So the one part of\n365\t    // the suite that starts a real sub-run and reads a real tool result had never run\n366\t    // anywhere -- which is why #25 (a delegate that could not read a file) could only\n367\t    // be argued about from the outside.\n368\t    //\n369\t    // Here rather than in the checks' own matrix, and for the reason this job exists at\n370\t    // all: it is the one job that installs the CLI, and the matrix would install it once\n371\t    // per declared check to run the same suite against the same tree. This job holds no\n372\t    // repository secret, so nothing here is a credential a pull request could reach.\n373\t    //\n374\t    // Guarded, because this workflow SHIPS. The suite and its `test:e2e` script are\n375\t    // this template's own, and an adopter's tree usually has neither -- Rust, Go,\n376\t    // Python, anything not bun -- where `bun run test:e2e` fails with `Script not\n377\t    // found` and turns the required context red over a suite that is not theirs. So\n378\t    // the step reports what was verified instead of assuming: the suite where the\n379\t    // script exists, and a stated skip where it does not.\n380\t    //\n\n[137 more lines. Continue with read(path: \"src/workflows/atomaton-check.wac.ts:381\"), or add offset: 381 to this call.]",
+      "tool_call_id": "chatcmpl-tool-84cb9c3ad8593f82"
+    },
+    {
+      "role": "tool",
+      "content": "src/workflows/actions/atoma-cli.ts lines 230-327 of 327\n\n230\t * Checkout for `atoma_version: source`, which builds the CLI from `main` instead\n231\t * of downloading a release.\n232\t *\n233\t * Only the runner offers that: a workflow installing a fixed version never\n234\t * reaches the `source` branch below, so it needs no checkout.\n235\t */\n236\texport const checkoutAtomaSourceStep = new ActionsCheckoutV4({\n237\t  name: \"Checkout Atoma source (for atoma_version: source)\",\n238\t  if: \"inputs.atoma_version == 'source'\",\n239\t  with: { repository: \"yuma-seno/atoma\", path: \"atoma-src\" },\n240\t});\n241\t\n242\t/**\n243\t * Install the CLI at `version`, which is shell text: an input expression for a\n244\t * workflow that takes one, or a literal tag for a workflow that pins it.\n245\t *\n246\t * The `source` branch is generated into both workflows even though only the runner\n247\t * can select it. A literal version simply never matches it, and one script that\n248\t * both workflows share cannot drift; two scripts differing by one branch can.\n249\t *\n250\t * ## The download is asked for again, and `curl --retry` is not what does it\n251\t *\n252\t * GitHub's edge answers an asset download with a non-standard **618**, and it clears\n253\t * by itself a few minutes later -- three runs failed on it before this was written\n254\t * (#806). `--retry` alone does not help: it retries the status codes it knows\n255\t * (408, 429, 500, 502, 503, 504) and 618 is not one of them. `--retry-all-errors`\n256\t * does, but it retries everything, including a 404 from a tag or an asset that does\n257\t * not exist -- which is the same answer every time, paid for in minutes of sleeping.\n258\t *\n259\t * So the loop below reads the status instead. A 4xx other than 408 and 429 is the\n260\t * one answer no retry can change and it stops there; every other failure, 618 and a\n261\t * connection that never completed (curl's `000`) included, is asked again.\n262\t *\n263\t * A status of 200 is not on its own an attempt that worked, which is why curl's exit\n264\t * status is read too: a transfer that breaks after its response line leaves a\n265\t * truncated file behind and exits 18. Taking the code alone would chmod that file,\n266\t * and the step would die at `atoma --version` with an exec error naming nothing near\n267\t * the download -- the same lost run #806 is about, reported worse than the single\n268\t * `curl -fsSL` this replaced. An attempt is good only when curl exits 0 *and*\n269\t * answered 200.\n270\t *\n271\t * What the retries can cost is bounded twice over, because attempts alone are not a\n272\t * budget: each attempt may spend 20 seconds connecting and 120 in total, and there\n273\t * are four of them, with 15s, 60s and 180s between them -- about twelve minutes at the\n274\t * worst, and seconds in the ordinary case. The tightest job that installs this is\n275\t * `atomaton-tools` at thirty minutes (`atomaton-check.wac.ts`), so exhausting the\n276\t * retries still ends the step with its own message rather than a timed-out job.\n277\t */\n278\texport function installAtomaCliStep(version: string): TypedOutputsStep {\n279\t  return new TypedOutputsStep({\n280\t    name: \"Install Atoma CLI\",\n281\t    shell: \"bash\",\n282\t    run: `VERSION=\"${version}\"\n283\tif [ \"$VERSION\" = \"source\" ]; then\n284\t  echo \"Building Atoma from source (atoma-src/) ...\"\n285\t  cargo install --path atoma-src --force --locked\n286\telse\n287\t  if [ \"$VERSION\" = \"latest\" ]; then\n288\t    URL=\"https://github.com/yuma-seno/atoma/releases/latest/download/atoma-linux-x86_64\"\n289\t  else\n290\t    URL=\"https://github.com/yuma-seno/atoma/releases/download/\\${VERSION}/atoma-linux-x86_64\"\n291\t  fi\n292\t  echo \"Downloading Atoma \\${VERSION} ...\"\n293\t  waits=(15 60 180)\n294\t  attempt=1\n295\t  while :; do\n296\t    rc=0\n297\t    status=$(curl -sSL --connect-timeout 20 --max-time 120 -o /usr/local/bin/atoma -w '%{http_code}' \"$URL\") || rc=$?\n298\t    if [ \"$rc\" -eq 0 ] && [ \"$status\" = \"200\" ]; then\n299\t      break\n300\t    fi\n301\t    if [ \"$rc\" -eq 0 ]; then\n302\t      reason=\"$URL answered $status\"\n303\t    else\n304\t      reason=\"curl exited $rc after answering $status\"\n305\t    fi\n306\t    case \"$status\" in\n307\t      408|429) ;;\n308\t      4??)\n309\t        echo \"::error::$reason, and no retry changes a $status.\"\n310\t        exit 1\n311\t        ;;\n312\t    esac\n313\t    if [ \"$attempt\" -gt \\${#waits[@]} ]; then\n314\t      echo \"::error::$reason on all $(( \\${#waits[@]} + 1 )) attempts.\"\n315\t      exit 1\n316\t    fi\n317\t    wait=\\${waits[$((attempt - 1))]}\n318\t    echo \"::warning::$reason; retrying in \\${wait}s.\"\n319\t    sleep \"$wait\"\n320\t    attempt=$((attempt + 1))\n321\t  done\n322\t  chmod +x /usr/local/bin/atoma\n323\tfi\n324\tatoma --version\n325\t`,\n326\t  });\n327\t}",
+      "tool_call_id": "chatcmpl-tool-b0c0bf0ef659236e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9360186959b6a123",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"context\": 4, \"path\": \"tests\", \"pattern\": \"Install MCP server packages|npm install -g|installer\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "So the environments that install atoma: runner, check's tools job, validate-pr. The check tools job uses atoma for `atoma validate` / live tool checks / e2e sub-run — actually the e2e suite starts a real sub-run, so atoma starts there. validate-pr only runs `atoma validate` (no provider).\n\nThe requirement \"atomaが起動する全ての環境でClaude Codeが使える\" — the natural reading: wherever atoma runs (agent runs and sub-runs), claude must be installed. Practically, the agent runner job is the only place atoma actually runs a model/provider. Check's tools job runs `atoma validate` and e2e sub-runs with a provider credential? e2e suite starts a real sub-run — needs a provider key... in tools job no secrets. Hmm, e2e probably uses a stub? Not our concern.\n\nDecision: put the install in the runner workflow's \"Install MCP server packages\" step as the handoff directs. But should it be in `installAtomaCliStep` instead to cover all atoma-installing environments? Considerations:\n\n- `installAtomaCliStep` is shared by three workflows. Putting an unconditional `npm install -g` there would install claude in validate-pr and check-tools jobs too — extra ~430MB in two more jobs per PR, and in the validate-pr job it's pure waste.\n- The requirement is about atoma *running* (provider use). Only the runner does that.\n- The handoff explicitly chose the runner's MCP-install step.\n\nHmm, but careful: does the requirement maybe intend \"every environment where atoma boots, including future ones\"? The cleanest durable answer given the codebase: the install belongs next to atoma's own installation, since claude is a companion binary to atoma's provider. If later another workflow starts atoma and forgets claude, the provider breaks. Putting it in `installAtomaCliStep` makes \"atoma present ⇒ claude present\" an invariant of one step, which is exactly the requirement's words.\n\nBut the cost: validate-pr and check-tools jobs would each download ~430MB extra on every PR. That's substantial (validate-pr is per-PR). Hmm.\n\nAlternative: put it in `actions/atoma-cli.ts` as a *separate exported step* (`installClaudeCodeCliStep`) and include it only where atoma runs agents. That's cleaner than embedding in the MCP-packages step (semantically unrelated: \"Install MCP server packages\" is about tool servers), and it makes it explicit.\n\nHmm, the handoff says put it in the MCP-packages step's npm global section. But I'm the engineer; the goal is what matters. Let me weigh:\n\nOption A (handoff): add lines inside \"Install MCP server packages\" step. Pros: the global npm bin/PATH setup is right there (`npm prefix -g` → GITHUB_PATH), runs before chmod, one place. Cons: the step is about MCP server packages; claude is not one. A comment mitigates. Also the contract test generated-workflows may pin that step's content.\n\nOption B: new step `installClaudeCodeCliStep` in actions/atoma-cli.ts, placed in the runner right after `installAtomaCli`. Pros: semantic clarity, reusable for future workflows. Cons: another step; needs PATH handling (`/usr/local/bin` is on PATH by default and npm global prefix on GH runners is /usr/local, so no GITHUB_PATH needed — but the MCP step's `npm prefix -g` line hints npm's prefix might not be /usr/local in all cases... Actually on GH-hosted runners with node preinstalled, `npm prefix -g` = /usr/local. The repo's comment says /usr/local/bin is world-writable on ubuntu-latest, implying that's where global bins land).\n\nGiven the handoff explicitly directs the MCP-packages step, and that step already has npm-global machinery (PATH add, cache), Option A is fewer moving parts and matches the directive. I'll follow Option A but write the comment to explain why it's here (companion to atoma's provider, and this step already owns global npm installs and the PATH entry).\n\nHmm, wait. There's a real problem with Option A ordering-wise? \"Install MCP server packages\" runs before environment setup — good, and way before chmod. Fine.\n\nBut hold on, there's another consideration: this step runs `npm install -g` for packages from packages.json. If claude install adds ~430MB to `~/.npm` cache, the CacheAction caches ~/.npm under a key hashing packages.json + config.yaml. The cache will now include the claude tarball (~100MB compressed?) and be uploaded/downloaded each run. `restore-keys: mcp-npm-` helps. Trade: caching actually helps the install speed. Fine, no change needed.\n\nNow: contract tests. `tests/contract/generated-workflows.test.ts:876-905` checks installer-before-closer ordering and the installer list (`run-environment-setup.ts` etc.). Let me check how it identifies installers — maybe it lists steps by name. Adding a line inside an existing step shouldn't affect it. But there may be tests pinning the \"Install MCP server packages\" run text. Let me grep the contract tests for \"Install MCP server packages\".\n\nAlso `tests/contract/...` might check that every `npm install -g` names a package from packages.json? Unlikely.\n\nLet me grep.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_d3bd9dcb-3b22-4f20-bc02-cc29971ac242",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "49 line(s), match and context, under tests (case-sensitive):\n\ntests/contract/generated-workflows.test.ts-865-   * destination` from \"Install Atoma CLI\" writing into `/usr/local/bin`, which this\ntests/contract/generated-workflows.test.ts-866-   * step had just made unwritable. No agent could start. The ordering is\ntests/contract/generated-workflows.test.ts-867-   * load-bearing in both directions and neither is visible from reading either step.\ntests/contract/generated-workflows.test.ts-868-   *\ntests/contract/generated-workflows.test.ts:869:   * An installer is recognised by what it does, not by its name: a step that names a\ntests/contract/generated-workflows.test.ts-870-   * directory on PATH, one of the package managers that installs into one, and the\ntests/contract/generated-workflows.test.ts-871-   * step that runs a project's own setup commands — which is why a step nobody\ntests/contract/generated-workflows.test.ts:872:   * thought of as an installer still has to run before the directories close. The\ntests/contract/generated-workflows.test.ts-873-   * closer itself has no name of its own either: it is the step that runs\ntests/contract/generated-workflows.test.ts-874-   * `chmod go-w`.\ntests/contract/generated-workflows.test.ts-875-   */\ntests/contract/generated-workflows.test.ts:876:  test(\"PATH directories are closed after every installer and before the agent\", () => {\ntests/contract/generated-workflows.test.ts-877-    const steps = stepsIn(\"atomaton-runner.yml\", \"run\");\ntests/contract/generated-workflows.test.ts-878-    const closer = steps.findIndex((candidate) => executed(candidate).includes(\"chmod go-w\"));\ntests/contract/generated-workflows.test.ts-879-    expect(closer, \"the step that closes world-writable PATH entries\").toBeGreaterThanOrEqual(0);\ntests/contract/generated-workflows.test.ts-880-    expect(closer, \"the directories must be closed before any tool server starts\").toBeLessThan(\n--\ntests/contract/generated-workflows.test.ts-882-    );\ntests/contract/generated-workflows.test.ts-883-\ntests/contract/generated-workflows.test.ts-884-    /** Anything that writes a program somewhere on PATH. */\ntests/contract/generated-workflows.test.ts-885-    const writesOntoPath =\ntests/contract/generated-workflows.test.ts:886:      /\\/usr\\/local\\/bin|\\/usr\\/bin|\\b(?:apt-get|apt) install\\b|\\bnpm install -g\\b|\\bbun (?:add|install) -g\\b|\\bpipx install\\b|\\bcargo install\\b|\\bgo install\\b/;\ntests/contract/generated-workflows.test.ts-887-\ntests/contract/generated-workflows.test.ts:888:    const installers = steps\ntests/contract/generated-workflows.test.ts-889-      .map((candidate, index) => ({ candidate, index }))\ntests/contract/generated-workflows.test.ts-890-      .filter(\ntests/contract/generated-workflows.test.ts-891-        ({ candidate, index }) =>\ntests/contract/generated-workflows.test.ts-892-          index !== closer &&\ntests/contract/generated-workflows.test.ts-893-          ((candidate.uses ?? \"\").includes(\"setup-\") ||\ntests/contract/generated-workflows.test.ts-894-            writesOntoPath.test(executed(candidate)) ||\ntests/contract/generated-workflows.test.ts-895-            scriptsOf(candidate).includes(\"run-environment-setup.ts\")),\ntests/contract/generated-workflows.test.ts-896-      );\ntests/contract/generated-workflows.test.ts:897:    expect(installers.length, \"at least one installer should be recognised\").toBeGreaterThan(1);\ntests/contract/generated-workflows.test.ts:898:    for (const { candidate, index } of installers) {\ntests/contract/generated-workflows.test.ts-899-      expect(\ntests/contract/generated-workflows.test.ts-900-        index,\ntests/contract/generated-workflows.test.ts-901-        `\"${candidate.name ?? candidate.uses}\" writes onto PATH, so it must run BEFORE the directories are ` +\ntests/contract/generated-workflows.test.ts-902-          `closed -- closing them first is what broke v0.1.62 with \"curl: (23) Failure writing output to destination\"`,\n--\ntests/contract/attachments-attach.test.ts-117-describe(\"nothing is uploaded until every file has passed\", () => {\ntests/contract/attachments-attach.test.ts-118-  test(\"a refused file names itself, and the whole call is refused\", () => {\ntests/contract/attachments-attach.test.ts-119-    const dir = scratch();\ntests/contract/attachments-attach.test.ts-120-    const good = fileOf(dir, \"shot.png\", 64);\ntests/contract/attachments-attach.test.ts:121:    const bad = fileOf(dir, \"installer.exe\", 64);\ntests/contract/attachments-attach.test.ts:122:    expect(() => resolveAttachFiles([{ path: good }, { path: bad }])).toThrow(/installer\\.exe/);\ntests/contract/attachments-attach.test.ts-123-    expect(() => resolveAttachFiles([{ path: good }, { path: bad }])).toThrow(/not a file type/);\ntests/contract/attachments-attach.test.ts-124-  });\ntests/contract/attachments-attach.test.ts-125-\ntests/contract/attachments-attach.test.ts-126-  test(\"an empty file, a directory and a path that is not a file are all refused\", () => {",
+      "tool_call_id": "chatcmpl-tool-9360186959b6a123"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-898051300395c8bd",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git status --porcelain; echo '---'; git log --oneline -3; echo '---'; git branch --show-current\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-a11d630e2fb992a5",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/workflows/atomaton-runner.wac.ts:355-400\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The contract test recognizes the step by content (`npm install -g`), so adding my line inside the existing \"Install MCP server packages\" step keeps it an installer before the closer. \n\nNow let me also check `tests/contract/deployment-contract.test.ts` (new static file check) — not relevant.\n\nAre there tests pinning the exact text of the \"Install MCP server packages\" step? Let me grep for that step's distinctive text, e.g. \"MCP_PKGS_FILE\" in tests. And grep for \"packages.json\" in tests.\n\nAlso: `src/content/config.yaml` deliverable integrity test — reverting to `setup_commands: []` restores original, fine.\n\nLet me now look at the current branch state: the previous run (atomaton) modified src/content/config.yaml. Let me check git status/log.\n\nPlan of edits:\n1. `src/content/config.yaml`: revert to `setup_commands: []`.\n2. `.github/atomaton/config.yaml`: remove the added lines.\n3. `src/workflows/atomaton-runner.wac.ts`: add unconditional claude install in the step, with comment.\n4. Update any tests if needed; run typecheck/test/synth.\n\nWait — one more consideration about the location. If claude is installed by the runner workflow only, then the delegate sub-run inherits the same filesystem — yes.\n\nBut what about `atomaton-check`'s tools job which runs e2e that starts a real sub-run? That sub-run would use the stub/delegate; if a future provider test needs claude, not our issue.\n\nHmm, but let me reconsider \"atomaが起動する全ての環境\" more carefully. The user's words: \"atomaにClaude Codeの利用設定を追加するから、atomaが起動する全ての環境でClaude Codeが使える状況にしておきたいんだよ。\" — \"Because I'm adding Claude Code usage config to atoma, I want Claude Code to be usable in every environment where atoma starts.\"\n\n\"atomaが起動する環境\" = the environments in which atoma runs. Currently: the agent runner job (and its sub-runs), the check tools job (atoma validate + e2e sub-runs), validate-pr (atoma validate). The provider is used when atoma runs an agent — runner. So runner is the right scope. But the phrase \"全ての環境\" pushes toward \"wherever atoma is installed\".\n\nWhere would a reviewer see this? If the install sits in the runner's MCP step, a reviewer may ask \"why not next to the atoma install so it's everywhere atoma is?\" I can answer: the check/validate jobs never run a provider, and installing a 430MB binary there per PR costs more than it serves. That's a defensible means decision, and I'll put it in the PR body (and a code comment).\n\nHmm, actually... Let me reconsider once more. If atoma's claude-code provider is a core feature, then any *future* workflow that runs atoma for agent purposes must install claude. Having it in `installAtomaCliStep` guarantees that; in the runner only, nothing guarantees it. But the cost argument is strong and concrete (3 jobs per PR × ~430MB).\n\nThere's a middle: create `installClaudeCodeCliStep` exported from `atoma-cli.ts` and place it in the runner job right after the atoma CLI install. Then the invariant \"atoma that runs an agent has claude\" is a step of its own, named, and other workflows can opt in. But then why not make it part of `installAtomaCliStep`? Because that step is used by jobs that don't run agents.\n\nGiven the handoff explicitly says \"Install MCP server packages\" step, and that step already owns the npm-global install machinery (and runs before chmod, plus npm cache), following it keeps the change smallest (one step, no new step, no new export). I'll follow it, with a clear comment. If a reviewer objects, that's a follow-up.\n\nHmm, but semantically \"Install MCP server packages\" installing a non-MCP binary is a bit misleading, which a comment can address... but the step name is what a reader sees in the log. Alternatively rename the step to \"Install MCP server packages and helper CLIs\"? That widens blast radius for other tests maybe. I'll keep the name and comment inside.\n\nHmm. Let me think about what actually makes this repository better. The step's doc-comment (the wac file is TS with run text containing comments) says \"Two lists: what the shipped servers need, and what a project declared\". Adding claude breaks that narrative. A clean, minimal approach: add the install line right where npm globals are installed, with a comment explaining claude is not a server package and why it's here rather than in packages.json (packages.json is for servers started by name / libraries imported).\n\nActually — wait. Let me check `packages.json` and how `mergeToolPackages` handles it, to be sure adding to npm list is wrong as the handoff says. Yes: \"The npm list above installs executables globally, which is right for a server started by name.\" claude is not started by a server. So an unconditional line is right.\n\nLet me now check the current git state and the exact text I need to edit, then make edits.\n\nAlso I must revert src/content/config.yaml — check it's in the branch (uncommitted or committed?). The diff shown at the end of the prompt is the PR diff, so both edits are committed. Let me check `git status` and `git log --oneline -3`.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_74f38717-63d5-479a-8308-590f1359d554",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"---\\n0b270c6 Ship the Claude Code CLI install in the template default config\\n---\\natomaton/issue-1115\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":311}",
+      "tool_call_id": "chatcmpl-tool-898051300395c8bd"
+    },
+    {
+      "role": "tool",
+      "content": "src/workflows/atomaton-runner.wac.ts lines 355-400 of 1022\n\n355\t#\n356\t# Separate from the project's own \\`node_modules\\` is the better arrangement anyway.\n357\t# A project whose \\`environment.setup_commands\\` install a conflicting version of one\n358\t# of these would otherwise break a tool server, and nothing would connect the two.\n359\tBUN_PKGS=$(jq -r '.bun[]? // empty' \"$MCP_PKGS_FILE\" 2>/dev/null || true)\n360\tif [ -n \"$BUN_PKGS\" ]; then\n361\t  echo \"Installing bun MCP libraries: $BUN_PKGS\"\n362\t  # A manifest of its own, so \\`bun add\\` has somewhere to work and does not read a\n363\t  # project's. \\`--no-save\\` still applies; this only gives it a directory to own.\n364\t  if [ ! -f \"\\${RUNNER_TEMP}/package.json\" ]; then\n365\t    echo '{\"name\":\"atomaton-mcp-libraries\",\"private\":true}' > \"\\${RUNNER_TEMP}/package.json\"\n366\t  fi\n367\t  (cd \"\\${RUNNER_TEMP}\" && bun add --no-save $BUN_PKGS)\n368\t  echo \"MCP libraries installed at \\${RUNNER_TEMP}/node_modules, beside the machinery\"\n369\tfi\n370\t\n371\t# Python packages, for a tool server that ships as one.\n372\tPIP_PKGS=$(jq -r '.pip[]? // empty' \"$MCP_PKGS_FILE\" 2>/dev/null || true)\n373\tif [ -n \"$PIP_PKGS\" ]; then\n374\t  echo \"Installing pip MCP packages: $PIP_PKGS\"\n375\t  for pkg in $PIP_PKGS; do\n376\t    pip install \"$pkg\"\n377\t  done\n378\tfi\n379\t`,\n380\t  }),\n381\t  // ── The reranker's weights, kept between runs ──────────────────────────────\n382\t  //\n383\t  // The search server starts loading its reranker the moment it starts, and does\n384\t  // not wait for it: a search that arrives during the load awaits the same\n385\t  // promise, so it costs whatever is left of it. In the run that measured\n386\t  // this there were 47 seconds between the server connecting and the first search,\n387\t  // which absorbed most of a 63.9s load.\n388\t  //\n389\t  // What it did not absorb is bandwidth. The cache lived under `$RUNNER_TEMP`,\n390\t  // which a job does not keep, so **544MB was downloaded on every run** whether or\n391\t  // not anything searched. This keeps it. What remains is the ONNX session\n392\t  // initialisation, which is the part that cannot be cached.\n393\t  //\n394\t  // Keyed on the model name, because that is the only thing that invalidates it.\n395\t  // `hashFiles` would have been the habit and is wrong twice: it resolves relative\n396\t  // to `GITHUB_WORKSPACE` and cannot see this path at all, and keying on\n397\t  // `config.yaml` would throw the model away every time an unrelated setting\n398\t  // changed.\n399\t  rerankerModelStep,\n400\t  new CacheAction({\n\n[622 more lines. Continue with read(path: \"src/workflows/atomaton-runner.wac.ts:401\"), or add offset: 401 to this call.]",
+      "tool_call_id": "chatcmpl-tool-a11d630e2fb992a5"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b1d8d9308b9aa271",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cat src/entrypoints/tools/packages.json\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now, where to insert the claude install? Options inside this step:\n(a) In the npm globals `if [ -n \"$NPM_PKGS\" ]` block — but that's conditional on packages existing.\n(b) After the npm block, as its own unconditional block, before bun/pip.\n(c) At the end.\n\nBest: its own block right after the npm globals block, with a comment. Since the claude install doesn't depend on packages.json. And the \"Add npm global bin to PATH\" line lives inside the npm block — meaning if NPM_PKGS is empty, PATH isn't augmented. Does claude need that? On GH runners, npm's global prefix (/usr/local) bin is already on PATH. The `GITHUB_PATH` addition covers a case where prefix isn't on PATH (e.g., a node from setup-node with a custom prefix, or `npm prefix -g` = /home/runner/.npm-global on some setup). Hmm — safer: install claude and then also append `npm prefix -g`/bin to GITHUB_PATH unconditionally.\n\nSimplest robust approach: move the PATH echo out of the conditional so it runs always, and install claude unconditionally before it. That's a small restructure:\n\n```\n# Executables a tool server is started by name, installed globally.\nNPM_PKGS=$(...)\nif [ -n \"$NPM_PKGS\" ]; then\n  echo \"Installing npm MCP packages: $NPM_PKGS\"\n  for pkg in $NPM_PKGS; do\n    npm install -g \"$pkg\"\n  done\nfi\n\n# The Claude Code CLI, which no tool server runs: atoma's claude-code provider\n# does. Not in packages.json, whose npm list is executables a server is started\n# by name -- this one is the provider's own binary, and every agent run needs it\n# whether or not the project asked for a server that uses npm.\nnpm install -g @anthropic-ai/claude-code\n\n# Put the global bin directory on PATH so those names resolve.\nNPM_BIN=$(npm prefix -g)/bin\necho \"$NPM_BIN\" >> \"$GITHUB_PATH\"\necho \"Added npm global bin to PATH: $NPM_BIN\"\n```\n\nHmm, moving the PATH lines out changes existing behavior slightly (now always appended) — harmless and arguably more correct. But minimal change is better: keep the existing block untouched and add a separate unconditional block that also ensures PATH:\n\n```\n# The Claude Code CLI, for atoma's claude-code provider -- not for a tool server,\n# and not for an agent's shell: `shell-guard` refuses `claude` there. Installed\n# unconditionally rather than through `packages.json`, whose npm list is the\n# executables a server is started BY; this binary is run by atoma itself.\nnpm install -g @anthropic-ai/claude-code\necho \"$(npm prefix -g)/bin\" >> \"$GITHUB_PATH\"\n```\n\nWait, appending a duplicate PATH entry when NPM_PKGS was non-empty is fine (GITHUB_PATH prepends lines? Actually each line is appended to the PATH; duplicates harmless).\n\nHmm, is `echo \"$(npm prefix -g)/bin\" >> \"$GITHUB_PATH\"` idiomatic here? The existing code uses NPM_BIN variable + message. Keep style consistent:\n\n```\n# The Claude Code CLI, for atoma's claude-code provider rather than for a tool\n# server, which is why it is not in `packages.json`: that npm list is the\n# executables a server is started BY. A run's own shell is not a route to it --\n# `shell-guard` refuses `claude`.\nnpm install -g @anthropic-ai/claude-code\necho \"$(npm prefix -g)/bin\" >> \"$GITHUB_PATH\"\n```\n\nHmm, but is the extra GITHUB_PATH line needed? If packages list is non-empty (it is: shipped packages.json has npm entries — let me verify), PATH is already appended. If empty, claude's dir may still be /usr/local/bin (on PATH). Adding the line unconditionally is cheap insurance and self-contained. But is it noise? A reviewer might ask \"why twice?\".\n\nLet me check `src/entrypoints/tools/packages.json` npm list — if non-empty, /usr/local/bin is on PATH anyway. The existing `npm prefix -g` echo already runs for every real run. So I can skip the PATH line and note nothing. But \"unconditionally\" — if a project deleted all npm packages (can they? packages.json is shipped, and mergeToolPackages merges config tools.packages; shipped list is fixed) — shipped npm list is non-empty most likely.\n\nLet me check packages.json.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_94fa98c4-5e40-4b0d-94ea-2f51ffc7ea1b",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"{\\n  \\\"npm\\\": [],\\n  \\\"bun\\\": [\\n    \\\"@huggingface/transformers\\\"\\n  ],\\n  \\\"pip\\\": []\\n}\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":177}",
+      "tool_call_id": "chatcmpl-tool-b1d8d9308b9aa271"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-883468da889d4fad",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git log --oneline origin/main..HEAD 2>/dev/null || git log --oneline -5; echo '--- stat ---'; git diff --stat origin/main...HEAD 2>/dev/null | tail -10\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-bdb9c04481123c0c",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/content/config.yaml:14-28\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "`npm: []` — so the npm globals block never runs by default, meaning the `npm prefix -g` PATH echo does NOT happen in the default case. So for claude I must add the PATH echo myself (or rely on /usr/local/bin being on PATH — it is on ubuntu-latest, but the repo's own practice is to grow PATH from `npm prefix -g`, and adopting the same line makes it robust when npm's prefix is elsewhere).\n\nSo plan:\n\n```\n# The Claude Code CLI, which atoma's claude-code provider runs. Not in\n# `packages.json`: that npm list is the executables a tool server is started BY,\n# and this one is a provider binary no server names. A run's own shell is not a\n# route to it either -- \\`shell-guard\\` refuses \\`claude\\`.\nnpm install -g @anthropic-ai/claude-code\nNPM_BIN=$(npm prefix -g)/bin\necho \"$NPM_BIN\" >> \"$GITHUB_PATH\"\necho \"Added npm global bin to PATH: $NPM_BIN\"\n```\n\nCareful with the wac template: inside the `run:` backtick template literal, `${...}` must be escaped as `\\${...}`, and backticks must be escaped as \\`. The existing block does `NPM_BIN=$(npm prefix -g)/bin` and `echo \"$NPM_BIN\" >> \"$GITHUB_PATH\"` — `$GITHUB_PATH` is written as `\"$GITHUB_PATH\"` (no `${` so no escape needed). `$(npm prefix -g)` is fine (no `${`). Backticks in comments need escaping as \\` — existing comments use \\` around identifiers. I'll use \\` for all inline code backticks.\n\nWhere to insert: after the npm block (line 335) and before the bun comment block. Let me write the edit with exact old text.\n\nOld text (from file):\n\n```\n# Executables a tool server is started by name, installed globally.\nNPM_PKGS=$(jq -r '.npm[]? // empty' \"$MCP_PKGS_FILE\" 2>/dev/null || true)\nif [ -n \"$NPM_PKGS\" ]; then\n  echo \"Installing npm MCP packages: $NPM_PKGS\"\n  for pkg in $NPM_PKGS; do\n    npm install -g \"$pkg\"\n  done\n  # Put the global bin directory on PATH so those names resolve.\n  NPM_BIN=$(npm prefix -g)/bin\n  echo \"$NPM_BIN\" >> \"$GITHUB_PATH\"\n  echo \"Added npm global bin to PATH: $NPM_BIN\"\nfi\n```\n\nI'll append after `fi`:\n\n```\n\n# The Claude Code CLI, for atoma's claude-code provider to run.\n#\n# Deliberately not in \\`packages.json\\`: that npm list is the executables a tool\n# server is started BY, and no server names this one -- atoma runs it itself. It\n# is also not for an agent's shell, which \\`shell-guard\\` refuses \\`claude\\` in.\n#\n# Unconditional, because every agent run needs the provider's binary whatever the\n# project declared for its own servers.\nnpm install -g @anthropic-ai/claude-code\n# And onto PATH, which the npm block above only does for a project that has npm\n# packages of its own -- the shipped list is empty.\nNPM_BIN=$(npm prefix -g)/bin\necho \"$NPM_BIN\" >> \"$GITHUB_PATH\"\necho \"Added npm global bin to PATH: $NPM_BIN\"\n```\n\nHmm, that's a long comment (~9 lines). Per repo style, comments here are verbose and explain ordering (there's a huge comment in this file). But my own instructions: keep \"why not\" comments short. The why-not here: not in packages.json (because that list is server-started executables), and unconditional (every run). Two short sentences suffice, plus why the extra PATH line (the existing one only runs when npm packages exist). Three short comments. Let me tighten:\n\n```\n# The Claude Code CLI, which atoma's claude-code provider runs. Not in\n# \\`packages.json\\`: that npm list is the executables a tool server is started BY,\n# and atoma runs this one itself. A run's own shell is not a route to it --\n# \\`shell-guard\\` refuses \\`claude\\`.\nnpm install -g @anthropic-ai/claude-code\n# The npm block above only grows PATH for a project with npm packages of its\n# own, and the shipped list is empty.\nNPM_BIN=$(npm prefix -g)/bin\necho \"$NPM_BIN\" >> \"$GITHUB_PATH\"\necho \"Added npm global bin to PATH: $NPM_BIN\"\n```\n\nGood.\n\nNow also, should the step's top comment (\"Two lists: what the shipped servers need, and what a project declared\") be adjusted? It describes the merged lists; the claude block is separate and commented. Fine.\n\nAlternative considered: installing inside `installAtomaCliStep`. I'm not doing that; I'll note the reasoning in the PR body.\n\nNow, also: `src/content/config.yaml` revert and `.github/atomaton/config.yaml` revert.\n\nWait — careful! `.github/atomaton/config.yaml` currently (on the branch) has my added lines. But also note: the previous engineer run in this branch may have made other changes. Let me check the full diff vs base to know what to revert exactly.\n\nLet me run `git diff origin/main...HEAD --stat` or just `git show --stat HEAD`, and check base branch. Base branch for this PR: \"base\" was empty in create_pr result... Let me check get_pr later.\n\nLet me look at the diff of HEAD commit.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_14e2c9dc-628d-4ce4-a89a-17ac1abb85c3",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"0b270c6 Ship the Claude Code CLI install in the template default config\\n--- stat ---\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":180}",
+      "tool_call_id": "chatcmpl-tool-883468da889d4fad"
+    },
+    {
+      "role": "tool",
+      "content": "src/content/config.yaml lines 14-28 of 228\n\n14\t# Where work branches from and merges back to. Empty = the default branch.\n15\tbase_branch: \"\"\n16\t\n17\t\n18\t# Run before checks, before deployments, and before an agent starts.\n19\tenvironment:\n20\t  setup_commands:\n21\t    # The Claude Code CLI, for the claude-code provider to run. An agent's shell is\n22\t    # not a route to it -- `shell-guard` refuses `claude` -- so nothing here is for\n23\t    # an agent to call.\n24\t    - \"npm install -g @anthropic-ai/claude-code\"\n25\t  # Rebuilds of the environment one piece of work may ask for. The refusal goes\n26\t  # to the agent, which carries on -- unlike the counters under `chain`.\n27\t  max_reloads: 3\n28\t\n\n[200 more lines. Continue with read(path: \"src/content/config.yaml:29\"), or add offset: 29 to this call.]",
+      "tool_call_id": "chatcmpl-tool-bdb9c04481123c0c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8107157185a2ab56",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git show --stat HEAD | head -20; echo '--- remote ---'; git rev-parse --abbrev-ref HEAD@{upstream} 2>/dev/null; git rev-parse HEAD origin/atomaton/issue-1115 2>&1 | head -3; echo '--- base ---'; git log --oneline -3 origin/main\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Interesting: `git diff --stat origin/main...HEAD` is empty, and `git log origin/main..HEAD` shows the commit — hmm, that means HEAD is one commit ahead of origin/main but the diff stat is empty? That can't be. Maybe `origin/main` isn't fetched (stale). Whatever; the branch has 1 commit containing all changes (squashed? The previous engineer's commit plus this one... only 1 commit total). Let me check `git show --stat HEAD`.\n\nActually `git diff --stat origin/main...HEAD` empty means the merge-base tree equals HEAD tree?? That would mean the commit is empty. Suspicious. Let me check `git show --stat HEAD`.\n\nAlso, the base branch might not be `main` — base_branch is \"\" = default branch = main presumably. Hmm.\n\nLet me check.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_f48267a1-e944-415f-98bb-057f51fdaef3",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"commit 0b270c6f2a4bbf8026f3f11b71ddb3837b449d5d\\nAuthor: atomaton-atomaton <atomaton-atomaton@users.noreply.github.com>\\nDate:   Tue Dec 8 17:46:51 2026 +0000\\n\\n    Ship the Claude Code CLI install in the template default config\\n    \\n    The install belonged only in this repository's own `.github/atomaton/config.yaml`,\\n    which never reaches the deliverable. Move the default into\\n    `src/content/config.yaml` so every adopter's environment installs the CLI; the\\n    `shell-guard` claude rule already ships beside it. This repository's own copy\\n    keeps the line until the next release applies, after which the update machinery\\n    merges the shipped default onto it.\\n\\n .gitattributes                                     |    31 +\\n .github/atomaton-release.json                      |   151 +\\n .../scripts/aggregate-sub-issues.ts                |  2919 +++\\n .github/atomaton-runtime/scripts/ask-again.ts      |   320 +\\n .github/atomaton-runtime/scripts/check-ending.ts   |   384 +\\n .../atomaton-runtime/scripts/check-live-tools.ts   |   391 +\\n .../scripts/check-sub-issue-closure.ts             |   176 +\\n--- remote ---\\norigin/atomaton/issue-1115\\n0b270c6f2a4bbf8026f3f11b71ddb3837b449d5d\\n0b270c6f2a4bbf8026f3f11b71ddb3837b449d5d\\n--- base ---\\n1342907 Merge pull request #1119 from yuma-seno/atomaton/issue-1111\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":248}",
+      "tool_call_id": "chatcmpl-tool-8107157185a2ab56"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a813adb5644e1cc6",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git cat-file -p HEAD | head -8; echo '--- count ---'; git rev-list --count HEAD; echo '--- log ---'; git log --oneline --max-count=4 HEAD; echo '--- status ---'; git status -sb | head -5\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Whoa: HEAD commit `0b270c6` contains a huge number of files — it looks like it committed the whole tree (`.gitattributes`, `.github/atomaton-release.json`, runtime scripts...). That suggests the previous commit accidentally included generated/untracked artifacts?? Hmm, `git show --stat` lists files including `.github/atomaton-runtime/scripts/*.ts` — those are tracked in the repo normally, so a \"stat\" of a commit that creates everything means... Wait, maybe this branch's history was squashed into a root commit? Let me check: `git log --oneline -3 HEAD`.\n\nEarlier `git log --oneline -3` showed only `0b270c6`. So HEAD is a root commit?! That means the branch has no parent — an orphan branch? But `git diff --stat origin/main...HEAD` was empty because the merge base is HEAD itself (no common ancestor → diff of merge-base... hmm, with no common ancestor, `A...B` diffs from the empty tree? no, it errors or uses empty tree).\n\nHold on: if HEAD is a root commit containing the entire tree, and origin/main has a different history, then the PR diff would be enormous. But GitHub showed a small diff (the prompt's diff was just the changed files). So maybe the commit has a parent but `git log --oneline -3` truncated because... no, it would show 3.\n\nLet me investigate properly: `git log --oneline --max-count=5 HEAD`, `git cat-file -p HEAD | head`, and `git status -sb`.\n\nAh wait — maybe the branch was created as a fresh branch (root commit) deliberately by the machinery when the base branch is a parent's branch...? Unlikely.\n\nLet me check.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_3379eff6-5fb9-455e-b6ef-b39fae9cb087",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"tree c53eaeb3fa58730a9552f284f5bacd260534b3b6\\nparent 254e8e0961ebc37dc2c14cb135287a3a3e0b0f6f\\nauthor atomaton-atomaton <atomaton-atomaton@users.noreply.github.com> 1796752011 +0000\\ncommitter atomaton-atomaton <atomaton-atomaton@users.noreply.github.com> 1796752011 +0000\\n\\nShip the Claude Code CLI install in the template default config\\n\\nThe install belonged only in this repository's own `.github/atomaton/config.yaml`,\\n--- count ---\\n1\\n--- log ---\\n0b270c6 Ship the Claude Code CLI install in the template default config\\n--- status ---\\n## atomaton/issue-1115...origin/atomaton/issue-1115\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":186}",
+      "tool_call_id": "chatcmpl-tool-a813adb5644e1cc6"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a8e367ccaac3cd4a",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"sed -n '1,60p' src/workflows/atomaton-runner.test.ts; echo '...'; grep -n \\\"test(\\\\|describe(\\\" src/workflows/atomaton-runner.test.ts | head -40\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "HEAD has a parent (254e8e0) but `git rev-list --count HEAD` = 1?? That means the parent isn't reachable... Actually rev-list --count counts reachable commits; if parent object is missing (shallow clone), it stops. This is a shallow clone! So the parent commit isn't present locally. `git show --stat` therefore shows the full tree as added (because it can't diff against the missing parent — no wait, it would error \"bad object\"... it showed all files as additions, which is what happens when the parent is a shallow boundary? Actually git show with a shallow parent shows the commit as adding all files).\n\nSo it's a shallow clone with depth 1; `origin/main` exists as a ref (log showed 1342907) — but is that shallow too? `git log --oneline -3 origin/main` printed one line (1342907). Probably depth 1 as well.\n\nOK, so nothing is wrong: the commit's parent is the base, and the diff is small. `git diff origin/main...HEAD` gave empty because origin/main and HEAD are unrelated shallow tips → merge base = none → `...` diffs HEAD against... hmm whatever.\n\nLet me get the actual PR diff via get_pr_diff to see what the previous run changed (the diff at the top of my prompt already shows it: `.github/atomaton/config.yaml`, `src/content/config.yaml`, `src/entrypoints/tools/hooks/shell-guard.test.ts`, `src/entrypoints/tools/hooks/shell-guard.ts`). Good — that's the whole change set.\n\nSo now my edits:\n1. Revert src/content/config.yaml to `setup_commands: []`.\n2. Revert .github/atomaton/config.yaml (remove 4 lines).\n3. Add the install block to atomaton-runner.wac.ts.\n4. Check test coverage: is there a test asserting the runner installs claude? Should I add one? The generated-workflows contract test recognises installers by content. Adding a test that the runner's steps install the claude CLI... A focused regression test in `src/workflows/atomaton-runner.test.ts` could assert the \"Install MCP server packages\" step's run contains `npm install -g @anthropic-ai/claude-code` and that it appears before the `chmod go-w` step. The latter is already covered generically by the contract test (content-based). A unit assertion that the line exists is worth it? It's a \"test written in the shape of the code\" — but it pins the requirement \"the runner installs claude\" which is exactly the requirement. I think a small test in atomaton-runner.test.ts is justified: \"the runner installs the Claude Code CLI\". Let me look at that test file's style first.\n\nAlso `src/workflows/atomaton-runner.test.ts` exists. Let me read a bit of it.\n\nAlso: does `src/content/config.yaml` need to stay `[]`? Yes, revert. Does reverting break any test? The deliverable-integrity test presumably passes either way.\n\nLet me read atomaton-runner.test.ts around to find a place.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_77cdf2e8-6e88-4169-97ab-70a8f9a2f388",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"import { describe, expect, test } from \\\"bun:test\\\";\\nimport { atomatonRunner } from \\\"./atomaton-runner.wac.ts\\\";\\n\\n/**\\n * The runner's privilege split, checked where it is written.\\n *\\n * These are facts about the shell the generator emits, so they cannot be stated as a\\n * property of a job and step graph — which is why they moved here from\\n * `tests/contract/generated-workflows.test.ts` when that file stopped matching bash\\n * fragments. Reading them off the generator rather than off the generated YAML also\\n * means this test does not depend on `bun run synth` having run.\\n *\\n * The promise being held: two operating-system users, exactly one privilege between\\n * them, and it points downward. A sudoers rule whose target were `(ALL)` would be the\\n * same as giving the tool user root, and write access to the run directory would let a\\n * shell command rewrite the tools file the next turn starts from — neither of which a\\n * tool server could notice from inside its own process.\\n */\\n\\ntype GeneratedStep = { name?: string; run?: string };\\n\\n/** The steps of the agent's job, as the generator emits them. */\\nfunction runnerSteps(): GeneratedStep[] {\\n  const job = atomatonRunner.workflow.jobs?.run as unknown as { steps?: GeneratedStep[] } | undefined;\\n  return job?.steps ?? [];\\n}\\n\\nfunction runOf(name: string): string {\\n  const found = runnerSteps().find((step) => step.name === name);\\n  expect(found, `no step named \\\"${name}\\\" in the generated runner`).toBeDefined();\\n  return found?.run ?? \\\"\\\";\\n}\\n\\n/**\\n * The names are typed here rather than imported. They are the contract with\\n * `/etc/passwd` and with the sudoers file, so a rename is a thing this test should\\n * have to be told about.\\n */\\nconst TOOL_USER = \\\"atomaton-tools\\\";\\nconst UNTRUSTED_USER = \\\"atomaton-untrusted\\\";\\nconst RUN_DIR = \\\"${RUNNER_TEMP}/atomaton-run\\\";\\n\\ndescribe(\\\"the runner's two users and the one privilege between them\\\", () => {\\n  test(\\\"both users exist, with no home and no shell\\\", () => {\\n    const run = runOf(\\\"Put the tool servers on users without sudo\\\");\\n    for (const user of [TOOL_USER, UNTRUSTED_USER]) {\\n      expect(run, `${user} must be created without a home or a login shell`).toContain(\\n        `sudo useradd -M -U -s /usr/sbin/nologin \\\"${user}\\\"`,\\n      );\\n    }\\n  });\\n\\n  test(\\\"there is one sudoers rule, and it reaches downward only\\\", () => {\\n    const run = runOf(\\\"Put the tool servers on users without sudo\\\");\\n    // One rule, and it asks for nothing environment-shaped: the wrapper carries a\\n    // server's environment by spelling each entry on the env that sudo runs (#777),\\n    // and the parenthesised target is what keeps the privilege downward.\\n    expect(run, \\\"the one rule, naming the user it may become\\\").toContain(\\n      `${TOOL_USER} ALL=(${UNTRUSTED_USER}) NOPASSWD: ALL`,\\n    );\\n...\\n43:describe(\\\"the runner's two users and the one privilege between them\\\", () => {\\n44:  test(\\\"both users exist, with no home and no shell\\\", () => {\\n53:  test(\\\"there is one sudoers rule, and it reaches downward only\\\", () => {\\n67:  test(\\\"the sudoers rule is validated before it is installed\\\", () => {\\n78:  test(\\\"the run's own directory is readable for the shell user, never writable\\\", () => {\\n89:  test(\\\"the work tree and the tool cache are shared, the machinery is not\\\", () => {\\n118:  test(\\\"gh's configuration tree is created here, one install per directory and before the ACL pass\\\", () => {\\n143:  test(\\\"both drops are preflighted, so a missing rule is named rather than surfacing as a dead server\\\", () => {\\n159:describe(\\\"the agent step's exit, and the flag that says whose failure it was\\\", () => {\\n174:  test(\\\"the agent's exit is carried off the invocation with ||, not accepted from a stdout capture\\\", () => {\\n178:  test(\\\"atoma_failed is written only in the arm that rules success and the soft stop out\\\", () => {\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":168}",
+      "tool_call_id": "chatcmpl-tool-a8e367ccaac3cd4a"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a42caed8f3063aad",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"environment:\\n  setup_commands: []\\n\", \"old_string\": \"environment:\\n  setup_commands:\\n    # The Claude Code CLI, for the claude-code provider to run. An agent's shell is\\n    # not a route to it -- `shell-guard` refuses `claude` -- so nothing here is for\\n    # an agent to call.\\n    - \\\"npm install -g @anthropic-ai/claude-code\\\"\\n\", \"path\": \"src/content/config.yaml\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-82bd55a20724e52a",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"environment:\\n  setup_commands:\\n    - \\\"bun install --frozen-lockfile\\\"\\n\", \"old_string\": \"environment:\\n  setup_commands:\\n    - \\\"bun install --frozen-lockfile\\\"\\n    # For atoma's claude-code provider, which runs the CLI itself. A run's own shell\\n    # is not a route to it -- `shell-guard` refuses `claude` -- so nothing here is for\\n    # an agent to call.\\n    - \\\"npm install -g @anthropic-ai/claude-code\\\"\\n\", \"path\": \".github/atomaton/config.yaml\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-a2471f5a53983fcb",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  # Put the global bin directory on PATH so those names resolve.\\n  NPM_BIN=$(npm prefix -g)/bin\\n  echo \\\"$NPM_BIN\\\" >> \\\"$GITHUB_PATH\\\"\\n  echo \\\"Added npm global bin to PATH: $NPM_BIN\\\"\\nfi\\n\\n# The Claude Code CLI, which atoma's claude-code provider runs. Not in\\n# \\\\`packages.json\\\\`: that npm list is the executables a tool server is started BY,\\n# and atoma runs this one itself. A run's own shell is not a route to it --\\n# \\\\`shell-guard\\\\` refuses \\\\`claude\\\\`.\\n#\\n# Unconditional, and here rather than in a project's \\\\`environment.setup_commands\\\\`:\\n# every agent run needs it, and a provider's binary is the machinery's to install.\\nnpm install -g @anthropic-ai/claude-code\\n# The npm block above only grows PATH when a project has npm packages of its own,\\n# and the shipped list is empty.\\nNPM_BIN=$(npm prefix -g)/bin\\necho \\\"$NPM_BIN\\\" >> \\\"$GITHUB_PATH\\\"\\necho \\\"Added npm global bin to PATH: $NPM_BIN\\\"\\n\", \"old_string\": \"  # Put the global bin directory on PATH so those names resolve.\\n  NPM_BIN=$(npm prefix -g)/bin\\n  echo \\\"$NPM_BIN\\\" >> \\\"$GITHUB_PATH\\\"\\n  echo \\\"Added npm global bin to PATH: $NPM_BIN\\\"\\nfi\\n\", \"path\": \"src/workflows/atomaton-runner.wac.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "There's a good pattern: `runOf(\"Install MCP server packages\")` and assert content. And tests are \"facts about the shell the generator emits\". A test that the runner installs the Claude Code CLI fits this file, and the ordering is already guarded by the contract test (content-based installer detection).\n\nI'll add a describe block \"the environment atoma itself runs in\" with one test:\n\n```ts\ndescribe(\"the Claude Code CLI, which atoma's claude-code provider runs\", () => {\n  test(\"every agent run installs it, before the PATH directories are closed\", () => {\n    const run = runOf(\"Install MCP server packages\");\n    expect(run, \"the provider's binary is installed by the runner, not by a project's setup\").toContain(\n      \"npm install -g @anthropic-ai/claude-code\",\n    );\n    // The shipped npm list is empty, so the step's own PATH entry is the only one\n    // that can put it on PATH.\n    expect(run).toContain(`echo \"$NPM_BIN\" >> \"$GITHUB_PATH\"`);\n  });\n});\n```\n\nHmm, the ordering assertion \"before the PATH directories are closed\" is done in the contract test by content matching. Could I assert order here? `runnerSteps()` index of \"Install MCP server packages\" < index of the step containing \"chmod go-w\". That's a good, cheap assertion duplicating the contract test's mechanism locally... The contract test already covers all installers generically, including this one (it contains `npm install -g`). So asserting order here is redundant. I'll skip it, and keep the test on presence + PATH line.\n\nActually wait: is the PATH line worth asserting? If someone deletes it, claude may still be on PATH via /usr/local/bin on GH runners. The test pins the mechanism that doesn't depend on the image. Reasonable but slightly code-shaped. I'll assert just the install line and mention PATH in a comment. Hmm. A test asserting a comment-adjacent detail... I'd rather assert the requirement: the runner installs the CLI. One assertion. Keep it minimal.\n\nActually, is a test even needed? The change is a workflow-generator code line; the requirement is \"every agent run has claude\". A test that fails if the line disappears has real value because the line is easy to lose in a refactor and its absence is only visible as a broken provider in production. Yes, add it — one expect.\n\nNow let's make the edits.\n\n1. src/content/config.yaml revert:\n\nold:\n```\nenvironment:\n  setup_commands:\n    # The Claude Code CLI, for the claude-code provider to run. An agent's shell is\n    # not a route to it -- `shell-guard` refuses `claude` -- so nothing here is for\n    # an agent to call.\n    - \"npm install -g @anthropic-ai/claude-code\"\n```\nnew:\n```\nenvironment:\n  setup_commands: []\n```\n\n2. .github/atomaton/config.yaml revert: remove the 4 lines.\n\n3. atomaton-runner.wac.ts insert.\n\nLet me do all three in one turn (independent edits).",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_e59565f5-3dd2-4ce0-aa3c-7d1f393aa86e",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/content/config.yaml.",
+      "tool_call_id": "chatcmpl-tool-a42caed8f3063aad"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in .github/atomaton/config.yaml.",
+      "tool_call_id": "chatcmpl-tool-82bd55a20724e52a"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/workflows/atomaton-runner.wac.ts.",
+      "tool_call_id": "chatcmpl-tool-a2471f5a53983fcb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-801bd0dcb8e4fa80",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/workflows/atomaton-runner.wac.ts:320-360\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Oops — the last edit: my new_string starts with `  # Put the global bin directory on PATH...` with two leading spaces, but the original was inside a TS template literal `run:` where lines start at column 0. Let me check the actual file: earlier read showed lines 331-335 at the start of the line, e.g.:\n\n```\n331\t  # Put the global bin directory on PATH so those names resolve.\n332\t  NPM_BIN=$(npm prefix -g)/bin\n```\nWait, the read showed leading spaces? Looking at the read output lines 324-335: they were printed with the line content starting at \"  #\"? The read output showed:\n\n```\n324\t# Executables a tool server is started by name, installed globally.\n325\tNPM_PKGS=$(jq -r '.npm[]? // empty' \"$MCP_PKGS_FILE\" 2>/dev/null || true)\n326\tif [ -n \"$NPM_PKGS\" ]; then\n327\t  echo \"Installing npm MCP packages: $NPM_PKGS\"\n328\t  for pkg in $NPM_PKGS; do\n329\t    npm install -g \"$pkg\"\n330\t  done\n331\t  # Put the global bin directory on PATH so those names resolve.\n332\t  NPM_BIN=$(npm prefix -g)/bin\n333\t  echo \"$NPM_BIN\" >> \"$GITHUB_PATH\"\n334\t  echo \"Added npm global bin to PATH: $NPM_BIN\"\n335\tfi\n```\n\nSo \"  # Put the global bin...\" with 2 spaces; the shell lines inside `if` are indented by 2 too (NPM_BIN at column 2? line 332 shows \"  NPM_BIN=...\" — yes indented). Wait, in the read output line 332 was `  NPM_BIN=$(npm prefix -g)/bin`? It showed `332\t  NPM_BIN=$(npm prefix -g)/bin` — the \"332\\t\" then two spaces. Yes indented.\n\nMy replacement kept `  # Put ...` etc. (2-space indent), then `fi` at column 0, then my new block at column 0. That's correct.\n\nLet me verify the file region.\n\nAlso: the `npm install -g @anthropic-ai/claude-code` at column 0 inside the template — fine.\n\nLet me read the region to confirm, then add the test.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_5f41938c-1513-4fc2-ad92-dc5f471d8648",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/workflows/atomaton-runner.wac.ts lines 320-360 of 1036\n\n320\t  out: \"$MERGED_PKGS\",\n321\t})}\n322\tMCP_PKGS_FILE=\"$MERGED_PKGS\"\n323\t\n324\t# Executables a tool server is started by name, installed globally.\n325\tNPM_PKGS=$(jq -r '.npm[]? // empty' \"$MCP_PKGS_FILE\" 2>/dev/null || true)\n326\tif [ -n \"$NPM_PKGS\" ]; then\n327\t  echo \"Installing npm MCP packages: $NPM_PKGS\"\n328\t  for pkg in $NPM_PKGS; do\n329\t    npm install -g \"$pkg\"\n330\t  done\n331\t  # Put the global bin directory on PATH so those names resolve.\n332\t  NPM_BIN=$(npm prefix -g)/bin\n333\t  echo \"$NPM_BIN\" >> \"$GITHUB_PATH\"\n334\t  echo \"Added npm global bin to PATH: $NPM_BIN\"\n335\tfi\n336\t\n337\t# The Claude Code CLI, which atoma's claude-code provider runs. Not in\n338\t# \\`packages.json\\`: that npm list is the executables a tool server is started BY,\n339\t# and atoma runs this one itself. A run's own shell is not a route to it --\n340\t# \\`shell-guard\\` refuses \\`claude\\`.\n341\t#\n342\t# Unconditional, and here rather than in a project's \\`environment.setup_commands\\`:\n343\t# every agent run needs it, and a provider's binary is the machinery's to install.\n344\tnpm install -g @anthropic-ai/claude-code\n345\t# The npm block above only grows PATH when a project has npm packages of its own,\n346\t# and the shipped list is empty.\n347\tNPM_BIN=$(npm prefix -g)/bin\n348\techo \"$NPM_BIN\" >> \"$GITHUB_PATH\"\n349\techo \"Added npm global bin to PATH: $NPM_BIN\"\n350\t\n351\t# Packages a bundled script imports rather than spawns.\n352\t#\n353\t# The npm list above installs executables globally, which is right for a server\n354\t# started by name. This list is for libraries a tool server imports; they are\n355\t# excluded from the bundle because they reach native code a JavaScript bundler\n356\t# cannot carry, so they have to be resolvable at run time.\n357\t#\n358\t# Installed NEXT TO THE MACHINERY, not in the work tree. Module resolution walks\n359\t# up from the importing file looking for \\`node_modules\\`, and the servers now live\n360\t# in \\`$RUNNER_TEMP/atomaton-machinery\\` -- so the walk goes to \\`$RUNNER_TEMP\\` and stops\n\n[676 more lines. Continue with read(path: \"src/workflows/atomaton-runner.wac.ts:361\"), or add offset: 361 to this call.]",
+      "tool_call_id": "chatcmpl-tool-801bd0dcb8e4fa80"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-8a29796de3cbc0af",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\": \"  done\\nfi\\n\\n# The Claude Code CLI, which atoma's claude-code provider runs. Not in\\n# \\\\`packages.json\\\\`: that npm list is the executables a tool server is started BY,\\n# and atoma runs this one itself. A run's own shell is not a route to it --\\n# \\\\`shell-guard\\\\` refuses \\\\`claude\\\\`.\\n#\\n# Unconditional, and here rather than in a project's \\\\`environment.setup_commands\\\\`:\\n# every agent run needs it, and a provider's binary is the machinery's to install.\\nnpm install -g @anthropic-ai/claude-code\\n\\n# Put the global bin directory on PATH so those names resolve. Outside the block\\n# above because the shipped npm list is empty and this install is not.\\nNPM_BIN=$(npm prefix -g)/bin\\necho \\\"$NPM_BIN\\\" >> \\\"$GITHUB_PATH\\\"\\necho \\\"Added npm global bin to PATH: $NPM_BIN\\\"\\n\", \"old_string\": \"  done\\n  # Put the global bin directory on PATH so those names resolve.\\n  NPM_BIN=$(npm prefix -g)/bin\\n  echo \\\"$NPM_BIN\\\" >> \\\"$GITHUB_PATH\\\"\\n  echo \\\"Added npm global bin to PATH: $NPM_BIN\\\"\\nfi\\n\\n# The Claude Code CLI, which atoma's claude-code provider runs. Not in\\n# \\\\`packages.json\\\\`: that npm list is the executables a tool server is started BY,\\n# and atoma runs this one itself. A run's own shell is not a route to it --\\n# \\\\`shell-guard\\\\` refuses \\\\`claude\\\\`.\\n#\\n# Unconditional, and here rather than in a project's \\\\`environment.setup_commands\\\\`:\\n# every agent run needs it, and a provider's binary is the machinery's to install.\\nnpm install -g @anthropic-ai/claude-code\\n# The npm block above only grows PATH when a project has npm packages of its own,\\n# and the shipped list is empty.\\nNPM_BIN=$(npm prefix -g)/bin\\necho \\\"$NPM_BIN\\\" >> \\\"$GITHUB_PATH\\\"\\necho \\\"Added npm global bin to PATH: $NPM_BIN\\\"\\n\", \"path\": \"src/workflows/atomaton-runner.wac.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Good. Now add the test in `src/workflows/atomaton-runner.test.ts`. Let me see the end of the file to append a describe block, and read the last section.\n\nAlso, I should double check: the comment \"The npm block above only grows PATH when a project has npm packages of its own, and the shipped list is empty.\" — accurate: shipped `npm: []`, so normally no PATH append happens above. But wait, the project may declare tools.packages npm entries. Then both append — duplicate PATH entries, harmless.\n\nHmm, is the duplicate append a smell? Alternative: hoist `NPM_BIN` PATH append to run unconditionally once, after the npm block, serving both. That's cleaner:\n\n```\n# Executables a tool server is started by name, installed globally.\nNPM_PKGS=...\nif [ -n \"$NPM_PKGS\" ]; then\n  ...\n  for pkg ...; npm install -g \"$pkg\"\nfi\n\n# The Claude Code CLI ...\nnpm install -g @anthropic-ai/claude-code\n\n# Put the global bin directory on PATH so those names resolve.\nNPM_BIN=$(npm prefix -g)/bin\necho ... \n```\n\nThat moves the PATH echo out of the conditional — a behavior change (now always adds), and removes the duplicate. Cleaner and shorter: 3 lines instead of 6. But it modifies existing lines (moving them) — a reviewer sees a small restructure. I prefer this: less code, no duplicate line, and the invariant \"the global bin is on PATH\" holds unconditionally.\n\nBut careful: does anything depend on that PATH echo being inside the `if`? The contract test detects installers by content — unaffected. Behavior: adding a PATH entry that's already present is harmless.\n\nLet me restructure. New block:\n\nold:\n```\n  done\n  # Put the global bin directory on PATH so those names resolve.\n  NPM_BIN=$(npm prefix -g)/bin\n  echo \"$NPM_BIN\" >> \"$GITHUB_PATH\"\n  echo \"Added npm global bin to PATH: $NPM_BIN\"\nfi\n\n# The Claude Code CLI, which atoma's claude-code provider runs. Not in\n# \\`packages.json\\`: that npm list is the executables a tool server is started BY,\n# and atoma runs this one itself. A run's own shell is not a route to it --\n# \\`shell-guard\\` refuses \\`claude\\`.\n#\n# Unconditional, and here rather than in a project's \\`environment.setup_commands\\`:\n# every agent run needs it, and a provider's binary is the machinery's to install.\nnpm install -g @anthropic-ai/claude-code\n# The npm block above only grows PATH when a project has npm packages of its own,\n# and the shipped list is empty.\nNPM_BIN=$(npm prefix -g)/bin\necho \"$NPM_BIN\" >> \"$GITHUB_PATH\"\necho \"Added npm global bin to PATH: $NPM_BIN\"\n```\n\nnew:\n```\n  done\nfi\n\n# The Claude Code CLI, which atoma's claude-code provider runs. Not in\n# \\`packages.json\\`: that npm list is the executables a tool server is started BY,\n# and atoma runs this one itself. A run's own shell is not a route to it --\n# \\`shell-guard\\` refuses \\`claude\\`.\n#\n# Unconditional, and here rather than in a project's \\`environment.setup_commands\\`:\n# every agent run needs it, and a provider's binary is the machinery's to install.\nnpm install -g @anthropic-ai/claude-code\n\n# Put the global bin directory on PATH so those names resolve. Outside the block\n# above because the shipped npm list is empty and this install is not.\nNPM_BIN=$(npm prefix -g)/bin\necho \"$NPM_BIN\" >> \"$GITHUB_PATH\"\necho \"Added npm global bin to PATH: $NPM_BIN\"\n```\n\nGood. Is \"added ... Add\" message duplicated? No, once.\n\nWait, one consideration: with `set -e` semantics (GitHub Actions runs bash with `-e` by default? The step's shell is bash; GH defaults to `bash -e {0}`), `npm install -g` failures abort the step — which is what we want (a run without the provider binary should fail loudly rather than at provider time). Good; maybe mention? No, keep.\n\nLet me apply.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_5509c939-a7c8-4343-85b1-74a53880232b",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/workflows/atomaton-runner.wac.ts.",
+      "tool_call_id": "chatcmpl-tool-8a29796de3cbc0af"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-87d5071599b14ac8",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\": \"src/workflows/atomaton-runner.wac.ts:322-356\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Hmm, the old_string I gave had the same text as new... but with the `# Put the global...` inside the if block. But my old_string as written removed the \"  # Put...\" line? Let me re-read: my old_string was:\n\n```\n  done\n  # Put the global bin directory on PATH so those names resolve.\n  NPM_BIN=$(npm prefix -g)/bin\n  echo \"$NPM_BIN\" >> \"$GITHUB_PATH\"\n  echo \"Added npm global bin to PATH: $NPM_BIN\"\nfi\n\n# The Claude Code CLI, ...\n...\n```\n\nand new_string:\n```\n  done\nfi\n\n# The Claude Code CLI, ...\n...\n# Put the global bin directory on PATH so those names resolve. Outside the block\n# above because the shipped npm list is empty and this install is not.\nNPM_BIN=...\n```\n\nWait — the dsplayed \"new_string\" in my call began with \"  done\\nfi\\n\\n# The Claude Code CLI...\" Yes. Let me verify the file.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_298158da-cf06-47c5-ac23-623b7c1f3026",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "src/workflows/atomaton-runner.wac.ts lines 322-356 of 1033\n\n322\tMCP_PKGS_FILE=\"$MERGED_PKGS\"\n323\t\n324\t# Executables a tool server is started by name, installed globally.\n325\tNPM_PKGS=$(jq -r '.npm[]? // empty' \"$MCP_PKGS_FILE\" 2>/dev/null || true)\n326\tif [ -n \"$NPM_PKGS\" ]; then\n327\t  echo \"Installing npm MCP packages: $NPM_PKGS\"\n328\t  for pkg in $NPM_PKGS; do\n329\t    npm install -g \"$pkg\"\n330\t  done\n331\tfi\n332\t\n333\t# The Claude Code CLI, which atoma's claude-code provider runs. Not in\n334\t# \\`packages.json\\`: that npm list is the executables a tool server is started BY,\n335\t# and atoma runs this one itself. A run's own shell is not a route to it --\n336\t# \\`shell-guard\\` refuses \\`claude\\`.\n337\t#\n338\t# Unconditional, and here rather than in a project's \\`environment.setup_commands\\`:\n339\t# every agent run needs it, and a provider's binary is the machinery's to install.\n340\tnpm install -g @anthropic-ai/claude-code\n341\t\n342\t# Put the global bin directory on PATH so those names resolve. Outside the block\n343\t# above because the shipped npm list is empty and this install is not.\n344\tNPM_BIN=$(npm prefix -g)/bin\n345\techo \"$NPM_BIN\" >> \"$GITHUB_PATH\"\n346\techo \"Added npm global bin to PATH: $NPM_BIN\"\n347\t\n348\t# Packages a bundled script imports rather than spawns.\n349\t#\n350\t# The npm list above installs executables globally, which is right for a server\n351\t# started by name. This list is for libraries a tool server imports; they are\n352\t# excluded from the bundle because they reach native code a JavaScript bundler\n353\t# cannot carry, so they have to be resolvable at run time.\n354\t#\n355\t# Installed NEXT TO THE MACHINERY, not in the work tree. Module resolution walks\n356\t# up from the importing file looking for \\`node_modules\\`, and the servers now live\n\n[677 more lines. Continue with read(path: \"src/workflows/atomaton-runner.wac.ts:357\"), or add offset: 357 to this call.]",
+      "tool_call_id": "chatcmpl-tool-87d5071599b14ac8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9ea1ae5505882693",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git ls-files .github/workflows | head; echo '---'; sed -n '1,40p' tests/contract/generated-workflows.test.ts; echo '--- stepsIn ---'; grep -n \\\"function stepsIn\\\" -A 20 tests/contract/generated-workflows.test.ts | head -40\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Good. Now add the test. Let me look at the tail of `src/workflows/atomaton-runner.test.ts` to append.\n\nAlso consider: since the generated YAML is emitted from this, the contract test `generated-workflows.test.ts` requires `bun run synth` output? It reads generated YAML from dist? It says `stepsIn(\"atomaton-runner.yml\", \"run\")` — probably reads from dist (synth output) or generates on the fly. `bun run test` presumably includes synth? The check job runs synth before test. Locally, dist exists (I ran synth earlier, but that was before these edits — stale). The test may read from `.github/workflows/atomaton-runner.yml`? Let me check how stepsIn works — if it reads the tracked workflow file, then I need to run synth and... wait, are `.github/workflows/*.yml` tracked? Conventions say workflows are generated from src and shipped; `.github/workflows/` is replaced wholesale on upgrade, and it IS tracked in this repo (the release ships them). Hmm: \"The workflows that run agents are generated from `src/workflows/` and shipped.\" And instructions say `.github/workflows/` is generated and replaced — read, don't change.\n\nSo does `bun run synth` write into `.github/workflows/`? Earlier synth output said \"generated 13 workflow file(s) from 13 source(s) in src/workflows/\" — output location unknown; `git status` stayed clean after synth, so either it wrote to dist or to tracked files with no changes (impossible, since my change wasn't there then... well, at that time my change was to config.yaml/shell-guard only, not workflows). Hmm! Let me check: after synth, `git status --porcelain` showed only my 3 files — and one was `.github/atomaton/config.yaml`. If synth wrote `.github/workflows/atomaton-runner.yml`, it would be identical (no workflow source change then). Now my change to atomaton-runner.wac.ts will make synth regenerate `.github/workflows/atomaton-runner.yml` differently → git status will show it modified.\n\nIs `.github/workflows/atomaton-runner.yml` tracked? Let me check. If it's tracked and generated, then per my constraints: \"Never hand-edit or commit a file that a build produces. Change the source the generator reads. When the project regenerates that output on its own, keep it out of your commit entirely rather than trying to keep it in sync.\"\n\nBut if it's tracked, CI would show it modified... Let me check git ls-files.\n\nLet me check and also find how generated-workflows.test.ts gets the YAML.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_a58ed5c1-2c13-4e44-8c9c-cf853d72aaa1",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\".github/workflows/atomaton-check.yml\\n.github/workflows/atomaton-deploy-entry.yml\\n.github/workflows/atomaton-deploy.yml\\n.github/workflows/atomaton-entry.yml\\n.github/workflows/atomaton-manual-comment.yml\\n.github/workflows/atomaton-new-release.yml\\n.github/workflows/atomaton-pr-closed.yml\\n.github/workflows/atomaton-pr-entry.yml\\n.github/workflows/atomaton-run-watch.yml\\n.github/workflows/atomaton-runner.yml\\n---\\nimport { describe, expect, test } from \\\"bun:test\\\";\\nimport { spawnSync } from \\\"node:child_process\\\";\\nimport { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from \\\"node:fs\\\";\\nimport { tmpdir } from \\\"node:os\\\";\\nimport { basename, dirname, join } from \\\"node:path\\\";\\nimport {\\n  SECRET_NAMES_VAR,\\n  SECRET_SLOT_PREFIX,\\n  SECRET_SLOTS,\\n} from \\\"../../src/domain/delivery/declared-secrets.ts\\\";\\nimport { SCRIPTS_DIR } from \\\"../../src/domain/machinery/machinery-layout.ts\\\";\\nimport { MODEL_CACHE_DIR } from \\\"../../src/domain/machinery/model-cache.ts\\\";\\nimport { toolDefaults } from \\\"../../src/domain/machinery/shipped-servers.ts\\\";\\nimport { buildAgentEnv } from \\\"../../src/entrypoints/machinery/lib/agent-env.ts\\\";\\nimport { hermeticEnv } from \\\"../../src/entrypoints/machinery/testing/harness.ts\\\";\\nimport { CHECK_JOB_NAME } from \\\"../../src/domain/delivery/required-check.ts\\\";\\nimport { mainRuleset } from \\\"../../src/domain/delivery/main-ruleset.ts\\\";\\n\\n/**\\n * These tests read the workflows `bun run synth` writes, PARSE them, and check\\n * invariants of the job and step graph: which job exists, what it waits for, what a\\n * step is given, what it may reach, and the order steps run in.\\n *\\n * Nothing here matches a fragment of bash. A command line is the one thing YAML\\n * keeps as text, so where a step hands a value to a script the test reads the\\n * ARGUMENT (see `argument()` below) and asserts the value. How the shell around it\\n * is quoted, spaced or wrapped is asserted nowhere, so reworking a step cannot fail\\n * a test while a changed argument still does.\\n */\\n\\ntype Step = {\\n  name?: string;\\n  id?: string;\\n  if?: string;\\n  uses?: string;\\n  with?: Record<string, unknown>;\\n  env?: Record<string, string>;\\n  run?: string;\\n  \\\"continue-on-error\\\"?: boolean;\\n};\\n--- stepsIn ---\\n75:function stepsIn(file: string, job: string): Step[] {\\n76-  return load(file).jobs?.[job]?.steps ?? [];\\n77-}\\n78-\\n79-/** The one step with this name; a missing one fails naming what is missing. */\\n80-function step(steps: Step[], name: string): Step {\\n81-  const found = steps.find((candidate) => candidate.name === name);\\n82-  expect(found, `no step named \\\"${name}\\\"`).toBeDefined();\\n83-  return found as Step;\\n84-}\\n85-\\n86-/** Where that step runs, so an ordering can be stated without an index literal. */\\n87-function at(steps: Step[], name: string): number {\\n88-  const index = steps.findIndex((candidate) => candidate.name === name);\\n89-  expect(index, `no step named \\\"${name}\\\"`).toBeGreaterThanOrEqual(0);\\n90-  return index;\\n91-}\\n92-\\n93-/**\\n94- * The values a step passes to a script under `flag`.\\n95- *\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":173}",
+      "tool_call_id": "chatcmpl-tool-9ea1ae5505882693"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-a4c4df043aa7f711",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"grep -n \\\"function load\\\" -A 12 tests/contract/generated-workflows.test.ts | head -20; echo '--- synth out ---'; grep -rn \\\"writeFileSync\\\\|outFile\\\\|workflows\\\" src/synth-workflows.ts | head -20\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "`.github/workflows/atomaton-runner.yml` is tracked. And `load(file)` reads what synth writes — where does synth write? Let me check `src/synth-workflows.ts` output dir, and how `load` resolves the file.\n\nIf synth writes to `.github/workflows/`, then my change must include the regenerated YAML in the commit (it's tracked). Conventions say: \"The workflows that run agents are generated from `src/workflows/` and shipped.\" And the deployment contract test may require `.github/workflows/*.yml` to match source. Let me check whether there's a contract test comparing generated output with the tracked files (likely: \"the shipped workflows match the generator\").\n\nLet me look at `load()` in the test and synth's output path.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_da0f3ef0-fd43-4a38-b2e1-b68c92e14baf",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"67:function load(file: string): Workflow {\\n68-  return Bun.YAML.parse(readFileSync(`${WORKFLOWS}/${file}`, \\\"utf8\\\")) as Workflow;\\n69-}\\n70-\\n71-function files(): string[] {\\n72-  return readdirSync(WORKFLOWS).filter((name) => name.endsWith(\\\".yml\\\")).sort();\\n73-}\\n74-\\n75-function stepsIn(file: string, job: string): Step[] {\\n76-  return load(file).jobs?.[job]?.steps ?? [];\\n77-}\\n78-\\n79-/** The one step with this name; a missing one fails naming what is missing. */\\n--- synth out ---\\n3: * synth-workflows.ts — writes `dist/.github/workflows/*.yml` from this\\n4: * repository's own `src/workflows/`, and from nothing else.\\n15: * copy of `src/workflows/`. Those copies are on ANOTHER BRANCH. The glob picked\\n16: * them up, all of the copies wrote into the same `dist/.github/workflows/`, and\\n23: * `dist/` is the release, and `.github/workflows/` is updated from a release by\\n46: * `src/workflows/atomaton-runner.wac.ts` everywhere. Built on Windows it used to\\n47: * read `src\\\\workflows\\\\atomaton-runner.wac.ts`, which made the deliverable differ\\n73:export const WORKFLOW_SOURCE_DIR = \\\"src/workflows\\\";\\n124:        console.error(`[synth-workflows] ${severity}: ${diagnostic.message} (${diagnostic.code})${stack}`);\\n132:    throw new Error(`synth-workflows: no *.wac.ts under ${WORKFLOW_SOURCE_DIR}/ -- nothing to generate`);\\n138:    const workflows = await importWorkflowFile(join(REPO_ROOT, source));\\n142:    written += writeWorkflowJSONToYamlFiles(workflows, source, config, rootDir, createdDirectories);\\n154:  // The directory is the config's workflows output resolved the way the writer\\n157:  const outputPaths = config.outputPaths?.workflows ?? {};\\n163:    typeof outputPaths.default === \\\"string\\\" ? outputPaths.default : \\\".github/workflows\\\",\\n175:      console.log(`synth-workflows: removed ${file} (its source is gone or renamed)`);\\n179:  console.log(`synth-workflows: generated ${written} workflow file(s) from ${sources.length} source(s) in ${WORKFLOW_SOURCE_DIR}/`);\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":182}",
+      "tool_call_id": "chatcmpl-tool-a4c4df043aa7f711"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bd2feff2ccb0da1c",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"tail -60 src/workflows/atomaton-runner.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "So synth writes `dist/.github/workflows/*.yml` (default output path \".github/workflows\" resolved under dist). And `WORKFLOWS` in the test is probably `dist/.github/workflows`. And `.github/workflows/` in the repo is updated from a release — that is, it lags until an update is applied. The repo's own `.github/workflows/atomaton-runner.yml` is the currently deployed release's copy, so it should NOT be in my commit (it arrives via release).\n\nSo: run `bun run synth` (writes dist, gitignored) → tests read dist. Good.\n\nNow the test in `src/workflows/atomaton-runner.test.ts` reads the generator object directly. Let me append a describe block.\n\nLet me read the tail of that test file.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_748a073f-e3f4-43e8-adb7-ed1d01a35f24",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"    const firstAclAt = run.indexOf(`sudo setfacl -R -m \\\"u:${TOOL_USER}:rwX\\\" ${cache}`);\\n    expect(firstAclAt, \\\"the tool cache's recursive ACL pass\\\").toBeGreaterThan(-1);\\n    expect(configAt, \\\"config exists before the ACL pass that widens its mask\\\").toBeLessThan(firstAclAt);\\n    expect(ghAt, \\\"and so does config/gh\\\").toBeLessThan(firstAclAt);\\n  });\\n\\n  test(\\\"both drops are preflighted, so a missing rule is named rather than surfacing as a dead server\\\", () => {\\n    const run = runOf(\\\"Run agent\\\");\\n    expect(run, \\\"the first drop\\\").toContain(`sudo -n -u \\\"${TOOL_USER}\\\" true`);\\n    expect(run, \\\"and the downward one the wrapper uses\\\").toContain(\\n      `sudo -n -u \\\"${TOOL_USER}\\\" sudo -n -u \\\"${UNTRUSTED_USER}\\\" true`,\\n    );\\n    // The carry preflight asserts a VALUE crossed, not an exit code: sudo's -E\\n    // there warns and exits 0, so status alone read a stripped environment as\\n    // healthy and every wrapped server started without its env block (#777).\\n    expect(run, \\\"and what the grant does with a value\\\").toContain(\\n      'printf %s \\\"$ATOMATON_PREFLIGHT_CARRY\\\"',\\n    );\\n    expect(run, \\\"and nothing of the drop leans on -E\\\").not.toMatch(/^[^#]*sudo [^#\\\\n]*-E\\\\b/);\\n  });\\n});\\n\\ndescribe(\\\"the agent step's exit, and the flag that says whose failure it was\\\", () => {\\n  /**\\n   * The shell the agent step emits, stripped of the comments it carries.\\n   *\\n   * The comments rest on the same strings as the code — one of them spells\\n   * `|| EXIT_CODE=$?` while explaining why the launch is not a stdout capture — so a\\n   * containment asserted on the raw step would pass on prose alone.\\n   */\\n  function bashOf(name: string): string {\\n    return runOf(name)\\n      .split(\\\"\\\\n\\\")\\n      .filter((line) => !line.trimStart().startsWith(\\\"#\\\"))\\n      .join(\\\"\\\\n\\\");\\n  }\\n\\n  test(\\\"the agent's exit is carried off the invocation with ||, not accepted from a stdout capture\\\", () => {\\n    expect(bashOf(\\\"Run agent\\\"), \\\"the capture survives the generator\\\").toContain(\\\"|| EXIT_CODE=$?\\\");\\n  });\\n\\n  test(\\\"atoma_failed is written only in the arm that rules success and the soft stop out\\\", () => {\\n    const code = bashOf(\\\"Write the turn's ending\\\");\\n    // The ending step judges the last turn's exit code, whatever turn that was; 0\\n    // and 2 both reach the ending reader as ending facts, and a code outside them\\n    // is atoma's own failure. A sudo that passed the preflight and failed inside the\\n    // real invocation arrives as one of those too, which the log says and this cannot.\\n    const arm = code.indexOf('elif [ \\\"$EXIT_CODE\\\" != \\\"0\\\" ]');\\n    const write = code.indexOf('echo \\\"atoma_failed=true\\\" >> \\\"$GITHUB_OUTPUT\\\"');\\n    for (const [at, what] of [\\n      [code.indexOf('[ \\\"$EXIT_CODE\\\" = \\\"0\\\" ]'), \\\"the success arm\\\"],\\n      [code.indexOf('[ \\\"$EXIT_CODE\\\" = \\\"2\\\" ]'), \\\"the soft-stop arm\\\"],\\n      [arm, \\\"the unhandled-failure arm\\\"],\\n      [write, \\\"the atoma_failed write\\\"],\\n    ] as const) {\\n      expect(at, `${what} is there — silently none of them would say whose failure it was`).toBeGreaterThan(-1);\\n    }\\n    expect(write, \\\"the flag is published after both guarded exits are ruled out\\\").toBeGreaterThan(arm);\\n  });\\n});\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":166}",
+      "tool_call_id": "chatcmpl-tool-bd2feff2ccb0da1c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-928e39c58e8de4cd",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"cat >> src/workflows/atomaton-runner.test.ts <<'EOF'\\n\\n/**\\n * The binary atoma's claude-code provider starts, which no project declares.\\n *\\n * It is machinery, not a project's environment: `environment.setup_commands` is what a\\n * project declares for its own tree, and a run that reached its first inference without\\n * this would fail in a message about the provider rather than about the environment.\\n * The shipped npm list is empty, so the step's own PATH entry is the only thing that\\n * puts the global bin where the shell that starts atoma looks.\\n */\\ndescribe(\\\"the Claude Code CLI the provider starts\\\", () => {\\n  test(\\\"every agent run installs it and finds it on PATH\\\", () => {\\n    const run = runOf(\\\"Install MCP server packages\\\");\\n    expect(run, \\\"the provider's binary is installed by the runner\\\").toContain(\\n      \\\"npm install -g @anthropic-ai/claude-code\\\",\\n    );\\n    expect(run, \\\"and the npm global bin is on PATH\\\").toContain(\\n      'echo \\\"$NPM_BIN\\\" >> \\\"$GITHUB_PATH\\\"',\\n    );\\n  });\\n});\\nEOF\\ntail -22 src/workflows/atomaton-runner.test.ts\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now append a new describe block at the end:\n\n```ts\n/**\n * The provider atoma starts, and the binary it needs to find.\n *\n * Not a project's business: `environment.setup_commands` is what a project declares\n * for its own tree, and a run whose provider binary was missing would fail at the first\n * inference in a message about the provider rather than about the environment.\n */\ndescribe(\"the Claude Code CLI atoma's provider starts\", () => {\n  test(\"every agent run installs it, and puts the npm global bin on PATH\", () => {\n    const run = runOf(\"Install MCP server packages\");\n    expect(run, \"the provider's binary is the machinery's to install\").toContain(\n      \"npm install -g @anthropic-ai/claude-code\",\n    );\n    // Not through `packages.json`: that npm list is the executables a tool server is\n    // started by name, and nothing names this one.\n    expect(run, \"and it is unconditional, not one of a project's packages\").not.toContain(\n      \"packages.json[]\",\n    );\n  });\n});\n```\n\nHmm, the second assertion is meaningless (`packages.json[]` never appears). Drop it. Instead assert PATH line:\n\n```\n    expect(run, \"and the npm global bin is on PATH so the name resolves\").toContain(\n      'echo \"$NPM_BIN\" >> \"$GITHUB_PATH\"',\n    );\n```\n\nThat's fine but code-shaped. The first assertion is the requirement. I'll include both — the PATH line matters because shipped npm list is empty (a subtle coupling someone could break by moving the line back into the `if`). Actually if they move it back into the `if`, the install line still exists but `claude` wouldn't be found when npm's global prefix isn't /usr/local... realistically it is on ubuntu-latest. Still, the PATH assertion pins the coupling that's easy to lose. Keep.\n\nHmm — \"A test says what, in the words the requirement uses\". The requirement: every agent run can find `claude`. So the test should assert both \"installed\" and \"on PATH\". Good.\n\nLet me write it.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_aaf36acd-e51a-47e2-ba03-3f23a32c95d6",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"});\\n\\n/**\\n * The binary atoma's claude-code provider starts, which no project declares.\\n *\\n * It is machinery, not a project's environment: `environment.setup_commands` is what a\\n * project declares for its own tree, and a run that reached its first inference without\\n * this would fail in a message about the provider rather than about the environment.\\n * The shipped npm list is empty, so the step's own PATH entry is the only thing that\\n * puts the global bin where the shell that starts atoma looks.\\n */\\ndescribe(\\\"the Claude Code CLI the provider starts\\\", () => {\\n  test(\\\"every agent run installs it and finds it on PATH\\\", () => {\\n    const run = runOf(\\\"Install MCP server packages\\\");\\n    expect(run, \\\"the provider's binary is installed by the runner\\\").toContain(\\n      \\\"npm install -g @anthropic-ai/claude-code\\\",\\n    );\\n    expect(run, \\\"and the npm global bin is on PATH\\\").toContain(\\n      'echo \\\"$NPM_BIN\\\" >> \\\"$GITHUB_PATH\\\"',\\n    );\\n  });\\n});\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":167}",
+      "tool_call_id": "chatcmpl-tool-928e39c58e8de4cd"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-9bb7779d32459c59",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"bun run synth 2>&1 | tail -3; echo \\\"synth=$?\\\"; bun run typecheck 2>&1 | tail -3; bun test src/workflows/atomaton-runner.test.ts tests/contract/generated-workflows.test.ts 2>&1 | tail -12\", \"timeout_seconds\": 900}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now run: synth (needed for the contract tests reading dist), typecheck, focused runner test + generated-workflows contract test, then full test.\n\nLet me run synth + typecheck + the two test files first.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_f86c06ab-ab3e-4fc2-95aa-f5183a777cb4",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"build-dist: bundled 14 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/tools -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/tools\\nbuild-dist: copied static content: /home/runner/work/atomaton/atomaton/src/content -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton\\nbuild-dist: wrote .github/atomaton-release.json for v0.37.0 (146 files)\\nsynth=0\\n$ tsc --noEmit\\n(pass) a script the machinery is missing is measured against the pull request > a pull request that does not carry the script fails with what did not run [8.69ms]\\n(pass) a script the machinery is missing is measured against the pull request > a pull request that carries the script skips, and says so where the verdict can count it [8.50ms]\\n(pass) a script the machinery is missing is measured against the pull request > a run that cannot be measured fails closed [9.11ms]\\n(pass) a script the machinery is missing is measured against the pull request > a permitted degrade reaches the verdict as a number, and an ordinary run counts zero [3.02ms]\\n(pass) a person's pull request reaches the checks without its own files being run > it triggers on the base branch's copy of itself [0.04ms]\\n(pass) a person's pull request reaches the checks without its own files being run > nothing it runs comes from the pull request [0.21ms]\\n(pass) a person's pull request reaches the checks without its own files being run > it tells validation that a person is the one waiting [0.13ms]\\n\\n 72 pass\\n 0 fail\\n 1534 expect() calls\\nRan 72 tests across 2 files. [140.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":4712}",
+      "tool_call_id": "chatcmpl-tool-9bb7779d32459c59"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-af4f8fb10b61fe53",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git status --porcelain; echo '--- diff stat ---'; git diff --stat\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-aa92a567ccf96bb6",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"bun run test 2>&1 | tail -6\", \"timeout_seconds\": 1800}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Passing. Now check git status for unexpected generated files (dist is ignored, .github/workflows should be untouched by synth).\n\nThen run the full suite.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_acf25da6-134e-4622-b894-3f270f04dac3",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" M .github/atomaton/config.yaml\\n M src/content/config.yaml\\n M src/workflows/atomaton-runner.test.ts\\n M src/workflows/atomaton-runner.wac.ts\\n--- diff stat ---\\n .github/atomaton/config.yaml          |  4 ----\\n src/content/config.yaml               |  6 +-----\\n src/workflows/atomaton-runner.test.ts | 21 +++++++++++++++++++++\\n src/workflows/atomaton-runner.wac.ts  | 19 +++++++++++++++----\\n 4 files changed, 37 insertions(+), 13 deletions(-)\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":172}",
+      "tool_call_id": "chatcmpl-tool-af4f8fb10b61fe53"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"(pass) shell-guard.ts > unparseable input is refused [8.42ms]\\n\\n 3603 pass\\n 0 fail\\n 11678 expect() calls\\nRan 3603 tests across 249 files. [464.56s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":465171}",
+      "tool_call_id": "chatcmpl-tool-aa92a567ccf96bb6"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b3be9ebdb3b3d656",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"git diff\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "All good: 3603 pass (one more than before — my new test), 0 fail.\n\nNow review the final diff (the whole branch diff vs base, to make sure the reverted config files net out to zero) — I'll get the PR diff after pushing, or check `git diff 254e8e0...` — parent object may be missing in shallow clone. Instead, use `get_pr_diff` after push.\n\nLet me review the working diff details of the 4 files, and verify the two config files now match the base (the diff shows `-4` and `-6 +1` which are reversions of the previous commit's additions → net zero). Good.\n\nAlso check: scan-secrets passes (run it), and commit.\n\nBefore commit, one more consideration: does the shipped `.github/atomaton/tools/defaults.yaml` or docs need a mention of claude install? The docs `docs/tools/boundaries.md` discusses the shell guard — not needed.\n\nAnother: does any contract test enumerate \"machinery steps that install things\" requiring `environment.setup_commands`? No.\n\nAnother consideration from my earlier work: the guard's `claude` rule is in `src/**` and ships with the release — good. Now the install also lives in `src/workflows/` and ships. So both reach adopters together on the next release. That's consistent: adopter runs get the CLI and the refusal at the same time (though the deployed guard for THIS repo lags, as previously noted).\n\nAlso: does the runner workflow that gets released reach this repo's own runner on merge? The user said: \"マージ後に deploy.on_merge の tag-release がタグを打ち、update: on_new_release: pr-agent が workflows を自動適用する\". Right — merging bumps nothing unless version changes... Actually tag-release only tags when package.json version has no release yet. Since I don't bump version, the tag already exists for v0.37.0 → no new release → no update. Hmm! So this repo's own `.github/workflows/atomaton-runner.yml` will NOT be updated by merging this PR; it needs a release (version bump by a person via the Release workflow). So the install reaches this repo's agent runs only at the next release. That's what the handoff says: \"このリポジトリ自身の runner に反映されるのはその経路です\". So the post-merge verification item (\"claude --version in setup log\") is only observable after a release is published and applied. I should state that accurately in the PR body: it's not \"next run\" but \"next run after the next release is applied to this repository\".\n\nLet me verify that claim: `.github/workflows/atomaton-runner.yml` is the deployed copy from the last release; the update machinery applies a release to `.github/`. Since version is untouched (0.37.0, already released), merging produces no new tag/release, so no update → the runner here keeps the old workflow. Correct.\n\nHmm — is that a problem for satisfying the issue? The issue is about the deliverable/adopter environment (\"atomaが起動する全ての環境\"), which the shipped workflow covers from the next release. And this repo's own runs get it when someone releases. That's the release cadence, not something I decide.\n\nNow, commit. Message should carry the why: reverted the config approach, moved to runner, because config is project-level and release-shipped only via adopters' config; the machinery installs it.\n\nThen update the PR title? Title still fine (\"Claude Code CLI を環境に標準インストールし、シェルからの直接呼び出しを claude ガードで止める\"). Keep.\n\nThen `update_pr` with a body describing the current state. The tool keeps the `/<agent>` reviewer line etc. and refuses closing keywords. I'll write the full body.\n\nWait: also `scan-secrets` check — run it for completeness. And after commit, create PR? No — PR #1120 exists; I update it via `update_pr` and then... hmm. Does pushing a new commit to the PR re-trigger CI? The push triggers the workflow; the machinery dispatches validation on PR creation, not on push? Per re-entry instructions: after addressing review, \"validate, commit, and update the same pull request\". The commit_and_push pushes; CI presumably re-runs on push (atomaton-check is a workflow triggered by pull_request). Then the reviewer agent is dispatched when CI passes (the reviewer line on the PR body stays). I don't need to call create_pr.\n\nSo: commit_and_push, then update_pr, then report. Since nothing dispatches from my end, I end with a report and... who to call? The PR's reviewer is dispatched by the machinery when CI passes. My closing message: the work was handed to me by /atomaton; per instructions, a run started by another agent should end with `/atomaton`. Hmm — but the PR needs reviewer dispatch, which happens via CI→reviewer. Actually, the previous engineer run ended with a report (the machinery reported validation_dispatched: true and ended the session).\n\nIn this case I'm re-invoked by atomaton on the PR. After updating the PR, the right ending is: report + `/atomaton` (the agent that started this run) so it's told the work is done? But the PR validation/reviewer flow will dispatch the reviewer once CI is green — the PR body carries `/reviewer` line. Hmm, wait: is the reviewer dispatch automatic on CI pass? The create_pr description says: \"validation runs the checks and then dispatches whichever agent the result calls for, the reviewer when they pass\". That was for create_pr's dispatch. For a subsequent push, the PR's check workflow likely also dispatches the reviewer on success (that's the design: \"that agent is dispatched once CI passes\"). I'll trust it.\n\nSo my closing message: a report to atomaton (the run's starter) — end with `/atomaton`? Hmm. The instructions: \"Report to whoever started this run... When another agent started it, that agent is named to you at the start of this run, and the way to reach it is the same slash line: end with `/<that agent>`.\"\n\nWas this run started by atomaton? The prompt shows the user message was the atomaton handoff (\"/engineer\" + details) — so yes, started by `atomaton`. But wait: also the reviewer/engineer on PR re-invocation... The conversation: last user message is atomaton's handoff addressed to `/engineer`. So I end with `/atomaton`.\n\nHmm, but the role table says for implemented+validated work: `commit_and_push` then `create_pr`. The PR already exists, so `update_pr` is the equivalent, and then report. Ending with `/atomaton` tells the starter the work is done. That fits \"Report to whoever started this run.\"\n\nBut careful: would ending with `/atomaton` start a new atomaton run on the PR that might merge? The PR is governed (.github/** changed — wait, is it? Now the PR touches `.github/atomaton/config.yaml` only as a *reversion* — net zero change to that file! Let me check: the PR diff vs base after my commit will be: src/content/config.yaml (net zero — reverted), .github/atomaton/config.yaml (net zero), shell-guard.ts + test, runner.wac.ts + runner.test.ts. So the final PR diff has NO `.github/**` changes and no package.json change → governance blocker gone → merge policy `auto` could merge automatically after review!\n\nThat's good: the PR becomes mergeable by the reviewer.\n\nLet me confirm by getting the PR diff after pushing.\n\nNow write the commit.\n\nCommit message:\n\n\"Machinery installs the Claude Code CLI, not a project's setup\n\nReverts the config.yaml line: `environment.setup_commands` is a project's own\nenvironment, and the provider's binary has to be in every environment atoma\nstarts in, whether or not a project declared anything. The runner's npm-global\nstep installs it unconditionally and puts the npm global bin on PATH, before\nthe PATH directories are closed.\"\n\nThen update_pr body.\n\nLet me also double check `scan-secrets` after commit will compare additions — my commit adds no secrets. Run it before commit is fine (it reported 0 commits). Skip.\n\nLet me look at the final full diff of my working changes to review carefully before committing.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_3279b7c5-c4b2-4c71-90cd-3c429fb21112",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"diff --git a/.github/atomaton/config.yaml b/.github/atomaton/config.yaml\\nindex d72547b..84f29ce 100644\\n--- a/.github/atomaton/config.yaml\\n+++ b/.github/atomaton/config.yaml\\n@@ -19,10 +19,6 @@ base_branch: \\\"\\\"\\n environment:\\n   setup_commands:\\n     - \\\"bun install --frozen-lockfile\\\"\\n-    # For atoma's claude-code provider, which runs the CLI itself. A run's own shell\\n-    # is not a route to it -- `shell-guard` refuses `claude` -- so nothing here is for\\n-    # an agent to call.\\n-    - \\\"npm install -g @anthropic-ai/claude-code\\\"\\n   # Rebuilds of the environment one piece of work may ask for. The refusal goes\\n   # to the agent, which carries on -- unlike the counters under `chain`.\\n   max_reloads: 3\\ndiff --git a/src/content/config.yaml b/src/content/config.yaml\\nindex 51e214d..7553cdc 100644\\n--- a/src/content/config.yaml\\n+++ b/src/content/config.yaml\\n@@ -17,11 +17,7 @@ base_branch: \\\"\\\"\\n \\n # Run before checks, before deployments, and before an agent starts.\\n environment:\\n-  setup_commands:\\n-    # The Claude Code CLI, for the claude-code provider to run. An agent's shell is\\n-    # not a route to it -- `shell-guard` refuses `claude` -- so nothing here is for\\n-    # an agent to call.\\n-    - \\\"npm install -g @anthropic-ai/claude-code\\\"\\n+  setup_commands: []\\n   # Rebuilds of the environment one piece of work may ask for. The refusal goes\\n   # to the agent, which carries on -- unlike the counters under `chain`.\\n   max_reloads: 3\\ndiff --git a/src/workflows/atomaton-runner.test.ts b/src/workflows/atomaton-runner.test.ts\\nindex 53e44ac..266da80 100644\\n--- a/src/workflows/atomaton-runner.test.ts\\n+++ b/src/workflows/atomaton-runner.test.ts\\n@@ -194,3 +194,24 @@ describe(\\\"the agent step's exit, and the flag that says whose failure it was\\\", (\\n     expect(write, \\\"the flag is published after both guarded exits are ruled out\\\").toBeGreaterThan(arm);\\n   });\\n });\\n+\\n+/**\\n+ * The binary atoma's claude-code provider starts, which no project declares.\\n+ *\\n+ * It is machinery, not a project's environment: `environment.setup_commands` is what a\\n+ * project declares for its own tree, and a run that reached its first inference without\\n+ * this would fail in a message about the provider rather than about the environment.\\n+ * The shipped npm list is empty, so the step's own PATH entry is the only thing that\\n+ * puts the global bin where the shell that starts atoma looks.\\n+ */\\n+describe(\\\"the Claude Code CLI the provider starts\\\", () => {\\n+  test(\\\"every agent run installs it and finds it on PATH\\\", () => {\\n+    const run = runOf(\\\"Install MCP server packages\\\");\\n+    expect(run, \\\"the provider's binary is installed by the runner\\\").toContain(\\n+      \\\"npm install -g @anthropic-ai/claude-code\\\",\\n+    );\\n+    expect(run, \\\"and the npm global bin is on PATH\\\").toContain(\\n+      'echo \\\"$NPM_BIN\\\" >> \\\"$GITHUB_PATH\\\"',\\n+    );\\n+  });\\n+});\\ndiff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts\\nindex bf1e86a..036842e 100644\\n--- a/src/workflows/atomaton-runner.wac.ts\\n+++ b/src/workflows/atomaton-runner.wac.ts\\n@@ -328,12 +328,23 @@ if [ -n \\\"$NPM_PKGS\\\" ]; then\\n   for pkg in $NPM_PKGS; do\\n     npm install -g \\\"$pkg\\\"\\n   done\\n-  # Put the global bin directory on PATH so those names resolve.\\n-  NPM_BIN=$(npm prefix -g)/bin\\n-  echo \\\"$NPM_BIN\\\" >> \\\"$GITHUB_PATH\\\"\\n-  echo \\\"Added npm global bin to PATH: $NPM_BIN\\\"\\n fi\\n \\n+# The Claude Code CLI, which atoma's claude-code provider runs. Not in\\n+# \\\\`packages.json\\\\`: that npm list is the executables a tool server is started BY,\\n+# and atoma runs this one itself. A run's own shell is not a route to it --\\n+# \\\\`shell-guard\\\\` refuses \\\\`claude\\\\`.\\n+#\\n+# Unconditional, and here rather than in a project's \\\\`environment.setup_commands\\\\`:\\n+# every agent run needs it, and a provider's binary is the machinery's to install.\\n+npm install -g @anthropic-ai/claude-code\\n+\\n+# Put the global bin directory on PATH so those names resolve. Outside the block\\n+# above because the shipped npm list is empty and this install is not.\\n+NPM_BIN=$(npm prefix -g)/bin\\n+echo \\\"$NPM_BIN\\\" >> \\\"$GITHUB_PATH\\\"\\n+echo \\\"Added npm global bin to PATH: $NPM_BIN\\\"\\n+\\n # Packages a bundled script imports rather than spawns.\\n #\\n # The npm list above installs executables globally, which is right for a server\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":175}",
+      "tool_call_id": "chatcmpl-tool-b3be9ebdb3b3d656"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-bef42960440e0146",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\": \"The runner installs the Claude Code CLI, not a project's setup\\n\\n`environment.setup_commands` is a project's own environment, and the requirement\\nis wider than one project: atoma's claude-code provider runs the CLI, so every\\nenvironment atoma starts in needs it whether or not the project declared\\nanything. The line comes out of both config.yaml files.\\n\\nThe runner's step that already owns the npm global installs does it\\nunconditionally, with the npm global bin put on PATH outside the\\n`packages.json` block -- the shipped npm list is empty, so nothing else would\\nput it there before the PATH directories are closed.\"}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The diff is clean. Note the config.yaml files revert to exactly the base (net zero in the PR).\n\nOne thing to double check: the escaped backticks in the wac template — the file's existing comments use `\\`` inside the template literal (I saw `\\`packages.json\\`` at line 353 region: \"The npm list above...\" had no backticks, but other places use \\`). In the diff, `# \\\\`packages.json\\\\`` is how git shows `\\``. Correct.\n\nBut hold on: the read of the file earlier showed line 334 as `# \\`packages.json\\`: ...` — good.\n\nNow commit and push.\n\nThen update the PR body.\n\nThen verify the PR diff shows the config files gone and check merge readiness? The reviewer is dispatched on CI pass; I can check merge readiness after push to tell the person whether a person's merge is still needed (governance). Since `.github/**` and package.json are no longer touched, the PR should be auto-mergeable by the reviewer. But wait — `.github/atomaton/config.yaml` appears in the branch's *commit history* (the previous commit changed it, my new commit reverts it). Does the merge-readiness \"governed path\" check look at the final diff or at commits? It should look at files changed in the PR (final diff). So governance blocker should be gone. I'll check with check_merge_readiness after pushing — that's useful info for the report.\n\nLet me commit.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_bd824b37-892c-4593-ac6a-878ddee7d128",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "chatcmpl-tool-bef42960440e0146"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-b053ad6c8480f8c9",
+          "type": "function",
+          "function": {
+            "name": "update_pr",
+            "arguments": "{\"body\": \"atoma の claude-code プロバイダが走らせる `claude` バイナリを、プロジェクト設定ではなく **machinery** 側で入れるように直しました。atoma が起動する環境(=agent run のジョブ)なら、プロジェクトが何を宣言していても CLI が在る状態になります。あわせて `config.yaml`(このリポジトリのもの・テンプレート既定の両方)への追加は差し戻しました。\\n\\n## 何が変わるか\\n\\n**1. インストール — `src/workflows/atomaton-runner.wac.ts:333`**\\n\\nrunner の「Install MCP server packages」ステップに `npm install -g @anthropic-ai/claude-code` を無条件で追加し、その直後に `npm prefix -g`/bin を `GITHUB_PATH` に足す行を移しました。理由は3つ:\\n\\n- このステップは `packages.json` の npm リスト(サーバーが名前で起動する実行ファイル)を入れる場所ですが、`claude` は tool server ではなく **atoma 本体が起動するプロバイダのバイナリ**なので、リストに混ぜず無条件の行にしています。コメントにその旨を書きました。\\n- PATH の行は元々 `packages.json` の npm リストが空でない時だけ走る `if` の中にありました。shipped の npm リストは `[]`(`src/entrypoints/tools/packages.json`)なので、`claude` のためには `if` の外へ出す必要があります。\\n- このステップは environment setup より前で、world-writable な PATH エントリを閉じる `chmod go-w` より前です。順序は `tests/contract/generated-workflows.test.ts:876` が「PATH に書くステップは closer より前」として内容ベースで検査しており、追加後もその契約の内側です。\\n\\n**2. `config.yaml` の差し戻し**\\n\\n- `src/content/config.yaml` は `setup_commands: []` に戻しました。\\n- `.github/atomaton/config.yaml` の追加行も削除しました。\\n\\n**3. ガード(前回から変更なし)**\\n\\n`src/entrypoints/tools/hooks/shell-guard.ts` の `ROUTING_RULES` に `claude`(agent / delegate 両 scope)と、そのテスト。拒否文は代替ツールではなく持ち主(「atoma の claude-code プロバイダ専用」)を名指します。安全境界ではなく(`gh` と同じ)、`shell` サーバは `tools/defaults.yaml:105` で `env:` が空なので `ANTHROPIC_API_KEY` を持たず、通り抜けた `claude` も認証で落ちます。\\n\\ndelegate の sub-run は agent run と同じジョブの中で起動されるので、このインストールをそのまま使えます。\\n\\n## 検証\\n\\n- `bun run typecheck` → exit 0\\n- `bun test src/workflows/atomaton-runner.test.ts tests/contract/generated-workflows.test.ts` → 72 pass / 0 fail(追加テストを含む)\\n- `bun run test` → 3603 pass / 0 fail(249 files、465s)\\n- `bun run synth` → exit 0。`git status` に生成物の差分なし(`.github/workflows/` は適用済みリリースのままで、`dist/` は gitignore)\\n- `bun test src/entrypoints/tools/hooks/shell-guard.test.ts` → 36 pass / 0 fail\\n- パッケージの実測(この run のコンテナ内): `npm install --prefix /tmp @anthropic-ai/claude-code` が成功し、`node_modules/.bin/claude --version` が `2.1.337 (Claude Code)` を返しました。`bin/claude.exe` は名前と裏腹に ELF 64-bit x86-64 で、Linux で動きます。ディスク上およそ 430MB。\\n\\n追加テストは「runner のそのステップが `claude` を入れ、npm のグローバル bin を PATH に載せること」を生成物から読んで確かめます。\\n\\n## マージ後に確認すること\\n\\n- **このリポジトリ自身の runner に反映されるのは、次にリリースが適用されたときです。** `package.json` の version は触っていないので `tag-release` は新しいタグを打たず、`update` も走りません。`.github/workflows/atomaton-runner.yml` は適用済みリリースのコピーなので、マージ直後の run ではまだ `claude` は入りません。`claude --version` が setup ログに出るのは、この変更を含むリリースが適用された後の最初の run です。採用者も同じく次のリリースで受け取ります。\\n- ガードも同じ時間差です(`.github/atomaton-runtime/tools/hooks/shell-guard.ts` は生成物)。その間の実効的な抑止は credential 分離(shell が `ANTHROPIC_API_KEY` を持たないこと)です。\\n- コスト: このパッケージはディスク上およそ 430MB で、agent run のジョブごとに入ります。`atomaton-check` の tools ジョブと `atomaton-validate-pr` も atoma CLI を入れますが、あちらは `atoma validate` と tool server の検査だけでプロバイダを走らせないため、`installAtomaCliStep`(共有アクション)には入れず、この 2 ジョブには入れていません。プロバイダを走らせるジョブが将来増えたら、そのジョブにも同じ行が要ります。\\n\\n`npx claude` のような引数位置の検出は足していません(ガードは安全境界ではなく、引数パースは複雑さに対して実効が無いため)。\\n\", \"pull_number\": 1120}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-9f7bdc3814a9fe37",
+          "type": "function",
+          "function": {
+            "name": "get_pr_diff",
+            "arguments": "{\"pull_number\": 1120}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "Now update the PR body. Let me write the body describing the current state.\n\nContent:\n- What changed: runner generator installs claude unconditionally in the \"Install MCP server packages\" step, with PATH; config.yaml lines removed (both this repo's and template default).\n- Why not config.yaml: config is a project's environment; requirement is every environment atoma starts in.\n- Why not `installAtomaCliStep` (the shared action used by check/validate-pr): those jobs never run a provider — `atomaton-check`'s tools job and `atomaton-validate-pr` only run `atoma validate` / tool checks; installing ~430MB there per PR is waste. State this as a ruled-out alternative + cost, so the reviewer doesn't re-litigate. Also mention delegate sub-runs are inside the same job, so they inherit it.\n- Guard unchanged (claude rule, both scopes) + tests.\n- Verification: typecheck, full test 3603 pass, synth, focused tests, package measurement (2.1.337, 409MB, ELF x86-64, install works).\n- Post-merge checks: `claude --version` in setup log — but note this repo's own runner picks it up only when a release containing it is applied (merging alone doesn't: version untouched → no new tag → no update). Adopters get it from the next release.\n- Guard time lag note.\n- Note the install cost (~400MB) in every agent run job, and that check/validate jobs don't get it by design.\n\nLet me not include a closing keyword or `Closes`. And no `/<agent>` line (update_pr refuses those).\n\nWait — the body must not contain a command on a line of its own, and no closing keywords. Fine.\n\nThen check merge readiness + get_pr_diff to confirm the final diff.\n\nLet me do update_pr first.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_f0a9780f-f0e5-4a1f-a7fa-5a485b8b9a86",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1120,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1120\"}",
+      "tool_call_id": "chatcmpl-tool-b053ad6c8480f8c9"
+    },
+    {
+      "role": "tool",
+      "content": "{\"saved_to\":\"/tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1120.diff\",\"files_changed\":4,\"insertions\":72,\"deletions\":4,\"truncated\":false,\"dropped\":0}",
+      "tool_call_id": "chatcmpl-tool-9f7bdc3814a9fe37"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "chatcmpl-tool-94ef05c09c498f2e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\": \"grep -n '^diff --git' /tmp/atomaton-workspace/pr-diffs/yuma-seno-atomaton-pr-1120.diff\"}"
+          }
+        },
+        {
+          "id": "chatcmpl-tool-b4b81eaf8c527ed4",
+          "type": "function",
+          "function": {
+            "name": "check_merge_readiness",
+            "arguments": "{\"pull_number\": 1120}"
+          }
+        }
+      ],
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "4 files changed, 72 insertions, 4 deletions. Let me verify the file list — should be shell-guard.ts, shell-guard.test.ts, atomaton-runner.wac.ts, atomaton-runner.test.ts (config files net zero).\n\nLet me grep the diff for `diff --git` lines. Also check merge readiness.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_00b8bc8d-26cc-4b02-baff-59c43e71162e",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"1:diff --git a/src/entrypoints/tools/hooks/shell-guard.test.ts b/src/entrypoints/tools/hooks/shell-guard.test.ts\\n46:diff --git a/src/entrypoints/tools/hooks/shell-guard.ts b/src/entrypoints/tools/hooks/shell-guard.ts\\n75:diff --git a/src/workflows/atomaton-runner.test.ts b/src/workflows/atomaton-runner.test.ts\\n104:diff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":173}",
+      "tool_call_id": "chatcmpl-tool-94ef05c09c498f2e"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1120,\"ready\":false,\"blockers\":[{\"kind\":\"checks-missing\",\"detail\":\"required check \\\"atomaton-check\\\" has not run on the head commit\"}],\"stacked_merge\":false,\"merge_state_status\":\"BLOCKED\",\"required_checks\":[\"atomaton-check\"],\"checks\":[],\"ci_dispatched\":true,\"validation_dispatched\":false,\"summary\":\"Not mergeable:\\n1. [checks-missing] required check \\\"atomaton-check\\\" has not run on the head commit\\n\\nValidation has been started for the head commit; re-check shortly.\"}",
+      "tool_call_id": "chatcmpl-tool-b4b81eaf8c527ed4"
+    },
+    {
+      "role": "assistant",
+      "content": "インストール先をプロジェクト設定から machinery に移しました。atoma が起動する agent run のジョブなら、プロジェクトが `environment.setup_commands` に何を書いていても `claude` が入り、PATH にも載ります。`src/content/config.yaml` と `.github/atomaton/config.yaml` への追加は両方差し戻したので、PR #1120 の最終差分は 4 ファイル 72 行追加・4 行削除 — `shell-guard.ts`、runner 生成器 `src/workflows/atomaton-runner.wac.ts:333`、そのテスト2つだけです。`.github/**` も `package.json` も触っていないため、前回 blocker だった governance は解消し、残るのは新しい head commit の `atomaton-check` だけです(`check_merge_readiness` が CI を起動したところで、結果はこの run では分かりません)。\n\n入れたのは「Install MCP server packages」ステップ内の無条件の `npm install -g @anthropic-ai/claude-code` と、その直後の `npm prefix -g`/bin を `GITHUB_PATH` に足す行です。後者を `if` の外に出したのは、shipped の npm リストが `[]`(`src/entrypoints/tools/packages.json`)で、元の位置では `claude` のときに一度も走らないためです。`packages.json` に足さなかったのは、あのリストが「tool server が名前で起動する実行ファイル」で、`claude` は atoma 本体が起動するプロバイダのバイナリだからで、その理由はステップのコメントに残しました。delegate の sub-run は同じジョブの中で起動されるので、このインストールをそのまま使えます。\n\n`installAtomaCliStep`(共有アクション)には入れませんでした。`atomaton-check` の tools ジョブと `atomaton-validate-pr` も atoma CLI を入れますが、あちらは `atoma validate` と tool server の検査だけでプロバイダを走らせないので、PR ごとに約 430MB を2ジョブへ足す取引になります。将来プロバイダを走らせるジョブが増えたら、そのジョブにも同じ行が要ります。\n\n<details><summary>検証の実測値と、確かめられなかったこと</summary>\n\n- `bun run typecheck` → exit 0\n- `bun run test` → 3603 pass / 0 fail(249 files、465s)\n- `bun test src/workflows/atomaton-runner.test.ts tests/contract/generated-workflows.test.ts` → 72 pass / 0 fail\n- `bun test src/entrypoints/tools/hooks/shell-guard.test.ts` → 36 pass / 0 fail\n- `bun run synth` → exit 0、`git status` に生成物の差分なし\n- パッケージの実測(この run のコンテナ内): `npm install --prefix /tmp @anthropic-ai/claude-code` が成功し、`node_modules/.bin/claude --version` が `2.1.337 (Claude Code)` を返した。`bin/claude.exe` は ELF 64-bit x86-64 で Linux で動く。ディスク上およそ 430MB。\n\n確かめられていないのは2つです。実際の runner ジョブはこの run では走らせていないので、`chmod go-w` より前に `/usr/local/bin/claude` ができて run が通ることは、マージ後の実 run の setup ログが判定になります。そして**このリポジトリ自身の runner に反映されるのは、この変更を含むリリースが適用された後**です — version を触っていないので `tag-release` は新しいタグを打たず `update` も走らず、`.github/workflows/atomaton-runner.yml` は適用済みリリースのコピーのままです。ガードも同じ時間差で、その間の実効的な抑止は credential 分離(shell が `ANTHROPIC_API_KEY` を持たないこと)だけです。\n\n</details>\n\n/atomaton",
+      "provider_items": [
+        {
+          "content": [
+            {
+              "text": "The final diff is exactly the 4 files I intended, no `.github/**`, no package.json. Governance blocker is gone; the only blocker is CI on the new head commit, which `check_merge_readiness` dispatched.\n\nI cannot wait for CI. I should report: what changed, verification, what's left (CI run → reviewer dispatch → merge).\n\nSince the PR now has no governed paths, the reviewer can merge it under `merge.policy: auto` once review passes. But — will the reviewer be dispatched? After CI passes, the machinery dispatches the reviewer named on the PR body (per design). The previous round's reviewer already approved and the only blocker was governance; now the code changed (new commit), so a fresh review is appropriate.\n\nWho do I end with? The run was started by `atomaton`. Per the ending rules: report to whoever started this run → `/atomaton`.\n\nHmm, but wait: is there a risk that `/atomaton` on a PR run does something odd? The atomaton agent handles PR threads; it was the one that handed off. The alternatives: call @yuma-seno (the person) — but the work isn't theirs to act on now; it's the merge machinery's. The instructions for my role: report + `/atomaton` so the starter knows the work is done.\n\nActually, hold on. Let me reconsider: when a PR is pushed and CI is dispatched, the standard flow (reviewer dispatched on green) handles the rest, and the report is just the comment. But the machinery's rule: \"When another agent started it, that agent is named to you at the start of this run, and the way to reach it is the same slash line: end with `/<that agent>`. A run that finishes with a plain comment and no such line leaves the agent that started it never told the work is done.\"\n\nSo end with `/atomaton`. But careful: the `/atomaton` line must be the last thing, and it starts an atomaton run on this PR. That's what the machinery wants for a handoff back.\n\nHmm, one risk: an atomaton run on the PR might try to merge it (it can't—policy/checks). Not my problem; it's the designed path.\n\nNow write the report. Keep it concise: first sentence = answer (what's true now). Include verification measurements and the un-establishable items:\n- Could not run the real runner job: the install line will only execute in a real run after the release is applied.\n- CI on the new head commit: dispatched by check_merge_readiness, result not known here.\n\nLet me write it. Keep prose, maybe a folded details for the verification numbers. Per report guidance: answer first, fold the long grounds.\n\nStructure:\n- Sentence 1: 「インストール先を machinery に移しました。atoma が起動する agent run のジョブなら、プロジェクトの宣言に関係なく `claude` が入ります。`config.yaml` への追加は両方とも差し戻し済みで、PR の最終差分は shell-guard と runner 生成器＋テストの4ファイルです。」\n- Then verification one-liners.\n- Then what's left: CI を起動したところ(結果はこの run では分からない)、レビュー判断、そしてリポジトリ自身の runner に反映されるのは次リリース適用後。\n- Then /atomaton.\n\nKeep it under ~30 lines. Include the measurement that the package name/binary works.\n\nI must include the `/atomaton` line alone at the end.\n\nWording: in Japanese, since the thread is Japanese.\n\nLet me make sure I don't over-claim \"this enables the provider\". Fine.",
+              "type": "reasoning_text"
+            }
+          ],
+          "id": "rs_b8f013ed-8ba2-4ad0-b9ed-84141a4e76d1",
+          "status": "completed",
+          "summary": [],
+          "type": "reasoning"
+        }
+      ],
+      "finish_reason": "stop",
+      "atoma_metadata": {
+        "github_comment_id": 7526403003,
+        "agent": "engineer"
+      }
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "engineer",
-      "event_count": 3,
-      "snapshot_hash": "4cff02f11962123bbfadbbda722579da3218f82d7590124ac8ef46c44dc06bda",
-      "version": 1
+      "event_count": 10,
+      "snapshot_hash": "a8a324f52618d8873862c3eeba14cb047dcaf5b652631403d8f015b1391303d8",
+      "version": 1,
+      "type": "issue",
+      "session_number": "1115"
     }
   },
   "atoma_runs": [
@@ -1252,6 +2243,32 @@
         }
       },
       "started": "2026-12-08T17:17:15Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-08T18:11:08Z",
+      "ended_because": "completed",
+      "iterations": 24,
+      "loop_recoveries": 0,
+      "messages": 146,
+      "seconds": 618,
+      "server_calls": {
+        "files": {
+          "edit": 4,
+          "grep": 2,
+          "read": 7
+        },
+        "github": {
+          "check_merge_readiness": 1,
+          "commit_and_push": 1,
+          "get_pr_diff": 1,
+          "update_pr": 1
+        },
+        "shell": {
+          "bash": 15
+        }
+      },
+      "started": "2026-12-08T18:00:50Z"
     }
   ]
 }
