@@ -207,6 +207,26 @@ function gitIn(cwd: string, ...args: string[]): { code: number; stdout: string; 
 }
 
 /**
+ * Remove the throwaway worktree, and never by throwing.
+ *
+ * Both callers run while a failure is on its way out — the push retries lost, or the
+ * worktree could not be added — and a raise from the cleanup would replace the reason
+ * with its own: the reader would learn that a temp directory was busy and lose what
+ * actually went wrong. `git worktree remove` first so git's own bookkeeping does not
+ * keep naming a directory that is gone; neither step can report anything a save cares
+ * about, and the OS owns whatever survives.
+ */
+function discardWorktree(worktreeDir: string): void {
+  gitRun("worktree", "remove", "--force", worktreeDir);
+  try {
+    rmSync(worktreeDir, { recursive: true, force: true });
+  } catch {
+    // A full or read-only disk can refuse even this. Nothing about the save depends on
+    // it, and the operating system cleans /tmp up either way.
+  }
+}
+
+/**
  * Writes `content` to `targetPath` on the `atomaton-data` branch and pushes it,
  * retrying on push races (parallel agents -- e.g. sibling sub-issue
  * engineers running at the same time -- each write to their own uniquely
@@ -244,7 +264,7 @@ export function saveSession(targetPath: string, content: string, commitMessage: 
   const worktreeDir = mkdtempSync(join(tmpdir(), "atomaton-data-wt-"));
   const added = gitRun("worktree", "add", worktreeDir, `origin/${DATA_BRANCH}`);
   if (added.code !== 0) {
-    rmSync(worktreeDir, { recursive: true, force: true });
+    discardWorktree(worktreeDir);
     return `could not check out ${DATA_BRANCH}: ${added.stderr || added.stdout || "(no output)"}`;
   }
 
@@ -278,8 +298,7 @@ export function saveSession(targetPath: string, content: string, commitMessage: 
       Bun.sleepSync(attempt * 2000);
     }
   } finally {
-    gitRun("worktree", "remove", "--force", worktreeDir);
-    rmSync(worktreeDir, { recursive: true, force: true });
+    discardWorktree(worktreeDir);
   }
 
   return why ?? `could not write ${targetPath} to ${DATA_BRANCH}`;

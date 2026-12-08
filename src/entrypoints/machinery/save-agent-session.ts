@@ -77,6 +77,25 @@ export function unsavedSessionNotice(summary: { target: string; why: string; run
 }
 
 /**
+ * The save, with a raise turned into the same answer a failed push gives.
+ *
+ * `saveSession` writes through `node:fs` as well as through git — the worktree's temp
+ * directory, the file inside it, and the read of the session itself — and a full or
+ * unwritable disk raises instead of returning. A stack trace there was the one failure
+ * this notice could not see: the step died, `postResultCommentStep` had already run, and
+ * the thread kept a normal-looking ending over a session nobody had stored. The reason
+ * carried here is the error's message alone; a stack trace says where in this file it
+ * broke, which is of no use to the person reading the node.
+ */
+function saveOrWhy(sessionPath: string, target: string, commitMessage: string): string | undefined {
+  try {
+    return saveSession(target, readFileSync(sessionPath, "utf8"), commitMessage);
+  } catch (error) {
+    return error instanceof Error && error.message ? error.message : String(error);
+  }
+}
+
+/**
  * Post the notice on the node and read it back.
  *
  * A post that returned is not yet a comment the next reader can see, and a notice
@@ -120,9 +139,8 @@ function main(): void {
   }
 
   const target = sessionTargetPath(values.type, values.number, values.agent);
-  const content = readFileSync(values.session, "utf8");
   const runId = process.env.GITHUB_RUN_ID ?? "";
-  const why = saveSession(target, content, `session: ${values.agent} on ${values.type} ${values.number} (run ${runId})`);
+  const why = saveOrWhy(values.session, target, `session: ${values.agent} on ${values.type} ${values.number} (run ${runId})`);
   if (why === undefined) {
     console.error(`Session saved to atomaton-data:${target}`);
     return;

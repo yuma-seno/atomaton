@@ -32,6 +32,15 @@ function writeFailingGit(dir: string): string {
   return bin;
 }
 
+/** A `git` that answers everything successfully, leaving the filesystem to fail. */
+function writeQuietGit(dir: string): string {
+  const bin = join(dir, "bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, "git"), "#!/bin/sh\nexit 0\n");
+  chmodSync(join(bin, "git"), 0o755);
+  return bin;
+}
+
 const SESSION = '{"messages":[{"role":"user","content":"what this run was doing"}]}';
 
 describe("save-agent-session.ts", () => {
@@ -70,6 +79,53 @@ describe("save-agent-session.ts", () => {
         "the notice has to be read back, not just posted",
       ).toBe(true);
       expect(r.stdout).toContain("::warning::");
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
+  /**
+   * The failure a disk raises rather than returns. `saveSession` creates its worktree
+   * directory and writes the session through `node:fs`, and either can throw; before
+   * this, the step died on the stack trace with no notice, which is the same silent
+   * loss by a shorter route. `TMPDIR` names a directory that cannot be created, so the
+   * raise happens inside `mkdtempSync` before any git runs — the shape a full or
+   * read-only runner disk has.
+   */
+  test("a save that raises still writes the notice instead of dying on the stack trace", () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-save-"));
+    try {
+      const bin = writeQuietGit(dir);
+      const session = join(dir, "session.json");
+      writeFileSync(session, SESSION);
+      const posted = SESSION_UNSAVED_TAG.write("unsaved");
+
+      const r = runWithFakeGh(
+        scriptPath("save-agent-session.ts"),
+        ["--session", session, "--type", "issue", "--number", "42", "--agent", "engineer"],
+        {
+          env: {
+            PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
+            GITHUB_REPOSITORY: "owner/repo",
+            TMPDIR: join(dir, "no-such-directory"),
+          },
+          rules: [
+            { match: ["issues/comments/4321"], stdout: posted },
+            { match: ["--method", "POST"], stdout: "4321" },
+          ],
+        },
+      );
+
+      expect(r.status, `save-agent-session.ts exited ${r.status}:\n${r.stderr}`).toBe(0);
+      const post = r.ghCalls.find((call) => call.includes("--method") && call.includes("POST"));
+      expect(post, "the thread was told the session is not stored").toBeDefined();
+      const body = post!.find((arg) => arg.startsWith("body=")) ?? "";
+      expect(body).toContain("sessions/issue-42/engineer.json");
+      expect(body).toContain("ENOENT");
+      expect(
+        r.ghCalls.some((call) => call.some((arg) => arg.includes("issues/comments/4321"))),
+        "the notice has to be read back, not just posted",
+      ).toBe(true);
     } finally {
       removeTemp(dir);
     }
