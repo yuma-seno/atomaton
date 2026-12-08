@@ -27,8 +27,9 @@
  * preserved (see `preservedCommentBlock`), so deleting first loses the person's words the
  * moment the post fails — and the old order did exactly that, going green and leaving
  * `could not post the stop request` in the log over a comment that was already gone.
- * `commentOnVerified` is the read-back, and `result.root === "failed"` is what stops the
- * delete rather than merely reporting it.
+ * `commentOnVerified` is the read-back, and `result.root` being either `failed` (nothing
+ * was posted) or `unverified` (a post answered with an id and the body did not read back)
+ * is what stops the delete rather than merely reporting it.
  *
  * ## The rest of the comment (#297)
  *
@@ -520,8 +521,8 @@ function main(): void {
   // a quotation whole — an ending inside one would reach no reader. The labels move
   // with it (#223): the in-progress guard comes off, the waiting-for-person label
   // goes on — the node the park held is now the person's. When the node closed
-  // meanwhile, `applyTurnLabels` takes both off instead (#352). Best effort, like
-  // every label write.
+  // meanwhile, `applyTurnLabels` takes both off instead (#352). Verified like every
+  // label write (#1125): a move that does not land fails this run.
   if (park !== undefined) {
     // ## The deliberate exception to the shared handover judgment (#998)
     //

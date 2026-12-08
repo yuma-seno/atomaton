@@ -51,6 +51,17 @@ export interface FakeGhRule {
    * entry is copied to `name` in the directory `-D` names (or the working directory).
    */
   writes?: { name: string; from: string }[];
+  /**
+   * Answer `stdout` untouched, even when it is a state read that the label edits made
+   * earlier in the run would otherwise be applied to.
+   *
+   * A `repos/<owner>/<repo>/issues/<n>` body carrying a `labels` array is adjusted by
+   * the `issue edit --add-label` / `--remove-label` calls logged before it, so a test
+   * of a writer that reads its own write back sees the write. `static` is for the
+   * tests that need the other thing: a read that has not caught up with the write, or
+   * one that disagrees with it.
+   */
+  static?: boolean;
 }
 
 export interface RunWithFakeGhResult {

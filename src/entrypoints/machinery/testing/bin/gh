@@ -61,6 +61,8 @@ interface Rule {
   stdout?: string;
   code?: number;
   attempt?: number;
+  /** Answer this body untouched, even for a state read the label edits would adjust. */
+  static?: boolean;
   writes?: { name: string; from: string }[];
   echoLastBody?: boolean;
 }
@@ -139,6 +141,71 @@ if (bogus) {
   process.exit(1);
 }
 
+/**
+ * The label edits this fixture has already made, as `issue edit --add-label` /
+ * `--remove-label` saw them.
+ *
+ * `history` is every invocation up to but not including the one being answered. Only
+ * the shapes the machinery writes are read: one label per flag, and a comma-separated
+ * list in one flag (which is what `gh` itself takes).
+ */
+function labelEdits(history: string[][]): { number: string; label: string; add: boolean }[] {
+  const edits: { number: string; label: string; add: boolean }[] = [];
+  for (const argv of history) {
+    if (argv[0] !== "issue" || argv[1] !== "edit") continue;
+    const number = argv[2];
+    if (number === undefined || !/^\d+$/.test(number)) continue;
+    for (let at = 3; at < argv.length; at += 1) {
+      const flag = argv[at];
+      const add = flag === "--add-label" || flag === "-a";
+      if (!add && flag !== "--remove-label" && flag !== "-r") continue;
+      for (const label of (argv[at + 1] ?? "").split(",")) {
+        if (label.trim() !== "") edits.push({ number, label: label.trim(), add });
+      }
+    }
+  }
+  return edits;
+}
+
+/**
+ * What an `api .../issues/<n>` read answers once the label edits already made are
+ * applied to it.
+ *
+ * Every other rule answers a fixed body, which is what a read-only script needs. The
+ * label writers are not read-only: `applyTurnLabels` edits a node's labels and then
+ * reads the node back to see whether the edit landed (`lib/turn-labels.ts`, #1125), so
+ * a rule that went on answering the labels it was written with would make every move
+ * look like one that never happened — and the test would be measuring this file rather
+ * than the code. A rule marked `static: true` is answered untouched, which is how a
+ * test models a read that has not caught up with the write.
+ *
+ * Undefined means "this is not a label read": not an issues endpoint, a body that is
+ * not JSON, a body with no `labels` array, or a read asking `gh` to shape its own
+ * output (`--jq`, `--template`), where this has nothing to adjust.
+ */
+function withLabelEdits(argv: string[], history: string[][], body: string): string | undefined {
+  if (argv[0] !== "api") return undefined;
+  if (argv.some((a) => a.startsWith("--jq") || a.startsWith("--template"))) return undefined;
+  const path = argv.slice(1).find((a) => !a.startsWith("-"));
+  const number = path === undefined ? undefined : /\/issues\/(\d+)(?:[?#]|$)/.exec(path)?.[1];
+  if (number === undefined) return undefined;
+  let parsed: { labels?: { name?: string }[] };
+  try {
+    parsed = JSON.parse(body) as { labels?: { name?: string }[] };
+  } catch {
+    return undefined;
+  }
+  if (parsed === null || typeof parsed !== "object" || !Array.isArray(parsed.labels)) return undefined;
+  const labels = parsed.labels;
+  for (const edit of labelEdits(history)) {
+    if (edit.number !== number) continue;
+    const at = labels.findIndex((label) => label.name === edit.label);
+    if (edit.add && at === -1) labels.push({ name: edit.label });
+    if (!edit.add && at !== -1) labels.splice(at, 1);
+  }
+  return JSON.stringify(parsed);
+}
+
 const found = rules.find(matches);
 if (found) {
   if (found.writes?.length) {
@@ -149,7 +216,11 @@ if (found) {
     mkdirSync(into, { recursive: true });
     for (const file of found.writes) copyFileSync(file.from, join(into, file.name));
   }
-  console.log(found.echoLastBody ? lastBody() : (found.stdout ?? ""));
+  const body = found.echoLastBody ? lastBody() : (found.stdout ?? "");
+  // A read-back is a `--jq` read, which `withLabelEdits` leaves alone; the two answers
+  // compose rather than competing.
+  const adjusted = found.static ? undefined : withLabelEdits(args, history.slice(0, -1), body);
+  console.log(adjusted ?? body);
   process.exit(found.code ?? 0);
 }
 
