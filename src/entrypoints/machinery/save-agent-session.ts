@@ -13,11 +13,29 @@
  * COMPACTION to answer, not a save-time trim: the definition declares
  * `context_limit`, and the compacted session is what lands here.
  *
+ * ## A save that failed says so on the thread
+ *
+ * It used to print `::warning::` and exit 0. The store is where the next run's
+ * history comes from, so a failed save means the next run continues from an older
+ * conversation — and a warning in a run log says that to nobody who reads the node
+ * afterwards. What is written
+ * instead is a comment on the node the session belongs to, read back before this
+ * script calls it done.
+ *
+ * The step stays green when that notice lands: the turn itself happened, its result
+ * comment is on the thread, and a red step here would skip every later step of the
+ * run — the workspace save and the uncommitted-changes note among them — for a
+ * failure that is already recorded where it is read. It goes red only when the
+ * notice cannot be written, because then nothing anywhere says the history was lost.
+ *
  * Usage: save-agent-session.ts --session session.json --type issue|pr --number N --agent NAME
  * No-ops quietly if --session doesn't exist.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { commentOnWithId } from "../../adapters/github/comments.ts";
+import { ghRead } from "../../adapters/github/gh.ts";
+import { SESSION_UNSAVED_TAG } from "../../adapters/github/tags.ts";
 import { saveSession, sessionTargetPath } from "./lib/atomaton-data.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
@@ -29,6 +47,58 @@ export interface SaveAgentSessionArgs {
 }
 
 export const ref = defineScript<SaveAgentSessionArgs>(import.meta.url);
+
+/** Delays between reads of the comment just posted. GitHub does not guarantee read-after-write. */
+const READ_DELAYS_MS = [250, 500, 1_000];
+
+/**
+ * What the thread is told when the session did not reach the store.
+ *
+ * It says what the store still holds rather than what the next run will do, because
+ * the two differ: an earlier run may have saved a session, and that is what the next
+ * run would continue from. Claiming "the next run starts from the thread" there would
+ * be the same kind of untrue state this comment exists to avoid.
+ */
+export function unsavedSessionNotice(summary: { target: string; why: string; runId: string }): string {
+  const lines = [
+    SESSION_UNSAVED_TAG.write("unsaved"),
+    "Atomaton: this run's session was not saved to `atomaton-data`.",
+    "",
+    `- What was to be saved: \`atomaton-data:${summary.target}\``,
+    `- What failed: ${summary.why}`,
+  ];
+  if (summary.runId) lines.push(`- The run: ${summary.runId}`);
+  lines.push(
+    "",
+    "The store still holds whatever an earlier save left there — nothing, if this is the node's first run — so the " +
+      "next run here continues without this run's tool calls and history. This run's own report is on the thread either way.",
+  );
+  return lines.join("\n");
+}
+
+/**
+ * Post the notice on the node and read it back.
+ *
+ * A post that returned is not yet a comment the next reader can see, and a notice
+ * nobody can see is the same silent loss this exists to end. `ghRead` retries, so the
+ * loop is only about the first moment after the write.
+ */
+function postNotice(repo: string, number: string, body: string): void {
+  const commentId = commentOnWithId(repo, number, body);
+  if (commentId === null) {
+    throw new Error(`could not post the notice that this run's session was not saved on #${number}`);
+  }
+  for (let attempt = 0; ; attempt++) {
+    const read = ghRead("api", `repos/${repo}/issues/comments/${commentId}`, "--jq", ".body");
+    if (read.code === 0 && SESSION_UNSAVED_TAG.hasProse(read.stdout ?? "")) return;
+    const delay = READ_DELAYS_MS[attempt];
+    if (delay === undefined) break;
+    Bun.sleepSync(delay);
+  }
+  throw new Error(
+    `the notice that this run's session was not saved (comment ${commentId} on #${number}) never read back`,
+  );
+}
 
 function main(): void {
   const { values } = parseArgs({
@@ -52,12 +122,15 @@ function main(): void {
   const target = sessionTargetPath(values.type, values.number, values.agent);
   const content = readFileSync(values.session, "utf8");
   const runId = process.env.GITHUB_RUN_ID ?? "";
-  const saved = saveSession(target, content, `session: ${values.agent} on ${values.type} ${values.number} (run ${runId})`);
-  if (!saved) {
-    console.log(`::warning::Failed to save session to atomaton-data:${target} after all retries.`);
-  } else {
+  const why = saveSession(target, content, `session: ${values.agent} on ${values.type} ${values.number} (run ${runId})`);
+  if (why === undefined) {
     console.error(`Session saved to atomaton-data:${target}`);
+    return;
   }
+
+  console.log(`::warning::Failed to save the session to atomaton-data:${target}: ${why}`);
+  postNotice(process.env.GITHUB_REPOSITORY ?? "", values.number, unsavedSessionNotice({ target, why, runId }));
+  console.error(`Session not saved; the node's thread carries a notice saying so: atomaton-data:${target}`);
 }
 
 if (import.meta.main) main();

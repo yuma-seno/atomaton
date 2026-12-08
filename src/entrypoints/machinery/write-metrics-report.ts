@@ -454,11 +454,13 @@ function main(): void {
   // Beside the report, and the reason it exists: the report answers the questions it
   // was built for, and this answers the ones nobody has asked yet. Every finding this
   // repository has made about its own agents came from a question of the second kind.
-  if (!saveSession(ROWS_PATH, `${JSON.stringify(rowsOf(sessions), null, 2)}\n`, `atomaton: metric rows from ${sessions.length} sessions`)) {
-    log("could not write the rows; the report is unaffected");
+  const rowsWhy = saveSession(ROWS_PATH, `${JSON.stringify(rowsOf(sessions), null, 2)}\n`, `atomaton: metric rows from ${sessions.length} sessions`);
+  if (rowsWhy !== undefined) {
+    log(`could not write the rows; the report is unaffected: ${rowsWhy}`);
   }
-  if (!saveSession(REPORT_PATH, report, `atomaton: metrics from ${sessions.length} sessions`)) {
-    log("could not write the report; the run is unaffected");
+  const reportWhy = saveSession(REPORT_PATH, report, `atomaton: metrics from ${sessions.length} sessions`);
+  if (reportWhy !== undefined) {
+    log(`could not write the report; the run is unaffected: ${reportWhy}`);
   }
 }
 

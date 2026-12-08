@@ -51,21 +51,59 @@ export function nextArchiveSessionPath(
 }
 
 /**
+ * What the store says about a session path.
+ *
+ * `absent` and `failed` were one `undefined`, and the difference is the whole reason
+ * this type exists: a run that could not read `atomaton-data` restored nothing,
+ * rebuilt a session from the thread alone, and then saved that over the real one.
+ * "There is no session here" is a fact a run may start from; "I could not look" is
+ * not, and the only safe answer to it is to stop.
+ */
+export type StoredSession =
+  | { kind: "found"; content: string }
+  | { kind: "absent" }
+  | { kind: "failed"; why: string };
+
+/**
  * Reads `targetPath`'s content from the `atomaton-data` branch's tip on
  * `origin`, WITHOUT checking out or otherwise disturbing the current
  * working tree/branch (just `git fetch` + `git show <ref>:<path>`).
- * Returns undefined if the branch, or the file within it, doesn't exist yet.
+ *
+ * `ls-remote` comes first because a repository's first run has no branch yet, and
+ * that is `absent`: a failed `fetch` on its own cannot tell "no branch" from "the
+ * remote did not answer", and reading the second as the first is how a transient
+ * failure erased a real session.
  */
-export function restoreSession(targetPath: string): string | undefined {
-  if (gitRun("fetch", "origin", DATA_BRANCH, "--depth=1").code !== 0) {
-    return undefined;
+export function restoreSession(targetPath: string): StoredSession {
+  const head = gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH);
+  if (head.code !== 0) {
+    // 2 is git's own word for "--exit-code found no matching ref"; anything else is
+    // the remote failing to answer, which is not an answer about this session.
+    if (head.code === 2) return { kind: "absent" };
+    return {
+      kind: "failed",
+      why: `could not reach ${DATA_BRANCH}: ${head.stderr || head.stdout || `git exited ${head.code}`}`,
+    };
   }
-  if (gitRun("cat-file", "-e", `origin/${DATA_BRANCH}:${targetPath}`).code !== 0) {
-    return undefined;
+  const fetched = gitRun("fetch", "origin", DATA_BRANCH, "--depth=1");
+  if (fetched.code !== 0) {
+    return {
+      kind: "failed",
+      why: `could not fetch ${DATA_BRANCH}: ${fetched.stderr || fetched.stdout || "(no output)"}`,
+    };
   }
-  const shown = gitRun("show", `origin/${DATA_BRANCH}:${targetPath}`);
-  return shown.code === 0 ? shown.stdout : undefined;
+  const ref = `origin/${DATA_BRANCH}:${targetPath}`;
+  if (gitRun("cat-file", "-e", ref).code !== 0) return { kind: "absent" };
+  const shown = gitRun("show", ref);
+  if (shown.code !== 0) {
+    return {
+      kind: "failed",
+      why: `could not read ${ref}: ${shown.stderr || shown.stdout || "(no output)"}`,
+    };
+  }
+  return { kind: "found", content: shown.stdout };
 }
+
 
 /** `git` with something on its stdin, which `gitRun` has no way to supply. */
 function gitPipe(input: string, ...args: string[]): { code: number; stdout: string; stderr: string } {
@@ -80,9 +118,12 @@ function gitPipe(input: string, ...args: string[]): { code: number; stdout: stri
 /**
  * Read one file from the tip of `branch`, without disturbing the working tree.
  *
- * `restoreSession` with the branch as a parameter. Kept separate rather than
- * generalising that one, because its name is what tells a reader which of the two
- * stores they are looking at, and the two have opposite rules about history.
+ * `restoreSession` with the branch as a parameter, minus its three-way answer: an
+ * index that is not there and an index that could not be read are both "rebuild it
+ * from the API", so telling them apart would change what no caller does. Kept
+ * separate rather than generalising that one, because its name is what tells a
+ * reader which of the two stores they are looking at, and the two have opposite
+ * rules about history.
  */
 export function restoreFromBranch(branch: string, targetPath: string): string | undefined {
   const fetched = gitRun("fetch", "origin", branch, "--depth=1");
@@ -156,9 +197,13 @@ export function saveAsOnlyCommit(
   }
   return undefined;
 }
-function gitIn(cwd: string, ...args: string[]): { code: number; stdout: string } {
+function gitIn(cwd: string, ...args: string[]): { code: number; stdout: string; stderr: string } {
   const proc = Bun.spawnSync({ cmd: ["git", ...args], cwd, stdout: "pipe", stderr: "pipe" });
-  return { code: proc.exitCode ?? 1, stdout: proc.stdout ? proc.stdout.toString("utf8").trim() : "" };
+  return {
+    code: proc.exitCode ?? 1,
+    stdout: proc.stdout ? proc.stdout.toString("utf8").trim() : "",
+    stderr: proc.stderr ? proc.stderr.toString("utf8").trim() : "",
+  };
 }
 
 /**
@@ -171,23 +216,39 @@ function gitIn(cwd: string, ...args: string[]): { code: number; stdout: string }
  * Uses a separate git worktree (unlike `restoreSession`, which is a safe
  * read-only `git show`) so the CURRENT checkout/branch -- which may hold the
  * agent's own real, possibly-uncommitted code changes at this point in the
- * job -- is never disturbed. Returns true if the save succeeded (or the
- * content was already identical -- a no-op "save").
+ * job -- is never disturbed.
+ *
+ * Undefined when the session is written and pushed (or the content was already
+ * identical -- a no-op "save"). Otherwise why it was not, the shape
+ * `saveAsOnlyCommit` answers with and for the same reason: the caller's notice has
+ * to be able to say what failed, and a `false` threw that away. The reason is
+ * bounded to git's own stderr: no session content and no credential travels either
+ * way.
  */
-export function saveSession(targetPath: string, content: string, commitMessage: string): boolean {
+export function saveSession(targetPath: string, content: string, commitMessage: string): string | undefined {
   if (gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH).code !== 0) {
     gitRun("config", "user.email", "action@github.com");
     gitRun("config", "user.name", "GitHub Actions");
     // 4b825dc6... is Git's canonical empty-tree SHA (never changes).
     const commit = gitRun("commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", `init: ${DATA_BRANCH} session store`).stdout;
-    gitRun("push", "origin", `${commit}:refs/heads/${DATA_BRANCH}`);
+    const created = gitRun("push", "origin", `${commit}:refs/heads/${DATA_BRANCH}`);
+    if (created.code !== 0) {
+      return `could not create ${DATA_BRANCH}: ${created.stderr || created.stdout || "(no output)"}`;
+    }
   }
 
-  gitRun("fetch", "origin", DATA_BRANCH);
+  const fetched = gitRun("fetch", "origin", DATA_BRANCH);
+  if (fetched.code !== 0) {
+    return `could not fetch ${DATA_BRANCH}: ${fetched.stderr || fetched.stdout || "(no output)"}`;
+  }
   const worktreeDir = mkdtempSync(join(tmpdir(), "atomaton-data-wt-"));
-  gitRun("worktree", "add", worktreeDir, `origin/${DATA_BRANCH}`);
+  const added = gitRun("worktree", "add", worktreeDir, `origin/${DATA_BRANCH}`);
+  if (added.code !== 0) {
+    rmSync(worktreeDir, { recursive: true, force: true });
+    return `could not check out ${DATA_BRANCH}: ${added.stderr || added.stdout || "(no output)"}`;
+  }
 
-  let saved = false;
+  let why: string | undefined;
   try {
     gitIn(worktreeDir, "config", "user.email", "action@github.com");
     gitIn(worktreeDir, "config", "user.name", "GitHub Actions");
@@ -202,16 +263,16 @@ export function saveSession(targetPath: string, content: string, commitMessage: 
       gitIn(worktreeDir, "add", targetPath);
 
       if (gitIn(worktreeDir, "diff", "--cached", "--quiet").code === 0) {
-        saved = true;
-        break;
+        return undefined;
       }
 
       gitIn(worktreeDir, "commit", "-m", commitMessage);
 
-      if (gitIn(worktreeDir, "push", "origin", `HEAD:${DATA_BRANCH}`).code === 0) {
-        saved = true;
-        break;
+      const pushed = gitIn(worktreeDir, "push", "origin", `HEAD:${DATA_BRANCH}`);
+      if (pushed.code === 0) {
+        return undefined;
       }
+      why = `could not push to ${DATA_BRANCH}: ${pushed.stderr || pushed.stdout || "(no output)"}`;
 
       console.error(`Push attempt ${attempt} failed (concurrent push) -- resetting and retrying with a fresh pull...`);
       Bun.sleepSync(attempt * 2000);
@@ -221,7 +282,7 @@ export function saveSession(targetPath: string, content: string, commitMessage: 
     rmSync(worktreeDir, { recursive: true, force: true });
   }
 
-  return saved;
+  return why ?? `could not write ${targetPath} to ${DATA_BRANCH}`;
 }
 
 /**
