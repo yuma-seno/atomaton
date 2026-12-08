@@ -17,11 +17,7 @@ base_branch: ""
 
 # Run before checks, before deployments, and before an agent starts.
 environment:
-  setup_commands:
-    # The Claude Code CLI, for the claude-code provider to run. An agent's shell is
-    # not a route to it -- `shell-guard` refuses `claude` -- so nothing here is for
-    # an agent to call.
-    - "npm install -g @anthropic-ai/claude-code"
+  setup_commands: []
   # Rebuilds of the environment one piece of work may ask for. The refusal goes
   # to the agent, which carries on -- unlike the counters under `chain`.
   max_reloads: 3
