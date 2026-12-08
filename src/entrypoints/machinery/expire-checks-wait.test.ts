@@ -19,7 +19,9 @@
  */
 import { describe, expect, test } from "bun:test";
 import { checksWaitExpiredNotice, checksWaitReturnRecord, checksWaitWrite } from "./expire-checks-wait.ts";
-import { runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
+import { readers } from "../../adapters/github/thread.ts";
+import { readThreadStanding } from "../../domain/work/thread-standing.ts";
 
 /**
  * A pull request that is open and wearing the running label, so the label phase takes
@@ -136,7 +138,12 @@ describe("checksWaitExpiredNotice", () => {
 
 describe("checksWaitWrite", () => {
   test("a thread that could not be read writes nothing", () => {
-    const verdict = checksWaitWrite({ thread: undefined, ask: 900, head: "abc1234", checks: undefined, why: "not-armed" });
+    const verdict = checksWaitWrite({
+      standing: readThreadStanding({ thread: () => undefined, readers }),
+      ask: 900,
+      head: "abc1234",
+      why: "not-armed",
+    });
     expect(verdict.write).toBe("none");
     expect(verdict.write === "none" && verdict.why).toContain("could not be read");
   });
@@ -240,6 +247,27 @@ describe("expire-checks-wait.ts", () => {
   });
 
   /**
+   * #1040: the live ask. The wait's own run is claimed by a newer run — the same ask,
+   * another run id — and that run is working on the node. The hand-back would tell a
+   * person "nothing is running now" over a run that is, so it stands down: no notice,
+   * no label move. #961's recurrence is exactly this case, read off the thread at the
+   * moment the expiry decides.
+   */
+  test("a live claim on the wait's ask stands the expiry down before it says nothing is running", () => {
+    const liveClaim = {
+      id: 902,
+      body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:took=800 run=77 -->\nAtomaton: claimed this turn.",
+    };
+    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
+      rules: standingRules(thread([WAIT_ENDING, liveClaim])),
+    });
+    expect(r.status, r.stderr).toBe(0);
+    expect(postedComments(r)).toEqual([]);
+    expect(labelEdits(r)).toEqual([]);
+    expect(r.stderr).toContain("newer claim");
+  });
+
+  /**
    * #961, hisho PR #45's third expiry: the required checks had already concluded
    * green when the notice posted. A verdict wrote them, and that verdict's flow owns
    * the hand-off — the notice would tell a person to look at checks that already have
@@ -329,6 +357,15 @@ describe("expire-checks-wait.ts", () => {
     });
     expect(r.status, r.stderr).toBe(0);
     expect(postedComments(r)).toHaveLength(1);
+    // Read → judge → write (#1066): the head read is the notice's own and comes first,
+    // and the thread read comes AFTER it — a thread read hoisted to the top of the script
+    // would sit in front of the head, which is the one position this script can observe
+    // (it makes one thread read). The notice follows the read it was decided on.
+    const headRead = r.ghCalls.findIndex((call) => call[0] === "pr" && call[1] === "view");
+    const threadRead = r.ghCalls.findIndex((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
+    expect(headRead).toBeGreaterThanOrEqual(0);
+    expect(threadRead).toBeGreaterThan(headRead);
+    expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
   });
 
   /**

@@ -329,6 +329,44 @@ export function classifyDispatchRejection(error: string): DispatchRejection {
 }
 
 /**
+ * The refusals that leave it unknown whether a run started (#1052).
+ *
+ * A `gh` that exits non-zero is two different facts. GitHub ANSWERING with `401`, `403`,
+ * `404` or `422` means the call was refused and nothing was started — the same answer the
+ * next call would get. GitHub's answer never arriving — a `5xx` from the far end, a
+ * timeout, a reset connection, an unexpected EOF, a TLS handshake that never finished, a
+ * deadline that expired client-side — means the call may well have been accepted, and the
+ * run it started is on its way: its claim lands on the thread seconds later.
+ *
+ * That distinction is what the notice's first sentence is made of. "was not started" over
+ * a run that is picking the turn up is a person writing a second request for work already
+ * in hand.
+ *
+ * Deliberately absent: `429`, which is GitHub answering "not now" and starting nothing.
+ * It retries, and a 429 that outlasts the bound is still a refusal.
+ */
+const LOST_RESPONSE =
+  /HTTP 5[0-9][0-9](?![0-9])|timeout|timed out|connection reset|unexpected EOF|TLS handshake|context deadline exceeded/i;
+
+/** Whether a rejected dispatch call's answer was lost, so a run may have started. */
+export function dispatchOutcomeUnknown(rejection: string): boolean {
+  return LOST_RESPONSE.test(rejection);
+}
+
+/**
+ * What the thread says about the turn at the moment the failed dispatch writes (#1052).
+ *
+ * The canonical read's own answer, folded once at the write: `claimed` is a run that has
+ * taken the ask already (so nothing here needs starting by hand), `empty` is a thread
+ * that shows no claim (which is not the same as "no run", seconds after a lost answer),
+ * and `unreadable` is nobody being able to tell.
+ */
+export type DispatchNoticeStanding =
+  | { readonly kind: "claimed"; readonly ask: number; readonly run: number }
+  | { readonly kind: "empty" }
+  | { readonly kind: "unreadable" };
+
+/**
  * The notice posted when GitHub itself rejects the dispatch call (#194).
  *
  * The third way a hand-off's promise breaks, after a closed target and an
@@ -336,6 +374,15 @@ export function classifyDispatchRejection(error: string): DispatchRejection {
  * workflow, a rate limit. Nothing is running and, without this notice, nothing on the
  * thread would say so: the last word there would stay "a hand-off", read by every
  * later reader as a run working or coming.
+ *
+ * ## Why it does not always say "was not started" (#1052)
+ *
+ * A refusal GitHub answered started nothing, and the notice says so. A call whose ANSWER
+ * was lost did not: the dispatch may have been accepted, and the run it started claims
+ * the turn seconds after this is written. Saying "was not started — start it by hand"
+ * there sends a person to write a second request for work already in hand, so the notice
+ * says what the thread says instead (`DispatchNoticeStanding`), read at the moment of the
+ * write.
  *
  * ## Why it quotes `gh`
  *
@@ -361,6 +408,16 @@ export function dispatchFailedNotice(failed: {
   /** How many times the call was made: 1 when the refusal was classified permanent. */
   attempts: number;
   /**
+  /**
+   * The thread as it reads at the moment this notice is written (#1052).
+   *
+   * Passed for a call whose answer was LOST — that is the only case where the thread can
+   * say something the notice may not. A refusal GitHub answered started nothing, so its
+   * notice needs no read and passes nothing. Omitted on a lost answer (a caller that could
+   * not read the thread at all), the notice says so rather than asserting either way.
+   */
+  standing?: DispatchNoticeStanding;
+  /**
    * What a person can do, when "nothing will retry this" is not true.
    *
    * The default ending is written for a hand-off, whose promise the refusal settles: no
@@ -373,16 +430,21 @@ export function dispatchFailedNotice(failed: {
    */
   advice?: string;
 }): string {
-  const { agent, number, context, notify, rejection, attempts } = failed;
+  const { agent, number, context, notify, rejection, attempts, standing, advice } = failed;
   const said = rejection.trim();
+  const unknown = dispatchOutcomeUnknown(rejection);
   return [
-    `${mentionList(notify ? [notify] : [])}Atomaton: \`${agent}\` was not started on #${number}, because GitHub rejected the dispatch call.`,
+    unknown
+      ? `${mentionList(notify ? [notify] : [])}Atomaton: \`${agent}\` may have been started on #${number}: GitHub did not answer the dispatch call, so whether a run is on its way could not be told.`
+      : `${mentionList(notify ? [notify] : [])}Atomaton: \`${agent}\` was not started on #${number}, because GitHub rejected the dispatch call.`,
     "",
     `What was about to happen: ${context}.`,
     "",
     ...(attempts > 1
       ? [
-          `It was tried ${attempts} times without success. A rate limit or a 5xx is the kind of refusal that clears, and this one did not.`,
+          unknown
+            ? `It was tried ${attempts} times and no answer came back.`
+            : `It was tried ${attempts} times without success. A rate limit or a 5xx is the kind of refusal that clears, and this one did not.`,
           "",
         ]
       : []),
@@ -392,8 +454,40 @@ export function dispatchFailedNotice(failed: {
       ? ["`gh` exited non-zero without printing a reason, so there is nothing to quote here."]
       : ["What `gh workflow run` answered, verbatim:", "", ...said.split("\n").map((line) => `> ${line}`.trimEnd())]),
     "",
-    failed.advice ?? "Nothing will retry this. Start it by hand: comment `/" + agent + "` on this issue.",
+    // A lost answer's last paragraph is the standing's words — the thread at the write
+    // is what the advice is made of, and `advice` (#1059) belongs to the answered case,
+    // where the refusal settled the hand-over and the caller knows its own ending.
+    ...(unknown
+      ? standingLines(standing, agent)
+      : [
+          failed.advice ??
+            "Nothing will retry this. Start it by hand: comment `/" + agent + "` on this issue.",
+        ]),
   ].join("\n");
+}
+
+/**
+ * The last paragraph of the failed dispatch's notice: where the turn stands NOW (#1052).
+ *
+ * The words are the standing's, not this module's guess. A lost answer over a thread that
+ * shows no claim gets the one sentence that is true of it — nothing shows a claim YET, and
+ * a claim arrives seconds later — and the advice is to read the thread before asking
+ * again, because a second request would be a second run.
+ */
+function standingLines(standing: DispatchNoticeStanding | undefined, agent: string): string[] {
+  if (standing === undefined || standing.kind === "unreadable") {
+    return [
+      "The thread could not be read, so whether a run is coming could not be told either: read it before asking again.",
+    ];
+  }
+  if (standing.kind === "claimed") {
+    return [
+      `A run has taken the turn since (\`atomaton:took=${standing.ask}\`, run ${standing.run}), so nothing here needs starting by hand.`,
+    ];
+  }
+  return [
+    `Nothing on this issue shows a claim yet. A run that was started claims the turn within seconds, so read the thread before commenting \`/${agent}\` — a second request would be a second run.`,
+  ];
 }
 
 /**

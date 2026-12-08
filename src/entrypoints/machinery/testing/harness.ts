@@ -52,6 +52,29 @@ export interface RunWithFakeGhResult {
 }
 
 /**
+ * Whether the thread was read before `write` was made — the one order a handover's
+ * judgment depends on (#1066).
+ *
+ * The read the canonical read makes is `readRunWatchThread`'s: the paginated comments
+ * call, and the only `--paginate` in a machinery script. `write` picks the write the
+ * test is about (a comment post, a label edit). Both are compared at their LAST
+ * occurrence: a path that polled earlier (the dispatch's record poll) or wrote a receipt
+ * earlier (the stop's) cannot pass on a call that came before the judgment's own read or
+ * after the handover's own write.
+ */
+export function threadReadPrecedes(
+  ghCalls: readonly (readonly string[])[],
+  write: (call: readonly string[]) => boolean,
+): boolean {
+  const lastRead = ghCalls.reduce(
+    (last, call, index) => (call.includes("--paginate") && call.join(" ").includes("/comments") ? index : last),
+    -1,
+  );
+  const lastWrite = ghCalls.reduce((last, call, index) => (write(call) ? index : last), -1);
+  return lastRead >= 0 && lastWrite >= 0 && lastRead < lastWrite;
+}
+
+/**
  * The ambient environment, minus the variables that only exist inside an Atomaton run.
  *
  * A test spawns a child with `...process.env` so it inherits PATH, HOME and the rest

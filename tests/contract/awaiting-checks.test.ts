@@ -405,6 +405,23 @@ describe("the wiring in the generated workflows (#937)", () => {
   });
 
   /**
+   * The hand-over's other half, and the one #1043 found: the label write says a person
+   * has the turn, so it has to pass the same judgment every person-ward handover does.
+   * It can only do that when the workflow hands it the turn's identity — the ask this
+   * validation was started for, and the run making the move. Without them the script's
+   * gate (`askId > 0`) is false and the judgment never runs, so `waiting-for-person`
+   * landed over a `/reviewer` a person wrote while the verdict was being decided.
+   */
+  test("the label move carries the turn's identity so the handover judgment runs", () => {
+    const label = validator.find((step) => (step.run ?? "").includes("manage-turn-labels.ts"));
+    expect(label).toBeDefined();
+    expect(label?.run).toContain("--ask");
+    expect(label?.env?.ASK).toBe("${{ inputs.ask }}");
+    expect(label?.run).toContain("--run-id");
+    expect(label?.env?.RUN_ID).toBe("${{ github.run_id }}");
+  });
+
+  /**
    * The #938 residue this leaf cleared: the validation workflow's dispatch step wrote
    * its ops entries — including the `dispatch-attempt` record a refused dispatch
    * leaves — to the default path in `/tmp`, on a machine that keeps none of it.

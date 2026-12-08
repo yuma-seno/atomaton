@@ -235,6 +235,7 @@ describe("dispatchFailedNotice", () => {
     notify: "alice",
     rejection: "HTTP 403: Resource not accessible by integration (createWorkflowDispatch)",
     attempts: 1,
+    standing: { kind: "empty" },
   });
 
   // The third way a hand-off's promise breaks, and the one where the target is fine:
@@ -274,6 +275,7 @@ describe("dispatchFailedNotice", () => {
       notify: "",
       rejection: "failed to run workflow: HTTP 422\nRequired input 'agent' not provided",
       attempts: 1,
+      standing: { kind: "empty" },
     });
     expect(multi).toContain("> failed to run workflow: HTTP 422\n> Required input 'agent' not provided");
   });
@@ -288,6 +290,7 @@ describe("dispatchFailedNotice", () => {
       notify: "",
       rejection: "  ",
       attempts: 1,
+      standing: { kind: "empty" },
     });
     expect(empty).not.toContain("verbatim:");
     expect(empty).toContain("nothing to quote");
@@ -295,16 +298,88 @@ describe("dispatchFailedNotice", () => {
 
   test("says one attempt when it was not retried, and how many when it was", () => {
     expect(notice).not.toContain("tried");
+    // A 429 is GitHub ANSWERING "not now": it started nothing, so the retry tally and
+    // the "nothing will retry" advice are both true of it (#938).
     const retried = dispatchFailedNotice({
       agent: "reviewer",
       number: 12,
       context: "x",
       notify: "",
-      rejection: "HTTP 503: Service Unavailable",
+      rejection: "HTTP 429: Too Many Requests",
       attempts: 3,
+      standing: { kind: "empty" },
     });
     expect(retried).toContain("tried 3 times");
     expect(retried).toContain("Nothing will retry");
+  });
+
+  /**
+   * #1052: a call whose ANSWER was lost started nothing that this process knows of, and
+   * may have started a run all the same. The settlement reads the thread, but a run that
+   * was accepted has not claimed yet — the claim lands seconds later — so the notice used
+   * to say "was not started, start it by hand" under a run that was picking the turn up,
+   * and the person reading it wrote a second request for work already in hand.
+   *
+   * The answer is not another guess but the standing: a lost answer says only what could
+   * not be told, and the advice is to read the thread before asking again.
+   */
+  test("a lost answer does not say the run was not started", () => {
+    const lost = dispatchFailedNotice({
+      agent: "reviewer",
+      number: 12,
+      context: "the engineer handed off",
+      notify: "alice",
+      rejection: "HTTP 502: Bad Gateway",
+      attempts: 3,
+      standing: { kind: "empty" },
+    });
+    expect(lost).toContain("may have been started");
+    expect(lost).not.toContain("was not started");
+    expect(lost).not.toContain("Nothing will retry");
+    // What the thread shows is the advice: no claim YET, so read it rather than re-ask.
+    expect(lost).toContain("shows a claim yet");
+    expect(lost).toContain("a second request would be a second run");
+    expect(lost).toContain("tried 3 times and no answer came back");
+  });
+
+  test("a lost answer over a thread that already holds a claim says so instead of asking", () => {
+    const claimed = dispatchFailedNotice({
+      agent: "reviewer",
+      number: 12,
+      context: "x",
+      notify: "",
+      rejection: "Post \"https://api.github.com/\": connection reset by peer",
+      attempts: 2,
+      standing: { kind: "claimed", ask: 900, run: 77 },
+    });
+    expect(claimed).toContain("A run has taken the turn since");
+    expect(claimed).toContain("atomaton:took=900");
+    expect(claimed).toContain("run 77");
+    expect(claimed).not.toContain("was not started");
+    expect(claimed).not.toContain("Nothing will retry");
+  });
+
+  test("a lost answer over a thread nobody could read claims even less", () => {
+    const blind = dispatchFailedNotice({
+      agent: "reviewer",
+      number: 12,
+      context: "x",
+      notify: "",
+      rejection: "timeout",
+      attempts: 1,
+      standing: { kind: "unreadable" },
+    });
+    expect(blind).toContain("could not be read");
+    expect(blind).not.toContain("was not started");
+    expect(blind).not.toContain("Nothing will retry");
+  });
+
+  test("a refusal GitHub answered keeps saying nothing was started", () => {
+    // The distinction the whole notice turns on: a 403 is an answer, so "nothing will
+    // retry" is a fact and the person is told to start it by hand.
+    expect(notice).toContain("was not started");
+    expect(notice).toContain("Nothing will retry");
+    expect(notice).not.toContain("may have been started");
   });
 
   /**

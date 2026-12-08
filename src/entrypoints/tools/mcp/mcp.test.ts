@@ -6152,6 +6152,54 @@ describe("mcp/atomaton.ts", () => {
     expect(r.result.content[0].text).toContain("`summary`");
     expect(r.result.content[0].text).toContain("launch_sub_agent");
   });
+
+  /**
+   * #1045: the reload's hand-off comment is posted BEFORE the dispatch, because it is the
+   * ask the new run claims — a dispatch with no ask to name is refused, not sent. So when
+   * the dispatch does not happen, the comment has to come back down: it says the
+   * environment is being rebuilt and this agent restarted, and no run is coming to make
+   * either true. The tool result then tells the agent, which keeps its turn and reports.
+   *
+   * The fake answers the thread with the comment this call just posted, so the
+   * answers-request probe sees it on the first read; the dispatch itself is refused with
+   * a 422, which is GitHub ANSWERING — nothing started, nothing to wait for.
+   */
+  test("a reload whose dispatch is refused takes its hand-off comment back", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-reload-gh-"));
+    const log = join(dir, "gh.log");
+    const rules = [
+      // The comments rule comes first: `/issues/12` is a substring of its path too.
+      {
+        match: ["api", "issues/12/comments"],
+        stdout: JSON.stringify([
+          { id: 999, body: "<!-- atomaton:ended=handoff answers=0 run=0 -->", user: { type: "Bot" }, created_at: "2026-01-01T00:00:00Z" },
+        ]),
+      },
+      // The dispatch passes no `--repo`, so `gh` fills in its own placeholders: the state
+      // path carries `{owner}/{repo}` literally.
+      { match: ["api", "issues/12"], stdout: JSON.stringify({ state: "open" }) },
+      { match: ["issue", "comment", "12"], stdout: "https://github.com/owner/repo/issues/12#issuecomment-999" },
+      { match: ["workflow", "run"], code: 1, stdout: "HTTP 422: Validation Failed" },
+      { match: ["api", "--method", "DELETE"], stdout: "" },
+    ];
+    try {
+      const r = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 51, method: "tools/call",
+          params: { name: "reload_environment", arguments: { reason: "a system package is missing" } },
+        },
+        { ...fakeGhEnv(dir, rules, log), NUMBER: "12", TYPE: "issue", AGENT: "engineer", ATOMATON_RELOAD_COUNT: "0" },
+      );
+      expect(r.result.isError).toBe(true);
+      expect(r.result.content[0].text).toContain("Could not dispatch the new run");
+      const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line));
+      const deleted = calls.filter((argv: string[]) => argv.includes("DELETE") && argv.join(" ").includes("comments/999"));
+      expect(deleted.length, "the hand-off was taken back").toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 15000);
 });
 
 /**

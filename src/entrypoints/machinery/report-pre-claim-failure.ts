@@ -45,6 +45,14 @@
  *   - an unreadable thread — not an answer. The label step beside this one still hands
  *     the node back, and a record written on a guess could declare a live handover dead.
  *
+ * Read at the moment of the write, through the canonical read (#1066), and two more of
+ * the thread's own facts are asked of that same reading (#1048): a NODE THAT CLOSED has
+ * nobody to resume, and a word AFTER the ask — a newer request (the successor run's
+ * dispatch), a claim on another ask, an ending, a take-down notice recording a newer
+ * claim (#827) — means the runner's turn moved on and a run is on its way. Neither is
+ * visible in this writer's own ask and run, which is why the record used to say "no
+ * further run is coming" over the successor that was starting.
+ *
  * ## Why it does not re-dispatch
  *
  * The failure that filed this was transient: a non-standard HTTP 618 from a release
@@ -75,8 +83,11 @@ import { parseArgs } from "node:util";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
-import { endingWalkReaders, listComments } from "../../adapters/github/thread.ts";
+import { endingWalkReaders } from "../../adapters/github/thread.ts";
 import { handoverFailureNotice, wrapUpHandover } from "../../domain/work/handover.ts";
+import { askStanding } from "../../domain/work/thread.ts";
+import { standingComments } from "../../domain/work/thread-standing.ts";
+import { threadStandingOn } from "./lib/thread-standing.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 export interface ReportPreClaimFailureArgs {
@@ -118,24 +129,50 @@ function main(): void {
   const agent = values.agent;
 
   // The thread decides whether there is a settlement to write, so the thread must be
-  // readable. A failed read is the one thing this script refuses to guess past: "no run
-  // took this ask" drawn from an unreadable thread would post a settlement beside a run
-  // that may be holding it.
-  let comments;
-  try {
-    comments = listComments(repo, number);
-  } catch (error) {
-    console.error(
-      `::error::could not read #${number}'s thread, so its handover was not settled: ${(error as Error).message}`,
-    );
+  // readable — read once, now, by the canonical read (#1066), and the gates below and the
+  // record's own judgment answer from that one reading. A failed read is the one thing this
+  // script refuses to guess past: "no run took this ask" drawn from an unreadable thread
+  // would post a settlement beside a run that may be holding it.
+  const standing = threadStandingOn({ repo, number });
+  if (!standing.readable) {
+    console.error(`::error::could not read #${number}'s thread, so its handover was not settled`);
     process.exitCode = 1;
     return;
   }
 
+  const ask = Number(values.ask ?? 0) || 0;
+
+  // Two facts the record's own judgment cannot see, and both of them make "no further run
+  // is coming for it" false (#1048):
+  //
+  //   - a node that closed. Nobody can resume it, and the record's two ways forward would
+  //     address a person about work that is over.
+  //   - a word after the ask: a newer request (the successor run's dispatch — the run that
+  //     is coming), a claim on another ask, an ending, or the machinery's take-down notice
+  //     recording a newer claim (#827). Each says the runner's turn moved on. The record
+  //     would fold the holder onto a person while that run is starting, and the claim/answer
+  //     cases this leaves to `wrapUpHandover` below are the same fact read by its own rule.
+  if (standing.nodeClosed) {
+    console.error(
+      `report-pre-claim-failure: #${number} is closed, so the handover run ${Number(values["run-id"] ?? 0) || 0} never took is not handed to a person`,
+    );
+    return;
+  }
+  if (ask > 0) {
+    const standingOfAsk = askStanding(standing.comments, standing.readers, ask);
+    if (standingOfAsk === "newer-ask" || standingOfAsk === "moved-past" || standingOfAsk === "superseded") {
+      console.error(
+        `report-pre-claim-failure: ask ${ask} on #${number} reads ${standingOfAsk} on the thread; ` +
+          `a later word owns the turn, so it is not declared dead here`,
+      );
+      return;
+    }
+  }
+
   const decision = wrapUpHandover({
-    bodies: comments.map((comment) => comment.body ?? ""),
+    bodies: standingComments(standing).map((comment) => comment.body),
     readers: endingWalkReaders,
-    ask: Number(values.ask ?? 0) || 0,
+    ask,
     run: Number(values["run-id"] ?? 0) || 0,
     // This step runs only when the claim step did not succeed, so this run will never
     // take the ball: the taker is over. Nothing here reads the run's own status — it is

@@ -647,6 +647,36 @@ console.log(outcome);
     expect(notice.join(" ")).not.toContain("atomaton:ended=");
   });
 
+  /**
+   * #1052: the answer to the dispatch call was lost. GitHub may have accepted it, and the
+   * run it started has not claimed yet — the claim lands seconds later — so "was not
+   * started … start it by hand" was written under a run that was already picking the turn
+   * up, and the person reading it wrote a second request for the same work. The notice now
+   * says what the thread says at the moment it is written, and the advice follows from it.
+   */
+  test("a lost answer does not tell a person the run was not started", () => {
+    const lostAnswer: FakeGhRule = {
+      match: ["workflow", "run"],
+      code: 1,
+      stdout: "HTTP 502: Bad Gateway",
+    };
+    const { outcome, ghCalls } = runHandoff({
+      target: 400,
+      state: "open",
+      withIdentity: true,
+      workflowFails: true,
+      beforeDispatch: [lostAnswer],
+    });
+    expect(outcome).toBe("failed");
+    const notice = (ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? []).join(" ");
+    expect(notice).toContain("may have been started");
+    expect(notice).not.toContain("was not started");
+    expect(notice).not.toContain("Nothing will retry");
+    // The thread was read at the notice, and its answer is what the advice is made of.
+    expect(notice).toContain("shows a claim yet");
+    expect(ghCalls.some((call) => call.includes("--paginate") && call.join(" ").includes("/comments"))).toBe(true);
+  });
+
   test("a rejected dispatch takes its phantom marker back and settles the handover", () => {
     const { outcome, ghCalls } = runHandoff({ target: 400, state: "open", workflowFails: true, withIdentity: true });
     expect(outcome).toBe("failed");

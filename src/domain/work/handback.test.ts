@@ -9,9 +9,9 @@
  * event-order-and-stand-down shape the #961 timeline tests use.
  */
 import { describe, expect, test } from "bun:test";
-import { handbackStands, type HandbackState } from "./handback.ts";
+import { handbackStands, type ChecksScope, type HandbackState, type HandoverAnchor } from "./handback.ts";
+import { readThreadStanding, type CheckStanding } from "./thread-standing.ts";
 import type { IdentifiedComment, TurnReaders } from "./thread.ts";
-import type { CheckStanding } from "./handback.ts";
 
 /**
  * The readers, stubbed. The real ones live in `adapters/github/thread.ts`; what this
@@ -56,16 +56,30 @@ const entry = (id: number, body: string, isHuman = false): IdentifiedComment => 
 /** A verdict of one standing, for the concluded-checks rule — the one field it reads. */
 const verdict = (standing: CheckStanding["standing"]): CheckStanding => ({ standing });
 
-/** The state a handover passes, with every test's common shape filled in. */
-const state = (over: Partial<HandbackState>): HandbackState => ({
-  thread: undefined,
-  readers,
-  checks: undefined,
-  checksScope: "none",
-  nodeClosed: false,
-  anchor: {},
-  justWritten: false,
-  ...over,
+/**
+ * The state a handover passes: the thread read at the judgment through the canonical
+ * read, and the caller's own identity beside it.
+ *
+ * The tests build the standing through `readThreadStanding` rather than by hand, so each
+ * case exercises the read and the judgment together — which is what the call sites do.
+ * `thread: undefined` is the failed read; `nodeClosed` and `checks` are read only when
+ * the case supplies them, the way a path declares them.
+ */
+const state = (over: {
+  thread?: readonly IdentifiedComment[];
+  nodeClosed?: boolean;
+  checks?: readonly CheckStanding[];
+  checksScope?: ChecksScope;
+  anchor?: HandoverAnchor;
+}): HandbackState => ({
+  standing: readThreadStanding({
+    thread: () => over.thread,
+    readers,
+    nodeClosed: () => over.nodeClosed ?? false,
+    ...(over.checks !== undefined ? { checks: () => over.checks } : {}),
+  }),
+  checksScope: over.checksScope ?? "none",
+  anchor: over.anchor ?? {},
 });
 
 describe("handbackStands", () => {
@@ -116,17 +130,19 @@ describe("handbackStands", () => {
   });
 
   describe("the anchor", () => {
-    test("an anchor that names nothing stands down, unless the caller vouches it was just written", () => {
-      const readable = { thread: [entry(1, "WAITING ANSWERS 0")] };
-      expect(handbackStands(state({ ...readable, anchor: {}, justWritten: false })).stands).toBe(false);
-      expect(handbackStands(state({ ...readable, anchor: {}, justWritten: true })).stands).toBe(true);
+    test("an anchor that names nothing stands down", () => {
+      // There is no self-testimony to get past this any more (#1066): a path that was not
+      // told its word's id reads it off the standing (see the expiry's `waitAnchor`)
+      // instead of vouching for what it just wrote.
+      const answer = handbackStands(state({ thread: [entry(1, "WAITING ANSWERS 0")], anchor: {} }));
+      expect(answer.stands).toBe(false);
+      expect(!answer.stands && answer.why).toContain("anchor");
     });
 
     test("an anchor named but absent from the listing stands — read lag, not movement", () => {
       const answer = handbackStands(state({
         thread: [entry(10, "WAITING ANSWERS 9")],
         anchor: { newest: 900 },
-        justWritten: false,
       }));
       expect(answer.stands).toBe(true);
     });
@@ -143,6 +159,37 @@ describe("handbackStands", () => {
       const answer = handbackStands(state({
         thread: [entry(800, "/reviewer", true), entry(901, "DISPATCH reviewer")],
         anchor: { newest: 800, ask: 800, run: 42 },
+      }));
+      expect(answer.stands).toBe(false);
+      expect(!answer.stands && answer.why).toContain("newer");
+    });
+
+    /**
+     * The anchor's own word is not a turn event at all, and nothing newer is on the
+     * thread — which is `open_base_edit_pr`'s shape: its ask is a plain comment
+     * (`withLLMContext("exclude", …)`, no machinery hold and no `/agent` line), so `eventOf`
+     * never reads it as one. Asking "is the anchor the newest turn event" answered "no" on
+     * a thread that had not moved, and the handover stood down saying it had.
+     */
+    test("an ask that is no turn event is not read as the thread having moved", () => {
+      const answer = handbackStands(state({
+        thread: [
+          entry(600, "/engineer", true),
+          entry(700, "Atomaton: opened this pull request from a branch. Running CI; the result routes what happens next."),
+        ],
+        anchor: { newest: 700, ask: 700 },
+      }));
+      expect(answer.stands).toBe(true);
+    });
+
+    /** And a turn event after the same ask is still movement. */
+    test("a turn event after an ask that is no event stands the handover down", () => {
+      const answer = handbackStands(state({
+        thread: [
+          entry(700, "Atomaton: opened this pull request from a branch. Running CI."),
+          entry(800, "/reviewer", true),
+        ],
+        anchor: { newest: 700, ask: 700 },
       }));
       expect(answer.stands).toBe(false);
       expect(!answer.stands && answer.why).toContain("newer");

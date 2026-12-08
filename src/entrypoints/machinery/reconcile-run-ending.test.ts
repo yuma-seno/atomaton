@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { runWithFakeGh, scriptPath, makeConfigDir, removeTemp } from "./testing/harness.ts";
+import { runWithFakeGh, scriptPath, makeConfigDir, removeTemp, threadReadPrecedes } from "./testing/harness.ts";
 
 /**
  * The run watch's reconciliation, asked of the script the workflow actually runs,
@@ -75,8 +75,20 @@ const LABELS_OFF = JSON.stringify(["other"]);
 
 type FakeGhRules = NonNullable<Parameters<typeof runWithFakeGh>[2]>["rules"];
 
+/**
+ * The thread the one canonical read finds. There is no second listing to seed: the gates
+ * and the judgment answer from this reading, and a test that wants a word to have landed
+ * puts it here (#1067).
+ */
 function rulesFor(
-  opts: { comments?: Record<string, unknown>[]; commentsStdout?: string; labels?: string; postCode?: number; state?: "open" | "closed"; wearing?: string[] } = {},
+  opts: {
+    comments?: Record<string, unknown>[];
+    commentsStdout?: string;
+    labels?: string;
+    postCode?: number;
+    state?: "open" | "closed";
+    wearing?: string[];
+  } = {},
 ): FakeGhRules {
   const rules: FakeGhRules = [
     // Order matters: the comments path CONTAINS the issue path, so the more
@@ -158,6 +170,43 @@ describe("reconcile-run-ending.ts", () => {
     expect(body).not.toMatch(/session was saved/i);
 
     expect(r.ghCalls.some((argv) => argv.includes("--remove-label"))).toBe(true);
+  });
+
+  /**
+   * #1056: a run that CLAIMED and then ended without a word — green, as the incident was
+   * — is still the notice. Nothing about the conclusion excuses it: the thread says the
+   * ask was taken and no ending answers it, and the watch reads that at the moment it
+   * decides rather than trusting a listing it took earlier.
+   */
+  test("a run that claimed and ended green without its ending is settled from the thread", () => {
+    const comments = [command("/engineer\ndo the thing", ASK), apiComment(claim())];
+    const r = run(argv({ conclusion: "success" }), rulesFor({ comments }));
+    expect(r.status).toBe(0);
+    const body = postedNotice(r);
+    expect(body).toBeDefined();
+    // The settlement is the ending the run owed: it names the claimed ask and the watch.
+    expect(body).toContain(`atomaton:ended=done answers=${ASK} run=${RUN_ID}`);
+    expect(body).toContain("no answer was posted for it");
+    expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
+  });
+
+  /**
+   * #1049: the settlement carries recovery instructions — "your turn now" — and a node
+   * that closed has nobody to resume. The closure is read at the judgment (it is one of
+   * the canonical read's own facts), so a merge or a close that landed while the run was
+   * dying stands the notice down instead of addressing a person about finished work. The
+   * labels still come off: the dead run's `atomaton/in-progress` is a lie about a node
+   * nobody will work, and a closed node wears neither label (#352).
+   */
+  test("a closed node gets no settlement, and its labels still come off", () => {
+    const comments = [apiComment(ending("done", 41, 9, "engineer")), apiComment(claim())];
+    const r = run(argv(), rulesFor({ comments, state: "closed" }));
+    expect(r.status).toBe(0);
+    expect(postedNotice(r)).toBeUndefined();
+    expect(r.stderr).toContain("closed");
+    const edits = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit").map((call) => call.join(" "));
+    expect(edits.some((call) => call.includes("--remove-label") && call.includes("atomaton/in-progress"))).toBe(true);
+    expect(edits.some((call) => call.includes("--add-label") && call.includes("atomaton/waiting-for-person"))).toBe(false);
   });
 
   test("the healed thread stays silent: a second watch for the same run posts nothing", () => {
@@ -245,9 +294,32 @@ describe("reconcile-run-ending.ts", () => {
     ];
     const r = run(argv(), rulesFor({ comments }));
     expect(r.status).toBe(0);
+    // Read → judge → write (#1066): ONE canonical read, and the notice after it (#1067 —
+    // the gates and the judgment answer from the same reading, so no word can land between
+    // them). A second read would be the path's own snapshot back by another door.
+    const threadReads = r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
+    expect(threadReads).toHaveLength(1);
+    expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
     const body = postedNotice(r);
     expect(body).toContain(`atomaton:ended=done answers=${ASK} run=${RUN_ID}`);
     expect(r.ghCalls.some((argv) => argv.includes("--remove-label"))).toBe(true);
+  });
+
+  test("the gates and the judgment are one reading, so no word can land between them", () => {
+    // #1067: the path used to read twice — once for the gates that found the dead ask,
+    // once for the judgment — and a word landing in that window was the residue. There is
+    // one read now, and the notice is decided on it; a word that arrives after it is the
+    // next watch's turn, not a decision this one could have made either way.
+    const comments = [
+      apiComment(ending("done", 41, 9, "engineer"), 41),
+      command("/engineer\ndo the thing", ASK),
+      apiComment(claim()),
+    ];
+    const r = run(argv(), rulesFor({ comments }));
+    expect(r.status).toBe(0);
+    expect(postedNotice(r)).toBeDefined();
+    const threadReads = r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
+    expect(threadReads).toHaveLength(1);
   });
 
   test("the checks are never read on this path, so a conclusion on them stands nothing down", () => {
@@ -531,16 +603,80 @@ describe("reconcile-run-ending.ts", () => {
     expect(r.ghCalls).toEqual([]);
   });
 
+  /**
+   * #1037: the successor a hand-off dispatched DID start — and its run ended without
+   * claiming anything and without a word. The marker its dispatch posted is the thread's
+   * newest request, unclaimed and unanswered, so nobody is coming: the watch writes the
+   * inside writer's record and hands the node back. A machinery marker is settled only by
+   * the run its dispatch made, which is this one (the title names the agent); the entry
+   * run over the same marker is the caller and is pinned below.
+   */
+  test("a runner run that never claimed settles the marker its own dispatch created", () => {
+    const marker = apiComment(
+      `<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=${AGENT} -->\nAtomaton: \`${AGENT}\` starting on this issue.`,
+      ASK,
+    );
+    for (const conclusion of ["failure", "skipped"]) {
+      const r = run(argv({ conclusion }), rulesFor({ comments: [marker] }));
+      expect(r.status, conclusion).toBe(0);
+      const body = postedNotice(r);
+      expect(body, conclusion).toBeDefined();
+      expect(body, conclusion).toContain(`atomaton:handover=wrapped-up ask=${ASK} run=${RUN_ID}`);
+      expect(body, conclusion).toContain("stopped before it took the turn");
+      const edits = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit").map((call) => call.join(" "));
+      expect(edits.some((call) => call.includes("--add-label") && call.includes("atomaton/waiting-for-person")), conclusion).toBe(true);
+    }
+  });
+
+  test("a settlement off a closed node is off even for a handover nobody took", () => {
+    // #1049 read from the other writer: the outside settlement is the same record the
+    // dying run posts, so it passes the same closure rule. Nobody can resume a closed
+    // node, and the record's two ways forward would say somebody could.
+    const r = run(
+      argv({ "display-title": `#${NUMBER}`, conclusion: "cancelled" }),
+      rulesFor({ comments: [command("/engineer\nfix the flake please", ASK)], state: "closed" }),
+    );
+    expect(r.status).toBe(0);
+    expect(r.ghCalls.filter((call) => call.includes("comment"))).toEqual([]);
+    const edits = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "edit").map((call) => call.join(" "));
+    expect(edits.some((call) => call.includes("--remove-label") && call.includes("atomaton/in-progress"))).toBe(true);
+    expect(edits.some((call) => call.includes("--add-label"))).toBe(false);
+  });
+
+  test("a handover a newer request took over is not settled from outside", () => {
+    // #1048's fact read by the outside writer: a request placed after the one this run
+    // was started for is a later turn's, and its run is on its way. The record says "no
+    // further run is coming" — false here, so nothing is written.
+    const marker = (id: number) =>
+      apiComment(
+        `<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=${AGENT} -->\nAtomaton: \`${AGENT}\` starting on this issue.`,
+        id,
+        LATER,
+      );
+    const r = run(
+      argv({ "display-title": `#${NUMBER}`, conclusion: "cancelled" }),
+      rulesFor({ comments: [command("/engineer\nfix the flake please", ASK), marker(90)] }),
+    );
+    expect(r.status).toBe(0);
+    expect(r.ghCalls.filter((call) => call.includes("comment"))).toEqual([]);
+    expect(r.stderr).toContain("newer-ask");
+  });
+
   test("an entry run over an untouched thread stays silent", () => {
     const r = run(argv({ "display-title": `#${NUMBER}` }), rulesFor({ comments: [command("just a remark")] }));
     expect(r.status).toBe(0);
     expect(r.ghCalls.filter((argv) => argv.includes("comment"))).toEqual([]);
   });
 
-  test("a skipped run is not a run to reconcile", () => {
+  test("a skipped run over a thread asking for nothing stays silent", () => {
+    // A skipped run did no work, so whether it owes the thread an ending is the thread's
+    // answer (#1037): read it, find no request waiting, say nothing. It used to leave
+    // before the read, which is why nothing was ever settled for the successor a hand-off
+    // dispatched and skipped.
     const r = run(argv({ conclusion: "skipped" }), rulesFor());
     expect(r.status).toBe(0);
-    expect(r.ghCalls).toEqual([]);
+    expect(r.ghCalls.filter((call) => call.includes("comment"))).toEqual([]);
+    expect(r.stderr).toContain("nothing to settle");
   });
 
   test("an ending whose only evidence is a quotation does not excuse the run", () => {

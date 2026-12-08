@@ -159,14 +159,56 @@ export interface UpdateReport {
 const MAX_LISTED = 15;
 
 /**
+ * What the body says about who resolves the conflicts, given what is known at the moment
+ * it is written (#1055).
+ *
+ * `undefined` is "the dispatch has not answered yet" — which is when the body is first
+ * written, because it is an argument of the call that OPENS the pull request. So the
+ * first wording is an intention, never a result: the body used to say the agent "is
+ * started on it" before anything was started, and a refused dispatch left that promise
+ * standing on a pull request whose reader saw no run. Once the dispatch has answered, the
+ * body is written again with the answer (`main`), so the pull request itself says whether
+ * the resolver is coming.
+ */
+function conflictParagraph(conflictAgent: string, resolution?: ConflictResolution | null): string {
+  const head =
+    "This pull request does not merge on its own: the conflicted files above carry markers naming both sides.";
+  const workflowFiles =
+    "One kind is not the agent's: a path under `.github/workflows/` cannot be written with its token, so " +
+    "those markers are left for a person, and a pull request carrying both kinds is handled the same way.";
+  if (conflictAgent === "") {
+    return `${head} Comment on this pull request and ask an agent to resolve them — the checks will run on the resolved tree, and only then can this merge.`;
+  }
+  if (resolution !== undefined && resolution !== null && !resolution.started) {
+    return resolution.why === "kept"
+      ? `${head} \`${conflictAgent}\` was not started: this update stopped at the kept paths above, and each ` +
+          `of them needs a person's decision first. The markers stay — comment here once you have decided and an ` +
+          `agent will resolve them, or resolve them yourself. ${workflowFiles}`
+      : `${head} \`${conflictAgent}\` was to resolve them and could not be started — the run's log says why. ` +
+          `The markers stay: comment here to ask an agent, or resolve them yourself. ${workflowFiles}`;
+  }
+  const started = resolution === undefined ? "will be started on it" : "has been started on it";
+  return (
+    `${head} \`${conflictAgent}\` ${started} to resolve them — the checks run on the resolved tree, and ` +
+    `then it can merge. ${workflowFiles}`
+  );
+}
+
+/**
  * The body of the pull request, whatever the plan turned out to be.
  *
  * `conflictAgent` is the agent `update.on_new_release: pr-agent` names, or "": the
- * body is what a resolver reads first, so it has to say whether one is coming. A
- * promise made here and not kept is answered by `stopComment`, which is written
- * after the dispatch has actually answered.
+ * body is what a resolver reads first, so it has to say whether one is coming. What it
+ * says at first is the INTENTION — the body is an argument of the call that opens the
+ * pull request, so it is written before the dispatch — and the outcome is written into
+ * the same body once the dispatch has answered (#1055; `stopComment` says it in the
+ * thread that asked).
  */
-export function updateBody(report: UpdateReport, conflictAgent = ""): string {
+export function updateBody(
+  report: UpdateReport,
+  conflictAgent = "",
+  resolution?: ConflictResolution | null,
+): string {
   const { plan } = report;
   const lines: string[] = [
     "<!-- atomaton:update -->",
@@ -216,9 +258,7 @@ export function updateBody(report: UpdateReport, conflictAgent = ""): string {
     "## What happens next",
     "",
     report.conflicts.length > 0
-      ? conflictAgent !== ""
-        ? `This pull request does not merge on its own: the conflicted files above carry markers naming both sides. \`${conflictAgent}\` is started on it to resolve them — the checks run on the resolved tree, and then it can merge. One kind is not the agent's: a path under \`.github/workflows/\` cannot be written with its token, so those markers are left for a person, and a pull request carrying both kinds is handled the same way.`
-        : "This pull request does not merge on its own: the conflicted files above carry markers naming both sides. Comment on this pull request and ask an agent to resolve them — the checks will run on the resolved tree, and only then can this merge."
+      ? conflictParagraph(conflictAgent, resolution)
       : plan.kept.length > 0
         ? "This pull request does not merge itself: the kept paths above are the plan declining to touch them without a person. Read them — each is a place this repository's words and the release disagree — and merge by hand when they read right, or ask an agent there to help."
         : "The repository's checks run on this pull request; when they pass, the update merges it and closes the notice.",
@@ -238,6 +278,14 @@ export function updateBody(report: UpdateReport, conflictAgent = ""): string {
 export interface ConflictResolution {
   readonly agent: string;
   readonly started: boolean;
+  /**
+   * Why nobody was started, when `started` is false. Two different facts with two
+   * different sentences: a dispatch GitHub refused (`refused`, the default — "the run's log
+   * says why"), and a run that stopped at the plan's kept paths before it dispatched
+   * anybody (`kept`). The second is not a failure, and "the run's log says why" about it
+   * sends a reader looking for an error that is not there.
+   */
+  readonly why?: "refused" | "kept";
 }
 
 /** The comment a stopped update leaves in the thread that asked for it. */
@@ -254,7 +302,8 @@ export function stopComment(
           "path under `.github/workflows/` is left for a person, because an agent's token cannot write " +
           "a workflow file; a pull request carrying those alongside ordinary conflicts is handled the " +
           "same way. The checks run on " +
-          "the resolved tree; the merge itself is a person's."
+          "the resolved tree, and when they are green the reviewer is dispatched: the ordinary route carries " +
+          "the pull request through review to the merge."
         : `\`${resolution.agent}\` was to be started on that pull request and could not be — the run's log says ` +
           "why. Comment there and ask an agent, or resolve them yourself; nothing merges until someone does.";
   // Tagged `exclude`: this is addressed to the person (or the agent they will
@@ -754,6 +803,23 @@ function main(): void {
   // person the deciding. The notice stays open -- no merge happened, so its
   // promise is still unkept -- and both advice lists name the paths.
   if (!selfMerging && plan.kept.length > 0) {
+    // The body promised a resolver ("will be started", #1055) and this path stops BEFORE
+    // the dispatch below it: a kept path is a person's decision, so nobody is started. The
+    // pull request's own description has to say that, or it keeps a promise the comment
+    // beside it contradicts — `keptComment` asks the reader to decide, and "will be
+    // started" above it reads as work already in hand.
+    if (conflicts.length > 0 && conflictAgent !== "") {
+      const stopped: ConflictResolution = { agent: conflictAgent, started: false, why: "kept" };
+      const rewritten = gh(
+        "pr", "edit", String(prNumber), "--repo", repo, "--body", updateBody(report, conflictAgent, stopped),
+      );
+      if (rewritten.code !== 0) {
+        log(
+          `WARN could not say in #${prNumber}'s body that no resolver was started: ` +
+            `${rewritten.stderr.trim() || `gh exited ${rewritten.code}`}`,
+        );
+      }
+    }
     const said = keptComment(report, prNumber);
     if (notice !== null && notice !== 0) {
       const told = commentOnDetailed(repo, notice, said);
@@ -782,6 +848,20 @@ function main(): void {
           };
     if (resolution !== null && !resolution.started) {
       log(`WARN could not start ${conflictAgent} on #${prNumber}; the pull request stands for a person`);
+    }
+    // The body said what was going to happen (#1055). Now that the dispatch has answered,
+    // it says what happened: a refused one leaves no run, and the promise "will be started"
+    // standing in the pull request's own description would be corrected only in a thread a
+    // reader of the description may never open. Nothing carries the body anywhere else —
+    // Actions buttons and scheduled runs have no notice issue to report into — so this is
+    // the one place that reaches every update.
+    if (resolution !== null) {
+      const rewritten = gh(
+        "pr", "edit", String(prNumber), "--repo", repo, "--body", updateBody(report, conflictAgent, resolution),
+      );
+      if (rewritten.code !== 0) {
+        log(`WARN could not record ${conflictAgent}'s outcome in #${prNumber}'s body: ${rewritten.stderr.trim() || `gh exited ${rewritten.code}`}`);
+      }
     }
     const said = stopComment(report, prNumber, resolution);
     if (notice !== null && notice !== 0) {

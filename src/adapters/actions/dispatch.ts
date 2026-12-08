@@ -39,14 +39,17 @@ import {
   endingWalkReaders,
   isAskSuperseded,
   listComments,
+  readers as threadReaders,
+  readRunWatchThread,
   type Comment,
   type MarkerCheck,
 } from "../../adapters/github/thread.ts";
 import { askingRunId, standingAskVerdict } from "../../adapters/github/node-lock.ts";
 import { resolveRepoSlug } from "../../adapters/github/repo-slug.ts";
 import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
-import { classifyDispatchRejection, dispatchFailedNotice, dispatchRefusedNotice, dispatchUnconfirmedNotice, mayStartWorkOn, type TargetState } from "../../domain/work/closed-target.ts";
+import { classifyDispatchRejection, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, mayStartWorkOn, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
 import { wrapUpHandover, type WrapUp } from "../../domain/work/handover.ts";
+import { readThreadStanding } from "../../domain/work/thread-standing.ts";
 import { mentionPrefix } from "../../domain/work/mention.ts";
 import type { LockVerdict, StandingAsk } from "../../domain/work/stale-lock.ts";
 import { handoverRecordBody } from "../github/handover-record.ts";
@@ -1015,6 +1018,32 @@ function settleHandover(d: RunnerDispatch, ending: RefusalEnding): WrapUp | unde
 }
 
 /**
+ * The thread as it reads at the moment a failed dispatch writes its notice (#1052).
+ *
+ * The canonical read (`domain/work/thread-standing.ts`), made here rather than handed
+ * over: the notice's first sentence and its advice depend on whether a run holds the
+ * turn NOW, and a snapshot from the top of the dispatch — the settlement's own read is
+ * one — is about a thread that has moved since. Only what the notice needs is kept: an
+ * open claim, or the fact that there is none, or that nobody could read it.
+ */
+function dispatchStandingAt(d: RunnerDispatch, log: (message: string) => void): DispatchNoticeStanding {
+  try {
+    const standing = readThreadStanding({
+      readers: threadReaders,
+      thread: () => readRunWatchThread(d.repo ?? "{owner}/{repo}", d.number).entries,
+    });
+    if (!standing.readable) return { kind: "unreadable" };
+    const claim = standing.openClaim;
+    return claim === undefined ? { kind: "empty" } : { kind: "claimed", ask: claim.ask, run: claim.run };
+  } catch (error) {
+    // No thread read, no claim to report: "unreadable" is what the notice says, and it
+    // says it instead of the "nothing is running" a failed read cannot support.
+    log(`${d.context}: could not read the thread on #${d.number} while writing the dispatch notice: ${error}`);
+    return { kind: "unreadable" };
+  }
+}
+
+/**
  * Settle a hand-off whose dispatch GitHub refused, and put the cause on the thread.
  *
  * The third way a hand-off's promise breaks (#194), and the one where a person can do
@@ -1068,6 +1097,14 @@ function refuseRejectedDispatch(
     return "failed";
   }
 
+  // The thread as it reads NOW (#1052). The settlement above reads it too, and the two are
+  // not the same question: the settlement asks whether THIS handover completed — a claim
+  // or an ending naming its ask — while the notice's first sentence is about whether a run
+  // is on its way at all. A claim naming another ask is a parallel dispatch that took the
+  // node; a lost answer's run may have written one seconds ago, and the notice must not
+  // send a person to ask for work that is already in hand.
+  const standing = dispatchOutcomeUnknown(failed.cause) ? dispatchStandingAt(d, log) : undefined;
+
   const notice = dispatchFailedNotice({
     agent: d.agent,
     number: Number(d.number),
@@ -1075,6 +1112,7 @@ function refuseRejectedDispatch(
     notify: d.notify ?? "",
     rejection: failed.cause,
     attempts: failed.attempts,
+    standing,
   });
   // The record's writer is also the audience tag's, so the notice does not write a second
   // one over it: a comment carrying both would say whose words those are twice.

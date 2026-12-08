@@ -18,13 +18,26 @@ describe("report-pre-claim-failure.ts", () => {
   const url = "https://example.test/actions/runs/4359";
   const env = { GITHUB_REPOSITORY: "acme/widgets" };
 
-  /** The rule that answers the thread read — before every other, because a listing's path carries "comment" too. */
-  const thread = (bodies: string[], code = 0) => ({
+  /**
+   * The rule that answers the thread read — before every other, because a listing's path
+   * carries "comment" too. `ids` names the comment ids where the test's question is about
+   * an ask's place on the thread (a request placed after another is an id, not a time).
+   */
+  const thread = (bodies: string[], code = 0, ids?: number[]) => ({
     match: ["comments"],
-    stdout: JSON.stringify(bodies.map((body, index) => ({ id: 100 + index, body, user: { type: "Bot" } }))),
+    stdout: JSON.stringify(
+      bodies.map((body, index) => ({ id: ids?.[index] ?? 100 + index, body, user: { type: "Bot" } })),
+    ),
     code,
   });
+  /** The node's state, as the canonical read's closure question asks it. */
+  const nodeState = (state: "open" | "closed") => ({
+    match: ["api", "issues/9"],
+    stdout: JSON.stringify({ state, labels: [] }),
+  });
   const post = (code = 0) => ({ match: ["issue", "comment"], code });
+  /** The machinery's own marker: the request a dispatch put down for the successor run. */
+  const marker = "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.";
 
   /** The body of the comment this script posted, or "" when it posted none. */
   function postedBody(r: ReturnType<typeof runWithFakeGh>): string {
@@ -101,6 +114,39 @@ describe("report-pre-claim-failure.ts", () => {
     expect(r.status).toBe(0);
     expect(postedBody(r)).toBe("");
     expect(r.stderr).toContain("taken");
+  });
+
+  /**
+   * #1048: the record's own refusals are closed to this run's ask and run id, so a word
+   * placed AFTER the ask — the dispatch marker of the successor run the predecessor's
+   * hand-off started — was invisible to it. The record then said "no further run is
+   * coming for it" over the successor that was starting, and folded the turn onto a
+   * person while an agent was picking it up. The canonical read answers whether anything
+   * stands after the ask, and anything that does is this writer's silence.
+   */
+  test("a successor request after the ask is a run still coming, so nothing is declared dead", () => {
+    const r = runWithFakeGh(scriptPath("report-pre-claim-failure.ts"), [...args, "--ask", "155", "--run-url", url], {
+      rules: [thread(["/engineer\ndo it", marker], 0, [155, 156]), post()],
+      env,
+    });
+    expect(r.status).toBe(0);
+    expect(postedBody(r)).toBe("");
+    expect(r.stderr).toContain("newer-ask");
+  });
+
+  /**
+   * A node that closed has nobody to resume. The record's two ways forward — comment
+   * again, or run the agent by name — address a person about work that is over, and no
+   * label it moves can be taken up either.
+   */
+  test("a closed node is not told that a person's turn has come", () => {
+    const r = runWithFakeGh(scriptPath("report-pre-claim-failure.ts"), [...args, "--ask", "55", "--run-url", url], {
+      rules: [thread([]), nodeState("closed"), post()],
+      env,
+    });
+    expect(r.status).toBe(0);
+    expect(postedBody(r)).toBe("");
+    expect(r.stderr).toContain("is closed");
   });
 
   /**

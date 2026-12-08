@@ -70,9 +70,10 @@ import { ORIGIN_AGENT_TAG, withLLMContext } from "../../adapters/github/tags.ts"
 import { readTargetState } from "../../adapters/github/target-state.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { mentionPrefix } from "../../domain/work/mention.ts";
-import { decideRejectionHandoff } from "../../domain/work/handoff.ts";
+import { decideRejectionHandoff, rejectionResumeSentence } from "../../domain/work/handoff.ts";
+import { resolvePrHeadBranch } from "./lib/pr-head-branch.ts";
 import { defineScript } from "./lib/script-ref.ts";
-import { acceptedAddressee, addresseeName } from "../../domain/work/addressee.ts";
+import { acceptedAddressee } from "../../domain/work/addressee.ts";
 import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 
 export const ref = defineScript(import.meta.url);
@@ -114,13 +115,24 @@ function main(): void {
       // for. An event without a usable login falls back to the same resolution
       // every other notice takes.
       const notify = closer !== "" ? closer : resolveNotify(repo, handoff.parentIssue);
+      // The branch is read HERE, where the sentence about it is written — not
+      // assumed from the origin-agent tag (#1070). The refusal kinds map to what
+      // was actually measured: `not-on-origin` is origin ANSWERING "not there",
+      // so it is an absence and the notice says the branch is gone; every other
+      // refusal measured nothing, and the notice says only that the resume path
+      // is unconfirmed.
+      const head = resolvePrHeadBranch(repo, Number(prNumber));
+      const branch = head.refusal === null
+        ? ({ read: "present", name: head.branch } as const)
+        : head.refusal.kind === "not-on-origin"
+        ? ({ read: "absent" } as const)
+        : ({ read: "unreadable" } as const);
       const notice = withLLMContext(
         "include",
         `${mentionPrefix(notify)}Atomaton: pull request #${prNumber} for this issue was closed without merging, ` +
         "and nobody has decided whether that settles what this issue asked for. The machine closes nothing " +
         "and starts nothing here. " +
-        `The branch the pull request came from still exists and \`${addresseeName(handoff.agent)}\` can resume from it: ` +
-        `comment /${addresseeName(handoff.agent)} on this issue to carry on, or close this issue if the close settled it.`,
+        rejectionResumeSentence(handoff.agent, branch),
       );
       const posted = commentOnDetailed(repo, handoff.parentIssue, notice);
       if (!posted.ok) {

@@ -58,7 +58,7 @@
  */
 import { parseArgs } from "node:util";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
-import { readRunWatchThread, readers } from "../../adapters/github/thread.ts";
+import { threadStandingOn } from "./lib/thread-standing.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
@@ -111,33 +111,23 @@ function main(): void {
   }
 
   // The judgment before the release move (#998), in the shape the refusal's label
-  // move wired: the thread is the one read this gate makes, a stand-down moves
-  // nothing and says why, and the gate is the anchor — a caller that names no ask
-  // is not handing the turn over, and the phase moves as it always did.
+  // move wired: the thread is read at the judgment through the canonical read, a
+  // stand-down moves nothing and says why, and the gate is the anchor — a caller that
+  // names no ask is not handing the turn over, and the phase moves as it always did.
   const askId = Number(values.ask ?? 0) || 0;
   if (values.phase === "with-person" && askId > 0) {
     const repo = values.repo ?? process.env.GITHUB_REPOSITORY ?? "";
-    let thread;
-    try {
-      thread = readRunWatchThread(repo, values.number).entries;
-    } catch (error) {
-      console.error(`::warning::could not read the thread on #${values.number}: ${(error as Error).message}`);
-    }
     const runId = Number(values["run-id"] ?? 0) || 0;
     const endingId = Number(values["ending-comment-id"] ?? 0) || 0;
     const verdict = handbackStands({
-      thread,
-      readers,
-      // Not read — see the doc comment above: nothing machinery-side stands behind
-      // the head's checks for a release ending, and #632's hand-off validation below
-      // is what runs when they have not concluded.
-      checks: undefined,
+      // Neither extra read is this handover's question: nothing machinery-side stands
+      // behind the head's checks for a release ending (#632's hand-off validation is
+      // what runs when they have not concluded), and the closed case is the #352 bend
+      // below, which takes the labels off a closed node — the cleanup a closed node
+      // needs, not a handover stood down.
+      standing: threadStandingOn({ repo, number: values.number, nodeClosed: false }),
       checksScope: "none",
-      // Not read — the closed case is the #352 bend below, and it takes the labels
-      // off a closed node, which is the cleanup a closed node needs.
-      nodeClosed: false,
       anchor: { newest: endingId > 0 ? endingId : askId, ask: askId, ...(runId > 0 ? { run: runId } : {}) },
-      justWritten: false,
     });
     if (!verdict.stands) {
       console.error(`the label move on #${values.number} stands down: ${verdict.why}`);

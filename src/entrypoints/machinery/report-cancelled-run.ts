@@ -56,8 +56,7 @@
 import { parseArgs } from "node:util";
 import { gh } from "../../adapters/github/gh.ts";
 import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
-import { readRunWatchThread, readers } from "../../adapters/github/thread.ts";
-import { readTargetState } from "../../adapters/github/target-state.ts";
+import { threadStandingOn } from "./lib/thread-standing.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 import { recoveryLines } from "../../domain/work/comment-command.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -107,28 +106,11 @@ function main(): void {
   // stopped posts as it always did.
   const askId = Number(values.ask ?? 0) || 0;
   if (askId > 0) {
-    const repo = process.env.GITHUB_REPOSITORY ?? "";
-    let thread;
-    try {
-      thread = readRunWatchThread(repo, values.number).entries;
-    } catch (error) {
-      console.error(`::warning::could not read the thread on #${values.number}: ${(error as Error).message}`);
-    }
-    let nodeClosed = false;
-    try {
-      const state = readTargetState(values.number, repo);
-      if (state.known && state.state !== "open") nodeClosed = true;
-    } catch (error) {
-      console.error(`::warning::could not read #${values.number}'s state: ${(error as Error).message}`);
-    }
     const verdict = handbackStands({
-      thread,
-      readers,
-      checks: undefined,
+      standing: threadStandingOn({ repo: process.env.GITHUB_REPOSITORY ?? "", number: values.number }),
+      // Nothing machinery-side stands behind the head's checks for a stopped run.
       checksScope: "none",
-      nodeClosed,
       anchor: { newest: askId, ask: askId, ...(Number(values["run-id"] ?? 0) > 0 ? { run: Number(values["run-id"]) } : {}) },
-      justWritten: false,
     });
     if (!verdict.stands) {
       console.error(`the cancelled run's ending on #${values.number} stands down: ${verdict.why}`);

@@ -85,11 +85,9 @@ import { cutShort, howItWasCutShort, reachedLimit } from "./lib/post-result/endi
 import { buildCommentBody, makesCompletionMention, endingHere } from "./lib/post-result/comment-body.ts";
 import { appendFooter } from "./lib/post-result/footer.ts";
 import { lastAgentText, nodeFacts, readSession, tokenUsageLine } from "./lib/post-result/run-facts.ts";
-import { readRunWatchThread, readers } from "../../adapters/github/thread.ts";
-import { readPullRequest } from "../../adapters/github/pull-request.ts";
-import { readTargetState } from "../../adapters/github/target-state.ts";
+import { threadStandingOn } from "./lib/thread-standing.ts";
+import { ownHold } from "../../domain/work/thread-standing.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
-import { checksOnHead } from "./lib/handoff-validation.ts";
 
 export interface PostResultCommentArgs {
   number: string | number;
@@ -502,61 +500,37 @@ function main(): void {
   const ending = endingHere(mentionSignals);
   const personWard = makesCompletionMention(mentionSignals) || ending.ended === "awaiting-checks";
   if (personWard && askId > 0) {
-    const repo = process.env.GITHUB_REPOSITORY ?? "";
-    let thread;
-    try {
-      thread = readRunWatchThread(repo, values.number).entries;
-    } catch (error) {
-      console.error(`::warning::could not read the thread on #${values.number}: ${(error as Error).message}`);
-    }
-    // The checks are this handover's own wait only on the park — the `concluded`
-    // scope: the verdict that wrote them owns the hand-off whichever way it went.
-    // Every other ending has nothing machinery-side standing behind them, so they are
-    // not read: the reads would be ones the judgment cannot use.
-    let checks;
-    // An issue's state is already in `facts` (the mention decision read it); a pull
-    // request's is not, and closed there means merged or dropped as much as closed.
-    let nodeClosed = values.type === "issue" ? facts.issueClosed : false;
-    if (ending.ended === "awaiting-checks") {
-      try {
-        const pr = readPullRequest<{ state?: string; headRefOid?: string; baseRefName?: string }>(repo, Number(values.number), [
-          "state",
-          "headRefOid",
-          "baseRefName",
-        ]);
-        if (pr.known) {
-          if ((pr.value.state ?? "").toUpperCase() !== "OPEN") nodeClosed = true;
-          checks = checksOnHead(repo, pr.value);
-        }
-      } catch (error) {
-        console.error(`::warning::could not read #${values.number}'s state and checks: ${(error as Error).message}`);
-      }
-    } else if (values.type !== "issue") {
-      const state = readTargetState(values.number, repo);
-      if (state.known && state.state !== "open") nodeClosed = true;
-    }
-    // The anchor's word: the run's claim on the thread — or the hold its own tool
-    // armed on the way to this park. A hold (`atomaton:hold=validation`) is a turn
-    // event this run itself wrote after its ask, and it did not move the turn: it is
-    // the machinery holding it for the validation the tool dispatched. Naming it as
-    // the newest-expected event is what keeps the park from standing down on its own
-    // machinery — while anything newer than THAT (a person's command, a newer
-    // dispatch, a newer turn's ending) still stands it down. On every other ending
-    // the hold is not this handover's word, and the ask is: a hold is a turn event,
-    // so a turn that says "nothing runs next" beside a hold in flight IS saying
-    // something false — and the ask's newest-event rule is what reads it so.
-    const hold =
-      ending.ended === "awaiting-checks"
-        ? thread?.filter((entry) => entry.id > askId && readers.isMachineryHold(entry.body)).at(-1)
-        : undefined;
+    // The reads are the canonical read's, made at the judgment (#1066): the thread, the
+    // node's closure — re-read here rather than taken from the `facts` the mention
+    // decision read at the top of the step — and, on the park only, the head's required
+    // checks. The checks are this handover's own wait only on the park — the
+    // `concluded` scope: the verdict that wrote them owns the hand-off whichever way it
+    // went. Every other ending has nothing machinery-side standing behind them.
+    const standing = threadStandingOn({
+      repo: process.env.GITHUB_REPOSITORY ?? "",
+      number: values.number,
+      checks: ending.ended === "awaiting-checks",
+    });
+    // The anchor's word: the run's claim on the thread — or the hold its own tool armed
+    // on the way to this park. A hold (`atomaton:hold=validation`) is a turn event this
+    // run itself wrote after its ask, and it did not move the turn: it is the machinery
+    // holding it for the validation the tool dispatched. Naming it as the newest-expected
+    // event is what keeps the park from standing down on its own machinery — while
+    // anything newer than THAT (a person's command, a newer dispatch, a newer turn's
+    // ending) still stands it down. On every other ending the hold is not this handover's
+    // word, and the ask is: a hold is a turn event, so a turn that says "nothing runs
+    // next" beside a hold in flight IS saying something false — and the ask's
+    // newest-event rule is what reads it so.
+    //
+    // `ownHold`, not the newest hold on the thread: a run that resumed after this one
+    // arms a hold of its own, and adopting it would make a park that is already over
+    // anchor on the resumed run's word — posting "nothing is running" over a run that has
+    // just started (#1046).
+    const hold = ending.ended === "awaiting-checks" ? ownHold(standing, askId, runId) : undefined;
     const verdict = handbackStands({
-      thread,
-      readers,
-      checks,
+      standing,
       checksScope: ending.ended === "awaiting-checks" ? "concluded" : "none",
-      nodeClosed,
-      anchor: { newest: hold?.id ?? askId, ask: askId, ...(runId > 0 ? { run: runId } : {}) },
-      justWritten: false,
+      anchor: { newest: hold ?? askId, ask: askId, ...(runId > 0 ? { run: runId } : {}) },
     });
     if (!verdict.stands) {
       console.error(`the result comment on #${values.number} stands down: ${verdict.why}`);

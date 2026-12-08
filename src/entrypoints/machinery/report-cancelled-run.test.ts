@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runWithFakeGh, parseGithubOutput, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { runWithFakeGh, parseGithubOutput, scriptPath, type FakeGhRule, threadReadPrecedes } from "./testing/harness.ts";
 import { AGENT_TAG, ENDED_TAG, LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import { recoveryLines } from "../../domain/work/comment-command.ts";
 
@@ -50,6 +50,10 @@ describe("report-cancelled-run.ts", () => {
       rules: [standingThread, endingPost(), openNode],
     });
     expect(r.status).toBe(0);
+    // Read → judge → write (#1066): the ending posts after the thread read. The script
+    // makes no call before the judgment, so this records the shape — it cannot tell a
+    // read at the judgment from one hoisted to the top.
+    expect(threadReadPrecedes(r.ghCalls, (call) => call.includes("--method") && call.includes("POST"))).toBe(true);
     const body = bodyOf(r);
     // The identity is the whole point: an ending that does not name the ask and run
     // the claim carries answers nothing, and the claim survives it.

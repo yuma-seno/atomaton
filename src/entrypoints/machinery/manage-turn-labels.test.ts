@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { makeConfigDir, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
 
 /**
  * The two labels are complements, and every call moves BOTH (#223): a run takes the
@@ -316,6 +316,33 @@ describe("manage-turn-labels.ts", () => {
 
     test("the labels move behind the run's own ending when nothing newer stands on the thread", () => {
       const r = runAnchor(["--ending-comment-id", "900"], [thread([ask, ending]), stateOpen, ...labelRulesOnly]);
+      expect(r.status).toBe(0);
+      // Read → judge → write (#1066): the thread read precedes the label move. It is this
+      // script's ONLY read and the script makes no other call before it, so the assertion
+      // records the shape and cannot, on its own, tell a read at the judgment from one
+      // hoisted to the top — there is nothing to place it after.
+      expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "edit")).toBe(true);
+      expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
+      expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
+      expect(r.stderr).not.toContain("stands down");
+    });
+
+    /**
+     * The ask a validation was started for is not always a turn event: `open_base_edit_pr`
+     * posts it as a plain comment (`withLLMContext("exclude", …)` — no machinery hold, no
+     * `/agent` line), so `eventOf` never reads it as one. The judgment used to ask "is the
+     * anchor the newest turn event" and answered "no" on a thread that had not moved, so a
+     * green verdict that dispatched nobody stood this move down and left
+     * `atomaton/in-progress` on a pull request nobody was working — #821's label half.
+     */
+    test("an ask that is no turn event still moves the labels", () => {
+      const plainAsk = {
+        id: 55,
+        body: "Atomaton: opened this pull request from `atomaton/update-v0.2.0`. Running CI; the result routes what happens next.",
+        created_at: "2024-01-01T00:00:00Z",
+        user: { type: "Bot" },
+      };
+      const r = runAnchor([], [thread([plainAsk]), stateOpen, ...labelRulesOnly]);
       expect(r.status).toBe(0);
       expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
       expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
