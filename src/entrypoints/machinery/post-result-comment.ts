@@ -68,6 +68,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { gh } from "../../adapters/github/gh.ts";
 import { readEndingComment } from "../../adapters/github/ending-comment.ts";
+import { parkedParentOf } from "../../adapters/github/parked-parent.ts";
 import { addresseeOf } from "../../domain/work/addressee.ts";
 import { loopAbortFromSession } from "../../domain/work/loop-continuation.ts";
 import { toolTroubleLine } from "../../domain/record/tool-trouble.ts";
@@ -473,6 +474,16 @@ function main(): void {
   // before, and spread in beside them: `mentionLine` receives the whole object and reads
   // these two only for the sentence about continuing.
   const advice = { target: facts.target, parentIssue: facts.parentIssue };
+  // The parent, when it is parked on this node, for the ending that says the run
+  // STOPPED: the close it waits on is the one this run was going to write, and this
+  // comment is where its death is reported (`adapters/github/parked-parent.ts`). Asked
+  // of the node rather than of `facts`, because `nodeFacts` reads the parent only on
+  // the endings it was told are interrupted — and a crashed step carries no
+  // `--ended-because`, which is exactly the shape whose death leaves the child open.
+  const parentWait =
+    endedEarly && makesCompletionMention(mentionSignals) && values.type === "issue"
+      ? parkedParentOf(process.env.GITHUB_REPOSITORY ?? "", Number(values.number))
+      : undefined;
 
   // ## The handover the comment is, and the judgment it passes (#998)
   //
@@ -545,6 +556,7 @@ function main(): void {
   const body = buildCommentBody({
     ...mentionSignals,
     ...advice,
+    parentWait,
     agent: values.agent,
     salvaged,
     wroteNothing,

@@ -566,6 +566,26 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com
 }
 
 /**
+ * Whether this node's newest turn event is a park on the agents working under it.
+ *
+ * The park is the `waiting` ending a child-starting tool writes when it ends its run
+ * (`turn.ts`), and it is collected by the aggregation that runs when the last child
+ * closes. The SAME verb written by `post-result-comment` is a validation's hold on its
+ * checks (`awaitingChecks`, #937/#965), and a node held for its checks is not waiting
+ * for a child — the two are told apart by the writer, exactly as
+ * `commentWouldBeRemoved` tells them apart.
+ *
+ * Throws when the thread cannot be read, like every other reader here: a caller asking
+ * whether to tell somebody a parent is waiting must not read a failed read as "it is
+ * not".
+ */
+export function parkedOn(repo: string, number: string | number): boolean {
+  const shaped = readComments(repo, number);
+  if (shaped.events[shaped.events.length - 1] !== "waiting") return false;
+  return newestWaiting(shaped.comments)?.awaitingChecks !== true;
+}
+
+/**
  * The claim a node's thread leaves open, when one is, and what kind of hold it is
  * (#208).
  *

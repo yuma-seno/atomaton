@@ -71,6 +71,70 @@ describe("report-pre-claim-failure.ts", () => {
   });
 
   /**
+   * The parent context: a node whose parent is parked on the work under it. The run
+   * that just died is the one that would have carried this node to the close that park
+   * waits for, and no other thread says the parent is waiting (#621).
+   */
+  test("names the parent that is parked on the node", () => {
+    const r = runWithFakeGh(
+      scriptPath("report-pre-claim-failure.ts"),
+      [...args, "--ask", "55", "--run-url", url, "--notify", "yuma-seno"],
+      {
+        rules: [
+          // The parent's thread first: its path contains the state read's path, and both
+          // contain the word the generic thread rule below matches.
+          {
+            match: ["api", "repos/acme/widgets/issues/3/comments"],
+            stdout: JSON.stringify([
+              { id: 900, body: "<!-- atomaton:ended=waiting answers=41 run=9 -->", user: { type: "Bot" } },
+            ]),
+          },
+          { match: ["api", "repos/acme/widgets/issues/3"], stdout: JSON.stringify({ state: "open", labels: [] }) },
+          {
+            match: ["graphql", "parent{number}"],
+            stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }),
+          },
+          thread([]),
+          post(),
+        ],
+        env,
+      },
+    );
+    expect(r.status).toBe(0);
+    const body = postedBody(r);
+    expect(body).toContain("Parent #3");
+    expect(body).toContain("parked on the work under it");
+  });
+
+  test("a parent that is not parked is not named — the notice keeps its words", () => {
+    const r = runWithFakeGh(
+      scriptPath("report-pre-claim-failure.ts"),
+      [...args, "--ask", "55", "--run-url", url, "--notify", "yuma-seno"],
+      {
+        rules: [
+          {
+            match: ["api", "repos/acme/widgets/issues/3/comments"],
+            // A returned ending: the parent's turn is a person's, not a park.
+            stdout: JSON.stringify([
+              { id: 900, body: "<!-- atomaton:ended=done answers=41 run=9 -->", user: { type: "Bot" } },
+            ]),
+          },
+          { match: ["api", "repos/acme/widgets/issues/3"], stdout: JSON.stringify({ state: "open", labels: [] }) },
+          {
+            match: ["graphql", "parent{number}"],
+            stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 3 } } } } }),
+          },
+          thread([]),
+          post(),
+        ],
+        env,
+      },
+    );
+    expect(r.status).toBe(0);
+    expect(postedBody(r)).not.toContain("Parent #3");
+  });
+
+  /**
    * The thread is read BEFORE the record is written, and that order is the whole of the
    * race protection: what the record says ("no run took this ask") is a claim about the
    * thread, and it may not be posted over a thread that says otherwise.

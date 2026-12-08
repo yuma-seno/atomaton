@@ -12,6 +12,7 @@ import { isMerged, type TargetState } from "../../../../domain/work/closed-targe
 import { shouldMentionOnCompletion } from "../../../../domain/work/completion-mention.ts";
 import { loopAbortLines, type LoopAbort } from "../../../../domain/work/loop-continuation.ts";
 import { escapedMentionNotice } from "../../../../domain/work/mention.ts";
+import { parkedParentLine, type ParentWait } from "../../../../domain/work/parked-parent.ts";
 import { endingOf, type TurnEnding } from "../../../../domain/work/turn.ts";
 import { redact } from "../../../../shared/redaction.ts";
 import { failureLines } from "../failure-notice.ts";
@@ -60,19 +61,28 @@ function mentionLine(
     target?: TargetState;
     /** The issue a merged pull request delivered, when there is one to point at. */
     parentIssue?: number;
+    /** The parent parked on this node, when it is — see `parked-parent.ts`. */
+    parentWait?: ParentWait;
   },
 ): string {
+  // The parent's own sentence, added only to the two endings that say this run
+  // STOPPED: the ordinary endings hand the node on, and the parent is not waiting on
+  // them. It goes under the mention rather than into it, because the mention's advice
+  // is about this node and this is about the one above.
+  const parent = parkedParentLine(args.parentWait);
   if (args.endedBecause === "failed") {
     return (
       `@${args.notify} — **${args.agent}** stopped mid-run, and no agent will run next. ` +
-      continuation(args, "Resume it, or say what to do instead.")
+      continuation(args, "Resume it, or say what to do instead.") +
+      (parent === undefined ? "" : `\n\n${parent}`)
     );
   }
   if (cutShort(args.endedBecause)) {
     return (
       `@${args.notify} — **${args.agent}** ${howItWasCutShort(args.endedBecause)} ` +
       `before it finished, and no agent will run next. ` +
-      continuation(args, "Resume it, or say what to do instead.")
+      continuation(args, "Resume it, or say what to do instead.") +
+      (parent === undefined ? "" : `\n\n${parent}`)
     );
   }
   if (ending.ended === "no-report") {
@@ -248,6 +258,14 @@ export function buildCommentBody(args: {
    * that survives here — see `adapters/github/tags.ts`.
    */
   parentIssue?: number;
+  /**
+   * The parent parked on the work this run was doing, when there is one.
+   *
+   * Read by the caller for an interrupted issue run only, and read rather than derived
+   * (`adapters/github/parked-parent.ts`): the sentence it adds (`parked-parent.ts`) is
+   * what tells a person their run's death is also the reason the node above is stuck.
+   */
+  parentWait?: ParentWait;
   /** Logins the agent wrote as mentions that were escaped instead. */
   escapedMentions?: readonly string[];
   /**
