@@ -100,9 +100,8 @@ export interface CommentPostWithId extends CommentPost {
 /**
  * The same call as `commentOnWithId`, keeping what GitHub said.
  *
- * One argv, two answers, because a writer that will READ ITS WRITE BACK needs both: the
- * id to read, and the failure's own words when there is no id to read. The caller that
- * needs both is `machinery/lib/posted-comment.ts`, which is where the read-back lives.
+ * One argv, two answers, because the read-back below needs both: the id to read, and the
+ * failure's own words when there is no id to read.
  */
 export function commentOnWithIdDetailed(repo: string, number: number | string, body: string): CommentPostWithId {
   const result = gh(
@@ -117,18 +116,6 @@ export function commentOnWithIdDetailed(repo: string, number: number | string, b
   );
   const id = result.code === 0 ? result.stdout.trim() || null : null;
   return { ...result, ok: result.code === 0, id };
-}
-
-/**
- * One comment's body, as GitHub holds it now.
- *
- * The read half of a verified write: a writer asks for back exactly what it sent, so the
- * answer it judges is the thread's copy rather than its own string. A failed read is
- * `code !== 0` and the caller decides — `machinery/lib/posted-comment.ts` retries it,
- * because GitHub does not guarantee that a comment it just accepted is readable yet.
- */
-export function readCommentBody(repo: string, commentId: number | string): RunResult {
-  return gh("api", `repos/${repo}/issues/comments/${commentId}`, "--jq", ".body");
 }
 
 /**
