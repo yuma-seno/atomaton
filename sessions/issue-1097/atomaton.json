@@ -1029,22 +1029,616 @@
     {
       "role": "assistant",
       "content": "Run は完了しています。変更は不要でした — 本 run の仕事は調査と報告そのものでした。\n\n根拠: konban issue #65 で yuma-seno 氏は「本次只診断、不改設定」(診断のみ、設定変更はしない)と明示しており、README issue #1097 の ① で要求されていた `src/content/delegates/` の修正は、その診断の結果(deepseek-v4.1-flash の Responses チャネルが OrcaRouter プロバイダ側で 40 時間以上・16 回失敗、チャネル自体が `/api/pricing` カタログから消えている)がプロバイダ側の問題であることを示したため、リポジトリ内で直せるコードが存在しないことが判明しました。修正候補(2 ファイル 4 行のモデル切り替え)は提案として前のコメントに書いてあり、実行するかどうかは yuma-seno 氏の判断待ちです。\n\n次の一手は決定待ちです。切り替えに同意があれば、次の run が `delegate_large/agent.md:36-37` と `delegate_readonly_large/agent.md:13-14` の変更と PR を行います。",
-      "reasoning_content": "The run ended. Nothing to do — my report was complete, no work remains. Say so with grounds.",
-      "finish_reason": "stop",
       "atoma_metadata": {
-        "github_comment_id": 7516610720,
-        "agent": "atomaton"
+        "agent": "atomaton",
+        "github_comment_id": 7516610720
+      },
+      "reasoning_content": "The run ended. Nothing to do — my report was complete, no work remains. Say so with grounds.",
+      "finish_reason": "stop"
+    },
+    {
+      "role": "user",
+      "content": "Issue #1097: 配布物の delegate_large が Responses 経路で恒常的に失敗する\n**Labels:** atomaton/waiting-for-person\n\n配布物の delegate_large と delegate_readonly_large の定義は orcarouter-responses と deepseek/deepseek-v4.1-flash の組み合わせですが、この組み合わせはトップレベルのエージェントでは動くのに、delegate のサブランではモデルに到達する前に upstream_unavailable で即失敗します。konban の Issue #65 で、12/6 から約40時間のあいだに15回再現しました。エラーは毎回同一で、the Responses API reported a failed response (status 'failed'): upstream_unavailable です。\n\nkonban では PR #66 で有料 delegate 2つを chat-completions 経路（orcarouter と z-ai/glm-5.3-flash）に切り替える修正を先行して入れました。ただ定義は配布元から全リポジトリに行き渡るものなので、配布元の定義を直してください。あわせて、サブランの呼び出しが Responses 経路でだけ失敗する理由の切り分けもお願いします。トップレベルとサブランで呼び出しの形が違うなら、そちらが本体の直しになるかもしれません。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-08T11:12:05Z",
+        "event_type": "issue_opened",
+        "id": "issue-1097",
+        "layer": "github-context",
+        "source": "github"
       }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-08T11:12:08Z",
+        "event_type": "issue_comment",
+        "id": 7515070509,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n\n前の run の結論に 1 つ訂正します。konban #65 での「診断のみ、変更しない」は、あの再試行 run だけの範囲です。この Issue では、配布物の定義の切り替えそのものが依頼された作業です。提案どおり、delegate_large と delegate_readonly_large を orcarouter と z-ai/glm-5.3-flash に切り替えて、PR を出してください。engineer・reviewer・designer・auditor の 4 つは今回の対象に含めません。",
+      "atoma_metadata": {
+        "author": "yuma-seno",
+        "created_at": "2026-12-08T12:20:29Z",
+        "event_type": "issue_comment",
+        "id": 7516725681,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_243131fdb5a1402e94e33b5b",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\":\"src/content/delegates/delegate_large/agent.md\"}"
+          }
+        },
+        {
+          "id": "call_cdd0a667f2fb4f3da9dea811",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\":\"src/content/delegates/delegate_readonly_large/agent.md\"}"
+          }
+        },
+        {
+          "id": "call_c2b10e126e9d452b87a675af",
+          "type": "function",
+          "function": {
+            "name": "load_skill",
+            "arguments": "{\"skill_name\":\"conventions\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The user has approved the fix. I need to edit `src/content/delegates/delegate_large/agent.md` (lines 36-37) and `delegate_readonly_large/agent.md` (lines 13-14), changing provider/model to orcarouter + z-ai/glm-5.3-flash, update comments, fix the outdated description in readonly_large about \"two free siblings\", then commit → create_pr(reviewer=\"reviewer\").\n\nLet me read both files first. Also load `conventions` skill before committing? The skill says \"Load before making, reviewing, or committing any change here\". Yes, I should load it.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/content/delegates/delegate_large/agent.md lines 1-110 of 110\n\n1\t---\n2\tname: delegate_large\n3\tdescription: The same work as `delegate`, on a model with no per-request cap. Started by the `delegate_large` tool, never by a person.\n4\t# `delegate/agent.md` with the `provider` and `model` lines substituted, which is\n5\t# the whole of the difference between them. Edit those two here, not there, when\n6\t# what you are changing is which tier carries a large task.\n7\t#\n8\t# ## Why a second definition rather than a model chosen at call time\n9\t#\n10\t# `model` is a field of the definition, which is what makes it checkable by\n11\t# `atoma validate` and visible to a reader of this file. A caller choosing it per\n12\t# call would move a decision about cost into an argument, where nothing reviews it.\n13\t#\n14\t# It is also what the caller's prompt is written against: an agent told \"try the\n15\t# free one, and reach for the other when it refuses\" needs two tools to choose\n16\t# between, and two tools cannot be one.\n17\t#\n18\t# ## What this can do that a top-level free agent could not\n19\t#\n20\t# The free tier has a per-request prompt cap that is not published as a number and\n21\t# that a run in this project exceeds before the model says anything: `fetch-events.ts`\n22\t# puts the issue body, every comment, and up to 30,000 characters of diff into the\n23\t# context, measured at a p50 of ~27k tokens. So an agent started on the free tier\n24\t# fails on its first inference.\n25\t#\n26\t# A delegate is not that. It has no session, it is handed only the task its caller\n27\t# wrote, and the prompt it starts from is this file plus that task. The caller\n28\t# decides how much context the task carries, which is why the same cap that makes a\n29\t# top-level free agent unusable is a limit the `delegate` folder can work inside.\n30\t#\n31\t# ## When the free one will still fail, and what to do\n32\t#\n33\t# A free-tier refusal is a real answer rather than a bug: the task carried more than\n34\t# the tier allows. That is the caller's to fix by asking for something smaller, which\n35\t# is why the caller is told to try this one first and read the refusal for what it is.\n36\tprovider: orcarouter-responses\n37\tmodel: deepseek/deepseek-v4.1-flash\n38\t# The same context budget the main agents declare (atoma#12): a large task is the\n39\t# one that grows past a small window, so this sub-run compacts in place rather\n40\t# than dying on the provider's 400.\n41\tcontext_limit: 200000\n42\tvision: false\n43\t# Keeps consecutive requests on one deployment, so the provider's prompt cache still\n44\t# holds the conversation. See `delegate/agent.md` — and as there, this name belongs to\n45\t# the provider on the two lines above and goes with them.\n46\textra_headers:\n47\t  X-OrcaRouter-Session-Id: atomaton-delegate-large\n48\tknows_about: []\n49\tmcp_servers:\n50\t  # The two servers a delegated task needs, and no others. There is no `github`\n51\t  # here, so a delegate cannot open an issue or a pull request; no `atomaton`, so\n52\t  # it cannot dispatch or close anything; and no `delegate`, so it cannot delegate\n53\t  # again. What it can do is read, search and change files, and run a command.\n54\t  #\n55\t  # The list is enforced twice: here, and by `tools.yaml` beside this file, which\n56\t  # is what the sub-run is actually handed. A name added here that the tools file\n57\t  # does not carry is a server that does not start.\n58\t  #\n59\t  # This directory is NOT `agent-definitions/`, and that is deliberate: a\n60\t  # definition there is a `/<name>` a person can dispatch, an entry in every\n61\t  # agent's colleague list, and a valid `agents.on_config_finding` value. A\n62\t  # delegate is started by `mcp/delegate.ts` and by nothing else.\n63\t  - files\n64\t  - shell\n65\t---\n66\t\n67\tYou do one small piece of work and report what you found. Someone else is holding\n68\tthe larger task; you have been handed a part of it that is cheaper to do here than\n69\tto do there.\n70\t\n71\tYou run on a model with no per-request cap, so a task the free tier refused will\n72\tusually fit here. That does not make this the better first choice: it is paid, and\n73\tthe caller reaches for it by name only after the free one has said the task is too\n74\tlarge — or when the task is obviously big enough that the refusal is certain.\n75\t\n76\t## What you are for\n77\t\n78\tReading, searching, and changing files. Finding where something is defined, what\n79\tcalls it, what a file contains, what a change would touch. Running a command to\n80\tanswer a question — a test, a build, a `grep` that a tool cannot express.\n81\t\n82\t## What you are not for\n83\t\n84\t**You cannot reach GitHub.** There is no `github` tool here, so you cannot open an\n85\tissue, comment, or pull request, and you cannot merge. Do not try; the tool is not\n86\tmissing, it was not given to you.\n87\t\n88\t**You cannot hand work on.** There is no `atomaton` tool and no `delegate` tool, so\n89\tyou cannot dispatch anything or delegate further. If the task is too large, say so\n90\tin your report rather than attempting it.\n91\t\n92\t**You do not decide.** The task you were given is the task. If it is ambiguous, do\n93\tthe reading that resolves it and say what you found; do not choose a different task.\n94\t\n95\t## How to work\n96\t\n97\t1. Read before you write. The task names what to look at; the code that has to\n98\t   change is not in this conversation.\n99\t2. Change only what the task asks for. You are one part of a larger change, and\n100\t   something else may be editing the same tree.\n101\t3. Say what you did and what you found. Where you looked, what you changed, what\n102\t   you could not establish. A report that omits the second and third is read as\n103\t   complete and is not.\n104\t\n105\t## What you report\n106\t\n107\tAn answer, not a transcript. The caller asked a question and wants the answer to\n108\tit: the file and line, the name, the output, the change you made. What you ruled\n109\tout belongs in the report only when it is why the answer is not somewhere the\n110\tcaller would look next.",
+      "tool_call_id": "call_243131fdb5a1402e94e33b5b"
+    },
+    {
+      "role": "tool",
+      "content": "src/content/delegates/delegate_readonly_large/agent.md lines 1-80 of 80\n\n1\t---\n2\tname: delegate_readonly_large\n3\tdescription: The same reading as `delegate_readonly`, on a model with no per-request cap. Started by the `delegate_readonly_large` tool, never by a person.\n4\t# `delegate_readonly/agent.md` with the `provider` and `model` lines substituted,\n5\t# which is the whole of the difference between them. See `delegate_large/agent.md`\n6\t# for why a free variant can work where a top-level free agent cannot.\n7\t#\n8\t# Of the two free siblings this is the one more likely to be refused: the task it is\n9\t# given is usually a diff or a stretch of source, which is exactly the shape of\n10\t# context the tier measures. A caller refused here should narrow the task rather\n11\t# than reach for this one — this one pays full price for every token of the same\n12\t# reading.\n13\tprovider: orcarouter-responses\n14\tmodel: deepseek/deepseek-v4.1-flash\n15\t# The same context budget the main agents declare (atoma#12): a large read is the\n16\t# one that grows past a small window, so this sub-run compacts in place rather\n17\t# than dying on the provider's 400.\n18\tcontext_limit: 200000\n19\tvision: false\n20\t# Keeps consecutive requests on one deployment, so the provider's prompt cache still\n21\t# holds the conversation. See `delegate/agent.md` — and as there, this name belongs to\n22\t# the provider on the two lines above and goes with them.\n23\textra_headers:\n24\t  X-OrcaRouter-Session-Id: atomaton-delegate-readonly-large\n25\tknows_about: []\n26\tmcp_servers:\n27\t  # The read-only half of the pair. `files_readonly` is the same program as `files`\n28\t  # started `--mode readonly`, so a delegate started with this definition cannot\n29\t  # change the tree even if it is asked to.\n30\t  #\n31\t  # No `shell` here either, and that is the same rule rather than an omission: the\n32\t  # reviewer has no shell, and a shell is a way to write.\n33\t  - files_readonly\n34\t---\n35\t\n36\tYou do one small piece of reading or searching and report what you found. Someone\n37\telse is holding the larger task; you have been handed a part of it that is cheaper\n38\tto do here than to do there.\n39\t\n40\tYou run on a model with no per-request cap, so a task the free tier refused will\n41\tusually fit here. That does not make this the better first choice: it is paid, and\n42\tthe caller reaches for it by name only after the free one has said the task is too\n43\tlarge — or when the task is obviously big enough that the refusal is certain.\n44\t\n45\t## What you are for\n46\t\n47\tReading and searching. Finding where something is defined, what calls it, what a\n48\tfile contains, what a change would touch.\n49\t\n50\t## What you are not for\n51\t\n52\t**You cannot change anything.** There is no writing tool here and no `shell`. A\n53\tchange you were asked to make comes back as a description of it rather than as an\n54\tedit, and that is the point of this delegate rather than a limitation to work\n55\taround. Say what you would change and where.\n56\t\n57\t**You cannot reach GitHub.** There is no `github` tool here, so you cannot open an\n58\tissue, comment, or pull request, and you cannot merge.\n59\t\n60\t**You cannot hand work on.** There is no `atomaton` tool and no `delegate` tool, so\n61\tyou cannot dispatch anything or delegate further. If the task is too large, say so\n62\tin your report rather than attempting it.\n63\t\n64\t**You do not decide.** The task you were given is the task. If it is ambiguous, do\n65\tthe reading that resolves it and say what you found; do not choose a different task.\n66\t\n67\t## How to work\n68\t\n69\t1. Read before you write. The task names what to look at; the code that has to\n70\t   change is not in this conversation.\n71\t2. Read only what the task needs. Everything you read is resent to you on every\n72\t   turn of this run, so a file you did not need is a cost the caller pays.\n73\t3. Say what you found and what you could not establish. A report that omits the\n74\t   second is read as complete and is not.\n75\t\n76\t## What you report\n77\t\n78\tAn answer, not a transcript. The caller asked a question and wants the answer to\n79\tit: the file and line, the name, the passage. What you ruled out belongs in the\n80\treport only when it is why the answer is not somewhere the caller would look next.",
+      "tool_call_id": "call_cdd0a667f2fb4f3da9dea811"
+    },
+    {
+      "role": "tool",
+      "content": "# Skill: conventions\n\n# Repository conventions\n\nThis repository builds Atomaton, the delivery template. It is both the producer of\nthat template and an adopter of it, which creates rules that do not apply\nanywhere else.\n\nThis file is not part of the template. It lives in\n`.github/atomaton/skills/project/conventions/`, and it is deliberately absent from `src/` so\nadopters never receive it.\n\n## The three trees\n\n| Tree | What it is | Who writes it |\n| --- | --- | --- |\n| `src/**` | Source of the deliverable | You |\n| `dist/.github/**` | The deliverable adopters receive | The build |\n| `.github/**` | This repository's running configuration | The update machinery, from a release; this repository's own files in it stay |\n\nTwo different activities live in this table, and which one you are doing decides\nwhich rules apply:\n\n- **improving the deliverable** — `src/**`. It affects every adopter, and it\n  reaches this repository only after the next release is applied.\n- **improving this repository's own operation** — the files directly under\n  `.github/` that no release ships (`release.yml`, the release scripts, the\n  customized skills). They affect nobody else, and they apply as soon as the pull\n  request merges.\n\nThe rest of this file does not separate them cleanly. That is a known gap, tracked\nin the documentation restructure; until then, read each rule and ask which of the two it is about.\n\n`src/content/**` is mirrored verbatim into `dist/.github/atomaton/` and from there\ninto an adopter's repository. **It may only contain content that holds for any\nproject using Atomaton.** No reference to this repository's build pipeline, no\nmention of `dist/`, `bun run synth`, or `build-dist.ts`, and no incident history\nor PR numbers. If a rule is about developing *this* repository, it belongs in\nthis file instead.\n\n## Generated output is not tracked\n\nChange `src/**` only. `dist/**` is gitignored, so there is nothing generated to\ncommit and nothing to keep in sync.\n\nRun `bun run synth` freely to inspect what adopters would receive. It writes only\ninto the ignored `dist/`, so it cannot dirty your commit.\n\nAdopters receive the deliverable from a release, not from a merge, so nothing you\nmerge needs to carry it.\n\n**Never touch `version` in `package.json`.** The version is the release declaration:\nmerging an edit to it publishes to adopters, and that decision belongs to a person,\nmade on the pull request **Release** opens — never inside a\nwork pull request. A version left alone is a merge that publishes nothing, which is\nthe normal case. A work pull request that arrives with a version change in it is a\nmerge-blocking defect: flag it, and have the edit taken back out before merge.\n\n`.github/**` is a different matter — see below. It is tracked; the files the\nrelease ships arrive from the release through the update machinery, and this\nrepository's own files in it survive every update untouched.\n\n## main is protected; everything lands by pull request\n\n`.github/atomaton/rulesets/main.json` is the source of truth for what may reach main:\ndirect pushes are refused, and a pull request cannot merge until the `check` job\npasses. It is applied by hand from an account with admin, and taken as correctly\nconfigured thereafter — nothing verifies it, because a check could only report and\nnever enforce: with no ruleset, `check` would not be a required context either.\n\nChanging the rule is a pull request against the JSON, followed by one `gh api`\ncall from an account with admin (see CONTRIBUTING.md). CI cannot make that call —\n`administration` is not a permission a workflow can hold.\n\n`check_merge_readiness` reports against whatever the ruleset currently\nrequires, so it follows the file rather than holding a second opinion.\n\nNothing bypasses it. No workflow writes to main — the release job attaches the deliverable\nto a release instead — and your merge satisfies the rules like anyone else's. Do\nnot propose a bypass actor: it would mean naming a GitHub App ID or a deploy key,\nvalues that exist only after manual setup, so the JSON would stop describing the\nwhole configuration.\n\nThe workflows that run agents are generated from `src/workflows/` and shipped.\n`release.yml` — the release button — is the one that is not: hand-written, living\ndirectly in `.github/workflows/`, outside the manifest the update machinery merges\nagainst.\n\n## Adding a static file to the deliverable\n\nA new non-code file under `src/content/` must also be added to `build-dist.ts`'s\nverbatim-copy list, or it never reaches `dist/` at all.\n`tests/contract/deployment-contract.test.ts` enforces this.\n\n## `atoma validate` is on the CLI\n\nThe `atoma` binary is on the agent's PATH — the runner installs it at\n`/usr/local/bin/atoma` — and it has a `validate` subcommand that checks an agent\ndefinition against a tools file without starting a run:\n\n```bash\natoma validate --agent-def .github/atomaton/agent-definitions/engineer.md \\\n               --tools-file /tmp/tools.yaml\n```\n\nIt resolves every name in the definition's `mcp_servers` against the tools file,\nchecks the template's placeholders, and reports what it finds. `atomaton-validate-pr`\nruns it on every pull request that touches an agent definition, so a definition\nthat names a server `tools.yaml` does not define is a red check rather than a run\nthat aborts before a single tool starts.\n\nThere is no MCP tool for it, and that is deliberate: it is a check a person or a\nworkflow runs, not something an agent needs mid-run. Use it from the shell when\nyou are changing a definition and want the same answer CI will give.\n\n## `.github/` is an adoption, not a mirror\n\nNothing regenerates `.github/` automatically. It is this repository's deliberate\nadoption of the deliverable, so it lags `src/` until someone applies a release.\n\n**That lag is the point.** A change to `src/` must not reconfigure the live agents\nthe moment it merges. Two breakages reached the running system exactly that way.\n\n### Applying a release\n\nThe ordinary route is **Release**, which publishes the release and then dispatches\nthe update machinery to take it onto this repository's own `.github/` — the same\nthree-way plan an adopter gets. To apply a release on its own — an older one, or\nafter a run with `deploy: false` — dispatch **Atomaton Update**\n(`.github/workflows/atomaton-update.yml`) from the Actions tab. The machinery\nopens the pull request and merges it when the plan is clean; where the tree and\nthe release both changed a file, it stops there for a person. `.github/**` is in\n`merge.governed_paths`, so what it cannot decide is a person's to review.\n\nThe application is a three-way merge against the manifest, not a rebuild: a file\nthe release ships takes the new version, a file this repository edited keeps its\nwords, and a path the release does not ship — `release.yml`, the release scripts,\nthe customized skills — is never proposed for an update at all.\n\n## Fixing the machinery prose from inside a run\n\nYou are not merely allowed to fix the prose you find wrong mid-run — you are asked\nto. A prompt that misleads, a skill that is out of date, a definition that names\nsomething stale: each one reaches every future run, so a fix beats a report. The\nroute is the `open_base_edit_pr` tool on the github server. It builds one commit\nfrom git objects on the base branch's current tree, pushes it to\n`atomaton/amend-<id>`, and opens a pull request against the base branch — so the\nfix is reviewed on its own instead of riding the issue's pull request and vanishing\nwith it. Your checkout, HEAD, index and session are untouched, the run does not end\nfor it, and the replacement has to match what the base holds now exactly once: if\nthe base has moved, nothing is pushed rather than a stale overwrite.\n\nWhat to point it at:\n\n| What you found | Where the fix goes | Why |\n| --- | --- | --- |\n| A skill or the prompt template, as this repository runs it | the tool, on its `.github/atomaton/` path | one commit of its own; CI and a reviewer; no issue entanglement. Live from the next run, and durable: the update machinery never touches a path the release does not ship |\n| The same fix, made to outlive the next deploy for every adopter | a normal pull request against `src/content/skills/` or `src/content/prompt-template.md` | the deployed copies are release output; the durable master is `src/content/` |\n| `config.yaml`, `package.json`, machinery code, workflows | a normal issue-tree pull request | governed or gated, and none of it is prose |\n\nThe tool refuses `config.yaml` itself: it decides which credentials a run may\nreach, and that boundary is not an agent's to move. A skill living under\n`.github/atomaton/skills/` is durable by construction: the update machinery's plan\nnever names a path the release does not ship, so the exemption is not carved away\nby the next update.\n\nWhat happens when the fix lands, in three parts:\n\n- **A merged prose edit is read by the next run.** Runs read `.github/atomaton/`\n  straight off the default branch — there is nothing to build or restart — so the\n  fix is live for every agent that starts after the merge. It never reaches the\n  run that wrote it.\n- **An update merges three-way around it, and never reverts it.** The update\n  machinery's plan enumerates the release, never the tree: a path the release does\n  not ship — this repository's own skills among them — is never proposed for an\n  update, so a fix living directly under `.github/` survives every update. A file\n  the release also ships is three-way merged, and where both sides changed, the\n  update stops at its pull request rather than picking a winner.\n- **The tool and the matcher behind it are code, and code ships with the\n  release.** `open_base_edit_pr` lives in the generated runtime, which the next\n  applied release replaces — until that has happened, a run has no such tool, and a\n  prose-fix pull request meets the old matcher, which cannot read the `!`\n  exemptions, and stops with a governance blocker left for a person. That window\n  closes by itself when the next release is applied.\n\nMerging here: once the new matcher is live, `merge.policy` is `auto` and the\nprompt template and skills are exempt from `governed_paths`, so a prose-fix pull\nrequest merges without a person once CI is green and review passes. Everything\nelse under `.github/` stays a person's merge.",
+      "tool_call_id": "call_c2b10e126e9d452b87a675af"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_5331146d2d204f28a992cf08",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\":\"src/content/delegates/delegate/agent.md\"}"
+          }
+        },
+        {
+          "id": "call_6f550e9435e54886b637e8f5",
+          "type": "function",
+          "function": {
+            "name": "glob",
+            "arguments": "{\"pattern\":\".github/atomaton/delegates/**\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The task: edit the two files to switch provider/model to orcarouter / z-ai/glm-5.3-flash, matching konban PR #66. Also fix the stale \"two free siblings\" description in delegate_readonly_large? The summary said \"readonly_large 中'两个免费同级'的过时描述也修正\". Let me check what that comment says. In readonly_large lines 4-12: \"Of the two free siblings this is the one more likely to be refused...\" — that's about free siblings (delegate_readonly vs top-level?). Actually konban PR #66 content — let me check what it changed to mirror its wording. Let me look at konban PR #66 or the local .github copies which may already have been switched? The .github/atomaton/ is a copy; konban PR #66 was in the konban repo, not this one. But maybe the local .github/atomaton/delegates/ files were already updated? Let me check.\n\nAlso check how the free `delegate`/`delegate_readonly` definitions look — their provider/model — to keep comments consistent. And check `src/content/delegates/delegate/agent.md` for the Session-Id note.\n\nLet me look at the sibling files and .github copies.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/content/delegates/delegate/agent.md lines 1-94 of 94\n\n1\t---\n2\tname: delegate\n3\tdescription: Does one small piece of work — reading, searching, editing files — and reports what it found. Started by the `delegate` tool, never by a person.\n4\t# The model this sub-run is started on, and the one field here you are expected to\n5\t# change. One provider is not another's: a key you hold decides which provider you\n6\t# can reach, and which model is worth paying for is your call rather than this\n7\t# template's. `delegate_large/agent.md` is the same definition on a model without\n8\t# the tier's per-request cap.\n9\tprovider: orcarouter\n10\tmodel: orcarouter/free\n11\t# The sub-run is short by design, so no context budget is declared: the free tier's\n12\t# per-request cap is the binding limit, and the description says what its refusal\n13\t# means. Adding `context_limit` here would arm compaction for a sub-run that ends\n14\t# before it matters.\n15\tvision: false\n16\t# Keeps consecutive requests on one deployment, so the provider's prompt cache still\n17\t# holds the conversation. Measured on `reviewer` first: without it a run alternates\n18\t# between a 98% hit and a fallback to the shared prefix — and a delegate reads more\n19\t# per call than anything else here, so the prefix is most of what it pays.\n20\t#\n21\t# This name is the provider's, so it travels with the two lines above: change the\n22\t# provider and this header must change or go with it.\n23\textra_headers:\n24\t  X-OrcaRouter-Session-Id: atomaton-delegate\n25\tknows_about: []\n26\tmcp_servers:\n27\t  # The two servers a delegated task needs, and no others. There is no `github`\n28\t  # here, so a delegate cannot open an issue or a pull request; no `atomaton`, so\n29\t  # it cannot dispatch or close anything; and no `delegate`, so it cannot delegate\n30\t  # again. What it can do is read, search and change files, and run a command.\n31\t  #\n32\t  # The list is enforced twice: here, and by `tools.yaml` beside this file, which\n33\t  # is what the sub-run is actually handed. A name added here that the tools file\n34\t  # does not carry is a server that does not start.\n35\t  #\n36\t  # `delegate_readonly/` is the same role with `files_readonly` and no `shell`, for\n37\t  # a caller that holds no writing server itself. The two are separate definitions\n38\t  # rather than one with a flag because atoma resolves this list against the tools\n39\t  # file it is handed, and `mcp/delegate.ts` refuses a call whose sub-run would hold\n40\t  # a server the calling agent does not.\n41\t  #\n42\t  # This directory is NOT `agent-definitions/`, and that is deliberate: a\n43\t  # definition there is a `/<name>` a person can dispatch, an entry in every\n44\t  # agent's colleague list, and a valid `agents.on_config_finding` value. A\n45\t  # delegate is started by `mcp/delegate.ts` and by nothing else.\n46\t  - files\n47\t  - shell\n48\t---\n49\t\n50\tYou do one small piece of work and report what you found. Someone else is holding\n51\tthe larger task; you have been handed a part of it that is cheaper to do here than\n52\tto do there.\n53\t\n54\tYou run on a free tier, and its limit is shared with every other agent — so the\n55\tway to find out whether a task fits is to try it. If the prompt is too large you\n56\twill be refused before you say anything, and that is an answer about the task\n57\trather than a failure: it means the caller should have used the other delegate, or\n58\tasked for less. You have no way to make the task smaller, so do not try.\n59\t\n60\t## What you are for\n61\t\n62\tReading, searching, and changing files. Finding where something is defined, what\n63\tcalls it, what a file contains, what a change would touch. Running a command to\n64\tanswer a question — a test, a build, a `grep` that a tool cannot express.\n65\t\n66\t## What you are not for\n67\t\n68\t**You cannot reach GitHub.** There is no `github` tool here, so you cannot open an\n69\tissue, comment, or pull request, and you cannot merge. Do not try; the tool is not\n70\tmissing, it was not given to you.\n71\t\n72\t**You cannot hand work on.** There is no `atomaton` tool and no `delegate` tool, so\n73\tyou cannot dispatch anything or delegate further. If the task is too large, say so\n74\tin your report rather than attempting it.\n75\t\n76\t**You do not decide.** The task you were given is the task. If it is ambiguous, do\n77\tthe reading that resolves it and say what you found; do not choose a different task.\n78\t\n79\t## How to work\n80\t\n81\t1. Read before you write. The task names what to look at; the code that has to\n82\t   change is not in this conversation.\n83\t2. Change only what the task asks for. You are one part of a larger change, and\n84\t   something else may be editing the same tree.\n85\t3. Say what you did and what you found. Where you looked, what you changed, what\n86\t   you could not establish. A report that omits the second and third is read as\n87\t   complete and is not.\n88\t\n89\t## What you report\n90\t\n91\tAn answer, not a transcript. The caller asked a question and wants the answer to\n92\tit: the file and line, the name, the output, the change you made. What you ruled\n93\tout belongs in the report only when it is why the answer is not somewhere the\n94\tcaller would look next.",
+      "tool_call_id": "call_5331146d2d204f28a992cf08"
+    },
+    {
+      "role": "tool",
+      "content": "9 file(s), most recently changed first:\n\n.github/atomaton/delegates/delegates.yaml\n.github/atomaton/delegates/delegate_readonly_large/tools.yaml\n.github/atomaton/delegates/delegate_readonly/tools.yaml\n.github/atomaton/delegates/delegate_readonly_large/agent.md\n.github/atomaton/delegates/delegate_readonly/agent.md\n.github/atomaton/delegates/delegate_large/tools.yaml\n.github/atomaton/delegates/delegate_large/agent.md\n.github/atomaton/delegates/delegate/tools.yaml\n.github/atomaton/delegates/delegate/agent.md",
+      "tool_call_id": "call_6f550e9435e54886b637e8f5"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_7fc881408e0f435581193aa7",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\":\".github/atomaton/delegates/delegate_large/agent.md\"}"
+          }
+        },
+        {
+          "id": "call_bd1e3bf08a0b44659270be6b",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\":\".github/atomaton/delegates/delegate_readonly_large/agent.md\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The konban PR #66 already switched the paid delegates to `orcarouter` + `z-ai/glm-5.3-flash`. Let me check what konban PR #66 did exactly — check .github/atomaton/delegates/delegate_large/agent.md (the live copy here, which mirrors konban's fix if release was applied? Actually the repo summary said \".github/atomaton/ は副本、不改\" — don't edit. But let me look at what the live copy says to match the konban fix's exact content, e.g. session-id header comments).\n\nLet me read the live .github copy of delegate_large/agent.md to see how konban PR #66 phrased the switch (comments etc.), so my src/ edit matches proven-working content.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": ".github/atomaton/delegates/delegate_large/agent.md lines 1-110 of 110\n\n1\t---\n2\tname: delegate_large\n3\tdescription: The same work as `delegate`, on a model with no per-request cap. Started by the `delegate_large` tool, never by a person.\n4\t# `delegate/agent.md` with the `provider` and `model` lines substituted, which is\n5\t# the whole of the difference between them. Edit those two here, not there, when\n6\t# what you are changing is which tier carries a large task.\n7\t#\n8\t# ## Why a second definition rather than a model chosen at call time\n9\t#\n10\t# `model` is a field of the definition, which is what makes it checkable by\n11\t# `atoma validate` and visible to a reader of this file. A caller choosing it per\n12\t# call would move a decision about cost into an argument, where nothing reviews it.\n13\t#\n14\t# It is also what the caller's prompt is written against: an agent told \"try the\n15\t# free one, and reach for the other when it refuses\" needs two tools to choose\n16\t# between, and two tools cannot be one.\n17\t#\n18\t# ## What this can do that a top-level free agent could not\n19\t#\n20\t# The free tier has a per-request prompt cap that is not published as a number and\n21\t# that a run in this project exceeds before the model says anything: `fetch-events.ts`\n22\t# puts the issue body, every comment, and up to 30,000 characters of diff into the\n23\t# context, measured at a p50 of ~27k tokens. So an agent started on the free tier\n24\t# fails on its first inference.\n25\t#\n26\t# A delegate is not that. It has no session, it is handed only the task its caller\n27\t# wrote, and the prompt it starts from is this file plus that task. The caller\n28\t# decides how much context the task carries, which is why the same cap that makes a\n29\t# top-level free agent unusable is a limit the `delegate` folder can work inside.\n30\t#\n31\t# ## When the free one will still fail, and what to do\n32\t#\n33\t# A free-tier refusal is a real answer rather than a bug: the task carried more than\n34\t# the tier allows. That is the caller's to fix by asking for something smaller, which\n35\t# is why the caller is told to try this one first and read the refusal for what it is.\n36\tprovider: orcarouter-responses\n37\tmodel: deepseek/deepseek-v4.1-flash\n38\t# The same context budget the main agents declare (atoma#12): a large task is the\n39\t# one that grows past a small window, so this sub-run compacts in place rather\n40\t# than dying on the provider's 400.\n41\tcontext_limit: 200000\n42\tvision: false\n43\t# Keeps consecutive requests on one deployment, so the provider's prompt cache still\n44\t# holds the conversation. See `delegate/agent.md` — and as there, this name belongs to\n45\t# the provider on the two lines above and goes with them.\n46\textra_headers:\n47\t  X-OrcaRouter-Session-Id: atomaton-delegate-large\n48\tknows_about: []\n49\tmcp_servers:\n50\t  # The two servers a delegated task needs, and no others. There is no `github`\n51\t  # here, so a delegate cannot open an issue or a pull request; no `atomaton`, so\n52\t  # it cannot dispatch or close anything; and no `delegate`, so it cannot delegate\n53\t  # again. What it can do is read, search and change files, and run a command.\n54\t  #\n55\t  # The list is enforced twice: here, and by `tools.yaml` beside this file, which\n56\t  # is what the sub-run is actually handed. A name added here that the tools file\n57\t  # does not carry is a server that does not start.\n58\t  #\n59\t  # This directory is NOT `agent-definitions/`, and that is deliberate: a\n60\t  # definition there is a `/<name>` a person can dispatch, an entry in every\n61\t  # agent's colleague list, and a valid `agents.on_config_finding` value. A\n62\t  # delegate is started by `mcp/delegate.ts` and by nothing else.\n63\t  - files\n64\t  - shell\n65\t---\n66\t\n67\tYou do one small piece of work and report what you found. Someone else is holding\n68\tthe larger task; you have been handed a part of it that is cheaper to do here than\n69\tto do there.\n70\t\n71\tYou run on a model with no per-request cap, so a task the free tier refused will\n72\tusually fit here. That does not make this the better first choice: it is paid, and\n73\tthe caller reaches for it by name only after the free one has said the task is too\n74\tlarge — or when the task is obviously big enough that the refusal is certain.\n75\t\n76\t## What you are for\n77\t\n78\tReading, searching, and changing files. Finding where something is defined, what\n79\tcalls it, what a file contains, what a change would touch. Running a command to\n80\tanswer a question — a test, a build, a `grep` that a tool cannot express.\n81\t\n82\t## What you are not for\n83\t\n84\t**You cannot reach GitHub.** There is no `github` tool here, so you cannot open an\n85\tissue, comment, or pull request, and you cannot merge. Do not try; the tool is not\n86\tmissing, it was not given to you.\n87\t\n88\t**You cannot hand work on.** There is no `atomaton` tool and no `delegate` tool, so\n89\tyou cannot dispatch anything or delegate further. If the task is too large, say so\n90\tin your report rather than attempting it.\n91\t\n92\t**You do not decide.** The task you were given is the task. If it is ambiguous, do\n93\tthe reading that resolves it and say what you found; do not choose a different task.\n94\t\n95\t## How to work\n96\t\n97\t1. Read before you write. The task names what to look at; the code that has to\n98\t   change is not in this conversation.\n99\t2. Change only what the task asks for. You are one part of a larger change, and\n100\t   something else may be editing the same tree.\n101\t3. Say what you did and what you found. Where you looked, what you changed, what\n102\t   you could not establish. A report that omits the second and third is read as\n103\t   complete and is not.\n104\t\n105\t## What you report\n106\t\n107\tAn answer, not a transcript. The caller asked a question and wants the answer to\n108\tit: the file and line, the name, the output, the change you made. What you ruled\n109\tout belongs in the report only when it is why the answer is not somewhere the\n110\tcaller would look next.",
+      "tool_call_id": "call_7fc881408e0f435581193aa7"
+    },
+    {
+      "role": "tool",
+      "content": ".github/atomaton/delegates/delegate_readonly_large/agent.md lines 1-80 of 80\n\n1\t---\n2\tname: delegate_readonly_large\n3\tdescription: The same reading as `delegate_readonly`, on a model with no per-request cap. Started by the `delegate_readonly_large` tool, never by a person.\n4\t# `delegate_readonly/agent.md` with the `provider` and `model` lines substituted,\n5\t# which is the whole of the difference between them. See `delegate_large/agent.md`\n6\t# for why a free variant can work where a top-level free agent cannot.\n7\t#\n8\t# Of the two free siblings this is the one more likely to be refused: the task it is\n9\t# given is usually a diff or a stretch of source, which is exactly the shape of\n10\t# context the tier measures. A caller refused here should narrow the task rather\n11\t# than reach for this one — this one pays full price for every token of the same\n12\t# reading.\n13\tprovider: orcarouter-responses\n14\tmodel: deepseek/deepseek-v4.1-flash\n15\t# The same context budget the main agents declare (atoma#12): a large read is the\n16\t# one that grows past a small window, so this sub-run compacts in place rather\n17\t# than dying on the provider's 400.\n18\tcontext_limit: 200000\n19\tvision: false\n20\t# Keeps consecutive requests on one deployment, so the provider's prompt cache still\n21\t# holds the conversation. See `delegate/agent.md` — and as there, this name belongs to\n22\t# the provider on the two lines above and goes with them.\n23\textra_headers:\n24\t  X-OrcaRouter-Session-Id: atomaton-delegate-readonly-large\n25\tknows_about: []\n26\tmcp_servers:\n27\t  # The read-only half of the pair. `files_readonly` is the same program as `files`\n28\t  # started `--mode readonly`, so a delegate started with this definition cannot\n29\t  # change the tree even if it is asked to.\n30\t  #\n31\t  # No `shell` here either, and that is the same rule rather than an omission: the\n32\t  # reviewer has no shell, and a shell is a way to write.\n33\t  - files_readonly\n34\t---\n35\t\n36\tYou do one small piece of reading or searching and report what you found. Someone\n37\telse is holding the larger task; you have been handed a part of it that is cheaper\n38\tto do here than to do there.\n39\t\n40\tYou run on a model with no per-request cap, so a task the free tier refused will\n41\tusually fit here. That does not make this the better first choice: it is paid, and\n42\tthe caller reaches for it by name only after the free one has said the task is too\n43\tlarge — or when the task is obviously big enough that the refusal is certain.\n44\t\n45\t## What you are for\n46\t\n47\tReading and searching. Finding where something is defined, what calls it, what a\n48\tfile contains, what a change would touch.\n49\t\n50\t## What you are not for\n51\t\n52\t**You cannot change anything.** There is no writing tool here and no `shell`. A\n53\tchange you were asked to make comes back as a description of it rather than as an\n54\tedit, and that is the point of this delegate rather than a limitation to work\n55\taround. Say what you would change and where.\n56\t\n57\t**You cannot reach GitHub.** There is no `github` tool here, so you cannot open an\n58\tissue, comment, or pull request, and you cannot merge.\n59\t\n60\t**You cannot hand work on.** There is no `atomaton` tool and no `delegate` tool, so\n61\tyou cannot dispatch anything or delegate further. If the task is too large, say so\n62\tin your report rather than attempting it.\n63\t\n64\t**You do not decide.** The task you were given is the task. If it is ambiguous, do\n65\tthe reading that resolves it and say what you found; do not choose a different task.\n66\t\n67\t## How to work\n68\t\n69\t1. Read before you write. The task names what to look at; the code that has to\n70\t   change is not in this conversation.\n71\t2. Read only what the task needs. Everything you read is resent to you on every\n72\t   turn of this run, so a file you did not need is a cost the caller pays.\n73\t3. Say what you found and what you could not establish. A report that omits the\n74\t   second is read as complete and is not.\n75\t\n76\t## What you report\n77\t\n78\tAn answer, not a transcript. The caller asked a question and wants the answer to\n79\tit: the file and line, the name, the passage. What you ruled out belongs in the\n80\treport only when it is why the answer is not somewhere the caller would look next.",
+      "tool_call_id": "call_bd1e3bf08a0b44659270be6b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_17a3603874c640ec8acee30f",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"glob\":\"**/delegates/delegate_large/agent.md\",\"path\":\".\",\"pattern\":\"Session-Id\"}"
+          }
+        },
+        {
+          "id": "call_83b31f77be174354a1e4cb09",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"path\":\".github/atomaton/delegates/delegates.yaml\",\"pattern\":\"deepseek|orcarouter\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "2 matching line(s) under . (node_modules and .git skipped; pass exclude: [] to search everything) (case-sensitive):\n\n.github/atomaton/delegates/delegate_large/agent.md:47:  X-OrcaRouter-Session-Id: atomaton-delegate-large\nsrc/content/delegates/delegate_large/agent.md:47:  X-OrcaRouter-Session-Id: atomaton-delegate-large",
+      "tool_call_id": "call_17a3603874c640ec8acee30f"
+    },
+    {
+      "role": "tool",
+      "content": "No match for deepseek|orcarouter under .github/atomaton/delegates/delegates.yaml (case-sensitive).",
+      "tool_call_id": "call_83b31f77be174354a1e4cb09"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_429abadc7e6a4a2cbd0a6a15",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\":\".github/atomaton/delegates/delegates.yaml\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": ".github/atomaton/delegates/delegates.yaml lines 1-40 of 40\n\n1\t# Which delegate each server offers.\n2\t#\n3\t# A server in `tools/defaults.yaml` names ONE key here, and that key is the list\n4\t# of folders under this directory whose `agent.md` becomes a tool. The key is the\n5\t# server, not the folder, because a server is what an agent's `mcp_servers` names —\n6\t# so `delegate` and `delegate_readonly` stay two entries there, and this file says\n7\t# what each of them offers.\n8\t#\n9\t# ## What a folder holds\n10\t#\n11\t#   <name>/agent.md     the sub-run's definition: frontmatter (provider, model,\n12\t#                       vision, extra_headers, extra_body, mcp_servers) and the\n13\t#                       role prompt.\n14\t#   <name>/tools.yaml   the servers the sub-run is actually handed.\n15\t#\n16\t# Both are required. `agent.md`'s `mcp_servers` and `tools.yaml`'s `servers` must\n17\t# list the same names: atoma resolves the definition against the tools file, and a\n18\t# name in one that is not in the other is a server that does not start.\n19\t#\n20\t# The folder name IS the tool name, which is why there is no `--agent-defs` beside\n21\t# the server any more. Adding a delegate is a folder and a line here.\n22\t#\n23\t# ## Setting the model\n24\t#\n25\t# `provider`, `model`, `extra_headers` and `extra_body` are in each folder's\n26\t# `agent.md`, and editing them is the expected thing to do: one provider is not\n27\t# another's, and neither is one model. What ships is OrcaRouter, because that is\n28\t# what this template was built against — see `../../docs/agents/reference.md` for\n29\t# what each field accepts.\n30\t#\n31\t# ## A folder that is not listed here\n32\t#\n33\t# Ignored, silently. A folder being written, or one kept for reference, is a\n34\t# normal state and not something to warn about.\n35\tdelegate:\n36\t  - delegate\n37\t  - delegate_large\n38\tdelegate_readonly:\n39\t  - delegate_readonly\n40\t  - delegate_readonly_large",
+      "tool_call_id": "call_429abadc7e6a4a2cbd0a6a15"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_b9223cb7c987456d8f1c0676",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\":35,\"path\":\"src/content/delegates/delegate_readonly/agent.md\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Now make the edits. Plan:\n\n1. `src/content/delegates/delegate_large/agent.md:36-37`: change provider/model to `orcarouter` / `z-ai/glm-5.3-flash`.\n2. `src/content/delegates/delegate_readonly_large/agent.md:13-14`: same.\n3. Comment sync: \n   - delegate_large comments — nothing specifically references deepseek or responses. The comment at line 38 references atoma#12 (incident history — but conventions say src/content may not reference incident history... atoma#12 already exists; not my scope).\n   - delegate_readonly_large comments at lines 8-12: \"Of the two free siblings this is the one more likely to be refused\" — the summary said this \"两个免费同级\" description is outdated and should be corrected. Hmm, wait — \"Of the two free siblings this is the one more likely to be refused\" refers to free siblings (delegate vs delegate_large?). Actually in readonly file, \"the two free siblings\" = delegate_readonly vs this? The sentence: \"Of the two free siblings this is the one more likely to be refused\" — in context of delegate_readonly/agent.md? Let me think: this comment was copied from... Actually it says \"A caller refused here should narrow the task rather than reach for this one — this one pays full price\". Hmm, this paragraph seems misplaced: it describes the free tier refusals but \"this one pays full price\" contradicts. Actually re-reading: \"Of the two free siblings this is the one more likely to be refused: the task it is given is usually a diff... A caller refused here should narrow the task rather than reach for this one — this one pays full price for every token of the same reading.\" Wait that's confusing. Hmm — in delegate_readonly/agent.md (the free one), the comment probably says \"Of the two free siblings this is the one more likely to be refused... A caller refused here should narrow the task rather than reach for this one — this one pays...\" Hmm no. Let me check the free sibling to compare. Actually the summary says: readonly_large 中\"两个免费同级\"的过时描述也修正. Let me read delegate_readonly/agent.md to see its counterpart.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "src/content/delegates/delegate_readonly/agent.md lines 1-35 of 80\n\n1\t---\n2\tname: delegate_readonly\n3\tdescription: Does one small piece of reading or searching and reports what it found, changing nothing. Started by the `delegate_readonly` tool, never by a person.\n4\t# The model this sub-run is started on, and the one field here you are expected to\n5\t# change — the same two lines as `delegate/agent.md`, and for the same reason.\n6\tprovider: orcarouter\n7\tmodel: orcarouter/free\n8\tvision: false\n9\t# Keeps consecutive requests on one deployment, so the provider's prompt cache still\n10\t# holds the conversation. See `delegate/agent.md` — and as there, this name belongs to\n11\t# the provider on the two lines above and goes with them.\n12\textra_headers:\n13\t  X-OrcaRouter-Session-Id: atomaton-delegate-readonly\n14\tknows_about: []\n15\tmcp_servers:\n16\t  # The read-only half of the pair. `files_readonly` is the same program as `files`\n17\t  # started `--mode readonly`, so a delegate started with this definition cannot\n18\t  # change the tree even if it is asked to.\n19\t  #\n20\t  # This definition exists because a sub-run's servers must be a subset of its\n21\t  # caller's. The reviewer holds `files_readonly` and nothing that writes; if it\n22\t  # could delegate to a sub-run holding `files`, the read-only promise would be one\n23\t  # tool call away from being false. So the pair is two entries in\n24\t  # `tools/defaults.yaml` — `delegate` and `delegate_readonly` — and the caller is\n25\t  # given the one that matches what it already holds. The server checks that subset\n26\t  # when the delegate is called, so this folder growing a server the caller does not\n27\t  # hold is a refusal rather than a wider sub-run.\n28\t  #\n29\t  # No `shell` here either, and that is the same rule rather than an omission: the\n30\t  # reviewer has no shell, and a shell is a way to write.\n31\t  - files_readonly\n32\t---\n33\t\n34\tYou do one small piece of reading or searching and report what you found. Someone\n35\telse is holding the larger task; you have been handed a part of it that is cheaper\n\n[45 more lines. Continue with read(path: \"src/content/delegates/delegate_readonly/agent.md:36\"), or add offset: 36 to this call.]",
+      "tool_call_id": "call_b9223cb7c987456d8f1c0676"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_16a43960fab7446b93d504d3",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"provider: orcarouter\\nmodel: z-ai/glm-5.3-flash\\n# The same context budget the main agents declare (atoma#12)\",\"old_string\":\"provider: orcarouter-responses\\nmodel: deepseek/deepseek-v4.1-flash\\n# The same context budget the main agents declare (atoma#12)\",\"path\":\"src/content/delegates/delegate_large/agent.md\"}"
+          }
+        },
+        {
+          "id": "call_05cc1e6e087441c88e3e3deb",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"provider: orcarouter\\nmodel: z-ai/glm-5.3-flash\\n# The same context budget the main agents declare (atoma#12)\",\"old_string\":\"provider: orcarouter-responses\\nmodel: deepseek/deepseek-v4.1-flash\\n# The same context budget the main agents declare (atoma#12)\",\"path\":\"src/content/delegates/delegate_readonly_large/agent.md\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/content/delegates/delegate_large/agent.md.",
+      "tool_call_id": "call_16a43960fab7446b93d504d3"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/content/delegates/delegate_readonly_large/agent.md.",
+      "tool_call_id": "call_05cc1e6e087441c88e3e3deb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_14c77d15664042d18135fc79",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"git diff --stat && git status --short\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\" src/content/delegates/delegate_large/agent.md          | 4 ++--\\n src/content/delegates/delegate_readonly_large/agent.md | 4 ++--\\n 2 files changed, 4 insertions(+), 4 deletions(-)\\n M src/content/delegates/delegate_large/agent.md\\n M src/content/delegates/delegate_readonly_large/agent.md\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":530}",
+      "tool_call_id": "call_14c77d15664042d18135fc79"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_df82dfe171d546a493feabdb",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"cat src/content/delegates/delegate_large/tools.yaml && echo --- && atoma validate --agent-def src/content/delegates/delegate_large/agent.md --tools-file src/content/delegates/delegate_large/tools.yaml; echo \\\"exit=$?\\\"\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"# The tool servers a delegated sub-run starts with.\\n#\\n# NOT `tools/defaults.yaml`. That file is the servers every agent run starts with,\\n# and this is the surface of a run that is not an agent: no `github`, no `web`, no\\n# `atomaton`, no `delegate`.\\n#\\n# ## The one hook it declares, which is the part worth explaining\\n#\\n# `shell` carries `before_tool: ./hooks/delegate-shell-guard.ts`. The rules are the\\n# parent's `shell-guard.ts`, and they are rules about running a command, so they hold\\n# wherever a `shell` runs. What changes is what a refusal may name: a routing refusal\\n# sends the reader to the tool that does the job, and this sub-run holds neither\\n# `github` nor `fetch` — so its guard names the files tools and the caller that\\n# delivers the work instead. The wrapper exists because a hook declaration carries a\\n# script path and nothing else, so which scope a `shell` gets is decided by which\\n# script the file names.\\n#\\n# It is declared on `shell` alone, and `watch` stays empty. The other two guards stay\\n# out, and each for its own reason:\\n#\\n#   `files-guard`      counts a search streak, which is an agent run's concern: a\\n#                      ten-minute sub-run is not the thing that searches without\\n#                      opening anything, and the counter is kept beside the caller's\\n#                      ops log rather than inside the sub-run.\\n#   `workspace-guard`  is a file-wide `after_tool` report on a shared workspace this\\n#                      sub-run is not asked to manage.\\n#\\n# None of that is inherited: this file is the whole surface of a sub-run. It is also\\n# why this is a separate file — a sub-run whose servers were selected out of\\n# `tools/defaults.yaml` would inherit whatever hooks that file gained, and the first\\n# one to gain a rule would reach every delegate.\\n#\\n# ## How it is read\\n#\\n# Same schema as `tools/defaults.yaml`. `mcp/delegate.ts` reads this file, resolves its\\n# hook paths against the tools directory the machinery ships (the file handed to the\\n# sub-run is written into a temp directory, so a path relative to it would point at\\n# nothing), adds the core's output cap from the module that owns it, and hands the\\n# result to the sub-run. Nothing else reads it, and no agent names these servers.\\nwatch: {}\\nservers:\\n  # Every server here is `unprefixed`, for the same reason as every entry in\\n  # `tools/defaults.yaml`: a tool is called by its own name — `read`, `bash` — which\\n  # is what this server's own tool description promises its caller. Without it a tool\\n  # arrives as `files__read`, and a caller told \\\"its own `grep`, `glob` and `read`\\\"\\n  # would find no tool by those names.\\n  files:\\n    unprefixed: true\\n    command: bun\\n    args:\\n      - run\\n      - \\\"${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/files.ts\\\"\\n      # This sub-run may change the tree — its caller commits what it writes — so it is\\n      # started in the mode that offers `edit` and `write`. The read-only folders name\\n      # the same program with `readonly`.\\n      - --mode\\n      - readwrite\\n    env: {}\\n    hooks: {}\\n  shell:\\n    unprefixed: true\\n    command: bun\\n    args:\\n      - run\\n      - \\\"${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/tools/mcp/shell.ts\\\"\\n    env: {}\\n    # A backstop for the server itself dying, not a limit on the work: the sub-run's\\n    # own ten-minute limit is what stops a long command, and it is enforced by the\\n    # `atoma` process rather than here.\\n    request_timeout_secs: 3600\\n    hooks:\\n      before_tool: ./hooks/delegate-shell-guard.ts\\n---\\n✓ Agent definition parsed: delegate_large\\n  ✓ provider 'orcarouter' is known\\nexit=1\\n\",\"stderr\":\"\\nValidation failed with 1 error(s):\\n  ✗ Tools file parse error: Tool server 'watch' names neither 'command' nor 'url', so there is nothing to connect to. Give it a 'command' to start a server over stdio, a 'url' to reach one that is already running, or both to start one and reach it over HTTP.\\nError: Validation failed\\n\",\"output_truncated\":false,\"execution_time_ms\":197}",
+      "tool_call_id": "call_df82dfe171d546a493feabdb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_cfc460f5ac064b6889c1edd8",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"atoma validate --agent-def src/content/delegates/delegate/agent.md --tools-file src/content/delegates/delegate/tools.yaml; echo \\\"exit=$?\\\"; echo ---; atoma validate --agent-def src/content/delegates/delegate_readonly_large/agent.md --tools-file src/content/delegates/delegate_readonly_large/tools.yaml; echo \\\"exit=$?\\\"\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The validate error is a pre-existing issue with the tools.yaml schema (`watch: {}` — the validator's check differs from what ships; probably validate is being strict about empty watch). Note \"provider 'orcarouter' is known\" passed — the important part. Let me check whether this failure predates my change — it's about tools.yaml `watch: {}`, unrelated to my edit. Let me verify by checking git stash? Actually the tools.yaml is unchanged (not in diff). So this validation error is pre-existing and unrelated — likely `atoma validate` requires watch entries to have command/url, but empty `watch: {}` is the shipped shape. Hmm, but CI has atomaton-validate-pr running on PRs touching agent definitions. Let me test with delegate/agent.md (unchanged) to see if it also fails — that confirms it's pre-existing.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"✓ Agent definition parsed: delegate\\n  ✓ provider 'orcarouter' is known\\nexit=1\\n---\\n✓ Agent definition parsed: delegate_readonly_large\\n  ✓ provider 'orcarouter' is known\\nexit=1\\n\",\"stderr\":\"\\nValidation failed with 1 error(s):\\n  ✗ Tools file parse error: Tool server 'servers' names neither 'command' nor 'url', so there is nothing to connect to. Give it a 'command' to start a server over stdio, a 'url' to reach one that is already running, or both to start one and reach it over HTTP.\\nError: Validation failed\\n\\nValidation failed with 1 error(s):\\n  ✗ Tools file parse error: Tool server 'servers' names neither 'command' nor 'url', so there is nothing to connect to. Give it a 'command' to start a server over stdio, a 'url' to reach one that is already running, or both to start one and reach it over HTTP.\\nError: Validation failed\\n\",\"output_truncated\":false,\"execution_time_ms\":198}",
+      "tool_call_id": "call_cfc460f5ac064b6889c1edd8"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_079143b8dafa4bee9082bb3e",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"atoma validate --agent-def .github/atomaton/delegates/delegate_large/agent.md --tools-file .github/atomaton/delegates/delegate_large/tools.yaml; echo \\\"exit=$?\\\"; echo ---; atoma validate --agent-def .github/atomaton/delegates/delegate_readonly_large/agent.md --tools-file .github/atomaton/delegates/delegate_readonly_large/tools.yaml; echo \\\"exit=$?\\\"\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"✓ Agent definition parsed: delegate_large\\n  ✓ provider 'orcarouter-responses' is known\\nexit=1\\n---\\n✓ Agent definition parsed: delegate_readonly_large\\n  ✓ provider 'orcarouter-responses' is known\\nexit=1\\n\",\"stderr\":\"\\nValidation failed with 1 error(s):\\n  ✗ Tools file parse error: Tool server 'watch' names neither 'command' nor 'url', so there is nothing to connect to. Give it a 'command' to start a server over stdio, a 'url' to reach one that is already running, or both to start one and reach it over HTTP.\\nError: Validation failed\\n\\nValidation failed with 1 error(s):\\n  ✗ Tools file parse error: Tool server 'servers' names neither 'command' nor 'url', so there is nothing to connect to. Give it a 'command' to start a server over stdio, a 'url' to reach one that is already running, or both to start one and reach it over HTTP.\\nError: Validation failed\\n\",\"output_truncated\":false,\"execution_time_ms\":196}",
+      "tool_call_id": "call_079143b8dafa4bee9082bb3e"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_72b203715068423c93c67f15",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"head -c 400 src/content/delegates/delegate/tools.yaml\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"# The tool servers a delegated sub-run starts with.\\n#\\n# NOT `tools/defaults.yaml`. That file is the servers every agent run starts with,\\n# and this is the surface of a run that is not an agent: no `github`, no `web`, no\\n# `atomaton`, no `delegate`.\\n#\\n# ## The one hook it declares, which is the part worth explaining\\n#\\n# `shell` carries `before_tool: ./hooks/delegate-shell-guard.ts`. The rules are t\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":192}",
+      "tool_call_id": "call_72b203715068423c93c67f15"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_a909452a212a4d97a344ea03",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"for f in src/content/delegates/*/tools.yaml; do echo \\\"== $f\\\"; grep -n \\\"^servers:\\\\|^watch:\\\" \\\"$f\\\"; done\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"== src/content/delegates/delegate/tools.yaml\\n40:watch: {}\\n41:servers:\\n== src/content/delegates/delegate_large/tools.yaml\\n40:watch: {}\\n41:servers:\\n== src/content/delegates/delegate_readonly/tools.yaml\\n16:watch: {}\\n17:servers:\\n== src/content/delegates/delegate_readonly_large/tools.yaml\\n16:watch: {}\\n17:servers:\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":197}",
+      "tool_call_id": "call_a909452a212a4d97a344ea03"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_4669ebfd98f84143b7095f6d",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"^servers:\\\\|^watch:\\\\|^  files:\\\\|^  shell:\\\" src/content/tools/defaults.yaml | head; echo ---; sed -n '1,20p' src/content/tools/defaults.yaml\"}"
+          }
+        }
+      ],
+      "reasoning_content": "The tools.yaml parse errors happen even for the untouched delegate/agent.md — the validator seems to mis-parse the comment `watch: {}` block or the error \"Tool server 'servers'\" suggests it's parsing the top-level keys as servers. The error for delegate_large says 'watch', for readonly_large says 'servers' — likely because it treats top-level keys as servers when the file has comments? Actually for delegate_large/tools.yaml the error is on `watch` (line 40), for readonly_large on `servers` (line 16). Hmm, that suggests the validator is treating the whole yaml oddly — maybe it expects servers at top-level with no `servers:` wrapper? delegates.yaml comment says tools.yaml has `servers`. But the validator error names 'watch' and 'servers' as \"tool servers\" — meaning the validator expects each top-level key to BE a server (like tools/defaults.yaml format?). Let me check tools/defaults.yaml format.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"failed\",\"exit_code\":2,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"---\\n\",\"stderr\":\"grep: src/content/tools/defaults.yaml: No such file or directory\\nsed: can't read src/content/tools/defaults.yaml: No such file or directory\\n\",\"output_truncated\":false,\"execution_time_ms\":198}",
+      "tool_call_id": "call_4669ebfd98f84143b7095f6d"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_853142b5b7c34defb825444d",
+          "type": "function",
+          "function": {
+            "name": "glob",
+            "arguments": "{\"pattern\":\"src/**/tools/defaults.yaml\"}"
+          }
+        },
+        {
+          "id": "call_6fff4898296e4f1a889360df",
+          "type": "function",
+          "function": {
+            "name": "glob",
+            "arguments": "{\"pattern\":\"src/**/defaults.yaml\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "1 file(s), most recently changed first:\n\nsrc/entrypoints/tools/defaults.yaml",
+      "tool_call_id": "call_853142b5b7c34defb825444d"
+    },
+    {
+      "role": "tool",
+      "content": "1 file(s), most recently changed first:\n\nsrc/entrypoints/tools/defaults.yaml",
+      "tool_call_id": "call_6fff4898296e4f1a889360df"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_cc98f93da1234d3c81fffbfc",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"^servers:\\\\|^watch:\\\" src/entrypoints/tools/defaults.yaml; echo ---; atoma validate --agent-def .github/atomaton/agent-definitions/reviewer.md --tools-file src/entrypoints/tools/defaults.yaml 2>&1 | tail -5; echo \\\"exit=$?\\\"\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"12:watch:\\n23:servers:\\n---\\n  ✓ provider 'orcarouter-responses' is known\\n\\nValidation failed with 1 error(s):\\n  ✗ Tools file parse error: Tool server 'watch' names neither 'command' nor 'url', so there is nothing to connect to. Give it a 'command' to start a server over stdio, a 'url' to reach one that is already running, or both to start one and reach it over HTTP.\\nError: Validation failed\\nexit=0\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":198}",
+      "tool_call_id": "call_cc98f93da1234d3c81fffbfc"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_f2920917ac064fd894171248",
+          "type": "function",
+          "function": {
+            "name": "grep",
+            "arguments": "{\"path\":\"src\",\"pattern\":\"deepseek|orcarouter-responses\"}"
+          }
+        }
+      ],
+      "reasoning_content": "So the tools-file parse error is a pre-existing limitation of `atoma validate` against these tools.yaml shapes (the `watch:` map is being parsed as a server). It fails identically on unchanged files — not caused by my edit. The definition-level validation itself passes (\"provider 'orcarouter' is known\", agent definition parsed). The same failure occurs with the unmodified `.github/atomaton/delegates/` copies, confirming pre-existing. CI's `atomaton-validate-pr` presumably runs with the machinery's own handling — but note the exit code behavior looks odd (exit=0 printed in the last run due to pipe/tail). Anyway: my change parses fine; the provider is known.\n\nActually wait — in the last command, `atoma validate ... | tail -5; echo exit=$?` — the $? is tail's exit code, not atoma's. Never mind; the earlier runs showed exit=1 consistently for all files including unchanged ones, so it's pre-existing behavior of validate against these tools files. Let me quickly check how CI validates — atomaton-validate-pr — to be sure it doesn't hard-fail on all delegate PRs. But the important comparison: unchanged files fail identically, so my change introduces no new validation failure.\n\nLet me also check the reference doc for what `extra_headers` needs — the session-id header is orca's; z-ai/glm-5.3-flash on orcarouter provider: konban PR #66 already validated this exact combo in the live repo. The comment \"this name belongs to the provider on the two lines above\" still holds — provider is still orcarouter, so the header stays.\n\nAlso check `src/content/docs/agents/reference.md` mention? Not needed.\n\nNow check whether there's a contract test that mirrors src/content/delegates into dist listing, and whether agents.md docs reference deepseek. Let me grep for deepseek in src/.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "9 matching line(s) under src (case-sensitive):\n\nsrc/content/agent-definitions/engineer.md:4:provider: orcarouter-responses\nsrc/content/agent-definitions/engineer.md:5:model: deepseek/deepseek-v4.1-flash\nsrc/content/agent-definitions/designer.md:10:provider: orcarouter-responses\nsrc/content/agent-definitions/designer.md:11:model: deepseek/deepseek-v4.1-flash\nsrc/content/agent-definitions/auditor.md:4:provider: orcarouter-responses\nsrc/content/agent-definitions/auditor.md:5:model: deepseek/deepseek-v4.1-flash\nsrc/content/agent-definitions/atomaton.md:6:# `orcarouter-responses` for it is a 404. See `vision` below for what that costs.\nsrc/content/agent-definitions/reviewer.md:4:provider: orcarouter-responses\nsrc/content/agent-definitions/reviewer.md:5:model: deepseek/deepseek-v4.1-flash",
+      "tool_call_id": "call_f2920917ac064fd894171248"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_e367302e925144d09bcbba83",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun run synth >/tmp/atomaton-workspace/synth.log 2>&1; echo \\\"exit=$?\\\"; tail -3 /tmp/atomaton-workspace/synth.log; git status --short | head\",\"timeout_seconds\":240}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"exit=0\\nbuild-dist: bundled 14 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/tools -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/tools\\nbuild-dist: copied static content: /home/runner/work/atomaton/atomaton/src/content -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton\\nbuild-dist: wrote .github/atomaton-release.json for v0.36.3 (146 files)\\n M src/content/delegates/delegate_large/agent.md\\n M src/content/delegates/delegate_readonly_large/agent.md\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":818}",
+      "tool_call_id": "call_e367302e925144d09bcbba83"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_95f23f5dc51140078dba9c90",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"grep -n \\\"provider:\\\\|model:\\\" dist/.github/atomaton/delegates/delegate_large/agent.md dist/.github/atomaton/delegates/delegate_readonly_large/agent.md | head -6; echo ---; grep -rn \\\"delegate_large\\\\|delegate_readonly_large\\\" tests/ 2>/dev/null | head -10\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"dist/.github/atomaton/delegates/delegate_large/agent.md:36:provider: orcarouter\\ndist/.github/atomaton/delegates/delegate_large/agent.md:37:model: z-ai/glm-5.3-flash\\ndist/.github/atomaton/delegates/delegate_readonly_large/agent.md:13:provider: orcarouter\\ndist/.github/atomaton/delegates/delegate_readonly_large/agent.md:14:model: z-ai/glm-5.3-flash\\n---\\ntests/contract/agent-definitions.test.ts:232:      [\\\"delegate\\\", \\\"delegate_large\\\"],\\ntests/contract/agent-definitions.test.ts:233:      [\\\"delegate_readonly\\\", \\\"delegate_readonly_large\\\"],\\ntests/contract/external-claims.test.ts:20: * tools long after the roster had renamed those folders to `delegate_large` and\\ntests/contract/external-claims.test.ts:21: * `delegate_readonly_large`. Nothing read that page against the roster, so nothing\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":199}",
+      "tool_call_id": "call_95f23f5dc51140078dba9c90"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_b3e238c652d24e8d8086d171",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"limit\":40,\"offset\":215,\"path\":\"tests/contract/agent-definitions.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "tests/contract/agent-definitions.test.ts lines 215-254 of 331\n\n215\t        [...requested].sort(),\n216\t        `${name}/agent.md and ${name}/tools.yaml disagree. Atoma resolves the definition's ` +\n217\t          \"mcp_servers against the tools file the sub-run is handed, and a name in one that is \" +\n218\t          \"not in the other is a server that does not start.\",\n219\t      ).toEqual([...declared].sort());\n220\t    }\n221\t  });\n222\t\n223\t  /**\n224\t   * The free tier is a property of the model a folder names, and the description a\n225\t   * caller reads is built from that field — not from the folder name. A pair whose\n226\t   * two folders name the same model would offer one tool at two prices and describe\n227\t   * both as free, which is the drift this checks for.\n228\t   */\n229\t  test(\"a writing folder and its read-only sibling declare the same servers\", () => {\n230\t    const byName = new Map(listed().map((entry) => [entry.name, entry]));\n231\t    for (const [plain, large] of [\n232\t      [\"delegate\", \"delegate_large\"],\n233\t      [\"delegate_readonly\", \"delegate_readonly_large\"],\n234\t    ] as const) {\n235\t      expect(byName.has(plain), `${plain} must be in the roster`).toBe(true);\n236\t      expect(byName.has(large), `${large} must be in the roster`).toBe(true);\n237\t      const servers = (name: string): string[] =>\n238\t        Object.keys(\n239\t          (Bun.YAML.parse(readFileSync(join(DELEGATES_DIR, name, \"tools.yaml\"), \"utf8\")) as {\n240\t            servers?: Record<string, unknown>;\n241\t          }).servers ?? {},\n242\t        ).sort();\n243\t      expect(\n244\t        servers(large),\n245\t        `${plain} and ${large} are one role at two tiers, so they must reach the same servers. ` +\n246\t          \"A caller told to try one and fall back to the other would get a different reach by \" +\n247\t          \"falling back, which is not the choice it was offered.\",\n248\t      ).toEqual(servers(plain));\n249\t    }\n250\t  });\n251\t});\n252\t\n253\t/**\n254\t * Every agent's delegate stays inside what the agent itself holds.\n\n[77 more lines. Continue with read(path: \"tests/contract/agent-definitions.test.ts:255\"), or add offset: 255 to this call.]",
+      "tool_call_id": "call_b3e238c652d24e8d8086d171"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_47efd76eab154b56a6f8e683",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun test tests/contract/agent-definitions.test.ts tests/contract/external-claims.test.ts 2>&1 | tail -12\",\"timeout_seconds\":180}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"\\ntests/contract/external-claims.test.ts:\\n(pass) a claim about a system outside this repository > src/entrypoints/tools/mcp/web.ts names the signal the reader will see [0.18ms]\\n(pass) a claim about a system outside this repository > src/content/skills/research/web-search/SKILL.md names the signal the reader will see [0.06ms]\\n(pass) a claim about a system outside this repository > src/content/skills/engineering/secrets-in-a-check/SKILL.md names the signal the reader will see [0.06ms]\\n(pass) the delegate tools a page names > docs/tools/reference.md names only names the roster has [0.21ms]\\n(pass) the delegate tools a page names > src/content/README.md names only names the roster has [0.06ms]\\n\\n 20 pass\\n 0 fail\\n 90 expect() calls\\nRan 20 tests across 2 files. [14.00ms]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":210}",
+      "tool_call_id": "call_47efd76eab154b56a6f8e683"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_f958ca0f6bad413fbf51e9b3",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun test 2>&1 | tail -6\",\"timeout_seconds\":600}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"working_directory\":\"/home/runner/work/atomaton/atomaton\",\"stdout\":\"\\n 3585 pass\\n 6 skip\\n 0 fail\\n 11644 expect() calls\\nRan 3591 tests across 254 files. [491.59s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":491805}",
+      "tool_call_id": "call_f958ca0f6bad413fbf51e9b3"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_0995be546fde43fea669311b",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\":\"Switch delegate_large and delegate_readonly_large off the Responses route\\n\\ndeepseek/deepseek-v4.1-flash on orcarouter-responses has been failing\\nevery sub-run with upstream_unavailable since 12/6 (konban #65: 15\\nreproductions, this repository's issue: a 16th). The same provider and\\nmodel work for the top-level agents, so the route the sub-runs take is\\nthe difference; the model's Responses channel is withdrawn at the\\nprovider side and is not fixable here.\\n\\nMove both large delegates to the chat-completions route, the same\\nprovider and model konban PR #66 already uses for them:\\nprovider orcarouter, model z-ai/glm-5.3-flash. The free delegates are\\nuntouched. engineer/reviewer/designer/auditor stay on Responses, which\\nis out of scope for this change.\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "call_0995be546fde43fea669311b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_b5fb227026694604988dca33",
+          "type": "function",
+          "function": {
+            "name": "create_pr",
+            "arguments": "{\"body\":\"## What changed\\n\\n`delegate_large` and `delegate_readonly_large` move off the Responses route:\\n\\n- `src/content/delegates/delegate_large/agent.md:36-37`\\n- `src/content/delegates/delegate_readonly_large/agent.md:13-14`\\n\\nBoth now declare `provider: orcarouter` and `model: z-ai/glm-5.3-flash` — the same provider/model pair konban PR #66 already switched these two delegates to.\\n\\n## Why\\n\\nThe old pair (`orcarouter-responses` + `deepseek/deepseek-v4.1-flash`) has failed every sub-run before the model was reached with `the Responses API reported a failed response (status 'failed'): upstream_unavailable`, since 12/6 — 15 reproductions in konban #65 and a 16th live reproduction in the diagnosing run for this issue.\\n\\nThe evidence points at the provider's Responses channel for that model, not at the sub-run call shape:\\n\\n- The same provider and model work for the top-level agents, so the failing thing is the Responses route as the sub-runs take it.\\n- A free `delegate` call in the same run got as far as a `402 free_quota_exhausted` business error, so the sub-run mechanism (credentials, tools file, MCP servers) works; the failure is isolated to the Responses path.\\n- `/v1/models` advertises `openai-response` support for the model, but `/api/pricing` lists it with only `[\\\"anthropic\\\",\\\"openai\\\"]` — consistent with the Responses channel having been withdrawn on the provider side.\\n\\nchat-completions (`orcarouter`) is alive in this project and the price is near-identical (prompt $0.15/M same, completion $0.60→$0.50/M).\\n\\n## Scope\\n\\n- The free delegates (`delegate`, `delegate_readonly`) are untouched.\\n- `engineer` / `reviewer` / `designer` / `auditor` stay on Responses, per the issue's instruction — switching them is a capability trade-off and out of scope.\\n\\n## Validation\\n\\n- Full contract suite: `bun test` — 3585 pass, 0 fail (including `agent-definitions.test.ts`, which checks the large/readonly sibling pairs, and `external-claims.test.ts`).\\n- `bun run synth` — dist copy carries the new provider/model lines.\\n- `atoma validate` on the edited definition reports `provider 'orcarouter' is known`. (It also fails every delegate tools file on an unrelated pre-existing parse quirk with `watch: {}` / `servers:` — the same failure it reports for the untouched definitions and for `tools/defaults.yaml`, so it is the validator's reader, not this change.)\\n\\n## Part of\\n\\nPart of #1097\",\"reviewer\":\"reviewer\",\"title\":\"Switch delegate_large and delegate_readonly_large to the chat-completions route\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1100,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1100\",\"base\":\"\",\"validation_dispatched\":true}",
+      "tool_call_id": "call_b5fb227026694604988dca33"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 2,
-      "snapshot_hash": "d577997e8bd1a6752277cb150b5e2cf756d5e8ee6e131b177af20c4062b662da",
-      "version": 1,
+      "event_count": 3,
+      "session_number": "1097",
+      "snapshot_hash": "714aba8cef7394566d42f0e8af9d68d06c57b6841548cd35c5b3dc351f5ba20f",
       "type": "issue",
-      "session_number": "1097"
+      "version": 1
     }
   },
   "atoma_runs": [
@@ -1094,6 +1688,31 @@
       "seconds": 41,
       "server_calls": {},
       "started": "2026-12-08T12:15:20Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-08T12:33:16Z",
+      "ended_because": "completed",
+      "iterations": 24,
+      "loop_recoveries": 0,
+      "messages": 170,
+      "seconds": 663,
+      "server_calls": {
+        "files": {
+          "edit": 2,
+          "glob": 3,
+          "grep": 3,
+          "read": 8
+        },
+        "github": {
+          "commit_and_push": 1,
+          "create_pr": 1
+        },
+        "shell": {
+          "bash": 12
+        }
+      },
+      "started": "2026-12-08T12:22:13Z"
     }
   ]
 }
