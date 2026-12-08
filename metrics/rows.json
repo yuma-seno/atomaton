@@ -11350,8 +11350,8 @@
   {
     "path": "sessions/issue-1128/engineer.json",
     "agent": "engineer",
-    "messages": 200,
-    "calls": 98,
+    "messages": 209,
+    "calls": 101,
     "failed": 0,
     "refused": 0,
     "skills": [
@@ -11368,9 +11368,9 @@
       "update_pr": 3,
       "get_pr": 1,
       "get_issue": 1,
-      "get_check_runs": 1,
+      "get_check_runs": 2,
       "get_pr_reviews": 1,
-      "get_issue_comments": 2,
+      "get_issue_comments": 4,
       "list_pr_review_comments": 1,
       "check_merge_readiness": 1,
       "load_skill": 1
@@ -11459,6 +11459,33 @@
           }
         },
         "started": "2026-12-08T19:10:03Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-08T19:30:41Z",
+        "ended_because": "completed",
+        "iterations": 3,
+        "loop_recoveries": 0,
+        "messages": 207,
+        "seconds": 20,
+        "server_calls": {
+          "github": {
+            "get_check_runs": 1,
+            "get_issue_comments": 2
+          }
+        },
+        "started": "2026-12-08T19:30:21Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-08T19:30:49Z",
+        "ended_because": "completed",
+        "iterations": 1,
+        "loop_recoveries": 0,
+        "messages": 209,
+        "seconds": 8,
+        "server_calls": {},
+        "started": "2026-12-08T19:30:41Z"
       }
     ]
   },
