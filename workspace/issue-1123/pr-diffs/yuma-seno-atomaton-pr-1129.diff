@@ -1,0 +1,1453 @@
+diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
+index da4150ed..527301de 100644
+--- a/src/adapters/github/tags.ts
++++ b/src/adapters/github/tags.ts
+@@ -496,6 +496,19 @@ export const HOLD_TAG = stringTag("hold", "validation");
+  */
+ export const WORKFLOW_NOTICE_TAG = stringTag("workflow-notice", "posted");
+ 
++/**
++ * The notice saying a run's session could not be saved — so the store still holds
++ * whatever an earlier run left there, and the next run here continues from that.
++ *
++ * The session store is the one place a run's own history lives, and a failed save used
++ * to be a `::warning::` in a log nobody reads after the fact. The thread is what the
++ * next run — and the person deciding whether to resume — actually reads, so the loss is
++ * recorded there. `save-agent-session.ts` posts it and reads it back; the tag is what
++ * that read-back looks for, and what tells a later reader this comment is the
++ * machinery's record rather than a remark about one.
++ */
++export const SESSION_UNSAVED_TAG = stringTag("session", "unsaved");
++
+ /**
+  * The machinery's notice that preserves a removed person's comment, and the id of the
+  * comment it quotes.
+diff --git a/src/entrypoints/machinery/fetch-events.test.ts b/src/entrypoints/machinery/fetch-events.test.ts
+index 28bc7844..556fc20c 100644
+--- a/src/entrypoints/machinery/fetch-events.test.ts
++++ b/src/entrypoints/machinery/fetch-events.test.ts
+@@ -52,6 +52,9 @@ describe("fetch-events.ts", () => {
+       const out = parseGithubOutput(readFileSync(outputFile, "utf8"));
+       expect(out.session_type).toBe("issue");
+       expect(out.session_number).toBe("5");
++      // Every read answered, so an event's absence from this file is a fact about the
++      // thread rather than about the fetch.
++      expect(out.context_complete).toBe("true");
+     } finally {
+       rmSync(dir, { recursive: true, force: true });
+     }
+@@ -326,6 +329,53 @@ describe("fetch-events.ts", () => {
+       // And it says so, so a human is not left guessing whose fault it was.
+       expect(r.stderr).toContain("::warning::");
+       expect(r.stderr).toContain("reviews on #9");
++      // The merge step may only record a deletion from a read that reached everything
++      // it needed, and this one did not.
++      expect(parseGithubOutput(readFileSync(outputFile, "utf8")).context_complete).toBe("false");
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
++  });
++
++  // The case that reaches the session: a thread read that failed leaves an events file
++  // holding the issue and none of its comments. `reconcile-github-session.ts` used to
++  // read that absence as everyone having deleted their comments, so the file has to
++  // say the read did not complete. A 404 rather than a 5xx because `ghRead` retries
++  // what looks transient, and the point here is the flag, not the backoff.
++  test("a thread that could not be read is not a thread without comments", () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-fetch-unread-"));
++    try {
++      const outFile = join(dir, "events.json");
++      const outputFile = join(dir, "out");
++      writeFileSync(outputFile, "");
++      const r = runWithFakeGh(
++        scriptPath("fetch-events.ts"),
++        ["--type", "issue", "--number", "5", "--out", outFile],
++        {
++          env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: outputFile },
++          rules: [
++            { match: ["pr", "list"], stdout: "[]" },
++            { match: ["issues/5/comments"], stdout: "gh: Not Found (HTTP 404)", code: 1 },
++            {
++              match: ["issues/5"],
++              stdout: JSON.stringify({
++                number: 5,
++                title: "Fix the bug",
++                body: "Please fix it.",
++                labels: [],
++                user: { login: "alice" },
++                created_at: "2026-01-01T00:00:00Z",
++              }),
++            },
++          ],
++        },
++      );
++
++      expect(r.status, `fetch-events.ts exited ${r.status}:\n${r.stderr}`).toBe(0);
++      const events = JSON.parse(readFileSync(outFile, "utf8")) as { event_type: string }[];
++      expect(events.map((e) => e.event_type)).toEqual(["issue_opened"]);
++      expect(r.stderr).toContain("Could not fetch comments on #5");
++      expect(parseGithubOutput(readFileSync(outputFile, "utf8")).context_complete).toBe("false");
+     } finally {
+       rmSync(dir, { recursive: true, force: true });
+     }
+diff --git a/src/entrypoints/machinery/fetch-events.ts b/src/entrypoints/machinery/fetch-events.ts
+index 4b400fa6..1c4bc9f8 100644
+--- a/src/entrypoints/machinery/fetch-events.ts
++++ b/src/entrypoints/machinery/fetch-events.ts
+@@ -128,6 +128,18 @@ export interface FetchEventsResult {
+   events: GithubEvent[];
+   sessionType: "issue" | "pr";
+   sessionNumber: number;
++  /**
++   * Whether every read this snapshot needed answered.
++   *
++   * The difference between "this comment is not on the thread" and "this comment was
++   * not in the list I could read" is the whole value of the events file to
++   * `reconcile-github-session.ts`: it takes an event's absence for a deletion and
++   * writes a tombstone into the session, so an incomplete snapshot would record the
++   * comments of a transient GitHub failure as deleted. Absence from a complete read is
++   * the read-back that establishes a deletion; absence from a partial one establishes
++   * nothing, and the flag is how that reaches the reconciler.
++   */
++  complete: boolean;
+ }
+ 
+ function repoParts(): [string, string] {
+@@ -151,13 +163,18 @@ function repoParts(): [string, string] {
+  * that only enrich degrade to empty and say so, and only what the run cannot
+  * have a subject without — the issue or the pull request itself — still fails.
+  *
++ * `unread` is what keeps the degradation from becoming a false statement about the
++ * thread: a list that did not answer is not a list that answered "nothing", and the
++ * reconciler is told which one this was (`FetchEventsResult.complete`).
++ *
+  * The diff already worked this way — `readPullRequestDiff` answers `known: false` and
+  * this carries on with no diff — and this applies the same judgement to the rest.
+  */
+-function contextList<T>(what: string, ...args: string[]): T[] {
++function contextList<T>(unread: string[], what: string, ...args: string[]): T[] {
+   try {
+     return ghPaginated<T>(...args);
+   } catch (error) {
++    unread.push(what);
+     console.error(
+       `::warning::Could not fetch ${what}: ${(error as Error).message}. Continuing without it — the run has less context than usual.`,
+     );
+@@ -172,12 +189,14 @@ function contextList<T>(what: string, ...args: string[]): T[] {
+  *
+  * A failed read is a warning and an empty list, the policy `contextList` had for the
+  * same reads: this is enrichment, and a run whose thread could not be read still
+- * works, with less context than usual.
++ * works, with less context than usual. It is recorded as unread for the same reason
++ * as there: an empty list here is not a thread without comments.
+  */
+-function threadComments(what: string, repo: string, number: number): Comment[] {
++function threadComments(unread: string[], what: string, repo: string, number: number): Comment[] {
+   try {
+     return listComments(repo, number);
+   } catch (error) {
++    unread.push(what);
+     console.error(
+       `::warning::Could not fetch ${what}: ${(error as Error).message}. Continuing without it — the run has less context than usual.`,
+     );
+@@ -204,6 +223,7 @@ function requiredJson<T>(what: string, ...args: string[]): T {
+ }
+ 
+ function fetchIssueEvents(
++  unread: string[],
+   owner: string,
+   repo: string,
+   issueNum: number,
+@@ -236,7 +256,7 @@ function fetchIssueEvents(
+     created_at: issue.created_at,
+   };
+ 
+-  const comments = threadComments(`comments on #${issueNum}`, `${owner}/${repo}`, issueNum);
++  const comments = threadComments(unread, `comments on #${issueNum}`, `${owner}/${repo}`, issueNum);
+   // The guard deletes a person's comment made while an agent is working, and the
+   // deletion is not instant. The model's context is built from this list, so it has
+   // to see the thread the guard is producing -- otherwise the agent reads a comment
+@@ -257,7 +277,13 @@ function fetchIssueEvents(
+   return [openedEvent, ...commentEvents];
+ }
+ 
+-function fetchPrEvents(owner: string, repo: string, number: number, maxDiffChars: number): { events: GithubEvent[]; parentIssue?: number } {
++function fetchPrEvents(
++  unread: string[],
++  owner: string,
++  repo: string,
++  number: number,
++  maxDiffChars: number,
++): { events: GithubEvent[]; parentIssue?: number } {
+   // The whole REST object rather than a `--json` projection: this is the model's
+   // context for the pull request, so it wants every field the object carries --
+   // including ones nothing here reads yet. `readPullRequestObject` exists for exactly
+@@ -286,6 +312,7 @@ function fetchPrEvents(owner: string, repo: string, number: number, maxDiffChars
+   });
+ 
+   const diffRead = readPullRequestDiff(`${owner}/${repo}`, number);
++  if (!diffRead.known) unread.push(`diff of #${number}`);
+   const diff = diffRead.known ? diffRead.diff : "";
+   if (diff) {
+     const truncated = diff.slice(0, maxDiffChars);
+@@ -301,7 +328,7 @@ function fetchPrEvents(owner: string, repo: string, number: number, maxDiffChars
+     });
+   }
+ 
+-  const prComments = threadComments(`comments on #${number}`, `${owner}/${repo}`, number);
++  const prComments = threadComments(unread, `comments on #${number}`, `${owner}/${repo}`, number);
+   // Same shaping as the issue path: the model must not read a comment the guard is
+   // removing. See `keptCommentIds`.
+   const keptPrComments = keptCommentIds(prComments);
+@@ -325,6 +352,7 @@ function fetchPrEvents(owner: string, repo: string, number: number, maxDiffChars
+   // throws — `contextList` logs and answers an empty list — because a run with the pull
+   // request and no reviews is still a run.
+   const reviews = contextList<GhReviewApi>(
++    unread,
+     `reviews on #${number}`,
+     "api",
+     `repos/${owner}/${repo}/pulls/${number}/reviews`,
+@@ -343,6 +371,7 @@ function fetchPrEvents(owner: string, repo: string, number: number, maxDiffChars
+   // projections of one list, each exercised by a different caller; see that tool's
+   // comment for why it is not a second read of the pull request either.
+   const inlineComments = contextList<GhReviewCommentApi>(
++    unread,
+     `inline review comments on #${number}`,
+     "api",
+     `repos/${owner}/${repo}/pulls/${number}/comments`,
+@@ -392,10 +421,13 @@ function linkedPrNumbers(owner: string, repo: string, issueNumber: number): numb
+     .map((pr) => pr.number);
+ }
+ 
+-function tryLinkedPrNumbers(owner: string, repo: string, issueNumber: number): number[] {
++function tryLinkedPrNumbers(unread: string[], owner: string, repo: string, issueNumber: number): number[] {
+   try {
+     return linkedPrNumbers(owner, repo, issueNumber);
+   } catch {
++    // A search that failed finds no linked PR, and their events are then missing from
++    // the snapshot for a reason that has nothing to do with the thread.
++    unread.push(`linked PR search for Issue #${issueNumber}`);
+     console.error(`::warning::Could not search linked PRs for Issue #${issueNumber}; using the available context.`);
+     return [];
+   }
+@@ -403,14 +435,18 @@ function tryLinkedPrNumbers(owner: string, repo: string, issueNumber: number): n
+ 
+ function appendPrEvents(
+   events: GithubEvent[],
++  unread: string[],
+   owner: string,
+   repo: string,
+   prNumber: number,
+   maxDiffChars: number,
+ ): void {
+   try {
+-    events.push(...fetchPrEvents(owner, repo, prNumber, maxDiffChars).events);
++    events.push(...fetchPrEvents(unread, owner, repo, prNumber, maxDiffChars).events);
+   } catch {
++    // The pull request's whole set of events is now missing; whatever a failed fetch
++    // of ANY of them left behind is not the thread.
++    unread.push(`linked PR #${prNumber}`);
+     console.error(`::warning::Could not fetch linked PR #${prNumber}; skipping it.`);
+   }
+ }
+@@ -421,30 +457,35 @@ export function fetchEvents(
+   maxDiffChars: number,
+ ): FetchEventsResult {
+   const [owner, repo] = repoParts();
++  /** The reads that did not answer; empty means this snapshot is the whole thread. */
++  const unread: string[] = [];
+ 
+   if (type === "issue") {
+-    const events = fetchIssueEvents(owner, repo, number, "issue_opened", "issue_comment", "issue");
+-    for (const prNumber of tryLinkedPrNumbers(owner, repo, number)) {
+-      appendPrEvents(events, owner, repo, prNumber, maxDiffChars);
++    const events = fetchIssueEvents(unread, owner, repo, number, "issue_opened", "issue_comment", "issue");
++    for (const prNumber of tryLinkedPrNumbers(unread, owner, repo, number)) {
++      appendPrEvents(events, unread, owner, repo, prNumber, maxDiffChars);
+     }
+     events.sort((a, b) => a.created_at.localeCompare(b.created_at));
+-    return { events, sessionType: "issue", sessionNumber: number };
++    return { events, sessionType: "issue", sessionNumber: number, complete: unread.length === 0 };
+   }
+ 
+-  const prResult = fetchPrEvents(owner, repo, number, maxDiffChars);
++  const prResult = fetchPrEvents(unread, owner, repo, number, maxDiffChars);
+   let events = [...prResult.events];
+   if (prResult.parentIssue) {
+     try {
+-      events = fetchIssueEvents(owner, repo, prResult.parentIssue, "issue_opened", "issue_comment", "issue");
+-      const relatedPrNumbers = new Set([number, ...tryLinkedPrNumbers(owner, repo, prResult.parentIssue)]);
++      events = fetchIssueEvents(unread, owner, repo, prResult.parentIssue, "issue_opened", "issue_comment", "issue");
++      const relatedPrNumbers = new Set([number, ...tryLinkedPrNumbers(unread, owner, repo, prResult.parentIssue)]);
+       for (const relatedPrNumber of relatedPrNumbers) {
+         if (relatedPrNumber === number) events.push(...prResult.events);
+-        else appendPrEvents(events, owner, repo, relatedPrNumber, maxDiffChars);
++        else appendPrEvents(events, unread, owner, repo, relatedPrNumber, maxDiffChars);
+       }
+     } catch {
++      // The linked issue's body and comments are the conversation this PR joins, and
++      // they are now absent from the snapshot.
++      unread.push(`linked Issue #${prResult.parentIssue}`);
+       console.error(`::warning::Linked Issue #${prResult.parentIssue} not found or inaccessible — using PR-local context.`);
+       events.sort((a, b) => a.created_at.localeCompare(b.created_at));
+-      return { events, sessionType: "pr", sessionNumber: number };
++      return { events, sessionType: "pr", sessionNumber: number, complete: unread.length === 0 };
+     }
+   }
+ 
+@@ -453,6 +494,7 @@ export function fetchEvents(
+     events,
+     sessionType: prResult.parentIssue ? "issue" : "pr",
+     sessionNumber: prResult.parentIssue ?? number,
++    complete: unread.length === 0,
+   };
+ }
+ 
+@@ -473,7 +515,7 @@ function main(): void {
+   }
+ 
+   const maxDiffChars = Number(values["max-diff-chars"] ?? 30000);
+-  const { events, sessionType, sessionNumber } = fetchEvents(values.type, Number(values.number), maxDiffChars);
++  const { events, sessionType, sessionNumber, complete } = fetchEvents(values.type, Number(values.number), maxDiffChars);
+ 
+   // One place, because there are six kinds of body above -- issue, pull request,
+   // their comments, reviews, inline review comments -- and a seventh added later
+@@ -502,7 +544,9 @@ function main(): void {
+   });
+   writeFileSync(values.out, JSON.stringify(withoutBookkeeping, null, 2));
+ 
+-  writeStepOutput({ session_type: sessionType, session_number: sessionNumber });
++  // `context_complete` is what tells `reconcile-github-session.ts` whether an event's
++  // absence from this file is a deletion or an unread list.
++  writeStepOutput({ session_type: sessionType, session_number: sessionNumber, context_complete: String(complete) });
+ 
+   console.error(`Fetched ${events.length} events → ${values.out}`);
+ }
+diff --git a/src/entrypoints/machinery/lib/atomaton-data.ts b/src/entrypoints/machinery/lib/atomaton-data.ts
+index 377054b9..e1f6eeb1 100644
+--- a/src/entrypoints/machinery/lib/atomaton-data.ts
++++ b/src/entrypoints/machinery/lib/atomaton-data.ts
+@@ -50,23 +50,61 @@ export function nextArchiveSessionPath(
+   return `${sessionDir(type, number)}/${ARCHIVE_DIR}/${agent}-${nextNumber}.json`;
+ }
+ 
++/**
++ * What the store says about a session path.
++ *
++ * `absent` and `failed` were one `undefined`, and the difference is the whole reason
++ * this type exists: a run that could not read `atomaton-data` restored nothing,
++ * rebuilt a session from the thread alone, and then saved that over the real one.
++ * "There is no session here" is a fact a run may start from; "I could not look" is
++ * not, and the only safe answer to it is to stop.
++ */
++export type StoredSession =
++  | { kind: "found"; content: string }
++  | { kind: "absent" }
++  | { kind: "failed"; why: string };
++
+ /**
+  * Reads `targetPath`'s content from the `atomaton-data` branch's tip on
+  * `origin`, WITHOUT checking out or otherwise disturbing the current
+  * working tree/branch (just `git fetch` + `git show <ref>:<path>`).
+- * Returns undefined if the branch, or the file within it, doesn't exist yet.
++ *
++ * `ls-remote` comes first because a repository's first run has no branch yet, and
++ * that is `absent`: a failed `fetch` on its own cannot tell "no branch" from "the
++ * remote did not answer", and reading the second as the first is how a transient
++ * failure erased a real session.
+  */
+-export function restoreSession(targetPath: string): string | undefined {
+-  if (gitRun("fetch", "origin", DATA_BRANCH, "--depth=1").code !== 0) {
+-    return undefined;
++export function restoreSession(targetPath: string): StoredSession {
++  const head = gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH);
++  if (head.code !== 0) {
++    // 2 is git's own word for "--exit-code found no matching ref"; anything else is
++    // the remote failing to answer, which is not an answer about this session.
++    if (head.code === 2) return { kind: "absent" };
++    return {
++      kind: "failed",
++      why: `could not reach ${DATA_BRANCH}: ${head.stderr || head.stdout || `git exited ${head.code}`}`,
++    };
+   }
+-  if (gitRun("cat-file", "-e", `origin/${DATA_BRANCH}:${targetPath}`).code !== 0) {
+-    return undefined;
++  const fetched = gitRun("fetch", "origin", DATA_BRANCH, "--depth=1");
++  if (fetched.code !== 0) {
++    return {
++      kind: "failed",
++      why: `could not fetch ${DATA_BRANCH}: ${fetched.stderr || fetched.stdout || "(no output)"}`,
++    };
+   }
+-  const shown = gitRun("show", `origin/${DATA_BRANCH}:${targetPath}`);
+-  return shown.code === 0 ? shown.stdout : undefined;
++  const ref = `origin/${DATA_BRANCH}:${targetPath}`;
++  if (gitRun("cat-file", "-e", ref).code !== 0) return { kind: "absent" };
++  const shown = gitRun("show", ref);
++  if (shown.code !== 0) {
++    return {
++      kind: "failed",
++      why: `could not read ${ref}: ${shown.stderr || shown.stdout || "(no output)"}`,
++    };
++  }
++  return { kind: "found", content: shown.stdout };
+ }
+ 
++
+ /** `git` with something on its stdin, which `gitRun` has no way to supply. */
+ function gitPipe(input: string, ...args: string[]): { code: number; stdout: string; stderr: string } {
+   const proc = Bun.spawnSync({ cmd: ["git", ...args], stdin: Buffer.from(input), stdout: "pipe", stderr: "pipe" });
+@@ -80,9 +118,12 @@ function gitPipe(input: string, ...args: string[]): { code: number; stdout: stri
+ /**
+  * Read one file from the tip of `branch`, without disturbing the working tree.
+  *
+- * `restoreSession` with the branch as a parameter. Kept separate rather than
+- * generalising that one, because its name is what tells a reader which of the two
+- * stores they are looking at, and the two have opposite rules about history.
++ * `restoreSession` with the branch as a parameter, minus its three-way answer: an
++ * index that is not there and an index that could not be read are both "rebuild it
++ * from the API", so telling them apart would change what no caller does. Kept
++ * separate rather than generalising that one, because its name is what tells a
++ * reader which of the two stores they are looking at, and the two have opposite
++ * rules about history.
+  */
+ export function restoreFromBranch(branch: string, targetPath: string): string | undefined {
+   const fetched = gitRun("fetch", "origin", branch, "--depth=1");
+@@ -156,9 +197,13 @@ export function saveAsOnlyCommit(
+   }
+   return undefined;
+ }
+-function gitIn(cwd: string, ...args: string[]): { code: number; stdout: string } {
++function gitIn(cwd: string, ...args: string[]): { code: number; stdout: string; stderr: string } {
+   const proc = Bun.spawnSync({ cmd: ["git", ...args], cwd, stdout: "pipe", stderr: "pipe" });
+-  return { code: proc.exitCode ?? 1, stdout: proc.stdout ? proc.stdout.toString("utf8").trim() : "" };
++  return {
++    code: proc.exitCode ?? 1,
++    stdout: proc.stdout ? proc.stdout.toString("utf8").trim() : "",
++    stderr: proc.stderr ? proc.stderr.toString("utf8").trim() : "",
++  };
+ }
+ 
+ /**
+@@ -171,23 +216,39 @@ function gitIn(cwd: string, ...args: string[]): { code: number; stdout: string }
+  * Uses a separate git worktree (unlike `restoreSession`, which is a safe
+  * read-only `git show`) so the CURRENT checkout/branch -- which may hold the
+  * agent's own real, possibly-uncommitted code changes at this point in the
+- * job -- is never disturbed. Returns true if the save succeeded (or the
+- * content was already identical -- a no-op "save").
++ * job -- is never disturbed.
++ *
++ * Undefined when the session is written and pushed (or the content was already
++ * identical -- a no-op "save"). Otherwise why it was not, the shape
++ * `saveAsOnlyCommit` answers with and for the same reason: the caller's notice has
++ * to be able to say what failed, and a `false` threw that away. The reason is
++ * bounded to git's own stderr: no session content and no credential travels either
++ * way.
+  */
+-export function saveSession(targetPath: string, content: string, commitMessage: string): boolean {
++export function saveSession(targetPath: string, content: string, commitMessage: string): string | undefined {
+   if (gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH).code !== 0) {
+     gitRun("config", "user.email", "action@github.com");
+     gitRun("config", "user.name", "GitHub Actions");
+     // 4b825dc6... is Git's canonical empty-tree SHA (never changes).
+     const commit = gitRun("commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", `init: ${DATA_BRANCH} session store`).stdout;
+-    gitRun("push", "origin", `${commit}:refs/heads/${DATA_BRANCH}`);
++    const created = gitRun("push", "origin", `${commit}:refs/heads/${DATA_BRANCH}`);
++    if (created.code !== 0) {
++      return `could not create ${DATA_BRANCH}: ${created.stderr || created.stdout || "(no output)"}`;
++    }
+   }
+ 
+-  gitRun("fetch", "origin", DATA_BRANCH);
++  const fetched = gitRun("fetch", "origin", DATA_BRANCH);
++  if (fetched.code !== 0) {
++    return `could not fetch ${DATA_BRANCH}: ${fetched.stderr || fetched.stdout || "(no output)"}`;
++  }
+   const worktreeDir = mkdtempSync(join(tmpdir(), "atomaton-data-wt-"));
+-  gitRun("worktree", "add", worktreeDir, `origin/${DATA_BRANCH}`);
++  const added = gitRun("worktree", "add", worktreeDir, `origin/${DATA_BRANCH}`);
++  if (added.code !== 0) {
++    rmSync(worktreeDir, { recursive: true, force: true });
++    return `could not check out ${DATA_BRANCH}: ${added.stderr || added.stdout || "(no output)"}`;
++  }
+ 
+-  let saved = false;
++  let why: string | undefined;
+   try {
+     gitIn(worktreeDir, "config", "user.email", "action@github.com");
+     gitIn(worktreeDir, "config", "user.name", "GitHub Actions");
+@@ -202,16 +263,16 @@ export function saveSession(targetPath: string, content: string, commitMessage:
+       gitIn(worktreeDir, "add", targetPath);
+ 
+       if (gitIn(worktreeDir, "diff", "--cached", "--quiet").code === 0) {
+-        saved = true;
+-        break;
++        return undefined;
+       }
+ 
+       gitIn(worktreeDir, "commit", "-m", commitMessage);
+ 
+-      if (gitIn(worktreeDir, "push", "origin", `HEAD:${DATA_BRANCH}`).code === 0) {
+-        saved = true;
+-        break;
++      const pushed = gitIn(worktreeDir, "push", "origin", `HEAD:${DATA_BRANCH}`);
++      if (pushed.code === 0) {
++        return undefined;
+       }
++      why = `could not push to ${DATA_BRANCH}: ${pushed.stderr || pushed.stdout || "(no output)"}`;
+ 
+       console.error(`Push attempt ${attempt} failed (concurrent push) -- resetting and retrying with a fresh pull...`);
+       Bun.sleepSync(attempt * 2000);
+@@ -221,7 +282,7 @@ export function saveSession(targetPath: string, content: string, commitMessage:
+     rmSync(worktreeDir, { recursive: true, force: true });
+   }
+ 
+-  return saved;
++  return why ?? `could not write ${targetPath} to ${DATA_BRANCH}`;
+ }
+ 
+ /**
+diff --git a/src/entrypoints/machinery/reconcile-github-session.test.ts b/src/entrypoints/machinery/reconcile-github-session.test.ts
+index 3ad47ede..2d6c8ddb 100644
+--- a/src/entrypoints/machinery/reconcile-github-session.test.ts
++++ b/src/entrypoints/machinery/reconcile-github-session.test.ts
+@@ -1,6 +1,10 @@
+ import { describe, expect, test } from "bun:test";
++import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
+ import { mergeGithubContext, reconcileGithubSession } from "./reconcile-github-session.ts";
+ import type { Session } from "../../domain/work/session.ts";
++import { removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+ 
+ describe("reconcile-github-session.ts", () => {
+   test("persists stable GitHub context before history and appends only new events", () => {
+@@ -82,6 +86,8 @@ describe("reconcile-github-session.ts", () => {
+       third,
+       [{ ...issue, content: "Edited instruction" }, commentB],
+       "engineer",
++      // The whole thread as GitHub holds it: comment A is gone from it.
++      { complete: true },
+     ).mergedSession;
+ 
+     expect(final.messages!.map((message) => message.content)).toEqual([
+@@ -144,17 +150,39 @@ describe("reconcile-github-session.ts", () => {
+    * event that vanished from GitHub between two runs is marked deleted, because
+    * the agent has already seen it and silence would read as never having happened.
+    */
+-  test("an event that disappeared from GitHub is tombstoned, not dropped", () => {
++  test("an event that disappeared from a COMPLETE read is tombstoned, not dropped", () => {
+     const events = [
+       { id: "pr-1", event_type: "pr_opened", content: "PR body", author: "alice", created_at: "2026-05-27T09:00:00Z" },
+       { id: "pr-1-diff", event_type: "pr_diff", content: "diff", author: "github", created_at: "2026-05-27T09:01:00Z" },
+     ];
+     const first = reconcileGithubSession({ messages: [] }, events, "reviewer").mergedSession;
+-    const second = reconcileGithubSession(first, [events[0]!], "reviewer").mergedSession;
++    const second = reconcileGithubSession(first, [events[0]!], "reviewer", { complete: true }).mergedSession;
+ 
+     expect(second.messages!.map((message) => message.content)).toEqual(["PR body", "[Deleted GitHub pr_diff]"]);
+   });
+ 
++  /**
++   * The transient half of the same question. A fetch that could not read a list still
++   * writes an events file — one that is missing an event which is still on GitHub — and
++   * taking that absence for a deletion put "[Deleted GitHub pr_diff]" into the session
++   * for a diff nobody had deleted. Absence from a read that did not complete establishes
++   * nothing, so the event the session already holds is left exactly as it was.
++   */
++  test("an event missing from a read that did not complete is not tombstoned", () => {
++    const events = [
++      { id: "pr-1", event_type: "pr_opened", content: "PR body", author: "alice", created_at: "2026-05-27T09:00:00Z" },
++      { id: "pr-1-diff", event_type: "pr_diff", content: "diff", author: "github", created_at: "2026-05-27T09:01:00Z" },
++    ];
++    const first = reconcileGithubSession({ messages: [] }, events, "reviewer").mergedSession;
++    const second = reconcileGithubSession(first, [events[0]!], "reviewer", { complete: false }).mergedSession;
++    const third = reconcileGithubSession(second, [events[0]!], "reviewer").mergedSession;
++
++    expect(second.messages!.map((message) => message.content)).toEqual(["PR body", "diff"]);
++    expect(second.messages![1]?.atoma_metadata?.deleted).toBeUndefined();
++    // And the same for a caller that does not say how far its read reached at all.
++    expect(third.messages!.map((message) => message.content)).toEqual(["PR body", "diff"]);
++  });
++
+   test("stores the processed snapshot even when no result comment is posted", () => {
+     const events = [
+       { id: "issue-1", event_type: "issue_opened", content: "Instruction", author: "alice", created_at: "2026-05-27T09:00:00Z" },
+@@ -180,7 +208,7 @@ describe("reconcile-github-session.ts", () => {
+       metadata: { github_context: { version: 1 as const } },
+     };
+ 
+-    const merged = mergeGithubContext(session, []);
++    const merged = mergeGithubContext(session, [], { complete: true });
+     expect(merged.messages!.map((message) => message.role)).toEqual(["user", "assistant", "tool"]);
+     expect(merged.messages![0]?.content).toBe("[Deleted GitHub issue_comment]");
+     expect(merged.messages![0]?.atoma_metadata?.deleted).toBe(true);
+@@ -334,3 +362,68 @@ describe("reconcile-github-session.ts", () => {
+     expect(keptTypes).toEqual(["pr_opened", "pr_diff", "pr_review"]);
+   });
+ });
++
++/**
++ * The same question at the seam the run actually crosses: `fetch-events.ts` writes
++ * `context_complete` and the merge step is told it. A session holding a comment that a
++ * degraded fetch could not see must come out of the merge unchanged, and the same
++ * session merged against a complete read must carry the deletion.
++ */
++describe("the events file's completeness decides what the session records as deleted", () => {
++  const events = [
++    { id: "issue-1", event_type: "issue_opened", content: "Issue #1: the task", author: "alice", created_at: "2026-05-27T09:00:00Z" },
++  ];
++  const session = {
++    messages: [
++      {
++        role: "user",
++        content: "a comment that is still on the thread",
++        atoma_metadata: { source: "github", layer: "github-context", event_type: "issue_comment", id: 101 },
++      },
++    ],
++    metadata: { github_context: { version: 1 } },
++  };
++
++  function mergeWith(contextComplete: string | undefined): Session {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-reconcile-"));
++    try {
++      const eventsFile = join(dir, "events.json");
++      const sessionFile = join(dir, "session.json");
++      const out = join(dir, "out.json");
++      writeFileSync(eventsFile, JSON.stringify(events));
++      writeFileSync(sessionFile, JSON.stringify(session));
++      const args = [
++        "--events", eventsFile,
++        "--agent-name", "engineer",
++        "--session", sessionFile,
++        "--out", out,
++      ];
++      if (contextComplete !== undefined) args.push("--context-complete", contextComplete);
++      const r = runWithFakeGh(scriptPath("reconcile-github-session.ts"), args, {});
++      expect(r.status, `reconcile-github-session.ts exited ${r.status}:\n${r.stderr}`).toBe(0);
++      return JSON.parse(readFileSync(out, "utf8")) as Session;
++    } finally {
++      removeTemp(dir);
++    }
++  }
++
++  test("a read that did not complete leaves the comment alone", () => {
++    for (const flag of ["false", undefined]) {
++      const merged = mergeWith(flag as string | undefined);
++      expect(merged.messages!.map((message) => message.content)).toEqual([
++        "a comment that is still on the thread",
++        "Issue #1: the task",
++      ]);
++      expect(merged.messages![0]?.atoma_metadata?.deleted).toBeUndefined();
++    }
++  });
++
++  test("a complete read that no longer holds the comment records the deletion", () => {
++    const merged = mergeWith("true");
++    expect(merged.messages!.map((message) => message.content)).toEqual([
++      "[Deleted GitHub issue_comment]",
++      "Issue #1: the task",
++    ]);
++    expect(merged.messages![0]?.atoma_metadata?.deleted).toBe(true);
++  });
++});
+diff --git a/src/entrypoints/machinery/reconcile-github-session.ts b/src/entrypoints/machinery/reconcile-github-session.ts
+index 27dbe8b5..f4dd7e66 100644
+--- a/src/entrypoints/machinery/reconcile-github-session.ts
++++ b/src/entrypoints/machinery/reconcile-github-session.ts
+@@ -15,14 +15,16 @@
+  *   2. Filter fetched GitHub events:
+  *        - keep issue/PR bodies, diffs, human comments, and other-agent comments
+  *        - exclude this agent's own result comments
+- *   3. Reconcile the filtered events into session.json by stable event ID.
++ *   3. Reconcile the filtered events into session.json by stable event ID. An event the
++ *      session already holds and this snapshot no longer does is marked deleted -- but
++ *      only when the snapshot read every list it needed (see `ReconcileOptions.complete`).
+  *   4. Compute a snapshot hash for change detection.
+  *   5. Write new_event_count/context_snapshot_hash/context_event_count/messages_before
+  *      to $GITHUB_OUTPUT.
+  *
+  * Usage:
+  *   reconcile-github-session.ts --events events.json --agent-name atomaton \
+- *     --session session.json --out session.json
++ *     --session session.json --out session.json [--agent-def PATH] [--context-complete true|false]
+  *
+  * It took a `--config` too, for a per-agent `agents.<name>.shared_context` filter.
+  * No config has ever had an `agents` key: the validator reports one as a setting
+@@ -47,6 +49,12 @@ export interface ReconcileGithubSessionArgs {
+   "agent-def"?: string;
+   session?: string;
+   out: string;
++  /**
++   * `true` when the events file is the whole thread — `fetch-events.ts`'s
++   * `context_complete`. Anything else, including absent, means the read could not be
++   * shown to have reached every list, and no deletion is recorded from it.
++   */
++  "context-complete"?: string;
+ }
+ 
+ export const ref = defineScript<ReconcileGithubSessionArgs>(import.meta.url);
+@@ -104,6 +112,7 @@ function reconcilePersistedGithubContext(
+   session: Session,
+   messages: GithubEventMessage[],
+   fetchedEventKeys: ReadonlySet<string>,
++  complete: boolean,
+ ): Session {
+   const incomingByKey = new Map(messages.map((message) => [githubEventKey(message)!, message]));
+   const seen = new Set<string>();
+@@ -121,7 +130,12 @@ function reconcilePersistedGithubContext(
+       reconciled.push(replacement);
+       seen.add(key);
+     } else if (!fetchedEventKeys.has(key) && !seen.has(key)) {
+-      reconciled.push(deletedGithubMessage(message));
++      // Absence from a COMPLETE read is the read-back that establishes a deletion: the
++      // listing is GitHub's own answer for the whole thread. Absence from a partial one
++      // establishes nothing — the comment may be there and the read may not have
++      // reached it — and a tombstone written from that turns a transient fetch failure
++      // into a lasting statement that somebody deleted a comment nobody deleted.
++      reconciled.push(complete ? deletedGithubMessage(message) : message);
+       seen.add(key);
+     }
+   }
+@@ -137,6 +151,21 @@ function reconcilePersistedGithubContext(
+   return { ...session, messages: reconciled };
+ }
+ 
++export interface MergeOptions {
++  /**
++   * The keys of every event the snapshot fetched, which is not the same set as
++   * `messages`: an event filtered out for this agent is still on the thread.
++   */
++  fetchedEventKeys?: ReadonlySet<string>;
++  /**
++   * Whether the snapshot read the whole thread. Default false — a caller that does
++   * not say how far its read reached has not established any deletion, and writing a
++   * tombstone from an unstated snapshot is the defect `FetchEventsResult.complete`
++   * exists to carry.
++   */
++  complete?: boolean;
++}
++
+ /**
+  * Reconcile the current GitHub snapshot into the durable agent session.
+  * Existing events keep their position, changed events update in place, and
+@@ -145,11 +174,13 @@ function reconcilePersistedGithubContext(
+ export function mergeGithubContext(
+   session: Session,
+   messages: GithubEventMessage[],
+-  fetchedEventKeys: ReadonlySet<string> = new Set(messages.map((message) => githubEventKey(message)!)),
++  options: MergeOptions = {},
+ ): Session {
++  const fetchedEventKeys = options.fetchedEventKeys ?? new Set(messages.map((message) => githubEventKey(message)!));
++  const complete = options.complete ?? false;
+   const existingMessages = session.messages ?? [];
+   if (session.metadata?.github_context?.version === 1) {
+-    return reconcilePersistedGithubContext(session, messages, fetchedEventKeys);
++    return reconcilePersistedGithubContext(session, messages, fetchedEventKeys, complete);
+   }
+ 
+   const firstHistoryIndex = existingMessages.findIndex((message) => message.role !== "system");
+@@ -256,17 +287,29 @@ function previousSnapshotHash(session: Session): string | undefined {
+   return session.metadata?.github_context?.snapshot_hash;
+ }
+ 
++export interface ReconcileOptions {
++  /** Whether the agent's model can look at a picture; the definition's `vision` field. */
++  vision?: boolean;
++  /**
++   * Whether `events` is the whole thread.
++   *
++   * Only a complete snapshot can establish that an event the session holds is gone
++   * from GitHub; see `mergeGithubContext`.
++   */
++  complete?: boolean;
++}
++
+ export function reconcileGithubSession(
+   session: Session,
+   events: GithubEvent[],
+   agentName: string,
+-  vision = false,
++  options: ReconcileOptions = {},
+ ): ReconcileGithubSessionResult {
+   const ownCommentIds = buildOwnCommentIds(session, agentName);
+   const filteredEvents = filterEventsForAgent(events, agentName, ownCommentIds);
+   const currentHash = snapshotHashForEvents(filteredEvents);
+   const previousHash = previousSnapshotHash(session);
+-  const contextMessages = filteredEvents.map((event) => eventToUserMessage(event, vision));
++  const contextMessages = filteredEvents.map((event) => eventToUserMessage(event, options.vision ?? false));
+   const fetchedEventKeys = new Set(events.map(githubEventKeyFromEvent));
+ 
+   let changedCount: number;
+@@ -274,7 +317,7 @@ export function reconcileGithubSession(
+   else if (previousHash === undefined) changedCount = filteredEvents.length;
+   else changedCount = 1;
+ 
+-  const mergedSession = mergeGithubContext(session, contextMessages, fetchedEventKeys);
++  const mergedSession = mergeGithubContext(session, contextMessages, { fetchedEventKeys, complete: options.complete });
+   mergedSession.metadata = {
+     ...mergedSession.metadata,
+     github_context: {
+@@ -303,6 +346,8 @@ function main(): void {
+       "agent-def": { type: "string" },
+       session: { type: "string" },
+       out: { type: "string" },
++      // Whether the events file is the whole thread; see `ReconcileOptions.complete`.
++      "context-complete": { type: "string" },
+     },
+   });
+ 
+@@ -320,7 +365,10 @@ function main(): void {
+     session,
+     events,
+     values["agent-name"],
+-    agentReadsImages(values["agent-def"]),
++    {
++      vision: agentReadsImages(values["agent-def"]),
++      complete: values["context-complete"] === "true",
++    },
+   );
+ 
+   writeFileSync(values.out, JSON.stringify(mergedSession, null, 2) + "\n");
+diff --git a/src/entrypoints/machinery/restore-agent-session.test.ts b/src/entrypoints/machinery/restore-agent-session.test.ts
+index 0a23f048..6b158fb2 100644
+--- a/src/entrypoints/machinery/restore-agent-session.test.ts
++++ b/src/entrypoints/machinery/restore-agent-session.test.ts
+@@ -1,6 +1,41 @@
+ import { describe, expect, test } from "bun:test";
++import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { delimiter, join } from "node:path";
+ import { findAgentSession } from "./restore-agent-session.ts";
+-import { nextArchiveSessionPath, sessionTargetPath } from "./lib/atomaton-data.ts";
++import { nextArchiveSessionPath, sessionTargetPath, type StoredSession } from "./lib/atomaton-data.ts";
++import { removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
++
++/**
++ * A `git` that answers the way a store does, driven by env vars so one fixture puts the
++ * script in each state a real remote can be in.
++ *
++ * The distinction this file is about lives between three git calls — the branch exists
++ * (`ls-remote` exits 0) and the fetch is what fails — and no local repository can be put
++ * in that state on purpose. `FAKE_GIT_FETCH` is how a transient failure is simulated,
++ * and `FAKE_GIT_LS_REMOTE=2` is git's own "no such branch".
++ */
++function writeFakeGit(dir: string): string {
++  const bin = join(dir, "bin");
++  mkdirSync(bin, { recursive: true });
++  writeFileSync(
++    join(bin, "git"),
++    [
++      "#!/bin/sh",
++      'case "$1" in',
++      '  ls-remote) exit "${FAKE_GIT_LS_REMOTE:-0}" ;;',
++      '  fetch) if [ "${FAKE_GIT_FETCH:-0}" != 0 ]; then',
++      "           echo \"fatal: unable to access 'https://example.invalid/': Could not resolve host\" >&2",
++      '           exit "$FAKE_GIT_FETCH"',
++      "         fi; exit 0 ;;",
++      '  show) printf %s "${FAKE_GIT_SHOW:-}" ; exit 0 ;;',
++      "  *) exit 0 ;;",
++      "esac",
++    ].join("\n"),
++  );
++  chmodSync(join(bin, "git"), 0o755);
++  return bin;
++}
+ 
+ describe("restore-agent-session.ts", () => {
+   test("uses context directories and allocates per-agent archive sequence numbers", () => {
+@@ -11,18 +46,131 @@ describe("restore-agent-session.ts", () => {
+   });
+ 
+   test("restores only the canonical context-scoped session", () => {
+-    const sessions = new Map<string, string>();
+-    const load = (target: string) => sessions.get(target);
++    const sessions = new Map<string, StoredSession>();
++    const load = (target: string) => sessions.get(target) ?? { kind: "absent" as const };
+ 
+     expect(findAgentSession("issue", 5, "reviewer", load)).toEqual({
+       target: "sessions/issue-5/reviewer.json",
+-      content: undefined,
++      kind: "absent",
+     });
+ 
+-    sessions.set("sessions/issue-5/reviewer.json", "hierarchical-issue");
++    sessions.set("sessions/issue-5/reviewer.json", { kind: "found", content: "hierarchical-issue" });
+     expect(findAgentSession("issue", 5, "reviewer", load)).toEqual({
+       target: "sessions/issue-5/reviewer.json",
++      kind: "found",
+       content: "hierarchical-issue",
+     });
+   });
++
++  test("keeps a store that could not be read apart from a store with no session in it", () => {
++    const cases = [
++      { kind: "absent" as const },
++      { kind: "failed" as const, why: "could not fetch atomaton-data: 502" },
++    ];
++    for (const stored of cases) {
++      expect(findAgentSession("pr", 9, "reviewer", () => stored)).toEqual({
++        target: "sessions/pr-9/reviewer.json",
++        ...stored,
++      });
++    }
++  });
++
++  test("a failed read stops the step and leaves the session it could not read alone", () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-restore-"));
++    try {
++      const bin = writeFakeGit(dir);
++      const out = join(dir, "session.json");
++      const previous = '{"messages":[{"role":"user","content":"history that must survive"}]}';
++      writeFileSync(out, previous);
++
++      const r = runWithFakeGh(
++        scriptPath("restore-agent-session.ts"),
++        ["--type", "issue", "--number", "42", "--agent", "engineer", "--out", out],
++        {
++          env: {
++            PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
++            FAKE_GIT_FETCH: "1",
++          },
++        },
++      );
++
++      expect(r.status, `restore-agent-session.ts exited ${r.status}:\n${r.stderr}`).not.toBe(0);
++      expect(r.stderr).toContain("sessions/issue-42/engineer.json");
++      expect(r.stderr).toContain("Could not resolve host");
++      // The whole point: a run that cannot read the store must not be handed a session
++      // to overwrite it with.
++      expect(readFileSync(out, "utf8")).toBe(previous);
++    } finally {
++      removeTemp(dir);
++    }
++  });
++
++  test("a repository with no session branch yet starts fresh rather than failing", () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-restore-"));
++    try {
++      const bin = writeFakeGit(dir);
++      const out = join(dir, "session.json");
++
++      const r = runWithFakeGh(
++        scriptPath("restore-agent-session.ts"),
++        ["--type", "issue", "--number", "42", "--agent", "engineer", "--out", out],
++        {
++          // 2 is git's own answer for `ls-remote --exit-code` finding no matching ref.
++          env: { PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`, FAKE_GIT_LS_REMOTE: "2" },
++        },
++      );
++
++      expect(r.status, `restore-agent-session.ts exited ${r.status}:\n${r.stderr}`).toBe(0);
++      expect(r.stderr).toContain("starting fresh");
++      expect(existsSync(out)).toBe(false);
++    } finally {
++      removeTemp(dir);
++    }
++  });
++
++  test("a stored session is written out and read back", () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-restore-"));
++    try {
++      const bin = writeFakeGit(dir);
++      const out = join(dir, "session.json");
++      const stored = '{"messages":[{"role":"user","content":"yesterday"}]}';
++
++      const r = runWithFakeGh(
++        scriptPath("restore-agent-session.ts"),
++        ["--type", "issue", "--number", "42", "--agent", "engineer", "--out", out],
++        {
++          env: {
++            PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
++            FAKE_GIT_SHOW: stored,
++          },
++        },
++      );
++
++      expect(r.status, `restore-agent-session.ts exited ${r.status}:\n${r.stderr}`).toBe(0);
++      expect(readFileSync(out, "utf8")).toBe(stored);
++      expect(r.stderr).toContain("Restored session");
++    } finally {
++      removeTemp(dir);
++    }
++  });
++
++  test("recovery refuses to archive over a read it could not make", () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-restore-"));
++    try {
++      const bin = writeFakeGit(dir);
++
++      const r = runWithFakeGh(
++        scriptPath("restore-agent-session.ts"),
++        ["--type", "issue", "--number", "42", "--agent", "engineer", "--out", join(dir, "session.json"), "--session-mode", "recover"],
++        {
++          env: { PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`, FAKE_GIT_FETCH: "1" },
++        },
++      );
++
++      expect(r.status).not.toBe(0);
++      expect(r.stderr).toContain("could not read the stored session");
++    } finally {
++      removeTemp(dir);
++    }
++  });
+ });
+diff --git a/src/entrypoints/machinery/restore-agent-session.ts b/src/entrypoints/machinery/restore-agent-session.ts
+index 9500cab1..be21f106 100644
+--- a/src/entrypoints/machinery/restore-agent-session.ts
++++ b/src/entrypoints/machinery/restore-agent-session.ts
+@@ -6,10 +6,24 @@
+  *
+  * Usage: restore-agent-session.ts --type issue|pr --number N --agent NAME --out session.json
+  * No-ops quietly (does not create --out) if no prior session is found.
++ *
++ * ## A store that could not be read is not an empty store
++ *
++ * `restoreSession` answers three ways, and this script has to keep them apart. A run
++ * whose read failed used to take the "no session yet" path: it started from nothing,
++ * rebuilt a session out of the thread, and then saved that over the real one -- the
++ * stored conversation gone, and nothing anywhere saying it had been replaced. So a
++ * failed read stops the step instead, before `--out` is written: a run that cannot
++ * see its history is worth restarting, and a session that is overwritten is not
++ * recoverable.
++ *
++ * The write of `--out` is read back before it is called done. A file that was only
++ * half-written is the same lost session by a different route, and it is the one the
++ * rest of the run would carry silently.
+  */
+-import { writeFileSync } from "node:fs";
++import { readFileSync, writeFileSync } from "node:fs";
+ import { parseArgs } from "node:util";
+-import { archiveSession, restoreSession, sessionTargetPath } from "./lib/atomaton-data.ts";
++import { archiveSession, restoreSession, sessionTargetPath, type StoredSession } from "./lib/atomaton-data.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ 
+ export interface RestoreAgentSessionArgs {
+@@ -22,19 +36,30 @@ export interface RestoreAgentSessionArgs {
+ 
+ export const ref = defineScript<RestoreAgentSessionArgs>(import.meta.url);
+ 
+-export interface RestoredAgentSession {
+-  target: string;
+-  content?: string;
+-}
++export type RestoredAgentSession = { target: string } & StoredSession;
+ 
+ export function findAgentSession(
+   type: string,
+   number: string | number,
+   agent: string,
+-  load: (target: string) => string | undefined = restoreSession,
++  load: (target: string) => StoredSession = restoreSession,
+ ): RestoredAgentSession {
+   const target = sessionTargetPath(type, number, agent);
+-  return { target, content: load(target) };
++  return { target, ...load(target) };
++}
++
++/**
++ * Write the session to `out`, and read it back.
++ *
++ * The read is the point: a `writeFileSync` that returned is not the same claim as a
++ * file that holds the bytes, and every later step of the run starts from that file.
++ */
++function writeRestoredSession(out: string, content: string): void {
++  writeFileSync(out, content);
++  const readBack = readFileSync(out, "utf8");
++  if (readBack !== content) {
++    throw new Error(`the restored session did not read back from ${out}; not starting a run from a half-written history`);
++  }
+ }
+ 
+ function main(): void {
+@@ -53,29 +78,38 @@ function main(): void {
+     process.exit(2);
+   }
+ 
+-  const { target, content } = findAgentSession(
++  const restored = findAgentSession(
+     values.type,
+     values.number,
+     values.agent,
+   );
++  const { target } = restored;
++  if (restored.kind === "failed") {
++    throw new Error(
++      `could not read the stored session at atomaton-data:${target}: ${restored.why}. ` +
++        "Not starting from an empty session: that would rebuild this run without its history and save the thinner one back over it.",
++    );
++  }
++
+   if (values["session-mode"] === "recover") {
+-    if (content === undefined) {
++    if (restored.kind === "absent") {
+       console.error(`No existing session at ${target}; recovery will start fresh without an archive.`);
+       return;
+     }
+-    const archivedPath = archiveSession(values.type, values.number, values.agent, content);
++    const archivedPath = archiveSession(values.type, values.number, values.agent, restored.content);
+     if (!archivedPath) throw new Error(`Failed to archive existing session before recovery: ${target}`);
+     console.error(`Archived session to atomaton-data:${archivedPath}; starting fresh.`);
+     return;
+   }
+-  if (content !== undefined) {
++
++  if (restored.kind === "found") {
+     // Written through unchanged. The restore-side shrink this used to run
+     // (`shrinkIfNeeded`, replacing old tool results past an estimated 100k tokens)
+     // is gone: atoma caps each result where it arrives (8,000 characters, from
+     // v0.4.3 / atoma#12), so a stored session's parts are already small, and a
+     // session over its model's WINDOW is the compaction's case -- atoma's own,
+     // measured from the provider's count, not this script's estimate.
+-    writeFileSync(values.out, content);
++    writeRestoredSession(values.out, restored.content);
+     console.error(`Restored session: ${target}`);
+   } else {
+     console.error(`No existing session at ${target}, starting fresh.`);
+diff --git a/src/entrypoints/machinery/save-agent-session.test.ts b/src/entrypoints/machinery/save-agent-session.test.ts
+new file mode 100644
+index 00000000..fe545302
+--- /dev/null
++++ b/src/entrypoints/machinery/save-agent-session.test.ts
+@@ -0,0 +1,162 @@
++import { describe, expect, test } from "bun:test";
++import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { delimiter, join } from "node:path";
++import { SESSION_UNSAVED_TAG } from "../../adapters/github/tags.ts";
++import { unsavedSessionNotice } from "./save-agent-session.ts";
++import { removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
++
++/**
++ * A `git` whose save fails, so the notice is what the run has left to show for it.
++ *
++ * A real remote cannot be made to fail one push and then answer again on purpose, and
++ * the retrying save would pay a minute of backoff to get there. The failure that
++ * matters to this file is "the save did not land", which is the first thing
++ * `saveSession` does after reading the branch.
++ */
++function writeFailingGit(dir: string): string {
++  const bin = join(dir, "bin");
++  mkdirSync(bin, { recursive: true });
++  writeFileSync(
++    join(bin, "git"),
++    [
++      "#!/bin/sh",
++      'case "$1" in',
++      "  ls-remote) exit 0 ;;",
++      '  fetch) echo "fatal: unable to access \'https://example.invalid/\': Could not resolve host" >&2; exit 1 ;;',
++      "  *) exit 0 ;;",
++      "esac",
++    ].join("\n"),
++  );
++  chmodSync(join(bin, "git"), 0o755);
++  return bin;
++}
++
++const SESSION = '{"messages":[{"role":"user","content":"what this run was doing"}]}';
++
++describe("save-agent-session.ts", () => {
++  test("a save that did not land is written on the node's thread, and the step stays green", () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-save-"));
++    try {
++      const bin = writeFailingGit(dir);
++      const session = join(dir, "session.json");
++      writeFileSync(session, SESSION);
++      const posted = SESSION_UNSAVED_TAG.write("unsaved");
++
++      const r = runWithFakeGh(
++        scriptPath("save-agent-session.ts"),
++        ["--session", session, "--type", "issue", "--number", "42", "--agent", "engineer"],
++        {
++          env: {
++            PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
++            GITHUB_REPOSITORY: "owner/repo",
++            GITHUB_RUN_ID: "48125339420",
++          },
++          rules: [
++            { match: ["issues/comments/4321"], stdout: posted },
++            { match: ["--method", "POST"], stdout: "4321" },
++          ],
++        },
++      );
++
++      expect(r.status, `save-agent-session.ts exited ${r.status}:\n${r.stderr}`).toBe(0);
++      const post = r.ghCalls.find((call) => call.includes("--method") && call.includes("POST"));
++      expect(post, "the thread was told the session is not stored").toBeDefined();
++      const body = post!.find((arg) => arg.startsWith("body=")) ?? "";
++      expect(body).toContain("sessions/issue-42/engineer.json");
++      expect(body).toContain("Could not resolve host");
++      expect(
++        r.ghCalls.some((call) => call.some((arg) => arg.includes("issues/comments/4321"))),
++        "the notice has to be read back, not just posted",
++      ).toBe(true);
++      expect(r.stdout).toContain("::warning::");
++    } finally {
++      removeTemp(dir);
++    }
++  });
++
++  test("a notice that could not be posted turns the step red", () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-save-"));
++    try {
++      const bin = writeFailingGit(dir);
++      const session = join(dir, "session.json");
++      writeFileSync(session, SESSION);
++
++      const r = runWithFakeGh(
++        scriptPath("save-agent-session.ts"),
++        ["--session", session, "--type", "issue", "--number", "42", "--agent", "engineer"],
++        {
++          env: {
++            PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
++            GITHUB_REPOSITORY: "owner/repo",
++          },
++          rules: [{ match: ["--method", "POST"], stdout: "gh: Service Unavailable (HTTP 503)", code: 1 }],
++        },
++      );
++
++      expect(r.status).not.toBe(0);
++      expect(r.stderr).toContain("could not post the notice");
++    } finally {
++      removeTemp(dir);
++    }
++  });
++
++  test("a notice that never reads back turns the step red", () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-save-"));
++    try {
++      const bin = writeFailingGit(dir);
++      const session = join(dir, "session.json");
++      writeFileSync(session, SESSION);
++
++      const r = runWithFakeGh(
++        scriptPath("save-agent-session.ts"),
++        ["--session", session, "--type", "issue", "--number", "42", "--agent", "engineer"],
++        {
++          env: {
++            PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`,
++            GITHUB_REPOSITORY: "owner/repo",
++          },
++          rules: [
++            // Posted, but the read comes back as something that is not our notice.
++            { match: ["issues/comments/4321"], stdout: "a different comment" },
++            { match: ["--method", "POST"], stdout: "4321" },
++          ],
++        },
++      );
++
++      expect(r.status).not.toBe(0);
++      expect(r.stderr).toContain("never read back");
++    } finally {
++      removeTemp(dir);
++    }
++  });
++
++  test("a run with no session to save says nothing on the thread", () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-save-"));
++    try {
++      const r = runWithFakeGh(
++        scriptPath("save-agent-session.ts"),
++        ["--session", join(dir, "missing.json"), "--type", "issue", "--number", "42", "--agent", "engineer"],
++        { env: { GITHUB_REPOSITORY: "owner/repo" } },
++      );
++
++      expect(r.status).toBe(0);
++      expect(r.ghCalls).toEqual([]);
++      expect(r.stderr).toContain("No session.json found");
++    } finally {
++      removeTemp(dir);
++    }
++  });
++
++  test("the notice names what was to be saved and what failed", () => {
++    const body = unsavedSessionNotice({
++      target: "sessions/pr-9/reviewer.json",
++      why: "could not push to atomaton-data: connection reset",
++      runId: "123",
++    });
++
++    expect(SESSION_UNSAVED_TAG.hasProse(body)).toBe(true);
++    expect(body).toContain("atomaton-data:sessions/pr-9/reviewer.json");
++    expect(body).toContain("could not push to atomaton-data: connection reset");
++  });
++});
+diff --git a/src/entrypoints/machinery/save-agent-session.ts b/src/entrypoints/machinery/save-agent-session.ts
+index b932836e..e3844cef 100644
+--- a/src/entrypoints/machinery/save-agent-session.ts
++++ b/src/entrypoints/machinery/save-agent-session.ts
+@@ -13,11 +13,29 @@
+  * COMPACTION to answer, not a save-time trim: the definition declares
+  * `context_limit`, and the compacted session is what lands here.
+  *
++ * ## A save that failed says so on the thread
++ *
++ * It used to print `::warning::` and exit 0. The store is where the next run's
++ * history comes from, so a failed save means the next run continues from an older
++ * conversation — and a warning in a run log says that to nobody who reads the node
++ * afterwards. What is written
++ * instead is a comment on the node the session belongs to, read back before this
++ * script calls it done.
++ *
++ * The step stays green when that notice lands: the turn itself happened, its result
++ * comment is on the thread, and a red step here would skip every later step of the
++ * run — the workspace save and the uncommitted-changes note among them — for a
++ * failure that is already recorded where it is read. It goes red only when the
++ * notice cannot be written, because then nothing anywhere says the history was lost.
++ *
+  * Usage: save-agent-session.ts --session session.json --type issue|pr --number N --agent NAME
+  * No-ops quietly if --session doesn't exist.
+  */
+ import { existsSync, readFileSync } from "node:fs";
+ import { parseArgs } from "node:util";
++import { commentOnWithId } from "../../adapters/github/comments.ts";
++import { ghRead } from "../../adapters/github/gh.ts";
++import { SESSION_UNSAVED_TAG } from "../../adapters/github/tags.ts";
+ import { saveSession, sessionTargetPath } from "./lib/atomaton-data.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ 
+@@ -30,6 +48,58 @@ export interface SaveAgentSessionArgs {
+ 
+ export const ref = defineScript<SaveAgentSessionArgs>(import.meta.url);
+ 
++/** Delays between reads of the comment just posted. GitHub does not guarantee read-after-write. */
++const READ_DELAYS_MS = [250, 500, 1_000];
++
++/**
++ * What the thread is told when the session did not reach the store.
++ *
++ * It says what the store still holds rather than what the next run will do, because
++ * the two differ: an earlier run may have saved a session, and that is what the next
++ * run would continue from. Claiming "the next run starts from the thread" there would
++ * be the same kind of untrue state this comment exists to avoid.
++ */
++export function unsavedSessionNotice(summary: { target: string; why: string; runId: string }): string {
++  const lines = [
++    SESSION_UNSAVED_TAG.write("unsaved"),
++    "Atomaton: this run's session was not saved to `atomaton-data`.",
++    "",
++    `- What was to be saved: \`atomaton-data:${summary.target}\``,
++    `- What failed: ${summary.why}`,
++  ];
++  if (summary.runId) lines.push(`- The run: ${summary.runId}`);
++  lines.push(
++    "",
++    "The store still holds whatever an earlier save left there — nothing, if this is the node's first run — so the " +
++      "next run here continues without this run's tool calls and history. This run's own report is on the thread either way.",
++  );
++  return lines.join("\n");
++}
++
++/**
++ * Post the notice on the node and read it back.
++ *
++ * A post that returned is not yet a comment the next reader can see, and a notice
++ * nobody can see is the same silent loss this exists to end. `ghRead` retries, so the
++ * loop is only about the first moment after the write.
++ */
++function postNotice(repo: string, number: string, body: string): void {
++  const commentId = commentOnWithId(repo, number, body);
++  if (commentId === null) {
++    throw new Error(`could not post the notice that this run's session was not saved on #${number}`);
++  }
++  for (let attempt = 0; ; attempt++) {
++    const read = ghRead("api", `repos/${repo}/issues/comments/${commentId}`, "--jq", ".body");
++    if (read.code === 0 && SESSION_UNSAVED_TAG.hasProse(read.stdout ?? "")) return;
++    const delay = READ_DELAYS_MS[attempt];
++    if (delay === undefined) break;
++    Bun.sleepSync(delay);
++  }
++  throw new Error(
++    `the notice that this run's session was not saved (comment ${commentId} on #${number}) never read back`,
++  );
++}
++
+ function main(): void {
+   const { values } = parseArgs({
+     args: Bun.argv.slice(2),
+@@ -52,12 +122,15 @@ function main(): void {
+   const target = sessionTargetPath(values.type, values.number, values.agent);
+   const content = readFileSync(values.session, "utf8");
+   const runId = process.env.GITHUB_RUN_ID ?? "";
+-  const saved = saveSession(target, content, `session: ${values.agent} on ${values.type} ${values.number} (run ${runId})`);
+-  if (!saved) {
+-    console.log(`::warning::Failed to save session to atomaton-data:${target} after all retries.`);
+-  } else {
++  const why = saveSession(target, content, `session: ${values.agent} on ${values.type} ${values.number} (run ${runId})`);
++  if (why === undefined) {
+     console.error(`Session saved to atomaton-data:${target}`);
++    return;
+   }
++
++  console.log(`::warning::Failed to save the session to atomaton-data:${target}: ${why}`);
++  postNotice(process.env.GITHUB_REPOSITORY ?? "", values.number, unsavedSessionNotice({ target, why, runId }));
++  console.error(`Session not saved; the node's thread carries a notice saying so: atomaton-data:${target}`);
+ }
+ 
+ if (import.meta.main) main();
+diff --git a/src/entrypoints/machinery/write-metrics-report.ts b/src/entrypoints/machinery/write-metrics-report.ts
+index bce4d9d4..7fcdcbdf 100644
+--- a/src/entrypoints/machinery/write-metrics-report.ts
++++ b/src/entrypoints/machinery/write-metrics-report.ts
+@@ -454,11 +454,13 @@ function main(): void {
+   // Beside the report, and the reason it exists: the report answers the questions it
+   // was built for, and this answers the ones nobody has asked yet. Every finding this
+   // repository has made about its own agents came from a question of the second kind.
+-  if (!saveSession(ROWS_PATH, `${JSON.stringify(rowsOf(sessions), null, 2)}\n`, `atomaton: metric rows from ${sessions.length} sessions`)) {
+-    log("could not write the rows; the report is unaffected");
++  const rowsWhy = saveSession(ROWS_PATH, `${JSON.stringify(rowsOf(sessions), null, 2)}\n`, `atomaton: metric rows from ${sessions.length} sessions`);
++  if (rowsWhy !== undefined) {
++    log(`could not write the rows; the report is unaffected: ${rowsWhy}`);
+   }
+-  if (!saveSession(REPORT_PATH, report, `atomaton: metrics from ${sessions.length} sessions`)) {
+-    log("could not write the report; the run is unaffected");
++  const reportWhy = saveSession(REPORT_PATH, report, `atomaton: metrics from ${sessions.length} sessions`);
++  if (reportWhy !== undefined) {
++    log(`could not write the report; the run is unaffected: ${reportWhy}`);
+   }
+ }
+ 
+diff --git a/src/workflows/runner/context.ts b/src/workflows/runner/context.ts
+index 81d07534..0c7f7eaa 100644
+--- a/src/workflows/runner/context.ts
++++ b/src/workflows/runner/context.ts
+@@ -42,6 +42,10 @@ export const buildContextStep = new TypedOutputsStep(
+       "agent-def": `${MACHINERY}/${AGENT_DEF_DIR}/\${{ inputs.agent }}.md`,
+       session: `${RUN_DIR}/session.json`,
+       out: `${RUN_DIR}/session.json`,
++      // The fetch step's own word on how far its read reached. Passed rather than
++      // inferred here: only the reading step knows which lists answered, and a merge
++      // that guesses turns an unread list into a deleted comment in the session.
++      "context-complete": fetchEventsStep.outputs.context_complete,
+     })}\n`,
+   },
+   [
+diff --git a/src/workflows/runner/preflight.ts b/src/workflows/runner/preflight.ts
+index 6663b5e9..024b8f1b 100644
+--- a/src/workflows/runner/preflight.ts
++++ b/src/workflows/runner/preflight.ts
+@@ -113,5 +113,7 @@ export const fetchEventsStep = new TypedOutputsStep(
+       out: `${RUN_DIR}/events.json`,
+     })}\n`,
+   },
+-  ["session_type", "session_number"] as const,
++  // `context_complete` is whether the events file is the WHOLE thread: the merge step
++  // may only record a deleted comment from a read that reached every list it needed.
++  ["session_type", "session_number", "context_complete"] as const,
+ );
+diff --git a/src/workflows/runner/report.ts b/src/workflows/runner/report.ts
+index 37a03566..604d71b2 100644
+--- a/src/workflows/runner/report.ts
++++ b/src/workflows/runner/report.ts
+@@ -544,6 +544,11 @@ export const saveSessionStep = new TypedOutputsStep({
+   name: "Save session to atomaton-data branch",
+   if: `always() && ${runAgentStep.rawOutcome} != 'skipped'`,
+   shell: "bash",
++  // A token only for the failure path: a save that did not land is written on the
++  // node's thread, because the store is where the next run's history comes from and a
++  // `::warning::` nobody reads is not a record of it. The step is trusted machinery run
++  // as the runner, like every other post step here that writes to the thread.
++  env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}" },
+   run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, saveAgentSessionRef, {
+     session: `${RUN_DIR}/session.json`,
+     type: fetchEventsStep.outputs.session_type,
