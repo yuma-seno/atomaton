@@ -17,8 +17,9 @@
  *
  * Everything that has to happen after the note went in: the launch, the closing
  * check on the second message (a second message is a closing message too, whoever
- * asked for it), what a person's stop during the ask means, and the restore that
- * keeps the first turn's ending when the second attempt dies without one. The
+ * asked for it), what a person's stop during the ask means, the restore that keeps
+ * the first turn's ending when the second attempt dies without one, and what a
+ * stalled run's second message is published beside rather than in place of. The
  * decision itself stays in `decide-reask.ts`, so "two turns, no more" is held in
  * one file.
  *
@@ -127,14 +128,29 @@ async function main(): Promise<void> {
   });
 
   if (secondExit === 0 && existsSync(outputAgain) && readFileSync(outputAgain, "utf8").length > 0) {
-    rmSync(output, { force: true });
-    copyFileSync(outputAgain, output);
+    const again = readFileSync(outputAgain, "utf8");
+    // A stalled answer stands beside the first message instead of in its place: the
+    // machinery asked again because it could not tell a finished report from a
+    // sentence announcing the next step, and it cannot tell that about the second
+    // message either. Replacing loses the report when the first message was the whole
+    // answer and the second only pointed back at it -- which is what #1111 was, the
+    // thread left holding the pointer -- and keeping only the first loses it when the
+    // first was the announcement. Only keeping both loses neither. The other two
+    // reasons do replace: there the first message is a broken ending or a fragment of
+    // one, and publishing it again would publish the fault rather than the answer.
+    // Trailing blank lines go, so the seam between the two messages is one blank
+    // line rather than however many the first turn's file ended with.
+    const first = (existsSync(output) ? readFileSync(output, "utf8") : "").replace(/\s+$/, "");
+    if (reask === "stalled" && first.length > 0) {
+      writeFileSync(output, `${first}\n\n${again}`);
+    } else {
+      writeFileSync(output, again);
+    }
     rmSync(outputAgain, { force: true });
-    // The output published below is the second turn's, so the exit code that
-    // accompanies it is that turn's too. For the two reasons that arrived at 0 this
-    // changes nothing; a loop abort did not, and leaving its exit in place would
-    // describe the run by the turn that was abandoned rather than by the one whose
-    // report is being published.
+    // The exit code published below is the second turn's: `ending` and `stalled`
+    // arrive at 0 already, so nothing changes for them, while a loop abort's own exit
+    // would describe the run by the turn that was abandoned rather than by the one
+    // whose report is being published.
     exitCode = "0";
     // The second message is a closing message too, whichever reason asked for
     // it, so it gets the same check. It is not asked again: one extra turn is

@@ -22,6 +22,8 @@ import { hermeticEnv, scriptPath } from "./testing/harness.ts";
 
 /** The breaking ending the first turn left: two calls, which `check-ending` refuses. */
 const BREAKING = "Done.\n\n/engineer\n\n@alice, your call.";
+/** A first message that is a finished report rather than an announcement: what a stalled run legitimately ends on. */
+const REPORT = "Nothing needs changing, for these grounds.\n\n- the call the sentence announced has no work behind it\n- the tree is as it should be";
 const PEOPLE = JSON.stringify({ humans: ["alice", "bob"], notify: "alice" });
 const SESSION = JSON.stringify({ messages: [{ role: "assistant", content: BREAKING }] });
 
@@ -80,6 +82,8 @@ function run(opts: {
   mode?: Mode;
   /** The first turn's exit code, as the decision published it. */
   exitCode?: string;
+  /** What the first turn left in the output file; defaults to the breaking ending. */
+  firstOutput?: string;
   /** Leave the decision's copy of the session out, to make a machinery failure of the restore. */
   withoutKeptSession?: boolean;
   /** Arguments to leave out, to hold the caller's contract. */
@@ -97,7 +101,7 @@ function run(opts: {
   const runDir = join(dir, "run");
   mkdirSync(runDir, { recursive: true });
   writeFileSync(join(runDir, "session.json"), SESSION);
-  writeFileSync(join(runDir, "atomaton_output.txt"), BREAKING);
+  writeFileSync(join(runDir, "atomaton_output.txt"), opts.firstOutput ?? BREAKING);
   writeFileSync(join(runDir, "callees.json"), PEOPLE);
   if (!opts.withoutKeptSession) writeFileSync(join(runDir, "session_before_reask.json"), SESSION);
 
@@ -151,10 +155,11 @@ describe("ask-again.ts", () => {
   test("a loop abort's exit is replaced by the turn whose report is published", () => {
     // The reason the exit code is rewritten at all: a loop abort arrives as exit 1,
     // and a second turn that produced a report did not fail.
-    const r = run({ mode: "ok", exitCode: "1" });
+    const r = run({ mode: "ok", reask: "loop", exitCode: "1" });
     expect(r.status, r.stdout).toBe(0);
     expect(r.stdout).toContain("exit_code=0");
     expect(r.output).toContain("Done; nothing left to run.");
+    expect(r.output, "the abandoned turn's fragment is not published beside it").not.toContain(BREAKING);
   });
 
   test("a second closing message that breaks the rule has its calls refused", () => {
@@ -186,6 +191,28 @@ describe("ask-again.ts", () => {
     expect(r.stdout, "no rule was broken, so nothing is refused").toContain("ending_invalid=false");
     expect(r.output).toContain(BREAKING);
     expect(r.messages).toEqual(["assistant"]);
+  });
+
+  test("a stalled answer is published beside the first report, not in its place", () => {
+    // The machinery asked again because it could not tell a finished report from an
+    // announcement, and it cannot tell that about the second message either. So the
+    // first message stands and the second follows it: replacing left #1111's thread
+    // holding the pointer ("the report above is the answer") with no report above it.
+    const r = run({ mode: "ok", reask: "stalled", firstOutput: REPORT });
+    expect(r.status, r.stdout).toBe(0);
+    expect(r.stdout).toContain("exit_code=0");
+    expect(r.stdout, "neither message calls anything, so nothing is refused").toContain("ending_invalid=false");
+    expect(r.output, "the first turn's report is the deliverable and it stands").toContain(REPORT);
+    expect(r.output, "and the second message is there too").toContain("Done; nothing left to run.");
+    expect(r.output.indexOf(REPORT), "the report first, the closing message after it").toBeLessThan(
+      r.output.indexOf("Done; nothing left to run."),
+    );
+  });
+
+  test("a stalled turn that left nothing in the output takes the second message alone", () => {
+    const r = run({ mode: "ok", reask: "stalled", firstOutput: "" });
+    expect(r.status, r.stdout).toBe(0);
+    expect(r.output, "no empty report is published above the second message").toBe("Done; nothing left to run.\n");
   });
 
   test("a machinery failure of the script's own is loud, not a quiet second turn", () => {
