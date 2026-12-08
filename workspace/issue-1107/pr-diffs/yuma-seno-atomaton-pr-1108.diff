@@ -1,0 +1,262 @@
+diff --git a/docs/pull-requests/how-it-works.md b/docs/pull-requests/how-it-works.md
+index 3f478b0da..da731faae 100644
+--- a/docs/pull-requests/how-it-works.md
++++ b/docs/pull-requests/how-it-works.md
+@@ -19,16 +19,17 @@ already said, and on a release pull request it pinged a person after every run
+ that was about to merge itself.
+ 
+ A fourth starts nobody and is not silent: a green verdict on a pull request that
+-named nobody (`reviewer: ""`, or no `reviewer` at all) hands the turn to a person
+-and moves the turn labels, so the pull request is visibly theirs — see
++named nobody (`reviewer: ""`) hands the turn to a person and moves the turn
++labels, so the pull request is visibly theirs — see
+ [below](#when-nobody-is-named-to-look-at-it).
+ 
+ ## When nobody is named to look at it
+ 
+ Asking is a choice the caller makes, and naming nobody is one of the answers.
+-`create_pr` takes `reviewer`: an existing agent's name — that agent runs once CI
+-passes — or nobody. Nobody is spelled either way, `""` or the argument left out,
+-and the two mean the same thing.
++`create_pr` requires `reviewer`, as one value: an existing agent's name — that
++agent runs once CI passes — or `""`, which names nobody and hands the pull request
++to a person. The argument has no default, so every call says who takes the pull
++request next; there is no way to leave its holder unnamed.
+ 
+ That state used to go quiet. CI runs, the check goes green, and the work waits for
+ someone who was never told:
+diff --git a/src/content/agent-definitions/atomaton.md b/src/content/agent-definitions/atomaton.md
+index ed967166e..3a39c821d 100644
+--- a/src/content/agent-definitions/atomaton.md
++++ b/src/content/agent-definitions/atomaton.md
+@@ -242,7 +242,7 @@ On re-entry:
+ 2. Launch only pending children whose dependencies are now satisfied. Never relaunch a closed or previously launched child.
+ 3. If no pending work remains, inspect completed results and verify they satisfy the parent outcome.
+ 4. If integration gaps remain, create narrowly scoped follow-up children and dispatch them under the same policy.
+-5. Deliver the accumulated work. Each child merged into this issue's own branch rather than into the base, so the base has none of it yet — call `create_pr(title=..., body=...)` to open that branch's pull request, or hand the delivery to `/engineer` when it needs work first. `reviewer` names who looks at it once CI passes: an existing agent's name, or nobody — `""` or the argument left out, which mean the same thing — and nobody makes the pull request a person's, who is told on it and gets the turn once CI is green. Skip this only when no child produced code.
++5. Deliver the accumulated work. Each child merged into this issue's own branch rather than into the base, so the base has none of it yet — call `create_pr(title=..., body=..., reviewer=...)` to open that branch's pull request, or hand the delivery to `/engineer` when it needs work first. `reviewer` is required and is one value: an existing agent's name, which is dispatched once CI passes, or `""` to make the pull request a person's — they are told on it and get the turn once CI is green. Skip this only when no child produced code.
+ 6. Once that pull request has merged, judge what merged against what this issue asked for, and take whichever of the two post-merge outcomes above that judgement reaches.
+ 
+ `request_close_issue` carries the consolidated result in `summary`. Whether it closes the issue itself or asks the person who opened it to close it is the tool's own decision, taken from who opened it — not something to check first, and not something to report. For those two post-merge outcomes, never replace the call with a plain final response — the ending for a question or an investigation is the other one, stated in `What the person asked for` above.
+diff --git a/src/content/agent-definitions/engineer.md b/src/content/agent-definitions/engineer.md
+index 14c80d695..a65a7ac52 100644
+--- a/src/content/agent-definitions/engineer.md
++++ b/src/content/agent-definitions/engineer.md
+@@ -65,13 +65,13 @@ If it is not engineer-ready, do not edit. Return `/atomaton` on the first line,
+    committed does not exist: the work tree is discarded when the run ends, so a
+    run that edits files and then reports has produced nothing.
+ 6. Call `create_pr(title=..., body=..., reviewer="reviewer")`, with the
+-   behaviour and the verification in the body. `reviewer` is a choice, not a
+-   requirement: an existing agent's name, or nobody at all — `""` or the argument
+-   left out, which mean the same thing — and nobody means the pull request is a
+-   person's, told so on it, whose turn it is once CI is green. Then read
+-   `validation_dispatched` in the result — when it is true the session ends there
+-   and you are re-invoked later; when it is false nothing was scheduled, the
+-   session is still open, and saying so is the last useful thing this run can do.
++   behaviour and the verification in the body. `reviewer` is required, and it is
++   one value: an existing agent's name — that agent is dispatched once CI passes —
++   or `""` to hand the pull request to a person, told so on it and given the turn
++   once CI is green. Then read `validation_dispatched` in the result — when it is
++   true the session ends there and you are re-invoked later; when it is false
++   nothing was scheduled, the session is still open, and saying so is the last
++   useful thing this run can do.
+ 
+ ## Outcome
+ 
+diff --git a/src/entrypoints/tools/mcp/github.ts b/src/entrypoints/tools/mcp/github.ts
+index 40315d748..16af78fbd 100644
+--- a/src/entrypoints/tools/mcp/github.ts
++++ b/src/entrypoints/tools/mcp/github.ts
+@@ -79,7 +79,21 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
+   defineMcpTool({ name: "get_issue", description: "Retrieve one issue's — or, when the number names one, pull request's — title, body, state, labels, timestamps, comment count, and what it is attached to: its parent issue, its sub-issues, and the pull requests that say they close it (each marked merged or not). The result carries `kind` (`issue` or `pull_request`) because the two share one number space, so a read pointed at the other kind still resolves. It does NOT return the comments themselves — use get_issue_comments for those, which takes a range. `total_comments` is GitHub's own count of the whole conversation, and `total_comments_unavailable` says why instead when the count could not be read. Returns a JSON object and does not mutate GitHub.", schema: ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, handler: getIssue }),
+   defineMcpTool({ name: "list_issues", description: "List issue summaries in the current repository, optionally filtered by state and labels. Use this to discover or scan issues; use get_issue when full body and comments are needed. Returns {state, labels, limit, returned, total, issues} and does not mutate GitHub: `state` and `limit` are the values actually applied, defaults included, `returned` is how many `issues` holds, and `total` is how many match the same filter on GitHub -- a `total` above `returned` means this answer is one page of them. (`total_unavailable` says why instead, when the count could not be read.)", schema: LIST_ISSUES_SCHEMA, handler: listIssues }),
+   defineMcpTool({ name: "get_issue_comments", description: "Read a range of one issue's comments, numbered from 1 in the order they were posted. Pass `from` (and optionally `to`) to read exactly the comment a search result pointed at; with no range it returns the last few, and `showing` always names which of how many against GitHub's count of the whole conversation, so a read that is not the whole of it says how to read the rest rather than looking like the end. A comment longer than the read's budget comes back as a marked segment; the marker names the `body_offset` that reads the rest, which needs `from` naming that one comment. Each result also carries the issue's title, state, `kind` (`issue` or `pull_request`), parent, and the pull requests that close it, so a comment read on its own is not mistaken for settled work when its pull request is still open. Returns JSON and does not mutate GitHub.", schema: ISSUE_COMMENTS_SCHEMA, handler: getIssueComments }),
+-  defineMcpTool({ name: "create_pr", description: "Create a pull request from the checked-out Atomaton branch and return its number, URL and base. The base is resolved from the tree and is not yours to choose: a sub-issue's pull request targets its parent's branch, and anything else targets the configured base branch. Call commit_and_push first: this tool requires a clean worktree and exact local/remote HEAD equality, and it never pushes for you. On success it dispatches CI validation -- NOT the reviewer directly: validation runs the checks and then dispatches whichever agent the result calls for, the reviewer when they pass and the engineer when they do not. Read `validation_dispatched`: when it is true the session ends here and you are re-invoked later; when it is false nothing is scheduled and the session stays open for you to act.", schema: CREATE_PR_SCHEMA, handler: createPr }),
++  defineMcpTool({ name: "create_pr", description: "Create a pull request from the checked-out Atomaton branch and return its number, URL and base. The base is resolved from the tree and is not yours to choose: a sub-issue's pull request targets its parent's branch, and anything else targets the configured base branch. Call commit_and_push first: this tool requires a clean worktree and exact local/remote HEAD equality, and it never pushes for you. On success it dispatches CI validation -- NOT the reviewer directly: validation runs the checks and then dispatches whichever agent the result calls for, the reviewer when they pass and the engineer when they do not. Read `validation_dispatched`: when it is true the session ends here and you are re-invoked later; when it is false nothing is scheduled and the session stays open for you to act.",
++    schema: CREATE_PR_SCHEMA,
++    handler: createPr,
++    // `reviewer` is required (#1107). Zod's own message for a missing key is
++    // `reviewer: Required`, which says neither what the value is nor that `""` is one
++    // -- so a caller that meant "a person takes it" would only be told that it forgot
++    // something. The refusal names both answers instead.
++    guidance: (args) =>
++      "reviewer" in args
++        ? undefined
++        : "create_pr needs `reviewer`: name the pull request's next holder with one value -- an " +
++          "existing agent's name (for example \"reviewer\") to have that agent dispatched once CI " +
++          "passes, or \"\" to hand the pull request to a person. There is no default and no way to " +
++          "leave it unnamed; call it again with one of those.",
++  }),
+   defineMcpTool({
+     name: "update_pr",
+     description:
+diff --git a/src/entrypoints/tools/mcp/lib/github/plumbing.ts b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
+index c1cf7e77c..a1ee8320c 100644
+--- a/src/entrypoints/tools/mcp/lib/github/plumbing.ts
++++ b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
+@@ -311,22 +311,22 @@ export const LIST_ISSUES_SCHEMA = z.object({
+ export const CREATE_PR_SCHEMA = z.object({
+   title: z.string().min(1).describe("Concise pull request title."),
+   body: z.string().optional().describe("Pull request body in GitHub-flavored Markdown. Atomaton adds issue traceability metadata automatically."),
+-  // Optional, and both ways of naming nobody mean the same thing (#821): an omitted
+-  // argument reads as `""` in `createPr`, so a caller that forgot and one that decided
+-  // a person should take it open the same pull request -- no `/<agent>` line, a notice
+-  // on the pull request, and the turn handed to a person once CI is green. The
+-  // description spells both out, because the schema is what a caller reads when
+-  // choosing the tool.
++  // Required, and one value (#1107): every pull request has a next holder, and the
++  // caller names it -- an agent's name, or `""` for a person. Left optional, the two
++  // ways of saying nobody (an omitted argument and `""`) produced the same pull
++  // request, so "nobody was chosen" and "a person takes it" were indistinguishable in
++  // the call itself, and a pull request nobody had chosen for was the common outcome.
++  // The argument is not split into a name plus a flag: one value is what the body line,
++  // the dispatch and the label all read.
+   reviewer: z
+     .string()
+-    .optional()
+     .describe(
+-      "Which agent reviews this once CI passes, or \"\" for a person. Pass an existing agent's name " +
+-        "(for example 'reviewer') and it is dispatched when CI passes; pass \"\" -- or leave the argument " +
+-        "out -- to hand the pull request to a person: nobody is dispatched, a notice is left on the pull " +
+-        "request, and it is labelled as waiting for a person once CI is green. A name with no agent " +
+-        "definition under `.github/atomaton/agent-definitions` is refused, and the error lists the agents " +
+-        "that have one.",
++      "The pull request's next holder, as one value -- required, because there is no way to open a " +
++        "pull request without saying who takes it next. Pass an existing agent's name (for example " +
++        "'reviewer') and that agent is dispatched once CI passes. Pass \"\" to hand the pull request to " +
++        "a person: nobody is dispatched, a notice is left on the pull request, and it is labelled as " +
++        "waiting for a person once CI is green. A name with no agent definition under " +
++        "`.github/atomaton/agent-definitions` is refused, and the error lists the agents that have one.",
+     ),
+ });
+ 
+diff --git a/src/entrypoints/tools/mcp/lib/github/pr-write.ts b/src/entrypoints/tools/mcp/lib/github/pr-write.ts
+index 2e04a9b04..fa8e21bd1 100644
+--- a/src/entrypoints/tools/mcp/lib/github/pr-write.ts
++++ b/src/entrypoints/tools/mcp/lib/github/pr-write.ts
+@@ -263,13 +263,14 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
+   //
+   // `""` is not an unknown name and is never held against the roster (#821): the
+   // resolver answers `nobody` for it before the roster is read, so the deliberate
+-  // hand-over cannot be refused by a check with nothing to look up. An omitted
+-  // argument is the same `nobody` through the `?? ""` above, and whitespace is the
+-  // same choice spelled badly -- the resolver trims before it decides.
+-  const resolution = agentResolver()(a.reviewer ?? "");
++  // hand-over cannot be refused by a check with nothing to look up. The argument is
++  // required (#1107), so `""` is reached only by a caller that chose a person --
++  // whitespace is the same choice spelled badly, and the resolver trims before it
++  // decides.
++  const resolution = agentResolver()(a.reviewer);
+   const refusal = unresolvedAddresseeRefusal(resolution);
+   if (refusal) {
+-    mcpFail(`${refusal} Pass one of those as \`reviewer\`, or omit it to leave the review to a person.`);
++    mcpFail(`${refusal} Pass one of those as \`reviewer\`, or "" to hand the pull request to a person.`);
+   }
+   const reviewer = writtenName(resolution);
+   // What a WRITER may use: the resolved destination, or the name it accepted because
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index bfb9ff19a..9232ecf54 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -1068,76 +1068,35 @@ describe("mcp/github.ts", () => {
+   });
+ 
+   /**
+-   * An omitted `reviewer` is the same answer as `""`, and it is accepted (#821).
++   * `reviewer` is required, and there is no third answer (#1107).
+    *
+-   * The argument is a choice, but not a required one: leaving it out means nobody was
+-   * named, which is exactly what `""` says. The two spellings therefore open the same
+-   * pull request -- no `/<agent>` line, a notice for a person, CI still dispatched --
+-   * and this pins that, because a refusal for the omitted form was tried and undone by
+-   * decision, and the behaviour underneath it is one line (`a.reviewer ?? ""`) away
+-   * from coming back by accident.
++   * A pull request always has a next holder, and the caller names it in one value: an
++   * agent's name, or `""` for a person. Left optional, an omitted argument read as
++   * `""`, so a caller that forgot and one that chose a person opened the same pull
++   * request and neither the thread nor the tool result told them apart. This pins the
++   * refusal, and the message, because Zod's own (`reviewer: Required`) says neither
++   * what to pass nor that `""` is a value at all.
+    */
+-  test("create_pr accepts a call that leaves the reviewer out, as the deliberate none", async () => {
+-    const { root, seed, work } = makeRemoteBranchFixture();
+-    const dir = mkdtempSync(join(tmpdir(), "atomaton-omitted-reviewer-"));
+-    const log = join(dir, "gh.log");
+-    try {
+-      const response = await sendRequest(
+-        "github.ts",
+-        {
+-          jsonrpc: "2.0", id: 39, method: "tools/call",
+-          params: { name: "create_pr", arguments: { title: "Test PR" } },
+-        },
+-        {
+-          BRANCH: "atomaton/issue-1",
+-          TYPE: "issue",
+-          NUMBER: "1",
+-          AGENT: "engineer",
+-          ...fakeGhSeam(),
+-          FAKE_GH_LOG: log,
+-          FAKE_GH_RESPONSES: JSON.stringify([
+-            { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+-            { match: ["pr", "list"], stdout: "[]" },
+-            { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
+-            { match: ["workflow", "run"], stdout: "" },
+-            { match: ["api", "issues/123"], stdout: JSON.stringify({ body: "", login: "someone", type: "User" }) },
+-            { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/1#issuecomment-777" },
+-            { match: ["pr", "comment"], stdout: "" },
+-          ]),
+-        },
+-        work,
+-      );
+-      expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
+-      expect(JSON.parse(response.result.content[0].text).validation_dispatched, "CI still runs").toBe(true);
+-
+-      const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+-      const created = calls.find((argv) => argv.includes("pr") && argv.includes("create"));
+-      const body = created?.[created.indexOf("--body") + 1] ?? "";
+-      expect(body, "no reviewer line is written").not.toMatch(/^\//m);
+-      // Two comments on the pull request now (#965): the hold the validation runs
+-      // under, and the notice a person reads. The hold is what makes a comment posted
+-      // while CI runs an interruption of a run that is starting rather than a person's
+-      // turn, so both are asserted here, where `create_pr` writes them.
+-      const comments = calls
+-        .filter((argv) => argv.includes("pr") && argv.includes("comment"))
+-        .map((argv) => argv[argv.indexOf("--body") + 1] ?? "");
+-      expect(
+-        comments.find((text) => text.includes("no reviewer named and nobody mentioned")),
+-        "the person is told nothing is scheduled to look at it",
+-      ).toBeTruthy();
+-      expect(
+-        comments.find((text) => text.includes("atomaton:hold=validation")),
+-        "the pull request is held for the validation this dispatch started",
+-      ).toBeTruthy();
+-    } finally {
+-      removeTemp(root);
+-      removeTemp(dir);
+-    }
+-  }, 60_000);
++  test("create_pr refuses a call that leaves the reviewer out", async () => {
++    const response = await sendRequest(
++      "github.ts",
++      {
++        jsonrpc: "2.0", id: 39, method: "tools/call",
++        params: { name: "create_pr", arguments: { title: "Test PR" } },
++      },
++      { ...fakeGhSeam() },
++    );
++    expect(response.result.isError).toBe(true);
++    const text = response.result.content[0].text;
++    expect(text, "the refusal names the argument").toContain("reviewer");
++    expect(text, "and both values it accepts, including the empty one").toContain('""');
++    expect(text, "and the agent case").toContain("agent");
++  });
+ 
+   /**
+-   * `""` is the other answer, and it is a real one: nobody reviews, CI still runs, and
+-   * the pull request is left for a person who is told so on the pull request itself.
++   * `""` is the answer that names nobody, and it is a real one: nobody reviews, CI
++   * still runs, and the pull request is left for a person who is told so on the pull
++   * request itself.
+    *
+    * The label half of that hand-over is the validation workflow's (it needs CI's
+    * verdict first, #821); this is the half that exists at creation time.
