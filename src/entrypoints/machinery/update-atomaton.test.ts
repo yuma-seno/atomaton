@@ -718,6 +718,39 @@ describe("a stopped update", () => {
   });
 
   /**
+   * A kept path and a collision on the same pull request (#1055's review). The kept path
+   * stops the run before the conflict branch's dispatch, so nobody is started — and the
+   * body, which said a resolver "will be started", has to say that rather than keep a
+   * promise the comment beside it contradicts. Before this, the rewrite only happened on
+   * the conflict branch, so this path left the promise standing for good.
+   */
+  test("a kept path beside a conflict starts nobody, and the body says so", () => {
+    const tree: Tree = {
+      ...BASE_FILES,
+      [CHECK]: "customised by the adopter\n",
+      ".github/atomaton/adopted.md": "the adopter's own file\n",
+    };
+    const target: Tree = {
+      ...TARGET_FILES,
+      ".github/atomaton/adopted.md": "a file upstream started shipping\n",
+    };
+    const { dir } = fixtureRepo(tree, "v0.1.0", PR_AGENT);
+    const r = runWithFakeGh(scriptPath("update-atomaton.ts"), ["--repo", "owner/repo"], {
+      cwd: dir,
+      env: { ATOMATON_UPDATE_TOKEN: "tok" },
+      rules: [...dispatchRules(), ...rules("v0.2.0", { target, notice: 12 })],
+    });
+    expect(r.status).toBe(0);
+    // The kept path decides it: nobody is started, though a conflict is there too.
+    expect(r.ghCalls.filter((call) => call[0] === "workflow")).toEqual([]);
+    const edited = r.ghCalls.find((call) => call[0] === "pr" && call[1] === "edit") ?? [];
+    const body = edited[edited.indexOf("--body") + 1] ?? "";
+    expect(body, "the body says what happened to the resolver").toContain("was not started");
+    expect(body).toContain("kept paths");
+    expect(body).not.toContain("will be started on it");
+  });
+
+  /**
    * A kept path is the plan declining to decide -- not a collision -- and no mode
    * starts an agent for a question the plan refused to answer.
    */

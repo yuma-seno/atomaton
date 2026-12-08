@@ -328,6 +328,28 @@ describe("manage-turn-labels.ts", () => {
     });
 
     /**
+     * The ask a validation was started for is not always a turn event: `open_base_edit_pr`
+     * posts it as a plain comment (`withLLMContext("exclude", …)` — no machinery hold, no
+     * `/agent` line), so `eventOf` never reads it as one. The judgment used to ask "is the
+     * anchor the newest turn event" and answered "no" on a thread that had not moved, so a
+     * green verdict that dispatched nobody stood this move down and left
+     * `atomaton/in-progress` on a pull request nobody was working — #821's label half.
+     */
+    test("an ask that is no turn event still moves the labels", () => {
+      const plainAsk = {
+        id: 55,
+        body: "Atomaton: opened this pull request from `atomaton/update-v0.2.0`. Running CI; the result routes what happens next.",
+        created_at: "2024-01-01T00:00:00Z",
+        user: { type: "Bot" },
+      };
+      const r = runAnchor([], [thread([plainAsk]), stateOpen, ...labelRulesOnly]);
+      expect(r.status).toBe(0);
+      expect(addsOf(r).some((c) => c.includes("atomaton/waiting-for-person"))).toBe(true);
+      expect(removesOf(r).some((c) => c.includes("atomaton/in-progress"))).toBe(true);
+      expect(r.stderr).not.toContain("stands down");
+    });
+
+    /**
      * A cancellation's real order: the claim, then `report-cancelled-run`'s
      * `ended=stopped` ending — a turn event newer than the ask, and the run's OWN
      * word. The anchor must be THAT comment's id: anchored on the claim alone, the

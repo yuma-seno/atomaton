@@ -164,6 +164,37 @@ describe("handbackStands", () => {
       expect(!answer.stands && answer.why).toContain("newer");
     });
 
+    /**
+     * The anchor's own word is not a turn event at all, and nothing newer is on the
+     * thread — which is `open_base_edit_pr`'s shape: its ask is a plain comment
+     * (`withLLMContext("exclude", …)`, no machinery hold and no `/agent` line), so `eventOf`
+     * never reads it as one. Asking "is the anchor the newest turn event" answered "no" on
+     * a thread that had not moved, and the handover stood down saying it had.
+     */
+    test("an ask that is no turn event is not read as the thread having moved", () => {
+      const answer = handbackStands(state({
+        thread: [
+          entry(600, "/engineer", true),
+          entry(700, "Atomaton: opened this pull request from a branch. Running CI; the result routes what happens next."),
+        ],
+        anchor: { newest: 700, ask: 700 },
+      }));
+      expect(answer.stands).toBe(true);
+    });
+
+    /** And a turn event after the same ask is still movement. */
+    test("a turn event after an ask that is no event stands the handover down", () => {
+      const answer = handbackStands(state({
+        thread: [
+          entry(700, "Atomaton: opened this pull request from a branch. Running CI."),
+          entry(800, "/reviewer", true),
+        ],
+        anchor: { newest: 700, ask: 700 },
+      }));
+      expect(answer.stands).toBe(false);
+      expect(!answer.stands && answer.why).toContain("newer");
+    });
+
     test("the anchor still being the newest event stands the handover", () => {
       expect(handbackStands(state({
         thread: [entry(800, "/reviewer", true), entry(901, "CLAIM 800 RUN 42")],

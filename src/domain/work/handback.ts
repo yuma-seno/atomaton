@@ -174,8 +174,9 @@ const NEWER_CLAIM = "a newer claim holds the turn";
  *      never posted, so no id exists anywhere) hands back on no identity by design, and
  *      `expire-checks-wait.ts`'s `waitAnchor` records what that leaves unchecked.
  *   5. An anchor named but absent from the listing stands — read lag, not movement.
- *   6. An anchor that is not the thread's newest turn event stands down — a newer ask,
- *      dispatch, hand-off, return, or a newer turn's own ending.
+ *   6. An anchor with a turn event after it stands down — a newer ask, dispatch,
+ *      hand-off, return, or a newer turn's own ending. By position, so an ask that is
+ *      not a turn event at all is not read as the thread having moved.
  *   7. A newer claim stands down, in each of the three shapes it is written in.
  */
 export function handbackStands(state: HandbackState): Handback {
@@ -218,8 +219,16 @@ export function handbackStands(state: HandbackState): Handback {
     // seconds ago, not the thread having moved.
     return { stands: true };
   }
+  // Position, not identity: a turn event AFTER this handover's own word is the thread
+  // having moved. Asking instead whether the anchor IS the newest turn event reads an ask
+  // that is no event at all as movement — `open_base_edit_pr`'s ask is a plain comment
+  // (`withLLMContext("exclude", …)`, no machinery hold, no `/agent` line), so `eventOf`
+  // never sees it as one, and a thread with nothing newer stood the handover down while
+  // saying it had. The decided words then went missing for a reason the thread does not
+  // carry.
   const newest = standing.newestTurnEvent;
-  if (newest === undefined || newest.id !== anchor.newest) {
+  const newestAt = newest === undefined ? -1 : comments.findIndex((entry) => entry.id === newest.id);
+  if (newestAt > anchorIndex) {
     return { stands: false, why: "the thread's newest turn event is newer than this handover's own word" };
   }
   if (anchor.ask !== undefined) {

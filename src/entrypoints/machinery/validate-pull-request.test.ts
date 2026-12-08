@@ -948,6 +948,32 @@ describe("notifyCiWaiting, through the whole script", () => {
   }, WAIT);
 
   /**
+   * The ask a validation was started for is not always a turn event: `open_base_edit_pr`
+   * posts its ask as a plain comment (`withLLMContext("exclude", …)` — no machinery hold,
+   * no `/agent` line), so `eventOf` never reads it as one. The shared judgment used to ask
+   * "is the anchor the thread's newest turn event" and answered "no" on a thread that had
+   * not moved, so the brief dropped the decided words — the `Comment /<agent>` sentence
+   * included — and said a newer turn was standing there, which the thread does not carry.
+   */
+  test("an ask that is no turn event keeps the decided words", () => {
+    const v = runValidation({
+      ...redVerdict,
+      ask: 500,
+      thread: [
+        {
+          id: 500,
+          body: "Atomaton: opened this pull request from `atomaton/update-v0.2.0`. Running CI; the result routes what happens next.",
+          user: { type: "Bot" },
+        },
+      ],
+    });
+    expect(v.out.next_agent).toBe("");
+    expect(v.comments.length).toBe(1);
+    expect(v.comments[0]).toContain("Nobody was dispatched to fix it.");
+    expect(v.comments[0]).not.toContain("A newer turn is on the thread");
+  }, WAIT);
+
+  /**
    * A tree carrying conflict markers is waiting, not failing (#674).
    *
    * The update machinery leaves markers where a release and this tree both changed a

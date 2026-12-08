@@ -180,10 +180,12 @@ function conflictParagraph(conflictAgent: string, resolution?: ConflictResolutio
     return `${head} Comment on this pull request and ask an agent to resolve them — the checks will run on the resolved tree, and only then can this merge.`;
   }
   if (resolution !== undefined && resolution !== null && !resolution.started) {
-    return (
-      `${head} \`${conflictAgent}\` was to resolve them and could not be started — the run's log says why. ` +
-      `The markers stay: comment here to ask an agent, or resolve them yourself. ${workflowFiles}`
-    );
+    return resolution.why === "kept"
+      ? `${head} \`${conflictAgent}\` was not started: this update stopped at the kept paths above, and each ` +
+          `of them needs a person's decision first. The markers stay — comment here once you have decided and an ` +
+          `agent will resolve them, or resolve them yourself. ${workflowFiles}`
+      : `${head} \`${conflictAgent}\` was to resolve them and could not be started — the run's log says why. ` +
+          `The markers stay: comment here to ask an agent, or resolve them yourself. ${workflowFiles}`;
   }
   const started = resolution === undefined ? "will be started on it" : "has been started on it";
   return (
@@ -276,6 +278,14 @@ export function updateBody(
 export interface ConflictResolution {
   readonly agent: string;
   readonly started: boolean;
+  /**
+   * Why nobody was started, when `started` is false. Two different facts with two
+   * different sentences: a dispatch GitHub refused (`refused`, the default — "the run's log
+   * says why"), and a run that stopped at the plan's kept paths before it dispatched
+   * anybody (`kept`). The second is not a failure, and "the run's log says why" about it
+   * sends a reader looking for an error that is not there.
+   */
+  readonly why?: "refused" | "kept";
 }
 
 /** The comment a stopped update leaves in the thread that asked for it. */
@@ -793,6 +803,23 @@ function main(): void {
   // person the deciding. The notice stays open -- no merge happened, so its
   // promise is still unkept -- and both advice lists name the paths.
   if (!selfMerging && plan.kept.length > 0) {
+    // The body promised a resolver ("will be started", #1055) and this path stops BEFORE
+    // the dispatch below it: a kept path is a person's decision, so nobody is started. The
+    // pull request's own description has to say that, or it keeps a promise the comment
+    // beside it contradicts — `keptComment` asks the reader to decide, and "will be
+    // started" above it reads as work already in hand.
+    if (conflicts.length > 0 && conflictAgent !== "") {
+      const stopped: ConflictResolution = { agent: conflictAgent, started: false, why: "kept" };
+      const rewritten = gh(
+        "pr", "edit", String(prNumber), "--repo", repo, "--body", updateBody(report, conflictAgent, stopped),
+      );
+      if (rewritten.code !== 0) {
+        log(
+          `WARN could not say in #${prNumber}'s body that no resolver was started: ` +
+            `${rewritten.stderr.trim() || `gh exited ${rewritten.code}`}`,
+        );
+      }
+    }
     const said = keptComment(report, prNumber);
     if (notice !== null && notice !== 0) {
       const told = commentOnDetailed(repo, notice, said);
