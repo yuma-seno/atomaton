@@ -1,5 +1,5 @@
 diff --git a/src/adapters/github/comments.ts b/src/adapters/github/comments.ts
-index f91c5da2..d2733c2b 100644
+index f91c5da2..8a1dc39f 100644
 --- a/src/adapters/github/comments.ts
 +++ b/src/adapters/github/comments.ts
 @@ -19,11 +19,12 @@
@@ -20,7 +20,7 @@ index f91c5da2..d2733c2b 100644
   *
   * It lives outside `work-tree.ts`, where the three were first written, because the tree
   * walk brings `thread.ts`, `issue-links.ts` and the domain with it — and the scripts that
-@@ -87,7 +88,24 @@ export function commentOnDetailed(repo: string, number: number | string, body: s
+@@ -87,7 +88,23 @@ export function commentOnDetailed(repo: string, number: number | string, body: s
   * place that tried to get an id out of `gh issue comment`.
   */
  export function commentOnWithId(repo: string, number: number | string, body: string): string | null {
@@ -37,16 +37,15 @@ index f91c5da2..d2733c2b 100644
 +/**
 + * The same call as `commentOnWithId`, keeping what GitHub said.
 + *
-+ * One argv, two answers, because a writer that will READ ITS WRITE BACK needs both: the
-+ * id to read, and the failure's own words when there is no id to read. The caller that
-+ * needs both is `machinery/lib/posted-comment.ts`, which is where the read-back lives.
++ * One argv, two answers, because the read-back below needs both: the id to read, and the
++ * failure's own words when there is no id to read.
 + */
 +export function commentOnWithIdDetailed(repo: string, number: number | string, body: string): CommentPostWithId {
 +  const result = gh(
      "api",
      `repos/${repo}/issues/${number}/comments`,
      "--method",
-@@ -97,8 +115,20 @@ export function commentOnWithId(repo: string, number: number | string, body: str
+@@ -97,8 +114,8 @@ export function commentOnWithId(repo: string, number: number | string, body: str
      "--jq",
      ".id",
    );
@@ -54,22 +53,10 @@ index f91c5da2..d2733c2b 100644
 -  return stdout.trim() || null;
 +  const id = result.code === 0 ? result.stdout.trim() || null : null;
 +  return { ...result, ok: result.code === 0, id };
-+}
-+
-+/**
-+ * One comment's body, as GitHub holds it now.
-+ *
-+ * The read half of a verified write: a writer asks for back exactly what it sent, so the
-+ * answer it judges is the thread's copy rather than its own string. A failed read is
-+ * `code !== 0` and the caller decides — `machinery/lib/posted-comment.ts` retries it,
-+ * because GitHub does not guarantee that a comment it just accepted is readable yet.
-+ */
-+export function readCommentBody(repo: string, commentId: number | string): RunResult {
-+  return gh("api", `repos/${repo}/issues/comments/${commentId}`, "--jq", ".body");
  }
  
  /**
-@@ -136,6 +166,18 @@ export interface VerifiedCommentPost extends CommentPost {
+@@ -136,6 +153,18 @@ export interface VerifiedCommentPost extends CommentPost {
    id: string | null;
    /** The body GitHub answered with — "" when no read succeeded. */
    readBack: string;
@@ -88,7 +75,7 @@ index f91c5da2..d2733c2b 100644
  }
  
  /**
-@@ -158,17 +200,35 @@ export interface VerifiedCommentPost extends CommentPost {
+@@ -158,17 +187,35 @@ export interface VerifiedCommentPost extends CommentPost {
   * spelling of the endpoint this file already names.
   */
  export function commentOnVerified(repo: string, number: number | string, body: string): VerifiedCommentPost {
@@ -127,7 +114,7 @@ index f91c5da2..d2733c2b 100644
      }
      const delay = READ_BACK_DELAYS_MS[attempt];
      if (delay === undefined) break;
-@@ -181,5 +241,7 @@ export function commentOnVerified(repo: string, number: number | string, body: s
+@@ -181,5 +228,7 @@ export function commentOnVerified(repo: string, number: number | string, body: s
      ok: false,
      id,
      readBack,
@@ -2278,7 +2265,7 @@ index 3ec01e9a..e02a4a14 100644
      const step = steps.find((s) => s.name === "Report a cancelled run");
      expect(step?.run ?? "").toContain("report-cancelled-run.ts");
 diff --git a/tests/contract/comment-read-sites.test.ts b/tests/contract/comment-read-sites.test.ts
-index e33bede2..cb7d35b5 100644
+index e33bede2..d9e1287e 100644
 --- a/tests/contract/comment-read-sites.test.ts
 +++ b/tests/contract/comment-read-sites.test.ts
 @@ -50,10 +50,9 @@ const THE_READER = "src/adapters/github/thread.ts";
@@ -2287,7 +2274,7 @@ index e33bede2..cb7d35b5 100644
    "src/adapters/actions/dispatch.ts": "postDispatchMarker writes the dispatch marker",
 -  "src/adapters/github/comments.ts": "commentOnWithId writes a comment and returns its id",
 +  "src/adapters/github/comments.ts":
-+    "commentOnWithId writes a comment and returns its id, and readCommentBody reads that one comment back -- neither lists a node's comments",
++    "commentOnWithId writes a comment and returns its id, and commentOnVerified reads that one comment back -- neither lists a node's comments",
    "src/entrypoints/machinery/claim-turn.ts": "posts the turn claim",
 -  "src/entrypoints/machinery/post-result-comment.ts": "posts the run's result comment",
 -  "src/entrypoints/machinery/report-cancelled-run.ts": "posts the cancelled run's ending and returns its id",
