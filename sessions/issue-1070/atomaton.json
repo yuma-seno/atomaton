@@ -6,7 +6,7 @@
     },
     {
       "role": "user",
-      "content": "Issue #1070: 全体点検:正典のスレッド読みに乗っていない人宛経路を洗う(#1038 を吸収)\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1057\n\n## 背景\n\n親 Issue #1057 の原則:「スレッドの状態だけが全てである」。判定と通知の経路全体が、行為の瞬間のスレッド読みに寄せられていることを、着地後の全体で確かめる。既存 #1038(ボールが落ちる形の全体点検:dispatch・claim 前終了・release の届かない経路を洗う)をこの Issue で吸収する。\n\n## タイミング\n\n次の3つのサブ Issue が親 #1057 のブランチに着地した後。\n\n1. run 終端系(#1037・#1046・#1048・#1049・#1056)\n2. dispatch・検証・待ち系(#1040〜#1043・#1045・#1052・#1055)\n3. 人宛通知・stop・close 系(#1044・#1047・#1050・#1051・#1053・#1054)\n\n## やること\n\n- 人に向けて書く・ラベルを動かす・ターンを渡す経路全体を棚卸しする。各経路について「判定入口 → 人に向けて書く文 → 根拠の読み(どこで、いつ読んだか)」を一覧にする。\n- 正典のスレッド読みに乗っていない経路、手元の見方(自分の待ち、自分の ask、冒頭のスナップショット)で言い切っている文、読み→書きの窓で古くなる判断を洗い出す。\n- 見つかった欠陥は、原則に照らしてこの Issue の範囲で直す。ただし一つずつテストを付け、言い切りの文ごとに根拠の読みが確定する形にする。範囲を超える大きな欠陥は直さず、親 #1057 のスレッドに報告する。\n- 棚卸しの一覧は PR の説明またはリポジトリ内の文書として残す。次の点検が一覧から始められる形にする。\n\n## 受け入れ基準\n\n- 全経路の棚卸しの一覧が残っている(経路・判定入口・文の根拠が読める)。\n- 原則に反する経路がゼロであること、または残っていれば一つずつ親 #1057 のスレッドに報告されていること。\n- テスト一式が緑。\n\n## 検証\n\nリポジトリのテスト一式が緑。棚卸しの一覧の各経路に、grep で到達できる根拠(ファイルと行)が付いていること。\n\n## クローズ条件\n\nこの Issue の PR が親 #1057 のブランチへマージされ、その head で棚卸しの一覧が読��て、原則に反する経路が残っていない(または報告済みである)こと。子自身がマージ後の PR head で確認して閉じる。\n\n## 依存\n\n上記3つのサブ Issue の着地が前提。それらが揃うまで起動しない。",
+      "content": "Issue #1070: 全体点検:正典のスレッド読みに乗っていない人宛経路を洗う(#1038 を吸収)\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1057\n\n## 背景\n\n親 Issue #1057 の原則:「スレッドの状態だけが全てである」。判定と通知の経路全体が、行為の瞬間のスレッド読みに寄せられていることを、着地後の全体で確かめる。既存 #1038(ボールが落ちる形の全体点検:dispatch・claim 前終了・release の届かない経路を洗う)をこの Issue で吸収する。\n\n## タイミング\n\n次の3つのサブ Issue が親 #1057 のブランチに着地した後。\n\n1. run 終端系(#1037・#1046・#1048・#1049・#1056)\n2. dispatch・検証・待ち系(#1040〜#1043・#1045・#1052・#1055)\n3. 人宛通知・stop・close 系(#1044・#1047・#1050・#1051・#1053・#1054)\n\n## やること\n\n- 人に向けて書く・ラベルを動かす・ターンを渡す経路全体を棚卸しする。各経路について「判定入口 → 人に向けて書く文 → 根拠の読み(どこで、いつ読んだか)」を一覧にする。\n- 正典のスレッド読みに乗っていない経路、手元の見方(自分の待ち、自分の ask、冒頭のスナップショット)で言い切っている文、読み→書きの窓で古くなる判断を洗い出す。\n- 見つかった欠陥は、原則に照らしてこの Issue の範囲で直す。ただし一つずつテストを付け、言い切りの文ごとに根拠の読みが確定する形にする。範囲を超える大きな欠陥は直さず、親 #1057 のスレッドに報告する。\n- 棚卸しの一覧は PR の説明またはリポジトリ内の文書として残す。次の点検が一覧から始められる形にする。\n\n## 受け入れ基準\n\n- 全経路の棚卸しの一覧が残っている(経路・判定入口・文の根拠が読める)。\n- 原則に反する経路がゼロであること、または残っていれば一つずつ親 #1057 のスレッドに報告されていること。\n- テスト一式が緑。\n\n## 検証\n\nリポジトリのテスト一式が緑。棚卸しの一覧の各経路に、grep で到達できる根拠(ファイルと行)が付いていること。\n\n## クローズ条件\n\nこの Issue の PR が親 #1057 のブランチへマージされ、その head で棚卸しの一覧が読��て、原則に反する経路が残っていない(または報告済みである)こと。子自身がマージ後の PR head で確認して閉じる。\n\n## 依存\n\n上記3つのサブ Issue の着地が前提。それらが揃うまで起動しない。",
       "atoma_metadata": {
         "author": "github-actions[bot]",
         "created_at": "2026-12-07T16:23:39Z",
@@ -1448,13 +1448,425 @@
       "role": "tool",
       "content": "{\"number\":1094,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1094\",\"base\":\"atomaton/issue-1057\",\"validation_dispatched\":true}",
       "tool_call_id": "call_5a8db9da1eab433bb41cfe3a"
+    },
+    {
+      "role": "user",
+      "content": "PR #1094: 全体点検:人宛経路の棚卸しと、 rejection close 通知の枝の読み(#1070)\n**Labels:** atomaton/in-progress\n**Linked Issue:** #1070\n\n/reviewer\n\nPart of #1070\n## 何をしたか\n\n人に向けて書く・ラベルを動かす・ターンを渡す経路全体を棚卸しし、一覧をリポジトリに残しました。原則(#1057:スレッドの状態だけが全て)に照らして、違反は1件見つかり、同じ変更の中で直しました。\n\n## 棚卸しの一覧\n\n`.github/atomaton/records/thread-read-inventory.md` に���きました。docs/ 配下は採用側の読み物で、このリポジトリ自身の経路を名指す契約テストがあるためです。次の点検はこの一覧から始められます。各経路は「判定入口 → 人に向けて書く文 → 根拠の読み(どこで、いつ読んだか)」の行を持ち、grep で到達できるファイルと行のアンカーが付いています。\n\n## 見つかった欠陥と修正\n\n`notify-pr-rejected.ts` が「pull request の head ブランチはまだ存在する」と、origin-agent タグの有無だけを根拠に言い切っていました。ブランチが削除済みでも読み取り失敗でも文は偽になります。修正は2点です:\n\n- 通知を書く瞬間に `resolvePrHeadBranch` で head ブランチを読む(fork・削除済み・読み取り失敗はいずれも「読めなかった」として運ばれる)。\n- 文の組み立てを `rejectionResumeSentence`(`src/domain/work/handoff.ts`)に寄せ、読めたときは確認済みの再開経路、読めなかったときは「再開経路は確認できていない」とだけ書く。どちらも機械は何も閉じず始めない、という文の残りは変わりません。\n\nテストは `handoff.test.ts` に2件(読めた場合・読めなかった場合)を追加しました。\n\n## ��反ゼロの確認\n\n一覧の各行について、根拠の読みが行為の瞬間に置かれていることを読んで確かめました。正典の読み(`readThreadStanding`)に乗っている経路は run 終端系・dispatch 待ち系・人宛通知系のいずれも、スナップショットや手元の見方を根拠にした「現在の状態」の言い切りを持ちません。範囲を超える欠陥は見つかりませんでした。\n\n## 検証\n\n- テスト一式: `bun test`(script の範囲)3545 pass / 0 fail。初回の100件の失敗は `dist/` 未生成によるもので、`bun run synth` で解消しました。\n- `bun run typecheck`: エラーなし。\n\nPart of #1070\n---\n_Opened by [`atomaton`](https://github.com/yuma-seno/atomaton/actions/runs/47991625251)_\n",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-08T06:18:46Z",
+        "event_type": "pr_opened",
+        "id": "pr-1094",
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n\nマージを止める欠陥が2件あります。修正そのものが生む偽の文が1件、棚卸しの一覧が自分の適用範囲を満たしていないのが1件です。\n\n## 1. 削除済みブランチが「読めなかった」と書かれる\n\n`notify-pr-rejected.ts:122-125` は `resolvePrHeadBranch` の拒否をすべて `{read:false}` に畳んでいます。拒否は6種類あり、そのうち `not-on-origin` は「origin を読んだ結果、そのブランチは無い」という答えです(`src/entrypoints/machinery/lib/pr-head-branch.ts:127-128`、`src/adapters/github/branch-reads.ts:104` の `{known:true, present:false}`)。これが「読めなかった」側に落ちると、文は「head ブランチは今読めなかった」と言います(`src/domain/work/handoff.ts:170`)。実際には読めて「無い」と分かっているので、その文は偽です。PR の本文が挙げた2つの失敗のうち、削除済みの側が偽の文のまま残っています。読み手は「消えた」と「読めなかった」を区別できず、再開できるかの判断材料を失います。\n\n直し方。`RejectionBranch`(`src/domain/work/handoff.ts:150`)を3値にしてください — 名前まで読めた / 読めたが無い / 読めなかった。`not-on-origin` だけを「無い」に、`unreadable` と `origin-unreadable`(および fork・no-branch・not-a-branch-name)を「読めなかった」に落とします。「無い」の文は、読めた事実を言い切る形(「ブランチはもう無い」)にします。`handoff.test.ts` に「無い」の場合のテストを1件足してください。いまの2件は「読めた」「読めなかった」だけで、この経路が試されていません。\n\n同じ変更で古くなった記述が2箇所あります。`src/domain/work/handoff.ts:107-109` は決定の説明に今も「ブランチはまだ存在する」と書いており、`src/entrypoints/machinery/lib/pr-head-branch.ts:18` は呼び出し元を2つと言っています(3つ目が増えました)。どちらも1行です。\n\n## 2. 棚卸しの一覧がターンを渡す経路を落としている\n\n一覧は自分を「人に向けて書く・ラベルを動かす・ターンを渡す経路すべて」と定義しています(`.github/atomaton/records/thread-read-inventory.md:3-6`)。その範囲なのに一覧に無い経路が2つあります。\n\n`claim-turn.ts` です。`:508` がスレッドに「Atomaton: claimed this turn.」を投稿します(`:238` の `CLAIM_NOTICE`、`:230-237` のコメントが「人が見る部分」と明言しています)。claim はターン取得そのもので、ラベル移動の行と同じ種類の書き込みです。`dispatch-post-merge.ts` です。`:93` が origin agent を dispatch します。一覧の dispatch 行は `dispatch-agent.ts` と `dispatch-pr-validation.ts` だけです。\n\n直し方。この2経路(同じ範囲で他にも漏れていれば同じく)を行として足し、判定入口・書く文・根拠の読みを埋めてください。範囲外と判断したものは、その判断を一覧に書いてください。いまは「すべて」と言い切っているので、読む側は網羅されていると受け取ります。\n\n<details><summary>根拠: 読んだファイル・行と、無いことの確かめ方</summary>\n\n- `notify-pr-rejected.ts:119-131` を読み、`head.refusal ? {read:false} : {read:true,name}` の畳み込みを確認しました。\n- `src/entrypoints/machinery/lib/pr-head-branch.ts:107-131` を読み、拒否6種と `not-on-origin` の条件(`onOrigin.known === true && onOrigin.present === false`)を確認しました。\n- `src/adapters/github/branch-reads.ts:89-105` を読み、`{known:true, present:false}` が「origin が答えた」側であることを確認しました。\n- 一覧に無いことの確認は、一覧を `claim|dispatch-post|aggregat` で grep しました。ヒットは `report-pre-claim-failure` と `handback` の2行だけで、claim 取得と post-merge dispatch の行はありません。\n- `claim-turn.ts:238`(`CLAIM_NOTICE`)と `:508`(POST)、`dispatch-post-merge.ts:93`(dispatch 呼び出し)を読みました。\n- 引用した行番号の抜き取り確認は4件で、すべて正しい位置でした: `src/domain/work/thread-standing.ts:142`、`post-result-comment.ts:88`、`manage-turn-labels.ts:61`、`reconcile-run-ending.ts:183`。\n- head の必須チェック `atomaton-check` は success です(https://github.com/yuma-seno/atomaton/runs/147260336860)。\n\n</details>\n\n## 確かめられなかったこと\n\nテスト一式と typecheck は自分では走らせていません(この run に shell がありません)。head の check が success なのが唯一の根拠です。ただし今回の2件はテストが緑でも残る種類で、1件目はまさにテストが届いていない経路です。\n\n一覧のアンカーは6件しか抜き取っていません。抜き取ったものはすべて正しかったので、残りに番号のずれは無いと考えていますが、確かめてはいません。\n\n無料の委譲読み出しは2回とも枠の枯渇(`free_quota_exhausted`)で開始前に落ちたため、上の2件は自分で grep と read で確かめました。有料の委譲は使っていません。\n\n## 次に何が起きるか\n\n上の2件を直したブランチが push され、またこのレビューに戻ります。`.github/**` は `merge.governed_paths`(`.github/atomaton/config.yaml:107-108`)なので、欠陥が消えたあとのマージは人の判断です。\n\n\n---\n_Tokens: 598289 total (571630 prompt + 26659 completion, 498667 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/48002379027) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-08T06:30:29Z",
+        "event_type": "pr_comment",
+        "id": 7508292922,
+        "layer": "github-context",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/.github/atomaton/records/thread-read-inventory.md b/.github/atomaton/records/thread-read-inventory.md\nnew file mode 100644\nindex 00000000..dfad331d\n--- /dev/null\n+++ b/.github/atomaton/records/thread-read-inventory.md\n@@ -0,0 +1,73 @@\n+# The person-ward paths, and what each reads\n+\n+The inventory #1070 asks for: every path that writes to a person, moves a turn\n+label, or hands the turn over — with the judgment's entry point, the sentence it\n+writes, and where the evidence for that sentence was read. The next inventory\n+starts from this list.\n+\n+The principle it is checked against is the one #1057 states: the thread's state\n+alone is the truth, so every judgment and every sentence about the present is\n+derived from a thread read made at the moment of the act — `readThreadStanding`\n+(`src/domain/work/thread-standing.ts`) over `shapedThread`\n+(`src/domain/work/thread.ts`) — not from a snapshot taken earlier, a hand-local\n+view, or the caller's own word about what it just wrote.\n+\n+A row says `AT THE ACT` when the read happens where the judgment is made, and\n+`FIXED (#1070)` where the path violated the principle and was repaired in the\n+same change as this document.\n+\n+## The canonical read\n+\n+| Path | Judgment entry | Evidence |\n+| --- | --- | --- |\n+| The thread as it stands | `readThreadStanding` — `src/domain/work/thread-standing.ts:142` | The comment walk (`shapedThread`) plus closure and checks, made when the judgment is asked; a failed read is a fact (`readable: false`), never an answer guessed at |\n+| Machinery-side wrapper | `threadStandingOn` — `src/entrypoints/machinery/lib/thread-standing.ts` | Makes the adapter reads at the call |\n+\n+## Run-ending paths\n+\n+| Path | Judgment entry | Sentence written | Evidence |\n+| --- | --- | --- | --- |\n+| Run result posted | `post-result-comment.ts` (`threadStandingOn` imported at :88) | The run's report and its ending | Thread standing read at the act; the run's own hold via `ownHold` |\n+| Turn-label move | `manage-turn-labels.ts` (:61) | The labels themselves | Standing read at the act; a closed target strips both labels (#352) |\n+| Ending reconciliation | `reconcile-run-ending.ts` (:183) | The handover notice (`handoverFailureNotice`, `src/domain/work/handover.ts:263`) | Standing read at the act; the notice names no step it cannot know |\n+| Cancelled run | `report-cancelled-run.ts` (:59) | Cancellation notice | Standing read at the act |\n+| Pre-claim failure | `report-pre-claim-failure.ts` (:89) | Failure notice | Standing read at the act |\n+| Checks expiry / wait | `expire-checks-wait.ts` (:113) | Wait and expiry notices | Standing read at the act, checks included |\n+| Handback of a kept ask | `src/domain/work/handback.ts` | The handback sentences | Standing taken as input; every caller passes one read at the act |\n+\n+## Dispatch · validation · waiting paths\n+\n+| Path | Judgment entry | Sentence written | Evidence |\n+| --- | --- | --- | --- |\n+| Agent dispatch | `dispatch-agent.ts` (:50) | The dispatch-failure notice | Standing read at the act |\n+| Validation entry | `validate-pull-request.ts` (:158) | Waiting / verdict notices | Standing read at the act |\n+| PR validation judgment | `src/domain/work/pr-validation.ts` | Verdict routing | Standing carried in `ValidationInput` |\n+| Dispatch adapter | `src/adapters/actions/dispatch.ts` (:52) | Dispatch outcome notices | Standing read at the dispatch |\n+| Closed-target refusals | `src/domain/work/closed-target.ts` (`dispatchFailedNotice`, `DispatchNoticeStanding`) | \"was not started\" vs \"may have been started\" (#1052) | The standing is read at the notice; a lost answer is not turned into \"was not started\" |\n+| A person's run request on a closed node | `guard-command-on-closed.ts:63` | `commandOnClosedNotice` | `readTargetState` at the act |\n+| A person's comment during a run | `guard-comment-during-run.ts` | The removal notice, naming whose turn it is | `commentWouldBeRemoved` (the shaping) at the act; run liveness from `stale-lock.ts` |\n+| Validation dispatch from a comment | `dispatch-pr-validation.ts:131` | `validationNotDispatchedNotice` on a refused branch | Head branch resolved at the act through the three gates |\n+\n+## Person-notify · stop · close paths\n+\n+| Path | Judgment entry | Sentence written | Evidence |\n+| --- | --- | --- | --- |\n+| Notify fallback | `src/adapters/github/notify.ts` (`resolveNotify`) | Who is mentioned | The thread's participants, read where the tag is read; recovery only, never policy |\n+| Notify limit | `notify-limit-reached.ts` (:67) | The limit notice | Standing read at the act |\n+| Stop request | `request-stop.ts` (:102) | The stop receipt | Standing read at the act |\n+| Stop on issue close | `stop-on-close.ts:113` | `stopOnCloseNotice`, `closedTheTreeNotice` | Work tree read at the act before anything is decided |\n+| Stop on pull-request close | `stop-on-pr-close.ts:125` | `stopOnPullRequestCloseNotice` | `openClaimStopState` at the act, re-read before the one retry |\n+| Close notice for a rejected pull request | `notify-pr-rejected.ts` (`notify-person` case) | `rejectionResumeSentence` — `src/domain/work/handoff.ts` | Issue state read at the act (`readTargetState`, :96); **branch existence read at the act** through `resolvePrHeadBranch` — FIXED (#1070): the sentence used to assert \"the branch still exists\" from the origin-agent tag alone |\n+| Release notice | `notify-new-release.ts` | The release table | Versions and the dry run read at the act; not a thread judgment |\n+| Unattended pull requests, loop and stalled continuation | `src/domain/work/unattended-pull-request.ts`, `loop-continuation.ts`, `stalled-continuation.ts` | Prompt-side sentences only | No person-ward write of their own; their callers read the thread at the act (#1067–#1069) |\n+\n+## What was found and fixed\n+\n+One violation, in the close notice for a pull request closed without merging:\n+`notify-pr-rejected.ts` told a person \"the branch the pull request came from\n+still exists\" without reading the branch — the origin-agent tag was its only\n+evidence, and a deleted branch or an unreadable answer would have made the\n+sentence false. The branch is now read at the act through\n+`resolvePrHeadBranch`, and `rejectionResumeSentence`\n+(`src/domain/work/handoff.ts`) writes the confirmed and the unconfirmed resume\n+sentence from that read, so the notice says only what it measured.\ndiff --git a/src/domain/work/handoff.test.ts b/src/domain/work/handoff.test.ts\nindex 53ee6cf5..ddcf18a7 100644\n--- a/src/domain/work/handoff.test.ts\n+++ b/src/domain/work/handoff.test.ts\n@@ -1,5 +1,5 @@\n import { describe, expect, test } from \"bun:test\";\n-import { decidePostMergeHandoff, decideRejectionHandoff } from \"./handoff.ts\";\n+import { decidePostMergeHandoff, decideRejectionHandoff, rejectionResumeSentence } from \"./handoff.ts\";\n import { addressed } from \"./testing/addressee.ts\";\n \n describe(\"decidePostMergeHandoff\", () => {\n@@ -82,3 +82,27 @@ describe(\"decideRejectionHandoff\", () => {\n     });\n   });\n });\n+\n+describe(\"rejectionResumeSentence\", () => {\n+  const agent = addressed(\"engineer\");\n+\n+  /**\n+   * #1070: the notice used to assert \"the branch still exists\" from the presence of\n+   * the origin-agent tag — a fact about the tag, not the branch. The sentence now\n+   * takes the branch as it was read at the act, and says only what the read supports.\n+   */\n+  test(\"a branch that was read is named as the confirmed resume path\", () => {\n+    const sentence = rejectionResumeSentence(agent, { read: true, name: \"atomaton/issue-5\" });\n+    expect(sentence).toContain(\"(`atomaton/issue-5`) still exists\");\n+    expect(sentence).toContain(\"/engineer\");\n+    expect(sentence).toContain(\"close this issue if the close settled it\");\n+  });\n+\n+  test(\"a branch nobody could read does not become an assertion that it exists\", () => {\n+    const sentence = rejectionResumeSentence(agent, { read: false });\n+    expect(sentence).not.toContain(\"still exists\");\n+    expect(sentence).toContain(\"could not be read just now\");\n+    expect(sentence).toContain(\"resume path is not confirmed\");\n+    expect(sentence).toContain(\"/engineer\");\n+  });\n+});\ndiff --git a/src/domain/work/handoff.ts b/src/domain/work/handoff.ts\nindex 948760e9..bc7d2d0c 100644\n--- a/src/domain/work/handoff.ts\n+++ b/src/domain/work/handoff.ts\n@@ -25,7 +25,7 @@\n  * readable only by tracing through a single large imperative function.\n  */\n \n-import type { Addressee } from \"./addressee.ts\";\n+import { addresseeName, type Addressee } from \"./addressee.ts\";\n \n export type PostMergeHandoff =\n   | { kind: \"no-parent\" }\n@@ -136,3 +136,38 @@ export function decideRejectionHandoff(signals: PostMergeSignals): RejectionHand\n   }\n   return { kind: \"nothing\", why: \"no-origin-agent\" };\n }\n+\n+/**\n+ * The head branch as the close notice reads it — AT the notice, not at the tag.\n+ *\n+ * The notice used to say \"the branch still exists\" because the origin-agent tag was\n+ * there, which is a fact about the tag and not about the branch: the branch may have\n+ * been deleted, or the pull request may be from a fork, or the read may have failed.\n+ * #1070: a sentence that says what exists is written from a read made when the sentence\n+ * is written, and a read that failed is carried as a fact rather than silently turned\n+ * into the assertion it cannot support.\n+ */\n+export type RejectionBranch = { readonly read: true; readonly name: string } | { readonly read: false };\n+\n+/**\n+ * The resume sentence of the close notice, from the branch fact read at the act.\n+ *\n+ * Both sentences name the agent — that much the tag proves — and both leave the\n+ * decision with the person; what differs is whether the resume path is confirmed or\n+ * only offered. A branch this repository cannot read is not a branch that does not\n+ * exist (a fork's head lives elsewhere, a network read fails), so the unreadable case\n+ * says what could not be told rather than \"the branch is gone\".\n+ */\n+export function rejectionResumeSentence(agent: Addressee, branch: RejectionBranch): string {\n+  const name = addresseeName(agent);\n+  if (branch.read) {\n+    return (\n+      `The branch the pull request came from (\\`${branch.name}\\`) still exists and \\`${name}\\` can resume from it: ` +\n+      `comment /${name} on this issue to carry on, or close this issue if the close settled it.`\n+    );\n+  }\n+  return (\n+    `\\`${name}\\` may still be able to carry on, but the pull request's head branch could not be read just now, ` +\n+    `so the resume path is not confirmed: ask /${name} on this issue, or close this issue if the close settled it.`\n+  );\n+}\ndiff --git a/src/entrypoints/machinery/notify-pr-rejected.ts b/src/entrypoints/machinery/notify-pr-rejected.ts\nindex d28ca3dc..a7573347 100644\n--- a/src/entrypoints/machinery/notify-pr-rejected.ts\n+++ b/src/entrypoints/machinery/notify-pr-rejected.ts\n@@ -70,9 +70,10 @@ import { ORIGIN_AGENT_TAG, withLLMContext } from \"../../adapters/github/tags.ts\"\n import { readTargetState } from \"../../adapters/github/target-state.ts\";\n import { resolveNotify } from \"../../adapters/github/notify.ts\";\n import { mentionPrefix } from \"../../domain/work/mention.ts\";\n-import { decideRejectionHandoff } from \"../../domain/work/handoff.ts\";\n+import { decideRejectionHandoff, rejectionResumeSentence } from \"../../domain/work/handoff.ts\";\n+import { resolvePrHeadBranch } from \"./lib/pr-head-branch.ts\";\n import { defineScript } from \"./lib/script-ref.ts\";\n-import { acceptedAddressee, addresseeName } from \"../../domain/work/addressee.ts\";\n+import { acceptedAddressee } from \"../../domain/work/addressee.ts\";\n import { agentResolver } from \"../../adapters/runner/agent-definitions.ts\";\n \n export const ref = defineScript(import.meta.url);\n@@ -114,13 +115,20 @@ function main(): void {\n       // for. An event without a usable login falls back to the same resolution\n       // every other notice takes.\n       const notify = closer !== \"\" ? closer : resolveNotify(repo, handoff.parentIssue);\n+      // The branch is read HERE, where the sentence about it is written — not\n+      // assumed from the origin-agent tag (#1070). A fork, a deleted branch and\n+      // an unreadable answer are all `read: false`, and the sentence says the\n+      // resume path is unconfirmed rather than that the branch exists.\n+      const head = resolvePrHeadBranch(repo, Number(prNumber));\n+      const branch = head.refusal\n+        ? ({ read: false } as const)\n+        : ({ read: true, name: head.branch } as const);\n       const notice = withLLMContext(\n         \"include\",\n         `${mentionPrefix(notify)}Atomaton: pull request #${prNumber} for this issue was closed without merging, ` +\n         \"and nobody has decided whether that settles what this issue asked for. The machine closes nothing \" +\n         \"and starts nothing here. \" +\n-        `The branch the pull request came from still exists and \\`${addresseeName(handoff.agent)}\\` can resume from it: ` +\n-        `comment /${addresseeName(handoff.agent)} on this issue to carry on, or close this issue if the close settled it.`,\n+        rejectionResumeSentence(handoff.agent, branch),\n       );\n       const posted = commentOnDetailed(repo, handoff.parentIssue, notice);\n       if (!posted.ok) {\n```",
+      "atoma_metadata": {
+        "author": "github",
+        "created_at": "2026-12-08T06:31:19Z",
+        "event_type": "pr_diff",
+        "id": "pr-1094-diff",
+        "layer": "github-context",
+        "sha": "e9ac61df",
+        "source": "github"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_bf54b574a8664eb3b2009525",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"sed -n 225,245p src/entrypoints/machinery/claim-turn.ts; sed -n 500,515p src/entrypoints/machinery/claim-turn.ts; grep -n \\\"read\\\\|standing\\\\|shaped\\\\|thread\\\" src/entrypoints/machinery/claim-turn.ts | head -15\"}"
+          }
+        },
+        {
+          "id": "call_0fdeffa946bc401d81df2f3f",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"sed -n 70,110p src/entrypoints/machinery/dispatch-post-merge.ts; grep -n \\\"readTargetState\\\\|decidePostMergeHandoff\\\\|resolveNotify\\\\|readPullRequest\\\\|mergeState\\\\|merged\\\" src/entrypoints/machinery/dispatch-post-merge.ts | head\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Fix the two review findings: (1) three-valued RejectionBranch (present / absent / unreadable), only `not-on-origin` → absent; update sentences, doc comments in handoff.ts:107-109 and pr-head-branch.ts:18; add test for absent case. (2) Add claim-turn.ts and dispatch-post-merge.ts rows to inventory.\n\nLet me look at claim-turn.ts and dispatch-post-merge.ts evidence lines to write accurate rows.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"  }\\n}\\n\\n/**\\n * The line a person reads under the two tags.\\n *\\n * GitHub renders neither tag, so a body of tags alone reaches the page as an empty\\n * comment — a run announcing itself looked like a comment somebody had posted and\\n * left blank (#349). The tags are the record and must stay; this is the part a\\n * person sees, written in the shape the dispatch marker uses for the same reason.\\n * It carries no tag and no `/agent` command: prose that read as either would move\\n * the turn this comment exists to name.\\n */\\nconst CLAIM_NOTICE = \\\"Atomaton: claimed this turn.\\\";\\n\\nexport function claimCommentBody(args: { ask: number; run: number }): string {\\n  return withLLMContext(\\\"exclude\\\", [TOOK_TAG.write(args), CLAIM_NOTICE].join(\\\"\\\\n\\\"));\\n}\\n\\n/**\\n * The claim line appended to a dispatch marker, which is this run's ask.\\n    // restore is the one back-off that cannot stay quiet: red, so it is\\n    // re-run, and the re-run's own claim either holds or is taken back by the\\n    // comparison above.\\n    mustSucceed(restored, `take back the claim on #${number}`);\\n    record(false, ask);\\n    return;\\n  }\\n\\n  const posted = gh(\\\"api\\\", `repos/${repo}/issues/${number}/comments`, \\\"--method\\\", \\\"POST\\\", \\\"-f\\\", `body=${claimCommentBody({ ask, run: runId })}`, \\\"--jq\\\", \\\".id\\\");\\n  mustSucceed(posted, `post the claim on #${number}`);\\n  const claimId = Number(posted.stdout.trim());\\n  if (!Number.isInteger(claimId) || claimId <= 0) throw new Error(`the claim's id came back unreadable: ${posted.stdout.trim()}`);\\n\\n  // GitHub does not guarantee read-after-write. Until the listing shows THIS\\n  // comment, the read may still predate it, and a race judged on that read would\\n  // judge a thread that has not caught up — the same instrument the dispatch\\n15: * run report\\\"), and the guard's shaping reads it as the ball being with an agent.\\n29: * not guarantee read-after-write — the same instrument `postDispatchMarker` runs),\\n30: * then read the thread again and look for ANOTHER claim on the same ask with a\\n34: * off run leaves no ending, because it took no turn the thread names.\\n36: * ## The dead-claim exception (heal-on-read)\\n43: * `completed` run's claim is skipped, a live or unreadable one still blocks — the\\n56: * the took line to the marker says both in one comment, and every reader of the\\n57: * claim (`shapedThread`'s holder, `askSuperseded`'s claimed-ask set, the race\\n58: * check below) reads it off the body exactly as before.\\n63: * ask are already prevented by the dispatch-level checks and serialised by the\\n68: * A claim already on the marker is never taken back, whichever run id it names.\\n70: * leaving every older claim standing, and that answer carries over unchanged: a\\n75: * never this run's to touch: the read-back below shows whose the marker holds, and\\n81: * and the body is not a comment. It used to take no turn the thread could name,\\n83: * not an ask\\\", until #634 showed what that honesty cost. The guard's shaping reads\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":197}",
+      "tool_call_id": "call_bf54b574a8664eb3b2009525"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"  // MACHINERY, which may not be the repository the pull request is in. An unread state\\n  // is treated as NOT closed, so the judgement is preferred over silently aggregating.\\n  const parentState = parentIssue === undefined ? undefined : readTargetState(parentIssue, repo);\\n  const parentAlreadyClosed = parentState?.known === true && parentState.state !== \\\"open\\\";\\n\\n  const handoff = decidePostMergeHandoff({ parentIssue, parentAlreadyClosed, originAgent });\\n\\n  switch (handoff.kind) {\\n    case \\\"no-parent\\\":\\n      say(`PR #${prNumber} has no parent issue; nothing to re-invoke.`);\\n      writeStepOutput({ reinvoked: false });\\n      return;\\n    case \\\"already-closed\\\":\\n      say(`Parent issue #${handoff.parentIssue} is already closed; nothing to re-invoke.`);\\n      writeStepOutput({ reinvoked: false });\\n      return;\\n    case \\\"close-directly\\\":\\n      // No origin agent tagged. This is the fallback the aggregate job already is, so\\n      // it is left to run rather than duplicated here.\\n      say(`PR #${prNumber} has no origin agent tagged; the parent will be aggregated.`);\\n      writeStepOutput({ reinvoked: false });\\n      return;\\n    case \\\"reinvoke-origin-agent\\\": {\\n      const dispatched = dispatchPostMergeAgent(repo, handoff.parentIssue, addresseeName(handoff.agent));\\n      if (dispatched) {\\n        say(`Re-invoked ${addresseeName(handoff.agent)} on #${handoff.parentIssue} to judge the merge.`);\\n        writeStepOutput({ reinvoked: true });\\n      } else {\\n        // The intended hand-off failed. Aggregate as the fallback, the same choice\\n        // `mergePr` makes when its dispatch returns false -- better than a silent wait.\\n        say(`Could not re-invoke ${addresseeName(handoff.agent)} on #${handoff.parentIssue}; the parent will be aggregated.`);\\n        writeStepOutput({ reinvoked: false });\\n      }\\n      return;\\n    }\\n  }\\n}\\n\\nif (import.meta.main) main();\\n3: * dispatch-post-merge.ts — re-invoke the agent that opened a merged pull request,\\n4: * so it judges whether what merged satisfies the issue it delivers.\\n8: * `merge_pr` (the agent's own merge) already does this: `decidePostMergeHandoff`\\n14: * So a sub-issue's pull request merged by hand skipped the judgement entirely: the\\n16: * merged pull request means the sub-issue is done. It does not — a merge is evidence\\n21: * tool reads, applies the same `decidePostMergeHandoff`, and dispatches the same\\n38:import { readTargetState } from \\\"../../adapters/github/target-state.ts\\\";\\n39:import { decidePostMergeHandoff } from \\\"../../domain/work/handoff.ts\\\";\\n69:  // `readTargetState` with an explicit repo: this job runs in a checkout of the\\n72:  const parentState = parentIssue === undefined ? undefined : readTargetState(parentIssue, repo);\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":159}",
+      "tool_call_id": "call_0fdeffa946bc401d81df2f3f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_a4d2b4a9b12c4e0398402369",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"export type RejectionBranch =\\n  | { readonly read: \\\"present\\\"; readonly name: string }\\n  | { readonly read: \\\"absent\\\" }\\n  | { readonly read: \\\"unreadable\\\" };\\n\\n/**\\n * The resume sentence of the close notice, from the branch fact read at the act.\\n *\\n * All three sentences name the agent — that much the tag proves — and all three leave\\n * the decision with the person; what differs is what the read supports. Origin having\\n * answered \\\"not there\\\" is a fact said outright, not folded into \\\"could not read\\\": a\\n * sentence that hides a measured absence behind an unreadable answer takes from the\\n * reader the one thing the read was for (#1070 review). A fork's head, a failed read\\n * and a pull request with no branch are the opposite direction — nothing was measured —\\n * so they say only that the resume path is unconfirmed.\\n */\\nexport function rejectionResumeSentence(agent: Addressee, branch: RejectionBranch): string {\\n  const name = addresseeName(agent);\\n  const ask = `comment /${name} on this issue, or close this issue if the close settled it`;\\n  if (branch.read === \\\"present\\\") {\\n    return (\\n      `The branch the pull request came from (\\\\`${branch.name}\\\\`) still exists and \\\\`${name}\\\\` can resume from it: ` +\\n      `${ask} to carry on.`\\n    );\\n  }\\n  if (branch.read === \\\"absent\\\") {\\n    return (\\n      `The branch the pull request came from is gone now, so \\\\`${name}\\\\` has nothing there to resume from: ` +\\n      `${ask} if the work is still wanted.`\\n    );\\n  }\\n  return (\\n    `\\\\`${name}\\\\` may still be able to carry on, but the pull request's head branch could not be read just now, ` +\\n    `so the resume path is not confirmed: ask /${name} on this issue, or close this issue if the close settled it.`\\n  );\\n}\",\"old_string\":\"export type RejectionBranch = { readonly read: true; readonly name: string } | { readonly read: false };\\n\\n/**\\n * The resume sentence of the close notice, from the branch fact read at the act.\\n *\\n * Both sentences name the agent — that much the tag proves — and both leave the\\n * decision with the person; what differs is whether the resume path is confirmed or\\n * only offered. A branch this repository cannot read is not a branch that does not\\n * exist (a fork's head lives elsewhere, a network read fails), so the unreadable case\\n * says what could not be told rather than \\\"the branch is gone\\\".\\n */\\nexport function rejectionResumeSentence(agent: Addressee, branch: RejectionBranch): string {\\n  const name = addresseeName(agent);\\n  if (branch.read) {\\n    return (\\n      `The branch the pull request came from (\\\\`${branch.name}\\\\`) still exists and \\\\`${name}\\\\` can resume from it: ` +\\n      `comment /${name} on this issue to carry on, or close this issue if the close settled it.`\\n    );\\n  }\\n  return (\\n    `\\\\`${name}\\\\` may still be able to carry on, but the pull request's head branch could not be read just now, ` +\\n    `so the resume path is not confirmed: ask /${name} on this issue, or close this issue if the close settled it.`\\n  );\\n}\",\"path\":\"src/domain/work/handoff.ts\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Now implement fix 1: three-valued RejectionBranch.\n\nDesign:\n```ts\nexport type RejectionBranch =\n  | { readonly read: true; readonly name: string }      // present on origin\n  | { readonly read: true; readonly absent: true }      // origin answered: it is gone\n  | { readonly read: false };                            // could not be told\n```\nHmm, cleaner: \n- `{ read: \"present\"; name } | { read: \"absent\" } | { read: \"unreadable\" }`. Use discriminant `read: \"present\" | \"absent\" | \"unreadable\"`.\n\nSentence for absent: \"The branch the pull request came from is gone now, so `name` cannot resume from it: ask /name on this issue if the work is still wanted, or close this issue if the close settled it.\" Keep decision with person.\n\nMap refusals in notify-pr-rejected: `not-on-origin` → absent; everything else → unreadable. Check PrHeadRefusal kinds in domain/work/pr-head-branch.ts: unreadable, fork, no-branch, not-a-branch-name, origin-unreadable, not-on-origin. Good.\n\nUpdate handoff.ts doc at :107-109 (the decideRejectionHandoff comment \"the branch the pull request came from still exists and is theirs to resume\") — change to reflect that the notice now reads the branch. And pr-head-branch.ts:18 header \"resolve-pr-branch.ts and dispatch-pr-validation.ts are the two callers\" → three callers.\n\nAdd test for absent. Update script mapping. Update inventory doc rows (branch fact: three-way) + add claim-turn and dispatch-post-merge rows.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/domain/work/handoff.ts.",
+      "tool_call_id": "call_a4d2b4a9b12c4e0398402369"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_0437f6d948844a9eb9122017",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\" *   3. an origin agent is tagged -> tell a person, naming that agent. Whether the\\n *      branch the pull request came from can still carry that resume is read where\\n *      the notice is written (`rejectionResumeSentence`), not asserted from the tag:\\n *      the tag proves who can be asked, not what still exists.\",\"old_string\":\" *   3. an origin agent is tagged -> tell a person, naming that agent: the branch\\n *      the pull request came from still exists and is theirs to resume on the\\n *      person's word.\",\"path\":\"src/domain/work/handoff.ts\"}"
+          }
+        },
+        {
+          "id": "call_7483542731754248a16961ad",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\" * `resolve-pr-branch.ts`, `dispatch-pr-validation.ts` and `notify-pr-rejected.ts` are\\n * the callers, and\",\"old_string\":\" * `resolve-pr-branch.ts` and `dispatch-pr-validation.ts` are the two callers, and\",\"path\":\"src/entrypoints/machinery/lib/pr-head-branch.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/domain/work/handoff.ts.",
+      "tool_call_id": "call_0437f6d948844a9eb9122017"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/lib/pr-head-branch.ts.",
+      "tool_call_id": "call_7483542731754248a16961ad"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_1041e9c121084093b45fa9a5",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"      // The branch is read HERE, where the sentence about it is written — not\\n      // assumed from the origin-agent tag (#1070). The refusal kinds map to what\\n      // was actually measured: `not-on-origin` is origin ANSWERING \\\"not there\\\",\\n      // so it is an absence and the notice says the branch is gone; every other\\n      // refusal measured nothing, and the notice says only that the resume path\\n      // is unconfirmed.\\n      const head = resolvePrHeadBranch(repo, Number(prNumber));\\n      const branch = head.refusal === null\\n        ? ({ read: \\\"present\\\", name: head.branch } as const)\\n        : head.refusal.kind === \\\"not-on-origin\\\"\\n        ? ({ read: \\\"absent\\\" } as const)\\n        : ({ read: \\\"unreadable\\\" } as const);\",\"old_string\":\"      // The branch is read HERE, where the sentence about it is written — not\\n      // assumed from the origin-agent tag (#1070). A fork, a deleted branch and\\n      // an unreadable answer are all `read: false`, and the sentence says the\\n      // resume path is unconfirmed rather than that the branch exists.\\n      const head = resolvePrHeadBranch(repo, Number(prNumber));\\n      const branch = head.refusal\\n        ? ({ read: false } as const)\\n        : ({ read: true, name: head.branch } as const);\",\"path\":\"src/entrypoints/machinery/notify-pr-rejected.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/entrypoints/machinery/notify-pr-rejected.ts.",
+      "tool_call_id": "call_1041e9c121084093b45fa9a5"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_02dc354e103f4544b07ac003",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"  test(\\\"a branch nobody could read does not become an assertion that it exists\\\", () => {\\n    const sentence = rejectionResumeSentence(agent, { read: \\\"unreadable\\\" });\\n    expect(sentence).not.toContain(\\\"still exists\\\");\\n    expect(sentence).not.toContain(\\\"is gone\\\");\\n    expect(sentence).toContain(\\\"could not be read just now\\\");\\n    expect(sentence).toContain(\\\"resume path is not confirmed\\\");\\n    expect(sentence).toContain(\\\"/engineer\\\");\\n  });\\n\\n  /**\\n   * `not-on-origin` is origin ANSWERING \\\"not there\\\" — a measured absence, not a failed\\n   * read. Folding it into \\\"unreadable\\\" hides the fact the read was for (#1070 review).\\n   */\\n  test(\\\"a branch origin says is gone is said outright\\\", () => {\\n    const sentence = rejectionResumeSentence(agent, { read: \\\"absent\\\" });\\n    expect(sentence).toContain(\\\"is gone now\\\");\\n    expect(sentence).not.toContain(\\\"still exists\\\");\\n    expect(sentence).not.toContain(\\\"could not be read\\\");\\n    expect(sentence).toContain(\\\"/engineer\\\");\\n    expect(sentence).toContain(\\\"close this issue if the close settled it\\\");\\n  });\",\"old_string\":\"  test(\\\"a branch nobody could read does not become an assertion that it exists\\\", () => {\\n    const sentence = rejectionResumeSentence(agent, { read: false });\\n    expect(sentence).not.toContain(\\\"still exists\\\");\\n    expect(sentence).toContain(\\\"could not be read just now\\\");\\n    expect(sentence).toContain(\\\"resume path is not confirmed\\\");\\n    expect(sentence).toContain(\\\"/engineer\\\");\\n  });\",\"path\":\"src/domain/work/handoff.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/domain/work/handoff.test.ts.",
+      "tool_call_id": "call_02dc354e103f4544b07ac003"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_1737eea0063546f3b53aed82",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"| Close notice for a rejected pull request | `notify-pr-rejected.ts` (`notify-person` case) | `rejectionResumeSentence` — `src/domain/work/handoff.ts` | Issue state read at the act (`readTargetState`, :96); branch read at the act through `resolvePrHeadBranch` and mapped by what was measured — present / gone (`not-on-origin`) / unreadable — FIXED (#1070): the sentence used to assert \\\"the branch still exists\\\" from the origin-agent tag alone |\",\"old_string\":\"| Close notice for a rejected pull request | `notify-pr-rejected.ts` (`notify-person` case) | `rejectionResumeSentence` — `src/domain/work/handoff.ts` | Issue state read at the act (`readTargetState`, :96); **branch existence read at the act** through `resolvePrHeadBranch` — FIXED (#1070): the sentence used to assert \\\"the branch still exists\\\" from the origin-agent tag alone |\",\"path\":\".github/atomaton/records/thread-read-inventory.md\"}"
+          }
+        },
+        {
+          "id": "call_0fa970d7b4c44fdb95415a07",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"| Validation dispatch from a comment | `dispatch-pr-validation.ts:131` | `validationNotDispatchedNotice` on a refused branch | Head branch resolved at the act through the three gates |\\n| The turn claimed by a run | `claim-turn.ts` (`claimCommentBody`, `CLAIM_NOTICE` at :238, posted at :508) | \\\"Atomaton: claimed this turn.\\\", under `atomaton:took` and the dispatch marker | The claim IS the turn event: the body is written from the ask and run id this run holds, and the post is followed by a read-back race check (:511 onward) before the claim is trusted |\\n| Post-merge re-invocation | `dispatch-post-merge.ts:93` (`dispatchPostMergeAgent`) | The dispatch itself; no person-ward sentence | `decidePostMergeHandoff` at the act, from the parent's state read just above (`readTargetState`, :72) and the origin-agent tag — the same signals the merge-side judgement everywhere else reads |\",\"old_string\":\"| Validation dispatch from a comment | `dispatch-pr-validation.ts:131` | `validationNotDispatchedNotice` on a refused branch | Head branch resolved at the act through the three gates |\",\"path\":\".github/atomaton/records/thread-read-inventory.md\"}"
+          }
+        }
+      ],
+      "reasoning_content": "Also the \"present\" test asserted \"close this issue if the close settled it\" — still present in the ask const, yes. Now update inventory: fix the notify-pr-rejected row's evidence (three-way), add claim-turn and dispatch-post-merge rows.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in .github/atomaton/records/thread-read-inventory.md.",
+      "tool_call_id": "call_1737eea0063546f3b53aed82"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in .github/atomaton/records/thread-read-inventory.md.",
+      "tool_call_id": "call_0fa970d7b4c44fdb95415a07"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_37bcef69c69d471d8a75b502",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun run typecheck && bun test src/domain/work/handoff.test.ts tests/contract/adopter-terms.test.ts 2>&1 | tail -4\",\"timeout_seconds\":300}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"failed\",\"exit_code\":2,\"stdout\":\"src/domain/work/handoff.test.ts(95,55): error TS2322: Type 'true' is not assignable to type '\\\"unreadable\\\" | \\\"absent\\\" | \\\"present\\\"'.\\n\",\"stderr\":\"$ tsc --noEmit\\n\",\"output_truncated\":false,\"execution_time_ms\":4169}",
+      "tool_call_id": "call_37bcef69c69d471d8a75b502"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_2091068b696842fab811115f",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"    const sentence = rejectionResumeSentence(agent, { read: true, name: \\\"atomaton/issue-5\\\" } as const);\",\"old_string\":\"    const sentence = rejectionResumeSentence(agent, { read: true, name: \\\"atomaton/issue-5\\\" });\",\"path\":\"src/domain/work/handoff.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/domain/work/handoff.test.ts.",
+      "tool_call_id": "call_2091068b696842fab811115f"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_fed024cdf4034e86b98585fd",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun run typecheck && bun test src/domain/work/handoff.test.ts tests/contract/adopter-terms.test.ts 2>&1 | tail -4 && bun test 2>&1 | tail -4\",\"timeout_seconds\":900}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"failed\",\"exit_code\":2,\"stdout\":\"src/domain/work/handoff.test.ts(95,55): error TS2322: Type 'true' is not assignable to type '\\\"unreadable\\\" | \\\"absent\\\" | \\\"present\\\"'.\\n\",\"stderr\":\"$ tsc --noEmit\\n\",\"output_truncated\":false,\"execution_time_ms\":3790}",
+      "tool_call_id": "call_fed024cdf4034e86b98585fd"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_cebc6e58c6944da8bdfbaebb",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"sed -n 90,100p src/domain/work/handoff.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\"   * #1070: the notice used to assert \\\"the branch still exists\\\" from the presence of\\n   * the origin-agent tag — a fact about the tag, not the branch. The sentence now\\n   * takes the branch as it was read at the act, and says only what the read supports.\\n   */\\n  test(\\\"a branch that was read is named as the confirmed resume path\\\", () => {\\n    const sentence = rejectionResumeSentence(agent, { read: true, name: \\\"atomaton/issue-5\\\" } as const);\\n    expect(sentence).toContain(\\\"(`atomaton/issue-5`) still exists\\\");\\n    expect(sentence).toContain(\\\"/engineer\\\");\\n    expect(sentence).toContain(\\\"close this issue if the close settled it\\\");\\n  });\\n\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":156}",
+      "tool_call_id": "call_cebc6e58c6944da8bdfbaebb"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_0595c6cddafb476fb566f6d7",
+          "type": "function",
+          "function": {
+            "name": "edit",
+            "arguments": "{\"new_string\":\"    const sentence = rejectionResumeSentence(agent, { read: \\\"present\\\", name: \\\"atomaton/issue-5\\\" });\",\"old_string\":\"    const sentence = rejectionResumeSentence(agent, { read: true, name: \\\"atomaton/issue-5\\\" } as const);\",\"path\":\"src/domain/work/handoff.test.ts\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Replaced 1 occurrence(s) in src/domain/work/handoff.test.ts.",
+      "tool_call_id": "call_0595c6cddafb476fb566f6d7"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_58f82b70598e4a608f615808",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun run typecheck && bun test src/domain/work/handoff.test.ts tests/contract/adopter-terms.test.ts 2>&1 | tail -4\",\"timeout_seconds\":300}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\" 38 pass\\n 0 fail\\n 51 expect() calls\\nRan 38 tests across 2 files. [36.00ms]\\n\",\"stderr\":\"$ tsc --noEmit\\n\",\"output_truncated\":false,\"execution_time_ms\":3835}",
+      "tool_call_id": "call_58f82b70598e4a608f615808"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_7e84aed28918444f94c7aa7b",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun test > /tmp/testlog3.txt 2>&1; tail -5 /tmp/testlog3.txt; grep -c \\\"^(fail)\\\" /tmp/testlog3.txt\",\"timeout_seconds\":900}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\" 6 skip\\n 100 fail\\n 11 errors\\n 10138 expect() calls\\nRan 3509 tests across 253 files. [434.14s]\\n192\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":434319}",
+      "tool_call_id": "call_7e84aed28918444f94c7aa7b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_d0e05b4cfb6149f5960b5b54",
+          "type": "function",
+          "function": {
+            "name": "bash",
+            "arguments": "{\"command\":\"bun run synth >/dev/null 2>&1 && bun test ./src/domain ./src/shared ./src/adapters ./src/workflows ./src/entrypoints/machinery ./tests/contract ./src/entrypoints/tools/lib ./src/entrypoints/tools/mcp ./src/entrypoints/tools/hooks 2>&1 | tail -4\",\"timeout_seconds\":900}"
+          }
+        }
+      ],
+      "reasoning_content": "100 fails again — dist missing (bun test without pretest synth). Rebuild synth then re-run the script scope.",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"status\":\"completed\",\"exit_code\":0,\"stdout\":\" 3546 pass\\n 0 fail\\n 11471 expect() calls\\nRan 3546 tests across 247 files. [434.22s]\\n\",\"stderr\":\"\",\"output_truncated\":false,\"execution_time_ms\":434807}",
+      "tool_call_id": "call_d0e05b4cfb6149f5960b5b54"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_800e25578e964107a643db8b",
+          "type": "function",
+          "function": {
+            "name": "commit_and_push",
+            "arguments": "{\"message\":\"review: say the branch is gone when origin answered \\\"not there\\\", and complete the inventory's own scope\\n\\n- RejectionBranch is three-valued now: present / absent / unreadable. `not-on-origin`\\n  is origin ANSWERING \\\"not there\\\" — a measured absence — and the notice says the branch\\n  is gone instead of hiding it behind \\\"could not be read\\\"; every other refusal measured\\n  nothing and keeps the unconfirmed sentence\\n- handoff.ts's decision comment no longer asserts the branch exists; pr-head-branch.ts\\n  names its third caller\\n- inventory: claim-turn's claim comment and dispatch-post-merge's re-invocation are rows\\n  now, and the rejected-close row states the three-way mapping\"}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"ok\":true,\"committed\":true,\"pushed\":true}",
+      "tool_call_id": "call_800e25578e964107a643db8b"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_5dab3ac72e4749ee8109216c",
+          "type": "function",
+          "function": {
+            "name": "update_pr",
+            "arguments": "{\"body\":\"## 何をしたか\\n\\n人に向けて書く・ラベルを動かす・ターンを渡す経路全体を棚卸しし、一覧をリポジトリに残しました。原則(#1057:スレッドの状態だけが全て)に照らして違反は1件見つかり、同じ変更の中で直しました。レビューで指摘された2件も直済みです。\\n\\n## 棚卸しの一覧\\n\\n`.github/atomaton/records/thread-read-inventory.md` に置きました。docs/ 配下は採用側の読み物で、このリポジト���自身の経路を名指す契約テストがあるためです。次の点検はこの一覧から始められます。各経路は「判定入口 → 人に向けて書く文 → 根拠の読み(どこで、いつ読んだか)」の行を持ち、grep で到達できるファイルと行のアンカーが付いています。レビューで指摘のあった2経路(`claim-turn.ts` の claim コメント、`dispatch-post-merge.ts` の再呼び出し)も行として加えてあります。\\n\\n## 見つかった欠陥と修正\\n\\n`notify-pr-rejected.ts` が「pull request の head ブランチはまだ存在する」と、origin-agent タグの有無だけを根拠に言い切っていました。修正は2点です:\\n\\n- 通知を書く瞬間に `resolvePrHeadBranch` で head ブランチを読む。\\n- 文の組み立てを `rejectionResumeSentence`(`src/domain/work/handoff.ts`)に寄せ、読みの結果を3値で運びます。origin が「無い」と答えた場合(`not-on-origin`)は「ブランチはもう無い」と読めた事実を言い切り、fork・読み取り失敗など何も測れなかった場合は「再開経路は確認できていない」とだけ書きます。どちらも機械は何も閉じず始めない、という文の残りは変わりません。\\n\\nテストは `handoff.test.ts` に3値それぞれ��分を足しました。\\n\\n## 違反ゼロの確認\\n\\n一覧の各行について、根拠の読みが行為の瞬間に置かれていることを読んで確かめました。正典の読み(`readThreadStanding`)に乗っている経路は run 終端系・dispatch 待ち系・人宛通知系のいずれも、スナップショットや手元の見方を根拠にした「現在の状態」の言い切りを持ちません。範囲を超える欠陥は見つかりませんでした。\\n\\n## 検証\\n\\n- テスト一式: `bun test`(script の範囲)3546 pass / 0 fail。裸の `bun test` が100件失敗するのは `dist/` 未生成が原因で、`bun run synth` で解消します。\\n- `bun run typecheck`: エラーなし。\\n\\nPart of #1070\",\"pull_number\":1094}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "Error: Tool 'update_pr' on MCP server 'github' reported an error: Error: The new body contains a `Part of #N` line. `update_pr` keeps those from the body it replaces and writes them around yours, so a copy in the new text would be a second one. Pass only the prose that changed, and let the machinery keep the rest.",
+      "tool_call_id": "call_5dab3ac72e4749ee8109216c"
+    },
+    {
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "id": "call_ea5d98f8dc8c454683f21b64",
+          "type": "function",
+          "function": {
+            "name": "update_pr",
+            "arguments": "{\"body\":\"## 何をしたか\\n\\n人に向けて書く・ラベルを動かす・ターンを渡す経路全体を棚卸しし、一覧をリポジトリに残しました。原則(#1057:スレッドの状態だけが全て)に照らして違反は1件見つかり、同じ変更の中で直しました。レビューで指摘された2件も直済みです。\\n\\n## 棚卸しの一覧\\n\\n`.github/atomaton/records/thread-read-inventory.md` に置きました。docs/ 配下は採用側の読み物で、このリポジトリ自身の経路を名指す契約テストがあるためです。次の点検はこの一覧から始められます。各経路は「判定入口 → 人に向けて書く文 → 根拠の読み(どこで、いつ読んだか)」の行を持ち、grep で到達できるファイルと行のアンカーが付いています。レビューで指摘のあった2経路(`claim-turn.ts` の claim コメント、`dispatch-post-merge.ts` の再呼び出し)も行として加えてあります。\\n\\n## 見つかった欠陥と修正\\n\\n`notify-pr-rejected.ts` が「pull request の head ブランチはまだ存在する」と、origin-agent タグの有無だけを根拠に言い切っていました。修正は2点です:\\n\\n- 通知を書く瞬間に `resolvePrHeadBranch` で head ブランチを読む。\\n- 文の組み立てを `rejectionResumeSentence`(`src/domain/work/handoff.ts`)に寄せ、読みの結果を3値で運びます。origin が「無い」と答えた場合(`not-on-origin`)は「ブランチはもう無い」と読めた事実を言い切り、fork・読み取り失敗など何も測れなかった場合は「再開経路は確認できていない」とだけ書きます。どちらも機械は何も閉じず始めない、という文の残りは変わりません。\\n\\nテストは `handoff.test.ts` に3値それぞれ���場合を足しました。\\n\\n## 違反ゼロの確認\\n\\n一覧の各行について、根拠の読みが行為の瞬間に置かれていることを読んで確かめました。正典の読み(`readThreadStanding`)に乗っている経路は run 終端系・dispatch 待ち系・人宛通知系のいずれも、スナップショットや手元の見方を根拠にした「現在の状態」の言い切りを持ちません。範囲を超える欠陥は見つかりませんでした。\\n\\n## 検証\\n\\n- テスト一式: `bun test`(script の範囲)3546 pass / 0 fail。裸の `bun test` が100件失敗するのは `dist/` 未生成が原因で、`bun run synth` で解消します。\\n- `bun run typecheck`: エラーなし。\",\"pull_number\":1094}"
+          }
+        }
+      ],
+      "finish_reason": "tool_calls"
+    },
+    {
+      "role": "tool",
+      "content": "{\"number\":1094,\"url\":\"https://github.com/yuma-seno/atomaton/pull/1094\"}",
+      "tool_call_id": "call_ea5d98f8dc8c454683f21b64"
+    },
+    {
+      "role": "assistant",
+      "content": "/レビュアー\n\n両指摘を直して PR #1094 に push しました。再審査をお願いします。\n\n<details><summary>修正の内容と根拠</summary>\n\n- 指摘1(削除済みブランチが「読めなかった」になる): `RejectionBranch` を3値にしました — `read: \"present\" | \"absent\" | \"unreadable\"`(`src/domain/work/handoff.ts:157`)。`not-on-origin` だけが `absent` に落ちます(`src/entrypoints/machinery/notify-pr-rejected.ts:120-129` のマッピング)。「無い」の文は「The branch the pull request came from is gone now」と読めた事実を言い切ります。テストは `handoff.test.ts` の `rejectionResumeSentence` describe に absent の場合を1件追加(計3件)。古くなった記述も直しました: `handoff.ts` の決定説明の「ブランチはまだ存在する」の行、`pr-head-branch.ts:18` の呼び出し元を2つとする行。\n- 指摘2(一覧の範囲): `.github/atomaton/records/thread-read-inventory.md` の dispatch 待ち系テーブルに `claim-turn.ts`(claim コメント、`CLAIM_NOTICE` :238、投稿 :508、投稿後の read-back レース確認まで根拠に記載)と `dispatch-post-merge.ts`(:93 の dispatch、判定入口は :72 の `readTargetState` とタグ)の2行を足しました。rejection close の行は3値マッピングの記述に差し替え済み。\n- 検証: `bun run typecheck` エラーなし。テスト一式(script 範囲)3546 pass / 0 fail。\n\n</details>",
+      "finish_reason": "stop"
     }
   ],
   "metadata": {
     "github_context": {
       "agent": "atomaton",
-      "event_count": 1,
-      "snapshot_hash": "eb671133f1f83002d11d383f7e82930a2da1dd1eae4d9c735133a7c2da704cd5",
+      "event_count": 4,
+      "snapshot_hash": "e119ae477236580b28da88ece68ed66c7d260195670006757b97d15004f844bd",
       "version": 1
     }
   },
@@ -1493,6 +1905,28 @@
         }
       },
       "started": "2026-12-08T05:07:33Z"
+    },
+    {
+      "compactions": 0,
+      "ended": "2026-12-08T06:57:59Z",
+      "ended_because": "completed",
+      "iterations": 18,
+      "loop_recoveries": 0,
+      "messages": 185,
+      "seconds": 1532,
+      "server_calls": {
+        "files": {
+          "edit": 9
+        },
+        "github": {
+          "commit_and_push": 1,
+          "update_pr": 2
+        },
+        "shell": {
+          "bash": 8
+        }
+      },
+      "started": "2026-12-08T06:32:27Z"
     }
   ]
 }
