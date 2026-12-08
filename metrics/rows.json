@@ -8919,30 +8919,31 @@
   {
     "path": "sessions/issue-1105/atomaton.json",
     "agent": "atomaton",
-    "messages": 241,
-    "calls": 117,
-    "failed": 3,
+    "messages": 107,
+    "calls": 46,
+    "failed": 1,
     "refused": 0,
     "skills": [
       "japanese"
     ],
-    "reported": false,
+    "reported": true,
     "tools": {
-      "read": 67,
-      "grep": 24,
-      "search_issues": 1,
-      "get_issue": 2,
-      "get_issue_comments": 1,
-      "bash": 10,
-      "fetch": 8,
+      "read": 22,
+      "fetch": 3,
+      "grep": 10,
+      "bash": 4,
+      "get_issue": 1,
       "load_skill": 1,
       "create_sub_issue": 1,
       "launch_sub_agent": 1,
-      "create_pr": 1
+      "create_pr": 1,
+      "get_pr": 1,
+      "request_close_issue": 1
     },
     "acts": {
-      "search": 5,
-      "verify": 5
+      "search": 2,
+      "verify": 1,
+      "other": 1
     },
     "runs": [
       {
@@ -9020,6 +9021,27 @@
           }
         },
         "started": "2026-12-08T18:32:09Z"
+      },
+      {
+        "compactions": 1,
+        "ended": "2026-12-08T18:53:24Z",
+        "ended_because": "completed",
+        "iterations": 4,
+        "loop_recoveries": 0,
+        "messages": 107,
+        "seconds": 196,
+        "server_calls": {
+          "atomaton": {
+            "request_close_issue": 1
+          },
+          "github": {
+            "get_pr": 1
+          },
+          "shell": {
+            "bash": 2
+          }
+        },
+        "started": "2026-12-08T18:50:08Z"
       }
     ]
   },
@@ -70350,6 +70372,113 @@
           }
         },
         "started": "2026-12-08T18:07:51Z"
+      }
+    ]
+  },
+  {
+    "path": "sessions/pr-1130/archive/atomaton-1.json",
+    "agent": "atomaton",
+    "messages": 245,
+    "calls": 117,
+    "failed": 3,
+    "refused": 0,
+    "skills": [
+      "japanese"
+    ],
+    "reported": false,
+    "tools": {
+      "read": 67,
+      "grep": 24,
+      "search_issues": 1,
+      "get_issue": 2,
+      "get_issue_comments": 1,
+      "bash": 10,
+      "fetch": 8,
+      "load_skill": 1,
+      "create_sub_issue": 1,
+      "launch_sub_agent": 1,
+      "create_pr": 1
+    },
+    "acts": {
+      "search": 5,
+      "verify": 5
+    },
+    "runs": [
+      {
+        "compactions": 1,
+        "ended": "2026-12-08T15:56:06Z",
+        "ended_because": "completed",
+        "iterations": 167,
+        "loop_recoveries": 0,
+        "messages": 226,
+        "seconds": 3021,
+        "server_calls": {
+          "files": {
+            "glob": 1,
+            "grep": 34,
+            "list": 2,
+            "read": 112
+          },
+          "github": {
+            "get_issue": 3,
+            "get_issue_comments": 2
+          },
+          "search": {
+            "search_code": 4,
+            "search_issues": 3
+          },
+          "shell": {
+            "bash": 10
+          },
+          "web": {
+            "fetch": 9
+          }
+        },
+        "started": "2026-12-08T15:05:45Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-08T15:56:29Z",
+        "ended_because": "completed",
+        "iterations": 1,
+        "loop_recoveries": 0,
+        "messages": 228,
+        "seconds": 22,
+        "server_calls": {},
+        "started": "2026-12-08T15:56:07Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-08T17:17:24Z",
+        "ended_because": "completed",
+        "iterations": 2,
+        "loop_recoveries": 0,
+        "messages": 236,
+        "seconds": 150,
+        "server_calls": {
+          "atomaton": {
+            "launch_sub_agent": 1
+          },
+          "github": {
+            "create_sub_issue": 1
+          }
+        },
+        "started": "2026-12-08T17:14:54Z"
+      },
+      {
+        "compactions": 0,
+        "ended": "2026-12-08T18:32:51Z",
+        "ended_because": "completed",
+        "iterations": 1,
+        "loop_recoveries": 0,
+        "messages": 241,
+        "seconds": 42,
+        "server_calls": {
+          "github": {
+            "create_pr": 1
+          }
+        },
+        "started": "2026-12-08T18:32:09Z"
       }
     ]
   },
