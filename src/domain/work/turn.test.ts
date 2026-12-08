@@ -226,6 +226,21 @@ describe("endingOf", () => {
     expect(ending.next).toEqual({ agent: addressed("reviewer") });
   });
 
+  /**
+   * The read behind `chainContinues` can fail, and "nobody could tell" is not "nothing
+   * is coming" (#1105). It holds — the same direction `openUnderUnread` parks in — so a
+   * node whose dispatch is in flight is not handed to a person while a run may be on its
+   * way to it.
+   */
+  test("a dispatch check that could not be made holds instead of handing back", () => {
+    const ending = endingFor({ chainContinuesUnread: true });
+    expect(ending.ended).toBe("finished");
+    expect(ending.continues).toBe(true);
+    expect(shouldReleaseGuard(ending)).toBe(false);
+    // And a hand-off written beside it is still the hand-off.
+    expect(endingFor({ chainContinuesUnread: true, directive: addressed("reviewer") }).ended).toBe("handed-off");
+  });
+
   test("nothing continuing at all is finished", () => {
     expect(endingFor().ended).toBe("finished");
   });

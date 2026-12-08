@@ -38,7 +38,8 @@
  * Usage:
  *   decide-turn-ending.ts --outcome success
  *     [--ended-because runtime] [--loop-limit-reached true]
- *     [--chain-continues true] [--directive AGENT_NAME] [--reported true]
+ *     [--chain-continues true] [--chain-continues-unread false]
+ *     [--directive AGENT_NAME] [--reported true]
  *     [--open-under 2] [--open-under-unread false]
  *     [--readiness-blockers checks-pending]
  *     [--readiness-unread true] [--merged true]
@@ -62,7 +63,22 @@ export interface DecideTurnEndingArgs {
   outcome: string;
   "ended-because"?: string;
   "loop-limit-reached"?: string;
+  /**
+   * Whether a run this turn started is still on its way, as `read-chain-continues.ts`
+   * read it off the threads (#1105). Absent means "nothing is coming" — the answer for
+   * every caller that predates the read, and the direction that hands the node back.
+   */
   "chain-continues"?: string;
+  /**
+   * Whether that read failed rather than answering (#1105), as `read-chain-continues.ts`
+   * published it.
+   *
+   * Its own argument for the reason `--open-under-unread` is: `false` hands the node
+   * back to a person, and "nobody could tell" is not that. The ending holds instead, and
+   * the node is read again on the grace a stranded ask already gets
+   * (`ASK_RUN_GRACE_MINUTES`).
+   */
+  "chain-continues-unread"?: string;
   directive?: string;
   /**
    * Whether the run left a report, as `read-run-ending.ts` read it off the session.
@@ -118,6 +134,7 @@ function main(): void {
       "ended-because": { type: "string" },
       "loop-limit-reached": { type: "string" },
       "chain-continues": { type: "string" },
+      "chain-continues-unread": { type: "string" },
       "open-under": { type: "string" },
       "open-under-unread": { type: "string" },
       "readiness-blockers": { type: "string" },
@@ -152,6 +169,7 @@ function main(): void {
     endedBecause: values["ended-because"] ?? "",
     loopLimitReached: isTrue(values["loop-limit-reached"]),
     chainContinues: isTrue(values["chain-continues"]),
+    chainContinuesUnread: isTrue(values["chain-continues-unread"]),
     openUnder,
     openUnderUnread,
     directive,

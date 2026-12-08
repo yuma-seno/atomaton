@@ -869,14 +869,13 @@ describe("mcp/github.ts", () => {
    * `create_pr` PARKS the turn (#351). The session ends inside the call and the work
    * it started runs on the pull request, so the node keeps its `atomaton/in-progress`
    * label until the merge route re-invokes it — the same treatment `launch_sub_agent`'s
-   * children get. The runner reads that out of this run's own ops log, grepping for
-   * `"op":"dispatch-elsewhere"`; with no entry it read the ending as `finished`,
-   * released the guard, and the node went to `atomaton/waiting-for-person` while a
-   * reviewer was working its pull request.
+   * children get. The park itself is read from the thread now (the pull request is open
+   * under the node, #1118); this entry is the record of what the run did, and it is
+   * what the log's two dispatch names are for.
    *
-   * The parked entry is also NOT a `"op":"dispatch"` entry: the two are what the runner
-   * tells a park from a hand-off on this node with, and a run that wrote both would be
-   * both at once.
+   * The parked entry is NOT a `"op":"dispatch"` entry either: the trail says whether the
+   * dispatch was work started under the node or this node's chain carried on, and a run
+   * that wrote both would be both at once.
    */
   test("create_pr parks the turn on the validation it dispatched", async () => {
     const { root, seed, work } = makeRemoteBranchFixture();

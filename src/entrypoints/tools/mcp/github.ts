@@ -21,8 +21,8 @@
  * - `merge.ts`    — the merge, and the branch it leaves behind
  *
  * Every mutation is logged to $ATOMATON_OPS_LOG (see adapters/runner/ops-log.ts) as a
- * general audit trail; dispatch decisions specifically are also what
- * atomaton-runner.wac.ts's chain_continues detection reads.
+ * general audit trail. A dispatch entry records that the run started a run; whether one
+ * is still on its way is read from the thread (`read-chain-continues.ts`), not here.
  *
  * IMPORTANT: this process's `process.stdout` IS the JSON-RPC transport --
  * never `console.log()` anywhere in this file or in anything it calls

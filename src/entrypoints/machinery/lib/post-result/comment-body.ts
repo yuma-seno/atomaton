@@ -161,6 +161,8 @@ function continuation(
 export function endingHere(args: {
   directive?: Addressee;
   chainContinues?: string;
+  /** Whether the dispatch check could not be made — see `TurnSignals`. */
+  chainContinuesUnread?: boolean;
   endedBecause?: string;
   reported?: boolean;
   readinessBlockers?: readonly string[];
@@ -183,6 +185,7 @@ export function endingHere(args: {
     endedBecause: args.endedBecause ?? "",
     loopLimitReached: false,
     chainContinues: isTrue(args.chainContinues),
+    chainContinuesUnread: args.chainContinuesUnread === true,
     directive: args.directive,
     reported: args.reported === true,
     readinessBlockers: args.readinessBlockers,
@@ -206,6 +209,7 @@ export function makesCompletionMention(signals: {
   notify?: string;
   directive?: Addressee;
   chainContinues?: string;
+  chainContinuesUnread?: boolean;
   endedBecause?: string;
   reported?: boolean;
   readinessBlockers?: readonly string[];

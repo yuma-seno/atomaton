@@ -32,13 +32,26 @@ describe("decide-turn-ending.ts", () => {
     expect(out.should_release).toBe("false");
   });
 
-  test("stays held when the chain already continues via a tool-triggered dispatch", () => {
+  test("stays held when a run this turn started is still on its way", () => {
     const { out } = run(["--outcome", "success", "--chain-continues", "true", "--reported", "true"]);
     expect(out.should_release).toBe("false");
     // Held, and deliberately so: the label is this node's lock, not a claim about the
-    // node. But the ending is not `handed-off` (#449) -- the dispatch went elsewhere,
-    // so nothing was handed over HERE, and `atomaton:ended` must not say `handoff`.
+    // node. But the ending is not `handed-off` (#449) -- the run on its way is on
+    // another node, so nothing was handed over HERE, and `atomaton:ended` must not say
+    // `handoff`.
     expect(out.ended).toBe("finished");
+  });
+
+  /**
+   * The read behind that signal can fail (#1105), and the direction is the hold: the
+   * node is not handed to a person while a dispatch may be about to take it. The same
+   * shape as `--open-under-unread`, and for the same reason: `false` and "nobody
+   * could tell" are opposite answers.
+   */
+  test("holds when the dispatch check itself could not be made", () => {
+    const { out } = run(["--outcome", "success", "--chain-continues-unread", "true", "--reported", "true"]);
+    expect(out.ended).toBe("finished");
+    expect(out.should_release).toBe("false");
   });
 
   test("releases when the run reached its limit even mid-chain", () => {

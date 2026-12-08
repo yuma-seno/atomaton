@@ -254,6 +254,32 @@ export function askFreshness(ask: StandingAsk, nowMs: number): LockFreshness {
   return age >= ASK_RUN_GRACE_MINUTES ? "stale" : "fresh";
 }
 
+/**
+ * Whether a dispatch nobody has taken up yet is still on its way to a node (#1105).
+ *
+ * The question a finished run's ending asks, in place of grepping its own ops log for
+ * `"op":"dispatch"`. Three answers, because the caller has three:
+ *
+ * - `coming` — an ask stands on the thread that no run has claimed, no ending has
+ *   answered and no handover has settled, and it is not old enough to be a dispatch
+ *   that never fired (`askFreshness`, whose grace is `ASK_RUN_GRACE_MINUTES`).
+ * - `none` — nothing asks, or whatever asks has already been taken up or answered. A
+ *   run that claimed the ask is running; the question the ending asks is whether one
+ *   is still to COME, and its own claim says it arrived.
+ * - `unknown` — the ask's run presence could not be read, or the ask's time could not.
+ *   Not `none`: a listing that failed is not an empty one, and the direction that
+ *   holds costs a label where the other removes what a run was coming for.
+ *
+ * `nowMs` is an argument rather than the clock, like everything else here.
+ */
+export function dispatchStillComing(ask: StandingAsk | undefined, nowMs: number): "coming" | "none" | "unknown" {
+  if (ask === undefined) return "none";
+  if (ask.claimed || ask.answered || ask.settled) return "none";
+  const freshness = askFreshness(ask, nowMs);
+  if (freshness === "unknown") return "unknown";
+  return freshness === "fresh" ? "coming" : "none";
+}
+
 /** Whether a park has sat past the grace the aggregation is given for it, or the longer
  * one a validation's hold gets (#965 — see `AWAITING_CHECKS_GRACE_MINUTES`). */
 export function parkOverdue(

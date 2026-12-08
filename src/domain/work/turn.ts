@@ -167,8 +167,8 @@ export interface TurnEnding {
    */
   readonly next?: NextTurn;
   /**
-   * A run started during this turn on ANOTHER node, so "nothing runs next" is not
-   * true even though this node has handed back.
+   * A run this turn started has not been taken up yet, so "nothing runs next" is
+   * not true even though this node has handed back.
    *
    * Its own signal rather than an ending (#449). The two facts are different
    * questions and one word for both wrote a lie onto the thread: a merged pull
@@ -182,6 +182,10 @@ export interface TurnEnding {
    * two consumers that need it: `shouldReleaseGuard` (the dispatch's own label
    * behaviour is unchanged) and `completion-mention.ts` (a started run still
    * silences the "no agent will run next" sentence).
+   *
+   * Also set when the dispatch could not be READ (`TurnSignals.chainContinuesUnread`):
+   * an unanswered question is not "nothing is coming", and the two readers above are
+   * the ones that act, so both take the hold.
    */
   readonly continues?: true;
   /**
@@ -223,8 +227,29 @@ export interface TurnSignals {
   endedBecause: string;
   /** The cross-run chain reached its own limit. */
   loopLimitReached: boolean;
-  /** A tool call already started a follow-up run during this turn. */
+  /**
+   * A run this turn started is still on its way, as the thread says.
+   *
+   * Read by `read-chain-continues.ts` from asks nobody has taken up
+   * (`stale-lock.ts`'s `StandingAsk`): the node's own newest request, and — for a
+   * pull request this run merged — the issue it delivers to, whose marker
+   * `dispatchPostMergeAgent` writes. It used to be the ops log's `"op":"dispatch"`
+   * grepped out of the run's own artifacts, which was a fact about the run's path
+   * rather than about the two threads that decide whether a run is coming (#1105).
+   */
   chainContinues: boolean;
+  /**
+   * The dispatch check could not be made: the thread, or the run listing behind it,
+   * could not be read.
+   *
+   * Its own signal for the reason `readinessUnread` is one — "a run is coming" and
+   * "nobody could tell" must not arrive as the same `false` — and it holds: the
+   * label stays and the person is told nothing about nothing running. The hold is
+   * the label's only, and it lasts until the node is read again; the same grace that
+   * decides a stranded ask (`ASK_RUN_GRACE_MINUTES`) decides that read, so a
+   * dispatch that really died is released rather than held forever.
+   */
+  chainContinuesUnread?: boolean;
   /**
    * How many things are open UNDER this node: its sub-issues and its pull requests,
    * as `openUnderOf` counts them off the thread's own links.
@@ -336,6 +361,12 @@ export function endingOf(signals: TurnSignals): TurnEnding {
   // is this fact, and the endings decided above a park carry it so the label can still
   // follow the work (#1118).
   const held = workOpenUnder(signals) ? ({ openUnder: true } as const) : {};
+  // A run on its way, or nobody able to say whether one is. Both hold, for the same
+  // reason `openUnderUnread` parks: an unanswered question is not the answer "nothing is
+  // coming", and the cost of the two errors is not the same — holding a node nobody is
+  // coming to costs a label, releasing the one a dispatch is about to take removes what
+  // the run would have been handed.
+  const stillComing = signals.chainContinues || signals.chainContinuesUnread === true;
 
   if (!signals.succeeded || signals.endedBecause === "failed") return { ended: "failed", ...held };
   if (signals.endedBecause === "loop") return { ended: "looped", ...held };
@@ -361,7 +392,7 @@ export function endingOf(signals: TurnSignals): TurnEnding {
   // report, so the node is that successor's and not the machinery's — which is what
   // makes the dispatch below it the right thing to send rather than a second run
   // stacked on a held node.
-  if (next) return { ended: "handed-off", next, ...(signals.chainContinues ? { continues: true as const } : {}) };
+  if (next) return { ended: "handed-off", next, ...(stillComing ? { continues: true as const } : {}) };
   // A park is read from the thread, not from this run's path (#1118): work is open
   // under this node. It beats every ordinary ending below, because that work is
   // running under the node and the aggregation re-invocation is what collects the
@@ -370,12 +401,11 @@ export function endingOf(signals: TurnSignals): TurnEnding {
   // nothing collects is released by `PARK_COLLECTION_MINUTES` (`stale-lock.ts`).
   if (workOpenUnder(signals)) return { ended: "parked" };
   // A dispatch somewhere else is not a hand-off either (#449). The two were one
-  // branch: a merged pull request re-invokes the issue it delivers, that dispatch is
-  // recorded as the chain continuing, and filing it as `handed-off` wrote "the next
-  // agent runs here" onto a thread where nothing ever would. `finished` is what
-  // happened to THIS node — it handed back — and `continues` carries the other fact
-  // to the two readers of it.
-  const continues = signals.chainContinues ? ({ continues: true } as const) : {};
+  // branch: a merged pull request re-invokes the issue it delivers, a run there is on
+  // its way, and filing it as `handed-off` wrote "the next agent runs here" onto a
+  // thread where nothing ever would. `finished` is what happened to THIS node — it
+  // handed back — and `continues` carries the other fact to the two readers of it.
+  const continues = stillComing ? ({ continues: true } as const) : {};
   // Below the hand-off, deliberately: a directive IS a judgement delivered, so a turn
   // that named somebody has answered and is not waiting on a check. Below the chain
   // limit too — that refusal is a sentence a person reads, and the check it might also

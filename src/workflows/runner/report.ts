@@ -11,6 +11,7 @@ import { ref as reportPreClaimFailureRef } from "../../entrypoints/machinery/rep
 import { ref as manageTurnLabelsRef } from "../../entrypoints/machinery/manage-turn-labels.ts";
 import { ref as readRunEndingRef } from "../../entrypoints/machinery/read-run-ending.ts";
 import { ref as readOpenUnderRef } from "../../entrypoints/machinery/read-open-under.ts";
+import { ref as readChainContinuesRef } from "../../entrypoints/machinery/read-chain-continues.ts";
 import { ref as summarizeRunRef } from "../../entrypoints/machinery/summarize-run.ts";
 import { ref as askAgainRef } from "../../entrypoints/machinery/ask-again.ts";
 import { ref as postResultCommentRef } from "../../entrypoints/machinery/post-result-comment.ts";
@@ -185,9 +186,8 @@ fi
 # The step outputs the post steps consume -- the report under a delimiter it
 # cannot contain, the directive (empty when the closing message's calls were
 # refused), and the facts read from the ops log -- are \`summarize-run.ts\` now.
-# The grep there carries a weight: \`"op":"dispatch"\` ends in a quote so it cannot
-# match \`"op":"dispatch-elsewhere"\`, which is what keeps a dispatch onto another
-# node from counting as this chain continuing.
+# What is NOT read from the log any more is whether a run is on its way: that is
+# a fact about the thread, and "Read the dispatch still on its way" asks it.
 ${scriptCommandWithArgs(EXPORTED_MACHINERY, summarizeRunRef, {
   "run-dir": `${RUN_DIR}`,
   "ending-invalid": "\${ENDING_INVALID}",
@@ -207,7 +207,6 @@ ${scriptCommandWithArgs(EXPORTED_MACHINERY, summarizeRunRef, {
     "directive",
     "ended_because",
     "reported",
-    "chain_continues",
     // What the run's own merge-readiness answer said, whether the read itself failed,
     // and whether it merged: the facts the ending needs and the thread does not carry
     // (#937, #947). See `summarize-run.ts`'s `lastReadiness`.
@@ -292,6 +291,55 @@ export const openUnderStep = new TypedOutputsStep(
   ["open_under", "open_under_unread"] as const,
 );
 
+/**
+ * Whether a run this turn started is still on its way, read once for the two steps that
+ * need it.
+ *
+ * The `chain_continues` signal used to come out of the run's own ops log — a
+ * `"op":"dispatch"` grep in `summarize-run.ts` — and that is a fact about what the run
+ * DID: a run that started something somewhere and then handed off logged it too, and
+ * whether anything really arrives was never in the log at all (#1105). What answers it
+ * is the thread: an ask standing with no run claiming it, on this node or on the issue
+ * a merged pull request delivers to (`read-chain-continues.ts`).
+ *
+ * One step, for the reason "Read the work open under this node" is one: the result
+ * comment writes the ending onto the thread before the ending decision reads it, so a
+ * value passed from one to the other would be missing exactly when the comment was not
+ * posted. Both consume THIS.
+ *
+ * `continue-on-error`, and an empty output is the answer "nothing is coming": both
+ * readers take the absent value that way, which is the direction that hands the node
+ * back. A read that FAILED is not empty — `chain_continues_unread` says so beside the
+ * answer — and that one holds, because releasing a node a dispatch is about to take
+ * removes what the run would have been handed.
+ */
+export const chainContinuesStep = new TypedOutputsStep(
+  {
+    name: "Read the dispatch still on its way",
+    id: "chain-continues",
+    if: "always()",
+    shell: "bash",
+    env: {
+      GH_TOKEN: "${{ github.token }}",
+      REPO: "${{ github.repository }}",
+      NUMBER: "${{ inputs.number }}",
+      TYPE: "${{ inputs.type }}",
+      // The one thing a pull request run does that wakes a run somewhere else: it
+      // merges, and the issue the pull request delivers to is re-invoked. Empty when the
+      // step above published nothing, which reads as no merge.
+      MERGED: finishStep.outputs.merged,
+    },
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, readChainContinuesRef, {
+      repo: "\${REPO}",
+      number: "\${NUMBER}",
+      type: "\${TYPE}",
+      merged: "\${MERGED}",
+    })}\n`,
+    "continue-on-error": true,
+  },
+  ["chain_continues", "chain_continues_unread"] as const,
+);
+
 export const postResultCommentStep = new TypedOutputsStep(
   {
     // The one step that writes this run's ending, for a run that reached the agent and
@@ -348,7 +396,10 @@ export const postResultCommentStep = new TypedOutputsStep(
       type: "${{ inputs.type }}",
       notify: notifyStep.outputs.notify,
       directive: finishStep.outputs.directive,
-      "chain-continues": finishStep.outputs.chain_continues,
+      // A run on its way, read off the thread before this comment was written, so the
+      // tag this writes and the label the ending decision moves are one answer (#1105).
+      "chain-continues": chainContinuesStep.outputs.chain_continues,
+      "chain-continues-unread": chainContinuesStep.outputs.chain_continues_unread,
       "ended-because": finishStep.outputs.ended_because,
       // Whether the agent's step came back at all, and whether the failure was atoma's
       // own. Together they are the whole of what a crash needs: the first says there IS

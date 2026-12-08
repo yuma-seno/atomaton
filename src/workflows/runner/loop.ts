@@ -17,7 +17,13 @@ import { RUN_DIR, RUN_DIR_EXPR } from "./paths.ts";
 import { notifyStep } from "./preflight.ts";
 import { resolvePrBranchStep } from "./branch.ts";
 import { claimTurnStep } from "./prepare.ts";
-import { finishStep, openUnderStep, postResultCommentStep, reportCancelledStep } from "./report.ts";
+import {
+  chainContinuesStep,
+  finishStep,
+  openUnderStep,
+  postResultCommentStep,
+  reportCancelledStep,
+} from "./report.ts";
 
 export const dirtyStep = new TypedOutputsStep(
   {
@@ -112,7 +118,12 @@ export const turnEndingStep = new TypedOutputsStep(
       outcome: finishStep.outcome,
       "ended-because": finishStep.outputs.ended_because,
       "loop-limit-reached": loopControlStep.outputs.loop_limit_reached,
-      "chain-continues": finishStep.outputs.chain_continues,
+      // Whether a run this turn started is still on its way, read off the thread before
+      // the result comment was written — the same value that comment's tag used (#1105).
+      // It used to be the ops log's `"op":"dispatch"`, which a run that dispatched
+      // elsewhere mid-work also wrote.
+      "chain-continues": chainContinuesStep.outputs.chain_continues,
+      "chain-continues-unread": chainContinuesStep.outputs.chain_continues_unread,
       // The park (#1118): how much work is open under this node, read off the thread
       // before this step and before the result comment, so the label this decides and
       // the tag that comment wrote are one answer. It used to be `--parked`, derived

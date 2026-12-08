@@ -10,6 +10,7 @@
  * Usage:
  *   post-result-comment.ts --number N --agent NAME [--notify LOGIN]
  *     [--directive NAME] [--chain-continues true|false]
+ *     [--chain-continues-unread true]
  *     [--ended-because completed|runtime|iterations|stopped|loop|failed]
  *     [--readiness-blockers checks-pending] [--readiness-unread true]
  *     [--merged true] [--open-under N] [--open-under-unread true]
@@ -97,6 +98,12 @@ export interface PostResultCommentArgs {
   notify?: string;
   directive?: string;
   "chain-continues"?: string;
+  /**
+   * Whether the dispatch check itself could not be made (#1105), from
+   * `read-chain-continues.ts`. Read beside the answer rather than folded into it: the
+   * tag and the mention take the hold, and `false` would hand the node back.
+   */
+  "chain-continues-unread"?: string;
   /** How the core says the run ended. See `read-run-ending.ts`. */
   "ended-because"?: string;
   /**
@@ -255,6 +262,7 @@ function main(): void {
       notify: { type: "string" },
       directive: { type: "string" },
       "chain-continues": { type: "string" },
+      "chain-continues-unread": { type: "string" },
       "ended-because": { type: "string" },
       reported: { type: "string" },
       "readiness-blockers": { type: "string" },
@@ -475,6 +483,7 @@ function main(): void {
     notify: values.notify,
     directive,
     chainContinues: values["chain-continues"],
+    chainContinuesUnread: isTrue(values["chain-continues-unread"]),
     // The ending this script resolved, not the flag it was handed: a crash carries no
     // `--ended-because` at all, and a mention decision that read the absent flag would
     // file the failure with the runs that finished.

@@ -118,10 +118,10 @@ export interface DispatchGateOptions {
    * The dispatch this gate is about to start is the calling run's own conclusion
    * continuing on the parent — not work started under the caller's node. Passed
    * through to `dispatchRunner` so the ops log records `dispatch` rather than
-   * `dispatch-elsewhere`, and `chain_continues` stays true. Set by `merge_pr`'s
-   * close-directly fallback, which concludes the pull request's own issue; the
-   * machinery callers omit it, because their dispatches are work under the node
-   * that closed the sub-issue. See `RunnerDispatch.continuesChain`.
+   * `dispatch-elsewhere`. Set by `merge_pr`'s close-directly fallback, which
+   * concludes the pull request's own issue; the machinery callers omit it, because
+   * their dispatches are work under the node that closed the sub-issue. See
+   * `RunnerDispatch.continuesChain`.
    */
   continuesChain?: boolean;
 }
@@ -325,8 +325,7 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
   // on this one comment leaves no marker -- and the other racer, which by
   // construction is running at this same moment, then finds none, decides it is
   // first, and dispatches the atomaton a second time. Two runs aggregate the
-  // same completion, post two final reports, and hold the in-progress guard with
-  // two `chain_continues` signals.
+  // same completion, post two final reports, and start two runs.
   //
   // A missed aggregation is recoverable by the other racer. A double dispatch is
   // not, and that asymmetry is exactly what the read already relies on.
