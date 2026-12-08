@@ -466,7 +466,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
     const openedBy = (process.env.AGENT ?? "").trim() || "an agent";
     const notify = resolveNotify(REPO, num);
     log(`createPr: PR #${num} has no reviewer and mentions nobody; leaving a notice for ${notify || "(nobody resolved)"}`);
-    gh("pr", "comment", String(num), "--repo", REPO, "--body", unattendedNotice(notify, openedBy));
+    gh("pr", "comment", String(num), "--repo", REPO, "--body", unattendedNotice(notify, openedBy, validationDispatched));
   }
 
   // From the calling agent's (engineer's) perspective, create_pr should
@@ -681,16 +681,6 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
   const number = Number(created.stdout.trim().split("/").pop());
   if (!Number.isFinite(number)) mcpFail(`gh pr create: unexpected output: ${created.stdout.slice(0, 300)}`);
 
-  // Nobody coming, said out loud. The same silent failure `create_pr` guards against: a
-  // pull request with no reviewer and nobody mentioned goes green and waits for somebody
-  // who was never told.
-  if (!isAttended({ ...(reviewerAgent ? { next: { agent: reviewerAgent } } : {}), body: fullBody })) {
-    const openedBy = originAgent || "an agent";
-    const notify = resolveNotify(REPO, number);
-    log(`openBaseEditPr: PR #${number} names no reviewer and mentions nobody; leaving a notice for ${notify || "(nobody resolved)"}`);
-    gh("pr", "comment", String(number), "--repo", REPO, "--body", unattendedNotice(notify, openedBy));
-  }
-
   // The ask the dispatched validation's run claims: a fresh comment, the same shape
   // `pushBranch` posts. Without one the dispatch is refused downstream — an
   // answers-request dispatch with no ask has nothing to verify its wait against (#285).
@@ -704,6 +694,19 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
     report("warning", "could not post the opening comment, so the dispatched run would have no ask to claim; CI validation was NOT dispatched");
   } else {
     validationDispatched = dispatchPrValidation(REPO, number, branch, { ask });
+  }
+
+  // Nobody coming, said out loud. The same silent failure `create_pr` guards against: a
+  // pull request with no reviewer and nobody mentioned goes green and waits for somebody
+  // who was never told. Posted AFTER the dispatch, never before (#1045): the notice says
+  // what is going to happen to this pull request, and what happened to the validation is
+  // half of that. Promising "CI still runs" over a dispatch that failed contradicted the
+  // warning the same call reported.
+  if (!isAttended({ ...(reviewerAgent ? { next: { agent: reviewerAgent } } : {}), body: fullBody })) {
+    const openedBy = originAgent || "an agent";
+    const notify = resolveNotify(REPO, number);
+    log(`openBaseEditPr: PR #${number} names no reviewer and mentions nobody; leaving a notice for ${notify || "(nobody resolved)"}`);
+    gh("pr", "comment", String(number), "--repo", REPO, "--body", unattendedNotice(notify, openedBy, validationDispatched));
   }
 
   logOp("open_base_edit_pr", { number, branch, commit, base: tip.base, staged: staged.map((file) => file.path) });

@@ -392,6 +392,34 @@ const RELOAD_ENVIRONMENT_SCHEMA = z.object({
 });
 
 /**
+ * Take back the reload's hand-off comment when the dispatch did not happen (#1045).
+ *
+ * The comment is posted before the dispatch because it IS the ask the new run claims and
+ * the probe the answers-request check reads — a dispatch with no ask to name is refused,
+ * not sent. So a dispatch that never happened has to remove it: the comment says the
+ * environment is being rebuilt and this agent restarted, and no run is coming to make
+ * either true. The same shape `create_pr` uses for a refused validation
+ * (`pr-write.ts`'s failure path): the wait comes down, then the tool result says what
+ * happened.
+ *
+ * `{owner}/{repo}` is gh's own placeholder for the repository this process runs in — the
+ * same spelling `adapters/actions/dispatch.ts` uses for the marker it takes back. A delete
+ * that fails is logged and not raised: the tool result already tells the agent the restart
+ * is not coming, and the leftover comment costs the thread's tidiness rather than the run.
+ */
+function takeBackReloadHandOff(commentId: string | undefined, number: number | string): void {
+  // No id: the post itself failed, so there is nothing on the thread to take back.
+  if (!commentId) return;
+  const removed = gh("api", "--method", "DELETE", `repos/{owner}/{repo}/issues/comments/${commentId}`);
+  if (removed.code !== 0) {
+    log(
+      `could not take the reload hand-off #${commentId} back from #${number}, so a comment there claims a restart ` +
+        `that is not coming: ${removed.stderr.trim() || `gh exited ${removed.code}`}`,
+    );
+  }
+}
+
+/**
  * Re-run the project's setup and start a new run.
  *
  * The decision half is `domain/work/environment-reload.ts`. Here is the I/O: read the
@@ -468,14 +496,19 @@ function handleReloadEnvironment(args: z.infer<typeof RELOAD_ENVIRONMENT_SCHEMA>
     // Closed underneath this run -- merged, or closed by a person while it worked.
     // A rebuild is not worth restarting into, and the agent is told why rather than
     // being sent to read a workflow log that contains no error.
+    takeBackReloadHandOff(endingCommentId, number);
     mcpFail(
       `#${number} is no longer open, so the environment was not rebuilt and nothing was restarted. ` +
         "Report what you found rather than retrying.",
     );
   }
   if (outcome !== "dispatched") {
-    // The comment above is already posted, so saying nothing here would leave an
-    // issue claiming a restart that never happened. An error keeps the turn.
+    // The hand-off above says a rebuild is happening and this agent will continue; nothing
+    // was started, so no run will ever claim it (#1045). Taking it back is the same shape
+    // `create_pr` uses for a refused validation (`pr-write.ts`): delete the wait, then say
+    // what happened. Left standing it is a thread claiming a restart that is not coming,
+    // and the comment is the ask the next run would have been dispatched for.
+    takeBackReloadHandOff(endingCommentId, number);
     mcpFail(
       "Could not dispatch the new run; the environment was not rebuilt. See the workflow log. " +
         "Report what you found rather than retrying.",

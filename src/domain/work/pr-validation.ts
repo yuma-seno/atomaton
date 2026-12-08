@@ -28,6 +28,8 @@
  * posts; what continues the work is the call the thread carries, red or green.
  */
 import { addresseeName, type Addressee } from "./addressee.ts";
+import { handbackStands, type HandoverAnchor } from "./handback.ts";
+import type { ThreadStanding } from "./thread-standing.ts";
 import type { ThreadHold } from "./thread.ts";
 import type { NextTurn } from "./turn.ts";
 
@@ -68,6 +70,25 @@ export function conclusionPassed(conclusion: string | null): boolean {
  */
 export type ValidationVerdict = "passed" | "failed" | "no-conclusion" | "deliverable-invalid" | "dispatch-refused";
 
+/**
+ * The sentence a verdict that starts nobody hands the turn with, kept apart from
+ * `summary` so its writer can judge it on a read taken at the moment it writes (#1041).
+ *
+ * `summary` is the verdict's words as of the read it decided on, and it stays that: it
+ * is a step output, and the run log's account of what it concluded. The failure brief,
+ * though, is posted seconds after that read — behind the check-run writes and the hold
+ * markers' take-down — and a parallel validation can have dispatched a run and claimed
+ * the turn in between. "Nobody was dispatched" written under that run is the stale
+ * promise; the writer re-judges this clause on the canonical read and lets the thread
+ * say what it says instead. See `failureBrief`.
+ */
+export interface ValidationHandOver {
+  /** The factual half: what this validation concluded or could not conclude. */
+  readonly lead: string;
+  /** The person-ward half: nobody was dispatched, and who a person can ask. */
+  readonly clause: string;
+}
+
 export interface ValidationOutcome {
   /**
    * What the run concluded.
@@ -103,6 +124,12 @@ export interface ValidationOutcome {
   next?: NextTurn;
   /** One line saying what the verdict concluded and who it went to. */
   summary: string;
+  /**
+   * What this verdict says to the person it hands the node to, when it starts nobody.
+   * Absent on every verdict that dispatches a run or makes no absence claim — those
+   * have nothing here to re-judge. See `ValidationHandOver`.
+   */
+  handOver?: ValidationHandOver;
 }
 
 /**
@@ -315,9 +342,12 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   }
 
   if (!normalised) {
+    const lead = "CI never reported a conclusion.";
+    const clause = "Nothing was dispatched; a human should look.";
     return {
       verdict: "no-conclusion",
-      summary: "CI never reported a conclusion. Nothing was dispatched; a human should look.",
+      handOver: { lead, clause },
+      summary: `${lead} ${clause}`,
     };
   }
 
@@ -325,12 +355,15 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   // posts, so a dispatched run gets the one line and reads the comment for the rest.
   // The automatic retry this replaced started the opener without a call, on a verdict
   // nobody had asked it to act on.
+  if (handedOn) {
+    return { verdict: "failed", ...next, summary: `CI concluded ${normalised}.` };
+  }
+  const lead = `CI concluded ${normalised}.`;
+  const clause = `Nobody was dispatched to fix it.${askFor(engineerAgent)}`;
   return {
     verdict: "failed",
-    ...next,
-    summary: handedOn
-      ? `CI concluded ${normalised}.`
-      : `CI concluded ${normalised}. Nobody was dispatched to fix it.${askFor(engineerAgent)}`,
+    handOver: { lead, clause },
+    summary: `${lead} ${clause}`,
   };
 }
 
@@ -360,4 +393,38 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
 export function handsToPerson(outcome: ValidationOutcome, hold: ThreadHold): boolean {
   const mayStart = hold.kind === "free" || hold.kind === "parked";
   return outcome.verdict === "passed" && outcome.next === undefined && mayStart;
+}
+
+/**
+ * The failure brief's opening sentence, judged on the thread as it reads at the post
+ * (#1041).
+ *
+ * `ValidationHandOver` carries what the verdict decided to say; whether it may still be
+ * said is a question about the thread NOW, and it is the shared handover judgment's
+ * (`domain/work/handback.ts`) — the same rules every person-ward write passes. The
+ * brief is a person-ward write: it tells a person the turn is theirs and offers the
+ * agent to ask. Where a newer dispatch, a newer claim or a newer ending has taken the
+ * turn since, the brief says what the thread says instead of the absence it decided on.
+ *
+ * `anchor` is how this validation names its own words: the ask it was started for. A
+ * validation that carries no ask names nothing, and no check is skipped on its behalf —
+ * the decision-time words are kept rather than judged against an identity that does not
+ * exist, the same waiver `expire-checks-wait.ts` records for its ask-less arm.
+ */
+export function failureBrief(
+  handOver: ValidationHandOver,
+  standing: ThreadStanding,
+  anchor: HandoverAnchor,
+): string {
+  const decided = `${handOver.lead} ${handOver.clause}`.trim();
+  if (anchor.newest === undefined) return decided;
+  const verdict = handbackStands({ standing, checksScope: "none", anchor });
+  if (verdict.stands) return decided;
+  if (!standing.readable) {
+    return `${handOver.lead} Whether a run is on its way could not be read from the thread, so read it before asking for another.`;
+  }
+  const claim = standing.openClaim;
+  return claim !== undefined
+    ? `${handOver.lead} A run already holds the turn (\`atomaton:took=${claim.ask}\`, run ${claim.run}), so this validation started nobody.`
+    : `${handOver.lead} A newer turn is on the thread since this verdict, so this validation started nobody.`;
 }

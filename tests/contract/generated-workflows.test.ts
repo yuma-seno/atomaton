@@ -690,6 +690,15 @@ describe("generated workflows", () => {
     expect(label?.env?.NUMBER, "which is the number the validation was dispatched for").toBe(
       "${{ inputs.number }}",
     );
+    // The anchor (#1043): without `--ask` the shared handover judgment never runs, so the
+    // label move could not see a person's `/reviewer` written while the dispatch step was
+    // deciding, or a parallel validation claiming the same ask — and `waiting-for-person`
+    // landed under a run already going. The ask is the comment this validation was started
+    // for; the run id is this workflow run's own, the other half of the claim identity.
+    expect(argument(label, "--ask"), "the judgment gets the turn's identity").toBe("${ASK}");
+    expect(label?.env?.ASK, "which is the ask this validation was started for").toBe("${{ inputs.ask }}");
+    expect(argument(label, "--run-id"), "and the run that made this move").toBe("${RUN_ID}");
+    expect(label?.env?.RUN_ID).toBe("${{ github.run_id }}");
     expect(reads(label, "steps.validate.outputs.hand_to_person"), "only a verdict that says so").toBe(true);
     expect(label?.if, "and only when the verdict dispatched nobody").toContain(
       "steps.validate.outputs.next_agent",

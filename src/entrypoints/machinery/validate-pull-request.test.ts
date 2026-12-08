@@ -909,6 +909,71 @@ describe("notifyCiWaiting, through the whole script", () => {
   }, WAIT);
 
   /**
+   * #1041, through the whole script: the verdict reads the thread after CI and decides
+   * "nobody was dispatched"; the brief is written seconds later, and a parallel
+   * validation can have dispatched a run in between — the run's claim is on the thread,
+   * and the brief would tell a person to ask for a fix under it. So the sentence passes
+   * the shared handover judgment on a read taken at the post, and where the thread has
+   * moved it says what the thread says instead.
+   */
+  test("a failure brief does not say nobody was dispatched over a run that claimed the turn", () => {
+    const v = runValidation({
+      ...redVerdict,
+      ask: 400,
+      thread: [
+        { id: 400, body: "/engineer", user: { type: "User" } },
+        { id: 401, body: "<!-- atomaton:took=400 run=77 -->\nAtomaton: claimed this turn.", user: { type: "Bot" } },
+      ],
+    });
+    expect(v.out.next_agent).toBe("");
+    expect(v.comments.length).toBe(1);
+    expect(v.comments[0]).toContain("A run already holds the turn");
+    expect(v.comments[0]).toContain("atomaton:took=400");
+    expect(v.comments[0]).not.toContain("Nobody was dispatched");
+  }, WAIT);
+
+  /**
+   * The other side of it: no newer claim, so the judgment stands and the brief keeps the
+   * decision-time words — a person really is the one the verdict handed the node to.
+   */
+  test("a failure brief keeps its words when the thread has not moved", () => {
+    const v = runValidation({
+      ...redVerdict,
+      ask: 400,
+      thread: [{ id: 400, body: "/engineer", user: { type: "User" } }],
+    });
+    expect(v.out.next_agent).toBe("");
+    expect(v.comments.length).toBe(1);
+    expect(v.comments[0]).toContain("Nobody was dispatched to fix it.");
+  }, WAIT);
+
+  /**
+   * The ask a validation was started for is not always a turn event: `open_base_edit_pr`
+   * posts its ask as a plain comment (`withLLMContext("exclude", …)` — no machinery hold,
+   * no `/agent` line), so `eventOf` never reads it as one. The shared judgment used to ask
+   * "is the anchor the thread's newest turn event" and answered "no" on a thread that had
+   * not moved, so the brief dropped the decided words — the `Comment /<agent>` sentence
+   * included — and said a newer turn was standing there, which the thread does not carry.
+   */
+  test("an ask that is no turn event keeps the decided words", () => {
+    const v = runValidation({
+      ...redVerdict,
+      ask: 500,
+      thread: [
+        {
+          id: 500,
+          body: "Atomaton: opened this pull request from `atomaton/update-v0.2.0`. Running CI; the result routes what happens next.",
+          user: { type: "Bot" },
+        },
+      ],
+    });
+    expect(v.out.next_agent).toBe("");
+    expect(v.comments.length).toBe(1);
+    expect(v.comments[0]).toContain("Nobody was dispatched to fix it.");
+    expect(v.comments[0]).not.toContain("A newer turn is on the thread");
+  }, WAIT);
+
+  /**
    * A tree carrying conflict markers is waiting, not failing (#674).
    *
    * The update machinery leaves markers where a release and this tree both changed a
@@ -928,6 +993,8 @@ describe("notifyCiWaiting, through the whole script", () => {
     };
     const markerComment = (bodies: string[]): string | undefined =>
       bodies.find((body) => body.includes("waiting for its conflict markers"));
+    /** Another commit: the head as it stands after a resolution push during the wait. */
+    const RESOLVED_HEAD = "def456abc1237890abcdef1234567890abcdef12";
 
     test("says it is waiting and names the files, instead of reporting a failure", () => {
       const v = runValidation({
@@ -992,6 +1059,29 @@ describe("notifyCiWaiting, through the whole script", () => {
       expect(markerComment(v.comments)).toBeUndefined();
       expect(v.comments.length).toBe(1);
       expect(v.comments[0]).toContain("CI concluded failure");
+    }, WAIT);
+
+    /**
+     * #1042: the scan is of the tree checked out at the start of the run, and the notice
+     * is written after the CI wait. A person resolving the markers and pushing in that
+     * window moves the head, and the notice's file list is then the old commit's — the
+     * pull request reads as waiting for markers that are not there any more. So the head
+     * is read again at the post, and where it moved nothing is posted: the new head's own
+     * validation is the one that can say whether IT is waiting.
+     */
+    test("a head that moved while CI ran gets no marker notice", () => {
+      const v = runValidation({
+        ...redVerdict,
+        headTree: { "src/marked.ts": MARKED },
+        extraRules: [
+          // The head as this run scanned it, then the head as it stands at the post.
+          { match: ["pr", "view", "7", "headRefOid"], attempt: 1, stdout: JSON.stringify({ headRefOid: HEAD, baseRefName: "main" }) },
+          { match: ["pr", "view", "7", "headRefOid"], attempt: 2, stdout: JSON.stringify({ headRefOid: RESOLVED_HEAD, baseRefName: "main" }) },
+        ],
+      });
+      expect(markerComment(v.comments), "the stale file list is not posted").toBeUndefined();
+      expect(v.comments).toEqual([]);
+      expect(v.stderr).toContain("head moved");
     }, WAIT);
   });
 
@@ -1096,7 +1186,10 @@ describe("notifyCiWaiting, through the whole script", () => {
       const v = runValidation({
         ...redVerdict,
         thread: [report(55, HEAD, "Atomaton: CI concluded failure on an earlier round.")],
-        extraRules: [{ match: ["repos/o/r/issues/7/comments"], code: 1, stdout: "HTTP 404: Not Found", attempt: 3 }],
+        // The fourth read of the thread, and the one this test is about: the routing
+        // gate's, the hold markers' take-down, the failure brief's own judgment
+        // (#1041) — then the report's, which is the one that decides to post afresh.
+        extraRules: [{ match: ["repos/o/r/issues/7/comments"], code: 1, stdout: "HTTP 404: Not Found", attempt: 4 }],
       });
       expect(v.comments.length).toBe(1);
       expect(v.comments[0]).toContain("CI concluded failure");

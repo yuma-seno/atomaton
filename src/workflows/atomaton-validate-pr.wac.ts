@@ -279,6 +279,13 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
       // The label write is `manage-turn-labels`'s own, not a second copy: it removes
       // `in-progress` as it adds `waiting-for-person`, and it writes nothing on a node
       // that closed while CI ran (#352).
+      //
+      // The anchor rides with it (#1043): without `--ask` the script's shared handover
+      // judgment is never asked, so a person's `/reviewer` written while the dispatch
+      // step was deciding, or a parallel validation that claimed the same ask, got
+      // `waiting-for-person` written under a run that is already going. `--ask` is the
+      // comment this validation was started for and `--run-id` this workflow run's own
+      // id, the same pair the expiry step below carries.
       new TypedOutputsStep({
         name: "Move the turn labels: a green verdict with nobody to start hands the pull request to a person",
         if:
@@ -288,8 +295,10 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
         env: {
           GH_TOKEN: "${{ github.token }}",
           NUMBER: "${{ inputs.number }}",
+          ASK: "${{ inputs.ask }}",
+          RUN_ID: "${{ github.run_id }}",
         },
-        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, manageTurnLabelsRef, { phase: "with-person", number: "\${NUMBER}" })}\n`,
+        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, manageTurnLabelsRef, { phase: "with-person", number: "\${NUMBER}", repo: "\${{ github.repository }}", ask: "\${ASK}", "run-id": "\${RUN_ID}" })}\n`,
       }),
       // The one verdict that leaves nobody to run and a node held for a wait that will
       // not finish (#937): a validation whose CI never concluded. A machinery-asked
