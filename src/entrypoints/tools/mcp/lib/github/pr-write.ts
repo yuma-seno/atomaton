@@ -263,13 +263,14 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   //
   // `""` is not an unknown name and is never held against the roster (#821): the
   // resolver answers `nobody` for it before the roster is read, so the deliberate
-  // hand-over cannot be refused by a check with nothing to look up. An omitted
-  // argument is the same `nobody` through the `?? ""` above, and whitespace is the
-  // same choice spelled badly -- the resolver trims before it decides.
-  const resolution = agentResolver()(a.reviewer ?? "");
+  // hand-over cannot be refused by a check with nothing to look up. The argument is
+  // required (#1107), so `""` is reached only by a caller that chose a person --
+  // whitespace is the same choice spelled badly, and the resolver trims before it
+  // decides.
+  const resolution = agentResolver()(a.reviewer);
   const refusal = unresolvedAddresseeRefusal(resolution);
   if (refusal) {
-    mcpFail(`${refusal} Pass one of those as \`reviewer\`, or omit it to leave the review to a person.`);
+    mcpFail(`${refusal} Pass one of those as \`reviewer\`, or "" to hand the pull request to a person.`);
   }
   const reviewer = writtenName(resolution);
   // What a WRITER may use: the resolved destination, or the name it accepted because
