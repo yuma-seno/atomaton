@@ -1,0 +1,40 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1105: 検証が終わった後の handoff で、次のエージェントが dispatch されない\n\npalm の PR #16 で観測した。engineer が base との衝突を解いて push し、検証（atomaton-check）は success で終わった。その後に engineer が /reviewer を指名して handoff で終わったが、reviewer の dispatch コメントも run も作られないまま、PR は atomaton/in-progress のラベルのまま止まっている。確認した時点で 1 時間以上この状態。\n\n検証の結論が出たあとに handoff が書かれた場合に、次のエージェントへの dispatch が落ちているように見える。#1057 の修正が入った v0.36.4 を取り込み済みのリポジトリでの発生で、ボールは誰も持っていない状態になっている。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1105",
+        "author": "yuma-seno",
+        "created_at": "2026-12-08T15:04:07Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7521102370,
+        "author": "yuma-seno",
+        "created_at": "2026-12-08T15:04:14Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "fdb818b180e62e45ae986734c733e4a0c992d616c08a1722865ebcbce94656c7",
+      "event_count": 2,
+      "agent": "atomaton"
+    }
+  }
+}
