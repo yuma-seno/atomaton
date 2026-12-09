@@ -8,9 +8,10 @@
  * second, and the trailing quote was what kept the two apart.
  *
  * That grep is gone. The question the ending asks is about the NODE — is a run still
- * on its way — and the log answers it about the RUN, so `read-chain-continues.ts`
- * reads the thread instead. What this file holds now is both halves: the two names are
- * still written as themselves, and no workflow reads either one to decide an ending.
+ * on its way — and the log answers it about the RUN, so the ending reads the canonical
+ * standing (`domain/work/turn-standing.ts`) instead. What this file holds now is both
+ * halves: the two names are still written as themselves, and no workflow reads either one
+ * to decide an ending.
  *
  * Lives under `tests/contract/` rather than beside `ops-log.ts` because it spawns a
  * child (`bun`) and imports the test harness, and `src/adapters/` may not reach the

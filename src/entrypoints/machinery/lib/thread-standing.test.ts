@@ -182,8 +182,25 @@ describe("threadStandingOn", () => {
                     { number: 9, title: "landed", state: "CLOSED", stateReason: "COMPLETED", labels: { nodes: [] } },
                   ],
                 },
-                closedByPullRequestsReferences: { nodes: [] },
-                timelineItems: { nodes: [] },
+                closedByPullRequestsReferences: {
+                  // The park a `create_pr` leaves: a leaf issue's pull request, in flight.
+                  nodes: [{ number: 30, title: "an open one", state: "OPEN", merged: false, body: "" }],
+                },
+                timelineItems: {
+                  nodes: [
+                    {
+                      // A stacked pull request is linked by the tag its body carries,
+                      // not by a closing link (#171) — the timeline half of the read.
+                      source: {
+                        number: 31,
+                        title: "a merged one",
+                        state: "CLOSED",
+                        merged: true,
+                        body: "<!-- atomaton:parent-issue=42 -->\n\nPart of #42",
+                      },
+                    },
+                  ],
+                },
               },
             },
           },
@@ -197,6 +214,12 @@ describe("threadStandingOn", () => {
       children: [
         { number: 8, state: "open", reported: false },
         { number: 9, state: "done", reported: true },
+      ],
+      // Beside the children, because a turn parks on either (#1145 review) and a pull
+      // request posts no completion report for the tree to carry.
+      pullRequests: [
+        { number: 30, state: "open" },
+        { number: 31, state: "done" },
       ],
     });
   });

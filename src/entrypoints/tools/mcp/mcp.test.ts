@@ -1417,7 +1417,7 @@ describe("mcp/github.ts", () => {
   });
 
   /**
-   * A pull request body is read for the agent to dispatch by `extract-directive.ts`,
+   * A pull request body is read for the agent to dispatch by `entrypoints/machinery/lib/directive.ts`,
    * so an agent writing `/reviewer` into it would be asking for a run in the one place
    * a reader takes for a request. The route it meant is the `reviewer` argument, which
    * the machinery writes as that same line.
@@ -1575,7 +1575,7 @@ describe("mcp/github.ts", () => {
    *
    * What it must not do is lose the lines the machinery wrote, which is why the body is
    * composed AROUND the caller's text rather than replaced by it: the `/<agent>` line
-   * decides who reviews (`extract-directive.ts`), the parent-issue tag is the link
+   * decides who reviews (`entrypoints/machinery/lib/directive.ts`), the parent-issue tag is the link
    * `parse-pr-metadata.ts` and `issue-links.ts` prefer, and the origin-agent tag is
    * where a rejected review is routed back to.
    */
@@ -2929,7 +2929,7 @@ describe("mcp/github.ts", () => {
    * A command on a line of its own is a request from someone entitled to make it, and
    * a body an agent wrote is not one — but the next reader takes it for one:
    * `resolve-entry-agent.ts` reads an issue body for the agent to start, and
-   * `extract-directive.ts` reads a pull request body the same way. So an agent writing
+   * `entrypoints/machinery/lib/directive.ts` reads a pull request body the same way. So an agent writing
    * `/engineer` into a body would start a run by accident.
    */
   test("create_sub_issue refuses a body carrying a command on its own line", async () => {
@@ -4508,15 +4508,15 @@ describe("mcp/github.ts", () => {
      * The full route the reviewer takes on every agent merge: the gate passes, the
      * merge lands, the body's parent tag resolves, and `dispatchPostMergeAgent`
      * wakes the delivered issue's agent. That dispatch is this run's own conclusion
-     * — it must reach the ops log as `"op":"dispatch"`, which is what
-     * `chain_continues` greps, or the merged pull request's result comment claims
+     * — it must reach the ops log as `"op":"dispatch"`, which is the record of what
+     * the run did, or the merged pull request's result comment claims
      * "No agent runs next" while a run has just been
      * started. Before the node env was renamed the node comparison stumbled into
      * this by accident (#259); the flag makes it explicit, and this test is the
      * route's only coverage.
      *
-     * The ops log is the assertion because it is the signal `chain_continues` reads,
-     * and #449 deliberately left it alone: the fix separates "a run started
+     * The ops log is the assertion because it is the run's own record of the
+     * dispatch, and #449 deliberately left it alone: the fix separates "a run started
      * somewhere" from "this node is held", and this is the former. What changed is
      * the pull request's own tag, which is now `done` rather than `handoff` — the
      * run dispatched to a different node, so nothing is working HERE. Both halves

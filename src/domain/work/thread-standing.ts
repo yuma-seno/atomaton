@@ -69,12 +69,24 @@ import type { RunPresenceRead, RunStatusRead } from "./stale-lock.ts";
 import type { NodeState } from "./work-tree.ts";
 
 /**
- * What the judgment reads of one required check — `delivery`'s `StandingVerdict` is a
+ * What the judgment reads of one check on the head — `delivery`'s `StandingVerdict` is a
  * superset of it. A separate shape rather than an import, because the layering this
  * repository declares runs `work → work` only: `delivery` depends on `work`, so the
- * arrow cannot turn back here, and the rule below reads one field anyway.
+ * arrow cannot turn back here.
+ *
+ * `name` is here because it is what a standing is ABOUT: a rule that requires a context
+ * can only be answered by the check carrying that context, and a list of standings with
+ * no names is a list that can only be counted. Counting them was a real defect — the head
+ * carries a run of every workflow that touches it, so a green non-required check made an
+ * absent required one look present (#1145 review).
+ *
+ * `delivery`'s `stale` is not here: only a verdict that is not `passing` can be stale
+ * (`standing-verdict.ts` marks it so when a mirror lags CI's own run), so a reader that
+ * asks "has this landed" answers it from `standing` alone.
  */
 export interface CheckStanding {
+  /** The check name — the context a ruleset requires. */
+  readonly name: string;
   readonly standing: "pending" | "passing" | "failing" | "absent";
 }
 
@@ -190,16 +202,38 @@ export interface SiblingStanding {
 }
 
 /**
- * This node's children — open or closed, and whether each has posted its completion
- * report here (#1144).
+ * A pull request opened against this node, and how it stands.
  *
- * Both facts are needed by the same judgment and neither is in the thread: GitHub's
- * sub-issue links say how a child stands, and the parent's own comments say whether that
- * child's report reached it. A report nobody could look for is not a missing report, so
- * that failure is this read's `read: false` rather than `reported: false` on a child.
+ * Its own shape rather than a `SiblingStanding`, because a pull request posts no
+ * completion report: it closes, and that is the whole of what it says.
+ */
+export interface LinkedPullStanding {
+  readonly number: number;
+  readonly state: NodeState;
+}
+
+/**
+ * What is attached under this node — children, and pull requests (#1144).
+ *
+ * Both lists, because a turn parks on either: `launch_sub_agent` starts an issue under
+ * this node and waits for it, and `create_pr` waits on the pull request it just opened.
+ * A leaf issue has no children at all, so a read that carried only children would call
+ * that park "nothing is open under this node" and release a node a reviewer is working
+ * (#1145 review — the reader this replaces counted both, `openUnderOf`).
+ *
+ * The children's second fact — whether each has posted its report here — is beside it in
+ * `SiblingStanding` because only children report: GitHub's sub-issue links say how a child
+ * stands, and the parent's own comments say whether that child's report reached it. A
+ * report nobody could look for is not a missing report, so that failure is this read's
+ * `read: false` rather than `reported: false` on a child.
  */
 export type SiblingsRead =
-  | { readonly source: "issue-tree"; readonly read: true; readonly children: readonly SiblingStanding[] }
+  | {
+      readonly source: "issue-tree";
+      readonly read: true;
+      readonly children: readonly SiblingStanding[];
+      readonly pullRequests: readonly LinkedPullStanding[];
+    }
   | { readonly source: "issue-tree"; readonly read: false; readonly why: string };
 
 /**

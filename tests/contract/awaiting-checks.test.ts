@@ -42,7 +42,18 @@ import {
   threadHold,
   type IdentifiedComment,
 } from "../../src/domain/work/thread.ts";
-import { endingOf, shouldReleaseGuard } from "../../src/domain/work/turn.ts";
+import { shouldReleaseGuard } from "../../src/domain/work/turn.ts";
+import { endingFromStanding } from "../../src/domain/work/turn-standing.ts";
+import type { ThreadStanding } from "../../src/domain/work/thread-standing.ts";
+import {
+  CHECKS_FAILING,
+  CHECKS_LANDED,
+  CHECKS_NOT_LANDED,
+  CHECKS_UNREAD,
+  NO_RUN,
+  openChildren,
+  standingOf,
+} from "../../src/entrypoints/machinery/lib/post-result/testing/standing.ts";
 import { endedTag } from "../../src/entrypoints/machinery/lib/post-result/ending.ts";
 import {
   buildCommentBody,
@@ -53,6 +64,7 @@ import {
   hermeticEnv,
   parseGithubOutput,
   removeTemp,
+  runWithFakeGh,
   scriptPath,
 } from "../../src/entrypoints/machinery/testing/harness.ts";
 
@@ -69,16 +81,19 @@ const validator = Object.values(
 const REVIEWER = addressed("reviewer");
 const ENGINEER = addressed("engineer");
 
-/** The ending this contract is about, built the way the runner builds it. */
-const waiting = endingOf({
-  succeeded: true,
-  endedBecause: "completed",
-  loopLimitReached: false,
-  chainContinues: false,
-  directive: undefined,
-  reported: true,
-  readinessBlockers: ["checks-pending"],
-});
+/**
+ * The ending this contract is about, built the way the runner builds it: from the
+ * canonical standing, by the one fold both writers of the ending use (#1122).
+ *
+ * What makes it this ending is the pull request's own record — a required check on the
+ * head that has not concluded — and not a blocker list a run wrote down about itself.
+ */
+const word = { succeeded: true, endedBecause: "completed", loopLimitReached: false, reported: true, directive: undefined };
+const endingOn = (standing: ThreadStanding) => endingFromStanding(standing, word).ending;
+
+/** The standing this whole contract is read against: the head owes its required check. */
+const SUITE_STANDING = standingOf({ mergeSignals: CHECKS_NOT_LANDED });
+const waiting = endingOn(SUITE_STANDING);
 
 /**
  * The comment that ending writes, as the runner writes it: the reviewer's own result
@@ -86,14 +101,17 @@ const waiting = endingOf({
  */
 const REARMED_ASK = 412;
 const REVIEWER_RUN = 5311;
-const resultComment = (overrides: { readinessBlockers?: string[]; merged?: boolean; directive?: ReturnType<typeof addressed> } = {}) =>
+const resultComment = (
+  overrides: { standing?: ThreadStanding; directive?: ReturnType<typeof addressed> } = {},
+) =>
   buildCommentBody({
     agent: "reviewer",
     notify: "octocat",
     ask: 77,
     "run-id": REVIEWER_RUN,
-    readinessBlockers: overrides.readinessBlockers ?? ["checks-pending"],
-    merged: overrides.merged,
+    // The comment writes its ending off the SAME read the decision was taken on, in the
+    // same process: there is no second reading to disagree with this one (#1122).
+    standing: overrides.standing ?? SUITE_STANDING,
     directive: overrides.directive,
     runUrl: "https://example.test/run/1",
     output: "The required check `test` has not finished, so this merge cannot be decided.",
@@ -126,25 +144,19 @@ describe("the ending itself (#937)", () => {
 
   /** Criterion 4, in one place: an ending with a judgement in it is never this one. */
   test("a verdict delivered — a merge, a directive — is not this ending", () => {
-    const verdicts = [
-      { readinessBlockers: ["checks-pending"], merged: true },
-      { readinessBlockers: ["checks-pending"], directive: REVIEWER },
-      // A blocker that is a decision rather than a wait.
-      { readinessBlockers: ["checks-failing"] },
-      { readinessBlockers: [] },
-      {},
+    const verdicts: { what: string; standing: ThreadStanding; directive?: ReturnType<typeof addressed> }[] = [
+      // The node closed: the merge WAS the judgement, whatever its head still owes.
+      { what: "merged", standing: standingOf({ nodeClosed: true, mergeSignals: CHECKS_NOT_LANDED }) },
+      { what: "a directive", standing: SUITE_STANDING, directive: REVIEWER },
+      // A check that concluded red is a decision to return, not a wait.
+      { what: "checks-failing", standing: standingOf({ mergeSignals: CHECKS_FAILING }) },
+      // Every check landed.
+      { what: "checks-landed", standing: standingOf({ mergeSignals: CHECKS_LANDED }) },
+      { what: "no pull request at all", standing: standingOf({}) },
     ];
-    for (const overrides of verdicts) {
-      const ending = endingOf({
-        succeeded: true,
-        endedBecause: "completed",
-        loopLimitReached: false,
-        chainContinues: false,
-        directive: undefined,
-        reported: true,
-        ...overrides,
-      });
-      const label = JSON.stringify(overrides);
+    for (const { what, standing, directive } of verdicts) {
+      const ending = endingOn2(standing, directive);
+      const label = what;
       expect(["finished", "handed-off"], label).toContain(ending.ended);
       // Held for the hand-off, released for every ending that delivered a merge or a
       // blocker that is a decision: those hand the node back, so nothing may keep its
@@ -153,6 +165,10 @@ describe("the ending itself (#937)", () => {
     }
   });
 });
+
+/** The same fold, with the run's own word overridden — the directive is the run's. */
+const endingOn2 = (standing: ThreadStanding, directive?: ReturnType<typeof addressed>) =>
+  endingFromStanding(standing, { ...word, directive }).ending;
 
 describe("the wire word the comment carries (#937)", () => {
   test("the ending is written as `waiting`, and never as a hand-off", () => {
@@ -320,14 +336,48 @@ describe("the wiring in the generated workflows (#937)", () => {
 
   /**
    * Criterion 2's other half: the two facts come from the ops log, not from prose. */
-  test("the ending decision reads the readiness answer and what it armed", () => {
+  test("both writers of the ending read the head's checks for themselves", () => {
     const decide = runners.find((step) => step.name === "Decide how this turn ended");
     expect(decide).toBeDefined();
-    expect(decide?.run).toContain("--readiness-blockers");
-    expect(decide?.run).toContain("--merged");
+    // The node, its kind and this run's id: everything else the script reads through
+    // `lib/thread-standing.ts`, in its own process, from the pull request's own record
+    // of its head (#1122).
+    expect(decide?.run).toContain("decide-turn-ending.ts");
+    for (const passed of ["--number", "--type", "--run-id"]) {
+      expect(decide?.run, passed).toContain(passed);
+    }
+    expect(decide?.env?.GH_TOKEN, "the read is GitHub's").toBeDefined();
+    expect(decide?.env?.NUMBER).toBe("${{ inputs.number }}");
+
+    // And no step-output path for a fact about the node survives, which is the
+    // acceptance criterion this whole change is judged on.
+    for (const gone of ["--readiness-blockers", "--readiness-unread", "--merged", "--open-under", "--chain-continues", "--directive "]) {
+      expect(decide?.run ?? "", gone).not.toContain(gone);
+    }
 
     const postResult = runners.find((step) => (step.run ?? "").includes("post-result-comment.ts"));
-    expect(postResult?.run, "the comment writes the ending, so it needs the same facts").toContain("--readiness-blockers");
+    expect(postResult?.run, "the comment writes the ending, so it reads the same node").toContain(
+      "post-result-comment.ts",
+    );
+    expect(postResult?.run).toContain("--number");
+    for (const gone of ["--readiness-blockers", "--readiness-unread", "--merged", "--open-under", "--chain-continues", "--directive "]) {
+      expect(postResult?.run ?? "", gone).not.toContain(gone);
+    }
+  });
+
+  /**
+   * The order the whole ending depends on: `decide-turn-ending.ts` reads this run's own
+   * result comment, so it has to come AFTER the step that posts it — and the label step
+   * after that.
+   */
+  test("the ending is decided after the comment that writes it", () => {
+    // By NAME, not by the script in the command: the step that writes the run's own
+    // ending mentions `decide-turn-ending.ts` in its prose, and a script-name search
+    // finds that step first.
+    const commentAt = runners.findIndex((step) => step.name === "Post result comment");
+    const decideAt = runners.findIndex((step) => step.name === "Decide how this turn ended");
+    expect(commentAt).toBeGreaterThan(-1);
+    expect(decideAt, "the decision reads the comment this run posted").toBeGreaterThan(commentAt);
   });
 
   /**
@@ -442,23 +492,18 @@ describe("the wiring in the generated workflows (#937)", () => {
 });
 
 /**
- * The readiness read that failed (#947).
+ * The head nobody could read (#947, #1122).
  *
- * `check_merge_readiness` writes `read: "failed"` before it raises, and a turn whose
- * last readiness ask is that entry must end held. Read as an answer it leaves an empty
- * blocker list, which says the merge is ready — the opposite of "nobody could tell" —
- * and the turn falls out as `finished` with the ball in nobody's hands.
+ * A pull request whose own record cannot be read is not a pull request with no checks:
+ * an empty answer would say the merge is ready, which is the opposite of "nobody could
+ * tell", and the turn would fall out `finished` with the ball in nobody's hands. So the
+ * ending waits, one Validate PR is armed to read it again, and the comment it writes says
+ * `waiting` — off the same read the decision was taken on.
  *
- * What is held here is the whole way that fact travels: the ops entry through the real
- * `summarize-run.ts`, into the real `decide-turn-ending.ts`, and out as the arm the
- * runner's release step reads. The writer's half — that the tool records the entry
- * before raising — is `mcp.test.ts`'s.
+ * What travels here is the whole way that fact reaches the runner: the read, through the
+ * real `decide-turn-ending.ts`, and out as the arm the release step consumes.
  */
-describe("a readiness read that failed (#947)", () => {
-  /** The last entry `check_merge_readiness` writes when the read itself refused. */
-  const FAILED =
-    '{"op":"merge-readiness","number":802,"read":"failed","blockers":[],"dispatched":false,"error":"gh api repos/o/r/commits/abc/check-runs: HTTP 404"}\n';
-
+describe("a head nobody could read (#947)", () => {
   /** A machinery root carrying the roster a directive would have to resolve against. */
   function machineryRoot(): string {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-readiness-root-"));
@@ -468,48 +513,37 @@ describe("a readiness read that failed (#947)", () => {
     return dir;
   }
 
-  /** One machinery script, run the way the workflow runs it, read off `$GITHUB_OUTPUT`. */
-  function step(name: string, args: string[]): Record<string, string> {
+  /** `decide-turn-ending.ts`, run the way the workflow runs it, off `$GITHUB_OUTPUT`. */
+  function decide(withPullRequest: boolean): Record<string, string> {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-readiness-step-"));
     const root = machineryRoot();
+    const output = join(dir, "github-output.txt");
+    writeFileSync(output, "");
     try {
-      const githubOutput = join(dir, "github-output.txt");
-      writeFileSync(githubOutput, "");
-      const r = spawnSync("bun", ["run", scriptPath(name), ...args], {
-        encoding: "utf8",
-        env: { ...hermeticEnv(), ATOMATON_MACHINERY_ROOT: root, GITHUB_OUTPUT: githubOutput },
-      });
+      const r = runWithFakeGh(
+        scriptPath("decide-turn-ending.ts"),
+        [
+          "--outcome", "success", "--type", "pr", "--number", "802", "--run-id", "9", "--reported", "true",
+        ],
+        {
+          env: { ...hermeticEnv(), ATOMATON_MACHINERY_ROOT: root, GITHUB_REPOSITORY: "o/r", GITHUB_OUTPUT: output },
+          rules: [
+            // The head's own record, refused exactly as `check_merge_readiness` records
+            // the refusal: `gh` exits non-zero and answers nothing.
+            { match: ["pr", "view", "802"], code: 1, stdout: "" },
+          ],
+        },
+      );
       expect(r.status, r.stderr).toBe(0);
-      return parseGithubOutput(readFileSync(githubOutput, "utf8"));
+      return parseGithubOutput(readFileSync(output, "utf8"));
     } finally {
       removeTemp(dir);
       removeTemp(root);
     }
   }
 
-  /** The step outputs the runner reads, from one ops log. */
-  function summarize(ops: string): Record<string, string> {
-    const runDir = mkdtempSync(join(tmpdir(), "atomaton-readiness-run-"));
-    try {
-      writeFileSync(join(runDir, "atomaton_ops.log"), ops);
-      writeFileSync(join(runDir, "atomaton_output.txt"), "The readiness read failed, so this merge cannot be decided.\n");
-      return step("summarize-run.ts", ["--run-dir", runDir, "--ending-invalid", "false"]);
-    } finally {
-      removeTemp(runDir);
-    }
-  }
-
-  test("a failed entry is its own fact, and decides the held ending and its one arm", () => {
-    const outputs = summarize(FAILED);
-    expect(outputs.readiness_blockers, "it is not an answer with no blockers").toBe("");
-    expect(outputs.readiness_unread).toBe("true");
-
-    const ending = step("decide-turn-ending.ts", [
-      "--outcome", "success",
-      "--readiness-blockers", outputs.readiness_blockers ?? "",
-      "--readiness-unread", outputs.readiness_unread ?? "",
-      "--reported", "true",
-    ]);
+  test("a refused read is its own fact, and decides the held ending and its one arm", () => {
+    const ending = decide(true);
     expect(ending.ended).toBe("awaiting-checks");
     expect(ending.should_release, "the node is the machinery's, not a person's").toBe("false");
     expect(ending.arm_checks, "one Validate PR reads the answer again").toBe("true");
@@ -521,26 +555,18 @@ describe("a readiness read that failed (#947)", () => {
    * not a person — is what runs next.
    */
   test("the comment it writes says `waiting`, and mentions nobody", () => {
+    const standing = standingOf({ mergeSignals: CHECKS_UNREAD });
     const body = buildCommentBody({
       agent: "reviewer",
       notify: "octocat",
       ask: 77,
       "run-id": REVIEWER_RUN,
-      readinessUnread: true,
+      standing,
       runUrl: "https://example.test/run/1",
       output: "The readiness read failed, so this merge cannot be decided.",
     });
     expect(ENDED_TAG.readProse(body)).toEqual({ verb: "waiting", answers: 77, run: REVIEWER_RUN });
-    expect(makesCompletionMention({ notify: "octocat", readinessUnread: true, reported: true })).toBe(false);
-  });
-
-  /** Criterion 1 at the wiring: both steps that write the ending are given the fact. */
-  test("both steps that write the ending read the fact", () => {
-    const decide = runners.find((runner) => runner.name === "Decide how this turn ended");
-    expect(decide?.run).toContain("--readiness-unread");
-    const postResult = runners.find((runner) => (runner.run ?? "").includes("post-result-comment.ts"));
-    expect(postResult?.run, "the comment writes the ending, so it needs the same fact").toContain(
-      "--readiness-unread",
-    );
+    expect(endingOn(standing).ended).toBe("awaiting-checks");
+    expect(makesCompletionMention(standing, { notify: "octocat", reported: true })).toBe(false);
   });
 });

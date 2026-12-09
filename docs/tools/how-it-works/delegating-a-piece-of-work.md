@@ -79,8 +79,8 @@ change about a delegate, and it used to be in a file the next release overwrote.
 
 And they are not under `agent-definitions/` either. That is the namespace a PERSON
 dispatches from: a `.md` file there is a `/<name>` a person can type on an issue, an
-entry in every agent's `{{COLLEAGUES_LIST}}`, a name `extract-directive.ts` accepts as
-a handoff, and a valid value for `agents.on_config_finding`. A delegate is none of
+entry in every agent's `{{COLLEAGUES_LIST}}`, a name `entrypoints/machinery/lib/directive.ts`
+accepts as a handoff, and a valid value for `agents.on_config_finding`. A delegate is none of
 those — it is started by `mcp/delegate.ts` and by nothing else.
 
 The two files have to agree, because atoma resolves the definition's `mcp_servers`

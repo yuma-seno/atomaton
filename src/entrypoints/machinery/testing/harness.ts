@@ -268,8 +268,61 @@ export function removeTemp(dir: string): void {
  * loses what it accepted.
  */
 function withReadBack(rules: FakeGhRule[] | undefined): FakeGhRule[] {
-  return [...(rules ?? []), READ_BACK_RULE];
+  return [...(rules ?? []), READ_BACK_RULE, NO_CHILDREN_RULE, ...NO_RUN_RULES, NO_THREAD_RULE];
 }
+
+/**
+ * The thread of a node nobody stubbed: no comments on it.
+ *
+ * The scripts that write an ending read the thread for the canonical standing (#1122),
+ * and a thread that cannot be read is `readable: false` — which holds the turn and
+ * silences the mention, because "nobody could tell whether a run is coming" is not
+ * "nothing is coming". Appended for the reason the two rules above it are: an unstubbed
+ * node is one with nothing on it, and a test of the sentences a comment writes should
+ * not have to describe a GitHub that refuses. A test that wants that refusal passes its
+ * own failing rule FIRST, which is what the ordering is for.
+ */
+const NO_THREAD_RULE: FakeGhRule = { match: ["api", "issues/", "comments", "--paginate"], stdout: "[]" };
+
+/**
+ * The run listings of a node nobody stubbed: nothing queued or running for it.
+ *
+ * `liveRunForNode` reads all three workflows, and a listing that cannot be read is
+ * "nobody could tell" — which holds the turn and silences the mention, by design
+ * (`domain/work/turn-standing.ts`). Appended for the reason `NO_CHILDREN_RULE` is: an
+ * unstubbed node has no run on it, and a test of the sentences a comment writes should
+ * not have to describe a GitHub that cannot answer. A test that wants a run, or a refused
+ * listing, passes its own rule first.
+ */
+const NO_RUN_RULES: FakeGhRule[] = ["atomaton-runner.yml", "atomaton-entry.yml", "atomaton-manual-comment.yml"].map(
+  (workflow) => ({ match: ["run", "list", workflow], stdout: "[]" }),
+);
+
+/**
+ * The links of a node nobody stubbed: an issue with no sub-issues and no parent.
+ *
+ * Appended, so it answers only what no fixture of the test's own said. The scripts that
+ * write an ending read the issue tree for the park (#1118, #1122), and a read that fails
+ * parks — so without this every test of a comment or a label would describe a GitHub that
+ * cannot answer a question the product asks about every node. A test that wants that read
+ * to fail still gets its own rule first, which is what the ordering is for.
+ */
+const NO_CHILDREN_RULE: FakeGhRule = {
+  match: ["graphql"],
+  stdout: JSON.stringify({
+    data: {
+      repository: {
+        issueOrPullRequest: {
+          __typename: "Issue",
+          parent: null,
+          subIssues: { nodes: [] },
+          closedByPullRequestsReferences: { nodes: [] },
+          timelineItems: { nodes: [] },
+        },
+      },
+    },
+  }),
+};
 
 /**
  * The read-back rule itself, named once for the two places that need it.

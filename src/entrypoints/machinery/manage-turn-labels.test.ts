@@ -289,7 +289,14 @@ describe("manage-turn-labels.ts", () => {
     });
 
     test("a thread nobody could read moves nothing, and says so", () => {
-      const r = runReconcile([inProgressOnly, ...labelRulesOnly]);
+      // The harness answers a thread nobody stubbed as empty (`NO_THREAD_RULE`), and an
+      // empty thread is a read that succeeded — so the refusal this test is about is
+      // stated here, ahead of that default.
+      const r = runReconcile([
+        { match: ["repos/owner/repo/issues/42/comments", "--paginate"], code: 1 },
+        inProgressOnly,
+        ...labelRulesOnly,
+      ]);
       expect(r.status).toBe(0);
       expect(addsOf(r)).toEqual([]);
       expect(removesOf(r)).toEqual([]);
