@@ -56,7 +56,7 @@ index 034a26941..57604a08e 100644
  
    // The advice has to be true. A marker the take-back could not delete is exactly what makes
 diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
-index fd105c8eb..caa31c631 100644
+index 8d7a954e1..c5815f9b1 100644
 --- a/src/adapters/aggregation.ts
 +++ b/src/adapters/aggregation.ts
 @@ -43,7 +43,7 @@ import { AGGREGATED_TAG, DISPATCH_TAG, SUB_RESULT_TAG, withLLMContext } from "./
@@ -92,7 +92,7 @@ index fd105c8eb..caa31c631 100644
        }
      }
      return { kind: "waiting", remaining };
-@@ -521,7 +531,8 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
+@@ -520,7 +530,8 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
   *
   * Best-effort, and never changes the answer. A comment that cannot be posted leaves
   * the run exactly where it was — `needsAttention` still true, the exit code still
@@ -102,7 +102,7 @@ index fd105c8eb..caa31c631 100644
   */
  function withNotice(opts: DispatchGateOptions, result: DispatchGateResult): DispatchGateResult {
    if (result.kind !== "undetermined") return result;
-@@ -533,12 +544,15 @@ function withNotice(opts: DispatchGateOptions, result: DispatchGateResult): Disp
+@@ -532,12 +543,15 @@ function withNotice(opts: DispatchGateOptions, result: DispatchGateResult): Disp
        `Fix the cause and comment \`/atomaton\` here to continue, or close one of the ` +
        `sub-issues again to retry the aggregation.`,
    );
@@ -124,7 +124,7 @@ index fd105c8eb..caa31c631 100644
    }
    return result;
  }
-@@ -579,7 +593,7 @@ function withNotice(opts: DispatchGateOptions, result: DispatchGateResult): Disp
+@@ -578,7 +592,7 @@ function withNotice(opts: DispatchGateOptions, result: DispatchGateResult): Disp
   *
   * Best-effort like `withNotice`, and like it never changes the answer: a comment that cannot
   * be posted leaves the `dispatch-failed`, the take-back and the caller's exit code as they
@@ -133,7 +133,7 @@ index fd105c8eb..caa31c631 100644
   */
  function withDispatchFailureNotice(
    opts: DispatchGateOptions,
-@@ -619,11 +633,15 @@ function withDispatchFailureNotice(
+@@ -618,11 +632,15 @@ function withDispatchFailureNotice(
            `${retry} Comment a \`/agent\` command here, naming the one that should aggregate, ` +
              `to start it by hand.`,
          ].join("\n");
@@ -337,7 +337,7 @@ index 1dbe4fd6a..8a1dc39f4 100644
 +  };
 +}
 diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
-index da4150eda..527301de6 100644
+index c908e79fa..c0cda33c3 100644
 --- a/src/adapters/github/tags.ts
 +++ b/src/adapters/github/tags.ts
 @@ -496,6 +496,19 @@ export const HOLD_TAG = stringTag("hold", "validation");
@@ -358,8 +358,8 @@ index da4150eda..527301de6 100644
 +export const SESSION_UNSAVED_TAG = stringTag("session", "unsaved");
 +
  /**
-  * The machinery's notice that preserves a removed person's comment, and the id of the
-  * comment it quotes.
+  * What the patrol did about a stranded turn, recorded on the node's thread.
+  *
 diff --git a/src/adapters/github/work-tree.test.ts b/src/adapters/github/work-tree.test.ts
 index c1b2d4124..ec2954a5e 100644
 --- a/src/adapters/github/work-tree.test.ts
@@ -846,7 +846,7 @@ index 3315bb229..5f1c4485a 100644
    }
    return lines.join("\n");
 diff --git a/src/domain/work/completion-mention.test.ts b/src/domain/work/completion-mention.test.ts
-index 3e3f7d0bb..c022089c7 100644
+index 3e3f7d0bb..9b50bc9a5 100644
 --- a/src/domain/work/completion-mention.test.ts
 +++ b/src/domain/work/completion-mention.test.ts
 @@ -54,6 +54,22 @@ describe("shouldMentionOnCompletion", () => {
@@ -861,12 +861,12 @@ index 3e3f7d0bb..c022089c7 100644
 +   * machinery contradicting its own tag is what this holds shut.
 +   */
 +  test("says nothing when the run parked its turn on work underneath it", () => {
-+    const parked = ended({ parked: true });
++    const parked = ended({ openUnder: 1 });
 +    expect(parked.ended, "the ending a park derives").toBe("parked");
 +    expect(shouldMentionOnCompletion({ ...base, ending: parked })).toBe(false);
 +    // A park beats a directive too, and the silence holds either way: whichever shape
 +    // the thread took, the ball is a child's and nobody is being asked for a turn.
-+    expect(shouldMentionOnCompletion({ ...base, ending: ended({ parked: true, directive: addressed("engineer") }) })).toBe(false);
++    expect(shouldMentionOnCompletion({ ...base, ending: ended({ openUnder: 1, directive: addressed("engineer") }) })).toBe(false);
 +  });
 +
    /**
@@ -1599,53 +1599,6 @@ index 377054b9d..d38961195 100644
  }
  
  /**
-diff --git a/src/entrypoints/machinery/lib/post-result/comment-body.ts b/src/entrypoints/machinery/lib/post-result/comment-body.ts
-index 979211368..55a4917a9 100644
---- a/src/entrypoints/machinery/lib/post-result/comment-body.ts
-+++ b/src/entrypoints/machinery/lib/post-result/comment-body.ts
-@@ -162,11 +162,24 @@ export function endingHere(args: {
-   readinessBlockers?: readonly string[];
-   readinessUnread?: boolean;
-   merged?: boolean;
-+  /**
-+   * Whether the run parked its turn on work under this node (#208), read off the ops
-+   * log by `summarize-run.ts` before this comment is written.
-+   *
-+   * It was left out, and the ending then described a park as `finished`: the tag said
-+   * `done` for a turn whose child was already running, so the thread read "nothing is
-+   * happening on this node" while the aggregation that continues it was in flight.
-+   * `endedTag`'s `waiting` arm was unreachable from this writer for the same reason.
-+   *
-+   * Absent means not parked — the honest answer for a caller that read no ops log.
-+   */
-+  parked?: boolean;
- }): TurnEnding {
-   return endingOf({
-     succeeded: true,
-     endedBecause: args.endedBecause ?? "",
-     loopLimitReached: false,
-+    parked: args.parked === true,
-     chainContinues: isTrue(args.chainContinues),
-     directive: args.directive,
-     reported: args.reported === true,
-@@ -194,6 +207,8 @@ export function makesCompletionMention(signals: {
-   readinessBlockers?: readonly string[];
-   readinessUnread?: boolean;
-   merged?: boolean;
-+  /** See `endingHere` — a park is an ending the mention decision has to see too. */
-+  parked?: boolean;
-   agentCalledHuman?: boolean;
-   isSubIssue?: boolean;
-   issueClosed?: boolean;
-@@ -230,6 +245,8 @@ export function buildCommentBody(args: {
-   readinessBlockers?: readonly string[];
-   readinessUnread?: boolean;
-   merged?: boolean;
-+  /** Whether the run parked its turn on work under this node (#208). See `endingHere`. */
-+  parked?: boolean;
-   runUrl: string;
-   /**
-    * The ask this run claimed and its own run id (#285), written onto the ending tag.
 diff --git a/src/entrypoints/machinery/lib/post-result/ending.ts b/src/entrypoints/machinery/lib/post-result/ending.ts
 index 1e323cfd0..38bf593df 100644
 --- a/src/entrypoints/machinery/lib/post-result/ending.ts
@@ -2794,10 +2747,10 @@ index 000000000..5aad6542f
 +});
 diff --git a/src/entrypoints/machinery/post-loop-limit-notice.ts b/src/entrypoints/machinery/post-loop-limit-notice.ts
 new file mode 100644
-index 000000000..12b4c3a03
+index 000000000..bf470d7f1
 --- /dev/null
 +++ b/src/entrypoints/machinery/post-loop-limit-notice.ts
-@@ -0,0 +1,140 @@
+@@ -0,0 +1,159 @@
 +#!/usr/bin/env bun
 +/**
 + * post-loop-limit-notice.ts — the comment that withdraws a hand-off the chain's own
@@ -2859,6 +2812,14 @@ index 000000000..12b4c3a03
 +  reason: string;
 +  notify?: string;
 +  /**
++   * Whether work is open under this node (#1118). The limit is decided above the park,
++   * so a chain-over with a child running is both: the hand-off is refused AND the node
++   * is not a person's to restart. The notice still withdraws the promise
++   * (`ended=refused`), and withholds the invitation while this is true — the sentence
++   * "post /X to resume" would ask for a turn a running child will collect.
++   */
++  held?: string;
++  /**
 +   * This run's result comment: the promise being withdrawn, and the ask this ending
 +   * answers. Absent or `0` writes `answers=0`, which matches no real comment id.
 +   */
@@ -2875,13 +2836,22 @@ index 000000000..12b4c3a03
 +  directive: string;
 +  reason: string;
 +  runUrl?: string;
++  /** Work open under this node: the invitation branch a person does NOT get (#1118). */
++  held?: boolean;
 +}): string[] {
 +  const mention = args.notify ? `@${args.notify} - ` : "";
 +  const runUrl = (args.runUrl ?? "").trim();
++  // Two different notices, because the truth is two different things. With work open
++  // under this node the hand-off is still refused, but nobody is invited to take a node
++  // whose child will collect it: the aggregation re-invokes this node when that closes,
++  // and the invitation would be the same false hand-back a park exists to stop.
++  const resume = args.held
++    ? "Work is still open under this node, so no agent will be executed here until it closes: the run that closes it collects this turn. Nothing is yours to start."
++    : `Please review the progress so far. To resume, post a manual comment on the Issue/PR (e.g. /${args.directive}) to trigger the next agent at any time.`;
 +  return [
 +    `${mention}${args.reason}`,
 +    `The next agent would have been ${args.directive}.`,
-+    `Please review the progress so far. To resume, post a manual comment on the Issue/PR (e.g. /${args.directive}) to trigger the next agent at any time.`,
++    resume,
 +    ...(runUrl === "" ? [] : [`See the workflow run for details: ${runUrl}.`]),
 +  ];
 +}
@@ -2894,6 +2864,7 @@ index 000000000..12b4c3a03
 +      directive: { type: "string" },
 +      reason: { type: "string" },
 +      notify: { type: "string" },
++      held: { type: "string" },
 +      "ask-comment": { type: "string" },
 +      "run-id": { type: "string" },
 +      "run-url": { type: "string" },
@@ -2926,6 +2897,7 @@ index 000000000..12b4c3a03
 +      directive: values.directive,
 +      reason: values.reason,
 +      runUrl: values["run-url"],
++      held: values.held === "true",
 +    }),
 +  ].join("\n");
 +
@@ -2939,7 +2911,7 @@ index 000000000..12b4c3a03
 +
 +if (import.meta.main) void main();
 diff --git a/src/entrypoints/machinery/post-result-comment.test.ts b/src/entrypoints/machinery/post-result-comment.test.ts
-index f54901241..6b1041a41 100644
+index 31fa8337a..54588452f 100644
 --- a/src/entrypoints/machinery/post-result-comment.test.ts
 +++ b/src/entrypoints/machinery/post-result-comment.test.ts
 @@ -8,7 +8,7 @@ import { buildFooter } from "./lib/post-result/footer.ts";
@@ -2951,42 +2923,31 @@ index f54901241..6b1041a41 100644
  
  describe("post-result-comment.ts buildCommentBody", () => {
    test("mentions notify when there is no directive and the chain does not continue", () => {
-@@ -81,6 +81,34 @@ describe("post-result-comment.ts buildCommentBody", () => {
-     expect(handedOff).not.toContain("@octocat");
-   });
- 
-+  /**
-+   * A park is not a finish (#208): a turn whose work is running UNDER the node has not
-+   * handed back to a person, and `waiting` is the word `endedTag` has for it. The ending
-+   * is what every later reader asks — the label move, the next run, the person — so a
-+   * park that wrote `done` said "nothing is happening here" about a subtree that was
-+   * already working.
-+   */
-+  test("a parked run ends `waiting`, not `done`", () => {
-+    const parked = buildCommentBody({
-+      agent: "atomaton",
-+      notify: "octocat",
-+      parked: true,
-+      readinessBlockers: ["checks-pending"],
-+      runUrl: "http://example.com/run/1",
-+      output: "Dispatched the child and parked.\n\n/engineer",
-+    });
+@@ -88,7 +88,11 @@ describe("post-result-comment.ts buildCommentBody", () => {
+    * The run behind #1105 dispatched another node mid-work and then handed off: the
+    * runner's own ops-log read called that a park while this tag said `handoff`, so the
+    * thread promised a dispatch that had been dropped. Work open under the node is the
+-   * park now, and a hand-off written over it wins.
++   * park now, and a hand-off written over it wins. A park is not a finish (#208): a
++   * turn whose work is running UNDER the node has not handed back to a person, and
++   * `waiting` is the word `endedTag` has for it — the ending is what every later reader
++   * asks, so a park that wrote `done` said "nothing is happening here" about a subtree
++   * that was already working.
+    */
+   test("work open under the node writes `waiting`, and a hand-off over it writes `handoff`", () => {
+     const parked = buildCommentBody({
+@@ -100,6 +104,10 @@ describe("post-result-comment.ts buildCommentBody", () => {
+     });
+     expect(parked).toContain("<!-- atomaton:ended=waiting");
+     expect(parked).not.toContain("handoff");
 +    // A park beats the directive beside it (`endingOf`): the child is already running,
 +    // so the thread's ball is the machinery's and not a successor agent's.
-+    expect(parked).toContain("<!-- atomaton:ended=waiting");
-+    expect(parked).not.toContain("atomaton:ended=handoff");
-+    expect(parked).not.toContain("atomaton:ended=done");
-+    // And the comment does not contradict its own tag: a child running under this node
-+    // IS an agent that will run next, so the sentence that fetches a person is absent
-+    // rather than contradicting the line above it (#208, `shouldMentionOnCompletion`).
 +    expect(parked).not.toContain("No agent will be automatically executed next");
 +    expect(parked).not.toContain("@octocat");
-+  });
-+
-   /**
-    * The escaped-mention notice belongs with what the agent wrote, and above the
-    * run footer -- somebody scanning the comment for what happened reads the top,
-@@ -681,7 +709,7 @@ describe("post-result-comment.ts main", () => {
+ 
+     const handedOff = buildCommentBody({
+       agent: "engineer",
+@@ -714,7 +722,7 @@ describe("post-result-comment.ts main", () => {
        const r = runWithFakeGh(
          scriptPath("post-result-comment.ts"),
          ["--number", "5", "--agent", "engineer", "--run-url", "http://example.com/run/1"],
@@ -2995,7 +2956,7 @@ index f54901241..6b1041a41 100644
        );
        expect(r.status, "a missing --output is a failed step, not a silent skip").not.toBe(0);
        expect(r.ghCalls.length).toBe(0);
-@@ -741,7 +769,7 @@ describe("post-result-comment.ts main", () => {
+@@ -774,7 +782,7 @@ describe("post-result-comment.ts main", () => {
            "--ended-because", "failed", "--run-url", "http://example.com/run/1",
            "--session", join(dir, "session.json"), "--output", join(dir, "atomaton_output.txt"),
          ],
@@ -3004,7 +2965,7 @@ index f54901241..6b1041a41 100644
        );
        expect(r.status).toBe(0);
        const body = r.ghCalls.find((c) => c.join(" ").includes("_run by"))?.join(" ") ?? "";
-@@ -774,7 +802,7 @@ describe("post-result-comment.ts main", () => {
+@@ -807,7 +815,7 @@ describe("post-result-comment.ts main", () => {
            "--ended-because", "failed", "--run-url", "http://example.com/run/1",
            "--session", join(dir, "session.json"), "--output", join(dir, "atomaton_output.txt"),
          ],
@@ -3013,7 +2974,7 @@ index f54901241..6b1041a41 100644
        );
        expect(r.status).toBe(0);
        const body = r.ghCalls.find((c) => c.join(" ").includes("_run by"))?.join(" ") ?? "";
-@@ -796,7 +824,7 @@ describe("post-result-comment.ts main", () => {
+@@ -829,7 +837,7 @@ describe("post-result-comment.ts main", () => {
            "--ended-because", "stopped", "--run-url", "http://example.com/run/1",
            "--output", join(dir, "atomaton_output.txt"),
          ],
@@ -3022,7 +2983,7 @@ index f54901241..6b1041a41 100644
        );
        expect(r.status).toBe(0);
        const posted = r.ghCalls.find((c) => c.some((a) => a.includes("Stopped on request")));
-@@ -824,7 +852,7 @@ describe("post-result-comment.ts main", () => {
+@@ -857,7 +865,7 @@ describe("post-result-comment.ts main", () => {
        const r = runWithFakeGh(
          scriptPath("post-result-comment.ts"),
          ["--number", "5", "--type", "issue", "--agent", "atomaton", "--notify", "octocat", "--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt")],
@@ -3031,7 +2992,7 @@ index f54901241..6b1041a41 100644
        );
        expect(r.status).toBe(0);
        const posted = r.ghCalls.find((c) => c.join(" ").includes("_run by"))?.join(" ") ?? "";
-@@ -841,7 +869,7 @@ describe("post-result-comment.ts main", () => {
+@@ -874,7 +882,7 @@ describe("post-result-comment.ts main", () => {
        const r = runWithFakeGh(
          scriptPath("post-result-comment.ts"),
          ["--number", "5", "--type", "issue", "--agent", "atomaton", "--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt")],
@@ -3040,7 +3001,7 @@ index f54901241..6b1041a41 100644
        );
        expect(r.status).toBe(0);
        const posted = r.ghCalls.find((c) => c.join(" ").includes("_run by"))?.join(" ") ?? "";
-@@ -884,7 +912,7 @@ describe("post-result-comment.ts main", () => {
+@@ -917,7 +925,7 @@ describe("post-result-comment.ts main", () => {
          // prettier-ignore
          ["--number", "194", "--type", "issue", "--agent", "engineer", "--notify", "octocat", "--run-url", "http://example.com/run/1",
           "--session", join(dir, "session.json"), "--output", join(dir, "atomaton_output.txt")],
@@ -3049,7 +3010,7 @@ index f54901241..6b1041a41 100644
        );
        expect(r.status).toBe(0);
        const posted = r.ghCalls.find((c) => c.join(" ").includes("_run by"))?.join(" ") ?? "";
-@@ -909,7 +937,7 @@ describe("post-result-comment.ts main", () => {
+@@ -942,7 +950,7 @@ describe("post-result-comment.ts main", () => {
          // prettier-ignore
          ["--number", "186", "--type", "issue", "--agent", "engineer", "--notify", "octocat", "--run-url", "http://example.com/run/1",
           "--session", join(dir, "not-there.json"), "--output", join(dir, "atomaton_output.txt")],
@@ -3058,7 +3019,7 @@ index f54901241..6b1041a41 100644
        );
        expect(r.status).toBe(0);
        const posted = r.ghCalls.find((c) => c.join(" ").includes("_run by"))?.join(" ") ?? "";
-@@ -930,7 +958,7 @@ describe("post-result-comment.ts main", () => {
+@@ -963,7 +971,7 @@ describe("post-result-comment.ts main", () => {
          // prettier-ignore
          ["--number", "5", "--type", "issue", "--agent", "engineer", "--run-url", "http://example.com/run/1",
           "--session", join(dir, "session.json"), "--output", join(dir, "atomaton_output.txt")],
@@ -3067,7 +3028,7 @@ index f54901241..6b1041a41 100644
        );
        expect(r.status).toBe(0);
        const posted = r.ghCalls.find((c) => c.join(" ").includes("_run by"))?.join(" ") ?? "";
-@@ -972,7 +1000,7 @@ describe("post-result-comment.ts main", () => {
+@@ -1005,7 +1013,7 @@ describe("post-result-comment.ts main", () => {
            // prettier-ignore
            ["--number", "5", "--type", "issue", "--agent", "atomaton", "--notify", "octocat", "--run-url", "http://example.com/run/1",
             "--session", join(dir, "session.json"), "--output", join(dir, "atomaton_output.txt")],
@@ -3076,7 +3037,7 @@ index f54901241..6b1041a41 100644
          );
          expect(r.status).toBe(0);
          const posted = r.ghCalls.find((c) => c.join(" ").includes("_run by"))?.join(" ") ?? "";
-@@ -1056,7 +1084,7 @@ describe("post-result-comment.ts main", () => {
+@@ -1089,7 +1097,7 @@ describe("post-result-comment.ts main", () => {
          // prettier-ignore
          ["--number", "5", "--type", "issue", "--agent", "engineer", "--run-url", "http://example.com/run/1",
           "--session", join(dir, "session.json"), "--output", join(dir, "atomaton_output.txt")],
@@ -3085,7 +3046,7 @@ index f54901241..6b1041a41 100644
        );
        expect(r.status).toBe(0);
        const posted = r.ghCalls.find((c) => c.join(" ").includes("_run by"))?.join(" ") ?? "";
-@@ -1084,7 +1112,7 @@ describe("post-result-comment.ts main", () => {
+@@ -1117,7 +1125,7 @@ describe("post-result-comment.ts main", () => {
          // prettier-ignore
          ["--number", "5", "--type", "issue", "--agent", "engineer", "--run-url", "http://example.com/run/1",
           "--session", join(dir, "session.json"), "--output", join(dir, "atomaton_output.txt")],
@@ -3094,7 +3055,7 @@ index f54901241..6b1041a41 100644
        );
        expect(r.status).toBe(0);
        const posted = r.ghCalls.find((c) => c.join(" ").includes("_run by"))?.join(" ") ?? "";
-@@ -1101,7 +1129,7 @@ describe("post-result-comment.ts main", () => {
+@@ -1134,7 +1142,7 @@ describe("post-result-comment.ts main", () => {
        const r = runWithFakeGh(
          scriptPath("post-result-comment.ts"),
          ["--number", "5", "--agent", "atomaton", "--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt")],
@@ -3103,7 +3064,7 @@ index f54901241..6b1041a41 100644
        );
        expect(r.status).toBe(0);
        expect(r.ghCalls.some((c) => c.join(" ").includes("comments"))).toBe(true);
-@@ -1148,7 +1176,7 @@ describe("post-result-comment.ts main", () => {
+@@ -1181,7 +1189,7 @@ describe("post-result-comment.ts main", () => {
          ["--number", "240", "--agent", "reviewer", "--run-url", "http://example.com/run/1",
           "--session", join(dir, "session.json"), "--messages-before", "1",
           "--output", join(dir, "atomaton_output.txt")],
@@ -3112,7 +3073,7 @@ index f54901241..6b1041a41 100644
        );
        expect(r.status).toBe(0);
        // The POST, marked by the footer line the test looks for.
-@@ -1247,7 +1275,7 @@ describe("post-result-comment.ts main", () => {
+@@ -1280,7 +1288,7 @@ describe("post-result-comment.ts main", () => {
        const r = runWithFakeGh(
          scriptPath("post-result-comment.ts"),
          ["--number", "7", "--type", "pr", "--agent", "reviewer", "--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt")],
@@ -3121,7 +3082,7 @@ index f54901241..6b1041a41 100644
        );
        expect(r.status).toBe(0);
        expect(r.ghCalls.some((c) => c.includes("view"))).toBe(false);
-@@ -1524,7 +1552,7 @@ describe("post-result-comment.ts for a failed run with nothing to show", () => {
+@@ -1557,7 +1565,7 @@ describe("post-result-comment.ts for a failed run with nothing to show", () => {
            "--output", join(dir, "atomaton_output.txt"),
            "--logs-file", join(dir, "atomaton_logs.txt"),
          ],
@@ -3130,7 +3091,7 @@ index f54901241..6b1041a41 100644
        );
        expect(r.status, r.stderr).toBe(0);
        const posted = r.ghCalls.find((c) => c.join(" ").includes("_run by"))?.join(" ") ?? "";
-@@ -1554,7 +1582,7 @@ describe("post-result-comment.ts for a failed run with nothing to show", () => {
+@@ -1587,7 +1595,7 @@ describe("post-result-comment.ts for a failed run with nothing to show", () => {
            "--run-url", "http://example.com/run/1",
            "--output", join(dir, "atomaton_output.txt"),
          ],
@@ -3139,7 +3100,7 @@ index f54901241..6b1041a41 100644
        );
        expect(r.status, r.stderr).toBe(0);
        const posted = r.ghCalls.find((c) => c.join(" ").includes("_run by"))?.join(" ") ?? "";
-@@ -1779,7 +1807,7 @@ describe("a closing message that was not a call", () => {
+@@ -1812,7 +1820,7 @@ describe("a closing message that was not a call", () => {
   * both come out of one file, so the first time they can disagree is never.
   */
  describe("post-result-comment.ts on a closing message", () => {
@@ -3148,7 +3109,7 @@ index f54901241..6b1041a41 100644
  
    const PEOPLE = JSON.stringify({
      humans: ["owner", "octocat"],
-@@ -1886,7 +1914,7 @@ describe("post-result-comment.ts on a run that reached its limit", () => {
+@@ -1919,7 +1927,7 @@ describe("post-result-comment.ts on a run that reached its limit", () => {
          {
            cwd: dir,
            env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: githubOutput },
@@ -3157,7 +3118,7 @@ index f54901241..6b1041a41 100644
          },
        );
        return { ...r, output: readFileSync(githubOutput, "utf8"), body: r.ghCalls.find((c) => c.includes("-f"))?.join(" ") ?? "" };
-@@ -1992,6 +2020,28 @@ describe("the log excerpt a failure notice carries", () => {
+@@ -2025,6 +2033,28 @@ describe("the log excerpt a failure notice carries", () => {
   * so the comment and the colour are both measured rather than read off the source.
   */
  describe("post-result-comment.ts on a hard crash", () => {
@@ -3186,7 +3147,7 @@ index f54901241..6b1041a41 100644
    /** The run directory as a crashed step leaves it: a log, and nothing else. */
    function crashDir(log = "starting up\nERROR: provider returned 529 overloaded\n"): string {
      const dir = mkdtempSync(join(tmpdir(), "atomaton-crash-"));
-@@ -2039,7 +2089,7 @@ describe("post-result-comment.ts on a hard crash", () => {
+@@ -2072,7 +2102,7 @@ describe("post-result-comment.ts on a hard crash", () => {
        const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
          cwd: dir,
          env: { GITHUB_REPOSITORY: "owner/repo" },
@@ -3195,7 +3156,7 @@ index f54901241..6b1041a41 100644
        });
        expect(r.status, r.stderr).toBe(0);
  
-@@ -2079,7 +2129,7 @@ describe("post-result-comment.ts on a hard crash", () => {
+@@ -2112,7 +2142,7 @@ describe("post-result-comment.ts on a hard crash", () => {
        const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
          cwd: dir,
          env: { GITHUB_REPOSITORY: "owner/repo" },
@@ -3204,7 +3165,7 @@ index f54901241..6b1041a41 100644
        });
        expect(r.status, r.stderr).toBe(0);
        expect(r.stderr).not.toContain("The machinery failed");
-@@ -2101,7 +2151,7 @@ describe("post-result-comment.ts on a hard crash", () => {
+@@ -2134,7 +2164,7 @@ describe("post-result-comment.ts on a hard crash", () => {
        const r = runWithFakeGh(scriptPath("post-result-comment.ts"), machineryFailureArgs(dir), {
          cwd: dir,
          env: { GITHUB_REPOSITORY: "owner/repo" },
@@ -3213,7 +3174,7 @@ index f54901241..6b1041a41 100644
        });
        expect(r.status, "the machinery's failure stays red").not.toBe(0);
        expect(r.stderr).toContain("The machinery failed");
-@@ -2124,7 +2174,7 @@ describe("post-result-comment.ts on a hard crash", () => {
+@@ -2157,7 +2187,7 @@ describe("post-result-comment.ts on a hard crash", () => {
        const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
          cwd: dir,
          env: { GITHUB_REPOSITORY: "owner/repo" },
@@ -3222,7 +3183,7 @@ index f54901241..6b1041a41 100644
        });
        expect(r.status, r.stderr).toBe(0);
        const body = r.ghCalls.find((call) => call.join(" ").includes("_run by"))?.join(" ") ?? "";
-@@ -2152,7 +2202,7 @@ describe("post-result-comment.ts on a hard crash", () => {
+@@ -2185,7 +2215,7 @@ describe("post-result-comment.ts on a hard crash", () => {
            "--outcome", "failure", "--atoma-failed", "true",
            "--output", join(dir, "atomaton_output.txt"),
          ],
@@ -3231,7 +3192,7 @@ index f54901241..6b1041a41 100644
        );
        expect(r.status, r.stderr).toBe(0);
        const body = r.ghCalls.find((call) => call.join(" ").includes("_run by"))?.join(" ") ?? "";
-@@ -2178,7 +2228,7 @@ describe("post-result-comment.ts on a hard crash", () => {
+@@ -2211,7 +2241,7 @@ describe("post-result-comment.ts on a hard crash", () => {
        const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
          cwd: dir,
          env: { GITHUB_REPOSITORY: "owner/repo" },
@@ -3240,7 +3201,7 @@ index f54901241..6b1041a41 100644
        });
        expect(r.status, r.stderr).toBe(0);
        expect(r.ghCalls.some((call) => call.join(" ").includes("POST")), "the notice is posted").toBe(true);
-@@ -2202,7 +2252,7 @@ describe("post-result-comment.ts on a hard crash", () => {
+@@ -2235,7 +2265,7 @@ describe("post-result-comment.ts on a hard crash", () => {
            "--number", "5", "--type", "issue", "--agent", "engineer", "--run-url", "http://example.com/run/1",
            "--outcome", "success", "--output", join(dir, "atomaton_output.txt"),
          ],
@@ -3249,20 +3210,19 @@ index f54901241..6b1041a41 100644
        );
        expect(r.status, r.stderr).toBe(0);
        const body = r.ghCalls.find((call) => call.join(" ").includes("_run by"))?.join(" ") ?? "";
-@@ -2229,11 +2279,79 @@ describe("post-result-comment.ts on a hard crash", () => {
+@@ -2262,7 +2292,7 @@ describe("post-result-comment.ts on a hard crash", () => {
          // stands the handover on — and then the POST, refused.
          rules: [
            { match: ["repos/owner/repo/issues/461/comments", "--paginate"], stdout: "[]" },
 -          { match: ["api", "comments"], code: 1, stdout: "gh: refused" },
 +          { match: ["comments", "POST"], code: 1, stdout: "gh: refused" },
-+        ],
-+      });
-+      expect(r.status).not.toBe(0);
-+      expect(r.stderr).toContain("Failed to post result comment");
-+    } finally {
-+      rmSync(dir, { recursive: true, force: true });
-+    }
-+  });
+         ],
+       });
+       expect(r.status).not.toBe(0);
+@@ -2271,6 +2301,75 @@ describe("post-result-comment.ts on a hard crash", () => {
+       rmSync(dir, { recursive: true, force: true });
+     }
+   });
 +
 +  /**
 +   * And the other way a write is not a write: `gh` exits 0, the id comes back, and the
@@ -3284,10 +3244,10 @@ index f54901241..6b1041a41 100644
 +          // the body is not what this run wrote.
 +          { match: ["issues/comments/42", "--jq", ".body"], stdout: "<!-- atomaton:ended=done answers=11 run=22 -->\nAtomaton: finished." },
 +          { match: ["api", "repos/owner/repo/issues/461"], stdout: JSON.stringify({ state: "open" }) },
-         ],
-       });
-       expect(r.status).not.toBe(0);
-       expect(r.stderr).toContain("Failed to post result comment");
++        ],
++      });
++      expect(r.status).not.toBe(0);
++      expect(r.stderr).toContain("Failed to post result comment");
 +      expect(r.stderr).toContain("did not read back as written");
 +      expect(r.stderr).toContain("comment 42");
 +    } finally {
@@ -3296,12 +3256,13 @@ index f54901241..6b1041a41 100644
 +  });
 +
 +  /**
-+   * And the flag the runner passes for a park (#208) reaches the thread. The fact comes
-+   * from the ops log through `summarize-run.ts`; this is the half that turns it into the
-+   * tag every later reader asks, so a run that parked and wrote `done` would be telling
-+   * them nothing was happening on a node whose child was already running.
++   * And the open-work read the runner passes reaches the thread (#1118). The fact comes
++   * from the thread through `read-open-under.ts`, the same read the runner's own
++   * ending decision takes; this is the half that turns it into the tag every later
++   * reader asks, so a run that parked and wrote `done` would be telling them nothing
++   * was happening on a node whose child was already running.
 +   */
-+  test("writes `waiting` when the run parked, from the flag the runner passes", () => {
++  test("writes `waiting` when work is open under the node, from the read the runner passes", () => {
 +    const dir = mkdtempSync(join(tmpdir(), "atomaton-parked-"));
 +    try {
 +      writeFileSync(join(dir, "atomaton_output.txt"), "Dispatched the child and parked.");
@@ -3312,7 +3273,7 @@ index f54901241..6b1041a41 100644
 +          "--reported", "true",
 +          "--run-url", "http://example.com/run/1",
 +          "--output", join(dir, "atomaton_output.txt"),
-+          "--parked", "true",
++          "--open-under", "1",
 +        ],
 +        { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
 +      );
@@ -3327,10 +3288,14 @@ index f54901241..6b1041a41 100644
 +      expect(body).not.toContain("@octocat");
 +      expect(body).not.toContain("No agent will be automatically executed next");
 +      expect(r.ghCalls.some((call) => call.includes("--paginate")), "no thread read for a park").toBe(false);
-     } finally {
-       rmSync(dir, { recursive: true, force: true });
-     }
-@@ -2282,7 +2400,7 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
++  });
+ });
+ 
+ /**
+@@ -2315,7 +2414,7 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
    /** The ask, as the thread holds it: a person's command the run claimed. */
    const askCommand = { id: 800, body: "/engineer", created_at: minutesAt(0), user: { type: "User" } };
    const openNode = { match: ["api", "repos/owner/repo/issues/700"], stdout: '{"state":"open"}' };
@@ -3340,10 +3305,10 @@ index f54901241..6b1041a41 100644
     * The node's state reads, in the order they were made: `nodeFacts`'s (the mention
     * decision) and the judgment's (#1066). The comments listing is a different path and
 diff --git a/src/entrypoints/machinery/post-result-comment.ts b/src/entrypoints/machinery/post-result-comment.ts
-index cea83d591..eec5fbb9a 100644
+index 11ac952c7..f3017073c 100644
 --- a/src/entrypoints/machinery/post-result-comment.ts
 +++ b/src/entrypoints/machinery/post-result-comment.ts
-@@ -66,7 +66,6 @@
+@@ -67,7 +67,6 @@
   */
  import { existsSync, readFileSync } from "node:fs";
  import { parseArgs } from "node:util";
@@ -3351,7 +3316,7 @@ index cea83d591..eec5fbb9a 100644
  import { readEndingComment } from "../../adapters/github/ending-comment.ts";
  import { parkedParentOf } from "../../adapters/github/parked-parent.ts";
  import { addresseeOf } from "../../domain/work/addressee.ts";
-@@ -82,6 +81,7 @@ import { logExcerptFrom } from "./lib/failure-notice.ts";
+@@ -83,6 +82,7 @@ import { logExcerptFrom } from "./lib/failure-notice.ts";
  import { isTrue } from "./lib/flags.ts";
  import { defineScript } from "./lib/script-ref.ts";
  import { writeStepOutput } from "./lib/step-output.ts";
@@ -3359,27 +3324,7 @@ index cea83d591..eec5fbb9a 100644
  import { cutShort, howItWasCutShort, reachedLimit } from "./lib/post-result/ending.ts";
  import { buildCommentBody, makesCompletionMention, endingHere } from "./lib/post-result/comment-body.ts";
  import { appendFooter } from "./lib/post-result/footer.ts";
-@@ -132,6 +132,19 @@ export interface PostResultCommentArgs {
-   "messages-before"?: string | number;
-   /** "true" when this run pushed a commit, opened a pull request, or merged one. */
-   changed?: string;
-+  /**
-+   * Whether the run PARKED its turn on work under this node (#208), as
-+   * `summarize-run.ts` read it off the ops log's `dispatch-elsewhere` entry.
-+   *
-+   * `endingHere` dropped it, and the ending then said `done` for a turn whose work is
-+   * running underneath it: the node's thread read as "nothing is happening here" while
-+   * the child that will aggregate it was already going — the word `endedTag` already
-+   * has for a park (`waiting`) was simply never reached.
-+   *
-+   * Absent means not parked, the honest answer for a run that did not read an ops log
-+   * at all.
-+   */
-+  parked?: string;
-   /**
-    * The session, read only to salvage something when the run ran out of iterations.
-    *
-@@ -233,7 +246,7 @@ function colourForStepFailure(stepFailed: boolean, atomaFailed: boolean, note?:
+@@ -252,7 +252,7 @@ function colourForStepFailure(stepFailed: boolean, atomaFailed: boolean, note?:
    process.exitCode = 1;
  }
  
@@ -3388,33 +3333,7 @@ index cea83d591..eec5fbb9a 100644
    const { values } = parseArgs({
      args: Bun.argv.slice(2),
      options: {
-@@ -251,6 +264,7 @@ function main(): void {
-       "messages-before": { type: "string" },
-       "run-url": { type: "string" },
-       changed: { type: "string" },
-+      parked: { type: "string" },
-       session: { type: "string" },
-       output: { type: "string" },
-       "logs-file": { type: "string" },
-@@ -466,6 +480,7 @@ function main(): void {
-     readinessBlockers: (values["readiness-blockers"] ?? "").split(",").map((kind) => kind.trim()).filter(Boolean),
-     readinessUnread: isTrue(values["readiness-unread"]),
-     merged: isTrue(values.merged),
-+    parked: isTrue(values.parked),
-     agentCalledHuman: called.length === 1,
-     isSubIssue: facts.isSubIssue,
-     issueClosed: facts.issueClosed,
-@@ -571,6 +586,9 @@ function main(): void {
-     escapedMentions: checked.escaped,
-     escapedMentionsReason: notACall ? "not-a-call" : "unknown",
-     changed: isTrue(values.changed),
-+    // The park, so the ending can say `waiting`: a turn whose work is running under the
-+    // node has not handed back to a person, and the tag is what every later reader asks.
-+    parked: isTrue(values.parked),
-     // The same boundary the salvage uses, for the same reason: a session accumulates
-     // across runs, and a count taken from the top would put an earlier run's trouble
-     // under this one's comment.
-@@ -593,24 +611,24 @@ function main(): void {
+@@ -621,24 +621,24 @@ function main(): void {
      loopAbort: loopAbortFromSession(readSession(values.session)),
    });
  
@@ -3453,7 +3372,7 @@ index cea83d591..eec5fbb9a 100644
    writeStepOutput({
      comment_id: commentId,
      // Whether the comment named the person. The runner posts the separate limit
-@@ -625,4 +643,4 @@ function main(): void {
+@@ -653,4 +653,4 @@ function main(): void {
    colourForStepFailure(stepFailed, isTrue(values["atoma-failed"]));
  }
  
@@ -5790,10 +5709,10 @@ index 53436fbfa..316ab9cd5 100644
    console.error(
      `#${root} was closed by ${closer || "(unknown)"}. ` +
 diff --git a/src/entrypoints/machinery/summarize-run.test.ts b/src/entrypoints/machinery/summarize-run.test.ts
-index d791c13ea..4a91ea29f 100644
+index 8fde074c2..c63f81d5a 100644
 --- a/src/entrypoints/machinery/summarize-run.test.ts
 +++ b/src/entrypoints/machinery/summarize-run.test.ts
-@@ -23,7 +23,7 @@ interface RunResult {
+@@ -28,7 +28,7 @@ interface RunResult {
    raw: string;
  }
  
@@ -5802,7 +5721,7 @@ index d791c13ea..4a91ea29f 100644
    const dir = mkdtempSync(join(tmpdir(), "atomaton-summarize-"));
    try {
      const runDir = join(dir, "run");
-@@ -38,7 +38,12 @@ function run(opts: { ops?: string; output?: string; endingInvalid?: string }): R
+@@ -43,7 +43,12 @@ function run(opts: { ops?: string; output?: string; endingInvalid?: string }): R
  
      const r = spawnSync(
        "bun",
@@ -5816,7 +5735,7 @@ index d791c13ea..4a91ea29f 100644
        {
          encoding: "utf8",
          env: { ...hermeticEnv(), ATOMATON_MACHINERY_ROOT: dir, GITHUB_OUTPUT: githubOutput },
-@@ -168,6 +173,31 @@ describe("summarize-run.ts", () => {
+@@ -177,6 +182,27 @@ describe("summarize-run.ts", () => {
      expect(afterFailure.outputs.readiness_blockers).toBe("checks-pending");
    });
  
@@ -5831,10 +5750,6 @@ index d791c13ea..4a91ea29f 100644
 +    const crashed = run({ ops: '{"op":"commit_and_push","sha":"abc"}\n', exitCode: "1" });
 +    expect(crashed.outputs.changed, "the commit is a fact whatever killed the run").toBe("true");
 +    expect(crashed.outputs.directive, "a fragment names nobody").toBe("");
-+    // The rest of the log is read the same way: a park recorded before the crash is
-+    // still a park, and the ending that reads it does not need a clean exit.
-+    const parked = run({ ops: '{"op":"dispatch-elsewhere","node":9}\n', exitCode: "1" });
-+    expect(parked.outputs.parked).toBe("true");
 +  });
 +
 +  /** The exit status atoma handles itself keeps its directive: that run reached its ending. */
@@ -5849,10 +5764,10 @@ index d791c13ea..4a91ea29f 100644
      const pushed = run({ ops: '{"op":"commit_and_push","sha":"abc"}\n' });
      expect(pushed.outputs.changed).toBe("true");
 diff --git a/src/entrypoints/machinery/summarize-run.ts b/src/entrypoints/machinery/summarize-run.ts
-index fb9365f95..aa8033aa7 100644
+index 2b48fbf66..97acd46f3 100644
 --- a/src/entrypoints/machinery/summarize-run.ts
 +++ b/src/entrypoints/machinery/summarize-run.ts
-@@ -20,6 +20,18 @@
+@@ -24,6 +24,18 @@
   * string, including one that looks like a delimiter — and `directive` is empty
   * by contract when the closing message's calls were refused: nothing it named
   * is started, and the result comment says so.
@@ -5871,7 +5786,7 @@ index fb9365f95..aa8033aa7 100644
   */
  import { spawnSync } from "node:child_process";
  import { existsSync, readFileSync } from "node:fs";
-@@ -34,6 +46,12 @@ import { stepOutputPath, writeStepOutput } from "./lib/step-output.ts";
+@@ -38,6 +50,12 @@ import { stepOutputPath, writeStepOutput } from "./lib/step-output.ts";
  export interface SummarizeRunArgs {
    "run-dir": string;
    "ending-invalid": string;
@@ -5884,7 +5799,7 @@ index fb9365f95..aa8033aa7 100644
  }
  
  export const ref = defineScript<SummarizeRunArgs>(import.meta.url);
-@@ -80,6 +98,7 @@ function main(): void {
+@@ -84,6 +102,7 @@ function main(): void {
      options: {
        "run-dir": { type: "string" },
        "ending-invalid": { type: "string" },
@@ -5892,7 +5807,7 @@ index fb9365f95..aa8033aa7 100644
      },
    });
    const runDir = values["run-dir"];
-@@ -100,7 +119,15 @@ function main(): void {
+@@ -104,7 +123,15 @@ function main(): void {
    // cannot close; `writeStepOutput` draws it fresh each run.
    writeStepOutput({ result: { multiline: result } });
  
@@ -6497,7 +6412,7 @@ index fa8e21bd1..8095673fb 100644
    return JSON.stringify({
      number,
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index 9232ecf54..48c933788 100644
+index 0c91b6d67..227d71226 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
 @@ -34,6 +34,40 @@ function fakeGhSeam(): Record<string, string> {
@@ -6581,7 +6496,7 @@ index 9232ecf54..48c933788 100644
              { match: ["api", "issues/123"], stdout: JSON.stringify({ body: "", login: "someone", type: "User" }) },
              { match: ["issue", "comment"], stdout: "" },
              { match: ["pr", "comment"], stdout: "" },
-@@ -908,6 +949,7 @@ describe("mcp/github.ts", () => {
+@@ -907,6 +948,7 @@ describe("mcp/github.ts", () => {
              { match: ["pr", "list"], stdout: "[]" },
              { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
              { match: ["workflow", "run"], stdout: "" },
@@ -6589,7 +6504,7 @@ index 9232ecf54..48c933788 100644
              { match: ["api", "issues/123"], stdout: JSON.stringify({ body: "", login: "someone", type: "User" }) },
              { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/1#issuecomment-777" },
              { match: ["pr", "comment"], stdout: "" },
-@@ -934,6 +976,130 @@ describe("mcp/github.ts", () => {
+@@ -933,6 +975,130 @@ describe("mcp/github.ts", () => {
      }
    }, 60_000);
  
@@ -6720,7 +6635,7 @@ index 9232ecf54..48c933788 100644
    /**
     * A failed validation dispatch keeps the session open — the agent gets another turn
     * and can retry — so the turn is not parked and no entry is written. An entry here
-@@ -1124,6 +1290,7 @@ describe("mcp/github.ts", () => {
+@@ -1123,6 +1289,7 @@ describe("mcp/github.ts", () => {
              { match: ["pr", "list"], stdout: "[]" },
              { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
              { match: ["workflow", "run"], stdout: "" },
@@ -6728,7 +6643,7 @@ index 9232ecf54..48c933788 100644
              { match: ["api", "issues/123"], stdout: JSON.stringify({ body: "", login: "someone", type: "User" }) },
              { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/1#issuecomment-777" },
              { match: ["pr", "comment"], stdout: "" },
-@@ -1142,10 +1309,11 @@ describe("mcp/github.ts", () => {
+@@ -1141,10 +1308,11 @@ describe("mcp/github.ts", () => {
        // Two comments on the pull request now (#965): the hold the validation runs
        // under, and the notice a person reads. The hold is what makes a comment posted
        // while CI runs an interruption of a run that is starting rather than a person's
@@ -6744,7 +6659,7 @@ index 9232ecf54..48c933788 100644
        expect(
          comments.find((text) => text.includes("no reviewer named and nobody mentioned")),
          "the person is told nothing is scheduled to look at it",
-@@ -1605,6 +1773,9 @@ describe("mcp/github.ts", () => {
+@@ -1604,6 +1772,9 @@ describe("mcp/github.ts", () => {
          ...fakeGhSeam(),
          FAKE_GH_LOG: log,
          FAKE_GH_RESPONSES: JSON.stringify([
@@ -6754,7 +6669,7 @@ index 9232ecf54..48c933788 100644
            { match: ["matching-refs"], stdout: "[]" },
            { match: ["issue", "view", "1"], stdout: "" },
            // Whether #1 is a sub-issue, which decides what its pull request targets.
-@@ -2870,6 +3041,66 @@ describe("mcp/github.ts", () => {
+@@ -2869,6 +3040,66 @@ describe("mcp/github.ts", () => {
      }
    });
  
@@ -6821,7 +6736,7 @@ index 9232ecf54..48c933788 100644
    /**
     * A sub-issue with no parent is not a sub-issue.
     *
-@@ -3792,6 +4023,7 @@ describe("mcp/github.ts", () => {
+@@ -3791,6 +4022,7 @@ describe("mcp/github.ts", () => {
              },
              { match: ["pulls/802/files"], stdout: "" },
              { match: ["workflow", "run", "atomaton-validate-pr.yml"], stdout: "" },
@@ -6829,7 +6744,7 @@ index 9232ecf54..48c933788 100644
            ],
            { TYPE: "pr", NUMBER: "802", ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
          );
-@@ -3876,6 +4108,7 @@ describe("mcp/github.ts", () => {
+@@ -3875,6 +4107,7 @@ describe("mcp/github.ts", () => {
              },
              { match: ["pulls/803/files"], stdout: "" },
              { match: ["workflow", "run"], stdout: "" },
@@ -6837,7 +6752,7 @@ index 9232ecf54..48c933788 100644
            ],
            { TYPE: "pr", NUMBER: "803", ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
          );
-@@ -3946,7 +4179,7 @@ describe("mcp/github.ts", () => {
+@@ -3945,7 +4178,7 @@ describe("mcp/github.ts", () => {
              },
              { match: ["pulls/802/files"], stdout: "" },
              { match: ["workflow", "run"], stdout: "" },
@@ -6846,7 +6761,7 @@ index 9232ecf54..48c933788 100644
            ],
            { TYPE: "pr", NUMBER: "802", ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
          );
-@@ -3957,12 +4190,19 @@ describe("mcp/github.ts", () => {
+@@ -3956,12 +4189,19 @@ describe("mcp/github.ts", () => {
            .trim()
            .split("\n")
            .map((line) => JSON.parse(line) as string[]);
@@ -6868,7 +6783,7 @@ index 9232ecf54..48c933788 100644
          expect(readers.isMachineryHold(body), "the guard reads this as the machinery's turn").toBe(true);
          expect(HOLD_TAG.readProse(body)).toBe("validation");
          // Excluded from the next run's context, as the other two sites write it.
-@@ -3973,6 +4213,78 @@ describe("mcp/github.ts", () => {
+@@ -3972,6 +4212,78 @@ describe("mcp/github.ts", () => {
        }
      });
  
@@ -6947,7 +6862,7 @@ index 9232ecf54..48c933788 100644
      /**
       * A dispatch GitHub refused leaves no hold (#971).
       *
-@@ -4029,7 +4341,7 @@ describe("mcp/github.ts", () => {
+@@ -4028,7 +4340,7 @@ describe("mcp/github.ts", () => {
            .trim()
            .split("\n")
            .map((line) => JSON.parse(line) as string[]);
@@ -6957,7 +6872,7 @@ index 9232ecf54..48c933788 100644
        } finally {
          removeTemp(dir);
 diff --git a/src/workflows/atomaton-runner.test.ts b/src/workflows/atomaton-runner.test.ts
-index 53e44ac7d..5d703fdad 100644
+index 266da8034..c6bfd0729 100644
 --- a/src/workflows/atomaton-runner.test.ts
 +++ b/src/workflows/atomaton-runner.test.ts
 @@ -181,7 +181,13 @@ describe("the agent step's exit, and the flag that says whose failure it was", (
@@ -6976,10 +6891,10 @@ index 53e44ac7d..5d703fdad 100644
      for (const [at, what] of [
        [code.indexOf('[ "$EXIT_CODE" = "0" ]'), "the success arm"],
 diff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts
-index bf1e86a91..439b71b3c 100644
+index b48c24ee7..a1826255d 100644
 --- a/src/workflows/atomaton-runner.wac.ts
 +++ b/src/workflows/atomaton-runner.wac.ts
-@@ -804,15 +804,19 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
+@@ -824,15 +824,19 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
    }),
    new TypedOutputsStep({
      name: "Notify that the run reached its limit",
@@ -7007,7 +6922,7 @@ index bf1e86a91..439b71b3c 100644
      //
      // And only when the result comment did NOT name the person. For a runtime or
      // iteration limit that comment already mentions the same login and says to
-@@ -829,7 +833,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
+@@ -849,7 +853,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
      // one. The judgment is not in this `if` — an Actions expression cannot read the
      // thread — and `notified` stays what it was: the double-notification guard, not
      // the judgment's word.
@@ -7032,7 +6947,7 @@ index 81d07534d..0c7f7eaa6 100644
    },
    [
 diff --git a/src/workflows/runner/loop.ts b/src/workflows/runner/loop.ts
-index 96d3da031..f547dba6a 100644
+index 2d3eb934e..94b26a79f 100644
 --- a/src/workflows/runner/loop.ts
 +++ b/src/workflows/runner/loop.ts
 @@ -12,7 +12,7 @@ import { ref as dispatchAgentRef } from "../../entrypoints/machinery/dispatch-ag
@@ -7044,7 +6959,7 @@ index 96d3da031..f547dba6a 100644
  import { RUN_DIR, RUN_DIR_EXPR } from "./paths.ts";
  import { notifyStep } from "./preflight.ts";
  import { resolvePrBranchStep } from "./branch.ts";
-@@ -348,6 +348,10 @@ export const expireChecksWaitStep = new TypedOutputsStep({
+@@ -366,6 +366,10 @@ export const expireChecksWaitStep = new TypedOutputsStep({
  
  export const loopLimitCommentStep = new TypedOutputsStep({
    name: "Comment on loop limit reached",
@@ -7055,13 +6970,15 @@ index 96d3da031..f547dba6a 100644
    if: `${turnEndingStep.rawOutputs.chain_over_to} != ''`,
    shell: "bash",
    env: {
-@@ -370,28 +374,18 @@ export const loopLimitCommentStep = new TypedOutputsStep({
-     ASK_COMMENT: postResultCommentStep.outputs.comment_id,
-     RUN_ID: "${{ github.run_id }}",
+@@ -393,38 +397,19 @@ export const loopLimitCommentStep = new TypedOutputsStep({
+     // (`ended=refused`), and withholds the invitation while this is true.
+     HELD: turnEndingStep.outputs.held_by_open_work,
    },
 -  run: `if [ -n "$NUMBER" ]; then
 -  MENTION=""
--  if [ -n "$NOTIFY" ]; then
+-  # Nobody is mentioned while work is open under the node: the notice is a record of
+-  # the refusal for whoever reads the thread later, not a call for a person to act.
+-  if [ -n "$NOTIFY" ] && [ "\${HELD}" != "true" ]; then
 -    MENTION="@\${NOTIFY} - "
 -  fi
 -  BD=$(mktemp)
@@ -7077,7 +6994,15 @@ index 96d3da031..f547dba6a 100644
 -  printf '<!-- ${ENDED_TAG.marker}=refused answers=%s run=%s -->\n' "\${ASK_COMMENT}" "\${RUN_ID}" >> "$BD"
 -  echo "\${MENTION}\${REASON}" >> "$BD"
 -  echo "The next agent would have been \${DIRECTIVE}." >> "$BD"
--  echo "Please review the progress so far. To resume, post a manual comment on the Issue/PR (e.g. /\${DIRECTIVE}) to trigger the next agent at any time." >> "$BD"
+-  # Two different notices, because the truth is two different things. With work open
+-  # under this node the hand-off is still refused, but nobody is invited to take a node
+-  # whose child will collect it: the aggregation re-invokes this node when that closes,
+-  # and the sentence below would be the same false hand-back a park exists to stop.
+-  if [ "\${HELD}" = "true" ]; then
+-    echo "Work is still open under this node, so no agent will be executed here until it closes: the run that closes it collects this turn. Nothing is yours to start." >> "$BD"
+-  else
+-    echo "Please review the progress so far. To resume, post a manual comment on the Issue/PR (e.g. /\${DIRECTIVE}) to trigger the next agent at any time." >> "$BD"
+-  fi
 -  echo "See the workflow run for details: \${RUN_URL}." >> "$BD"
 -  gh issue comment "$NUMBER" --body-file "$BD"
 -  rm -f "$BD"
@@ -7093,6 +7018,7 @@ index 96d3da031..f547dba6a 100644
 +    directive: "\${DIRECTIVE}",
 +    reason: "\${REASON}",
 +    notify: "\${NOTIFY}",
++    held: "\${HELD}",
 +    "ask-comment": "\${ASK_COMMENT}",
 +    "run-id": "\${RUN_ID}",
 +    "run-url": "\${RUN_URL}",
@@ -7112,10 +7038,10 @@ index 6663b5e90..024b8f1bf 100644
 +  ["session_type", "session_number", "context_complete"] as const,
  );
 diff --git a/src/workflows/runner/report.ts b/src/workflows/runner/report.ts
-index 37a035668..642d89e05 100644
+index 1c593fa4b..37ae5ac48 100644
 --- a/src/workflows/runner/report.ts
 +++ b/src/workflows/runner/report.ts
-@@ -155,11 +155,11 @@ fi
+@@ -157,11 +157,11 @@ fi
  # different ceilings into one and raced the watcher that writes that file. See
  # read-run-ending.ts.
  #
@@ -7132,7 +7058,7 @@ index 37a035668..642d89e05 100644
  if [ "$EXIT_CODE" = "2" ] || [ "$EXIT_CODE" = "0" ]; then
    ${scriptCommandWithArgs(EXPORTED_MACHINERY, readRunEndingRef, {
      // The same two paths atoma was handed, from the same constants, so the file this
-@@ -168,7 +168,28 @@ if [ "$EXIT_CODE" = "2" ] || [ "$EXIT_CODE" = "0" ]; then
+@@ -170,7 +170,27 @@ if [ "$EXIT_CODE" = "2" ] || [ "$EXIT_CODE" = "0" ]; then
      "exit-code": "\${EXIT_CODE}",
      "stop-file": STOP_FILE,
    })}
@@ -7142,9 +7068,8 @@ index 37a035668..642d89e05 100644
 +# The step outputs the post steps consume -- the report under a delimiter it
 +# cannot contain, the directive (empty when the closing message's calls were
 +# refused, and empty when the run died), and the facts read from the ops log -- are
-+# \`summarize-run.ts\` now. The greps there carry weights: \`"op":"dispatch"\` ends in
-+# a quote so it cannot match \`"op":"dispatch-elsewhere"\`, which is what keeps one
-+# run from reading as both handing off and parking.
++# \`summarize-run.ts\` now. Its grep for a dispatch ends in a quote, so it cannot
++# match the dispatch-attempt suffix and read a refusal as a handoff.
 +#
 +# BEFORE the failure exit below, and deliberately: a run that died still pushed
 +# commits, opened pull requests and wrote its ops log, and \`changed\` is read from
@@ -7162,17 +7087,16 @@ index 37a035668..642d89e05 100644
    # atoma's own failure — neither success nor the soft stop — published for
    # "Post result comment", which leaves the run green only for this case. Everything
    # the machinery does around atoma — and the reads that turn a 0/2 exit into an
-@@ -180,17 +201,6 @@ elif [ "$EXIT_CODE" != "0" ]; then
+@@ -182,16 +202,6 @@ elif [ "$EXIT_CODE" != "0" ]; then
    echo "atoma_failed=true" >> "$GITHUB_OUTPUT"
    exit $EXIT_CODE
  fi
 -
 -# The step outputs the post steps consume -- the report under a delimiter it
 -# cannot contain, the directive (empty when the closing message's calls were
--# refused), and the three facts read from the ops log -- are \`summarize-run.ts\`
--# now. The greps there carry weights: \`"op":"dispatch"\` ends in a quote so it
--# cannot match \`"op":"dispatch-elsewhere"\`, which is what keeps one run from
--# reading as both handing off and parking.
+-# refused), and the facts read from the ops log -- are \`summarize-run.ts\` now.
+-# What is NOT read from the log any more is whether a run is on its way: that is
+-# a fact about the thread, and "Read the dispatch still on its way" asks it.
 -${scriptCommandWithArgs(EXPORTED_MACHINERY, summarizeRunRef, {
 -  "run-dir": `${RUN_DIR}`,
 -  "ending-invalid": "\${ENDING_INVALID}",
@@ -7180,7 +7104,7 @@ index 37a035668..642d89e05 100644
  `,
      "continue-on-error": true,
    },
-@@ -206,6 +216,10 @@ ${scriptCommandWithArgs(EXPORTED_MACHINERY, summarizeRunRef, {
+@@ -207,6 +217,11 @@ ${scriptCommandWithArgs(EXPORTED_MACHINERY, summarizeRunRef, {
      "directive",
      "ended_because",
      "reported",
@@ -7188,22 +7112,11 @@ index 37a035668..642d89e05 100644
 +    // comment's prose uses. The limit notice's own `if:` reads it (see
 +    // `atomaton-runner.wac.ts`), so a fifth ceiling is one place and not two.
 +    "limit_reached",
-     "chain_continues",
-     "parked",
++    "chain_continues",
      // What the run's own merge-readiness answer said, whether the read itself failed,
-@@ -331,6 +345,11 @@ export const postResultCommentStep = new TypedOutputsStep(
-       // the no-progress limit counts consecutive runs from the thread rather than
-       // from a counter -- see domain/work/progress.ts.
-       changed: finishStep.outputs.changed,
-+      // Whether the run parked its turn on work under this node (#208), from the same
-+      // ops log. The ending has a word for it -- `waiting` -- and the comment wrote
-+      // `done` without this, telling every later reader nothing was happening on a node
-+      // whose child was already running.
-+      parked: finishStep.outputs.parked,
-       "run-url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
-       // Passed in, because the script used to open these by their bare names --
-       // relative paths that stopped resolving when the run's files moved out
-@@ -396,11 +415,16 @@ export const reportCancelledStep = new TypedOutputsStep({
+     // and whether it merged: the facts the ending needs and the thread does not carry
+     // (#937, #947). See `summarize-run.ts`'s `lastReadiness`.
+@@ -495,11 +510,16 @@ export const reportCancelledStep = new TypedOutputsStep({
    // cancellation is the comment whose id the label move rides behind, the same
    // anchor the result step publishes as `comment_id` on the ordinary endings.
    id: "report-cancelled",
@@ -7225,7 +7138,7 @@ index 37a035668..642d89e05 100644
    shell: "bash",
    env: {
      GH_TOKEN: "${{ github.token }}",
-@@ -544,6 +568,11 @@ export const saveSessionStep = new TypedOutputsStep({
+@@ -643,6 +663,11 @@ export const saveSessionStep = new TypedOutputsStep({
    name: "Save session to atomaton-data branch",
    if: `always() && ${runAgentStep.rawOutcome} != 'skipped'`,
    shell: "bash",
@@ -7471,25 +7384,33 @@ index 000000000..7d86bb18d
 +  });
 +});
 diff --git a/tests/contract/parked-turn.test.ts b/tests/contract/parked-turn.test.ts
-index b55af6131..830d92817 100644
+index 154690524..66dc4f65a 100644
 --- a/tests/contract/parked-turn.test.ts
 +++ b/tests/contract/parked-turn.test.ts
-@@ -34,4 +34,16 @@ describe("the parked turn's wiring (#208)", () => {
-     expect(decide, "the ending decision must exist").toBeDefined();
-     expect(decide?.run ?? "").toContain("--parked");
-   });
+@@ -62,9 +62,20 @@ describe("the park's wiring (#208, #1118)", () => {
+     const notice = steps.find((s) => s.name === "Comment on loop limit reached");
+     expect(notice, "the limit notice must exist").toBeDefined();
+     expect(notice?.env?.HELD).toContain("steps.turn-ending.outputs.held_by_open_work");
+-    expect(notice?.run ?? "").toContain('"${HELD}" = "true"');
+-    expect(notice?.run ?? "", "the invitation is the branch a person gets instead").toContain(
+-      "Please review the progress so far",
+-    );
++    expect(notice?.run ?? "").toContain("--held");
++  });
 +
 +  /**
 +   * And so does the comment: the ending the thread carries is the result comment's tag,
-+   * and without the flag that comment wrote `done` for a park — the node said nothing was
-+   * happening while its child was already running. The label decision and the tag are two
-+   * readers of one fact, and a park that reached only one of them is how they disagreed.
++   * and a node with work open under it must not read as "nothing is happening here".
++   * The comment already takes the same read the ending decision takes (above), so the
++   * tag it writes IS that ending — asserted by the open-under wiring it consumes, and
++   * by `post-result-comment.test.ts`, which runs the script.
 +   */
-+  test("the result comment carries it onto the thread", () => {
++  test("the result comment takes the same read as the ending decision", () => {
 +    const post = steps.find((s) => s.name === "Post result comment");
 +    expect(post, "the step that writes the ending").toBeDefined();
-+    expect(post?.run ?? "").toContain("--parked");
-+  });
++    expect(post?.run ?? "").toContain("--open-under ");
++    expect(post?.run ?? "").toContain("--open-under-unread ");
+   });
  });
 diff --git a/tests/contract/refused-ending.test.ts b/tests/contract/refused-ending.test.ts
 index 29c7a0e6e..55457b9b8 100644
