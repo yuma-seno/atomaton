@@ -54,8 +54,8 @@
  * Usage: report-cancelled-run.ts --number N --agent AGENT --ask ID --run-id ID
  */
 import { parseArgs } from "node:util";
-import { gh } from "../../adapters/github/gh.ts";
 import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
+import { postCommentVerified } from "./lib/posted-comment.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 import { recoveryLines } from "../../domain/work/comment-command.ts";
@@ -82,7 +82,7 @@ export function cancelledNotice(agent: string): string[] {
   ];
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
     options: {
@@ -137,34 +137,35 @@ function main(): void {
   //
   // Through the comments API rather than `gh issue comment`, the way the result step
   // posts: the id comes back directly, and the id is what the release step's anchor
-  // names. Not through `commentOn`, and no `--repo` flag: this script is given a
-  // number and nothing else, so the repository comes from the environment — the same
-  // read `gh` itself would make.
-  const posted = gh(
-    "api",
-    `repos/${process.env.GITHUB_REPOSITORY}/issues/${values.number}/comments`,
-    "--method", "POST",
-    "-f", `body=${body}`,
-    "--jq", ".id",
-  );
-  if (posted.code !== 0) {
+  // names. The repository comes from the environment — this script is given a number
+  // and nothing else — and it is passed on because the read-back below needs a path to
+  // read.
+  //
+  // Written, then READ BACK, and the step goes red unless the thread holds the ending
+  // whole (`lib/posted-comment.ts`). Exit status alone was the earlier answer, and it is
+  // not the same question: a writer whose flag the CLI refuses exits before posting
+  // anything, and that run then reported success with the claim standing and no comment
+  // anywhere — the state this module exists to remove.
+  const posted = await postCommentVerified({
+    repo: process.env.GITHUB_REPOSITORY ?? "",
+    number: values.number,
+    body,
+    what: `the cancelled run's ending on #${values.number}`,
+  }).catch((e: unknown) => {
     // A comment that did not land leaves the claim standing — the exact state this
-    // change exists to remove, with nobody coming to heal it — and the step is the
-    // last chance the job has to say so. Red is the signal the thread was denied; the
-    // job's own log is where the reason has to be, because the thread got nothing.
-    console.error(
-      `::error::could not post the cancelled run's ending on #${values.number}: ` +
-        `${posted.stderr || posted.stdout}`,
-    );
+    // module exists to remove, with nobody coming to heal it — and the step is the last
+    // chance the job has to say so. Red is the signal the thread was denied; the job's
+    // own log is where the reason has to be, because the thread got nothing.
+    console.error(`::error::${e instanceof Error ? e.message : String(e)}`);
     process.exitCode = 1;
-    return;
-  }
+    return undefined;
+  });
+  if (posted === undefined) return;
   // The id is the release step's anchor on a cancellation: the ending this run wrote,
-  // which the label move rides behind. Empty output is the shape a comment that was
-  // stood down leaves — no post, no id, and the claim's ask stays the anchor.
-  const commentId = posted.stdout.trim();
-  writeStepOutput({ comment_id: commentId });
-  console.error(`Posted comment ID: ${commentId}`);
+  // which the label move rides behind. A comment that was stood down publishes nothing —
+  // no post, no id — and the claim's ask stays the anchor.
+  writeStepOutput({ comment_id: posted.id });
+  console.error(`Posted comment ID: ${posted.id}`);
 }
 
-if (import.meta.main) main();
+if (import.meta.main) void main();

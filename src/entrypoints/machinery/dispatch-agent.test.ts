@@ -5,7 +5,11 @@ import { handoverOf } from "../../domain/work/handover.ts";
 import { makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
 
 /** The target's state, which `dispatchRunner` reads before starting anything. */
-const open = { match: ["api", "issues"], stdout: JSON.stringify({ state: "open" }) };
+// `labels` is answered because the label move reads the node back after its edit and
+// judges it against what the node wears (#1125): a body with no `labels` array is one
+// the fake cannot apply those edits to, so the read-back would show neither label and
+// the move would fail.
+const open = { match: ["api", "issues"], stdout: JSON.stringify({ state: "open", labels: [] }) };
 /** Closed, and still wearing the label its last run claimed — the shape #348's merge left. */
 const closed = {
   match: ["api", "issues"],

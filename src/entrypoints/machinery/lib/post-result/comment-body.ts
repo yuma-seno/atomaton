@@ -162,11 +162,24 @@ export function endingHere(args: {
   readinessBlockers?: readonly string[];
   readinessUnread?: boolean;
   merged?: boolean;
+  /**
+   * Whether the run parked its turn on work under this node (#208), read off the ops
+   * log by `summarize-run.ts` before this comment is written.
+   *
+   * It was left out, and the ending then described a park as `finished`: the tag said
+   * `done` for a turn whose child was already running, so the thread read "nothing is
+   * happening on this node" while the aggregation that continues it was in flight.
+   * `endedTag`'s `waiting` arm was unreachable from this writer for the same reason.
+   *
+   * Absent means not parked — the honest answer for a caller that read no ops log.
+   */
+  parked?: boolean;
 }): TurnEnding {
   return endingOf({
     succeeded: true,
     endedBecause: args.endedBecause ?? "",
     loopLimitReached: false,
+    parked: args.parked === true,
     chainContinues: isTrue(args.chainContinues),
     directive: args.directive,
     reported: args.reported === true,
@@ -194,6 +207,8 @@ export function makesCompletionMention(signals: {
   readinessBlockers?: readonly string[];
   readinessUnread?: boolean;
   merged?: boolean;
+  /** See `endingHere` — a park is an ending the mention decision has to see too. */
+  parked?: boolean;
   agentCalledHuman?: boolean;
   isSubIssue?: boolean;
   issueClosed?: boolean;
@@ -230,6 +245,8 @@ export function buildCommentBody(args: {
   readinessBlockers?: readonly string[];
   readinessUnread?: boolean;
   merged?: boolean;
+  /** Whether the run parked its turn on work under this node (#208). See `endingHere`. */
+  parked?: boolean;
   runUrl: string;
   /**
    * The ask this run claimed and its own run id (#285), written onto the ending tag.

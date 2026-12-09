@@ -60,27 +60,38 @@
  * failure path where no result comment is posted, the tally is not on the thread at
  * all. The sentence above still is.
  *
- * Usage: notify-limit-reached.ts --number N --agent AGENT [--notify LOGIN] [--ended-because runtime|iterations|loop] [--ask ID] [--run-id ID] [--ending-comment-id ID]
+ * ## Which runs it speaks for
+ *
+ * `reachedLimit` in `lib/post-result/ending.ts` — the clock, an iteration ceiling, the
+ * repetition breaker, and the context window. The runner's gate reads that same answer
+ * as the `limit_reached` output `read-run-ending.ts` publishes, because the four were
+ * three here and on the workflow's own `if:` until the context window was added to the
+ * domain and not to either list: a run that ran out of context got no notice at all,
+ * and the one ceiling whose way out is the least obvious was the silent one.
+ *
+ * Usage: notify-limit-reached.ts --number N --agent AGENT [--notify LOGIN] [--ended-because runtime|iterations|loop|context_limit] [--ask ID] [--run-id ID] [--ending-comment-id ID]
  */
 import { parseArgs } from "node:util";
-import { gh } from "../../adapters/github/gh.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 import { withLLMContext } from "../../adapters/github/tags.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { howItWasCutShort } from "./lib/post-result/ending.ts";
+import { postCommentVerified } from "./lib/posted-comment.ts";
 
 export interface NotifyLimitReachedArgs {
   number: string | number;
   agent: string;
   notify?: string;
   /**
-   * How the core says the run ended: `runtime`, `iterations`, or `loop`.
+   * How the core says the run ended: `runtime`, `iterations`, `loop`, or `context_limit`.
    *
-   * The three are one event to the caller -- the run stopped itself and a person has
-   * to decide whether to retry -- and three different sentences here, because what a
-   * person does next differs. A run that looped is the one where retrying is most
-   * likely to work, and saying "ran out of time" about it would send them to re-scope
-   * a task that was never too big.
+   * All four are one event to the caller -- the run stopped itself and a person has
+   * to decide whether to retry -- and four different sentences, because what a person
+   * does next differs. A run that looped is the one where retrying is most likely to
+   * work, and saying "ran out of time" about it would send them to re-scope a task that
+   * was never too big; a run that ran out of context needs a larger window or a smaller
+   * task, which no amount of waiting supplies.
    */
   "ended-because"?: string;
   /**
@@ -101,13 +112,7 @@ export interface NotifyLimitReachedArgs {
 
 export const ref = defineScript<NotifyLimitReachedArgs>(import.meta.url);
 
-/** What the run did, in the words for the person reading the comment. */
-function howItStopped(endedBecause: string | undefined): string {
-  if (endedBecause === "loop") return "got stuck repeating itself";
-  return endedBecause === "iterations" ? "ran out of iterations" : "ran out of time";
-}
-
-function main(): void {
+async function main(): Promise<void> {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
     options: {
@@ -162,7 +167,11 @@ function main(): void {
   // fresh issue took 61k and completed. Failure notices are part of what filled
   // that up, and the direction is the wrong one -- failing makes the context
   // heavier, and a heavier context fails more.
-  const stopped = howItStopped(values["ended-because"]);
+  // The same words the result comment uses for the same ceilings, not a second table
+  // of them: this had three (the clock, iterations, the repetition breaker) and said
+  // "ran out of time" for everything else — including the context window, whose way out
+  // is a larger `context_limit` or a smaller task rather than waiting less.
+  const stopped = howItWasCutShort(values["ended-because"]);
   const notice = values.notify
     ? `@${values.notify} Atomaton: \`${values.agent}\` ${stopped}. Review the issue and comment \`/${values.agent}\` to retry.`
     : `Atomaton: \`${values.agent}\` ${stopped}. Comment \`/${values.agent}\` to retry.`;
@@ -172,10 +181,19 @@ function main(): void {
   // "whose turn is this node". A second ending here would say the same thing twice, and
   // a second `ENDED_TAG` is a lie about how many turns ended. This is a notice ABOUT the
   // ending, and the one thing on it is the sentence a person acts on.
-  // No `--repo`: this script is given a number and nothing else, so the repository comes
-  // from the environment `gh` already resolves it from. Naming one here would mean reading
-  // a repo value this script does not have -- see `adapters/github/comments.ts`.
-  gh("issue", "comment", values.number, "--body", withLLMContext("exclude", notice));
+  //
+  // Written and READ BACK, and the step goes red when either half fails. It used to be
+  // `gh issue comment` with its result dropped on the floor: a refused body exited the
+  // CLI non-zero, the script ignored it, and the step reported success while the person
+  // this notice exists to fetch was never told the run had stopped. The repository comes
+  // from the environment, because this script is given a number and nothing else — the
+  // read-back needs a path, and `gh`'s own default repository is the same value.
+  await postCommentVerified({
+    repo: process.env.GITHUB_REPOSITORY ?? "",
+    number: values.number,
+    body: withLLMContext("exclude", notice),
+    what: `the limit notice on #${values.number}`,
+  });
 }
 
-if (import.meta.main) main();
+if (import.meta.main) void main();

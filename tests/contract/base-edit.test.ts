@@ -129,10 +129,11 @@ function fakeGh(
     // First: nothing else may match a `gh pr create` and answer it with an id.
     { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/41\n" },
     // The POST that writes a comment on the pull request answers with its id, and the
-    // opened notice is CONFIRMED (#1127) by reading that id back — so the same rule that
-    // answers the write has a second for the read.
+    // opened notice is VERIFIED (#1127) by fetching that comment back — so the same rule
+    // that answers the write has a second for the read, answering with the body the write
+    // carried.
     { match: ["issues/41/comments"], stdout: "9001\n" },
-    { match: ["issues/comments/9001"], stdout: "9001\n" },
+    { match: ["issues/comments/9001", ".body"], echoLastBody: true },
     { match: ["workflow", "run"], stdout: "" },
     ...rulesAfter,
   ];

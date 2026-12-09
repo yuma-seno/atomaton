@@ -34,6 +34,16 @@ export interface FakeGhRule {
    */
   attempt?: number;
   /**
+   * Answer with the body of the most recent write that carried one.
+   *
+   * For a script that reads its own write back: `commentOnVerified` posts a comment and
+   * then fetches it to check the body arrived as written, and the body is composed per
+   * run, so no fixture can name it in advance. The fake reads it out of the shared call
+   * log. See `testing/bin/gh`.
+   */
+  echoLastBody?: boolean;
+
+  /**
    * Files this rule puts on disk, for a subcommand that downloads rather than answers.
    *
    * `gh release download` writes an asset and prints nothing useful, so a fixture for
@@ -41,6 +51,17 @@ export interface FakeGhRule {
    * entry is copied to `name` in the directory `-D` names (or the working directory).
    */
   writes?: { name: string; from: string }[];
+  /**
+   * Answer `stdout` untouched, even when it is a state read that the label edits made
+   * earlier in the run would otherwise be applied to.
+   *
+   * A `repos/<owner>/<repo>/issues/<n>` body carrying a `labels` array is adjusted by
+   * the `issue edit --add-label` / `--remove-label` calls logged before it, so a test
+   * of a writer that reads its own write back sees the write. `static` is for the
+   * tests that need the other thing: a read that has not caught up with the write, or
+   * one that disagrees with it.
+   */
+  static?: boolean;
 }
 
 export interface RunWithFakeGhResult {
@@ -167,7 +188,7 @@ export function runWithFakeGh(
       env: {
         ...hermeticEnv(),
         ...opts.env,
-        ...fakeGhEnv(dir, opts.rules, logPath),
+        ...fakeGhEnv(dir, withReadBack(opts.rules), logPath),
       },
     });
     const ghCalls = readFileSync(logPath, "utf8")
@@ -236,6 +257,47 @@ export function removeTemp(dir: string): void {
   }
 }
 
+/**
+ * The caller's rules, plus the one every run needs: a comment read back by id answers
+ * with the body that was just posted.
+ *
+ * Appended, so a fixture that wants the read to fail — or to come back holding
+ * something else — writes its own rule and wins, because the first match is the answer.
+ * Without it, every fixture written before verified writers existed would answer the
+ * read-back with "no matching rule", and the tests would be describing a GitHub that
+ * loses what it accepted.
+ */
+function withReadBack(rules: FakeGhRule[] | undefined): FakeGhRule[] {
+  return [...(rules ?? []), READ_BACK_RULE];
+}
+
+/**
+ * The read-back rule itself, named once for the two places that need it.
+ *
+ * `COMMENT_READBACK_RULES` below hands it to a fixture that opts in; `withReadBack` adds it
+ * to every run, so a fixture written before verified writers existed does not have to. It
+ * lives here, not there, because the default is what has to be impossible to forget.
+ */
+const READ_BACK_RULE: FakeGhRule = { match: ["api", "issues/comments/", ".body"], echoLastBody: true };
+
+/**
+ * The body a comment POST carried, from the argv the fake logged.
+ *
+ * Two spellings reach the API — `gh issue comment --body TEXT` and
+ * `gh api ... -f body=TEXT` — and a test that asserted on a posted comment used to
+ * pick the one its script happened to use. This reads either, so an assertion is about
+ * the body and not about the argv beside it.
+ */
+export function postedBody(call: string[] | undefined): string {
+  const argv = call ?? [];
+  for (let at = 0; at < argv.length; at += 1) {
+    const element = argv[at] ?? "";
+    if (element.startsWith("body=")) return element.slice("body=".length);
+    if (element === "--body" || element === "-b") return argv[at + 1] ?? "";
+  }
+  return "";
+}
+
 /** Where the scripts under test live, relative to the repository root. */
 export const SCRIPTS_DIR = "src/entrypoints/machinery";
 
@@ -265,6 +327,44 @@ export function runScript(name: string, env: Record<string, string> = {}) {
     env: { ...hermeticEnv(), ...env },
   });
 }
+
+/**
+ * Every comment write in a run, with the node it landed on.
+ *
+ * Two spellings, because the machinery uses two: `gh issue comment <n> --repo r --body B`,
+ * and `gh api repos/r/issues/<n>/comments --method POST -f body=B` where the id the post
+ * answers with is the point. A test that counted only the first would read a read-back post
+ * as nothing having been written.
+ */
+export function commentWrites(ghCalls: readonly (readonly string[])[]): { number: string; body: string }[] {
+  const writes: { number: string; body: string }[] = [];
+  for (const call of ghCalls) {
+    if (call[0] === "issue" && call[1] === "comment") {
+      const at = call.indexOf("--body");
+      writes.push({ number: call[2] ?? "", body: at === -1 ? "" : (call[at + 1] ?? "") });
+      continue;
+    }
+    if (call[0] !== "api" || !call.includes("POST")) continue;
+    const url = call.find((arg) => /\/issues\/[^/]+\/comments$/.test(arg));
+    const field = call.find((arg) => arg.startsWith("body="));
+    if (url === undefined || field === undefined) continue;
+    writes.push({ number: /\/issues\/([^/]+)\/comments$/.exec(url)?.[1] ?? "", body: field.slice("body=".length) });
+  }
+  return writes;
+}
+
+/**
+ * The rules every test of a comment-posting script needs now that a post can be read back.
+ *
+ * `commentOnVerified` posts through `gh api --method POST` and then fetches the comment by
+ * id, so a fixture has to answer both. Prepended to a test's own rules -- the thread read
+ * for a node also matches the POST's URL, so these have to come first -- and overridable by
+ * a test that wants the post to fail: pass its own rule before them.
+ */
+export const COMMENT_READBACK_RULES: FakeGhRule[] = [
+  { match: ["--method", "POST", "comments"], stdout: "900001" },
+  READ_BACK_RULE,
+];
 
 /** Parse a `$GITHUB_OUTPUT` file's `key=value` lines into an object. */
 export function parseGithubOutput(text: string): Record<string, string> {

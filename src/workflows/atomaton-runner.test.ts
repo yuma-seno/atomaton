@@ -181,7 +181,13 @@ describe("the agent step's exit, and the flag that says whose failure it was", (
     // and 2 both reach the ending reader as ending facts, and a code outside them
     // is atoma's own failure. A sudo that passed the preflight and failed inside the
     // real invocation arrives as one of those too, which the log says and this cannot.
-    const arm = code.indexOf('elif [ "$EXIT_CODE" != "0" ]');
+    //
+    // An `if` of its own rather than an `elif`, because the step now reads the run's
+    // facts BEFORE this arm and a failed run has to reach both: the read publishes
+    // `changed` from the ops log (a crashed run still pushed commits), and the arm
+    // publishes whose failure it was. See `tests/contract/limit-notice.test.ts` for the
+    // ordering, which is the half a bash `elif` got wrong.
+    const arm = code.indexOf('if [ "$EXIT_CODE" != "0" ] && [ "$EXIT_CODE" != "2" ]');
     const write = code.indexOf('echo "atoma_failed=true" >> "$GITHUB_OUTPUT"');
     for (const [at, what] of [
       [code.indexOf('[ "$EXIT_CODE" = "0" ]'), "the success arm"],

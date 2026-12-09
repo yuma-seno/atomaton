@@ -92,6 +92,30 @@ describe("report-cancelled-run.ts", () => {
   });
 
   /**
+   * The other way a write is not a write: `gh` exits 0, the id comes back, and the
+   * thread holds a different body. This comment is what closes the claim the run took —
+   * a `stopped` ending answering the ask — so a write that landed as something else
+   * leaves the node looking like a run that never reported, and the id published for it
+   * would anchor the label move on a comment nobody wrote here.
+   */
+  test("turns red when the ending does not read back as written", () => {
+    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
+      env: { GITHUB_REPOSITORY: "owner/repo" },
+      rules: [
+        standingThread,
+        // The post lands, and the comment it named holds an ending from another run.
+        { match: ["--method", "POST"], stdout: "886" },
+        { match: ["issues/comments/886", "--jq", ".body"], stdout: "<!-- atomaton:ended=refused answers=55 run=4359 -->\nAtomaton: nothing to do." },
+        openNode,
+      ],
+    });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("::error::");
+    expect(r.stderr).toContain("did not read back as written");
+    expect(r.stderr).toContain("comment 886");
+  });
+
+  /**
    * #998: the closing is a handover, and it stands down on the thread as it reads
    * now. A newer run that took the ask over is a turn in flight — its own ending will
    * close the claim in its own words — and a closing posted over it would hand the
@@ -184,7 +208,9 @@ describe("report-cancelled-run.ts", () => {
       rules: [endingPost()],
     });
     expect(r.status).toBe(0);
-    expect(r.ghCalls).toHaveLength(1);
+    // The POST and the read-back that confirms it (`lib/posted-comment.ts`), and no
+    // thread read: a run that claimed nothing names no anchor to judge.
+    expect(r.ghCalls).toHaveLength(2);
     expect(ENDED_TAG.readProse(bodyOf(r))).toEqual({
       verb: "stopped",
       answers: 0,

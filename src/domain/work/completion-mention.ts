@@ -76,6 +76,14 @@ export interface CompletionSignals {
  * a validation armed for the checks its merge was waiting on, and that verdict starts
  * this agent again (#937).
  *
+ * A park (`ended === "parked"`) is the same fact from the other side and silences for
+ * the same reason (#208): the children the run dispatched are running, and the last of
+ * them re-invokes this node's aggregation. Saying "task completed. No agent will be
+ * automatically executed next" beside an ending tag that says `waiting` is the machinery
+ * contradicting its own tag in the same comment — and it was doing exactly that as soon
+ * as the park's signal reached the writer that puts the tag on. The sentence a person
+ * needs about a park is on the child's thread, where the work went.
+ *
  * The hand-off is the one of the three that can be contradicted, and the ending is
  * what already knows: a turn that was stopped, spent, or that failed outright
  * carries no `next` at all, so the plan it wrote silences nothing. The other two
@@ -124,6 +132,9 @@ export function shouldMentionOnCompletion(signals: CompletionSignals): boolean {
   // sentence this silences — "no agent will be automatically executed next" — is the
   // false claim the ending exists to stop making.
   if (signals.ending.ended === "awaiting-checks") return false;
+  // A park is work continuing under this node: its child is running and the aggregation
+  // it triggers is what speaks for the parent, not the person this mention would fetch.
+  if (signals.ending.ended === "parked") return false;
   if (signals.agentCalledHuman && signals.ending.ended === "finished") return false;
   if (signals.isSubIssue && signals.issueClosed) return false;
   return true;

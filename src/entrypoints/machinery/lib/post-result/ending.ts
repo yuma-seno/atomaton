@@ -51,8 +51,15 @@ export function endedTag(ending: TurnEnding): string {
     // the very collection this ending exists to schedule.
     case "awaiting-checks":
       return "waiting";
-    case "failed":
+    // The chain's own limit refused the hand-off, so the turn ends with nothing coming:
+    // `refused` is the tag's word for exactly that (#194), and `done` said instead that
+    // the node handed back cleanly while a successor the limit had just cancelled was
+    // still being promised by the comment above. Nothing names a next agent here — the
+    // refusal is what a person reads, and the notice that carries it is built from this
+    // answer rather than spelling the verb a second time.
     case "chain-over":
+      return "refused";
+    case "failed":
     case "no-report":
     case "finished":
       return "done";

@@ -35,21 +35,26 @@ function fakeGhSeam(): Record<string, string> {
 }
 
 /**
- * The two answers the fake has to give a write that is CONFIRMED (#1127).
+ * The two answers the fake has to give a write that is VERIFIED (#1127).
  *
  * `create_pr` and `check_merge_readiness` write the validation hold and the "nobody is
- * scheduled" notice through `commentOnConfirmed`, which posts with `gh api` — the id the
- * POST answers with is what makes a read-back possible — and then reads that id back. So
- * a fixture for either needs the POST answered with an id, and that id answered again on
- * the read.
+ * scheduled" notice through `commentOnVerified`, which posts with `gh api` — the id the
+ * POST answers with is what makes a read-back possible — then fetches that comment and
+ * compares the body with the one it wrote. So a fixture for either needs the POST
+ * answered with an id, and the read answered with what the write just carried:
+ * `echoLastBody`, the fake's spelling of "GitHub kept what you posted" — the body is
+ * composed per run, so nothing else could answer it.
+ *
+ * Two posts on one pull request share `echoLastBody` safely: each read follows its own
+ * write, so the most recent write in the log at that moment is the one being checked.
  *
  * Spread these BEFORE a broader `api issues/<n>` rule: the fake takes the first match,
  * and the POST path contains that needle.
  */
-function confirmedComment(number: number, id = 9001): { match: string[]; stdout: string }[] {
+function confirmedComment(number: number, id = 9001): { match: string[]; stdout?: string; echoLastBody?: boolean }[] {
   return [
     { match: ["api", `issues/${number}/comments`, "--method", "POST"], stdout: String(id) },
-    { match: ["api", `issues/comments/${id}`], stdout: String(id) },
+    { match: ["api", `issues/comments/${id}`, ".body"], echoLastBody: true },
   ];
 }
 
@@ -875,6 +880,9 @@ describe("mcp/github.ts", () => {
           AGENT: "engineer",
           ATOMATON_RUN_DIR: dir,
           ...fakeGhSeam(),
+          // The read-back answers with the body just written, which the fake finds in its
+          // own log -- so a fixture that verifies a write needs one.
+          FAKE_GH_LOG: join(dir, "gh.log"),
           FAKE_GH_RESPONSES: JSON.stringify([
             { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: { number: 12 } } } } }) },
             { match: ["pr", "list"], stdout: "[]" },

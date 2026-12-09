@@ -804,15 +804,19 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
   }),
   new TypedOutputsStep({
     name: "Notify that the run reached its limit",
-    // The clock, an iteration ceiling if a project sets one, or the repetition
-    // circuit breaker. Each is the run stopping itself rather than a person acting,
-    // which is what this notice is about — a stop is reported by the result comment
-    // instead.
+    // Every ceiling the run can stop ITSELF on: the clock, an iteration ceiling if a
+    // project sets one, the repetition circuit breaker, and the context window. Each
+    // is a run that gave up on its own with the session surviving, and a person has to
+    // decide what happens next; a stop is reported by the result comment instead.
     //
-    // `loop` is here because it is the same shape of event: the run gave up on its
-    // own, the session survives, and a person has to decide whether to retry. It is
-    // also the one of the three where retrying is most likely to work, which is why
-    // the notice names it rather than saying "ran out of time".
+    // The list is `reachedLimit`'s (`lib/post-result/ending.ts`), read here as the
+    // output `read-run-ending.ts` publishes, and it is NOT spelled a second time in
+    // this expression. It was: the domain grew `context_limit` as the fourth ceiling
+    // and this `if:` kept three, so the one ceiling whose way out is least obvious —
+    // a bigger window or a smaller task, neither of which waiting supplies — was the
+    // one that reached nobody. `loop` is on the list for the same reason as the rest:
+    // the run gave up by itself, and it is the one where retrying is most likely to
+    // work, which is why the notice names it rather than saying "ran out of time".
     //
     // And only when the result comment did NOT name the person. For a runtime or
     // iteration limit that comment already mentions the same login and says to
@@ -829,7 +833,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
     // one. The judgment is not in this `if` — an Actions expression cannot read the
     // thread — and `notified` stays what it was: the double-notification guard, not
     // the judgment's word.
-    if: `(${finishStep.rawOutputs.ended_because} == 'runtime' || ${finishStep.rawOutputs.ended_because} == 'iterations' || ${finishStep.rawOutputs.ended_because} == 'loop') && ${postResultCommentStep.rawOutputs.notified} != 'true'`,
+    if: `${finishStep.rawOutputs.limit_reached} == 'true' && ${postResultCommentStep.rawOutputs.notified} != 'true'`,
     shell: "bash",
     env: {
       GH_TOKEN: "${{ github.token }}",

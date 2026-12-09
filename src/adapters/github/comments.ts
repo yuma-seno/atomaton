@@ -6,13 +6,12 @@
  * how one of them came to carry `--jq` — see `commentOnWithId`, which is the one that has
  * to go through `gh api` rather than `gh issue comment` and says why.
  *
- * ## Three answers, one call
+ * ## Four answers, one call
  *
  * `commentOn` answers "did it land", which is enough for an action the thread can see
  * either way. `commentOnDetailed` is the same call keeping what GitHub said, for a caller
- * whose comment IS the action and has to describe a failure. `commentOnConfirmed` is the
- * same call that reads the comment back, for a write whose landing is itself a fact
- * something else reads — the validation hold, the "nobody is scheduled" notice.
+ * whose comment IS the action and has to describe a failure. `commentOnVerified` is the
+ * same call again with the body read back, for a caller whose comment gates another write.
  * `commentOnWithId` is for a comment the caller may have to take back.
  * `updateCommentDetailed` is the same answer for a comment the caller is EDITING rather
  * than posting. A caller picks the answer it needs; none of them picks the argv.
@@ -20,11 +19,12 @@
  * ## What it does not cover
  *
  * A caller that posts with no `--repo`, resolving the repository from the environment
- * instead, stays hand-written in its own file: `notify-limit-reached.ts` and
- * `report-cancelled-run.ts` hold no repository value to pass at all, and one site in
- * `request-stop.ts` deliberately posts without naming one. Each says so where it stands.
- * An optional `repo` here would put an argument every other caller must supply behind one
- * every caller would have to check.
+ * instead, stays hand-written in its own file: one site in `request-stop.ts` deliberately
+ * posts without naming one, and says so where it stands. An optional `repo` here would put
+ * an argument every other caller must supply behind one every caller would have to check.
+ * `notify-limit-reached.ts` and `report-cancelled-run.ts` used to be the other two: they
+ * read the repository from `GITHUB_REPOSITORY` and pass it, because a writer that reads its
+ * own write back needs a path to read (`machinery/lib/posted-comment.ts`).
  *
  * It lives outside `work-tree.ts`, where the three were first written, because the tree
  * walk brings `thread.ts`, `issue-links.ts` and the domain with it — and the scripts that
@@ -88,22 +88,22 @@ export function commentOnDetailed(repo: string, number: number | string, body: s
  * place that tried to get an id out of `gh issue comment`.
  */
 export function commentOnWithId(repo: string, number: number | string, body: string): string | null {
-  return postCommentWithId(repo, number, body).id;
+  return commentOnWithIdDetailed(repo, number, body).id;
+}
+
+/** What a comment posted for its id came back as: the id, and everything `gh` said. */
+export interface CommentPostWithId extends CommentPost {
+  /** The new comment's id, or null when the call did not land or printed none. */
+  id: string | null;
 }
 
 /**
- * The same POST, keeping what GitHub said when it did not land.
+ * The same call as `commentOnWithId`, keeping what GitHub said.
  *
- * `commentOnWithId` answers `null` and no more, which is enough for a caller whose
- * fallback is "post it another way". A caller that has to DESCRIBE the failure — the one
- * confirming a hold or a notice (#1127) — needs gh's own words, and this is the one
- * spelling of the argv both go through.
+ * One argv, two answers, because the read-back below needs both: the id to read, and the
+ * failure's own words when there is no id to read.
  */
-function postCommentWithId(
-  repo: string,
-  number: number | string,
-  body: string,
-): { id: string | null; result: RunResult } {
+export function commentOnWithIdDetailed(repo: string, number: number | string, body: string): CommentPostWithId {
   const result = gh(
     "api",
     `repos/${repo}/issues/${number}/comments`,
@@ -115,45 +115,7 @@ function postCommentWithId(
     ".id",
   );
   const id = result.code === 0 ? result.stdout.trim() || null : null;
-  return { id, result };
-}
-
-/**
- * Post one comment and read it back: the answer for a write whose landing is itself a
- * fact something else reads.
- *
- * `commentOn`'s exit code is enough for a comment the thread merely carries. Two writes
- * are not that: the validation hold is what the guard reads to know the machinery holds
- * the node while CI runs, and the "nobody is scheduled" notice is the only thing that
- * tells a person the work is waiting for them. Both used to be written with nothing but
- * the CLI's exit code — and the notice not even that — so a post GitHub did not keep
- * left the thread saying nothing while the tool answered success, because the post that
- * was meant to prevent exactly that had no way to notice its own failure.
- *
- * Posting through `commentOnWithId` is what makes the read-back possible: the id is what
- * the POST answered with, so the read has an object to ask for rather than a thread to
- * guess in. `undefined` means the comment is on the thread; anything else is the reason
- * it is not, in the words of the call that failed, and what it costs is the caller's.
- *
- * It confirms the comment is THERE, not that every byte of its body came back: the id
- * came from the POST that carried that body, so a comment served at that id is this
- * comment. `--jq .id` is also the one read that cannot lose a body.
- */
-export function commentOnConfirmed(repo: string, number: number | string, body: string): string | undefined {
-  const { id, result } = postCommentWithId(repo, number, body);
-  if (id === null) {
-    const why = (result.stderr || result.stdout).trim() || "gh exited non-zero and said nothing";
-    return `the post did not land: ${why}`;
-  }
-  const read = ghRead("api", `repos/${repo}/issues/comments/${id}`, "--jq", ".id");
-  if (read.code !== 0) {
-    return `comment ${id} was posted, but reading it back failed: ${(read.stderr || read.stdout).trim() || "gh exited non-zero and said nothing"}`;
-  }
-  const seen = read.stdout.trim();
-  if (seen !== id) {
-    return `the post answered with comment ${id}, but that id reads back as ${seen || "nothing"}`;
-  }
-  return undefined;
+  return { ...result, ok: result.code === 0, id };
 }
 
 /**
@@ -174,4 +136,99 @@ export function commentOnConfirmed(repo: string, number: number | string, body: 
 export function updateCommentDetailed(repo: string, commentId: number | string, body: string): CommentPost {
   const result = gh("api", `repos/${repo}/issues/comments/${commentId}`, "--method", "PATCH", "-f", `body=${body}`);
   return { ...result, ok: result.code === 0 };
+}
+
+/**
+ * How long to wait between read-back attempts, and the reason they are not immediate.
+ *
+ * GitHub does not guarantee read-after-write: a comment can be posted and still be absent
+ * from the next read, which is the same window `claim-turn.ts` retries through before it
+ * trusts what the listing says about a claim.
+ */
+const READ_BACK_DELAYS_MS = [500, 1_000, 2_000];
+
+/** What a verified post answered: the post's own result, its id, and the body read back. */
+export interface VerifiedCommentPost extends CommentPost {
+  /** The new comment's id, or null when the post returned none. */
+  id: string | null;
+  /** The body GitHub answered with — "" when no read succeeded. */
+  readBack: string;
+  /**
+   * Whether any read answered at all.
+   *
+   * `readBack === ""` covers two different things — GitHub never let us read the comment,
+   * and the comment really is empty — and a caller that must fail loudly says a different
+   * sentence for each ("never appeared" is a lost write; "holds something else" is a write
+   * that landed somewhere the caller did not intend). Bodies this machinery writes are
+   * never empty, so the distinction is worth one flag rather than a guess.
+   */
+  readOk: boolean;
+  /** What the last read said when it failed — a red step's only account of why. */
+  readError: string;
+}
+
+/**
+ * Post one comment and read it back, so "it landed" is something this saw.
+ *
+ * `commentOn` answers GitHub's exit code, which is enough for a comment the thread can see
+ * either way. It is not enough for the root stop receipt, which is the write that gates
+ * another: the person's `/stop` is deleted only once its text is preserved on that
+ * receipt, and the receipt's prose names the runs a stop reached. A post that answered
+ * zero and never appeared would take the person's own words away with the copy that was
+ * supposed to survive them never having been written.
+ *
+ * So the body is read back by the id the post returned, and compared. A read that does not
+ * answer with the body written — a failed read, an older body, a comment that is not there
+ * yet — is retried for the short window GitHub needs, and then reported as `ok: false`.
+ * The comparison trims both sides because `gh`'s stdout is trimmed here.
+ *
+ * The id comes from `commentOnWithId` rather than from `gh issue comment`'s printed URL:
+ * the URL is the only thing that command prints, and an id parsed out of a URL is a second
+ * spelling of the endpoint this file already names.
+ */
+export function commentOnVerified(repo: string, number: number | string, body: string): VerifiedCommentPost {
+  // The detailed post, so a refusal carries `gh`'s own words: the sentence below is what a
+  // person reads in the log when the thread got nothing, and "was not posted" alone says
+  // neither why nor what to do.
+  const posted = commentOnWithIdDetailed(repo, number, body);
+  const id = posted.id;
+  if (id === null) {
+    const why = posted.stderr.trim() || posted.stdout.trim();
+    return {
+      code: 1,
+      stdout: "",
+      stderr: `the comment on #${number} was not posted${why === "" ? "" : `: ${why}`}`,
+      ok: false,
+      id: null,
+      readBack: "",
+      readOk: false,
+      readError: why,
+    };
+  }
+  const wanted = body.trim();
+  let readBack = "";
+  let readOk = false;
+  let readError = "";
+  for (let attempt = 0; ; attempt += 1) {
+    const read = ghRead("api", `repos/${repo}/issues/comments/${id}`, "--jq", ".body");
+    readOk = read.code === 0;
+    readBack = read.code === 0 ? read.stdout : "";
+    readError = read.code === 0 ? "" : read.stderr.trim() || read.stdout.trim() || `exit ${read.code}`;
+    if (read.code === 0 && readBack.trim() === wanted) {
+      return { code: 0, stdout: id, stderr: "", ok: true, id, readBack, readOk: true, readError: "" };
+    }
+    const delay = READ_BACK_DELAYS_MS[attempt];
+    if (delay === undefined) break;
+    Bun.sleepSync(delay);
+  }
+  return {
+    code: 1,
+    stdout: id,
+    stderr: `the comment on #${number} did not read back as it was written`,
+    ok: false,
+    id,
+    readBack,
+    readOk,
+    readError,
+  };
 }

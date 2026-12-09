@@ -66,7 +66,6 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { gh } from "../../adapters/github/gh.ts";
 import { readEndingComment } from "../../adapters/github/ending-comment.ts";
 import { parkedParentOf } from "../../adapters/github/parked-parent.ts";
 import { addresseeOf } from "../../domain/work/addressee.ts";
@@ -82,6 +81,7 @@ import { logExcerptFrom } from "./lib/failure-notice.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
+import { postCommentVerified } from "./lib/posted-comment.ts";
 import { cutShort, howItWasCutShort, reachedLimit } from "./lib/post-result/ending.ts";
 import { buildCommentBody, makesCompletionMention, endingHere } from "./lib/post-result/comment-body.ts";
 import { appendFooter } from "./lib/post-result/footer.ts";
@@ -132,6 +132,19 @@ export interface PostResultCommentArgs {
   "messages-before"?: string | number;
   /** "true" when this run pushed a commit, opened a pull request, or merged one. */
   changed?: string;
+  /**
+   * Whether the run PARKED its turn on work under this node (#208), as
+   * `summarize-run.ts` read it off the ops log's `dispatch-elsewhere` entry.
+   *
+   * `endingHere` dropped it, and the ending then said `done` for a turn whose work is
+   * running underneath it: the node's thread read as "nothing is happening here" while
+   * the child that will aggregate it was already going — the word `endedTag` already
+   * has for a park (`waiting`) was simply never reached.
+   *
+   * Absent means not parked, the honest answer for a run that did not read an ops log
+   * at all.
+   */
+  parked?: string;
   /**
    * The session, read only to salvage something when the run ran out of iterations.
    *
@@ -233,7 +246,7 @@ function colourForStepFailure(stepFailed: boolean, atomaFailed: boolean, note?: 
   process.exitCode = 1;
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
     options: {
@@ -251,6 +264,7 @@ function main(): void {
       "messages-before": { type: "string" },
       "run-url": { type: "string" },
       changed: { type: "string" },
+      parked: { type: "string" },
       session: { type: "string" },
       output: { type: "string" },
       "logs-file": { type: "string" },
@@ -466,6 +480,7 @@ function main(): void {
     readinessBlockers: (values["readiness-blockers"] ?? "").split(",").map((kind) => kind.trim()).filter(Boolean),
     readinessUnread: isTrue(values["readiness-unread"]),
     merged: isTrue(values.merged),
+    parked: isTrue(values.parked),
     agentCalledHuman: called.length === 1,
     isSubIssue: facts.isSubIssue,
     issueClosed: facts.issueClosed,
@@ -571,6 +586,9 @@ function main(): void {
     escapedMentions: checked.escaped,
     escapedMentionsReason: notACall ? "not-a-call" : "unknown",
     changed: isTrue(values.changed),
+    // The park, so the ending can say `waiting`: a turn whose work is running under the
+    // node has not handed back to a person, and the tag is what every later reader asks.
+    parked: isTrue(values.parked),
     // The same boundary the salvage uses, for the same reason: a session accumulates
     // across runs, and a count taken from the top would put an earlier run's trouble
     // under this one's comment.
@@ -593,24 +611,24 @@ function main(): void {
     loopAbort: loopAbortFromSession(readSession(values.session)),
   });
 
-  const { code, stdout, stderr } = gh(
-    "api",
-    `repos/${process.env.GITHUB_REPOSITORY}/issues/${values.number}/comments`,
-    "--method",
-    "POST",
-    "-f",
-    `body=${body}`,
-    "--jq",
-    ".id",
-  );
-  if (code !== 0) {
+  // Written, then read back before this step says a word about it. The comment IS the
+  // run's ending: its `atomaton:ended` tag is how every later decision learns whose
+  // turn this node is on, and a write whose failure was noticed only by its exit status
+  // leaves the thread claiming a turn nobody can see. See `lib/posted-comment.ts`, and
+  // `claim-turn.ts` — the write this machinery already held to that standard.
+  const posted = await postCommentVerified({
+    repo: process.env.GITHUB_REPOSITORY ?? "",
+    number: values.number,
+    body,
+    what: `the result comment on #${values.number}`,
+  }).catch((e: unknown) => {
     // Not converted into a comment, because there is nowhere left to put one: red is
     // then the only signal the run leaves, and the workflow log is where the reason
     // reaches somebody. See "The exit code is that colour".
-    throw new Error(`Failed to post result comment: ${stderr || stdout}`);
-  }
+    throw new Error(`Failed to post result comment: ${e instanceof Error ? e.message : String(e)}`);
+  });
 
-  const commentId = stdout.trim();
+  const commentId = posted.id;
   writeStepOutput({
     comment_id: commentId,
     // Whether the comment named the person. The runner posts the separate limit
@@ -625,4 +643,4 @@ function main(): void {
   colourForStepFailure(stepFailed, isTrue(values["atoma-failed"]));
 }
 
-if (import.meta.main) main();
+if (import.meta.main) void main();

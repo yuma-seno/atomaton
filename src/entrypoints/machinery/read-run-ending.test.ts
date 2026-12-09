@@ -106,6 +106,23 @@ describe("read-run-ending.ts", () => {
   });
 
   /**
+   * Whether the ending was one of the ceilings, published rather than re-derived.
+   *
+   * The limit notice's step gate reads this. It used to hold its own copy of the list —
+   * three words while the domain had four — so `context_limit` reached nobody. The four
+   * here are `reachedLimit`'s, and the three that are not ceilings are pinned beside
+   * them because "a stop is not a ceiling" is the half that would break quietly.
+   */
+  test("publishes whether the ending was one of the ceilings", () => {
+    for (const ceiling of ["runtime", "iterations", "loop", "context_limit"]) {
+      expect(run({ session: sessionWith(ceiling) }, "2").out.limit_reached, ceiling).toBe("true");
+    }
+    for (const other of ["completed", "stopped", "failed"]) {
+      expect(run({ session: sessionWith(other) }, "0").out.limit_reached, other).toBe("false");
+    }
+  });
+
+  /**
    * And the race it could not avoid. The stop file is written by a watcher while
    * the run is going, so a run that reached its time limit at the moment somebody
    * typed `/stop` exits for the clock with the file already there.

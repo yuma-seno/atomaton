@@ -196,19 +196,39 @@ export function stopOnCloseNotice(number: number, running: boolean): string {
  * `closed` and `stopped` are listed apart because they are different claims. A node
  * was closed; a run on it was asked to stop, which takes a moment longer and is the
  * part that is not done yet when this is posted.
+ *
+ * Every list here is what the writes ANSWERED, not what they were about to attempt: the
+ * receipt used to be composed from the open nodes under the root and posted before the
+ * closes ran, so a node GitHub refused to close was named as closed and the only trace
+ * was a warning in the job log. `unclosed` and `unreached` are that other half, said
+ * rather than dropped.
  */
-export function closedTheTreeNotice(closed: readonly number[], stopped: readonly number[]): string {
+export function closedTheTreeNotice(args: {
+  closed: readonly number[];
+  unclosed: readonly number[];
+  stopped: readonly number[];
+  unreached: readonly number[];
+}): string {
+  const list = (nodes: readonly number[]) => nodes.map((n) => `#${n}`).join(", ");
   const lines: string[] = [];
-  if (closed.length > 0) {
+  if (args.closed.length > 0) {
+    lines.push("", `The work under it is closed too: ${list(args.closed)}.`);
+  }
+  if (args.unclosed.length > 0) {
     lines.push(
       "",
-      `The work under it is closed too: ${closed.map((n) => `#${n}`).join(", ")}.`,
+      `Atomaton could not close ${list(args.unclosed)}, which is still open. Closing it by hand does what this ` +
+        "could not.",
     );
   }
-  if (stopped.length > 0) {
+  if (args.stopped.length > 0) {
+    lines.push("", `Runs were going on ${list(args.stopped)}, and each has been asked to stop.`);
+  }
+  if (args.unreached.length > 0) {
     lines.push(
       "",
-      `Runs were going on ${stopped.map((n) => `#${n}`).join(", ")}, and each has been asked to stop.`,
+      `The stop could not reach ${list(args.unreached)}: nothing there was asked to stop, so whatever is running ` +
+        "there is still going.",
     );
   }
   return lines.join("\n");

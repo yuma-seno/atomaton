@@ -1291,4 +1291,41 @@ describe("guard-comment-during-run.ts", () => {
       rmSync(configDir, { recursive: true, force: true });
     }
   });
+
+  /**
+   * The notice is the only account of a comment that is already gone (#1126).
+   *
+   * It used to be a fire-and-forget post: `commentOn`'s answer was dropped, the step went
+   * green, and a person whose words had been taken away was told nothing at all — the
+   * empty page read as a malfunction and nothing pointed anywhere else. The delete has
+   * already happened by then and cannot be undone, so the red step IS the signal: it is
+   * what brings somebody to the log line naming the comment that went.
+   */
+  test("a notice that could not be posted fails the step", () => {
+    const configDir = makeConfigDir({});
+    try {
+      const r = runWithFakeGh(
+        scriptPath("guard-comment-during-run.ts"),
+        ["--number", "9", "--comment-id", "123", "--commenter", "octocat"],
+        {
+          cwd: configDir,
+          env: { GITHUB_REPOSITORY: "owner/repo" },
+          rules: [
+            ...thread("", ["/engineer", bot(OPEN_CLAIM)]),
+            readBack(123, "my careful note"),
+            { match: ["api", "DELETE"] },
+            // The notice is the only `issue comment` this script posts.
+            { match: ["issue", "comment"], code: 1, stdout: "gh: server error" },
+          ],
+        },
+      );
+      expect(r.status).not.toBe(0);
+      expect(r.stderr).toContain("::error::");
+      expect(r.stderr).toContain("#123");
+      // The comment was removed all the same: the failure is the telling, not the delete.
+      expect(r.ghCalls.some((call) => call.includes("api") && call.includes("DELETE"))).toBe(true);
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  });
 });

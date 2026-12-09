@@ -27,7 +27,7 @@ import { acceptedAddressee, writtenName } from "../../../../../domain/work/addre
 import { dispatchPrValidation } from "../../../../../adapters/actions/dispatch-targets.ts";
 import { amendBranchName, amendPathProblem, baseEditPrBody, editedText } from "../../../../../domain/machinery/base-edit.ts";
 import { buildCommitOnBase, fetchBaseTip, pushCommit, readBaseFile, type StagedFile } from "../../../../../adapters/github/base-edit.ts";
-import { commentOnConfirmed, commentOnWithId } from "../../../../../adapters/github/comments.ts";
+import { commentOnVerified, commentOnWithId } from "../../../../../adapters/github/comments.ts";
 import { log, REPO, mcpFail, CREATE_PR_SCHEMA, OPEN_BASE_EDIT_PR_SCHEMA, UPDATE_PR_SCHEMA } from "./plumbing.ts";
 import { notifyTagPrefix, refuseClosingKeywords, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
 
@@ -422,11 +422,11 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
       `${HOLD_TAG.write("validation")}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
     );
     // Posted AND read back (#1127): the exit code alone says what `gh` thought, and the
-    // marker is what the guard reads for the whole check. See `commentOnConfirmed`.
-    const hold = commentOnConfirmed(REPO, num, holdBody);
-    if (hold !== undefined) {
+    // marker is what the guard reads for the whole check. See `commentOnVerified`.
+    const hold = commentOnVerified(REPO, num, holdBody);
+    if (!hold.ok) {
       unconfirmed.push(
-        `the validation hold could not be confirmed on PR #${num} (${hold}), so a comment a person writes ` +
+        `the validation hold could not be confirmed on PR #${num} (${hold.stderr}), so a comment a person writes ` +
           `there while CI runs is removed`,
       );
     }
@@ -504,10 +504,10 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
     const notify = resolveNotify(REPO, num);
     log(`createPr: PR #${num} has no reviewer and mentions nobody; leaving a notice for ${notify || "(nobody resolved)"}`);
     // Confirmed, not merely attempted: this comment is the whole of "nobody is coming".
-    const notice = commentOnConfirmed(REPO, num, unattendedNotice(notify, openedBy, validationDispatched));
-    if (notice !== undefined) {
+    const notice = commentOnVerified(REPO, num, unattendedNotice(notify, openedBy, validationDispatched));
+    if (!notice.ok) {
       unconfirmed.push(
-        `the notice saying PR #${num} has no reviewer and mentions nobody could not be confirmed on it (${notice}), ` +
+        `the notice saying PR #${num} has no reviewer and mentions nobody could not be confirmed on it (${notice.stderr}), ` +
           `so the person it names was never told on the pull request`,
       );
     }
@@ -778,11 +778,11 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
     // failure of this call rather than a line in the log. Kept until after the op is
     // recorded: the pull request and the commit exist either way, and an audit log
     // missing the branch is a worse record than a failed answer.
-    const notice = commentOnConfirmed(REPO, number, unattendedNotice(notify, openedBy, validationDispatched));
-    if (notice !== undefined) {
+    const notice = commentOnVerified(REPO, number, unattendedNotice(notify, openedBy, validationDispatched));
+    if (!notice.ok) {
       noticeProblem =
         `PR #${number} is open on \`${tip.base}\` from \`${branch}\` at ${commit}, but the notice saying it has no ` +
-        `reviewer and mentions nobody could not be confirmed on it (${notice}): the person it names was never ` +
+        `reviewer and mentions nobody could not be confirmed on it (${notice.stderr}): the person it names was never ` +
         "told on the pull request. The commit and the pull request exist; post that notice by hand, or report this " +
         "so a person can.";
     }

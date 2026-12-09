@@ -5,7 +5,7 @@
  */
 
 import { gh } from "../../../../../adapters/github/gh.ts";
-import { commentOnConfirmed } from "../../../../../adapters/github/comments.ts";
+import { commentOnVerified } from "../../../../../adapters/github/comments.ts";
 import { HOLD_TAG, withLLMContext } from "../../../../../adapters/github/tags.ts";
 import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { capText, fitItems } from "../../../../../shared/tool-output.ts";
@@ -291,7 +291,8 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
     // Carried to the end rather than thrown here: this run's readiness answer is a real
     // answer and is recorded below, and that record is what keeps the turn on
     // `awaiting-checks` while the dispatch it just made lands (see the note there).
-    holdProblem = commentOnConfirmed(REPO, num, holdBody);
+    const hold = commentOnVerified(REPO, num, holdBody);
+    holdProblem = hold.ok ? undefined : hold.stderr;
   }
 
   // The answer, recorded where the runner can read it (#937).
