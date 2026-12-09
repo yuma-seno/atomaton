@@ -923,6 +923,45 @@ describe("guard-comment-during-run.ts", () => {
   });
 
   /**
+   * One read of the thread, and the run question through the canonical fact (#1146).
+   *
+   * The decision — would this comment be removed — is the thread's, and the gate — may the
+   * machinery act on that answer — is the run infrastructure's. What makes them one
+   * judgement is that they are asked of the SAME read: the guard lists the comments once,
+   * and the only run question it asks is the canonical fact's (`actions/runs/{id}` for the
+   * claim the thread names), so a thread that moved between two reads cannot produce a
+   * notice about one node and a deletion about another.
+   */
+  test("asks the thread once, and the run question through the canonical fact (#1146)", () => {
+    const configDir = makeConfigDir({});
+    try {
+      const r = runWithFakeGh(
+        scriptPath("guard-comment-during-run.ts"),
+        ["--number", "9", "--comment-id", "123", "--commenter", "octocat"],
+        {
+          cwd: configDir,
+          env: { GITHUB_REPOSITORY: "owner/repo" },
+          rules: [
+            ...thread("", ["/engineer", bot(OPEN_CLAIM)]),
+            readBack(123, "my careful note"),
+            { match: ["actions/runs/7"], stdout: "in_progress" },
+            { match: ["api", "DELETE"] },
+            { match: ["issue", "comment"] },
+          ],
+        },
+      );
+      expect(r.status).toBe(0);
+      const line = (call: string[]): string => call.join(" ");
+      expect(r.ghCalls.filter((c) => line(c).includes("/issues/9/comments")).length).toBe(1);
+      expect(r.ghCalls.filter((c) => line(c).includes("actions/runs/7")).length).toBe(1);
+      // That one answer is the whole gate: the run holds its claim, so the comment goes.
+      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(true);
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  });
+
+  /**
    * The same fixture with the run still going, so the difference between the two tests is
    * the one read and nothing else. Without this, the test above would pass on a guard that
    * had simply stopped deleting.

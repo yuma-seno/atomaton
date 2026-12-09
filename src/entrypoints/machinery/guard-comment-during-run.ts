@@ -82,7 +82,7 @@ import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly } from "../../adapters/github/tags.ts";
 import { commentWouldBeRemoved, type ThreadLock } from "../../adapters/github/thread.ts";
 import type { ThreadHolder } from "../../domain/work/thread.ts";
-import { askingRunId, lockAbandoned } from "../../adapters/github/node-lock.ts";
+import { lockAbandoned, runLivenessOn } from "../../adapters/github/node-lock.ts";
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
 import { mentionPrefix } from "../../domain/work/mention.ts";
 import { preservedCommentBlock } from "../../adapters/github/removed-comment.ts";
@@ -276,7 +276,17 @@ function main(): void {
     }
     console.error(`Could not read the thread on #${values.number} (${e}); removing the comment for its commands`);
   }
-  // ## The third question: is the run that claimed the turn still there? (#462)
+  // ## The third question is the GATE, and it is not the decision (#462, #1146)
+  //
+  // What this guard DOES — whether the comment goes, and what the notice says — was decided
+  // above, out of the thread alone (`commentWouldBeRemoved`: the shaping's holder). What
+  // follows is a different question: may the machinery act on that answer at all. It is the
+  // gate, and the only thing that answers it is the run infrastructure's word, through the
+  // canonical fact (`runLivenessOn` — the same shape the canonical read carries as
+  // `runLiveness`, #1144). No timer and no second thread read stands in for either half:
+  // the decision rode one read of the thread, and the gate rides the fact made from it.
+  //
+  // ## Is the run that claimed the turn still there? (#462)
   //
   // The claim alone says an agent TOOK the turn, and every reader here has treated it as
   // "an agent is working" until an ending answers the same ask. A run that dies without
@@ -307,10 +317,18 @@ function main(): void {
   let abandoned = false;
   if (hold.removed && hold.lock !== undefined) {
     try {
-      // The run this guard is a step of is one of the runs the listing can show, and its
-      // title names this very node — counting it would answer "a run is coming" with the
-      // read that is asking (#985's review finding).
-      abandoned = lockAbandoned(repo, values.number, hold.lock, Date.now(), askingRunId());
+      // The fact is the canonical one, so this guard asks the same run question every
+      // other reader does, through the same reads: the claim's own run for a lock a claim
+      // or a park holds, and the node's presence for a request no run took up. The run this
+      // guard is a step of is excluded from that listing by `askingRunId` — counting it
+      // would answer "a run is coming" with the read that is asking (#985's review finding).
+      abandoned = lockAbandoned(
+        repo,
+        values.number,
+        hold.lock,
+        runLivenessOn(repo, Number(values.number), hold.lock.claim),
+        Date.now(),
+      );
     } catch (e) {
       // `lockAbandoned` answers false for a failed run read; this catches anything
       // unexpected, and it keeps the comment: the conservative side is the one that does

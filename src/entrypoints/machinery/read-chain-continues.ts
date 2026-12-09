@@ -52,7 +52,7 @@
  * rather than held forever.
  */
 import { parseArgs } from "node:util";
-import { askingRunId, standingAskOn } from "../../adapters/github/node-lock.ts";
+import { runLivenessOn, standingAskOn } from "../../adapters/github/node-lock.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { PARENT_ISSUE_TAG } from "../../adapters/github/tags.ts";
 import { dispatchStillComing } from "../../domain/work/stale-lock.ts";
@@ -83,7 +83,7 @@ type Coming = "coming" | "none" | "unknown";
  */
 function coming(repo: string, number: string | number): Coming {
   try {
-    return dispatchStillComing(standingAskOn(repo, number, askingRunId()), Date.now());
+    return dispatchStillComing(standingAskOn(repo, number, runLivenessOn(repo, Number(number)).node), Date.now());
   } catch (error) {
     console.error(`read-chain-continues: #${number} could not be read: ${(error as Error).message}`);
     return "unknown";
