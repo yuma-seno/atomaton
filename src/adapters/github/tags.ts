@@ -497,6 +497,51 @@ export const HOLD_TAG = stringTag("hold", "validation");
 export const WORKFLOW_NOTICE_TAG = stringTag("workflow-notice", "posted");
 
 /**
+ * What the patrol did about a stranded turn, recorded on the node's thread.
+ *
+ * Two values, one record per act:
+ *
+ *   - `redispatched` — the patrol started the agent the thread was asking for, because
+ *     nothing else was going to. Written after the dispatch, so a patrol that could not
+ *     post it does not count an attempt it never made.
+ *   - `escalated` — the patrol has stopped trying and told a person. It carries the
+ *     notice itself, so the record and the sentence a person reads are one comment.
+ *
+ * ## Why the record is on the thread
+ *
+ * "How many times has the patrol already tried this" is a question that outlives one
+ * run. Each pass of the patrol is its own process with no memory of the last, and a
+ * counter in a session or an environment variable would be gone by the next pass — so
+ * the thread is the only place it can live, the same reason `atomaton:workflow-notice`
+ * doubles as its own receipt.
+ *
+ * The count is the RECORDS, not a number written on them: `progress.ts`'s argument for
+ * its two counters is that a count nobody can recompute goes stale, and here the
+ * comments are the count. A pass reads how many `redispatched` records stand since the
+ * last thing that made progress — a person's comment, a claim, or an ending — because
+ * that is what "the patrol keeps trying and nothing starts" means. Every re-dispatch
+ * posts a fresh dispatch marker, which is a new ask rather than progress, so without a
+ * reset point further up the record list the attempts would accumulate for the life of
+ * the issue.
+ *
+ * ## Why it must not be a turn event
+ *
+ * The patrol's own comment sits in the thread it judges, so anything a reader takes for
+ * a turn event would be the patrol answering its own question: a marker-shaped record
+ * would be a new ask the next pass found stranded, and an ending-shaped one would move
+ * the turn. `domain/work/thread.ts`'s `eventOf` folds exactly four shapes — a quoted
+ * comment, an ending, a wrapped-up handover, and a request (a `/agent` line or a
+ * dispatch marker) — so a tag-only record with no command line on it is not one. The
+ * patrol's tests hold that, because the failure is silent: the patrol would re-dispatch
+ * itself forever.
+ */
+export const PATROL_TAG = stringTag("patrol", "redispatched|escalated");
+
+/** The two values [`PATROL_TAG`] carries, read by name where the patrol writes one. */
+export const PATROL_REDISPATCHED = "redispatched";
+export const PATROL_ESCALATED = "escalated";
+
+/**
  * The machinery's notice that preserves a removed person's comment, and the id of the
  * comment it quotes.
  *

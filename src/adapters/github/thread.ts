@@ -41,6 +41,7 @@ import { addresseeName, addresseeOf, type Addressee, type AddresseeResolver } fr
 import { lockVerdict } from "../../domain/work/stale-lock.ts";
 import { parseCommentCommand } from "../../domain/work/comment-command.ts";
 import { actorOfUserType } from "./actor.ts";
+import { isMemberAssociation } from "../../domain/work/author-membership.ts";
 import {
   askSuperseded,
   latestRequestedAgent,
@@ -187,6 +188,15 @@ export interface Comment {
   /** When the comment was written, as GitHub reports it. Present on every comment the API returns. */
   created_at?: string;
   user?: { login?: string; type?: string };
+  /**
+   * Who this comment's author is to the repository: `OWNER`, `MEMBER`, `COLLABORATOR` for
+   * somebody with write access, and the outside-contributor words otherwise.
+   *
+   * Present on every comment the REST API returns; read here because a caller deciding
+   * whether a comment may start a run needs it (`domain/work/author-membership.ts`), and
+   * a second read of one comment to get it would be a second answer.
+   */
+  author_association?: string;
 }
 
 /** A thread entry that also carries when it happened, for asks ordered against events outside the thread. */
@@ -227,6 +237,7 @@ function entryOf(comment: Comment): ThreadEntry & { at?: string } {
     // Read from the body as posted: a machinery comment's tags are its own, and a
     // person's comment is never one of these notices.
     quoted: !isHuman && QUOTES_TAG.has(body),
+    authorIsMember: isMemberAssociation(comment.author_association),
     at: comment.created_at,
   };
 }
