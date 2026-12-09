@@ -44,6 +44,19 @@ export function appendSessionMessage(
   const append = decide(session);
   if (append === undefined) return;
   session.messages = [...(session.messages ?? []), { role: "user", content: append.content }];
-  writeFileSync(path, JSON.stringify(session, null, 2));
+  const serialized = JSON.stringify(session, null, 2);
+  writeFileSync(path, serialized);
+  // Read back before this calls itself done. `writeFileSync` returning is not the same
+  // claim as the file holding the message: every later step of the run -- and the save
+  // at the end of it -- reads the file rather than this call's result, so a step whose
+  // message is not there has told the model nothing while the run continues as if it
+  // had. Lengths rather than contents: this error reaches a run log, and the session it
+  // is about does not belong there.
+  const readBack = readFileSync(path, "utf8");
+  if (readBack !== serialized) {
+    throw new Error(
+      `${script}: ${path} does not hold the message just appended (wrote ${serialized.length} bytes, read back ${readBack.length})`,
+    );
+  }
   console.error(`${script}: ${append.done}`);
 }

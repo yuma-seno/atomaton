@@ -52,6 +52,9 @@ describe("fetch-events.ts", () => {
       const out = parseGithubOutput(readFileSync(outputFile, "utf8"));
       expect(out.session_type).toBe("issue");
       expect(out.session_number).toBe("5");
+      // Every read answered, so an event's absence from this file is a fact about the
+      // thread rather than about the fetch.
+      expect(out.context_complete).toBe("true");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -326,6 +329,53 @@ describe("fetch-events.ts", () => {
       // And it says so, so a human is not left guessing whose fault it was.
       expect(r.stderr).toContain("::warning::");
       expect(r.stderr).toContain("reviews on #9");
+      // The merge step may only record a deletion from a read that reached everything
+      // it needed, and this one did not.
+      expect(parseGithubOutput(readFileSync(outputFile, "utf8")).context_complete).toBe("false");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // The case that reaches the session: a thread read that failed leaves an events file
+  // holding the issue and none of its comments. `reconcile-github-session.ts` used to
+  // read that absence as everyone having deleted their comments, so the file has to
+  // say the read did not complete. A 404 rather than a 5xx because `ghRead` retries
+  // what looks transient, and the point here is the flag, not the backoff.
+  test("a thread that could not be read is not a thread without comments", () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-fetch-unread-"));
+    try {
+      const outFile = join(dir, "events.json");
+      const outputFile = join(dir, "out");
+      writeFileSync(outputFile, "");
+      const r = runWithFakeGh(
+        scriptPath("fetch-events.ts"),
+        ["--type", "issue", "--number", "5", "--out", outFile],
+        {
+          env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: outputFile },
+          rules: [
+            { match: ["pr", "list"], stdout: "[]" },
+            { match: ["issues/5/comments"], stdout: "gh: Not Found (HTTP 404)", code: 1 },
+            {
+              match: ["issues/5"],
+              stdout: JSON.stringify({
+                number: 5,
+                title: "Fix the bug",
+                body: "Please fix it.",
+                labels: [],
+                user: { login: "alice" },
+                created_at: "2026-01-01T00:00:00Z",
+              }),
+            },
+          ],
+        },
+      );
+
+      expect(r.status, `fetch-events.ts exited ${r.status}:\n${r.stderr}`).toBe(0);
+      const events = JSON.parse(readFileSync(outFile, "utf8")) as { event_type: string }[];
+      expect(events.map((e) => e.event_type)).toEqual(["issue_opened"]);
+      expect(r.stderr).toContain("Could not fetch comments on #5");
+      expect(parseGithubOutput(readFileSync(outputFile, "utf8")).context_complete).toBe("false");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

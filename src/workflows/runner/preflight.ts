@@ -113,5 +113,7 @@ export const fetchEventsStep = new TypedOutputsStep(
       out: `${RUN_DIR}/events.json`,
     })}\n`,
   },
-  ["session_type", "session_number"] as const,
+  // `context_complete` is whether the events file is the WHOLE thread: the merge step
+  // may only record a deleted comment from a read that reached every list it needed.
+  ["session_type", "session_number", "context_complete"] as const,
 );

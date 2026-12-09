@@ -568,6 +568,11 @@ export const saveSessionStep = new TypedOutputsStep({
   name: "Save session to atomaton-data branch",
   if: `always() && ${runAgentStep.rawOutcome} != 'skipped'`,
   shell: "bash",
+  // A token only for the failure path: a save that did not land is written on the
+  // node's thread, because the store is where the next run's history comes from and a
+  // `::warning::` nobody reads is not a record of it. The step is trusted machinery run
+  // as the runner, like every other post step here that writes to the thread.
+  env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}" },
   run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, saveAgentSessionRef, {
     session: `${RUN_DIR}/session.json`,
     type: fetchEventsStep.outputs.session_type,

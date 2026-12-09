@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { mergeGithubContext, reconcileGithubSession } from "./reconcile-github-session.ts";
 import type { Session } from "../../domain/work/session.ts";
+import { removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
 
 describe("reconcile-github-session.ts", () => {
   test("persists stable GitHub context before history and appends only new events", () => {
@@ -82,6 +86,8 @@ describe("reconcile-github-session.ts", () => {
       third,
       [{ ...issue, content: "Edited instruction" }, commentB],
       "engineer",
+      // The whole thread as GitHub holds it: comment A is gone from it.
+      { complete: true },
     ).mergedSession;
 
     expect(final.messages!.map((message) => message.content)).toEqual([
@@ -144,15 +150,37 @@ describe("reconcile-github-session.ts", () => {
    * event that vanished from GitHub between two runs is marked deleted, because
    * the agent has already seen it and silence would read as never having happened.
    */
-  test("an event that disappeared from GitHub is tombstoned, not dropped", () => {
+  test("an event that disappeared from a COMPLETE read is tombstoned, not dropped", () => {
     const events = [
       { id: "pr-1", event_type: "pr_opened", content: "PR body", author: "alice", created_at: "2026-05-27T09:00:00Z" },
       { id: "pr-1-diff", event_type: "pr_diff", content: "diff", author: "github", created_at: "2026-05-27T09:01:00Z" },
     ];
     const first = reconcileGithubSession({ messages: [] }, events, "reviewer").mergedSession;
-    const second = reconcileGithubSession(first, [events[0]!], "reviewer").mergedSession;
+    const second = reconcileGithubSession(first, [events[0]!], "reviewer", { complete: true }).mergedSession;
 
     expect(second.messages!.map((message) => message.content)).toEqual(["PR body", "[Deleted GitHub pr_diff]"]);
+  });
+
+  /**
+   * The transient half of the same question. A fetch that could not read a list still
+   * writes an events file — one that is missing an event which is still on GitHub — and
+   * taking that absence for a deletion put "[Deleted GitHub pr_diff]" into the session
+   * for a diff nobody had deleted. Absence from a read that did not complete establishes
+   * nothing, so the event the session already holds is left exactly as it was.
+   */
+  test("an event missing from a read that did not complete is not tombstoned", () => {
+    const events = [
+      { id: "pr-1", event_type: "pr_opened", content: "PR body", author: "alice", created_at: "2026-05-27T09:00:00Z" },
+      { id: "pr-1-diff", event_type: "pr_diff", content: "diff", author: "github", created_at: "2026-05-27T09:01:00Z" },
+    ];
+    const first = reconcileGithubSession({ messages: [] }, events, "reviewer").mergedSession;
+    const second = reconcileGithubSession(first, [events[0]!], "reviewer", { complete: false }).mergedSession;
+    const third = reconcileGithubSession(second, [events[0]!], "reviewer").mergedSession;
+
+    expect(second.messages!.map((message) => message.content)).toEqual(["PR body", "diff"]);
+    expect(second.messages![1]?.atoma_metadata?.deleted).toBeUndefined();
+    // And the same for a caller that does not say how far its read reached at all.
+    expect(third.messages!.map((message) => message.content)).toEqual(["PR body", "diff"]);
   });
 
   test("stores the processed snapshot even when no result comment is posted", () => {
@@ -180,7 +208,7 @@ describe("reconcile-github-session.ts", () => {
       metadata: { github_context: { version: 1 as const } },
     };
 
-    const merged = mergeGithubContext(session, []);
+    const merged = mergeGithubContext(session, [], { complete: true });
     expect(merged.messages!.map((message) => message.role)).toEqual(["user", "assistant", "tool"]);
     expect(merged.messages![0]?.content).toBe("[Deleted GitHub issue_comment]");
     expect(merged.messages![0]?.atoma_metadata?.deleted).toBe(true);
@@ -332,5 +360,70 @@ describe("reconcile-github-session.ts", () => {
     const keptTypes = mergedSession.messages?.map((message) => message.atoma_metadata?.event_type);
     expect(eventCount).toBe(3);
     expect(keptTypes).toEqual(["pr_opened", "pr_diff", "pr_review"]);
+  });
+});
+
+/**
+ * The same question at the seam the run actually crosses: `fetch-events.ts` writes
+ * `context_complete` and the merge step is told it. A session holding a comment that a
+ * degraded fetch could not see must come out of the merge unchanged, and the same
+ * session merged against a complete read must carry the deletion.
+ */
+describe("the events file's completeness decides what the session records as deleted", () => {
+  const events = [
+    { id: "issue-1", event_type: "issue_opened", content: "Issue #1: the task", author: "alice", created_at: "2026-05-27T09:00:00Z" },
+  ];
+  const session = {
+    messages: [
+      {
+        role: "user",
+        content: "a comment that is still on the thread",
+        atoma_metadata: { source: "github", layer: "github-context", event_type: "issue_comment", id: 101 },
+      },
+    ],
+    metadata: { github_context: { version: 1 } },
+  };
+
+  function mergeWith(contextComplete: string | undefined): Session {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-reconcile-"));
+    try {
+      const eventsFile = join(dir, "events.json");
+      const sessionFile = join(dir, "session.json");
+      const out = join(dir, "out.json");
+      writeFileSync(eventsFile, JSON.stringify(events));
+      writeFileSync(sessionFile, JSON.stringify(session));
+      const args = [
+        "--events", eventsFile,
+        "--agent-name", "engineer",
+        "--session", sessionFile,
+        "--out", out,
+      ];
+      if (contextComplete !== undefined) args.push("--context-complete", contextComplete);
+      const r = runWithFakeGh(scriptPath("reconcile-github-session.ts"), args, {});
+      expect(r.status, `reconcile-github-session.ts exited ${r.status}:\n${r.stderr}`).toBe(0);
+      return JSON.parse(readFileSync(out, "utf8")) as Session;
+    } finally {
+      removeTemp(dir);
+    }
+  }
+
+  test("a read that did not complete leaves the comment alone", () => {
+    for (const flag of ["false", undefined]) {
+      const merged = mergeWith(flag as string | undefined);
+      expect(merged.messages!.map((message) => message.content)).toEqual([
+        "a comment that is still on the thread",
+        "Issue #1: the task",
+      ]);
+      expect(merged.messages![0]?.atoma_metadata?.deleted).toBeUndefined();
+    }
+  });
+
+  test("a complete read that no longer holds the comment records the deletion", () => {
+    const merged = mergeWith("true");
+    expect(merged.messages!.map((message) => message.content)).toEqual([
+      "[Deleted GitHub issue_comment]",
+      "Issue #1: the task",
+    ]);
+    expect(merged.messages![0]?.atoma_metadata?.deleted).toBe(true);
   });
 });

@@ -15,14 +15,16 @@
  *   2. Filter fetched GitHub events:
  *        - keep issue/PR bodies, diffs, human comments, and other-agent comments
  *        - exclude this agent's own result comments
- *   3. Reconcile the filtered events into session.json by stable event ID.
+ *   3. Reconcile the filtered events into session.json by stable event ID. An event the
+ *      session already holds and this snapshot no longer does is marked deleted -- but
+ *      only when the snapshot read every list it needed (see `ReconcileOptions.complete`).
  *   4. Compute a snapshot hash for change detection.
  *   5. Write new_event_count/context_snapshot_hash/context_event_count/messages_before
  *      to $GITHUB_OUTPUT.
  *
  * Usage:
  *   reconcile-github-session.ts --events events.json --agent-name atomaton \
- *     --session session.json --out session.json
+ *     --session session.json --out session.json [--agent-def PATH] [--context-complete true|false]
  *
  * It took a `--config` too, for a per-agent `agents.<name>.shared_context` filter.
  * No config has ever had an `agents` key: the validator reports one as a setting
@@ -47,6 +49,12 @@ export interface ReconcileGithubSessionArgs {
   "agent-def"?: string;
   session?: string;
   out: string;
+  /**
+   * `true` when the events file is the whole thread — `fetch-events.ts`'s
+   * `context_complete`. Anything else, including absent, means the read could not be
+   * shown to have reached every list, and no deletion is recorded from it.
+   */
+  "context-complete"?: string;
 }
 
 export const ref = defineScript<ReconcileGithubSessionArgs>(import.meta.url);
@@ -104,6 +112,7 @@ function reconcilePersistedGithubContext(
   session: Session,
   messages: GithubEventMessage[],
   fetchedEventKeys: ReadonlySet<string>,
+  complete: boolean,
 ): Session {
   const incomingByKey = new Map(messages.map((message) => [githubEventKey(message)!, message]));
   const seen = new Set<string>();
@@ -121,7 +130,12 @@ function reconcilePersistedGithubContext(
       reconciled.push(replacement);
       seen.add(key);
     } else if (!fetchedEventKeys.has(key) && !seen.has(key)) {
-      reconciled.push(deletedGithubMessage(message));
+      // Absence from a COMPLETE read is the read-back that establishes a deletion: the
+      // listing is GitHub's own answer for the whole thread. Absence from a partial one
+      // establishes nothing — the comment may be there and the read may not have
+      // reached it — and a tombstone written from that turns a transient fetch failure
+      // into a lasting statement that somebody deleted a comment nobody deleted.
+      reconciled.push(complete ? deletedGithubMessage(message) : message);
       seen.add(key);
     }
   }
@@ -137,6 +151,21 @@ function reconcilePersistedGithubContext(
   return { ...session, messages: reconciled };
 }
 
+export interface MergeOptions {
+  /**
+   * The keys of every event the snapshot fetched, which is not the same set as
+   * `messages`: an event filtered out for this agent is still on the thread.
+   */
+  fetchedEventKeys?: ReadonlySet<string>;
+  /**
+   * Whether the snapshot read the whole thread. Default false — a caller that does
+   * not say how far its read reached has not established any deletion, and writing a
+   * tombstone from an unstated snapshot is the defect `FetchEventsResult.complete`
+   * exists to carry.
+   */
+  complete?: boolean;
+}
+
 /**
  * Reconcile the current GitHub snapshot into the durable agent session.
  * Existing events keep their position, changed events update in place, and
@@ -145,11 +174,13 @@ function reconcilePersistedGithubContext(
 export function mergeGithubContext(
   session: Session,
   messages: GithubEventMessage[],
-  fetchedEventKeys: ReadonlySet<string> = new Set(messages.map((message) => githubEventKey(message)!)),
+  options: MergeOptions = {},
 ): Session {
+  const fetchedEventKeys = options.fetchedEventKeys ?? new Set(messages.map((message) => githubEventKey(message)!));
+  const complete = options.complete ?? false;
   const existingMessages = session.messages ?? [];
   if (session.metadata?.github_context?.version === 1) {
-    return reconcilePersistedGithubContext(session, messages, fetchedEventKeys);
+    return reconcilePersistedGithubContext(session, messages, fetchedEventKeys, complete);
   }
 
   const firstHistoryIndex = existingMessages.findIndex((message) => message.role !== "system");
@@ -256,17 +287,29 @@ function previousSnapshotHash(session: Session): string | undefined {
   return session.metadata?.github_context?.snapshot_hash;
 }
 
+export interface ReconcileOptions {
+  /** Whether the agent's model can look at a picture; the definition's `vision` field. */
+  vision?: boolean;
+  /**
+   * Whether `events` is the whole thread.
+   *
+   * Only a complete snapshot can establish that an event the session holds is gone
+   * from GitHub; see `mergeGithubContext`.
+   */
+  complete?: boolean;
+}
+
 export function reconcileGithubSession(
   session: Session,
   events: GithubEvent[],
   agentName: string,
-  vision = false,
+  options: ReconcileOptions = {},
 ): ReconcileGithubSessionResult {
   const ownCommentIds = buildOwnCommentIds(session, agentName);
   const filteredEvents = filterEventsForAgent(events, agentName, ownCommentIds);
   const currentHash = snapshotHashForEvents(filteredEvents);
   const previousHash = previousSnapshotHash(session);
-  const contextMessages = filteredEvents.map((event) => eventToUserMessage(event, vision));
+  const contextMessages = filteredEvents.map((event) => eventToUserMessage(event, options.vision ?? false));
   const fetchedEventKeys = new Set(events.map(githubEventKeyFromEvent));
 
   let changedCount: number;
@@ -274,7 +317,7 @@ export function reconcileGithubSession(
   else if (previousHash === undefined) changedCount = filteredEvents.length;
   else changedCount = 1;
 
-  const mergedSession = mergeGithubContext(session, contextMessages, fetchedEventKeys);
+  const mergedSession = mergeGithubContext(session, contextMessages, { fetchedEventKeys, complete: options.complete });
   mergedSession.metadata = {
     ...mergedSession.metadata,
     github_context: {
@@ -303,6 +346,8 @@ function main(): void {
       "agent-def": { type: "string" },
       session: { type: "string" },
       out: { type: "string" },
+      // Whether the events file is the whole thread; see `ReconcileOptions.complete`.
+      "context-complete": { type: "string" },
     },
   });
 
@@ -320,7 +365,10 @@ function main(): void {
     session,
     events,
     values["agent-name"],
-    agentReadsImages(values["agent-def"]),
+    {
+      vision: agentReadsImages(values["agent-def"]),
+      complete: values["context-complete"] === "true",
+    },
   );
 
   writeFileSync(values.out, JSON.stringify(mergedSession, null, 2) + "\n");
