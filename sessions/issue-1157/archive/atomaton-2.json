@@ -1,0 +1,40 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1157: atomaton/issue-1069 ブランチに残った変更を main に取り込む\n\nブランチ atomaton/issue-1069（先端 ce8798c）に、#1044・#1047・#1050・#1051・#1053・#1054 の修正 14 コミット・30 ファイルが、main に入らないまま残っている。#1069 は子の PR 6 本がこのブランチにマージされただけで完了として閉じられ、ブランチから先へ進む PR は出なかった。親の #1057 も閉鎖済みなので、#1069 自体は再オープンせず、この Issue で回収する。\n\n現在の main に対してこのブランチの変更を取り込むこと。ブランチは main から遅れているので、その後の変更と意味的に重なる箇所があり得る。競合や重なりは実物を読んで捌き、取り込むべき中身が今の main に既にある部分は無理に重ねない。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1157",
+        "author": "yuma-seno",
+        "created_at": "2026-12-09T16:46:11Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7558741651,
+        "author": "yuma-seno",
+        "created_at": "2026-12-09T16:46:16Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "6a77155a5429ac6f3c0aae2e31b71db738e053d4889a95c5cb05834c6a554e38",
+      "event_count": 2,
+      "agent": "atomaton"
+    }
+  }
+}
