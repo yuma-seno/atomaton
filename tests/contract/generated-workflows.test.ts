@@ -676,7 +676,7 @@ describe("generated workflows", () => {
    * than re-derived in bash: nobody was dispatched (`next_agent` empty), and the
    * script's own answer was green-with-no-agent-on-a-free-or-parked-thread
    * (`hand_to_person`). The second is where red is excluded — and red has to be
-   * excluded, because `manage-turn-labels --phase with-person` runs the hand-off
+   * excluded, because `manage-turn-labels --act giving-back` runs the hand-off
    * check (#632), which dispatches a validation for a required check failing on the
    * head. On red that is every time, and that validation's verdict lands back here:
    * a loop with CI at the bottom of it.
@@ -685,7 +685,7 @@ describe("generated workflows", () => {
     const steps = stepsIn("atomaton-validate-pr.yml", "validate");
     const label = steps.find((candidate) => scriptsOf(candidate).includes("manage-turn-labels.ts"));
     expect(label, "no step moves the turn labels on a validation verdict").toBeDefined();
-    expect(argument(label, "--phase"), "the turn goes to a person").toBe("with-person");
+    expect(argument(label, "--act"), "the turn goes to a person").toBe("giving-back");
     expect(argument(label, "--number"), "on the pull request this verdict judged").toBe("${NUMBER}");
     expect(label?.env?.NUMBER, "which is the number the validation was dispatched for").toBe(
       "${{ inputs.number }}",

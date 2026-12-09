@@ -113,6 +113,7 @@ import type { IdentifiedComment } from "../../domain/work/thread.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
+import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
 
 /** CLI contract for this script, used by `atomaton-patrol.wac.ts` to build a typed argv. */
 export interface PatrolTurnsArgs {
@@ -287,7 +288,7 @@ function escalate(args: {
   }
   const posted = postBody(repo, number, escalationBody({ agent, type, attempts, notify: resolveNotify(repo, number) }));
   if (!posted) return false;
-  applyTurnLabels("with-person", repo, String(number));
+  applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, repo, String(number));
   return true;
 }
 

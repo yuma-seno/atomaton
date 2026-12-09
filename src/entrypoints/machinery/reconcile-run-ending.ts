@@ -173,6 +173,7 @@ import { parkedParentLine, type ParentWait } from "../../domain/work/parked-pare
 import { askStanding } from "../../domain/work/thread.ts";
 import type { ReadableStanding } from "../../domain/work/thread-standing.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
+import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
 import {
   askAwaitingRun,
   askUnanswered,
@@ -405,7 +406,12 @@ function settleHandoverNeverTaken(args: {
     console.error(
       `reconcile-run-ending: #${number} is closed, so the handover run ${watchRunId} never took is not handed to a person; the labels come off`,
     );
-    applyTurnLabels("with-person", repo, String(number));
+    // What the read already says the labels should be: a closed node wears neither
+    // (#352), and the projection is the one place that rule is written for a move
+    // that has no side of its own (`reconciling`).
+    const closed = projectTurnLabels(standing, "reconciling");
+    if (closed.write) applyTurnLabels(closed.phase, repo, String(number));
+    else console.error(`reconcile-run-ending: the labels on #${number} stay: ${closed.why}`);
     return;
   }
 
@@ -469,8 +475,10 @@ function settleHandoverNeverTaken(args: {
   // The predecessor's `handoff` ending is precisely the shape that leaves
   // `atomaton/in-progress` on a node nothing is working, and the record just posted is
   // the thread's own statement that the ball is a person's. A node that closed meanwhile
-  // gets neither label, which `applyTurnLabels` reads for itself.
-  applyTurnLabels("with-person", repo, String(number));
+  // gets neither label, which `applyTurnLabels` reads for itself. The phase is the
+  // projection's for the act this watch is taking (#1122 group 3), like every other
+  // label move: no read is needed to say a hand-back is a hand-back.
+  applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, repo, String(number));
 }
 
 function main(): void {
@@ -585,7 +593,10 @@ function main(): void {
     // The record is off a closed node, but the label is not: `applyTurnLabels` strips a
     // closed node of both (#352), and the dead run's `atomaton/in-progress` is a lie about
     // a node nobody will work.
-    if (standing.nodeClosed) applyTurnLabels("with-person", repo, String(number));
+    if (standing.nodeClosed) {
+      const closed = projectTurnLabels(standing, "reconciling");
+      if (closed.write) applyTurnLabels(closed.phase, repo, String(number));
+    }
     return;
   }
 
@@ -633,7 +644,7 @@ function main(): void {
     console.error(`reconcile-run-ending: the labels stay on #${number}; the thread's last ending keeps the turn with an agent`);
     return;
   }
-  applyTurnLabels("with-person", repo, String(number));
+  applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, repo, String(number));
 }
 
 if (import.meta.main) main();

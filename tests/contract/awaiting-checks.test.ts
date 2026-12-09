@@ -335,10 +335,16 @@ describe("the wiring in the generated workflows (#937)", () => {
    * flag, and the flag is false for this ending — so nothing has to be excluded beside
    * it.
    */
-  test("`waiting-for-person` is written only when the guard is released", () => {
-    const label = runners.find((step) => step.name === "Move the turn labels: the work hands back to a person");
+  test("`waiting-for-person` is written only when the thread says the turn is a person's", () => {
+    // #937's criterion in the shape #1122 group 3 gave it: the release step no longer fires
+    // on `should_release`, because that is the run's bookkeeping and the labels belong to
+    // the node. It runs always and the projection answers — a parked turn keeps the guard,
+    // and only a turn the thread reads as a person's gets the person's label.
+    const label = runners.find((step) => step.name === "Move the turn labels: the labels the thread now says");
     expect(label).toBeDefined();
-    expect(label?.if).toContain("should_release == 'true'");
+    expect(label?.if).toBe("always()");
+    expect(label?.run).toContain('--act "reconciling"');
+    expect(label?.if ?? "").not.toContain("should_release");
   });
 
   /**

@@ -90,14 +90,14 @@ describe("the cancelled run's inside report", () => {
    * on a node whose turn came back. Both writers publish `comment_id`, and the step
    * must take whichever wrote.
    */
-  test("the release step anchors on the ending this run wrote, whichever writer wrote it", () => {
+  test("the release step runs for a cancelled run, and reads the thread it wrote to", () => {
     const release = steps.find((s) => s.name?.startsWith("Move the turn labels"));
     expect(release, "the runner's release step").toBeDefined();
-    expect(release?.run ?? "").toContain("--ending-comment-id");
-    const anchor = release?.env?.ENDING_COMMENT ?? "";
-    // The result step's comment on the ordinary endings...
-    expect(anchor).toContain("steps.post-result.outputs.comment_id");
-    // ...and the cancellation report's on a cancelled run, both through `||`.
-    expect(anchor).toContain("steps.report-cancelled.outputs.comment_id");
+    // `always()`, so a cancelled run's node is not left wearing the guard: the run still
+    // wrote its ending — the cancellation report's `stopped` word — and the projection
+    // reads it off the thread. No anchor argument names it, because the thread is the
+    // input now (#1122 group 3), not a pair of step outputs.
+    expect(release?.if).toBe("always()");
+    expect(release?.run ?? "").toContain('--act "reconciling"');
   });
 });
