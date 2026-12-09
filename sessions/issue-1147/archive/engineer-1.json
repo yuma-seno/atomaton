@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1147: ラベルの付け替えを正典の読みの射影に一元化する（#1122 群3）\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1122\n\n## 背景\n\n#1122 群3。ラベルの付け替えの発火条件がステップ出力（`should_release` と `claimed`）で、付け替えの入口が複数あり、経路ごとに再読の形が違う。観測例: palm Issue #4 で 2026-12-09 02:10 に ended=done で人の手にボールが渡ったのに、ラベルが `atomaton/in-progress` のままで `atomaton/waiting-for-person` が付かなかった。atoma #25 でも run 終了後に in-progress が残る形が観測されている。\n\n親が決めた設計: ラベルは standing（正典の読み、共通インターフェースの子で拡張済み）の射影として一つの関数が導く。「この standing のときラベルはこうあるべき」を一つの関数が答え、適用は既存の `applyTurnLabels`（#352 の閉ノード扱いを含む）経由に寄せる。ステップ出力を発火条件にする入口を廃す。\n\n## やること\n\n- `src/domain/work/` に「standing からラベルのあるべき姿を導く」一つの純粋関数を作る。入力は正典の読みの standing（+呼び出し側の identity は #1066 の流儀に従って残してよい）。`atomaton/in-progress`・`atomaton/waiting-for-person`・`atomaton/launched` 等の各ラベルの付け替え規則をそこに畳む。\n- `src/entrypoints/machinery/manage-turn-labels.ts` と、`should_release`・`claimed` を発火条件にしている各入口を、この射影を通る形に替える。経路ごとに違う再読の形をなくし、呼び出し直前の正典経由の読みを入力に取る。\n- run 終了後も in-progress が残る形（palm #4・atoma #25 の残り物）を、同じ射影を読む修正経路（run watch 系の既存の経路があればそれ）が直す形にする。残り物の直しを別の固有判定として作らない。\n- `manage-turn-labels.ts:128`（#1066 で正典経由になった `handbackStands` の呼び出し）の入力を、新しい射影の上に寄せる。\n\n## 制約\n\n- 生成物は直さない（`src/` 側のみ）。レイヤリングは `work → work`。\n- ラベル自体はスレッドの状態ではないが、射影の入力はスレッドの読みのみ（+生死 gate）。ラベルの現在値を判定入力に取らない（あるべき姿の導出に使わない）。\n\n## 受け入れ基準\n\n- ラベルの付け替えを通る経路がすべて一つの射影関数を通る（grep で `should_release`・`claimed` のステップ出力依存が消えたことを確定できる）。\n- 射影関数が standing のみを入力に取り、ラベルの現在値を入力に取らない。\n- 「ended=done で人の手に渡ったのに in-progress が残る」状態を再現するテストが、射影の下で付かないことを示すテストになっている。\n- 既存テスト全部が通り、射影に対するテストが追加されている。\n\n## 検証\n\nリポジトリのテスト一式が緑。\n\n## クローズ条件\n\nこの Issue の PR が親 #1122 のブランチへマージされ、その head で上の受け入れ基準が観察できること。子自身がマージ後の PR head で確認して閉じる。\n\n## 依存\n\n共通インターフェースの子（正典の読みの拡張）が親ブランチに着いていること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1147",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-09T15:30:42Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "eda7d43e5af3b6e15084179ff070a2c98769eff6aef356d2ef256943a43faaae",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
